@@ -335,6 +335,52 @@ MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
                         MMExtentMap *out);
 
 /* ------------------------------------------------------------------ */
+/* The transfer path                                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The host disk's own driver, as ours sees it: whole blocks, at block
+ * numbers, and nothing else.  That is not a simplification for testing —
+ * it is what a disk driver actually offers.  On the target these calls
+ * are asynchronous Device Manager reads; here they are a buffer.  The
+ * code between them is identical, which is the point.
+ */
+typedef struct MMDevice {
+    void    *ctx;
+    uint32_t blockSize;        /* 512 on every disk we care about       */
+    uint32_t blockCount;
+    MMStatus (*readBlocks)(void *ctx, uint32_t firstBlock, uint32_t count,
+                           void *buf);
+} MMDevice;
+
+/*
+ * The bounce buffer must hold at least one device block.  More is purely
+ * a speed knob — a bigger buffer means fewer calls into the host driver —
+ * which is the read-ahead size from decision 12: a parameter chosen by
+ * capability, not a second code path.
+ */
+#define MM_TRANSFER_SCRATCH_MIN  512
+
+/*
+ * Service a read of blockCount 512-byte virtual blocks starting at
+ * vblock, using a map whose offsets are device offsets.
+ *
+ * This is what the driver does, and it is here rather than in driver/ so
+ * that it can be run.  It calls nothing, allocates nothing and holds no
+ * state, because it executes in driver context where all three are
+ * illegal.
+ *
+ * The bounce buffer exists because a device offset need not be a multiple
+ * of the block size — a Disk Copy image's payload starts 84 bytes into
+ * its file — while a disk driver reads whole blocks and nothing else.
+ * Where the offset happens to be aligned, the transfer goes straight into
+ * the caller's buffer and the bounce buffer is not touched.
+ */
+MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
+                          uint32_t vblock, uint32_t blockCount, void *dest,
+                          void *scratch, uint32_t scratchLen);
+
+/* ------------------------------------------------------------------ */
 /* ISO 9660                                                            */
 /* ------------------------------------------------------------------ */
 

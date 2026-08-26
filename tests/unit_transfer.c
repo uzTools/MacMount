@@ -1,0 +1,431 @@
+/*
+ * unit_transfer.c — the driver's read path, run.
+ *
+ * The end-to-end test at the bottom is the one that matters. It takes a
+ * real image, scatters it across a synthetic disk the way a fragmented
+ * host volume would, composes the map, and then reads the whole volume
+ * back through exactly the code the driver will run — comparing every
+ * byte against the image the fixture generator wrote.
+ *
+ * That is the closest thing to a mount that exists on Linux. What it does
+ * not cover is the Device Manager call underneath readBlocks; everything
+ * above it is the same code that will run on a Plus.
+ */
+
+#include "mm_test.h"
+
+/* ------------------------------------------------------------------ */
+/* A disk                                                              */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    uint8_t *data;
+    uint32_t bytes;
+    uint32_t reads;          /* how many times the host driver was called */
+    uint32_t blocksRead;
+} FakeDisk;
+
+/*
+ * Whole blocks at block numbers, and nothing else — a disk driver offers
+ * no more than this, and pretending otherwise here would hide the bounce
+ * buffering that the real one forces.
+ */
+static MMStatus disk_read(void *ctx, uint32_t firstBlock, uint32_t count,
+                          void *buf)
+{
+    FakeDisk *d = (FakeDisk *)ctx;
+    uint32_t  off = firstBlock * 512u;
+
+    if (count == 0)
+        return kMMErrParam;
+    if (off > d->bytes || count * 512u > d->bytes - off)
+        return kMMErrRange;
+
+    d->reads++;
+    d->blocksRead += count;
+    memcpy(buf, d->data + off, count * 512u);
+    return kMMOk;
+}
+
+static void disk_init(FakeDisk *d, uint8_t *data, uint32_t bytes,
+                      MMDevice *dev)
+{
+    d->data = data;
+    d->bytes = bytes;
+    d->reads = 0;
+    d->blocksRead = 0;
+    dev->ctx        = d;
+    dev->blockSize  = 512;
+    dev->blockCount = bytes / 512u;
+    dev->readBlocks = disk_read;
+}
+
+/* ------------------------------------------------------------------ */
+
+void test_transfer(void)
+{
+    enum { kDiskBytes = 64u * 1024u };
+    static uint8_t disk[kDiskBytes];
+    uint8_t     got[8192];
+    uint8_t     scratch[2048];
+    FakeDisk    fd;
+    MMDevice    dev;
+    MMExtentMap map;
+    uint32_t    i;
+
+    for (i = 0; i < kDiskBytes; i++)
+        disk[i] = (uint8_t)(i * 31u + 7u);
+
+    disk_init(&fd, disk, kDiskBytes, &dev);
+
+    /* ---- Aligned: straight through, no bounce buffer. ---- */
+
+    memset(&map, 0, sizeof(map));
+    map.count = 1;
+    map.totalBlocks = 16;
+    map.extent[0].blockCount = 16;
+    map.extent[0].fileOffset = 4096;        /* block-aligned */
+    map.extent[0].sectorSize = 512;
+    map.extent[0].dataLength = 512;
+    CHECK_EQ(mm_map_validate(&map), kMMOk);
+
+    memset(got, 0, sizeof(got));
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+                              sizeof(scratch)), kMMOk);
+    CHECK_EQ(memcmp(got, disk + 4096, 16 * 512), 0);
+
+    /* An aligned run of whole blocks is one call into the host driver,
+       however long it is.  That is the case that has to stay cheap: it is
+       every raw floppy image. */
+    CHECK_EQ(fd.reads, 1);
+    CHECK_EQ(fd.blocksRead, 16);
+
+    /* A single block from the middle. */
+    fd.reads = 0;
+    CHECK_EQ(mm_transfer_read(&map, &dev, 7, 1, got, scratch,
+                              sizeof(scratch)), kMMOk);
+    CHECK_EQ(memcmp(got, disk + 4096 + 7 * 512, 512), 0);
+    CHECK_EQ(fd.reads, 1);
+
+    /*
+     * ---- Unaligned: a Disk Copy 4.2 payload, 84 bytes in. ----
+     *
+     * Every block of this volume straddles two device blocks, so every
+     * one of them has to come through the bounce buffer.  Getting the
+     * skew wrong here shifts the whole volume by a few bytes, which mounts
+     * and then fails in ways nobody can diagnose.
+     */
+    map.extent[0].fileOffset = 4096 + 84;
+    CHECK_EQ(mm_map_validate(&map), kMMOk);
+
+    memset(got, 0, sizeof(got));
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+                              sizeof(scratch)), kMMOk);
+    CHECK_EQ(memcmp(got, disk + 4096 + 84, 16 * 512), 0);
+
+    /* Every offset within a block, so no particular skew is special. */
+    for (i = 0; i < 512; i++) {
+        map.extent[0].fileOffset = 8192 + i;
+        memset(got, 0, sizeof(got));
+        CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+                                  sizeof(scratch)), kMMOk);
+        if (memcmp(got, disk + 8192 + i, 16 * 512) != 0) {
+            mm_test_fail(__FILE__, __LINE__, "skew %lu read wrong bytes",
+                         (unsigned long)i);
+            break;
+        }
+    }
+
+    /*
+     * The smallest legal bounce buffer is one device block, and it must
+     * still make progress rather than spin: with the worst skew a single
+     * block yields one useful byte.  Bigger is only faster, which is what
+     * makes the buffer size a parameter and not a code path.
+     */
+    map.extent[0].fileOffset = 4096 + 511;
+    memset(got, 0, sizeof(got));
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch, 512), kMMOk);
+    CHECK_EQ(memcmp(got, disk + 4096 + 511, 16 * 512), 0);
+
+    /* And the same data comes back whatever the buffer size. */
+    {
+        uint8_t small[8192];
+
+        memset(small, 0, sizeof(small));
+        CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, small, scratch, 1024),
+                 kMMOk);
+        CHECK_EQ(memcmp(small, got, 16 * 512), 0);
+    }
+
+    /* Less than one block is refused rather than overrun. */
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch, 511),
+             kMMErrNoSpace);
+
+    /* ---- Across a break in the host file. ---- */
+
+    memset(&map, 0, sizeof(map));
+    map.count = 2;
+    map.totalBlocks = 8;
+    map.extent[0].virtBlock  = 0;
+    map.extent[0].blockCount = 4;
+    map.extent[0].fileOffset = 20480;
+    map.extent[0].sectorSize = 512;
+    map.extent[0].dataLength = 512;
+    map.extent[1].virtBlock  = 4;
+    map.extent[1].blockCount = 4;
+    map.extent[1].fileOffset = 40960;
+    map.extent[1].sectorSize = 512;
+    map.extent[1].dataLength = 512;
+    CHECK_EQ(mm_map_validate(&map), kMMOk);
+
+    memset(got, 0, sizeof(got));
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 8, got, scratch,
+                              sizeof(scratch)), kMMOk);
+    CHECK_EQ(memcmp(got, disk + 20480, 4 * 512), 0);
+    CHECK_EQ(memcmp(got + 4 * 512, disk + 40960, 4 * 512), 0);
+
+    /* A read that starts in the second piece. */
+    memset(got, 0, sizeof(got));
+    CHECK_EQ(mm_transfer_read(&map, &dev, 5, 2, got, scratch,
+                              sizeof(scratch)), kMMOk);
+    CHECK_EQ(memcmp(got, disk + 40960 + 512, 2 * 512), 0);
+
+    /* ---- A 2352-byte track: payload only, ECC skipped. ---- */
+
+    memset(&map, 0, sizeof(map));
+    map.count = 1;
+    map.totalBlocks = 8;                     /* two sectors' worth */
+    map.extent[0].blockCount = 8;
+    map.extent[0].fileOffset = 0;
+    map.extent[0].sectorSize = 2352;
+    map.extent[0].dataOffset = 16;
+    map.extent[0].dataLength = 2048;
+    CHECK_EQ(mm_map_validate(&map), kMMOk);
+
+    memset(got, 0, sizeof(got));
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 8, got, scratch,
+                              sizeof(scratch)), kMMOk);
+    /* The two payloads, and nothing from between them. */
+    CHECK_EQ(memcmp(got, disk + 16, 2048), 0);
+    CHECK_EQ(memcmp(got + 2048, disk + 2352 + 16, 2048), 0);
+
+    /* ---- Requests that must be refused whole. ---- */
+
+    memset(&map, 0, sizeof(map));
+    map.count = 1;
+    map.totalBlocks = 16;
+    map.extent[0].blockCount = 16;
+    map.extent[0].fileOffset = 4096;
+    map.extent[0].sectorSize = 512;
+    map.extent[0].dataLength = 512;
+
+    /* Past the end of the volume — refused before a single block is
+       issued, because a half-serviced read leaves the File Manager with a
+       buffer it believes is full. */
+    CHECK_EQ(mm_transfer_read(&map, &dev, 16, 1, got, scratch,
+                              sizeof(scratch)), kMMErrRange);
+    CHECK_EQ(mm_transfer_read(&map, &dev, 14, 4, got, scratch,
+                              sizeof(scratch)), kMMErrRange);
+
+    fd.reads = 0;
+    CHECK_EQ(mm_transfer_read(&map, &dev, 100, 1, got, scratch,
+                              sizeof(scratch)), kMMErrRange);
+    CHECK_EQ(fd.reads, 0);
+
+    /* Zero blocks is a no-op, not an error: the File Manager does ask. */
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 0, got, scratch,
+                              sizeof(scratch)), kMMOk);
+
+    /* Past the end of the disk itself, which is a different failure from
+       past the end of the volume. */
+    map.extent[0].fileOffset = kDiskBytes - 1024;
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+                              sizeof(scratch)), kMMErrRange);
+
+    map.extent[0].fileOffset = 4096;
+    CHECK_EQ(mm_transfer_read(NULL, &dev, 0, 1, got, scratch, 2048),
+             kMMErrParam);
+    CHECK_EQ(mm_transfer_read(&map, NULL, 0, 1, got, scratch, 2048),
+             kMMErrParam);
+    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 1, NULL, scratch, 2048),
+             kMMErrParam);
+
+    {
+        MMDevice bad = dev;
+
+        bad.blockSize = 0;
+        CHECK_EQ(mm_transfer_read(&map, &bad, 0, 1, got, scratch, 2048),
+                 kMMErrParam);
+        bad.blockSize = 700;
+        CHECK_EQ(mm_transfer_read(&map, &bad, 0, 1, got, scratch, 2048),
+                 kMMErrParam);
+    }
+
+    /* An error from the host driver is reported, not swallowed. */
+    {
+        MMDevice bad = dev;
+
+        bad.blockCount = 2;
+        CHECK_EQ(mm_transfer_read(&map, &bad, 0, 16, got, scratch, 2048),
+                 kMMErrRange);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* End to end: a real image, scattered across a disk, read back         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Detection, map construction, composition and the transfer path, in
+ * order, over a fixture — then every byte of the resulting volume checked
+ * against the image the generator wrote.
+ *
+ * The image is deliberately placed at scattered, descending device
+ * addresses so that nothing composes by accident and the walk has to
+ * follow the map.
+ */
+static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
+{
+    uint8_t         *data, *disk, *expect, *got;
+    uint32_t         len, i, chunk, spacing, diskBytes;
+    uint8_t          scratch[MM_SCRATCH_MIN];
+    uint8_t          bounceBuf[4096];
+    MemImage         img;
+    MMReader         r;
+    MMImageInfo      info;
+    MMExtentMap      virt, composed;
+    MMFileExtentList host;
+    FakeDisk         fd;
+    MMDevice         dev;
+
+    data = fixture_load(name, &len);
+    if (!data)
+        return;
+
+    img.data = data; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+
+    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk
+        || mm_build_map(&info, &virt) != kMMOk) {
+        free(data);
+        return;
+    }
+
+    memset(&host, 0, sizeof(host));
+    chunk = ((len / (uint32_t)pieces) / 512u) * 512u;
+    if (chunk == 0) {
+        free(data);
+        return;
+    }
+
+    /*
+     * Space the pieces more than a piece apart, or they overlap on the
+     * disk and quietly overwrite one another — which is what the first
+     * version of this did, and it took the largest fixture to show it.
+     */
+    spacing   = chunk + 65536u;
+    diskBytes = ((uint32_t)pieces + 2u) * spacing;
+    disk = (uint8_t *)calloc(diskBytes, 1);
+
+    for (i = 0; i < (uint32_t)pieces; i++) {
+        uint32_t start = i * chunk;
+        uint32_t bytes = (i == (uint32_t)pieces - 1u) ? len - start : chunk;
+        /* Descending, so piece order on the disk is the reverse of file
+           order and a map that ignores fileOffset cannot pass. */
+        uint32_t at = ((uint32_t)pieces - i) * spacing;
+
+        memcpy(disk + at, data + start, bytes);
+        host.extent[host.count].fileOffset   = start;
+        host.extent[host.count].byteCount    = bytes;
+        host.extent[host.count].deviceOffset = at;
+        host.count++;
+        host.totalBytes += bytes;
+    }
+
+    if (mm_compose_map(&virt, &host, &composed) != kMMOk) {
+        free(disk);
+        free(data);
+        return;                          /* refused; unit_compose covers why */
+    }
+
+    disk_init(&fd, disk, diskBytes, &dev);
+
+    /* What the volume should contain: the payload, read through the
+       uncomposed map straight out of the fixture. */
+    expect = (uint8_t *)malloc(composed.totalBlocks * 512u);
+    got    = (uint8_t *)malloc(composed.totalBlocks * 512u);
+
+    for (i = 0; i < composed.totalBlocks; i++) {
+        uint32_t fileOff, ignored;
+
+        CHECK_EQ(mm_map_locate(&virt, i, &fileOff, &ignored), kMMOk);
+        memcpy(expect + i * 512u, data + fileOff, 512);
+    }
+
+    /* The whole volume in one call. */
+    memset(got, 0, composed.totalBlocks * 512u);
+    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, composed.totalBlocks, got,
+                              bounceBuf, bounce), kMMOk);
+    if (memcmp(got, expect, composed.totalBlocks * 512u) != 0) {
+        uint32_t b;
+
+        for (b = 0; b < composed.totalBlocks; b++) {
+            if (memcmp(got + b * 512u, expect + b * 512u, 512) != 0) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "%s in %d pieces, bounce %lu: block %lu differs",
+                             name, pieces, (unsigned long)bounce,
+                             (unsigned long)b);
+                break;
+            }
+        }
+    }
+
+    /* And block by block, which exercises every extent boundary as the
+       first block of a request rather than the middle of one. */
+    for (i = 0; i < composed.totalBlocks; i++) {
+        uint8_t one[512];
+
+        memset(one, 0, sizeof(one));
+        if (mm_transfer_read(&composed, &dev, i, 1, one, bounceBuf,
+                             bounce) != kMMOk) {
+            mm_test_fail(__FILE__, __LINE__, "%s: single-block read %lu failed",
+                         name, (unsigned long)i);
+            break;
+        }
+        if (memcmp(one, expect + i * 512u, 512) != 0) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "%s: single-block read %lu differs", name,
+                         (unsigned long)i);
+            break;
+        }
+    }
+
+    free(got);
+    free(expect);
+    free(disk);
+    free(data);
+}
+
+void test_transfer_fixtures(void)
+{
+    static const char *kNames[] = {
+        "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
+        "dc42_800k_notags.image", "iso_basic.iso", "mfs_400k.img",
+        "apm_hfs.img", "cd_mode1_2352.bin", "hybrid_apm_iso.img"
+    };
+    size_t   i;
+    int      pieces;
+    uint32_t bounce;
+
+    for (i = 0; i < sizeof(kNames) / sizeof(kNames[0]); i++) {
+        if (!fixture_exists(kNames[i]))
+            continue;
+
+        /* One piece and three; a small bounce buffer and a large one.  The
+           answer must not depend on either. */
+        for (pieces = 1; pieces <= 3; pieces += 2) {
+            for (bounce = 512; bounce <= 4096; bounce *= 8)
+                volume_round_trip(kNames[i], pieces, bounce);
+        }
+    }
+}

@@ -24,7 +24,7 @@ m68k, installs, and keeps its state where a driver must.
 ```
 $ make check
 ...
-230765 checks, 0 failures
+272169 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
 check_driver: 1959 bytes
@@ -109,6 +109,23 @@ A fragmented image of the last two kinds is refused by name
 straddles two runs is a change to the driver's read path, not to the map,
 and is not worth making until something mounts.
 
+## The read path
+
+`mm_transfer_read` is what the driver runs to service a read, and it
+lives in `src/` rather than `driver/` so that it can be tested. It calls
+nothing, allocates nothing and holds no state, because it executes in
+driver context where all three are illegal.
+
+It needs a bounce buffer for one reason: a device offset need not be a
+multiple of the block size — a Disk Copy image's payload starts 84 bytes
+into its file, so *every* block of that volume sits across a device block
+boundary — while a disk driver reads whole blocks and nothing else. Where
+the offset is aligned, which is every raw image, the transfer goes
+straight from the host driver into the caller's buffer with no copy and
+one call however long the run. One device block is enough for the buffer
+to make progress; larger is purely fewer calls, which makes its size the
+read-ahead knob from decision 12 rather than a second code path.
+
 ## Why the code looks the way it does
 
 Most of what seems fussy here is a hardware constraint:
@@ -136,7 +153,7 @@ Most of what seems fussy here is a hardware constraint:
 
 ## Testing
 
-`make test` runs 230,000 checks over 20 committed fixtures. The three
+`make test` runs 272,000 checks over 20 committed fixtures. The four
 that carry the most weight:
 
 - **The truncation sweep.** Every fixture, cut off at every prefix length,
@@ -149,6 +166,12 @@ that carry the most weight:
 - **The whole suite on m68k**, under `qemu-m68k`. Big-endian and 32-bit,
   which x86 is neither. It found a `memset` that called itself the first
   time it ran.
+- **The volume round trip.** Every image is scattered across a synthetic
+  disk in one and three pieces, composed, and then read back through the
+  exact code the driver runs — whole-volume and block-at-a-time, at two
+  bounce-buffer sizes — with every byte compared against the fixture.
+  This is the closest thing to a mount that exists on Linux; the only
+  part it does not cover is the Device Manager call underneath.
 
 Fixtures are committed and `ci.sh` checks that the generator still
 produces them byte-for-byte. They are written by hand rather than by

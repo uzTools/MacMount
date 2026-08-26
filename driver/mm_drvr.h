@@ -27,6 +27,17 @@
  */
 #define MM_DRVR_LOG_BYTES  2048
 
+/*
+ * The bounce buffer for reads whose device offset is not a multiple of a
+ * block — every block of a Disk Copy image, since its payload starts 84
+ * bytes into the file.  One block is enough to make progress; more is
+ * purely fewer trips through the host disk's driver, which makes this the
+ * read-ahead size from decision 12: a number chosen by capability, not a
+ * second code path.  Four blocks is what a Plus can spare without
+ * thinking about it.
+ */
+#define MM_DRVR_BOUNCE_BYTES  2048
+
 /* Only one volume for now.  Simultaneous mounts are an addition gated by
    capability, not a second code path — decision 12 — so this becomes an
    array when a machine is known to support it, and nothing else changes. */
@@ -37,6 +48,16 @@ typedef struct {
     uint8_t     writeProtected;   /* announced, not merely enforced */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     fileRefNum;       /* the open image file            */
+
+    /*
+     * The host disk, not the image file.  Reads go to this driver at
+     * absolute block addresses; the File Manager is never involved, and
+     * the image file's refNum above is held only so that closing it at
+     * unmount is possible.
+     */
+    int16_t     hostDrvrRefNum;
+    uint16_t    hostBlockSize;
+    uint32_t    hostBlockCount;
     /*
      * The composed map: its fileOffset field holds a byte offset on the
      * host device, not in the image file.  The driver may not call the
@@ -55,6 +76,7 @@ typedef struct {
     MMMount  mount[MM_DRVR_MAX_MOUNTS];
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
+    uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];
 } MMDriver;
 
 #define MM_DRVR_MAGIC  0x4D4D6E74UL   /* 'MMnt' */

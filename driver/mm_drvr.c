@@ -160,15 +160,45 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
 
 /*
  * The transfer path.  Everything here runs in driver context, so the only
- * calls it may make are the pure ones: mm_map_locate resolves a virtual
- * block to a byte offset in the image file, and the log ring records what
- * happened.  No allocation, no File Manager, no Toolbox.
+ * calls it may make are the pure ones: mm_transfer_read walks the map and
+ * the log ring records what happened.  No allocation, no File Manager, no
+ * Toolbox.
+ *
+ * The work is in mm_transfer.c rather than here, because there it can be
+ * run — over real images, scattered across a synthetic disk, with every
+ * byte checked.  What is left in this file is the parameter block and the
+ * one call into the host disk's driver.
  */
+/*
+ * The one call into the host disk's own driver.  Whole blocks at a block
+ * number, which is all a disk driver offers and all mm_transfer_read
+ * asks for.
+ *
+ * TODO(spike): issue an asynchronous Device Manager read on
+ * mnt->hostDrvrRefNum.  Never a File Manager call — it is not reentrant
+ * and this runs at interrupt time.  Whether the completion routine can be
+ * a deferred task depends on DTInstall being available on the Plus's 128K
+ * ROM, which is unresolved; probe for it rather than testing the ROM
+ * version, because emulators and patched systems lie about it.  Until
+ * then this reports failure rather than returning a buffer of whatever
+ * the caller left in it.
+ */
+static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
+                                 uint32_t count, void *buf)
+{
+    MMMount *mnt = (MMMount *)ctx;
+
+    (void)mnt; (void)firstBlock; (void)count; (void)buf;
+    return kMMErrIO;
+}
+
 short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 {
     MMDriver *st;
     MMMount  *mnt;
-    uint32_t  vblock, fileOffset, contig;
+    MMDevice  dev;
+    MMStatus  status;
+    uint32_t  vblock, blocks;
     long      count;
     int       writing;
 
@@ -195,7 +225,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)wPrErr;
     }
 
-    if (pb->ioParam.ioReqCount < 0)
+    if (pb->ioParam.ioReqCount < 0 || pb->ioParam.ioPosOffset < 0)
         return (short)paramErr;
     count = pb->ioParam.ioReqCount;
 
@@ -206,37 +236,35 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)paramErr;
 
     vblock = (uint32_t)pb->ioParam.ioPosOffset / kMMPresentedBlockSize;
+    blocks = (uint32_t)count / kMMPresentedBlockSize;
 
-    if (mm_map_locate(&mnt->map, vblock, &fileOffset, &contig) != kMMOk) {
-        mm_log_event(&st->log, "range", (int32_t)vblock, (int32_t)count);
-        return (short)paramErr;
+    if (writing) {
+        /* Not reachable while every mount is write-protected, and left
+           unwritten rather than guessed at: writes belong in the shadow
+           file, which is a mount-time construction and not a second
+           transfer path. */
+        mm_log_event(&st->log, "nowrite", (int32_t)vblock, (int32_t)blocks);
+        return (short)wPrErr;
     }
 
-    mm_log_event(&st->log, writing ? "write" : "read",
-                 (int32_t)vblock, (int32_t)count);
+    dev.ctx        = mnt;
+    dev.blockSize  = mnt->hostBlockSize;
+    dev.blockCount = mnt->hostBlockCount;
+    dev.readBlocks = drvr_read_blocks;
 
-    /*
-     * TODO(spike): issue the transfer.  fileOffset is already an absolute
-     * byte offset on the host device — mm_compose_map resolved it at
-     * mount time — so this is an asynchronous Device Manager call to the
-     * host disk's own driver, never a File Manager call, which is not
-     * reentrant and would deadlock from here.
-     *
-     * It will need a buffer.  A device offset is not necessarily a
-     * multiple of 512: a Disk Copy image's payload starts 84 bytes into
-     * the file, and disk drivers read whole blocks.  So the read path is
-     * "read the covering blocks, copy out the middle", and the buffer for
-     * it belongs in this struct, allocated at Open like everything else.
-     *
-     * Whether the completion routine can be a deferred task depends on
-     * DTInstall being available on the Plus's 128K ROM, which is one of
-     * the unresolved questions.  Probe for it; do not test the ROM
-     * version, because emulators and patched systems lie about it.
-     */
-    (void)fileOffset;
-    (void)contig;
-    pb->ioParam.ioActCount = 0;
-    return (short)ioErr;
+    status = mm_transfer_read(&mnt->map, &dev, vblock, blocks,
+                              pb->ioParam.ioBuffer, st->bounce,
+                              MM_DRVR_BOUNCE_BYTES);
+
+    if (status != kMMOk) {
+        mm_log_event(&st->log, "readerr", (int32_t)vblock, (int32_t)status);
+        pb->ioParam.ioActCount = 0;
+        return (short)ioErr;
+    }
+
+    mm_log_event(&st->log, "read", (int32_t)vblock, (int32_t)blocks);
+    pb->ioParam.ioActCount = count;
+    return (short)noErr;
 }
 
 /* ------------------------------------------------------------------ */

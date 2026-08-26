@@ -169,7 +169,9 @@ static const struct TestCase kTests[] = {
     { "runtime",    test_runtime    },
     { "hfsextents", test_hfs_extents },
     { "compose",    test_compose    },
-    { "composefix", test_compose_fixtures }
+    { "composefix", test_compose_fixtures },
+    { "transfer",   test_transfer   },
+    { "transferfix", test_transfer_fixtures }
 };
 
 int main(int argc, char **argv)
