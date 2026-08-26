@@ -39,6 +39,7 @@ typedef enum {
     kMMErrUnsupported,  /* recognised, deliberately out of scope for v1    */
     kMMErrRange,        /* an offset or size does not fit in 31 bits       */
     kMMErrNoSpace,      /* a caller-supplied buffer or table is too small  */
+    kMMErrFragmented,   /* the image file is in too many pieces to mount   */
     kMMErrIO            /* the injected reader or block interface failed   */
 } MMStatus;
 
@@ -62,10 +63,23 @@ const char *mm_status_text(MMStatus st);
    caller.  Nothing in this library allocates. */
 #define MM_SCRATCH_MIN      2048
 
-/* Every format in scope for v1 compiles to one or two extents.  A format
-   that needs more than this does not belong in the core; that is the
-   check, not a limit to be raised when one fails. */
-#define MM_MAX_EXTENTS      8
+/*
+ * Every format in scope for v1 compiles to a single extent.  The cap is
+ * not about formats: it is about fragmentation.  Once a map has been
+ * composed against where the image file physically lives on the host
+ * volume, it has one extent per contiguous run of the file, and a file in
+ * more pieces than this cannot be mounted — mm_compose_map says so with
+ * kMMErrFragmented rather than truncating the volume.
+ *
+ * 64 extents is 1280 bytes in the driver's state block, which is nothing
+ * even on a Plus, and more runs than a file on a healthy volume has.
+ */
+#define MM_MAX_EXTENTS      64
+
+/* What PBGetFCBInfo hands back without going near the extents overflow
+   file.  Beyond three runs, the B-tree has to be walked — see
+   mm_compose.c. */
+#define MM_HFS_EXTENTS_PER_RECORD  3
 
 /* The virtual volume is always presented in 512-byte blocks, whatever the
    image's physical sector size. */
@@ -244,6 +258,81 @@ MMStatus mm_map_validate(const MMExtentMap *map);
  */
 MMStatus mm_map_locate(const MMExtentMap *map, uint32_t vblock,
                        uint32_t *fileOffset, uint32_t *contigBytes);
+
+/* ------------------------------------------------------------------ */
+/* Where the image file physically lives                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The driver may not call the File Manager — it is not reentrant, and the
+ * driver runs at interrupt time — so "byte 12345 of the image file" is a
+ * thing it cannot resolve.  Reads have to go to the host disk's own
+ * driver at absolute addresses, captured once at mount time while we are
+ * still in application context and the File Manager is legal.
+ *
+ * That capture produces this: one entry per contiguous run of the file.
+ */
+typedef struct {
+    uint32_t fileOffset;     /* byte offset within the image file       */
+    uint32_t byteCount;      /* length of this run                      */
+    uint32_t deviceOffset;   /* byte offset from the start of the disk  */
+} MMFileExtent;
+
+typedef struct {
+    uint32_t     count;
+    uint32_t     totalBytes;
+    MMFileExtent extent[MM_MAX_EXTENTS];
+} MMFileExtentList;
+
+/* One HFS extent descriptor: a start block and a length, both in
+   allocation blocks, both 16-bit — which is why an HFS volume stops at
+   65535 allocation blocks and therefore at 2 GB. */
+typedef struct {
+    uint16_t startBlock;
+    uint16_t blockCount;
+} MMHfsExtent;
+
+/*
+ * What it takes to turn an allocation block number into a byte offset on
+ * the device.  All three come from the host volume, not the image:
+ * volStartBlock from the drive queue entry or the partition map,
+ * allocBlockStart from drAlBlSt and allocBlockSize from drAlBlkSiz.
+ */
+typedef struct {
+    uint32_t volStartBlock;    /* 512-byte blocks, device to volume    */
+    uint16_t allocBlockStart;  /* 512-byte blocks, volume to block 0   */
+    uint32_t allocBlockSize;   /* bytes, a multiple of 512             */
+} MMHfsGeometry;
+
+/* Parse an HFS extent record: three descriptors, 12 bytes, as found in an
+   FCB and in the extents overflow B-tree. */
+MMStatus mm_hfs_parse_extent_record(const uint8_t *buf, uint32_t len,
+                                    MMHfsExtent *out);
+
+/*
+ * Turn a file's HFS extents into device byte ranges.  Runs that turn out
+ * to be adjacent on the disk are merged, which matters more than it
+ * sounds: HFS splits a file at allocation-block boundaries for reasons of
+ * its own, and a file that looks like six extents is often two.
+ */
+MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
+                             const MMHfsExtent *ext, uint32_t extCount,
+                             uint32_t fileBytes, MMFileExtentList *out);
+
+/*
+ * Compose the container's map with where the file physically is, giving a
+ * map whose fileOffset field is a byte offset on the device rather than
+ * in the file.  Nothing downstream changes: mm_map_locate does the same
+ * arithmetic either way, and that is the point of the design.
+ *
+ * Returns kMMErrFragmented when the result needs more than MM_MAX_EXTENTS
+ * entries, or when a run boundary falls inside a sector of a format whose
+ * payload is not the whole sector — a 2352-byte track split mid-sector
+ * cannot be described by a VExtent at all, and saying so beats emitting a
+ * map that reads the wrong bytes.
+ */
+MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
+                        MMExtentMap *out);
 
 /* ------------------------------------------------------------------ */
 /* ISO 9660                                                            */

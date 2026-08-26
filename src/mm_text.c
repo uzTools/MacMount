@@ -24,6 +24,7 @@ const char *mm_status_text(MMStatus st)
     case kMMErrUnsupported: return "Format recognised but not supported";
     case kMMErrRange:       return "Image is larger than 2 GB";
     case kMMErrNoSpace:     return "Buffer too small";
+    case kMMErrFragmented:  return "Image file is too fragmented to mount";
     case kMMErrIO:          return "Could not read the image file";
     default:                return "Unknown error";
     }

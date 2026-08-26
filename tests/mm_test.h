@@ -103,5 +103,8 @@ void test_shadow(void);
 void test_merge(void);
 void test_log(void);
 void test_runtime(void);
+void test_hfs_extents(void);
+void test_compose(void);
+void test_compose_fixtures(void);
 
 #endif /* MM_TEST_H */

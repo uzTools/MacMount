@@ -24,7 +24,7 @@ m68k, installs, and keeps its state where a driver must.
 ```
 $ make check
 ...
-186186 checks, 0 failures
+230765 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
 check_driver: 1959 bytes
@@ -34,9 +34,10 @@ check_driver: 1959 bytes
 
 ```
 make test     # host tests over the committed fixtures
+make m68ktest # the same suite on big-endian m68k, under qemu-m68k
 make m68k     # cross-compile the core and the .MacMount driver
-make check    # both
-./ci.sh       # everything, including sanitizers and a 32-bit build
+make check    # all three
+./ci.sh       # everything, plus sanitizers and a 32-bit build
 ```
 
 The cross build needs [Retro68](https://github.com/autc04/Retro68); the
@@ -83,6 +84,31 @@ Supported today: raw floppy and hard-disk images, Disk Copy 4.2, raw
 ISO/CDR, raw HFS, `.bin`/`.cue` Mode 1/2352, and Apple Partition Maps.
 Detection is always by content, never by extension.
 
+## Where the image file physically is
+
+The driver may not call the File Manager — it is not reentrant, and the
+driver runs at interrupt time — so "byte 12345 of the image file" is a
+question it cannot ask. `mm_compose_map` answers it once at mount time,
+turning the container's map into one whose offsets are absolute positions
+on the host disk. Nothing downstream changes: `mm_map_locate` does the
+same arithmetic either way, which is what the extent map was shaped for.
+
+One consequence decides what can be mounted rather than merely how. An
+output extent can only begin on a sector boundary, so every sector of the
+image has to lie inside one contiguous run of the file:
+
+| | fragmented file |
+|---|---|
+| raw images | fine — a sector is 512 bytes, and so is every run boundary |
+| Disk Copy 4.2 | refused — the payload starts 84 bytes in, so no run boundary is ever 512-aligned from it |
+| 2352-byte tracks | refused in practice — a boundary would have to fall on a multiple of 2352 |
+
+A fragmented image of the last two kinds is refused by name
+(`kMMErrFragmented`), and the remedy is a contiguous copy — the same
+`PBAllocContig` the shadow file already uses. Handling a block that
+straddles two runs is a change to the driver's read path, not to the map,
+and is not worth making until something mounts.
+
 ## Why the code looks the way it does
 
 Most of what seems fussy here is a hardware constraint:
@@ -110,8 +136,8 @@ Most of what seems fussy here is a hardware constraint:
 
 ## Testing
 
-`make test` runs 186,000 checks over 20 committed fixtures. The two that
-carry the most weight:
+`make test` runs 230,000 checks over 20 committed fixtures. The three
+that carry the most weight:
 
 - **The truncation sweep.** Every fixture, cut off at every prefix length,
   run through detection — with the buffer allocated to the exact length of
@@ -120,6 +146,9 @@ carry the most weight:
 - **The alignment sanitizer**, in `ci.sh`. x86 does not care about
   misaligned access and the 68000 does, so this is the only thing on a
   development machine that fails the way the target would.
+- **The whole suite on m68k**, under `qemu-m68k`. Big-endian and 32-bit,
+  which x86 is neither. It found a `memset` that called itself the first
+  time it ran.
 
 Fixtures are committed and `ci.sh` checks that the generator still
 produces them byte-for-byte. They are written by hand rather than by

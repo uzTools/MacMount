@@ -216,11 +216,17 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
                  (int32_t)vblock, (int32_t)count);
 
     /*
-     * TODO(spike): issue the transfer.  This is an asynchronous Device
-     * Manager call to the host disk's own driver at an absolute block
-     * address derived from fileOffset and the extents captured at mount
-     * time — never a File Manager call, which is not reentrant and would
-     * deadlock from here.
+     * TODO(spike): issue the transfer.  fileOffset is already an absolute
+     * byte offset on the host device — mm_compose_map resolved it at
+     * mount time — so this is an asynchronous Device Manager call to the
+     * host disk's own driver, never a File Manager call, which is not
+     * reentrant and would deadlock from here.
+     *
+     * It will need a buffer.  A device offset is not necessarily a
+     * multiple of 512: a Disk Copy image's payload starts 84 bytes into
+     * the file, and disk drivers read whole blocks.  So the read path is
+     * "read the covering blocks, copy out the middle", and the buffer for
+     * it belongs in this struct, allocated at Open like everything else.
      *
      * Whether the completion routine can be a deferred task depends on
      * DTInstall being available on the Plus's 128K ROM, which is one of

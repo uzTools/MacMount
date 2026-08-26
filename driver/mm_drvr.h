@@ -37,6 +37,14 @@ typedef struct {
     uint8_t     writeProtected;   /* announced, not merely enforced */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     fileRefNum;       /* the open image file            */
+    /*
+     * The composed map: its fileOffset field holds a byte offset on the
+     * host device, not in the image file.  The driver may not call the
+     * File Manager, so a file offset would be a question it cannot ask;
+     * mm_compose_map answers it once at mount time, in application
+     * context, and the arithmetic in mm_map_locate is identical either
+     * way.
+     */
     MMExtentMap map;
     DrvQEl      drive;            /* our synthetic drive queue entry */
 } MMMount;
