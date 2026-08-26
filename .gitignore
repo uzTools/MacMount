@@ -1,1 +1,7 @@
 build/
+
+# The Mini vMac harness: a Macintosh Plus ROM and System 6.0.8 are Apple's
+# and must never be committed, and the emulator builds are 14 MB of build
+# output.  tools/vmac/setup.sh fetches all of it and checks it by SHA-256.
+vmac/
+build-mac/

@@ -58,6 +58,15 @@ tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8
 make macprobe         # run the probe on an emulated Mac Plus
 ```
 
+`setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
+`.gitignore` covers it: a Macintosh Plus ROM and System 6.0.8 are Apple's
+and must never be committed. It is deliberately not under `build/`, which
+`make clean` removes — re-downloading 80 MB because someone cleaned a
+build is not a reasonable thing to do to anybody. If the sibling
+MacExtract project's cache is already populated it copies from there
+rather than downloading; copies, never links, so this project's tests
+cannot be broken by another project's housekeeping.
+
 The cross build needs [Retro68](https://github.com/autc04/Retro68); the
 Makefile expects it in `/opt/Retro68-build/toolchain`, overridable with
 `RETRO68=`. Regenerating the fixtures needs `hfsutils`, which Retro68

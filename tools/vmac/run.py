@@ -23,10 +23,14 @@ import subprocess
 import sys
 import time
 
-DEFAULT_VMAC_HOME = os.path.join(
-    os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
-    "macmount", "vmac")
-VMAC_HOME = os.environ.get("MM_VMAC_HOME", DEFAULT_VMAC_HOME)
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+
+# vmac/ in the repository, not a shared cache: the emulator, the ROM and
+# the System image are this project's own copies, so nothing here can be
+# broken — or written to — by another project's housekeeping.  .gitignore
+# covers it; none of it may be committed.
+VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
 EMU_WINDOW_NAME = "minivmac"
 

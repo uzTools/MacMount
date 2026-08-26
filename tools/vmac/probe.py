@@ -27,10 +27,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 
-DEFAULT_VMAC_HOME = os.path.join(
-    os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
-    "macmount", "vmac")
-VMAC_HOME = os.environ.get("MM_VMAC_HOME", DEFAULT_VMAC_HOME)
+VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
 # Must match IMAGE_VOLUME and IMAGE_NAME in mac/mm_probe.c.
 VOLUME_NAME = "MMTest"

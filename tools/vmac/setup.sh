@@ -4,12 +4,12 @@
 # Everything this fetches is either GPL source (Mini vMac) or Apple
 # copyrighted material (the Macintosh Plus ROM, System 6.0.8) that must NOT
 # be committed — the same rule fixtures/ follows for a different reason. So
-# it fetches by URL and verifies by SHA-256, into a directory outside the
-# repository. Deliberately not under build/: `make clean` removes that whole
+# it fetches by URL and verifies by SHA-256 into vmac/, which .gitignore
+# covers. Deliberately NOT under build/: `make clean` removes that whole
 # tree, and re-downloading 80 MB because someone cleaned a build is not a
 # reasonable thing to do to anybody.
 #
-#   $MM_VMAC_HOME   (default: ~/.cache/macmount/vmac/)
+#   $MM_VMAC_HOME   (default: vmac/ beside this repository's Makefile)
 #     vMac.ROM          128 KB Macintosh Plus ROM (checksum 4D1F8172)
 #     System6.hfv       System 6.0.8 hard-disk image
 #     mv-4M/minivmac    4 MB Mac Plus, all out
@@ -22,7 +22,8 @@
 #
 # Usage:  tools/vmac/setup.sh        (idempotent; skips what is there)
 set -e
-VMAC_HOME=${MM_VMAC_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/macmount/vmac}
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+VMAC_HOME=${MM_VMAC_HOME:-$REPO/vmac}
 mkdir -p "$VMAC_HOME"
 cd "$VMAC_HOME"
 
@@ -39,18 +40,24 @@ SYS_SHA=6be139b315cb61f0b482f0ef1deb35ff35a5ae2a35e04d407f5bd1d4b333d749
 
 check() { echo "$2  $1" | sha256sum -c - >/dev/null 2>&1; }
 
-# The sibling project MacExtract downloads the same three artefacts and
-# verifies them against the same hashes.  If its cache is already populated,
-# link rather than fetch: they are byte-identical by construction, and the
-# check below is what says so rather than the assumption.
+# The sibling project MacExtract fetches the same three artefacts and checks
+# them against the same hashes, so if its cache is populated there is no
+# reason to download them again.
+#
+# COPY, never link. A symlink would make this project's tests depend on
+# another project's cache: clean it, or rebuild its emulator with different
+# options, and MacMount breaks in a way that has nothing to do with
+# MacMount. Worse, anything that wrote through the link would be writing
+# into somebody else's working directory. 39 MB is a cheap price for not
+# being entangled.
 SIBLING=${XDG_CACHE_HOME:-$HOME/.cache}/macextract/vmac
 
 borrow() {  # borrow <name> <sha256>
     [ -e "$1" ] && return 0
     [ -f "$SIBLING/$1" ] || return 1
     check "$SIBLING/$1" "$2" || return 1
-    ln -s "$SIBLING/$1" "$1"
-    echo "linked $1 from the macextract cache"
+    cp "$SIBLING/$1" "$1"
+    echo "copied $1 from the macextract cache"
 }
 
 fetch() {   # fetch <url> <dest> <sha256>
@@ -86,8 +93,8 @@ fi
 build_mv() {    # build_mv <dir> <memsize> <speed>
     [ -e "$1/minivmac" ] && { echo "have $1/minivmac"; return 0; }
     if [ -x "$SIBLING/$1/minivmac" ]; then
-        ln -s "$SIBLING/$1" "$1"
-        echo "linked $1 from the macextract cache"
+        cp -a "$SIBLING/$1" "$1"
+        echo "copied $1 from the macextract cache"
         return 0
     fi
     rm -rf "$1"
