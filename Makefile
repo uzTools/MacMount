@@ -23,6 +23,20 @@ CORE_HDR = include/macmount.h $(wildcard src/*.h)
 TEST_SRC = $(wildcard tests/unit_*.c)
 TEST_BIN = $(BUILD)/unit_tests
 
+# --------------------------------------------------- m68k, running
+
+# The core is written for a big-endian 32-bit machine, and x86 is neither.
+# m68k-linux plus qemu-m68k runs the whole suite on one, which is how the
+# both-endian ISO 9660 fields and every 32-bit assumption get checked
+# rather than reasoned about.
+#
+# What this tier does not prove: it is a 68020, so misaligned access does
+# not fault the way a 68000's does.  The alignment sanitizer in ci.sh
+# covers that, and the Retro68 build covers the 68000 instruction set.
+M68KL_CC   ?= m68k-linux-gnu-gcc
+QEMU_M68K  ?= qemu-m68k
+M68KL_BUILD = $(BUILD)/m68k-linux
+
 # ---------------------------------------------------------------- m68k
 
 RETRO68 ?= /opt/Retro68-build/toolchain
@@ -45,7 +59,7 @@ M68K_WARN  = -std=c99 -Wall -Wextra -Wshadow -Wconversion -Wvla -pedantic -Werro
 # of functions the driver reaches.  The m68k-core target below links
 # everything, with no library at all, so it stays that way.
 M68K_FLAGS = -Os -mpcrel -fno-common -ffreestanding -ffunction-sections \
-             -fdata-sections -fomit-frame-pointer
+             -fdata-sections -fomit-frame-pointer -DMM_NO_LIBC=1
 M68K_BUILD = $(BUILD)/m68k
 
 DRVR_SRC = driver/mm_drvr.c
@@ -70,6 +84,19 @@ fixtures: tools/make_fixtures.py
 
 test: $(TEST_BIN)
 	$(TEST_BIN) fixtures
+
+# --------------------------------------------------- m68k, running
+
+$(M68KL_BUILD):
+	mkdir -p $@
+
+$(M68KL_BUILD)/unit_tests: $(TEST_SRC) $(CORE_SRC) $(CORE_HDR) tests/mm_test.h \
+                           | $(M68KL_BUILD)
+	$(M68KL_CC) $(WARN) -O2 -g -static $(INC) -Itests \
+	    $(TEST_SRC) $(CORE_SRC) -o $@
+
+m68ktest: $(M68KL_BUILD)/unit_tests
+	$(QEMU_M68K) $(M68KL_BUILD)/unit_tests fixtures
 
 # ---------------------------------------------------------------- m68k
 
@@ -104,7 +131,8 @@ $(M68K_BUILD)/MacMount.drvr: $(DRVR_OBJ) driver/drvr.ld
 	    $(M68K_BUILD)/drvr_moved.bin
 	cmp $@ $(M68K_BUILD)/drvr_moved.bin \
 	    || (echo "FAIL: driver is not position-independent" >&2; exit 1)
-	python3 tools/check_driver.py $(M68K_BUILD)/drvr_at_0.elf $@
+	python3 tools/check_driver.py $(M68K_BUILD)/drvr_at_0.elf $@ \
+	    $(M68K_BUILD)/mm_runtime.o
 
 # The driver reaches only a few core functions, and --gc-sections drops
 # the rest, so building it proves less than it looks.  This links every
@@ -118,9 +146,9 @@ $(M68K_BUILD)/core_complete.elf: $(CORE_M68K_OBJ) driver/drvr.ld
 
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf
 
-check: test m68k
+check: test m68ktest m68k
 
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test fixtures m68k check clean
+.PHONY: all test fixtures m68k m68ktest check clean

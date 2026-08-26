@@ -21,7 +21,15 @@ The third invariant, that the code contains no absolute addresses, is
 checked in the Makefile by linking twice at different text addresses and
 comparing the bytes.
 
-    python3 tools/check_driver.py <driver.elf> <driver.bin>
+  3. mm_runtime.c defines memcpy and memset because a DRVR link has no
+     library to take them from.  Both are byte loops, and GCC is entirely
+     willing to recognise the loop inside memset as a memset and replace
+     it with a call to itself.  -ffreestanding stops that; if it is ever
+     dropped, the driver builds and links cleanly and then hangs on real
+     hardware the first time anything clears a struct.  So both are
+     disassembled and required to contain no call of any kind.
+
+    python3 tools/check_driver.py <driver.elf> <driver.bin> <runtime.o>
 """
 
 import struct
@@ -64,6 +72,48 @@ def check_sections(elf):
     print("check_driver: no A5-addressed data")
 
 
+def check_runtime_selfcall(obj):
+    """The memory primitives must contain no calls at all.
+
+    A byte loop compiles to compares, moves and short branches.  Anything
+    that transfers control elsewhere — bsr, jsr, or the pc-relative `lea`
+    plus `jmp` GCC emits for a tail call — means the loop was recognised
+    and replaced by a call to the very function it is inside.
+    """
+    for name in ("memcpy", "memset"):
+        out = subprocess.run([OBJDUMP, "-d", "--disassemble=" + name, obj],
+                             check=True, capture_output=True, text=True).stdout
+
+        # Keep only the function's own section.  The .macsbug section that
+        # follows it holds the symbol name as text, and disassembling those
+        # bytes produces whatever instructions they happen to spell.
+        body = []
+        wanted = ".text.%s:" % name
+        in_section = False
+        for line in out.splitlines():
+            if line.startswith("Disassembly of section"):
+                in_section = line.rstrip().endswith(wanted)
+                continue
+            if in_section:
+                body.append(line)
+
+        if not body:
+            fail("%s is not defined in %s" % (name, obj))
+
+        for line in body:
+            parts = line.split("\t")
+            if len(parts) < 3:
+                continue
+            mnemonic = parts[2].split()[0] if parts[2].split() else ""
+            if mnemonic.startswith(("jmp", "jsr", "bsr")):
+                fail("%s contains a %s: GCC recognised the byte loop inside "
+                     "it and replaced it with a call to itself, which is an "
+                     "infinite recursion on the target.  -ffreestanding is "
+                     "what prevents this." % (name, mnemonic))
+
+    print("check_driver: memory primitives contain no calls")
+
+
 def check_header(binary):
     with open(binary, "rb") as f:
         data = f.read()
@@ -103,12 +153,13 @@ def check_header(binary):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
 
     check_sections(sys.argv[1])
     check_header(sys.argv[2])
+    check_runtime_selfcall(sys.argv[3])
     print("check_driver: ok")
 
 

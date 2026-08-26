@@ -5,7 +5,8 @@
 #      proves the script that made them still makes them)
 #   2. host tests under ASan + UBSan + the alignment sanitizer
 #   3. host tests as 32-bit, where long is 32 bits like the target's
-#   4. the m68k cross build: the driver, its invariants, and a link of
+#   4. the whole suite on big-endian 32-bit m68k, under qemu-m68k
+#   5. the m68k cross build: the driver, its invariants, and a link of
 #      the whole core against nothing at all
 #
 # The alignment sanitizer is not optional here.  The 68000 raises an
@@ -43,6 +44,13 @@ if echo 'int main(void){return 0;}' | gcc -m32 -x c - -o /dev/null 2>/dev/null; 
     make BUILD=build/m32 CFLAGS="-O2 -g -m32" test || fail "32-bit tests"
 else
     echo "    (no 32-bit multilib; skipped)"
+fi
+
+echo "=== core on big-endian m68k, under qemu ==="
+if command -v m68k-linux-gnu-gcc >/dev/null && command -v qemu-m68k >/dev/null; then
+    make m68ktest || fail "m68k tests"
+else
+    echo "    (no m68k-linux toolchain or qemu-m68k; skipped)"
 fi
 
 echo "=== m68k cross build ==="

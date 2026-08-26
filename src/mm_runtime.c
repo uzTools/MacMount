@@ -22,6 +22,14 @@
  * They are slower than libgcc's.  mm_map_locate calls them once per read
  * request, against a floppy seek; it does not matter, and being able to
  * test the code that computes every block address on a Plus does.
+ *
+ * MM_NO_LIBC, not __m68k__, is what turns the definitions at the bottom
+ * of this file on.  The distinction is not pedantry: m68k-linux is also
+ * __m68k__ and does have a libc, and defining memset there — without
+ * -ffreestanding to stop GCC recognising the byte loop inside it as a
+ * memset and calling itself — recurses until the stack runs out.  That is
+ * a segfault before main, with no output and no syscalls to trace, and it
+ * is what the qemu-m68k tier found the first time it ran.
  */
 
 #include "mm_runtime.h"
@@ -88,7 +96,7 @@ uint32_t mm_umul32(uint32_t a, uint32_t b)
 
 /* ------------------------------------------------------------------ */
 
-#if defined(__m68k__)
+#if defined(MM_NO_LIBC)
 
 /*
  * The names GCC actually emits.  Defining them here means the linker
@@ -151,4 +159,4 @@ void *memset(void *dst, int c, size_t n)
     return dst;
 }
 
-#endif /* __m68k__ */
+#endif /* MM_NO_LIBC */

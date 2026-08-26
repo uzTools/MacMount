@@ -6,8 +6,8 @@
  * to __udivsi3, __umodsi3 and __mulsi3 resolve to, and on the host they
  * are dead code that exists to be checked against the native operators.
  *
- * memcpy and memset are defined alongside them in mm_runtime.c, for m68k
- * only; the host already has its own.
+ * memcpy and memset are defined alongside them in mm_runtime.c, only when
+ * MM_NO_LIBC says there is no library to take them from.
  */
 
 #ifndef MM_RUNTIME_H
