@@ -1,8 +1,7 @@
 # PROGRESS
 
-What has been built and, for each claim, what actually checked it. Read this
-and `OPEN_ITEMS.md` at session start; `CLAUDE.md` holds the constraints and
-the settled decisions and does not track state.
+What has been built and, for each claim, what actually checked it. Read this, `VERIFIED.md` and `OPEN_ITEMS.md` at session start; `CLAUDE.md`
+holds the constraints and the settled decisions and does not track state.
 
 One rule: **nothing is listed here that has not been run.** "Compiles" is
 not "works", and the difference has cost this project two afternoons.
@@ -105,21 +104,9 @@ goes through the bounce buffer.
 
 ## What has NOT been run
 
-Stated plainly, because the list above is only worth something if this one
-is honest.
+`VERIFIED.md` carries this, as a table rather than a list — including the
+three Macintosh results that are informative rather than green, and the
+things that have never run anywhere at all.
 
-- **Any system but 6.0.8.** No System 7, 8 or 9 has been booted. The
-  architecture says the middle layer is identical from 6 to 9.2.2; that is
-  a design claim, not a result.
-- **Real hardware.** Mini vMac only.
-- **Writing.** No write has ever been issued to a mounted volume. The
-  driver returns `wPrErr`, which is the read-only default and not a test of
-  the write path, because there is no write path.
-- **The shadow file** as anything but pure logic over injected interfaces.
-- **ISO 9660 as a mounted volume.** Detection and parsing are tested; no
-  ISO image has been mounted, because that needs Foreign File Access to
-  attach to a synthetic drive queue entry and nobody has tried.
-- **An image in more than three extents.** The probe reports
-  `kMMErrFragmented` by name, which is correct behaviour and not a mount.
-- **Asynchronous completion.** The driver's read is synchronous.
-- **`.bin`/`.cue`** on a Macintosh. Composed and read on Linux only.
+It is the part of the documentation most worth keeping honest: everything
+above is only worth something if that is.

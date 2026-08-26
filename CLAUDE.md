@@ -110,7 +110,8 @@ track state. The authoritative status is:
 
 | file | holds | read it |
 |---|---|---|
-| `PROGRESS.md` | what each milestone delivered, and **what actually checked it** — including a list of what has never been run | at session start |
+| `VERIFIED.md` | **what has actually been run, and where** — a table, with the gaps as empty cells | at session start, and before believing any claim |
+| `PROGRESS.md` | what each milestone delivered and what checked it | at session start |
 | `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each | at session start |
 | `MACOS-NOTES.md` | platform facts that cost hours and whose failure mode is a machine that stops | before touching the driver or anything on the Mac |
 | `README.md` | how to build and run, including the emulator | first |

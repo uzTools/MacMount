@@ -3,7 +3,8 @@
 Part 1 is what is deliberately **not** being built, so nobody re-proposes
 it. Part 2 is what is missing, and what would close each item.
 
-`PROGRESS.md` has what exists and how it was checked. `CLAUDE.md` has the
+`VERIFIED.md` has what has been run and where; this file does not repeat
+it. `PROGRESS.md` has what each milestone delivered. `CLAUDE.md` has the
 constraints and the decisions that are settled and must not be
 relitigated.
 
@@ -72,8 +73,14 @@ decides whether ISO 9660 support is a cheap reuse of Apple's stack or a
 full external file system project, and it interacts with whether the volume
 should be presented in 512-byte or 2048-byte logical blocks.
 
-Nothing has tried. The presentation size is a named constant in
-`driver/mm_drvr.c` so the answer is a one-line change.
+What is already known, from running it: an ISO image and a Mode 1
+2352-byte CD track both compose correctly and read byte-for-byte
+correctly on a Macintosh Plus, the drive queue entry is accepted, and
+`PBMountVol` gets as far as `-57` (`extFSErr`) — the File Manager asking
+for an external file system and finding none. So everything below the file
+system works; what is missing is something to claim ISO 9660, and the
+`dQFSID` in the drive queue entry to name it. The presentation size is a
+named constant in `driver/mm_drvr.c` so that half is a one-line change.
 
 ### 2.4 Writing
 
@@ -89,7 +96,7 @@ bounce buffer implies.
 
 ### 2.5 Systems above 6.0.8
 
-Nothing but System 6.0.8 has been booted. `tools/vmac/setup.sh` builds only
+Nothing but System 6.0.8 has been booted (`VERIFIED.md`). `tools/vmac/setup.sh` builds only
 Mac Plus emulators; a System 7 image and a later machine would be the next
 tier. Mini vMac's Mac Plus runs up to 7.5.5 on the same 68000, so System 7
 costs an image and nothing else. Mac OS 8 and 9 need a different emulator.

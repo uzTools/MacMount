@@ -1,0 +1,96 @@
+# VERIFIED
+
+What has actually been run, and where. Gaps are visible as empty cells
+rather than as prose somebody has to remember to update.
+
+This document says what the **status** is. `OPEN_ITEMS.md` says what to
+**do** about it, and does not repeat the table. `PROGRESS.md` says what
+each milestone delivered.
+
+Nothing may be marked run here that has not been run.
+
+---
+
+## Tiers
+
+| tier | what it is | what only it can catch |
+|---|---|---|
+| **host** | x86-64, `make test`, plus ASan + UBSan + alignment sanitizer and a 32-bit build in `ci.sh` | reads past a buffer; misaligned access the 68000 would fault on |
+| **qemu** | m68k-linux under `qemu-m68k`, `make m68ktest` | big-endian and 32-bit `long` under real target codegen |
+| **link** | Retro68 cross build, `make m68k` | absolute addresses in a DRVR, A5-addressed data, an outside dependency |
+| **Plus 4M** | System 6.0.8, Macintosh Plus, 4 MB, Mini vMac | anything involving the real OS |
+| **Plus 1M** | the same at 1 MB — the floor target `CLAUDE.md` names | running out of memory |
+
+`ci.sh` runs host, qemu and link. The two Mac tiers are `make macprobe`
+and are **not** in `ci.sh`: they need an emulator, a ROM and a System
+image, none of which can be committed.
+
+## Code
+
+| | host | qemu | link | Plus |
+|---|---|---|---|---|
+| detection, all in-scope formats | ✓ | ✓ | ✓ | see below |
+| ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
+| HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
+| extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
+| composition to device offsets | ✓ | ✓ | ✓ | ✓ |
+| read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
+| shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
+| driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
+| 32-bit software arithmetic | ✓ | ✓ | ✓ | ✓ |
+
+`·` means the code exists and passes elsewhere, and has never run there.
+
+## On a Macintosh
+
+Every row: the probe captured the file's real extents, composed the map,
+and compared a block read through the File Manager against the same block
+read through the host disk's driver at the composed device offset. Then it
+tried to mount.
+
+| image | blocks agree | mounts | file read back |
+|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 62/62, 4M and 1M | ✓ 4M, 1M | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2 | 62/62, 4M and 1M | ✓ 4M, 1M | ✓ |
+| `apm_hfs.img` — Apple Partition Map | 62/62, 1M | ✓ 1M | ✓ |
+| `cd_mode1_2352.bin` — Mode 1 CD track | 42/42, 1M | `-57` | — |
+| `iso_basic.iso` — raw ISO 9660 | 42/42, 1M | `-57` | — |
+| `mfs_400k.img` — synthetic MFS | 62/62, 1M | `-60` | — |
+
+Three of those are worth reading carefully.
+
+**Disk Copy 4.2 is the hardest read case.** Its payload starts 84 bytes
+into the file, so no block of that volume is device-aligned and every one
+goes through the bounce buffer. It mounts.
+
+**The 2352-byte CD track agrees byte for byte.** Every one of those 42
+blocks needed the sync pattern and header stripped and the ECC skipped, on
+a Macintosh Plus, against what the File Manager reads out of the same file.
+The sector unwrapping is verified; only the file system on top is not.
+
+**`-57` is `extFSErr`, and it is a result rather than a failure.** The
+drive queue entry was accepted, the driver was called, and the File Manager
+got far enough to decide the volume needs an *external file system* — which
+is exactly the Foreign File Access question in `OPEN_ITEMS.md` §2.3. The
+path is viable up to the point where somebody has to claim ISO 9660.
+
+**`-60` is `badMDBErr`, and it says nothing about MFS.** That fixture is a
+hand-written master directory block with no directory and no allocation map
+behind it; it exists to exercise detection. The File Manager is right to
+refuse it. MFS mounting is untested, not broken.
+
+## Never run anywhere
+
+- **Writing.** No write has ever been issued to a mounted volume. The
+  driver announces write protection and returns `wPrErr`, which is the
+  read-only default, not a test of a write path — there is no write path.
+- **Any system but 6.0.8.** No System 7, 8 or 9 has been booted. That the
+  virtual-volume layer is identical from 6 to 9.2.2 is a design claim in
+  `CLAUDE.md`, not a result.
+- **Real hardware.** Mini vMac only.
+- **Asynchronous completion.** The driver's read is synchronous.
+- **An image in more than three extents.** Refused by name, which is
+  correct behaviour and not a mount.
+- **`.cue` sheet parsing on a Macintosh.** The `.bin` was mounted by
+  content detection; nothing has read a `.cue` on the Mac.
+- **The control panel.** Does not exist.

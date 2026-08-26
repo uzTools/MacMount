@@ -13,7 +13,9 @@ So this checks the claims that can be checked mechanically:
   2. every `make` target named exists in the Makefile
   3. every C identifier named in backticks that looks like one of ours
      (mm_*, kMM*, MM_*) is defined somewhere in the tree
-  4. the four documents a new session is told to read are all present
+  4. the documents a new session is told to read are all present
+  5. every Markdown file is named by CLAUDE.md, so a new document cannot
+     be added and then go unmentioned to the session that needs it
 
 It cannot check that the prose is right. It can check that nothing it
 points at has been deleted, which is the failure that actually happens.
@@ -29,7 +31,12 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Files CLAUDE.md sends a new session to. If one of these disappears, a
 # cold start has nothing to orient on.
 REQUIRED = ["README.md", "CLAUDE.md", "PROGRESS.md", "OPEN_ITEMS.md",
-            "MACOS-NOTES.md"]
+            "VERIFIED.md", "MACOS-NOTES.md"]
+
+# CLAUDE.md is what a cold session reads first, so every other document has
+# to be reachable from it.  A document nobody is told about is a document
+# nobody reads, which is the same as not having written it.
+INDEX = "CLAUDE.md"
 
 # A path-shaped thing inside backticks.
 PATH_RE = re.compile(r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+)`")
@@ -102,6 +109,12 @@ def main():
             if ident not in sources:
                 problems.append("%s names %s, which is defined nowhere in "
                                 "the tree" % (doc, ident))
+
+    index = open(os.path.join(REPO, INDEX), encoding="utf-8").read()
+    for doc in markdown_files():
+        if doc != INDEX and ("`%s`" % doc) not in index:
+            problems.append("%s is not named in %s, so a session that "
+                            "starts cold will never find it" % (doc, INDEX))
 
     if problems:
         for p in problems:

@@ -84,6 +84,7 @@ already builds. Neither is needed for `make test`.
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
+| `VERIFIED.md` | what has been run, and where |
 | `PROGRESS.md` | what is built, and what actually checked it |
 | `OPEN_ITEMS.md` | what is missing, and what is out of scope on purpose |
 | `MACOS-NOTES.md` | what the Macintosh does not document |
