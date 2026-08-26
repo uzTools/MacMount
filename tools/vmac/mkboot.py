@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""mkboot.py — build a System 6.0.8 boot volume that launches an app at boot.
+
+The Mac boots straight into the given application instead of the Finder, by
+rewriting the shell name in the boot blocks: offset 0x1A of the volume is a
+Str15 naming the application the ROM hands control to, normally "Finder".
+
+No Finder means no desktop, no mouse automation and nothing else competing
+for the heap — which matters here for a reason beyond tidiness. MacMount
+installs a driver and adds a drive queue entry, and the Finder reacts to
+both. With it out of the way, anything that happens is ours.
+
+    mkboot.py <stock.hfv> <app.bin> <out.hfv> --app-name MMProbe
+              [--data FILE:MACNAME]...
+
+<app.bin> is the MacBinary a Retro68 build produces; its resource fork is
+what makes it an application, so it goes in with hcopy -m.
+
+--data copies a host file in as a plain data fork, creating folders in the
+path as needed. That is how a disk image to be mounted gets onto the volume:
+MacMount opens what it is given by name, and a data fork is all an image is.
+
+--finder leaves the Finder as the shell and puts the app at the volume root,
+for the cases where the question is what the Finder does — whether a mounted
+volume's icon appears on the desktop, for one, which is the only place that
+can be seen.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+BOOT_SHELL_OFFSET = 0x1A          # Str15, normally "Finder"
+SYS_FOLDER = "System Folder"      # where the ROM looks for the shell
+BOOT_SHELL_FIELD = 16             # length byte + 15
+
+
+def hfs(*args):
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("mkboot: %s failed: %s"
+                         % (" ".join(args), r.stderr.strip() or r.stdout.strip()))
+    return r.stdout
+
+
+def set_boot_shell(path, name):
+    """Point the boot blocks at a different application."""
+    raw = name.encode("mac_roman")
+    if len(raw) > BOOT_SHELL_FIELD - 1:
+        raise SystemExit("mkboot: shell name %r is longer than 15 characters"
+                         % name)
+    with open(path, "r+b") as f:
+        f.seek(0)
+        if f.read(2) != b"LK":
+            raise SystemExit("mkboot: %s has no boot blocks" % path)
+        f.seek(BOOT_SHELL_OFFSET)
+        f.write(bytes([len(raw)]) + raw + b" " * (BOOT_SHELL_FIELD - 1 - len(raw)))
+
+
+KEEP = {"System", "Finder"}       # everything else in the System Folder goes
+
+
+def hdir_entries(path):
+    """(name, is_folder) for everything in a folder.
+
+    surrogateescape, not utf-8: Mac Roman file names are not UTF-8 and the
+    stock image ships one with a trademark sign in it.  Round-tripping the
+    raw bytes through str is what lets the name go straight back to hdel.
+
+    Files and folders do not have the same number of columns — a file
+    carries type/creator, resource size and data size where a folder
+    carries an item count and the word "items" — so the name starts in a
+    different place for each.
+    """
+    out = subprocess.run(["hdir", path], capture_output=True, text=True,
+                         errors="surrogateescape")
+    entries = []
+    for line in out.stdout.splitlines():
+        if not line.strip():
+            continue
+        if line[0] == "d":
+            parts = line.split(None, 6)
+            if len(parts) == 7:
+                entries.append((parts[6], True))
+        elif line[0] == "f":
+            parts = line.split(None, 7)
+            if len(parts) == 8:
+                entries.append((parts[7], False))
+    return entries
+
+
+def remove_tree(path):
+    for name, is_folder in hdir_entries(path):
+        child = path + ":" + name
+        if is_folder:
+            remove_tree(child)
+            subprocess.run(["hrmdir", child], capture_output=True)
+        else:
+            subprocess.run(["hdel", child], capture_output=True)
+
+
+def strip_system_folder():
+    """Leave the System Folder holding only System and Finder.
+
+    On a 4 MB machine this is tidiness.  On the 1 MB floor target it is the
+    difference between a result and a wordless alert a few seconds into the
+    boot: the stock image ships a System Folder full of INITs and cdevs,
+    and there is no room left for anything of ours.
+
+    Only the System Folder.  What sits at the volume root is never loaded
+    and costs no memory, and clearing it is not reliably possible anyway:
+    the stock image has a folder that hdir reports as empty and hrmdir
+    refuses as non-empty, which is an invisible file, and chasing it would
+    buy nothing but the appearance of tidiness.
+    """
+    for name, is_folder in hdir_entries(":" + SYS_FOLDER):
+        if name in KEEP:
+            continue
+        child = ":%s:%s" % (SYS_FOLDER, name)
+        if is_folder:
+            remove_tree(child)
+            subprocess.run(["hrmdir", child], capture_output=True)
+        else:
+            subprocess.run(["hdel", child], capture_output=True)
+
+    left = {n for n, _ in hdir_entries(":" + SYS_FOLDER)}
+    if not KEEP.issubset(left):
+        raise SystemExit("mkboot: stripping removed something it should not: "
+                         "System Folder now holds %s" % sorted(left))
+
+
+def ensure_folders(macpath):
+    """hmkdir every folder along a colon-separated Mac path."""
+    parts = macpath.split(":")
+    for i in range(1, len(parts)):
+        folder = ":".join(parts[:i])
+        if folder:
+            subprocess.run(["hmkdir", folder], capture_output=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stock")
+    ap.add_argument("app")
+    ap.add_argument("out")
+    ap.add_argument("--app-name", default="MMProbe")
+    ap.add_argument("--data", action="append", default=[])
+    ap.add_argument("--finder", action="store_true")
+    ap.add_argument("--keep-extras", action="store_true",
+                    help="leave the stock System Folder alone")
+    args = ap.parse_args()
+
+    shutil.copyfile(args.stock, args.out)
+
+    hfs("hmount", args.out)
+    try:
+        if not args.keep_extras:
+            strip_system_folder()
+        if args.finder:
+            # At the root, where the Finder's volume window shows it.
+            hfs("hcopy", "-m", args.app, ":" + args.app_name)
+        else:
+            # The shell application is looked up in the BLESSED folder, not at
+            # the root.  An app at the root with its name in the boot blocks
+            # produces a wordless alert a few seconds into the boot and
+            # nothing else — which reads as "the app crashed" and is not.
+            hfs("hcopy", "-m", args.app,
+                ":%s:%s" % (SYS_FOLDER, args.app_name))
+        for spec in args.data:
+            host, _, macname = spec.partition(":")
+            if not macname:
+                raise SystemExit("mkboot: --data wants FILE:MACNAME, got %r"
+                                 % spec)
+            ensure_folders(macname)
+            hfs("hcopy", "-r", host, ":" + macname)
+    finally:
+        subprocess.run(["humount", args.out], capture_output=True)
+
+    if not args.finder:
+        set_boot_shell(args.out, args.app_name)
+
+    print("mkboot: %s boots into %s"
+          % (args.out, "Finder" if args.finder else args.app_name))
+
+
+if __name__ == "__main__":
+    main()

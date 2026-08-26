@@ -38,6 +38,9 @@ make m68ktest # the same suite on big-endian m68k, under qemu-m68k
 make m68k     # cross-compile the core and the .MacMount driver
 make check    # all three
 ./ci.sh       # everything, plus sanitizers and a 32-bit build
+
+tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8
+make macprobe         # run the probe on an emulated Mac Plus
 ```
 
 The cross build needs [Retro68](https://github.com/autc04/Retro68); the
@@ -108,6 +111,42 @@ A fragmented image of the last two kinds is refused by name
 `PBAllocContig` the shadow file already uses. Handling a block that
 straddles two runs is a change to the driver's read path, not to the map,
 and is not worth making until something mounts.
+
+## On a real Macintosh
+
+The one question the Linux tests cannot answer is where the image file
+physically is: that comes from the File Manager and from structures the OS
+owns, and until it is right nothing can mount.
+
+`mac/mm_probe.c` answers it by making the machine the oracle. It captures
+the file's extents, composes the map, and then reads the same block two
+ways — through the File Manager at an offset in the image file, and
+through the host disk's own driver at the absolute device offset the
+composed map computed, which is the path the driver will use with the File
+Manager nowhere in it. If those disagree the map is wrong.
+
+It runs as the boot shell, with no Finder, and reports by drawing on the
+screen, because a Mac with no Finder has no other way to tell anybody
+anything. `make macprobe` builds the disks, boots System 6.0.8 under Mini
+vMac and photographs the result.
+
+On **System 6.0.8, Macintosh Plus, 1 MB** — the floor target — a raw 800K
+HFS image and a Disk Copy 4.2 image both report *map agrees with the disk*
+over 62 blocks sampled across the volume. The Disk Copy case is the one
+that matters most: its payload starts 84 bytes into the file, so no block
+of that volume is device-aligned and every one of them goes through the
+bounce buffer.
+
+Two things the emulator taught that no amount of reasoning had:
+
+- The stock System 6 volume breaks an 800K file into **four** runs, and an
+  FCB holds three. The extents overflow B-tree is not a hypothetical.
+- A file's extents are not available from any documented call.
+  `PBGetFCBInfo` gives the first allocation block and stops, so the three
+  an FCB carries are read out of the FCB array — which is what every disk
+  mounter of the period did, and why the two-way read exists: a wrong
+  offset there does not produce a wrong number, it produces two reads that
+  disagree.
 
 ## The read path
 

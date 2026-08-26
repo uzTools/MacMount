@@ -146,9 +146,29 @@ $(M68K_BUILD)/core_complete.elf: $(CORE_M68K_OBJ) driver/drvr.ld
 
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf
 
+# ------------------------------------------------- on a real Macintosh
+
+# The Mac test application, and the probe that runs it under Mini vMac.
+# Not part of `check`: it needs an emulator, a ROM and a System 6 image,
+# none of which can be committed.  tools/vmac/setup.sh fetches them.
+RETRO68_CMAKE = $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
+
+macapp:
+	mkdir -p build-mac
+	cd build-mac && cmake ../mac \
+	    -DCMAKE_TOOLCHAIN_FILE=$(RETRO68_CMAKE) >/dev/null
+	$(MAKE) -C build-mac
+
+# What the host tests cannot answer: where the image file physically is.
+# MMProbe reads the same block through the File Manager and through the
+# disk's driver at the composed device offset, and compares.
+macprobe: macapp
+	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
+	python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
+
 check: test m68ktest m68k
 
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test fixtures m68k m68ktest check clean
+.PHONY: all test fixtures m68k m68ktest macapp macprobe check clean

@@ -1,0 +1,114 @@
+#!/bin/sh
+# setup.sh — one-time build of the Mini vMac harness.
+#
+# Everything this fetches is either GPL source (Mini vMac) or Apple
+# copyrighted material (the Macintosh Plus ROM, System 6.0.8) that must NOT
+# be committed — the same rule fixtures/ follows for a different reason. So
+# it fetches by URL and verifies by SHA-256, into a directory outside the
+# repository. Deliberately not under build/: `make clean` removes that whole
+# tree, and re-downloading 80 MB because someone cleaned a build is not a
+# reasonable thing to do to anybody.
+#
+#   $MM_VMAC_HOME   (default: ~/.cache/macmount/vmac/)
+#     vMac.ROM          128 KB Macintosh Plus ROM (checksum 4D1F8172)
+#     System6.hfv       System 6.0.8 hard-disk image
+#     mv-4M/minivmac    4 MB Mac Plus, all out
+#     mv-1M/minivmac    1 MB Mac Plus, all out — the floor target
+#     mv-4M-1x, mv-1M-1x  the same at authentic 7 MHz
+#
+# RAM size and speed are both COMPILE-time options in Mini vMac, which is
+# why there are four builds rather than four flags. 1 MB is the floor target
+# CLAUDE.md names, and only a 1x build may be quoted for timing.
+#
+# Usage:  tools/vmac/setup.sh        (idempotent; skips what is there)
+set -e
+VMAC_HOME=${MM_VMAC_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/macmount/vmac}
+mkdir -p "$VMAC_HOME"
+cd "$VMAC_HOME"
+
+MV_URL=https://www.gryphel.com/d/minivmac/minivmac-36.04/minivmac-36.04.src.tgz
+MV_SHA=9b7343cec87723177a203e69ad3baf20f49b4e8f03619e366c4bf2705167dfa4
+
+# Mac Plus ROM v3 — the last one, and the one Mini vMac wants.
+ROM_URL=https://archive.org/download/mac_rom_archive_-_as_of_8-19-2011/mac_rom_archive_-_as_of_8-19-2011.zip
+ROM_MEMBER='4D1F8172 - MacPlus v3.ROM'
+ROM_SHA=dd908e2b65772a6b1f0c859c24e9a0d3dcde17b1c6a24f4abd8955846d7895e7
+
+SYS_URL=https://archive.org/download/system-6_202607/System6.hfv
+SYS_SHA=6be139b315cb61f0b482f0ef1deb35ff35a5ae2a35e04d407f5bd1d4b333d749
+
+check() { echo "$2  $1" | sha256sum -c - >/dev/null 2>&1; }
+
+# The sibling project MacExtract downloads the same three artefacts and
+# verifies them against the same hashes.  If its cache is already populated,
+# link rather than fetch: they are byte-identical by construction, and the
+# check below is what says so rather than the assumption.
+SIBLING=${XDG_CACHE_HOME:-$HOME/.cache}/macextract/vmac
+
+borrow() {  # borrow <name> <sha256>
+    [ -e "$1" ] && return 0
+    [ -f "$SIBLING/$1" ] || return 1
+    check "$SIBLING/$1" "$2" || return 1
+    ln -s "$SIBLING/$1" "$1"
+    echo "linked $1 from the macextract cache"
+}
+
+fetch() {   # fetch <url> <dest> <sha256>
+    if [ -e "$2" ] && check "$2" "$3"; then echo "have $2"; return 0; fi
+    borrow "$2" "$3" && return 0
+    echo "fetching $2"
+    curl -fsSL -o "$2.part" "$1"
+    check "$2.part" "$3" || {
+        echo "setup: SHA-256 mismatch for $2 (got $(sha256sum <"$2.part" | cut -d' ' -f1))" >&2
+        echo "setup: the upstream file changed; verify it by hand before trusting it" >&2
+        exit 1; }
+    mv "$2.part" "$2"
+}
+
+fetch "$MV_URL" minivmac.src.tgz "$MV_SHA"
+fetch "$SYS_URL" System6.hfv     "$SYS_SHA"
+
+if [ -e vMac.ROM ] && check vMac.ROM "$ROM_SHA"; then
+    echo "have vMac.ROM"
+elif borrow vMac.ROM "$ROM_SHA"; then
+    :
+else
+    echo "fetching vMac.ROM (from a 55 MB collection — one member is used)"
+    curl -fsSL -o macroms.zip "$ROM_URL"
+    python3 - "$ROM_MEMBER" <<'PY'
+import zipfile, sys
+open("vMac.ROM", "wb").write(zipfile.ZipFile("macroms.zip").read(sys.argv[1]))
+PY
+    check vMac.ROM "$ROM_SHA" || { echo "setup: ROM SHA-256 mismatch" >&2; exit 1; }
+    rm -f macroms.zip
+fi
+
+build_mv() {    # build_mv <dir> <memsize> <speed>
+    [ -e "$1/minivmac" ] && { echo "have $1/minivmac"; return 0; }
+    if [ -x "$SIBLING/$1/minivmac" ]; then
+        ln -s "$SIBLING/$1" "$1"
+        echo "linked $1 from the macextract cache"
+        return 0
+    fi
+    rm -rf "$1"
+    mkdir -p "$1"
+    tar xzf minivmac.src.tgz -C "$1" --strip-components=1
+    ( cd "$1"
+      gcc -o setup_t setup/tool.c
+      ./setup_t -t lx64 -m Plus -mem "$2" -speed "$3" -as 0 -bg 1 \
+                -sound 0 -magnify 0 -drives 6 -n "macmount-$2" > setup.sh
+      bash setup.sh >/dev/null
+      make >/dev/null 2>&1 )
+    [ -x "$1/minivmac" ] || { echo "setup: failed to build $1/minivmac" >&2; exit 1; }
+    echo "built $1/minivmac"
+}
+
+# 'a' is all out: correctness does not depend on speed, and a probe that
+# takes a minute of Mac Plus time takes a second of this.
+build_mv mv-4M 4M a
+build_mv mv-1M 1M a
+# 'z' is authentic 7 MHz, and the only build a timing claim may come from.
+build_mv mv-4M-1x 4M z
+build_mv mv-1M-1x 1M z
+
+echo "setup: ready in $VMAC_HOME"
