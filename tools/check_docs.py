@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""check_docs.py — stop the documentation from rotting.
+
+The Markdown files exist so a session that starts cold does not have to
+rediscover what the last one learned. That only works if they are true, and
+the way they stop being true is quiet: a file gets renamed, a symbol gets
+deleted along with the diagnostic that needed it, and the note that points
+at it goes on looking authoritative.
+
+So this checks the claims that can be checked mechanically:
+
+  1. every repository path named in a Markdown file exists
+  2. every `make` target named exists in the Makefile
+  3. every C identifier named in backticks that looks like one of ours
+     (mm_*, kMM*, MM_*) is defined somewhere in the tree
+  4. the four documents a new session is told to read are all present
+
+It cannot check that the prose is right. It can check that nothing it
+points at has been deleted, which is the failure that actually happens.
+"""
+
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Files CLAUDE.md sends a new session to. If one of these disappears, a
+# cold start has nothing to orient on.
+REQUIRED = ["README.md", "CLAUDE.md", "PROGRESS.md", "OPEN_ITEMS.md",
+            "MACOS-NOTES.md"]
+
+# A path-shaped thing inside backticks.
+PATH_RE = re.compile(r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+)`")
+# `make foo`
+MAKE_RE = re.compile(r"`make ([a-z0-9_]+)`")
+# Our own identifiers.
+IDENT_RE = re.compile(r"`(mm_[a-z0-9_]+|kMM[A-Za-z0-9_]+|MM_[A-Z0-9_]+)`")
+
+# Named in the documents but deliberately not in the tree: emulator
+# artefacts setup.sh fetches, and directories that only exist after a build.
+NOT_TRACKED = ("vmac/", "build/", "build-mac/")
+
+
+def markdown_files():
+    for name in sorted(os.listdir(REPO)):
+        if name.endswith(".md"):
+            yield name
+
+
+def tree_text():
+    """Every tracked non-binary source file, concatenated."""
+    out = subprocess.run(["git", "-C", REPO, "ls-files"],
+                         capture_output=True, text=True).stdout.split()
+    text = []
+    for f in out:
+        if not f.endswith((".c", ".h", ".S", ".r", ".py", ".sh", ".txt")) \
+           and os.path.basename(f) not in ("Makefile", "CMakeLists.txt"):
+            continue
+        try:
+            with open(os.path.join(REPO, f), encoding="utf-8",
+                      errors="surrogateescape") as fh:
+                text.append(fh.read())
+        except OSError:
+            pass
+    return "\n".join(text)
+
+
+def main():
+    problems = []
+
+    for name in REQUIRED:
+        if not os.path.exists(os.path.join(REPO, name)):
+            problems.append("%s is missing; CLAUDE.md sends a new session "
+                            "to it" % name)
+
+    makefile = open(os.path.join(REPO, "Makefile"), encoding="utf-8").read()
+    targets = set(re.findall(r"^([a-z0-9_]+):", makefile, re.M))
+    targets |= set(re.findall(r"^\.PHONY:(.*)$", makefile, re.M)[0].split()) \
+        if ".PHONY:" in makefile else set()
+
+    sources = tree_text()
+
+    for doc in markdown_files():
+        body = open(os.path.join(REPO, doc), encoding="utf-8").read()
+
+        for path in sorted(set(PATH_RE.findall(body))):
+            if path.startswith(NOT_TRACKED) or "://" in path:
+                continue
+            # A directory reference like `src/` arrives without its slash.
+            if os.path.exists(os.path.join(REPO, path)):
+                continue
+            problems.append("%s names %s, which does not exist" % (doc, path))
+
+        for target in sorted(set(MAKE_RE.findall(body))):
+            if target not in targets:
+                problems.append("%s names `make %s`, which the Makefile "
+                                "does not define" % (doc, target))
+
+        for ident in sorted(set(IDENT_RE.findall(body))):
+            if ident not in sources:
+                problems.append("%s names %s, which is defined nowhere in "
+                                "the tree" % (doc, ident))
+
+    if problems:
+        for p in problems:
+            print("check_docs: %s" % p, file=sys.stderr)
+        print("check_docs: %d problem(s)" % len(problems), file=sys.stderr)
+        sys.exit(1)
+
+    print("check_docs: %d documents, every path, target and identifier "
+          "they name exists" % len(list(markdown_files())))
+
+
+if __name__ == "__main__":
+    main()

@@ -98,19 +98,22 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 - **Is the Deferred Task Manager (`DTInstall`) available on the Plus's 128K ROM?** Asynchronous completion depends on it.
 - **Which debugger actually runs on a 68000** (TMON, an old MacsBug) — do not assert an answer.
 
-## Scope of this first session
+## Where things stand
 
-Build **only what is verifiable on Linux**, plus a compile-only driver skeleton. Do not attempt to write working mount logic yet.
+**The first session's scope is done, and so are four milestones past it.
+An 800K HFS image and a Disk Copy 4.2 image mount on System 6.0.8 on a
+Macintosh Plus at the 1 MB floor target, and the Mac's own File Manager
+reads a file back out of one.** Do not re-plan or re-do that work.
 
-1. Repository scaffolding, Retro68 build files for m68k, and a host build for tests.
-2. `CLAUDE.md` capturing the constraints and decisions above, so future sessions do not relitigate them.
-3. **The portable core**, as a host-testable library with zero Toolbox calls:
-   - format detection by content (raw ISO, raw HFS, Disk Copy 4.2, bin/cue, Apple Partition Map)
-   - ISO 9660 primary volume descriptor and directory parsing (byte-wise, both-endian aware)
-   - virtual extent map construction for every in-scope format
-   - shadow-file geometry: cluster size selection, presence bitmap sizing, promotion logic, merge state machine — as pure logic over an injected block interface
-4. **Test fixtures and a test harness.** Generate small images with `xorriso`/`genisoimage` and by hand; include a deliberately malformed image, a hybrid image, one with a partition map, and one whose ISO 9660 volume identifier uses all 32 bytes so truncation behaviour is covered. Fixtures are committed; generation is scripted and reproducible.
-5. A `DRVR` skeleton that **compiles** under Retro68 for m68k with all state in a `dCtlStorage` struct and no A5 globals. It is not expected to mount anything yet.
+This file holds the constraints and the settled decisions. It does not
+track state. The authoritative status is:
+
+| file | holds | read it |
+|---|---|---|
+| `PROGRESS.md` | what each milestone delivered, and **what actually checked it** — including a list of what has never been run | at session start |
+| `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each | at session start |
+| `MACOS-NOTES.md` | platform facts that cost hours and whose failure mode is a machine that stops | before touching the driver or anything on the Mac |
+| `README.md` | how to build and run, including the emulator | first |
 
 ## Coding rules
 
@@ -120,14 +123,10 @@ Build **only what is verifiable on Linux**, plus a compile-only driver skeleton.
 - Every parser function takes an explicit length and rejects truncated input. Fixtures include malformed images; the parser must fail cleanly, never read past a buffer.
 - No `printf` debugging in anything driver-bound. Design the log path now: a ring buffer in the system heap, read back by a small companion app.
 
-## Definition of done for this session
-
-`make test` on Linux passes over all fixtures; `make m68k` produces a compiling driver skeleton; `CLAUDE.md` exists and is accurate; the open questions above are visible as `TODO(spike)` markers in the code.
-
 ## What not to do
 
-- Do not write the cdev or any interface code. The interface gives an illusion of progress and teaches nothing until a volume mounts.
-- Do not build double-click-to-mount, drag-onto-icon, type/creator claiming, or auto-mount-at-startup. These are deferred ergonomics, deliberately, and the last one is worth revisiting once mounting works — it is not blocked by System 6.
+- **The cdev is now unblocked, not forbidden.** The condition was "teaches nothing until a volume mounts", and a volume mounts. It has not been started. `mac/mm_probe.c` is a test application and must not grow into it — everything the panel needs is already a function call.
+- Do not build double-click-to-mount, drag-onto-icon, or type/creator claiming. These are deferred ergonomics, deliberately. Auto-mount-at-startup was worth revisiting once mounting worked, and now is; it was never blocked by System 6.
 - Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early.
 - Do not implement compressed image formats.
 - Do not introduce a second image-access engine "for modern systems". The System 6 path is correct and sufficient on 9.2.2.

@@ -1,6 +1,8 @@
 #!/bin/sh
 # ci.sh — everything that must be green before a commit.
 #
+#   0. the documentation still points at things that exist — cheap, so
+#      it runs first
 #   1. fixtures regenerate byte-identically (they are committed; this
 #      proves the script that made them still makes them)
 #   2. host tests under ASan + UBSan + the alignment sanitizer
@@ -18,6 +20,9 @@ set -e
 cd "$(dirname "$0")"
 
 fail() { echo "CI: FAILED: $*" >&2; exit 1; }
+
+echo "=== documentation points at things that exist ==="
+python3 tools/check_docs.py || fail "documentation checks"
 
 echo "=== fixtures are reproducible ==="
 rm -rf build/fixture-check
