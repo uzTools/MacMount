@@ -1,0 +1,63 @@
+/*
+ * mm_drvr.h — the .MacMount driver's private state.
+ *
+ * A DRVR has no A5 world.  GCC emits A5-relative references for globals
+ * by default, and there is no A5 to resolve them against when the Device
+ * Manager calls a driver, so this file exists to make the alternative
+ * mechanical: every mutable thing the driver owns is a field of MMDriver,
+ * and the only way to reach it is through dCtlStorage.
+ *
+ * If you find yourself wanting a static variable in mm_drvr.c, it belongs
+ * here instead.  The build enforces this — tools/check_driver.py fails if
+ * the linked driver has a .data or .bss section at all.
+ */
+
+#ifndef MM_DRVR_H
+#define MM_DRVR_H
+
+#include "macmount.h"
+
+#include <Devices.h>
+
+/*
+ * The log lives inside the same block as the rest of the state, so the
+ * driver makes exactly one allocation, at Open, and never another.  2 KB
+ * is about forty events, which is enough to see what a mount did without
+ * being noticeable on a 1 MB Plus.
+ */
+#define MM_DRVR_LOG_BYTES  2048
+
+/* Only one volume for now.  Simultaneous mounts are an addition gated by
+   capability, not a second code path — decision 12 — so this becomes an
+   array when a machine is known to support it, and nothing else changes. */
+#define MM_DRVR_MAX_MOUNTS 1
+
+typedef struct {
+    uint8_t     inUse;
+    uint8_t     writeProtected;   /* announced, not merely enforced */
+    int16_t     driveNumber;      /* drive queue entry number       */
+    int16_t     fileRefNum;       /* the open image file            */
+    MMExtentMap map;
+    DrvQEl      drive;            /* our synthetic drive queue entry */
+} MMMount;
+
+typedef struct {
+    uint32_t magic;
+    int16_t  refNum;              /* our own unit table entry       */
+    MMMount  mount[MM_DRVR_MAX_MOUNTS];
+    MMLog    log;
+    uint8_t  logBuf[MM_DRVR_LOG_BYTES];
+} MMDriver;
+
+#define MM_DRVR_MAGIC  0x4D4D6E74UL   /* 'MMnt' */
+
+/* The five entry points, reached from the DRVR header in mm_drvr_header.S.
+   The Device Manager passes the parameter block in A0 and the device
+   control entry in A1; the header pushes both before calling in. */
+short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce);
+short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce);
+short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce);
+short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce);
+short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce);
+
+#endif /* MM_DRVR_H */

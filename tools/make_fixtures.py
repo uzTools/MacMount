@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""
+make_fixtures.py — generate every test image from scratch.
+
+There is no xorriso or genisoimage here, and that turned out to be the
+better position: the fixtures this suite needs most are the ones no
+authoring tool will produce.  A volume identifier that uses all 32 bytes,
+a both-endian field whose two copies disagree, a primary volume descriptor
+that stops halfway through — an ISO writer emits none of those, and they
+are exactly the inputs a byte-wise parser has to survive.
+
+So the ISO 9660 structures are written here by hand, small and readable,
+and the HFS images come from hformat, which is real HFS written by code
+that is not ours.
+
+Fixtures are committed.  This script exists so they are reproducible, not
+so they are generated at build time; run it and the tree should not
+change.
+
+    python3 tools/make_fixtures.py fixtures
+"""
+
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import time
+
+SECTOR = 2048
+VBLOCK = 512
+
+# ------------------------------------------------------------------ #
+# ISO 9660                                                            #
+# ------------------------------------------------------------------ #
+
+
+def both32(v, msb=None):
+    """Little-endian then big-endian.  msb overrides the second copy so a
+    fixture can carry a deliberate disagreement."""
+    if msb is None:
+        msb = v
+    return struct.pack("<I", v) + struct.pack(">I", msb)
+
+
+def both16(v, msb=None):
+    if msb is None:
+        msb = v
+    return struct.pack("<H", v) + struct.pack(">H", msb)
+
+
+def dir_record(lba, length, flags, name):
+    """A directory record.  Records are padded to an even length, which is
+    where the odd-offset reads that break a struct overlay come from."""
+    name = name if isinstance(name, bytes) else name.encode("ascii")
+    rec = bytearray()
+    rec += b"\x00"                       # length, filled in below
+    rec += b"\x00"                       # extended attribute length
+    rec += both32(lba)
+    rec += both32(length)
+    rec += bytes(7)                      # recording date
+    rec += bytes([flags])
+    rec += b"\x00\x00"                   # file unit size, interleave gap
+    rec += both16(1)                     # volume sequence number
+    rec += bytes([len(name)])
+    rec += name
+    if len(rec) % 2:
+        rec += b"\x00"
+    rec[0] = len(rec)
+    return bytes(rec)
+
+
+def pvd(volume_id, space_blocks, root_lba, root_len,
+        block_size=SECTOR, msb_space=None, version=1):
+    s = bytearray(b"\x00" * SECTOR)
+    s[0] = 1                                     # primary volume descriptor
+    s[1:6] = b"CD001"
+    s[6] = version
+    s[8:40] = b" " * 32                          # system identifier
+    vid = volume_id.encode("ascii")
+    assert len(vid) <= 32
+    s[40:72] = vid + b" " * (32 - len(vid))
+    s[80:88] = both32(space_blocks, msb_space)
+    s[120:124] = both16(1)                       # volume set size
+    s[124:128] = both16(1)                       # volume sequence number
+    s[128:132] = both16(block_size)
+    s[132:140] = both32(0)                       # path table size
+    s[156:190] = dir_record(root_lba, root_len, 0x02, b"\x00")
+    s[813:830] = b"\x00" * 17                    # creation date, unset
+    return bytes(s)
+
+
+def terminator():
+    s = bytearray(b"\x00" * SECTOR)
+    s[0] = 255
+    s[1:6] = b"CD001"
+    s[6] = 1
+    return bytes(s)
+
+
+def build_iso(volume_id, files, msb_space=None, block_size=SECTOR):
+    """A minimal but structurally valid ISO 9660: 16 empty system-area
+    sectors, a PVD, a terminator, a root directory and the file data."""
+    root_lba = 18
+    data_lba = 19
+
+    root = bytearray()
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x00")   # "."
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x01")   # ".."
+
+    lba = data_lba
+    for name, content in files:
+        root += dir_record(lba, len(content), 0x00, name)
+        lba += (len(content) + SECTOR - 1) // SECTOR
+    root += b"\x00" * (SECTOR - len(root))
+
+    total = lba
+    out = bytearray()
+    out += b"\x00" * (16 * SECTOR)
+    out += pvd(volume_id, total, root_lba, SECTOR,
+               block_size=block_size, msb_space=msb_space)
+    out += terminator()
+    out += bytes(root)
+    for _name, content in files:
+        pad = (-len(content)) % SECTOR
+        out += content + b"\x00" * pad
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ #
+# 2352-byte sectors                                                   #
+# ------------------------------------------------------------------ #
+
+SYNC = bytes([0x00] + [0xFF] * 10 + [0x00])
+
+
+def lba_to_msf_bytes(lba):
+    """Sector addresses on a CD count from two seconds before the start."""
+    lba += 150
+    m, rest = divmod(lba, 60 * 75)
+    s, f = divmod(rest, 75)
+
+    def bcd(v):
+        return ((v // 10) << 4) | (v % 10)
+
+    return bytes([bcd(m), bcd(s), bcd(f)])
+
+
+def wrap_2352(iso_bytes, mode=1):
+    """Wrap 2048-byte logical blocks in Mode 1 sectors: sync, header,
+    payload, then the ECC we skip.  The ECC bytes are not real — nothing
+    in the core reads them, and generating correct Reed-Solomon here would
+    test the generator rather than the parser."""
+    out = bytearray()
+    for i in range(0, len(iso_bytes), SECTOR):
+        payload = iso_bytes[i:i + SECTOR].ljust(SECTOR, b"\x00")
+        lba = i // SECTOR
+        out += SYNC
+        out += lba_to_msf_bytes(lba)
+        out += bytes([mode])
+        if mode == 2:
+            # Mode 2 Form 1 subheader, duplicated as the standard requires.
+            sub = bytes([0, 0, 0x08, 0]) * 2
+            out += sub
+            out += payload
+            out += b"\xAA" * (2352 - 24 - SECTOR)
+        else:
+            out += payload
+            out += b"\xAA" * (2352 - 16 - SECTOR)
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ #
+# Disk Copy 4.2                                                       #
+# ------------------------------------------------------------------ #
+
+
+def dc42_checksum(data):
+    """Add each big-endian word, rotate right one bit.  Same accumulator
+    as mm_dc42_checksum, written independently so the C is checked against
+    something other than itself."""
+    total = 0
+    for i in range(0, len(data) - 1, 2):
+        total = (total + (data[i] << 8 | data[i + 1])) & 0xFFFFFFFF
+        total = ((total >> 1) | ((total & 1) << 31)) & 0xFFFFFFFF
+    return total
+
+
+def build_dc42(name, data, tags=True, encoding=0x00, fmt=0x02):
+    header = bytearray(84)
+    nb = name.encode("mac_roman")
+    assert len(nb) <= 63
+    header[0] = len(nb)
+    header[1:1 + len(nb)] = nb
+    tag_bytes = b"\x00" * (len(data) // VBLOCK * 12) if tags else b""
+    struct.pack_into(">I", header, 64, len(data))
+    struct.pack_into(">I", header, 68, len(tag_bytes))
+    struct.pack_into(">I", header, 72, dc42_checksum(data))
+    struct.pack_into(">I", header, 76, dc42_checksum(tag_bytes))
+    header[80] = encoding
+    header[81] = fmt
+    struct.pack_into(">H", header, 82, 0x0100)
+    return bytes(header) + data + tag_bytes
+
+
+# ------------------------------------------------------------------ #
+# Apple Partition Map                                                 #
+# ------------------------------------------------------------------ #
+
+
+def ddr(block_size, block_count):
+    b = bytearray(block_size)
+    struct.pack_into(">H", b, 0, 0x4552)          # 'ER'
+    struct.pack_into(">H", b, 2, block_size)
+    struct.pack_into(">I", b, 4, block_count)
+    struct.pack_into(">H", b, 8, 1)               # device type
+    struct.pack_into(">H", b, 10, 1)              # device id
+    return bytes(b)
+
+
+def pm_entry(block_size, map_blocks, start, count, name, ptype):
+    b = bytearray(block_size)
+    struct.pack_into(">H", b, 0, 0x504D)          # 'PM'
+    struct.pack_into(">I", b, 4, map_blocks)
+    struct.pack_into(">I", b, 8, start)
+    struct.pack_into(">I", b, 12, count)
+    nb = name.encode("ascii")[:31]
+    b[16:16 + len(nb)] = nb
+    tb = ptype.encode("ascii")[:31]
+    b[48:48 + len(tb)] = tb
+    struct.pack_into(">I", b, 80, 0)              # logical data start
+    struct.pack_into(">I", b, 84, count)
+    struct.pack_into(">I", b, 88, 0x40000037)     # valid, allocated, readable
+    return bytes(b)
+
+
+# ------------------------------------------------------------------ #
+# HFS, via hformat                                                    #
+# ------------------------------------------------------------------ #
+
+
+def hfs_tools_present():
+    return shutil.which("hformat") is not None
+
+
+# Classic Mac dates count seconds from 1904; Unix counts from 1970.
+MAC_EPOCH_OFFSET = 2082844800
+
+# What every timestamp hfsutils writes is replaced by: 1 January 1994,
+# arbitrary but fixed, and far from any boundary that might matter.
+FROZEN_DATE = 0xAB0B7280
+
+
+def freeze_dates(data, lo, hi):
+    """Replace every big-endian timestamp hfsutils just wrote.
+
+    hformat and hcopy stamp the master directory block, its backup and the
+    catalog with the current time, which is the only thing that differs
+    between two runs — six bytes in an 800K image.  Committing a fixture
+    that changes every time it is regenerated would make "the fixtures are
+    reproducible" untestable, so the timestamps are normalised here.
+
+    Only values inside the window the run actually took are touched, which
+    is normally a second wide; that is narrow enough that ordinary data
+    matching it by chance is not a concern.
+    """
+    out = bytearray(data)
+    for i in range(0, len(out) - 3, 2):
+        if lo <= struct.unpack_from(">I", out, i)[0] <= hi:
+            struct.pack_into(">I", out, i, FROZEN_DATE)
+    return bytes(out)
+
+
+def build_hfs(path, size_bytes, volume_name, files=()):
+    with open(path, "wb") as f:
+        f.truncate(size_bytes)
+
+    lo = int(time.time()) + MAC_EPOCH_OFFSET
+    subprocess.run(["hformat", "-l", volume_name, path],
+                   check=True, stdout=subprocess.DEVNULL)
+    if files:
+        subprocess.run(["hmount", path], check=True, stdout=subprocess.DEVNULL)
+        try:
+            for name, content in files:
+                tmp = path + ".tmp"
+                with open(tmp, "wb") as f:
+                    f.write(content)
+                subprocess.run(["hcopy", "-t", tmp, ":" + name], check=True)
+                os.unlink(tmp)
+        finally:
+            subprocess.run(["humount", path], check=True,
+                           stdout=subprocess.DEVNULL)
+    hi = int(time.time()) + MAC_EPOCH_OFFSET + 1
+
+    with open(path, "rb") as f:
+        data = freeze_dates(f.read(), lo, hi)
+    with open(path, "wb") as f:
+        f.write(data)
+    return data
+
+
+def build_mfs(size_bytes, volume_name):
+    """A 400K MFS volume header.  hfsutils cannot write MFS and nothing on
+    Linux can, so this is the master directory block and nothing else —
+    enough to prove detection reports MFS and reads the name, which is all
+    the core claims about MFS."""
+    img = bytearray(size_bytes)
+    mdb = bytearray(64)
+    struct.pack_into(">H", mdb, 0, 0xD2D7)        # signature
+    struct.pack_into(">I", mdb, 2, 0xA1B2C3D4)    # creation date
+    struct.pack_into(">I", mdb, 6, 0xA1B2C3D4)    # last backup
+    struct.pack_into(">H", mdb, 10, 0x0000)       # attributes
+    struct.pack_into(">H", mdb, 12, 0)            # number of files
+    struct.pack_into(">H", mdb, 14, 4)            # directory start block
+    struct.pack_into(">H", mdb, 16, 12)           # directory length
+    struct.pack_into(">H", mdb, 18, 391)          # allocation blocks
+    struct.pack_into(">I", mdb, 20, 1024)         # allocation block size
+    struct.pack_into(">I", mdb, 24, 1024)         # clump size
+    struct.pack_into(">H", mdb, 28, 16)           # first allocation block
+    struct.pack_into(">I", mdb, 30, 17)           # next file number
+    struct.pack_into(">H", mdb, 34, 380)          # free blocks
+    nb = volume_name.encode("mac_roman")
+    mdb[36] = len(nb)
+    mdb[37:37 + len(nb)] = nb
+    img[1024:1024 + len(mdb)] = mdb
+    return bytes(img)
+
+
+# ------------------------------------------------------------------ #
+# The fixture set                                                     #
+# ------------------------------------------------------------------ #
+
+
+def write(out_dir, name, data):
+    path = os.path.join(out_dir, name)
+    with open(path, "wb") as f:
+        f.write(data)
+    print("  %-34s %9d bytes" % (name, len(data)))
+    return data
+
+
+def main():
+    out_dir = sys.argv[1] if len(sys.argv) > 1 else "fixtures"
+    os.makedirs(out_dir, exist_ok=True)
+    print("fixtures in %s:" % out_dir)
+
+    # -- ISO 9660 ---------------------------------------------------- #
+
+    iso = build_iso("MACMOUNT TEST", [
+        (b"README.TXT;1", b"MacMount ISO 9660 fixture.\n"),
+        (b"DATA.BIN;1", bytes(range(256)) * 8),
+    ])
+    write(out_dir, "iso_basic.iso", iso)
+
+    # A volume identifier that uses all 32 bytes.  An HFS volume name is
+    # 27 characters, so mounting this must shorten the displayed name, and
+    # the interface has to show both.
+    write(out_dir, "iso_longname.iso",
+          build_iso("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
+                    [(b"A.TXT;1", b"long volume identifier\n")]))
+
+    # The two copies of the volume space size disagree.  Real discs do
+    # this; the parser has to pick one, report the disagreement and carry
+    # on rather than refuse a disc that mounts everywhere else.
+    write(out_dir, "iso_endian_mismatch.iso",
+          build_iso("ENDIAN MISMATCH",
+                    [(b"A.TXT;1", b"mismatch\n")], msb_space=0xDEADBEEF))
+
+    # Stops in the middle of the primary volume descriptor.
+    write(out_dir, "iso_truncated.iso", iso[:16 * SECTOR + 700])
+
+    # 'CD001' present, logical block size zero.  The signature matches and
+    # everything after it is nonsense, which is the shape of a failed
+    # authoring run and the one a signature check alone lets through.
+    bad = bytearray(iso)
+    bad[16 * SECTOR + 128:16 * SECTOR + 132] = both16(0)
+    write(out_dir, "iso_badblocksize.iso", bytes(bad))
+
+    # -- 2352-byte sectors ------------------------------------------- #
+
+    write(out_dir, "cd_mode1_2352.bin", wrap_2352(iso, mode=1))
+    write(out_dir, "cd_mode1_2352.cue",
+          b'FILE "cd_mode1_2352.bin" BINARY\r\n'
+          b"  TRACK 01 MODE1/2352\r\n"
+          b"    INDEX 01 00:00:00\r\n")
+
+    # Recognised, deliberately not supported in v1.  The fixture exists so
+    # that "not supported" is tested as an outcome rather than assumed.
+    write(out_dir, "cd_mode2_2352.bin", wrap_2352(iso, mode=2))
+
+    # -- Floppies ---------------------------------------------------- #
+
+    if hfs_tools_present():
+        raw800 = build_hfs(os.path.join(out_dir, "hfs_800k.img"),
+                           800 * 1024, "Test Volume",
+                           [("Read Me", b"MacMount 800K HFS fixture.\n")])
+        print("  %-34s %9d bytes" % ("hfs_800k.img", len(raw800)))
+
+        raw1440 = build_hfs(os.path.join(out_dir, "hfs_1440k.img"),
+                            1440 * 1024, "Nineteen Char Name!")
+        print("  %-34s %9d bytes" % ("hfs_1440k.img", len(raw1440)))
+
+        # 27 characters exactly: the longest an HFS volume name can be, so
+        # the boundary between "fits" and "truncated" is covered from both
+        # sides.
+        raw27 = build_hfs(os.path.join(out_dir, "hfs_maxname.img"),
+                          800 * 1024, "Twenty Seven Character Name")
+        print("  %-34s %9d bytes" % ("hfs_maxname.img", len(raw27)))
+
+        write(out_dir, "dc42_800k.image", build_dc42("Test Volume", raw800))
+        write(out_dir, "dc42_800k_notags.image",
+              build_dc42("Test Volume", raw800, tags=False))
+
+        # An HFS volume behind a partition map, block 0 being 'ER' rather
+        # than boot blocks.  This is the case where mounting the container
+        # instead of the partition hands the File Manager the map itself.
+        bs = 512
+        map_blocks = 2
+        part_start = 64
+        body = bytearray()
+        body += ddr(bs, part_start + len(raw800) // bs)
+        body += pm_entry(bs, map_blocks, 1, map_blocks,
+                         "Apple", "Apple_partition_map")
+        body += pm_entry(bs, map_blocks, part_start, len(raw800) // bs,
+                         "MacOS", "Apple_HFS")
+        body += b"\x00" * ((part_start - 1 - map_blocks) * bs)
+        body += raw800
+        write(out_dir, "apm_hfs.img", bytes(body))
+
+        # A hybrid: an Apple Partition Map with an HFS partition, on a
+        # file that also carries an ISO 9660 file system at sector 16.
+        # Both are real; the core has to say so and expose one.
+        hybrid = bytearray(iso)
+        hybrid[0:bs] = ddr(bs, len(iso) // bs)
+        hybrid[bs:2 * bs] = pm_entry(bs, 2, 1, 2, "Apple",
+                                     "Apple_partition_map")
+        hybrid[2 * bs:3 * bs] = pm_entry(bs, 2, part_start,
+                                         len(raw800) // bs, "MacOS",
+                                         "Apple_HFS")
+        need = (part_start * bs) + len(raw800)
+        if len(hybrid) < need:
+            hybrid += b"\x00" * (need - len(hybrid))
+        hybrid[part_start * bs:part_start * bs + len(raw800)] = raw800
+        write(out_dir, "hybrid_apm_iso.img", bytes(hybrid))
+    else:
+        print("  (hfsutils not found — HFS fixtures skipped)", file=sys.stderr)
+
+    write(out_dir, "mfs_400k.img", build_mfs(400 * 1024, "MFS Disk"))
+
+    # -- Deliberately malformed -------------------------------------- #
+
+    # Disk Copy header claiming more data than the file holds.
+    short = bytearray(build_dc42("Short", b"\x00" * (800 * 1024)))
+    write(out_dir, "dc42_truncated.image", bytes(short[:84 + 4096]))
+
+    # Disk Copy header whose data size is not a whole number of sectors.
+    odd = bytearray(build_dc42("Odd", b"\x00" * (800 * 1024)))
+    struct.pack_into(">I", odd, 64, 800 * 1024 + 3)
+    write(out_dir, "dc42_oddsize.image", bytes(odd))
+
+    # Not a disk image at all.
+    write(out_dir, "garbage.bin",
+          bytes((i * 37 + 11) & 0xFF for i in range(64 * 1024)))
+
+    # Shorter than a single block.
+    write(out_dir, "tiny.bin", b"MM")
+
+    print("done.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,126 @@
+# macmount — Makefile
+#
+#   make test    build and run the host test suite over the fixtures
+#   make m68k    cross-compile the core and the .MacMount driver skeleton
+#   make check   both, which is what CI runs
+#
+# The core must compile clean on the host and for m68k with warnings as
+# errors.  Those are two different compilers disagreeing about the same
+# code, and every time they have disagreed so far the m68k one was right.
+
+CC      ?= gcc
+CFLAGS  ?= -O2 -g
+WARN     = -std=c99 -Wall -Wextra -Wshadow -Wconversion -Wvla -Wpointer-arith \
+           -Wstrict-prototypes -Wmissing-prototypes -pedantic -Werror
+INC      = -Iinclude -Isrc
+
+BUILD   ?= build
+
+CORE_SRC = $(wildcard src/*.c)
+CORE_OBJ = $(patsubst src/%.c,$(BUILD)/%.o,$(CORE_SRC))
+CORE_HDR = include/macmount.h $(wildcard src/*.h)
+
+TEST_SRC = $(wildcard tests/unit_*.c)
+TEST_BIN = $(BUILD)/unit_tests
+
+# ---------------------------------------------------------------- m68k
+
+RETRO68 ?= /opt/Retro68-build/toolchain
+M68K_CC  = $(RETRO68)/bin/m68k-apple-macos-gcc
+M68K_LD  = $(RETRO68)/bin/m68k-apple-macos-ld
+M68K_OC  = $(RETRO68)/bin/m68k-apple-macos-objcopy
+M68K_OD  = $(RETRO68)/bin/m68k-apple-macos-objdump
+
+# -mpcrel is not an optimisation here, it is the whole reason this links.
+# A DRVR resource is loaded at whatever address the system heap had free
+# and is never relocated, so an absolute address baked into the code is a
+# crash.  It also keeps GCC from emitting the A5-relative references it
+# uses for globals by default, which a driver has no A5 to resolve.
+M68K_WARN  = -std=c99 -Wall -Wextra -Wshadow -Wconversion -Wvla -pedantic -Werror
+#
+# -ffreestanding is not decoration.  Without it GCC recognises the byte
+# loops in mm_bytes.h as memset and memcpy and emits calls to them — a
+# libc dependency appearing in code written specifically not to have one,
+# invisible until something links the whole core rather than the handful
+# of functions the driver reaches.  The m68k-core target below links
+# everything, with no library at all, so it stays that way.
+M68K_FLAGS = -Os -mpcrel -fno-common -ffreestanding -ffunction-sections \
+             -fdata-sections -fomit-frame-pointer
+M68K_BUILD = $(BUILD)/m68k
+
+DRVR_SRC = driver/mm_drvr.c
+DRVR_OBJ = $(M68K_BUILD)/mm_drvr.o $(M68K_BUILD)/mm_drvr_header.o \
+           $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC))
+
+# ---------------------------------------------------------------- host
+
+all: $(TEST_BIN)
+
+$(BUILD) $(M68K_BUILD):
+	mkdir -p $@
+
+$(BUILD)/%.o: src/%.c $(CORE_HDR) | $(BUILD)
+	$(CC) $(WARN) $(CFLAGS) $(INC) -c $< -o $@
+
+$(TEST_BIN): $(TEST_SRC) $(CORE_OBJ) $(CORE_HDR) tests/mm_test.h | $(BUILD)
+	$(CC) $(WARN) $(CFLAGS) $(INC) -Itests $(TEST_SRC) $(CORE_OBJ) -o $@
+
+fixtures: tools/make_fixtures.py
+	python3 tools/make_fixtures.py fixtures
+
+test: $(TEST_BIN)
+	$(TEST_BIN) fixtures
+
+# ---------------------------------------------------------------- m68k
+
+$(M68K_BUILD)/%.o: src/%.c $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -c $< -o $@
+
+$(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h $(CORE_HDR) \
+                         | $(M68K_BUILD)
+	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -Idriver -c $< -o $@
+
+$(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S | $(M68K_BUILD)
+	$(M68K_CC) -c $< -o $@
+
+# No libgcc.  The 68000 has no 32-bit divide and no 32x32 multiply, so
+# GCC calls __udivsi3, __umodsi3 and __mulsi3 — which the extent map needs
+# on every block lookup — and libgcc's versions call each other with
+# absolute addresses because it is not built -mpcrel.  src/mm_runtime.c
+# supplies those three, compiled like everything else here.  A link that
+# fails on a fourth is telling you new arithmetic appeared in driver-bound
+# code; read it rather than adding -lgcc.
+
+# Linked twice at two different text addresses.  If the two raw binaries
+# are identical the code contains no absolute addresses, which is the
+# property a DRVR actually needs and the one a warning flag cannot check.
+$(M68K_BUILD)/MacMount.drvr: $(DRVR_OBJ) driver/drvr.ld
+	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0 --gc-sections \
+	    $(DRVR_OBJ) -o $(M68K_BUILD)/drvr_at_0.elf
+	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0x40000 --gc-sections \
+	    $(DRVR_OBJ) -o $(M68K_BUILD)/drvr_at_40000.elf
+	$(M68K_OC) -O binary $(M68K_BUILD)/drvr_at_0.elf $@
+	$(M68K_OC) -O binary $(M68K_BUILD)/drvr_at_40000.elf \
+	    $(M68K_BUILD)/drvr_moved.bin
+	cmp $@ $(M68K_BUILD)/drvr_moved.bin \
+	    || (echo "FAIL: driver is not position-independent" >&2; exit 1)
+	python3 tools/check_driver.py $(M68K_BUILD)/drvr_at_0.elf $@
+
+# The driver reaches only a few core functions, and --gc-sections drops
+# the rest, so building it proves less than it looks.  This links every
+# core object with no library and no dead-code elimination: if anything in
+# the core has picked up an outside dependency, it fails here.
+CORE_M68K_OBJ = $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC))
+
+$(M68K_BUILD)/core_complete.elf: $(CORE_M68K_OBJ) driver/drvr.ld
+	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0 \
+	    --entry=mm_detect $(CORE_M68K_OBJ) -o $@
+
+m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf
+
+check: test m68k
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all test fixtures m68k check clean

@@ -1,0 +1,107 @@
+/*
+ * mm_test.h — the test harness.
+ *
+ * Small on purpose.  The interesting part is not the assertion macros but
+ * mem_reader below: every test drives the core through the same injected
+ * MMReader the cdev will use, with the image in a buffer whose exact
+ * length the reader enforces.  Run under the address sanitizer, a parser
+ * that reads one byte past the end of a fixture fails here rather than on
+ * a Macintosh Plus.
+ */
+
+#ifndef MM_TEST_H
+#define MM_TEST_H
+
+#include "macmount.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern int   mm_test_checks;
+extern int   mm_test_failures;
+extern const char *mm_test_current;
+
+void mm_test_fail(const char *file, int line, const char *fmt, ...);
+
+#define CHECK(cond)                                                        \
+    do {                                                                   \
+        mm_test_checks++;                                                  \
+        if (!(cond))                                                       \
+            mm_test_fail(__FILE__, __LINE__, "%s", #cond);                 \
+    } while (0)
+
+#define CHECK_EQ(got, want)                                                \
+    do {                                                                   \
+        long g_ = (long)(got), w_ = (long)(want);                          \
+        mm_test_checks++;                                                  \
+        if (g_ != w_)                                                      \
+            mm_test_fail(__FILE__, __LINE__, "%s: got %ld, want %ld",      \
+                         #got, g_, w_);                                    \
+    } while (0)
+
+#define CHECK_STR(got, want)                                               \
+    do {                                                                   \
+        const char *g_ = (got), *w_ = (want);                              \
+        mm_test_checks++;                                                  \
+        if (strcmp(g_, w_) != 0)                                           \
+            mm_test_fail(__FILE__, __LINE__, "%s: got \"%s\", want \"%s\"",\
+                         #got, g_, w_);                                    \
+    } while (0)
+
+/* ------------------------------------------------------------------ */
+/* A reader over a memory buffer                                       */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    const uint8_t *data;
+    uint32_t       len;
+    uint32_t       reads;        /* how many times the core came back */
+} MemImage;
+
+MMStatus mem_read(void *ctx, uint32_t offset, void *buf, uint32_t len);
+MMStatus mem_write(void *ctx, uint32_t offset, const void *buf, uint32_t len);
+void     mem_reader(MemImage *img, MMReader *r);
+void     mem_blockio(MemImage *img, MMBlockIO *io);
+
+/* A writable buffer, for the shadow tests. */
+typedef struct {
+    uint8_t *data;
+    uint32_t len;
+} MemFile;
+
+MMStatus memfile_read(void *ctx, uint32_t offset, void *buf, uint32_t len);
+MMStatus memfile_write(void *ctx, uint32_t offset, const void *buf,
+                       uint32_t len);
+void     memfile_blockio(MemFile *f, MMBlockIO *io);
+
+/* ------------------------------------------------------------------ */
+/* Fixtures                                                            */
+/* ------------------------------------------------------------------ */
+
+extern const char *mm_fixture_dir;
+
+/* Load a fixture; returns NULL and counts a failure if it is missing. */
+uint8_t *fixture_load(const char *name, uint32_t *lenOut);
+
+/* Whether a fixture exists at all, for the ones hfsutils generates. */
+int fixture_exists(const char *name);
+
+/* ------------------------------------------------------------------ */
+/* Test entry points                                                   */
+/* ------------------------------------------------------------------ */
+
+void test_iso9660(void);
+void test_hfs(void);
+void test_dc42(void);
+void test_apm(void);
+void test_cue(void);
+void test_map(void);
+void test_detect(void);
+void test_truncation(void);
+void test_shadow(void);
+void test_merge(void);
+void test_log(void);
+void test_runtime(void);
+
+#endif /* MM_TEST_H */

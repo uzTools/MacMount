@@ -1,0 +1,52 @@
+#!/bin/sh
+# ci.sh — everything that must be green before a commit.
+#
+#   1. fixtures regenerate byte-identically (they are committed; this
+#      proves the script that made them still makes them)
+#   2. host tests under ASan + UBSan + the alignment sanitizer
+#   3. host tests as 32-bit, where long is 32 bits like the target's
+#   4. the m68k cross build: the driver, its invariants, and a link of
+#      the whole core against nothing at all
+#
+# The alignment sanitizer is not optional here.  The 68000 raises an
+# address error on a misaligned word or long access, and x86 does not, so
+# it is the only thing on this machine that fails the way the target
+# would.
+
+set -e
+cd "$(dirname "$0")"
+
+fail() { echo "CI: FAILED: $*" >&2; exit 1; }
+
+echo "=== fixtures are reproducible ==="
+rm -rf build/fixture-check
+mkdir -p build/fixture-check
+python3 tools/make_fixtures.py build/fixture-check >/dev/null \
+    || fail "fixture generation"
+for f in fixtures/*; do
+    name=$(basename "$f")
+    [ -f "build/fixture-check/$name" ] \
+        || fail "make_fixtures.py no longer produces $name"
+    cmp -s "$f" "build/fixture-check/$name" \
+        || fail "$name differs from what make_fixtures.py produces"
+done
+echo "    $(ls fixtures | wc -l) fixtures match"
+
+echo "=== host tests: ASan + UBSan + alignment ==="
+make clean >/dev/null
+make BUILD=build/san \
+     CFLAGS="-O1 -g -fsanitize=address,undefined,alignment -fno-sanitize-recover=all" \
+     test || fail "sanitizer build"
+
+echo "=== host tests: 32-bit ==="
+if echo 'int main(void){return 0;}' | gcc -m32 -x c - -o /dev/null 2>/dev/null; then
+    make BUILD=build/m32 CFLAGS="-O2 -g -m32" test || fail "32-bit tests"
+else
+    echo "    (no 32-bit multilib; skipped)"
+fi
+
+echo "=== m68k cross build ==="
+make m68k || fail "m68k build"
+
+echo
+echo "CI: all green"

@@ -1,0 +1,140 @@
+# MacMount
+
+A disk-image mounting utility for Classic Mac OS. It presents an image
+file — CD or floppy — as a mounted volume on the desktop.
+
+**System 6.0.8 on a Macintosh Plus is the primary target**, with System 7,
+Mac OS 8 and 9.2.2 as later polish on the same codebase. Disk Copy 6.3.3,
+Toast and Virtual CD/DVD-ROM Utility already cover Mac OS 8 and 9; what
+none of them offer is one file that works identically on all five of your
+machines. Uniformity of use is the product.
+
+MacMount is a sibling to MacExtract, an unarchiver for the same
+platforms; the two are meant to read as one family.
+
+## Status
+
+Early. Nothing mounts yet.
+
+What exists is the portable core — format detection, ISO 9660 parsing,
+virtual extent maps and the shadow-file machinery — as a host-testable
+library with no Toolbox calls, plus a `DRVR` skeleton that compiles for
+m68k, installs, and keeps its state where a driver must.
+
+```
+$ make check
+...
+186186 checks, 0 failures
+check_driver: no A5-addressed data
+check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
+check_driver: 1959 bytes
+```
+
+## Building
+
+```
+make test     # host tests over the committed fixtures
+make m68k     # cross-compile the core and the .MacMount driver
+make check    # both
+./ci.sh       # everything, including sanitizers and a 32-bit build
+```
+
+The cross build needs [Retro68](https://github.com/autc04/Retro68); the
+Makefile expects it in `/opt/Retro68-build/toolchain`, overridable with
+`RETRO68=`. Regenerating the fixtures needs `hfsutils`, which Retro68
+already builds. Neither is needed for `make test`.
+
+## Layout
+
+| path | what |
+|---|---|
+| `include/macmount.h` | the whole public interface of the core |
+| `src/` | the portable core: pure C99, no Toolbox, no allocation |
+| `driver/` | the `.MacMount` DRVR, its header and its linker script |
+| `tests/` | the host test suite |
+| `tools/make_fixtures.py` | generates every fixture, reproducibly |
+| `tools/check_driver.py` | the DRVR invariants, checked on the binary |
+| `fixtures/` | committed test images |
+| `CLAUDE.md` | the constraints and the decisions already made |
+
+## The central contract
+
+The parser compiles any supported image into a virtual extent map, and the
+driver knows nothing else:
+
+```c
+typedef struct {
+    uint32_t virtBlock;    /* first 512-byte virtual block */
+    uint32_t blockCount;
+    uint32_t fileOffset;   /* byte offset within the image file */
+    uint16_t sectorSize;   /* 2048, 2352, 512 ... */
+    uint16_t dataOffset;   /* offset of useful bytes inside each sector */
+    uint16_t dataLength;
+} VExtent;
+```
+
+A format is supported if and only if it compiles down to this. A raw
+floppy image is one extent; a Disk Copy 4.2 image is one extent past its
+84-byte header; a Mode 1 CD track is one extent with a 16-byte
+`dataOffset` and 2352-byte sectors. There is no separate path for small
+images and no second engine for modern systems.
+
+Supported today: raw floppy and hard-disk images, Disk Copy 4.2, raw
+ISO/CDR, raw HFS, `.bin`/`.cue` Mode 1/2352, and Apple Partition Maps.
+Detection is always by content, never by extension.
+
+## Why the code looks the way it does
+
+Most of what seems fussy here is a hardware constraint:
+
+- **All parsing is byte-wise.** The 68000 raises an address error on a
+  misaligned word or long access, and a directory record inside an ISO
+  9660 sector is rarely aligned. Nothing casts a file buffer to a struct.
+- **Nothing in the core allocates.** `NewHandle` and `NewPtr` may move or
+  grow the heap, so a structure that grows while servicing a read is
+  illegal in driver context regardless of free RAM. Every entry point that
+  needs working memory takes it from its caller.
+- **The driver has no A5 world**, so every mutable thing lives in one
+  struct reached through `dCtlStorage`. `make m68k` fails if the linked
+  driver has a `.data` or `.bss` section at all.
+- **The driver is never relocated**, so it must contain no absolute
+  addresses. The build links it twice at two different addresses and
+  compares the bytes. That check is why the driver carries its own
+  `__udivsi3`: libgcc's is not built `-mpcrel`.
+- **Read-only by default, always.** Mounting an image read/write dirties
+  it even when the user touches nothing — HFS rewrites the master
+  directory block, and the Finder writes window positions. Writing is an
+  opt-in, and when it is unavailable the interface says why.
+
+`CLAUDE.md` has the full list, and the reasoning behind each one.
+
+## Testing
+
+`make test` runs 186,000 checks over 20 committed fixtures. The two that
+carry the most weight:
+
+- **The truncation sweep.** Every fixture, cut off at every prefix length,
+  run through detection — with the buffer allocated to the exact length of
+  the prefix, so under ASan a parser that reads one byte too far fails
+  here rather than on a Plus.
+- **The alignment sanitizer**, in `ci.sh`. x86 does not care about
+  misaligned access and the 68000 does, so this is the only thing on a
+  development machine that fails the way the target would.
+
+Fixtures are committed and `ci.sh` checks that the generator still
+produces them byte-for-byte. They are written by hand rather than by
+`xorriso`, because the inputs worth testing — a volume identifier using
+all 32 bytes, a both-endian field whose copies disagree, a volume
+descriptor that stops halfway through — are exactly the ones no authoring
+tool will produce.
+
+## Open questions
+
+Marked `TODO(spike)` in the code, unresolved on purpose:
+
+- Does Foreign File Access attach to a synthetic drive queue entry? This
+  decides whether ISO 9660 support is a cheap reuse of Apple's stack or a
+  full external file system project.
+- Is the Deferred Task Manager available on the Plus's 128K ROM?
+  Asynchronous completion depends on it.
+- Which debugger actually runs on a 68000?

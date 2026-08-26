@@ -1,0 +1,541 @@
+/*
+ * macmount.h — the portable core of MacMount.
+ *
+ * Everything declared here is pure C99 with no Toolbox calls, no dynamic
+ * allocation and no libc beyond <string.h>-level primitives.  The same
+ * objects link into the Linux test harness, into the cdev and into the
+ * .MacMount driver, so nothing here may grow a dependency that a DRVR
+ * cannot satisfy.
+ *
+ * Two rules govern every parser below and are not negotiable:
+ *
+ *   1. Parsing is byte-wise.  The 68000 raises an address error on a
+ *      misaligned word or long access, so no function may cast a file
+ *      buffer to a struct or dereference a pointer into one.
+ *   2. Every function that reads a buffer takes its length and rejects
+ *      truncated input before touching a byte past it.
+ */
+
+#ifndef MACMOUNT_H
+#define MACMOUNT_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ------------------------------------------------------------------ */
+/* Status                                                              */
+/* ------------------------------------------------------------------ */
+
+typedef enum {
+    kMMOk = 0,
+    kMMErrParam,        /* a caller-supplied argument is nonsense          */
+    kMMErrTruncated,    /* the input ends inside a structure we need       */
+    kMMErrNotFound,     /* no signature matched; not an error by itself    */
+    kMMErrCorrupt,      /* a signature matched but the contents contradict */
+    kMMErrUnsupported,  /* recognised, deliberately out of scope for v1    */
+    kMMErrRange,        /* an offset or size does not fit in 31 bits       */
+    kMMErrNoSpace,      /* a caller-supplied buffer or table is too small  */
+    kMMErrIO            /* the injected reader or block interface failed   */
+} MMStatus;
+
+const char *mm_status_text(MMStatus st);
+
+/* ------------------------------------------------------------------ */
+/* Limits                                                              */
+/* ------------------------------------------------------------------ */
+
+/* File offsets are signed 32-bit throughout classic Mac OS, so 2 GB is a
+   hard ceiling on every size this library handles. */
+#define MM_MAX_IMAGE_BYTES  0x7FFFFFFFuL
+
+/* An ISO 9660 volume identifier is 32 bytes; an HFS volume name is 27
+   characters.  Mounting an ISO image therefore shortens the displayed
+   name.  Both forms are kept — see decision 15. */
+#define MM_VOLNAME_MAX      32
+#define MM_HFS_VOLNAME_MAX  27
+
+/* Bytes of scratch every entry point that reads sectors needs from its
+   caller.  Nothing in this library allocates. */
+#define MM_SCRATCH_MIN      2048
+
+/* Every format in scope for v1 compiles to one or two extents.  A format
+   that needs more than this does not belong in the core; that is the
+   check, not a limit to be raised when one fails. */
+#define MM_MAX_EXTENTS      8
+
+/* The virtual volume is always presented in 512-byte blocks, whatever the
+   image's physical sector size. */
+#define MM_VBLOCK_BYTES     512
+
+/* ------------------------------------------------------------------ */
+/* The central contract: the virtual extent map                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The parser compiles any supported image into a virtual extent map, and
+ * the driver knows nothing else.  A format is supported if and only if it
+ * compiles down to this.
+ *
+ * Virtual block v inside an extent lives at
+ *
+ *   sector = (v - virtBlock) / (dataLength / 512)
+ *   within = (v - virtBlock) % (dataLength / 512) * 512
+ *   file   = fileOffset + sector * sectorSize + dataOffset + within
+ *
+ * which is what makes a 2352-byte Mode 1 track and a raw floppy the same
+ * object to everything downstream.  dataLength is always a multiple of
+ * 512 for exactly this reason, and mm_map_validate enforces it.
+ */
+typedef struct {
+    uint32_t virtBlock;    /* first 512-byte virtual block */
+    uint32_t blockCount;
+    uint32_t fileOffset;   /* byte offset within the image file */
+    uint16_t sectorSize;   /* 2048, 2352, 512 ... */
+    uint16_t dataOffset;   /* offset of useful bytes inside each sector */
+    uint16_t dataLength;
+} VExtent;
+
+typedef struct {
+    uint32_t count;
+    uint32_t totalBlocks;              /* sum of blockCount, cached */
+    VExtent  extent[MM_MAX_EXTENTS];
+} MMExtentMap;
+
+/* ------------------------------------------------------------------ */
+/* Injected I/O                                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The core never opens a file.  On Linux the context is a stdio handle or
+ * a memory buffer; in the cdev it is a File Manager refnum.  Detection and
+ * map construction run in application context, where the File Manager is
+ * legal; nothing that uses MMReader may be called from driver context.
+ */
+typedef struct MMReader {
+    void    *ctx;
+    uint32_t size;                     /* total bytes in the image file */
+    MMStatus (*read)(void *ctx, uint32_t offset, void *buf, uint32_t len);
+} MMReader;
+
+/* A read/write pair over a whole file, used by the shadow machinery. */
+typedef struct MMBlockIO {
+    void    *ctx;
+    uint32_t size;
+    MMStatus (*read)(void *ctx, uint32_t offset, void *buf, uint32_t len);
+    MMStatus (*write)(void *ctx, uint32_t offset, const void *buf, uint32_t len);
+} MMBlockIO;
+
+/* ------------------------------------------------------------------ */
+/* Detection                                                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * How bytes in the file map to a linear volume.  A raw floppy image, a
+ * raw ISO and a raw HFS partition dump are one container, not three: the
+ * mapping is the identity for all of them, and what distinguishes them is
+ * the file system inside, which is a separate question answered below.
+ */
+typedef enum {
+    kMMContainerUnknown = 0,
+    kMMContainerRaw,           /* linear: raw floppy, ISO/CDR, HFS dump    */
+    kMMContainerDiskCopy42,    /* 84-byte header, tag bytes past the data  */
+    kMMContainerRaw2352        /* .bin, sync + header + payload + ECC      */
+} MMContainer;
+
+/* What is inside it.  Read-only-ness follows this, never the container
+   and never the extension — see decision 4. */
+typedef enum {
+    kMMFSUnknown = 0,
+    kMMFSHFS,
+    kMMFSMFS,
+    kMMFSISO9660
+} MMFilesystem;
+
+#define MM_FSBIT_HFS      0x01u
+#define MM_FSBIT_MFS      0x02u
+#define MM_FSBIT_ISO9660  0x04u
+
+/*
+ * Why the write checkbox is disabled.  The core can only determine the
+ * first few; the rest are filled in by the platform layer, which knows
+ * about locked volumes and open files.  The interface must always show
+ * the reason next to the disabled control — decision 3 — so the text
+ * lives here rather than in the cdev.
+ */
+typedef enum {
+    kMMWriteOk = 0,
+    kMMWriteDeniedISO9660,      /* no allocation bitmap, no replacements   */
+    kMMWriteDeniedUnknownFS,    /* we cannot say what would be corrupted   */
+    kMMWriteDeniedSectorForm,   /* 2352-byte sectors: we do not redo ECC   */
+    kMMWriteDeniedFileLocked,
+    kMMWriteDeniedVolumeLocked,
+    kMMWriteDeniedRemote,
+    kMMWriteDeniedOpenElsewhere,
+    kMMWriteDeniedFragmented
+} MMWriteDenial;
+
+const char *mm_write_denial_text(MMWriteDenial why);
+
+typedef struct {
+    MMContainer   container;
+    MMFilesystem  fs;              /* the file system we expose            */
+    uint8_t       fsFound;         /* MM_FSBIT_* for everything present    */
+
+    uint32_t      payloadOffset;   /* first byte of the exposed volume     */
+    uint32_t      payloadBytes;    /* its length in the file               */
+    uint16_t      sectorSize;
+    uint16_t      dataOffset;
+    uint16_t      dataLength;
+
+    uint8_t       hasPartitionMap;
+    uint16_t      partIndex;       /* which map entry we exposed           */
+    uint16_t      partCount;
+
+    MMWriteDenial denial;
+
+    /* The full name, and the name as it will actually appear once the
+       File Manager has had it.  Never treat either as an identifier:
+       two distinct images can display the same truncated name. */
+    char          volName[MM_VOLNAME_MAX + 1];
+    uint8_t       volNameLen;
+    char          dispName[MM_HFS_VOLNAME_MAX + 1];
+    uint8_t       dispNameLen;
+    uint8_t       nameTruncated;
+
+    uint8_t       embeddedHFSPlus;      /* HFS wrapper; out of scope       */
+    uint8_t       bothEndianMismatch;   /* ISO 9660 LSB and MSB disagreed  */
+} MMImageInfo;
+
+/*
+ * Identify an image by content.  Never by extension: a .toast file may be
+ * a CD image or a bare HFS partition dump.
+ *
+ * scratch must be at least MM_SCRATCH_MIN bytes and is not retained.
+ * Returns kMMErrNotFound when nothing matched, which is a verdict rather
+ * than a failure; info->container is then kMMContainerUnknown.
+ */
+MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
+                   MMImageInfo *info);
+
+/* ------------------------------------------------------------------ */
+/* Extent map                                                          */
+/* ------------------------------------------------------------------ */
+
+/* Compile a detection result into the map the driver consumes. */
+MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map);
+
+/* Reject a map the driver could not walk safely: unsorted, overlapping,
+   dataLength not a multiple of 512, or a sector that runs past its own
+   size.  Called once at mount time so the driver's hot path need not. */
+MMStatus mm_map_validate(const MMExtentMap *map);
+
+/*
+ * The driver's hot path.  Resolve a virtual block to a byte offset in the
+ * image file, and report how many bytes from there are contiguous in the
+ * file — one 2048-byte payload at most inside a 2352-byte track, the rest
+ * of the extent for a raw image.
+ *
+ * Pure, allocation-free and reentrant; this is the one function that runs
+ * in driver context.
+ */
+MMStatus mm_map_locate(const MMExtentMap *map, uint32_t vblock,
+                       uint32_t *fileOffset, uint32_t *contigBytes);
+
+/* ------------------------------------------------------------------ */
+/* ISO 9660                                                            */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    uint32_t volumeSpaceBlocks;    /* in logical blocks                    */
+    uint16_t logicalBlockSize;     /* 2048 in practice, 512 is legal       */
+    uint32_t rootExtentLBA;
+    uint32_t rootDataLength;
+    char     volumeId[MM_VOLNAME_MAX + 1];
+    uint8_t  volumeIdLen;          /* trailing spaces stripped             */
+    uint8_t  bothEndianMismatch;
+} MMIsoVolume;
+
+/* Parse a primary volume descriptor from a full 2048-byte sector. */
+MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
+                          MMIsoVolume *out);
+
+typedef struct {
+    uint32_t extentLBA;
+    uint32_t dataLength;
+    uint8_t  flags;                /* bit 1 set: directory                 */
+    uint8_t  nameLen;
+    char     name[224];            /* ISO caps at 222 + NUL                */
+} MMIsoDirEnt;
+
+/*
+ * Step through the directory records in one buffer.  *cursor starts at 0
+ * and is advanced past the record just returned.  A record length of zero
+ * means "skip to the next logical block", which this handles.
+ *
+ * Returns kMMOk with a filled entry, kMMErrNotFound at the end of the
+ * buffer, or kMMErrCorrupt for a record that would run past it.
+ */
+MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
+                            uint16_t logicalBlockSize,
+                            uint32_t *cursor, MMIsoDirEnt *out);
+
+/* ------------------------------------------------------------------ */
+/* HFS / MFS                                                           */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    uint16_t allocBlockCount;
+    uint32_t allocBlockSize;
+    char     volName[MM_HFS_VOLNAME_MAX + 1];
+    uint8_t  volNameLen;
+    uint8_t  embeddedHFSPlus;
+} MMHfsVolume;
+
+/* Parse a master directory block.  buf points at the MDB itself — that is
+   1024 bytes into the volume, past the two boot blocks — and len is what
+   remains from there. */
+MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out);
+
+typedef struct {
+    uint16_t dirStartBlock;
+    uint16_t dirBlockCount;
+    uint16_t allocBlockCount;
+    uint32_t allocBlockSize;
+    char     volName[MM_HFS_VOLNAME_MAX + 1];
+    uint8_t  volNameLen;
+} MMMfsVolume;
+
+MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out);
+
+/* ------------------------------------------------------------------ */
+/* Disk Copy 4.2                                                       */
+/* ------------------------------------------------------------------ */
+
+#define MM_DC42_HEADER_BYTES  84
+
+typedef struct {
+    uint32_t dataSize;             /* bytes of sector data                 */
+    uint32_t tagSize;              /* bytes of tag data, skipped entirely  */
+    uint32_t dataChecksum;
+    uint32_t tagChecksum;
+    uint8_t  diskEncoding;
+    uint8_t  formatByte;
+    char     diskName[64];         /* NUL-terminated                       */
+    uint8_t  diskNameLen;
+} MMDc42Header;
+
+MMStatus mm_dc42_parse(const uint8_t *buf, uint32_t len, uint32_t fileSize,
+                       MMDc42Header *out);
+
+/* Disk Copy's checksum: a 32-bit rotate-right accumulator over big-endian
+   words.  Verifying it on a Plus costs a pass over the whole image, so the
+   caller decides when to pay for it. */
+uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed);
+
+/* ------------------------------------------------------------------ */
+/* Apple Partition Map                                                 */
+/* ------------------------------------------------------------------ */
+
+#define MM_PART_NAME_MAX  32
+#define MM_PART_TYPE_MAX  32
+
+typedef struct {
+    uint32_t startBlock;           /* in device blocks                     */
+    uint32_t blockCount;
+    char     name[MM_PART_NAME_MAX + 1];
+    char     type[MM_PART_TYPE_MAX + 1];
+} MMPartition;
+
+typedef struct {
+    uint16_t deviceBlockSize;      /* from the driver descriptor record    */
+    uint32_t deviceBlockCount;
+    uint16_t count;                /* entries actually read                */
+    uint16_t mapEntryCount;        /* entries the map claims               */
+    MMPartition part[16];
+} MMPartitionMap;
+
+/* Read block 0 for the 'ER' driver descriptor record. */
+MMStatus mm_apm_parse_ddr(const uint8_t *buf, uint32_t len,
+                          uint16_t *blockSize, uint32_t *blockCount);
+
+/* Parse one 'PM' map entry. */
+MMStatus mm_apm_parse_entry(const uint8_t *buf, uint32_t len,
+                            MMPartition *out, uint32_t *mapBlkCnt);
+
+/* Which entry should be mounted: the first one holding a file system we
+   can present, skipping drivers, free space and the map itself.  Returns
+   kMMErrNotFound if the map holds nothing mountable. */
+MMStatus mm_apm_choose(const MMPartitionMap *map, uint16_t *index);
+
+/* ------------------------------------------------------------------ */
+/* Cue sheets                                                          */
+/* ------------------------------------------------------------------ */
+
+typedef enum {
+    kMMTrackUnknown = 0,
+    kMMTrackAudio,
+    kMMTrackMode1_2048,
+    kMMTrackMode1_2352,
+    kMMTrackMode2_2352,        /* recognised, not supported in v1          */
+    kMMTrackMode2_2336
+} MMTrackMode;
+
+#define MM_MAX_TRACKS  16
+
+typedef struct {
+    uint8_t     number;
+    MMTrackMode mode;
+    uint32_t    indexSector;   /* INDEX 01, in sectors from the file start */
+    uint16_t    sectorSize;
+    uint16_t    dataOffset;
+    uint16_t    dataLength;
+} MMCueTrack;
+
+typedef struct {
+    char       fileName[64];
+    uint8_t    fileNameLen;
+    uint16_t   trackCount;
+    MMCueTrack track[MM_MAX_TRACKS];
+} MMCueSheet;
+
+/* Parse cue-sheet text.  Only the first FILE is honoured: a sheet that
+   spans several binaries is out of scope, and saying so beats guessing. */
+MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out);
+
+/* The first track we can present as a volume. */
+MMStatus mm_cue_choose(const MMCueSheet *sheet, uint16_t *index);
+
+/* ------------------------------------------------------------------ */
+/* Shadow file                                                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Writes land in a side file; the original is never opened for writing
+ * during the session.  The shadow is preallocated to the exact size of the
+ * image, so virtual block N lives at block N of the shadow and there is no
+ * map — only a presence bitmap.  That removes the growing-structure
+ * problem and shadow fragmentation by construction (decisions 6-9).
+ */
+typedef struct {
+    uint32_t imageBytes;
+    uint32_t clusterBytes;         /* power of two, >= 512                 */
+    uint32_t clusterCount;
+    uint32_t bitmapBytes;          /* ceil(clusterCount / 8)               */
+} MMShadowGeom;
+
+/*
+ * Cluster size is derived from free memory: a parameter, not a code path.
+ * 8 KB on a Plus, 512 bytes on a G3, one implementation either way.
+ */
+MMStatus mm_shadow_geometry(uint32_t imageBytes, uint32_t freeMem,
+                            MMShadowGeom *out);
+
+/* Samples taken to fingerprint the base image.  A full CRC of 650 MB on a
+   68000 is not something a user will sit through. */
+#define MM_FP_SAMPLES  4
+
+typedef struct {
+    uint32_t size;
+    uint32_t modDate;                    /* Mac epoch seconds, 0 if unknown */
+    uint32_t sample[MM_FP_SAMPLES];
+} MMFingerprint;
+
+MMStatus mm_fingerprint(const MMBlockIO *base, uint32_t modDate,
+                        void *scratch, uint32_t scratchLen,
+                        MMFingerprint *out);
+
+int mm_fingerprint_equal(const MMFingerprint *a, const MMFingerprint *b);
+
+typedef struct {
+    MMShadowGeom geom;
+    MMBlockIO    base;             /* opened read-only, never written      */
+    MMBlockIO    shadow;
+    uint8_t     *presence;         /* caller-owned, geom.bitmapBytes       */
+    MMFingerprint fp;
+} MMShadow;
+
+MMStatus mm_shadow_init(MMShadow *sh, const MMBlockIO *base,
+                        const MMBlockIO *shadow, uint32_t freeMem,
+                        uint8_t *presence, uint32_t presenceBytes);
+
+int      mm_shadow_present(const MMShadow *sh, uint32_t cluster);
+
+/* Read the cluster from the base, copy it into the shadow, mark it
+   present.  Once per cluster, on first write — decision 9. */
+MMStatus mm_shadow_promote(MMShadow *sh, uint32_t cluster,
+                           void *scratch, uint32_t scratchLen);
+
+MMStatus mm_shadow_read(MMShadow *sh, uint32_t offset, void *buf,
+                        uint32_t len);
+MMStatus mm_shadow_write(MMShadow *sh, uint32_t offset, const void *buf,
+                         uint32_t len, void *scratch, uint32_t scratchLen);
+
+/* ------------------------------------------------------------------ */
+/* Merge                                                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A half-merged image is the worst possible state, so merging marks each
+ * cluster as it goes and a crash resumes where it stopped — decision 11.
+ */
+typedef enum {
+    kMMMergeIdle = 0,
+    kMMMergeVerify,        /* checking the base still matches the record   */
+    kMMMergeCopy,          /* copying promoted clusters back               */
+    kMMMergeDone,
+    kMMMergeRefused,       /* the base changed under us                    */
+    kMMMergeFailed
+} MMMergeState;
+
+typedef struct {
+    MMMergeState state;
+    uint32_t     nextCluster;      /* resume point                         */
+    uint32_t     copied;
+    uint32_t     pending;          /* promoted clusters not yet merged     */
+    uint8_t     *merged;           /* caller-owned bitmap, bitmapBytes     */
+} MMMerge;
+
+/* dest is the base image itself, or a copy of it for merge-to-a-copy. */
+MMStatus mm_merge_begin(MMMerge *m, MMShadow *sh, const MMFingerprint *record,
+                        uint8_t *mergedBitmap, uint32_t mergedBytes,
+                        void *scratch, uint32_t scratchLen);
+
+/* One cluster per call, so the caller keeps control of the machine and a
+   merge can be interrupted and resumed. */
+MMStatus mm_merge_step(MMMerge *m, MMShadow *sh, MMBlockIO *dest,
+                       void *scratch, uint32_t scratchLen);
+
+/* ------------------------------------------------------------------ */
+/* Log ring                                                            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * There is no printf debugging in anything driver-bound.  This is a ring
+ * over a caller-supplied buffer — in the driver, a block in the system
+ * heap allocated at Open time and never resized — read back by a
+ * companion app.  Writing is allocation-free and interrupt-safe enough
+ * for driver context.
+ */
+typedef struct {
+    uint8_t *buf;
+    uint32_t size;
+    uint32_t head;                 /* next byte to write                   */
+    uint32_t wrapped;
+    uint32_t dropped;
+} MMLog;
+
+void mm_log_init(MMLog *log, uint8_t *buf, uint32_t size);
+void mm_log_puts(MMLog *log, const char *s);
+void mm_log_event(MMLog *log, const char *tag, int32_t a, int32_t b);
+/* Copy out at most len bytes, oldest first.  Returns bytes copied. */
+uint32_t mm_log_read(const MMLog *log, char *out, uint32_t len);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* MACMOUNT_H */
