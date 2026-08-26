@@ -70,16 +70,30 @@ DriverStart:
 	.even
 
 /*
- * Each stub: push A1 then A0 so the C sees (pb, dce), call, drop the
- * arguments, return with D0 as the C left it.
+ * Each stub pushes A1 then A0 so the C sees (pb, dce), calls in, drops the
+ * arguments, and returns the result the C left in D0.
  *
- * TODO(spike): Prime, Control and Status return by RTS, which leaves the
- * Device Manager to call IODone.  The asynchronous path jumps to jIODone
- * instead, and which one we use is decided by the same spike as the
- * Deferred Task Manager question above.  Keep both stubs identical in
- * shape so that change is one instruction here rather than a second
- * implementation.
+ * How they return is not the same for all five, and getting it wrong does
+ * not produce an error — it produces a machine that stops.
+ *
+ * Open and Close always return with RTS.  The Device Manager calls them
+ * directly and takes the result from D0.
+ *
+ * Prime, Control and Status are QUEUED.  For those the Device Manager
+ * hands the request over and waits for the driver to say it is finished,
+ * by jumping to the routine whose address is in jIODone.  An RTS there
+ * leaves the request pending forever, and a synchronous call — PBControl,
+ * PBRead, anything the File Manager issues — sits in a loop polling
+ * ioResult for a completion that will never come.  The symptom is a
+ * hung Macintosh with nothing on the screen, which is how this was found.
+ *
+ * Unless the call was made immediately: noQueueBit in the trap word means
+ * the Device Manager bypassed the queue and does want an RTS.  The bit is
+ * in the parameter block, so A0 has to survive the call to C to be read.
  */
+
+JIODONE = 0x08FC
+
 	.macro	entry	name, target
 \name:
 	move.l	%a1,-(%sp)
@@ -89,8 +103,34 @@ DriverStart:
 	rts
 	.endm
 
+	/*
+	 * Prime, Control, Status: finish through IODone unless immediate.
+	 *
+	 * IODone wants A0 = parameter block, A1 = device control entry and
+	 * D0 = result, so both registers have to survive the call into C and
+	 * neither may be used to reach it.  Pushing the target and returning
+	 * to it is how the jump happens without a spare register.
+	 */
+	.macro	qentry	name, target
+\name:
+	move.l	%a1,-(%sp)		/* keep the DCE               */
+	move.l	%a0,-(%sp)		/* keep the parameter block   */
+	move.l	%a1,-(%sp)		/* arg 2                      */
+	move.l	%a0,-(%sp)		/* arg 1                      */
+	bsr.w	\target
+	addq.l	#8,%sp
+	move.l	(%sp)+,%a0
+	move.l	(%sp)+,%a1
+	move.w	6(%a0),%d1		/* ioTrap                     */
+	btst	#9,%d1			/* noQueueBit                 */
+	bne.s	9f
+	move.l	JIODONE,-(%sp)
+	rts
+9:	rts
+	.endm
+
 	entry	DrvrOpen,   mm_drvr_open
-	entry	DrvrPrime,  mm_drvr_prime
-	entry	DrvrCtl,    mm_drvr_ctl
-	entry	DrvrStatus, mm_drvr_status
+	qentry	DrvrPrime,  mm_drvr_prime
+	qentry	DrvrCtl,    mm_drvr_ctl
+	qentry	DrvrStatus, mm_drvr_status
 	entry	DrvrClose,  mm_drvr_close

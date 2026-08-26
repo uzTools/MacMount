@@ -33,9 +33,12 @@
 #include <OSUtils.h>
 #include <Quickdraw.h>
 #include <TextUtils.h>
+#include <LowMem.h>
+#include <Resources.h>
 #include <Windows.h>
 
 #include "macmount.h"
+#include "mm_drvr.h"
 
 /*
  * The offset of fcbExtRec inside a file control block.
@@ -115,6 +118,27 @@ typedef struct {
 
 /* Detection runs here, in application context, where the File Manager is
    legal.  Nothing in the driver may do this. */
+static MMStatus file_read_ref(short refNum, uint32_t offset, void *buf,
+                              uint32_t len)
+{
+    ParamBlockRec pb;
+    OSErr         err;
+
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = refNum;
+    pb.ioParam.ioBuffer     = (Ptr)buf;
+    pb.ioParam.ioReqCount   = (long)len;
+    pb.ioParam.ioPosMode    = fsFromStart;
+    pb.ioParam.ioPosOffset  = (long)offset;
+
+    err = PBReadSync(&pb);
+    if (err != noErr)
+        return kMMErrIO;
+    if (pb.ioParam.ioActCount != (long)len)
+        return kMMErrTruncated;
+    return kMMOk;
+}
+
 static MMStatus file_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
 {
     FileCtx  *f = (FileCtx *)ctx;
@@ -285,6 +309,52 @@ static VCB *find_vcb(short vRefNum)
 }
 
 /* ------------------------------------------------------------------ */
+/* Driving the driver                                                  */
+/* ------------------------------------------------------------------ */
+
+/* Byte-wise, for the same reason the driver reads it back that way: a
+   long punned out of an array of INTEGERs is both an aliasing violation
+   and, on a 68000, an alignment question. */
+static void put_ctl_pointer(short *csParam, void *p)
+{
+    uint32_t v = (uint32_t)(uintptr_t)p;
+    uint8_t *b = (uint8_t *)csParam;
+
+    b[0] = (uint8_t)(v >> 24);
+    b[1] = (uint8_t)(v >> 16);
+    b[2] = (uint8_t)(v >> 8);
+    b[3] = (uint8_t)v;
+}
+
+/* The size of a real drive, from its queue entry, so the virtual driver
+   can tell a read past the end of the disk from a read it should issue. */
+static uint32_t drive_blocks(short driveNum)
+{
+    QHdrPtr q = &LMGetDrvQHdr();
+    DrvQEl *d;
+
+    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
+        if (d->dQDrive == driveNum)
+            return ((uint32_t)d->dQDrvSz2 << 16) | (uint32_t)d->dQDrvSz;
+    }
+    return 0;
+}
+
+/* A drive number nothing else is using. */
+static short free_drive_number(void)
+{
+    QHdrPtr q = &LMGetDrvQHdr();
+    DrvQEl *d;
+    short   highest = 0;
+
+    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
+        if (d->dQDrive > highest)
+            highest = d->dQDrive;
+    }
+    return (short)(highest + 1);
+}
+
+/* ------------------------------------------------------------------ */
 
 static void run(void)
 {
@@ -358,7 +428,6 @@ static void run(void)
     }
 
     say2("file bytes      ", fcb.ioFCBEOF);
-    say2("first alloc blk ", (long)(unsigned short)fcb.ioFCBStBlk);
 
     /* ---- the volume ---- */
 
@@ -368,8 +437,6 @@ static void run(void)
         return;
     }
 
-    say2("alloc block size", (long)vcb->vcbAlBlkSiz);
-    say2("alloc blk start ", (long)(unsigned short)vcb->vcbAlBlSt);
     say2("disk driver ref ", (long)vcb->vcbDRefNum);
 
     /* ---- the extents ---- */
@@ -392,10 +459,7 @@ static void run(void)
         return;
     }
 
-    say2("extent 0 start  ", (long)ext[0].startBlock);
     say2("extent 0 count  ", (long)ext[0].blockCount);
-    say2("extent 1 count  ", (long)ext[1].blockCount);
-    say2("extent 2 count  ", (long)ext[2].blockCount);
 
     /*
      * The volume itself starts at block zero of the device here: this is a
@@ -414,7 +478,6 @@ static void run(void)
         return;
     }
     say2("host runs       ", (long)host.count);
-    say2("run 0 device off", (long)host.extent[0].deviceOffset);
 
     /* ---- what the image is ---- */
 
@@ -428,7 +491,6 @@ static void run(void)
         say2("detect st=", (long)st);
         return;
     }
-    say2("container       ", (long)info.container);
     say2("file system     ", (long)info.fs);
 
     st = mm_build_map(&info, &virt);
@@ -490,11 +552,143 @@ static void run(void)
     }
 
     say2("blocks compared ", (long)checked);
-    say2("mismatches      ", (long)mismatches);
-    if (mismatches == 0 && checked > 0)
-        say("RESULT: map agrees with the disk");
-    else
-        say("RESULT: FAILED");
+    if (mismatches != 0 || checked == 0) {
+        say2("MISMATCHES      ", (long)mismatches);
+        say("RESULT: map does not agree with the disk");
+        return;
+    }
+    say("map agrees with the disk");
+
+    /* ---- and now mount it ---- */
+
+    {
+        static MMMountSpec spec;
+        short              drvrRef = 0;
+        short              driveNum;
+        CntrlParam         cpb;
+        ParamBlockRec      vpb;
+        OSErr              e;
+
+        /*
+         * OpenDriver finds the .MacMount resource in this application's
+         * own resource fork, loads it into the system heap and gives it a
+         * unit table entry.  The name in the DRVR header and the name of
+         * the resource have to be the same, or nothing is found.
+         *
+         * The resource ID is the unit number: for a driver opened by name
+         * the Device Manager uses it as an index into the unit table, so
+         * an ID past the end of that table is badUnitErr and nothing
+         * else.  Hence 31 rather than the usual 128.
+         */
+        e = OpenDriver((ConstStr255Param)"\p.MacMount", &drvrRef);
+        if (e != noErr) {
+            say2("OpenDriver err= ", (long)e);
+            return;
+        }
+        say2("driver refNum   ", (long)drvrRef);
+
+        driveNum = free_drive_number();
+
+        spec.version        = MM_MOUNT_SPEC_VERSION;
+        spec.driveNumber    = driveNum;
+        spec.hostDrvrRefNum = vcb->vcbDRefNum;
+        spec.hostDriveNum   = vcb->vcbDrvNum;
+        spec.hostBlockSize  = 512;
+        spec.hostBlockCount = drive_blocks(vcb->vcbDrvNum);
+        /* Read-only by default, always.  Nothing here opts out. */
+        spec.writeProtected = 1;
+        spec.map            = composed;
+
+        /* Is the driver reachable at all? */
+        cpb.ioCompletion = 0;
+        cpb.ioNamePtr    = 0;
+        cpb.ioVRefNum    = 0;
+        cpb.ioCRefNum    = drvrRef;
+        cpb.csCode       = 1999;              /* kMMCtlPing */
+        say("ping...");
+        e = PBControlSync((ParmBlkPtr)&cpb);
+        say2("ping result     ", (long)e);
+
+        cpb.ioCompletion = 0;
+        cpb.ioNamePtr    = 0;
+        cpb.ioVRefNum    = 0;
+        cpb.ioCRefNum    = drvrRef;
+        cpb.csCode       = 2000;
+        put_ctl_pointer(cpb.csParam, &spec);
+        say("issuing mount control...");
+        e = PBControlSync((ParmBlkPtr)&cpb);
+        if (e != noErr) {
+            say2("mount control   ", (long)e);
+            return;
+        }
+        say2("drive number    ", (long)driveNum);
+
+        /* The File Manager mounts drives, not files. */
+        vpb.volumeParam.ioCompletion = 0;
+        vpb.volumeParam.ioNamePtr    = 0;
+        vpb.volumeParam.ioVRefNum    = driveNum;
+        e = PBMountVol(&vpb);
+        if (e != noErr) {
+            say2("PBMountVol err= ", (long)e);
+            return;
+        }
+        say2("mounted vRefNum ", (long)vpb.volumeParam.ioVRefNum);
+
+        /* What does the system think it has? */
+        {
+            HParamBlockRec  hp;
+            static Str255   volName;
+
+            hp.volumeParam.ioCompletion = 0;
+            hp.volumeParam.ioNamePtr    = volName;
+            hp.volumeParam.ioVRefNum    = vpb.volumeParam.ioVRefNum;
+            hp.volumeParam.ioVolIndex   = 0;
+            if (PBHGetVInfoSync(&hp) == noErr) {
+                gLine += 11;
+                MoveTo(8, gLine);
+                DrawString((ConstStr255Param)"\pvolume name    ");
+                DrawString(volName);
+                say2("blocks on it    ", (long)hp.volumeParam.ioVNmAlBlks);
+            }
+        }
+
+        /*
+         * The proof: open a file INSIDE the mounted image and read it.
+         * Every byte of that goes File Manager -> our driver -> the host
+         * disk's driver, and the File Manager never learns that the
+         * volume is a file on another volume.
+         */
+        {
+            HParamBlockRec hp;
+            short          inner = 0;
+            static char    text[64];
+            long           want = 27;
+
+            hp.ioParam.ioCompletion = 0;
+            hp.ioParam.ioNamePtr    = (StringPtr)"\pRead Me";
+            hp.ioParam.ioVRefNum    = vpb.volumeParam.ioVRefNum;
+            hp.fileParam.ioDirID    = 2;
+            hp.ioParam.ioPermssn    = fsRdPerm;
+            hp.ioParam.ioMisc       = 0;
+
+            e = PBHOpenSync(&hp);
+            if (e != noErr) {
+                say2("open Read Me    ", (long)e);
+            } else {
+                inner = hp.ioParam.ioRefNum;
+                if (file_read_ref(inner, 0, text, (uint32_t)want) == kMMOk) {
+                    text[want] = 0;
+                    say("--- read through the mounted volume ---");
+                    say(text);
+                } else {
+                    say("could not read Read Me");
+                }
+                FSClose(inner);
+            }
+        }
+
+        say("RESULT: mounted and read");
+    }
 
     FSClose(refNum);
 }

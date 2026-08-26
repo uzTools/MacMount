@@ -153,10 +153,16 @@ m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf
 # none of which can be committed.  tools/vmac/setup.sh fetches them.
 RETRO68_CMAKE = $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
 
-macapp:
+# The driver is carried in the application's resource fork, and Rez only
+# reruns when the .r file changes — not when the binary that .r reads
+# does.  So a rebuilt driver silently stays out of the application, which
+# is a mistake you make once and then spend an hour disbelieving the
+# evidence for.  Removing the two products is cheap; wondering is not.
+macapp: m68k
 	mkdir -p build-mac
 	cd build-mac && cmake ../mac \
 	    -DCMAKE_TOOLCHAIN_FILE=$(RETRO68_CMAKE) >/dev/null
+	rm -f build-mac/mm_driver.r.rsrc.bin build-mac/MMProbe.bin
 	$(MAKE) -C build-mac
 
 # What the host tests cannot answer: where the image file physically is.

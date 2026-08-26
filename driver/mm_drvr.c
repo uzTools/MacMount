@@ -39,7 +39,16 @@
 /* Status codes. */
 #define kDrvStsCode      8
 
-/* Our own, for the companion app: read the log ring back out. */
+/*
+ * Ours.  Well above the range Apple assigns, and paired: the control panel
+ * hands the driver a mount and takes it away again, and nothing else in
+ * the system has any business issuing either.
+ */
+#define kMMCtlPing      1999    /* answers before touching anything    */
+#define kMMCtlMount     2000    /* csParam holds an MMMountSpec *      */
+#define kMMCtlUnmount   2001
+
+/* For the companion app: read the log ring back out. */
 #define kMMLogReadCode  1000
 
 /*
@@ -52,6 +61,46 @@
  * the answer is a one-line change.
  */
 #define kMMPresentedBlockSize  MM_VBLOCK_BYTES
+
+/*
+ * A mark on the screen, straight into the framebuffer.
+ *
+ * A driver has no A5 and therefore no QuickDraw, and a hung machine has no
+ * way to hand back a log ring.  ScrnBase is a low-memory global holding
+ * the base of the 512x342 one-bit screen, 64 bytes to a row, and writing
+ * to it needs nothing at all.  Mark number `which` is a block down
+ * the right-hand edge.
+ *
+ * This is scaffolding, and it is here rather than in a comment because
+ * "the driver was never called" and "the driver never returned" look
+ * identical from the far side of a machine that has stopped.
+ */
+#if MM_DRVR_SCREEN_MARKS
+static void drvr_mark(short which)
+{
+    /*
+     * The address goes through a volatile local so GCC cannot fold it: a
+     * literal address dereferenced directly is read as indexing a
+     * zero-length array, which -Warray-bounds rejects.  Low memory is a
+     * legitimate place for a driver to look and there is no cleaner way
+     * to say so.
+     */
+    volatile unsigned long scrnBase = 0x0824UL;
+    uint8_t               *screen = *(uint8_t **)scrnBase;
+    short                  row, top = (short)(2 + which * 5);
+
+    if (screen == 0)
+        return;
+    /* Right-hand edge: the report is left-aligned and never reaches it,
+       and a mark the report can grow over is a mark that lies. */
+    for (row = top; row < top + 4; row++) {
+        screen[row * 64 + 60] = 0xFFu;
+        screen[row * 64 + 61] = 0xFFu;
+    }
+}
+#else
+#define drvr_mark(which)  ((void)0)
+#endif
 
 /* ------------------------------------------------------------------ */
 
@@ -74,6 +123,25 @@ static MMDriver *drvr_state(DCtlPtr dce)
         return (MMDriver *)0;
 
     return st;
+}
+
+/*
+ * Pull a pointer out of a control call's parameter words.
+ *
+ * Byte-wise, not a cast: csParam is an array of INTEGERs, so reading a
+ * long out of it through a pointer both breaks strict aliasing and — on a
+ * 68000, where a misaligned long access raises an address error — depends
+ * on where in the parameter block it happens to land.  The same rule as
+ * every other parser in this project, for the same reason.
+ */
+static void *ctl_pointer(const short *csParam)
+{
+    const uint8_t *b = (const uint8_t *)csParam;
+    uint32_t       v;
+
+    v = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16)
+      | ((uint32_t)b[2] << 8)  |  (uint32_t)b[3];
+    return (void *)(uintptr_t)v;
 }
 
 static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
@@ -103,6 +171,8 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
 
     (void)pb;
 
+    drvr_mark(6);                 /* Open was entered */
+
     if (dce == 0)
         return (short)paramErr;
 
@@ -121,6 +191,7 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
     mm_log_event(&st->log, "open", st->refNum, 0);
 
     dce->dCtlStorage = (Handle)st;
+    drvr_mark(8);                 /* and succeeded */
     return (short)noErr;
 }
 
@@ -170,26 +241,47 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
  * one call into the host disk's driver.
  */
 /*
- * The one call into the host disk's own driver.  Whole blocks at a block
- * number, which is all a disk driver offers and all mm_transfer_read
- * asks for.
+ * The one call into the host disk's own driver: whole blocks at a block
+ * number, which is all a disk driver offers and all mm_transfer_read asks
+ * for.  A Device Manager call, never a File Manager one — the File
+ * Manager is not reentrant and we are inside it.
  *
- * TODO(spike): issue an asynchronous Device Manager read on
- * mnt->hostDrvrRefNum.  Never a File Manager call — it is not reentrant
- * and this runs at interrupt time.  Whether the completion routine can be
- * a deferred task depends on DTInstall being available on the Plus's 128K
- * ROM, which is unresolved; probe for it rather than testing the ROM
- * version, because emulators and patched systems lie about it.  Until
- * then this reports failure rather than returning a buffer of whatever
- * the caller left in it.
+ * ioVRefNum carries the DRIVE number.  One driver serves several drives,
+ * and leaving it unset reads from whichever the stack happened to name;
+ * that cost an afternoon on the emulator before it cost anything worse.
+ *
+ * TODO(spike): this is synchronous.  That is correct while the File
+ * Manager calls us from application context, which is where PBMountVol
+ * and an ordinary read come from, and wrong the moment we are entered at
+ * interrupt time — a synchronous call then spins forever waiting for a
+ * completion that cannot run.  The asynchronous form needs a completion
+ * routine, and whether that can be a deferred task depends on DTInstall
+ * being available on the Plus's 128K ROM, which is unresolved.  Probe for
+ * it; do not test the ROM version, because emulators and patched systems
+ * lie about it.
  */
 static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
                                  uint32_t count, void *buf)
 {
-    MMMount *mnt = (MMMount *)ctx;
+    MMMount      *mnt = (MMMount *)ctx;
+    ParamBlockRec pb;
+    OSErr         err;
+    long          bytes = (long)count * (long)mnt->hostBlockSize;
 
-    (void)mnt; (void)firstBlock; (void)count; (void)buf;
-    return kMMErrIO;
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = mnt->hostDrvrRefNum;
+    pb.ioParam.ioVRefNum    = mnt->hostDriveNum;
+    pb.ioParam.ioBuffer     = (Ptr)buf;
+    pb.ioParam.ioReqCount   = bytes;
+    pb.ioParam.ioPosMode    = fsFromStart;
+    pb.ioParam.ioPosOffset  = (long)firstBlock * (long)mnt->hostBlockSize;
+
+    err = PBReadSync(&pb);
+    if (err != noErr)
+        return kMMErrIO;
+    if (pb.ioParam.ioActCount != bytes)
+        return kMMErrTruncated;
+    return kMMOk;
 }
 
 short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
@@ -272,6 +364,103 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 /* ------------------------------------------------------------------ */
 
 /*
+ * Take a mount.  A Control call, so this arrives in application context
+ * where the Memory Manager and the queue calls are legal — but it still
+ * allocates nothing, because everything it needs is already inside the
+ * block Open reserved.
+ *
+ * The drive queue entry is what makes the volume exist as far as the rest
+ * of the system is concerned: the File Manager mounts drives, not files,
+ * and PBMountVol takes a drive number.
+ */
+static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
+{
+    MMMount *mnt;
+    int      i;
+
+    drvr_mark(1);
+    if (spec == 0 || spec->version != MM_MOUNT_SPEC_VERSION) {
+        drvr_mark(3);
+        return (short)paramErr;
+    }
+    if (mm_map_validate(&spec->map) != kMMOk) {
+        drvr_mark(4);
+        return (short)paramErr;
+    }
+    if (spec->hostBlockSize == 0) {
+        drvr_mark(5);
+        return (short)paramErr;
+    }
+
+    mnt = (MMMount *)0;
+    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+        if (!st->mount[i].inUse) {
+            mnt = &st->mount[i];
+            break;
+        }
+    }
+    if (mnt == (MMMount *)0)
+        return (short)fBsyErr;
+
+    mnt->writeProtected = spec->writeProtected;
+    mnt->driveNumber    = spec->driveNumber;
+    mnt->hostDrvrRefNum = spec->hostDrvrRefNum;
+    mnt->hostDriveNum   = spec->hostDriveNum;
+    mnt->hostBlockSize  = spec->hostBlockSize;
+    mnt->hostBlockCount = spec->hostBlockCount;
+    mnt->map            = spec->map;
+
+    /*
+     * The four bytes the Disk Driver reads at negative offsets from the
+     * queue element.  diskInPlace = 8 says "non-ejectable disk, in
+     * place": there is no physical disk to demand back, and a volume the
+     * system believes it can eject to nowhere is the state decision 18
+     * exists to avoid.
+     */
+    mnt->driveFlags[0] = mnt->writeProtected ? 0x80u : 0x00u;
+    mnt->driveFlags[1] = 8;
+    mnt->driveFlags[2] = 1;               /* installed        */
+    mnt->driveFlags[3] = 0;               /* sides: not a floppy */
+
+    mnt->drive.qLink    = 0;
+    mnt->drive.qType    = 1;              /* dQDrvSz/dQDrvSz2 are valid */
+    mnt->drive.dQDrive  = mnt->driveNumber;
+    mnt->drive.dQRefNum = st->refNum;
+    mnt->drive.dQFSID   = 0;              /* the ROM file system: HFS   */
+    mnt->drive.dQDrvSz  = (unsigned short)(mnt->map.totalBlocks & 0xFFFFu);
+    mnt->drive.dQDrvSz2 = (unsigned short)(mnt->map.totalBlocks >> 16);
+
+    mnt->inUse = 1;
+    drvr_mark(7);
+    Enqueue((QElemPtr)&mnt->drive, &LMGetDrvQHdr());
+
+    mm_log_event(&st->log, "mount", mnt->driveNumber,
+                 (int32_t)mnt->map.totalBlocks);
+    return (short)noErr;
+}
+
+static short drvr_unmount(MMDriver *st, MMMount *mnt)
+{
+    OSErr err;
+
+    /*
+     * Remove the drive queue entry, and only then forget the mount.  A
+     * queue the system still walks must never point at a slot we have
+     * declared free.
+     */
+    err = Dequeue((QElemPtr)&mnt->drive, &LMGetDrvQHdr());
+    if (err != noErr) {
+        mm_log_event(&st->log, "dequeue", mnt->driveNumber, (int32_t)err);
+        return (short)err;
+    }
+
+    mm_log_event(&st->log, "unmount", mnt->driveNumber, 0);
+    mnt->inUse = 0;
+    mnt->driveNumber = 0;
+    return (short)noErr;
+}
+
+/*
  * Eject and unmount are not the same thing, and conflating them strands
  * the user.  Ejecting a real floppy leaves the volume offline — dimmed
  * icon, and the system demanding the disk back on the next access — and
@@ -283,16 +472,34 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
  */
 static short drvr_eject(MMDriver *st, MMMount *mnt)
 {
+    OSErr err;
+
     mm_log_event(&st->log, "eject", mnt->driveNumber, 0);
 
     /*
-     * TODO(spike): call UnmountVol first and return fBsyErr unchanged if
-     * it reports the volume is busy, then remove the drive queue entry
-     * with Dequeue.  Both are legal here — a Control call arrives in
-     * application context, not at interrupt time — but neither is written
-     * until there is something mounted to unmount.
+     * Genuinely unmount: tell the File Manager to let the volume go, then
+     * remove the drive queue entry and leave nothing behind.  Ejecting a
+     * real floppy would instead leave the volume offline — dimmed icon,
+     * and the system asking for a disk back — which is a state a virtual
+     * volume has no way out of.
+     *
+     * If a file on the volume is still open UnmountVol says so, and that
+     * answer is passed straight back rather than half-torn-down.
      */
-    return (short)controlErr;
+    {
+        ParamBlockRec pb;
+
+        pb.volumeParam.ioCompletion = 0;
+        pb.volumeParam.ioNamePtr    = 0;
+        pb.volumeParam.ioVRefNum    = mnt->driveNumber;
+        err = PBUnmountVol(&pb);
+        if (err != noErr) {
+            mm_log_event(&st->log, "ejectbusy", mnt->driveNumber, (int32_t)err);
+            return (short)err;
+        }
+    }
+
+    return drvr_unmount(st, mnt);
 }
 
 short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
@@ -301,14 +508,37 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
     MMMount  *mnt;
     short     csCode;
 
-    st = drvr_state(dce);
-    if (st == (MMDriver *)0 || pb == 0)
+    drvr_mark(0);                 /* Control was entered */
+
+    if (pb == 0)
         return (short)paramErr;
 
     csCode = pb->cntrlParam.csCode;
+
+    /* Answers before looking at anything, so that "the driver is not
+       reachable" and "the driver did something wrong" are distinguishable
+       from the far side of a hung machine. */
+    if (csCode == kMMCtlPing) {
+        drvr_mark(2);             /* and is about to return */
+        return (short)noErr;
+    }
+
+    st = drvr_state(dce);
+    if (st == (MMDriver *)0)
+        return (short)paramErr;
+
     mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
 
     switch (csCode) {
+    case kMMCtlMount:
+        return drvr_mount(st, (const MMMountSpec *)
+                          ctl_pointer(pb->cntrlParam.csParam));
+
+    case kMMCtlUnmount:
+        if (mnt == (MMMount *)0)
+            return (short)nsvErr;
+        return drvr_unmount(st, mnt);
+
     case kEjectCode:
         if (mnt == (MMMount *)0)
             return (short)nsvErr;

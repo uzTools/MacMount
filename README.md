@@ -14,12 +14,27 @@ platforms; the two are meant to read as one family.
 
 ## Status
 
-Early. Nothing mounts yet.
+**It mounts.** On System 6.0.8, Macintosh Plus, 1 MB — the floor target —
+an 800K HFS image and a Disk Copy 4.2 image both appear as volumes, and
+the Mac's own File Manager reads a file out of one:
 
-What exists is the portable core — format detection, ISO 9660 parsing,
-virtual extent maps and the shadow-file machinery — as a host-testable
-library with no Toolbox calls, plus a `DRVR` skeleton that compiles for
-m68k, installs, and keeps its state where a driver must.
+```
+volume name     Test Volume
+blocks on it    1570
+--- read through the mounted volume ---
+MacMount 800K HFS fixture.
+RESULT: mounted and read
+```
+
+Every byte of that goes File Manager -> .MacMount -> the host disk's own
+driver, and the File Manager never learns that the volume is a file on
+another volume. The Disk Copy case is the harder one: its payload starts
+84 bytes into the file, so no block of that volume is device-aligned and
+every one goes through the bounce buffer.
+
+Not yet: writing, the shadow file, ISO 9660 through Foreign File Access,
+and the control panel. `make macprobe` is a test application, not a
+product.
 
 ```
 $ make check
@@ -124,6 +139,10 @@ ways — through the File Manager at an offset in the image file, and
 through the host disk's own driver at the absolute device offset the
 composed map computed, which is the path the driver will use with the File
 Manager nowhere in it. If those disagree the map is wrong.
+
+Having proved the map, it then installs the driver, hands it the map
+through a Control call, adds a drive queue entry and calls `PBMountVol` —
+and opens a file on the volume that appears.
 
 It runs as the boot shell, with no Finder, and reports by drawing on the
 screen, because a Mac with no Finder has no other way to tell anybody

@@ -38,24 +38,58 @@
  */
 #define MM_DRVR_BOUNCE_BYTES  2048
 
+/*
+ * Screen marks: build with -DMM_DRVR_SCREEN_MARKS=1 to have the driver
+ * paint blocks down the right-hand edge as it passes chosen points.
+ *
+ * Off by default, and kept because it is the only diagnostic that works
+ * when the machine has stopped.  A driver has no A5 and therefore no
+ * QuickDraw, the log ring cannot be read back from a hang, and "the driver
+ * was never called" and "the driver never returned" look identical from
+ * the outside.  Every one of the faults found bringing the first mount up
+ * was located with this.
+ */
+#ifndef MM_DRVR_SCREEN_MARKS
+#define MM_DRVR_SCREEN_MARKS  0
+#endif
+
 /* Only one volume for now.  Simultaneous mounts are an addition gated by
    capability, not a second code path — decision 12 — so this becomes an
    array when a machine is known to support it, and nothing else changes. */
 #define MM_DRVR_MAX_MOUNTS 1
 
+/*
+ * What the control panel hands the driver to set a mount up.
+ *
+ * Everything in it was worked out in application context, where the File
+ * Manager is legal: the file's physical extents, composed into a map of
+ * device offsets, and which driver and drive to read them from.  The
+ * driver copies it and thereafter needs nobody.
+ */
+#define MM_MOUNT_SPEC_VERSION  1
+
+typedef struct {
+    uint32_t    version;
+    int16_t     driveNumber;      /* the drive queue entry to create   */
+    int16_t     hostDrvrRefNum;   /* the disk the image file lives on  */
+    int16_t     hostDriveNum;     /* which of that driver's drives     */
+    uint16_t    hostBlockSize;
+    uint32_t    hostBlockCount;
+    uint8_t     writeProtected;
+    MMExtentMap map;              /* offsets are DEVICE offsets        */
+} MMMountSpec;
+
 typedef struct {
     uint8_t     inUse;
     uint8_t     writeProtected;   /* announced, not merely enforced */
     int16_t     driveNumber;      /* drive queue entry number       */
-    int16_t     fileRefNum;       /* the open image file            */
 
     /*
      * The host disk, not the image file.  Reads go to this driver at
-     * absolute block addresses; the File Manager is never involved, and
-     * the image file's refNum above is held only so that closing it at
-     * unmount is possible.
+     * absolute block addresses, and the File Manager is never involved.
      */
     int16_t     hostDrvrRefNum;
+    int16_t     hostDriveNum;
     uint16_t    hostBlockSize;
     uint32_t    hostBlockCount;
     /*
@@ -67,7 +101,19 @@ typedef struct {
      * way.
      */
     MMExtentMap map;
-    DrvQEl      drive;            /* our synthetic drive queue entry */
+
+    /*
+     * The drive queue entry, and the four bytes of flags that must sit
+     * immediately in front of it.  The Disk Driver reads them at negative
+     * offsets from qLink — writeProt, diskInPlace, installed, sides — so
+     * the two fields are adjacent here on purpose and must stay that way.
+     *
+     * Preallocated rather than allocated at mount: nothing in the driver
+     * allocates after Open, and a queue element that moved would take the
+     * File Manager's idea of the drive with it.
+     */
+    uint8_t     driveFlags[4];
+    DrvQEl      drive;
 } MMMount;
 
 typedef struct {
