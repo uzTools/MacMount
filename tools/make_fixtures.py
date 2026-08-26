@@ -429,18 +429,25 @@ def main():
 
         # A hybrid: an Apple Partition Map with an HFS partition, on a
         # file that also carries an ISO 9660 file system at sector 16.
-        # Both are real; the core has to say so and expose one.
+        # Both are real; the core has to report both and expose one.
+        #
+        # The HFS partition has to start past the end of the ISO
+        # structures, or it lands on the primary volume descriptor at byte
+        # 32768 and there is no hybrid left to test — which is exactly
+        # what the first version of this fixture did.
+        hybrid_start = ((len(iso) + bs - 1) // bs) + 8
         hybrid = bytearray(iso)
-        hybrid[0:bs] = ddr(bs, len(iso) // bs)
+        hybrid[0:bs] = ddr(bs, hybrid_start + len(raw800) // bs)
         hybrid[bs:2 * bs] = pm_entry(bs, 2, 1, 2, "Apple",
                                      "Apple_partition_map")
-        hybrid[2 * bs:3 * bs] = pm_entry(bs, 2, part_start,
+        hybrid[2 * bs:3 * bs] = pm_entry(bs, 2, hybrid_start,
                                          len(raw800) // bs, "MacOS",
                                          "Apple_HFS")
-        need = (part_start * bs) + len(raw800)
+        need = (hybrid_start * bs) + len(raw800)
         if len(hybrid) < need:
             hybrid += b"\x00" * (need - len(hybrid))
-        hybrid[part_start * bs:part_start * bs + len(raw800)] = raw800
+        hybrid[hybrid_start * bs:hybrid_start * bs + len(raw800)] = raw800
+        assert hybrid[32769:32774] == b"CD001", "ISO 9660 was overwritten"
         write(out_dir, "hybrid_apm_iso.img", bytes(hybrid))
     else:
         print("  (hfsutils not found — HFS fixtures skipped)", file=sys.stderr)

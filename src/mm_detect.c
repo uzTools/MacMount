@@ -257,6 +257,9 @@ static void set_names(MMImageInfo *info, const char *name, uint8_t len)
     info->nameTruncated = (shown < len) ? 1u : 0u;
 }
 
+/* Fills in fs, fsFound and the names from whatever is inside the volume
+   the map describes.  Adds to fsFound rather than replacing it, so a
+   container probe and a partition probe can both contribute. */
 static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
                               uint8_t *scratch, MMImageInfo *info)
 {
@@ -374,7 +377,24 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
 
     /* A partition map, if there is one, redefines what we expose. */
     if (read_partition_map(r, &map, buf, &pm) == kMMOk) {
-        uint16_t chosen;
+        uint16_t    chosen;
+        MMImageInfo whole;
+
+        /*
+         * Probe the container before re-pointing at a partition, and keep
+         * only which file systems were found.  On a hybrid disc an ISO
+         * 9660 file system describes the whole disc while an HFS
+         * partition sits inside it, and once we have narrowed the map to
+         * the partition the ISO is no longer reachable — so asking now is
+         * the only chance to know it was there.
+         *
+         * This decides nothing.  What gets exposed is still whatever is
+         * inside the chosen partition; this only stops the answer from
+         * being "there is no ISO 9660 here" when there plainly is.
+         */
+        mm_zero(&whole, (uint32_t)sizeof(whole));
+        probe_filesystems(r, &map, buf, &whole);
+        info->fsFound = whole.fsFound;
 
         info->hasPartitionMap = 1;
         info->partCount       = pm.count;

@@ -183,11 +183,27 @@ void test_detect(void)
         CHECK_EQ(detect_fixture("hybrid_apm_iso.img", &info, NULL), kMMOk);
         CHECK_EQ(info.hasPartitionMap, 1);
 
-        /* Both file systems are real and both are reported; HFS is the
-           one exposed, because it needs nothing but the ROM. */
+        /*
+         * Both file systems are real and both must be reported.  The ISO
+         * 9660 one describes the whole disc and is only visible before
+         * the map is narrowed to the HFS partition, so this is the check
+         * that the container gets probed at all — without it the fixture
+         * passes while detection quietly loses half the disc.
+         */
+        CHECK_EQ(info.fsFound & MM_FSBIT_ISO9660, MM_FSBIT_ISO9660);
+        CHECK_EQ(info.fsFound & MM_FSBIT_HFS, MM_FSBIT_HFS);
+
+        /* HFS is the one exposed: it needs nothing but the ROM, while
+           ISO 9660 needs Foreign File Access to attach. */
         CHECK_EQ(info.fs, kMMFSHFS);
         CHECK_STR(info.volName, "Test Volume");
         CHECK_EQ(info.denial, kMMWriteOk);
+    }
+
+    /* An APM image with no second file system reports only the one. */
+    if (fixture_exists("apm_hfs.img")) {
+        CHECK_EQ(detect_fixture("apm_hfs.img", &info, NULL), kMMOk);
+        CHECK_EQ(info.fsFound, MM_FSBIT_HFS);
     }
 
     /* ---- Arguments detection must refuse. ---- */
