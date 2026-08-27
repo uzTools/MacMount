@@ -136,9 +136,9 @@ The state after the timeout, read straight out of `dCtlStorage`:
 `.MacMount` is behaving correctly here: it holds the request outstanding,
 `busy 1`, waiting for a completion that never comes. The shim is not.
 
-- **`answered 0`.** `mm_defer_complete` has never run, so the forwarded
-  read's completion routine is not being called at all — not even for
-  the deferral that appeared to work.
+- **`answered 0`.** The forwarded read's completion routine was never
+  entered at all — not even for the deferral that appeared to work.
+  (It has since been removed; see below.)
 - **`ticks 173058`.** The VBL task is being called constantly, though
   `vblCount` is only ever set by that same completion. So the task runs
   unarmed.
@@ -147,16 +147,51 @@ The state after the timeout, read straight out of `dCtlStorage`:
   emulated disk had already filled the buffer inline. The shim was never
   deferring in the sense that matters; it was completing blind.
 
-So `.MacMount`'s deferred path is still unproved, and the thing standing
-in the way is the test double rather than the driver. Fix the shim
-first: find out why its completion routine is never entered, and why its
-VBL task runs without being armed. Until both are true the numbers this
-harness produces about `.MacMount` cannot be trusted, and saying so is
-cheaper than another wrong conclusion.
+**Both of those turned out to be one thing, and it was the build.**
+`make macapp` deletes the Rez output before rebuilding, because Rez reads
+the driver binaries with `$$read` and nothing CMake understands expresses
+that dependency. `.MacMount` was on that list from an earlier session
+that had hit exactly this. `.MMDefer` was not. So the application kept
+the shim it was first built with, and eight runs across two commits were
+made against a binary that had nothing to do with the source being
+edited — including the runs that produced "the completion is never
+entered" and "the VBL task runs unarmed". Both were readings of an old
+build. `OBJECT_DEPENDS` on the `.r` file was tried first and does
+nothing.
 
-**The instrument was checked before the numbers were believed** — the
-shim's magic reads `'MMDf'`, so the struct is being read at the right
-offsets. That check exists because two earlier readings were fiction.
+**With a shim that is actually the one in the source:**
+
+- The Vertical Retrace Manager was replaced by the Time Manager, because
+  a VBL task is armed by writing a count somebody else decrements and
+  the arming was never reliable. `PrimeTime` arms once and fires once,
+  and the counter now reads `ticks 1` where it read 173,058.
+- The shim no longer forwards asynchronously. It reads synchronously and
+  holds back only the *answer*, which is all `.MacMount` is being held
+  against: a host that returns from Prime without having finished and
+  answers later from an interrupt. Fetching the bytes early costs
+  nothing and removes the completion routine that never worked.
+- `armed` now reads 1 where it read 0. That earlier 0 was not a value at
+  all: with a task firing thousands of times a second, the struct was
+  being read field by field while it changed underneath, so the numbers
+  were a smear across time rather than a reading.
+
+**And now it crashes.** "Sorry, a system error occurred — illegal
+instruction", after the report has been drawn, with `shim busy 1`,
+`ticks 1`, `late 1`. So the deferral now reaches `.MacMount`'s
+completion and something in that chain executes garbage — the branch is
+running for the first time, and failing differently. The most likely
+suspect is the shim's Prime being re-entered at interrupt time by
+`.MacMount` issuing its next read from inside the completion, and
+calling `PBReadSync` there.
+
+That is the next thread, and it is still the harness rather than the
+driver.
+
+**Check the instrument before believing it.** The shim's magic word is
+printed first and reads `'MMDf'`. Three separate readings in this
+exercise turned out to be fiction — invisible screen marks, a stale
+binary, and a struct read while an interrupt rewrote it — and each one
+produced a confident wrong conclusion before it was caught.
 
 **How to look at it**, because two attempts were wasted otherwise:
 counters must be read out of `dCtlStorage` and not asked for. A Status

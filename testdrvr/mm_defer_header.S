@@ -89,45 +89,21 @@ JIODONE = 0x08FC
 	entry	DeferClose,  mm_defer_close
 
 /*
- * The real driver's completion, entered with A0 = our parameter block and
- * D0 = its result.  It only arms the tick, so there is nothing to hand
- * IODone and nothing to return.
- */
-	.globl	DeferIOComplete
-DeferIOComplete:
-	move.l	%d0,-(%sp)		/* arg 2: the result          */
-	move.l	%a0,-(%sp)		/* arg 1: our parameter block */
-	bsr.w	mm_defer_complete
-	addq.l	#8,%sp
-	rts
-
-/*
- * The tick, entered from the Vertical Retrace Manager with A0 = the
- * VBLTask record.  The VBL manager saves A0-A3 and D0-D3 around this, so
- * the C is free to use them.
+ * The tick, entered from the Time Manager with **A1** holding the task
+ * record — not A0, which is what the Vertical Retrace Manager uses and
+ * what this trampoline had when it was a VBL task.
  *
- * mm_defer_vbl returns either zero — nothing pending — or the address of
- * { pb, dce, result }, taken apart here in that order.  A0 is loaded
+ * mm_defer_timer returns either zero — nothing pending — or the address
+ * of { pb, dce, result }, taken apart here in that order.  A0 is loaded
  * last because it is also the register holding the block.
  *
- * IODone is CALLED here and not jumped to, and the difference is the
- * whole reason a second deferral ever happens.
- *
- * A driver's completion routine finishes by jumping to jIODone and
- * letting IODone's own RTS return to whoever dispatched it.  Doing that
- * from a VBL task returns into the middle of the Vertical Retrace
- * Manager's walk of its queue instead — the first deferral completes,
- * and no task in that queue is ever called again.  Which is precisely
- * what it looked like from outside: one read through this driver worked,
- * and the next armed the tick and waited for it forever.
- *
- * A VBL task may use A0-A3 and D0-D3, so A2 is free to hold the block
- * and A3 the routine.
+ * IODone is called and not jumped to, so that its RTS comes back here
+ * and this returns to the Time Manager the way it was entered.
  */
-	.globl	DeferVBL
-DeferVBL:
-	move.l	%a0,-(%sp)		/* arg: the VBLTask           */
-	bsr.w	mm_defer_vbl
+	.globl	DeferTimer
+DeferTimer:
+	move.l	%a1,-(%sp)		/* arg: the TMTask            */
+	bsr.w	mm_defer_timer
 	addq.l	#4,%sp
 	tst.l	%d0
 	beq.s	8f

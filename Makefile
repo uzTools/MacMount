@@ -234,7 +234,16 @@ macapp: m68k
 	mkdir -p build-mac
 	cd build-mac && cmake ../mac \
 	    -DCMAKE_TOOLCHAIN_FILE=$(RETRO68_CMAKE) >/dev/null
-	rm -f build-mac/mm_driver.r.rsrc.bin build-mac/MMProbe.bin
+	# Rez reads the driver binaries with $$read, and no dependency
+	# CMake understands expresses that — OBJECT_DEPENDS on the .r file
+	# was tried and does nothing.  So the Rez output is deleted and
+	# rebuilt every time.  Leave a driver out of this list and the
+	# application quietly keeps the copy it was first built with: it
+	# rebuilds, it links, it runs, and it is testing an hour-old
+	# driver.  That happened twice with .MMDefer, and cost eight runs
+	# and four wrong conclusions before the second time was noticed.
+	rm -f build-mac/mm_driver.r.rsrc.bin build-mac/mm_defer.r.rsrc.bin \
+	      build-mac/MMProbe.bin
 	$(MAKE) -C build-mac
 
 # What the host tests cannot answer: where the image file physically is.

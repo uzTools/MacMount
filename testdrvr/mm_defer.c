@@ -52,12 +52,11 @@ static void defer_mark(short which)
 #define defer_mark(which)  ((void)0)
 #endif
 
-/* The trampolines in mm_defer_header.S.  Declared as arrays rather than
-   as functions because nothing here calls them: their addresses are
-   handed to the Device Manager and the Vertical Retrace Manager, and
-   casting a function pointer to an object pointer is not ISO C. */
-extern char DeferIOComplete[];
-extern char DeferVBL[];
+/* The trampoline in mm_defer_header.S.  Declared as an array rather than
+   as a function because nothing here calls it: its address is handed to
+   the Vertical Retrace Manager, and casting a function pointer to an
+   object pointer is not ISO C. */
+extern char DeferTimer[];
 
 typedef struct {
     uint32_t magic;
@@ -86,12 +85,20 @@ typedef struct {
     ParamBlockRec hostPB;
 
     /*
-     * The task that finishes the caller's request, one tick after the
-     * real driver has finished ours.  Installed once at Open and left
-     * dormant — vblCount 0 — because VInstall may not be called at
-     * interrupt time and this record may never move.
+     * The task that finishes the caller's request, a moment after Prime
+     * has returned without finishing it.  Installed once at Open,
+     * because InsTime may not be called at interrupt time and this
+     * record may never move.
+     *
+     * The Time Manager rather than the Vertical Retrace Manager, and the
+     * reason is worth keeping: a VBL task is armed by writing a count
+     * that the retrace manager decrements, and this driver's task was
+     * observed running 173,058 times in one run with nothing having
+     * armed it — which made every other number in the struct a smear
+     * across time rather than a reading.  PrimeTime arms once, fires
+     * once, and says so.
      */
-    VBLTask  vbl;
+    TMTask   tm;
 
     /*
      * What to hand IODone when the tick arrives.  Read by the assembly
@@ -151,14 +158,10 @@ short mm_defer_open(ParmBlkPtr pb, DCtlPtr dce)
     /* qType 1 is vType, the Vertical Retrace Manager's queue.  Spelled
        out because Retro68's headers declare VInstall and the VBLTask
        record but not the constant. */
-    st->vbl.qType    = 1;
-    st->vbl.vblAddr  = (ProcPtr)DeferVBL;
-    st->vbl.vblCount = 0;                 /* dormant until there is work */
-    st->vbl.vblPhase = 0;
-    if (VInstall(&st->vbl) != noErr) {
-        DisposePtr((Ptr)st);
-        return (short)openErr;
-    }
+    st->tm.tmAddr     = (ProcPtr)DeferTimer;
+    st->tm.tmWakeUp   = 0;
+    st->tm.tmReserved = 0;
+    InsTime((QElemPtr)&st->tm);
 
     dce->dCtlStorage = (Handle)st;
     return (short)noErr;
@@ -175,7 +178,7 @@ short mm_defer_close(ParmBlkPtr pb, DCtlPtr dce)
     if (st->busy)
         return (short)dRemovErr;          /* something is still pending */
 
-    (void)VRemove(&st->vbl);
+    RmvTime((QElemPtr)&st->tm);
     dce->dCtlStorage = 0;
     DisposePtr((Ptr)st);
     return (short)noErr;
@@ -215,71 +218,59 @@ short mm_defer_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)err;
     }
 
-    st->done.pb  = pb;
-    st->done.dce = dce;
-    st->busy     = 1;
-
+    /*
+     * The read itself goes out SYNCHRONOUSLY, and only the answer is
+     * held back.
+     *
+     * The first version forwarded asynchronously and armed the tick from
+     * its own completion routine, which is the shape a real driver has.
+     * It did not work: the completion was never entered — `answered 0`
+     * across a whole run — so nothing armed anything, and the single
+     * request that did come back had been completed blind by a VBL task
+     * firing on its own.  Chasing that is chasing what the Device
+     * Manager does when a driver calls it from inside another driver's
+     * Prime, which is a question about the emulator rather than about
+     * MacMount.
+     *
+     * Fetching the bytes now costs nothing and changes nothing that
+     * matters.  What .MacMount is being held against is a host that
+     * returns from Prime WITHOUT having finished and answers later from
+     * an interrupt, and that is exactly what this is.
+     */
     defer_compose(st, pb);
-    st->hostPB.ioParam.ioCompletion = (ProcPtr)DeferIOComplete;
+    st->hostPB.ioParam.ioCompletion = 0;
+    err = PBReadSync(&st->hostPB);
 
-    defer_mark(1);                        /* about to forward           */
-    err = PBReadAsync(&st->hostPB);
-    defer_mark(2);                        /* forwarded, not finished    */
-    if (err != noErr && err != MM_DEFER_IN_PROGRESS) {
-        /* It never started, so nothing will complete it.  Answer now. */
-        st->busy = 0;
-        return (short)err;
-    }
+    st->done.pb     = pb;
+    st->done.dce    = dce;
+    st->done.result = err;
+    pb->ioParam.ioActCount = st->hostPB.ioParam.ioActCount;
 
     /*
-     * Whether the real driver finished inside that call or not, this
-     * request is not finished: the completion routine only armed the
-     * tick.  Returning in progress is what leaves it queued, and the
-     * header's RTS is what makes that stick.
+     * Last of all, and in this order: the tick must not find a request
+     * to finish before there is one to finish.
      */
+    st->busy = 1;
+    PrimeTime((QElemPtr)&st->tm, 1);      /* one millisecond from now */
+
     return (short)MM_DEFER_IN_PROGRESS;
 }
 
 /*
- * The real driver has finished ours.  Entered at interrupt time — often
- * from inside PBReadAsync, because that is what the emulator's disk does
- * — with nothing available but this block.
- *
- * All it does is arm the tick.  Finishing the caller's request here would
- * be finishing it inline, which is the thing this driver exists not to
- * do.
- */
-void mm_defer_complete(ParmBlkPtr hostPB, long result)
-{
-    MMDefer *st;
-
-    if (hostPB == 0)
-        return;
-    st = (MMDefer *)((char *)hostPB - offsetof(MMDefer, hostPB));
-    if (st->magic != MM_DEFER_MAGIC)
-        return;
-
-    defer_mark(3);                        /* the real driver answered   */
-    st->nComps++;
-    st->done.result = result;
-    st->vbl.vblCount = 1;                 /* next VBL interrupt */
-}
-
-/*
- * The tick.  Entered at interrupt time with the VBL task record, which is
- * a field of the same block.
+ * The tick.  Entered at interrupt time with the task record, which is a
+ * field of the same block.
  *
  * Returns the address of the three-word block the header hands to
  * IODone, or zero if there is nothing to finish.  A long rather than a
  * pointer, because a long is unambiguously returned in D0.
  */
-long mm_defer_vbl(VBLTaskPtr task)
+long mm_defer_timer(TMTask *task)
 {
     MMDefer *st;
 
     if (task == 0)
         return 0;
-    st = (MMDefer *)((char *)task - offsetof(MMDefer, vbl));
+    st = (MMDefer *)((char *)task - offsetof(MMDefer, tm));
     if (st->magic != MM_DEFER_MAGIC)
         return 0;
     st->nTicks++;

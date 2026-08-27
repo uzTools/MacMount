@@ -372,12 +372,18 @@ corrected. An image made from a real disk already has one. See
   treated as an error. After it, `.MacMount` behaves correctly: it holds
   the request outstanding and waits.
 
-  **What is broken now is the test double, not the driver.** The shim's
-  completion routine is never entered (`answered 0`) and its VBL task
-  runs unarmed (`ticks 173058`), so the one deferral that completed did
-  so on a tick rather than on an answer. The branch remains **unproved**,
-  and the harness has to be fixed before its numbers mean anything.
-  `OPEN_ITEMS.md` §2.1.
+  **What is broken is the test double, not the driver.** Two rounds of
+  that were readings of a *stale build*: `make macapp` deletes the Rez
+  output so the driver binaries are re-embedded, and `.MMDefer` was not
+  on that list, so eight runs tested a shim unrelated to the source being
+  edited. Fixed. The shim now uses the Time Manager rather than a VBL
+  task, and holds back only the answer rather than forwarding
+  asynchronously — `ticks` reads 1 where it read 173,058.
+
+  With that, the deferral reaches `.MacMount`'s completion and the
+  machine **crashes**: "illegal instruction", `shim busy 1, ticks 1`.
+  The branch is executing for the first time and failing differently.
+  Still **unproved**. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

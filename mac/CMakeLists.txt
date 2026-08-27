@@ -46,15 +46,11 @@ add_custom_target(defer_bin DEPENDS ${DEFER_BIN})
 # The core is the same C the host tests run, with no Toolbox in it.  It is
 # compiled here without -mpcrel: this is an application, it has an A5
 # world, and only the driver needs position independence.
-# Rez reads the driver binaries with $$read, and CMake cannot see that
-# from the .r files.  Without these, the application keeps whichever
-# driver it was first built with: it rebuilds, it links, it runs, and it
-# is testing a driver from an hour ago.  That cost five runs and two
-# wrong conclusions — the copy in build-mac was current and the copy
-# INSIDE the application was not.
-set_source_files_properties(mm_driver.r PROPERTIES OBJECT_DEPENDS ${DRIVER_BIN})
-set_source_files_properties(mm_defer.r  PROPERTIES OBJECT_DEPENDS ${DEFER_BIN})
-
+# Rez reads the driver binaries with $$read and nothing here can express
+# that: OBJECT_DEPENDS on the .r files was tried and does nothing.  The
+# top-level Makefile deletes the Rez output before every build instead,
+# and the comment there says what happens when a driver is left off that
+# list.
 add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC}
                 mm_driver.r mm_defer.r)
 add_dependencies(MMProbe_APPL driver_bin defer_bin)
