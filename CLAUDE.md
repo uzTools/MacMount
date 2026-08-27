@@ -133,8 +133,9 @@ relitigate — and what tells you when a new situation is the same shape.
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
 
+**Answered, and moved to `MACOS-NOTES.md`:** whether `DTInstall` is available on the Plus's 128K ROM. It is not — `_DTInstall` resolves to `_Unimplemented` — so an asynchronous completion routine must finish the work itself and call `IODone` rather than defer it.
+
 - **Does Foreign File Access attach to a synthetic drive queue entry?** This decides whether ISO 9660 support is cheap (reuse Apple's stack) or a full external file system project. It also interacts with 512-byte vs 2048-byte logical block presentation.
-- **Is the Deferred Task Manager (`DTInstall`) available on the Plus's 128K ROM?** Asynchronous completion depends on it.
 - **Which debugger actually runs on a 68000** (TMON, an old MacsBug) — do not assert an answer.
 
 ## Where things stand

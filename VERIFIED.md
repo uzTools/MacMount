@@ -130,7 +130,11 @@ refuse it. MFS mounting is untested, not broken.
   virtual-volume layer is identical from 6 to 9.2.2 is a design claim in
   `CLAUDE.md`, not a result.
 - **Real hardware.** Mini vMac only.
-- **Asynchronous completion.** The driver's read is synchronous.
+- **Asynchronous completion.** The driver's read is synchronous. What
+  *has* been run is the capability probe behind it: `_DTInstall` resolves
+  to `_Unimplemented` on a Plus under 6.0.8, so there is no Deferred Task
+  Manager to complete into (`MACOS-NOTES.md`). That answers the design
+  question; no asynchronous read has been issued.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

@@ -78,6 +78,37 @@ disagree.
 
 *Where:* `mac/mm_probe.c`.
 
+### There is no Deferred Task Manager on a Macintosh Plus
+
+`_DTInstall` is `$A082`, an OS trap, and on a Plus under System 6.0.8 its
+address is the address of `_Unimplemented`. Asked directly:
+
+```
+_Unimplemented  4196358
+_DTInstall      4196358
+DTInstall trap  0
+```
+
+So a deferred task cannot be where a driver finishes an asynchronous
+request on the floor target. The completion routine has to do the work
+itself and call `IODone`, which is legal at interrupt time and is what
+`IODone` is for; deferred tasks would have bought a *safer* moment to work
+in, not the ability to complete at all.
+
+Do not read anything into `jDTInstall` at `$0D9C`, which reports a
+plausible ROM address (`4282290`) on the same machine. The trap is
+unimplemented, so whatever lives at that low-memory location on a 128K ROM
+is not a dispatch vector we can use. Two probes disagreeing is why both
+are asked.
+
+This was `CLAUDE.md`'s third open question and it is now closed, by
+probing rather than by testing a ROM version — which is the point of
+decision 13, since the answer here is exactly the kind an emulator could
+have lied about.
+
+*Symptom:* none, until an asynchronous read never completes.
+*Where:* `mac/mm_probe.c`, `say_deferred_task`.
+
 ### The boot shell is looked up in the blessed folder
 
 Rewriting the boot blocks' shell name (offset `0x1A`, a Str15, normally

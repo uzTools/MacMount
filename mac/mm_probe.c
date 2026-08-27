@@ -359,6 +359,48 @@ static short free_drive_number(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* Capabilities                                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Is the Deferred Task Manager there?
+ *
+ * This is the open question in OPEN_ITEMS 2.1.  The driver's read is
+ * synchronous, which is correct while the File Manager calls us from
+ * application context and wrong the moment we are entered at interrupt
+ * time; the asynchronous form needs somewhere to finish the work, and a
+ * deferred task is the obvious place if the Plus's 128K ROM has one.
+ *
+ * Asked two ways, because they can disagree and the disagreement would
+ * itself be the answer:
+ *
+ *   the trap    _DTInstall is $A082, an OS trap.  A trap that is not
+ *               implemented has the address of _Unimplemented, which is
+ *               the canonical test and the one CLAUDE.md's "probe
+ *               capabilities, never test OS version numbers" means.
+ *   the vector  jDTInstall at $0D9C is how the trap is dispatched.  A
+ *               ROM without deferred tasks leaves it unset.
+ *
+ * GetOSTrapAddress and GetToolTrapAddress rather than NGetTrapAddress:
+ * they are inline traps, so nothing here depends on library glue that
+ * might itself be doing a version test.
+ */
+#define kTrapUnimplemented  0x9Fu     /* _Unimplemented, a Toolbox trap */
+#define kTrapDTInstall      0x82u     /* _DTInstall = $A082, an OS trap */
+
+static void say_deferred_task(void)
+{
+    ProcPtr unimpl = GetToolTrapAddress(kTrapUnimplemented);
+    ProcPtr dt     = GetOSTrapAddress(kTrapDTInstall);
+    ProcPtr vec    = LMGetJDTInstall();
+
+    say2("_Unimplemented  ", (long)unimpl);
+    say2("_DTInstall      ", (long)dt);
+    say2("DTInstall trap  ", (dt != unimpl) ? 1L : 0L);
+    say2("jDTInstall $0D9C", (long)vec);
+}
+
+/* ------------------------------------------------------------------ */
 /* The extents overflow file                                           */
 /* ------------------------------------------------------------------ */
 
@@ -517,6 +559,7 @@ static void run(void)
     uint32_t         i, volBlocks, checked = 0, mismatches = 0;
 
     say("MacMount probe: host extent capture");
+    say_deferred_task();
 
     /* ---- the image file ---- */
 
