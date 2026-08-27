@@ -82,8 +82,8 @@ void test_transfer(void)
 
     memset(&map, 0, sizeof(map));
     map.count = 1;
-    map.totalBlocks = 16;
-    map.extent[0].blockCount = 16;
+    map.totalBytes = 16u * 512u;
+    map.extent[0].byteCount = 16u * 512u;
     map.extent[0].fileOffset = 4096;        /* block-aligned */
     map.extent[0].sectorSize = 512;
     map.extent[0].dataLength = 512;
@@ -165,14 +165,14 @@ void test_transfer(void)
 
     memset(&map, 0, sizeof(map));
     map.count = 2;
-    map.totalBlocks = 8;
-    map.extent[0].virtBlock  = 0;
-    map.extent[0].blockCount = 4;
+    map.totalBytes = 8u * 512u;
+    map.extent[0].virtOffset = 0;
+    map.extent[0].byteCount  = 4u * 512u;
     map.extent[0].fileOffset = 20480;
     map.extent[0].sectorSize = 512;
     map.extent[0].dataLength = 512;
-    map.extent[1].virtBlock  = 4;
-    map.extent[1].blockCount = 4;
+    map.extent[1].virtOffset = 4u * 512u;
+    map.extent[1].byteCount  = 4u * 512u;
     map.extent[1].fileOffset = 40960;
     map.extent[1].sectorSize = 512;
     map.extent[1].dataLength = 512;
@@ -194,8 +194,8 @@ void test_transfer(void)
 
     memset(&map, 0, sizeof(map));
     map.count = 1;
-    map.totalBlocks = 8;                     /* two sectors' worth */
-    map.extent[0].blockCount = 8;
+    map.totalBytes = 8u * 512u;              /* two sectors' worth */
+    map.extent[0].byteCount = 8u * 512u;
     map.extent[0].fileOffset = 0;
     map.extent[0].sectorSize = 2352;
     map.extent[0].dataOffset = 16;
@@ -213,8 +213,8 @@ void test_transfer(void)
 
     memset(&map, 0, sizeof(map));
     map.count = 1;
-    map.totalBlocks = 16;
-    map.extent[0].blockCount = 16;
+    map.totalBytes = 16u * 512u;
+    map.extent[0].byteCount = 16u * 512u;
     map.extent[0].fileOffset = 4096;
     map.extent[0].sectorSize = 512;
     map.extent[0].dataLength = 512;
@@ -287,7 +287,7 @@ void test_transfer(void)
 static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
 {
     uint8_t         *data, *disk, *expect, *got;
-    uint32_t         len, i, chunk, spacing, diskBytes;
+    uint32_t         len, i, chunk, spacing, diskBytes, volBlocks;
     uint8_t          scratch[MM_SCRATCH_MIN];
     uint8_t          bounceBuf[4096];
     MemImage         img;
@@ -352,24 +352,39 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
 
     /* What the volume should contain: the payload, read through the
        uncomposed map straight out of the fixture. */
-    expect = (uint8_t *)malloc(composed.totalBlocks * 512u);
-    got    = (uint8_t *)malloc(composed.totalBlocks * 512u);
+    volBlocks = composed.totalBytes / 512u;
+    expect = (uint8_t *)malloc(composed.totalBytes);
+    got    = (uint8_t *)malloc(composed.totalBytes);
 
-    for (i = 0; i < composed.totalBlocks; i++) {
-        uint32_t fileOff, ignored;
+    /*
+     * A volume block may now be assembled from two places in the image
+     * file, so each one is built a piece at a time out of whatever the
+     * uncomposed map says rather than assumed to be 512 contiguous bytes.
+     * Still block by block, so every block of the volume is one question
+     * asked of the map rather than one long run nobody checks.
+     */
+    for (i = 0; i < volBlocks; i++) {
+        uint32_t done = 0;
 
-        CHECK_EQ(mm_map_locate(&virt, i, &fileOff, &ignored), kMMOk);
-        memcpy(expect + i * 512u, data + fileOff, 512);
+        while (done < 512u) {
+            uint32_t fileOff, contig, take;
+
+            CHECK_EQ(mm_map_locate(&virt, i * 512u + done, &fileOff, &contig),
+                     kMMOk);
+            take = (contig < 512u - done) ? contig : 512u - done;
+            memcpy(expect + i * 512u + done, data + fileOff, take);
+            done += take;
+        }
     }
 
     /* The whole volume in one call. */
-    memset(got, 0, composed.totalBlocks * 512u);
-    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, composed.totalBlocks, got,
+    memset(got, 0, composed.totalBytes);
+    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, volBlocks, got,
                               bounceBuf, bounce), kMMOk);
-    if (memcmp(got, expect, composed.totalBlocks * 512u) != 0) {
+    if (memcmp(got, expect, composed.totalBytes) != 0) {
         uint32_t b;
 
-        for (b = 0; b < composed.totalBlocks; b++) {
+        for (b = 0; b < volBlocks; b++) {
             if (memcmp(got + b * 512u, expect + b * 512u, 512) != 0) {
                 mm_test_fail(__FILE__, __LINE__,
                              "%s in %d pieces, bounce %lu: block %lu differs",
@@ -381,8 +396,9 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
     }
 
     /* And block by block, which exercises every extent boundary as the
-       first block of a request rather than the middle of one. */
-    for (i = 0; i < composed.totalBlocks; i++) {
+       first block of a request rather than the middle of one — including
+       the blocks that are assembled from two places on the disk. */
+    for (i = 0; i < volBlocks; i++) {
         uint8_t one[512];
 
         memset(one, 0, sizeof(one));

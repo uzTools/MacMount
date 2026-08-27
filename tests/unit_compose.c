@@ -19,14 +19,16 @@ static void std_geom(MMHfsGeometry *g)
     g->allocBlockSize  = 512;
 }
 
+/* blocks, because that is how the fixtures are described; the map holds
+   the byte count it works out to. */
 static void set_virt(MMExtentMap *m, uint32_t fileOffset, uint32_t blocks,
                      uint16_t sect, uint16_t dOff, uint16_t dLen)
 {
     memset(m, 0, sizeof(*m));
     m->count = 1;
-    m->totalBlocks = blocks;
-    m->extent[0].virtBlock  = 0;
-    m->extent[0].blockCount = blocks;
+    m->totalBytes = blocks * 512u;
+    m->extent[0].virtOffset = 0;
+    m->extent[0].byteCount  = blocks * 512u;
     m->extent[0].fileOffset = fileOffset;
     m->extent[0].sectorSize = sect;
     m->extent[0].dataOffset = dOff;
@@ -180,14 +182,14 @@ void test_compose(void)
 
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 1);
-    CHECK_EQ(out.totalBlocks, 1600);
+    CHECK_EQ(out.totalBytes, 800u * 1024u);
 
-    /* Virtual block 0 is now at a device offset, and mm_map_locate does
+    /* Volume byte 0 is now at a device offset, and mm_map_locate does
        not know or care that the meaning of the field changed. */
     CHECK_EQ(mm_map_locate(&out, 0, &off, &contig), kMMOk);
     CHECK_EQ(off, 1000000u);
     CHECK_EQ(contig, 800u * 1024u);
-    CHECK_EQ(mm_map_locate(&out, 1599, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(&out, 1599u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 1000000u + 1599u * 512u);
 
     /* ---- The same image in three pieces. ---- */
@@ -199,23 +201,23 @@ void test_compose(void)
 
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 3);
-    CHECK_EQ(out.totalBlocks, 1600);
+    CHECK_EQ(out.totalBytes, 800u * 1024u);
 
-    /* Each piece starts where its run does, and virtual blocks stay
+    /* Each piece starts where its run does, and volume bytes stay
        contiguous across the seams. */
-    CHECK_EQ(out.extent[0].virtBlock, 0);
-    CHECK_EQ(out.extent[0].blockCount, 512);
+    CHECK_EQ(out.extent[0].virtOffset, 0);
+    CHECK_EQ(out.extent[0].byteCount, 256u * 1024u);
     CHECK_EQ(out.extent[0].fileOffset, 5000000u);
-    CHECK_EQ(out.extent[1].virtBlock, 512);
+    CHECK_EQ(out.extent[1].virtOffset, 256u * 1024u);
     CHECK_EQ(out.extent[1].fileOffset, 9000000u);
-    CHECK_EQ(out.extent[2].virtBlock, 1024);
+    CHECK_EQ(out.extent[2].virtOffset, 512u * 1024u);
     CHECK_EQ(out.extent[2].fileOffset, 2000000u);
 
     /* The block either side of a seam resolves to the right disk. */
-    CHECK_EQ(mm_map_locate(&out, 511, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(&out, 511u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 5000000u + 511u * 512u);
     CHECK_EQ(contig, 512);                    /* the run ends here */
-    CHECK_EQ(mm_map_locate(&out, 512, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(&out, 512u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 9000000u);
 
     /* ---- Runs that abut on the disk are merged back together. ---- */
@@ -226,7 +228,7 @@ void test_compose(void)
 
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 1);
-    CHECK_EQ(out.extent[0].blockCount, 1600);
+    CHECK_EQ(out.extent[0].byteCount, 800u * 1024u);
 
     /* ---- Disk Copy 4.2: the payload starts 84 bytes in. ---- */
 
@@ -239,47 +241,96 @@ void test_compose(void)
     CHECK_EQ(out.extent[0].fileOffset, 700000u + MM_DC42_HEADER_BYTES);
 
     /*
-     * ---- A fragmented Disk Copy 4.2 image cannot be mapped at all. ----
+     * ---- A fragmented Disk Copy 4.2 image, which is the whole point. ----
      *
      * This is not an edge case, it is every fragmented Disk Copy image.
-     * The payload starts 84 bytes into the file, so virtual block N is at
-     * file offset 84 + N*512.  A run boundary is always a multiple of the
+     * The payload starts 84 bytes into the file, so volume byte N is at
+     * file offset 84 + N.  A run boundary is always a multiple of the
      * host's allocation block size, hence of 512, so (boundary - 84) is
-     * never a multiple of 512 and some virtual block always straddles the
-     * seam.  One 512-byte block in two places on the disk is not something
-     * a VExtent can describe.
+     * never a multiple of 512 and some 512-byte volume block always has
+     * its head in one run and its tail in another.
      *
-     * So: a raw image may be fragmented, a Disk Copy image may not.  The
-     * refusal is by name, and the remedy is a contiguous copy — which is
-     * the same PBAllocContig the shadow file already uses.
+     * A block-indexed extent could not say that, and this used to be
+     * kMMErrFragmented with "make a contiguous copy" as the only remedy.
+     * A byte-indexed extent says it by simply ending where the run ends.
      *
-     * TODO(spike): the alternative is a driver read path that handles a
-     * block straddling two runs with two device reads.  That is a change
-     * to the driver, not to this map, and it is not worth making until
-     * something mounts.
+     * The numbers are worth writing out rather than deriving, because
+     * they are the ones that were impossible before.  Run 0 is file bytes
+     * [0, 409600); the payload starts at 84; so the first extent covers
+     * 409600 - 84 = 409516 bytes of volume, which is 799 whole blocks
+     * and 428 bytes of the 800th.
      */
     set_virt(&virt, MM_DC42_HEADER_BYTES, 1600, 512, 0, 512);
     memset(&host, 0, sizeof(host));
     add_host(&host, 0,            400u * 1024u, 5000000u);
     add_host(&host, 400u * 1024u, 500u * 1024u, 9000000u);
-    CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMErrFragmented);
+    CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
+    CHECK_EQ(out.count, 2);
+    CHECK_EQ(out.totalBytes, 800u * 1024u);
 
-    /* The same file, contiguous, is fine — so the refusal is about the
-       fragmentation and not about Disk Copy. */
+    CHECK_EQ(out.extent[0].virtOffset, 0);
+    CHECK_EQ(out.extent[0].byteCount, 409516u);
+    CHECK_EQ(out.extent[0].fileOffset, 5000000u + MM_DC42_HEADER_BYTES);
+    CHECK_EQ(out.extent[1].virtOffset, 409516u);
+    CHECK_EQ(out.extent[1].byteCount, 819200u - 409516u);
+    CHECK_EQ(out.extent[1].fileOffset, 9000000u);
+
+    /* The straddling block: 428 bytes here, and mm_map_locate says so by
+       returning a count shorter than a block, which is what the driver's
+       read loop is written to expect. */
+    CHECK_EQ(mm_map_locate(&out, 799u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(off, 5000000u + MM_DC42_HEADER_BYTES + 799u * 512u);
+    CHECK_EQ(contig, 428);
+
+    /* The other 84 bytes of that same block, four megabytes away. */
+    CHECK_EQ(mm_map_locate(&out, 799u * 512u + 428u, &off, &contig), kMMOk);
+    CHECK_EQ(off, 9000000u);
+    CHECK_EQ(contig, 819200u - 409516u);
+
+    /* And the next block is whole again. */
+    CHECK_EQ(mm_map_locate(&out, 800u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(off, 9000000u + 84u);
+
+    /* The same file, contiguous, is still one extent. */
     memset(&host, 0, sizeof(host));
     add_host(&host, 0, 900u * 1024u, 5000000u);
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 1);
 
-    /* And a raw image split at that very boundary composes, because for
-       a dense 512-byte container every run boundary is also a block
-       boundary. */
+    /* A Disk Copy image in five pieces, none of them block-aligned to the
+       payload.  Every seam is inside a block; all five compose. */
+    memset(&host, 0, sizeof(host));
+    add_host(&host, 0,            100u * 1024u, 5000000u);
+    add_host(&host, 100u * 1024u, 100u * 1024u, 9000000u);
+    add_host(&host, 200u * 1024u, 100u * 1024u, 1000000u);
+    add_host(&host, 300u * 1024u, 100u * 1024u, 7000000u);
+    add_host(&host, 400u * 1024u, 500u * 1024u, 3000000u);
+    CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
+    CHECK_EQ(out.count, 5);
+    CHECK_EQ(out.totalBytes, 800u * 1024u);
+    /* Volume space stays gapless across all four seams, which is what
+       mm_map_validate has just checked and what makes a linear scan
+       correct. */
+    {
+        uint32_t e, at = 0;
+
+        for (e = 0; e < out.count; e++) {
+            CHECK_EQ(out.extent[e].virtOffset, at);
+            at += out.extent[e].byteCount;
+        }
+        CHECK_EQ(at, 800u * 1024u);
+    }
+
+    /* And a raw image split at that very boundary still composes, on
+       whole blocks, because for a dense 512-byte container every run
+       boundary is also a block boundary. */
     set_virt(&virt, 0, 1600, 512, 0, 512);
     memset(&host, 0, sizeof(host));
     add_host(&host, 0,            400u * 1024u, 5000000u);
     add_host(&host, 400u * 1024u, 500u * 1024u, 9000000u);
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 2);
+    CHECK_EQ(out.extent[0].byteCount, 400u * 1024u);
 
     /* ---- A 2352-byte track, contiguous. ---- */
 
@@ -292,7 +343,7 @@ void test_compose(void)
     CHECK_EQ(mm_map_locate(&out, 0, &off, &contig), kMMOk);
     CHECK_EQ(off, 3000000u + 16u);
     CHECK_EQ(contig, 2048);
-    CHECK_EQ(mm_map_locate(&out, 4, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(&out, 4u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 3000000u + 2352u + 16u);
 
     /* ---- A 2352-byte track split on a sector boundary. ---- */
@@ -303,9 +354,9 @@ void test_compose(void)
 
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 2);
-    CHECK_EQ(out.extent[1].virtBlock, 200);
+    CHECK_EQ(out.extent[1].virtOffset, 200u * 512u);
     CHECK_EQ(out.extent[1].fileOffset, 8000000u);
-    CHECK_EQ(mm_map_locate(&out, 200, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(&out, 200u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 8000000u + 16u);
 
     /*
@@ -329,8 +380,8 @@ void test_compose(void)
     set_virt(&virt, 0, 600, 512, 0, 512);
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 2);
-    CHECK_EQ(out.extent[0].blockCount, 200);
-    CHECK_EQ(out.extent[1].virtBlock, 200);
+    CHECK_EQ(out.extent[0].byteCount, 100u * 1024u);
+    CHECK_EQ(out.extent[1].virtOffset, 100u * 1024u);
     CHECK_EQ(out.extent[1].fileOffset, 8000000u);
 
     /* ---- Too many pieces. ---- */
@@ -355,13 +406,13 @@ void test_compose(void)
         memset(&virt, 0, sizeof(virt));
         virt.count = 40;
         for (i = 0; i < 40; i++) {
-            virt.extent[i].virtBlock  = i * 3;
-            virt.extent[i].blockCount = 3;
+            virt.extent[i].virtOffset = i * 1536u;
+            virt.extent[i].byteCount  = 1536u;
             virt.extent[i].fileOffset = i * 1536u;
             virt.extent[i].sectorSize = 512;
             virt.extent[i].dataOffset = 0;
             virt.extent[i].dataLength = 512;
-            virt.totalBlocks += 3;
+            virt.totalBytes += 1536u;
         }
         CHECK_EQ(mm_map_validate(&virt), kMMOk);
 
@@ -378,7 +429,7 @@ void test_compose(void)
         add_host(&host, 0, 40u * 1536u, 1000000u);
         CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
         CHECK_EQ(out.count, 1);
-        CHECK_EQ(out.totalBlocks, 120);
+        CHECK_EQ(out.totalBytes, 120u * 512u);
     }
 
     /* ---- Arguments and impossible inputs. ---- */
@@ -456,11 +507,12 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
     /*
      * Work out independently whether this ought to compose at all.
      *
-     * The rule is per sector, not per block: an output extent can only be
-     * cut on a sector boundary, because that is the only place a VExtent's
-     * fileOffset means what it claims. So every sector of the image has to
-     * lie entirely inside one run of the file. For a raw image a sector is
-     * 512 bytes and that is nearly free; for a 2352-byte track it is not.
+     * The rule now depends on the extent. A FLAT one — payload is the
+     * whole sector — composes however the file is broken up, because an
+     * output extent is a byte range and can end anywhere. A STRUCTURED
+     * one still has to have every sector inside a single run, because
+     * mm_map_locate's sector arithmetic only counts from a payload
+     * boundary.
      *
      * Deriving the answer rather than asserting a guess is what makes this
      * a test of mm_compose_map instead of a test of my expectations — the
@@ -472,10 +524,12 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
 
         for (e = 0; e < virt.count && expectOk; e++) {
             const VExtent *v = &virt.extent[e];
-            uint32_t per = v->dataLength / MM_VBLOCK_BYTES;
-            uint32_t sectors = (v->blockCount + per - 1) / per;
-            uint32_t sec;
+            uint32_t sectors, sec;
 
+            if (v->dataOffset == 0 && v->dataLength == v->sectorSize)
+                continue;                    /* flat: nothing to align */
+
+            sectors = (v->byteCount + v->dataLength - 1u) / v->dataLength;
             for (sec = 0; sec < sectors; sec++) {
                 uint32_t at = v->fileOffset + sec * (uint32_t)v->sectorSize;
                 uint32_t j;
@@ -509,19 +563,21 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
         }
     }
 
-    CHECK_EQ(composed.totalBlocks, virt.totalBlocks);
+    CHECK_EQ(composed.totalBytes, virt.totalBytes);
 
     /*
      * Walk every virtual block through the composed map, translate the
      * device offset back through the host runs into a file offset, and
      * require the bytes to be the ones the un-composed map points at.
      */
-    for (i = 0; i < composed.totalBlocks; i++) {
+    for (i = 0; i < composed.totalBytes / MM_VBLOCK_BYTES; i++) {
         uint32_t devOff, cDevContig, fileOff, vContig;
         uint32_t j, recovered = 0xFFFFFFFFu;
 
-        CHECK_EQ(mm_map_locate(&composed, i, &devOff, &cDevContig), kMMOk);
-        CHECK_EQ(mm_map_locate(&virt, i, &fileOff, &vContig), kMMOk);
+        CHECK_EQ(mm_map_locate(&composed, i * MM_VBLOCK_BYTES,
+                               &devOff, &cDevContig), kMMOk);
+        CHECK_EQ(mm_map_locate(&virt, i * MM_VBLOCK_BYTES,
+                               &fileOff, &vContig), kMMOk);
 
         for (j = 0; j < host.count; j++) {
             const MMFileExtent *e = &host.extent[j];

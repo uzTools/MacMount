@@ -58,10 +58,14 @@
 #define FCB_HFS_LENGTH     94
 
 /*
- * The image lives on its own volume rather than on the boot disk.  That
- * is both the realistic arrangement and the only way to get a contiguous
- * file: the stock System 6 volume breaks an 800K copy into four runs, and
- * three is all an FCB holds.
+ * The image lives on its own volume rather than on the boot disk: that is
+ * the realistic arrangement, and it keeps the file contiguous so that a
+ * failure is about the map rather than about fragmentation.
+ *
+ * probe.py --fragment builds that volume the other way, with its free
+ * space in pieces, which is what a used machine looks like.  Then the file
+ * lands in more runs than an FCB holds and the capture below has to go
+ * through the extents overflow B-tree for the rest.
  */
 #define IMAGE_VOLUME  "\pMMTest"
 #define IMAGE_NAME    "\pTest.img"
@@ -355,6 +359,136 @@ static short free_drive_number(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* The extents overflow file                                           */
+/* ------------------------------------------------------------------ */
+
+/* A file control block, by reference number: the refNum is a byte offset
+   into the array, which is why the FCB length is checked before any of
+   this is believed. */
+static const uint8_t *fcb_at(short refNum)
+{
+    Ptr fcbArray = LMGetFCBSPtr();
+
+    if (fcbArray == 0 || LMGetFSFCBLen() != FCB_HFS_LENGTH)
+        return (const uint8_t *)0;
+    return (const uint8_t *)(fcbArray + refNum);
+}
+
+/*
+ * Where the fourth and later runs of a file are.
+ *
+ * An FCB holds three extent descriptors and nothing returns more, so a
+ * file in four runs — which is what the stock System 6 volume does to an
+ * 800K image — used to stop here.  The rest are records in the extents
+ * overflow file, and the File Manager will not open that file.
+ *
+ * So it gets read the way the image itself will be: through the host
+ * disk's own driver, at device offsets composed from the extents overflow
+ * file's own three descriptors.  That is not circular — an HFS invariant
+ * says the extents file itself never needs a fourth.
+ *
+ * This runs in application context at capture time, like everything else
+ * on this side of the mount.  The driver never sees a B-tree.
+ */
+static MMStatus overflow_extents(const VCB *vcb, const MMHfsGeometry *geom,
+                                 const MMDevice *dev, uint32_t fileID,
+                                 uint16_t covered,
+                                 MMHfsExtent *ext, uint32_t *extCount)
+{
+    const uint8_t   *xfcb = fcb_at(vcb->vcbXTRef);
+    MMHfsExtent      xtExt[MM_HFS_EXTENTS_PER_RECORD];
+    MMFileExtentList fork;
+    MMForkSource     fs;
+    MMBTreeSource    src;
+    MMBTreeHeader    hdr;
+    static uint8_t   nodeBuf[MM_BT_NODE_MAX];
+    uint32_t         xtBytes, n = 0;
+    MMStatus         st;
+
+    if (xfcb == 0)
+        return kMMErrIO;
+
+    /* The tree's own length, from the VCB rather than from its FCB: whole
+       allocation blocks is exactly what a node walk addresses. */
+    xtBytes = (uint32_t)vcb->vcbXTAlBlks * (uint32_t)vcb->vcbAlBlkSiz;
+    if (xtBytes == 0)
+        return kMMErrNotFound;
+
+    st = mm_hfs_parse_extent_record(xfcb + FCB_EXTREC_OFFSET, 12, xtExt);
+    if (st != kMMOk)
+        return st;
+
+    st = mm_hfs_file_extents(geom, xtExt, MM_HFS_EXTENTS_PER_RECORD,
+                             xtBytes, &fork);
+    if (st != kMMOk)
+        return st;
+
+    fs.dev  = dev;
+    fs.fork = &fork;
+    src.ctx      = &fs;
+    src.readNode = mm_fork_read_node;
+
+    /*
+     * Node zero says how big a node is, which cannot be known before
+     * reading it.  Every HFS B-tree uses 512 bytes, so read that much and
+     * only go back for more if the header disagrees — rather than
+     * assuming either answer.
+     */
+    st = mm_fork_read_node(&fs, 0, nodeBuf, 512);
+    if (st != kMMOk)
+        return st;
+    st = mm_btree_parse_header(nodeBuf, 512, &hdr);
+    if (st == kMMErrTruncated) {
+        st = mm_fork_read_node(&fs, 0, nodeBuf, MM_BT_NODE_MAX);
+        if (st != kMMOk)
+            return st;
+        st = mm_btree_parse_header(nodeBuf, MM_BT_NODE_MAX, &hdr);
+    }
+    if (st != kMMOk)
+        return st;
+
+    st = mm_hfs_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
+                                 covered, nodeBuf, sizeof(nodeBuf),
+                                 ext + *extCount, MM_MAX_EXTENTS - *extCount,
+                                 &n);
+    if (st != kMMOk)
+        return st;
+
+    *extCount += n;
+    return kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * Read one block of the volume both ways and say whether they agree:
+ * through the File Manager at an offset in the image file, and through
+ * the host disk's driver at the device offset the composed map computed.
+ *
+ * Returns 1 if they agree, 0 if they differ, -1 if either read failed.
+ */
+static int block_agrees(const MMExtentMap *virt, const MMExtentMap *composed,
+                        FileCtx *fctx, const MMDevice *dev, uint32_t blk,
+                        uint8_t *viaFile, uint8_t *viaDisk,
+                        uint8_t *bounce, uint32_t bounceLen)
+{
+    uint32_t fileOffset, contig;
+    short    k;
+
+    if (mm_map_locate(virt, blk * 512u, &fileOffset, &contig) != kMMOk)
+        return -1;
+    if (file_read(fctx, fileOffset, viaFile, 512) != kMMOk)
+        return -1;
+    if (mm_transfer_read(composed, dev, blk, 1, viaDisk,
+                         bounce, bounceLen) != kMMOk)
+        return -1;
+
+    for (k = 0; k < 512; k++) {
+        if (viaFile[k] != viaDisk[k])
+            return 0;
+    }
+    return 1;
+}
 
 static void run(void)
 {
@@ -364,7 +498,9 @@ static void run(void)
     VCB             *vcb;
     Ptr              fcbArray;
     const uint8_t   *extRec;
-    MMHfsExtent      ext[MM_HFS_EXTENTS_PER_RECORD];
+    static MMHfsExtent ext[MM_MAX_EXTENTS];
+    uint32_t         extCount = MM_HFS_EXTENTS_PER_RECORD;
+    uint16_t         covered = 0;
     MMHfsGeometry    geom;
     MMFileExtentList host;
     MMImageInfo      info;
@@ -378,7 +514,7 @@ static void run(void)
     static uint8_t   bounce[2048];
     static uint8_t   viaFile[512];
     static uint8_t   viaDisk[512];
-    uint32_t         i, checked = 0, mismatches = 0;
+    uint32_t         i, volBlocks, checked = 0, mismatches = 0;
 
     say("MacMount probe: host extent capture");
 
@@ -470,11 +606,50 @@ static void run(void)
     geom.allocBlockStart = (uint16_t)vcb->vcbAlBlSt;
     geom.allocBlockSize  = (uint32_t)vcb->vcbAlBlkSiz;
 
-    st = mm_hfs_file_extents(&geom, ext, MM_HFS_EXTENTS_PER_RECORD,
+    /*
+     * The host disk's driver, set up before the extents rather than after
+     * them: reading the extents overflow B-tree goes through it too, and
+     * it is the same device either way.
+     */
+    dctx.drvrRefNum = vcb->vcbDRefNum;
+    dctx.driveNum   = vcb->vcbDrvNum;
+    dctx.lastErr    = noErr;
+    dev.ctx         = &dctx;
+    dev.blockSize   = 512;
+    dev.blockCount  = 0xFFFFFFFFuL;     /* the driver polices its own end */
+    dev.readBlocks  = disk_read;
+
+    st = mm_hfs_file_extents(&geom, ext, extCount,
                              (uint32_t)fcb.ioFCBEOF, &host);
+
+    /*
+     * Three descriptors that do not cover the file means the rest are in
+     * the extents overflow tree.  That is the ordinary case, not the
+     * exotic one: a stock System 6 volume splits an 800K image into four
+     * runs, and this used to be where the probe stopped.
+     */
+    if (st == kMMErrFragmented) {
+        uint32_t k;
+
+        for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
+            covered = (uint16_t)(covered + ext[k].blockCount);
+
+        say2("overflow from ab", (long)covered);
+        st = overflow_extents(vcb, &geom, &dev, (uint32_t)fcb.ioFCBFlNm,
+                              covered, ext, &extCount);
+        if (st != kMMOk) {
+            say2("overflow walk st=", (long)st);
+            say2("  disk driver err=", (long)dctx.lastErr);
+            return;
+        }
+        say2("overflow runs   ", (long)(extCount - MM_HFS_EXTENTS_PER_RECORD));
+
+        st = mm_hfs_file_extents(&geom, ext, extCount,
+                                 (uint32_t)fcb.ioFCBEOF, &host);
+    }
+
     if (st != kMMOk) {
         say2("file extents st=", (long)st);
-        say("(more than three runs: the overflow B-tree)");
         return;
     }
     say2("host runs       ", (long)host.count);
@@ -505,53 +680,77 @@ static void run(void)
         return;
     }
     say2("composed extents", (long)composed.count);
-    say2("volume blocks   ", (long)composed.totalBlocks);
+    say2("volume blocks   ", (long)(composed.totalBytes / 512));
 
     /* ---- the two-way read ---- */
 
-    dctx.drvrRefNum = vcb->vcbDRefNum;
-    dctx.driveNum   = vcb->vcbDrvNum;
-    dctx.lastErr    = noErr;
     say2("drive number    ", (long)vcb->vcbDrvNum);
-    dev.ctx         = &dctx;
-    dev.blockSize   = 512;
-    dev.blockCount  = 0xFFFFFFFFuL;     /* the driver polices its own end */
-    dev.readBlocks  = disk_read;
 
     /*
      * Sample across the whole volume rather than the first few blocks: a
      * mistake in the extent arithmetic shows up at the far end, and one
      * in the skew shows up everywhere.
      */
-    for (i = 0; i < composed.totalBlocks; i += (composed.totalBlocks / 64) + 1) {
-        uint32_t fileOffset, contig;
+    volBlocks = composed.totalBytes / 512;
+    for (i = 0; i < volBlocks; i += (volBlocks / 64) + 1) {
+        int agree = block_agrees(&virt, &composed, &fctx, &dev, i,
+                                 viaFile, viaDisk, bounce, sizeof(bounce));
 
-        if (mm_map_locate(&virt, i, &fileOffset, &contig) != kMMOk)
-            break;
-        if (file_read(&fctx, fileOffset, viaFile, 512) != kMMOk)
-            break;
-        if (mm_transfer_read(&composed, &dev, i, 1, viaDisk, bounce,
-                             sizeof(bounce)) != kMMOk) {
+        if (agree < 0) {
             say2("transfer failed at block ", (long)i);
             say2("  disk driver err=", (long)dctx.lastErr);
             break;
         }
-
         checked++;
-        {
-            short k;
-            for (k = 0; k < 512; k++) {
-                if (viaFile[k] != viaDisk[k]) {
-                    if (mismatches == 0)
-                        say2("first mismatch at block ", (long)i);
-                    mismatches++;
-                    break;
-                }
-            }
+        if (agree == 0) {
+            if (mismatches == 0)
+                say2("first mismatch at block ", (long)i);
+            mismatches++;
         }
     }
 
     say2("blocks compared ", (long)checked);
+
+    /*
+     * Now the blocks that straddle a seam, explicitly.
+     *
+     * Sixty-two samples across sixteen hundred blocks will miss all six
+     * seams of a fragmented Disk Copy image, and those are precisely the
+     * blocks that are assembled from two places on the disk — the case
+     * the byte-addressed map exists for.  Sampling would report success
+     * without ever having read one.
+     *
+     * A seam falls inside a block whenever an extent begins at a volume
+     * offset that is not a multiple of 512.  For a raw image that never
+     * happens and this reports zero, which is also worth seeing.
+     */
+    {
+        uint32_t e, seams = 0, seamBad = 0, seamFail = 0;
+
+        for (e = 1; e < composed.count; e++) {
+            uint32_t at = composed.extent[e].virtOffset;
+            int      agree;
+
+            if ((at % 512u) == 0)
+                continue;
+
+            seams++;
+            agree = block_agrees(&virt, &composed, &fctx, &dev, at / 512u,
+                                 viaFile, viaDisk, bounce, sizeof(bounce));
+            if (agree < 0)
+                seamFail++;
+            else if (agree == 0)
+                seamBad++;
+        }
+
+        say2("seam blocks     ", (long)seams);
+        if (seamBad != 0 || seamFail != 0) {
+            say2("SEAM MISMATCHES ", (long)seamBad);
+            say2("seam read fails ", (long)seamFail);
+            say("RESULT: a block spanning two runs reads wrong");
+            return;
+        }
+    }
     if (mismatches != 0 || checked == 0) {
         say2("MISMATCHES      ", (long)mismatches);
         say("RESULT: map does not agree with the disk");

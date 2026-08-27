@@ -19,27 +19,32 @@
  * tested on Linux even though the inputs come from PBGetFCBInfo and a
  * drive queue entry on the target.
  *
- * One consequence is worth stating plainly, because it decides what can
- * be mounted rather than merely how.  An output extent can only begin on
- * a sector boundary — that is the only place a VExtent's fileOffset means
- * what it claims — so every sector of the image has to lie entirely
- * within one contiguous run of the file.  That gives:
+ * What an output extent may look like decides what can be mounted rather
+ * than merely how, and the answer differs between two kinds of format:
  *
- *   raw images        may be fragmented freely.  A sector is 512 bytes
- *                     and every run boundary is a multiple of the host's
- *                     allocation block size, hence of 512.
- *   Disk Copy 4.2     must be contiguous.  The payload starts 84 bytes
- *                     in, so no run boundary is ever a multiple of 512
- *                     from it, and some block always straddles the seam.
- *   2352-byte tracks  must be contiguous in practice, since a boundary
- *                     would have to land on a multiple of 2352.
+ *   FLAT — raw images, Disk Copy 4.2, ISO.  The payload is the whole
+ *          sector, so volume bytes map one-for-one onto file bytes and an
+ *          extent is just a byte range.  These may be fragmented
+ *          anywhere at all: an output extent ends where the host file's
+ *          run ends, part-way through a 512-byte volume block if that is
+ *          where it falls, and mm_map_locate hands the driver's read loop
+ *          a short count there.
  *
- * A fragmented image of those last two kinds is refused by name, and the
- * remedy is a contiguous copy — the same PBAllocContig the shadow file
- * already uses.  The alternative, a driver read path that services a
- * block straddling two runs with two device reads, is a change to the
- * driver rather than to this map, and it is not worth making until
- * something mounts.
+ *   STRUCTURED — a 2352-byte Mode 1 track, where sync, header and ECC sit
+ *          between payloads.  An output extent must begin on a payload
+ *          boundary, because the sector arithmetic in mm_map_locate has
+ *          no meaning part-way into one.  So every sector has to lie
+ *          entirely within one run of the file, and a track split
+ *          mid-payload is refused by name.
+ *
+ * Until the volume was addressed in bytes, everything was structured in
+ * effect and a fragmented Disk Copy image could not be described at all:
+ * its payload starts 84 bytes in, so no run boundary is ever 512-aligned
+ * from it and some block always straddled the seam.  That is what the
+ * flat path above exists to fix.
+ *
+ * For what is still refused, the remedy is a contiguous copy — the same
+ * PBAllocContig the shadow file already uses.
  */
 
 #include "macmount.h"
@@ -164,14 +169,23 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
 /* Composition                                                         */
 /* ------------------------------------------------------------------ */
 
-/* Find the run holding a file offset, and how much of it remains. */
-static MMStatus host_locate(const MMFileExtentList *host, uint32_t fileOffset,
-                            uint32_t *deviceOffset, uint32_t *runBytes)
+/*
+ * Find the run holding a file offset, and how much of it remains.
+ *
+ * Exported because the extents overflow B-tree walk asks exactly this
+ * question about a different file — the tree's own fork — and one
+ * implementation of it is one place for the arithmetic to be wrong.
+ */
+MMStatus mm_extents_locate(const MMFileExtentList *list, uint32_t fileOffset,
+                           uint32_t *deviceOffset, uint32_t *runBytes)
 {
     uint32_t i;
 
-    for (i = 0; i < host->count; i++) {
-        const MMFileExtent *e = &host->extent[i];
+    if (!list || !deviceOffset || !runBytes)
+        return kMMErrParam;
+
+    for (i = 0; i < list->count; i++) {
+        const MMFileExtent *e = &list->extent[i];
         uint32_t within;
 
         if (fileOffset < e->fileOffset
@@ -184,6 +198,135 @@ static MMStatus host_locate(const MMFileExtentList *host, uint32_t fileOffset,
         return kMMOk;
     }
     return kMMErrRange;
+}
+
+/*
+ * A flat extent's payload is the whole sector, so volume bytes and file
+ * bytes run together and the extent is a byte range and nothing more.
+ */
+static int extent_is_flat(const VExtent *e)
+{
+    return e->dataOffset == 0 && e->dataLength == e->sectorSize;
+}
+
+/* How many bytes of the device an output extent occupies.  For a flat
+   extent that is its length; for a structured one it is whole sectors,
+   ECC and all, because that is what sits between two payloads. */
+static uint32_t device_span(const VExtent *e)
+{
+    uint32_t sectors;
+
+    if (extent_is_flat(e))
+        return e->byteCount;
+
+    sectors = (e->byteCount + e->dataLength - 1u) / e->dataLength;
+    return sectors * (uint32_t)e->sectorSize;
+}
+
+static MMStatus emit(MMExtentMap *out, const VExtent *v, uint32_t virtOffset,
+                     uint32_t byteCount, uint32_t deviceOffset)
+{
+    VExtent *e;
+
+    if (out->count >= MM_MAX_EXTENTS)
+        return kMMErrFragmented;
+
+    e = &out->extent[out->count];
+    e->virtOffset = virtOffset;
+    e->byteCount  = byteCount;
+    e->fileOffset = deviceOffset;
+    e->sectorSize = v->sectorSize;
+    e->dataOffset = v->dataOffset;
+    e->dataLength = v->dataLength;
+    out->count++;
+    out->totalBytes += byteCount;
+    return kMMOk;
+}
+
+/*
+ * The flat case, and the reason this file was rewritten in bytes.
+ *
+ * Volume byte N of the extent is file byte fileOffset + N, so a run of
+ * the host file translates directly into a run of the volume.  There is
+ * no alignment question to ask: the extent ends where the run ends, even
+ * if that is 428 bytes into a 512-byte volume block, and mm_map_locate
+ * hands the driver's read loop the short count when it gets there.
+ */
+static MMStatus compose_flat(const VExtent *v, const MMFileExtentList *host,
+                             MMExtentMap *out)
+{
+    uint32_t done = 0;
+
+    while (done < v->byteCount) {
+        uint32_t deviceOffset, runBytes, take;
+        MMStatus st;
+
+        st = mm_extents_locate(host, v->fileOffset + done,
+                               &deviceOffset, &runBytes);
+        if (st != kMMOk)
+            return st;
+
+        take = (runBytes < v->byteCount - done) ? runBytes : v->byteCount - done;
+
+        st = emit(out, v, v->virtOffset + done, take, deviceOffset);
+        if (st != kMMOk)
+            return st;
+
+        done += take;
+    }
+    return kMMOk;
+}
+
+/*
+ * The structured case: sync, header and ECC between payloads, so an
+ * extent has to begin on a payload boundary for mm_map_locate's sector
+ * arithmetic to count from the right place.  Whole sectors, never part
+ * of one.
+ */
+static MMStatus compose_structured(const VExtent *v,
+                                   const MMFileExtentList *host,
+                                   MMExtentMap *out)
+{
+    uint32_t sectors = (v->byteCount + v->dataLength - 1u) / v->dataLength;
+    uint32_t sectorsDone = 0;
+
+    while (sectorsDone < sectors) {
+        uint32_t fileOffset = v->fileOffset
+                            + sectorsDone * (uint32_t)v->sectorSize;
+        uint32_t deviceOffset, runBytes, runSectors, bytes, covered;
+        MMStatus st;
+
+        st = mm_extents_locate(host, fileOffset, &deviceOffset, &runBytes);
+        if (st != kMMOk)
+            return st;
+
+        /*
+         * How many whole sectors fit in what is left of this run.  Zero
+         * means a run boundary falls inside a sector, and a 2352-byte
+         * track split mid-payload has one 2048-byte payload in two places
+         * on the disk — which no VExtent can say.  Refusing is the honest
+         * answer; the alternative is a map that quietly reads the wrong
+         * bytes.
+         */
+        runSectors = runBytes / v->sectorSize;
+        if (runSectors == 0)
+            return kMMErrFragmented;
+
+        if (runSectors > sectors - sectorsDone)
+            runSectors = sectors - sectorsDone;
+
+        covered = sectorsDone * v->dataLength;
+        bytes   = runSectors * v->dataLength;
+        if (bytes > v->byteCount - covered)
+            bytes = v->byteCount - covered;
+
+        st = emit(out, v, v->virtOffset + covered, bytes, deviceOffset);
+        if (st != kMMOk)
+            return st;
+
+        sectorsDone += runSectors;
+    }
+    return kMMOk;
 }
 
 MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
@@ -205,68 +348,22 @@ MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
 
     for (i = 0; i < virt->count; i++) {
         const VExtent *v = &virt->extent[i];
-        uint32_t perSector = v->dataLength / MM_VBLOCK_BYTES;
-        uint32_t sectors   = (v->blockCount + perSector - 1) / perSector;
-        uint32_t sectorsDone = 0;
 
-        /*
-         * Walk the virtual extent a sector at a time, cutting a new
-         * output extent wherever the file stops being contiguous.  Whole
-         * sectors, never part of one: an extent has to begin on a sector
-         * boundary for its fileOffset to mean what VExtent says it means.
-         */
-        while (sectorsDone < sectors) {
-            uint32_t fileOffset = v->fileOffset
-                                + sectorsDone * (uint32_t)v->sectorSize;
-            uint32_t deviceOffset, runBytes, runSectors, blocks;
-
-            st = host_locate(host, fileOffset, &deviceOffset, &runBytes);
-            if (st != kMMOk)
-                return st;
-
-            /*
-             * How many whole sectors fit in what is left of this run.
-             *
-             * Zero means a run boundary falls inside a sector.  For a raw
-             * image that cannot happen — sectors are 512 bytes and every
-             * boundary is a multiple of an allocation block — but a
-             * 2352-byte track split mid-sector has one 2048-byte payload
-             * in two places on the disk, and no VExtent can say that.
-             * Refusing is the honest answer; the alternative is a map
-             * that quietly reads the wrong bytes.
-             */
-            runSectors = runBytes / v->sectorSize;
-            if (runSectors == 0)
-                return kMMErrFragmented;
-
-            if (runSectors > sectors - sectorsDone)
-                runSectors = sectors - sectorsDone;
-
-            blocks = runSectors * perSector;
-            if (blocks > v->blockCount - sectorsDone * perSector)
-                blocks = v->blockCount - sectorsDone * perSector;
-
-            if (out->count >= MM_MAX_EXTENTS)
-                return kMMErrFragmented;
-
-            out->extent[out->count].virtBlock  = v->virtBlock
-                                               + sectorsDone * perSector;
-            out->extent[out->count].blockCount = blocks;
-            out->extent[out->count].fileOffset = deviceOffset;
-            out->extent[out->count].sectorSize = v->sectorSize;
-            out->extent[out->count].dataOffset = v->dataOffset;
-            out->extent[out->count].dataLength = v->dataLength;
-            out->count++;
-            out->totalBlocks += blocks;
-
-            sectorsDone += runSectors;
-        }
+        st = extent_is_flat(v) ? compose_flat(v, host, out)
+                               : compose_structured(v, host, out);
+        if (st != kMMOk)
+            return st;
     }
 
     /*
      * Merge output extents that ended up adjacent on the device.  A file
      * whose runs happen to abut produces a split here for no reason, and
      * every entry saved is one the driver does not scan on every read.
+     *
+     * A structured extent whose length is not a whole number of payloads
+     * is never merged into: its last sector is partly unused, so the next
+     * extent's payload boundary would not fall where the arithmetic
+     * expects. Only the final extent of a map can be in that state.
      */
     if (out->count > 1) {
         uint32_t r, w = 0;
@@ -274,16 +371,17 @@ MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
         for (r = 1; r < out->count; r++) {
             VExtent *prev = &out->extent[w];
             VExtent *cur  = &out->extent[r];
-            uint32_t prevSectors = prev->blockCount
-                                 / (prev->dataLength / MM_VBLOCK_BYTES);
+            int mergeable = prev->sectorSize == cur->sectorSize
+                         && prev->dataOffset == cur->dataOffset
+                         && prev->dataLength == cur->dataLength
+                         && prev->virtOffset + prev->byteCount == cur->virtOffset
+                         && prev->fileOffset + device_span(prev)
+                            == cur->fileOffset
+                         && (extent_is_flat(prev)
+                             || (prev->byteCount % prev->dataLength) == 0);
 
-            if (prev->sectorSize == cur->sectorSize
-                && prev->dataOffset == cur->dataOffset
-                && prev->dataLength == cur->dataLength
-                && prev->virtBlock + prev->blockCount == cur->virtBlock
-                && prev->fileOffset + prevSectors * (uint32_t)prev->sectorSize
-                   == cur->fileOffset) {
-                prev->blockCount += cur->blockCount;
+            if (mergeable) {
+                prev->byteCount += cur->byteCount;
                 continue;
             }
             w++;

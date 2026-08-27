@@ -46,25 +46,47 @@ Marked `TODO(spike)` in `driver/mm_drvr.c`.
 
 ### 2.2 Fragmented images
 
-Two separate limits, both real, both hit on the machine:
+Both limits are **closed**. What is left is a residue and a tunable.
 
-- **More than three extents.** An FCB carries three and no documented call
-  returns the rest; they live in the extents overflow B-tree, which nothing
-  here walks. The stock System 6 volume breaks an 800K file into four runs,
-  so this is not hypothetical — it was the first thing the probe reported.
-  `mm_hfs_file_extents` returns `kMMErrFragmented`.
+- ~~**More than three extents.**~~ Closed by `src/mm_btree.c`: the extents
+  overflow B-tree is walked at capture time, and a seven-run 800K image
+  mounts on a Macintosh Plus. The cap is now `MM_MAX_EXTENTS`.
 
-- **Sector alignment.** An output extent can only begin on a sector
-  boundary, so every sector of the image must lie inside one contiguous run
-  of the file. Raw images are fine. A Disk Copy 4.2 image never is when
-  fragmented: its payload starts 84 bytes in, so no run boundary is
-  512-aligned from it and some block always straddles the seam. Same for
-  2352-byte tracks.
+  What has *not* run on a Macintosh is the descent through index nodes:
+  the test volume's tree is one leaf deep. A volume fragmented enough to
+  grow a second level would exercise it, and the host tests already do.
 
-  Closing this needs a driver read path that services a straddling block
-  with two device reads — a change to the driver, not to the map. The
-  cheaper remedy is a contiguous copy, using the same `PBAllocContig` the
-  shadow file already uses.
+- ~~**Sector alignment.**~~ Closed by addressing the volume in bytes. An
+  extent may end part-way through a 512-byte block, so a fragmented Disk
+  Copy 4.2 image mounts and reads back on a Macintosh Plus with six of its
+  blocks assembled from two places on the disk each.
+
+- **What is still refused:** a 2352-byte track whose run boundary falls
+  inside a sector. `mm_map_locate` finds a sector by dividing by
+  `dataLength`, which only counts from a payload boundary, so an extent
+  starting mid-payload has no meaning. `mm_map_validate` refuses it by
+  name. Closing it would need a per-extent payload skew — a seventh field
+  in `VExtent` — and it is not worth it until somebody has a fragmented CD
+  rip on a vintage disk, which is a rarer thing than a fragmented floppy
+  image by a wide margin. The remedy meanwhile is a contiguous copy.
+
+- **`MM_MAX_EXTENTS` is 64**, which is 1288 bytes of `MMExtentMap` in the
+  driver's storage. That is generous for a floppy image and possibly not
+  for a 650 MB CD image on a well-used volume. Raising it is a constant, at
+  20 bytes per extent; nothing else changes.
+
+### 2.2a Make a contiguous copy
+
+Not built. The escape hatch for what §2.2 still refuses, and worth having
+anyway: `PBAllocContig` a file of the exact size, copy the image into it,
+and mount that. It either gets contiguity or fails, which makes it a clean
+go/no-go rather than something that half-works.
+
+It shares its machinery with the shadow file (decision 7), so it is cheap
+once that exists. Its limitation is real and should be shown to the user
+rather than discovered: it needs a contiguous free run the size of the
+whole image, and the volume that fragmented the file is often the volume
+that has no such run.
 
 ### 2.3 ISO 9660 as a mounted volume
 

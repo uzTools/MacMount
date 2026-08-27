@@ -32,6 +32,18 @@ another volume. The Disk Copy case is the harder one: its payload starts
 84 bytes into the file, so no block of that volume is device-aligned and
 every one goes through the bounce buffer.
 
+It also mounts a **fragmented** image — including a fragmented Disk Copy
+4.2 image, which is the hard case. Two things were in the way. A file in
+more than three runs was refused, because three is all a file control block
+holds and a stock System 6 volume splits an 800K image into four; the
+extents overflow B-tree now gets walked at capture time. And a Disk Copy
+payload starts 84 bytes in, so a run boundary always falls *inside* a
+512-byte volume block; the map is now addressed in bytes, so an extent can
+end there and the read path assembles the block from both runs.
+
+Seven runs, six blocks split across two places on the disk, mounted and
+read back on the same 1 MB machine.
+
 Not yet: writing, the shadow file, ISO 9660 through Foreign File Access,
 and the control panel. `make macprobe` is a test application, not a
 product.
@@ -39,10 +51,10 @@ product.
 ```
 $ make check
 ...
-272169 checks, 0 failures
+291620 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
-check_driver: 1959 bytes
+check_driver: 3675 bytes
 ```
 
 ## Building
@@ -56,6 +68,7 @@ make check    # all three
 
 tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8
 make macprobe         # run the probe on an emulated Mac Plus
+make macprobefrag     # the same, with the image file deliberately in pieces
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
@@ -82,6 +95,7 @@ already builds. Neither is needed for `make test`.
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
+| `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |
@@ -96,8 +110,8 @@ driver knows nothing else:
 
 ```c
 typedef struct {
-    uint32_t virtBlock;    /* first 512-byte virtual block */
-    uint32_t blockCount;
+    uint32_t virtOffset;   /* first byte of the volume this extent covers */
+    uint32_t byteCount;    /* how many bytes of the volume it covers      */
     uint32_t fileOffset;   /* byte offset within the image file */
     uint16_t sectorSize;   /* 2048, 2352, 512 ... */
     uint16_t dataOffset;   /* offset of useful bytes inside each sector */
@@ -110,6 +124,10 @@ floppy image is one extent; a Disk Copy 4.2 image is one extent past its
 84-byte header; a Mode 1 CD track is one extent with a 16-byte
 `dataOffset` and 2352-byte sectors. There is no separate path for small
 images and no second engine for modern systems.
+
+The volume is addressed in **bytes**. An extent may begin and end part-way
+through a 512-byte volume block, `mm_map_locate` returns a short count when
+it does, and `mm_transfer_read` loops on that count. See "seams", below.
 
 Supported today: raw floppy and hard-disk images, Disk Copy 4.2, raw
 ISO/CDR, raw HFS, `.bin`/`.cue` Mode 1/2352, and Apple Partition Maps.
@@ -124,21 +142,56 @@ turning the container's map into one whose offsets are absolute positions
 on the host disk. Nothing downstream changes: `mm_map_locate` does the
 same arithmetic either way, which is what the extent map was shaped for.
 
-One consequence decides what can be mounted rather than merely how. An
-output extent can only begin on a sector boundary, so every sector of the
-image has to lie inside one contiguous run of the file:
+### Finding all of the runs
+
+A file control block holds three extent descriptors, and no documented
+call returns more. That is not a corner case — a stock System 6 volume
+copies an 800K image into four runs — so stopping there refused most of
+the files a user actually has.
+
+The rest are records in the **extents overflow file**, CNID 3 of the host
+volume, and the File Manager will not open it. `src/mm_btree.c` reads it
+the way the image itself is read: through the host disk's own driver, at
+device offsets composed from the tree's own three descriptors. That
+terminates because the extents file never needs a fourth, which is an HFS
+invariant rather than a hope.
+
+Every record the walk accepts has to continue exactly where the fork left
+off. That check is what makes a mistaken descent harmless: it can produce
+a refusal, never a map that names the wrong part of the disk.
+
+### Seams
+
+A Disk Copy 4.2 payload starts 84 bytes into its file. Every HFS run
+boundary is a multiple of the allocation block size, hence of 512, so
+`boundary - 84` never is — and some 512-byte block of the volume always has
+its first part in one run of the file and the rest in another, four
+megabytes away. One block, two device offsets.
+
+A block-indexed extent cannot say that, which is why the whole format used
+to be refused whenever the file was fragmented. A byte-indexed one says it
+by ending where the run ends:
+
+```
+volume block 799   [ 428 bytes @ 5000084 ][ 84 bytes @ 9000000 ]
+                   \__ extent 0 ends here  \__ extent 1 begins here
+```
+
+`mm_map_locate` returns 428 for the first half, the caller loops, and the
+second call returns the rest. The bounce buffer that already existed for
+unaligned device offsets does the actual reads. `make macprobefrag` checks
+every seam block explicitly rather than sampling, because 62 samples across
+1600 blocks would miss all six of them.
 
 | | fragmented file |
 |---|---|
 | raw images | fine — a sector is 512 bytes, and so is every run boundary |
-| Disk Copy 4.2 | refused — the payload starts 84 bytes in, so no run boundary is ever 512-aligned from it |
-| 2352-byte tracks | refused in practice — a boundary would have to fall on a multiple of 2352 |
+| Disk Copy 4.2 | **fine** — seams fall inside blocks and are described as such |
+| 2352-byte tracks | refused if a boundary falls inside a sector, since one 2048-byte payload would be in two places and the sector arithmetic counts from a payload boundary |
 
-A fragmented image of the last two kinds is refused by name
-(`kMMErrFragmented`), and the remedy is a contiguous copy — the same
-`PBAllocContig` the shadow file already uses. Handling a block that
-straddles two runs is a change to the driver's read path, not to the map,
-and is not worth making until something mounts.
+What is still refused is refused by name (`kMMErrFragmented`), and the
+remedy is a contiguous copy — the same `PBAllocContig` the shadow file
+already uses.
 
 ## On a real Macintosh
 

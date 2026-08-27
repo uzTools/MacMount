@@ -171,10 +171,27 @@ macapp: m68k
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
 	python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
+	$(MAKE) macprobefrag
+
+# The same capture on a volume whose free space is deliberately in pieces,
+# so the image lands in more runs than an FCB holds and the capture has to
+# walk the extents overflow B-tree to find the rest.  That is the ordinary
+# case on a used machine, not the exotic one.
+#
+# The Disk Copy image is expected to refuse: its payload starts 84 bytes
+# into the file, so a run boundary always falls inside one of its blocks
+# and no extent map can describe it.  The refusal is the result.
+macprobefrag: macapp
+	python3 tools/vmac/probe.py --mem 1M --fragment \
+	    -o build/vmac/probe-frag-1M.png
+	python3 tools/vmac/probe.py --mem 1M --fragment \
+	    --image fixtures/dc42_800k.image \
+	    -o build/vmac/probe-frag-dc42-1M.png
 
 check: test m68ktest m68k
 
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test fixtures m68k m68ktest macapp macprobe check clean
+.PHONY: all test fixtures m68k m68ktest macapp macprobe macprobefrag \
+        check clean

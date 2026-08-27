@@ -14,15 +14,23 @@ bytes. It reads the same block through the File Manager and through the
 host disk's driver at the composed device offset, and compares. The machine
 is the oracle; nothing is asserted here.
 
-The image goes on its OWN volume, freshly formatted, because a file copied
-onto the stock System 6 volume lands in four runs and an FCB holds three —
-which is a genuine result about fragmentation, and not what this is for.
+The image goes on its OWN volume, freshly formatted, so that the file is
+contiguous and the question is only about the map.
+
+    tools/vmac/probe.py --fragment         # and the opposite question
+
+--fragment builds that volume with its free space deliberately in pieces,
+so the file lands in more runs than an FCB can hold and the capture has to
+go through the extents overflow B-tree to find the rest. That is the
+ordinary case on a real machine, not the exotic one: a file copied onto
+the stock System 6 volume lands in four runs and an FCB holds three.
 """
 import argparse
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -55,6 +63,49 @@ def make_image_volume(image, out, kb):
         subprocess.run(["humount", out], capture_output=True)
 
 
+def make_fragmented_volume(image, out, kb, chunk_kb=128):
+    """A volume whose free space is in pieces, so the file has to be too.
+
+    Fill it completely with equal chunks, then delete every other one. What
+    is left is free space in holes of exactly one chunk, each with a live
+    file on both sides of it, so nothing can merge them back together and
+    the image has to be written across as many holes as it takes.
+
+    That is the shape a real volume acquires by being used, reproduced on
+    purpose: the point is a file in more than the three runs an FCB holds.
+    """
+    with open(out, "wb") as f:
+        f.truncate(kb * 1024)
+    run("hformat", "-l", VOLUME_NAME, out)
+    run("hmount", out)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            chunk = os.path.join(tmp, "chunk")
+            with open(chunk, "wb") as f:
+                f.write(b"\xA5" * (chunk_kb * 1024))
+
+            names = []
+            while True:
+                name = "F%03d" % len(names)
+                r = subprocess.run(["hcopy", "-r", chunk, ":" + name],
+                                   capture_output=True, text=True)
+                if r.returncode != 0:      # the volume is full: that is the end
+                    break
+                names.append(name)
+
+            if len(names) < 8:
+                raise SystemExit("probe: only %d chunks fit in %d KB — the "
+                                 "volume is too small to fragment anything"
+                                 % (len(names), kb))
+
+            for name in names[::2]:
+                run("hdel", ":" + name)
+
+            run("hcopy", "-r", image, ":" + IMAGE_NAME)
+    finally:
+        subprocess.run(["humount", out], capture_output=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
@@ -65,6 +116,10 @@ def main():
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("-o", "--out", default="probe.png")
     ap.add_argument("--work", default=None)
+    ap.add_argument("--fragment", action="store_true",
+                    help="put the image on a volume whose free space is in "
+                         "pieces, so the capture must walk the extents "
+                         "overflow B-tree")
     args = ap.parse_args()
 
     if not os.path.exists(args.app):
@@ -80,8 +135,13 @@ def main():
     imgvol = os.path.join(work, "mmtest.hfv")
     boot = os.path.join(work, "probe-boot.hfv")
 
-    size_kb = max(2048, (os.path.getsize(args.image) // 1024) * 2)
-    make_image_volume(args.image, imgvol, size_kb)
+    image_kb = os.path.getsize(args.image) // 1024
+    if args.fragment:
+        # Half the volume ends up free, in one-chunk holes, and the image
+        # has to fit in what is left.
+        make_fragmented_volume(args.image, imgvol, max(4096, image_kb * 4))
+    else:
+        make_image_volume(args.image, imgvol, max(2048, image_kb * 2))
 
     run(sys.executable, os.path.join(HERE, "mkboot.py"),
         stock, args.app, boot, "--app-name", "MMProbe")
@@ -90,8 +150,9 @@ def main():
                     "--disk", imgvol, "--mem", args.mem,
                     "--seconds", str(args.seconds), "-o", args.out],
                    check=True)
-    print("probe: %s (%s, %s)" % (args.out, args.mem,
-                                  os.path.basename(args.image)))
+    print("probe: %s (%s, %s%s)"
+          % (args.out, args.mem, os.path.basename(args.image),
+             ", fragmented" if args.fragment else ""))
 
 
 if __name__ == "__main__":

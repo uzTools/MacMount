@@ -104,6 +104,7 @@ void test_merge(void);
 void test_log(void);
 void test_runtime(void);
 void test_hfs_extents(void);
+void test_btree(void);
 void test_compose(void);
 void test_compose_fixtures(void);
 void test_transfer(void);

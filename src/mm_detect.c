@@ -46,11 +46,10 @@ static MMStatus read_logical(const MMReader *r, const MMExtentMap *map,
         return kMMErrParam;
 
     while (done < len) {
-        uint32_t vblock = (logicalOffset + done) / MM_VBLOCK_BYTES;
         uint32_t fileOffset, contig, take;
         MMStatus st;
 
-        st = mm_map_locate(map, vblock, &fileOffset, &contig);
+        st = mm_map_locate(map, logicalOffset + done, &fileOffset, &contig);
         if (st != kMMOk)
             return st;
 
@@ -208,7 +207,7 @@ static MMStatus read_partition_map(const MMReader *r, const MMExtentMap *map,
         uint32_t off = (i + 1) * (uint32_t)blockSize;
         uint32_t claimed = 0;
 
-        if (off > map->totalBlocks * MM_VBLOCK_BYTES - MM_VBLOCK_BYTES)
+        if (off > map->totalBytes - MM_VBLOCK_BYTES)
             break;
 
         st = read_logical(r, map, off, scratch, MM_VBLOCK_BYTES);
@@ -263,7 +262,7 @@ static void set_names(MMImageInfo *info, const char *name, uint8_t len)
 static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
                               uint8_t *scratch, MMImageInfo *info)
 {
-    uint32_t volBytes = map->totalBlocks * MM_VBLOCK_BYTES;
+    uint32_t volBytes = map->totalBytes;
 
     /* HFS or MFS: master directory block, past the two boot blocks. */
     if (volBytes >= VOL_OFF_MDB + MM_VBLOCK_BYTES
@@ -403,7 +402,7 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
             const MMPartition *p = &pm.part[chosen];
             uint32_t startBytes  = p->startBlock * (uint32_t)pm.deviceBlockSize;
             uint32_t lenBytes    = p->blockCount * (uint32_t)pm.deviceBlockSize;
-            uint32_t volBytes    = map.totalBlocks * MM_VBLOCK_BYTES;
+            uint32_t volBytes    = map.totalBytes;
 
             if (startBytes >= volBytes)
                 return kMMErrCorrupt;

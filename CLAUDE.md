@@ -50,14 +50,22 @@ The parser compiles any supported image into a **virtual extent map**, and the d
 
 ```c
 typedef struct {
-    uint32_t virtBlock;    /* first 512-byte virtual block */
-    uint32_t blockCount;
+    uint32_t virtOffset;   /* first byte of the volume this extent covers */
+    uint32_t byteCount;    /* how many bytes of the volume it covers      */
     uint32_t fileOffset;   /* byte offset within the image file */
     uint16_t sectorSize;   /* 2048, 2352, 512 ... */
     uint16_t dataOffset;   /* offset of useful bytes inside each sector */
     uint16_t dataLength;
 } VExtent;
 ```
+
+The volume is addressed in **bytes**, not blocks, and an extent may begin
+and end part-way through a 512-byte volume block. That is what lets a
+fragmented Disk Copy 4.2 image mount: its payload starts 84 bytes into the
+file, so a run boundary always falls inside a block, and one block with two
+device offsets is not something a block-indexed extent can describe. An
+extent that simply ends where the run ends can. `mm_map_locate` returns a
+short count there and `mm_transfer_read` loops on it.
 
 A format is supported if and only if it compiles down to this map.
 
@@ -90,6 +98,22 @@ A format is supported if and only if it compiles down to this map.
 17. **Writing matters far more for floppy images than for CD images.** Nobody edits a CD; everybody wants to save into an 800K image. A shadow file for a 1.4 MB image costs nothing, so consider shadow mode as the default whenever a writable image is mounted — protection without giving up the capability.
 18. **Eject and unmount are not the same thing, and conflating them strands the user.** Ejecting a real floppy leaves the volume offline: dimmed icon, and the system demands the disk back on the next access. That state is meaningless for a virtual volume and there is no way out of it. On an eject control call, genuinely unmount and remove the drive queue entry — leave nothing behind. If a file on the volume is still open the unmount fails with `fBsyErr`; report that explicitly rather than half-tearing-down.
 
+### Forced by the machine
+
+The first eighteen were decided before anything ran. What follows was
+forced by a real Macintosh contradicting the ideal model. Each one names
+the thing that forced it, because that is what makes it hard to
+relitigate — and what tells you when a new situation is the same shape.
+
+19. **A capture that cannot be complete must refuse by name, never truncate.** MountImage 1.2ß2 shipped the other choice: it took the three extents a file control block holds, kept computing addresses past them, and read and wrote blocks belonging to other files. The failure is not that it stopped early — it is that a partial map still mounts and still looks like a working volume. Three separate things prevent it here and all three stay: `mm_hfs_file_extents` compares what the descriptors cover against the file's real length; `mm_map_locate` returns `kMMErrRange` past the last extent rather than extrapolating; the driver takes the volume size from the map, so a short map is a short volume and never a read past the end of the file. Any new capture path needs its own version of that check.
+20. **When the map cannot express a real layout, change the map's unit — do not add a structure beside it.** A fragmented Disk Copy 4.2 image needs one 512-byte volume block to have two device offsets, which a block-indexed extent cannot say. The cheap fix was a seam table alongside the extent array. It was rejected because "the driver knows nothing else" is the contract, and a second structure consulted in the hot path is exactly where bugs live. Addressing the volume in bytes cost a rename and made `mm_map_locate` *shorter*. Prefer that shape of fix.
+21. **When the OS will not answer a question, read the on-disk structure through the path the driver already uses.** Nothing returns a file's fourth extent; the rest are in the extents overflow B-tree, and the File Manager will not open that file. It is read through the host disk's own driver at composed device offsets — the same mechanism every other read here goes through — rather than by inventing a File Manager trick or a second I/O path. It terminates because the extents file's own extents always fit in three descriptors, which is an HFS invariant and not a hope.
+22. **Every record taken from a structure we walk is checked against what it must continue.** A B-tree descent that lands in the wrong subtree returns another file's extents — the MountImage failure arriving by a new route. `mm_hfs_overflow_extents` requires each record to begin at the allocation block the fork left off at, so a mistaken descent yields `kMMErrCorrupt` and never a plausible map. Make wrong answers impossible rather than unlikely; that is what makes a result trustworthy without reading the file back to confirm it.
+23. **A property of the data may branch one function; it may not fork into two implementations.** Flat extents (the payload is the whole sector) and structured ones (sync, header and ECC between payloads) take different paths inside `mm_map_locate`, `mm_map_validate` and `mm_compose_map`. That is one function asking one question about its input, not the duplication decision 12 forbids. The test is whether a new format has to be written twice. It does not.
+24. **Verification must target the case, not the average.** The probe compared 62 blocks sampled across 1600 and reported success — while missing all six blocks that straddle a seam, which were the only blocks the work had changed. Sampling proves the common path and nothing else. When a capability is added, derive the inputs that exercise it *from the data* — the probe now finds seam blocks from the composed map — and check every one. A green result that could not have gone red is not a result.
+25. **A remedy whose failure mode correlates with the problem is a fallback, never the fix.** Copying a fragmented image into a contiguous file via `PBAllocContig` looks like it solves fragmentation. It needs a contiguous free run the size of the whole image, which the volume that fragmented the file often has not got. Build the thing that always works first; keep the copy as a named fallback whose precondition is shown to the user rather than discovered by them.
+26. **When the model changes, this file changes in the same commit.** The `VExtent` above is printed here and every session is told to build against it. A stale comment gets ignored; a stale instruction sheet gets *obeyed* — the next session resolves a disagreement in this file's favour and writes the old model back. `tools/check_docs.py` catches a renamed path, not a wrong idea. Nothing else in this file is allowed to track state, for the same reason: `VERIFIED.md`, `PROGRESS.md` and `OPEN_ITEMS.md` exist so that it does not have to.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -100,10 +124,13 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-**The first session's scope is done, and so are four milestones past it.
+**The first session's scope is done, and so are six milestones past it.
 An 800K HFS image and a Disk Copy 4.2 image mount on System 6.0.8 on a
 Macintosh Plus at the 1 MB floor target, and the Mac's own File Manager
-reads a file back out of one.** Do not re-plan or re-do that work.
+reads a file back out of one. Fragmented images mount there too —
+including a Disk Copy image in seven runs, six of whose volume blocks are
+assembled from two places on the disk each.** Do not re-plan or re-do
+that work.
 
 This file holds the constraints and the settled decisions. It does not
 track state. The authoritative status is:

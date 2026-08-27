@@ -376,6 +376,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
 {
     MMMount *mnt;
+    uint32_t volBlocks;
     int      i;
 
     drvr_mark(1);
@@ -427,15 +428,19 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->drive.dQDrive  = mnt->driveNumber;
     mnt->drive.dQRefNum = st->refNum;
     mnt->drive.dQFSID   = 0;              /* the ROM file system: HFS   */
-    mnt->drive.dQDrvSz  = (unsigned short)(mnt->map.totalBlocks & 0xFFFFu);
-    mnt->drive.dQDrvSz2 = (unsigned short)(mnt->map.totalBlocks >> 16);
+    /* The drive queue entry counts 512-byte blocks; the map counts bytes.
+       mm_map_validate has already refused a volume that is not a whole
+       number of blocks, so this division is exact. */
+    volBlocks = mnt->map.totalBytes / MM_VBLOCK_BYTES;
+    mnt->drive.dQDrvSz  = (unsigned short)(volBlocks & 0xFFFFu);
+    mnt->drive.dQDrvSz2 = (unsigned short)(volBlocks >> 16);
 
     mnt->inUse = 1;
     drvr_mark(7);
     Enqueue((QElemPtr)&mnt->drive, &LMGetDrvQHdr());
 
     mm_log_event(&st->log, "mount", mnt->driveNumber,
-                 (int32_t)mnt->map.totalBlocks);
+                 (int32_t)volBlocks);
     return (short)noErr;
 }
 

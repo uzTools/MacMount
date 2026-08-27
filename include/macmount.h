@@ -94,19 +94,42 @@ const char *mm_status_text(MMStatus st);
  * the driver knows nothing else.  A format is supported if and only if it
  * compiles down to this.
  *
- * Virtual block v inside an extent lives at
+ * The volume is addressed in BYTES, not in blocks.  Byte b of the volume,
+ * inside an extent, lives at
  *
- *   sector = (v - virtBlock) / (dataLength / 512)
- *   within = (v - virtBlock) % (dataLength / 512) * 512
+ *   rel    = b - virtOffset
+ *   sector = rel / dataLength
+ *   within = rel % dataLength
  *   file   = fileOffset + sector * sectorSize + dataOffset + within
  *
  * which is what makes a 2352-byte Mode 1 track and a raw floppy the same
  * object to everything downstream.  dataLength is always a multiple of
- * 512 for exactly this reason, and mm_map_validate enforces it.
+ * 512, and mm_map_validate enforces it.
+ *
+ * Bytes rather than blocks for one reason, and it decides what can be
+ * mounted.  A Disk Copy 4.2 payload starts 84 bytes into its file, so when
+ * that file is fragmented no run boundary is ever 512-aligned from the
+ * payload and some 512-byte block of the volume always has its first part
+ * in one run of the file and its rest in another.  A block-indexed extent
+ * cannot say that — one block, two device offsets — and the whole format
+ * had to be refused when fragmented.  A byte-indexed extent says it by
+ * simply ending where the run ends.
+ *
+ * An extent may therefore begin and end part-way through a volume block.
+ * Two rules keep that honest, both checked by mm_map_validate:
+ *
+ *   - a FLAT extent (dataOffset == 0 && dataLength == sectorSize: raw
+ *     images, Disk Copy, ISO) may start and end anywhere;
+ *   - a STRUCTURED extent (sync, header or ECC between payloads: a
+ *     2352-byte track) must still start on a payload boundary, because
+ *     the sector arithmetic above is meaningless part-way into one.
+ *
+ * The volume as a whole is always a whole number of 512-byte blocks; it
+ * is only the seams between extents that may fall inside one.
  */
 typedef struct {
-    uint32_t virtBlock;    /* first 512-byte virtual block */
-    uint32_t blockCount;
+    uint32_t virtOffset;   /* first byte of the volume this extent covers */
+    uint32_t byteCount;    /* how many bytes of the volume it covers      */
     uint32_t fileOffset;   /* byte offset within the image file */
     uint16_t sectorSize;   /* 2048, 2352, 512 ... */
     uint16_t dataOffset;   /* offset of useful bytes inside each sector */
@@ -115,7 +138,7 @@ typedef struct {
 
 typedef struct {
     uint32_t count;
-    uint32_t totalBlocks;              /* sum of blockCount, cached */
+    uint32_t totalBytes;               /* sum of byteCount, cached */
     VExtent  extent[MM_MAX_EXTENTS];
 } MMExtentMap;
 
@@ -243,20 +266,28 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
 MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map);
 
 /* Reject a map the driver could not walk safely: unsorted, overlapping,
-   dataLength not a multiple of 512, or a sector that runs past its own
-   size.  Called once at mount time so the driver's hot path need not. */
+   dataLength not a multiple of 512, a sector that runs past its own size,
+   a structured extent that does not start on a payload boundary, or a
+   volume that is not a whole number of 512-byte blocks.  Called once at
+   mount time so the driver's hot path need not. */
 MMStatus mm_map_validate(const MMExtentMap *map);
 
 /*
- * The driver's hot path.  Resolve a virtual block to a byte offset in the
- * image file, and report how many bytes from there are contiguous in the
- * file — one 2048-byte payload at most inside a 2352-byte track, the rest
- * of the extent for a raw image.
+ * The driver's hot path.  Resolve a byte offset in the volume to a byte
+ * offset in the image file, and report how many bytes from there are
+ * contiguous in the file — one 2048-byte payload at most inside a
+ * 2352-byte track, the rest of the extent for a raw image, and the rest
+ * of the run where the host file is in pieces.
+ *
+ * A byte offset rather than a block number because an extent may end
+ * part-way through a volume block; see the note on VExtent above.  The
+ * caller loops on *contigBytes and must not assume it is a multiple of
+ * 512 — mm_transfer_read is the reference implementation of that loop.
  *
  * Pure, allocation-free and reentrant; this is the one function that runs
  * in driver context.
  */
-MMStatus mm_map_locate(const MMExtentMap *map, uint32_t vblock,
+MMStatus mm_map_locate(const MMExtentMap *map, uint32_t volOffset,
                        uint32_t *fileOffset, uint32_t *contigBytes);
 
 /* ------------------------------------------------------------------ */
@@ -320,16 +351,31 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
                              uint32_t fileBytes, MMFileExtentList *out);
 
 /*
+ * Find the run of a file that holds a given file offset: the device
+ * offset of that byte, and how many bytes of the run remain from there.
+ *
+ * Small, but shared.  Composing the image's map and reading the extents
+ * overflow B-tree are the same question asked about two different files.
+ */
+MMStatus mm_extents_locate(const MMFileExtentList *list, uint32_t fileOffset,
+                           uint32_t *deviceOffset, uint32_t *runBytes);
+
+/*
  * Compose the container's map with where the file physically is, giving a
  * map whose fileOffset field is a byte offset on the device rather than
  * in the file.  Nothing downstream changes: mm_map_locate does the same
  * arithmetic either way, and that is the point of the design.
  *
+ * A flat format may be fragmented anywhere at all — an output extent
+ * simply ends where the host file's run ends, part-way through a volume
+ * block if that is where it falls.
+ *
  * Returns kMMErrFragmented when the result needs more than MM_MAX_EXTENTS
  * entries, or when a run boundary falls inside a sector of a format whose
- * payload is not the whole sector — a 2352-byte track split mid-sector
- * cannot be described by a VExtent at all, and saying so beats emitting a
- * map that reads the wrong bytes.
+ * payload is not the whole sector.  A 2352-byte track split mid-payload
+ * still cannot be described: the sector arithmetic has no meaning part-way
+ * into a payload, and saying so beats emitting a map that reads the wrong
+ * bytes.
  */
 MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
                         MMExtentMap *out);
@@ -379,6 +425,116 @@ typedef struct MMDevice {
 MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
                           uint32_t vblock, uint32_t blockCount, void *dest,
                           void *scratch, uint32_t scratchLen);
+
+/* ------------------------------------------------------------------ */
+/* The extents overflow B-tree                                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * An FCB carries three extent descriptors and no more, and no documented
+ * call returns the rest.  A file in four runs — which is what the stock
+ * System 6 volume does to an 800K image, the first thing the probe ever
+ * reported — therefore looks short to mm_hfs_file_extents, and it refuses
+ * by name rather than mounting a volume with a hole in the middle of it.
+ *
+ * The rest live in the extents overflow file: CNID 3, a B*-tree keyed on
+ * (file number, fork type, first allocation block).  The File Manager
+ * will not open that file, so reading it means reading the host volume's
+ * disk directly — through the same host driver every other read here
+ * already goes through, at device offsets captured the same way.
+ *
+ * All of this runs at mount time, in application context.  None of it is
+ * reachable from driver context, and none of it allocates.
+ */
+
+#define MM_HFS_XT_CNID       3u      /* the extents overflow file itself  */
+#define MM_HFS_FORK_DATA     0x00u
+#define MM_HFS_FORK_RSRC     0xFFu
+
+/* Node types, as the node descriptor stores them. */
+#define MM_BT_NODE_INDEX     0x00u
+#define MM_BT_NODE_HEADER    0x01u
+#define MM_BT_NODE_MAP       0x02u
+#define MM_BT_NODE_LEAF      0xFFu
+
+/*
+ * Every HFS B-tree node is 512 bytes.  The header node says so itself and
+ * that field is what gets believed, so this is the ceiling on it: the
+ * caller supplies one buffer of this size, and a tree claiming more is
+ * refused rather than read into somebody's stack.
+ */
+#define MM_BT_NODE_MAX      1024u
+
+typedef struct {
+    uint16_t nodeSize;
+    uint16_t keyLength;
+    uint16_t depth;
+    uint32_t rootNode;
+    uint32_t firstLeaf;
+    uint32_t nodeCount;
+    uint32_t recordCount;
+} MMBTreeHeader;
+
+/* Parse node 0 of a B-tree; buf is the whole node. */
+MMStatus mm_btree_parse_header(const uint8_t *buf, uint32_t len,
+                               MMBTreeHeader *out);
+
+/*
+ * Locate record `index` within a node: its offset from the start of the
+ * node, and its length.  The offsets live in an array at the *end* of the
+ * node, stored backwards, and following a damaged one is the classic way
+ * to walk off a B-tree node — hence bounds checks rather than arithmetic.
+ */
+MMStatus mm_btree_record(const uint8_t *node, uint32_t nodeSize,
+                         uint16_t index, uint32_t *offset, uint32_t *length);
+
+/*
+ * How the walker gets a node.  On a Macintosh this is a read through the
+ * host disk's driver at a device offset; in the tests it is a buffer.
+ * The walk is identical either way, which is the point of it being here.
+ */
+typedef struct MMBTreeSource {
+    void    *ctx;
+    MMStatus (*readNode)(void *ctx, uint32_t nodeNumber, uint8_t *buf,
+                         uint32_t nodeSize);
+} MMBTreeSource;
+
+/*
+ * Collect a fork's extent descriptors from the overflow tree, starting at
+ * allocation block `firstBlock` of the fork — which is however many
+ * blocks the FCB's three descriptors already covered.
+ *
+ * Every record is checked against the block it has to continue from, so a
+ * descent that landed in the wrong subtree cannot yield a map: it yields
+ * a refusal.  That check is what makes the result trustworthy without
+ * reading the file back to confirm it.
+ *
+ * nodeBuf must hold hdr->nodeSize bytes.  Returns kMMOk with *outCount
+ * set, kMMErrFragmented when the fork needs more than outMax descriptors,
+ * and kMMErrNotFound when the fork has no overflow records at all.
+ */
+MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
+                                 const MMBTreeHeader *hdr,
+                                 uint32_t fileID, uint8_t forkType,
+                                 uint16_t firstBlock,
+                                 uint8_t *nodeBuf, uint32_t nodeBufLen,
+                                 MMHfsExtent *out, uint32_t outMax,
+                                 uint32_t *outCount);
+
+/*
+ * A node source over the host disk: where the extents overflow file's own
+ * runs are, and the device to read them from.  Its own extents always fit
+ * in three descriptors — an HFS invariant, and the reason this
+ * terminates instead of needing the tree to find the tree.
+ */
+typedef struct {
+    const MMDevice         *dev;
+    const MMFileExtentList *fork;
+} MMForkSource;
+
+/* Matches MMBTreeSource.readNode; ctx is an MMForkSource. */
+MMStatus mm_fork_read_node(void *ctx, uint32_t nodeNumber, uint8_t *buf,
+                           uint32_t nodeSize);
 
 /* ------------------------------------------------------------------ */
 /* ISO 9660                                                            */

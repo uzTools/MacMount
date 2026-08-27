@@ -24,7 +24,7 @@ not "works", and the difference has cost this project two afternoons.
   injected block interfaces.
 - A log ring for driver-context diagnostics.
 
-**Checked by** `make test`: 272,169 checks over 20 committed fixtures,
+**Checked by** `make test`: 291,620 checks over 20 committed fixtures,
 green under ASan + UBSan + the alignment sanitizer, as a 32-bit build, and
 on big-endian m68k under `qemu-m68k` (`make m68ktest`). The heaviest test
 runs every fixture through detection at every prefix length with the buffer
@@ -99,6 +99,94 @@ File Manager → `.MacMount` → the host disk's driver.
 The Disk Copy case is the one worth having: its payload starts 84 bytes
 into the file, so no block of that volume is device-aligned and every one
 goes through the bounce buffer.
+
+---
+
+## M6 — the file the user actually has
+
+`src/mm_btree.c`. The extents overflow B*-tree, which is where the fourth
+and later runs of a fragmented file live.
+
+Up to here everything mounted was a file in three runs or fewer, because
+three is all a file control block holds and no documented call returns
+more. That is not a corner: a stock System 6 volume splits an 800K image
+into four, and it was the first thing the probe ever reported. The remedy
+on offer was "copy the file somewhere emptier".
+
+The tree is CNID 3 of the host volume, and the File Manager will not open
+it, so it is read the way the image itself is — through the host disk's
+own driver, at device offsets composed from the tree's own three extent
+descriptors. That terminates because the extents file never needs a
+fourth, which is an HFS invariant rather than a hope.
+
+Every record the walk accepts is checked against the allocation block it
+has to continue from. That is what makes a mistaken descent harmless: it
+cannot contribute an extent describing the wrong part of the disk, only a
+named refusal.
+
+**Checked by** `unit_btree.c`, which builds the trees rather than shipping
+one — a real tree is whatever shape a machine's file system happens to
+have. Single leaf, records spread across a leaf chain, a two-level tree
+where the descent has to pick the right subtree, both fork types under one
+file number, and then the damage: offsets that run backwards or into the
+node descriptor, a record count whose own offset array would overlap the
+header, index pointers out of the tree and back at themselves, a leaf
+chain that loops, a hole in the middle of a fork.
+
+**Checked on System 6.0.8, Macintosh Plus, 1 MB and 4 MB** (`make
+macprobefrag`), on a volume whose free space was deliberately broken into
+128 KB holes: the 800K image lands in seven runs, three from the FCB and
+four from the tree, every sampled block still agrees with what the File
+Manager reads out of the file, and it mounts and reads back.
+
+The same run on a Disk Copy 4.2 image refuses, by name, and that is the
+other half of §2.2 in `OPEN_ITEMS.md`: its payload starts 84 bytes into
+the file, so a run boundary always falls inside one of its blocks and no
+extent map can describe it. Capture now gets all seven runs; composition
+is what says no.
+
+---
+
+## M7 — a seam inside a block
+
+`src/mm_map.c`, `src/mm_compose.c`, `src/mm_transfer.c`. The volume is
+addressed in bytes rather than in 512-byte blocks, and an extent may begin
+and end part-way through one.
+
+M6 found all of a fragmented file's runs. It did not make every format
+mountable, because of a second limit with a different cause: a Disk Copy
+4.2 payload starts 84 bytes into its file, and every HFS run boundary is a
+multiple of 512, so `boundary - 84` never is. Some volume block always has
+its head in one run and its tail in another — one block, two device
+offsets, which a block-indexed extent cannot express. The whole format was
+refused whenever the file was fragmented, and "make a contiguous copy" was
+the only answer.
+
+A byte-indexed extent expresses it by ending where the run ends.
+`mm_map_locate` then returns a count shorter than a block, and
+`mm_transfer_read` — which already looped, and already had a bounce buffer
+for unaligned device offsets — assembles the block from both runs. The
+driver-context function came out shorter than it was.
+
+Two rules keep it honest, both in `mm_map_validate`: a flat extent (payload
+is the whole sector) may start and end anywhere, a structured one (a
+2352-byte track) must still start on a payload boundary because the sector
+arithmetic counts from there, and the volume as a whole must still be a
+whole number of 512-byte blocks.
+
+**Checked by** `unit_map.c` and `unit_compose.c`: the seam arithmetic
+written out by hand for the 84-byte case, a Disk Copy image in five
+non-aligned pieces, structured extents accepted on payload boundaries and
+refused off them, volumes that are not a whole number of blocks refused.
+`unit_transfer.c` now assembles every expected block from whatever the map
+says rather than assuming 512 contiguous bytes, at two bounce-buffer sizes,
+over every fixture in one and three pieces.
+
+**Checked on System 6.0.8, Macintosh Plus, 1 MB** (`make macprobefrag`): a
+fragmented Disk Copy 4.2 image mounts, and the Mac's File Manager reads a
+file back out of it. The probe checks all six seam blocks *explicitly* —
+sixty-two samples across sixteen hundred blocks would miss every one of
+them, and those are the only blocks that exercise any of this.
 
 ---
 

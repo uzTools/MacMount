@@ -33,6 +33,8 @@ image, none of which can be committed.
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
 | HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
+| extents overflow B-tree walk | ✓ | ✓ | ✓ | ✓ |
+| a seam inside a 512-byte block | ✓ | ✓ | ✓ | ✓ |
 | composition to device offsets | ✓ | ✓ | ✓ | ✓ |
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
 | shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
@@ -57,7 +59,31 @@ tried to mount.
 | `iso_basic.iso` — raw ISO 9660 | 42/42, 1M | `-57` | — |
 | `mfs_400k.img` — synthetic MFS | 62/62, 1M | `-60` | — |
 
-Three of those are worth reading carefully.
+And on a volume whose free space was deliberately broken into 128 KB holes,
+so the file lands in more runs than a file control block can hold:
+
+| image | runs | blocks agree | seam blocks | mounts | file read back |
+|---|---|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 7 | 62/62, 4M and 1M | 0 | ✓ 4M, 1M | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2 | 7 | 62/62, 1M | 6/6 | ✓ 1M | ✓ |
+
+The first is the extents overflow B-tree being walked on a Macintosh Plus:
+three descriptors out of the FCB, four more out of the tree, seven runs
+after merging. Its runs all begin on 512-byte boundaries, so it has no
+seams — the zero in that column is a fact about the format, not a gap.
+
+The second is the case that was impossible until the volume was addressed
+in bytes. A Disk Copy 4.2 payload starts 84 bytes into the file, so every
+one of its six run boundaries falls *inside* a 512-byte volume block: the
+first 428 bytes of that block in one place on the disk and the last 84
+somewhere else entirely.
+
+**"seam blocks 6/6" means all six were read and compared, not sampled.**
+The probe finds them from the composed map and checks each one explicitly,
+because sixty-two samples across sixteen hundred blocks would miss every
+one of them and report success.
+
+Three of the contiguous results are worth reading carefully.
 
 **Disk Copy 4.2 is the hardest read case.** Its payload starts 84 bytes
 into the file, so no block of that volume is device-aligned and every one
@@ -89,8 +115,14 @@ refuse it. MFS mounting is untested, not broken.
   `CLAUDE.md`, not a result.
 - **Real hardware.** Mini vMac only.
 - **Asynchronous completion.** The driver's read is synchronous.
-- **An image in more than three extents.** Refused by name, which is
-  correct behaviour and not a mount.
+- **An image in more than 64 runs, or one whose runs exceed the map.**
+  Refused by name.
+- **A 2352-byte track fragmented mid-sector on a Macintosh.** Refused by
+  name, which is correct behaviour and not a mount; the refusal itself has
+  only been exercised on the host.
+- **A fragmented image on a volume with a multi-level extents tree.** The
+  test volume's tree is one leaf; the descent through index nodes is
+  covered on the host and has never run on a Macintosh.
 - **`.cue` sheet parsing on a Macintosh.** The `.bin` was mounted by
   content detection; nothing has read a `.cue` on the Mac.
 - **The control panel.** Does not exist.

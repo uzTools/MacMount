@@ -102,7 +102,7 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
                           void *scratch, uint32_t scratchLen)
 {
     uint8_t *out = (uint8_t *)dest;
-    uint32_t total, done = 0;
+    uint32_t total, volOffset, volBlocks, done = 0;
 
     if (!map || !dev || !dev->readBlocks || !dest || !scratch)
         return kMMErrParam;
@@ -116,24 +116,34 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
     /* The whole request has to be inside the volume before any of it is
        issued.  A read that fails halfway leaves the File Manager holding
        a buffer it believes is full. */
-    if (vblock >= map->totalBlocks
-        || blockCount > map->totalBlocks - vblock)
+    volBlocks = map->totalBytes / MM_VBLOCK_BYTES;
+    if (vblock >= volBlocks || blockCount > volBlocks - vblock)
         return kMMErrRange;
 
-    total = blockCount * MM_VBLOCK_BYTES;
+    volOffset = vblock * MM_VBLOCK_BYTES;
+    total     = blockCount * MM_VBLOCK_BYTES;
 
+    /*
+     * A byte cursor, not a block one.  The File Manager asks for blocks
+     * and gets blocks, but between here and the disk the unit is bytes:
+     * an extent may end part-way through a volume block when the image
+     * file is fragmented and its payload does not start on a 512-byte
+     * boundary, and mm_map_locate says so by returning a short count.
+     * Indexing this loop by block would ask for the same block again and
+     * spin.
+     */
     while (done < total) {
         uint32_t deviceOffset, contig, take;
         MMStatus st;
 
-        st = mm_map_locate(map, vblock + done / MM_VBLOCK_BYTES,
-                           &deviceOffset, &contig);
+        st = mm_map_locate(map, volOffset + done, &deviceOffset, &contig);
         if (st != kMMOk)
             return st;
 
-        /* mm_map_locate stops at the end of a sector's payload and at the
-           end of an extent, so this loop follows the image across both a
-           2352-byte track's ECC fields and a break in the host file. */
+        /* mm_map_locate stops at the end of a sector's payload, at the
+           end of an extent, and therefore at a break in the host file, so
+           this one loop follows the image across a 2352-byte track's ECC
+           fields and across a seam inside a single 512-byte block. */
         take = (contig < total - done) ? contig : total - done;
 
         st = device_read_bytes(dev, deviceOffset, out + done, take,
