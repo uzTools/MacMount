@@ -52,11 +52,12 @@ branch that finishes from an interrupt later is written but has never run
 — see `VERIFIED.md`, which keeps that distinction rather than rounding it
 up.
 
-ISO 9660 does not mount yet, but the risk in it is retired: the File
-Manager offers our invented drive queue entry to the external file system
-hook exactly as it would a real CD-ROM drive's, so what remains is whether
-Foreign File Access itself claims it rather than whether the architecture
-allows it.
+ISO 9660 does not mount yet, but it is no longer an open question how it
+will. The File Manager offers our invented drive queue entry to the
+external file system hook exactly as it would a real CD-ROM drive's —
+measured — and Foreign File Access is media-independent and makes no calls
+to a driver beyond Read and Write, which is all `.MacMount` serves. What
+is left is getting Apple's translators onto a test volume.
 
 Not yet: writing, the shadow file, ISO 9660 mounting, and the control
 panel. `make macprobe` is a test application, not a

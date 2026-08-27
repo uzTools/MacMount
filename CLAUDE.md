@@ -39,7 +39,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. Verify early that a period-style cdev behaves under 9.2.2 (Appearance Manager). Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
-| File system | yes | HFS is free (in ROM). ISO 9660 goes through Apple's Foreign File Access stack, or our own external file system as fallback. |
+| File system | yes | HFS is free (in ROM). ISO 9660 goes through Apple's Foreign File Access stack — **settled**, see `OPEN_ITEMS.md` §2.3: the File Manager offers our synthetic drive to the external file system hook, and Foreign File Access is media-independent and makes no driver calls but Read and Write. The "write our own external file system" fallback is cancelled; do not start it. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC. No native PPC driver — mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -133,10 +133,9 @@ relitigate — and what tells you when a new situation is the same shape.
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
 
-**Answered, and moved to `MACOS-NOTES.md`:** whether `DTInstall` is available on the Plus's 128K ROM. It is not — `_DTInstall` resolves to `_Unimplemented` — so an asynchronous completion routine must finish the work itself and call `IODone` rather than defer it. And `-57` is `noMacDskErr`, not `extFSErr`; those are one apart and say opposite things, and this file's predecessors had them the wrong way round.
+**Answered, and moved out of this list:** whether Foreign File Access can attach to a synthetic drive queue entry — it can, see `OPEN_ITEMS.md` §2.3. And, in `MACOS-NOTES.md`, whether `DTInstall` is available on the Plus's 128K ROM. It is not — `_DTInstall` resolves to `_Unimplemented` — so an asynchronous completion routine must finish the work itself and call `IODone` rather than defer it. And `-57` is `noMacDskErr`, not `extFSErr`; those are one apart and say opposite things, and this file's predecessors had them the wrong way round.
 
-- **Does Foreign File Access itself claim our volume?** The architectural half is answered: the File Manager *does* offer a synthetic drive queue entry to the external file system hook, measured with a stub in `ToExtFS` — so ISO 9660 is not an external file system project on account of the drive entry. What is untested is whether FFA, written for CD-ROM drives, interrogates the drive before claiming it. FFA is Apple's and is not in this tree. See `OPEN_ITEMS.md` §2.3.
-- **512-byte or 2048-byte logical blocks for an ISO volume?** Untouched. A named constant in `driver/mm_drvr.c`.
+- **512-byte or 2048-byte logical blocks for an ISO volume?** A reasoned expectation that 512 is right — a 2048-byte logical block is four of ours, so a translator reading whole ones is already aligned — but not a result. A named constant in `driver/mm_drvr.c`.
 - **Which debugger actually runs on a 68000** (TMON, an old MacsBug) — do not assert an answer.
 
 ## Where things stand

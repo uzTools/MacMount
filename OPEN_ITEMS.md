@@ -123,12 +123,14 @@ rather than discovered: it needs a contiguous free run the size of the
 whole image, and the volume that fragmented the file is often the volume
 that has no such run.
 
-### 2.3 ISO 9660 as a mounted volume
+### 2.3 ISO 9660 — the question is closed, the work is not
 
-**The architectural half is answered: the File Manager does offer our
-synthetic drive queue entry to an external file system.** Measured on a
-Macintosh Plus with a stub in `ToExtFS` (`mac/mm_extfs.S`,
-`MACOS-NOTES.md`):
+**The decision this item existed to make is made: reuse Apple's stack.
+Do not write our own external file system.** Two independent legs, one
+measured and one documented.
+
+**Measured, on a Macintosh Plus under System 6.0.8.** A stub in `ToExtFS`
+across `PBMountVol` (`mac/mm_extfs.S`, `MACOS-NOTES.md`):
 
 |  | `hfs_800k.img` | `iso_basic.iso` |
 |---|---|---|
@@ -138,39 +140,48 @@ Macintosh Plus with a stub in `ToExtFS` (`mac/mm_extfs.S`,
 
 The HFS column is what makes the ISO column mean something: the hook fires
 exactly when the File Manager cannot identify the volume itself, and it
-fires about *our* drive. Nothing about the entry being invented rather
-than belonging to a real CD-ROM drive stopped the offer.
+fires about *our* drive. Nothing about the drive queue entry being
+invented rather than a real CD-ROM drive's stopped the offer.
 
-So ISO 9660 is not an external file system project on account of the
-drive queue entry. That was the risk, and it is retired.
+**Documented, by Apple.** The remaining worry was that Foreign File
+Access, written for CD-ROM drives, would interrogate the drive before
+claiming a volume. It does not:
 
-**What is left is Foreign File Access itself**, and it cannot be tested
-here: FFA is Apple's, is not in this tree, and cannot be committed to it.
-An external file system written for CD-ROM drives may well interrogate the
-drive before claiming a volume — for CD-specific Status calls, a driver it
-recognises, or a `dQFSID` it expects — and any of those would be a reason
-it declines where the File Manager did not. That is now a question about
-FFA's own checks, not about the architecture.
+> Foreign File Access is designed to be media-independent and doesn't make
+> any calls to the driver except the standard Read and Write calls.
 
-To close it, a session needs one of:
+> Neither the High Sierra File Access nor the ISO 9660 File Access file
+> system translator assumes anything about the drive in question — you can
+> build an ISO 9660 conforming floppy, and it will be correctly handled.
 
-- a copy of Foreign File Access on the emulated volume, then this same
-  probe: does `extfs calls` still read 1, and does `PBMountVol` succeed?
-- our own minimal external file system that claims the volume, which
-  proves the whole path without Apple's software and is the fallback the
-  original question was worried about;
-- what a real CD-ROM drive's queue entry looks like, to see what FFA is
-  likely to be matching on.
+— *The Ins And Outs Of ISO 9660 And High Sierra*, `develop` issue 3.
 
-Two things also learned in passing, both in `MACOS-NOTES.md`: the File
-Manager passes `extFSErr` in D0 *on entry* to the hook rather than a
-selector, and it does not propagate the hook's return value — declining
-left `PBMountVol` reporting its own `noMacDskErr`.
+Standard Read calls are exactly what `.MacMount` serves. So the two legs
+compose: the File Manager offers our drive to the hook, and the thing on
+the other end of the hook does not care what kind of drive it is.
 
-**Still open, and untouched by this:** whether the volume should be
-presented in 512-byte or 2048-byte logical blocks. The presentation size
-is a named constant in `driver/mm_drvr.c`, so it is a one-line change
-whenever there is something to test it against.
+**What is left is sourcing, not architecture.** A demonstrated mount needs
+Foreign File Access, High Sierra File Access and ISO 9660 File Access on
+the test volume, and they are not a standalone artefact — they shipped
+inside Apple's CD-ROM software distributions, so there is no URL and
+SHA-256 to add to `tools/vmac/setup.sh` the way the ROM and System 6.0.8
+have one. Finding a pinnable copy is the next step, and it is a
+scavenging problem.
+
+Two consequences worth writing down now:
+
+- **The fallback is cancelled.** `CLAUDE.md`'s architecture table offers
+  "our own external file system as fallback". On this evidence it is not
+  needed, and it would be weeks of work against undocumented VCB and
+  vRefNum conventions with a hung machine as the failure mode. Do not
+  start it on a hunch.
+- **512-byte presentation is probably right, and still untested.** The
+  driver presents 512-byte blocks and refuses a request that is not a
+  whole number of them. An ISO 9660 volume has 2048-byte logical blocks,
+  which is four of ours, so a translator reading whole logical blocks asks
+  for offsets and counts that are already 512-aligned. That is a reasoned
+  expectation from the quotation above, not a result. The presentation
+  size is a named constant in `driver/mm_drvr.c` if it turns out wrong.
 
 ### 2.4 Writing
 

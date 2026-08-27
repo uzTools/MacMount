@@ -124,7 +124,12 @@ It did ask, though, and that is now measured rather than inferred: with a
 stub in `ToExtFS`, mounting the ISO calls the hook once, with `_MountVol`
 and our own drive number, while mounting an HFS image never calls it at
 all. So the drive queue entry we invent is offered to an external file
-system exactly like a real one. `OPEN_ITEMS.md` §2.3 has what is left.
+system exactly like a real one.
+
+What is **not** here, and cannot be until Foreign File Access is on the
+test volume, is an ISO 9660 volume actually mounting. That it should is
+Apple's documentation composed with the measurement above, which is a
+sound argument and not a result. `OPEN_ITEMS.md` §2.3.
 
 **`-60` is `badMDBErr`, and it says nothing about MFS.** That fixture is a
 hand-written master directory block with no directory and no allocation map

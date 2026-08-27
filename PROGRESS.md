@@ -291,6 +291,42 @@ correct bytes could not have told these apart.
 
 ---
 
+## M10 — ISO 9660 settled without writing a file system
+
+`mac/mm_extfs.S`. Not a feature: a decision, made with evidence instead
+of a guess, and the largest piece of speculative work in the plan
+cancelled as a result.
+
+`CLAUDE.md` carried the question from the first session — *does Foreign
+File Access attach to a synthetic drive queue entry?* — because the answer
+decided between reusing Apple's stack and writing an external file system
+of our own. The second is weeks of work against undocumented VCB and
+vRefNum conventions, with a hung machine as the failure mode.
+
+Foreign File Access is Apple's and is not in this tree, so it cannot be
+run here. Its precondition can. A stub in `ToExtFS` across `PBMountVol`
+says the File Manager offers our drive to the external file system hook,
+with `_MountVol` and our own drive number — and never calls the hook at
+all for an HFS image, which is the control that makes the first number
+mean something.
+
+The other half came from Apple's own documentation: Foreign File Access
+is media-independent and makes no calls to a driver except Read and
+Write, and an ISO 9660 floppy is called out as working. Standard Read
+calls are what `.MacMount` serves.
+
+The two compose. Reuse Apple's stack; do not write an external file
+system. What is left is sourcing the translators, which is scavenging
+rather than engineering.
+
+**Also corrected here:** `-57` is `noMacDskErr`, not `extFSErr`. Five
+documents had said otherwise since M4, and the wrong reading was the
+flattering one — it claimed the File Manager had already asked for an
+external file system, which is not what `-57` says. That the File Manager
+does ask turned out to be true, but only this measurement knew it.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the
