@@ -823,6 +823,76 @@ was where the code lived, not what it did.
 
 ---
 
+## M18 — the images nobody had clicked on, and the Trash on System 7
+
+`tools/vmac/panel.py`, `src/mm_text.c`, `include/macmount.h`,
+`mac/mm_cdev.c`, `tests/unit_text.c`, `driver/mm_drvr.c`,
+`MACOS-NOTES.md`, `Makefile`. No new capability: this is the tier being
+pointed at the things it had never been pointed at, which is what the
+panel tier is for and what M14 had already shown it finds.
+
+**Four more fixtures, mounted or refused by clicking**, System 6.0.8 at
+the 1 MB floor with the Finder resident. `hfs_1440k.img` — a 1.4 MB
+floppy image, the one fixture that had never run in *any* tier — mounts,
+appears on the desktop and opens in the Finder. `apm_hfs.img` mounts the
+HFS partition inside an Apple Partition Map, and the panel says which
+partition of how many it is exposing. `iso_basic.iso` and `mfs_400k.img`
+are identified by content and refused by number, `-57` and `-60`.
+`VERIFIED.md` has the table.
+
+Getting the partition-map image in front of the Finder needed the harness
+to learn one thing: `prime_desktop_file` already cut the payload out of a
+Disk Copy image, because Mini vMac takes a raw floppy and nothing else,
+and now does the same for the HFS partition of a partition map. Nothing
+goes back into the map afterwards — a partition entry says where a
+partition is and nothing about what is inside it.
+
+**Two things were wrong, and both were invisible without those runs.**
+
+**The panel called a 1.4 MB image "1M".** Whole megabytes, so the
+commonest floppy image there is was described as a size it is not. The
+fix is `mm_size_text` in `src/mm_text.c` — kilobytes below a megabyte,
+tenths above, and no trailing ".0" — with `tests/unit_text.c` over the
+boundaries. It went into the core for the reason `mm_log_tail` did: in
+the cdev the only test would have been a photograph of exactly that
+image, and in fifteen milestones nobody had taken one.
+
+**And the Trash leaves different things behind on the two systems.**
+Reaching that needed the sequence reordered rather than extended: a
+System 7 Finder does not hold a mounted read-only volume, so the panel's
+Unmount succeeds a step earlier and there is no volume left to drag. So
+System 7 now mounts the second image first and drags *that* one. Same
+step, same code, at the point each Finder makes possible.
+
+What it found: on System 6 the drag is followed by an eject control call,
+so `drvr_eject` runs and takes the drive queue entry out — nothing is left
+over, and the log has `eject 7 0` and `unmount 7 0` with only the drag
+between them and the next mount. On System 7 nothing reaches the driver at
+all. The volume goes, drive 7 survives with no volume on it, and the panel
+says **"Drive 7 is left over with no volume. Unmount it."** — the state
+that button exists for, photographed for the first time, and then cleared
+by pressing it.
+
+**`MACOS-NOTES.md` and `driver/mm_drvr.c` had the System 6 half
+backwards**, and had since the panel was built: both said the Finder never
+issues an eject and the entry is always left behind. The reading behind
+that was taken before the harness primed its fixtures with a desktop file,
+so it was probably watching the other way a System 6 Finder puts a volume
+away — meeting a read-only volume it cannot write a desktop file on, and
+unmounting it without telling anybody. Which of the two produced it is not
+established, and both files now say only what is measured.
+
+**The lesson is about coverage, not about ejects.** A row exercised by one
+system is a row nobody checks: the System 7 cell said "not reached", so
+for two milestones the System 6 cell was the only reading, and it had gone
+stale underneath a harness change. M14 found a display bug by putting a
+new *image* in front of the panel; this found a documented fact by putting
+a second *system* in front of the same row. Both are the same move.
+
+`make maccdev` runs all of it, and `make check` is green.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

@@ -15,10 +15,14 @@ installs MacMount in the System Folder, and works the mouse.
                         --until mount          # a format that will not mount
 
 The sequence mounts two images, one after the other, because the driver
-has one mount slot and the interesting question is whether it comes back:
-the first volume is dragged to the Trash, which is the Finder unmounting
-it behind the panel's back, and then a second image of a different
-container format is chosen and mounted in the slot the first one left.
+has one mount slot and the interesting question is whether it comes back.
+What frees the slot is not the same on the two systems, so the order is
+not either: on System 6 the first volume is dragged to the Trash, which is
+the Finder unmounting it behind the panel's back, and the second image is
+mounted in the slot it left; on System 7 the panel's own Unmount succeeds
+— that Finder does not hold the volume — so the second image goes into the
+slot the button freed, and the Trash gesture is exercised on the second
+volume afterwards.  Both systems run both.
 
 Every step photographs the screen afterwards, into build/vmac/panel-NN-*.png,
 because a click that lands in the wrong place produces a plausible-looking
@@ -107,27 +111,85 @@ def dc42_payload(data):
     return DC42_HEADER, data_len
 
 
+def apm_payload(data):
+    """(offset, length) of the HFS partition in an Apple Partition Map.
+
+    The same problem as a Disk Copy header, arriving by a different
+    route: the volume does not start at byte zero of the file, and Mini
+    vMac takes a raw floppy and nothing else.  So priming hands it the
+    partition rather than the container.
+
+    Nothing has to be rewritten afterwards, unlike a Disk Copy image: a
+    partition entry says where a partition is and nothing about what is
+    inside it, so the bytes go back where they came from and the map is
+    still true.
+
+    Fixture preparation, not MacMount's detection — src/mm_apm.c is that,
+    and this deliberately does not call it.
+    """
+    if len(data) < 1024 or data[0:2] != b"ER":
+        return None
+    bs = int.from_bytes(data[2:4], "big")
+    if bs not in (512, 1024, 2048):
+        return None
+
+    n = 0
+    while True:
+        at = (1 + n) * bs
+        if at + bs > len(data) or data[at:at + 2] != b"PM":
+            return None
+        entries = int.from_bytes(data[at + 4:at + 8], "big")
+        start = int.from_bytes(data[at + 8:at + 12], "big")
+        blocks = int.from_bytes(data[at + 12:at + 16], "big")
+        kind = data[at + 48:at + 80].split(b"\x00")[0]
+        if kind == b"Apple_HFS":
+            offset, length = start * bs, blocks * bs
+            if length == 0 or offset + length > len(data):
+                return None
+            return offset, length
+        n += 1
+        if n >= entries:
+            return None
+
+
+def payload_window(data):
+    """Where the floppy-shaped bytes live inside a container, or None.
+
+    (offset, length, kind).  Two of the in-scope containers put the
+    volume somewhere other than byte zero, and each has to be put back a
+    different way, which is what kind is for.
+    """
+    window = dc42_payload(data)
+    if window is not None:
+        return window[0], window[1], "dc42"
+    window = apm_payload(data)
+    if window is not None:
+        return window[0], window[1], "apm"
+    return None
+
+
 def prime_desktop_file(boot, image, mem, work, system, tag="prime"):
     """Give the image a Desktop file, whatever container it is in.
 
     Mini vMac will take a raw 800K or 1.4M image as a floppy and nothing
     else, so a Disk Copy 4.2 image cannot be handed to it: its payload
-    starts 84 bytes in.  Take the payload out, let the Finder write into
-    that, and put it back with the header's data checksum corrected —
-    which is the same file the fixture would have been if it had been
-    made from a disk somebody had used.
+    starts 84 bytes in, and an Apple Partition Map image puts its volume
+    64 blocks in.  Take the payload out, let the Finder write into that,
+    and put it back — with the Disk Copy header's data checksum
+    corrected, which is the same file the fixture would have been if it
+    had been made from a disk somebody had used.
 
     The checksum matters.  MacMount does not verify it, but a rewrapped
     image whose header disagrees with its payload is a fixture that would
     quietly stop being the format it claims to be, and the next thing to
     read it would be right to refuse it.
     """
-    window = dc42_payload(open(image, "rb").read())
+    window = payload_window(open(image, "rb").read())
     if window is None:
         prime_floppy(boot, image, mem, work, system, tag)
         return
 
-    offset, length = window
+    offset, length, kind = window
     payload = os.path.join(work, "prime-payload.img")
     with open(image, "rb") as f:
         data = bytearray(f.read())
@@ -142,7 +204,8 @@ def prime_desktop_file(boot, image, mem, work, system, tag="prime"):
         raise SystemExit("panel: priming changed the payload size, %d to %d"
                          % (length, len(primed)))
     data[offset:offset + length] = primed
-    data[72:76] = dc42_checksum(primed).to_bytes(4, "big")
+    if kind == "dc42":
+        data[72:76] = dc42_checksum(primed).to_bytes(4, "big")
     with open(image, "wb") as f:
         f.write(bytes(data))
     os.remove(payload)
@@ -395,6 +458,24 @@ def sequence(mac, system, rows):
         mac.click(*MOUNTED_DISK[system], count=2)
         mac.shot("volume-window", settle=4.0)
 
+    def open_panel(name):
+        """Open the panel from the Apple menu, on either system.
+
+        System 7's Apple menu opens the Control Panels *folder*, so this
+        has to go on and open the panel the same way the first visit did.
+        Leaving the folder in front instead is not a visible failure: a
+        folder window covers the panel's buttons exactly, so every click
+        after it lands on the Finder and photographs as a panel that was
+        asked to do nothing.
+        """
+        mac.press(14, 10)
+        mac.move(20, 40)
+        mac.release(60, CONTROL_PANEL_Y[system])
+        if system != "6":
+            mac.shot("control-panels-folder-" + name, settle=4.0)
+            mac.click(*CDEV_ICON[system], count=2)
+        mac.shot(name, settle=4.0)
+
     def reopen():
         """Open the panel again, from nothing.
 
@@ -408,18 +489,7 @@ def sequence(mac, system, rows):
         unit table points at freed memory and the next read stops the
         machine.
         """
-        mac.press(14, 10)
-        mac.move(20, 40)
-        mac.release(60, CONTROL_PANEL_Y[system])
-        if system != "6":
-            # System 7's Apple menu opens the Control Panels *folder*, so
-            # this has to go on and open the panel the same way the first
-            # visit did.  Leaving the folder in front instead is what used
-            # to happen, and a folder window covers the panel's buttons
-            # exactly: every click after this one landed on the Finder.
-            mac.shot("control-panels-folder-2", settle=4.0)
-            mac.click(*CDEV_ICON[system], count=2)
-        mac.shot("reopened", settle=4.0)
+        open_panel("reopened")
 
     def unmount():
         """Unmount while the Finder still has the volume's window open.
@@ -435,26 +505,26 @@ def sequence(mac, system, rows):
     def trash():
         """Unmount the way decision 16 says the volume should be unmounted.
 
-        System 6 only, and not by choice: on System 7 the panel's own
-        Unmount succeeded a step ago — the Finder there does not hold a
-        read-only volume the way System 6's does — so by the time this
-        runs there is no volume left to drag.  Dragging where it used to
-        be lands on the Finder and photographs as a desktop with nothing
-        wrong with it, which is worse than not trying.  The Trash gesture
-        is exercised on System 6; `VERIFIED.md` says so, and says this is
-        not exercised on System 7.
-
         Dragging to the Trash is the gesture MountImage had, and it is the
         one that works while the Finder is running: the Finder releases
-        its own hold on the volume and then calls the driver's eject,
-        which genuinely unmounts and takes the drive queue entry out
-        (decision 18).  Twice on the window first, because the first click
-        on an inactive window only brings it forward.
+        its own hold on the volume and unmounts it.  What it tells the
+        driver afterwards differs — System 6 issues an eject and the drive
+        queue entry goes with it, System 7 issues nothing and the entry is
+        left over for the panel to clear — so the step after this one is
+        not the same on the two systems either.  Twice on the window
+        first, because the first click on an inactive window only brings
+        it forward.
+
+        It runs at a different point on the two systems, and that is the
+        Finder rather than MacMount.  A System 6 Finder holds the volume,
+        so the panel's Unmount is refused and this is what unmounts the
+        FIRST image; a System 7 Finder does not, so the panel's Unmount
+        has already succeeded by then and there is nothing left to drag —
+        so on System 7 this drags the SECOND volume instead, after that
+        one is mounted.  Dragging where a volume used to be lands on the
+        Finder and photographs as a desktop with nothing wrong with it,
+        which is why the order differs rather than the step.
         """
-        if system != "6":
-            mac.click(*CP_TITLE[system])
-            mac.shot("no-volume-to-trash", settle=3.0)
-            return
         mac.click(*VOLUME_CLOSE[system])
         time.sleep(0.8)
         mac.click(*VOLUME_CLOSE[system])
@@ -472,21 +542,57 @@ def sequence(mac, system, rows):
         mac.shot("trashed", settle=4.0)
 
     def after_trash():
+        """What the panel says once the Finder has taken the volume away.
+
+        The drive queue entry went with it, and the panel has no record of
+        any of it — decision 28 — so this is the panel deriving the whole
+        state from the machine a second time.
+
+        On System 6 the panel is still open behind the desktop and this
+        brings it forward; on System 7 the Trash comes later in the run,
+        after a step that closed the panel, so it is opened again.  Which
+        is the stronger version of the same question and not a weaker one:
+        a panel that has just been created finds a mount that has just
+        gone.
+        """
+        if system != "6":
+            open_panel("panel-after-trash")
+            return
         mac.click(*CP_TITLE[system])
         time.sleep(0.8)
         mac.click(*CP_TITLE[system])
         mac.shot("panel-after-trash", settle=3.0)
+
+    def clear_leftover():
+        """Take back a drive queue entry the Finder left behind.
+
+        System 7 only, because only there is there one.  Dragging the
+        volume to the Trash unmounts it on both systems, but what reaches
+        the driver afterwards is not the same: a System 6 Finder issues an
+        eject and the driver takes its own drive queue entry out, while a
+        System 7 Finder issues nothing at all and the entry survives with
+        no volume on it.  The panel says so — "Drive 7 is left over with
+        no volume. Unmount it." — and this is the user doing what it says.
+
+        Which is the only way the entry can go.  The driver has one mount
+        slot, so an entry nobody removes is the difference between
+        mounting another image and not; the button is enabled for exactly
+        this state and had never been pressed in it.
+        """
+        mac.click(*UNMOUNT_BTN[system])
+        mac.shot("leftover-cleared", settle=3.0)
 
     def choose_second():
         """Choose a second image, with the first one's volume gone.
 
         The driver has one mount slot, so this asks whether the slot came
         back.  Everything the first mount took — the drive queue entry,
-        the open image file, the map in dCtlStorage — was given up when
-        the *Finder* took the volume away, which is to say behind the
-        panel's back and with the panel closed for part of it.  A
-        stranded drive queue entry here is exactly the difference between
-        mounting a second image and not, and M12 found one of those.
+        the open image file, the map in dCtlStorage — was given up by
+        whatever unmounted it: on System 6 the *Finder*, behind the
+        panel's back and with the panel closed for part of it, and on
+        System 7 the panel's own Unmount button.  A stranded drive queue
+        entry here is exactly the difference between mounting a second
+        image and not, and M12 found one of those.
 
         Standard File reopens on the volume it was last used on, so there
         is no Drive click this time.  If that ever stops being true the
@@ -550,13 +656,31 @@ def sequence(mac, system, rows):
         mac.release(*SHUT_DOWN[system])
         mac.shot("shut-down", settle=6.0)
 
-    return [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
-            ("choose", choose), ("drive", pick_drive), ("file", pick_file),
-            ("mount", mount), ("desktop", desktop), ("open", open_volume),
-            ("reopen", reopen), ("unmount", unmount),
-            ("trash", trash), ("after", after_trash),
-            ("choose2", choose_second), ("mount2", mount_second),
-            ("desktop2", desktop_second), ("log", log_app)]
+    steps = [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
+             ("choose", choose), ("drive", pick_drive), ("file", pick_file),
+             ("mount", mount), ("desktop", desktop), ("open", open_volume),
+             ("reopen", reopen), ("unmount", unmount)]
+
+    # Everything above is the same on both systems.  What unmounts the
+    # first volume is not: System 6's Finder holds it, so the panel's
+    # Unmount is refused and the Trash is what works, and the second image
+    # is then mounted in the slot the Trash freed.  System 7's Finder does
+    # not hold it, so the Unmount a step ago already freed the slot — and
+    # the Trash has to wait for the second volume, or there is nothing on
+    # the desktop to drag.
+    #
+    # Same steps, same code, in the order each Finder makes possible.
+    if system == "6":
+        steps += [("trash", trash), ("after", after_trash),
+                  ("choose2", choose_second), ("mount2", mount_second),
+                  ("desktop2", desktop_second)]
+    else:
+        steps += [("choose2", choose_second), ("mount2", mount_second),
+                  ("desktop2", desktop_second),
+                  ("trash", trash), ("after", after_trash),
+                  ("clear", clear_leftover)]
+
+    return steps + [("log", log_app)]
 
 
 # Where things are on the screen.
@@ -684,16 +808,15 @@ SHUT_DOWN = {"6": (180, 123), "7": (230, 137)}
 LOG_FILE_NAME = "MacMount Log"
 
 # Somewhere to click to bring the panel back in front, that is not one
-# of its controls.
+# of its controls: the Control Panel's own title bar, which is where a
+# System 6 panel lives.
 #
-# System 6's panel lives inside the Control Panel's own window, so it is
-# that window's title bar.  System 7's panel has a window of its own that
-# the Control Panels *folder* window overlaps down to y=228 — so the
-# title bar is not reachable, and this is a point in the panel's own
-# static text below the folder's bottom edge.  Clicking the folder
-# instead is what used to happen, and it left every later click landing
-# on the Finder.
-CP_TITLE = {"6": (300, 43), "7": (250, 270)}
+# System 6 only.  A System 7 panel has a window of its own that the
+# Control Panels *folder* window overlaps down to y=228, so its title bar
+# is not reachable — and by the time the run needs the panel again there,
+# it has been closed rather than merely covered, so it is opened from the
+# Apple menu instead.
+CP_TITLE = {"6": (300, 43)}
 
 
 def collect_saved_log(boot, work, tag):

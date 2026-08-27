@@ -288,6 +288,24 @@ maccdev: cdev macapp
 	python3 tools/vmac/panel.py --system 6 --fragment
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/cd_mode1_2352.bin
+	# The rest of the fixtures, through the interface rather than
+	# through the probe.  Two of them mount and two are refused, and
+	# the refusals are as much a result as the mounts: what the panel
+	# has to do with a format it cannot mount is say which one it is
+	# and what the system said, by number.
+	#
+	# hfs_1440k is the one that had never run anywhere at all, and it
+	# is the ordinary case — a 1.4 MB floppy image — rather than an
+	# awkward one.  Clicking on it is what found the panel calling it
+	# "1M".
+	python3 tools/vmac/panel.py --system 6 --until open \
+		--image fixtures/hfs_1440k.img
+	python3 tools/vmac/panel.py --system 6 --until open \
+		--image fixtures/apm_hfs.img
+	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+		--image fixtures/iso_basic.iso
+	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+		--image fixtures/mfs_400k.img
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/iso_longname.iso
 	python3 tools/vmac/panel.py --system 7 --no-prime --until file \

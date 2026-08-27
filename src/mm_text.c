@@ -57,6 +57,72 @@ const char *mm_filesystem_text(MMFilesystem fs)
     }
 }
 
+/*
+ * Decimal, into a buffer, without libc.  The core links against no
+ * library at all — see the Makefile's core_complete.elf — so this is the
+ * one place the digits get made.
+ *
+ * Writes at buf[at] onwards and returns the index past the last digit, so
+ * that callers can append.
+ */
+static uint32_t put_num(char *buf, uint32_t at, uint32_t v)
+{
+    char     digits[10];
+    uint32_t n = 0;
+
+    do {
+        digits[n++] = (char)('0' + (v % 10u));
+        v /= 10u;
+    } while (v != 0u);
+
+    while (n != 0u)
+        buf[at++] = digits[--n];
+    return at;
+}
+
+/*
+ * A size a person would say out loud.
+ *
+ * Kilobytes below a megabyte, because an 800K floppy image is 800K on
+ * the label and "0.8M" nowhere.  Above it, tenths — a 1440K image is
+ * 1.40625 MB, and reporting it as "1M" is how a 1.4 MB floppy image
+ * looked in the control panel until somebody put one in front of it.
+ * The tenth is dropped when it is zero, so a 2 MB image is "2M" and not
+ * "2.0M".
+ *
+ * The arithmetic stays in 32 bits for a 2 GB image: bytes >> 10 is at
+ * most 2097152, and ten times that is 20971520.
+ */
+void mm_size_text(uint32_t bytes, char *buf, uint32_t len)
+{
+    uint32_t at = 0, whole, tenths;
+
+    if (buf == NULL || len < MM_SIZE_TEXT_MIN) {
+        if (buf != NULL && len > 0u)
+            buf[0] = '\0';
+        return;
+    }
+
+    if (bytes < 1024u * 1024u) {
+        at = put_num(buf, at, bytes / 1024u);
+        buf[at++] = 'K';
+        buf[at] = '\0';
+        return;
+    }
+
+    tenths = ((bytes >> 10) * 10u) / 1024u;
+    whole  = tenths / 10u;
+    tenths = tenths % 10u;
+
+    at = put_num(buf, at, whole);
+    if (tenths != 0u) {
+        buf[at++] = '.';
+        at = put_num(buf, at, tenths);
+    }
+    buf[at++] = 'M';
+    buf[at] = '\0';
+}
+
 const char *mm_write_denial_text(MMWriteDenial why)
 {
     switch (why) {

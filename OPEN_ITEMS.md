@@ -387,21 +387,33 @@ What is left, in the order it matters:
   in Standard File and mounted at the 1 MB floor with the Finder
   resident, a second image is mounted in the slot the first one left, and
   the 2352-byte track is identified and refused by number.
-  `VERIFIED.md` has the table. What is still unclicked: `apm_hfs.img`,
-  `iso_basic.iso`, `mfs_400k.img` and `hfs_1440k.img`.
+  `VERIFIED.md` has the table. And now the other four as well: a 1.4 MB
+  HFS image, an Apple Partition Map exposing its HFS partition, and
+  `iso_basic.iso` and `mfs_400k.img` identified and refused by number.
+  Nothing a user could plausibly point the panel at is unclicked.
 
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled and
   the reason beside it is that there is no write path. That is §2.4; the
   panel is ready for it and is one constant away.
 
-- **The Trash gesture is unexercised on System 7.** Not a defect and not
-  a difference in MacMount: a System 7 Finder does not hold a mounted
-  read-only volume, so the panel's own Unmount succeeds a step earlier
-  and there is no volume left to drag by the time the sequence gets
-  there. Reaching it needs the sequence to mount again after the
-  unmount — a few more steps in `tools/vmac/panel.py`, no product
-  change. The same applies to the leftover-drive row. `VERIFIED.md` has
-  both as "not reached" rather than as gaps in MacMount.
+- ~~**The Trash gesture is unexercised on System 7.**~~ Closed, by
+  running the same step at the point that Finder makes possible: the
+  panel's Unmount succeeds on System 7, so the sequence mounts the second
+  image and drags *that* volume to the Trash.
+
+  It was worth more than a filled-in cell. The two systems leave
+  different things behind — System 6 gets an eject control call and the
+  driver removes its own drive queue entry, System 7 gets nothing and the
+  entry survives with no volume on it — and this document, `MACOS-NOTES.md`
+  and a comment in `driver/mm_drvr.c` all had the System 6 half backwards
+  since the panel was built. It survived because exactly one system ever
+  reached the row, and the reading behind it was taken before the harness
+  primed its fixtures. `VERIFIED.md` and `PROGRESS.md` M18 have it.
+
+  What that also bought: the panel's "Drive 7 is left over with no
+  volume. Unmount it." state, photographed and then cleared by pressing
+  the button, which is the only thing that button does that nothing had
+  ever asked it to do.
 
 And one thing that is not MacMount's to fix, but which anybody using it
 will meet: **a System 6 Finder cannot create a desktop file on a read-only

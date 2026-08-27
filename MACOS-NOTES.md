@@ -266,14 +266,45 @@ dragged to the Trash.  Both values were tried, on System 6.0.8:
                               diskInPlace = 8      diskInPlace = 2
                               "non-ejectable"      "ejectable"
 drag volume to the Trash      unmounts it          nothing happens at all
-drive queue entry             left behind          left behind
 ```
 
 So the gesture works only with the value whose name says it should not.
-With 8 the Finder does the unmount itself — it has the volume's desktop
-file open and has to release it — and never issues an eject, so the driver
-is never told and its drive queue entry survives with no volume on it.
-The control panel notices that and removes it.
+
+**What reaches the driver afterwards is a different question, and the two
+systems answer it differently.**  Measured with 8, on the same emulated
+Macintosh Plus, with images the harness has given a desktop file:
+
+```
+                              System 6.0.8         System 7.0.1
+eject control call            issued               none
+drive queue entry             removed by us        left behind
+the panel, opened after       nothing mounted      "Drive 7 is left over
+                                                    with no volume."
+```
+
+The System 6 evidence is in the log MMLog saves: an `eject 7 0` and an
+`unmount 7 0` sit between the panel's refused Unmount and the next mount,
+with nothing but the drag in between, and the panel photographed
+afterwards offers to choose another image rather than to unmount a drive.
+The System 7 log has neither line, and the panel there says so.
+
+**This note said the opposite of the System 6 column ever since the panel
+was built**,
+and the correction is worth more than the fact.  It was written from a run
+made before `tools/vmac/panel.py` primed its fixtures — before any image
+the panel mounted had a desktop file on it — so what was watched then was
+probably not the Trash at all but the other way a System 6 Finder puts a
+volume away: meeting a read-only volume it cannot write a desktop file on,
+alerting, and unmounting it without telling anybody.  That path is real,
+and `drvr_eject` treating `nsvErr` as success is what makes it survivable.
+Which of the two produced the original reading is not established; what is
+established is the table above.
+
+It stayed wrong because nothing else reached the row.  The System 7 column
+of `VERIFIED.md` said "not reached" for the Trash, so exactly one system
+ever exercised this — and its cell was carrying a reading from a harness
+that had since changed underneath it.  A second system reaching a row is
+how a stale one gets found.
 
 Under System 7.0.1, with 8, the Finder asks first: "are you sure you want to
 remove the disk … it will reappear when the Macintosh is restarted".  It

@@ -243,6 +243,25 @@ const char *mm_write_denial_text(MMWriteDenial why);
 const char *mm_container_text(MMContainer c);
 const char *mm_filesystem_text(MMFilesystem fs);
 
+/*
+ * An image's size, as a person would say it: "800K", "1.4M", "649.8M".
+ *
+ * In the core, and not in the panel that shows it, for the reason
+ * mm_log_tail is: it is arithmetic with a boundary in it, and the only
+ * place it could be tested if it lived in the cdev is a Macintosh with
+ * an image of exactly the awkward size in front of it.  The awkward size
+ * is the ordinary one — a 1.4 MB floppy image is 1440K, which whole
+ * megabytes report as "1M", and the disk it came from has 1.4 written on
+ * the label.
+ *
+ * buf must be at least MM_SIZE_TEXT_MIN bytes; anything shorter comes
+ * back as the empty string rather than as a truncated number, because a
+ * size that is cut off is a different size and not a shorter one.
+ */
+#define MM_SIZE_TEXT_MIN  16
+
+void mm_size_text(uint32_t bytes, char *buf, uint32_t len);
+
 typedef struct {
     MMContainer   container;
     MMFilesystem  fs;              /* the file system we expose            */

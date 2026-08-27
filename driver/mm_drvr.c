@@ -650,17 +650,27 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      * decision 16 come true, which is the opposite of what its name
      * suggests:
      *
-     *   8   dragging the volume to the Trash unmounts it.  The Finder
-     *       does the unmount itself, releasing the desktop file it holds
-     *       open, and never issues an eject — so the drive queue entry
-     *       is left behind with no volume on it.
+     *   8   dragging the volume to the Trash unmounts it.
      *   2   dragging the volume to the Trash does nothing at all.  The
      *       volume stays exactly where it was.
      *
-     * So the gesture decision 16 asks for works only with 8, and the cost
-     * is a drive queue entry nobody removed.  The panel notices that and
-     * takes it out; see mac/mm_cdev.c.  MACOS-NOTES.md has the
-     * measurement.
+     * So the gesture decision 16 asks for works only with 8.  What
+     * reaches this driver afterwards is a separate question, it is not
+     * the same on the two systems, and both halves are measured:
+     *
+     *   System 6.0.8   the Trash produces an eject control call, so
+     *                  drvr_eject runs and takes the drive queue entry
+     *                  out.  Nothing is left over.
+     *   System 7.0.1   nothing reaches the driver at all.  The volume
+     *                  goes and the entry survives with no volume on it,
+     *                  which is what the panel reports and what its
+     *                  Unmount button then clears.
+     *
+     * Which is why drvr_eject treats nsvErr as success: by the time an
+     * eject arrives the volume may already be gone, and refusing to
+     * remove the entry then would strand the one mount slot there is.
+     * MACOS-NOTES.md has the measurements, including the one this comment
+     * had backwards until a System 7 run reached the same row.
      */
     mnt->driveFlags[0] = mnt->writeProtected ? 0x80u : 0x00u;
     mnt->driveFlags[1] = 8;

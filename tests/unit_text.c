@@ -138,6 +138,67 @@ void test_text(void)
     }
 
     /*
+     * Sizes.  The one that matters is 1440K: a 1.4 MB floppy image is
+     * 1.40625 MB, whole megabytes call it "1M", and that is what the
+     * panel displayed for as long as nobody had put a 1.4 MB image in
+     * front of it.  The rest of these are the boundaries either side of
+     * it, because a size that is nearly right is indistinguishable from
+     * one that is right in a photograph.
+     */
+    {
+        char buf[MM_SIZE_TEXT_MIN];
+
+        mm_size_text(400uL * 1024uL, buf, sizeof buf);
+        CHECK_STR(buf, "400K");
+        mm_size_text(800uL * 1024uL, buf, sizeof buf);
+        CHECK_STR(buf, "800K");
+        mm_size_text(1440uL * 1024uL, buf, sizeof buf);
+        CHECK_STR(buf, "1.4M");
+
+        /* Either side of the K/M boundary, which is the one place the
+           two arms of the function meet. */
+        mm_size_text(1024uL * 1024uL - 1uL, buf, sizeof buf);
+        CHECK_STR(buf, "1023K");
+        mm_size_text(1024uL * 1024uL, buf, sizeof buf);
+        CHECK_STR(buf, "1M");
+
+        /* A whole number of megabytes keeps no tenth: "2M", never
+           "2.0M". */
+        mm_size_text(2uL * 1024uL * 1024uL, buf, sizeof buf);
+        CHECK_STR(buf, "2M");
+
+        /* A CD, and the largest thing that can be mounted at all —
+           offsets are signed 32-bit, so 2 GB is the ceiling everywhere.
+           The arithmetic must not overflow on the way there. */
+        mm_size_text(650uL * 1024uL * 1024uL, buf, sizeof buf);
+        CHECK_STR(buf, "650M");
+        mm_size_text(681574400uL, buf, sizeof buf);        /* 650 MB CD-ROM */
+        CHECK_STR(buf, "650M");
+        mm_size_text(2147483647uL, buf, sizeof buf);
+        CHECK_STR(buf, "2047.9M");
+
+        mm_size_text(0uL, buf, sizeof buf);
+        CHECK_STR(buf, "0K");
+
+        /* Every one of them fits the line it is part of. */
+        fits("size", buf);
+
+        /*
+         * A buffer too short comes back empty rather than truncated.  A
+         * size cut off in the middle is a different size — "1.4M" losing
+         * its last character is "1.4", which reads as a number and is
+         * not one.
+         */
+        {
+            char small[MM_SIZE_TEXT_MIN - 1];
+
+            small[0] = 'x';
+            mm_size_text(1440uL * 1024uL, small, sizeof small);
+            CHECK_STR(small, "");
+        }
+    }
+
+    /*
      * The two name lines, which decision 15 is entirely about: the name
      * the volume will display under, and — when that is a truncation —
      * the whole name beside it.  Both are single-line items (8 and 9 in

@@ -65,6 +65,7 @@ System 6 runs still happen there.
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
 | choosing which lines of a wrapped log to show | ✓ | ✓ | ✓ | · |
+| the size an image is described as | ✓ | ✓ | ✓ | ✓ |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | 32-bit software arithmetic | ✓ | ✓ | ✓ | ✓ |
@@ -230,8 +231,9 @@ at 4 MB, which is the least it boots in. Every row is a photograph in
 | a reopened panel finds the mount it has no record of | ✓ | ✓ |
 | a reopened panel calls a read-only volume read-only | ✓ | ✓ |
 | Unmount, with the Finder running | refused, `fBsyErr` | **succeeds** |
-| dragging the volume to the Trash puts it away | ✓ | not reached |
-| the panel notices, and clears the leftover drive | ✓ | not reached |
+| dragging the volume to the Trash puts it away | ✓ | ✓ |
+| what the Trash leaves in the drive queue | nothing | drive 7, no volume |
+| the panel reports a leftover drive, and Unmount clears it | not reached | ✓ |
 | a second image is chosen and mounted after the first is gone | ✓ | ✓ |
 | a truncated volume name is shown with the full name beside it | ✓ | ✓ |
 | MMLog finds the installed driver and shows its log | ✓ | ✓ |
@@ -261,11 +263,34 @@ succeeds, the volume goes, and the Finder takes the icon off the desktop
 by itself. Same machine, same driver, same volume — only the System
 changed. `MACOS-NOTES.md` has it.
 
-The two "not reached" cells follow from that and are not failures: by the
-time the sequence gets to the Trash on System 7 the volume has already
-gone, so there is nothing to drag and no leftover drive to clear.
-Exercising them there needs the volume mounted again first, which the
-sequence does not do. `OPEN_ITEMS.md` §2.6.
+**And so the Trash happens at a different point in the run**, which is
+what those cells needed. On System 6 it unmounts the first volume,
+because the panel's Unmount was refused; on System 7 the panel's Unmount
+has already succeeded by then, so the sequence mounts the second image
+and drags *that* one. Same step, same code, at the point each Finder
+makes possible.
+
+**What the Trash leaves behind is not the same either, and this document
+had it backwards.** The drag unmounts the volume on both systems. On
+System 6 an eject control call follows and the driver takes its own drive
+queue entry out: the panel photographed next says "Choose a disk image to
+mount", and the saved log has `eject 7 0` and `unmount 7 0` with nothing
+but the drag between them and the second mount. On System 7 nothing
+reaches the driver at all — the log has no such pair — and drive 7
+survives with no volume on it.
+
+That is the state the panel is built for and had never been photographed
+in: it says **"Drive 7 is left over with no volume. Unmount it."**, with
+Choose disabled and Unmount enabled, and pressing Unmount clears it —
+`eject 7 0`, `unmount 7 0` at the end of the System 7 log, and a panel
+that offers to choose an image again. The button's one remaining purpose,
+finally pressed in the state it exists for.
+
+`MACOS-NOTES.md` and `driver/mm_drvr.c` both said the System 6 Finder
+never issues an eject and that the entry is always left behind. That
+reading was taken before the harness gave its fixtures a desktop file, and
+it survived because only one system ever reached the row. Both are
+corrected; `PROGRESS.md` M18 has the whole of it.
 
 Three of the remaining rows are results rather than features.
 
@@ -287,16 +312,23 @@ panel's message says so rather than stopping at the refusal.
 ### Which images have been mounted by clicking
 
 Every one of these is System 6.0.8 at the 1 MB floor, with the Finder and
-the Control Panel desk accessory in memory beside the panel. Each run
-mounts the first image, drags it to the Trash, and then mounts the second
-in the slot it left — the driver has one, so the second column is the
-question of whether the slot comes back.
+the Control Panel desk accessory in memory beside the panel. The first
+three runs mount the first image, drag it to the Trash, and then mount the
+second in the slot it left — the driver has one, so the second column is
+the question of whether the slot comes back. The rest stop once the
+Finder has opened the volume, or once the panel has reported a refusal,
+because the slot question is answered above and what they add is a
+container.
 
 | run | mounted first | mounted second | photographs |
 |---|---|---|---|
 | contiguous | `hfs_800k.img`, raw HFS, 1 piece | `dc42_800k.image`, Disk Copy 4.2, 1 piece | `panel-sys6-*` |
 | fragmented | the same, **7 pieces** | the same, **7 pieces** | `panel-sys6-frag-*` |
 | a CD track | `cd_mode1_2352.bin` — identified, refused `-57` | — | `panel-sys6-cdmode12352-*` |
+| a 1.4 MB floppy | `hfs_1440k.img`, raw HFS | — | `panel-sys6-hfs1440k-*` |
+| a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
+| an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57` | — | `panel-sys6-isobasic-*` |
+| an MFS volume | `mfs_400k.img` — identified, refused `-60` | — | `panel-sys6-mfs400k-*` |
 
 **Both mounts in a run land on drive 7.** That number is the result, not
 the mount: one slot, given up when the *Finder* took the first volume away
@@ -320,6 +352,38 @@ the interface rather than in the core. Then Mount says "The system
 refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3
 describes, reported by number instead of nothing happening.
 
+**A 1.4 MB image mounts, and it had never run anywhere before.** Not on a
+Macintosh and not in the probe tiers either — `hfs_1440k.img` was the one
+fixture no tier touched. The panel identifies it, Mount puts
+`Nineteen Char Name!` on the desktop on drive 7, and the Finder opens it
+and agrees about the size: "12K in disk, 1,404K available". At the 1 MB
+floor, which is the machine with the least room to hold a bigger volume's
+structures.
+
+It also found the panel calling it **"1M"**. Whole megabytes only, so
+every 1.4 MB floppy image — the commonest thing anybody would mount —
+was described as something else. The arithmetic is now `mm_size_text` in
+`src/mm_text.c` with `test_log_tail`'s reasoning behind it: in the cdev
+the only test would have been a photograph of exactly that image, and in
+fifteen milestones nobody had taken one. `PROGRESS.md` M18.
+
+**A partition inside an Apple Partition Map, exposed as a volume, by
+clicking.** The panel calls `apm_hfs.img` "Raw image, HFS, 800K, partition
+2 of 2" — the container, the file system inside it, and which partition of
+how many it will expose, which is detection by content going further than
+a format name. It mounts as `Test Volume` and the Finder lists the
+`Read Me` inside it.
+
+**Two refusals, both by number and both after the image was identified.**
+`iso_basic.iso` is described as "Raw image, ISO 9660, 42K" with the volume
+name `MACMOUNT TEST` out of the image, and Mount reports "The system
+refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3 is
+about. `mfs_400k.img` is "Raw image, MFS, 400K", volume `MFS Disk`, and is
+refused `-60`, `badMDBErr`, which is the File Manager being right about a
+hand-written master directory block with no directory behind it. Naming
+the image and then the error is what makes a refusal actionable; the
+alternative is a button that appears not to work.
+
 **The log is the only evidence here that is not a photograph.** MMLog is
 launched last, on the driver the run has just been using, and its Save
 writes a TEXT file that `tools/vmac/panel.py` copies off the disk image
@@ -335,10 +399,20 @@ read. System 6.0.8 at 1 MB:
     mount 7 1600
     readnow 2 0 ...
 
-System 7.0.1 gives the same shape with **no `ejectbusy` line**, which is
-the difference this document already records from the other side: a
-System 6 Finder holds the volume, so the panel's Unmount is refused and
-the Trash is what works.
+System 7.0.1 gives the same shape with **no `ejectbusy` line** — the
+panel's Unmount is not refused there — and, because its Trash gesture
+comes later and tells the driver nothing, an `eject 7 0` / `unmount 7 0`
+pair at the very end that is the panel clearing the drive the Finder left
+behind:
+
+    ...
+    readnow 17 0
+    eject 7 0
+    unmount 7 0
+
+Four lines that are the same on both systems and mean opposite things: on
+System 6 the pair after the reads is the Finder's Trash, and on System 7
+it is a button somebody pressed afterwards because the Trash did not.
 
 **The other route is measured too, in the one place that can produce
 it.** A Status call is queued, so a driver with a request outstanding
@@ -378,9 +452,11 @@ was never drawn. The label was there, so the line looked present. Nothing
 but an image with a name long enough to truncate would have shown it, and
 none had ever been put in front of the panel. `PROGRESS.md` M14.
 
-**Not clicked on yet:** `apm_hfs.img`, `iso_basic.iso`, `mfs_400k.img`,
-`hfs_1440k.img`. The first three are covered by the probe tiers and the
-last by nothing.
+**Every fixture a user could plausibly point the panel at has now been
+clicked on.** What is left unclicked is `hybrid_apm_iso.img`, which the
+probe tiers cover, `cd_mode2_2352.bin`, which is recognised and refused by
+name and has no fixture story past that, and the deliberately malformed
+ones, which are host tests and have nothing to show on a screen.
 
 **What the panel needs from the image, and does not supply.** A System 6
 Finder cannot create a desktop file on a read-only volume: it alerts and

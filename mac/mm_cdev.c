@@ -176,19 +176,21 @@ static void pcatnum(unsigned char *p, long v)
 }
 
 /*
- * A size a person would say out loud.  Kilobytes up to a megabyte and
- * megabytes above it, because "819200 bytes" is not what is written on
- * the disk the image came from.
+ * A size a person would say out loud, because "819200 bytes" is not what
+ * is written on the disk the image came from.
+ *
+ * The arithmetic is mm_size_text, in the core, where a test can reach it.
+ * It was here until a 1.4 MB floppy image was put in front of the panel
+ * and the panel called it "1M" — the only place that could have been
+ * caught was a photograph of exactly that image, and there had never
+ * been one.
  */
 static void pcatsize(unsigned char *p, uint32_t bytes)
 {
-    if (bytes >= 1024uL * 1024uL) {
-        pcatnum(p, (long)(bytes / (1024uL * 1024uL)));
-        pcat(p, "M");
-    } else {
-        pcatnum(p, (long)(bytes / 1024uL));
-        pcat(p, "K");
-    }
+    char text[MM_SIZE_TEXT_MIN];
+
+    mm_size_text(bytes, text, (uint32_t)sizeof text);
+    pcat(p, text);
 }
 
 /* ------------------------------------------------------------------ */
