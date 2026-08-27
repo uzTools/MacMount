@@ -144,7 +144,51 @@ $(M68K_BUILD)/core_complete.elf: $(CORE_M68K_OBJ) driver/drvr.ld
 	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0 \
 	    --entry=mm_detect $(CORE_M68K_OBJ) -o $@
 
-m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf
+# ------------------------------------------------- the control panel
+
+# A cdev is a code resource, and every constraint the driver has it has
+# too: loaded wherever the heap had room, never relocated, and running in
+# somebody else's A5 world.  So it is built the same way — -mpcrel, no
+# library, linked twice at two addresses and the raw binaries compared —
+# rather than through Retro68's application format, which puts a
+# relocation stub at offset zero where the Control Panel expects code.
+#
+# -Wno-array-bounds is only for mac/: the low-memory globals are
+# dereferences of literal addresses, LMGetFCBSPtr is *(Ptr*)0x034E, and
+# GCC reads every one as a subscript outside its object.  It is right
+# about the C and wrong about the machine, and there is no other way to
+# reach them.
+MAC_WARN = $(M68K_WARN) -Wno-array-bounds
+MAC_INC  = $(INC) -Idriver -Imac
+
+$(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
+                        $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h driver/mm_drvr.h \
+                         $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
+	$(M68K_CC) -c $< -o $@
+
+CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
+           $(M68K_BUILD)/mm_mac.o $(CORE_M68K_OBJ)
+
+$(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
+	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0 --gc-sections \
+	    $(CDEV_OBJ) -o $(M68K_BUILD)/cdev_at_0.elf
+	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0x40000 --gc-sections \
+	    $(CDEV_OBJ) -o $(M68K_BUILD)/cdev_at_40000.elf
+	$(M68K_OC) -O binary $(M68K_BUILD)/cdev_at_0.elf $@
+	$(M68K_OC) -O binary $(M68K_BUILD)/cdev_at_40000.elf \
+	    $(M68K_BUILD)/cdev_moved.bin
+	cmp $@ $(M68K_BUILD)/cdev_moved.bin \
+	    || (echo "FAIL: cdev is not position-independent" >&2; exit 1)
+	python3 tools/check_driver.py --code-resource $(M68K_BUILD)/cdev_at_0.elf
+
+m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf \
+      $(M68K_BUILD)/MacMount.cdev
 
 # ------------------------------------------------- on a real Macintosh
 
@@ -168,6 +212,35 @@ macapp: m68k
 # What the host tests cannot answer: where the image file physically is.
 # MMProbe reads the same block through the File Manager and through the
 # disk's driver at the composed device offset, and compares.
+# The panel as a Control Panel document: the code resource, the items,
+# the icon and the driver, in one file of type 'cdev'.
+#
+# Rez runs in build/m68k because $$read resolves relative to where Rez
+# runs, and both binaries it reads are there.
+$(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
+                            $(M68K_BUILD)/MacMount.drvr
+	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
+	    -I$(RETRO68)/RIncludes \
+	    $(CURDIR)/mac/mm_cdev.r -o MacMount.bin -t cdev -c MMnt
+
+cdev: $(M68K_BUILD)/MacMount.bin
+
+# The panel, driven by the mouse on an emulated Macintosh Plus.
+#
+# MMProbe reports by drawing numbers on a screen with no Finder on it,
+# which is the right shape for questions about the map and the wrong shape
+# entirely for a control panel: what a panel is for is being clicked on,
+# and what it has to produce is a volume on somebody's desktop.  So this
+# boots the ordinary way, with the Finder, and works the mouse.
+#
+# Both systems, because the panel is the one part of MacMount the two
+# systems genuinely present differently — System 6 draws the items inside
+# the Control Panel's own window and System 7 gives them a window of their
+# own — and one nrct rectangle has to satisfy both.
+maccdev: cdev
+	python3 tools/vmac/panel.py --system 6
+	python3 tools/vmac/panel.py --system 7
+
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
 	python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
@@ -226,5 +299,5 @@ check: test m68ktest m68k
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test fixtures m68k m68ktest macapp macprobe macprobefrag \
-        macprobe7 check clean
+.PHONY: all test fixtures m68k m68ktest cdev macapp macprobe \
+        macprobefrag macprobe7 maccdev check clean

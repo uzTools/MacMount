@@ -223,19 +223,70 @@ preserving A0, which 6.0.8 tolerated and 7.0.1 turned into `paramErr`.
 **What is left:** Mac OS 8 and 9, which need a different emulator —
 Mini vMac is a Macintosh Plus and stops at 7.5.5. Specifically unverified
 above System 7: that a period-style cdev behaves under 9.2.2's Appearance
-Manager, which `CLAUDE.md` asks to check early and which cannot be checked
-before there is a cdev.
+Manager. `CLAUDE.md` asks to check that early and it could not be checked
+before there was a cdev; there is one now, so this is a thing that can be
+run rather than a thing that cannot.
 
 Also untried, and nearly free now that the harness takes `--system`:
 System 7.5.5, the last a Macintosh Plus will run.
 
-### 2.6 The control panel
+### 2.6 The control panel — built, and four things it does not do yet
 
-Not started. The precondition in `CLAUDE.md` — "teaches nothing until a
-volume mounts" — has now been met, so this is unblocked rather than
-forbidden. `mac/mm_probe.c` is a test application and must not grow into
-it: everything the cdev needs to do is already a function call, and the
-panel should be a new target.
+`mac/mm_cdev.c`, `mac/mm_cdev.r`. It chooses an image, mounts it, unmounts
+it and says what the state is, on System 6.0.8 and System 7.0.1, and
+`VERIFIED.md` has the row-by-row. The capture behind it is `mac/mm_mac.c`,
+which `MMProbe` calls too; do not write a second one.
+
+What is left, in the order it matters:
+
+- **It has never run at 1 MB.** The floor target is a Macintosh Plus with
+  1 MB, and the panel tier runs at 4 MB on both systems because it needs a
+  Finder and a Control Panel desk accessory as well as an 8 KB state
+  handle. That is the one gap that could turn out to be a design problem
+  rather than a missing feature: if it does not fit, the working memory
+  (`MMMacWork`, 3 KB of it) is what would have to be found somewhere else.
+  The probe tiers still run at 1 MB and are unaffected.
+
+- **The image file is held open, and only the panel can close it.**
+  The composed map is a snapshot of where the file's bytes are, so the file
+  is kept open for as long as a volume is mounted on it — an open file is
+  one nobody can delete out from under a mounted volume. The panel closes
+  it when the volume goes, including when the Finder takes the volume away
+  behind its back, because it notices. But if the panel is *closed* when
+  the user drags the volume to the Trash, nothing closes the file: the
+  access path lives until the machine restarts. One FCB, and no
+  correctness consequence, but it is a leak and it is named here rather
+  than discovered. Closing it needs the driver to carry the file reference
+  number back to whoever ejects, which is a field and a Status code.
+
+- **Only a raw 800K HFS image has been mounted by clicking.** The Disk
+  Copy, fragmented and 2352-byte cases go through exactly the same
+  capture, and the probe tiers cover them — but nothing has chosen one of
+  them in Standard File.
+
+- **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled and
+  the reason beside it is that there is no write path. That is §2.4; the
+  panel is ready for it and is one constant away.
+
+And one thing that is not MacMount's to fix, but which anybody using it
+will meet: **a System 6 Finder cannot create a desktop file on a read-only
+volume.** It alerts — "please unlock the disk and try again" — and puts
+the volume away again, exactly as it does with a real locked floppy. An
+image made from a real disk already has a desktop file; one written by a
+tool does not. `tools/vmac/panel.py` gives the fixtures one by handing the
+image to the emulator as an ordinary writable floppy for a single boot
+first. There is nothing to build here, but it is the first thing a user
+with a hand-made image will hit and it should be said somewhere they will
+read.
+
+### 2.6a Auto-mount at startup
+
+Worth revisiting now, and it was never blocked by System 6 — `CLAUDE.md`
+says so. What it needs that did not exist before: somewhere to remember
+which image, which is the one thing decision 28 says the panel must not do
+in its own head. A preferences file in the System Folder is the period
+answer. Note that decision 5 stands whatever happens here: the *write*
+choice is never remembered, only which file to mount.
 
 ### 2.7 Companion log reader
 

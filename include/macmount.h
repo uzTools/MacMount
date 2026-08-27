@@ -224,10 +224,24 @@ typedef enum {
     kMMWriteDeniedVolumeLocked,
     kMMWriteDeniedRemote,
     kMMWriteDeniedOpenElsewhere,
-    kMMWriteDeniedFragmented
+    kMMWriteDeniedFragmented,
+    /*
+     * There is no write path at all yet — OPEN_ITEMS 2.4.  It is a denial
+     * like the others because decision 3 says the reason next to the
+     * disabled control must be the reason that ACTUALLY applies, and
+     * while this one does it outranks every reason below it.  Showing
+     * "the disk is locked" to a user whose disk being unlocked would
+     * change nothing is the failure decision 3 exists to prevent.
+     */
+    kMMWriteDeniedNotBuilt
 } MMWriteDenial;
 
 const char *mm_write_denial_text(MMWriteDenial why);
+
+/* What the container is, and what file system is inside it.  Two facts,
+   two names: read-only-ness follows the second and never the first. */
+const char *mm_container_text(MMContainer c);
+const char *mm_filesystem_text(MMFilesystem fs);
 
 typedef struct {
     MMContainer   container;

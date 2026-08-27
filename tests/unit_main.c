@@ -174,7 +174,8 @@ static const struct TestCase kTests[] = {
     { "transfer",   test_transfer   },
     { "transferfix", test_transfer_fixtures },
     { "seams",      test_transfer_seams },
-    { "steps",      test_transfer_steps }
+    { "steps",      test_transfer_steps },
+    { "text",       test_text       }
 };
 
 int main(int argc, char **argv)

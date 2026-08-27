@@ -14,6 +14,17 @@ platforms; the two are meant to read as one family.
 
 ## Status
 
+**There is a control panel, and it puts a disk image on the desktop.**
+On a Macintosh Plus under System 6.0.8 and again under System 7.0.1: open
+the Control Panel, pick MacMount, choose an image with Standard File,
+press Mount, and the volume appears — you can open it in the Finder, read
+what is inside it, and drag it to the Trash to put it away. One layout
+serves both systems, and no code in it is selected by system version.
+
+It is read-only, which is the default and not a limitation of the panel:
+the write checkbox is disabled and says why, next to itself, which is what
+it will keep doing when the reason changes.
+
 **It mounts.** On System 6.0.8, Macintosh Plus, 1 MB — the floor target —
 an 800K HFS image and a Disk Copy 4.2 image both appear as volumes, and
 the Mac's own File Manager reads a file out of one:
@@ -59,9 +70,9 @@ measured — and Foreign File Access is media-independent and makes no calls
 to a driver beyond Read and Write, which is all `.MacMount` serves. What
 is left is getting Apple's translators onto a test volume.
 
-Not yet: writing, the shadow file, ISO 9660 mounting, and the control
-panel. `make macprobe` is a test application, not a
-product.
+Not yet: writing, the shadow file, and ISO 9660 mounting. And the panel
+has never run at 1 MB — the floor target — because it needs a Finder and a
+Control Panel desk accessory beside it; the probe tiers still do.
 
 ```
 $ make check
@@ -77,7 +88,8 @@ check_driver: 4974 bytes
 ```
 make test     # host tests over the committed fixtures
 make m68ktest # the same suite on big-endian m68k, under qemu-m68k
-make m68k     # cross-compile the core and the .MacMount driver
+make m68k     # cross-compile the core, the .MacMount driver and the cdev
+make cdev     # the control panel, as a Control Panel document
 make check    # all three
 ./ci.sh       # everything, plus sanitizers and a 32-bit build
 
@@ -85,6 +97,7 @@ tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1
 make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
 make macprobe7        # the same again on System 7.0.1, same emulated machine
+make maccdev          # drive the control panel with the mouse, on both systems
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
@@ -108,10 +121,14 @@ already builds. Neither is needed for `make test`.
 | `include/macmount.h` | the whole public interface of the core |
 | `src/` | the portable core: pure C99, no Toolbox, no allocation |
 | `driver/` | the `.MacMount` DRVR, its header and its linker script |
+| `mac/mm_mac.c` | capture and mount on the machine; the panel and the probe both call it |
+| `mac/mm_cdev.c` | the control panel |
+| `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac |
+| `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |
@@ -228,6 +245,46 @@ remaining refusal is a file in more runs than `MM_MAX_EXTENTS`, and the
 remedy for that is a contiguous copy — the same `PBAllocContig` the shadow
 file already uses.
 
+## The control panel
+
+A `cdev`, from System 6 through to 9.2.2 — settled early, and settled by
+System 6 rather than by taste. Without MultiFinder, launching an
+application quits the one that is running, so an application cannot be the
+interface to something you want mounted *while you work*.
+
+It is a code resource, which makes it the same kind of object as the
+driver and gives it the same constraints: loaded wherever the heap had
+room and never relocated, so no absolute addresses; running inside
+somebody else's A5 world, so no globals of its own. It is built the same
+way too — `-mpcrel`, no library at all, linked twice at different
+addresses and the raw binaries compared — and the build fails if `.data`
+or `.bss` has a byte in it. Everything it remembers lives in one handle,
+which is what `cdevValue` is for.
+
+It remembers nothing between visits, because it cannot: a cdev is thrown
+away when you click a different panel. So it asks the machine instead —
+the drive queue and the VCB queue — which also means it is right when the
+state changes without it, as it does when you drag the volume to the
+Trash.
+
+Four of the settled decisions are things the panel has to *show*, and they
+are why several of its lines exist: the reason the write checkbox is
+disabled, next to the checkbox, always; the path being used, because it is
+both the user's diagnostic and our bug-report channel; the full volume
+name beside the truncated one; and read-only unless someone explicitly
+says otherwise, every time, with no memory of what they said last.
+
+One `nrct` rectangle serves both systems, and it is the System 6 one.
+System 6 draws a cdev's items at their `DITL` coordinates inside the
+Control Panel's own window, so they have to start at x=87 to clear the
+scrolling icon list; System 7 gives the panel a window of its own sized
+from the `nrct` and translates the items by it, so the same 87 becomes the
+window's left edge. Both were measured on the machine.
+
+`make maccdev` boots with the Finder and works the mouse, photographing
+every step into `build/vmac/`, because a click that lands in the wrong
+place produces a plausible screen rather than an error.
+
 ## On a real Macintosh
 
 The one question the Linux tests cannot answer is where the image file
@@ -312,7 +369,7 @@ Most of what seems fussy here is a hardware constraint:
 
 ## Testing
 
-`make test` runs 272,000 checks over 20 committed fixtures. The four
+`make test` runs 322,000 checks over 20 committed fixtures. The five
 that carry the most weight:
 
 - **The truncation sweep.** Every fixture, cut off at every prefix length,
@@ -325,6 +382,12 @@ that carry the most weight:
 - **The whole suite on m68k**, under `qemu-m68k`. Big-endian and 32-bit,
   which x86 is neither. It found a `memset` that called itself the first
   time it ran.
+- **The panel's strings against the panel's boxes.** Every string the
+  control panel can display, held to what fits where it is displayed —
+  because a string that overflows is not an error, it is a sentence that
+  stops. It failed the first time it ran, on a line assembled from four
+  parts, and the fix was to give that line room to wrap rather than to
+  trim words until the worst case fitted.
 - **The volume round trip.** Every image is scattered across a synthetic
   disk in one and three pieces, composed, and then read back through the
   exact code the driver runs — whole-volume and block-at-a-time, at two
@@ -341,11 +404,16 @@ tool will produce.
 
 ## Open questions
 
-Marked `TODO(spike)` in the code, unresolved on purpose:
+Two of the three this file used to list are answered, and the answers are
+in `MACOS-NOTES.md`: Foreign File Access *would* attach to a synthetic
+drive queue entry, measured, so ISO 9660 is a reuse of Apple's stack and
+not a project of its own; and the Deferred Task Manager is **not** on the
+Plus under System 6.0.8, though it is under 7.0.1 on the same hardware,
+which is why nothing here reasons from the ROM.
 
-- Does Foreign File Access attach to a synthetic drive queue entry? This
-  decides whether ISO 9660 support is a cheap reuse of Apple's stack or a
-  full external file system project.
-- Is the Deferred Task Manager available on the Plus's 128K ROM?
-  Asynchronous completion depends on it.
+Still open, and marked `TODO(spike)` in the code:
+
+- Does a period-style cdev behave under Mac OS 9.2.2's Appearance Manager?
+  There is a cdev now, so this is a thing that can be run.
+- 512-byte or 2048-byte logical blocks for an ISO volume?
 - Which debugger actually runs on a 68000?

@@ -622,10 +622,24 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
 
     /*
      * The four bytes the Disk Driver reads at negative offsets from the
-     * queue element.  diskInPlace = 8 says "non-ejectable disk, in
-     * place": there is no physical disk to demand back, and a volume the
-     * system believes it can eject to nowhere is the state decision 18
-     * exists to avoid.
+     * queue element.
+     *
+     * diskInPlace = 8, "non-ejectable disk in place".  Both values were
+     * tried against a System 6 Finder and this is the one that makes
+     * decision 16 come true, which is the opposite of what its name
+     * suggests:
+     *
+     *   8   dragging the volume to the Trash unmounts it.  The Finder
+     *       does the unmount itself, releasing the desktop file it holds
+     *       open, and never issues an eject — so the drive queue entry
+     *       is left behind with no volume on it.
+     *   2   dragging the volume to the Trash does nothing at all.  The
+     *       volume stays exactly where it was.
+     *
+     * So the gesture decision 16 asks for works only with 8, and the cost
+     * is a drive queue entry nobody removed.  The panel notices that and
+     * takes it out; see mac/mm_cdev.c.  MACOS-NOTES.md has the
+     * measurement.
      */
     mnt->driveFlags[0] = mnt->writeProtected ? 0x80u : 0x00u;
     mnt->driveFlags[1] = 8;
@@ -707,7 +721,20 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
         pb.volumeParam.ioNamePtr    = 0;
         pb.volumeParam.ioVRefNum    = mnt->driveNumber;
         err = PBUnmountVol(&pb);
-        if (err != noErr) {
+        /*
+         * nsvErr means there is no volume on this drive to let go of, and
+         * that is a reason to carry on rather than to stop.  It is the
+         * state left behind when something else unmounts the volume
+         * without telling the driver, and the Finder does that twice
+         * over: when the user drags the volume to the Trash, and when it
+         * meets a read-only volume it cannot build a desktop file on.
+         * The drive queue entry is then the only thing left.  Refusing to
+         * remove it would strand the drive permanently — and with one
+         * mount slot, a stranded drive is the difference between mounting
+         * a second image and not.  That is decision 18's failure arriving
+         * from the other direction.
+         */
+        if (err != noErr && err != nsvErr) {
             mm_log_event(&st->log, "ejectbusy", mnt->driveNumber, (int32_t)err);
             return (short)err;
         }
@@ -861,9 +888,10 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          */
         sts->writeProt   = mnt->writeProtected ? (SignedByte)0x80
                                                : (SignedByte)0x00;
-        sts->diskInPlace = (SignedByte)8;   /* non-ejectable in the floppy
-                                               sense: there is no physical
-                                               disk to demand back */
+        /* 8: non-ejectable disk in place.  Must agree with
+           driveFlags[1] above, and for the reason set out there — it is
+           the value that makes dragging to the Trash work. */
+        sts->diskInPlace = (SignedByte)8;
         sts->installed   = (SignedByte)1;
         sts->sides       = (SignedByte)0;
         sts->twoSideFmt  = (SignedByte)0;

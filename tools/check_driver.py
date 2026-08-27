@@ -30,6 +30,14 @@ comparing the bytes.
      disassembled and required to contain no call of any kind.
 
     python3 tools/check_driver.py <driver.elf> <driver.bin> <runtime.o>
+    python3 tools/check_driver.py --code-resource <cdev.elf>
+
+The second form is for the control panel, which is a code resource rather
+than a driver.  It has no DRVR header and no memory primitives of its own,
+but the A5 invariant is exactly the same and for exactly the same reason:
+a cdev runs inside the Control Panel's A5 world, not one of its own, so a
+variable that escaped the state handle is addressed against somebody
+else's globals.
 """
 
 import struct
@@ -65,9 +73,10 @@ def check_sections(elf):
         except ValueError:
             continue
         if size != 0:
-            fail("%s is %d bytes; a DRVR has no A5 world, so every "
-                 "mutable thing must live in the dCtlStorage struct"
-                 % (name, size))
+            fail("%s is %d bytes; this code has no A5 world of its own, so "
+                 "every mutable thing must live in the state struct — "
+                 "dCtlStorage for the driver, the cdevValue handle for the "
+                 "control panel" % (name, size))
 
     print("check_driver: no A5-addressed data")
 
@@ -153,6 +162,11 @@ def check_header(binary):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--code-resource":
+        check_sections(sys.argv[2])
+        print("check_driver: ok")
+        return
+
     if len(sys.argv) != 4:
         print(__doc__, file=sys.stderr)
         sys.exit(2)

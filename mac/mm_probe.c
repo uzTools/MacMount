@@ -39,24 +39,8 @@
 
 #include "macmount.h"
 #include "mm_drvr.h"
+#include "mm_mac.h"
 #include "mm_bytes.h"
-
-/*
- * The offset of fcbExtRec inside a file control block.
- *
- * There is no call that returns a file's extents.  PBGetFCBInfo gives the
- * first allocation block and nothing more, so the three extents an FCB
- * carries have to be read out of the FCB array itself, which is what
- * every disk-image mounter of the period did.
- *
- * The layout is the documented one, and it is checked rather than
- * trusted: FSFCBLen must be 94, which is the HFS FCB, and the extents
- * that come out are then proved by the two-way read below.  A wrong
- * offset here does not produce a wrong number, it produces two reads that
- * disagree.
- */
-#define FCB_EXTREC_OFFSET  38
-#define FCB_HFS_LENGTH     94
 
 /*
  * The image lives on its own volume rather than on the boot disk: that is
@@ -117,17 +101,17 @@ static void say2(const char *label, long value)
 /* Injected I/O, backed by the real machine                            */
 /* ------------------------------------------------------------------ */
 
-typedef struct {
-    short refNum;              /* the open image file */
-} FileCtx;
-
-/* Detection runs here, in application context, where the File Manager is
-   legal.  Nothing in the driver may do this. */
+/*
+ * A plain read of an open file.  Capture does not need this — mm_mac.c
+ * has its own, wired into an MMReader — but proving the map does: one
+ * side of the two-way comparison is what the File Manager says the image
+ * file contains, and the other is what the disk driver says is at the
+ * device offset the map computed.
+ */
 static MMStatus file_read_ref(short refNum, uint32_t offset, void *buf,
                               uint32_t len)
 {
     ParamBlockRec pb;
-    OSErr         err;
 
     pb.ioParam.ioCompletion = 0;
     pb.ioParam.ioRefNum     = refNum;
@@ -136,73 +120,9 @@ static MMStatus file_read_ref(short refNum, uint32_t offset, void *buf,
     pb.ioParam.ioPosMode    = fsFromStart;
     pb.ioParam.ioPosOffset  = (long)offset;
 
-    err = PBReadSync(&pb);
-    if (err != noErr)
+    if (PBReadSync(&pb) != noErr)
         return kMMErrIO;
     if (pb.ioParam.ioActCount != (long)len)
-        return kMMErrTruncated;
-    return kMMOk;
-}
-
-static MMStatus file_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
-{
-    FileCtx  *f = (FileCtx *)ctx;
-    ParamBlockRec pb;
-    OSErr     err;
-
-    pb.ioParam.ioCompletion = 0;
-    pb.ioParam.ioRefNum     = f->refNum;
-    pb.ioParam.ioBuffer     = (Ptr)buf;
-    pb.ioParam.ioReqCount   = (long)len;
-    pb.ioParam.ioPosMode    = fsFromStart;
-    pb.ioParam.ioPosOffset  = (long)offset;
-
-    err = PBReadSync(&pb);
-    if (err != noErr)
-        return kMMErrIO;
-    if (pb.ioParam.ioActCount != (long)len)
-        return kMMErrTruncated;
-    return kMMOk;
-}
-
-typedef struct {
-    short drvrRefNum;          /* the host disk's driver   */
-    short driveNum;            /* which drive it serves    */
-    OSErr lastErr;             /* kept for the report      */
-} DiskCtx;
-
-/*
- * A read straight to the disk's driver, at an absolute block address,
- * with the File Manager nowhere in it.  This is exactly what the
- * .MacMount driver will issue, and the reason the driver can issue it at
- * interrupt time is that it never touches anything above this line.
- */
-static MMStatus disk_read(void *ctx, uint32_t firstBlock, uint32_t count,
-                          void *buf)
-{
-    DiskCtx      *d = (DiskCtx *)ctx;
-    ParamBlockRec pb;
-    OSErr         err;
-
-    pb.ioParam.ioCompletion = 0;
-    pb.ioParam.ioRefNum     = d->drvrRefNum;
-    /*
-     * A block driver takes the DRIVE NUMBER in ioVRefNum.  One driver
-     * serves several drives, so leaving this unset reads from whichever
-     * one the stack happened to name — which is not a subtle failure, it
-     * is paramErr if you are lucky.
-     */
-    pb.ioParam.ioVRefNum    = d->driveNum;
-    pb.ioParam.ioBuffer     = (Ptr)buf;
-    pb.ioParam.ioReqCount   = (long)count * 512L;
-    pb.ioParam.ioPosMode    = fsFromStart;
-    pb.ioParam.ioPosOffset  = (long)firstBlock * 512L;
-
-    err = PBReadSync(&pb);
-    d->lastErr = err;
-    if (err != noErr)
-        return kMMErrIO;
-    if (pb.ioParam.ioActCount != (long)count * 512L)
         return kMMErrTruncated;
     return kMMOk;
 }
@@ -298,67 +218,6 @@ static VCB *await_volume(const unsigned char *name, long ticks)
     }
 }
 
-static VCB *find_vcb(short vRefNum)
-{
-    /* The VCB queue header is a low-memory global.  GetVCBQHdr() is in the
-       headers but in no import library Retro68 links — the sort of thing
-       that only shows up at the link. */
-    QHdrPtr q = &LMGetVCBQHdr();
-    VCB    *v;
-
-    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
-        if (v->vcbVRefNum == vRefNum)
-            return v;
-    }
-    return (VCB *)0;
-}
-
-/* ------------------------------------------------------------------ */
-/* Driving the driver                                                  */
-/* ------------------------------------------------------------------ */
-
-/* Byte-wise, for the same reason the driver reads it back that way: a
-   long punned out of an array of INTEGERs is both an aliasing violation
-   and, on a 68000, an alignment question. */
-static void put_ctl_pointer(short *csParam, void *p)
-{
-    uint32_t v = (uint32_t)(uintptr_t)p;
-    uint8_t *b = (uint8_t *)csParam;
-
-    b[0] = (uint8_t)(v >> 24);
-    b[1] = (uint8_t)(v >> 16);
-    b[2] = (uint8_t)(v >> 8);
-    b[3] = (uint8_t)v;
-}
-
-/* The size of a real drive, from its queue entry, so the virtual driver
-   can tell a read past the end of the disk from a read it should issue. */
-static uint32_t drive_blocks(short driveNum)
-{
-    QHdrPtr q = &LMGetDrvQHdr();
-    DrvQEl *d;
-
-    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
-        if (d->dQDrive == driveNum)
-            return ((uint32_t)d->dQDrvSz2 << 16) | (uint32_t)d->dQDrvSz;
-    }
-    return 0;
-}
-
-/* A drive number nothing else is using. */
-static short free_drive_number(void)
-{
-    QHdrPtr q = &LMGetDrvQHdr();
-    DrvQEl *d;
-    short   highest = 0;
-
-    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
-        if (d->dQDrive > highest)
-            highest = d->dQDrive;
-    }
-    return (short)(highest + 1);
-}
-
 /* ------------------------------------------------------------------ */
 /* The external file system hook                                       */
 /* ------------------------------------------------------------------ */
@@ -439,106 +298,6 @@ static void say_deferred_task(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* The extents overflow file                                           */
-/* ------------------------------------------------------------------ */
-
-/* A file control block, by reference number: the refNum is a byte offset
-   into the array, which is why the FCB length is checked before any of
-   this is believed. */
-static const uint8_t *fcb_at(short refNum)
-{
-    Ptr fcbArray = LMGetFCBSPtr();
-
-    if (fcbArray == 0 || LMGetFSFCBLen() != FCB_HFS_LENGTH)
-        return (const uint8_t *)0;
-    return (const uint8_t *)(fcbArray + refNum);
-}
-
-/*
- * Where the fourth and later runs of a file are.
- *
- * An FCB holds three extent descriptors and nothing returns more, so a
- * file in four runs — which is what the stock System 6 volume does to an
- * 800K image — used to stop here.  The rest are records in the extents
- * overflow file, and the File Manager will not open that file.
- *
- * So it gets read the way the image itself will be: through the host
- * disk's own driver, at device offsets composed from the extents overflow
- * file's own three descriptors.  That is not circular — an HFS invariant
- * says the extents file itself never needs a fourth.
- *
- * This runs in application context at capture time, like everything else
- * on this side of the mount.  The driver never sees a B-tree.
- */
-static MMStatus overflow_extents(const VCB *vcb, const MMHfsGeometry *geom,
-                                 const MMDevice *dev, uint32_t fileID,
-                                 uint16_t covered,
-                                 MMHfsExtent *ext, uint32_t *extCount)
-{
-    const uint8_t   *xfcb = fcb_at(vcb->vcbXTRef);
-    MMHfsExtent      xtExt[MM_HFS_EXTENTS_PER_RECORD];
-    MMFileExtentList fork;
-    MMForkSource     fs;
-    MMBTreeSource    src;
-    MMBTreeHeader    hdr;
-    static uint8_t   nodeBuf[MM_BT_NODE_MAX];
-    uint32_t         xtBytes, n = 0;
-    MMStatus         st;
-
-    if (xfcb == 0)
-        return kMMErrIO;
-
-    /* The tree's own length, from the VCB rather than from its FCB: whole
-       allocation blocks is exactly what a node walk addresses. */
-    xtBytes = (uint32_t)vcb->vcbXTAlBlks * (uint32_t)vcb->vcbAlBlkSiz;
-    if (xtBytes == 0)
-        return kMMErrNotFound;
-
-    st = mm_hfs_parse_extent_record(xfcb + FCB_EXTREC_OFFSET, 12, xtExt);
-    if (st != kMMOk)
-        return st;
-
-    st = mm_hfs_file_extents(geom, xtExt, MM_HFS_EXTENTS_PER_RECORD,
-                             xtBytes, &fork);
-    if (st != kMMOk)
-        return st;
-
-    fs.dev  = dev;
-    fs.fork = &fork;
-    src.ctx      = &fs;
-    src.readNode = mm_fork_read_node;
-
-    /*
-     * Node zero says how big a node is, which cannot be known before
-     * reading it.  Every HFS B-tree uses 512 bytes, so read that much and
-     * only go back for more if the header disagrees — rather than
-     * assuming either answer.
-     */
-    st = mm_fork_read_node(&fs, 0, nodeBuf, 512);
-    if (st != kMMOk)
-        return st;
-    st = mm_btree_parse_header(nodeBuf, 512, &hdr);
-    if (st == kMMErrTruncated) {
-        st = mm_fork_read_node(&fs, 0, nodeBuf, MM_BT_NODE_MAX);
-        if (st != kMMOk)
-            return st;
-        st = mm_btree_parse_header(nodeBuf, MM_BT_NODE_MAX, &hdr);
-    }
-    if (st != kMMOk)
-        return st;
-
-    st = mm_hfs_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
-                                 covered, nodeBuf, sizeof(nodeBuf),
-                                 ext + *extCount, MM_MAX_EXTENTS - *extCount,
-                                 &n);
-    if (st != kMMOk)
-        return st;
-
-    *extCount += n;
-    return kMMOk;
-}
-
-/* ------------------------------------------------------------------ */
 
 /*
  * Read one block of the volume both ways and say whether they agree:
@@ -547,19 +306,18 @@ static MMStatus overflow_extents(const VCB *vcb, const MMHfsGeometry *geom,
  *
  * Returns 1 if they agree, 0 if they differ, -1 if either read failed.
  */
-static int block_agrees(const MMExtentMap *virt, const MMExtentMap *composed,
-                        FileCtx *fctx, const MMDevice *dev, uint32_t blk,
+static int block_agrees(MMCapture *cap, const MMDevice *dev, uint32_t blk,
                         uint8_t *viaFile, uint8_t *viaDisk,
                         uint8_t *bounce, uint32_t bounceLen)
 {
     uint32_t fileOffset, contig;
     short    k;
 
-    if (mm_map_locate(virt, blk * 512u, &fileOffset, &contig) != kMMOk)
+    if (mm_map_locate(&cap->virt, blk * 512u, &fileOffset, &contig) != kMMOk)
         return -1;
-    if (file_read(fctx, fileOffset, viaFile, 512) != kMMOk)
+    if (file_read_ref(cap->file.refNum, fileOffset, viaFile, 512) != kMMOk)
         return -1;
-    if (mm_transfer_read(composed, dev, blk, 1, viaDisk,
+    if (mm_transfer_read(&cap->composed, dev, blk, 1, viaDisk,
                          bounce, bounceLen) != kMMOk)
         return -1;
 
@@ -572,28 +330,14 @@ static int block_agrees(const MMExtentMap *virt, const MMExtentMap *composed,
 
 static void run(void)
 {
-    short            refNum = 0;
-    OSErr            err;
-    FCBPBRec         fcb;
-    VCB             *vcb;
-    Ptr              fcbArray;
-    const uint8_t   *extRec;
-    static MMHfsExtent ext[MM_MAX_EXTENTS];
-    uint32_t         extCount = MM_HFS_EXTENTS_PER_RECORD;
-    uint16_t         covered = 0;
-    MMHfsGeometry    geom;
-    MMFileExtentList host;
-    MMImageInfo      info;
-    MMExtentMap      virt, composed;
-    MMReader         reader;
-    MMDevice         dev;
-    FileCtx          fctx;
-    DiskCtx          dctx;
-    MMStatus         st;
-    static uint8_t   scratch[MM_SCRATCH_MIN];
+    static MMMacWork work;
+    static MMCapture cap;
     static uint8_t   bounce[2048];
     static uint8_t   viaFile[512];
     static uint8_t   viaDisk[512];
+    MMDevice         dev;
+    VCB             *imgVcb;
+    MMStatus         st;
     uint32_t         i, volBlocks, checked = 0, mismatches = 0;
 
     say("MacMount probe: host extent capture");
@@ -602,180 +346,62 @@ static void run(void)
     /* ---- the image file ---- */
 
     /*
-     * Name the volume and the directory explicitly.  FSOpen with vRefNum 0
-     * resolves against the default directory, which for a boot shell is
-     * the System Folder it was launched from; a volume-qualified partial
-     * pathname is the other way and it interacts badly with ioDirID.
-     * Finding the VCB first says exactly what is meant, and the vRefNum is
-     * wanted below in any case.
+     * Name the volume explicitly.  FSOpen with vRefNum 0 resolves against
+     * the default directory, which for a boot shell is the System Folder
+     * it was launched from, so a file at the volume root comes back
+     * fnfErr.
      */
-    {
-        HParamBlockRec hpb;
-        VCB           *imgVcb = await_volume((const unsigned char *)
-                                            IMAGE_VOLUME, 600L);
-
-        if (imgVcb == 0) {
-            say("no volume named MMTest appeared");
-            return;
-        }
-
-        hpb.ioParam.ioCompletion = 0;
-        hpb.ioParam.ioNamePtr    = (StringPtr)IMAGE_NAME;
-        hpb.ioParam.ioVRefNum    = imgVcb->vcbVRefNum;
-        hpb.fileParam.ioDirID    = 2;              /* fsRtDirID: the root */
-        hpb.ioParam.ioPermssn    = fsRdPerm;
-        hpb.ioParam.ioMisc       = 0;
-
-        err = PBHOpenSync(&hpb);
-        if (err != noErr) {
-            say2("open failed, err=", (long)err);
-            return;
-        }
-        refNum = hpb.ioParam.ioRefNum;
-    }
-
-    fcb.ioNamePtr = 0;
-    fcb.ioVRefNum = 0;
-    fcb.ioRefNum  = refNum;
-    fcb.ioFCBIndx = 0;                  /* 0: describe ioRefNum itself */
-    err = PBGetFCBInfoSync(&fcb);
-    if (err != noErr) {
-        say2("PBGetFCBInfo failed, err=", (long)err);
+    imgVcb = await_volume((const unsigned char *)IMAGE_VOLUME, 600L);
+    if (imgVcb == 0) {
+        say("no volume named MMTest appeared");
         return;
     }
-
-    say2("file bytes      ", fcb.ioFCBEOF);
-
-    /* ---- the volume ---- */
-
-    vcb = find_vcb(fcb.ioFCBVRefNum);
-    if (vcb == 0) {
-        say("no VCB for the image's volume");
-        return;
-    }
-
-
-    /* ---- the extents ---- */
-
-    if (LMGetFSFCBLen() != FCB_HFS_LENGTH) {
-        say2("unexpected FSFCBLen=", (long)LMGetFSFCBLen());
-        return;
-    }
-    fcbArray = LMGetFCBSPtr();
-    if (fcbArray == 0) {
-        say("no FCB array");
-        return;
-    }
-
-    /* A file reference number is a byte offset into the FCB array. */
-    extRec = (const uint8_t *)(fcbArray + refNum + FCB_EXTREC_OFFSET);
-    st = mm_hfs_parse_extent_record(extRec, 12, ext);
-    if (st != kMMOk) {
-        say2("extent record parse=", (long)st);
-        return;
-    }
-
 
     /*
-     * The volume itself starts at block zero of the device here: this is a
-     * whole-disk HFS volume with no partition map, which is what Mini vMac
-     * hands the Mac.  A partitioned disk would add the partition's start.
+     * Everything from here to the composed map is mm_mac_capture, which
+     * is the same code the control panel runs.  The probe's job starts
+     * afterwards: not to perform the capture but to disbelieve it.
      */
-    geom.volStartBlock   = 0;
-    geom.allocBlockStart = (uint16_t)vcb->vcbAlBlSt;
-    geom.allocBlockSize  = (uint32_t)vcb->vcbAlBlkSiz;
+    st = mm_mac_capture(imgVcb->vcbVRefNum, 2L /* fsRtDirID */,
+                        (ConstStr255Param)IMAGE_NAME, &work, &cap);
+    if (st != kMMOk) {
+        say2("capture st=     ", (long)st);
+        say2("  OS err=       ", (long)cap.osErr);
+        say2("  disk drvr err=", (long)cap.disk.lastErr);
+        return;
+    }
 
+    mm_mac_device(&cap, &dev);
+
+    say2("file bytes      ", (long)cap.fileBytes);
+    say2("host runs       ", (long)cap.host.count);
+    if (cap.overflowRuns != 0)
+        say2("overflow runs   ", (long)cap.overflowRuns);
+    say2("composed extents", (long)cap.composed.count);
+    say2("volume blocks   ", (long)(cap.composed.totalBytes / 512));
     /*
-     * The host disk's driver, set up before the extents rather than after
-     * them: reading the extents overflow B-tree goes through it too, and
-     * it is the same device either way.
+     * Why writing would be refused, decided by the same code the panel's
+     * disabled checkbox displays.  Zero is kMMWriteOk and means the image
+     * and the machine both allow it — which is not the same as MacMount
+     * having a write path, and does not claim to be.
      */
-    dctx.drvrRefNum = vcb->vcbDRefNum;
-    dctx.driveNum   = vcb->vcbDrvNum;
-    dctx.lastErr    = noErr;
-    dev.ctx         = &dctx;
-    dev.blockSize   = 512;
-    dev.blockCount  = 0xFFFFFFFFuL;     /* the driver polices its own end */
-    dev.readBlocks  = disk_read;
-
-    st = mm_hfs_file_extents(&geom, ext, extCount,
-                             (uint32_t)fcb.ioFCBEOF, &host);
-
-    /*
-     * Three descriptors that do not cover the file means the rest are in
-     * the extents overflow tree.  That is the ordinary case, not the
-     * exotic one: a stock System 6 volume splits an 800K image into four
-     * runs, and this used to be where the probe stopped.
-     */
-    if (st == kMMErrFragmented) {
-        uint32_t k;
-
-        for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
-            covered = (uint16_t)(covered + ext[k].blockCount);
-
-        say2("overflow from ab", (long)covered);
-        st = overflow_extents(vcb, &geom, &dev, (uint32_t)fcb.ioFCBFlNm,
-                              covered, ext, &extCount);
-        if (st != kMMOk) {
-            say2("overflow walk st=", (long)st);
-            say2("  disk driver err=", (long)dctx.lastErr);
-            return;
-        }
-        say2("overflow runs   ", (long)(extCount - MM_HFS_EXTENTS_PER_RECORD));
-
-        st = mm_hfs_file_extents(&geom, ext, extCount,
-                                 (uint32_t)fcb.ioFCBEOF, &host);
-    }
-
-    if (st != kMMOk) {
-        say2("file extents st=", (long)st);
-        return;
-    }
-    say2("host runs       ", (long)host.count);
-
-    /* ---- what the image is ---- */
-
-    fctx.refNum  = refNum;
-    reader.ctx   = &fctx;
-    reader.size  = (uint32_t)fcb.ioFCBEOF;
-    reader.read  = file_read;
-
-    st = mm_detect(&reader, scratch, sizeof(scratch), &info);
-    if (st != kMMOk) {
-        say2("detect st=", (long)st);
-        return;
-    }
-
-    st = mm_build_map(&info, &virt);
-    if (st != kMMOk) {
-        say2("build map st=", (long)st);
-        return;
-    }
-
-    st = mm_compose_map(&virt, &host, &composed);
-    if (st != kMMOk) {
-        say2("compose st=", (long)st);
-        return;
-    }
-    say2("composed extents", (long)composed.count);
-    say2("volume blocks   ", (long)(composed.totalBytes / 512));
+    say2("write denial    ", (long)cap.denial);
 
     /* ---- the two-way read ---- */
-
 
     /*
      * Sample across the whole volume rather than the first few blocks: a
      * mistake in the extent arithmetic shows up at the far end, and one
      * in the skew shows up everywhere.
      */
-    volBlocks = composed.totalBytes / 512;
+    volBlocks = cap.composed.totalBytes / 512;
     for (i = 0; i < volBlocks; i += (volBlocks / 64) + 1) {
-        int agree = block_agrees(&virt, &composed, &fctx, &dev, i,
-                                 viaFile, viaDisk, bounce, sizeof(bounce));
+        int agree = block_agrees(&cap, &dev, i, viaFile, viaDisk,
+                                 bounce, sizeof(bounce));
 
         if (agree < 0) {
             say2("transfer failed at block ", (long)i);
-            say2("  disk driver err=", (long)dctx.lastErr);
+            say2("  disk driver err=", (long)cap.disk.lastErr);
             break;
         }
         checked++;
@@ -804,16 +430,16 @@ static void run(void)
     {
         uint32_t e, seams = 0, seamBad = 0, seamFail = 0;
 
-        for (e = 1; e < composed.count; e++) {
-            uint32_t at = composed.extent[e].virtOffset;
+        for (e = 1; e < cap.composed.count; e++) {
+            uint32_t at = cap.composed.extent[e].virtOffset;
             int      agree;
 
             if ((at % 512u) == 0)
                 continue;
 
             seams++;
-            agree = block_agrees(&virt, &composed, &fctx, &dev, at / 512u,
-                                 viaFile, viaDisk, bounce, sizeof(bounce));
+            agree = block_agrees(&cap, &dev, at / 512u, viaFile, viaDisk,
+                                 bounce, sizeof(bounce));
             if (agree < 0)
                 seamFail++;
             else if (agree == 0)
@@ -833,9 +459,9 @@ static void run(void)
         {
             uint32_t e2, maxSkew = 0;
 
-            for (e2 = 0; e2 < composed.count; e2++) {
-                if (composed.extent[e2].sectorSkew > maxSkew)
-                    maxSkew = composed.extent[e2].sectorSkew;
+            for (e2 = 0; e2 < cap.composed.count; e2++) {
+                if (cap.composed.extent[e2].sectorSkew > maxSkew)
+                    maxSkew = cap.composed.extent[e2].sectorSkew;
             }
             say2("deepest skew    ", (long)maxSkew);
         }
@@ -858,46 +484,24 @@ static void run(void)
     {
         static MMMountSpec spec;
         short              drvrRef = 0;
-        short              driveNum;
+        short              driveNum = 0, volRef = 0;
         CntrlParam         cpb;
-        ParamBlockRec      vpb;
         OSErr              e;
 
         /*
          * OpenDriver finds the .MacMount resource in this application's
          * own resource fork, loads it into the system heap and gives it a
-         * unit table entry.  The name in the DRVR header and the name of
-         * the resource have to be the same, or nothing is found.
-         *
-         * The resource ID is the unit number: for a driver opened by name
-         * the Device Manager uses it as an index into the unit table, so
-         * an ID past the end of that table is badUnitErr and nothing
-         * else.  Hence 31 rather than the usual 128.
+         * unit table entry.  mm_mac_open_driver then detaches it, which
+         * matters not at all here — this application never quits — and
+         * matters a great deal in the control panel, whose resource file
+         * is closed the moment the user picks a different panel.
          */
-        e = OpenDriver((ConstStr255Param)"\p.MacMount", &drvrRef);
+        e = mm_mac_open_driver(&drvrRef);
         if (e != noErr) {
             say2("OpenDriver err= ", (long)e);
             return;
         }
         say2("driver refNum   ", (long)drvrRef);
-
-        driveNum = free_drive_number();
-
-        spec.version        = MM_MOUNT_SPEC_VERSION;
-        spec.driveNumber    = driveNum;
-        spec.hostDrvrRefNum = vcb->vcbDRefNum;
-        spec.hostDriveNum   = vcb->vcbDrvNum;
-        spec.hostBlockSize  = 512;
-        spec.hostBlockCount = drive_blocks(vcb->vcbDrvNum);
-        /* Read-only by default, always.  Nothing here opts out. */
-        spec.writeProtected = 1;
-        /*
-         * Service reads with asynchronous calls to the host driver.  A
-         * setting rather than a compile-time choice — decision 14 — and
-         * the synchronous path is one zero away if this misbehaves.
-         */
-        spec.asyncReads     = 1;
-        spec.map            = composed;
 
         /* Is the driver reachable at all? */
         cpb.ioCompletion = 0;
@@ -909,26 +513,16 @@ static void run(void)
         if (e != noErr)
             say2("ping result     ", (long)e);
 
-        cpb.ioCompletion = 0;
-        cpb.ioNamePtr    = 0;
-        cpb.ioVRefNum    = 0;
-        cpb.ioCRefNum    = drvrRef;
-        cpb.csCode       = 2000;
-        put_ctl_pointer(cpb.csParam, &spec);
-        e = PBControlSync((ParmBlkPtr)&cpb);
-        if (e != noErr) {
-            say2("mount control   ", (long)e);
-            return;
-        }
-
         /*
-         * The File Manager mounts drives, not files.
-         *
-         * With a stub in ToExtFS across the call, so that the mount also
+         * Mount, with a stub in ToExtFS across the call, so that it also
          * answers whether an external file system would ever get a look
          * at this drive.  Restored immediately afterwards: leaving a
          * pointer into an application's code in a low-memory hook is a
          * stopped machine as soon as the application quits.
+         *
+         * The hook has to go round mm_mac_mount rather than inside it.
+         * The panel does not install one, and a measurement rig living in
+         * the shared path would be a second thing to keep working.
          */
         {
             Ptr savedExtFS = LMGetToExtFS();
@@ -936,10 +530,9 @@ static void run(void)
             gExtFSCalls = 0;
             LMSetToExtFS((Ptr)MMExtFSHook);
 
-            vpb.volumeParam.ioCompletion = 0;
-            vpb.volumeParam.ioNamePtr    = 0;
-            vpb.volumeParam.ioVRefNum    = driveNum;
-            e = PBMountVol(&vpb);
+            /* Read-only, always.  Nothing here opts out (decision 1). */
+            e = mm_mac_mount(&cap, drvrRef, false, &spec,
+                             &driveNum, &volRef);
 
             LMSetToExtFS(savedExtFS);
         }
@@ -952,10 +545,10 @@ static void run(void)
         }
 
         if (e != noErr) {
-            say2("PBMountVol err= ", (long)e);
+            say2("mount err=      ", (long)e);
             return;
         }
-        say2("mounted vRefNum ", (long)vpb.volumeParam.ioVRefNum);
+        say2("mounted vRefNum ", (long)volRef);
 
         /* What does the system think it has? */
         {
@@ -964,7 +557,7 @@ static void run(void)
 
             hp.volumeParam.ioCompletion = 0;
             hp.volumeParam.ioNamePtr    = volName;
-            hp.volumeParam.ioVRefNum    = vpb.volumeParam.ioVRefNum;
+            hp.volumeParam.ioVRefNum    = volRef;
             hp.volumeParam.ioVolIndex   = 0;
             if (PBHGetVInfoSync(&hp) == noErr) {
                 gLine += 11;
@@ -989,7 +582,7 @@ static void run(void)
 
             hp.ioParam.ioCompletion = 0;
             hp.ioParam.ioNamePtr    = (StringPtr)"\pRead Me";
-            hp.ioParam.ioVRefNum    = vpb.volumeParam.ioVRefNum;
+            hp.ioParam.ioVRefNum    = volRef;
             hp.fileParam.ioDirID    = 2;
             hp.ioParam.ioPermssn    = fsRdPerm;
             hp.ioParam.ioMisc       = 0;
@@ -1060,7 +653,7 @@ static void run(void)
             say2("ioActCount      ", (long)apb.ioParam.ioActCount);
 
             /* The same block the ordinary way, to compare against. */
-            if (mm_transfer_read(&composed, &dev, 0, 1, syncBuf, bounce,
+            if (mm_transfer_read(&cap.composed, &dev, 0, 1, syncBuf, bounce,
                                  sizeof(bounce)) != kMMOk) {
                 say("could not read block 0 for comparison");
             } else {
@@ -1102,7 +695,7 @@ static void run(void)
         say("RESULT: mounted and read");
     }
 
-    FSClose(refNum);
+    mm_mac_capture_close(&cap);
 }
 
 int main(void)

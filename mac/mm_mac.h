@@ -1,0 +1,218 @@
+/*
+ * mm_mac.h — the Macintosh side of a mount: capture, mount, unmount.
+ *
+ * The portable core answers "what is in this image and where inside the
+ * file does the volume live".  It cannot answer where the file itself
+ * physically is, because that comes from the File Manager and from
+ * structures the OS owns.  This is the layer that asks, and it is the
+ * only place that does.
+ *
+ * It exists because there are now two callers.  MMProbe proves the map by
+ * reading the same block two ways; the control panel mounts it for a
+ * user.  Writing the capture twice would be exactly the duplication
+ * decision 12 forbids — two paths to test on every machine, and the bug
+ * living in the seam between them — so both call this.
+ *
+ * Three rules, all of them forced by the panel rather than by the probe:
+ *
+ *   1. Nothing here allocates.  A cdev is a code resource with no A5
+ *      world, so the working memory comes from the caller as MMMacWork.
+ *   2. Nothing here has a writable global, for the same reason.  The
+ *      build checks it the way the driver's is checked.
+ *   3. Nothing here draws or reports.  The probe writes on the screen and
+ *      the panel writes into dialog items; a layer that did either could
+ *      not be shared by both.
+ *
+ * Everything below runs in application context, where the File Manager is
+ * legal.  The driver never calls any of it.
+ */
+
+#ifndef MM_MAC_H
+#define MM_MAC_H
+
+#include <Files.h>
+#include <Devices.h>
+
+#include "macmount.h"
+#include "mm_drvr.h"
+
+/*
+ * The offset of fcbExtRec inside a file control block, and the length of
+ * an HFS one.
+ *
+ * There is no call that returns a file's extents.  PBGetFCBInfo gives the
+ * first allocation block and nothing more, so the three descriptors an
+ * FCB carries have to be read out of the FCB array itself, which is what
+ * every disk-image mounter of the period did.
+ *
+ * The layout is the documented one and it is checked rather than trusted:
+ * FSFCBLen must be 94, which is the HFS FCB.  A wrong offset here does not
+ * produce a wrong number — it produces two reads that disagree, which is
+ * what MMProbe is for.
+ */
+#define MM_FCB_EXTREC_OFFSET  38
+#define MM_FCB_HFS_LENGTH     94
+
+/*
+ * Working memory, supplied by the caller.
+ *
+ * Both buffers are wanted only while a capture is running, and neither
+ * may be a static: the panel is a code resource and has nowhere to put
+ * one.  Making them a caller's struct is the same rule the core already
+ * follows, arriving here for the same reason.
+ */
+typedef struct {
+    uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
+    uint8_t     node[MM_BT_NODE_MAX];       /* one extents-overflow node    */
+    MMHfsExtent ext[MM_MAX_EXTENTS];        /* descriptors, before merging  */
+} MMMacWork;
+
+/* The open image file, as an MMReader context. */
+typedef struct {
+    short refNum;
+} MMMacFile;
+
+/*
+ * The host disk's own driver, as an MMDevice context.  Reads through this
+ * go nowhere near the File Manager, which is what lets the driver issue
+ * the same ones at interrupt time.
+ */
+typedef struct {
+    short drvrRefNum;
+    short driveNum;
+    OSErr lastErr;                     /* kept, so a failure can be named */
+} MMMacDisk;
+
+/*
+ * Everything learned about one image file.  Self-contained apart from the
+ * open file reference, so a caller may keep it for as long as the mount
+ * lasts.
+ */
+typedef struct {
+    MMMacFile        file;
+    MMMacDisk        disk;
+
+    uint32_t         fileBytes;
+    uint32_t         hostBlockCount;   /* the host disk's size, in blocks */
+    uint32_t         overflowRuns;     /* runs that came from the B-tree  */
+
+    /*
+     * Where the image file is.  vRefNum and dirID are what the CALLER
+     * used to name it — under System 6 Standard File hands back a working
+     * directory reference, which is not a volume reference — and the pair
+     * is kept together because only the pair resolves.  hostVRefNum is
+     * the volume's own, which is what the VCB queue is keyed by.
+     */
+    short            vRefNum;
+    long             dirID;
+    Str63            name;
+    short            hostVRefNum;
+
+    /*
+     * Why writing is unavailable, or kMMWriteOk.  Decided once, here,
+     * because deciding it costs File Manager calls and the panel redraws
+     * far more often than it captures.
+     *
+     * Decision 3: the reason is always displayed next to the disabled
+     * control, so it has to be the reason that actually applies.  The core
+     * settles the ones that follow from the image — an ISO 9660 file
+     * system, a 2352-byte sector form — and capture adds the ones only the
+     * machine knows: a locked file, a locked disk, a file somebody else
+     * already has open for writing.
+     *
+     * Fragmentation is deliberately not among them; see decision 20.
+     */
+    MMWriteDenial    denial;
+
+    MMFileExtentList host;             /* where the file's bytes are      */
+    MMImageInfo      info;             /* what the image is               */
+    MMExtentMap      virt;             /* volume bytes -> file offsets    */
+    MMExtentMap      composed;         /* volume bytes -> device offsets  */
+
+    OSErr            osErr;            /* the OS error behind kMMErrIO    */
+} MMCapture;
+
+/*
+ * Open an image file and work out everything needed to mount it: its
+ * runs on the host disk, what the image is, and the composed map whose
+ * offsets are absolute positions on that disk.
+ *
+ * The file is left OPEN, deliberately, and mm_mac_capture_close is the
+ * only thing that closes it.  The composed map is a snapshot of where the
+ * file's bytes are; if the file were deleted or moved while a volume was
+ * mounted on it, every offset in the map would name somebody else's
+ * blocks.  Holding it open with read permission is what makes that
+ * impossible rather than unlikely.
+ *
+ * Returns kMMErrIO with cap->osErr set for a File Manager failure.
+ */
+MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
+                        MMMacWork *work, MMCapture *cap);
+
+/* Close the image file.  Safe on a capture that never opened one. */
+void mm_mac_capture_close(MMCapture *cap);
+
+/* The two injected interfaces, rebuilt from a capture.  Both point into
+   *cap, so it must not move while either is in use. */
+void mm_mac_reader(MMCapture *cap, MMReader *r);
+void mm_mac_device(MMCapture *cap, MMDevice *d);
+
+/*
+ * The reference number of an ALREADY INSTALLED .MacMount, or 0.
+ *
+ * The panel is a code resource that is thrown away between visits, so
+ * when it opens it has to find out what is already true rather than
+ * remember it.  This looks and installs nothing: a panel that installed a
+ * driver merely by being opened would cost a Macintosh Plus five
+ * kilobytes of system heap for a glance.
+ */
+short mm_mac_installed_driver(void);
+
+/*
+ * Install .MacMount and return its driver reference number.
+ *
+ * Idempotent: opening a driver by name finds an existing unit table entry
+ * before it looks at any resource file, so calling this again while a
+ * volume is mounted returns the same reference number and disturbs
+ * nothing.
+ */
+OSErr mm_mac_open_driver(short *drvrRefOut);
+
+/*
+ * Fill in a mount spec from a capture, and hand it to the driver.
+ *
+ * writable is an explicit argument with no default and is never
+ * remembered anywhere (decision 5).  It is the caller's job to have
+ * established that writing is possible; this only carries the answer.
+ *
+ * On success *driveOut is the drive queue entry the driver created and
+ * *vRefOut is the volume the File Manager mounted on it.
+ */
+OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
+                   MMMountSpec *spec, short *driveOut, short *vRefOut);
+
+/*
+ * Unmount, through the driver's eject control call.
+ *
+ * Eject rather than a bare PBUnmountVol because decision 18 put the whole
+ * teardown there: the driver unmounts the volume and removes the drive
+ * queue entry together, so dragging the volume to the Trash and pressing
+ * this button do the same thing.  A file still open on the volume comes
+ * back as fBsyErr and nothing is torn down.
+ */
+OSErr mm_mac_unmount(short drvrRef, short driveNum);
+
+/*
+ * The drive queue entry .MacMount is currently serving, or 0.
+ *
+ * The panel is a code resource that is thrown away between visits, so it
+ * cannot remember what it mounted.  It asks the drive queue instead,
+ * which is the same answer however the volume got there — including one
+ * mounted by a previous visit, or by MMProbe.
+ */
+short mm_mac_our_drive(short drvrRef);
+
+/* The volume reference number mounted on a drive, or 0 if none is. */
+short mm_mac_volume_on_drive(short driveNum);
+
+#endif /* MM_MAC_H */

@@ -21,10 +21,18 @@ Nothing may be marked run here that has not been run.
 | **Plus 4M** | System 6.0.8, Macintosh Plus, 4 MB, Mini vMac | anything involving the real OS |
 | **Plus 1M** | the same at 1 MB — the floor target `CLAUDE.md` names | running out of memory |
 | **Sys 7** | System 7.0.1, the same Macintosh Plus, 4 MB, Mini vMac | anything the operating system decides rather than the machine |
+| **panel** | either System, the same Macintosh Plus, 4 MB, booted with the **Finder** and driven by the mouse | anything about being used: what the Finder does, what a click does, what is on the screen |
 
 `ci.sh` runs host, qemu and link. The Mac tiers are `make macprobe` and
-are **not** in `ci.sh`: they need an emulator, a ROM and a System image,
-none of which can be committed.
+`make maccdev`, and are **not** in `ci.sh`: they need an emulator, a ROM
+and a System image, none of which can be committed.
+
+The panel tier is the only one with a Finder on the machine, and that is
+what it is for. Every other tier runs as the boot shell with no desktop,
+which is the right shape for questions about the map and no shape at all
+for a control panel: what a panel is for is being clicked on, and what it
+has to produce is a volume on somebody's desktop. Everything in the table
+below that says "the Finder" was invisible until this tier existed.
 
 The Sys 7 tier is the same emulated Macintosh Plus as the others — same
 68000, same 128K ROM — with only the System changed, which is what makes a
@@ -50,7 +58,10 @@ System 6 runs still happen there.
 | composition to device offsets | ✓ | ✓ | ✓ | ✓ |
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
 | shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
+| capture and mount as one shared layer | — | — | ✓ | ✓ |
+| the control panel | — | — | ✓ | ✓ |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
+| code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | 32-bit software arithmetic | ✓ | ✓ | ✓ | ✓ |
 
 `·` means the code exists and passes elsewhere, and has never run there.
@@ -167,6 +178,52 @@ hand-written master directory block with no directory and no allocation map
 behind it; it exists to exercise detection. The File Manager is right to
 refuse it. MFS mounting is untested, not broken.
 
+## The control panel
+
+`make maccdev`, on a Macintosh Plus at 4 MB, booted with the Finder, driven
+by the mouse. Every row is a photograph in `build/vmac/panel-*.png`.
+
+| | System 6.0.8 | System 7.0.1 |
+|---|---|---|
+| the panel appears, with its icon | ✓ | ✓ |
+| items land inside the panel's area | ✓ | ✓ |
+| Standard File chooses an image on another volume | ✓ | ✓ |
+| the image is identified and described | ✓ | ✓ |
+| the write checkbox is disabled, with the reason beside it | ✓ | ✓ |
+| the selected path is displayed | ✓ | ✓ |
+| Mount puts the volume on the desktop | ✓ | ✓ |
+| the Finder opens the volume and lists what is inside | ✓ | ✓ |
+| the volume survives the panel being closed | ✓ | ✓ |
+| a reopened panel finds the mount it has no record of | ✓ | ✓ |
+| Unmount is refused, by name, while the Finder holds the volume | ✓ | ✓ |
+| dragging the volume to the Trash puts it away | ✓ | ✓ |
+| the panel notices, and clears the leftover drive | ✓ | ✓ |
+
+Two of those rows are results rather than features.
+
+**One `nrct` rectangle serves both systems**, and it is the System 6 one.
+System 6 draws a cdev's items at their `DITL` coordinates inside the
+Control Panel's own window, so they must start at x=87 to clear the icon
+list; System 7 gives the panel a window of its own sized from the `nrct`
+and translates the items by it, so the same 87 becomes the window's left
+edge. Both measured. `CLAUDE.md`'s "design for the System 6 panel
+rectangle, never the reverse" is now a result rather than an intention.
+
+**Unmount from the panel is refused whenever the Finder is running**, and
+that is not a defect in the button. The Finder holds a mounted volume's
+desktop file open, so `PBUnmountVol` is `fBsyErr` and closing the volume's
+windows does not change it. Dragging the volume to the Trash is the
+gesture that works — which is the one decision 16 asks for — and the
+panel's message says so rather than stopping at the refusal.
+
+**What the panel needs from the image, and does not supply.** A System 6
+Finder cannot create a desktop file on a read-only volume: it alerts and
+puts the volume away again, exactly as it does with a real locked floppy.
+Every image no Finder has ever written to hits this, which is every fixture
+here. `tools/vmac/panel.py` gives the image one to begin with, by handing
+it to the emulator as an ordinary writable floppy for a single boot. An
+image made from a real disk already has one. See `OPEN_ITEMS.md` §2.6.
+
 ## Never run anywhere
 
 - **Writing.** No write has ever been issued to a mounted volume. The
@@ -174,7 +231,8 @@ refuse it. MFS mounting is untested, not broken.
   read-only default, not a test of a write path — there is no write path.
 - **Mac OS 8 or 9.** System 7.0.1 has now been booted and is a tier above;
   8 and 9 need a different emulator, and a period-style cdev under 9.2.2's
-  Appearance Manager is still unverified.
+  Appearance Manager is still unverified — now that there is a cdev, that
+  is a thing that can be run rather than a thing that cannot.
 - **Real hardware.** Mini vMac only.
 - **An asynchronous read that is still outstanding when Prime returns.**
   The driver services reads asynchronously and that path is the one that
@@ -192,4 +250,17 @@ refuse it. MFS mounting is untested, not broken.
   host only.
 - **`.cue` sheet parsing on a Macintosh.** The `.bin` was mounted by
   content detection; nothing has read a `.cue` on the Mac.
-- **The control panel.** Does not exist.
+- **Writing from the control panel.** The checkbox has never been enabled,
+  because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
+  What the panel displays there is "this version cannot write to images",
+  which is the reason that applies.
+- **The control panel at 1 MB.** It runs at 4 MB on both systems. The
+  floor target is a Macintosh Plus with 1 MB, and a Finder, a Control Panel
+  desk accessory and an 8 KB state handle have never been asked to fit in
+  one together. The probe tiers still run at 1 MB and are unaffected.
+- **A second image, or a second mount.** One image has been mounted at a
+  time, which is all `MM_DRVR_MAX_MOUNTS` allows; choosing a second image
+  after unmounting the first has not been exercised on a machine.
+- **Any image but a raw 800K HFS one, through the panel.** The Disk Copy,
+  fragmented and CD cases are covered by the probe tiers, which use the
+  same capture — but not by a click.

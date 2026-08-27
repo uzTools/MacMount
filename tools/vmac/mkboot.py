@@ -24,6 +24,11 @@ MacMount opens what it is given by name, and a data fork is all an image is.
 for the cases where the question is what the Finder does — whether a mounted
 volume's icon appears on the desktop, for one, which is the only place that
 can be seen.
+
+--resource FILE:MACPATH copies a MacBinary file in with its resource fork
+intact, which --data cannot do. That is how the control panel gets into the
+System Folder: a cdev is nothing but resources, so a data-fork copy of one
+is an empty file.
 """
 import argparse
 import os
@@ -142,10 +147,15 @@ def ensure_folders(macpath):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stock")
-    ap.add_argument("app")
+    ap.add_argument("app", nargs="?", default=None,
+                    help="a Retro68 MacBinary application, or nothing at all "
+                         "when the point is the Finder plus what --resource "
+                         "puts in the System Folder")
     ap.add_argument("out")
     ap.add_argument("--app-name", default="MMProbe")
     ap.add_argument("--data", action="append", default=[])
+    ap.add_argument("--resource", action="append", default=[],
+                    help="FILE:MACPATH, copied with its resource fork")
     ap.add_argument("--finder", action="store_true")
     ap.add_argument("--keep-extras", action="store_true",
                     help="leave the stock System Folder alone")
@@ -157,7 +167,9 @@ def main():
     try:
         if not args.keep_extras:
             strip_system_folder()
-        if args.finder:
+        if args.app is None:
+            pass
+        elif args.finder:
             # At the root, where the Finder's volume window shows it.
             hfs("hcopy", "-m", args.app, ":" + args.app_name)
         else:
@@ -167,6 +179,13 @@ def main():
             # nothing else — which reads as "the app crashed" and is not.
             hfs("hcopy", "-m", args.app,
                 ":%s:%s" % (SYS_FOLDER, args.app_name))
+        for spec in args.resource:
+            host, _, macname = spec.partition(":")
+            if not macname:
+                raise SystemExit("mkboot: --resource wants FILE:MACPATH, "
+                                 "got %r" % spec)
+            ensure_folders(macname)
+            hfs("hcopy", "-m", host, ":" + macname)
         for spec in args.data:
             host, _, macname = spec.partition(":")
             if not macname:
@@ -177,11 +196,12 @@ def main():
     finally:
         subprocess.run(["humount", args.out], capture_output=True)
 
-    if not args.finder:
+    if not args.finder and args.app is not None:
         set_boot_shell(args.out, args.app_name)
 
     print("mkboot: %s boots into %s"
-          % (args.out, "Finder" if args.finder else args.app_name))
+          % (args.out, "Finder" if args.finder or args.app is None
+                       else args.app_name))
 
 
 if __name__ == "__main__":

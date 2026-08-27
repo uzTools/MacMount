@@ -366,6 +366,99 @@ for having a second tier.
 
 ---
 
+## M12 — the control panel
+
+`mac/mm_cdev.c`, `mac/mm_cdev.r`, `mac/mm_mac.c`, `tools/vmac/panel.py`.
+A `cdev` — a Control Panel document of type `cdev` holding the panel's
+code, its items, its icon and the `.MacMount` driver — that chooses an
+image, mounts it, unmounts it and says what the state is.
+
+The precondition `CLAUDE.md` set was "teaches nothing until a volume
+mounts". A volume mounts, so this is what was left.
+
+**The capture is shared, not copied.** Everything between "here is a file"
+and "here is a map of device offsets" used to live inside `MMProbe`'s
+`run()`. It is now `mac/mm_mac.c` and both call it. Writing it twice would
+have been decision 12's duplication in the one place it would hurt most —
+two capture paths to test on every machine, with the bug in the seam — and
+the panel needs it in a form the probe never did: no allocation, no
+writable globals, and all its working memory from its caller, because a
+cdev is a code resource with no A5 world of its own.
+
+That makes the panel the same kind of object as the driver, and it is
+built the same way: `-mpcrel`, no library at all, linked twice at
+different addresses and the raw binaries compared, and
+`tools/check_driver.py --code-resource` fails the build if `.data` or
+`.bss` has so much as a byte in it.
+
+**What it shows, and why each line is there.** Three settled decisions are
+interface obligations and this is where they come due: the reason the
+write checkbox is disabled, next to the checkbox, always (decision 3); the
+selected path, because it is the user's diagnostic and our bug-report
+channel (decision 14); and the full volume name beside the truncated one
+(decision 15). The write checkbox is disabled for the reason that actually
+applies, which while there is no write path is that there is no write
+path — telling a user their disk is locked, when unlocking it would change
+nothing, is the failure decision 3 exists to prevent.
+
+**Checked on System 6.0.8 and System 7.0.1, Macintosh Plus, 4 MB**
+(`make maccdev`), by working the mouse and photographing every step: the
+panel appears in the Control Panel, Standard File chooses an image off
+another volume, the image is identified, Mount puts the volume on the
+desktop, the Finder opens it and lists the file inside it, the panel is
+closed and reopened and finds the mount it has no record of, Unmount is
+refused with a reason while the Finder holds the volume, and dragging the
+volume to the Trash puts it away.
+
+**One layout for both systems, and it is not a coincidence.** System 6
+draws a cdev's items at their `DITL` coordinates inside the Control
+Panel's own window, so they have to start at x=87 to clear the icon list;
+System 7 gives the panel a window of its own sized from the `nrct` and
+translates the items by it, so the same 87 becomes the window's left edge.
+One rectangle satisfies both, and it is the System 6 one — which is what
+`CLAUDE.md` means by designing for the System 6 panel rectangle and never
+the reverse. Both were measured, not looked up.
+
+**Five things the machine had to be asked**, all in `MACOS-NOTES.md`:
+
+- A driver opened from a control panel's resource file must be
+  **detached** from it, or the Control Panel closing that file frees the
+  installed driver's code with a volume still mounted on it. Nothing
+  reports that; the machine stops later.
+- **Setting a dialog item's text does not reliably repaint it.** The first
+  mount looked exactly like a mount that had not happened: the buttons had
+  changed, because controls repaint themselves, and the four lines of
+  state below them still said "Ready to mount".
+- **`diskInPlace = 8`, "non-ejectable", is what makes dragging to the
+  Trash work**, and 2, "ejectable", makes it do nothing at all. Decision
+  16 asks for the behaviour; only the machine knows which value produces
+  it. Now decision 27.
+- **The Finder holds a mounted volume's desktop file open**, so an
+  application's `PBUnmountVol` is `fBsyErr` for as long as the Finder is
+  running. The panel says so *and* says what does work.
+- **A System 6 Finder cannot create a desktop file on a read-only volume**:
+  it alerts and puts the volume away, exactly as it does with a real
+  locked floppy. Every image that no Finder has ever written to hits it,
+  which is every fixture in this repository; an image made from a real
+  disk does not.
+
+**Also fixed here, and both were found by the panel rather than by
+reasoning:** an eject on a drive whose volume has already gone used to
+refuse and strand the drive queue entry, which mattered because the driver
+has one mount slot and a stranded entry is the difference between mounting
+a second image and not; and `mm_mac_mount` now posts a disk-inserted
+event, without which a volume is completely usable through the File
+Manager and completely invisible on the desktop.
+
+**And a test that earned its place immediately.** `tests/unit_text.c`
+holds every string the panel displays to what fits in its box, because a
+string that overflows is not an error — it is a sentence that stops. It
+failed the first time it ran, on a line the panel assembles from four
+parts, and the fix was to give that line two lines rather than to trim
+words until the worst case fitted.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

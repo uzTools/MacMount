@@ -194,6 +194,128 @@ are asked.
 *Symptom:* none on either system, until something assumes one of them.
 *Where:* `mac/mm_probe.c`, `say_deferred_task`.
 
+### A driver opened from a control panel must be detached from its resource file
+
+`OpenDriver` loads the `DRVR` resource, installs it in the unit table and
+leaves it **attached to the resource file it came out of**.  For an
+application that never quits, that is invisible.  For a control panel it is
+fatal: the Control Panel closes the panel's resource file the moment the
+user picks a different panel, and closing a resource file disposes every
+handle still attached to it — including the installed driver's code, with
+the unit table still pointing at it and a volume still mounted on it.
+
+`DetachResource` on `dCtlDriver` immediately after opening is the whole fix.
+It is safe to repeat: on a driver that is already installed and detached it
+sets `resNotFound` and does nothing.
+
+Reading `dCtlDriver` at all needs the DCE, and `GetDCtlEntry` is in the
+headers but in no import library — see below.  It comes out of the unit
+table, which holds **handles**.
+
+*Symptom:* none at the time.  The machine stops later, on the next read
+through a driver whose code has been freed.
+*Where:* `mac/mm_mac.c`, `mm_mac_open_driver`.
+
+### Where a cdev's dialog items land is not the same on 6 and 7
+
+A `cdev` supplies an `nrct` rectangle and a `DITL`, and the two systems use
+them differently — which decides whether one layout can serve both.
+
+**System 6.0.8** draws the items at their `DITL` coordinates *inside the
+Control Panel's own window*, untranslated.  The window's content area is
+321 x 253 and the scrolling icon list occupies the left 87 pixels, so an
+item placed at x=0 is drawn over the list.  Measured by opening Apple's
+General panel and photographing the divider down the left of its area.
+
+**System 7.0.1** gives the panel a window of its own, sized from the `nrct`
+rectangle, and translates the items by that rectangle's top left.
+
+So one `nrct` of `{0, 87, 253, 321}` and items laid out from x=87 satisfies
+both: on System 6 the 87 clears the icon list, and on System 7 it becomes
+the window's left edge and nothing is wasted.  Design for the System 6
+rectangle; the other direction does not work.
+
+*Symptom:* on System 6, a panel drawn over the Control Panel's icon list.
+*Where:* `mac/mm_cdev.r`.
+
+### Setting a dialog item's text does not reliably repaint it
+
+`SetDialogItemText` on a cdev's static text item changes the text and does
+not necessarily draw it.  What is on screen is then whatever was last
+repainted for another reason — an alert being dismissed, a dialog closing —
+so some lines are current and some are not, and which is which depends on
+what happened to overlap them.
+
+The panel's first mount looked exactly like a mount that had not happened:
+the two buttons had changed, because controls repaint themselves, while the
+four lines of state below them still said "Ready to mount".
+
+`InvalRect` on the item's own rectangle after setting the text fixes it, and
+puts the drawing in the update, which is where the font is set anyway.
+
+*Symptom:* a panel that is half right, and right about the wrong half.
+*Where:* `mac/mm_cdev.c`, `set_text`.
+
+### Dragging the volume to the Trash needs `diskInPlace` to say NON-ejectable
+
+`diskInPlace` in the drive queue entry's flags, and in the `DrvSts` a
+Status call returns, decides what the Finder does when the volume is
+dragged to the Trash.  Both values were tried, on System 6.0.8:
+
+```
+                              diskInPlace = 8      diskInPlace = 2
+                              "non-ejectable"      "ejectable"
+drag volume to the Trash      unmounts it          nothing happens at all
+drive queue entry             left behind          left behind
+```
+
+So the gesture works only with the value whose name says it should not.
+With 8 the Finder does the unmount itself — it has the volume's desktop
+file open and has to release it — and never issues an eject, so the driver
+is never told and its drive queue entry survives with no volume on it.
+The control panel notices that and removes it.
+
+Under System 7.0.1, with 8, the Finder asks first: "are you sure you want to
+remove the disk … it will reappear when the Macintosh is restarted".  It
+will not, and that sentence is written for internal hard disks — but the
+volume does go.
+
+*Symptom:* with 2, a drag to the Trash that does nothing and reports
+nothing.
+*Where:* `driver/mm_drvr.c`, `drvr_mount` and `mm_drvr_status`.
+
+### The Finder holds a mounted volume's desktop file open
+
+`PBUnmountVol` on a volume the Finder is showing returns `fBsyErr`, always,
+and closing the volume's windows does not change it.  So a control panel's
+Unmount button cannot work while the Finder is running, and the gesture
+that does work is dragging the volume to the Trash — which is the one
+decision 16 asks for.  Saying so in the error message is the difference
+between a refusal and a dead end.
+
+*Where:* `mac/mm_cdev.c`, the `fBsyErr` branch of `refresh`.
+
+### A System 6 Finder cannot create a desktop file on a read-only volume
+
+It alerts — "Please unlock the disk … and try again.  The desktop file
+couldn't be created." — and then puts the volume away again.  The volume
+mounted correctly and is gone a second later, which reads as a mount that
+failed.
+
+It does the same to a real locked floppy in the same state, so this is not
+about MacMount; but MacMount mounts read-only by default (decision 1), so
+every image that has never been written to by a Finder hits it.  An image
+made from an actual disk already has a desktop file and does not.
+
+The fixtures do not, because they are written byte by byte by
+`tools/make_fixtures.py`.  `tools/vmac/panel.py` hands the image to the
+emulator as an ordinary writable floppy for one boot first, and lets the
+Finder make one — and then unmounts it by dragging it to the Trash, because
+a volume still mounted when the emulator stops has its "unmounted cleanly"
+bit clear and the next Finder to see it offers to repair it instead.
+
+*Where:* `tools/vmac/panel.py`, `prime_desktop_file`.
+
 ### The boot shell is looked up in the blessed folder
 
 Rewriting the boot blocks' shell name (offset `0x1A`, a Str15, normally
@@ -234,7 +356,26 @@ it is there. That failure is indistinguishable from an unmountable image.
   application. (`Makefile`, `macapp` target)
 - **`GetVCBQHdr` and `GetDCtlEntry` are in the headers but in no import
   library Retro68 links.** Use the `LMGet…` low-memory accessors. Only
-  shows up at the link. (`mac/mm_probe.c`)
+  shows up at the link. (`mac/mm_probe.c`, `mac/mm_mac.c`)
+- **`FSClose`, `OpenDriver` and `PostEvent` are library glue in Retro68,
+  not inline traps** — and `libInterface` is not built `-mpcrel`, so
+  linking them into a code resource puts absolute addresses in something
+  that is never relocated. `PBCloseSync` and `PBOpenSync` are inline and
+  do the same jobs; `_PostEvent` takes its arguments in registers and is
+  declared with the same `#pragma parameter` the headers use for every
+  other register trap. The two-address link comparison catches it, but the
+  fix is not to link them. (`mac/mm_mac.c`)
+- **The low-memory globals are dereferences of literal addresses**, so GCC
+  reads every one as an array subscript outside its object and
+  `-Warray-bounds` fails the build. There is no other way to reach them;
+  `mac/` is compiled with `-Wno-array-bounds` and nothing else is.
+  (`Makefile`, `mac/CMakeLists.txt`)
+- **Mounting a volume does not put an icon on the desktop.** The Finder
+  learns about disks from a disk-inserted event and from nothing else, so
+  a volume mounted with `PBMountVol` alone is completely usable through
+  the File Manager and completely invisible to the person sitting in
+  front of the machine. `PostEvent(diskEvt, driveNumber)` is what tells
+  it. (`mac/mm_mac.c`, `mm_mac_mount`)
 
 ---
 

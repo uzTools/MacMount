@@ -38,7 +38,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 
 | Layer | Varies? | Notes |
 |---|---|---|
-| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. Verify early that a period-style cdev behaves under 9.2.2 (Appearance Manager). Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
+| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. Still to verify: that a period-style cdev behaves under 9.2.2 (Appearance Manager). Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
 | File system | yes | HFS is free (in ROM). ISO 9660 goes through Apple's Foreign File Access stack — **settled**, see `OPEN_ITEMS.md` §2.3: the File Manager offers our synthetic drive to the external file system hook, and Foreign File Access is media-independent and makes no driver calls but Read and Write. The "write our own external file system" fallback is cancelled; do not start it. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC. No native PPC driver — mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. |
@@ -127,7 +127,33 @@ relitigate — and what tells you when a new situation is the same shape.
 23. **A property of the data may branch one function; it may not fork into two implementations.** Flat extents (the payload is the whole sector) and structured ones (sync, header and ECC between payloads) take different paths inside `mm_map_locate`, `mm_map_validate` and `mm_compose_map`. That is one function asking one question about its input, not the duplication decision 12 forbids. The test is whether a new format has to be written twice. It does not.
 24. **Verification must target the case, not the average.** The probe compared 62 blocks sampled across 1600 and reported success — while missing all six blocks that straddle a seam, which were the only blocks the work had changed. Sampling proves the common path and nothing else. When a capability is added, derive the inputs that exercise it *from the data* — the probe now finds seam blocks from the composed map — and check every one. A green result that could not have gone red is not a result.
 25. **A remedy whose failure mode correlates with the problem is a fallback, never the fix.** Copying a fragmented image into a contiguous file via `PBAllocContig` looks like it solves fragmentation. It needs a contiguous free run the size of the whole image, which the volume that fragmented the file often has not got. Build the thing that always works first; keep the copy as a named fallback whose precondition is shown to the user rather than discovered by them.
-26. **When the model changes, this file changes in the same commit.** The `VExtent` above is printed here and every session is told to build against it. A stale comment gets ignored; a stale instruction sheet gets *obeyed* — the next session resolves a disagreement in this file's favour and writes the old model back. `tools/check_docs.py` catches a renamed path, not a wrong idea. Nothing else in this file is allowed to track state, for the same reason: `VERIFIED.md`, `PROGRESS.md` and `OPEN_ITEMS.md` exist so that it does not have to.
+27. **A decision names a behaviour; the byte that produces it may say the
+    opposite, and only the machine knows which.** Decision 16 asks for the
+    volume to be presented as ejectable, so that dragging it to the Trash
+    unmounts it. The drive-queue byte that produces exactly that on a
+    System 6 Finder is `diskInPlace = 8`, *non-ejectable*; setting it to
+    2, *ejectable*, makes the drag do nothing at all. Both were tried on
+    the machine. So the behaviour is the decision and the value is an
+    implementation detail to be measured — and where the two read as
+    contradictory, the measurement goes next to the value, because
+    otherwise the next reader sees `8`, reads it as a violation of
+    decision 16, and changes it back.
+
+28. **The control panel remembers nothing; it asks the machine.** A cdev
+    is a code resource that is thrown away between visits, so there is
+    nowhere to keep anything even if it were wise to — and it is not,
+    because the state can change without it: the user drags the volume to
+    the Trash and the Finder unmounts it without telling anybody.
+    Everything the panel displays is derived, on the spot, from the drive
+    queue and the VCB queue. That also means "mounted" is decided by
+    there being a *volume*, never by there being a drive queue entry;
+    the two come apart, and a panel that read the drive queue alone would
+    offer to unmount something that is already gone. The same rule is why
+    the driver has to be detached from the panel's resource file, and why
+    the write choice cannot be sticky (decision 5) even if someone wanted
+    it to be.
+
+29. **When the model changes, this file changes in the same commit.** The `VExtent` above is printed here and every session is told to build against it. A stale comment gets ignored; a stale instruction sheet gets *obeyed* — the next session resolves a disagreement in this file's favour and writes the old model back. `tools/check_docs.py` catches a renamed path, not a wrong idea. Nothing else in this file is allowed to track state, for the same reason: `VERIFIED.md`, `PROGRESS.md` and `OPEN_ITEMS.md` exist so that it does not have to.
 
 ## Open questions — flag, do not guess
 
@@ -140,15 +166,22 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-**The first session's scope is done, and so are six milestones past it.
+**The first session's scope is done, and so are seven milestones past it.**
+
 An 800K HFS image and a Disk Copy 4.2 image mount on System 6.0.8 on a
 Macintosh Plus at the 1 MB floor target, and the Mac's own File Manager
 reads a file back out of one. Fragmented images mount there too —
 including a Disk Copy image in seven runs, six of whose volume blocks are
 assembled from two places on the disk each, and a 2352-byte CD track in
 five runs with a payload split across two places. The same is true on
-System 7.0.1 on the same machine, with no code selected by version.** Do
-not re-plan or re-do that work.
+System 7.0.1 on the same machine, with no code selected by version.
+
+**And there is a control panel.** On both systems, at 4 MB: it chooses an
+image with Standard File, mounts it, the volume appears on the desktop and
+opens in the Finder, and dragging it to the Trash puts it away. One layout
+serves both. It has not run at 1 MB.
+
+Do not re-plan or re-do any of that.
 
 This file holds the constraints and the settled decisions. It does not
 track state. The authoritative status is:
@@ -164,6 +197,7 @@ track state. The authoritative status is:
 ## Coding rules
 
 - C99, no dynamic allocation anywhere in the core, no libc beyond `string.h`-level primitives in code destined for the driver.
+- **The same rules apply to the cdev, and for a different reason.** It is a code resource: never relocated, so no absolute addresses, and running in somebody else's A5 world, so no globals of its own. Anything in `mac/` that the panel links must take its working memory from its caller. `make m68k` links it twice at two addresses and compares the bytes, and `tools/check_driver.py --code-resource` fails the build on a byte of `.data` or `.bss`.
 - Byte-wise parsing only. No casting file buffers to structs. No unaligned access.
 - The core must compile and pass tests on the host **and** cross-compile clean for m68k with warnings as errors.
 - Every parser function takes an explicit length and rejects truncated input. Fixtures include malformed images; the parser must fail cleanly, never read past a buffer.
@@ -171,7 +205,7 @@ track state. The authoritative status is:
 
 ## What not to do
 
-- **The cdev is now unblocked, not forbidden.** The condition was "teaches nothing until a volume mounts", and a volume mounts. It has not been started. `mac/mm_probe.c` is a test application and must not grow into it — everything the panel needs is already a function call.
+- **The cdev exists.** `mac/mm_cdev.c`, `mac/mm_cdev.r`, and `make cdev` builds it as a Control Panel document carrying the driver. `mac/mm_probe.c` did not grow into it: the capture and mount are `mac/mm_mac.c`, which both call, because two implementations of the capture would be two things to keep working on every machine. Do not add a second one.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator claiming. These are deferred ergonomics, deliberately. Auto-mount-at-startup was worth revisiting once mounting worked, and now is; it was never blocked by System 6.
 - Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early.
 - Do not implement compressed image formats.

@@ -34,10 +34,14 @@ add_custom_target(driver_bin DEPENDS ${DRIVER_BIN})
 # The core is the same C the host tests run, with no Toolbox in it.  It is
 # compiled here without -mpcrel: this is an application, it has an A5
 # world, and only the driver needs position independence.
-add_application(MMProbe mm_probe.c mm_extfs.S ${CORE_SRC} mm_driver.r)
+add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC} mm_driver.r)
 add_dependencies(MMProbe_APPL driver_bin)
 
 include_directories(${CORE_DIR}/driver)
 
+# -Wno-array-bounds: the low-memory globals are dereferences of literal
+# addresses — LMGetFCBSPtr is *(Ptr*)0x034E — and GCC reads every one of
+# them as an array subscript outside its object.  It is right about the C
+# and wrong about the machine, and there is no other way to reach them.
 set_target_properties(MMProbe PROPERTIES
-    COMPILE_OPTIONS "-std=c99;-Os;-Wall;-Wextra")
+    COMPILE_OPTIONS "-std=c99;-Os;-Wall;-Wextra;-Wno-array-bounds")

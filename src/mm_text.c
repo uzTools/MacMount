@@ -30,6 +30,33 @@ const char *mm_status_text(MMStatus st)
     }
 }
 
+/*
+ * What the container is, and what is inside it.  Two names rather than
+ * one because they are two independent facts and the interface has to be
+ * able to show a disagreement between them: an .iso holding an HFS
+ * partition is a raw container with an HFS file system, and read-only-ness
+ * follows the second (decision 4).
+ */
+const char *mm_container_text(MMContainer c)
+{
+    switch (c) {
+    case kMMContainerRaw:        return "Raw image";
+    case kMMContainerDiskCopy42: return "Disk Copy 4.2";
+    case kMMContainerRaw2352:    return "2352-byte CD track";
+    default:                     return "Unknown format";
+    }
+}
+
+const char *mm_filesystem_text(MMFilesystem fs)
+{
+    switch (fs) {
+    case kMMFSHFS:     return "HFS";
+    case kMMFSMFS:     return "MFS";
+    case kMMFSISO9660: return "ISO 9660";
+    default:           return "unknown file system";
+    }
+}
+
 const char *mm_write_denial_text(MMWriteDenial why)
 {
     switch (why) {
@@ -51,6 +78,8 @@ const char *mm_write_denial_text(MMWriteDenial why)
         return "Image file is open in another program";
     case kMMWriteDeniedFragmented:
         return "Image file is fragmented";
+    case kMMWriteDeniedNotBuilt:
+        return "This version cannot write to images";
     default:
         return "Writing is unavailable";
     }
