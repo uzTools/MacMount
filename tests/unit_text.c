@@ -136,4 +136,64 @@ void test_text(void)
             }
         }
     }
+
+    /*
+     * The two name lines, which decision 15 is entirely about: the name
+     * the volume will display under, and — when that is a truncation —
+     * the whole name beside it.  Both are single-line items (8 and 9 in
+     * mac/mm_cdev.r, 229 pixels), so unlike the format line they have
+     * nowhere to wrap to, and the worst case is not a string anybody
+     * wrote: it is a label plus a name out of an image.
+     *
+     * Neither had a test until the panel was run against an image with a
+     * 32-byte volume identifier, which is the only kind that produces
+     * the second line at all.
+     */
+    {
+        char line[256];
+        char name[MM_VOLNAME_MAX + 1];
+        char shown[MM_VOLNAME_MAX + 1];
+        size_t n;
+
+        for (n = 0; n < MM_VOLNAME_MAX; n++)
+            name[n] = 'W';                  /* the widest character there is */
+        name[MM_VOLNAME_MAX] = '\0';
+
+        /* "Volume: " carries the *displayed* name, cut to 27 — built
+           here the way set_names builds it, rather than with strncat,
+           which the compiler is right to complain about.  One line, and
+           35 characters is inside it. */
+        strcpy(shown, name);
+        shown[MM_HFS_VOLNAME_MAX] = '\0';
+        strcpy(line, "Volume: ");
+        strcat(line, shown);
+        fits("volume line", line);
+
+        /*
+         * "Full name: " carries the whole 32, and only appears when the
+         * two differ.  It gets two lines in mac/mm_cdev.r, and the
+         * reason is not that 43 characters is a lot: it is that the name
+         * is ONE UNBREAKABLE WORD after the only space in the line.  A
+         * StaticText item wraps, so in a one-line box the label fitted,
+         * the name wrapped to a second line that was not drawn, and the
+         * whole name disappeared — which is what shipped from M12 until
+         * an image with a 32-byte identifier was finally put in front of
+         * the panel.
+         *
+         * So the check that matters here is not this length against one
+         * line, it is the name alone fitting *within* a line once the
+         * wrap has happened.  A name that could not fit on a line by
+         * itself would vanish again however many lines the box had.
+         */
+        strcpy(line, "Full name: ");
+        strcat(line, name);
+        if (strlen(line) > 88) {          /* two lines, as the format line */
+            mm_test_fail(__FILE__, __LINE__,
+                         "full name line is %zu characters: \"%s\"",
+                         strlen(line), line);
+        } else {
+            mm_test_checks++;
+        }
+        fits("full name, wrapped alone onto its line", name);
+    }
 }

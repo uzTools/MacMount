@@ -248,6 +248,12 @@ maccdev: cdev
 	python3 tools/vmac/panel.py --system 6 --fragment
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/cd_mode1_2352.bin
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/iso_longname.iso
+	python3 tools/vmac/panel.py --system 7 --no-prime --until file \
+		--image fixtures/iso_longname.iso
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/hfs_maxname.img
 
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png

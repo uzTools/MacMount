@@ -116,9 +116,9 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     /*  6 */ {120,  89, 140, 169}, Button    { enabled,  "Mount" },
     /*  7 */ {120, 177, 140, 267}, Button    { enabled,  "Unmount" },
     /*  8 */ {150,  89, 164, 318}, StaticText{ disabled, "" },
-    /*  9 */ {165,  89, 179, 318}, StaticText{ disabled, "" },
-    /* 10 */ {180,  89, 194, 318}, StaticText{ disabled, "" },
-    /* 11 */ {198,  89, 228, 318}, StaticText{ disabled, "" }
+    /*  9 */ {165,  89, 193, 318}, StaticText{ disabled, "" },
+    /* 10 */ {194,  89, 208, 318}, StaticText{ disabled, "" },
+    /* 11 */ {212,  89, 242, 318}, StaticText{ disabled, "" }
     }
 };
 

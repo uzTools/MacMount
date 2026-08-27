@@ -203,6 +203,7 @@ at 4 MB, which is the least it boots in. Every row is a photograph in
 | dragging the volume to the Trash puts it away | ✓ | not reached |
 | the panel notices, and clears the leftover drive | ✓ | not reached |
 | a second image is chosen and mounted after the first is gone | ✓ | ✓ |
+| a truncated volume name is shown with the full name beside it | ✓ | ✓ |
 
 **Five of those System 7 cells said ✓ for two milestones without ever
 having been run, and this document said they had been.** Nothing about
@@ -285,6 +286,19 @@ read out of the image, which is detection by content demonstrated through
 the interface rather than in the core. Then Mount says "The system
 refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3
 describes, reported by number instead of nothing happening.
+
+**Both sides of the name-length boundary, which is decision 15.**
+`hfs_maxname.img` is a 27-character HFS name — the longest that is not a
+truncation — and it displays whole, mounts, and shows no full-name line.
+`iso_longname.iso` is a 32-byte identifier, displays as 27 characters on
+the Volume line, and now shows all 32 on the full-name line below it.
+
+That line was **wrong in every photograph from M12 until this run**: a
+`StaticText` item wraps, the box was one line tall, and "Full name: "
+plus one unbreakable 32-character word wrapped the name onto a line that
+was never drawn. The label was there, so the line looked present. Nothing
+but an image with a name long enough to truncate would have shown it, and
+none had ever been put in front of the panel. `PROGRESS.md` M14.
 
 **Not clicked on yet:** `apm_hfs.img`, `iso_basic.iso`, `mfs_400k.img`,
 `hfs_1440k.img`. The first three are covered by the probe tiers and the

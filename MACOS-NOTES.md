@@ -363,6 +363,32 @@ starts, that they are still the first files on the volume.
 
 *Where:* `tools/vmac/panel.py`, `IMAGE_NAMES` and `image_rows`.
 
+### A StaticText item wraps, and a box one line tall hides the rest
+
+Not a truncation.  The Dialog Manager wraps the text to the item's width
+and draws as many lines as the box is tall, so a string that needs two
+lines in a one-line box loses everything after the wrap — and the wrap
+happens at a *space*, not at the box edge.
+
+Which makes the failure depend on the shape of the string rather than on
+its length.  "Full name: " followed by a 32-character volume identifier
+is one label, one space, and one unbreakable word: the label fitted, the
+name wrapped, and the name was not drawn at all.  The panel showed
+"Full name:" and nothing else, in every photograph taken since the panel
+existed.
+
+*Symptom:* a line that is present, correct in memory, and blank from the
+label onwards.  Putting the buffer's length and first byte on the screen
+proves the string is right, which sends you looking in the wrong place —
+it did here, for four builds.
+
+*What to do:* give the item as many lines as the worst case needs, as
+items 3, 9 and 11 have.  And check that the unbreakable part fits within
+one line by itself, because a word longer than the box wraps forever and
+no number of lines saves it.
+
+*Where:* `mac/mm_cdev.r`, the `DITL`; `tests/unit_text.c`.
+
 ### The boot shell is looked up in the blessed folder
 
 Rewriting the boot blocks' shell name (offset `0x1A`, a Str15, normally

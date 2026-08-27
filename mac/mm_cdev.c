@@ -430,10 +430,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
         else
             pcat(s, "(mounted)");
     } else if (pan->haveImage && pan->cap.info.dispNameLen != 0) {
-        Str255 disp;
-
-        pset(disp, pan->cap.info.dispName);
-        pcatp(s, disp);
+        pcat(s, pan->cap.info.dispName);
     } else {
         pcat(s, "(none)");
     }
@@ -447,11 +444,26 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * treated as an identifier.
      */
     if (pan->haveImage && pan->cap.info.nameTruncated) {
-        Str255 full;
-
+        /*
+         * Decision 15: the name the volume will display under may be a
+         * truncation — an ISO 9660 identifier is 32 bytes and an HFS
+         * volume name is 27 characters — and two different images can
+         * end up displaying the same one.  So the full name is shown
+         * beside it, and neither is ever treated as an identifier.
+         *
+         * The room this needs is in mac/mm_cdev.r, not here.  A 32-byte
+         * identifier makes this the longest line the panel can produce,
+         * and a StaticText item WRAPS: with a one-line box, "Full name:"
+         * fitted and the name — one unbreakable 32-character word after
+         * the only space — wrapped onto a second line the box was too
+         * short to show.  So the label drew and the name vanished
+         * entirely, which is worse than the truncation decision 15 is
+         * about, and it is what every photograph since M12 has shown.
+         * The item is two lines deep now, like items 3 and 11 and for
+         * the same reason.
+         */
         pset(s, "Full name: ");
-        pset(full, pan->cap.info.volName);
-        pcatp(s, full);
+        pcat(s, pan->cap.info.volName);
         set_text(dlg, base, kFullNameText, s);
     } else {
         set_ctext(dlg, base, kFullNameText, "");

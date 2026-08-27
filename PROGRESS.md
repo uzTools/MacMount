@@ -577,6 +577,56 @@ ran: invisible `Desktop` file present, both checksums agreeing again.
 
 ---
 
+## M14 — the name the volume displays under
+
+`mac/mm_cdev.r`, `mac/mm_cdev.c`, `tests/unit_text.c`. Decision 15 says
+the displayed name may be a truncation, that two images can end up
+showing the same one, and that the full name is shown beside it. The
+panel had a line for it since M12. It had never been on a screen: no
+image with a name long enough to truncate had ever been put in front of
+the panel, and `fixtures/iso_longname.iso` — a 32-byte volume identifier,
+made for exactly this — had never run on a Macintosh at all.
+
+It was broken, and had been in every photograph since M12.
+
+**The line drew as "Full name:" with nothing after it.** A `StaticText`
+item wraps, and the box was one line tall. "Full name: " plus a 32-byte
+identifier is a label, one space, and a single unbreakable 32-character
+word, so the wrap fell at the only space in the line and the whole name
+went onto a second line the box was too short to draw. Not a truncation —
+decision 15 is *about* truncation and would have been satisfied by one —
+but a total disappearance of the thing the line exists to show.
+
+**Four builds went onto the machine before that was clear, and the wrong
+turnings are the useful part.** Putting `volNameLen`, `dispNameLen` and
+`volName[0]` on the screen proved the data was right — 32, 27, 'A' — which
+sent the search into the string builders. Building the line in a separate
+buffer appeared to fix it, and that produced a confident and wrong
+diagnosis: it was 39 characters where the failing versions were 43, and
+39 fits on one line. The shared buffer was never the problem. What
+distinguishes the working case from the failing one is length across a
+wrap point, and only lining the cases up by length showed it.
+
+Fixed in the resource, where the room is: item 9 is two lines deep now,
+like items 3 and 11, and items 10 and 11 move down to make space —
+`nrct` is 253 tall and the last item now ends at 242.
+
+**And the test that should have caught it did not, because its rule was
+wrong.** `unit_text.c` holds every panel string to a character count that
+stands in for pixels. The full-name line is 43 characters and the cap is
+44, so it passed. The cap was the wrong question: what matters is not
+whether the line fits one line but whether the *unbreakable part* fits
+within a line once the wrap has happened. A name too long to fit a line
+by itself would vanish however many lines the box had. The test now
+checks both.
+
+**`hfs_maxname.img` is the other side of the boundary and it was already
+right:** a 27-character HFS name is the longest that is not a truncation,
+it displays whole on the Volume line, and no full-name line appears.
+Mounted, on drive 7, with the Finder reading the volume.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the
