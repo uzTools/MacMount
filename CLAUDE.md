@@ -176,10 +176,11 @@ assembled from two places on the disk each, and a 2352-byte CD track in
 five runs with a payload split across two places. The same is true on
 System 7.0.1 on the same machine, with no code selected by version.
 
-**And there is a control panel.** On both systems, at 4 MB: it chooses an
-image with Standard File, mounts it, the volume appears on the desktop and
-opens in the Finder, and dragging it to the Trash puts it away. One layout
-serves both. It has not run at 1 MB.
+**And there is a control panel.** On both systems — System 6.0.8 at the
+1 MB floor, with the Finder and the Control Panel desk accessory in memory
+beside it — it chooses an image with Standard File, mounts it, the volume
+appears on the desktop and opens in the Finder, and dragging it to the
+Trash puts it away. One layout serves both.
 
 Do not re-plan or re-do any of that.
 

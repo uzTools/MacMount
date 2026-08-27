@@ -15,9 +15,9 @@ platforms; the two are meant to read as one family.
 ## Status
 
 **There is a control panel, and it puts a disk image on the desktop.**
-On a Macintosh Plus under System 6.0.8 and again under System 7.0.1: open
-the Control Panel, pick MacMount, choose an image with Standard File,
-press Mount, and the volume appears — you can open it in the Finder, read
+On a Macintosh Plus under System 6.0.8 at the 1 MB floor target, and again
+under System 7.0.1: open the Control Panel, pick MacMount, choose an image
+with Standard File, press Mount, and the volume appears — you can open it in the Finder, read
 what is inside it, and drag it to the Trash to put it away. One layout
 serves both systems, and no code in it is selected by system version.
 
@@ -70,9 +70,7 @@ measured — and Foreign File Access is media-independent and makes no calls
 to a driver beyond Read and Write, which is all `.MacMount` serves. What
 is left is getting Apple's translators onto a test volume.
 
-Not yet: writing, the shadow file, and ISO 9660 mounting. And the panel
-has never run at 1 MB — the floor target — because it needs a Finder and a
-Control Panel desk accessory beside it; the probe tiers still do.
+Not yet: writing, the shadow file, and ISO 9660 mounting.
 
 ```
 $ make check
@@ -283,7 +281,9 @@ window's left edge. Both were measured on the machine.
 
 `make maccdev` boots with the Finder and works the mouse, photographing
 every step into `build/vmac/`, because a click that lands in the wrong
-place produces a plausible screen rather than an error.
+place produces a plausible screen rather than an error. System 6 runs at
+1 MB there — a Finder, a Control Panel desk accessory and the panel in a
+Macintosh Plus, which is what one of those actually is.
 
 ## On a real Macintosh
 

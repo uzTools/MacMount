@@ -237,6 +237,11 @@ cdev: $(M68K_BUILD)/MacMount.bin
 # systems genuinely present differently — System 6 draws the items inside
 # the Control Panel's own window and System 7 gives them a window of their
 # own — and one nrct rectangle has to satisfy both.
+#
+# System 6 runs at the 1 MB floor, with the Finder and the Control Panel
+# desk accessory in memory beside the panel.  That is an ordinary
+# Macintosh Plus and there is no reason to test a control panel anywhere
+# else; System 7 gets 4 MB because it will not boot in less.
 maccdev: cdev
 	python3 tools/vmac/panel.py --system 6
 	python3 tools/vmac/panel.py --system 7

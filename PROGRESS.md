@@ -401,8 +401,9 @@ applies, which while there is no write path is that there is no write
 path — telling a user their disk is locked, when unlocking it would change
 nothing, is the failure decision 3 exists to prevent.
 
-**Checked on System 6.0.8 and System 7.0.1, Macintosh Plus, 4 MB**
-(`make maccdev`), by working the mouse and photographing every step: the
+**Checked on System 6.0.8 at the 1 MB floor target, and on System 7.0.1 at
+4 MB, both on the same emulated Macintosh Plus** (`make maccdev`), by
+working the mouse and photographing every step: the
 panel appears in the Control Panel, Standard File chooses an image off
 another volume, the image is identified, Mount puts the volume on the
 desktop, the Finder opens it and lists the file inside it, the panel is

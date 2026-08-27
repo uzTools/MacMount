@@ -230,7 +230,7 @@ run rather than a thing that cannot.
 Also untried, and nearly free now that the harness takes `--system`:
 System 7.5.5, the last a Macintosh Plus will run.
 
-### 2.6 The control panel — built, and four things it does not do yet
+### 2.6 The control panel — built, and three things it does not do yet
 
 `mac/mm_cdev.c`, `mac/mm_cdev.r`. It chooses an image, mounts it, unmounts
 it and says what the state is, on System 6.0.8 and System 7.0.1, and
@@ -238,14 +238,6 @@ it and says what the state is, on System 6.0.8 and System 7.0.1, and
 which `MMProbe` calls too; do not write a second one.
 
 What is left, in the order it matters:
-
-- **It has never run at 1 MB.** The floor target is a Macintosh Plus with
-  1 MB, and the panel tier runs at 4 MB on both systems because it needs a
-  Finder and a Control Panel desk accessory as well as an 8 KB state
-  handle. That is the one gap that could turn out to be a design problem
-  rather than a missing feature: if it does not fit, the working memory
-  (`MMMacWork`, 3 KB of it) is what would have to be found somewhere else.
-  The probe tiers still run at 1 MB and are unaffected.
 
 - **The image file is held open, and only the panel can close it.**
   The composed map is a snapshot of where the file's bytes are, so the file

@@ -38,8 +38,12 @@ VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 IMAGE_VOLUME = "MMTest"
 IMAGE_NAME = "Test.img"
 
+# The stock system images setup.sh fetches, and the memory each one runs
+# in by default.  System 6 gets 1 MB because that is the floor target
+# CLAUDE.md names and there is no reason for a control panel to be tested
+# anywhere else; System 7 will not boot in 1 MB at all.
 SYSTEMS = {
-    "6": ("System6.hfv", "4M"),
+    "6": ("System6.hfv", "1M"),
     "7": ("System7.hfv", "4M"),
 }
 
@@ -443,7 +447,10 @@ def main():
     ap.add_argument("--panel", default=os.path.join(REPO, "build", "m68k",
                                                     "MacMount.bin"))
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS))
-    ap.add_argument("--mem", default="4M", choices=["1M", "4M"])
+    ap.add_argument("--mem", default=None, choices=["1M", "4M"],
+                    help="default: the floor for the system chosen — 1 MB "
+                         "for System 6, 4 MB for System 7, which will not "
+                         "boot in less")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)
@@ -460,7 +467,15 @@ def main():
         raise SystemExit("panel: no %s — build it with `make cdev`"
                          % args.panel)
 
-    sysname, _ = SYSTEMS[args.system]
+    sysname, minmem = SYSTEMS[args.system]
+    if args.mem is None:
+        args.mem = minmem
+    elif minmem == "4M" and args.mem != "4M":
+        # Silently running a system at a size it cannot boot in produces a
+        # blank screen and half an hour of looking at the driver.
+        print("panel: System %s needs 4 MB; using 4M rather than %s"
+              % (args.system, args.mem))
+        args.mem = "4M"
     stock = os.path.join(VMAC_HOME, sysname)
     if not os.path.exists(stock):
         raise SystemExit("panel: no %s — run tools/vmac/setup.sh" % stock)

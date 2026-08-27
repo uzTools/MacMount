@@ -21,7 +21,7 @@ Nothing may be marked run here that has not been run.
 | **Plus 4M** | System 6.0.8, Macintosh Plus, 4 MB, Mini vMac | anything involving the real OS |
 | **Plus 1M** | the same at 1 MB — the floor target `CLAUDE.md` names | running out of memory |
 | **Sys 7** | System 7.0.1, the same Macintosh Plus, 4 MB, Mini vMac | anything the operating system decides rather than the machine |
-| **panel** | either System, the same Macintosh Plus, 4 MB, booted with the **Finder** and driven by the mouse | anything about being used: what the Finder does, what a click does, what is on the screen |
+| **panel** | either System, the same Macintosh Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
 
 `ci.sh` runs host, qemu and link. The Mac tiers are `make macprobe` and
 `make maccdev`, and are **not** in `ci.sh`: they need an emulator, a ROM
@@ -180,10 +180,13 @@ refuse it. MFS mounting is untested, not broken.
 
 ## The control panel
 
-`make maccdev`, on a Macintosh Plus at 4 MB, booted with the Finder, driven
-by the mouse. Every row is a photograph in `build/vmac/panel-*.png`.
+`make maccdev`, on a Macintosh Plus booted with the Finder and driven by
+the mouse — **System 6.0.8 at 1 MB**, the floor target, with the Finder and
+the Control Panel desk accessory in memory beside the panel; System 7.0.1
+at 4 MB, which is the least it boots in. Every row is a photograph in
+`build/vmac/panel-*.png`.
 
-| | System 6.0.8 | System 7.0.1 |
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
 |---|---|---|
 | the panel appears, with its icon | ✓ | ✓ |
 | items land inside the panel's area | ✓ | ✓ |
@@ -254,10 +257,6 @@ image made from a real disk already has one. See `OPEN_ITEMS.md` §2.6.
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- **The control panel at 1 MB.** It runs at 4 MB on both systems. The
-  floor target is a Macintosh Plus with 1 MB, and a Finder, a Control Panel
-  desk accessory and an 8 KB state handle have never been asked to fit in
-  one together. The probe tiers still run at 1 MB and are unaffected.
 - **A second image, or a second mount.** One image has been mounted at a
   time, which is all `MM_DRVR_MAX_MOUNTS` allows; choosing a second image
   after unmounting the first has not been exercised on a machine.
