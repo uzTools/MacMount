@@ -28,13 +28,15 @@ the stock System 6 volume lands in four runs and an FCB holds three.
 """
 import argparse
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
+                    fragment_geometry)
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
@@ -59,77 +61,6 @@ def run(*args, **kw):
         raise SystemExit("probe: %s failed: %s"
                          % (args[0], (r.stderr or r.stdout).strip()))
     return r.stdout
-
-
-def make_image_volume(image, out, kb):
-    """A fresh volume holding one file, so the file is contiguous."""
-    with open(out, "wb") as f:
-        f.truncate(kb * 1024)
-    run("hformat", "-l", VOLUME_NAME, out)
-    run("hmount", out)
-    try:
-        run("hcopy", "-r", image, ":" + IMAGE_NAME)
-    finally:
-        subprocess.run(["humount", out], capture_output=True)
-
-
-def fragment_geometry(image_kb):
-    """Chunk and volume size for a volume whose free space is in holes.
-
-    The chunk has to be small enough that the image needs several holes.
-    128 KB is right for an 800K floppy image and useless for a 49 KB CD
-    track, which fits in one hole and comes back unfragmented — the probe
-    says so, but it is a wasted run.
-
-    Sized so that the 800K case is unchanged: chunk 128 KB, volume 4 MB.
-    """
-    chunk_kb = 128 if image_kb >= 512 else max(4, image_kb // 4)
-    # hformat refuses anything under 800K, so that is the floor whatever
-    # the arithmetic says.
-    return chunk_kb, max(800, chunk_kb * 32, image_kb * 4)
-
-
-def make_fragmented_volume(image, out, kb, chunk_kb=128):
-    """A volume whose free space is in pieces, so the file has to be too.
-
-    Fill it completely with equal chunks, then delete every other one. What
-    is left is free space in holes of exactly one chunk, each with a live
-    file on both sides of it, so nothing can merge them back together and
-    the image has to be written across as many holes as it takes.
-
-    That is the shape a real volume acquires by being used, reproduced on
-    purpose: the point is a file in more than the three runs an FCB holds.
-    """
-    with open(out, "wb") as f:
-        f.truncate(kb * 1024)
-    run("hformat", "-l", VOLUME_NAME, out)
-    run("hmount", out)
-    try:
-        with tempfile.TemporaryDirectory() as tmp:
-            chunk = os.path.join(tmp, "chunk")
-            with open(chunk, "wb") as f:
-                f.write(b"\xA5" * (chunk_kb * 1024))
-
-            names = []
-            while True:
-                name = "F%03d" % len(names)
-                r = subprocess.run(["hcopy", "-r", chunk, ":" + name],
-                                   capture_output=True, text=True)
-                if r.returncode != 0:      # the volume is full: that is the end
-                    break
-                names.append(name)
-
-            if len(names) < 8:
-                raise SystemExit("probe: only %d chunks fit in %d KB — the "
-                                 "volume is too small to fragment anything"
-                                 % (len(names), kb))
-
-            for name in names[::2]:
-                run("hdel", ":" + name)
-
-            run("hcopy", "-r", image, ":" + IMAGE_NAME)
-    finally:
-        subprocess.run(["humount", out], capture_output=True)
 
 
 def main():
@@ -173,13 +104,15 @@ def main():
     boot = os.path.join(work, "probe-boot.hfv")
 
     image_kb = os.path.getsize(args.image) // 1024
+    on_volume = [(args.image, IMAGE_NAME)]
     if args.fragment:
         # Half the volume ends up free, in one-chunk holes, and the image
         # has to fit in what is left.
         chunk_kb, vol_kb = fragment_geometry(image_kb)
-        make_fragmented_volume(args.image, imgvol, vol_kb, chunk_kb)
+        make_fragmented_volume(imgvol, vol_kb, VOLUME_NAME, on_volume,
+                               chunk_kb)
     else:
-        make_image_volume(args.image, imgvol, max(2048, image_kb * 2))
+        make_volume(imgvol, max(2048, image_kb * 2), VOLUME_NAME, on_volume)
 
     mkboot = [sys.executable, os.path.join(HERE, "mkboot.py"),
               stock, args.app, boot, "--app-name", "MMProbe"]

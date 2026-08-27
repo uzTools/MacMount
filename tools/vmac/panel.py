@@ -10,6 +10,15 @@ installs MacMount in the System Folder, and works the mouse.
     tools/vmac/panel.py                        # the whole sequence
     tools/vmac/panel.py --until choose         # stop part-way
     tools/vmac/panel.py --system 7
+    tools/vmac/panel.py --fragment             # images the volume broke up
+    tools/vmac/panel.py --image fixtures/cd_mode1_2352.bin --no-prime \
+                        --until mount          # a format that will not mount
+
+The sequence mounts two images, one after the other, because the driver
+has one mount slot and the interesting question is whether it comes back:
+the first volume is dragged to the Trash, which is the Finder unmounting
+it behind the panel's back, and then a second image of a different
+container format is chosen and mounted in the slot the first one left.
 
 Every step photographs the screen afterwards, into build/vmac/panel-NN-*.png,
 because a click that lands in the wrong place produces a plausible-looking
@@ -32,11 +41,23 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from run import Display                                    # noqa: E402
+from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
+                    fragment_geometry, list_files)
+
+sys.path.insert(0, os.path.join(REPO, "tools"))
+from make_fixtures import dc42_checksum                    # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
 IMAGE_VOLUME = "MMTest"
-IMAGE_NAME = "Test.img"
+# Two images, because one of the questions is whether a second one can be
+# mounted after the first is gone.
+#
+# Named to sort before anything else on the volume, and that is load
+# bearing: the sequence finds them by clicking on a row, and every other
+# file there is one the Finder put there.  What the Finder puts there is
+# not fixed — see below — so the images are put where it cannot matter.
+IMAGE_NAMES = ("A Test.img", "B Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target
@@ -57,7 +78,72 @@ def run(*args, **kw):
     return r.stdout
 
 
-def prime_desktop_file(boot, image, mem, work, system):
+DC42_HEADER = 84
+
+
+def dc42_payload(data):
+    """(offset, length) of a Disk Copy 4.2 image's payload, or None.
+
+    Not MacMount's detection and not a substitute for it — this is
+    fixture preparation, and the only question it answers is where to
+    cut.  Byte-wise anyway, out of habit and because the tests it feeds
+    are about exactly that.
+    """
+    if len(data) < DC42_HEADER:
+        return None
+    if data[82] != 0x01 or data[83] != 0x00:      # the private word $0100
+        return None
+    if data[0] > 63:                              # a Str63 disk name
+        return None
+    data_len = int.from_bytes(data[64:68], "big")
+    tag_len = int.from_bytes(data[68:72], "big")
+    if DC42_HEADER + data_len + tag_len > len(data):
+        return None
+    return DC42_HEADER, data_len
+
+
+def prime_desktop_file(boot, image, mem, work, system, tag="prime"):
+    """Give the image a Desktop file, whatever container it is in.
+
+    Mini vMac will take a raw 800K or 1.4M image as a floppy and nothing
+    else, so a Disk Copy 4.2 image cannot be handed to it: its payload
+    starts 84 bytes in.  Take the payload out, let the Finder write into
+    that, and put it back with the header's data checksum corrected —
+    which is the same file the fixture would have been if it had been
+    made from a disk somebody had used.
+
+    The checksum matters.  MacMount does not verify it, but a rewrapped
+    image whose header disagrees with its payload is a fixture that would
+    quietly stop being the format it claims to be, and the next thing to
+    read it would be right to refuse it.
+    """
+    window = dc42_payload(open(image, "rb").read())
+    if window is None:
+        prime_floppy(boot, image, mem, work, system, tag)
+        return
+
+    offset, length = window
+    payload = os.path.join(work, "prime-payload.img")
+    with open(image, "rb") as f:
+        data = bytearray(f.read())
+    with open(payload, "wb") as f:
+        f.write(data[offset:offset + length])
+
+    prime_floppy(boot, payload, mem, work, system, tag)
+
+    with open(payload, "rb") as f:
+        primed = f.read()
+    if len(primed) != length:
+        raise SystemExit("panel: priming changed the payload size, %d to %d"
+                         % (length, len(primed)))
+    data[offset:offset + length] = primed
+    data[72:76] = dc42_checksum(primed).to_bytes(4, "big")
+    with open(image, "wb") as f:
+        f.write(bytes(data))
+    os.remove(payload)
+
+
+def prime_floppy(boot, image, mem, work, system, tag="prime"):
     """Let the Finder put a Desktop file on the image, once, in advance.
 
     Not a workaround for anything of ours.  A System 6 Finder that meets a
@@ -83,7 +169,7 @@ def prime_desktop_file(boot, image, mem, work, system):
         proc = subprocess.Popen([emulator(mem), "-r", rom(), boot, image],
                                 env=dpy.env(), stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
-        mac = Mac(dpy, work, "prime")
+        mac = Mac(dpy, work, tag)
         time.sleep(24)
         mac.shot("desktop", settle=0)
 
@@ -122,17 +208,6 @@ def emulator(mem):
 
 def rom():
     return os.path.join(VMAC_HOME, "vMac.ROM")
-
-
-def make_image_volume(image, out, kb):
-    with open(out, "wb") as f:
-        f.truncate(kb * 1024)
-    run("hformat", "-l", IMAGE_VOLUME, out)
-    run("hmount", out)
-    try:
-        run("hcopy", "-r", image, ":" + IMAGE_NAME)
-    finally:
-        subprocess.run(["humount", out], capture_output=True)
 
 
 class Mac:
@@ -243,7 +318,7 @@ class Mac:
 
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
-def sequence(mac, system):
+def sequence(mac, system, rows):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -290,7 +365,7 @@ def sequence(mac, system):
             mac.shot("image-volume", settle=2.0)
 
     def pick_file():
-        mac.click(*IMAGE_ROW[system], count=2)
+        mac.click(*sf_row(system, rows[0]), count=2)
         mac.shot("chosen", settle=3.0)
 
     def mount():
@@ -331,6 +406,14 @@ def sequence(mac, system):
         mac.press(14, 10)
         mac.move(20, 40)
         mac.release(60, CONTROL_PANEL_Y[system])
+        if system != "6":
+            # System 7's Apple menu opens the Control Panels *folder*, so
+            # this has to go on and open the panel the same way the first
+            # visit did.  Leaving the folder in front instead is what used
+            # to happen, and a folder window covers the panel's buttons
+            # exactly: every click after this one landed on the Finder.
+            mac.shot("control-panels-folder-2", settle=4.0)
+            mac.click(*CDEV_ICON[system], count=2)
         mac.shot("reopened", settle=4.0)
 
     def unmount():
@@ -347,6 +430,15 @@ def sequence(mac, system):
     def trash():
         """Unmount the way decision 16 says the volume should be unmounted.
 
+        System 6 only, and not by choice: on System 7 the panel's own
+        Unmount succeeded a step ago — the Finder there does not hold a
+        read-only volume the way System 6's does — so by the time this
+        runs there is no volume left to drag.  Dragging where it used to
+        be lands on the Finder and photographs as a desktop with nothing
+        wrong with it, which is worse than not trying.  The Trash gesture
+        is exercised on System 6; `VERIFIED.md` says so, and says this is
+        not exercised on System 7.
+
         Dragging to the Trash is the gesture MountImage had, and it is the
         one that works while the Finder is running: the Finder releases
         its own hold on the volume and then calls the driver's eject,
@@ -354,6 +446,10 @@ def sequence(mac, system):
         (decision 18).  Twice on the window first, because the first click
         on an inactive window only brings it forward.
         """
+        if system != "6":
+            mac.click(*CP_TITLE[system])
+            mac.shot("no-volume-to-trash", settle=3.0)
+            return
         mac.click(*VOLUME_CLOSE[system])
         time.sleep(0.8)
         mac.click(*VOLUME_CLOSE[system])
@@ -376,11 +472,43 @@ def sequence(mac, system):
         mac.click(*CP_TITLE[system])
         mac.shot("panel-after-trash", settle=3.0)
 
+    def choose_second():
+        """Choose a second image, with the first one's volume gone.
+
+        The driver has one mount slot, so this asks whether the slot came
+        back.  Everything the first mount took — the drive queue entry,
+        the open image file, the map in dCtlStorage — was given up when
+        the *Finder* took the volume away, which is to say behind the
+        panel's back and with the panel closed for part of it.  A
+        stranded drive queue entry here is exactly the difference between
+        mounting a second image and not, and M12 found one of those.
+
+        Standard File reopens on the volume it was last used on, so there
+        is no Drive click this time.  If that ever stops being true the
+        photograph shows the wrong volume rather than a wrong file.
+        """
+        mac.click(*CHOOSE_BTN[system])
+        mac.shot("standard-file-2", settle=2.5)
+        mac.click(*sf_row(system, rows[1]), count=2)
+        mac.shot("chosen-2", settle=3.0)
+
+    def mount_second():
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("mounted-2", settle=3.0)
+
+    def desktop_second():
+        mac.click(*CLOSE_BOX[system])
+        mac.shot("volume-2-on-desktop", settle=3.0)
+        mac.click(*MOUNTED_DISK[system], count=2)
+        mac.shot("volume-2-window", settle=4.0)
+
     return [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
             ("choose", choose), ("drive", pick_drive), ("file", pick_file),
             ("mount", mount), ("desktop", desktop), ("open", open_volume),
             ("reopen", reopen), ("unmount", unmount),
-            ("trash", trash), ("after", after_trash)]
+            ("trash", trash), ("after", after_trash),
+            ("choose2", choose_second), ("mount2", mount_second),
+            ("desktop2", desktop_second)]
 
 
 # Where things are on the screen.
@@ -418,12 +546,55 @@ UNMOUNT_BTN = {s: item_centre(s, 120, 177, 140, 267) for s in CP_ORIGIN}
 # System 7 only — the image's volume in the Desktop listing.
 DRIVE_BTN = {"6": (357, 182), "7": (352, 150)}
 DESKTOP_VOLUME = {"7": (150, 115), "6": (0, 0)}
-# The second row of the file list.  The first is the volume's Desktop
-# file, which Standard File shows because nothing on this volume marks
-# it invisible — and which the panel refuses by name if you pick it,
-# since detection is by content and a Desktop file is not an image.
-IMAGE_ROW = {"6": (150, 145), "7": (150, 132)}
-CLOSE_BOX = {"6": (104, 43), "7": (110, 44)}
+# The file list.  Rows are 16 pixels tall — the list definition
+# procedure's business, not ours — and the centre of row 0 was measured
+# off a photograph on each system.
+SF_ROW0 = {"6": 127, "7": 117}
+SF_ROW_PITCH = 16
+
+
+def sf_row(system, n):
+    return (150, SF_ROW0[system] + n * SF_ROW_PITCH)
+
+
+# How many rows the list shows before it has to be scrolled.
+SF_VISIBLE_ROWS = 9
+
+
+def image_rows(volume):
+    """Which rows of Standard File's list the images will be on.
+
+    Derived from what is on the volume rather than written down, and the
+    reason is a fact about System 7 that cost a run: what the Finder adds
+    to a volume the first time it sees it is *not* fixed.  A System 6
+    volume gets one invisible "Desktop" file.  A System 7 volume gets the
+    same thing if it is small, and the two desktop database files
+    "Desktop DB" and "Desktop DF" if it is not — measured on two volumes
+    of 2048 KB and 3238 KB, same system, same machine.  SFGetFile asked
+    for every type lists invisible files, so each of them takes a row.
+
+    So the images are named to sort before all of it, and this checks
+    that they still do.  A wrong row is not an error on the machine: it
+    is a plausible screen, followed by fifteen steps clicking at
+    coordinates nothing is at any more.
+    """
+    listing = list_files(volume)
+    rows = []
+    for n, name in enumerate(IMAGE_NAMES):
+        if listing[n:n + 1] != [name]:
+            raise SystemExit("panel: %s is not row %d of %s — it holds %s"
+                             % (name, n, volume, ", ".join(listing[:6])))
+        rows.append(n)
+    if len(IMAGE_NAMES) > SF_VISIBLE_ROWS:
+        raise SystemExit("panel: more images than the list shows at once")
+    return rows
+
+
+# The panel window's close box.  The System 7 one was wrong for as long
+# as there has been a System 7 run: (110, 44) is in the title bar three
+# pixels *above* the box, which activates the window and closes nothing.
+# Measured off panel-sys7-10: the box is x 109..119, y 47..57.
+CLOSE_BOX = {"6": (104, 43), "7": (114, 52)}
 
 # The volume MacMount mounts, as the third disk down the right-hand edge,
 # and the close box of the window the Finder opens on it.
@@ -436,14 +607,48 @@ CDEV_ICON = {"7": (365, 95), "6": (0, 0)}
 # System 7's "are you sure you want to remove the disk" confirmation.
 TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
 
-# Somewhere in the Control Panel's title bar that is not its close box.
-CP_TITLE = {"6": (300, 43), "7": (250, 44)}
+# Somewhere to click to bring the panel back in front, that is not one
+# of its controls.
+#
+# System 6's panel lives inside the Control Panel's own window, so it is
+# that window's title bar.  System 7's panel has a window of its own that
+# the Control Panels *folder* window overlaps down to y=228 — so the
+# title bar is not reachable, and this is a point in the panel's own
+# static text below the folder's bottom edge.  Clicking the folder
+# instead is what used to happen, and it left every later click landing
+# on the Finder.
+CP_TITLE = {"6": (300, 43), "7": (250, 270)}
+
+
+def photo_tag(args):
+    """What this run's photographs are called.
+
+    Distinct per run, because a run that overwrites another run's evidence
+    is a run that proves nothing about either — and the whole point of
+    this tier is that the evidence is a picture somebody looked at.
+    """
+    tag = "sys" + args.system
+    stem = os.path.splitext(os.path.basename(args.image))[0]
+    if stem != "hfs_800k":
+        tag += "-" + stem.replace("_", "")
+    if args.fragment:
+        tag += "-frag"
+    if args.keep_extras:
+        tag += "-stock"
+    return tag
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
+    ap.add_argument("--image2", default=os.path.join(REPO, "fixtures",
+                                                     "dc42_800k.image"),
+                    help="the image mounted second, after the first has "
+                         "been dragged to the Trash.  A different container "
+                         "by default, so the run covers both questions; if "
+                         "mount2 fails, run it again with --image2 the same "
+                         "as --image to find out which of the two it was")
     ap.add_argument("--panel", default=os.path.join(REPO, "build", "m68k",
                                                     "MacMount.bin"))
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS))
@@ -458,6 +663,11 @@ def main():
                     help="skip giving the image a Desktop file first, which "
                          "is what a hand-made image looks like to a System 6 "
                          "Finder that cannot write to it")
+    ap.add_argument("--fragment", action="store_true",
+                    help="put the images on a volume whose free space is in "
+                         "pieces, so the capture must walk the extents "
+                         "overflow B-tree — with the Finder in memory beside "
+                         "the panel, which the probe tier cannot do")
     ap.add_argument("--keep-extras", action="store_true",
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
@@ -486,11 +696,15 @@ def main():
     imgvol = os.path.join(work, "paneltest.hfv")
     boot = os.path.join(work, "panel-boot.hfv")
 
-    # The image MacMount will be pointed at, as a file on a volume of its
-    # own.  Copied first: priming writes to it, and a committed fixture is
-    # not something a test may modify.
-    image = os.path.join(work, "panel-image.img")
-    shutil.copyfile(args.image, image)
+    # The images MacMount will be pointed at, as files on a volume of
+    # their own.  Copied first: priming writes to them, and a committed
+    # fixture is not something a test may modify.
+    images = []
+    for n, src in enumerate((args.image, args.image2)):
+        dst = os.path.join(work, "panel-image-%d%s"
+                           % (n + 1, os.path.splitext(src)[1]))
+        shutil.copyfile(src, dst)
+        images.append(dst)
 
     # Where a control panel lives.  System 6 keeps them loose in the
     # System Folder; System 7 moved them into a Control Panels folder, and
@@ -510,10 +724,28 @@ def main():
                              % path)
 
     if args.prime:
-        prime_desktop_file(boot, image, args.mem, work, args.system)
+        for n, image in enumerate(images):
+            prime_desktop_file(boot, image, args.mem, work, args.system,
+                               "prime%d" % (n + 1))
 
-    image_kb = os.path.getsize(image) // 1024
-    make_image_volume(image, imgvol, max(2048, image_kb * 2))
+    on_volume = list(zip(images, IMAGE_NAMES))
+    sizes_kb = [os.path.getsize(p) // 1024 for p in images]
+    if args.fragment:
+        chunk_kb, vol_kb = fragment_geometry(max(sizes_kb), sum(sizes_kb))
+        make_fragmented_volume(imgvol, vol_kb, IMAGE_VOLUME, on_volume,
+                               chunk_kb)
+    else:
+        make_volume(imgvol, max(2048, sum(sizes_kb) * 2), IMAGE_VOLUME,
+                    on_volume)
+
+    # Which rows the sequence will have to click on, worked out from
+    # what is on the volume rather than assumed.  A click on the wrong
+    # row does not produce an error, it produces a plausible screen and
+    # fifteen more steps aimed at coordinates nothing is at any more, so
+    # this is the last point at which it can be caught cheaply.
+    rows = image_rows(imgvol)
+    print("panel: %s on rows %s"
+          % (", ".join(IMAGE_NAMES), ", ".join(str(r) for r in rows)))
 
     dpy = Display()
     proc = None
@@ -523,9 +755,8 @@ def main():
                                 stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL,
                                 start_new_session=True)
-        mac = Mac(dpy, work, "sys%s%s" % (args.system,
-                                          "-stock" if args.keep_extras else ""))
-        for name, step in sequence(mac, args.system):
+        mac = Mac(dpy, work, photo_tag(args))
+        for name, step in sequence(mac, args.system, rows):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

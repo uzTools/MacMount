@@ -251,14 +251,26 @@ What is left, in the order it matters:
   than discovered. Closing it needs the driver to carry the file reference
   number back to whoever ejects, which is a field and a Status code.
 
-- **Only a raw 800K HFS image has been mounted by clicking.** The Disk
-  Copy, fragmented and 2352-byte cases go through exactly the same
-  capture, and the probe tiers cover them — but nothing has chosen one of
-  them in Standard File.
+- ~~**Only a raw 800K HFS image has been mounted by clicking.**~~ Closed.
+  A Disk Copy 4.2 image and a seven-piece fragmented one are both chosen
+  in Standard File and mounted at the 1 MB floor with the Finder
+  resident, a second image is mounted in the slot the first one left, and
+  the 2352-byte track is identified and refused by number.
+  `VERIFIED.md` has the table. What is still unclicked: `apm_hfs.img`,
+  `iso_basic.iso`, `mfs_400k.img` and `hfs_1440k.img`.
 
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled and
   the reason beside it is that there is no write path. That is §2.4; the
   panel is ready for it and is one constant away.
+
+- **The Trash gesture is unexercised on System 7.** Not a defect and not
+  a difference in MacMount: a System 7 Finder does not hold a mounted
+  read-only volume, so the panel's own Unmount succeeds a step earlier
+  and there is no volume left to drag by the time the sequence gets
+  there. Reaching it needs the sequence to mount again after the
+  unmount — a few more steps in `tools/vmac/panel.py`, no product
+  change. The same applies to the leftover-drive row. `VERIFIED.md` has
+  both as "not reached" rather than as gaps in MacMount.
 
 And one thing that is not MacMount's to fix, but which anybody using it
 will meet: **a System 6 Finder cannot create a desktop file on a read-only

@@ -95,7 +95,7 @@ tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1
 make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
 make macprobe7        # the same again on System 7.0.1, same emulated machine
-make maccdev          # drive the control panel with the mouse, on both systems
+make maccdev          # drive the control panel with the mouse, four runs
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
@@ -127,6 +127,7 @@ already builds. Neither is needed for `make test`.
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac |
 | `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |
+| `tools/vmac/hfsvol.py` | the test volume, contiguous or deliberately in holes |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |

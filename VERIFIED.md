@@ -198,11 +198,42 @@ at 4 MB, which is the least it boots in. Every row is a photograph in
 | the Finder opens the volume and lists what is inside | ✓ | ✓ |
 | the volume survives the panel being closed | ✓ | ✓ |
 | a reopened panel finds the mount it has no record of | ✓ | ✓ |
-| Unmount is refused, by name, while the Finder holds the volume | ✓ | ✓ |
-| dragging the volume to the Trash puts it away | ✓ | ✓ |
-| the panel notices, and clears the leftover drive | ✓ | ✓ |
+| a reopened panel calls a read-only volume read-only | ✓ | ✓ |
+| Unmount, with the Finder running | refused, `fBsyErr` | **succeeds** |
+| dragging the volume to the Trash puts it away | ✓ | not reached |
+| the panel notices, and clears the leftover drive | ✓ | not reached |
+| a second image is chosen and mounted after the first is gone | ✓ | ✓ |
 
-Two of those rows are results rather than features.
+**Five of those System 7 cells said ✓ for two milestones without ever
+having been run, and this document said they had been.** Nothing about
+MacMount changed: the harness's System 7 close box was three pixels above
+the actual box, so closing the panel merely activated it, and every step
+after that clicked at coordinates belonging to a window that was no
+longer in front — the Control Panels folder, which covers the panel's
+buttons exactly. The clicks went to the Finder, and the photographs
+showed a panel that had not changed, which looks identical to a panel
+that was asked to do nothing.
+
+It surfaced only because a step was added *after* the last one. A wrong
+coordinate in the final step of a sequence has nothing behind it to fail,
+which is worth remembering the next time a sequence grows: the new step
+tests the old ones.
+
+**Unmount is not the same on the two systems, and that is the Finder.**
+A System 6 Finder holds a mounted volume's desktop file open, so
+`PBUnmountVol` is `fBsyErr` and the Trash is the gesture that works. A
+System 7 Finder does not hold this volume at all: the panel's Unmount
+succeeds, the volume goes, and the Finder takes the icon off the desktop
+by itself. Same machine, same driver, same volume — only the System
+changed. `MACOS-NOTES.md` has it.
+
+The two "not reached" cells follow from that and are not failures: by the
+time the sequence gets to the Trash on System 7 the volume has already
+gone, so there is nothing to drag and no leftover drive to clear.
+Exercising them there needs the volume mounted again first, which the
+sequence does not do. `OPEN_ITEMS.md` §2.6.
+
+Three of the remaining rows are results rather than features.
 
 **One `nrct` rectangle serves both systems**, and it is the System 6 one.
 System 6 draws a cdev's items at their `DITL` coordinates inside the
@@ -219,13 +250,56 @@ windows does not change it. Dragging the volume to the Trash is the
 gesture that works — which is the one decision 16 asks for — and the
 panel's message says so rather than stopping at the refusal.
 
+### Which images have been mounted by clicking
+
+Every one of these is System 6.0.8 at the 1 MB floor, with the Finder and
+the Control Panel desk accessory in memory beside the panel. Each run
+mounts the first image, drags it to the Trash, and then mounts the second
+in the slot it left — the driver has one, so the second column is the
+question of whether the slot comes back.
+
+| run | mounted first | mounted second | photographs |
+|---|---|---|---|
+| contiguous | `hfs_800k.img`, raw HFS, 1 piece | `dc42_800k.image`, Disk Copy 4.2, 1 piece | `panel-sys6-*` |
+| fragmented | the same, **7 pieces** | the same, **7 pieces** | `panel-sys6-frag-*` |
+| a CD track | `cd_mode1_2352.bin` — identified, refused `-57` | — | `panel-sys6-cdmode12352-*` |
+
+**Both mounts in a run land on drive 7.** That number is the result, not
+the mount: one slot, given up when the *Finder* took the first volume away
+behind the panel's back, and reused. A second slot quietly allocated would
+say 8.
+
+**The panel says "7 pieces", so the extents overflow B-tree is walked with
+a Finder in memory.** Three runs come out of the file control block and
+four out of the tree, at the 1 MB floor, which is the one thing the probe
+tiers cannot ask: they are the boot shell with no Finder and no Control
+Panel beside them. The Disk Copy image in seven pieces is the hardest of
+these — six of its volume blocks are assembled from two places on the disk
+each, and its payload starts 84 bytes into the file so every block goes
+through the bounce buffer — and the Finder reads a file back out of it.
+
+**The CD track is identified and refused, and both halves are the point.**
+The file is called `A Test.img` on the volume and the panel calls it a
+"2352-byte CD track, ISO 9660, 42K" with the volume name `MACMOUNT TEST`
+read out of the image, which is detection by content demonstrated through
+the interface rather than in the core. Then Mount says "The system
+refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3
+describes, reported by number instead of nothing happening.
+
+**Not clicked on yet:** `apm_hfs.img`, `iso_basic.iso`, `mfs_400k.img`,
+`hfs_1440k.img`. The first three are covered by the probe tiers and the
+last by nothing.
+
 **What the panel needs from the image, and does not supply.** A System 6
 Finder cannot create a desktop file on a read-only volume: it alerts and
 puts the volume away again, exactly as it does with a real locked floppy.
 Every image no Finder has ever written to hits this, which is every fixture
 here. `tools/vmac/panel.py` gives the image one to begin with, by handing
-it to the emulator as an ordinary writable floppy for a single boot. An
-image made from a real disk already has one. See `OPEN_ITEMS.md` §2.6.
+it to the emulator as an ordinary writable floppy for a single boot. Mini
+vMac will only take a raw image that way, so a Disk Copy 4.2 image has its
+payload cut out, primed, and put back with the header's data checksum
+corrected. An image made from a real disk already has one. See
+`OPEN_ITEMS.md` §2.6.
 
 ## Never run anywhere
 
@@ -257,9 +331,9 @@ image made from a real disk already has one. See `OPEN_ITEMS.md` §2.6.
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- **A second image, or a second mount.** One image has been mounted at a
-  time, which is all `MM_DRVR_MAX_MOUNTS` allows; choosing a second image
-  after unmounting the first has not been exercised on a machine.
-- **Any image but a raw 800K HFS one, through the panel.** The Disk Copy,
-  fragmented and CD cases are covered by the probe tiers, which use the
-  same capture — but not by a click.
+- **Two volumes mounted at once.** One at a time is all
+  `MM_DRVR_MAX_MOUNTS` allows, and mounting a second *after* the first is
+  gone is now run on a machine — but nothing has asked for two.
+- **An image chosen through the panel on a volume that is not the one
+  Standard File opens on.** Both images in a run sit on `MMTest`, so the
+  second choice never changes volume.

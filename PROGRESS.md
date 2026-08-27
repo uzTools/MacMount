@@ -460,6 +460,123 @@ words until the worst case fitted.
 
 ---
 
+## M13 — the other images, by clicking
+
+`tools/vmac/hfsvol.py`, `tools/vmac/panel.py`. No new MacMount code. M12
+mounted one image through the panel — a raw 800K HFS one — and the claim
+that the Disk Copy, fragmented and CD cases worked there too rested on
+"the panel and the probe call the same capture". That is an argument, and
+the argument is even correct, but `VERIFIED.md` does not hold arguments.
+It is also the shape of reasoning the previous commit was about: a gap in
+the testing turned into a property of the software.
+
+**What the runs found**, all on System 6.0.8 at the 1 MB floor with the
+Finder resident:
+
+- A **Disk Copy 4.2** image mounts by being clicked on, is described as
+  "Disk Copy 4.2, HFS, 800K", and the Finder reads a file out of it.
+- A **second image mounts after the first is gone** — dragged to the
+  Trash, which is the Finder unmounting it behind the panel's back — and
+  it lands on **drive 7, the same drive number as the first**. One slot,
+  released and reused. That is the row worth having: M12 fixed a stranded
+  drive queue entry that only a click could find, and this is the case
+  that would show another one.
+- **Fragmented**, both images in **seven pieces**, which the panel says on
+  its own description line. The extents overflow B-tree is therefore
+  walked with a Finder and a Control Panel desk accessory in memory at
+  1 MB — the one question the probe tiers cannot ask, because they are
+  the boot shell with nothing else running.
+- The **2352-byte CD track** is identified through the panel as a
+  "2352-byte CD track, ISO 9660, 42K" with the volume name read out of
+  the image, and Mount reports `-57`. It is called `Test.img` on the test
+  volume, so that is detection by content demonstrated through the
+  interface rather than in the core.
+
+**The fragmented run failed the first time, and that is the part worth
+writing down.** `make_fragmented_volume` leaves half its filler chunks in
+place to hold the holes open, named `F001`, `F003` — which sort *above*
+`Test.img` in Standard File. The script clicks a row, so it clicked a
+filler file, and the panel said "Not a recognised disk image": the correct
+answer to a question nobody asked. Every step after it ran, every
+photograph was taken, and the exit status was zero.
+
+Two changes, and the second is the one that generalises. The filler is
+named to sort after the images, with the reason written next to the name.
+And `panel.py` now checks on Linux, before the emulator starts, that the
+images are the first files on the volume — so a click on the wrong row is
+an error rather than a plausible screen. Anything found by *position* on
+a screen needs a check like that, because the failure mode of a wrong
+position is never an error.
+
+**Then System 7 failed the same way for a different reason, and that one
+was worth the whole detour.** Its run chose `Desktop DF` and the panel
+said "Bad argument". The cause is that what the Finder leaves on a volume
+is not a fixed thing: System 6 writes one invisible `Desktop` file, and
+System 7 writes that on a small volume and the two desktop *database*
+files on a larger one — measured here on 2048 KB and 3238 KB, same system,
+same machine. Standard File lists invisible files, so each one takes a row
+above the images, and putting a second image on the volume had pushed it
+over whatever the threshold is.
+
+The first instinct was to encode the rule — one Desktop file below 2 MB,
+two above. That is a prediction from two data points, and the failure mode
+of getting it wrong is the same plausible screen. So the images are named
+to sort before anything the Finder can add instead, which makes the
+question not arise, and the pre-boot check confirms they still do. The
+`VERIFIED.md` System 7 column was **not** wrong — it was checked, by
+re-running the previous code, which chose the right file on a volume small
+enough to get a plain `Desktop` file.
+
+**Then System 7 turned out never to have been tested past step nine.**
+Its close box coordinate was three pixels above the close box, so the
+panel never closed; the Control Panels folder window — which covers the
+panel's buttons exactly — stayed in front, and every later click went to
+the Finder. Five rows in `VERIFIED.md`'s System 7 column had said ✓ since
+M12 on the strength of photographs showing a panel that had not changed,
+which is what a panel asked to do nothing also looks like. Fixed by
+measuring the box, by reopening the *panel* rather than the folder on
+System 7, and by clicking the part of the panel window the folder does
+not cover. All five now run.
+
+**And a real bug, in MacMount rather than in the harness.** A reopened
+panel called a read-only volume "Mounted for writing on drive 7" — on
+both systems, in every photograph since M12, unread. It took the
+write-protect state from its own copy of the mount request, which is
+empty in a panel that has just been opened on somebody else's mount.
+Decision 28 says the panel asks the machine, and the machine knows:
+announcing write protection (decision 2) is what makes the File Manager
+mark the VCB locked, and `PBHGetVInfoSync` — which the panel was already
+calling, for the volume name — returns it in `ioVAtrb`. Telling a user
+their read-only volume is mounted for writing is the failure decision 3
+exists to prevent, and it was one field away in a call already being
+made.
+
+**One difference between the systems, and it is the Finder's.** A System 6
+Finder holds a mounted volume's desktop file open, so the panel's Unmount
+is `fBsyErr` and the Trash is the gesture that works. A System 7 Finder
+does not hold this volume: Unmount succeeds and the icon goes. Same
+machine, same driver. It means the Trash row cannot be reached on System
+7 by this sequence, which `VERIFIED.md` records as "not reached" rather
+than as a ✓ or a defect.
+
+**And the volume builder is now one implementation.** `probe.py` and
+`panel.py` had a `make_image_volume` each and only one had the
+fragmentation machinery, so the panel tier could not fragment anything.
+Both now call `tools/vmac/hfsvol.py`, which takes the volume's name and a
+list of files because that is what actually differs between them: the
+probe finds its image by a name compiled into `mac/mm_probe.c`, the panel
+finds its by being clicked on, and the panel needs two.
+
+**Priming had to learn about containers.** A System 6 Finder cannot create
+a desktop file on a read-only volume, so `panel.py` gives each fixture one
+in advance by handing it to the emulator as a writable floppy for a single
+boot. Mini vMac will only take a raw image that way. So a Disk Copy 4.2
+image has its payload cut out at offset 84, primed, and put back with the
+header's data checksum recomputed — checked on Linux before any of this
+ran: invisible `Desktop` file present, both checksums agreeing again.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

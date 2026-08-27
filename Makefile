@@ -245,6 +245,9 @@ cdev: $(M68K_BUILD)/MacMount.bin
 maccdev: cdev
 	python3 tools/vmac/panel.py --system 6
 	python3 tools/vmac/panel.py --system 7
+	python3 tools/vmac/panel.py --system 6 --fragment
+	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+		--image fixtures/cd_mode1_2352.bin
 
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png

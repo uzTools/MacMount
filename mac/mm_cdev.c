@@ -357,8 +357,9 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * panel that read the drive queue alone would report a mount that is
      * not there — which is the one thing these four lines must never do.
      */
-    Boolean mounted  = (pan->volRef != 0);
-    Boolean stranded = (pan->driveNum != 0 && pan->volRef == 0);
+    Boolean mounted   = (pan->volRef != 0);
+    Boolean stranded  = (pan->driveNum != 0 && pan->volRef == 0);
+    Boolean volLocked = false;
     Str255  s;
 
     /* ---- the image ---- */
@@ -408,8 +409,24 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
         hp.volumeParam.ioNamePtr    = volName;
         hp.volumeParam.ioVRefNum    = pan->volRef;
         hp.volumeParam.ioVolIndex   = 0;
-        if (PBHGetVInfoSync(&hp) == noErr)
+        if (PBHGetVInfoSync(&hp) == noErr) {
             pcatp(s, volName);
+            /*
+             * Decision 28, in the place it is easiest to get wrong: ask
+             * the machine, do not remember.  Whether the volume is
+             * read-only used to be read out of the panel's own copy of
+             * the mount request, which is zero in a panel that has just
+             * been opened on somebody else's mount — so a reopened panel
+             * called a read-only volume "mounted for writing", which is
+             * the exact failure decision 3 exists to prevent.
+             *
+             * The File Manager knows, because announcing write protection
+             * is what decision 2 is for: it marks the VCB locked at mount
+             * time.  Bit 7 is hardware-locked, bit 15 software-locked,
+             * and either one means the same thing to a user.
+             */
+            volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
+        }
         else
             pcat(s, "(mounted)");
     } else if (pan->haveImage && pan->cap.info.dispNameLen != 0) {
@@ -473,8 +490,8 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             pcatnum(s, (long)pan->lastErr);
         }
     } else if (mounted) {
-        pcat(s, pan->spec.writeProtected ? "Mounted read-only on drive "
-                                         : "Mounted for writing on drive ");
+        pcat(s, volLocked ? "Mounted read-only on drive "
+                          : "Mounted for writing on drive ");
         pcatnum(s, (long)pan->driveNum);
         pcat(s, ".");
     } else if (stranded) {

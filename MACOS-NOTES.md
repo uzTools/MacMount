@@ -284,7 +284,7 @@ volume does go.
 nothing.
 *Where:* `driver/mm_drvr.c`, `drvr_mount` and `mm_drvr_status`.
 
-### The Finder holds a mounted volume's desktop file open
+### A System 6 Finder holds a mounted volume's desktop file open
 
 `PBUnmountVol` on a volume the Finder is showing returns `fBsyErr`, always,
 and closing the volume's windows does not change it.  So a control panel's
@@ -293,7 +293,18 @@ that does work is dragging the volume to the Trash — which is the one
 decision 16 asks for.  Saying so in the error message is the difference
 between a refusal and a dead end.
 
-*Where:* `mac/mm_cdev.c`, the `fBsyErr` branch of `refresh`.
+**System 7 does not do this**, on the same machine and the same volume: the
+panel's Unmount succeeds while the Finder is running, the volume goes, and
+the Finder takes its icon off the desktop without being asked.  So the
+`fBsyErr` message is a System 6 path that a System 7 user never sees, and
+a sequence written around the refusal has to be told which system it is
+on — not because MacMount differs, but because the Finder does.
+
+Both were measured on the same emulated Macintosh Plus with only the
+System changed, which is the whole reason the Sys 7 tier exists.
+
+*Where:* `mac/mm_cdev.c`, the `fBsyErr` branch of `refresh`;
+`tools/vmac/panel.py`, `trash`.
 
 ### A System 6 Finder cannot create a desktop file on a read-only volume
 
@@ -315,6 +326,42 @@ a volume still mounted when the emulator stops has its "unmounted cleanly"
 bit clear and the next Finder to see it offers to repair it instead.
 
 *Where:* `tools/vmac/panel.py`, `prime_desktop_file`.
+
+### Priming a container means priming its payload
+
+Mini vMac takes a raw floppy image and nothing else, so an image that is
+not raw cannot be handed to it to be primed.  A Disk Copy 4.2 image is
+primed by cutting its payload out at offset 84, priming that, and putting
+it back — and then the header's data checksum at offset 72 has to be
+recomputed, or the file stops being the format it claims to be.  MacMount
+does not verify that checksum; the next thing to read the fixture would be
+right to.
+
+*Where:* `tools/vmac/panel.py`, `prime_desktop_file` and `dc42_payload`.
+
+### What the Finder leaves on a volume is not the same file every time
+
+A System 6 Finder writes one invisible `Desktop` file.  A System 7 Finder
+writes the same thing on a small volume and the two desktop *database*
+files `Desktop DB` and `Desktop DF` on a larger one — measured on the same
+system and the same machine, on volumes of 2048 KB and 3238 KB.
+
+It matters because `SFGetFile` asked for every type lists invisible files,
+so each one takes a row in Standard File's list above anything sorting
+after it.  A test that finds its file by clicking on a row therefore
+clicks on a *different file* depending on how big the volume it built was,
+and the panel's answer to that — "Bad argument" for a desktop database —
+is a legible message in a run that then keeps clicking at coordinates
+nothing is at any more.
+
+*Symptom:* a run that chose the right file yesterday chooses `Desktop DF`
+today, after a change that only made the volume bigger.
+
+*What to do:* do not predict what the Finder will add.  `panel.py` names
+its images to sort before all of it and checks, before the emulator
+starts, that they are still the first files on the volume.
+
+*Where:* `tools/vmac/panel.py`, `IMAGE_NAMES` and `image_rows`.
 
 ### The boot shell is looked up in the blessed folder
 
