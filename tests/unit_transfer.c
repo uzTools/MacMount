@@ -196,7 +196,7 @@ void test_transfer(void)
     map.count = 1;
     map.totalBytes = 8u * 512u;              /* two sectors' worth */
     map.extent[0].byteCount = 8u * 512u;
-    map.extent[0].fileOffset = 0;
+    map.extent[0].fileOffset = 16;          /* the first payload byte */
     map.extent[0].sectorSize = 2352;
     map.extent[0].dataOffset = 16;
     map.extent[0].dataLength = 2048;
@@ -420,6 +420,155 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
     free(expect);
     free(disk);
     free(data);
+}
+
+/* ------------------------------------------------------------------ */
+/* A seam inside a sector's payload                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Split a 2352-byte track at one chosen byte and read the whole volume
+ * back.  Returns the largest sectorSkew the composed map carried, so the
+ * caller can insist that the sweep actually reached the case.
+ *
+ * That insistence is the point of this test existing separately.  The
+ * fixture sweep above splits on 512-byte boundaries, and for this fixture
+ * every one of those lands inside a sector's ECC field — which carries no
+ * volume bytes, so the seam needs no skew and the new path is never taken.
+ * It passed without exercising any of this, which is exactly the trap
+ * decision 24 is about.
+ */
+static uint32_t seam_round_trip(const char *name, uint32_t splitAt,
+                                uint32_t bounce)
+{
+    uint8_t         *data, *disk, *expect, *got;
+    uint32_t         len, i, diskBytes, volBytes, maxSkew = 0;
+    uint8_t          scratch[MM_SCRATCH_MIN];
+    uint8_t          bounceBuf[4096];
+    MemImage         img;
+    MMReader         r;
+    MMImageInfo      info;
+    MMExtentMap      virt, composed;
+    MMFileExtentList host;
+    FakeDisk         fd;
+    MMDevice         dev;
+
+    data = fixture_load(name, &len);
+    if (!data)
+        return 0;
+
+    img.data = data; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+
+    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk
+        || mm_build_map(&info, &virt) != kMMOk
+        || splitAt == 0 || splitAt >= len) {
+        free(data);
+        return 0;
+    }
+
+    /* Two runs, the second one earlier on the disk than the first, so a
+       map that ignores fileOffset cannot pass. */
+    diskBytes = 2u * len + 3u * 65536u;
+    disk = (uint8_t *)calloc(diskBytes, 1);
+    if (!disk) {
+        free(data);
+        return 0;
+    }
+
+    memset(&host, 0, sizeof(host));
+    memcpy(disk + len + 65536u, data, splitAt);
+    host.extent[0].fileOffset = 0;
+    host.extent[0].byteCount = splitAt;
+    host.extent[0].deviceOffset = len + 65536u;
+    memcpy(disk + 4096u, data + splitAt, len - splitAt);
+    host.extent[1].fileOffset = splitAt;
+    host.extent[1].byteCount = len - splitAt;
+    host.extent[1].deviceOffset = 4096u;
+    host.count = 2;
+    host.totalBytes = len;
+
+    /* There is no alignment reason left to refuse; any split must work. */
+    if (mm_compose_map(&virt, &host, &composed) != kMMOk) {
+        mm_test_fail(__FILE__, __LINE__, "%s split at %lu did not compose",
+                     name, (unsigned long)splitAt);
+        free(disk);
+        free(data);
+        return 0;
+    }
+
+    for (i = 0; i < composed.count; i++) {
+        if (composed.extent[i].sectorSkew > maxSkew)
+            maxSkew = composed.extent[i].sectorSkew;
+    }
+
+    disk_init(&fd, disk, diskBytes, &dev);
+
+    volBytes = composed.totalBytes;
+    expect = (uint8_t *)malloc(volBytes);
+    got    = (uint8_t *)malloc(volBytes);
+    if (!expect || !got) {
+        free(expect); free(got); free(disk); free(data);
+        return maxSkew;
+    }
+
+    /* What the volume should hold, straight out of the fixture through
+       the uncomposed map, a contiguous piece at a time. */
+    for (i = 0; i < volBytes; ) {
+        uint32_t fileOff, contig, take;
+
+        CHECK_EQ(mm_map_locate(&virt, i, &fileOff, &contig), kMMOk);
+        take = (contig < volBytes - i) ? contig : volBytes - i;
+        memcpy(expect + i, data + fileOff, take);
+        i += take;
+    }
+
+    memset(got, 0, volBytes);
+    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, volBytes / 512u, got,
+                              bounceBuf, bounce), kMMOk);
+    if (memcmp(got, expect, volBytes) != 0) {
+        for (i = 0; i < volBytes; i++) {
+            if (got[i] != expect[i]) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "%s split at %lu: byte %lu differs "
+                             "(skew %lu, bounce %lu)", name,
+                             (unsigned long)splitAt, (unsigned long)i,
+                             (unsigned long)maxSkew, (unsigned long)bounce);
+                break;
+            }
+        }
+    }
+
+    free(expect); free(got); free(disk); free(data);
+    return maxSkew;
+}
+
+void test_transfer_seams(void)
+{
+    static const char *kName = "cd_mode1_2352.bin";
+    uint32_t at, bounce, sawSkew = 0;
+
+    if (!fixture_exists(kName))
+        return;
+
+    /*
+     * Sweep the split across several whole sectors with a stride coprime
+     * to both 2352 and 2048, so the seam lands in the sync and header, in
+     * the payload at every offset within it, and in the ECC — rather than
+     * repeatedly in the same relative place.
+     */
+    for (bounce = 512; bounce <= 4096; bounce *= 8) {
+        for (at = 512; at < 5u * 2352u; at += 17) {
+            uint32_t skew = seam_round_trip(kName, at, bounce);
+
+            if (skew != 0)
+                sawSkew++;
+        }
+    }
+
+    /* And the sweep has to have reached the case it exists for.  Without
+       this the test could pass while never once splitting a payload. */
+    CHECK(sawSkew > 100);
 }
 
 void test_transfer_fixtures(void)

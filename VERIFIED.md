@@ -35,6 +35,7 @@ image, none of which can be committed.
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
 | extents overflow B-tree walk | ✓ | ✓ | ✓ | ✓ |
 | a seam inside a 512-byte block | ✓ | ✓ | ✓ | ✓ |
+| a seam inside a sector payload (`sectorSkew`) | ✓ | ✓ | ✓ | ✓ |
 | composition to device offsets | ✓ | ✓ | ✓ | ✓ |
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
 | shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
@@ -62,21 +63,36 @@ tried to mount.
 And on a volume whose free space was deliberately broken into 128 KB holes,
 so the file lands in more runs than a file control block can hold:
 
-| image | runs | blocks agree | seam blocks | mounts | file read back |
-|---|---|---|---|---|---|
-| `hfs_800k.img` — raw HFS | 7 | 62/62, 4M and 1M | 0 | ✓ 4M, 1M | ✓ |
-| `dc42_800k.image` — Disk Copy 4.2 | 7 | 62/62, 1M | 6/6 | ✓ 1M | ✓ |
+| image | runs | blocks agree | seam blocks | deepest skew | mounts | file read back |
+|---|---|---|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 7 | 62/62, 4M and 1M | 0 | 0 | ✓ 4M, 1M | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2 | 7 | 62/62, 1M | 6/6 | 0 | ✓ 1M | ✓ |
+| `cd_mode1_2352.bin` — Mode 1 CD track | 5 | 42/42, 1M | 2/2 | 1568 | `-57` | — |
 
-The first is the extents overflow B-tree being walked on a Macintosh Plus:
-three descriptors out of the FCB, four more out of the tree, seven runs
-after merging. Its runs all begin on 512-byte boundaries, so it has no
-seams — the zero in that column is a fact about the format, not a gap.
+Three shapes of seam, and they fail in three different places.
 
-The second is the case that was impossible until the volume was addressed
-in bytes. A Disk Copy 4.2 payload starts 84 bytes into the file, so every
-one of its six run boundaries falls *inside* a 512-byte volume block: the
-first 428 bytes of that block in one place on the disk and the last 84
-somewhere else entirely.
+**Raw HFS** has none. Its runs begin on 512-byte boundaries because
+allocation blocks are multiples of 512, so both zeroes there are facts
+about the format rather than gaps in the testing. What it does exercise is
+the extents overflow B-tree: three descriptors out of the FCB, four more
+out of the tree, seven runs after merging.
+
+**Disk Copy 4.2** puts its payload 84 bytes into the file, so every one of
+its six run boundaries falls *inside* a 512-byte volume block — the first
+428 bytes of that block in one place on the disk and the last 84 somewhere
+else entirely. Impossible to describe until the volume was addressed in
+bytes.
+
+**The 2352-byte track** splits inside a sector's *payload*, which needs
+`sectorSkew` on top of that: a run boundary aligns with a 2352-byte sector
+only once in 147 allocation blocks, so this is the normal case for a
+fragmented track and not the exotic one. "deepest skew 1568" is the proof
+the run reached it — a seam in the ECC field would have needed no skew and
+reported zero, which is what the first attempt did.
+
+Its `-57` is `extFSErr` and says nothing about the map: the 42-block
+comparison is what verifies the map, and ISO 9660 still wants an external
+file system (`OPEN_ITEMS.md` §2.3).
 
 **"seam blocks 6/6" means all six were read and compared, not sampled.**
 The probe finds them from the composed map and checks each one explicitly,
@@ -117,9 +133,9 @@ refuse it. MFS mounting is untested, not broken.
 - **Asynchronous completion.** The driver's read is synchronous.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
-- **A 2352-byte track fragmented mid-sector on a Macintosh.** Refused by
-  name, which is correct behaviour and not a mount; the refusal itself has
-  only been exercised on the host.
+- **A fragmented image mounted from a multi-level extents tree.** The test
+  volume's tree is one leaf deep; the index-node descent is covered on the
+  host only.
 - **A fragmented image on a volume with a multi-level extents tree.** The
   test volume's tree is one leaf; the descent through index nodes is
   covered on the host and has never run on a Macintosh.

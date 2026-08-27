@@ -42,7 +42,8 @@ payload starts 84 bytes in, so a run boundary always falls *inside* a
 end there and the read path assembles the block from both runs.
 
 Seven runs, six blocks split across two places on the disk, mounted and
-read back on the same 1 MB machine.
+read back on the same 1 MB machine. A 2352-byte CD track in five runs,
+split 1568 bytes into a sector's payload, reads back correctly too.
 
 Not yet: writing, the shadow file, ISO 9660 through Foreign File Access,
 and the control panel. `make macprobe` is a test application, not a
@@ -51,10 +52,10 @@ product.
 ```
 $ make check
 ...
-291620 checks, 0 failures
+321627 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
-check_driver: 3675 bytes
+check_driver: 3715 bytes
 ```
 
 ## Building
@@ -112,10 +113,12 @@ driver knows nothing else:
 typedef struct {
     uint32_t virtOffset;   /* first byte of the volume this extent covers */
     uint32_t byteCount;    /* how many bytes of the volume it covers      */
-    uint32_t fileOffset;   /* byte offset within the image file */
+    uint32_t fileOffset;   /* byte offset within the image file, of the
+                              extent's first byte */
     uint16_t sectorSize;   /* 2048, 2352, 512 ... */
     uint16_t dataOffset;   /* offset of useful bytes inside each sector */
     uint16_t dataLength;
+    uint16_t sectorSkew;   /* how far into its payload the first byte sits */
 } VExtent;
 ```
 
@@ -125,9 +128,9 @@ floppy image is one extent; a Disk Copy 4.2 image is one extent past its
 `dataOffset` and 2352-byte sectors. There is no separate path for small
 images and no second engine for modern systems.
 
-The volume is addressed in **bytes**. An extent may begin and end part-way
-through a 512-byte volume block, `mm_map_locate` returns a short count when
-it does, and `mm_transfer_read` loops on that count. See "seams", below.
+The volume is addressed in **bytes**, and `sectorSkew` lets an extent begin
+part-way through a sector's payload. `mm_map_locate` returns a short count
+at a seam and `mm_transfer_read` loops on it. See "seams", below.
 
 Supported today: raw floppy and hard-disk images, Disk Copy 4.2, raw
 ISO/CDR, raw HFS, `.bin`/`.cue` Mode 1/2352, and Apple Partition Maps.
@@ -183,15 +186,32 @@ unaligned device offsets does the actual reads. `make macprobefrag` checks
 every seam block explicitly rather than sampling, because 62 samples across
 1600 blocks would miss all six of them.
 
+There is a second, deeper version of the same problem. A 2352-byte CD
+sector carries 2048 bytes of payload between sync, header and ECC, and a
+run boundary aligns with one only once every 147 allocation blocks — so a
+fragmented track is nearly always split *inside a payload*, with one
+2048-byte payload in two places on the disk. `sectorSkew` records how far
+into its payload an extent resumes:
+
+```
+rel  = b - virtOffset
+gaps = (sectorSkew + rel) / dataLength
+file = fileOffset + rel + gaps * (sectorSize - dataLength)
+```
+
+For a raw image `sectorSize == dataLength`, the gap term is zero, and this
+is the plain addition it always was.
+
 | | fragmented file |
 |---|---|
 | raw images | fine — a sector is 512 bytes, and so is every run boundary |
-| Disk Copy 4.2 | **fine** — seams fall inside blocks and are described as such |
-| 2352-byte tracks | refused if a boundary falls inside a sector, since one 2048-byte payload would be in two places and the sector arithmetic counts from a payload boundary |
+| Disk Copy 4.2 | fine — seams fall inside blocks and are described as such |
+| 2352-byte tracks | fine — seams fall inside payloads and `sectorSkew` says how far in |
 
-What is still refused is refused by name (`kMMErrFragmented`), and the
-remedy is a contiguous copy — the same `PBAllocContig` the shadow file
-already uses.
+**There is no alignment reason left to refuse an image.** The only
+remaining refusal is a file in more runs than `MM_MAX_EXTENTS`, and the
+remedy for that is a contiguous copy — the same `PBAllocContig` the shadow
+file already uses.
 
 ## On a real Macintosh
 

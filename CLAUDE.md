@@ -52,20 +52,35 @@ The parser compiles any supported image into a **virtual extent map**, and the d
 typedef struct {
     uint32_t virtOffset;   /* first byte of the volume this extent covers */
     uint32_t byteCount;    /* how many bytes of the volume it covers      */
-    uint32_t fileOffset;   /* byte offset within the image file */
+    uint32_t fileOffset;   /* byte offset within the image file, of the
+                              extent's first byte */
     uint16_t sectorSize;   /* 2048, 2352, 512 ... */
     uint16_t dataOffset;   /* offset of useful bytes inside each sector */
     uint16_t dataLength;
+    uint16_t sectorSkew;   /* how far into its payload the first byte sits */
 } VExtent;
 ```
 
-The volume is addressed in **bytes**, not blocks, and an extent may begin
-and end part-way through a 512-byte volume block. That is what lets a
-fragmented Disk Copy 4.2 image mount: its payload starts 84 bytes into the
-file, so a run boundary always falls inside a block, and one block with two
-device offsets is not something a block-indexed extent can describe. An
-extent that simply ends where the run ends can. `mm_map_locate` returns a
-short count there and `mm_transfer_read` loops on it.
+Volume byte `b` inside an extent lives at
+
+```
+rel  = b - virtOffset
+gaps = (sectorSkew + rel) / dataLength
+file = fileOffset + rel + gaps * (sectorSize - dataLength)
+```
+
+One formula: walk `rel` bytes of payload, and step over the sync, header and
+ECC every time you cross a payload boundary. For a raw image
+`sectorSize == dataLength`, the second term is zero, and it is plain
+addition.
+
+The volume is addressed in **bytes**, not blocks, and `sectorSkew` lets an
+extent begin part-way through a sector's payload. Together they mean there
+is **no alignment reason left to refuse an image** — a run boundary may fall
+on a block boundary, inside a block, or inside a payload, and all three are
+describable. `mm_map_locate` returns a short count at the seam and
+`mm_transfer_read` loops on it. The only remaining refusal is running out of
+extents.
 
 A format is supported if and only if it compiles down to this map.
 
@@ -81,7 +96,7 @@ A format is supported if and only if it compiles down to this map.
 
 1. **Read-only by default, always.** Writing is an explicit opt-in checkbox, disabled when unavailable. Mounting read/write dirties an image even when the user touches nothing: HFS rewrites the MDB, the Finder writes window positions and updates the Desktop DB.
 2. **Announce the protection, don't just refuse writes.** Set `writeProt` in `DrvSts` *and* return `wPrErr`. The announcement is what makes the File Manager mark the VCB read-only at mount time and skip rewriting the MDB.
-3. **The write checkbox is disabled for many reasons, not just a locked file:** locked host volume, network share without write access, file already open elsewhere, intrinsically non-writable format, an image whose physical layout the extent map cannot describe. **Always display the reason next to the disabled control.** Plain fragmentation is no longer one of those reasons — see decision 20 — and what is left is the narrow case in `OPEN_ITEMS.md` §2.2. A reason that no longer applies is worse than a missing one, because the user cannot act on it.
+3. **The write checkbox is disabled for many reasons, not just a locked file:** locked host volume, network share without write access, file already open elsewhere, intrinsically non-writable format, an image whose physical layout the extent map cannot describe. **Always display the reason next to the disabled control.** Fragmentation is not one of those reasons at all any more — see decision 20 — and a reason that no longer applies is worse than a missing one, because the user cannot act on it.
 4. **Read-only-ness follows the file system being exposed, never the container format or the extension.** An `.iso` containing an HFS partition exposes a writable HFS volume. ISO 9660 itself has no allocation bitmap and no replacement structures, so it is read-only as a file system.
 5. **The write choice is never sticky per image.** A remembered "read/write" flag is exactly the mechanism that causes the accident we are preventing.
 6. **Shadow file for real writes** (later phase, but design for it now): writes land in a side file, the original is never opened for writing during the session. Merging is a deliberate, named, discardable action.
@@ -129,8 +144,9 @@ An 800K HFS image and a Disk Copy 4.2 image mount on System 6.0.8 on a
 Macintosh Plus at the 1 MB floor target, and the Mac's own File Manager
 reads a file back out of one. Fragmented images mount there too —
 including a Disk Copy image in seven runs, six of whose volume blocks are
-assembled from two places on the disk each.** Do not re-plan or re-do
-that work.
+assembled from two places on the disk each, and a 2352-byte CD track in
+five runs with a payload split across two places.** Do not re-plan or
+re-do that work.
 
 This file holds the constraints and the settled decisions. It does not
 track state. The authoritative status is:

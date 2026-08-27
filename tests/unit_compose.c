@@ -29,7 +29,10 @@ static void set_virt(MMExtentMap *m, uint32_t fileOffset, uint32_t blocks,
     m->totalBytes = blocks * 512u;
     m->extent[0].virtOffset = 0;
     m->extent[0].byteCount  = blocks * 512u;
-    m->extent[0].fileOffset = fileOffset;
+    /* The first payload byte, not the sector start — the same thing
+       mm_build_map stores, since fileOffset names the extent's own first
+       byte and dataOffset has been absorbed into it. */
+    m->extent[0].fileOffset = fileOffset + dOff;
     m->extent[0].sectorSize = sect;
     m->extent[0].dataOffset = dOff;
     m->extent[0].dataLength = dLen;
@@ -355,7 +358,8 @@ void test_compose(void)
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 2);
     CHECK_EQ(out.extent[1].virtOffset, 200u * 512u);
-    CHECK_EQ(out.extent[1].fileOffset, 8000000u);
+    CHECK_EQ(out.extent[1].fileOffset, 8000000u + 16u);   /* first payload */
+    CHECK_EQ(out.extent[1].sectorSkew, 0);                /* on a boundary */
     CHECK_EQ(mm_map_locate(&out, 200u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 8000000u + 16u);
 
@@ -363,16 +367,49 @@ void test_compose(void)
      * ---- A 2352-byte track split inside a sector. ----
      *
      * Allocation blocks are multiples of 512 and sectors are 2352 bytes,
-     * so a boundary landing mid-sector is the normal case rather than the
-     * exotic one. One 2048-byte payload would be in two places on the
-     * disk, and no VExtent can describe that. Refusing by name is the
-     * whole point — the alternative is a volume that reads plausible
-     * rubbish.
+     * so the two coincide once every 147 blocks: a boundary landing
+     * mid-sector is not the exotic case, it is essentially every case.
+     * One 2048-byte payload ends up in two places on the disk, and until
+     * sectorSkew existed no VExtent could say that and the image was
+     * refused.
+     *
+     * The run boundary is at file byte 102400.  Payload 43 begins at
+     * 43 * 2352 + 16 = 101152, so the seam falls 1248 bytes into it, and
+     * the first extent covers 43 whole payloads plus those 1248 bytes:
+     * 43 * 2048 + 1248 = 89312 volume bytes.
      */
     memset(&host, 0, sizeof(host));
     add_host(&host, 0,      100u * 1024u, 3000000u);
     add_host(&host, 100u * 1024u, 200u * 1024u, 8000000u);
-    CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMErrFragmented);
+    CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
+    CHECK_EQ(out.count, 2);
+    CHECK_EQ(out.totalBytes, 400u * 512u);
+
+    CHECK_EQ(out.extent[0].virtOffset, 0);
+    CHECK_EQ(out.extent[0].byteCount, 89312u);
+    CHECK_EQ(out.extent[0].fileOffset, 3000000u + 16u);
+    CHECK_EQ(out.extent[0].sectorSkew, 0);
+    CHECK_EQ(out.extent[1].virtOffset, 89312u);
+    CHECK_EQ(out.extent[1].byteCount, 204800u - 89312u);
+    CHECK_EQ(out.extent[1].fileOffset, 8000000u);
+    CHECK_EQ(out.extent[1].sectorSkew, 1248u);
+
+    /* The last byte before the seam is the last byte of the first run. */
+    CHECK_EQ(mm_map_locate(&out, 89311u, &off, &contig), kMMOk);
+    CHECK_EQ(off, 3000000u + 102400u - 1u);
+    CHECK_EQ(contig, 1);
+
+    /* Its continuation is five megabytes away, and what is left of that
+       payload is 800 bytes — a short count inside a sector, which is
+       exactly what could not be expressed before. */
+    CHECK_EQ(mm_map_locate(&out, 89312u, &off, &contig), kMMOk);
+    CHECK_EQ(off, 8000000u);
+    CHECK_EQ(contig, 2048u - 1248u);
+
+    /* And the payload after the seam steps over one lot of ECC. */
+    CHECK_EQ(mm_map_locate(&out, 89312u + 800u, &off, &contig), kMMOk);
+    CHECK_EQ(off, 8000000u + 800u + (2352u - 2048u));
+    CHECK_EQ(contig, 2048);
 
     /* A raw image split at the very same place is fine, because every
        512-byte sector boundary is also an allocation block boundary.
@@ -505,62 +542,22 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
     }
 
     /*
-     * Work out independently whether this ought to compose at all.
+     * There is no longer an alignment reason to refuse: whatever the
+     * format and wherever the file is broken, this has to compose.  The
+     * only way out is running out of extents, and `pieces` never gets
+     * near MM_MAX_EXTENTS here.
      *
-     * The rule now depends on the extent. A FLAT one — payload is the
-     * whole sector — composes however the file is broken up, because an
-     * output extent is a byte range and can end anywhere. A STRUCTURED
-     * one still has to have every sector inside a single run, because
-     * mm_map_locate's sector arithmetic only counts from a payload
-     * boundary.
-     *
-     * Deriving the answer rather than asserting a guess is what makes this
-     * a test of mm_compose_map instead of a test of my expectations — the
-     * first version of it guessed, and guessed wrong.
+     * Two earlier versions of this block derived a rule and checked
+     * against it — first the wrong rule, then a rule that has since
+     * stopped existing.  Now there is nothing to derive, which is the
+     * result rather than a weakening of the test: the walk below still
+     * checks every block of the volume byte for byte.
      */
-    {
-        int      expectOk = 1;
-        uint32_t e;
-
-        for (e = 0; e < virt.count && expectOk; e++) {
-            const VExtent *v = &virt.extent[e];
-            uint32_t sectors, sec;
-
-            if (v->dataOffset == 0 && v->dataLength == v->sectorSize)
-                continue;                    /* flat: nothing to align */
-
-            sectors = (v->byteCount + v->dataLength - 1u) / v->dataLength;
-            for (sec = 0; sec < sectors; sec++) {
-                uint32_t at = v->fileOffset + sec * (uint32_t)v->sectorSize;
-                uint32_t j;
-                int      whole = 0;
-
-                for (j = 0; j < host.count; j++) {
-                    const MMFileExtent *h = &host.extent[j];
-
-                    if (at >= h->fileOffset
-                        && at - h->fileOffset + v->sectorSize <= h->byteCount) {
-                        whole = 1;
-                        break;
-                    }
-                }
-                if (!whole) {
-                    expectOk = 0;
-                    break;
-                }
-            }
-        }
-
-        st = mm_compose_map(&virt, &host, &composed);
-        if (expectOk) {
-            CHECK_EQ(st, kMMOk);
-        } else {
-            CHECK_EQ(st, kMMErrFragmented);
-        }
-        if (st != kMMOk) {
-            free(data);
-            return;
-        }
+    st = mm_compose_map(&virt, &host, &composed);
+    CHECK_EQ(st, kMMOk);
+    if (st != kMMOk) {
+        free(data);
+        return;
     }
 
     CHECK_EQ(composed.totalBytes, virt.totalBytes);

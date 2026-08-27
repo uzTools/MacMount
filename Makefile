@@ -178,15 +178,25 @@ macprobe: macapp
 # walk the extents overflow B-tree to find the rest.  That is the ordinary
 # case on a used machine, not the exotic one.
 #
-# The Disk Copy image is expected to refuse: its payload starts 84 bytes
-# into the file, so a run boundary always falls inside one of its blocks
-# and no extent map can describe it.  The refusal is the result.
+# Three shapes of seam, because they fail in different places:
+#   raw HFS      runs break on 512-byte boundaries; no seam at all
+#   Disk Copy    payload starts 84 bytes in, so every seam is inside a
+#                512-byte volume block
+#   Mode 1/2352  every seam is inside a sector's payload, give or take
+#                one in 147, which is what sectorSkew describes
+#
+# The CD case reports PBMountVol -57.  That is extFSErr and it is about
+# ISO 9660 wanting an external file system (OPEN_ITEMS 2.3), not about the
+# map: the 42-block comparison above it is what says the map is right.
 macprobefrag: macapp
 	python3 tools/vmac/probe.py --mem 1M --fragment \
 	    -o build/vmac/probe-frag-1M.png
 	python3 tools/vmac/probe.py --mem 1M --fragment \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-frag-dc42-1M.png
+	python3 tools/vmac/probe.py --mem 1M --fragment \
+	    --image fixtures/cd_mode1_2352.bin \
+	    -o build/vmac/probe-frag-cd-1M.png
 
 check: test m68ktest m68k
 

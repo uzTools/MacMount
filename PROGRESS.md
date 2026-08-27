@@ -24,7 +24,7 @@ not "works", and the difference has cost this project two afternoons.
   injected block interfaces.
 - A log ring for driver-context diagnostics.
 
-**Checked by** `make test`: 291,620 checks over 20 committed fixtures,
+**Checked by** `make test`: 321,627 checks over 20 committed fixtures,
 green under ASan + UBSan + the alignment sanitizer, as a 32-bit build, and
 on big-endian m68k under `qemu-m68k` (`make m68ktest`). The heaviest test
 runs every fixture through detection at every prefix length with the buffer
@@ -187,6 +187,54 @@ fragmented Disk Copy 4.2 image mounts, and the Mac's File Manager reads a
 file back out of it. The probe checks all six seam blocks *explicitly* —
 sixty-two samples across sixteen hundred blocks would miss every one of
 them, and those are the only blocks that exercise any of this.
+
+---
+
+## M8 — a seam inside a sector
+
+`sectorSkew`, a seventh field in `VExtent`. M7 made a seam inside a
+512-byte volume block describable; this makes a seam inside a 2352-byte
+sector's *payload* describable, which is the same problem one level down.
+
+It was written down as low priority on the reasoning that a fragmented CD
+image is rarer than a fragmented floppy image. That is backwards.
+Fragmentation scales with file size — an 800K image is 25 allocation
+blocks and lands contiguous almost always, a 650 MB image needs a
+contiguous run a 2 GB volume rarely has — and a run boundary aligns with a
+2352-byte sector only once in 147 allocation blocks. So a fragmented track
+was refused essentially always, and the contiguous-copy remedy was useless
+precisely there, needing the contiguous run the volume did not have.
+
+The encoding is the part worth keeping. The obvious form — anchor
+`fileOffset` on the sector start and add a skew — underflows, because the
+sector containing the second half of a split payload begins in the
+*previous* run at a lower address, and it would refuse legal layouts.
+Anchoring on the extent's own first byte instead gives
+
+    gaps = (sectorSkew + rel) / dataLength
+    file = fileOffset + rel + gaps * (sectorSize - dataLength)
+
+which cannot underflow, and which collapses to plain addition when
+`sectorSize == dataLength`. So the flat and structured address paths
+became one, and `mm_map_locate` lost a branch rather than gaining one.
+Composition collapsed the same way once the coverage of a run was written
+closed-form: it degenerates to the identity for a flat extent.
+
+**Checked by** `unit_map.c` and `unit_compose.c`, with both formulas
+verified against brute force before any C was written; and by
+`unit_transfer.c`'s new `seams` case, which splits a 2352-byte track at
+every 17th byte across five sectors at two bounce-buffer sizes, reads the
+whole volume back byte for byte, and **asserts that the sweep produced a
+non-zero skew at all** — the fixture sweep beside it splits on 512-byte
+boundaries, which for that fixture land in the ECC field every time, so it
+passed without once exercising this.
+
+**Checked on System 6.0.8, Macintosh Plus, 1 MB** (`make macprobefrag`): a
+2352-byte Mode 1 track in five runs, deepest seam 1568 bytes into a
+payload, all 42 sampled blocks and both seam blocks agreeing with what the
+File Manager reads out of the file. It does not mount — `-57` is
+`extFSErr`, the ISO 9660 question in `OPEN_ITEMS.md` §2.3 — and the
+block comparison is what verifies the map.
 
 ---
 

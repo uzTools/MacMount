@@ -61,52 +61,22 @@ Both limits are **closed**. What is left is a residue and a tunable.
   Copy 4.2 image mounts and reads back on a Macintosh Plus with six of its
   blocks assembled from two places on the disk each.
 
-- **What is still refused, and it is the next thing to build:** a
-  2352-byte track whose run boundary falls inside a sector.
-  `mm_map_locate` finds a sector by dividing by `dataLength`, which only
-  counts from a payload boundary, so an extent starting mid-payload has no
-  meaning and `mm_map_validate` refuses it by name.
+- ~~**Sectors split mid-payload.**~~ Closed by `sectorSkew`, a seventh
+  field in `VExtent` that says how far into its payload an extent begins.
+  A 2352-byte Mode 1 track in five runs, with a payload split across two
+  places on the disk, composes and reads correctly on a Macintosh Plus.
 
   This was first written down as low priority, on the reasoning that a
-  fragmented CD image is rarer than a fragmented floppy image. That is
-  backwards, and the arithmetic says so:
+  fragmented CD image is rarer than a fragmented floppy image. That was
+  backwards on every count — fragmentation scales with file size, and a
+  run boundary aligns with a 2352-byte sector only once in 147 allocation
+  blocks, so a fragmented track was refused essentially always. Recorded
+  because the mistake was in how the question was framed, not in the
+  arithmetic: it compared how common two *formats* are, when what mattered
+  was the probability of fragmentation *given* the file.
 
-  - **Fragmentation scales with size.** An 800K image is 25 allocation
-    blocks and will nearly always land contiguous. A 650 MB image needs a
-    650 MB contiguous free run on a volume HFS caps at 2 GB, and will
-    nearly never get one. An ~830:1 size ratio is not a close call.
-  - **A mid-sector boundary is not a risk, it is the default.** Run
-    boundaries are multiples of the allocation block size; sectors are
-    2352 bytes. `512m ≡ 0 (mod 2352)` reduces to `m ≡ 0 (mod 147)`, and
-    larger allocation blocks give the same answer because the gcd stays
-    16. So a boundary aligns roughly **0.7%** of the time, every seam has
-    to be one of those, and two fragments is already a refusal with near
-    certainty.
-  - **It is live now, not gated behind §2.3.** Most CD images in
-    circulation are `.iso` — 2048-byte sectors, no sync or ECC — which are
-    flat and already mount fragmented. The gap is `.bin`/`.cue` at 2352,
-    and Mac CD-ROMs of the era are HFS, which mounts today. So this does
-    not wait on Foreign File Access.
-  - **The fallback is weakest exactly here.** A contiguous copy of a
-    650 MB image needs the contiguous run the volume did not have in the
-    first place. That is decision 25's failure mode correlating with the
-    problem, in its purest form.
-
-  Closing it needs a per-extent payload skew: how far into the first
-  sector's payload the extent begins, so that
-
-      abs    = skew + rel
-      sector = abs / dataLength
-      within = abs % dataLength
-
-  and `fileOffset` becomes the device address of that sector's *start* —
-  which for the second half of a split payload lies inside the previous
-  run. Sound, but subtle enough to want its own tests, and it needs an
-  underflow check where the sector start would fall below zero.
-
-  It is a seventh field and it costs nothing: `VExtent` is three `uint32`
-  plus three `uint16`, 18 bytes padded to 20, so a fourth `uint16` fits in
-  the padding. `MMExtentMap` stays 1288 bytes.
+  The field cost nothing: `VExtent` was 18 bytes padded to 20, so it fits
+  in the padding and `MMExtentMap` is still 1288 bytes.
 
 - **`MM_MAX_EXTENTS` is 64**, which is 1288 bytes of `MMExtentMap` in the
   driver's storage. That is generous for a floppy image and possibly not
@@ -115,10 +85,12 @@ Both limits are **closed**. What is left is a residue and a tunable.
 
 ### 2.2a Make a contiguous copy
 
-Not built. The escape hatch for what §2.2 still refuses, and worth having
-anyway: `PBAllocContig` a file of the exact size, copy the image into it,
-and mount that. It either gets contiguity or fails, which makes it a clean
-go/no-go rather than something that half-works.
+Not built, and no longer an escape hatch for anything — nothing is refused
+on alignment grounds now. It is still worth having as an ordinary
+convenience, and as the answer when an image is in more than
+`MM_MAX_EXTENTS` runs: `PBAllocContig` a file of the exact size, copy the
+image into it, and mount that. It either gets contiguity or fails, which
+makes it a clean go/no-go rather than something that half-works.
 
 It shares its machinery with the shadow file (decision 7), so it is cheap
 once that exists. Its limitation is real and should be shown to the user

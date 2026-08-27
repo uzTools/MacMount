@@ -97,13 +97,26 @@ const char *mm_status_text(MMStatus st);
  * The volume is addressed in BYTES, not in blocks.  Byte b of the volume,
  * inside an extent, lives at
  *
- *   rel    = b - virtOffset
- *   sector = rel / dataLength
- *   within = rel % dataLength
- *   file   = fileOffset + sector * sectorSize + dataOffset + within
+ *   rel  = b - virtOffset
+ *   gaps = (sectorSkew + rel) / dataLength
+ *   file = fileOffset + rel + gaps * (sectorSize - dataLength)
  *
- * which is what makes a 2352-byte Mode 1 track and a raw floppy the same
- * object to everything downstream.  dataLength is always a multiple of
+ * One formula, and it is what makes a 2352-byte Mode 1 track and a raw
+ * floppy the same object to everything downstream.  Read it as: walk rel
+ * bytes of payload, and step over the sync, header and ECC every time you
+ * cross a payload boundary.  For a raw image sectorSize == dataLength, the
+ * second term is zero, and it collapses to plain addition.
+ *
+ * fileOffset is the address of the extent's FIRST BYTE — not of the sector
+ * containing it.  That matters: when a payload is split across two runs of
+ * a fragmented file, the second extent's sector begins in the *previous*
+ * run, at a lower address, so anchoring on the sector would need an
+ * underflow check and would refuse layouts that are perfectly legal.
+ *
+ * sectorSkew is how far into its payload the extent's first byte sits, and
+ * it is what lets an extent begin part-way through a sector at all.  It is
+ * zero for every extent that begins on a payload boundary, which is every
+ * extent of an unfragmented image.  dataLength is always a multiple of
  * 512, and mm_map_validate enforces it.
  *
  * Bytes rather than blocks for one reason, and it decides what can be
@@ -115,14 +128,10 @@ const char *mm_status_text(MMStatus st);
  * had to be refused when fragmented.  A byte-indexed extent says it by
  * simply ending where the run ends.
  *
- * An extent may therefore begin and end part-way through a volume block.
- * Two rules keep that honest, both checked by mm_map_validate:
- *
- *   - a FLAT extent (dataOffset == 0 && dataLength == sectorSize: raw
- *     images, Disk Copy, ISO) may start and end anywhere;
- *   - a STRUCTURED extent (sync, header or ECC between payloads: a
- *     2352-byte track) must still start on a payload boundary, because
- *     the sector arithmetic above is meaningless part-way into one.
+ * An extent may therefore begin and end part-way through a volume block,
+ * and — with sectorSkew — part-way through a sector's payload as well.
+ * There is no format for which fragmentation is refused on alignment
+ * grounds; what remains is only the cap on how many pieces fit in a map.
  *
  * The volume as a whole is always a whole number of 512-byte blocks; it
  * is only the seams between extents that may fall inside one.
@@ -130,10 +139,13 @@ const char *mm_status_text(MMStatus st);
 typedef struct {
     uint32_t virtOffset;   /* first byte of the volume this extent covers */
     uint32_t byteCount;    /* how many bytes of the volume it covers      */
-    uint32_t fileOffset;   /* byte offset within the image file */
+    uint32_t fileOffset;   /* byte offset within the image file, of the
+                              extent's first byte */
     uint16_t sectorSize;   /* 2048, 2352, 512 ... */
     uint16_t dataOffset;   /* offset of useful bytes inside each sector */
     uint16_t dataLength;
+    uint16_t sectorSkew;   /* how far into its payload the first byte sits;
+                              0 unless a run boundary split a sector */
 } VExtent;
 
 typedef struct {
@@ -267,9 +279,9 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map);
 
 /* Reject a map the driver could not walk safely: unsorted, overlapping,
    dataLength not a multiple of 512, a sector that runs past its own size,
-   a structured extent that does not start on a payload boundary, or a
-   volume that is not a whole number of 512-byte blocks.  Called once at
-   mount time so the driver's hot path need not. */
+   a skew that is not inside a payload, or a volume that is not a whole
+   number of 512-byte blocks.  Called once at mount time so the driver's
+   hot path need not. */
 MMStatus mm_map_validate(const MMExtentMap *map);
 
 /*
@@ -366,16 +378,14 @@ MMStatus mm_extents_locate(const MMFileExtentList *list, uint32_t fileOffset,
  * in the file.  Nothing downstream changes: mm_map_locate does the same
  * arithmetic either way, and that is the point of the design.
  *
- * A flat format may be fragmented anywhere at all — an output extent
- * simply ends where the host file's run ends, part-way through a volume
- * block if that is where it falls.
+ * Any format may be fragmented anywhere at all.  An output extent ends
+ * where the host file's run ends — part-way through a volume block if that
+ * is where it falls, and part-way through a 2352-byte track's payload if
+ * that is where it falls, which sectorSkew records.
  *
- * Returns kMMErrFragmented when the result needs more than MM_MAX_EXTENTS
- * entries, or when a run boundary falls inside a sector of a format whose
- * payload is not the whole sector.  A 2352-byte track split mid-payload
- * still cannot be described: the sector arithmetic has no meaning part-way
- * into a payload, and saying so beats emitting a map that reads the wrong
- * bytes.
+ * Returns kMMErrFragmented only when the result needs more than
+ * MM_MAX_EXTENTS entries.  There is no longer an alignment reason to
+ * refuse an image.
  */
 MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
                         MMExtentMap *out);

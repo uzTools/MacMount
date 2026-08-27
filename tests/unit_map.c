@@ -217,34 +217,75 @@ void test_map(void)
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
     /*
-     * ---- A structured extent may NOT start mid-payload. ----
+     * ---- A structured extent starting mid-payload. ----
      *
-     * mm_map_locate divides by dataLength to find the sector, so an
-     * extent starting part-way into a payload would count sectors from
-     * the wrong place and read 2352-byte-track data from the wrong
-     * offset.  A flat extent has no such boundary; a structured one does.
+     * A run boundary on an HFS volume is a multiple of 512 and a sector is
+     * 2352 bytes, so the two coincide once every 147 allocation blocks.
+     * Which means a fragmented 2352-byte track is split mid-payload
+     * essentially always, and the seam has to be describable rather than
+     * refused.  sectorSkew is what describes it: how far into its payload
+     * the extent's first byte sits.
+     *
+     * Here the seam is 512 bytes into payload 3.
      */
     memset(&map, 0, sizeof(map));
     map.count = 2;
     map.extent[0].virtOffset = 0;
-    map.extent[0].byteCount  = 2048u * 3u;
-    map.extent[0].fileOffset = 0;
+    map.extent[0].byteCount  = 2048u * 3u + 512u;
+    map.extent[0].fileOffset = 16;           /* the first payload byte */
     map.extent[0].sectorSize = 2352;
     map.extent[0].dataOffset = 16;
     map.extent[0].dataLength = 2048;
-    map.extent[1].virtOffset = 2048u * 3u;
-    map.extent[1].byteCount  = 2048u * 2u;
+    map.extent[0].sectorSkew = 0;
+    map.extent[1].virtOffset = 2048u * 3u + 512u;
+    map.extent[1].byteCount  = 2048u * 2u - 512u;
     map.extent[1].fileOffset = 900000;
     map.extent[1].sectorSize = 2352;
     map.extent[1].dataOffset = 16;
     map.extent[1].dataLength = 2048;
+    map.extent[1].sectorSkew = 512;          /* resumes 512 bytes in */
     map.totalBytes = 2048u * 5u;
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
-    /* Move the seam half a payload: now it is not a payload boundary. */
-    map.extent[0].byteCount  += 512;
-    map.extent[1].virtOffset += 512;
-    map.extent[1].byteCount  -= 512;
+    /* The last byte before the seam: 511 bytes into payload 3, which
+       begins at file 3 * 2352 + 16. */
+    CHECK_EQ(mm_map_locate(&map, 6655, &off, &contig), kMMOk);
+    CHECK_EQ(off, 3u * 2352u + 16u + 511u);
+    CHECK_EQ(contig, 1);
+
+    /* The first byte after it, elsewhere on the disk — and the run
+       reported is what remains of the payload, 1536 bytes, not a whole
+       one.  A short count inside a payload is the new thing here. */
+    CHECK_EQ(mm_map_locate(&map, 6656, &off, &contig), kMMOk);
+    CHECK_EQ(off, 900000u);
+    CHECK_EQ(contig, 2048u - 512u);
+
+    /* And the next payload boundary steps over one lot of ECC. */
+    CHECK_EQ(mm_map_locate(&map, 8192, &off, &contig), kMMOk);
+    CHECK_EQ(off, 900000u + 1536u + (2352u - 2048u));
+    CHECK_EQ(contig, 2048);
+
+    /* A skew at or past the payload length would mean "start in the ECC",
+       and the gap arithmetic would count a boundary too many. */
+    map.extent[1].sectorSkew = 2048;
+    CHECK_EQ(mm_map_validate(&map), kMMErrCorrupt);
+    map.extent[1].sectorSkew = 512;
+    CHECK_EQ(mm_map_validate(&map), kMMOk);
+
+    /* A flat extent has no gaps for a skew to sit in front of, so a
+       non-zero one is meaningless and refused rather than ignored —
+       otherwise two maps could describe the same volume. */
+    memset(&map, 0, sizeof(map));
+    map.count = 1;
+    map.extent[0].virtOffset = 0;
+    map.extent[0].byteCount  = 4096;
+    map.extent[0].fileOffset = 84;
+    map.extent[0].sectorSize = 512;
+    map.extent[0].dataOffset = 0;
+    map.extent[0].dataLength = 512;
+    map.totalBytes = 4096;
+    CHECK_EQ(mm_map_validate(&map), kMMOk);
+    map.extent[0].sectorSkew = 100;
     CHECK_EQ(mm_map_validate(&map), kMMErrCorrupt);
 
     /*

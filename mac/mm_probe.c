@@ -744,6 +744,24 @@ static void run(void)
         }
 
         say2("seam blocks     ", (long)seams);
+
+        /*
+         * And how far into a sector's payload the deepest seam fell.  For
+         * a raw or Disk Copy image this is always zero — those have no
+         * inter-payload gaps.  For a 2352-byte track a non-zero value is
+         * the proof that this run exercised sectorSkew at all, rather
+         * than happening to break in an ECC field where no skew is
+         * needed.
+         */
+        {
+            uint32_t e2, maxSkew = 0;
+
+            for (e2 = 0; e2 < composed.count; e2++) {
+                if (composed.extent[e2].sectorSkew > maxSkew)
+                    maxSkew = composed.extent[e2].sectorSkew;
+            }
+            say2("deepest skew    ", (long)maxSkew);
+        }
         if (seamBad != 0 || seamFail != 0) {
             say2("SEAM MISMATCHES ", (long)seamBad);
             say2("seam read fails ", (long)seamFail);

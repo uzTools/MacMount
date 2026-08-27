@@ -46,10 +46,16 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
      */
     map->extent[0].virtOffset = 0;
     map->extent[0].byteCount  = blocks * MM_VBLOCK_BYTES;
-    map->extent[0].fileOffset = info->payloadOffset;
+    /* fileOffset is the extent's first byte, so it is the first PAYLOAD
+       byte — past the sync and header of a 2352-byte sector, not the
+       start of the sector.  dataOffset is kept for what it says about the
+       format; the read arithmetic has already absorbed it. */
+    map->extent[0].fileOffset = info->payloadOffset
+                              + (uint32_t)info->dataOffset;
     map->extent[0].sectorSize = info->sectorSize;
     map->extent[0].dataOffset = info->dataOffset;
     map->extent[0].dataLength = info->dataLength;
+    map->extent[0].sectorSkew = 0;      /* one extent, so it starts aligned */
     map->count      = 1;
     map->totalBytes = blocks * MM_VBLOCK_BYTES;
 
@@ -57,10 +63,14 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
 }
 
 /*
- * A flat extent's payload is the whole sector, so consecutive sectors are
- * adjacent in the file and the extent is simply a byte range.  Anything
- * else has sync, header or ECC between payloads, and the sector
- * arithmetic only means something from a payload boundary.
+ * A flat extent's payload is the whole sector, so consecutive payloads are
+ * adjacent in the file and the whole extent is one contiguous byte range.
+ * Anything else has sync, header or ECC between payloads, and a run stops
+ * at the end of each one.
+ *
+ * This decides how far a run continues, and nothing else: the address
+ * arithmetic in mm_map_locate is the same either way, because for a flat
+ * extent sectorSize - dataLength is zero and the gap term vanishes.
  */
 static int extent_is_flat(const VExtent *e)
 {
@@ -78,7 +88,7 @@ MMStatus mm_map_validate(const MMExtentMap *map)
 
     for (i = 0; i < map->count; i++) {
         const VExtent *e = &map->extent[i];
-        uint32_t sectors, lastSectorStart, lastByte;
+        uint32_t gap, gaps, gapBytes, lastByte;
 
         if (e->byteCount == 0)
             return kMMErrCorrupt;
@@ -110,33 +120,52 @@ MMStatus mm_map_validate(const MMExtentMap *map)
             return kMMErrCorrupt;
 
         /*
-         * A structured extent must begin on a payload boundary.  Part-way
-         * into a payload the sector arithmetic in mm_map_locate has no
-         * meaning — rel / dataLength would count from the wrong place —
-         * so a 2352-byte track split mid-payload is refused here rather
-         * than silently read from the wrong offset.  A flat extent has no
-         * such boundary and may begin and end anywhere, which is what
-         * lets a fragmented Disk Copy image mount.
+         * The skew has to name a byte inside a payload.  At dataLength or
+         * beyond it would mean "start in the ECC field", and the gap
+         * arithmetic below would count one boundary too many for every
+         * byte of the extent.
          */
-        if (!extent_is_flat(e) && (e->virtOffset % e->dataLength) != 0)
+        if (e->sectorSkew >= e->dataLength)
             return kMMErrCorrupt;
 
-        sectors = (e->byteCount + e->dataLength - 1u) / e->dataLength;
+        /*
+         * A flat extent has no inter-payload gaps for a skew to sit in
+         * front of, so its skew is meaningless and must be zero.  Allowing
+         * a harmless-but-ignored value would let two maps describe the
+         * same volume, and the merge below compares skews.
+         */
+        if (extent_is_flat(e) && e->sectorSkew != 0)
+            return kMMErrCorrupt;
 
         /*
          * File offsets are signed 32-bit everywhere in classic Mac OS, so
-         * the last byte this extent can address has to stay under 2 GB.
-         * Checking it once here is what lets mm_map_locate do unchecked
-         * 32-bit arithmetic.
+         * the highest address this extent can produce has to stay under
+         * 2 GB.  Checking it once here is what lets mm_map_locate do
+         * unchecked 32-bit arithmetic.
+         *
+         * That address is mm_map_locate's own formula at the extent's last
+         * byte, built up in steps that each stay inside 32 bits: the gap
+         * count times the gap size is the one product that can run away,
+         * and a 2352-byte track is 15% gap.
          */
-        if (sectors > (MM_MAX_IMAGE_BYTES / e->sectorSize))
+        if (e->fileOffset > MM_MAX_IMAGE_BYTES)
             return kMMErrRange;
-        lastSectorStart = (sectors - 1u) * (uint32_t)e->sectorSize;
-        if (lastSectorStart > MM_MAX_IMAGE_BYTES - e->fileOffset)
+
+        gap  = (uint32_t)(e->sectorSize - e->dataLength);
+        gaps = ((uint32_t)e->sectorSkew + e->byteCount - 1u) / e->dataLength;
+
+        if (gap != 0) {
+            if (gaps > MM_MAX_IMAGE_BYTES / gap)
+                return kMMErrRange;
+            gapBytes = gaps * gap;
+        } else {
+            gapBytes = 0;
+        }
+
+        if (e->byteCount - 1u > MM_MAX_IMAGE_BYTES - gapBytes)
             return kMMErrRange;
-        lastByte = e->fileOffset + lastSectorStart
-                 + (uint32_t)e->dataOffset + e->dataLength;
-        if (lastByte > MM_MAX_IMAGE_BYTES)
+        lastByte = (e->byteCount - 1u) + gapBytes;
+        if (lastByte > MM_MAX_IMAGE_BYTES - e->fileOffset)
             return kMMErrRange;
 
         if (e->byteCount > MM_MAX_IMAGE_BYTES - next)
@@ -169,7 +198,7 @@ MMStatus mm_map_locate(const MMExtentMap *map, uint32_t volOffset,
 
     for (i = 0; i < map->count; i++) {
         const VExtent *e = &map->extent[i];
-        uint32_t rel, sector, within, toSectorEnd, toExtentEnd;
+        uint32_t rel, abs, within, toSectorEnd, toExtentEnd;
 
         if (volOffset < e->virtOffset
             || volOffset - e->virtOffset >= e->byteCount)
@@ -177,36 +206,35 @@ MMStatus mm_map_locate(const MMExtentMap *map, uint32_t volOffset,
 
         rel         = volOffset - e->virtOffset;
         toExtentEnd = e->byteCount - rel;
+        abs         = (uint32_t)e->sectorSkew + rel;
+        within      = abs % e->dataLength;
 
         /*
-         * Where a sector's payload is the whole sector, consecutive
-         * sectors are adjacent in the file, so the extent is one byte
-         * range and a run continues to the end of it — a raw floppy is
-         * one 800 KB read, not sixteen hundred 512-byte ones, which on a
-         * Plus is the difference between a mount and a wait.
+         * Walk rel bytes of payload from the extent's first byte, and step
+         * over the sync, header and ECC once for every payload boundary
+         * crossed on the way.  For a raw image sectorSize == dataLength,
+         * the gap is zero, and this is plain addition.
+         */
+        *fileOffset = e->fileOffset + rel
+                    + (abs / e->dataLength)
+                      * (uint32_t)(e->sectorSize - e->dataLength);
+
+        /*
+         * Where a payload is the whole sector, consecutive payloads are
+         * adjacent in the file and a run continues to the end of the
+         * extent — a raw floppy is one 800 KB read, not sixteen hundred
+         * 512-byte ones, which on a Plus is the difference between a mount
+         * and a wait.  Where there is sync, header or ECC between them the
+         * run stops at the payload.
          *
-         * Where there is sync, header or ECC between payloads the run
-         * stops at the payload.  That is the whole difference between a
-         * 2352-byte track and a raw image, and it is expressed here and
-         * nowhere else.
-         *
-         * mm_map_validate has already guaranteed that a structured
-         * extent starts on a payload boundary, which is what makes the
-         * division below count from the right place.
+         * That is the whole difference between a 2352-byte track and a raw
+         * image, and it is now expressed here and nowhere else: the
+         * address above no longer cares which it is.
          */
         if (extent_is_flat(e)) {
-            *fileOffset  = e->fileOffset + rel;
             *contigBytes = toExtentEnd;
             return kMMOk;
         }
-
-        sector = rel / e->dataLength;
-        within = rel % e->dataLength;
-
-        *fileOffset = e->fileOffset
-                    + sector * (uint32_t)e->sectorSize
-                    + (uint32_t)e->dataOffset
-                    + within;
 
         toSectorEnd  = e->dataLength - within;
         *contigBytes = (toSectorEnd < toExtentEnd) ? toSectorEnd : toExtentEnd;

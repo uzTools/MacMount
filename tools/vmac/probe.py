@@ -63,6 +63,22 @@ def make_image_volume(image, out, kb):
         subprocess.run(["humount", out], capture_output=True)
 
 
+def fragment_geometry(image_kb):
+    """Chunk and volume size for a volume whose free space is in holes.
+
+    The chunk has to be small enough that the image needs several holes.
+    128 KB is right for an 800K floppy image and useless for a 49 KB CD
+    track, which fits in one hole and comes back unfragmented — the probe
+    says so, but it is a wasted run.
+
+    Sized so that the 800K case is unchanged: chunk 128 KB, volume 4 MB.
+    """
+    chunk_kb = 128 if image_kb >= 512 else max(4, image_kb // 4)
+    # hformat refuses anything under 800K, so that is the floor whatever
+    # the arithmetic says.
+    return chunk_kb, max(800, chunk_kb * 32, image_kb * 4)
+
+
 def make_fragmented_volume(image, out, kb, chunk_kb=128):
     """A volume whose free space is in pieces, so the file has to be too.
 
@@ -139,7 +155,8 @@ def main():
     if args.fragment:
         # Half the volume ends up free, in one-chunk holes, and the image
         # has to fit in what is left.
-        make_fragmented_volume(args.image, imgvol, max(4096, image_kb * 4))
+        chunk_kb, vol_kb = fragment_geometry(image_kb)
+        make_fragmented_volume(args.image, imgvol, vol_kb, chunk_kb)
     else:
         make_image_volume(args.image, imgvol, max(2048, image_kb * 2))
 
