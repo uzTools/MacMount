@@ -367,10 +367,17 @@ corrected. An image made from a real disk already has one. See
   spins, with `.MacMount` reporting `steps 6, inline 5, deferred 0,
   busy 0` and the shim `late 1`.
 
-  One fault in it is found and fixed — `PBReadAsync` returns 1, not
-  `noErr`, when the host will finish later, and that was being treated as
-  an error. **At least one more remains**, and the branch is still not
-  proved. `OPEN_ITEMS.md` §2.1.
+  One fault in `.MacMount` is found and fixed — `PBReadAsync` returns 1,
+  not `noErr`, when the host will finish later, and that was being
+  treated as an error. After it, `.MacMount` behaves correctly: it holds
+  the request outstanding and waits.
+
+  **What is broken now is the test double, not the driver.** The shim's
+  completion routine is never entered (`answered 0`) and its VBL task
+  runs unarmed (`ticks 173058`), so the one deferral that completed did
+  so on a tick rather than on an answer. The branch remains **unproved**,
+  and the harness has to be fixed before its numbers mean anything.
+  `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

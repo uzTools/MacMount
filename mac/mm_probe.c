@@ -852,11 +852,15 @@ static void run(void)
                     const MMMount  *mt = &ms->mount[0];
 
                     say2("late: steps     ", (long)mt->nSteps);
+                    say2("late: sync      ", (long)mt->nSync);
                     say2("late: inline    ", (long)mt->nInline);
                     say2("late: deferred  ", (long)mt->nDeferred);
+                    say2("late: comps     ", (long)mt->nComps);
+                    say2("late: notbusy   ", (long)mt->nCompNotBusy);
+                    say2("late: inissue   ", (long)mt->nCompInIssue);
+                    say2("late: settles   ", (long)mt->nSettles);
                     say2("late: busy      ", (long)mt->busy);
-                    say2("late: inIssue   ", (long)mt->inIssue);
-                    say2("late: stepDone  ", (long)mt->stepDone);
+                    say2("late: result    ", (long)mt->done.result);
                 }
                 if (ddce != 0 && ddce->dCtlStorage != 0) {
                     const MMDeferPublic *ds =
@@ -864,8 +868,14 @@ static void run(void)
 
                     say2("shim: late      ", (long)ds->nDeferred);
                     say2("shim: at once   ", (long)ds->nInline);
-                    say2("shim: busy      ", (long)ds->busy);
+                    /* The instrument first: if this is not 'MMDf' then
+                       the struct below it is being read at the wrong
+                       offsets and every number here is fiction. */
+                    say2("shim: magic     ", (long)ds->magic);
                     say2("shim: armed     ", (long)ds->armed);
+                    say2("shim: answered  ", (long)ds->nComps);
+                    say2("shim: ticks     ", (long)ds->nTicks);
+                    say2("shim: busy      ", (long)ds->busy);
                 }
                 say("RESULT: the late branch did not finish");
                 mm_mac_capture_close(&cap);

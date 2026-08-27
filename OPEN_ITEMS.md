@@ -125,14 +125,38 @@ it had done its job: `busy` back to 0, `nDeferred` still 0. Now only a
 negative result is an error. The counters moved — `inline` 6 to 5 — so
 the fix reaches the case.
 
-**It still does not finish, so there is at least one more.** The state
-after the timeout, read straight out of `dCtlStorage`: `.MacMount` says
-`steps 6, inline 5, deferred 0, busy 0, stepDone 1`, and the shim says
-`late 1, at once 5, busy 0, armed 1`. So the shim *did* defer the read,
-and `.MacMount` settled a request it never completed —`busy` 0 with
-`ioResult` still 1 — without its deferred path ever running. Something
-finishes the request without completing it to the caller, or the
-completion never arrives. That is the next thread to pull.
+**It still does not finish, and the remaining fault is in the shim.**
+The state after the timeout, read straight out of `dCtlStorage`:
+
+    .MacMount  steps 6  sync 0  inline 5  deferred 0
+               comps 5  notbusy 0  inissue 5  settles 5  busy 1
+    .MMDefer   magic 'MMDf'  armed 0  answered 0  ticks 173058
+               late 1  at once 5  busy 1
+
+`.MacMount` is behaving correctly here: it holds the request outstanding,
+`busy 1`, waiting for a completion that never comes. The shim is not.
+
+- **`answered 0`.** `mm_defer_complete` has never run, so the forwarded
+  read's completion routine is not being called at all — not even for
+  the deferral that appeared to work.
+- **`ticks 173058`.** The VBL task is being called constantly, though
+  `vblCount` is only ever set by that same completion. So the task runs
+  unarmed.
+- Which means the one deferral recorded as `late` completed **on a tick,
+  not on an answer** — it returned the right 512 bytes only because the
+  emulated disk had already filled the buffer inline. The shim was never
+  deferring in the sense that matters; it was completing blind.
+
+So `.MacMount`'s deferred path is still unproved, and the thing standing
+in the way is the test double rather than the driver. Fix the shim
+first: find out why its completion routine is never entered, and why its
+VBL task runs without being armed. Until both are true the numbers this
+harness produces about `.MacMount` cannot be trusted, and saying so is
+cheaper than another wrong conclusion.
+
+**The instrument was checked before the numbers were believed** — the
+shim's magic reads `'MMDf'`, so the struct is being read at the right
+offsets. That check exists because two earlier readings were fiction.
 
 **How to look at it**, because two attempts were wasted otherwise:
 counters must be read out of `dCtlStorage` and not asked for. A Status

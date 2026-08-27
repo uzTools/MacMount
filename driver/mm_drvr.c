@@ -344,6 +344,7 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
         mnt->done.pb->ioParam.ioActCount = actCount;
     mnt->done.result = (int32_t)err;
     mnt->busy        = 0;
+    mnt->nSettles++;
     return (long)&mnt->done;
 }
 
@@ -427,10 +428,14 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
         return 0;
 
     mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
-    if (!mnt->busy)
+    mnt->nComps++;
+    if (!mnt->busy) {
+        mnt->nCompNotBusy++;
         return 0;              /* nothing outstanding; not ours to finish */
+    }
 
     if (mnt->inIssue) {
+        mnt->nCompInIssue++;
         /* Called from inside PBReadAsync.  Record it and unwind; the
            loop in drvr_pump will account for it and issue the next. */
         mnt->stepDone = 1;

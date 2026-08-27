@@ -110,9 +110,19 @@ DeferIOComplete:
  * { pb, dce, result }, taken apart here in that order.  A0 is loaded
  * last because it is also the register holding the block.
  *
- * Jumping to IODone rather than calling it: IODone's own RTS returns to
- * the VBL manager, which is what the Device Manager's completion
- * dispatch does with it too.
+ * IODone is CALLED here and not jumped to, and the difference is the
+ * whole reason a second deferral ever happens.
+ *
+ * A driver's completion routine finishes by jumping to jIODone and
+ * letting IODone's own RTS return to whoever dispatched it.  Doing that
+ * from a VBL task returns into the middle of the Vertical Retrace
+ * Manager's walk of its queue instead — the first deferral completes,
+ * and no task in that queue is ever called again.  Which is precisely
+ * what it looked like from outside: one read through this driver worked,
+ * and the next armed the tick and waited for it forever.
+ *
+ * A VBL task may use A0-A3 and D0-D3, so A2 is free to hold the block
+ * and A3 the routine.
  */
 	.globl	DeferVBL
 DeferVBL:
@@ -121,10 +131,10 @@ DeferVBL:
 	addq.l	#4,%sp
 	tst.l	%d0
 	beq.s	8f
-	move.l	%d0,%a0
-	move.l	4(%a0),%a1		/* dce                        */
-	move.l	8(%a0),%d0		/* result                     */
-	move.l	(%a0),%a0		/* pb — last, it clobbers a0  */
-	move.l	JIODONE,-(%sp)
-	rts
+	move.l	%d0,%a2			/* the { pb, dce, result }    */
+	move.l	JIODONE,%a3		/* IODone itself              */
+	move.l	8(%a2),%d0		/* result                     */
+	move.l	4(%a2),%a1		/* dce                        */
+	move.l	(%a2),%a0		/* pb                         */
+	jsr	(%a3)
 8:	rts

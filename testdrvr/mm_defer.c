@@ -69,6 +69,14 @@ typedef struct {
 
     uint32_t nDeferred;          /* answered from the VBL task        */
     uint32_t nInline;            /* answered at once, having to       */
+    /*
+     * The two steps of a deferral, counted separately, because "the
+     * request never came back" has two completely different causes and
+     * one of them is not this driver's fault: the real driver never
+     * answered us, or it did and the tick never came.
+     */
+    uint32_t nComps;             /* the real driver answered us       */
+    uint32_t nTicks;             /* the VBL task ran                  */
 
     /*
      * Our own call into the real driver.  A field of this struct on
@@ -252,6 +260,7 @@ void mm_defer_complete(ParmBlkPtr hostPB, long result)
         return;
 
     defer_mark(3);                        /* the real driver answered   */
+    st->nComps++;
     st->done.result = result;
     st->vbl.vblCount = 1;                 /* next VBL interrupt */
 }
@@ -273,6 +282,7 @@ long mm_defer_vbl(VBLTaskPtr task)
     st = (MMDefer *)((char *)task - offsetof(MMDefer, vbl));
     if (st->magic != MM_DEFER_MAGIC)
         return 0;
+    st->nTicks++;
     if (!st->busy)
         return 0;
 

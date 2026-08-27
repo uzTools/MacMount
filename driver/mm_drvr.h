@@ -167,6 +167,20 @@ typedef struct {
     uint32_t    nSteps;           /* device reads issued, either way   */
 
     /*
+     * Where the completion routine went, rather than what it achieved.
+     *
+     * The four above say which path serviced a request, and that turned
+     * out not to be enough to explain a request that was settled and
+     * never completed: `busy` back to 0 with `nDeferred` still 0 has
+     * more than one story behind it, and reading the code did not choose
+     * between them.  These four say which.
+     */
+    uint32_t    nComps;           /* completion routine entered        */
+    uint32_t    nCompNotBusy;     /* ...and found nothing outstanding  */
+    uint32_t    nCompInIssue;     /* ...from inside PBReadAsync        */
+    uint32_t    nSettles;         /* drvr_settle ran                   */
+
+    /*
      * The cursor, and the device it reads through.  Both live here
      * rather than on Prime's stack because the completion routine runs
      * long after Prime has returned, and nothing may be allocated.

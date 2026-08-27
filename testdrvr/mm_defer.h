@@ -65,6 +65,8 @@ typedef struct {
     uint8_t  armed;
     uint32_t nDeferred;
     uint32_t nInline;
+    uint32_t nComps;             /* the real driver's answers arrived  */
+    uint32_t nTicks;             /* the VBL task ran                   */
     /* The rest is Toolbox-shaped and only the driver itself needs it;
        everything a reader wants is above.  Do not reorder. */
 } MMDeferPublic;
