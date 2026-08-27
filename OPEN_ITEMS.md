@@ -29,64 +29,45 @@ relitigated.
 
 ## 2. Missing, in the order that unblocks the most
 
-### 2.1 Asynchronous completion — the next real spike
+### 2.1 Asynchronous completion — built, half proved
 
-`drvr_read_blocks` issues a **synchronous** `PBRead`. That is correct while
-the File Manager calls the driver from application context, which is where
-`PBMountVol` and an ordinary read come from, and wrong the moment the
-driver is entered at interrupt time: a synchronous call then spins forever
-waiting for a completion that cannot run. It is also wrong in a quieter
-way that is easier to test — a caller who asks for an asynchronous read
-gets blocked anyway.
+`drvr_read_blocks` used to issue a **synchronous** `PBRead`, which is
+correct while the File Manager calls the driver from application context
+and wrong the moment the driver is entered at interrupt time: a
+synchronous call then spins forever waiting for a completion that cannot
+run. It is also wrong in a quieter way — a caller who asks for an
+asynchronous read gets blocked anyway.
 
 **The open question is answered.** `DTInstall` does not exist on a
-Macintosh Plus: `_DTInstall` resolves to `_Unimplemented` under System
-6.0.8, probed on the machine (`MACOS-NOTES.md`, `mac/mm_probe.c`). So
-there is no deferred task to finish in. The completion routine must do the
-work itself and call `IODone`, which is legal at interrupt time and is
-what `IODone` is for.
+Macintosh Plus (`MACOS-NOTES.md`), so there is no deferred task to finish
+in. The completion routine does the work itself and calls `IODone`, which
+is legal at interrupt time and is what `IODone` is for.
 
-Marked `TODO(spike)` in `driver/mm_drvr.c`.
+**Built.** The transfer engine is one cursor and one step
+(`mm_transfer_begin`, `mm_transfer_next`, `mm_transfer_finish`);
+`mm_transfer_read` is a loop over it and the driver's completion routine
+is the other thing driving it. `DrvrIOComplete` in
+`driver/mm_drvr_header.S` is entered with A0 and D0, and finds its mount
+by subtracting the offset of the host parameter block, because a driver
+has no globals. `asyncReads` in `MMMountSpec` keeps the synchronous path
+live per decision 14.
 
-**What it needs, and why it is not a small change.** `mm_transfer_read` is
-a synchronous loop: locate, read, repeat until the request is satisfied.
-Asynchronously the loop has to be turned inside out, because each device
-read returns to a completion routine rather than to the next iteration.
+**What is proved, on a Macintosh Plus at 1 MB:** the asynchronous path is
+the one that runs — `paths sync 0` — and it delivers correct bytes, six
+requests through `PBReadAsync`, `mm_drvr_complete` and the assembly
+trampoline, with the volume still mounting and reading afterwards.
 
-The wrong way to do that is a second read engine for the asynchronous
-case, which is decision 12's duplication and where the bugs would live.
-The right shape is one engine with an explicit cursor. Sketch, and the
-names are proposals rather than anything that exists yet:
+**What is not:** the *deferred* branch. Mini vMac's disk driver completes
+inside `PBReadAsync` every time (`paths inline 6, deferred 0`), so the
+case where Prime returns `MM_DRVR_IN_PROGRESS`, the stub returns with RTS,
+and a completion fires later from an interrupt **has never executed**.
+That is the branch with the sharpest failure mode: an `IODone` that never
+comes is a hung machine.
 
-```c
-typedef struct {
-    const MMExtentMap *map;
-    const MMDevice    *dev;
-    uint32_t volOffset, total, done;
-    uint8_t *dest, *scratch;
-    uint32_t scratchLen;
-} MMTransfer;
-
-MMStatus mm_transfer_begin(MMTransfer *t, ...);
-MMStatus mm_transfer_step(MMTransfer *t, int *more);
-```
-
-`mm_transfer_read` becomes a loop over the step function, so the
-synchronous path keeps every test it already has; the driver's completion
-routine calls the same step and returns to the Device Manager until
-`more` goes false, then calls `IODone`. One engine, two things driving it,
-and the step is testable on Linux exactly as the loop is now.
-
-The part that cannot be tested on Linux is the completion routine itself:
-it is entered with A0 = parameter block and D0 = result, has no A5, and
-must not touch the Memory Manager. That is `driver/mm_drvr_header.S`
-territory, and it is the riskiest code in the project.
-
-**How to verify it.** `PBReadAsync` straight to `.MacMount` — Device
-Manager, no File Manager — then watch `ioResult`: it must go to 1 (in
-progress) and reach `noErr` later, with the bytes correct. That is a
-weaker test than "entered at interrupt time", which is harder to
-construct, but it is the property that matters and it can be run.
+Closing it needs a host device that genuinely defers. Candidates, none
+tried: an emulated floppy rather than the hard disk, Basilisk II, or real
+hardware. Until then the code is written and reviewed but the branch is
+dead on the only machine available.
 
 ### 2.2 Fragmented images
 

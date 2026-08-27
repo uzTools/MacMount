@@ -423,6 +423,194 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
 }
 
 /* ------------------------------------------------------------------ */
+/* The step interface, driven by hand                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The driver's completion routine cannot loop — each device read returns
+ * to it rather than to the next iteration — so mm_transfer_read's loop is
+ * turned inside out into a cursor and a step.  There is one engine, and
+ * two things driving it.
+ *
+ * The two must agree, and this is what says so: the same read serviced
+ * both ways over the same synthetic disk, byte for byte, with the step
+ * version issuing each device read by hand exactly as the completion
+ * routine will.  A step that carried hidden state, or that recomputed a
+ * position wrongly after resuming, shows up here rather than on a
+ * Macintosh at interrupt time.
+ */
+static uint32_t step_matches_loop(const char *name, int pieces,
+                                  uint32_t bounce)
+{
+    uint8_t         *data, *disk, *viaLoop, *viaStep;
+    uint32_t         len, i, chunk, spacing, diskBytes, volBlocks, steps = 0;
+    uint8_t          scratch[MM_SCRATCH_MIN];
+    uint8_t          bounceA[4096], bounceB[4096];
+    MemImage         img;
+    MMReader         r;
+    MMImageInfo      info;
+    MMExtentMap      virt, composed;
+    MMFileExtentList host;
+    FakeDisk         fd;
+    MMDevice         dev;
+    MMTransfer       t;
+
+    data = fixture_load(name, &len);
+    if (!data)
+        return 0;
+
+    img.data = data; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+
+    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk
+        || mm_build_map(&info, &virt) != kMMOk) {
+        free(data);
+        return 0;
+    }
+
+    memset(&host, 0, sizeof(host));
+    chunk = ((len / (uint32_t)pieces) / 512u) * 512u;
+    if (chunk == 0) {
+        free(data);
+        return 0;
+    }
+    spacing   = chunk + 65536u;
+    diskBytes = ((uint32_t)pieces + 2u) * spacing;
+    disk = (uint8_t *)calloc(diskBytes, 1);
+    if (!disk) {
+        free(data);
+        return 0;
+    }
+
+    for (i = 0; i < (uint32_t)pieces; i++) {
+        uint32_t start = i * chunk;
+        uint32_t bytes = (i == (uint32_t)pieces - 1u) ? len - start : chunk;
+        uint32_t at    = ((uint32_t)pieces - i) * spacing;
+
+        memcpy(disk + at, data + start, bytes);
+        host.extent[host.count].fileOffset   = start;
+        host.extent[host.count].byteCount    = bytes;
+        host.extent[host.count].deviceOffset = at;
+        host.count++;
+        host.totalBytes += bytes;
+    }
+
+    if (mm_compose_map(&virt, &host, &composed) != kMMOk) {
+        free(disk);
+        free(data);
+        return 0;
+    }
+
+    disk_init(&fd, disk, diskBytes, &dev);
+    volBlocks = composed.totalBytes / 512u;
+
+    viaLoop = (uint8_t *)malloc(composed.totalBytes);
+    viaStep = (uint8_t *)malloc(composed.totalBytes);
+    if (!viaLoop || !viaStep) {
+        free(viaLoop); free(viaStep); free(disk); free(data);
+        return 0;
+    }
+    memset(viaLoop, 0, composed.totalBytes);
+    memset(viaStep, 0, composed.totalBytes);
+
+    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, volBlocks, viaLoop,
+                              bounceA, bounce), kMMOk);
+
+    /* The same request, one device read at a time, with the caller
+       issuing each one — which is what the completion routine does. */
+    CHECK_EQ(mm_transfer_begin(&t, &composed, &dev, 0, volBlocks, viaStep,
+                               bounceB, bounce), kMMOk);
+    for (;;) {
+        MMReadRequest req;
+        int           more;
+
+        CHECK_EQ(mm_transfer_next(&t, &req, &more), kMMOk);
+        if (!more)
+            break;
+
+        /* A step that never finishes would loop here forever on a
+           Macintosh, at interrupt time, with nothing on the screen. */
+        steps++;
+        CHECK(steps <= 4u * volBlocks + 16u);
+        if (steps > 4u * volBlocks + 16u)
+            break;
+
+        CHECK_EQ(dev.readBlocks(dev.ctx, req.firstBlock, req.blockCount,
+                                req.buffer), kMMOk);
+        CHECK_EQ(mm_transfer_finish(&t), kMMOk);
+    }
+
+    if (memcmp(viaLoop, viaStep, composed.totalBytes) != 0) {
+        for (i = 0; i < composed.totalBytes; i++) {
+            if (viaLoop[i] != viaStep[i]) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "%s in %d pieces, bounce %lu: stepping differs "
+                             "from looping at byte %lu", name, pieces,
+                             (unsigned long)bounce, (unsigned long)i);
+                break;
+            }
+        }
+    }
+
+    free(viaLoop); free(viaStep); free(disk); free(data);
+    return steps;
+}
+
+void test_transfer_steps(void)
+{
+    static const char *kNames[] = {
+        "hfs_800k.img", "dc42_800k.image", "iso_basic.iso",
+        "cd_mode1_2352.bin", "apm_hfs.img"
+    };
+    size_t   i;
+    int      pieces;
+    uint32_t bounce, most = 0;
+
+    for (i = 0; i < sizeof(kNames) / sizeof(kNames[0]); i++) {
+        if (!fixture_exists(kNames[i]))
+            continue;
+        for (pieces = 1; pieces <= 3; pieces += 2) {
+            for (bounce = 512; bounce <= 4096; bounce *= 8) {
+                uint32_t n = step_matches_loop(kNames[i], pieces, bounce);
+
+                if (n > most)
+                    most = n;
+            }
+        }
+    }
+
+    /*
+     * A contiguous, aligned image really is one device read, and that is
+     * the case worth keeping cheap — so a single step is right there, not
+     * a bug.  But if EVERY case took one step, the comparison above would
+     * never have resumed a cursor and would prove nothing.
+     *
+     * The many-step case is the 2352-byte track, at 21 steps through a
+     * 4 KB bounce buffer and 61 through a 512-byte one, because
+     * mm_map_locate stops at every payload.  Not, as this first assumed,
+     * a Disk Copy image: its skew cancels after the first block — 512-84
+     * bytes bounced, then 1599 whole blocks straight into the caller's
+     * buffer, then the last 84 — which is three steps and is the whole
+     * point of the aligned path.
+     */
+    CHECK(most > 20);
+
+    /* Arguments the step interface must refuse rather than trust. */
+    {
+        MMTransfer    t;
+        MMReadRequest req;
+        int           more;
+
+        CHECK_EQ(mm_transfer_next(NULL, &req, &more), kMMErrParam);
+        CHECK_EQ(mm_transfer_finish(NULL), kMMErrParam);
+        memset(&t, 0, sizeof(t));
+        /* finish before next has handed anything out */
+        CHECK_EQ(mm_transfer_finish(&t), kMMErrParam);
+        CHECK_EQ(mm_transfer_next(&t, &req, &more), kMMErrParam);
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* A seam inside a sector's payload                                     */
 /* ------------------------------------------------------------------ */
 

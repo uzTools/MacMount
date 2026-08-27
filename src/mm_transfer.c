@@ -27,73 +27,138 @@
 #include "mm_bytes.h"
 
 /*
- * Read len bytes from an arbitrary device byte offset.
- *
- * The aligned case — every raw image, and every Disk Copy image once you
- * are past the point where the skew cancels — goes straight from the host
- * driver into the caller's buffer with no copy at all.  The rest bounces
- * through scratch, one buffer-full at a time.
+ * The request is walked one device read at a time, and each step works
+ * out where it is from `done` alone rather than carrying a position
+ * inside the current chunk.  That costs one extra mm_map_locate per
+ * bounce-buffer-full — nothing, and never on the aligned path — and buys
+ * a cursor with no hidden state, which is what makes it safe to resume
+ * from a completion routine at interrupt time.
  */
-static MMStatus device_read_bytes(const MMDevice *dev, uint32_t byteOffset,
-                                  uint8_t *dest, uint32_t len,
-                                  uint8_t *scratch, uint32_t scratchLen)
+
+MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
+                           const MMDevice *dev, uint32_t vblock,
+                           uint32_t blockCount, void *dest,
+                           void *scratch, uint32_t scratchLen)
 {
-    uint32_t bs = dev->blockSize;
+    uint32_t volBlocks;
 
-    while (len > 0) {
-        uint32_t first = byteOffset / bs;
-        uint32_t skew  = byteOffset % bs;
-        MMStatus st;
+    if (!t || !map || !dev || !dev->readBlocks || !dest || !scratch)
+        return kMMErrParam;
+    if (dev->blockSize == 0 || (dev->blockSize % MM_VBLOCK_BYTES) != 0)
+        return kMMErrParam;
+    if (scratchLen < dev->blockSize)
+        return kMMErrNoSpace;
 
-        if (first >= dev->blockCount)
+    mm_zero(t, (uint32_t)sizeof(*t));
+
+    /* The whole request has to be inside the volume before any of it is
+       issued.  A read that fails halfway leaves the File Manager holding
+       a buffer it believes is full. */
+    volBlocks = map->totalBytes / MM_VBLOCK_BYTES;
+    if (blockCount != 0
+        && (vblock >= volBlocks || blockCount > volBlocks - vblock))
+        return kMMErrRange;
+
+    t->map        = map;
+    t->dev        = dev;
+    t->dest       = (uint8_t *)dest;
+    t->scratch    = (uint8_t *)scratch;
+    t->scratchLen = scratchLen;
+    t->volOffset  = vblock * MM_VBLOCK_BYTES;
+    t->total      = blockCount * MM_VBLOCK_BYTES;
+    return kMMOk;
+}
+
+MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
+{
+    const MMDevice *dev;
+    uint32_t bs, deviceOffset, contig, chunk, first, skew, blocks;
+    MMStatus st;
+
+    if (!t || !req || !more || !t->map || !t->dev)
+        return kMMErrParam;
+
+    *more = 0;
+    if (t->done >= t->total)
+        return kMMOk;
+
+    dev = t->dev;
+    bs  = dev->blockSize;
+
+    /*
+     * mm_map_locate stops at the end of a sector's payload and at the end
+     * of an extent, so this follows the image across a 2352-byte track's
+     * ECC fields and across a seam inside a single 512-byte block.
+     */
+    st = mm_map_locate(t->map, t->volOffset + t->done, &deviceOffset,
+                       &contig);
+    if (st != kMMOk)
+        return st;
+
+    chunk = (contig < t->total - t->done) ? contig : t->total - t->done;
+
+    first = deviceOffset / bs;
+    skew  = deviceOffset % bs;
+    if (first >= dev->blockCount)
+        return kMMErrRange;
+
+    if (skew == 0 && chunk >= bs) {
+        /* Whole blocks, aligned: no bounce buffer, no copy. */
+        blocks = chunk / bs;
+        if (blocks > dev->blockCount - first)
             return kMMErrRange;
 
-        if (skew == 0 && len >= bs) {
-            /* Whole blocks, aligned: no bounce buffer, no copy. */
-            uint32_t blocks = len / bs;
+        req->firstBlock = first;
+        req->blockCount = blocks;
+        req->buffer     = t->dest + t->done;
 
-            if (blocks > dev->blockCount - first)
-                return kMMErrRange;
+        t->pendTake   = blocks * bs;
+        t->pendSkew   = 0;
+        t->pendBounce = 0;
+    } else {
+        uint32_t want  = (skew + chunk + bs - 1u) / bs;
+        uint32_t canDo = t->scratchLen / bs;
+        uint32_t avail;
 
-            st = dev->readBlocks(dev->ctx, first, blocks, dest);
-            if (st != kMMOk)
-                return st;
+        blocks = (want < canDo) ? want : canDo;
 
-            dest       += blocks * bs;
-            byteOffset += blocks * bs;
-            len        -= blocks * bs;
-        } else {
-            uint32_t want   = (skew + len + bs - 1u) / bs;
-            uint32_t canDo  = scratchLen / bs;
-            uint32_t blocks = (want < canDo) ? want : canDo;
-            uint32_t avail, take;
+        /*
+         * One block is always enough to make progress: with the worst
+         * possible skew a single block still yields one useful byte, so
+         * this cannot spin.  A larger buffer only means fewer trips
+         * through the host driver.
+         */
+        if (blocks == 0)
+            return kMMErrNoSpace;
+        if (blocks > dev->blockCount - first)
+            return kMMErrRange;
 
-            /*
-             * One block is always enough to make progress: with the worst
-             * possible skew a single block still yields one useful byte,
-             * so this cannot spin.  A larger buffer only means fewer trips
-             * through the host driver.
-             */
-            if (blocks == 0)
-                return kMMErrNoSpace;
-            if (blocks > dev->blockCount - first)
-                return kMMErrRange;
+        req->firstBlock = first;
+        req->blockCount = blocks;
+        req->buffer     = t->scratch;
 
-            st = dev->readBlocks(dev->ctx, first, blocks, scratch);
-            if (st != kMMOk)
-                return st;
-
-            avail = blocks * bs - skew;
-            take  = (avail < len) ? avail : len;
-
-            mm_copy(dest, scratch + skew, take);
-
-            dest       += take;
-            byteOffset += take;
-            len        -= take;
-        }
+        avail         = blocks * bs - skew;
+        t->pendTake   = (avail < chunk) ? avail : chunk;
+        t->pendSkew   = skew;
+        t->pendBounce = 1;
     }
 
+    *more = 1;
+    return kMMOk;
+}
+
+MMStatus mm_transfer_finish(MMTransfer *t)
+{
+    if (!t)
+        return kMMErrParam;
+    if (t->pendTake == 0)
+        return kMMErrParam;          /* nothing was handed out */
+
+    if (t->pendBounce)
+        mm_copy(t->dest + t->done, t->scratch + t->pendSkew, t->pendTake);
+
+    t->done    += t->pendTake;
+    t->pendTake = 0;
     return kMMOk;
 }
 
@@ -101,58 +166,34 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
                           uint32_t vblock, uint32_t blockCount, void *dest,
                           void *scratch, uint32_t scratchLen)
 {
-    uint8_t *out = (uint8_t *)dest;
-    uint32_t total, volOffset, volBlocks, done = 0;
+    MMTransfer t;
+    MMStatus   st;
 
-    if (!map || !dev || !dev->readBlocks || !dest || !scratch)
-        return kMMErrParam;
-    if (dev->blockSize == 0 || (dev->blockSize % MM_VBLOCK_BYTES) != 0)
-        return kMMErrParam;
-    if (scratchLen < dev->blockSize)
-        return kMMErrNoSpace;
     if (blockCount == 0)
-        return kMMOk;
+        return (map && dev) ? kMMOk : kMMErrParam;
 
-    /* The whole request has to be inside the volume before any of it is
-       issued.  A read that fails halfway leaves the File Manager holding
-       a buffer it believes is full. */
-    volBlocks = map->totalBytes / MM_VBLOCK_BYTES;
-    if (vblock >= volBlocks || blockCount > volBlocks - vblock)
-        return kMMErrRange;
+    st = mm_transfer_begin(&t, map, dev, vblock, blockCount, dest,
+                           scratch, scratchLen);
+    if (st != kMMOk)
+        return st;
 
-    volOffset = vblock * MM_VBLOCK_BYTES;
-    total     = blockCount * MM_VBLOCK_BYTES;
+    for (;;) {
+        MMReadRequest req;
+        int           more;
 
-    /*
-     * A byte cursor, not a block one.  The File Manager asks for blocks
-     * and gets blocks, but between here and the disk the unit is bytes:
-     * an extent may end part-way through a volume block when the image
-     * file is fragmented and its payload does not start on a 512-byte
-     * boundary, and mm_map_locate says so by returning a short count.
-     * Indexing this loop by block would ask for the same block again and
-     * spin.
-     */
-    while (done < total) {
-        uint32_t deviceOffset, contig, take;
-        MMStatus st;
+        st = mm_transfer_next(&t, &req, &more);
+        if (st != kMMOk)
+            return st;
+        if (!more)
+            return kMMOk;
 
-        st = mm_map_locate(map, volOffset + done, &deviceOffset, &contig);
+        st = dev->readBlocks(dev->ctx, req.firstBlock, req.blockCount,
+                             req.buffer);
         if (st != kMMOk)
             return st;
 
-        /* mm_map_locate stops at the end of a sector's payload, at the
-           end of an extent, and therefore at a break in the host file, so
-           this one loop follows the image across a 2352-byte track's ECC
-           fields and across a seam inside a single 512-byte block. */
-        take = (contig < total - done) ? contig : total - done;
-
-        st = device_read_bytes(dev, deviceOffset, out + done, take,
-                               (uint8_t *)scratch, scratchLen);
+        st = mm_transfer_finish(&t);
         if (st != kMMOk)
             return st;
-
-        done += take;
     }
-
-    return kMMOk;
 }

@@ -39,6 +39,7 @@
 
 #include "macmount.h"
 #include "mm_drvr.h"
+#include "mm_bytes.h"
 
 /*
  * The offset of fcbExtRec inside a file control block.
@@ -394,10 +395,10 @@ static void say_deferred_task(void)
     ProcPtr dt     = GetOSTrapAddress(kTrapDTInstall);
     ProcPtr vec    = LMGetJDTInstall();
 
-    say2("_Unimplemented  ", (long)unimpl);
-    say2("_DTInstall      ", (long)dt);
+    /* One line: the addresses and the vector are recorded in
+       MACOS-NOTES.md, and the screen is 342 pixels tall. */
+    (void)vec;
     say2("DTInstall trap  ", (dt != unimpl) ? 1L : 0L);
-    say2("jDTInstall $0D9C", (long)vec);
 }
 
 /* ------------------------------------------------------------------ */
@@ -638,7 +639,6 @@ static void run(void)
         return;
     }
 
-    say2("extent 0 count  ", (long)ext[0].blockCount);
 
     /*
      * The volume itself starts at block zero of the device here: this is a
@@ -709,7 +709,6 @@ static void run(void)
         say2("detect st=", (long)st);
         return;
     }
-    say2("file system     ", (long)info.fs);
 
     st = mm_build_map(&info, &virt);
     if (st != kMMOk) {
@@ -857,6 +856,12 @@ static void run(void)
         spec.hostBlockCount = drive_blocks(vcb->vcbDrvNum);
         /* Read-only by default, always.  Nothing here opts out. */
         spec.writeProtected = 1;
+        /*
+         * Service reads with asynchronous calls to the host driver.  A
+         * setting rather than a compile-time choice — decision 14 — and
+         * the synchronous path is one zero away if this misbehaves.
+         */
+        spec.asyncReads     = 1;
         spec.map            = composed;
 
         /* Is the driver reachable at all? */
@@ -865,9 +870,9 @@ static void run(void)
         cpb.ioVRefNum    = 0;
         cpb.ioCRefNum    = drvrRef;
         cpb.csCode       = 1999;              /* kMMCtlPing */
-        say("ping...");
         e = PBControlSync((ParmBlkPtr)&cpb);
-        say2("ping result     ", (long)e);
+        if (e != noErr)
+            say2("ping result     ", (long)e);
 
         cpb.ioCompletion = 0;
         cpb.ioNamePtr    = 0;
@@ -875,13 +880,11 @@ static void run(void)
         cpb.ioCRefNum    = drvrRef;
         cpb.csCode       = 2000;
         put_ctl_pointer(cpb.csParam, &spec);
-        say("issuing mount control...");
         e = PBControlSync((ParmBlkPtr)&cpb);
         if (e != noErr) {
             say2("mount control   ", (long)e);
             return;
         }
-        say2("drive number    ", (long)driveNum);
 
         /* The File Manager mounts drives, not files. */
         vpb.volumeParam.ioCompletion = 0;
@@ -944,6 +947,95 @@ static void run(void)
                     say("could not read Read Me");
                 }
                 FSClose(inner);
+            }
+        }
+
+        /*
+         * ---- an asynchronous read, straight at the driver ----
+         *
+         * PBReadAsync to .MacMount: the Device Manager, with the File
+         * Manager nowhere in it.  What is being checked is that the call
+         * comes back before the work is done — ioResult 1, in progress —
+         * and that the work then finishes on its own and the bytes are
+         * right.  A driver that quietly did the read synchronously would
+         * return with ioResult already 0 and look identical otherwise.
+         *
+         * The spin is bounded.  If the completion never fires, this says
+         * so and moves on; the alternative is a Macintosh that stops with
+         * nothing on the screen, which is not a test result.
+         */
+        {
+            ParamBlockRec  apb;
+            static uint8_t asyncBuf[512];
+            static uint8_t syncBuf[512];
+            long           spins = 0;
+            OSErr          ae;
+            short          k, differ = 0;
+
+            for (k = 0; k < 512; k++) {
+                asyncBuf[k] = 0;
+                syncBuf[k]  = 0;
+            }
+
+            apb.ioParam.ioCompletion = 0;
+            apb.ioParam.ioRefNum     = drvrRef;
+            apb.ioParam.ioVRefNum    = driveNum;   /* a DRIVE number */
+            apb.ioParam.ioBuffer     = (Ptr)asyncBuf;
+            apb.ioParam.ioReqCount   = 512;
+            apb.ioParam.ioPosMode    = fsFromStart;
+            apb.ioParam.ioPosOffset  = 0;
+            apb.ioParam.ioResult     = 1;
+
+            say("--- asynchronous read ---");
+            ae = PBReadAsync(&apb);
+            if (ae != noErr)
+                say2("PBReadAsync err ", (long)ae);
+            say2("ioResult at once", (long)apb.ioParam.ioResult);
+
+            while (apb.ioParam.ioResult > 0 && spins < 400000L)
+                spins++;
+
+            say2("spins waiting   ", spins);
+            say2("ioResult after  ", (long)apb.ioParam.ioResult);
+            say2("ioActCount      ", (long)apb.ioParam.ioActCount);
+
+            /* The same block the ordinary way, to compare against. */
+            if (mm_transfer_read(&composed, &dev, 0, 1, syncBuf, bounce,
+                                 sizeof(bounce)) != kMMOk) {
+                say("could not read block 0 for comparison");
+            } else {
+                for (k = 0; k < 512; k++) {
+                    if (asyncBuf[k] != syncBuf[k]) {
+                        differ = 1;
+                        break;
+                    }
+                }
+                say2("async mismatches", (long)differ);
+            }
+
+            /*
+             * And which path actually ran.  Correct bytes do not say:
+             * a synchronous read and an asynchronous one that finished
+             * before Prime returned look the same from out here.
+             */
+            {
+                CntrlParam     spb;
+                const uint8_t *c;
+
+                spb.ioCompletion = 0;
+                spb.ioNamePtr    = 0;
+                spb.ioVRefNum    = driveNum;
+                spb.ioCRefNum    = drvrRef;
+                spb.csCode       = 1001;          /* kMMPathsCode */
+                if (PBStatusSync((ParmBlkPtr)&spb) != noErr) {
+                    say("paths status failed");
+                } else {
+                    c = (const uint8_t *)&spb.csParam[0];
+                    say2("paths sync       ", (long)mm_be32(c +  0));
+                    say2("paths inline     ", (long)mm_be32(c +  4));
+                    say2("paths deferred   ", (long)mm_be32(c +  8));
+                    say2("paths steps      ", (long)mm_be32(c + 12));
+                }
             }
         }
 

@@ -23,8 +23,10 @@
  */
 
 #include "mm_drvr.h"
+#include "mm_bytes.h"
 
 #include <MacMemory.h>
+#include <stddef.h>          /* offsetof: how the completion finds its mount */
 
 /* Control codes.  Named here rather than pulled from a header so that the
    ones we deliberately do not implement are visible as a list. */
@@ -50,6 +52,7 @@
 
 /* For the companion app: read the log ring back out. */
 #define kMMLogReadCode  1000
+#define kMMPathsCode    1001    /* which read paths have executed      */
 
 /*
  * TODO(spike): the volume is presented in 512-byte blocks, because that
@@ -242,53 +245,200 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
  */
 /*
  * The one call into the host disk's own driver: whole blocks at a block
- * number, which is all a disk driver offers and all mm_transfer_read asks
- * for.  A Device Manager call, never a File Manager one — the File
+ * number, which is all a disk driver offers and all the transfer engine
+ * asks for.  A Device Manager call, never a File Manager one — the File
  * Manager is not reentrant and we are inside it.
  *
  * ioVRefNum carries the DRIVE number.  One driver serves several drives,
  * and leaving it unset reads from whichever the stack happened to name;
  * that cost an afternoon on the emulator before it cost anything worse.
- *
- * TODO(spike): this is synchronous.  That is correct while the File
- * Manager calls us from application context, which is where PBMountVol
- * and an ordinary read come from, and wrong the moment we are entered at
- * interrupt time — a synchronous call then spins forever waiting for a
- * completion that cannot run.  The asynchronous form needs a completion
- * routine, and whether that can be a deferred task depends on DTInstall
- * being available on the Plus's 128K ROM, which is unresolved.  Probe for
- * it; do not test the ROM version, because emulators and patched systems
- * lie about it.
+ */
+static void drvr_fill_host_pb(MMMount *mnt, const MMReadRequest *req)
+{
+    long bytes = (long)req->blockCount * (long)mnt->hostBlockSize;
+
+    mnt->hostPB.ioParam.ioRefNum    = mnt->hostDrvrRefNum;
+    mnt->hostPB.ioParam.ioVRefNum   = mnt->hostDriveNum;
+    mnt->hostPB.ioParam.ioBuffer    = (Ptr)req->buffer;
+    mnt->hostPB.ioParam.ioReqCount  = bytes;
+    mnt->hostPB.ioParam.ioPosMode   = fsFromStart;
+    mnt->hostPB.ioParam.ioPosOffset = (long)req->firstBlock
+                                    * (long)mnt->hostBlockSize;
+    mnt->hostPB.ioParam.ioActCount  = 0;
+}
+
+/*
+ * The synchronous form, which is still the canonical path and stays live
+ * everywhere — decision 14.  Forcing it is a free A/B when a mount
+ * misbehaves, and it is the fallback if a host driver turns out not to
+ * honour an asynchronous request.
  */
 static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
                                  uint32_t count, void *buf)
 {
     MMMount      *mnt = (MMMount *)ctx;
-    ParamBlockRec pb;
+    MMReadRequest req;
     OSErr         err;
-    long          bytes = (long)count * (long)mnt->hostBlockSize;
 
-    pb.ioParam.ioCompletion = 0;
-    pb.ioParam.ioRefNum     = mnt->hostDrvrRefNum;
-    pb.ioParam.ioVRefNum    = mnt->hostDriveNum;
-    pb.ioParam.ioBuffer     = (Ptr)buf;
-    pb.ioParam.ioReqCount   = bytes;
-    pb.ioParam.ioPosMode    = fsFromStart;
-    pb.ioParam.ioPosOffset  = (long)firstBlock * (long)mnt->hostBlockSize;
+    req.firstBlock = firstBlock;
+    req.blockCount = count;
+    req.buffer     = buf;
+    drvr_fill_host_pb(mnt, &req);
+    mnt->hostPB.ioParam.ioCompletion = 0;
 
-    err = PBReadSync(&pb);
+    err = PBReadSync(&mnt->hostPB);
     if (err != noErr)
         return kMMErrIO;
-    if (pb.ioParam.ioActCount != bytes)
+    if (mnt->hostPB.ioParam.ioActCount != mnt->hostPB.ioParam.ioReqCount)
         return kMMErrTruncated;
     return kMMOk;
+}
+
+/*
+ * The asynchronous form.
+ *
+ * Written because a synchronous call is wrong the moment the driver is
+ * entered at interrupt time: it spins forever waiting for a completion
+ * that cannot run.  It is also wrong in a quieter way — a caller who asks
+ * for an asynchronous read is blocked anyway.
+ *
+ * There is no Deferred Task Manager to finish in.  `_DTInstall` resolves
+ * to `_Unimplemented` on a Macintosh Plus under System 6.0.8, probed on
+ * the machine rather than inferred from a ROM version (`MACOS-NOTES.md`).
+ * So the completion routine does the work itself and calls IODone, which
+ * is legal at interrupt time and is what IODone is for.
+ */
+/*
+ * Declared as an object rather than a function, which is what it is: an
+ * assembly label in mm_drvr_header.S.  ProcPtr is a pointer to a struct,
+ * so assigning a function pointer to it is a constraint violation the
+ * pedantic build rejects — and there is nothing to gain from a prototype
+ * for a routine that is entered with A0 and D0 rather than a stack frame.
+ */
+extern char DrvrIOComplete[];
+
+static OSErr drvr_issue(MMMount *mnt, const MMReadRequest *req)
+{
+    drvr_fill_host_pb(mnt, req);
+    mnt->hostPB.ioParam.ioCompletion = (ProcPtr)DrvrIOComplete;
+    return PBReadAsync(&mnt->hostPB);
+}
+
+/*
+ * Finish the request we were given, and hand the assembly the three
+ * things IODone wants.  Returns the address of that block as a long: a
+ * long is unambiguously returned in D0, and whether a pointer would be is
+ * an ABI question not worth depending on inside a driver.
+ */
+static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
+{
+    /*
+     * ioActCount only.  ioResult is IODone's to write, and writing it
+     * here would let a caller spinning on it — which is exactly what
+     * PBReadSync does — see the request as finished while the Device
+     * Manager still has it queued, and reuse the parameter block under
+     * us.
+     */
+    if (mnt->done.pb != 0)
+        mnt->done.pb->ioParam.ioActCount = actCount;
+    mnt->done.result = (int32_t)err;
+    mnt->busy        = 0;
+    return (long)&mnt->done;
+}
+
+/*
+ * Issue reads until one is genuinely outstanding, or the transfer is
+ * finished.  Returns 0 while something is in flight, otherwise the block
+ * the assembly hands to IODone.
+ *
+ * The loop exists because of the re-entrancy noted in MMMount: a read
+ * that completes inside PBReadAsync comes back here rather than nesting.
+ */
+static long drvr_pump(MMMount *mnt)
+{
+    for (;;) {
+        MMReadRequest req;
+        int           more;
+        OSErr         err;
+        MMStatus      st;
+
+        st = mm_transfer_next(&mnt->xfer, &req, &more);
+        if (st != kMMOk)
+            return drvr_settle(mnt, ioErr, 0);
+        if (!more)
+            return drvr_settle(mnt, noErr, (long)mnt->xfer.done);
+
+        mnt->stepDone = 0;
+        mnt->stepErr  = noErr;
+        mnt->inIssue  = 1;
+        mnt->nSteps++;
+        err = drvr_issue(mnt, &req);
+        mnt->inIssue  = 0;
+
+        if (err != noErr)
+            return drvr_settle(mnt, err, 0);
+        if (!mnt->stepDone)
+            return 0;                    /* really outstanding */
+        if (mnt->stepErr != noErr)
+            return drvr_settle(mnt, ioErr, 0);
+        if (mm_transfer_finish(&mnt->xfer) != kMMOk)
+            return drvr_settle(mnt, ioErr, 0);
+    }
+}
+
+/* Did the host read deliver everything it was asked for? */
+static OSErr drvr_host_result(ParmBlkPtr hostPB, long result)
+{
+    if (result != noErr)
+        return ioErr;
+    if (hostPB->ioParam.ioActCount != hostPB->ioParam.ioReqCount)
+        return ioErr;
+    return noErr;
+}
+
+/*
+ * Entered from the assembly stub at interrupt time, with the parameter
+ * block our own read used and its result.
+ *
+ * The parameter block is a field of MMMount, which is how this finds its
+ * way back to the mount without a global to look in — a driver has no A5
+ * and therefore no globals at all.
+ */
+long mm_drvr_complete(ParmBlkPtr hostPB, long result)
+{
+    MMMount *mnt;
+
+    if (hostPB == 0)
+        return 0;
+
+    mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
+    if (!mnt->busy)
+        return 0;              /* nothing outstanding; not ours to finish */
+
+    if (mnt->inIssue) {
+        /* Called from inside PBReadAsync.  Record it and unwind; the
+           loop in drvr_pump will account for it and issue the next. */
+        mnt->stepDone = 1;
+        mnt->stepErr  = drvr_host_result(hostPB, result);
+        return 0;
+    }
+
+    /* Reached from an interrupt rather than from inside PBReadAsync,
+       which is the path this whole exercise is about. */
+    mnt->nDeferred++;
+
+    if (drvr_host_result(hostPB, result) != noErr)
+        return drvr_settle(mnt, ioErr, 0);
+    if (mm_transfer_finish(&mnt->xfer) != kMMOk)
+        return drvr_settle(mnt, ioErr, 0);
+
+    return drvr_pump(mnt);
 }
 
 short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 {
     MMDriver *st;
     MMMount  *mnt;
-    MMDevice  dev;
     MMStatus  status;
     uint32_t  vblock, blocks;
     long      count;
@@ -339,12 +489,65 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         return (short)wPrErr;
     }
 
-    dev.ctx        = mnt;
-    dev.blockSize  = mnt->hostBlockSize;
-    dev.blockCount = mnt->hostBlockCount;
-    dev.readBlocks = drvr_read_blocks;
+    mnt->dev.ctx        = mnt;
+    mnt->dev.blockSize  = mnt->hostBlockSize;
+    mnt->dev.blockCount = mnt->hostBlockCount;
+    mnt->dev.readBlocks = drvr_read_blocks;
 
-    status = mm_transfer_read(&mnt->map, &dev, vblock, blocks,
+    /*
+     * Asynchronously, unless the mount asked for the canonical path or
+     * the call was made immediately.
+     *
+     * noQueueBit means the Device Manager bypassed the queue and wants an
+     * RTS with the result in D0 — there is no queued request left for a
+     * completion routine to finish, so going asynchronous there would
+     * strand it.  One request at a time per mount, because there is one
+     * cursor and one host parameter block, and both are fields of the
+     * mount rather than allocations.
+     */
+    if (mnt->asyncReads && !(pb->ioParam.ioTrap & 0x0200) && !mnt->busy) {
+
+        long settled;
+
+        status = mm_transfer_begin(&mnt->xfer, &mnt->map, &mnt->dev, vblock,
+                                   blocks, pb->ioParam.ioBuffer, st->bounce,
+                                   MM_DRVR_BOUNCE_BYTES);
+        if (status != kMMOk) {
+            mm_log_event(&st->log, "asyncerr", (int32_t)vblock,
+                         (int32_t)status);
+            pb->ioParam.ioActCount = 0;
+            return (short)ioErr;
+        }
+
+        mnt->done.pb     = pb;
+        mnt->done.dce    = dce;
+        mnt->done.result = noErr;
+        mnt->busy        = 1;
+
+        settled = drvr_pump(mnt);
+        if (settled == 0) {
+            /* Genuinely outstanding: a completion routine will finish it
+               from an interrupt, and only then does nDeferred move. */
+            mm_log_event(&st->log, "readasy", (int32_t)vblock,
+                         (int32_t)blocks);
+            return MM_DRVR_IN_PROGRESS;
+        }
+
+        mnt->nInline++;
+
+        /*
+         * The whole transfer finished before Prime returned, because the
+         * host driver completes inside PBReadAsync.  Nothing is pending,
+         * so the request must be finished the ordinary way — the stub
+         * calls IODone with what is returned here, exactly once.
+         */
+        mm_log_event(&st->log, "readnow", (int32_t)vblock,
+                     (int32_t)mnt->done.result);
+        return (short)mnt->done.result;
+    }
+
+    mnt->nSync++;
+    status = mm_transfer_read(&mnt->map, &mnt->dev, vblock, blocks,
                               pb->ioParam.ioBuffer, st->bounce,
                               MM_DRVR_BOUNCE_BYTES);
 
@@ -409,6 +612,12 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostDriveNum   = spec->hostDriveNum;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
+    mnt->asyncReads     = spec->asyncReads;
+    mnt->busy           = 0;
+    mnt->inIssue        = 0;
+    mnt->stepDone       = 0;
+    mnt->done.pb        = 0;
+    mnt->done.dce       = 0;
     mnt->map            = spec->map;
 
     /*
@@ -605,6 +814,31 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * fields; nothing here needs to allocate.
          */
         return (short)statusErr;
+    }
+
+    /*
+     * Which read paths have actually run.  Four longs into csParam, which
+     * is 22 bytes and holds them.
+     *
+     * This exists because correct bytes prove nothing about which path
+     * produced them: a synchronous read and an asynchronous one that
+     * finished before Prime returned look identical from outside.  A
+     * probe that could not tell them apart would report success without
+     * having exercised what it was written for.
+     */
+    if (csCode == kMMPathsCode) {
+        uint8_t *p;
+
+        mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
+        if (mnt == (MMMount *)0)
+            return (short)nsvErr;
+
+        p = (uint8_t *)&pb->cntrlParam.csParam[0];
+        mm_put_be32(p +  0, mnt->nSync);
+        mm_put_be32(p +  4, mnt->nInline);
+        mm_put_be32(p +  8, mnt->nDeferred);
+        mm_put_be32(p + 12, mnt->nSteps);
+        return (short)noErr;
     }
 
     if (csCode != kDrvStsCode)

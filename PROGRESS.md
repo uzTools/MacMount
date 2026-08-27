@@ -24,7 +24,7 @@ not "works", and the difference has cost this project two afternoons.
   injected block interfaces.
 - A log ring for driver-context diagnostics.
 
-**Checked by** `make test`: 321,627 checks over 20 committed fixtures,
+**Checked by** `make test`: 322,508 checks over 20 committed fixtures,
 green under ASan + UBSan + the alignment sanitizer, as a 32-bit build, and
 on big-endian m68k under `qemu-m68k` (`make m68ktest`). The heaviest test
 runs every fixture through detection at every prefix length with the buffer
@@ -235,6 +235,59 @@ payload, all 42 sampled blocks and both seam blocks agreeing with what the
 File Manager reads out of the file. It does not mount — `-57` is
 `extFSErr`, the ISO 9660 question in `OPEN_ITEMS.md` §2.3 — and the
 block comparison is what verifies the map.
+
+---
+
+## M9 — the driver reads asynchronously
+
+`src/mm_transfer.c`, `driver/mm_drvr.c`, `driver/mm_drvr_header.S`.
+
+The driver's read was a synchronous `PBRead`, which spins forever if the
+driver is ever entered at interrupt time, and blocks a caller who asked
+for an asynchronous read even when it is not.
+
+`DTInstall` does not exist on a Macintosh Plus — probed, not assumed
+(`MACOS-NOTES.md`) — so there is no deferred task to finish in. The
+completion routine does the work itself and calls `IODone`.
+
+**One engine, two things driving it.** `mm_transfer_read` was a loop;
+a completion routine cannot be one, because each read returns to it rather
+than to the next iteration. So the loop is turned inside out into a cursor
+and a step, `mm_transfer_read` becomes the simplest thing that drives it,
+and the completion routine drives the same step. Writing a second read
+engine for the asynchronous case would have been decision 12's
+duplication, and the seam is where the bugs would live.
+
+Two things in the driver are worth keeping:
+
+`DrvrIOComplete` finds its mount by subtracting the offset of the host
+parameter block, which is a field of `MMMount` for exactly that reason. A
+driver has no A5 and therefore no globals to look in.
+
+A host driver may complete a read from *inside* `PBReadAsync` rather than
+from an interrupt later, and an emulated disk always does. Left alone that
+recurses once per step — sixty-one frames for a CD track, at interrupt
+time, on a machine whose stack is kilobytes. The completion records what
+happened and unwinds; `drvr_pump` goes round again on its own stack.
+
+**Checked by** `unit_transfer.c`'s new `steps` case: the same read
+serviced both ways over the same synthetic disk, byte for byte, with the
+step version issuing each device read by hand exactly as the completion
+routine does — and asserting that some configuration took more than one
+step, since a contiguous aligned image is legitimately one read and would
+prove nothing about resuming.
+
+**Checked on System 6.0.8, Macintosh Plus, 1 MB:** `PBReadAsync` straight
+at `.MacMount`, correct bytes, and counters read back through a Status
+call saying `sync 0` — the asynchronous path is the one that ran, not a
+fallback.
+
+**And not checked:** `deferred 0`. Mini vMac's disk completes inside
+`PBReadAsync` every time, so the branch where Prime returns
+`MM_DRVR_IN_PROGRESS` and a completion fires later from an interrupt has
+never executed. It is the branch whose failure mode is a hung machine.
+`OPEN_ITEMS.md` §2.1 says what would reach it. The counters exist because
+correct bytes could not have told these apart.
 
 ---
 

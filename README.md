@@ -45,6 +45,13 @@ Seven runs, six blocks split across two places on the disk, mounted and
 read back on the same 1 MB machine. A 2352-byte CD track in five runs,
 split 1568 bytes into a sector's payload, reads back correctly too.
 
+Reads go to the host disk asynchronously, through one transfer engine
+driven either by a loop or by the driver's completion routine. On Mini
+vMac the host driver always completes before the call returns, so the
+branch that finishes from an interrupt later is written but has never run
+— see `VERIFIED.md`, which keeps that distinction rather than rounding it
+up.
+
 Not yet: writing, the shadow file, ISO 9660 through Foreign File Access,
 and the control panel. `make macprobe` is a test application, not a
 product.
@@ -52,10 +59,10 @@ product.
 ```
 $ make check
 ...
-321627 checks, 0 failures
+322508 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
-check_driver: 3715 bytes
+check_driver: 4974 bytes
 ```
 
 ## Building

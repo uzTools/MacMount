@@ -36,6 +36,9 @@ image, none of which can be committed.
 | extents overflow B-tree walk | ✓ | ✓ | ✓ | ✓ |
 | a seam inside a 512-byte block | ✓ | ✓ | ✓ | ✓ |
 | a seam inside a sector payload (`sectorSkew`) | ✓ | ✓ | ✓ | ✓ |
+| transfer as a cursor and a step | ✓ | ✓ | ✓ | ✓ |
+| asynchronous read, completing inline | — | — | ✓ | ✓ |
+| asynchronous read, completing deferred | — | — | ✓ | · |
 | composition to device offsets | ✓ | ✓ | ✓ | ✓ |
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
 | shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
@@ -130,11 +133,15 @@ refuse it. MFS mounting is untested, not broken.
   virtual-volume layer is identical from 6 to 9.2.2 is a design claim in
   `CLAUDE.md`, not a result.
 - **Real hardware.** Mini vMac only.
-- **Asynchronous completion.** The driver's read is synchronous. What
-  *has* been run is the capability probe behind it: `_DTInstall` resolves
-  to `_Unimplemented` on a Plus under 6.0.8, so there is no Deferred Task
-  Manager to complete into (`MACOS-NOTES.md`). That answers the design
-  question; no asynchronous read has been issued.
+- **An asynchronous read that is still outstanding when Prime returns.**
+  The driver services reads asynchronously and that path is the one that
+  runs — the counters read back `sync 0`, so nothing fell back — but
+  Mini vMac's disk driver completes inside `PBReadAsync` every time
+  (`inline 6, deferred 0`). So the branch where Prime returns
+  `MM_DRVR_IN_PROGRESS`, the stub returns with RTS, and a completion
+  fires later from an interrupt has **never executed**. It is also the
+  branch whose failure mode is a hung machine. `OPEN_ITEMS.md` §2.1 has
+  what would reach it.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

@@ -436,6 +436,63 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
                           uint32_t vblock, uint32_t blockCount, void *dest,
                           void *scratch, uint32_t scratchLen);
 
+/*
+ * The same transfer, one device read at a time.
+ *
+ * mm_transfer_read is a loop; a driver servicing an asynchronous request
+ * cannot be, because each read returns to a completion routine instead of
+ * to the next iteration.  So the loop is turned inside out into a cursor
+ * and a step, and mm_transfer_read becomes the simplest thing that drives
+ * it.  The driver's completion routine drives the same step.
+ *
+ * One engine with two things driving it, rather than a second read engine
+ * for the asynchronous case — which is decision 12's duplication, and
+ * where the bugs would live.
+ *
+ * The cursor holds no allocation and points only at things the caller
+ * already owns, so it is legal in driver context, where it lives inside
+ * the block Open reserved.
+ */
+typedef struct {
+    uint32_t firstBlock;
+    uint32_t blockCount;
+    void    *buffer;
+} MMReadRequest;
+
+typedef struct {
+    const MMExtentMap *map;
+    const MMDevice    *dev;
+    uint8_t  *dest;
+    uint8_t  *scratch;
+    uint32_t  scratchLen;
+    uint32_t  volOffset;       /* first byte of the volume wanted      */
+    uint32_t  total;           /* bytes wanted                         */
+    uint32_t  done;            /* bytes delivered so far               */
+
+    /* The read mm_transfer_next last handed out. */
+    uint32_t  pendTake;        /* volume bytes it will yield           */
+    uint32_t  pendSkew;        /* where in scratch they start          */
+    uint8_t   pendBounce;      /* whether it went through scratch      */
+} MMTransfer;
+
+MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
+                           const MMDevice *dev, uint32_t vblock,
+                           uint32_t blockCount, void *dest,
+                           void *scratch, uint32_t scratchLen);
+
+/*
+ * Fill in the next read to issue.  *more is 0 when the request is
+ * complete, and then req is untouched.  Nothing is issued here: the
+ * caller does that, synchronously or otherwise.
+ */
+MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more);
+
+/*
+ * Account for the read mm_transfer_next handed out, once it has
+ * completed.  Copies out of the bounce buffer where one was used.
+ */
+MMStatus mm_transfer_finish(MMTransfer *t);
+
 /* ------------------------------------------------------------------ */
 /* The extents overflow B-tree                                         */
 /* ------------------------------------------------------------------ */

@@ -42,11 +42,9 @@ DriverStart:
 	 * File Manager mark the VCB read-only at mount time and skip
 	 * rewriting the master directory block.
 	 *
-	 * TODO(spike): dNeedTime and the delay below stay zero until the
-	 * asynchronous completion path is settled.  That depends on whether
-	 * the Deferred Task Manager is available on the Plus's 128K ROM,
-	 * which is an open question — probe for it, do not test the ROM
-	 * version.
+	 * dNeedTime and the delay stay zero.  They are for a driver that
+	 * wants periodic time from SystemTask; ours finishes its work in a
+	 * completion routine and needs no ticks of its own.
 	 */
 	.word	0x0F00			/* drvrFlags                       */
 	.word	0			/* drvrDelay                       */
@@ -129,8 +127,73 @@ JIODONE = 0x08FC
 9:	rts
 	.endm
 
+	/*
+	 * Prime is a queued entry that may also decline to finish.
+	 *
+	 * When it returns MM_DRVR_IN_PROGRESS it has issued an asynchronous
+	 * read to the host driver and a completion routine will call IODone
+	 * later; finishing the request here as well would complete it twice,
+	 * and the second one lands on a parameter block the caller has
+	 * already reused.  So: RTS, and leave it pending.
+	 *
+	 * Everything else is the queued path.  Prime itself refuses to go
+	 * asynchronous when noQueueBit is set, so the two tests below cannot
+	 * both want to be taken.
+	 */
+	.macro	pentry	name, target
+\name:
+	move.l	%a1,-(%sp)		/* keep the DCE               */
+	move.l	%a0,-(%sp)		/* keep the parameter block   */
+	move.l	%a1,-(%sp)		/* arg 2                      */
+	move.l	%a0,-(%sp)		/* arg 1                      */
+	bsr.w	\target
+	addq.l	#8,%sp
+	move.l	(%sp)+,%a0
+	move.l	(%sp)+,%a1
+	cmpi.w	#1,%d0			/* MM_DRVR_IN_PROGRESS        */
+	beq.s	9f
+	move.w	6(%a0),%d1		/* ioTrap                     */
+	btst	#9,%d1			/* noQueueBit                 */
+	bne.s	9f
+	move.l	JIODONE,-(%sp)
+	rts
+9:	rts
+	.endm
+
 	entry	DrvrOpen,   mm_drvr_open
-	qentry	DrvrPrime,  mm_drvr_prime
+	pentry	DrvrPrime,  mm_drvr_prime
 	qentry	DrvrCtl,    mm_drvr_ctl
 	qentry	DrvrStatus, mm_drvr_status
 	entry	DrvrClose,  mm_drvr_close
+
+/*
+ * The completion routine for our own reads into the host disk's driver.
+ *
+ * Entered at interrupt time with A0 = the parameter block that completed
+ * and D0 = its result.  There is no A5, no Memory Manager and no File
+ * Manager here, and nothing below this line uses any of them.
+ *
+ * mm_drvr_complete returns either zero — another read is in flight and
+ * there is nothing to finish — or the address of the three-word block
+ * that says what to hand IODone.  A long rather than a pointer, because
+ * a long is unambiguously returned in D0.
+ *
+ * The block is { ParmBlkPtr pb; DCtlPtr dce; long result; } and the loads
+ * below take it apart in that order.  A0 is loaded last, because it is
+ * also the register holding the block itself.
+ */
+	.globl	DrvrIOComplete
+DrvrIOComplete:
+	move.l	%d0,-(%sp)		/* arg 2: the host read's result */
+	move.l	%a0,-(%sp)		/* arg 1: the host parameter block */
+	bsr.w	mm_drvr_complete
+	addq.l	#8,%sp
+	tst.l	%d0
+	beq.s	8f			/* still going: nothing to finish */
+	move.l	%d0,%a0
+	move.l	4(%a0),%a1		/* dce                        */
+	move.l	8(%a0),%d0		/* result                     */
+	move.l	(%a0),%a0		/* pb — last, it clobbers a0  */
+	move.l	JIODONE,-(%sp)
+	rts
+8:	rts

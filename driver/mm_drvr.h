@@ -66,7 +66,7 @@
  * device offsets, and which driver and drive to read them from.  The
  * driver copies it and thereafter needs nobody.
  */
-#define MM_MOUNT_SPEC_VERSION  1
+#define MM_MOUNT_SPEC_VERSION  2
 
 typedef struct {
     uint32_t    version;
@@ -76,6 +76,14 @@ typedef struct {
     uint16_t    hostBlockSize;
     uint32_t    hostBlockCount;
     uint8_t     writeProtected;
+    /*
+     * Whether to service a read with asynchronous calls to the host
+     * driver.  A setting rather than a compile-time choice, because
+     * decision 14 says keep the canonical path live everywhere: forcing
+     * the synchronous one is a free A/B when a mount misbehaves, and it
+     * is the fallback if a host driver turns out not to honour async.
+     */
+    uint8_t     asyncReads;
     MMExtentMap map;              /* offsets are DEVICE offsets        */
 } MMMountSpec;
 
@@ -114,6 +122,64 @@ typedef struct {
      */
     uint8_t     driveFlags[4];
     DrvQEl      drive;
+
+    /* ---- an asynchronous request in flight ---- */
+
+    uint8_t     asyncReads;       /* what the mount was set up with    */
+    uint8_t     busy;             /* a request is outstanding          */
+
+    /*
+     * A host driver may complete a read from inside PBReadAsync rather
+     * than from an interrupt later — an emulated disk always will.  Left
+     * alone that recurses once per step, sixty-one frames deep for a CD
+     * track, at interrupt time, on a machine whose stack is measured in
+     * kilobytes.  So the completion records what happened and unwinds,
+     * and the loop that issued the read goes round again on its own
+     * stack instead.
+     */
+    uint8_t     inIssue;          /* inside PBReadAsync right now      */
+    uint8_t     stepDone;         /* it completed before returning     */
+    int16_t     stepErr;
+
+    /*
+     * Which paths have actually executed, so a probe can say so rather
+     * than reason about it.  Reading correct bytes back does not
+     * distinguish a read serviced synchronously from one serviced
+     * asynchronously that finished before Prime returned, and guessing
+     * between them is how a test comes out green without having
+     * exercised the thing it was written for.
+     */
+    uint32_t    nSync;            /* serviced by the synchronous loop  */
+    uint32_t    nInline;          /* async, done before Prime returned */
+    uint32_t    nDeferred;        /* async, finished from a completion */
+    uint32_t    nSteps;           /* device reads issued, either way   */
+
+    /*
+     * The cursor, and the device it reads through.  Both live here
+     * rather than on Prime's stack because the completion routine runs
+     * long after Prime has returned, and nothing may be allocated.
+     */
+    MMTransfer  xfer;
+    MMDevice    dev;
+
+    /*
+     * The parameter block for our call into the host driver.  It is a
+     * field of this struct on purpose: the completion routine is handed
+     * its address and nothing else, so subtracting the offset is how it
+     * finds its way back here.  Nothing may move it.
+     */
+    ParamBlockRec hostPB;
+
+    /*
+     * What has to be finished when the last read lands.  Read by the
+     * assembly in mm_drvr_header.S, which loads A0, A1 and D0 from these
+     * three fields in this order, so they may not be reordered.
+     */
+    struct {
+        ParmBlkPtr pb;            /* +0: the request to complete       */
+        DCtlPtr    dce;           /* +4: our device control entry      */
+        int32_t    result;        /* +8: what to complete it with      */
+    } done;
 } MMMount;
 
 typedef struct {
@@ -135,5 +201,23 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce);
 short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce);
 short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce);
 short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce);
+
+/*
+ * Prime returns this to say "I have not finished; a completion routine
+ * will call IODone later".  The stub in mm_drvr_header.S tests for it and
+ * returns with RTS instead of finishing the request.  One, because that
+ * is what ioResult already holds while a request is in progress.
+ */
+#define MM_DRVR_IN_PROGRESS  1
+
+/*
+ * The completion routine for our reads into the host driver, entered from
+ * the assembly stub with the host parameter block and its result.
+ *
+ * Returns 0 when another read has been issued and there is nothing to
+ * finish yet, or the address of the caller's `done` block — as a long,
+ * because a long is unambiguously returned in D0 and a pointer is not.
+ */
+long mm_drvr_complete(ParmBlkPtr hostPB, long result);
 
 #endif /* MM_DRVR_H */
