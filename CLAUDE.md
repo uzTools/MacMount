@@ -207,6 +207,13 @@ track state. The authoritative status is:
 ## What not to do
 
 - **The cdev exists.** `mac/mm_cdev.c`, `mac/mm_cdev.r`, and `make cdev` builds it as a Control Panel document carrying the driver. `mac/mm_probe.c` did not grow into it: the capture and mount are `mac/mm_mac.c`, which both call, because two implementations of the capture would be two things to keep working on every machine. Do not add a second one.
+- **MMLog exists**, and it is the companion app the log-path rule above
+  asks for: `mac/mm_logapp.c`, built by `mac/CMakeLists.txt`, reading the
+  ring back through `kMMLogReadCode`. Do not write a second reader, and
+  do not give it a `DRVR` resource — it reads a driver that is already
+  installed, because opening `.MacMount` would allocate fresh storage and
+  show an empty log in the one case where the question is why nothing is
+  there.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator claiming. These are deferred ergonomics, deliberately. Auto-mount-at-startup was worth revisiting once mounting worked, and now is; it was never blocked by System 6.
 - Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early.
 - Do not implement compressed image formats.

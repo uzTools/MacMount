@@ -166,6 +166,7 @@ static const struct TestCase kTests[] = {
     { "shadow",     test_shadow     },
     { "merge",      test_merge      },
     { "log",        test_log        },
+    { "logtail",    test_log_tail   },
     { "runtime",    test_runtime    },
     { "hfsextents", test_hfs_extents },
     { "btree",      test_btree      },

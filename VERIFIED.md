@@ -61,6 +61,9 @@ System 6 runs still happen there.
 | capture and mount as one shared layer | — | — | ✓ | ✓ |
 | the image file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
+| the log ring, written | ✓ | ✓ | ✓ | ✓ |
+| the log ring, read back through a Status call | — | — | ✓ | ✓ |
+| choosing which lines of a wrapped log to show | ✓ | ✓ | ✓ | · |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | 32-bit software arithmetic | ✓ | ✓ | ✓ | ✓ |
@@ -230,6 +233,9 @@ at 4 MB, which is the least it boots in. Every row is a photograph in
 | the panel notices, and clears the leftover drive | ✓ | not reached |
 | a second image is chosen and mounted after the first is gone | ✓ | ✓ |
 | a truncated volume name is shown with the full name beside it | ✓ | ✓ |
+| MMLog finds the installed driver and shows its log | ✓ | ✓ |
+| MMLog saves the log, and the file comes off the disk image | ✓ 18 lines | ✓ 17 lines |
+| MMLog's Quit gives the Finder back | ✓ | ✓ |
 
 **Five of those System 7 cells said ✓ for two milestones without ever
 having been run, and this document said they had been.** Nothing about
@@ -313,6 +319,37 @@ the interface rather than in the core. Then Mount says "The system
 refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3
 describes, reported by number instead of nothing happening.
 
+**The log is the only evidence here that is not a photograph.** MMLog is
+launched last, on the driver the run has just been using, and its Save
+writes a TEXT file that `tools/vmac/panel.py` copies off the disk image
+and prints — so the claim is lines of text rather than pixels somebody
+read. System 6.0.8 at 1 MB:
+
+    open -32 0
+    mount 7 1600
+    readnow 2 0 ... eject 7 0
+    ejectbusy 7 -47
+    eject 7 0
+    unmount 7 0
+    mount 7 1600
+    readnow 2 0 ...
+
+System 7.0.1 gives the same shape with **no `ejectbusy` line**, which is
+the difference this document already records from the other side: a
+System 6 Finder holds the volume, so the panel's Unmount is refused and
+the Trash is what works.
+
+Two things about it are unrun rather than green, and both are in
+`OPEN_ITEMS.md` §2.7. **The ring has never wrapped on a Macintosh** —
+224 bytes of 2048 is the longest log any run has produced — so neither
+the dropped leading fragment nor the "showing the last N of M lines"
+tail has been seen there; that arithmetic is `mm_log_tail`, in the core,
+and covered on the host and under qemu instead. And **the busy path has
+never run**: MMLog reads the ring straight out of `dCtlStorage` when the
+driver has a request outstanding, because a Status call would queue
+behind it and never return, and no harness leaves `.MacMount` busy while
+an application is free to launch.
+
 **Both sides of the name-length boundary, which is decision 15.**
 `hfs_maxname.img` is a 27-character HFS name — the longest that is not a
 truncation — and it displays whole, mounts, and shows no full-name line.
@@ -367,6 +404,15 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
+- **A log read from a busy driver.** MMLog's fallback — read the ring out
+  of `dCtlStorage` rather than ask, because a Status call queues behind
+  an outstanding request — has never been reached. Nothing in any
+  harness leaves `.MacMount` busy while an application is free to
+  launch.
+- **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
+  the longest a run has produced. The display's dropped fragment and its
+  newest-lines tail are `mm_log_tail`, tested on the host and under
+  qemu, and never seen on a machine.
 - **Two volumes mounted at once.** One at a time is all
   `MM_DRVR_MAX_MOUNTS` allows, and mounting a second *after* the first is
   gone is now run on a machine — but nothing has asked for two.

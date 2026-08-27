@@ -102,6 +102,7 @@ void test_truncation(void);
 void test_shadow(void);
 void test_merge(void);
 void test_log(void);
+void test_log_tail(void);
 void test_runtime(void);
 void test_hfs_extents(void);
 void test_btree(void);

@@ -838,3 +838,47 @@ short mm_mac_take_orphan(short drvrRef)
     c = (const uint8_t *)&spb.csParam[0];
     return (short)(int32_t)mm_be32(c);
 }
+
+/*
+ * The log ring, out of the driver and into the caller's buffer.
+ *
+ * Here rather than in the companion app because the app is not the only
+ * thing that will ever want it — a panel that could show the last few
+ * lines after a refused mount is the obvious next caller — and because a
+ * second copy of the csParam layout is a second thing to keep in step
+ * with the driver.  Nothing here allocates: the buffer is the caller's,
+ * which is the same rule the rest of this file follows.
+ */
+long mm_mac_log_read(short drvrRef, char *buf, long len,
+                     long *availOut, long *sizeOut)
+{
+    CntrlParam     spb;
+    uint8_t       *p;
+    const uint8_t *c;
+
+    if (availOut != 0)
+        *availOut = 0;
+    if (sizeOut != 0)
+        *sizeOut = 0;
+    if (drvrRef == 0 || buf == 0 || len <= 0)
+        return 0;
+
+    spb.ioCompletion = 0;
+    spb.ioNamePtr    = 0;
+    spb.ioVRefNum    = 0;               /* no drive: the log is the
+                                           driver's, not a volume's */
+    spb.ioCRefNum    = drvrRef;
+    spb.csCode       = 1000;            /* kMMLogReadCode */
+    p = (uint8_t *)&spb.csParam[0];
+    put_ctl_pointer(spb.csParam, buf);
+    mm_put_be32(p + 4, (uint32_t)len);
+    if (PBStatusSync((ParmBlkPtr)&spb) != noErr)
+        return 0;
+
+    c = (const uint8_t *)&spb.csParam[0];
+    if (availOut != 0)
+        *availOut = (long)mm_be32(c + 12);
+    if (sizeOut != 0)
+        *sizeOut = (long)mm_be32(c + 16);
+    return (long)mm_be32(c + 8);
+}

@@ -28,6 +28,11 @@ The System Folder is stripped to System and Finder as usual, which has a
 second effect worth relying on here: MacMount ends up the only control panel
 on the disk, so the Control Panel opens with it already selected and there is
 no icon list to scroll.
+
+The last step launches MMLog, the companion log reader, on the driver this
+run has just been using, and saves what it shows to a file — which comes
+back off the disk image afterwards and is printed. That is the only thing
+this tier produces that is not a photograph somebody has to read.
 """
 import argparse
 import os
@@ -502,13 +507,56 @@ def sequence(mac, system, rows):
         mac.click(*MOUNTED_DISK[system], count=2)
         mac.shot("volume-2-window", settle=4.0)
 
+    def log_app():
+        """Read the driver's log back with MMLog, and save it to a file.
+
+        Last, because launching an application under System 6 quits the
+        Finder, and everything above needs the Finder.  What survives
+        that is exactly what should: the driver is in the system heap,
+        the volume is still mounted, and the ring holds every event this
+        run produced — a mount, the Finder's reads, a Trash unmount, a
+        second mount.
+
+        The Save is the part worth having.  A photograph of a log is not
+        something anybody can search or paste into a bug report, and the
+        file it writes comes back off the disk image afterwards, so this
+        step ends with the log as *text on the host* rather than as
+        pixels somebody has to read.
+        """
+        mac.click(*BOOT_DISK, count=2)
+        mac.shot("boot-volume", settle=4.0)
+        mac.click(*LOG_APP_ICON[system], count=2)
+        mac.shot("log", settle=10.0)
+        mac.click(*LOG_SAVE_BTN)
+        mac.shot("log-saved", settle=3.0)
+
+        # Quit, which is also the only place anything checks that the app
+        # gives the Finder back rather than stranding whoever ran it.
+        mac.click(*LOG_QUIT_BTN)
+        mac.shot("back-in-the-finder", settle=8.0)
+
+        # And shut the machine down properly, which is not politeness.
+        # Mini vMac writes the disk image through a buffered host file,
+        # so the last few blocks a run produces — here, the catalog entry
+        # for the file just written — sit in that buffer until the image
+        # is closed.  Killing the emulator loses them, and the file is
+        # then on the volume in every way except the one that lets
+        # anything find it: measured, the log's TEXT was in the image and
+        # its catalog entry was not.  Shut Down ejects the disks, which
+        # closes them.
+        mac.press(*SPECIAL_MENU[system])
+        mac.move(SPECIAL_MENU[system][0], SPECIAL_MENU[system][1] + 30)
+        mac.shot("special-menu", settle=1.0, park=False)
+        mac.release(*SHUT_DOWN[system])
+        mac.shot("shut-down", settle=6.0)
+
     return [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
             ("choose", choose), ("drive", pick_drive), ("file", pick_file),
             ("mount", mount), ("desktop", desktop), ("open", open_volume),
             ("reopen", reopen), ("unmount", unmount),
             ("trash", trash), ("after", after_trash),
             ("choose2", choose_second), ("mount2", mount_second),
-            ("desktop2", desktop_second)]
+            ("desktop2", desktop_second), ("log", log_app)]
 
 
 # Where things are on the screen.
@@ -607,6 +655,34 @@ CDEV_ICON = {"7": (365, 95), "6": (0, 0)}
 # System 7's "are you sure you want to remove the disk" confirmation.
 TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
 
+# The boot volume's icon, and the companion log reader inside its window.
+#
+# MMLog is put at the root by mkboot --resource, and the two systems put
+# it in different places: System 6 lays the root window out in icon view
+# from the top left, System 7 opens a small window along the bottom of
+# the screen with the items in a row.  Both read off a photograph, and
+# the step photographs the window again before it clicks, so a Finder
+# that arranges them differently shows up as a picture rather than as a
+# launch that silently did not happen.
+BOOT_DISK = (470, 44)
+LOG_APP_ICON = {"6": (108, 104), "7": (415, 310)}
+
+# MMLog's buttons, from the rectangles mm_logapp.c lays out: Update, Save
+# and Quit along the bottom of its window.  The window is placed from the
+# screen's own bounds, so these are the same on both systems.
+LOG_SAVE_BTN = (140, 322)
+LOG_QUIT_BTN = (228, 322)
+
+# The Finder's Special menu, and Shut Down in it.  Both read off
+# panel-*-special-menu.
+SPECIAL_MENU = {"6": (180, 10), "7": (230, 10)}
+SHUT_DOWN = {"6": (180, 123), "7": (230, 137)}
+
+# The file MMLog writes, on the boot volume, and where it is copied to on
+# the host afterwards.  The whole point of the Save button is that this
+# leaves the machine as text.
+LOG_FILE_NAME = "MacMount Log"
+
 # Somewhere to click to bring the panel back in front, that is not one
 # of its controls.
 #
@@ -618,6 +694,46 @@ TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
 # instead is what used to happen, and it left every later click landing
 # on the Finder.
 CP_TITLE = {"6": (300, 43), "7": (250, 270)}
+
+
+def collect_saved_log(boot, work, tag):
+    """Take the log MMLog wrote off the boot volume, as text on the host.
+
+    The only evidence in this tier that is not a photograph. Everything
+    else here has to be looked at by somebody; this comes back as lines
+    that can be read, diffed and pasted into a bug report — which is what
+    the log path was for in the first place.
+
+    It also checks the thing a photograph cannot: that the bytes reached
+    the disk. The Save button calls FlushVol precisely so that a machine
+    being diagnosed does not have to survive a clean shutdown for its log
+    to exist, and this is what says the flush worked.
+    """
+    out = os.path.join(work, "panel-%s-log.txt" % tag)
+    subprocess.run(["hmount", boot], capture_output=True)
+    try:
+        r = subprocess.run(["hcopy", "-t", ":" + LOG_FILE_NAME, out],
+                           capture_output=True, text=True,
+                           errors="surrogateescape")
+    finally:
+        subprocess.run(["humount", boot], capture_output=True)
+
+    if r.returncode != 0 or not os.path.exists(out):
+        raise SystemExit("panel: no %s on the boot volume — MMLog's Save "
+                         "wrote nothing: %s"
+                         % (LOG_FILE_NAME, (r.stderr or r.stdout).strip()))
+
+    with open(out, errors="surrogateescape") as f:
+        lines = f.read().splitlines()
+    print("panel: %s — %d lines" % (out, len(lines)))
+    head = lines if len(lines) <= 12 else lines[:6]
+    for line in head:
+        print("panel:   %s" % line)
+    if len(lines) > 12:
+        print("panel:   ... %d more ..." % (len(lines) - 12))
+        for line in lines[-6:]:
+            print("panel:   %s" % line)
+    return out
 
 
 def photo_tag(args):
@@ -651,6 +767,10 @@ def main():
                          "as --image to find out which of the two it was")
     ap.add_argument("--panel", default=os.path.join(REPO, "build", "m68k",
                                                     "MacMount.bin"))
+    ap.add_argument("--log-app", default=os.path.join(REPO, "build-mac",
+                                                      "MMLog.bin"),
+                    help="the companion log reader, put at the root of the "
+                         "boot volume so the last step can launch it")
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS))
     ap.add_argument("--mem", default=None, choices=["1M", "4M"],
                     help="default: the floor for the system chosen — 1 MB "
@@ -676,6 +796,9 @@ def main():
     if not os.path.exists(args.panel):
         raise SystemExit("panel: no %s — build it with `make cdev`"
                          % args.panel)
+    if not os.path.exists(args.log_app):
+        raise SystemExit("panel: no %s — build it with `make macapp`"
+                         % args.log_app)
 
     sysname, minmem = SYSTEMS[args.system]
     if args.mem is None:
@@ -713,7 +836,12 @@ def main():
              else "System Folder:Control Panels:MacMount")
     mkboot = [sys.executable, os.path.join(HERE, "mkboot.py"), stock, boot,
               "--finder", "--resource",
-              "%s:%s" % (os.path.abspath(args.panel), where)]
+              "%s:%s" % (os.path.abspath(args.panel), where),
+              # The companion log reader, at the root where the boot
+              # volume's window shows it.  An application is nothing but
+              # its resource fork, so --resource and not --data.
+              "--resource",
+              "%s:MMLog" % os.path.abspath(args.log_app)]
     if args.system != "6" or args.keep_extras:
         mkboot.append("--keep-extras")
     run(*mkboot)
@@ -749,6 +877,7 @@ def main():
 
     dpy = Display()
     proc = None
+    ran = []
     try:
         proc = subprocess.Popen([emulator(args.mem), "-r", rom(), boot, imgvol],
                                 env=dpy.env(),
@@ -761,6 +890,7 @@ def main():
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
             step()
+            ran.append(name)
             if args.until == name:
                 break
     finally:
@@ -771,6 +901,11 @@ def main():
             except subprocess.TimeoutExpired:
                 proc.kill()
         dpy.close()
+
+    # After the emulator has stopped, so that nothing is still writing to
+    # the disk image while it is read.
+    if "log" in ran:
+        collect_saved_log(boot, work, photo_tag(args))
 
 
 if __name__ == "__main__":

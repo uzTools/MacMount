@@ -224,6 +224,23 @@ OSErr mm_mac_close_file(short refNum);
 short mm_mac_take_orphan(short drvrRef);
 
 /*
+ * Copy the newest bytes of the driver's log ring into buf, and return how
+ * many arrived.  0 if there is no driver, or if it refuses.
+ *
+ * availOut and sizeOut, either of which may be 0, come back as how much
+ * the ring holds now and how big it is.  They are what lets a reader say
+ * "showing 512 of 2048" instead of presenting the tail of a wrapped ring
+ * as though it were the whole run — the log is the only thing that
+ * explains a failure after the fact, and a silently truncated one is
+ * worse than a short one that says so.
+ *
+ * Reading does not clear the ring: asking twice gives the same answer,
+ * plus whatever happened in between.
+ */
+long mm_mac_log_read(short drvrRef, char *buf, long len,
+                     long *availOut, long *sizeOut);
+
+/*
  * Open any driver by name, the way OpenDriver does: the unit table
  * first, then the resource chain.
  *

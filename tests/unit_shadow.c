@@ -430,3 +430,72 @@ void test_log(void)
     mm_log_puts(&log, "ignored");
     CHECK_EQ(mm_log_read(&log, out, sizeof(out)), 0);
 }
+
+/*
+ * Reading a log back, which is the companion app's half of the same
+ * question.  It is here rather than on the Macintosh because the case
+ * that matters is a ring that has wrapped, and no run on a machine
+ * produces one on purpose: the longest real log so far is 224 bytes of
+ * 2048, which exercises neither the dropped fragment nor the tail.
+ */
+void test_log_tail(void)
+{
+    static const char whole[] = "a 1 0\nb 2 0\nc 3 0\n";
+    /* What a wrapped ring hands back: the first line has lost its head. */
+    static const char cut[]   = "1 0\nb 2 0\nc 3 0\n";
+    uint32_t lines = 99, from;
+
+    /* Nothing lost, and room for everything: start at the beginning. */
+    from = mm_log_tail(whole, (uint32_t)(sizeof(whole) - 1), 0, 10, &lines);
+    CHECK_EQ(from, 0);
+    CHECK_EQ(lines, 3);
+
+    /* The fragment at the front is dropped, and is not counted either —
+       a count that included it would push a whole line off the screen to
+       make room for half of one. */
+    from = mm_log_tail(cut, (uint32_t)(sizeof(cut) - 1), 1, 10, &lines);
+    CHECK_EQ(from, 4);
+    CHECK_EQ(lines, 2);
+    CHECK(strncmp(cut + from, "b 2 0\n", 6) == 0);
+
+    /* More lines than fit: the newest ones, and the count is still what
+       the buffer held, so a reader can say "the last 2 of 3". */
+    from = mm_log_tail(whole, (uint32_t)(sizeof(whole) - 1), 0, 2, &lines);
+    CHECK_EQ(lines, 3);
+    CHECK_EQ(from, 6);
+    CHECK(strncmp(whole + from, "b 2 0\nc 3 0\n", 12) == 0);
+
+    from = mm_log_tail(whole, (uint32_t)(sizeof(whole) - 1), 0, 1, &lines);
+    CHECK(strncmp(whole + from, "c 3 0\n", 6) == 0);
+
+    /* Both at once, which is the real case: a wrapped ring shown on a
+       screen that holds fewer lines than it. */
+    from = mm_log_tail(cut, (uint32_t)(sizeof(cut) - 1), 1, 1, &lines);
+    CHECK_EQ(lines, 2);
+    CHECK(strncmp(cut + from, "c 3 0\n", 6) == 0);
+
+    /* A line the writer has not finished is still a line: it is the most
+       recent thing that happened. */
+    from = mm_log_tail("a 1 0\nb 2", 9, 0, 10, &lines);
+    CHECK_EQ(lines, 2);
+    CHECK_EQ(from, 0);
+    from = mm_log_tail("a 1 0\nb 2", 9, 0, 1, &lines);
+    CHECK_EQ(from, 6);
+
+    /* Degenerate inputs, because this runs on whatever the driver had in
+       its ring at the moment something went wrong. */
+    CHECK_EQ(mm_log_tail(NULL, 10, 0, 4, &lines), 0);
+    CHECK_EQ(lines, 0);
+    CHECK_EQ(mm_log_tail(whole, 0, 0, 4, &lines), 0);
+    CHECK_EQ(lines, 0);
+    /* One fragment and nothing else: everything is dropped, and there is
+       no line to show. */
+    CHECK_EQ(mm_log_tail("3 0", 3, 1, 4, &lines), 3);
+    CHECK_EQ(lines, 0);
+    /* maxLines 0 counts without skipping. */
+    CHECK_EQ(mm_log_tail(whole, (uint32_t)(sizeof(whole) - 1), 0, 0, &lines),
+             0);
+    CHECK_EQ(lines, 3);
+    /* No count wanted at all. */
+    CHECK_EQ(mm_log_tail(whole, (uint32_t)(sizeof(whole) - 1), 0, 2, NULL), 6);
+}

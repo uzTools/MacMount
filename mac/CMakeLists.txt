@@ -63,3 +63,22 @@ include_directories(${CORE_DIR}/driver)
 # and wrong about the machine, and there is no other way to reach them.
 set_target_properties(MMProbe PROPERTIES
     COMPILE_OPTIONS "-std=c99;-Os;-Wall;-Wextra;-Wno-array-bounds")
+
+# MMLog — the companion log reader, the app CLAUDE.md's "no printf
+# debugging" rule has been promising since the first commit.
+#
+# It carries no DRVR resource, and that is the design rather than an
+# omission: it reads the log of a driver that is ALREADY installed, and
+# an app that opened .MacMount itself would allocate fresh storage and
+# show a one-line log, destroying the evidence it was run to collect.
+# So the two .r files above belong to MMProbe and must not be added here.
+#
+# mm_mac.c comes along for two functions — find the installed driver, and
+# read its ring — and brings the core with it because it is one
+# translation unit.  That is the same layer the panel and the probe share
+# (decision 12); a second copy of the Status call, in the app, would be a
+# second thing to keep in step with the driver.
+add_application(MMLog mm_logapp.c mm_mac.c ${CORE_SRC})
+
+set_target_properties(MMLog PROPERTIES
+    COMPILE_OPTIONS "-std=c99;-Os;-Wall;-Wextra;-Wno-array-bounds")

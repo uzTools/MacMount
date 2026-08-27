@@ -906,6 +906,17 @@ void mm_log_event(MMLog *log, const char *tag, int32_t a, int32_t b);
 /* Copy out at most len bytes, oldest first.  Returns bytes copied. */
 uint32_t mm_log_read(const MMLog *log, char *out, uint32_t len);
 
+/*
+ * Reading a log back: where the newest maxLines lines of a block copied
+ * out by mm_log_read begin, and how many whole lines it holds.
+ *
+ * lostStart says the block starts part-way through a line, which is what
+ * a wrapped ring — or a buffer smaller than the ring — hands back.  Pass
+ * 0 for maxLines to count without skipping anything.
+ */
+uint32_t mm_log_tail(const char *buf, uint32_t len, int lostStart,
+                     uint32_t maxLines, uint32_t *linesOut);
+
 #ifdef __cplusplus
 }
 #endif

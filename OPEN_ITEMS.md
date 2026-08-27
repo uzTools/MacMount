@@ -423,9 +423,42 @@ in its own head. A preferences file in the System Folder is the period
 answer. Note that decision 5 stands whatever happens here: the *write*
 choice is never remembered, only which file to mount.
 
-### 2.7 Companion log reader
+### 2.7 Companion log reader — built, and one path unexercised
 
-The driver keeps a log ring and there is a Status code reserved for reading
-it back (`kMMLogReadCode`), unimplemented. Worth doing before the next
-hard bug: it is the diagnostic that works when the machine has not
-stopped, and the screen marks are the one that works when it has.
+**Done.** `kMMLogReadCode` is implemented in `driver/mm_drvr.c`,
+`mm_mac_log_read` is the client in `mac/mm_mac.c`, and `mac/mm_logapp.c`
+is MMLog: it finds an already-installed `.MacMount`, shows the newest
+lines of its ring, and saves them to a TEXT file. `PROGRESS.md` M17 has
+what it delivered and `VERIFIED.md` has where it has run.
+
+Two properties are load-bearing and easy to undo by accident:
+
+- **It must never install the driver.** It carries no `DRVR` resource for
+  that reason. Opening `.MacMount` allocates fresh storage and
+  initialises an empty ring, so an app that opened it would show a
+  one-line log — destroying the evidence in exactly the case where the
+  question is why nothing is installed.
+- **Reading does not clear the ring**, so asking twice gives the same
+  answer plus whatever happened in between.
+
+What is left:
+
+- **The busy path has never run.** A Status call is queued, so a driver
+  with a request outstanding never answers one; MMLog checks
+  `drvrActive` and the driver's own queue first and reads the ring
+  straight out of `dCtlStorage` when either says busy, which is what
+  MMProbe already does for the counters. Nothing in any harness leaves
+  `.MacMount` busy while an application is free to launch, so that
+  branch is reasoned and unrun. The shim of §2.1 is the only thing that
+  can hold a request open, and it lives in MMProbe rather than in a run
+  with a Finder.
+- **A wrapped ring has never been displayed on a Macintosh.** The
+  longest log a run has produced is 224 bytes of 2048, so neither the
+  dropped leading fragment nor the "showing the last N of M lines" tail
+  has been seen there. Both are `mm_log_tail`, in the core, covered by
+  `test_log_tail` on the host and under qemu — which is why that
+  arithmetic is in `src/mm_log.c` and not in the app.
+- **Nothing reads the log from the control panel.** A panel that showed
+  the last few lines after a refused mount is the obvious next caller,
+  and `mm_mac_log_read` is where it would come from. Not built: the
+  panel's window is full, and §2.6 has better uses for the space.

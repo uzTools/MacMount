@@ -279,7 +279,10 @@ cdev: $(M68K_BUILD)/MacMount.bin
 # desk accessory in memory beside the panel.  That is an ordinary
 # Macintosh Plus and there is no reason to test a control panel anywhere
 # else; System 7 gets 4 MB because it will not boot in less.
-maccdev: cdev
+# macapp as well as cdev: the last step of the sequence launches MMLog,
+# the companion log reader, which is one of the applications CMake builds
+# rather than something the cdev carries.
+maccdev: cdev macapp
 	python3 tools/vmac/panel.py --system 6
 	python3 tools/vmac/panel.py --system 7
 	python3 tools/vmac/panel.py --system 6 --fragment

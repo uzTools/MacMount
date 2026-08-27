@@ -481,6 +481,15 @@ it is there. That failure is indistinguishable from an unmountable image.
 - **Mini vMac needs a depth-24 X server.** On 8-bit the first `XPutImage`
   dies with `BadMatch` a few seconds after boot, which looks like the
   emulator never started. (`tools/vmac/run.py`)
+- **Mini vMac writes the disk image through a buffered host file**, so the
+  last blocks a run produces stay in that buffer until the image is
+  closed, and killing the emulator loses them. Measured: an application
+  created a file, wrote it and called `FlushVol`, and the text was in the
+  host image afterwards while its catalog entry was not — a file present
+  in every way except the one that lets anything find it, with the Mac
+  side entirely correct. End a run that has written something with the
+  Finder's **Shut Down**, which ejects the volumes and so closes the
+  images. (`tools/vmac/panel.py`, the `log` step)
 - **Rez only reruns when the `.r` file changes**, not when the binary its
   `$$read` pulls in does — so a rebuilt driver silently stays out of the
   application. (`Makefile`, `macapp` target)
@@ -523,3 +532,10 @@ listed above was located with it.
 Put the marks where the report cannot grow over them — that mistake costs
 a whole extra iteration, because the evidence is being erased by the thing
 producing it.
+
+The other half is for a machine that is still running: the driver's log
+ring, read back through `kMMLogReadCode` by `mac/mm_logapp.c` (MMLog) and
+saved to a TEXT file. The two are complementary and neither replaces the
+other — the marks work when nothing can be asked and say only where the
+code reached; the log says what happened, with numbers, and needs a
+machine still able to answer a Status call.

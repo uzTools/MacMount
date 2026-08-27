@@ -731,6 +731,89 @@ returned a number.
 
 ---
 
+## M17 — the companion log reader
+
+`driver/mm_drvr.c`, `src/mm_log.c`, `mac/mm_mac.c`, `mac/mm_logapp.c`,
+`tests/unit_shadow.c`, `tools/vmac/panel.py`. The last unimplemented
+thing `CLAUDE.md` asked for in its coding rules — "no printf debugging in
+anything driver-bound; design the log path now: a ring buffer in the
+system heap, read back by a small companion app". The ring has been
+written to since M0. Nothing had ever read one back.
+
+**The Status call.** `kMMLogReadCode` was a reserved number returning
+`statusErr` and a `TODO(spike)`. It now takes a buffer and a length in
+`csParam` and gives back the newest bytes of the ring, plus how much the
+ring holds and how big it is — the two numbers that let a reader say
+"224 of 2048" instead of presenting a tail as the whole story. It copies
+rather than handing back a pointer, because the ring is written from a
+completion routine at interrupt time and the block is in the system heap.
+Reading does not clear it: a diagnostic that empties itself when looked
+at cannot be looked at twice.
+
+**MMLog.** `mac/mm_logapp.c`, an application, built by CMake beside
+MMProbe and carrying **no** `DRVR` resource. That is the design: it finds
+an already-installed `.MacMount` in the unit table and reads its log. An
+app that opened the driver itself would allocate fresh storage and show a
+log with one line in it, which destroys the evidence in precisely the
+case — nothing installed, and the user wants to know why — that it was
+run to explain. Three buttons, mouse-only, because the keyboard may be
+what is under suspicion.
+
+**Save is the part that matters.** A photograph of a log is not something
+anybody can search or paste into a bug report, so Save writes the same
+lines to `MacMount Log`, a TEXT file on the volume it was launched from,
+translating `\n` to `\r` on the way out. The panel harness then copies
+that file off the disk image and prints it: the first evidence this tier
+has produced that is not a picture somebody has to read.
+
+**Run, on a Macintosh Plus, on both systems.** `tools/vmac/panel.py` ends
+its sequence by opening the boot volume, launching MMLog on the driver
+the run has just been using, saving, quitting back to the Finder and
+shutting the machine down. System 6.0.8 at the 1 MB floor gives 18 lines
+and System 7.0.1 gives 17 — and the difference between them is the one
+`VERIFIED.md` already documents from the other side: System 6 has an
+`ejectbusy 7 -47` where System 7 has none, because a System 6 Finder
+holds the volume and the panel's Unmount is refused.
+
+**Two things were learned by getting it wrong first.**
+
+The cdev carried a stale driver on the first attempt, so the app found
+`.MacMount`, asked it for the log, and got `0 of 0 bytes` — the old
+`statusErr` path returning nothing, which looks exactly like an empty
+ring. `make cdev` had not been re-run: the same Rez trap the Makefile
+already warns about for MMProbe, arriving through the one target that
+was not on the list. `maccdev` now depends on `macapp` too.
+
+And the file was written and then lost. MMLog reported "Saved 224 bytes",
+the text was in the host disk image, and the catalog entry was not — a
+file present in every way except the one that lets anything find it.
+Mini vMac writes the image through a buffered host file, so the last
+blocks of a run sit there until the image is closed, and terminating the
+emulator loses them. The sequence now ends with the Finder's Shut Down,
+which ejects the volumes and closes the images. The Mac side was correct
+throughout; `FlushVol` had done its job.
+
+**The line arithmetic is in the core, deliberately.** Which lines a
+reader ends up looking at — dropping the fragment a wrapped ring starts
+with, and taking the newest N when the screen holds fewer — is
+`mm_log_tail` in `src/mm_log.c` with `test_log_tail` over it, host and
+qemu. It could have lived in the app, where it would have been testable
+only on a Macintosh with a log long enough to need it, and no run
+produces one of those on purpose: the longest so far is 224 bytes of
+2048.
+
+**And it does not depend on the driver being able to answer.** A Status
+call is queued, so a driver with a request outstanding never reaches one
+— which is the state somebody reading a log is most likely to be in, and
+the reason MMProbe stopped asking `.MacMount` for its counters in M16.
+MMLog checks `drvrActive` and the driver's own queue first and reads the
+ring straight out of `dCtlStorage` when either says busy, checking the
+magic word before believing a byte of it. That branch is reasoned, and
+unrun: nothing in any harness leaves the driver busy while an
+application is free to launch. `OPEN_ITEMS.md` §2.7.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

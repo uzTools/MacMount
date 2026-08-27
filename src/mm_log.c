@@ -111,3 +111,64 @@ uint32_t mm_log_read(const MMLog *log, char *out, uint32_t len)
 
     return n;
 }
+
+/*
+ * Where a reader should start drawing, given how many lines it can show.
+ *
+ * This is here rather than in the companion app for the reason everything
+ * else is here: it is the arithmetic that decides which events a person
+ * ends up looking at, and a mistake in it shows a plausible screen of the
+ * wrong lines.  On the host it is a unit test; in the app it would be
+ * something only a Macintosh could check, on a log long enough to need
+ * it, which is not a log any run produces on purpose.
+ *
+ * lostStart says the buffer begins mid-line — which it does whenever the
+ * ring wrapped or the caller's buffer was the smaller one, both of which
+ * mm_log_read reports by giving back fewer bytes than the ring holds.
+ * Half an event with its tag cut off reads as a different event, so that
+ * fragment is dropped and never counted.
+ *
+ * *linesOut is how many whole lines the buffer holds, so that a reader
+ * showing fewer can say so.  The returned offset is where the newest
+ * maxLines of them begin: the end of a log is what explains a failure.
+ */
+uint32_t mm_log_tail(const char *buf, uint32_t len, int lostStart,
+                     uint32_t maxLines, uint32_t *linesOut)
+{
+    uint32_t i, from = 0, lines = 0, skip;
+
+    if (linesOut != (uint32_t *)0)
+        *linesOut = 0;
+    if (!buf || len == 0)
+        return 0;
+
+    if (lostStart) {
+        for (i = 0; i < len; i++) {
+            if (buf[i] == '\n')
+                break;
+        }
+        from = (i < len) ? i + 1 : len;
+    }
+
+    for (i = from; i < len; i++) {
+        if (buf[i] == '\n')
+            lines++;
+    }
+    /* A line the writer has not finished counts: it is the most recent
+       thing that happened, which is the point of looking. */
+    if (len > from && buf[len - 1] != '\n')
+        lines++;
+
+    if (linesOut != (uint32_t *)0)
+        *linesOut = lines;
+
+    if (maxLines == 0 || lines <= maxLines)
+        return from;
+
+    skip = lines - maxLines;
+    for (i = from; i < len && skip > 0; i++) {
+        if (buf[i] == '\n')
+            skip--;
+    }
+    return i;
+}

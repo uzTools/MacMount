@@ -95,7 +95,8 @@ tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1
 make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
 make macprobe7        # the same again on System 7.0.1, same emulated machine
-make maccdev          # drive the control panel with the mouse, four runs
+make maccdev          # drive the control panel with the mouse, seven runs
+make macapp           # the Mac applications: MMProbe, and MMLog below
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
@@ -122,6 +123,7 @@ already builds. Neither is needed for `make test`.
 | `mac/mm_mac.c` | capture and mount on the machine; the panel and the probe both call it |
 | `mac/mm_cdev.c` | the control panel |
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
+| `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
@@ -325,6 +327,41 @@ Two things the emulator taught that no amount of reasoning had:
   mounter of the period did, and why the two-way read exists: a wrong
   offset there does not produce a wrong number, it produces two reads that
   disagree.
+
+## Reading the driver's log
+
+A driver has no `printf`. It has no A5, so it has no QuickDraw either, and
+the two failures it produces most — "the driver was never called" and "the
+driver never returned" — look identical from outside. So `.MacMount`
+writes a ring buffer in the system heap: one line per event, a short tag
+and two numbers, allocated once at Open and never resized, because a
+structure that grows while a read is being serviced is illegal in driver
+context.
+
+**MMLog** is the companion that reads it back, through a Status call
+(`kMMLogReadCode`) that copies the newest bytes of the ring into a buffer
+the app supplies. It never installs the driver — it looks in the unit
+table and says so if nothing is there — because opening `.MacMount` would
+allocate fresh storage and show a log with one line in it, which is the
+evidence destroyed by the act of collecting it.
+
+Its Save button writes the same lines to `MacMount Log`, a TEXT file on
+the volume it was launched from, and that is the bug-report channel:
+
+```
+open -32 0
+mount 7 1600
+readnow 2 0
+...
+eject 7 0
+ejectbusy 7 -47
+unmount 7 0
+```
+
+The other diagnostic is for the case where the machine has stopped and
+nothing can be asked: build with `-DMM_DRVR_SCREEN_MARKS=1` and the driver
+paints blocks down the right-hand edge of the framebuffer as it passes
+chosen points. `MACOS-NOTES.md` has both.
 
 ## The read path
 

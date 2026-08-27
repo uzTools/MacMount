@@ -863,18 +863,56 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
 
     csCode = pb->cntrlParam.csCode;
 
+    /*
+     * The log ring, read back by the companion app.  This is the only
+     * debugging channel a driver gets while the machine is still running:
+     * there is no printf in driver-bound code, and the screen marks above
+     * are for the other case, where it has stopped.
+     *
+     * csParam, byte-wise like everything else that crosses this boundary:
+     *
+     *   +0   long   a buffer to copy into              (in)
+     *   +4   long   how many bytes it holds            (in)
+     *   +8   long   bytes copied                       (out)
+     *  +12   long   bytes the ring holds now           (out)
+     *  +16   long   the size of the ring               (out)
+     *
+     * Copied out rather than handed back as a pointer into dCtlStorage,
+     * for two reasons that are both about the caller's safety: the ring
+     * is written from a completion routine at interrupt time, so anything
+     * read straight out of it is a moving target; and the block is in the
+     * system heap, where an application has no business pointing.
+     *
+     * Reading does NOT clear the ring.  A diagnostic that empties itself
+     * when looked at cannot be looked at twice, and the second look is
+     * usually the one that is being compared against something.
+     *
+     * The last two numbers are what let the app say "showing 512 of 2048"
+     * rather than presenting the tail of a wrapped ring as the whole
+     * story.  mm_log_read gives the NEWEST bytes when the caller's buffer
+     * is the smaller one, so a short buffer loses the beginning, which is
+     * the end a reader can most afford to lose.
+     *
+     * A torn line is possible, and accepted: a completion routine may
+     * write into the ring between the length being taken and the bytes
+     * being copied.  Masking interrupts around the copy would make a
+     * diagnostic call change the timing of the thing being diagnosed,
+     * which is a worse bargain than an occasional broken line.
+     */
     if (csCode == kMMLogReadCode) {
-        /*
-         * The log path, in place from the first commit: the companion app
-         * passes a buffer and a length in csParam and gets the newest
-         * bytes of the ring back.  This is the only debugging channel a
-         * driver gets, so it exists before there is anything to debug.
-         *
-         * TODO(spike): unpack the pointer and length from csParam once
-         * the companion app's interface is written.  Both are plain
-         * fields; nothing here needs to allocate.
-         */
-        return (short)statusErr;
+        uint8_t *p   = (uint8_t *)&pb->cntrlParam.csParam[0];
+        char    *out = (char *)ctl_pointer(pb->cntrlParam.csParam);
+        uint32_t len = mm_be32(p + 4);
+        uint32_t n;
+
+        if (out == (char *)0 || len == 0)
+            return (short)paramErr;
+
+        n = mm_log_read(&st->log, out, len);
+        mm_put_be32(p +  8, n);
+        mm_put_be32(p + 12, st->log.wrapped ? st->log.size : st->log.head);
+        mm_put_be32(p + 16, st->log.size);
+        return (short)noErr;
     }
 
     /*
