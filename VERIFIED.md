@@ -147,9 +147,6 @@ refuse it. MFS mounting is untested, not broken.
 - **A fragmented image mounted from a multi-level extents tree.** The test
   volume's tree is one leaf deep; the index-node descent is covered on the
   host only.
-- **A fragmented image on a volume with a multi-level extents tree.** The
-  test volume's tree is one leaf; the descent through index nodes is
-  covered on the host and has never run on a Macintosh.
 - **`.cue` sheet parsing on a Macintosh.** The `.bin` was mounted by
   content detection; nothing has read a `.cue` on the Mac.
 - **The control panel.** Does not exist.
