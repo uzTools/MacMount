@@ -360,6 +360,43 @@ static short free_drive_number(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* The external file system hook                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Does the File Manager offer our synthetic drive to an external file
+ * system?  That is the precondition for Foreign File Access mounting an
+ * ISO 9660 image on our drive queue entry, and it is answerable without
+ * having Foreign File Access: install a stub in ToExtFS, mount, and see
+ * whether it is called.
+ *
+ * See mm_extfs.S for the stub.  It records and declines.
+ */
+extern char MMExtFSHook[];
+
+static long gExtFSCalls;
+static long gExtFSSelector;
+static long gExtFSTrap;
+static long gExtFSDrive;
+
+/* Called from the stub, with the parameter block and the selector. */
+void mm_extfs_seen(void *pb, long selector);
+void mm_extfs_seen(void *pb, long selector)
+{
+    const unsigned char *p = (const unsigned char *)pb;
+
+    gExtFSCalls++;
+    if (gExtFSCalls != 1 || p == 0)
+        return;
+
+    gExtFSSelector = selector;
+    /* Byte-wise, like everything else that reads a structure somebody
+       else laid out: ioTrap at 6, ioVRefNum at 22. */
+    gExtFSTrap  = (long)(((unsigned long)p[6] << 8) | p[7]);
+    gExtFSDrive = (long)(short)(((unsigned short)p[22] << 8) | p[23]);
+}
+
+/* ------------------------------------------------------------------ */
 /* Capabilities                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -886,11 +923,36 @@ static void run(void)
             return;
         }
 
-        /* The File Manager mounts drives, not files. */
-        vpb.volumeParam.ioCompletion = 0;
-        vpb.volumeParam.ioNamePtr    = 0;
-        vpb.volumeParam.ioVRefNum    = driveNum;
-        e = PBMountVol(&vpb);
+        /*
+         * The File Manager mounts drives, not files.
+         *
+         * With a stub in ToExtFS across the call, so that the mount also
+         * answers whether an external file system would ever get a look
+         * at this drive.  Restored immediately afterwards: leaving a
+         * pointer into an application's code in a low-memory hook is a
+         * stopped machine as soon as the application quits.
+         */
+        {
+            Ptr savedExtFS = LMGetToExtFS();
+
+            gExtFSCalls = 0;
+            LMSetToExtFS((Ptr)MMExtFSHook);
+
+            vpb.volumeParam.ioCompletion = 0;
+            vpb.volumeParam.ioNamePtr    = 0;
+            vpb.volumeParam.ioVRefNum    = driveNum;
+            e = PBMountVol(&vpb);
+
+            LMSetToExtFS(savedExtFS);
+        }
+
+        say2("extfs calls     ", gExtFSCalls);
+        if (gExtFSCalls != 0) {
+            say2("extfs selector  ", gExtFSSelector);
+            say2("extfs ioTrap    ", gExtFSTrap);
+            say2("extfs drive     ", gExtFSDrive);
+        }
+
         if (e != noErr) {
             say2("PBMountVol err= ", (long)e);
             return;

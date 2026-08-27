@@ -52,8 +52,14 @@ branch that finishes from an interrupt later is written but has never run
 — see `VERIFIED.md`, which keeps that distinction rather than rounding it
 up.
 
-Not yet: writing, the shadow file, ISO 9660 through Foreign File Access,
-and the control panel. `make macprobe` is a test application, not a
+ISO 9660 does not mount yet, but the risk in it is retired: the File
+Manager offers our invented drive queue entry to the external file system
+hook exactly as it would a real CD-ROM drive's, so what remains is whether
+Foreign File Access itself claims it rather than whether the architecture
+allows it.
+
+Not yet: writing, the shadow file, ISO 9660 mounting, and the control
+panel. `make macprobe` is a test application, not a
 product.
 
 ```

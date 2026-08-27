@@ -78,6 +78,59 @@ disagree.
 
 *Where:* `mac/mm_probe.c`.
 
+### `-57` is `noMacDskErr`, and it is not `extFSErr`
+
+`extFSErr` is **−58**. `noMacDskErr` is **−57**. They are one apart and
+they say opposite things, and this project had them the wrong way round in
+five documents for four milestones.
+
+`PBMountVol` on an ISO 9660 image returns −57: *this is not a Macintosh
+disk*, meaning the File Manager did not recognise what was in block 2.
+It does **not** mean "this volume belongs to an external file system",
+which is what −58 says and which had been written down instead.
+
+The difference matters because the wrong one told a flattering story — it
+read as "the File Manager got as far as asking for an external file
+system", which was never what it said.
+
+*Symptom:* none. It reads plausibly and is wrong.
+*Where:* `mac/mm_probe.c`; the codes are in Retro68's `Multiverse.h`.
+
+### The File Manager does offer a synthetic drive to an external file system
+
+The File Manager keeps the address of the external file system in
+`ToExtFS` (`$03F2`) and jumps there when it meets a volume it cannot
+identify. Whether it would do that for a drive queue entry we invented —
+rather than one belonging to a real CD-ROM drive — decides whether ISO
+9660 is a cheap reuse of Apple's stack or a project of its own.
+
+It does. With a stub installed in `ToExtFS` across `PBMountVol`, on a
+Macintosh Plus under System 6.0.8:
+
+```
+                     hfs_800k.img     iso_basic.iso
+extfs calls               0                 1
+extfs ioTrap              -            40975 = $A00F, _MountVol
+extfs drive               -            7, which is ours
+```
+
+So the hook is consulted, for our drive, with the MountVol trap — and only
+when the File Manager cannot identify the volume itself, which is why the
+HFS column is zero and is what makes the ISO column mean something.
+
+Two things the same run showed:
+
+The File Manager passes **`extFSErr` in D0 on entry**, rather than a
+selector. It appears to be saying "here is why I am giving up; do you want
+it?".
+
+The hook's *return* value is **not** propagated: the stub returned
+`extFSErr` (−58) and `PBMountVol` still reported `noMacDskErr` (−57). So
+declining leaves the original diagnosis in place.
+
+*Symptom:* none — this is a measurement, not a bug.
+*Where:* `mac/mm_extfs.S`, `mac/mm_probe.c`.
+
 ### There is no Deferred Task Manager on a Macintosh Plus
 
 `_DTInstall` is `$A082`, an OS trap, and on a Plus under System 6.0.8 its

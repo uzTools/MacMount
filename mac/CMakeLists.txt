@@ -11,7 +11,7 @@
 #   make
 
 cmake_minimum_required(VERSION 3.10)
-project(macmount-mac C)
+project(macmount-mac C ASM)
 
 set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
@@ -34,7 +34,7 @@ add_custom_target(driver_bin DEPENDS ${DRIVER_BIN})
 # The core is the same C the host tests run, with no Toolbox in it.  It is
 # compiled here without -mpcrel: this is an application, it has an A5
 # world, and only the driver needs position independence.
-add_application(MMProbe mm_probe.c ${CORE_SRC} mm_driver.r)
+add_application(MMProbe mm_probe.c mm_extfs.S ${CORE_SRC} mm_driver.r)
 add_dependencies(MMProbe_APPL driver_bin)
 
 include_directories(${CORE_DIR}/driver)

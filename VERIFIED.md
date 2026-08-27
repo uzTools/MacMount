@@ -30,6 +30,7 @@ image, none of which can be committed.
 | | host | qemu | link | Plus |
 |---|---|---|---|---|
 | detection, all in-scope formats | ✓ | ✓ | ✓ | see below |
+| the external file system hook is offered our drive | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
 | HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
@@ -93,9 +94,9 @@ fragmented track and not the exotic one. "deepest skew 1568" is the proof
 the run reached it — a seam in the ECC field would have needed no skew and
 reported zero, which is what the first attempt did.
 
-Its `-57` is `extFSErr` and says nothing about the map: the 42-block
-comparison is what verifies the map, and ISO 9660 still wants an external
-file system (`OPEN_ITEMS.md` §2.3).
+Its `-57` is `noMacDskErr` and says nothing about the map: the 42-block
+comparison is what verifies the map, and ISO 9660 still needs something to
+claim the volume (`OPEN_ITEMS.md` §2.3).
 
 **"seam blocks 6/6" means all six were read and compared, not sampled.**
 The probe finds them from the composed map and checks each one explicitly,
@@ -113,11 +114,17 @@ blocks needed the sync pattern and header stripped and the ECC skipped, on
 a Macintosh Plus, against what the File Manager reads out of the same file.
 The sector unwrapping is verified; only the file system on top is not.
 
-**`-57` is `extFSErr`, and it is a result rather than a failure.** The
-drive queue entry was accepted, the driver was called, and the File Manager
-got far enough to decide the volume needs an *external file system* — which
-is exactly the Foreign File Access question in `OPEN_ITEMS.md` §2.3. The
-path is viable up to the point where somebody has to claim ISO 9660.
+**`-57` is `noMacDskErr`, not `extFSErr`** — those are −57 and −58, they
+say opposite things, and this document had them the wrong way round for
+four milestones. It means the File Manager did not recognise what was in
+block 2, which for an ISO 9660 volume is correct and expected. It does
+*not* mean the File Manager asked for an external file system.
+
+It did ask, though, and that is now measured rather than inferred: with a
+stub in `ToExtFS`, mounting the ISO calls the hook once, with `_MountVol`
+and our own drive number, while mounting an HFS image never calls it at
+all. So the drive queue entry we invent is offered to an external file
+system exactly like a real one. `OPEN_ITEMS.md` §2.3 has what is left.
 
 **`-60` is `badMDBErr`, and it says nothing about MFS.** That fixture is a
 hand-written master directory block with no directory and no allocation map

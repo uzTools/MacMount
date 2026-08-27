@@ -233,7 +233,7 @@ passed without once exercising this.
 2352-byte Mode 1 track in five runs, deepest seam 1568 bytes into a
 payload, all 42 sampled blocks and both seam blocks agreeing with what the
 File Manager reads out of the file. It does not mount — `-57` is
-`extFSErr`, the ISO 9660 question in `OPEN_ITEMS.md` §2.3 — and the
+`noMacDskErr`, the ISO 9660 question in `OPEN_ITEMS.md` §2.3 — and the
 block comparison is what verifies the map.
 
 ---

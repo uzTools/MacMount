@@ -125,19 +125,52 @@ that has no such run.
 
 ### 2.3 ISO 9660 as a mounted volume
 
-**Does Foreign File Access attach to a synthetic drive queue entry?** This
-decides whether ISO 9660 support is a cheap reuse of Apple's stack or a
-full external file system project, and it interacts with whether the volume
-should be presented in 512-byte or 2048-byte logical blocks.
+**The architectural half is answered: the File Manager does offer our
+synthetic drive queue entry to an external file system.** Measured on a
+Macintosh Plus with a stub in `ToExtFS` (`mac/mm_extfs.S`,
+`MACOS-NOTES.md`):
 
-What is already known, from running it: an ISO image and a Mode 1
-2352-byte CD track both compose correctly and read byte-for-byte
-correctly on a Macintosh Plus, the drive queue entry is accepted, and
-`PBMountVol` gets as far as `-57` (`extFSErr`) — the File Manager asking
-for an external file system and finding none. So everything below the file
-system works; what is missing is something to claim ISO 9660, and the
-`dQFSID` in the drive queue entry to name it. The presentation size is a
-named constant in `driver/mm_drvr.c` so that half is a one-line change.
+|  | `hfs_800k.img` | `iso_basic.iso` |
+|---|---|---|
+| hook called | 0 | **1** |
+| trap | — | `$A00F`, `_MountVol` |
+| drive | — | ours |
+
+The HFS column is what makes the ISO column mean something: the hook fires
+exactly when the File Manager cannot identify the volume itself, and it
+fires about *our* drive. Nothing about the entry being invented rather
+than belonging to a real CD-ROM drive stopped the offer.
+
+So ISO 9660 is not an external file system project on account of the
+drive queue entry. That was the risk, and it is retired.
+
+**What is left is Foreign File Access itself**, and it cannot be tested
+here: FFA is Apple's, is not in this tree, and cannot be committed to it.
+An external file system written for CD-ROM drives may well interrogate the
+drive before claiming a volume — for CD-specific Status calls, a driver it
+recognises, or a `dQFSID` it expects — and any of those would be a reason
+it declines where the File Manager did not. That is now a question about
+FFA's own checks, not about the architecture.
+
+To close it, a session needs one of:
+
+- a copy of Foreign File Access on the emulated volume, then this same
+  probe: does `extfs calls` still read 1, and does `PBMountVol` succeed?
+- our own minimal external file system that claims the volume, which
+  proves the whole path without Apple's software and is the fallback the
+  original question was worried about;
+- what a real CD-ROM drive's queue entry looks like, to see what FFA is
+  likely to be matching on.
+
+Two things also learned in passing, both in `MACOS-NOTES.md`: the File
+Manager passes `extFSErr` in D0 *on entry* to the hook rather than a
+selector, and it does not propagate the hook's return value — declining
+left `PBMountVol` reporting its own `noMacDskErr`.
+
+**Still open, and untouched by this:** whether the volume should be
+presented in 512-byte or 2048-byte logical blocks. The presentation size
+is a named constant in `driver/mm_drvr.c`, so it is a one-line change
+whenever there is something to test it against.
 
 ### 2.4 Writing
 

@@ -171,6 +171,12 @@ macapp: m68k
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
 	python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
+	# An ISO image, for the external file system hook.  The HFS runs
+	# above are the control: the File Manager identifies those itself
+	# and never consults the hook, which is what makes a hook call on
+	# this one mean something.
+	python3 tools/vmac/probe.py --mem 1M --image fixtures/iso_basic.iso \
+	    -o build/vmac/probe-iso-1M.png
 	$(MAKE) macprobefrag
 
 # The same capture on a volume whose free space is deliberately in pieces,
@@ -185,9 +191,10 @@ macprobe: macapp
 #   Mode 1/2352  every seam is inside a sector's payload, give or take
 #                one in 147, which is what sectorSkew describes
 #
-# The CD case reports PBMountVol -57.  That is extFSErr and it is about
-# ISO 9660 wanting an external file system (OPEN_ITEMS 2.3), not about the
-# map: the 42-block comparison above it is what says the map is right.
+# The CD case reports PBMountVol -57.  That is noMacDskErr — the File
+# Manager not recognising an ISO 9660 volume, which is correct — and not
+# about the map: the 42-block comparison above it is what says the map is
+# right.  See OPEN_ITEMS 2.3.
 macprobefrag: macapp
 	python3 tools/vmac/probe.py --mem 1M --fragment \
 	    -o build/vmac/probe-frag-1M.png
