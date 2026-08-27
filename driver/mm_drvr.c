@@ -53,6 +53,7 @@
 /* For the companion app: read the log ring back out. */
 #define kMMLogReadCode  1000
 #define kMMPathsCode    1001    /* which read paths have executed      */
+#define kMMOrphanRefCode 1002   /* the image file of a mount that went */
 
 /*
  * TODO(spike): the volume is presented in 512-byte blocks, because that
@@ -613,6 +614,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
     mnt->asyncReads     = spec->asyncReads;
+    mnt->imageRefNum    = spec->imageRefNum;
     mnt->busy           = 0;
     mnt->inIssue        = 0;
     mnt->stepDone       = 0;
@@ -683,6 +685,19 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
     }
 
     mm_log_event(&st->log, "unmount", mnt->driveNumber, 0);
+
+    /*
+     * Hand the image file back.  The driver cannot close it — that is a
+     * File Manager call and this may be interrupt time — so it parks the
+     * reference number where somebody who may call the File Manager will
+     * find it.  Whoever tore this mount down did not necessarily open
+     * the file, and may not even be running: the Finder unmounts the
+     * volume when the user drags it to the Trash, with no control panel
+     * anywhere.
+     */
+    st->orphanRefNum = mnt->imageRefNum;
+    mnt->imageRefNum = 0;
+
     mnt->inUse = 0;
     mnt->driveNumber = 0;
     return (short)noErr;
@@ -841,6 +856,26 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * fields; nothing here needs to allocate.
          */
         return (short)statusErr;
+    }
+
+    /*
+     * The image file left over by a mount that has been torn down, so
+     * that whoever asks can close it.  Read-and-clear, in this one call:
+     * a reference number handed out twice is one that gets closed twice,
+     * and by then it names somebody else's file.
+     *
+     * No mount is looked up first, deliberately — the drive this
+     * belonged to is gone, which is the whole reason there is anything
+     * to collect.
+     */
+    if (csCode == kMMOrphanRefCode) {
+        uint8_t *p = (uint8_t *)&pb->cntrlParam.csParam[0];
+
+        /* One long, like the counters below: there is no 16-bit writer
+           in mm_bytes.h and one use does not earn one. */
+        mm_put_be32(p, (uint32_t)(int32_t)st->orphanRefNum);
+        st->orphanRefNum = 0;
+        return (short)noErr;
     }
 
     /*

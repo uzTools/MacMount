@@ -203,6 +203,27 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
 OSErr mm_mac_unmount(short drvrRef, short driveNum);
 
 /*
+ * Close a file by reference number.  Exposed for exactly one caller: the
+ * panel, closing an image file it did not open, after collecting it from
+ * the driver below.
+ */
+OSErr mm_mac_close_file(short refNum);
+
+/*
+ * Take the image file left behind by a mount that has been torn down, or
+ * 0.  Reading it clears it in the driver, so it is handed out once and
+ * only once — a reference number closed twice names somebody else's file
+ * by the second time.
+ *
+ * This exists because the thing that unmounts a volume is usually not
+ * the thing that opened the image: the user drags the volume to the
+ * Trash and the Finder unmounts it, with no control panel running.  The
+ * driver cannot close the file itself — it may not call the File Manager
+ * — so it carries the number and parks it here for whoever asks next.
+ */
+short mm_mac_take_orphan(short drvrRef);
+
+/*
  * The drive queue entry .MacMount is currently serving, or 0.
  *
  * The panel is a code resource that is thrown away between visits, so it

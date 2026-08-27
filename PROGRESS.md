@@ -627,6 +627,52 @@ Mounted, on drive 7, with the Finder reading the volume.
 
 ---
 
+## M15 — the image file comes back
+
+`driver/mm_drvr.h`, `driver/mm_drvr.c`, `mac/mm_mac.c`, `mac/mm_cdev.c`,
+`mac/mm_probe.c`. A named leak, closed the way `OPEN_ITEMS.md` said it
+would be: a field and a Status code.
+
+The panel holds the image file open for as long as a volume is mounted on
+it, because the composed map is a snapshot of where that file's bytes are
+and an open file cannot be deleted out from under a mounted volume. The
+trouble is that the panel is usually not what unmounts. The user drags
+the volume to the Trash and the Finder does it — and if the panel was
+closed at the time, nothing was left holding the file. The access path
+lived until the machine restarted.
+
+The driver cannot close it. That is a File Manager call and a driver may
+be entered at interrupt time. So it carries the reference number
+(`MMMountSpec.imageRefNum`, spec version 3) without ever using it, and
+parks it in `orphanRefNum` when a mount is torn down, whoever tore it
+down. The panel collects it through `kMMOrphanRefCode` at the two moments
+it can find out that anything changed: when it opens, and after anything
+that unmounts.
+
+**Handing it out exactly once is the part that needed designing.** The
+Status call clears what it returns. A reference number given to two
+callers is a file closed twice, and by the second close it names whatever
+was opened in between — which is a far worse bug than the leak. The panel
+has one more guard on top: it will not close a number that is its own
+still-open image, because `forget_image` is about to.
+
+**Checked on a Macintosh Plus at 1 MB** (`make macprobe`), on a
+fragmented Disk Copy image: the driver carried refNum 566 through the
+mount, the unmount returned 0, the first ask gave back 566, and the
+second gave 0.
+
+**What is not checked is the closing itself.** Nothing displays it, and
+observing it from outside means deleting the image in the Finder and
+watching it go. The driver half — carry, park, hand back once — is
+measured; what the panel does with the number afterwards is not.
+
+**And the probe grew a second column**, because it had outgrown the
+screen. The first run of this check reported four lines that fell off the
+bottom of a 342-pixel display: evidence gathered and then thrown away,
+which is the same failure as not gathering it.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

@@ -60,6 +60,24 @@
 /* ------------------------------------------------------------------ */
 
 static short gLine;
+static short gCol = 8;
+
+/*
+ * Move to the next line, and to the next column when the screen runs
+ * out.  The probe reports more than a 342-pixel screen holds now, and a
+ * line that falls off the bottom is evidence that was gathered and then
+ * thrown away — the first run of the image-file check lost every line of
+ * it that way.
+ */
+static void next_line(void)
+{
+    gLine += 11;
+    if (gLine > 334) {
+        gLine = 35;
+        gCol += 250;
+    }
+    MoveTo(gCol, gLine);
+}
 
 static void say(const char *s)
 {
@@ -72,8 +90,7 @@ static void say(const char *s)
     }
     p[0] = (unsigned char)n;
 
-    gLine += 11;
-    MoveTo(8, gLine);
+    next_line();
     DrawString(p);
 }
 
@@ -92,8 +109,7 @@ static void say2(const char *label, long value)
         p[++n] = num[i];
     p[0] = (unsigned char)n;
 
-    gLine += 11;
-    MoveTo(8, gLine);
+    next_line();
     DrawString(p);
 }
 
@@ -560,8 +576,7 @@ static void run(void)
             hp.volumeParam.ioVRefNum    = volRef;
             hp.volumeParam.ioVolIndex   = 0;
             if (PBHGetVInfoSync(&hp) == noErr) {
-                gLine += 11;
-                MoveTo(8, gLine);
+                next_line();
                 DrawString((ConstStr255Param)"\pvolume name    ");
                 DrawString(volName);
                 say2("blocks on it    ", (long)hp.volumeParam.ioVNmAlBlks);
@@ -689,6 +704,35 @@ static void run(void)
                     say2("paths deferred   ", (long)mm_be32(c +  8));
                     say2("paths steps      ", (long)mm_be32(c + 12));
                 }
+            }
+        }
+
+        /*
+         * The image file the driver was carrying, and what happens to it
+         * when the mount goes.
+         *
+         * The driver cannot close a file — that is a File Manager call
+         * and a driver may be entered at interrupt time — so it carries
+         * the reference number and parks it on teardown for something
+         * that may.  Checked here rather than only through the panel
+         * because this half lives in the driver: that the number
+         * survives the mount, that tearing the mount down parks it, and
+         * that asking twice yields it once.
+         *
+         * "orphan, again 0" is the half worth having.  A number handed
+         * out twice is a file closed twice, and by the second time it
+         * names whatever opened next.
+         */
+        if (driveNum != 0) {
+            OSErr uerr;
+
+            say("--- the image file the driver carried ---");
+            say2("our file refNum  ", (long)cap.file.refNum);
+            uerr = mm_mac_unmount(drvrRef, driveNum);
+            say2("unmount          ", (long)uerr);
+            if (uerr == noErr) {
+                say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef));
+                say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef));
             }
         }
 

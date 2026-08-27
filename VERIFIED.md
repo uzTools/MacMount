@@ -59,6 +59,7 @@ System 6 runs still happen there.
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
 | shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
 | capture and mount as one shared layer | — | — | ✓ | ✓ |
+| the image file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
@@ -172,6 +173,18 @@ What is **not** here, and cannot be until Foreign File Access is on the
 test volume, is an ISO 9660 volume actually mounting. That it should is
 Apple's documentation composed with the measurement above, which is a
 sound argument and not a result. `OPEN_ITEMS.md` §2.3.
+
+**The image file the driver carries comes back exactly once.** Measured
+on System 6.0.8 at 1 MB and on System 7.0.1, on a fragmented Disk Copy
+image: the driver carried refNum 566 through the mount, the unmount
+returned 0, the first ask gave back 566 and the second gave 0. The second
+number is the one worth having — a reference number handed out twice is a
+file closed twice, and by then it names whatever opened in between.
+
+What that does **not** show is the file being closed. Nothing displays
+it, and observing it from outside means deleting the image in the Finder
+and watching it go. The driver half is measured; what the panel does with
+the number afterwards is not. `OPEN_ITEMS.md` §2.6.
 
 **`-60` is `badMDBErr`, and it says nothing about MFS.** That fixture is a
 hand-written master directory block with no directory and no allocation map

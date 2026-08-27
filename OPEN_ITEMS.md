@@ -239,17 +239,26 @@ which `MMProbe` calls too; do not write a second one.
 
 What is left, in the order it matters:
 
-- **The image file is held open, and only the panel can close it.**
-  The composed map is a snapshot of where the file's bytes are, so the file
-  is kept open for as long as a volume is mounted on it — an open file is
-  one nobody can delete out from under a mounted volume. The panel closes
-  it when the volume goes, including when the Finder takes the volume away
-  behind its back, because it notices. But if the panel is *closed* when
-  the user drags the volume to the Trash, nothing closes the file: the
-  access path lives until the machine restarts. One FCB, and no
-  correctness consequence, but it is a leak and it is named here rather
-  than discovered. Closing it needs the driver to carry the file reference
-  number back to whoever ejects, which is a field and a Status code.
+- ~~**The image file is held open, and only the panel can close it.**~~
+  Closed, the way this item said it would be: a field and a Status code.
+  `MMMountSpec.imageRefNum` carries the open file to the driver, which
+  never uses it — it may not call the File Manager — and parks it in
+  `orphanRefNum` when the mount is torn down, whoever tore it down. The
+  panel collects it through `kMMOrphanRefCode` whenever it can find out
+  that something changed: on opening, and after anything that unmounts.
+
+  The Status call **clears** what it returns, so the number is handed out
+  exactly once. That is the part that matters: a reference number closed
+  twice names whatever opened next by the second time. Measured on a
+  Macintosh Plus at 1 MB — the driver carried refNum 566 through a mount
+  of a fragmented Disk Copy image, handed back 566 after the unmount, and
+  0 when asked again.
+
+  **What is measured is the driver half.** That the panel then closes the
+  file is three lines of application C whose inputs are now checked, and
+  no run observes the closed file itself: nothing on the panel displays
+  it, and proving it from the outside means deleting the image in the
+  Finder and seeing it go. Worth doing if this is ever suspected again.
 
 - ~~**Only a raw 800K HFS image has been mounted by clicking.**~~ Closed.
   A Disk Copy 4.2 image and a seven-piece fragmented one are both chosen

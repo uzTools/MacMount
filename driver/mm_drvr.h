@@ -66,7 +66,7 @@
  * device offsets, and which driver and drive to read them from.  The
  * driver copies it and thereafter needs nobody.
  */
-#define MM_MOUNT_SPEC_VERSION  2
+#define MM_MOUNT_SPEC_VERSION  3
 
 typedef struct {
     uint32_t    version;
@@ -84,6 +84,17 @@ typedef struct {
      * is the fallback if a host driver turns out not to honour async.
      */
     uint8_t     asyncReads;
+    /*
+     * The image file, held open by whoever captured it, purely so it can
+     * be handed back when the mount goes.  The driver never uses it —
+     * it may not call the File Manager at all — it only carries it.
+     *
+     * Without this the file is leaked whenever something other than the
+     * panel unmounts the volume while the panel is closed, which is the
+     * ordinary case: drag to the Trash with no control panel open and
+     * the access path lives until the machine restarts.
+     */
+    int16_t     imageRefNum;
     MMExtentMap map;              /* offsets are DEVICE offsets        */
 } MMMountSpec;
 
@@ -91,6 +102,7 @@ typedef struct {
     uint8_t     inUse;
     uint8_t     writeProtected;   /* announced, not merely enforced */
     int16_t     driveNumber;      /* drive queue entry number       */
+    int16_t     imageRefNum;      /* carried, never used — see above */
 
     /*
      * The host disk, not the image file.  Reads go to this driver at
@@ -185,6 +197,18 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     int16_t  refNum;              /* our own unit table entry       */
+    /*
+     * The image file of a mount that has been torn down, waiting for
+     * somebody who may call the File Manager to close it.  Set by the
+     * teardown, read exactly once through kMMOrphanRefCode, which clears
+     * it in the same call — a reference number closed twice is a
+     * reference number that closes somebody else's file later.
+     *
+     * One field rather than a queue because a mount can only be created
+     * by the control panel, so no second teardown can happen without a
+     * panel visit in between to drain this one.
+     */
+    int16_t  orphanRefNum;
     MMMount  mount[MM_DRVR_MAX_MOUNTS];
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];

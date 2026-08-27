@@ -139,6 +139,11 @@ static OSErr mac_close(short refNum)
     return PBCloseSync(&pb);
 }
 
+OSErr mm_mac_close_file(short refNum)
+{
+    return mac_close(refNum);
+}
+
 static OSErr mac_open_driver_named(ConstStr255Param name, short *refOut)
 {
     ParamBlockRec pb;
@@ -730,6 +735,12 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
      * zero away if a host driver misbehaves.
      */
     spec->asyncReads     = 1;
+    /*
+     * The open image file goes with the mount, so that whatever tears
+     * the mount down can hand it back to something allowed to close it.
+     * The driver only carries it; see MMMountSpec.
+     */
+    spec->imageRefNum    = cap->file.refNum;
     spec->map            = cap->composed;
 
     cpb.ioCompletion = 0;
@@ -794,4 +805,24 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum)
     cpb.ioCRefNum    = drvrRef;
     cpb.csCode       = 7;                    /* kEjectCode — decision 18 */
     return PBControlSync((ParmBlkPtr)&cpb);
+}
+
+short mm_mac_take_orphan(short drvrRef)
+{
+    CntrlParam     spb;
+    const uint8_t *c;
+
+    if (drvrRef == 0)
+        return 0;
+
+    spb.ioCompletion = 0;
+    spb.ioNamePtr    = 0;
+    spb.ioVRefNum    = 0;               /* no drive: that is the point */
+    spb.ioCRefNum    = drvrRef;
+    spb.csCode       = 1002;            /* kMMOrphanRefCode */
+    if (PBStatusSync((ParmBlkPtr)&spb) != noErr)
+        return 0;
+
+    c = (const uint8_t *)&spb.csParam[0];
+    return (short)(int32_t)mm_be32(c);
 }

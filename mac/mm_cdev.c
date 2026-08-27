@@ -535,6 +535,39 @@ static void forget_image(MMPanel *pan)
     }
 }
 
+/*
+ * Close the image file of a mount that has gone, if the driver is
+ * holding one.
+ *
+ * The panel keeps the image open for as long as a volume is mounted on
+ * it, because the composed map names where that file's bytes are and an
+ * open file cannot be deleted out from under a mounted volume.  But the
+ * panel is usually not what unmounts: the user drags the volume to the
+ * Trash and the Finder does it, and if the panel was closed at the time
+ * there is nobody left holding the file at all.  It used to stay open
+ * until the machine restarted.
+ *
+ * So the driver carries the reference number and parks it when it tears
+ * a mount down, and this collects it.  Called wherever the panel can
+ * find out that something changed: when it opens, and after anything
+ * that unmounts.
+ *
+ * The one thing it must not do is close a file twice.  The driver hands
+ * the number out once — the Status call clears it — and this refuses the
+ * one case that could still double up: our own image, which this panel
+ * will close itself through forget_image.
+ */
+static void collect_orphan(MMPanel *pan)
+{
+    short ref = mm_mac_take_orphan(pan->drvrRef);
+
+    if (ref == 0)
+        return;
+    if (pan->haveImage && ref == pan->cap.file.refNum)
+        return;                          /* ours; forget_image has it */
+    (void)mm_mac_close_file(ref);
+}
+
 static void do_choose(MMPanel *pan)
 {
     SFReply  reply;
@@ -632,6 +665,11 @@ static void do_unmount(MMPanel *pan)
     pan->driveNum = 0;
     pan->volRef   = 0;
 
+    /* The driver parked our own reference number on the way out.  Take
+       it back before closing the file, so that it cannot be handed to a
+       later visit and closed a second time. */
+    collect_orphan(pan);
+
     /* Now that no volume depends on where the file's bytes are, let it
        go.  A second image can be chosen after this and not before. */
     forget_image(pan);
@@ -658,6 +696,9 @@ static void adopt_existing_mount(MMPanel *pan)
     pan->driveNum = mm_mac_our_drive(pan->drvrRef);
     if (pan->driveNum != 0)
         pan->volRef = mm_mac_volume_on_drive(pan->driveNum);
+
+    /* Whatever went away while there was no panel to notice. */
+    collect_orphan(pan);
 }
 
 static long panel_init(DialogPtr dlg, short base)
@@ -801,9 +842,15 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                 }
 
                 /* With no volume left, nothing depends on where the image
-                   file's bytes are, so stop holding it open. */
-                if (drive == 0 && pan->volRef == 0)
+                   file's bytes are, so stop holding it open — and take
+                   back the reference number the driver parked when it
+                   tore the mount down, which for a volume this panel
+                   mounted is the same file forget_image is about to
+                   close. */
+                if (drive == 0 && pan->volRef == 0) {
+                    collect_orphan(pan);
                     forget_image(pan);
+                }
                 use_panel_font(dlg);
                 refresh(pan, dlg, numItems);
             }
@@ -819,7 +866,12 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * The image file stays open with it, for the same reason it was
          * opened: the composed map names where that file's bytes are, and
          * an open file cannot be deleted out from under a mounted volume.
-         * Nothing here can close it later — see OPEN_ITEMS 2.6.
+         *
+         * What closes it afterwards is the next panel to open: the
+         * driver parks the reference number when the mount is torn down,
+         * whoever tore it down, and collect_orphan picks it up.  That is
+         * the whole of why the number is carried through the driver at
+         * all — the Finder unmounts this volume with no panel running.
          */
         if (pan->driveNum == 0)
             forget_image(pan);
