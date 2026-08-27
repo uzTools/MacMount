@@ -186,6 +186,19 @@ it, and observing it from outside means deleting the image in the Finder
 and watching it go. The driver half is measured; what the panel does with
 the number afterwards is not. `OPEN_ITEMS.md` §2.6.
 
+**A host read still outstanding when Prime returns — run, and it
+works.** The `.MMDefer` test driver holds the answer to a read and
+returns in progress; the probe delivers the completion afterwards by
+calling IODone itself. On System 6.0.8 at 1 MB the request sits at
+`ioResult` 1, one finish completes it with 512 correct bytes,
+`.MacMount` reads back `deferred 1, busy 0`, the bytes match the
+plain-path read, and a volume mounted through the deferring shim reads
+back through the File Manager. Reaching it found one real bug —
+`PBReadAsync` returns 1, not `noErr`, when the host will finish later —
+and one correction on documented grounds, `DrvrIOComplete` calling
+IODone rather than jumping to it. What is *not* proved is interrupt
+level; see "Never run anywhere".
+
 **`-60` is `badMDBErr`, and it says nothing about MFS.** That fixture is a
 hand-written master directory block with no directory and no allocation map
 behind it; it exists to exercise detection. The File Manager is right to
@@ -338,24 +351,11 @@ corrected. An image made from a real disk already has one. See
   Appearance Manager is still unverified — now that there is a cdev, that
   is a thing that can be run rather than a thing that cannot.
 - **Real hardware.** Mini vMac only.
-- **An asynchronous read still outstanding when Prime returns — now
-  run, and it works.** The `.MMDefer` test driver holds the answer to a
-  read and returns in progress; the probe delivers the completion
-  afterwards by calling IODone itself. On System 6.0.8 at 1 MB: the
-  request sits at `ioResult` 1, one finish completes it with 512 correct
-  bytes, `.MacMount` reads back `deferred 1, busy 0`, the bytes match
-  the plain-path read, and a volume mounted through the deferring shim
-  reads back through the File Manager. Reaching it found one real bug —
-  `PBReadAsync` returns 1, not `noErr`, when the host will finish later
-  — and one correction made on documented grounds, `DrvrIOComplete`
-  calling IODone rather than jumping to it.
-
-  **The caveat that remains:** the completion was delivered from
-  application context, because nothing on this machine can deliver one
-  from an interrupt reliably (`MACOS-NOTES.md`: the original Time
-  Manager passes nothing to its task). The *logic* of the deferred path
-  is proved; its behaviour at interrupt level is not, and needs real
-  hardware. `OPEN_ITEMS.md` §2.1.
+- **A completion arriving from a real interrupt.** The deferred branch
+  has run (see "On a Macintosh" above), but the completion was delivered
+  from application context: on this machine nothing can deliver one from
+  an interrupt reliably. The logic is proved, the interrupt-level
+  behaviour is not. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

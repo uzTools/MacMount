@@ -29,7 +29,7 @@ relitigated.
 
 ## 2. Missing, in the order that unblocks the most
 
-### 2.1 Asynchronous completion — built, half proved
+### 2.1 Asynchronous completion — run, and proved but for interrupt level
 
 `drvr_read_blocks` used to issue a **synchronous** `PBRead`, which is
 correct while the File Manager calls the driver from application context
