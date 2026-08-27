@@ -355,6 +355,22 @@ static OSErr probe_open_defer(short hostRef, short *deferRefOut)
     return noErr;
 }
 
+/* Arm or disarm the shim.  See kMMDeferArmCode. */
+static OSErr probe_arm_defer(short deferRef, Boolean on)
+{
+    CntrlParam     cpb;
+    unsigned char *p;
+
+    cpb.ioCompletion = 0;
+    cpb.ioNamePtr    = 0;
+    cpb.ioVRefNum    = 0;
+    cpb.ioCRefNum    = deferRef;
+    cpb.csCode       = kMMDeferArmCode;
+    p = (unsigned char *)&cpb.csParam[0];
+    p[0] = (unsigned char)(on ? 1 : 0);
+    return PBControlSync((ParmBlkPtr)&cpb);
+}
+
 static void say_deferred_task(void)
 {
     ProcPtr unimpl = GetToolTrapAddress(kTrapUnimplemented);
@@ -655,13 +671,26 @@ static void run(void)
                 rpb.ioParam.ioPosOffset  = 0;
                 rpb.ioParam.ioActCount   = 0;
                 say("defer: one read through the shim");
+                (void)probe_arm_defer(deferRef, true);
                 say2("defer read err  ", (long)PBReadSync(&rpb));
                 say2("defer read got  ", (long)rpb.ioParam.ioActCount);
+
+                /*
+                 * Disarmed again for the mount.  Mounting is the File
+                 * Manager reading synchronously, and a deferral it never
+                 * gets back from stops the machine with nothing left to
+                 * read the reason out of — which is exactly what the
+                 * first attempt at this did.
+                 */
+                say2("defer disarm err", (long)probe_arm_defer(deferRef, false));
 
                 cap.disk.drvrRefNum = deferRef;
                 gDeferRef = deferRef;
             }
         }
+
+        if (gDeferRef != 0)
+            say("defer: mounting through the shim");
 
         {
             Ptr savedExtFS = LMGetToExtFS();
@@ -777,6 +806,11 @@ static void run(void)
             apb.ioParam.ioPosOffset  = 0;
             apb.ioParam.ioResult     = 1;
 
+            if (gDeferRef != 0) {
+                say("--- and now with a host that answers late ---");
+                say2("arm defer err   ", (long)probe_arm_defer(gDeferRef, true));
+            }
+
             say("--- asynchronous read ---");
             ae = PBReadAsync(&apb);
             if (ae != noErr)
@@ -789,6 +823,54 @@ static void run(void)
             say2("spins waiting   ", spins);
             say2("ioResult after  ", (long)apb.ioParam.ioResult);
             say2("ioActCount      ", (long)apb.ioParam.ioActCount);
+
+            /*
+             * Counters first, and only then anything that reads again.
+             * A request left outstanding means the next read finds the
+             * shim busy and its one parameter block in use, and the
+             * report dies with it — which is how the first run of this
+             * lost every number it had gone to the trouble of gathering.
+             */
+            /*
+             * Both drivers, read out of their dCtlStorage rather than
+             * asked.
+             *
+             * Asking is what does not work here: a Status call is queued,
+             * and a driver with a request outstanding never gets to it —
+             * PBStatusSync simply never returns, which is how the first
+             * attempt at this lost every number it had gone to the
+             * trouble of gathering.  Looking works because both keep
+             * their state in a non-relocatable block and this is
+             * application context.
+             */
+            if (gDeferRef != 0) {
+                DCtlPtr mdce = mm_mac_dce_for(drvrRef);
+                DCtlPtr ddce = mm_mac_dce_for(gDeferRef);
+
+                if (mdce != 0 && mdce->dCtlStorage != 0) {
+                    const MMDriver *ms = (const MMDriver *)mdce->dCtlStorage;
+                    const MMMount  *mt = &ms->mount[0];
+
+                    say2("late: steps     ", (long)mt->nSteps);
+                    say2("late: inline    ", (long)mt->nInline);
+                    say2("late: deferred  ", (long)mt->nDeferred);
+                    say2("late: busy      ", (long)mt->busy);
+                    say2("late: inIssue   ", (long)mt->inIssue);
+                    say2("late: stepDone  ", (long)mt->stepDone);
+                }
+                if (ddce != 0 && ddce->dCtlStorage != 0) {
+                    const MMDeferPublic *ds =
+                        (const MMDeferPublic *)ddce->dCtlStorage;
+
+                    say2("shim: late      ", (long)ds->nDeferred);
+                    say2("shim: at once   ", (long)ds->nInline);
+                    say2("shim: busy      ", (long)ds->busy);
+                    say2("shim: armed     ", (long)ds->armed);
+                }
+                say("RESULT: the late branch did not finish");
+                mm_mac_capture_close(&cap);
+                return;
+            }
 
             /* The same block the ordinary way, to compare against. */
             if (mm_transfer_read(&cap.composed, &dev, 0, 1, syncBuf, bounce,

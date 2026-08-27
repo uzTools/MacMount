@@ -235,6 +235,17 @@ short mm_mac_take_orphan(short drvrRef);
 OSErr mm_mac_open_named(ConstStr255Param name, short *refOut);
 
 /*
+ * A driver's device control entry, by reference number, or 0.
+ *
+ * Exposed for one purpose: reading a driver's state when the driver
+ * cannot be asked.  A Status call is queued, so a driver with a request
+ * outstanding never answers one — which is exactly the situation worth
+ * looking into, and the reason the counters could not be read out of a
+ * stuck .MacMount by the obvious route.
+ */
+DCtlPtr mm_mac_dce_for(short drvrRef);
+
+/*
  * The drive queue entry .MacMount is currently serving, or 0.
  *
  * The panel is a code resource that is thrown away between visits, so it

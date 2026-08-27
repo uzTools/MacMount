@@ -376,7 +376,21 @@ static long drvr_pump(MMMount *mnt)
         err = drvr_issue(mnt, &req);
         mnt->inIssue  = 0;
 
-        if (err != noErr)
+        /*
+         * A POSITIVE result is not a failure.  It is ioInProgress, and it
+         * is what a host driver returns when it has taken the request and
+         * will finish it later — which is the whole of the case this
+         * branch exists for.
+         *
+         * Treating it as an error settled our own request with 1 as its
+         * result, and 1 is what a caller spinning on ioResult reads as
+         * "not finished yet": the read never completed, the machine hung,
+         * and the driver believed it had done its job — `busy` back to 0
+         * and `nDeferred` still 0.  Nothing on Mini vMac could show this,
+         * because nothing there defers; it took a host written to answer
+         * late (testdrvr/mm_defer.c) to reach it at all.
+         */
+        if (err < noErr)
             return drvr_settle(mnt, err, 0);
         if (!mnt->stepDone)
             return 0;                    /* really outstanding */

@@ -35,7 +35,39 @@
    once, so a run can say which happened rather than assume. */
 #define kMMDeferCountsCode   1101
 
+/*
+ * Start deferring.  csParam[0] non-zero arms it, zero disarms.
+ *
+ * Unarmed it forwards every read and answers at once, which is what the
+ * real driver does — and that matters, because mounting a volume is the
+ * File Manager reading synchronously, and a deferral it does not get
+ * back from is a machine that stops with nothing to read afterwards.  So
+ * the mount happens through an unarmed shim, and only then does the
+ * caller arm it and drive one read of its own with a timeout it
+ * controls.  A failure is then a number on the screen rather than a
+ * hang.
+ */
+#define kMMDeferArmCode      1102
+
 #define MM_DEFER_MAGIC        0x4D4D4466UL   /* 'MMDf' */
+
+/*
+ * The whole of the driver's state, declared here rather than kept
+ * private, because the interesting moment is the one where the driver
+ * has a request outstanding and therefore cannot answer a Status call.
+ * Then the only way to see what it thinks is to look.
+ */
+typedef struct {
+    uint32_t magic;
+    int16_t  refNum;
+    int16_t  hostRef;
+    uint8_t  busy;
+    uint8_t  armed;
+    uint32_t nDeferred;
+    uint32_t nInline;
+    /* The rest is Toolbox-shaped and only the driver itself needs it;
+       everything a reader wants is above.  Do not reorder. */
+} MMDeferPublic;
 #define MM_DEFER_IN_PROGRESS  1
 
 #endif /* MM_DEFER_H */

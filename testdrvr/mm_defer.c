@@ -65,7 +65,7 @@ typedef struct {
     int16_t  hostRef;            /* the real driver we forward to     */
 
     uint8_t  busy;               /* a request is waiting on the tick  */
-    uint8_t  pad;
+    uint8_t  armed;              /* defer, rather than answer at once  */
 
     uint32_t nDeferred;          /* answered from the VBL task        */
     uint32_t nInline;            /* answered at once, having to       */
@@ -187,14 +187,18 @@ short mm_defer_prime(ParmBlkPtr pb, DCtlPtr dce)
     /*
      * Two cases cannot be deferred, and both answer at once instead.
      *
-     * An immediate call — noQueueBit — is one the Device Manager wants an
-     * RTS from with the answer in D0; there is no queued request to call
-     * IODone on later.  And a second request while one is pending has
-     * nowhere to wait, since there is one parameter block here.  Neither
-     * is a failure; the counters say how often it happened, so a run that
-     * deferred nothing cannot be mistaken for one that deferred.
+     * Three cases answer at once instead of deferring.
+     *
+     * Not armed: the ordinary state, and what makes mounting through this
+     * driver possible at all — see kMMDeferArmCode.  An immediate call —
+     * noQueueBit — is one the Device Manager wants an RTS from with the
+     * answer in D0; there is no queued request to call IODone on later.
+     * And a second request while one is pending has nowhere to wait,
+     * since there is one parameter block here.  None is a failure; the
+     * counters say how often each happened, so a run that deferred
+     * nothing cannot be mistaken for one that deferred.
      */
-    if ((pb->ioParam.ioTrap & 0x0200) != 0 || st->busy) {
+    if (!st->armed || (pb->ioParam.ioTrap & 0x0200) != 0 || st->busy) {
         defer_compose(st, pb);
         st->hostPB.ioParam.ioCompletion = 0;
         err = PBReadSync(&st->hostPB);
@@ -288,6 +292,13 @@ short mm_defer_ctl(ParmBlkPtr pb, DCtlPtr dce)
         return (short)paramErr;
 
     defer_mark(7);                        /* Control entered            */
+    if (pb->cntrlParam.csCode == kMMDeferArmCode) {
+        const unsigned char *a = (const unsigned char *)&pb->cntrlParam.csParam[0];
+
+        st->armed = (uint8_t)(a[0] != 0);
+        return (short)noErr;
+    }
+
     if (pb->cntrlParam.csCode == kMMDeferSetHostCode) {
         const unsigned char *p = (const unsigned char *)&pb->cntrlParam.csParam[0];
         long ref = ((long)p[0] << 24) | ((long)p[1] << 16)

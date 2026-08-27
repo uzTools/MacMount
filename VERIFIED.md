@@ -361,11 +361,16 @@ corrected. An image made from a real disk already has one. See
 
   **So one was built, and the branch turns out to be broken.**
   `testdrvr/mm_defer.c` puts a driver between `.MacMount` and the disk
-  that answers a tick late. It works on its own — a read straight at it
-  returns `err 0, 512 bytes`, which is only reachable if the tick
-  arrived. Mounting through it **hangs**, with `.MacMount` stopped at its
-  `PBReadAsync` to the shim. Where the fault is has not been established.
-  `OPEN_ITEMS.md` §2.1.
+  that answers a tick late. Unarmed it forwards and answers at once, and
+  a volume mounts through it and reads back exactly as before. Armed, a
+  read does not finish: `ioResult` 1 and `ioActCount` 0 after 400,000
+  spins, with `.MacMount` reporting `steps 6, inline 5, deferred 0,
+  busy 0` and the shim `late 1`.
+
+  One fault in it is found and fixed — `PBReadAsync` returns 1, not
+  `noErr`, when the host will finish later, and that was being treated as
+  an error. **At least one more remains**, and the branch is still not
+  proved. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

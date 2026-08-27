@@ -611,6 +611,12 @@ static DCtlPtr dce_for(short drvrRef)
     return *table[unit];
 }
 
+/* The same, for callers outside this file.  See mm_mac.h. */
+DCtlPtr mm_mac_dce_for(short drvrRef)
+{
+    return dce_for(drvrRef);
+}
+
 /* The driver's name is a Pascal string in its own header, immediately
    after the nine words the Device Manager reads. */
 #define MM_DRVR_NAME_OFFSET  18

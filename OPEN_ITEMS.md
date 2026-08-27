@@ -101,19 +101,45 @@ returns `err 0, 512 bytes` on a Macintosh Plus at 1 MB. That number is
 only reachable if the deferral happened and the tick arrived: the Device
 Manager spins on `ioResult`, and nothing but the VBL task calls `IODone`.
 
-**Mounting through it hangs.** `.MacMount` opens, takes the mount, and
-reaches its `PBReadAsync` to the shim — its screen marks 9 and 10 are
-lit — and the machine stops there. So the branch this item is about is
-not merely unrun: it does not work, which is what the item always
-suspected and is the reason it was worth reaching.
+**Mounting through it works.** The shim starts *unarmed*, forwarding
+every read and answering at once, which is what the real driver does —
+and that matters, because mounting is the File Manager reading
+synchronously and a deferral it never gets back from is a machine that
+stops with nothing left to read the reason out of. So the volume mounts
+through the shim and the File Manager reads a file out of it, and only
+then is the shim armed and one read driven by the probe itself with a
+timeout it controls. A failure is a number on the screen instead of a
+hang.
 
-Where the fault is has **not** been established. It is in `.MacMount`'s
-deferred path, in the shim's behaviour when re-entered from inside its
-own VBL task, or in the two composing. Reading the code did not settle
-it; the next step is evidence, and the thing that produced evidence here
-was a read that returns a number rather than a screen mark that may or
-may not be drawn — the shim's marks were invisible in the photograph and
-their absence proved nothing.
+**Armed, the read does not finish.** `ioResult` stays 1 and `ioActCount`
+0 after 400,000 spins. So the branch is not merely unrun: it is broken,
+which is what this item always suspected and the reason it was worth
+reaching.
+
+**One fault found and fixed.** `PBReadAsync` returns **1**, not
+`noErr`, when the host has taken the request and will finish it later —
+and `drvr_pump` treated everything that was not `noErr` as a failure. It
+settled its own request with 1 as the result, and 1 is what a caller
+spinning on `ioResult` reads as "not finished yet". The driver believed
+it had done its job: `busy` back to 0, `nDeferred` still 0. Now only a
+negative result is an error. The counters moved — `inline` 6 to 5 — so
+the fix reaches the case.
+
+**It still does not finish, so there is at least one more.** The state
+after the timeout, read straight out of `dCtlStorage`: `.MacMount` says
+`steps 6, inline 5, deferred 0, busy 0, stepDone 1`, and the shim says
+`late 1, at once 5, busy 0, armed 1`. So the shim *did* defer the read,
+and `.MacMount` settled a request it never completed —`busy` 0 with
+`ioResult` still 1 — without its deferred path ever running. Something
+finishes the request without completing it to the caller, or the
+completion never arrives. That is the next thread to pull.
+
+**How to look at it**, because two attempts were wasted otherwise:
+counters must be read out of `dCtlStorage` and not asked for. A Status
+call is queued, and a driver with a request outstanding never reaches
+it, so `PBStatusSync` never returns and the report dies with the thing
+it was trying to describe. And screen marks proved nothing here — the
+shim's were invisible and their absence was not evidence.
 
 Still untried, and now second in line:
 - **Basilisk II**, which is a different machine (68020 and up) and so a
