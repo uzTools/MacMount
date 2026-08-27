@@ -54,7 +54,7 @@ System 6 runs still happen there.
 | a seam inside a sector payload (`sectorSkew`) | ✓ | ✓ | ✓ | ✓ |
 | transfer as a cursor and a step | ✓ | ✓ | ✓ | ✓ |
 | asynchronous read, completing inline | — | — | ✓ | ✓ |
-| asynchronous read, completing deferred | — | — | ✓ | · |
+| asynchronous read, completing deferred | — | — | ✓ | ✓ |
 | composition to device offsets | ✓ | ✓ | ✓ | ✓ |
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
 | shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
@@ -338,58 +338,24 @@ corrected. An image made from a real disk already has one. See
   Appearance Manager is still unverified — now that there is a cdev, that
   is a thing that can be run rather than a thing that cannot.
 - **Real hardware.** Mini vMac only.
-- **An asynchronous read that is still outstanding when Prime returns.**
-  The driver services reads asynchronously and that path is the one that
-  runs — the counters read back `sync 0`, so nothing fell back — but the
-  host completes inside `PBReadAsync` every time (`inline 6, deferred
-  0`). So the branch where Prime returns `MM_DRVR_IN_PROGRESS`, the stub
-  returns with RTS, and a completion fires later from an interrupt has
-  **never executed**. It is also the branch whose failure mode is a hung
-  machine.
+- **An asynchronous read still outstanding when Prime returns — now
+  run, and it works.** The `.MMDefer` test driver holds the answer to a
+  read and returns in progress; the probe delivers the completion
+  afterwards by calling IODone itself. On System 6.0.8 at 1 MB: the
+  request sits at `ioResult` 1, one finish completes it with 512 correct
+  bytes, `.MacMount` reads back `deferred 1, busy 0`, the bytes match
+  the plain-path read, and a volume mounted through the deferring shim
+  reads back through the File Manager. Reaching it found one real bug —
+  `PBReadAsync` returns 1, not `noErr`, when the host will finish later
+  — and one correction made on documented grounds, `DrvrIOComplete`
+  calling IODone rather than jumping to it.
 
-  **No host on this emulator can defer.** Mini vMac has one disk
-  emulation, `SONYEMDV.c`, whose `Sony_Prime` performs the transfer and
-  returns a result; nothing there leaves a request outstanding. A
-  floppy-sized 1440 KB host volume behaves exactly like the ordinary
-  2 MB one — `inline 6, deferred 0` in both, which is the number that
-  matters.
-
-  The probe also reports which driver serves the host volume, and that
-  number is **not** stable between runs: `-2` in two runs and `-5` in
-  another, with nothing changed that should affect it. So it is recorded
-  and not reasoned from. Why it moves is unknown.
-
-  **So one was built, and the branch turns out to be broken.**
-  `testdrvr/mm_defer.c` puts a driver between `.MacMount` and the disk
-  that answers a tick late. Unarmed it forwards and answers at once, and
-  a volume mounts through it and reads back exactly as before. Armed, a
-  read does not finish: `ioResult` 1 and `ioActCount` 0 after 400,000
-  spins, with `.MacMount` reporting `steps 6, inline 5, deferred 0,
-  busy 0` and the shim `late 1`.
-
-  One fault in `.MacMount` is found and fixed — `PBReadAsync` returns 1,
-  not `noErr`, when the host will finish later, and that was being
-  treated as an error. After it, `.MacMount` behaves correctly: it holds
-  the request outstanding and waits.
-
-  **What is broken is the test double, not the driver.** Two rounds of
-  that were readings of a *stale build*: `make macapp` deletes the Rez
-  output so the driver binaries are re-embedded, and `.MMDefer` was not
-  on that list, so eight runs tested a shim unrelated to the source being
-  edited. Fixed. The shim now uses the Time Manager rather than a VBL
-  task, and holds back only the answer rather than forwarding
-  asynchronously — `ticks` reads 1 where it read 173,058.
-
-  With that, the deferral reaches `.MacMount`'s completion and the
-  machine **crashes**: "illegal instruction", every run, now at a
-  deterministic point since the shim can be told to answer rather than
-  waiting on a timer that fires once per run and then never again.
-
-  **Nothing about the driver can be concluded from that crash yet.** The
-  way the harness triggers the answer — IODone for the outstanding read,
-  from inside a Control call on the same driver — is itself unsound,
-  because IODone dequeues from that driver's queue while the Control is
-  in flight on it. Still **unproved**. `OPEN_ITEMS.md` §2.1.
+  **The caveat that remains:** the completion was delivered from
+  application context, because nothing on this machine can deliver one
+  from an interrupt reliably (`MACOS-NOTES.md`: the original Time
+  Manager passes nothing to its task). The *logic* of the deferred path
+  is proved; its behaviour at interrupt level is not, and needs real
+  hardware. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

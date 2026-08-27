@@ -389,6 +389,63 @@ no number of lines saves it.
 
 *Where:* `mac/mm_cdev.r`, the `DITL`; `tests/unit_text.c`.
 
+### The original Time Manager passes nothing to its task
+
+A1-holds-the-task-record is the **revised** Time Manager, System 7.  The
+original one — the only one a Macintosh Plus under 6.0.8 has — calls the
+task with no defined register contents at all, so a task that needs its
+state back has no sound way to find it.  A trampoline here read A1 and
+subtracted an offset; the one firing that appeared to work did so by
+accident of the ROM's internals, and the design died of it.  The same
+applies to a VBL task on this machine in practice.
+
+Also: `InsTime` on a task already installed corrupts the timer queue —
+Enqueue on an element already in a queue — and the failure is an
+"illegal instruction" bomb at some unrelated later moment.
+
+*What to do:* on this machine, do not build anything on a timer or VBL
+task needing state.  If a test needs "control arrives later", have the
+application deliver it — see the next note.
+
+*Where:* `testdrvr/mm_defer.h`, which records the whole argument.
+
+### One I/O queue per driver, and what that means for finishing
+
+Prime, Control and Status share a driver's single request queue.  Two
+consequences, both paid for:
+
+A **queued call can never finish a pending request on its own driver**:
+it is enqueued *behind* the request it would complete, and the Device
+Manager never enters the driver for it.  It does not fail — it waits
+forever, which from outside is a hang with no evidence.
+
+And a **Status call cannot be answered by a driver with a request
+outstanding**, for the same reason.  Counters must be read out of
+`dCtlStorage` directly; `PBStatusSync` simply never returns.
+
+The way out is `IODone` (vector `$08FC`): it completes the request at
+the **head of the queue** of the DCE in A1 — it is not told which
+request — with D0 as the result, runs the completion routine, and
+starts the next queued request.  It is callable from application code,
+which is how the test harness delivers a "late" answer by hand.
+
+*Where:* `mac/mm_probe.c`, `probe_iodone` and `probe_defer_finish`.
+
+### PBReadAsync may return 1, and 1 is not an error
+
+When the host driver takes an asynchronous request and will finish it
+later, the trap's function result is `ioInProgress` — positive 1 — not
+`noErr`.  Code that treats every non-`noErr` result as failure settles
+a request that is still in flight, with 1 as its "error", and 1 is
+exactly what a caller spinning on `ioResult` reads as "not finished
+yet": the machine hangs and the driver believes it did its job.  Only
+negative results are errors.
+
+Invisible on Mini vMac, whose one disk emulation always finishes inside
+the call; it took a host built to answer late to reach it.
+
+*Where:* `driver/mm_drvr.c`, `drvr_pump`.
+
 ### The boot shell is looked up in the blessed folder
 
 Rewriting the boot blocks' shell name (offset `0x1A`, a Str15, normally

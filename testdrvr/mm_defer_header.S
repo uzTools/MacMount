@@ -89,51 +89,10 @@ JIODONE = 0x08FC
 	entry	DeferClose,  mm_defer_close
 
 /*
- * The tick, entered from the Time Manager with **A1** holding the task
- * record — not A0, which is what the Vertical Retrace Manager uses and
- * what this trampoline had when it was a VBL task.
- *
- * mm_defer_timer returns either zero — nothing pending — or the address
- * of { pb, dce, result }, taken apart here in that order.  A0 is loaded
- * last because it is also the register holding the block.
- *
- * IODone is called and not jumped to, so that its RTS comes back here
- * and this returns to the Time Manager the way it was entered.
+ * There is no completion trampoline and no timer task here, and that is
+ * the design rather than an omission.  The caller finishes the held
+ * request itself, by reading it out of dCtlStorage and calling IODone —
+ * mm_defer.h says why every in-driver way of getting control back
+ * (a VBL task, a Time Manager task, a queued Control call) is unsound
+ * on this machine.
  */
-	.globl	DeferTimer
-DeferTimer:
-	move.l	%a1,-(%sp)		/* arg: the TMTask            */
-	bsr.w	mm_defer_timer
-	addq.l	#4,%sp
-	tst.l	%d0
-	beq.s	8f
-	move.l	%d0,%a2			/* the { pb, dce, result }    */
-	move.l	JIODONE,%a3		/* IODone itself              */
-	move.l	8(%a2),%d0		/* result                     */
-	move.l	4(%a2),%a1		/* dce                        */
-	move.l	(%a2),%a0		/* pb                         */
-	jsr	(%a3)
-8:	rts
-
-/*
- * void mm_defer_iodone(void *done3) — call IODone on { pb, dce, result }.
- *
- * The Time Manager is not a reliable way to get control back on this
- * machine: primed a millisecond out it fired once and then never again,
- * re-installed or not.  So the driver can also be TOLD to finish, from
- * kMMDeferFinishCode, and this is how C reaches IODone to do it.
- *
- * Called rather than jumped to, and A2-A3 saved, for the same reasons as
- * everywhere else here.
- */
-	.globl	mm_defer_iodone
-mm_defer_iodone:
-	movem.l	%a2-%a3,-(%sp)
-	move.l	12(%sp),%a2		/* the { pb, dce, result }    */
-	move.l	JIODONE,%a3
-	move.l	8(%a2),%d0		/* result                     */
-	move.l	4(%a2),%a1		/* dce                        */
-	move.l	(%a2),%a0		/* pb                         */
-	jsr	(%a3)
-	movem.l	(%sp)+,%a2-%a3
-	rts

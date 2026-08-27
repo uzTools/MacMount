@@ -147,94 +147,49 @@ The state after the timeout, read straight out of `dCtlStorage`:
   emulated disk had already filled the buffer inline. The shim was never
   deferring in the sense that matters; it was completing blind.
 
-**Both of those turned out to be one thing, and it was the build.**
-`make macapp` deletes the Rez output before rebuilding, because Rez reads
-the driver binaries with `$$read` and nothing CMake understands expresses
-that dependency. `.MacMount` was on that list from an earlier session
-that had hit exactly this. `.MMDefer` was not. So the application kept
-the shim it was first built with, and eight runs across two commits were
-made against a binary that had nothing to do with the source being
-edited — including the runs that produced "the completion is never
-entered" and "the VBL task runs unarmed". Both were readings of an old
-build. `OBJECT_DEPENDS` on the `.r` file was tried first and does
-nothing.
+**The branch has now executed, and it works.** Getting there took two
+harness designs that died of platform facts (both in `MACOS-NOTES.md`:
+the original Time Manager passes nothing to its task, and a queued call
+can never finish a pending request on its own driver), one build trap
+that twice put a stale shim inside the probe, and one real bug in
+`.MacMount` — `PBReadAsync` returns 1, not `noErr`, when the host will
+finish later, and that was being treated as an error.
 
-**With a shim that is actually the one in the source:**
+The design that works: the shim's Prime fetches the bytes synchronously,
+**holds the answer**, and returns in progress; the probe — application
+context, single thread of control — is the "later", reading the held
+request out of the shim's `dCtlStorage` and calling `IODone` by hand.
+Measured, System 6.0.8 at 1 MB:
 
-- The Vertical Retrace Manager was replaced by the Time Manager, because
-  a VBL task is armed by writing a count somebody else decrements and
-  the arming was never reliable. `PrimeTime` arms once and fires once,
-  and the counter now reads `ticks 1` where it read 173,058.
-- The shim no longer forwards asynchronously. It reads synchronously and
-  holds back only the *answer*, which is all `.MacMount` is being held
-  against: a host that returns from Prime without having finished and
-  answers later from an interrupt. Fetching the bytes early costs
-  nothing and removes the completion routine that never worked.
-- `armed` now reads 1 where it read 0. That earlier 0 was not a value at
-  all: with a task firing thousands of times a second, the struct was
-  being read field by field while it changed underneath, so the numbers
-  were a smear across time rather than a reading.
+    straight at the shim   held 1 → finished 1 → result 0, 512 bytes
+    through .MacMount      ioResult 1 → finishes 1 → ioResult 0, 512
+    .MacMount counters     deferred 1, settles 6, busy 0
+    bytes                  identical to the plain-path read
+    afterwards             the driver's own Status call answers
 
-**And now it crashes** — "Sorry, a system error occurred: illegal
-instruction". Where it crashes has been narrowed, and the narrowing cost
-several wrong guesses, so here is what is actually known.
+So the deferred path — Prime returns `MM_DRVR_IN_PROGRESS`, the stub
+RTSes, `mm_drvr_complete` takes the not-inIssue branch, finishes the
+transfer, settles, and completes the caller through IODone — has run,
+completed a real request with correct bytes, and left nothing
+outstanding. A volume also mounts through the shim and the File Manager
+reads a file out of it.
 
-**The Time Manager fires once per run and then never again**, primed a
-millisecond out, re-installed before every priming or not. `ticks` reads
-1 whatever happens. Why is not known. So the deferral could not be
-triggered on demand, and the crash arrived at some unpredictable later
-moment — after the probe's report had been drawn, by which time the
-parameter block it was completing was a dead local on a returned stack,
-which is enough to explain a crash all by itself and explains nothing
-about the driver.
+**What this does and does not prove.** It proves the *logic* of the
+deferred path: the state machine from "outstanding" through "completed
+later" is right, including `DrvrIOComplete` calling IODone rather than
+jumping to it (a completion routine is called *by* IODone; jumping
+re-enters it from inside its own dispatch). It does **not** prove the
+path at interrupt level — the answer was delivered from application
+context, because on this machine nothing can deliver one from an
+interrupt reliably. What interrupt-level proof still needs:
 
-**So the shim can now be told to answer**, with `kMMDeferFinishCode`
-from the caller's own waiting loop. That makes it deterministic: Prime
-returns without finishing, and the answer arrives afterwards from
-outside Prime, which is what `.MacMount`'s deferred path is for. It is
-*not* interrupt time, and that difference is real — this exercises the
-logic of the path and not its behaviour at interrupt level.
+- **Real hardware**, where a real `.Sony` genuinely defers and the
+  completion arrives from an actual interrupt.
+- **Basilisk II**, a different machine (68020 and up) and so a different
+  tier — and its disk emulation may well complete inline too.
 
-With that, the crash moves to the finish call itself and happens every
-run, in one place.
-
-**But the trigger is unsound, and that is the next thing to fix.**
-IODone dequeues from the DCE of the driver whose request is being
-completed. Calling it for the outstanding read from inside a Control
-call *on the same driver* means doing that while the Control is itself
-in flight on that queue. So the crash may be the harness eating its own
-queue rather than anything about `.MacMount`. Until the answer comes
-from somewhere that is not a queued call on the shim — an interrupt, or
-a third driver — nothing here can be concluded about the driver.
-
-**One driver change was made on documented grounds rather than on a
-measurement**, and is marked as such: `DrvrIOComplete` now *calls*
-IODone instead of jumping to it. A completion routine is called BY
-IODone, so jumping to jIODone re-enters it from inside its own dispatch
-and never returns. That is right whatever the crash turns out to be, and
-it is only reachable on the deferred path — but it did not fix the
-crash, and it is not claimed to have.
-
-**Check the instrument before believing it.** The shim's magic word is
-printed first and reads `'MMDf'`. Three separate readings in this
-exercise turned out to be fiction — invisible screen marks, a stale
-binary, and a struct read while an interrupt rewrote it — and each one
-produced a confident wrong conclusion before it was caught.
-
-**How to look at it**, because two attempts were wasted otherwise:
-counters must be read out of `dCtlStorage` and not asked for. A Status
-call is queued, and a driver with a request outstanding never reaches
-it, so `PBStatusSync` never returns and the report dies with the thing
-it was trying to describe. And screen marks proved nothing here — the
-shim's were invisible and their absence was not evidence.
-
-Still untried, and now second in line:
-- **Basilisk II**, which is a different machine (68020 and up) and so a
-  different tier, and whose disk emulation may well complete inline too.
-- **Real hardware**, where a real `.Sony` genuinely defers.
-
-The code is written and reviewed, the way to reach it exists, and what
-it does when reached is hang.
+`make macprobe` runs without the shim; `probe.py --defer` is the run
+that goes through it.
 
 ### 2.2 Fragmented images
 

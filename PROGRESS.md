@@ -673,6 +673,64 @@ which is the same failure as not gathering it.
 
 ---
 
+## M16 — the deferred branch executes
+
+`testdrvr/`, `driver/mm_drvr.c`, `driver/mm_drvr_header.S`,
+`mac/mm_probe.c`, `tools/vmac/probe.py --defer`. The branch M9 built and
+could never run — a host read still outstanding when Prime returns, the
+completion arriving later — now runs, on System 6.0.8 at 1 MB, and
+works: `deferred 1, busy 0`, 512 bytes identical to the plain-path
+read, nothing left outstanding, and a volume mounted through the
+deferring host reads back through the File Manager.
+
+It could never run because Mini vMac's one disk emulation finishes every
+read inside the call — measured, then confirmed in `SONYEMDV.c` — so a
+test-only driver was built to answer late: `.MMDefer`, held to the same
+invariants as `.MacMount` because it is the same kind of object.
+
+**Reaching the branch found one real bug in the shipped driver.**
+`PBReadAsync` returns 1, not `noErr`, when the host has taken the
+request and will finish it later, and `drvr_pump` treated everything
+non-`noErr` as failure: it settled its own request with 1 as the result
+— exactly what a caller spinning on `ioResult` reads as "not finished" —
+and the machine hung while the driver believed it had done its job. Only
+negatives are errors now. No run on Mini vMac could ever have shown
+this. A second correction was made on documented grounds:
+`DrvrIOComplete` calls IODone rather than jumping to it, because a
+completion routine is called *by* IODone and jumping re-enters it from
+inside its own dispatch.
+
+**Two harness designs died first, of platform facts** now in
+`MACOS-NOTES.md`: the original Time Manager passes nothing to its task
+(A1 is the revised one, System 7), so no timer or VBL task can reliably
+find its state on a Plus; and Prime, Control and Status share one queue
+per driver, so a queued "finish" call is enqueued behind the very read
+it would complete and waits forever. The design that works holds the
+answer in the shim and has the probe deliver the completion itself —
+read the held request out of `dCtlStorage`, call IODone by hand.
+Application context, one thread, sound by construction; and it
+decomposes, a bare read proving the trigger before the mounted read
+tests the driver.
+
+**What it proves is the logic of the path, not its interrupt-level
+behaviour** — the answer arrives from application context, because on
+this machine nothing can deliver one from an interrupt reliably. That
+caveat is in `VERIFIED.md` and §2.1, and interrupt-level proof waits on
+real hardware.
+
+**The instruments cost more than the code.** Eight runs across two
+commits tested a stale shim — Rez reads driver binaries with `$$read`,
+nothing CMake understands expresses that, and `.MMDefer` was missing
+from the Makefile's delete-and-rebuild list that `.MacMount` was already
+on. Two more readings were fiction from a misaligned struct overlay and
+from reading state a runaway task was rewriting. The magic word is now
+printed before any number is believed, counters are read out of
+`dCtlStorage` because a busy driver can never answer a Status call, and
+every conclusion in this arc that survived came from a read that
+returned a number.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

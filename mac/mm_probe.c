@@ -356,6 +356,66 @@ static OSErr probe_open_defer(short hostRef, short *deferRefOut)
 }
 
 /* Arm or disarm the shim.  See kMMDeferArmCode. */
+/*
+ * Call IODone: A1 the device control entry, D0 the result.  IODone
+ * completes the request at the HEAD of that DCE's I/O queue — it is not
+ * told which request, it takes the queue's — sets ioResult, dequeues
+ * it, runs its completion routine, and starts the next request if one
+ * is waiting.
+ *
+ * The inputs are forced into data registers so the moves into A1 and D0
+ * cannot disturb them, and the clobbers are what IODone and the
+ * completion chain under it may touch (the chain is C, which preserves
+ * the rest).
+ */
+static void probe_iodone(void *dce, long result)
+{
+    __asm__ __volatile__(
+        "move.l %0,%%a1\n"
+        "\tmove.l %1,%%d0\n"
+        "\tmove.l 0x08FC,%%a0\n"
+        "\tjsr (%%a0)"
+        :
+        : "d"(dce), "d"(result)
+        : "d0", "d1", "a0", "a1", "memory", "cc");
+}
+
+/*
+ * Deliver the shim's held answer.  THE central move of this harness:
+ *
+ * The shim's Prime returned without finishing, so its request sits at
+ * the head of the shim's queue with ioResult 1 — and nothing inside the
+ * shim can get control to finish it.  A VBL or Time Manager task cannot
+ * reliably find its state on this machine (the original Time Manager
+ * passes nothing to the task; A1 is the REVISED one, System 7), and a
+ * queued Control call is enqueued behind the very read it would finish
+ * and never runs.  Both were built, and both failed exactly those ways.
+ *
+ * So the probe is the "later": it reads the held request out of the
+ * shim's dCtlStorage and calls IODone itself.  Application context and
+ * a single thread of control, so clearing busy first is safe — and it
+ * must be first, because IODone runs .MacMount's completion, which may
+ * issue the NEXT read to the shim before this returns.
+ *
+ * Returns 1 if there was something to finish.
+ */
+static int probe_defer_finish(short deferRef)
+{
+    DCtlPtr        dce = mm_mac_dce_for(deferRef);
+    MMDeferPublic *ds;
+
+    if (dce == 0 || dce->dCtlStorage == 0)
+        return 0;
+    ds = (MMDeferPublic *)dce->dCtlStorage;
+    if (ds->magic != MM_DEFER_MAGIC || !ds->busy)
+        return 0;
+
+    ds->busy = 0;
+    ds->nDeferred++;
+    probe_iodone(ds->doneDCE, (long)ds->doneResult);
+    return 1;
+}
+
 static OSErr probe_arm_defer(short deferRef, Boolean on)
 {
     CntrlParam     cpb;
@@ -652,12 +712,14 @@ static void run(void)
             } else {
                 /*
                  * One read straight through the shim before anything is
-                 * mounted, so that "the shim cannot do a read" and "the
-                 * mount cannot be done through the shim" are different
-                 * answers rather than the same silence.  Synchronous on
-                 * purpose: the Device Manager will spin on ioResult, and
-                 * the shim is deferring, so this is also the first proof
-                 * that the tick arrives at all.
+                 * mounted, so that "the trigger machinery is broken" and
+                 * "the mount's deferred path is broken" are different
+                 * answers rather than the same bomb.  Asynchronous, and
+                 * the sequence IS the deferral: Prime returns with
+                 * ioResult still 1, then the probe delivers the answer,
+                 * and only then is the request finished.  If ioResult
+                 * goes to 0 without "held 1", nothing deferred and the
+                 * run proves nothing.
                  */
                 static char deferBuf[512];
                 ParamBlockRec rpb;
@@ -670,9 +732,12 @@ static void run(void)
                 rpb.ioParam.ioPosMode    = fsFromStart;
                 rpb.ioParam.ioPosOffset  = 0;
                 rpb.ioParam.ioActCount   = 0;
-                say("defer: one read through the shim");
+                say("defer: one read straight at the shim");
                 (void)probe_arm_defer(deferRef, true);
-                say2("defer read err  ", (long)PBReadSync(&rpb));
+                say2("defer read err  ", (long)PBReadAsync(&rpb));
+                say2("defer held      ", (long)rpb.ioParam.ioResult);
+                say2("defer finished  ", (long)probe_defer_finish(deferRef));
+                say2("defer result    ", (long)rpb.ioParam.ioResult);
                 say2("defer read got  ", (long)rpb.ioParam.ioActCount);
 
                 /*
@@ -818,20 +883,28 @@ static void run(void)
             say2("ioResult at once", (long)apb.ioParam.ioResult);
 
             /*
-             * With a host that answers late, tell it to answer.  Prime
+             * With a host that answers late, deliver the answers.  Prime
              * has already returned without finishing, which is the state
-             * the deferred path exists for; this is what arrives
-             * afterwards, from outside Prime.
+             * the deferred path exists for; each finish is the answer
+             * arriving afterwards, from outside Prime.  A loop because a
+             * multi-step transfer defers once per step: .MacMount's
+             * completion issues the next read to the shim from inside
+             * the previous one's finish, the shim holds it, and the
+             * request as a whole stays at ioResult 1 until the last
+             * step's answer lands.
              */
-            if (gDeferRef != 0 && apb.ioParam.ioResult > 0) {
-                CntrlParam fpb;
+            if (gDeferRef != 0) {
+                long finishes = 0;
 
-                fpb.ioCompletion = 0;
-                fpb.ioNamePtr    = 0;
-                fpb.ioVRefNum    = 0;
-                fpb.ioCRefNum    = gDeferRef;
-                fpb.csCode       = kMMDeferFinishCode;
-                say2("finish err      ", (long)PBControlSync((ParmBlkPtr)&fpb));
+                while (apb.ioParam.ioResult > 0 && finishes < 80) {
+                    if (!probe_defer_finish(gDeferRef))
+                        break;
+                    finishes++;
+                }
+                say2("finishes        ", finishes);
+                /* Disarmed before anything else reads: the comparison
+                   below goes through the same shim, synchronously. */
+                say2("disarm err      ", (long)probe_arm_defer(gDeferRef, false));
             }
 
             while (apb.ioParam.ioResult > 0 && spins < 400000L)
@@ -883,20 +956,28 @@ static void run(void)
                     const MMDeferPublic *ds =
                         (const MMDeferPublic *)ddce->dCtlStorage;
 
-                    say2("shim: late      ", (long)ds->nDeferred);
-                    say2("shim: at once   ", (long)ds->nInline);
                     /* The instrument first: if this is not 'MMDf' then
                        the struct below it is being read at the wrong
                        offsets and every number here is fiction. */
                     say2("shim: magic     ", (long)ds->magic);
-                    say2("shim: armed     ", (long)ds->armed);
-                    say2("shim: answered  ", (long)ds->nComps);
-                    say2("shim: ticks     ", (long)ds->nTicks);
+                    say2("shim: late      ", (long)ds->nDeferred);
+                    say2("shim: at once   ", (long)ds->nInline);
                     say2("shim: busy      ", (long)ds->busy);
                 }
-                say("RESULT: the late branch did not finish");
-                mm_mac_capture_close(&cap);
-                return;
+
+                /*
+                 * Only a request still hanging ends the run here.  On
+                 * success the ordinary checks below are the point: the
+                 * bytes compared against a read that took the plain
+                 * path, and the counters through the driver's own
+                 * Status call — which answers now, precisely because
+                 * nothing is outstanding any more.
+                 */
+                if (apb.ioParam.ioResult > 0) {
+                    say("RESULT: the late branch did not finish");
+                    mm_mac_capture_close(&cap);
+                    return;
+                }
             }
 
             /* The same block the ordinary way, to compare against. */

@@ -50,41 +50,61 @@
 #define kMMDeferArmCode      1102
 
 /*
- * Finish the pending request NOW, from this Control call.
+ * There is deliberately NO "finish" call, and no timer behind one.
  *
- * Because the Time Manager could not be relied on to give control back:
- * primed a millisecond out it fired exactly once per run on this
- * machine, re-installed or not.  What .MacMount's deferred path needs is
- * that its host returns from Prime without finishing and completes the
- * request LATER, from outside Prime — and a Control call from the
- * caller's own waiting loop is later, from outside Prime.
+ * Two whole designs died here, both for reasons that hold on any
+ * Macintosh Plus and are worth keeping:
  *
- * What it is not is interrupt time, and that difference is real and is
- * recorded rather than papered over: this exercises the logic of the
- * deferred path, not its behaviour at interrupt level.
+ * A VBL or Time Manager task cannot reliably find its state.  The
+ * ORIGINAL Time Manager — the one this machine has — passes nothing to
+ * the task; A1-holds-the-task-record is the revised Time Manager,
+ * System 7.  A trampoline that reads A1 here computes garbage, and the
+ * one firing that appeared to work did so by accident of the ROM's
+ * internals.  (Re-InsTime-ing an installed task also corrupts the timer
+ * queue — Enqueue on an element already in a queue — which is where the
+ * "illegal instruction" bombs came from.)
+ *
+ * And a queued Control call cannot finish a pending read, by
+ * construction: Prime, Control and Status share the driver's one I/O
+ * queue, so the finish request is enqueued BEHIND the very read it
+ * exists to complete, and the Device Manager never enters the driver
+ * for it.  It does not fail; it waits forever.
+ *
+ * So the caller delivers the completion itself: it reads the held
+ * request out of MMDeferPublic below and calls IODone by hand — A1 the
+ * driver's DCE, D0 the result, and IODone completes the request at the
+ * head of that DCE's queue, which is the held read.  Application
+ * context, no queue re-entry.  What that exercises is the LOGIC of the
+ * caller's deferred path — Prime returned unfinished, the answer
+ * arrived afterwards — and not its behaviour at interrupt level, which
+ * is recorded rather than papered over.
  */
-#define kMMDeferFinishCode   1103
 
 #define MM_DEFER_MAGIC        0x4D4D4466UL   /* 'MMDf' */
 
 /*
- * The whole of the driver's state, declared here rather than kept
- * private, because the interesting moment is the one where the driver
- * has a request outstanding and therefore cannot answer a Status call.
- * Then the only way to see what it thinks is to look.
+ * The head of the driver's state, declared here rather than kept
+ * private, for two reasons.  A driver with a request outstanding cannot
+ * answer a Status call — it is queued behind the request — so the only
+ * way to see what it thinks is to look at dCtlStorage.  And the held
+ * request itself is in here, because the caller is what completes it.
+ *
+ * MMDefer in mm_defer.c begins with exactly these fields, in exactly
+ * this order.  Nothing may move.
  */
 typedef struct {
     uint32_t magic;
     int16_t  refNum;
     int16_t  hostRef;
-    uint8_t  busy;
+    uint8_t  busy;               /* a request is held, waiting        */
     uint8_t  armed;
-    uint32_t nDeferred;
+    uint32_t nDeferred;          /* maintained by the finisher        */
     uint32_t nInline;
-    uint32_t nComps;             /* the real driver's answers arrived  */
-    uint32_t nTicks;             /* the VBL task ran                   */
-    /* The rest is Toolbox-shaped and only the driver itself needs it;
-       everything a reader wants is above.  Do not reorder. */
+    /* The held request: what to hand IODone.  pb's ioActCount is
+       already filled in; only ioResult remains, and that is IODone's. */
+    void    *donePB;
+    void    *doneDCE;
+    int32_t  doneResult;
 } MMDeferPublic;
 #define MM_DEFER_IN_PROGRESS  1
 
