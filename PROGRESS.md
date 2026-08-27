@@ -327,6 +327,45 @@ does ask turned out to be true, but only this measurement knew it.
 
 ---
 
+## M11 — the tier above the floor
+
+`tools/vmac/setup.sh`, `tools/vmac/probe.py`, `make macprobe7`. System
+7.0.1 on the same emulated Macintosh Plus: same 68000, same 128K ROM, only
+the System changed, so anything that behaves differently is the operating
+system and not the machine.
+
+Everything works unchanged. The driver opens, the drive queue entry is
+accepted, an 800K image mounts, a fragmented Disk Copy image in seven runs
+mounts with all six seam blocks agreeing, and the File Manager reads a
+file back out. No code was added and none was selected by system version,
+because there is no such code — which is what `CLAUDE.md`'s claim that the
+virtual-volume layer is identical from System 6 to 9.2.2 actually asserts,
+and it is now a result for one system above the floor rather than a
+design intention.
+
+**The value was in the three differences it exposed**, none of them in the
+virtual-volume layer:
+
+`_DTInstall` is unimplemented under 6.0.8 and implemented under 7.0.1 on
+the same hardware. Decision 13 says probe capabilities rather than test
+OS versions; this is a capability that moves while the machine stands
+still, so anything reasoning from the ROM would be wrong half the time.
+
+The external file system hook's return value is propagated by 7.0.1 and
+overridden by 6.0.8 — an ISO image reports `-58` on one and `-57` on the
+other for the same stub. Nothing should read a mount error to decide what
+happened.
+
+And a bug of ours that System 6 was hiding: `mac/mm_extfs.S` saved every
+register a C compiler might clobber *except* A0, which holds the parameter
+block the File Manager is working on. 6.0.8 did not notice. 7.0.1 turned
+the mount into `paramErr`, which reads as "the driver is broken" and meant
+"you corrupted my register". It was found by running the same probe on two
+systems and asking why one number differed — which is the entire argument
+for having a second tier.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

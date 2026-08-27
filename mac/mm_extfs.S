@@ -28,11 +28,19 @@
 	.globl	MMExtFSHook
 
 MMExtFSHook:
-	movem.l	%d1-%d7/%a1-%a6,-(%sp)
+	/*
+	 * Everything, A0 included.  A0 holds the parameter block the File
+	 * Manager is working on, and the C called below is free to clobber
+	 * it — the first version of this left A0 out of the list, and
+	 * System 6 did not care while System 7 turned a -57 into a -50.
+	 * Saving D0 too costs four bytes and means the restore is one
+	 * instruction rather than a careful one.
+	 */
+	movem.l	%d0-%d7/%a0-%a6,-(%sp)
 	move.l	%d0,-(%sp)		/* arg 2: the selector       */
 	move.l	%a0,-(%sp)		/* arg 1: the parameter block */
 	jsr	mm_extfs_seen
 	addq.l	#8,%sp
-	movem.l	(%sp)+,%d1-%d7/%a1-%a6
+	movem.l	(%sp)+,%d0-%d7/%a0-%a6
 	moveq	#-58,%d0		/* extFSErr: not ours        */
 	rts

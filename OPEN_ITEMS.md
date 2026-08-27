@@ -197,13 +197,37 @@ bounce buffer implies.
 
 ### 2.5 Systems above 6.0.8
 
-Nothing but System 6.0.8 has been booted (`VERIFIED.md`). `tools/vmac/setup.sh` builds only
-Mac Plus emulators; a System 7 image and a later machine would be the next
-tier. Mini vMac's Mac Plus runs up to 7.5.5 on the same 68000, so System 7
-costs an image and nothing else. Mac OS 8 and 9 need a different emulator.
+**System 7.0.1 is done.** `make macprobe7` boots it on the same emulated
+Macintosh Plus — same 68000, same 128K ROM, only the System changed — and
+everything works unchanged: the driver opens, the drive queue entry is
+accepted, an 800K image mounts, a fragmented Disk Copy image in seven runs
+mounts with all six of its seam blocks agreeing, and the File Manager
+reads a file back out. There is no code path selected by system version,
+because there is none to select.
 
-Specifically unverified above System 6: that a period-style cdev behaves
-under 9.2.2's Appearance Manager, which `CLAUDE.md` asks to check early.
+That converts `CLAUDE.md`'s "the virtual-volume layer is identical from
+System 6 to 9.2.2" from a design claim into a result, for one system above
+the floor.
+
+Two things did differ, and finding them is most of what the tier bought.
+Both are in `MACOS-NOTES.md`, and neither is the virtual-volume layer:
+
+- The Deferred Task Manager exists under 7.0.1 and not under 6.0.8, on
+  identical hardware.
+- The external file system hook's return value is propagated by 7.0.1 and
+  overridden by 6.0.8.
+
+It also found a bug that System 6 was hiding: the `ToExtFS` stub was not
+preserving A0, which 6.0.8 tolerated and 7.0.1 turned into `paramErr`.
+
+**What is left:** Mac OS 8 and 9, which need a different emulator —
+Mini vMac is a Macintosh Plus and stops at 7.5.5. Specifically unverified
+above System 7: that a period-style cdev behaves under 9.2.2's Appearance
+Manager, which `CLAUDE.md` asks to check early and which cannot be checked
+before there is a cdev.
+
+Also untried, and nearly free now that the harness takes `--system`:
+System 7.5.5, the last a Macintosh Plus will run.
 
 ### 2.6 The control panel
 

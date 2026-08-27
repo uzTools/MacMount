@@ -178,6 +178,7 @@ macprobe: macapp
 	python3 tools/vmac/probe.py --mem 1M --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-iso-1M.png
 	$(MAKE) macprobefrag
+	$(MAKE) macprobe7
 
 # The same capture on a volume whose free space is deliberately in pieces,
 # so the image lands in more runs than an FCB holds and the capture has to
@@ -195,6 +196,21 @@ macprobe: macapp
 # Manager not recognising an ISO 9660 volume, which is correct — and not
 # about the map: the 42-block comparison above it is what says the map is
 # right.  See OPEN_ITEMS 2.3.
+# The tier above the floor: System 7.0.1 on the SAME emulated Macintosh
+# Plus, same 68000, same ROM.  Only the operating system changes, so
+# anything that behaves differently is the OS and not the machine.
+#
+# 4 MB, because System 7 will not boot in 1 MB.  That is a fact about
+# System 7 rather than a relaxation of the floor: the System 6 runs above
+# still happen at 1 MB.
+macprobe7: macapp
+	python3 tools/vmac/probe.py --system 7 -o build/vmac/probe-sys7.png
+	python3 tools/vmac/probe.py --system 7 --fragment \
+	    --image fixtures/dc42_800k.image \
+	    -o build/vmac/probe-sys7-frag-dc42.png
+	python3 tools/vmac/probe.py --system 7 --image fixtures/iso_basic.iso \
+	    -o build/vmac/probe-sys7-iso.png
+
 macprobefrag: macapp
 	python3 tools/vmac/probe.py --mem 1M --fragment \
 	    -o build/vmac/probe-frag-1M.png
@@ -211,4 +227,4 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test fixtures m68k m68ktest macapp macprobe macprobefrag \
-        check clean
+        macprobe7 check clean

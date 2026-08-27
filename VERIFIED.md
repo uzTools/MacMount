@@ -20,10 +20,17 @@ Nothing may be marked run here that has not been run.
 | **link** | Retro68 cross build, `make m68k` | absolute addresses in a DRVR, A5-addressed data, an outside dependency |
 | **Plus 4M** | System 6.0.8, Macintosh Plus, 4 MB, Mini vMac | anything involving the real OS |
 | **Plus 1M** | the same at 1 MB — the floor target `CLAUDE.md` names | running out of memory |
+| **Sys 7** | System 7.0.1, the same Macintosh Plus, 4 MB, Mini vMac | anything the operating system decides rather than the machine |
 
-`ci.sh` runs host, qemu and link. The two Mac tiers are `make macprobe`
-and are **not** in `ci.sh`: they need an emulator, a ROM and a System
-image, none of which can be committed.
+`ci.sh` runs host, qemu and link. The Mac tiers are `make macprobe` and
+are **not** in `ci.sh`: they need an emulator, a ROM and a System image,
+none of which can be committed.
+
+The Sys 7 tier is the same emulated Macintosh Plus as the others — same
+68000, same 128K ROM — with only the System changed, which is what makes a
+difference between the two columns mean something. It runs at 4 MB because
+System 7 will not boot in 1 MB; the floor target is unaffected and the
+System 6 runs still happen there.
 
 ## Code
 
@@ -66,6 +73,30 @@ tried to mount.
 
 And on a volume whose free space was deliberately broken into 128 KB holes,
 so the file lands in more runs than a file control block can hold:
+
+### System 7.0.1, same machine
+
+| image | runs | seams | mounts | file read back |
+|---|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 1 | 0 | ✓ 4M | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2, fragmented | 7 | 6/6 | ✓ 4M | ✓ |
+| `iso_basic.iso` — raw ISO 9660 | 1 | 0 | `-58` | — |
+
+The virtual-volume layer being identical from System 6 to 9.2.2 was a
+design claim in `CLAUDE.md` and is now a result for one system above the
+floor: the driver opens, the drive queue entry is accepted, the extents
+overflow B-tree is walked, seams inside blocks are read correctly, and the
+File Manager reads a file back — with no code path selected by system
+version anywhere, because there is none.
+
+**Two things differ, and neither is the virtual-volume layer.** The
+Deferred Task Manager exists under 7.0.1 and not under 6.0.8 on the same
+hardware; and the external file system hook's return value is propagated
+by 7.0.1 and overridden by 6.0.8, which is why the ISO row says `-58` here
+and `-57` there. Both are in `MACOS-NOTES.md`. Neither changes what
+MacMount does, which is the point.
+
+### On a Macintosh, fragmented
 
 | image | runs | blocks agree | seam blocks | deepest skew | mounts | file read back |
 |---|---|---|---|---|---|---|
@@ -141,9 +172,9 @@ refuse it. MFS mounting is untested, not broken.
 - **Writing.** No write has ever been issued to a mounted volume. The
   driver announces write protection and returns `wPrErr`, which is the
   read-only default, not a test of a write path — there is no write path.
-- **Any system but 6.0.8.** No System 7, 8 or 9 has been booted. That the
-  virtual-volume layer is identical from 6 to 9.2.2 is a design claim in
-  `CLAUDE.md`, not a result.
+- **Mac OS 8 or 9.** System 7.0.1 has now been booted and is a tier above;
+  8 and 9 need a different emulator, and a period-style cdev under 9.2.2's
+  Appearance Manager is still unverified.
 - **Real hardware.** Mini vMac only.
 - **An asynchronous read that is still outstanding when Prime returns.**
   The driver services reads asynchronously and that path is the one that

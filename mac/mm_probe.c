@@ -654,7 +654,6 @@ static void run(void)
         return;
     }
 
-    say2("disk driver ref ", (long)vcb->vcbDRefNum);
 
     /* ---- the extents ---- */
 
@@ -763,7 +762,6 @@ static void run(void)
 
     /* ---- the two-way read ---- */
 
-    say2("drive number    ", (long)vcb->vcbDrvNum);
 
     /*
      * Sample across the whole volume rather than the first few blocks: a

@@ -81,9 +81,10 @@ make m68k     # cross-compile the core and the .MacMount driver
 make check    # all three
 ./ci.sh       # everything, plus sanitizers and a 32-bit build
 
-tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8
-make macprobe         # run the probe on an emulated Mac Plus
+tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1
+make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
+make macprobe7        # the same again on System 7.0.1, same emulated machine
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and

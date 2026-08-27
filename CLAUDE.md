@@ -146,8 +146,9 @@ Macintosh Plus at the 1 MB floor target, and the Mac's own File Manager
 reads a file back out of one. Fragmented images mount there too —
 including a Disk Copy image in seven runs, six of whose volume blocks are
 assembled from two places on the disk each, and a 2352-byte CD track in
-five runs with a payload split across two places.** Do not re-plan or
-re-do that work.
+five runs with a payload split across two places. The same is true on
+System 7.0.1 on the same machine, with no code selected by version.** Do
+not re-plan or re-do that work.
 
 This file holds the constraints and the settled decisions. It does not
 track state. The authoritative status is:

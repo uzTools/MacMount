@@ -124,42 +124,74 @@ The File Manager passes **`extFSErr` in D0 on entry**, rather than a
 selector. It appears to be saying "here is why I am giving up; do you want
 it?".
 
-The hook's *return* value is **not** propagated: the stub returned
-`extFSErr` (−58) and `PBMountVol` still reported `noMacDskErr` (−57). So
-declining leaves the original diagnosis in place.
+Whether the hook's *return* value is propagated **depends on the system**,
+which is one of only two things this project has found that do:
+
+```
+                             System 6.0.8   System 7.0.1
+stub returns extFSErr (-58)
+PBMountVol reports               -57            -58
+```
+
+System 6 overrides a declining hook with its own `noMacDskErr`; System 7
+reports what the hook said. Do not write code that reads the mount error
+to decide what happened.
 
 *Symptom:* none — this is a measurement, not a bug.
 *Where:* `mac/mm_extfs.S`, `mac/mm_probe.c`.
 
-### There is no Deferred Task Manager on a Macintosh Plus
+### Preserve A0 across the external file system hook
 
-`_DTInstall` is `$A082`, an OS trap, and on a Plus under System 6.0.8 its
-address is the address of `_Unimplemented`. Asked directly:
+The hook is entered with A0 pointing at the parameter block the File
+Manager is working on, and it must still point there on return. A stub
+that saves every data register but D0 and every address register but A0 —
+everything a C compiler might clobber *except* the one that matters —
+looks careful and is not.
+
+System 6.0.8 does not notice. System 7.0.1 turns the mount into `paramErr`
+(−50), which reads as "the driver is broken" and means "you corrupted my
+register". The fix is one register in the `movem` list, and the reason it
+was found at all is that the same probe was run on two systems.
+
+*Symptom:* `PBMountVol` returning −50 on System 7 and the right answer on
+System 6.
+*Where:* `mac/mm_extfs.S`.
+
+### The Deferred Task Manager depends on the System, not on the machine
+
+`_DTInstall` is `$A082`, an OS trap. On a Macintosh Plus its availability
+moves under you, with nothing about the hardware changing:
 
 ```
-_Unimplemented  4196358
-_DTInstall      4196358
-DTInstall trap  0
+                    System 6.0.8   System 7.0.1
+_Unimplemented        4196358          —
+_DTInstall            4196358          —
+DTInstall trap           0             1
 ```
 
-So a deferred task cannot be where a driver finishes an asynchronous
-request on the floor target. The completion routine has to do the work
-itself and call `IODone`, which is legal at interrupt time and is what
-`IODone` is for; deferred tasks would have bought a *safer* moment to work
-in, not the ability to complete at all.
+Same 68000, same 128K ROM, same emulator. Under 6.0.8 the trap resolves
+to `_Unimplemented`, so there is no Deferred Task Manager at all; under
+7.0.1 the System file has patched one in.
+
+This is decision 13 in `CLAUDE.md` — probe capabilities, never test OS
+version numbers — being right about a case where it genuinely matters.
+Anything that reasoned "Macintosh Plus, therefore no deferred tasks" would
+be wrong half the time, and anything that reasoned from the ROM version
+would be wrong in the same half.
+
+MacMount does not need it. The asynchronous completion routine does its
+work and calls `IODone` rather than deferring, which is what the absence
+on 6.0.8 forced and which works on both — so the difference costs nothing
+here, and is recorded because the next thing to want a deferred task will
+not be so lucky.
 
 Do not read anything into `jDTInstall` at `$0D9C`, which reports a
-plausible ROM address (`4282290`) on the same machine. The trap is
-unimplemented, so whatever lives at that low-memory location on a 128K ROM
-is not a dispatch vector we can use. Two probes disagreeing is why both
+plausible ROM address (`4282290`) on 6.0.8 where the trap is
+unimplemented. Whatever lives at that low-memory location on a 128K ROM,
+it is not a vector to dispatch through. Two probes disagreeing is why both
 are asked.
 
-This was `CLAUDE.md`'s third open question and it is now closed, by
-probing rather than by testing a ROM version — which is the point of
-decision 13, since the answer here is exactly the kind an emulator could
-have lied about.
-
-*Symptom:* none, until an asynchronous read never completes.
+*Symptom:* none on either system, until something assumes one of them.
 *Where:* `mac/mm_probe.c`, `say_deferred_task`.
 
 ### The boot shell is looked up in the blessed folder

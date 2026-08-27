@@ -7,6 +7,7 @@ Finder, and photographs the report it draws.
     tools/vmac/probe.py                       # 4 MB
     tools/vmac/probe.py --mem 1M              # the floor target
     tools/vmac/probe.py --image fixtures/dc42_800k.image
+    tools/vmac/probe.py --system 7            # System 7.0.1, same Plus
 
 What MMProbe answers is the one question the Linux tests cannot: where the
 image file physically is, and whether the composed map really names those
@@ -40,6 +41,15 @@ VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 # Must match IMAGE_VOLUME and IMAGE_NAME in mac/mm_probe.c.
 VOLUME_NAME = "MMTest"
 IMAGE_NAME = "Test.img"
+
+# The stock system images setup.sh fetches.  Same emulated Macintosh Plus,
+# same 68000, same ROM for both — so anything that differs between them is
+# the operating system and nothing else, which is what makes running both
+# worth the trouble.
+SYSTEMS = {
+    "6": ("System6.hfv", "1M"),
+    "7": ("System7.hfv", "4M"),   # System 7 will not boot in 1 MB
+}
 
 
 def run(*args, **kw):
@@ -127,6 +137,8 @@ def main():
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
     ap.add_argument("--mem", default="4M", choices=["1M", "4M"])
+    ap.add_argument("--system", default="6", choices=sorted(SYSTEMS),
+                    help="which stock system image to boot (default 6)")
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMProbe.bin"))
     ap.add_argument("--seconds", type=float, default=30.0)
@@ -141,9 +153,18 @@ def main():
     if not os.path.exists(args.app):
         raise SystemExit("probe: no %s — build it with `make macapp`" % args.app)
 
-    stock = os.path.join(VMAC_HOME, "System6.hfv")
+    sysname, minmem = SYSTEMS[args.system]
+    stock = os.path.join(VMAC_HOME, sysname)
     if not os.path.exists(stock):
         raise SystemExit("probe: no %s — run tools/vmac/setup.sh" % stock)
+
+    # A system that needs 4 MB gets 4 MB whatever was asked for, and says
+    # so.  Silently running the floor target at a size it cannot boot in
+    # produces a blank screen and half an hour of looking at the driver.
+    if minmem == "4M" and args.mem != "4M":
+        print("probe: System %s needs 4 MB; using 4M rather than %s"
+              % (args.system, args.mem))
+        args.mem = "4M"
 
     work = args.work or os.path.join(REPO, "build", "vmac")
     os.makedirs(work, exist_ok=True)
@@ -160,15 +181,22 @@ def main():
     else:
         make_image_volume(args.image, imgvol, max(2048, image_kb * 2))
 
-    run(sys.executable, os.path.join(HERE, "mkboot.py"),
-        stock, args.app, boot, "--app-name", "MMProbe")
+    mkboot = [sys.executable, os.path.join(HERE, "mkboot.py"),
+              stock, args.app, boot, "--app-name", "MMProbe"]
+    if args.system != "6":
+        # Only System 6 is stripped back to System and Finder, and that is
+        # for the 1 MB floor rather than for tidiness.  A System 7 folder
+        # stripped that far is a machine that may not boot, and there is
+        # no memory pressure to justify finding out.
+        mkboot.append("--keep-extras")
+    run(*mkboot)
 
     subprocess.run([sys.executable, os.path.join(HERE, "run.py"), boot,
                     "--disk", imgvol, "--mem", args.mem,
                     "--seconds", str(args.seconds), "-o", args.out],
                    check=True)
-    print("probe: %s (%s, %s%s)"
-          % (args.out, args.mem, os.path.basename(args.image),
+    print("probe: %s (System %s, %s, %s%s)"
+          % (args.out, args.system, args.mem, os.path.basename(args.image),
              ", fragmented" if args.fragment else ""))
 
 
