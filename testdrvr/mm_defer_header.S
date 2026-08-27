@@ -114,3 +114,26 @@ DeferTimer:
 	move.l	(%a2),%a0		/* pb                         */
 	jsr	(%a3)
 8:	rts
+
+/*
+ * void mm_defer_iodone(void *done3) — call IODone on { pb, dce, result }.
+ *
+ * The Time Manager is not a reliable way to get control back on this
+ * machine: primed a millisecond out it fired once and then never again,
+ * re-installed or not.  So the driver can also be TOLD to finish, from
+ * kMMDeferFinishCode, and this is how C reaches IODone to do it.
+ *
+ * Called rather than jumped to, and A2-A3 saved, for the same reasons as
+ * everywhere else here.
+ */
+	.globl	mm_defer_iodone
+mm_defer_iodone:
+	movem.l	%a2-%a3,-(%sp)
+	move.l	12(%sp),%a2		/* the { pb, dce, result }    */
+	move.l	JIODONE,%a3
+	move.l	8(%a2),%d0		/* result                     */
+	move.l	4(%a2),%a1		/* dce                        */
+	move.l	(%a2),%a0		/* pb                         */
+	jsr	(%a3)
+	movem.l	(%sp)+,%a2-%a3
+	rts

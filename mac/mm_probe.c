@@ -817,6 +817,23 @@ static void run(void)
                 say2("PBReadAsync err ", (long)ae);
             say2("ioResult at once", (long)apb.ioParam.ioResult);
 
+            /*
+             * With a host that answers late, tell it to answer.  Prime
+             * has already returned without finishing, which is the state
+             * the deferred path exists for; this is what arrives
+             * afterwards, from outside Prime.
+             */
+            if (gDeferRef != 0 && apb.ioParam.ioResult > 0) {
+                CntrlParam fpb;
+
+                fpb.ioCompletion = 0;
+                fpb.ioNamePtr    = 0;
+                fpb.ioVRefNum    = 0;
+                fpb.ioCRefNum    = gDeferRef;
+                fpb.csCode       = kMMDeferFinishCode;
+                say2("finish err      ", (long)PBControlSync((ParmBlkPtr)&fpb));
+            }
+
             while (apb.ioParam.ioResult > 0 && spins < 400000L)
                 spins++;
 

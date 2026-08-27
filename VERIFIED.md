@@ -381,9 +381,15 @@ corrected. An image made from a real disk already has one. See
   asynchronously — `ticks` reads 1 where it read 173,058.
 
   With that, the deferral reaches `.MacMount`'s completion and the
-  machine **crashes**: "illegal instruction", `shim busy 1, ticks 1`.
-  The branch is executing for the first time and failing differently.
-  Still **unproved**. `OPEN_ITEMS.md` §2.1.
+  machine **crashes**: "illegal instruction", every run, now at a
+  deterministic point since the shim can be told to answer rather than
+  waiting on a timer that fires once per run and then never again.
+
+  **Nothing about the driver can be concluded from that crash yet.** The
+  way the harness triggers the answer — IODone for the outstanding read,
+  from inside a Control call on the same driver — is itself unsound,
+  because IODone dequeues from that driver's queue while the Control is
+  in flight on it. Still **unproved**. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

@@ -190,10 +190,33 @@ DrvrIOComplete:
 	addq.l	#8,%sp
 	tst.l	%d0
 	beq.s	8f			/* still going: nothing to finish */
-	move.l	%d0,%a0
-	move.l	4(%a0),%a1		/* dce                        */
-	move.l	8(%a0),%d0		/* result                     */
-	move.l	(%a0),%a0		/* pb — last, it clobbers a0  */
-	move.l	JIODONE,-(%sp)
-	rts
+
+	/*
+	 * IODone is CALLED, not jumped to, and this is the one place in
+	 * the driver where that distinction bites.
+	 *
+	 * This routine is itself a completion routine: IODone called it.
+	 * Jumping to jIODone from here re-enters IODone from inside its
+	 * own completion dispatch and never returns to it — which on a
+	 * Macintosh Plus is "Sorry, a system error occurred: illegal
+	 * instruction".  Calling it instead lets the inner IODone finish
+	 * the caller's request and come back, and this returns to the
+	 * IODone that invoked it, the way a completion routine must.
+	 *
+	 * Only reachable on the deferred path, which is why it survived
+	 * until a host that answers late existed to reach it
+	 * (testdrvr/mm_defer.c, OPEN_ITEMS 2.1).  The inline path returns
+	 * zero above and RTSes.
+	 *
+	 * A completion routine may use A0, A1 and D0-D2 freely and must
+	 * preserve the rest, so A2 and A3 are saved around their use here.
+	 */
+	movem.l	%a2-%a3,-(%sp)
+	move.l	%d0,%a2			/* the { pb, dce, result }    */
+	move.l	JIODONE,%a3		/* IODone itself              */
+	move.l	8(%a2),%d0		/* result                     */
+	move.l	4(%a2),%a1		/* dce                        */
+	move.l	(%a2),%a0		/* pb                         */
+	jsr	(%a3)
+	movem.l	(%sp)+,%a2-%a3
 8:	rts

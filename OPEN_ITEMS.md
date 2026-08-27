@@ -175,17 +175,45 @@ nothing.
   being read field by field while it changed underneath, so the numbers
   were a smear across time rather than a reading.
 
-**And now it crashes.** "Sorry, a system error occurred — illegal
-instruction", after the report has been drawn, with `shim busy 1`,
-`ticks 1`, `late 1`. So the deferral now reaches `.MacMount`'s
-completion and something in that chain executes garbage — the branch is
-running for the first time, and failing differently. The most likely
-suspect is the shim's Prime being re-entered at interrupt time by
-`.MacMount` issuing its next read from inside the completion, and
-calling `PBReadSync` there.
+**And now it crashes** — "Sorry, a system error occurred: illegal
+instruction". Where it crashes has been narrowed, and the narrowing cost
+several wrong guesses, so here is what is actually known.
 
-That is the next thread, and it is still the harness rather than the
-driver.
+**The Time Manager fires once per run and then never again**, primed a
+millisecond out, re-installed before every priming or not. `ticks` reads
+1 whatever happens. Why is not known. So the deferral could not be
+triggered on demand, and the crash arrived at some unpredictable later
+moment — after the probe's report had been drawn, by which time the
+parameter block it was completing was a dead local on a returned stack,
+which is enough to explain a crash all by itself and explains nothing
+about the driver.
+
+**So the shim can now be told to answer**, with `kMMDeferFinishCode`
+from the caller's own waiting loop. That makes it deterministic: Prime
+returns without finishing, and the answer arrives afterwards from
+outside Prime, which is what `.MacMount`'s deferred path is for. It is
+*not* interrupt time, and that difference is real — this exercises the
+logic of the path and not its behaviour at interrupt level.
+
+With that, the crash moves to the finish call itself and happens every
+run, in one place.
+
+**But the trigger is unsound, and that is the next thing to fix.**
+IODone dequeues from the DCE of the driver whose request is being
+completed. Calling it for the outstanding read from inside a Control
+call *on the same driver* means doing that while the Control is itself
+in flight on that queue. So the crash may be the harness eating its own
+queue rather than anything about `.MacMount`. Until the answer comes
+from somewhere that is not a queued call on the shim — an interrupt, or
+a third driver — nothing here can be concluded about the driver.
+
+**One driver change was made on documented grounds rather than on a
+measurement**, and is marked as such: `DrvrIOComplete` now *calls*
+IODone instead of jumping to it. A completion routine is called BY
+IODone, so jumping to jIODone re-enters it from inside its own dispatch
+and never returns. That is right whatever the crash turns out to be, and
+it is only reachable on the deferred path — but it did not fix the
+crash, and it is not claimed to have.
 
 **Check the instrument before believing it.** The shim's magic word is
 printed first and reads `'MMDf'`. Three separate readings in this

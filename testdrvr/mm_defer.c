@@ -58,6 +58,9 @@ static void defer_mark(short which)
    object pointer is not ISO C. */
 extern char DeferTimer[];
 
+/* Call IODone on a { pb, dce, result } block.  In mm_defer_header.S. */
+extern void mm_defer_iodone(void *done3);
+
 typedef struct {
     uint32_t magic;
     int16_t  refNum;
@@ -251,6 +254,17 @@ short mm_defer_prime(ParmBlkPtr pb, DCtlPtr dce)
      * to finish before there is one to finish.
      */
     st->busy = 1;
+    /*
+     * Installed again before every priming, because the original Time
+     * Manager — the one a Macintosh Plus has — takes a task OUT of its
+     * queue when it fires.  PrimeTime alone re-primes a task that is no
+     * longer there, which is silent: the first deferral came back and
+     * the second waited forever, with `ticks` stuck at 1.
+     *
+     * InsTime on a task already in the queue is harmless, and Prime runs
+     * in application context where both calls are legal.
+     */
+    InsTime((QElemPtr)&st->tm);
     PrimeTime((QElemPtr)&st->tm, 1);      /* one millisecond from now */
 
     return (short)MM_DEFER_IN_PROGRESS;
@@ -293,6 +307,15 @@ short mm_defer_ctl(ParmBlkPtr pb, DCtlPtr dce)
         return (short)paramErr;
 
     defer_mark(7);                        /* Control entered            */
+    if (pb->cntrlParam.csCode == kMMDeferFinishCode) {
+        if (st->busy) {
+            st->busy = 0;
+            st->nDeferred++;
+            mm_defer_iodone(&st->done);
+        }
+        return (short)noErr;
+    }
+
     if (pb->cntrlParam.csCode == kMMDeferArmCode) {
         const unsigned char *a = (const unsigned char *)&pb->cntrlParam.csParam[0];
 

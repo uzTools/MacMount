@@ -49,6 +49,22 @@
  */
 #define kMMDeferArmCode      1102
 
+/*
+ * Finish the pending request NOW, from this Control call.
+ *
+ * Because the Time Manager could not be relied on to give control back:
+ * primed a millisecond out it fired exactly once per run on this
+ * machine, re-installed or not.  What .MacMount's deferred path needs is
+ * that its host returns from Prime without finishing and completes the
+ * request LATER, from outside Prime — and a Control call from the
+ * caller's own waiting loop is later, from outside Prime.
+ *
+ * What it is not is interrupt time, and that difference is real and is
+ * recorded rather than papered over: this exercises the logic of the
+ * deferred path, not its behaviour at interrupt level.
+ */
+#define kMMDeferFinishCode   1103
+
 #define MM_DEFER_MAGIC        0x4D4D4466UL   /* 'MMDf' */
 
 /*
