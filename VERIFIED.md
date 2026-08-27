@@ -347,13 +347,25 @@ corrected. An image made from a real disk already has one. See
   **never executed**. It is also the branch whose failure mode is a hung
   machine.
 
-  **Now known to be impossible on this emulator, rather than merely
-  unseen.** Mini vMac serves every image through one emulated `.Sony`
-  driver, whose Prime performs the transfer and returns; there is no
-  second kind of disk and nothing that leaves a request outstanding.
-  Measured both ways — `host disk drvr -2` for the ordinary 2 MB host
-  volume and `-2` again for a floppy-sized 1440 KB one, `inline 6,
-  deferred 0` in each. `OPEN_ITEMS.md` §2.1 has what would reach it.
+  **No host on this emulator can defer.** Mini vMac has one disk
+  emulation, `SONYEMDV.c`, whose `Sony_Prime` performs the transfer and
+  returns a result; nothing there leaves a request outstanding. A
+  floppy-sized 1440 KB host volume behaves exactly like the ordinary
+  2 MB one — `inline 6, deferred 0` in both, which is the number that
+  matters.
+
+  The probe also reports which driver serves the host volume, and that
+  number is **not** stable between runs: `-2` in two runs and `-5` in
+  another, with nothing changed that should affect it. So it is recorded
+  and not reasoned from. Why it moves is unknown.
+
+  **So one was built, and the branch turns out to be broken.**
+  `testdrvr/mm_defer.c` puts a driver between `.MacMount` and the disk
+  that answers a tick late. It works on its own — a read straight at it
+  returns `err 0, 512 bytes`, which is only reachable if the tick
+  arrived. Mounting through it **hangs**, with `.MacMount` stopped at its
+  `PBReadAsync` to the shim. Where the fault is has not been established.
+  `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

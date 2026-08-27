@@ -224,6 +224,17 @@ OSErr mm_mac_close_file(short refNum);
 short mm_mac_take_orphan(short drvrRef);
 
 /*
+ * Open any driver by name, the way OpenDriver does: the unit table
+ * first, then the resource chain.
+ *
+ * Exposed because MMProbe opens a driver this file knows nothing about —
+ * the deferring test shim of OPEN_ITEMS 2.1 — and the alternative was to
+ * put the name of a test-only driver in the layer the control panel
+ * links.
+ */
+OSErr mm_mac_open_named(ConstStr255Param name, short *refOut);
+
+/*
  * The drive queue entry .MacMount is currently serving, or 0.
  *
  * The panel is a code resource that is thrown away between visits, so it

@@ -66,6 +66,11 @@ DRVR_SRC = driver/mm_drvr.c
 DRVR_OBJ = $(M68K_BUILD)/mm_drvr.o $(M68K_BUILD)/mm_drvr_header.o \
            $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC))
 
+# The .MMDefer test driver.  Not shipped and not linked into anything the
+# control panel installs: the probe carries it, and only the probe.  It
+# reaches no core code at all, which is why the object list is two files.
+DEFER_OBJ = $(M68K_BUILD)/mm_defer.o $(M68K_BUILD)/mm_defer_header.o
+
 # ---------------------------------------------------------------- host
 
 all: $(TEST_BIN)
@@ -109,6 +114,28 @@ $(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h $(CORE_HDR) \
 
 $(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
+
+$(M68K_BUILD)/mm_defer.o: testdrvr/mm_defer.c testdrvr/mm_defer.h \
+                          | $(M68K_BUILD)
+	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -Itestdrvr -c $< -o $@
+
+$(M68K_BUILD)/mm_defer_header.o: testdrvr/mm_defer_header.S | $(M68K_BUILD)
+	$(M68K_CC) -c $< -o $@
+
+# Held to the same two properties as the shipped driver, because it is
+# the same kind of object and its failure mode is the same hung machine.
+$(M68K_BUILD)/MMDefer.drvr: $(DEFER_OBJ) driver/drvr.ld
+	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0 --gc-sections \
+	    $(DEFER_OBJ) -o $(M68K_BUILD)/defer_at_0.elf
+	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0x40000 --gc-sections \
+	    $(DEFER_OBJ) -o $(M68K_BUILD)/defer_at_40000.elf
+	$(M68K_OC) -O binary $(M68K_BUILD)/defer_at_0.elf $@
+	$(M68K_OC) -O binary $(M68K_BUILD)/defer_at_40000.elf \
+	    $(M68K_BUILD)/defer_moved.bin
+	cmp $@ $(M68K_BUILD)/defer_moved.bin \
+	    || (echo "FAIL: .MMDefer is not position-independent" >&2; exit 1)
+	python3 tools/check_driver.py $(M68K_BUILD)/defer_at_0.elf $@ \
+	    --name .MMDefer
 
 # No libgcc.  The 68000 has no 32-bit divide and no 32x32 multiply, so
 # GCC calls __udivsi3, __umodsi3 and __mulsi3 — which the extent map needs
@@ -187,7 +214,8 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
 	    || (echo "FAIL: cdev is not position-independent" >&2; exit 1)
 	python3 tools/check_driver.py --code-resource $(M68K_BUILD)/cdev_at_0.elf
 
-m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/core_complete.elf \
+m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
+      $(M68K_BUILD)/core_complete.elf \
       $(M68K_BUILD)/MacMount.cdev
 
 # ------------------------------------------------- on a real Macintosh

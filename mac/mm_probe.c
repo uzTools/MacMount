@@ -39,6 +39,7 @@
 
 #include "macmount.h"
 #include "mm_drvr.h"
+#include "mm_defer.h"
 #include "mm_mac.h"
 #include "mm_bytes.h"
 
@@ -55,12 +56,28 @@
 #define IMAGE_VOLUME  "\pMMTest"
 #define IMAGE_NAME    "\pTest.img"
 
+/*
+ * A file of this name on the test volume asks for the deferring test
+ * driver to be put between .MacMount and the disk (OPEN_ITEMS 2.1).
+ *
+ * A file rather than a switch because MMProbe is a boot shell with no
+ * command line and nowhere to be given one.  tools/vmac/probe.py puts it
+ * there for --defer, it shows up in any listing of the volume, and its
+ * absence is the ordinary case.
+ */
+#define DEFER_MARKER  "\pDefer"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
 
 static short gLine;
 static short gCol = 8;
+
+/* Whether to mount through the deferring test driver, and its reference
+   number once it is open.  See DEFER_MARKER. */
+static Boolean gUseDefer = false;
+static short   gDeferRef = 0;
 
 /*
  * Move to the next line, and to the next column when the screen runs
@@ -301,6 +318,43 @@ void mm_extfs_seen(void *pb, long selector)
 #define kTrapUnimplemented  0x9Fu     /* _Unimplemented, a Toolbox trap */
 #define kTrapDTInstall      0x82u     /* _DTInstall = $A082, an OS trap */
 
+/*
+ * Open the deferring test driver and tell it which driver to forward to.
+ *
+ * Told, not guessed: by the time the shim is asked to serve a read, the
+ * mount spec names the shim itself, so it has no way to discover what
+ * was serving the volume before.
+ */
+static OSErr probe_open_defer(short hostRef, short *deferRefOut)
+{
+    short          ref = 0;
+    OSErr          err;
+    CntrlParam     cpb;
+    unsigned char *p;
+    long           v = (long)hostRef;      /* sign-extended */
+
+    err = mm_mac_open_named((ConstStr255Param)"\p.MMDefer", &ref);
+    if (err != noErr)
+        return err;
+
+    cpb.ioCompletion = 0;
+    cpb.ioNamePtr    = 0;
+    cpb.ioVRefNum    = 0;
+    cpb.ioCRefNum    = ref;
+    cpb.csCode       = kMMDeferSetHostCode;
+    p = (unsigned char *)&cpb.csParam[0];
+    p[0] = (unsigned char)(v >> 24);
+    p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);
+    p[3] = (unsigned char)v;
+    err = PBControlSync((ParmBlkPtr)&cpb);
+    if (err != noErr)
+        return err;
+
+    *deferRefOut = ref;
+    return noErr;
+}
+
 static void say_deferred_task(void)
 {
     ProcPtr unimpl = GetToolTrapAddress(kTrapUnimplemented);
@@ -371,6 +425,19 @@ static void run(void)
     if (imgVcb == 0) {
         say("no volume named MMTest appeared");
         return;
+    }
+
+    {
+        HParamBlockRec fpb;
+
+        fpb.fileParam.ioCompletion = 0;
+        fpb.fileParam.ioNamePtr    = (StringPtr)DEFER_MARKER;
+        fpb.fileParam.ioVRefNum    = imgVcb->vcbVRefNum;
+        fpb.fileParam.ioFDirIndex  = 0;
+        fpb.fileParam.ioDirID      = 2L;      /* fsRtDirID */
+        gUseDefer = (PBHGetFInfoSync(&fpb) == noErr);
+        if (gUseDefer)
+            say("--- deferring host driver requested ---");
     }
 
     /*
@@ -547,6 +614,55 @@ static void run(void)
          * The panel does not install one, and a measurement rig living in
          * the shared path would be a second thing to keep working.
          */
+        /*
+         * OPEN_ITEMS 2.1: put the deferring test driver between .MacMount
+         * and the real disk, so that a host read is still outstanding when
+         * Prime returns.
+         *
+         * Nothing else changes — .MMDefer forwards every read to the
+         * driver named here and the bytes still come off the same disk —
+         * so the volume that mounts is the same volume, read through one
+         * more queue.  Without this the branch cannot run at all on Mini
+         * vMac, whose emulated .Sony finishes inside PBReadAsync every
+         * time.
+         */
+        if (gUseDefer) {
+            short deferRef = 0;
+
+            e = probe_open_defer(cap.disk.drvrRefNum, &deferRef);
+            say2("defer refNum    ", (long)deferRef);
+            if (e != noErr) {
+                say2("defer open err  ", (long)e);
+            } else {
+                /*
+                 * One read straight through the shim before anything is
+                 * mounted, so that "the shim cannot do a read" and "the
+                 * mount cannot be done through the shim" are different
+                 * answers rather than the same silence.  Synchronous on
+                 * purpose: the Device Manager will spin on ioResult, and
+                 * the shim is deferring, so this is also the first proof
+                 * that the tick arrives at all.
+                 */
+                static char deferBuf[512];
+                ParamBlockRec rpb;
+
+                rpb.ioParam.ioCompletion = 0;
+                rpb.ioParam.ioRefNum     = deferRef;
+                rpb.ioParam.ioVRefNum    = cap.disk.driveNum;
+                rpb.ioParam.ioBuffer     = deferBuf;
+                rpb.ioParam.ioReqCount   = 512;
+                rpb.ioParam.ioPosMode    = fsFromStart;
+                rpb.ioParam.ioPosOffset  = 0;
+                rpb.ioParam.ioActCount   = 0;
+                say("defer: one read through the shim");
+                say2("defer read err  ", (long)PBReadSync(&rpb));
+                say2("defer read got  ", (long)rpb.ioParam.ioActCount);
+
+                cap.disk.drvrRefNum = deferRef;
+                gDeferRef = deferRef;
+            }
+        }
+
         {
             Ptr savedExtFS = LMGetToExtFS();
 
@@ -710,6 +826,28 @@ static void run(void)
                     say2("paths inline     ", (long)mm_be32(c +  4));
                     say2("paths deferred   ", (long)mm_be32(c +  8));
                     say2("paths steps      ", (long)mm_be32(c + 12));
+                }
+
+                /*
+                 * And what the shim did, which is the control: if it
+                 * answered everything at once then it was not deferring
+                 * and "paths deferred" would be measuring nothing.
+                 */
+                if (gDeferRef != 0) {
+                    CntrlParam dpb;
+
+                    dpb.ioCompletion = 0;
+                    dpb.ioNamePtr    = 0;
+                    dpb.ioVRefNum    = 0;
+                    dpb.ioCRefNum    = gDeferRef;
+                    dpb.csCode       = kMMDeferCountsCode;
+                    if (PBStatusSync((ParmBlkPtr)&dpb) != noErr) {
+                        say("defer status failed");
+                    } else {
+                        c = (const uint8_t *)&dpb.csParam[0];
+                        say2("defer late       ", (long)mm_be32(c + 0));
+                        say2("defer at once    ", (long)mm_be32(c + 4));
+                    }
                 }
             }
         }

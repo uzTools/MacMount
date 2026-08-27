@@ -160,6 +160,12 @@ static OSErr mac_open_driver_named(ConstStr255Param name, short *refOut)
     return err;
 }
 
+/* The same thing, for callers outside this file.  See mm_mac.h. */
+OSErr mm_mac_open_named(ConstStr255Param name, short *refOut)
+{
+    return mac_open_driver_named(name, refOut);
+}
+
 /* ------------------------------------------------------------------ */
 /* Queues                                                              */
 /* ------------------------------------------------------------------ */

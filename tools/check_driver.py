@@ -123,7 +123,7 @@ def check_runtime_selfcall(obj):
     print("check_driver: memory primitives contain no calls")
 
 
-def check_header(binary):
+def check_header(binary, expected_name):
     with open(binary, "rb") as f:
         data = f.read()
 
@@ -149,10 +149,10 @@ def check_header(binary):
     # The name follows the five offsets, as a Pascal string.
     name_len = data[18]
     name = data[19:19 + name_len]
-    if name != EXPECTED_NAME:
+    if name != expected_name:
         fail("driver name is %r, expected %r — this is the name that "
              "appears in MacsBug and in extension-conflict reports"
-             % (name, EXPECTED_NAME))
+             % (name, expected_name))
 
     print("check_driver: DRVR header at offset 0, flags 0x%04X, name %s"
           % (flags, name.decode("ascii")))
@@ -162,18 +162,32 @@ def check_header(binary):
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--code-resource":
-        check_sections(sys.argv[2])
+    argv = sys.argv[1:]
+
+    # Which driver: .MacMount unless told otherwise.  The test driver in
+    # testdrvr/ is the same kind of object and gets the same checks, and
+    # its name is its own.
+    name = EXPECTED_NAME
+    if "--name" in argv:
+        i = argv.index("--name")
+        name = argv[i + 1].encode("ascii")
+        del argv[i:i + 2]
+
+    if len(argv) == 2 and argv[0] == "--code-resource":
+        check_sections(argv[1])
         print("check_driver: ok")
         return
 
-    if len(sys.argv) != 4:
+    # The runtime object is optional: a driver that reaches no core code
+    # links no memcpy or memset to check.
+    if len(argv) not in (2, 3):
         print(__doc__, file=sys.stderr)
         sys.exit(2)
 
-    check_sections(sys.argv[1])
-    check_header(sys.argv[2])
-    check_runtime_selfcall(sys.argv[3])
+    check_sections(argv[0])
+    check_header(argv[1], name)
+    if len(argv) == 3:
+        check_runtime_selfcall(argv[2])
     print("check_driver: ok")
 
 

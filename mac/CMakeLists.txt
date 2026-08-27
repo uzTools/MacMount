@@ -17,7 +17,7 @@ set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 file(GLOB CORE_SRC ${CORE_DIR}/src/*.c)
 
-include_directories(${CORE_DIR}/include ${CORE_DIR}/src)
+include_directories(${CORE_DIR}/include ${CORE_DIR}/src ${CORE_DIR}/testdrvr)
 
 # The .MacMount driver, built by the top-level Makefile and carried in the
 # application's resource fork so OpenDriver can find it by name.  Copied
@@ -31,11 +31,24 @@ add_custom_command(
     DEPENDS ${CORE_DIR}/build/m68k/MacMount.drvr)
 add_custom_target(driver_bin DEPENDS ${DRIVER_BIN})
 
+# The .MMDefer test driver, the same way.  Only MMProbe carries it: it
+# exists to make the host answer a tick late so that one branch of
+# .MacMount executes at all (OPEN_ITEMS 2.1), and nothing the control
+# panel installs should ever contain it.
+set(DEFER_BIN ${CMAKE_CURRENT_BINARY_DIR}/MMDefer.drvr)
+add_custom_command(
+    OUTPUT ${DEFER_BIN}
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CORE_DIR}/build/m68k/MMDefer.drvr ${DEFER_BIN}
+    DEPENDS ${CORE_DIR}/build/m68k/MMDefer.drvr)
+add_custom_target(defer_bin DEPENDS ${DEFER_BIN})
+
 # The core is the same C the host tests run, with no Toolbox in it.  It is
 # compiled here without -mpcrel: this is an application, it has an A5
 # world, and only the driver needs position independence.
-add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC} mm_driver.r)
-add_dependencies(MMProbe_APPL driver_bin)
+add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC}
+                mm_driver.r mm_defer.r)
+add_dependencies(MMProbe_APPL driver_bin defer_bin)
 
 include_directories(${CORE_DIR}/driver)
 

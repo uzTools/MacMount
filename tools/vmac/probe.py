@@ -75,6 +75,12 @@ def main():
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("-o", "--out", default="probe.png")
     ap.add_argument("--work", default=None)
+    ap.add_argument("--defer", action="store_true",
+                    help="mount through the .MMDefer test driver, so a host "
+                         "read is still outstanding when Prime returns — "
+                         "OPEN_ITEMS 2.1.  Asked for with a marker file on "
+                         "the test volume, because MMProbe is a boot shell "
+                         "with no command line")
     ap.add_argument("--floppy", action="store_true",
                     help="put the image on a floppy-sized volume (1440 KB) "
                          "rather than the usual one, to see whether the "
@@ -109,6 +115,11 @@ def main():
 
     image_kb = os.path.getsize(args.image) // 1024
     on_volume = [(args.image, IMAGE_NAME)]
+    if args.defer:
+        marker = os.path.join(work, "Defer")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "Defer"))
     if args.floppy:
         # 1440 KB exactly: a size a Macintosh would call a floppy.  The
         # question is whether Mini vMac serves it through anything other
@@ -140,7 +151,8 @@ def main():
     print("probe: %s (System %s, %s, %s%s%s)"
           % (args.out, args.system, args.mem, os.path.basename(args.image),
              ", fragmented" if args.fragment else "",
-             ", floppy-sized host" if args.floppy else ""))
+             (", floppy-sized host" if args.floppy else "")
+             + (", deferring host" if args.defer else "")))
 
 
 if __name__ == "__main__":

@@ -68,11 +68,17 @@ Closing it needs a host device that genuinely defers. **The first
 candidate is now tried, and it is void.**
 
 "An emulated floppy rather than the hard disk" assumed Mini vMac has two
-kinds of disk. It has one. Every image it mounts, whatever its size, is
-served by its emulated `.Sony` driver — the probe reports `host disk drvr
--2` for the ordinary 2 MB test volume and `-2` again for a floppy-sized
-1440 KB one, and the two runs are identical down to `inline 6, deferred
-0`. There was never a hard-disk driver to differ from.
+kinds of disk. It has one disk emulation, `SONYEMDV.c`, and a
+floppy-sized 1440 KB test volume behaves exactly like the ordinary 2 MB
+one: `inline 6, deferred 0` in both. There was never a hard-disk driver
+to differ from.
+
+The probe now also reports which driver serves the host volume. That
+number turned out **not** to be stable between runs — `-2` twice and `-5`
+in a later one, with nothing changed that should affect it — so it is
+reported and not reasoned from, and the argument above rests on the
+emulator's source and on `deferred 0` instead. Why it moves is unknown
+and worth knowing before anything depends on it.
 
 And it cannot defer, which is a property of the emulator rather than of
 this test: `Sony_Prime` in `SONYEMDV.c` performs the transfer and returns
@@ -81,22 +87,41 @@ that file is `DelayUntilNextInsert`, which is about inserting disks. So
 **no host device on Mini vMac can exercise this branch**, and no
 arrangement of images will change that.
 
-What is left, in the order they are worth trying:
+**The shim is built, and the branch does not work.**
 
-- **A deferring shim of our own.** A small test-only `DRVR` between our
-  driver and `.Sony`: Prime forwards the read asynchronously, returns
-  in-progress, and completes it from a VBL task a tick later. Our driver
-  is pointed at the shim through `spec.hostDrvrRefNum` and never knows.
-  It needs no RAM disk and no volume of its own — the bytes still come
-  from the real disk, only the timing changes — which makes it a test
-  double rather than a second image-access engine. This is the only route
-  that runs on the hardware available.
+`testdrvr/mm_defer.c` is the test-only `.MMDefer` driver: its Prime
+forwards the read to the real driver asynchronously, returns in progress,
+and completes the caller's request from a VBL task a tick later. It needs
+no RAM disk and no volume — the bytes still come off the real disk, only
+the timing changes. `mac/mm_probe.c` points `.MacMount` at it by setting
+`cap.disk.drvrRefNum` before mounting, asked for with `probe.py --defer`.
+
+**The shim works.** One ordinary synchronous read issued straight at it
+returns `err 0, 512 bytes` on a Macintosh Plus at 1 MB. That number is
+only reachable if the deferral happened and the tick arrived: the Device
+Manager spins on `ioResult`, and nothing but the VBL task calls `IODone`.
+
+**Mounting through it hangs.** `.MacMount` opens, takes the mount, and
+reaches its `PBReadAsync` to the shim — its screen marks 9 and 10 are
+lit — and the machine stops there. So the branch this item is about is
+not merely unrun: it does not work, which is what the item always
+suspected and is the reason it was worth reaching.
+
+Where the fault is has **not** been established. It is in `.MacMount`'s
+deferred path, in the shim's behaviour when re-entered from inside its
+own VBL task, or in the two composing. Reading the code did not settle
+it; the next step is evidence, and the thing that produced evidence here
+was a read that returns a number rather than a screen mark that may or
+may not be drawn — the shim's marks were invisible in the photograph and
+their absence proved nothing.
+
+Still untried, and now second in line:
 - **Basilisk II**, which is a different machine (68020 and up) and so a
   different tier, and whose disk emulation may well complete inline too.
 - **Real hardware**, where a real `.Sony` genuinely defers.
 
-Until one of those, the code is written and reviewed and the branch is
-dead on the only machine available.
+The code is written and reviewed, the way to reach it exists, and what
+it does when reached is hang.
 
 ### 2.2 Fragmented images
 
