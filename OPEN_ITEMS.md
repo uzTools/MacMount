@@ -64,9 +64,38 @@ and a completion fires later from an interrupt **has never executed**.
 That is the branch with the sharpest failure mode: an `IODone` that never
 comes is a hung machine.
 
-Closing it needs a host device that genuinely defers. Candidates, none
-tried: an emulated floppy rather than the hard disk, Basilisk II, or real
-hardware. Until then the code is written and reviewed but the branch is
+Closing it needs a host device that genuinely defers. **The first
+candidate is now tried, and it is void.**
+
+"An emulated floppy rather than the hard disk" assumed Mini vMac has two
+kinds of disk. It has one. Every image it mounts, whatever its size, is
+served by its emulated `.Sony` driver — the probe reports `host disk drvr
+-2` for the ordinary 2 MB test volume and `-2` again for a floppy-sized
+1440 KB one, and the two runs are identical down to `inline 6, deferred
+0`. There was never a hard-disk driver to differ from.
+
+And it cannot defer, which is a property of the emulator rather than of
+this test: `Sony_Prime` in `SONYEMDV.c` performs the transfer and returns
+a result code. Nothing leaves a request outstanding; the only delay in
+that file is `DelayUntilNextInsert`, which is about inserting disks. So
+**no host device on Mini vMac can exercise this branch**, and no
+arrangement of images will change that.
+
+What is left, in the order they are worth trying:
+
+- **A deferring shim of our own.** A small test-only `DRVR` between our
+  driver and `.Sony`: Prime forwards the read asynchronously, returns
+  in-progress, and completes it from a VBL task a tick later. Our driver
+  is pointed at the shim through `spec.hostDrvrRefNum` and never knows.
+  It needs no RAM disk and no volume of its own — the bytes still come
+  from the real disk, only the timing changes — which makes it a test
+  double rather than a second image-access engine. This is the only route
+  that runs on the hardware available.
+- **Basilisk II**, which is a different machine (68020 and up) and so a
+  different tier, and whose disk emulation may well complete inline too.
+- **Real hardware**, where a real `.Sony` genuinely defers.
+
+Until one of those, the code is written and reviewed and the branch is
 dead on the only machine available.
 
 ### 2.2 Fragmented images

@@ -340,13 +340,20 @@ corrected. An image made from a real disk already has one. See
 - **Real hardware.** Mini vMac only.
 - **An asynchronous read that is still outstanding when Prime returns.**
   The driver services reads asynchronously and that path is the one that
-  runs — the counters read back `sync 0`, so nothing fell back — but
-  Mini vMac's disk driver completes inside `PBReadAsync` every time
-  (`inline 6, deferred 0`). So the branch where Prime returns
-  `MM_DRVR_IN_PROGRESS`, the stub returns with RTS, and a completion
-  fires later from an interrupt has **never executed**. It is also the
-  branch whose failure mode is a hung machine. `OPEN_ITEMS.md` §2.1 has
-  what would reach it.
+  runs — the counters read back `sync 0`, so nothing fell back — but the
+  host completes inside `PBReadAsync` every time (`inline 6, deferred
+  0`). So the branch where Prime returns `MM_DRVR_IN_PROGRESS`, the stub
+  returns with RTS, and a completion fires later from an interrupt has
+  **never executed**. It is also the branch whose failure mode is a hung
+  machine.
+
+  **Now known to be impossible on this emulator, rather than merely
+  unseen.** Mini vMac serves every image through one emulated `.Sony`
+  driver, whose Prime performs the transfer and returns; there is no
+  second kind of disk and nothing that leaves a request outstanding.
+  Measured both ways — `host disk drvr -2` for the ordinary 2 MB host
+  volume and `-2` again for a floppy-sized 1440 KB one, `inline 6,
+  deferred 0` in each. `OPEN_ITEMS.md` §2.1 has what would reach it.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test

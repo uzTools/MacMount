@@ -518,6 +518,13 @@ static void run(void)
             return;
         }
         say2("driver refNum   ", (long)drvrRef);
+        /*
+         * Which driver actually serves the reads.  Ours goes to this one
+         * at absolute block addresses, so it is the thing that decides
+         * whether a read can complete later rather than inline — the
+         * question OPEN_ITEMS 2.1 turns on.
+         */
+        say2("host disk drvr  ", (long)cap.disk.drvrRefNum);
 
         /* Is the driver reachable at all? */
         cpb.ioCompletion = 0;

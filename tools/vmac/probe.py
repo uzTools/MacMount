@@ -75,6 +75,10 @@ def main():
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("-o", "--out", default="probe.png")
     ap.add_argument("--work", default=None)
+    ap.add_argument("--floppy", action="store_true",
+                    help="put the image on a floppy-sized volume (1440 KB) "
+                         "rather than the usual one, to see whether the "
+                         "host driver differs — OPEN_ITEMS 2.1")
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -105,7 +109,12 @@ def main():
 
     image_kb = os.path.getsize(args.image) // 1024
     on_volume = [(args.image, IMAGE_NAME)]
-    if args.fragment:
+    if args.floppy:
+        # 1440 KB exactly: a size a Macintosh would call a floppy.  The
+        # question is whether Mini vMac serves it through anything other
+        # than the emulated .Sony driver it serves everything through.
+        make_volume(imgvol, 1440, VOLUME_NAME, on_volume)
+    elif args.fragment:
         # Half the volume ends up free, in one-chunk holes, and the image
         # has to fit in what is left.
         chunk_kb, vol_kb = fragment_geometry(image_kb)
@@ -128,9 +137,10 @@ def main():
                     "--disk", imgvol, "--mem", args.mem,
                     "--seconds", str(args.seconds), "-o", args.out],
                    check=True)
-    print("probe: %s (System %s, %s, %s%s)"
+    print("probe: %s (System %s, %s, %s%s%s)"
           % (args.out, args.system, args.mem, os.path.basename(args.image),
-             ", fragmented" if args.fragment else ""))
+             ", fragmented" if args.fragment else "",
+             ", floppy-sized host" if args.floppy else ""))
 
 
 if __name__ == "__main__":
