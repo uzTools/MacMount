@@ -124,47 +124,16 @@ static int log_lost_start(void)
 }
 
 /*
- * dCtlFlags bit 7: the driver is inside a request right now.  Not in
- * Retro68's headers under a name, and it decides which of the two ways
- * of reading the log below is safe.
- */
-#define MM_DCTL_ACTIVE  0x0080
-
-/*
- * Whether asking would hang.
+ * The ring.
  *
- * A Status call is QUEUED, so a driver with a request outstanding never
- * reaches it and PBStatusSync simply does not return — which is the
- * state somebody reading a log is most likely to be in, and the reason
- * MMProbe stopped asking .MacMount for its counters and started looking
- * at them instead.  A log reader that hung exactly when the driver was
- * stuck would be a diagnostic that works only when it is not needed.
- */
-static int driver_busy(DCtlPtr dce)
-{
-    if (dce == (DCtlPtr)0)
-        return 0;
-    return (dce->dCtlFlags & MM_DCTL_ACTIVE) != 0
-        || dce->dCtlQHdr.qHead != 0;
-}
-
-/*
- * The ring, by whichever of the two routes is available.
- *
- * The Status call is the interface and is what runs in the ordinary
- * case: the driver copies the bytes out itself, and nothing here needs
- * to know what its storage looks like.  When it is busy the same bytes
- * are read straight out of dCtlStorage — legal because this is
- * application context and the block never moves, and checked against the
- * driver's magic word first, because a struct read at the wrong offsets
- * produces numbers rather than an error.  Which route was taken is on
- * the screen; a log whose provenance is invisible is worth less than one
- * that says.
+ * Which of the two routes ran — the driver's own Status call, or a read
+ * straight out of dCtlStorage because it was busy — is mm_mac_log_read's
+ * business, and it says which.  It is there rather than here because
+ * MMProbe is the only thing that can leave .MacMount busy on purpose,
+ * and that is where the second route gets exercised at all.
  */
 static void log_fetch(void)
 {
-    DCtlPtr dce;
-
     gLogLen = 0;
     gAvail  = 0;
     gSize   = 0;
@@ -173,21 +142,8 @@ static void log_fetch(void)
     if (gDrvrRef == 0)
         return;
 
-    dce = mm_mac_dce_for(gDrvrRef);
-    if (driver_busy(dce) && dce->dCtlStorage != 0) {
-        const MMDriver *st = (const MMDriver *)dce->dCtlStorage;
-
-        if (st->magic == MM_DRVR_MAGIC) {
-            gLogLen = (long)mm_log_read(&st->log, gLog, sizeof(gLog));
-            gAvail  = (long)(st->log.wrapped ? st->log.size : st->log.head);
-            gSize   = (long)st->log.size;
-            gDirect = 1;
-            return;
-        }
-    }
-
     gLogLen = mm_mac_log_read(gDrvrRef, gLog, (long)sizeof(gLog),
-                              &gAvail, &gSize);
+                              &gAvail, &gSize, &gDirect);
 }
 
 /* ------------------------------------------------------------------ */

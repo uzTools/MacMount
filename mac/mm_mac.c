@@ -840,19 +840,57 @@ short mm_mac_take_orphan(short drvrRef)
 }
 
 /*
+ * dCtlFlags bit 7: the driver is inside a request right now.  Not named
+ * in Retro68's headers, and it decides which of the two ways of reading
+ * the log is safe.
+ */
+#define MM_DCTL_ACTIVE  0x0080
+
+/*
+ * Whether asking would hang.
+ *
+ * A Status call is QUEUED, so a driver with a request outstanding never
+ * reaches it and PBStatusSync simply does not return.  That is the state
+ * somebody reading a log is most likely to be in, and the reason MMProbe
+ * stopped asking .MacMount for its counters and started looking at them
+ * instead (M16).
+ */
+static int driver_busy(DCtlPtr dce)
+{
+    if (dce == (DCtlPtr)0)
+        return 0;
+    return (dce->dCtlFlags & MM_DCTL_ACTIVE) != 0
+        || dce->dCtlQHdr.qHead != 0;
+}
+
+/*
  * The log ring, out of the driver and into the caller's buffer.
  *
  * Here rather than in the companion app because the app is not the only
- * thing that will ever want it — a panel that could show the last few
- * lines after a refused mount is the obvious next caller — and because a
- * second copy of the csParam layout is a second thing to keep in step
- * with the driver.  Nothing here allocates: the buffer is the caller's,
- * which is the same rule the rest of this file follows.
+ * thing that will ever want it — MMProbe reads the log of a driver it
+ * has deliberately left busy, which is the only way that branch below
+ * gets exercised at all — and because a second copy of the csParam
+ * layout is a second thing to keep in step with the driver.  Nothing
+ * here allocates: the buffer is the caller's, which is the same rule the
+ * rest of this file follows.
+ *
+ * Two routes, and the caller is told which one ran.  The Status call is
+ * the interface and is what runs in the ordinary case: the driver copies
+ * the bytes out itself and nothing here needs to know what its storage
+ * looks like.  When the driver is busy the same bytes are read straight
+ * out of dCtlStorage — legal because this is application context and the
+ * block never moves, and checked against the driver's magic word first,
+ * because a struct read at the wrong offsets produces numbers rather
+ * than an error.
+ *
+ * A log reader that hung exactly when the driver was stuck would be a
+ * diagnostic that works only when it is not needed.
  */
 long mm_mac_log_read(short drvrRef, char *buf, long len,
-                     long *availOut, long *sizeOut)
+                     long *availOut, long *sizeOut, int *directOut)
 {
     CntrlParam     spb;
+    DCtlPtr        dce;
     uint8_t       *p;
     const uint8_t *c;
 
@@ -860,8 +898,26 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
         *availOut = 0;
     if (sizeOut != 0)
         *sizeOut = 0;
+    if (directOut != 0)
+        *directOut = 0;
     if (drvrRef == 0 || buf == 0 || len <= 0)
         return 0;
+
+    dce = mm_mac_dce_for(drvrRef);
+    if (driver_busy(dce) && dce->dCtlStorage != 0) {
+        const MMDriver *st = (const MMDriver *)dce->dCtlStorage;
+
+        if (st->magic == MM_DRVR_MAGIC) {
+            if (availOut != 0)
+                *availOut = (long)(st->log.wrapped ? st->log.size
+                                                   : st->log.head);
+            if (sizeOut != 0)
+                *sizeOut = (long)st->log.size;
+            if (directOut != 0)
+                *directOut = 1;
+            return (long)mm_log_read(&st->log, buf, (uint32_t)len);
+        }
+    }
 
     spb.ioCompletion = 0;
     spb.ioNamePtr    = 0;

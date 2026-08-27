@@ -345,6 +345,12 @@ table and says so if nothing is there — because opening `.MacMount` would
 allocate fresh storage and show a log with one line in it, which is the
 evidence destroyed by the act of collecting it.
 
+It also does not depend on the driver being able to answer. A Status call
+is queued, so a driver with a request outstanding never reaches one —
+which is the state somebody reading a log is most likely to be in — and
+`mm_mac_log_read` reads the ring straight out of `dCtlStorage` when the
+driver is busy, saying on screen which route the bytes came by.
+
 Its Save button writes the same lines to `MacMount Log`, a TEXT file on
 the volume it was launched from, and that is the bug-report channel:
 

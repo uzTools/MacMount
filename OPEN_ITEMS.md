@@ -443,21 +443,28 @@ Two properties are load-bearing and easy to undo by accident:
 
 What is left:
 
-- **The busy path has never run.** A Status call is queued, so a driver
-  with a request outstanding never answers one; MMLog checks
-  `drvrActive` and the driver's own queue first and reads the ring
-  straight out of `dCtlStorage` when either says busy, which is what
-  MMProbe already does for the counters. Nothing in any harness leaves
-  `.MacMount` busy while an application is free to launch, so that
-  branch is reasoned and unrun. The shim of §2.1 is the only thing that
-  can hold a request open, and it lives in MMProbe rather than in a run
-  with a Finder.
+- ~~**The busy path has never run.**~~ Closed, by putting it where
+  something could reach it. A Status call is queued, so a driver with a
+  request outstanding never answers one; the check and the fallback read
+  out of `dCtlStorage` are in `mm_mac_log_read` rather than in the app,
+  and `probe.py --defer` — the only harness that can leave `.MacMount`
+  holding a request — asks for the log at exactly that moment and gets
+  `log direct 1`, 99 bytes, 8 lines. `VERIFIED.md` has it. What made it
+  reachable was moving the code, not writing more of it.
 - **A wrapped ring has never been displayed on a Macintosh.** The
   longest log a run has produced is 224 bytes of 2048, so neither the
   dropped leading fragment nor the "showing the last N of M lines" tail
   has been seen there. Both are `mm_log_tail`, in the core, covered by
   `test_log_tail` on the host and under qemu — which is why that
   arithmetic is in `src/mm_log.c` and not in the app.
+- **A wrapped ring is expensive to produce on a machine, and nobody has.**
+  The display drops the fragment a wrapped ring starts with and shows
+  the newest lines when there are more than fit; both branches are
+  `mm_log_tail` and both are covered on the host. Reaching them on a
+  Macintosh means about 157 log lines where the longest run produces 18,
+  and the driver writes one line per Prime call — so it is roughly a
+  dozen mount-and-unmount cycles of clicking, for a branch a unit test
+  already covers. Not worth a run yet; worth knowing the number.
 - **Nothing reads the log from the control panel.** A panel that showed
   the last few lines after a refused mount is the obvious next caller,
   and `mm_mac_log_read` is where it would come from. Not built: the

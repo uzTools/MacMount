@@ -883,6 +883,40 @@ static void run(void)
             say2("ioResult at once", (long)apb.ioParam.ioResult);
 
             /*
+             * ---- the log, read out of a driver that cannot answer ----
+             *
+             * This is the one moment any harness produces it: .MacMount
+             * is holding a request the shim has not answered, so a
+             * Status call would be queued behind that request and would
+             * never return.  mm_mac_log_read notices and reads the ring
+             * straight out of dCtlStorage instead, which is the branch
+             * that exists for exactly this and could not otherwise be
+             * reached.
+             *
+             * `direct` is the measurement, not `bytes`.  If the shim had
+             * answered inline the driver would be idle, the ordinary
+             * Status call would run, and a positive byte count would say
+             * nothing about the branch this is here to exercise — a
+             * green result that could not have gone red.
+             */
+            if (gDeferRef != 0) {
+                static char logBuf[MM_DRVR_LOG_BYTES];
+                long        avail = 0, size = 0, got;
+                int         direct = 0;
+                uint32_t    lines = 0;
+
+                got = mm_mac_log_read(drvrRef, logBuf, (long)sizeof(logBuf),
+                                      &avail, &size, &direct);
+                mm_log_tail(logBuf, (uint32_t)got,
+                            (got < avail) || (size > 0 && avail >= size),
+                            0, &lines);
+                say2("log direct      ", (long)direct);
+                say2("log bytes       ", got);
+                say2("log of ring     ", size);
+                say2("log lines       ", (long)lines);
+            }
+
+            /*
              * With a host that answers late, deliver the answers.  Prime
              * has already returned without finishing, which is the state
              * the deferred path exists for; each finish is the answer

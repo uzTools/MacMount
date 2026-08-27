@@ -234,11 +234,18 @@ short mm_mac_take_orphan(short drvrRef);
  * explains a failure after the fact, and a silently truncated one is
  * worse than a short one that says so.
  *
+ * directOut, which may also be 0, says the bytes were read straight out
+ * of dCtlStorage rather than asked for: a Status call is queued, so a
+ * driver with a request outstanding would never answer one, and that is
+ * exactly the state worth looking into.  A caller that reports a log
+ * should report this with it — a log whose provenance is invisible is
+ * worth less than one that says where it came from.
+ *
  * Reading does not clear the ring: asking twice gives the same answer,
  * plus whatever happened in between.
  */
 long mm_mac_log_read(short drvrRef, char *buf, long len,
-                     long *availOut, long *sizeOut);
+                     long *availOut, long *sizeOut, int *directOut);
 
 /*
  * Open any driver by name, the way OpenDriver does: the unit table

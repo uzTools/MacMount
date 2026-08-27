@@ -63,6 +63,7 @@ System 6 runs still happen there.
 | the control panel | — | — | ✓ | ✓ |
 | the log ring, written | ✓ | ✓ | ✓ | ✓ |
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
+| the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
 | choosing which lines of a wrapped log to show | ✓ | ✓ | ✓ | · |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
@@ -339,16 +340,30 @@ the difference this document already records from the other side: a
 System 6 Finder holds the volume, so the panel's Unmount is refused and
 the Trash is what works.
 
-Two things about it are unrun rather than green, and both are in
-`OPEN_ITEMS.md` §2.7. **The ring has never wrapped on a Macintosh** —
-224 bytes of 2048 is the longest log any run has produced — so neither
-the dropped leading fragment nor the "showing the last N of M lines"
-tail has been seen there; that arithmetic is `mm_log_tail`, in the core,
-and covered on the host and under qemu instead. And **the busy path has
-never run**: MMLog reads the ring straight out of `dCtlStorage` when the
-driver has a request outstanding, because a Status call would queue
-behind it and never return, and no harness leaves `.MacMount` busy while
-an application is free to launch.
+**The other route is measured too, in the one place that can produce
+it.** A Status call is queued, so a driver with a request outstanding
+never answers one; `mm_mac_log_read` notices and reads the ring straight
+out of `dCtlStorage` instead. `probe.py --defer` leaves `.MacMount`
+holding a read the shim has not answered, and the probe asks for the log
+at exactly that moment — System 6.0.8 at 1 MB:
+
+    ioResult at once  1        the driver is holding the request
+    log direct        1        read from dCtlStorage, not asked
+    log bytes         99
+    log of ring       2048
+    log lines         8
+
+`log direct` is the measurement and `log bytes` is not: had the shim
+answered inline the driver would have been idle, the ordinary Status
+call would have run, and a positive byte count would have said nothing
+about the branch the run exists to exercise.
+
+One thing about it is still unrun, and it is in `OPEN_ITEMS.md` §2.7.
+**The ring has never wrapped on a Macintosh** — 224 bytes of 2048 is the
+longest log any run has produced — so neither the dropped leading
+fragment nor the "showing the last N of M lines" tail has been seen
+there; that arithmetic is `mm_log_tail`, in the core, and covered on the
+host and under qemu instead.
 
 **Both sides of the name-length boundary, which is decision 15.**
 `hfs_maxname.img` is a 27-character HFS name — the longest that is not a
@@ -404,11 +419,6 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- **A log read from a busy driver.** MMLog's fallback — read the ring out
-  of `dCtlStorage` rather than ask, because a Status call queues behind
-  an outstanding request — has never been reached. Nothing in any
-  harness leaves `.MacMount` busy while an application is free to
-  launch.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under

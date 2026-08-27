@@ -806,11 +806,20 @@ produces one of those on purpose: the longest so far is 224 bytes of
 call is queued, so a driver with a request outstanding never reaches one
 — which is the state somebody reading a log is most likely to be in, and
 the reason MMProbe stopped asking `.MacMount` for its counters in M16.
-MMLog checks `drvrActive` and the driver's own queue first and reads the
-ring straight out of `dCtlStorage` when either says busy, checking the
-magic word before believing a byte of it. That branch is reasoned, and
-unrun: nothing in any harness leaves the driver busy while an
-application is free to launch. `OPEN_ITEMS.md` §2.7.
+So `mm_mac_log_read` checks `drvrActive` and the driver's own queue
+first and reads the ring straight out of `dCtlStorage` when either says
+busy, checking the magic word before believing a byte of it.
+
+**That branch was written in the app first, where nothing could reach
+it.** No run with a Finder leaves `.MacMount` busy, so it would have
+stayed reasoned and unrun. Moving it into the shared layer put it where
+the one harness that *can* produce that state could exercise it:
+`probe.py --defer` arms the shim, issues a read the shim holds, and asks
+for the log while the driver is still holding the request —
+`ioResult at once 1`, `log direct 1`, 99 bytes, 8 lines, on a Macintosh
+Plus at 1 MB. `log direct` is the measurement; a byte count on its own
+would have been a green result that could not have gone red. The fix
+was where the code lived, not what it did.
 
 ---
 
