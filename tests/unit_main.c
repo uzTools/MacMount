@@ -181,6 +181,8 @@ static const struct TestCase kTests[] = {
     { "transferfix", test_transfer_fixtures },
     { "seams",      test_transfer_seams },
     { "steps",      test_transfer_steps },
+    { "write",      test_transfer_write },
+    { "shadowvol",  test_shadow_volume },
     { "text",       test_text       }
 };
 

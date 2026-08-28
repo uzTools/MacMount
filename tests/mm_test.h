@@ -117,6 +117,8 @@ void test_transfer(void);
 void test_transfer_fixtures(void);
 void test_transfer_seams(void);
 void test_transfer_steps(void);
+void test_transfer_write(void);
+void test_shadow_volume(void);
 void test_text(void);
 
 #endif /* MM_TEST_H */

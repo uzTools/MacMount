@@ -432,17 +432,26 @@ void test_compose(void)
      *
      * So this exercises the guard the way only a multi-extent map can, by
      * misaligning virtual extents against host runs so that both get cut.
-     * Forty virtual extents across sixty runs is about a hundred output
-     * extents, and it has to be refused rather than truncated: a map that
-     * described part of the volume would mount and then read whatever
-     * happened to be on the disk past the end of it.
+     * Two thirds of the cap in virtual extents, the whole cap in runs,
+     * and about their sum in output extents — which has to be refused
+     * rather than truncated: a map that described part of the volume
+     * would mount and then read whatever happened to be on the disk past
+     * the end of it.
+     *
+     * Derived from MM_MAX_EXTENTS rather than written out, because the
+     * cap has moved once already and a test with the old number in it
+     * stops testing the guard and starts overrunning its own arrays.
+     * 1536 against 1024 is what makes every boundary miss; nVirt is even,
+     * so the two totals are equal.
      */
     {
+        const uint32_t nVirt = (MM_MAX_EXTENTS * 2u) / 3u;
+        const uint32_t nHost = ((MM_MAX_EXTENTS * 2u) / 3u) * 3u / 2u;
         uint32_t i;
 
         memset(&virt, 0, sizeof(virt));
-        virt.count = 40;
-        for (i = 0; i < 40; i++) {
+        virt.count = nVirt;
+        for (i = 0; i < nVirt; i++) {
             virt.extent[i].virtOffset = i * 1536u;
             virt.extent[i].byteCount  = 1536u;
             virt.extent[i].fileOffset = i * 1536u;
@@ -454,7 +463,7 @@ void test_compose(void)
         CHECK_EQ(mm_map_validate(&virt), kMMOk);
 
         memset(&host, 0, sizeof(host));
-        for (i = 0; i < 60; i++)
+        for (i = 0; i < nHost; i++)
             add_host(&host, i * 1024u, 1024u, 1000000u + i * 500000u);
 
         CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMErrFragmented);
@@ -463,10 +472,10 @@ void test_compose(void)
            a single extent, because composition merges what the disk says
            is adjacent. */
         memset(&host, 0, sizeof(host));
-        add_host(&host, 0, 40u * 1536u, 1000000u);
+        add_host(&host, 0, nVirt * 1536u, 1000000u);
         CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
         CHECK_EQ(out.count, 1);
-        CHECK_EQ(out.totalBytes, 120u * 512u);
+        CHECK_EQ(out.totalBytes, nVirt * 3u * 512u);
     }
 
     /* ---- Arguments and impossible inputs. ---- */

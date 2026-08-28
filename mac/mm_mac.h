@@ -154,11 +154,100 @@ typedef struct {
 
     MMFileExtentList host;             /* where the file's bytes are      */
     MMImageInfo      info;             /* what the image is               */
-    MMExtentMap      virt;             /* volume bytes -> file offsets    */
+    /*
+     * The container's own map — volume bytes to offsets in the file — is
+     * NOT kept.  It is scratch: it exists for the one call that composes
+     * it with `host` into `composed`, and nothing after a mount wants it.
+     * A caller that does want it builds it again from `info` with
+     * mm_build_map, which is pure and cheap; MMProbe is the only one, and
+     * it does exactly that.
+     *
+     * Keeping it cost a kilobyte of a Macintosh Plus's system heap for
+     * the life of every mount, and that kilobyte turned out to be part of
+     * what a writable mount could not find.
+     */
     MMExtentMap      composed;         /* volume bytes -> device offsets  */
 
     OSErr            osErr;            /* the OS error behind kMMErrIO    */
 } MMCapture;
+
+/*
+ * The shadow file a writable mount writes into.
+ *
+ * Created beside the image, on the same volume, preallocated contiguous
+ * to the exact size of the VOLUME and never read or written through the
+ * File Manager afterwards — the driver reaches it the same way it reaches
+ * the image, through the host disk's own driver at composed device
+ * offsets.  That both files are on the same disk is not a coincidence to
+ * be checked: it is why one MMDevice serves the mount.
+ *
+ * Volume-sized rather than file-sized, which is a reading of decision 7
+ * and worth stating.  The driver addresses volume bytes and nothing else,
+ * so "virtual block N lives at block N of the shadow" can only mean the
+ * volume's block N; for a Disk Copy image the file is 84 bytes longer
+ * than its volume and a file-indexed shadow would need the container's
+ * map as well as the host's.  What the shadow holds is therefore a raw
+ * image of the volume, whatever the base image's container was.
+ */
+typedef struct {
+    MMMacFile        file;             /* held open for the mount's life  */
+    uint32_t         bytes;            /* the volume's size               */
+    MMShadowGeom     geom;             /* settled here; the driver checks */
+    short            vRefNum;          /* where it was made, so it can be */
+    long             dirID;            /*   deleted again                 */
+    /*
+     * Whether PBAllocContig got it in one piece.  Preferred and not
+     * required: the driver addresses this file through an MMExtentMap of
+     * device offsets whatever shape it is in, so contiguity is a speed
+     * and a tidiness, while the PREALLOCATION — which is the half of
+     * decision 7 that keeps a structure from growing during a write — is
+     * what both paths give.
+     */
+    uint8_t          contiguous;
+    uint32_t         runs;             /* pieces it landed in             */
+    uint32_t         overflowRuns;     /* of those, from the B-tree       */
+    MMExtentMap      composed;         /* volume bytes -> device offsets  */
+    OSErr            osErr;            /* the OS error behind kMMErrIO    */
+} MMShadowFile;
+
+/*
+ * Make one for this capture, or say why not.
+ *
+ * PBAllocContig is a volume-bitmap operation and writes no data, so this
+ * is near-instant even for a large image.  Where the volume has no run
+ * that size it falls back to an ordinary allocation and the file lands in
+ * pieces, which the extent map describes exactly as it describes the
+ * image's — a fragmented volume is precisely where the image is
+ * fragmented too, so refusing there would be decision 25's correlated
+ * failure one layer up.
+ *
+ * A leftover shadow from a session that ended without one — the Finder
+ * unmounting the volume with no control panel open — is reclaimed here
+ * rather than left to accumulate: it is recognised by its own type and
+ * creator, and anything else with that name is refused rather than
+ * deleted.
+ *
+ * kMMErrNoSpace         the disk has not got room, or the volume is too
+ *                       large for a presence bitmap the driver can hold
+ * kMMErrIO              a File Manager call failed; sf->osErr says which
+ * kMMErrFragmented      more runs than MM_MAX_EXTENTS, which is the same
+ *                       refusal an image in that many pieces gets
+ *
+ * work is the caller's, like everywhere else in this file: a shadow that
+ * landed in more runs than an FCB holds needs the extents overflow B-tree
+ * walked, and that needs a node buffer.
+ */
+MMStatus mm_mac_shadow_create(const MMCapture *cap, MMMacWork *work,
+                              MMShadowFile *sf);
+
+/*
+ * Close the shadow and delete it.  Safe on one that was never created.
+ *
+ * The changes go with it, which is the whole of what this milestone
+ * does: merging them back is a deliberate, named action (decision 6) and
+ * is not built.  Nothing here is allowed to pretend otherwise.
+ */
+void mm_mac_shadow_discard(MMShadowFile *sf);
 
 /*
  * Open an image file and work out everything needed to mount it: its
@@ -213,10 +302,16 @@ OSErr mm_mac_open_driver(short *drvrRefOut);
  * remembered anywhere (decision 5).  It is the caller's job to have
  * established that writing is possible; this only carries the answer.
  *
+ * A writable mount needs a shadow and is refused without one, here and
+ * again in the driver.  Two refusals for one rule, because the rule is
+ * that the user's image is never written to and one of the two is on the
+ * far side of a Control call from the other.
+ *
  * On success *driveOut is the drive queue entry the driver created and
  * *vRefOut is the volume the File Manager mounted on it.
  */
-OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
+OSErr mm_mac_mount(const MMCapture *cap, const MMShadowFile *shadow,
+                   short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut);
 
 /*
@@ -248,8 +343,12 @@ OSErr mm_mac_close_file(short refNum);
  * Trash and the Finder unmounts it, with no control panel running.  The
  * driver cannot close the file itself — it may not call the File Manager
  * — so it carries the number and parks it here for whoever asks next.
+ *
+ * *shadowOut, which may be 0, is the same for the shadow file of a
+ * writable mount.  Two files are held open by such a mount and leaking
+ * either is an access path nobody can see and nobody can close.
  */
-short mm_mac_take_orphan(short drvrRef);
+short mm_mac_take_orphan(short drvrRef, short *shadowOut);
 
 /*
  * Copy the newest bytes of the driver's log ring into buf, and return how

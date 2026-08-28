@@ -35,14 +35,14 @@
  * from a completion routine at interrupt time.
  */
 
-MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
-                           const MMDevice *dev, uint32_t vblock,
-                           uint32_t blockCount, void *dest,
-                           void *scratch, uint32_t scratchLen)
+static MMStatus transfer_setup(MMTransfer *t, const MMExtentMap *map,
+                               const MMDevice *dev, uint32_t vblock,
+                               uint32_t blockCount, void *scratch,
+                               uint32_t scratchLen)
 {
     uint32_t volBlocks;
 
-    if (!t || !map || !dev || !dev->readBlocks || !dest || !scratch)
+    if (!t || !map || !dev || !dev->readBlocks || !scratch)
         return kMMErrParam;
     if (dev->blockSize == 0 || (dev->blockSize % MM_VBLOCK_BYTES) != 0)
         return kMMErrParam;
@@ -53,7 +53,8 @@ MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
 
     /* The whole request has to be inside the volume before any of it is
        issued.  A read that fails halfway leaves the File Manager holding
-       a buffer it believes is full. */
+       a buffer it believes is full, and a write that fails halfway has
+       already changed part of the volume. */
     volBlocks = map->totalBytes / MM_VBLOCK_BYTES;
     if (blockCount != 0
         && (vblock >= volBlocks || blockCount > volBlocks - vblock))
@@ -61,11 +62,54 @@ MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
 
     t->map        = map;
     t->dev        = dev;
-    t->dest       = (uint8_t *)dest;
     t->scratch    = (uint8_t *)scratch;
     t->scratchLen = scratchLen;
     t->volOffset  = vblock * MM_VBLOCK_BYTES;
     t->total      = blockCount * MM_VBLOCK_BYTES;
+    return kMMOk;
+}
+
+MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
+                           const MMDevice *dev, uint32_t vblock,
+                           uint32_t blockCount, void *dest,
+                           void *scratch, uint32_t scratchLen)
+{
+    MMStatus st;
+
+    if (!dest)
+        return kMMErrParam;
+
+    st = transfer_setup(t, map, dev, vblock, blockCount, scratch, scratchLen);
+    if (st != kMMOk)
+        return st;
+
+    t->dest = (uint8_t *)dest;
+    return kMMOk;
+}
+
+MMStatus mm_transfer_begin_write(MMTransfer *t, const MMExtentMap *map,
+                                 const MMDevice *dev, uint32_t vblock,
+                                 uint32_t blockCount, const void *src,
+                                 void *scratch, uint32_t scratchLen)
+{
+    MMStatus st;
+
+    if (!src)
+        return kMMErrParam;
+    /*
+     * Refused here rather than at the first step, so that a device
+     * nobody may write to says so before any of the transfer has been
+     * issued.  Half a write is worse than none.
+     */
+    if (!dev || !dev->writeBlocks)
+        return kMMErrParam;
+
+    st = transfer_setup(t, map, dev, vblock, blockCount, scratch, scratchLen);
+    if (st != kMMOk)
+        return st;
+
+    t->src     = (const uint8_t *)src;
+    t->writing = 1;
     return kMMOk;
 }
 
@@ -110,7 +154,13 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
 
         req->firstBlock = first;
         req->blockCount = blocks;
-        req->buffer     = t->dest + t->done;
+        if (t->writing) {
+            req->buffer = (void *)0;
+            req->source = t->src + t->done;
+        } else {
+            req->buffer = t->dest + t->done;
+            req->source = (const void *)0;
+        }
 
         t->pendTake   = blocks * bs;
         t->pendSkew   = 0;
@@ -136,6 +186,13 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
         req->firstBlock = first;
         req->blockCount = blocks;
         req->buffer     = t->scratch;
+        /*
+         * A bounced write reads the blocks in, has the caller's bytes
+         * stitched into the middle of them by mm_transfer_stage, and
+         * writes the same buffer back out.
+         */
+        req->source     = t->writing ? (const void *)t->scratch
+                                     : (const void *)0;
 
         avail         = blocks * bs - skew;
         t->pendTake   = (avail < chunk) ? avail : chunk;
@@ -147,6 +204,22 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
     return kMMOk;
 }
 
+MMStatus mm_transfer_stage(MMTransfer *t)
+{
+    if (!t || !t->writing)
+        return kMMErrParam;
+    if (t->pendTake == 0)
+        return kMMErrParam;          /* nothing was handed out */
+
+    /* Nothing to do on the aligned path: the device sends the caller's
+       buffer straight out and never sees the bounce buffer at all. */
+    if (!t->pendBounce)
+        return kMMOk;
+
+    mm_copy(t->scratch + t->pendSkew, t->src + t->done, t->pendTake);
+    return kMMOk;
+}
+
 MMStatus mm_transfer_finish(MMTransfer *t)
 {
     if (!t)
@@ -154,7 +227,7 @@ MMStatus mm_transfer_finish(MMTransfer *t)
     if (t->pendTake == 0)
         return kMMErrParam;          /* nothing was handed out */
 
-    if (t->pendBounce)
+    if (t->pendBounce && !t->writing)
         mm_copy(t->dest + t->done, t->scratch + t->pendSkew, t->pendTake);
 
     t->done    += t->pendTake;
@@ -189,6 +262,60 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
 
         st = dev->readBlocks(dev->ctx, req.firstBlock, req.blockCount,
                              req.buffer);
+        if (st != kMMOk)
+            return st;
+
+        st = mm_transfer_finish(&t);
+        if (st != kMMOk)
+            return st;
+    }
+}
+
+MMStatus mm_transfer_write(const MMExtentMap *map, const MMDevice *dev,
+                           uint32_t vblock, uint32_t blockCount,
+                           const void *src, void *scratch,
+                           uint32_t scratchLen)
+{
+    MMTransfer t;
+    MMStatus   st;
+
+    if (blockCount == 0)
+        return (map && dev && dev->writeBlocks) ? kMMOk : kMMErrParam;
+
+    st = mm_transfer_begin_write(&t, map, dev, vblock, blockCount, src,
+                                 scratch, scratchLen);
+    if (st != kMMOk)
+        return st;
+
+    for (;;) {
+        MMReadRequest req;
+        int           more;
+
+        st = mm_transfer_next(&t, &req, &more);
+        if (st != kMMOk)
+            return st;
+        if (!more)
+            return kMMOk;
+
+        /*
+         * Read-modify-write, whenever the step does not cover whole
+         * device blocks.  The bytes either side of ours inside that block
+         * are another part of the volume — or, where the image file's run
+         * ends mid-block, another file entirely.
+         */
+        if (t.pendBounce) {
+            st = dev->readBlocks(dev->ctx, req.firstBlock, req.blockCount,
+                                 req.buffer);
+            if (st != kMMOk)
+                return st;
+
+            st = mm_transfer_stage(&t);
+            if (st != kMMOk)
+                return st;
+        }
+
+        st = dev->writeBlocks(dev->ctx, req.firstBlock, req.blockCount,
+                              req.source);
         if (st != kMMOk)
             return st;
 

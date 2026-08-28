@@ -33,10 +33,16 @@
  * bytes into the file.  One block is enough to make progress; more is
  * purely fewer trips through the host disk's driver, which makes this the
  * read-ahead size from decision 12: a number chosen by capability, not a
- * second code path.  Four blocks is what a Plus can spare without
- * thinking about it.
+ * second code path.
+ *
+ * Two blocks.  It was four until the write path arrived, and what took it
+ * back is the whole point of decision 12 being about capability: this
+ * block is one allocation out of a System 6 system heap, and at the 1 MB
+ * floor with the Finder resident there was not room for both four blocks
+ * of read-ahead and a shadow.  Read-ahead is the thing that gives, because
+ * giving costs speed and nothing else.
  */
-#define MM_DRVR_BOUNCE_BYTES  2048
+#define MM_DRVR_BOUNCE_BYTES  1024
 
 /*
  * Screen marks: build with -DMM_DRVR_SCREEN_MARKS=1 to have the driver
@@ -53,6 +59,35 @@
 #define MM_DRVR_SCREEN_MARKS  0
 #endif
 
+/*
+ * The presence bitmap of a shadowed mount, and the buffer that promotes a
+ * cluster into it.
+ *
+ * Both are fields rather than allocations for the same reason everything
+ * else here is: the driver allocates once, at Open, and never again — a
+ * structure that grows while servicing a write is illegal in driver
+ * context regardless of free RAM.
+ *
+ * 256 bytes of bitmap is 2048 clusters.  At the 512-byte cluster a
+ * Macintosh Plus picks for a floppy image that is 1 MB, which covers an
+ * 800K disk; a 1.4 MB one moves to 1 KB clusters and still fits, and at
+ * the largest cluster the ceiling is 128 MB.  An image past that is
+ * refused by name at capture time rather than discovered as a short
+ * bitmap here.  Decision 17 is why that trade is the right way round:
+ * nobody edits a CD, everybody wants to save into an 800K image.
+ *
+ * It was 512 for a day.  The whole of this block has to come out of a
+ * System 6 system heap in one piece, and with the Finder resident at the
+ * 1 MB floor it would not — measured, as a Mount that answered
+ * memFullErr with the driver never installed.
+ *
+ * The promotion buffer is one volume block.  A cluster is copied through
+ * it in as many trips as it takes, because the cluster size follows from
+ * free memory (decision 8) and this does not.
+ */
+#define MM_DRVR_PRESENCE_BYTES  256
+#define MM_DRVR_PROMOTE_BYTES   512
+
 /* Only one volume for now.  Simultaneous mounts are an addition gated by
    capability, not a second code path — decision 12 — so this becomes an
    array when a machine is known to support it, and nothing else changes. */
@@ -66,7 +101,7 @@
  * device offsets, and which driver and drive to read them from.  The
  * driver copies it and thereafter needs nobody.
  */
-#define MM_MOUNT_SPEC_VERSION  3
+#define MM_MOUNT_SPEC_VERSION  4
 
 typedef struct {
     uint32_t    version;
@@ -95,14 +130,61 @@ typedef struct {
      * the access path lives until the machine restarts.
      */
     int16_t     imageRefNum;
-    MMExtentMap map;              /* offsets are DEVICE offsets        */
+    /*
+     * The shadow file, when the mount is writable.
+     *
+     * A writable mount ALWAYS has one: the base image is never opened for
+     * writing during a session (decision 6), so a mount with
+     * writeProtected clear and no shadow map is refused rather than
+     * quietly writing through to the user's image.  That makes "the
+     * driver never writes to the base" a property of the code rather than
+     * of everybody remembering it.
+     *
+     * shadowRefNum is carried exactly as imageRefNum is, and handed back
+     * the same way when the mount goes.  The geometry was settled in
+     * application context, where FreeMem is legal; the driver checks it
+     * against the volume and uses it.
+     */
+    int16_t      shadowRefNum;
+    MMShadowGeom shadowGeom;
+    /*
+     * By pointer, and null on a read-only mount — which is also how the
+     * driver knows there is no shadow, rather than deriving it from
+     * writeProtected and having two ways to say the same thing.  A
+     * pointer because the caller already holds this map and a second copy
+     * of 1288 bytes is real money on a 1 MB machine; the driver copies it
+     * into the mount before the Control call returns, exactly as it
+     * copies the one below.
+     */
+    const MMExtentMap *shadowMap;
+    /*
+     * And the image's, by pointer for the same reason: the caller already
+     * holds this map — it is the capture's composed map and has to stay
+     * alive for as long as the mount does anyway — and a second copy on
+     * the way to a Control call is a kilobyte of a 1 MB machine spent on
+     * nothing.  The driver copies it into the mount before the call
+     * returns and never looks at this pointer again.
+     */
+    const MMExtentMap *map;       /* offsets are DEVICE offsets        */
 } MMMountSpec;
+
+struct MMDriver;
 
 typedef struct {
     uint8_t     inUse;
     uint8_t     writeProtected;   /* announced, not merely enforced */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     imageRefNum;      /* carried, never used — see above */
+    int16_t     shadowRefNum;     /* the same, for the shadow file   */
+
+    /*
+     * The block Open reserved, so that the MMBlockIO callbacks below can
+     * reach the bounce buffer.  A back-pointer rather than a global,
+     * because a DRVR has no A5 and therefore no globals at all, and it is
+     * safe to hold because the block is non-relocatable and outlives
+     * every mount in it.
+     */
+    struct MMDriver *owner;
 
     /*
      * The host disk, not the image file.  Reads go to this driver at
@@ -121,6 +203,26 @@ typedef struct {
      * way.
      */
     MMExtentMap map;
+
+    /*
+     * ---- the shadow file, on a writable mount ----
+     *
+     * Writes land here and the base image is never written at all
+     * (decision 6).  The shadow is preallocated to the exact size of the
+     * VOLUME and indexed by volume offset, so virtual block N is block N
+     * of it and there is no map beside the presence bitmap — decision 7,
+     * with "the image" read as the volume the driver presents, which is
+     * the only thing the driver can address.
+     *
+     * shadowMap is composed exactly as map is: it names device offsets,
+     * because the driver may not ask the File Manager where a file's
+     * bytes are.  MMShadow reaches both through MMBlockIO callbacks whose
+     * other side is mm_transfer_read and mm_transfer_write.
+     */
+    uint8_t     shadowed;
+    MMExtentMap shadowMap;
+    MMShadow    shadow;
+    uint8_t     presence[MM_DRVR_PRESENCE_BYTES];
 
     /*
      * The drive queue entry, and the four bytes of flags that must sit
@@ -167,6 +269,20 @@ typedef struct {
     uint32_t    nSteps;           /* device reads issued, either way   */
 
     /*
+     * And the shadow's own, for the same reason: a volume that reads back
+     * what was written to it looks identical whether the write reached
+     * the shadow or the base.  These say which.
+     *
+     * How many clusters have been promoted is NOT kept here.  It is
+     * counted from the presence bitmap when somebody asks, because the
+     * only two places that ask — a Status call and the log line on
+     * teardown — are both outside the hot path, and counting it there
+     * meant walking sixteen hundred bits on every 512-byte read.
+     */
+    uint32_t    nShadowReads;
+    uint32_t    nShadowWrites;
+
+    /*
      * Where the completion routine went, rather than what it achieved.
      *
      * The four above say which path serviced a request, and that turned
@@ -208,7 +324,7 @@ typedef struct {
     } done;
 } MMMount;
 
-typedef struct {
+typedef struct MMDriver {
     uint32_t magic;
     int16_t  refNum;              /* our own unit table entry       */
     /*
@@ -223,10 +339,20 @@ typedef struct {
      * panel visit in between to drain this one.
      */
     int16_t  orphanRefNum;
+    /* The shadow file of the same mount, handed back in the same call and
+       cleared by it.  Two numbers rather than one because a writable
+       mount holds two files open, and leaking either of them is an access
+       path nobody can see and nobody can close. */
+    int16_t  orphanShadowRef;
     MMMount  mount[MM_DRVR_MAX_MOUNTS];
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];
+    /* One volume block, for copying a cluster from the base into the
+       shadow.  Separate from the bounce buffer because a promotion is a
+       read and a write that both go through the transfer engine, and the
+       engine is using the bounce buffer while it happens. */
+    uint8_t  promote[MM_DRVR_PROMOTE_BYTES];
 } MMDriver;
 
 #define MM_DRVR_MAGIC  0x4D4D6E74UL   /* 'MMnt' */

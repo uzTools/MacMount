@@ -34,7 +34,9 @@ MMStatus mm_merge_begin(MMMerge *m, MMShadow *sh, const MMFingerprint *record,
         return kMMErrParam;
     if (mergedBytes < sh->geom.bitmapBytes)
         return kMMErrNoSpace;
-    if (scratchLen < sh->geom.clusterBytes)
+    /* One block is enough here and in mm_merge_step: both copy in whole
+       512-byte blocks, for the reason mm_shadow_promote does. */
+    if (scratchLen < MM_VBLOCK_BYTES)
         return kMMErrNoSpace;
 
     mm_zero(m, (uint32_t)sizeof(*m));
@@ -81,7 +83,7 @@ MMStatus mm_merge_step(MMMerge *m, MMShadow *sh, MMBlockIO *dest,
         return kMMOk;
     if (m->state != kMMMergeCopy)
         return kMMErrParam;
-    if (scratchLen < sh->geom.clusterBytes)
+    if (scratchLen < MM_VBLOCK_BYTES)
         return kMMErrNoSpace;
 
     /* Skip clusters that were never promoted and clusters a previous run
@@ -104,16 +106,25 @@ MMStatus mm_merge_step(MMMerge *m, MMShadow *sh, MMBlockIO *dest,
     if (len > sh->geom.imageBytes - off)
         len = sh->geom.imageBytes - off;
 
-    st = sh->shadow.read(sh->shadow.ctx, off, scratch, len);
-    if (st != kMMOk) {
-        m->state = kMMMergeFailed;
-        return st;
-    }
+    {
+        uint32_t step = (scratchLen / MM_VBLOCK_BYTES) * MM_VBLOCK_BYTES;
+        uint32_t done;
 
-    st = dest->write(dest->ctx, off, scratch, len);
-    if (st != kMMOk) {
-        m->state = kMMMergeFailed;
-        return st;
+        for (done = 0; done < len; done += step) {
+            uint32_t take = (len - done < step) ? len - done : step;
+
+            st = sh->shadow.read(sh->shadow.ctx, off + done, scratch, take);
+            if (st != kMMOk) {
+                m->state = kMMMergeFailed;
+                return st;
+            }
+
+            st = dest->write(dest->ctx, off + done, scratch, take);
+            if (st != kMMOk) {
+                m->state = kMMMergeFailed;
+                return st;
+            }
+        }
     }
 
     /* Mark only after the write has been accepted.  Marking first would

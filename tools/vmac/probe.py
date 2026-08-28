@@ -110,6 +110,13 @@ def main():
                          "OPEN_ITEMS 2.3.  Also tells MMProbe to leave "
                          "ToExtFS alone, since its measuring stub declines "
                          "every volume and would decline this one")
+    ap.add_argument("--write", action="store_true",
+                    help="mount the image FOR WRITING, into a shadow file "
+                         "beside it, and check what a write did — "
+                         "OPEN_ITEMS 2.4.  Asked for with a marker file on "
+                         "the test volume, like --defer.  The volume needs "
+                         "room for a second copy of the image, which the "
+                         "sizes below already leave")
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -158,6 +165,11 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "ExtFS"))
+    if args.write:
+        marker = os.path.join(work, "Write")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "Write"))
     if args.floppy:
         # 1440 KB exactly: a size a Macintosh would call a floppy.  The
         # question is whether Mini vMac serves it through anything other
@@ -202,7 +214,8 @@ def main():
              ", fragmented" if args.fragment else "",
              (", floppy-sized host" if args.floppy else "")
              + (", deferring host" if args.defer else "")
-             + (", Foreign File Access" if args.extfs else "")))
+             + (", Foreign File Access" if args.extfs else "")
+             + (", writable" if args.write else "")))
 
 
 if __name__ == "__main__":

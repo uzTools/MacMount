@@ -285,6 +285,20 @@ cdev: $(M68K_BUILD)/MacMount.bin
 maccdev: cdev macapp
 	python3 tools/vmac/panel.py --system 6
 	python3 tools/vmac/panel.py --system 7
+	# Writing, by clicking: tick the checkbox, mount, and make a folder
+	# on the volume from the Finder's own File menu.  The one thing this
+	# tier can show that the probe cannot is a person writing to a disk
+	# image — the probe measures the bytes, this shows the folder.  The
+	# Trash at the end is what discards the shadow.
+	python3 tools/vmac/panel.py --system 6 --write
+	# --no-prime on System 7, and it is a known failure rather than a
+	# tidy-up: a writable image that already carries an old-style
+	# Desktop file makes that Finder convert it to a desktop database,
+	# and the conversion stops the machine.  Read-only mounts of the
+	# same image are fine, System 6 writes to it, and System 7 writes to
+	# it when there is no Desktop file to convert — so what runs here is
+	# the last of those.  VERIFIED.md records the failure as a failure.
+	python3 tools/vmac/panel.py --system 7 --write --no-prime
 	python3 tools/vmac/panel.py --system 6 --fragment
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/cd_mode1_2352.bin

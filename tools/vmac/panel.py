@@ -465,7 +465,7 @@ class Mac:
 
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
-def sequence(mac, system, rows):
+def sequence(mac, system, rows, write=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -515,6 +515,20 @@ def sequence(mac, system, rows):
         mac.click(*sf_row(system, rows[0]), count=2)
         mac.shot("chosen", settle=3.0)
 
+    def write_check():
+        """Tick "Open for writing", which is the only way it is ever on.
+
+        Read-only is the default and the checkbox is never remembered
+        (decision 5), so this click is the whole of the opt-in.  What the
+        photograph has to show is the box ticked AND the line beside it
+        saying what writing costs — "Changes are discarded when you
+        unmount" — because that sentence is the panel keeping decision 3
+        about data rather than about a control, and it has to be there
+        before the user writes anything rather than after.
+        """
+        mac.click(*WRITE_CHECK[system])
+        mac.shot("write-ticked", settle=2.0)
+
     def mount():
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted", settle=3.0)
@@ -536,6 +550,42 @@ def sequence(mac, system, rows):
         """
         mac.click(*MOUNTED_DISK[system], count=2)
         mac.shot("volume-window", settle=4.0)
+
+    def new_folder():
+        """Make a folder on the mounted volume, from the Finder's menu.
+
+        The one thing this tier can show that the probe cannot: a person
+        writing to the volume by clicking.  Everything it takes goes
+        File Manager -> .MacMount -> the shadow file -> the host disk's
+        driver, and the Finder rewrites the catalog and the master
+        directory block to do it.
+
+        The menu is photographed open before the item is chosen, because
+        a menu click that lands one item off is a plausible screen rather
+        than an error — Open on a folder that does not exist yet does
+        nothing at all, and looks exactly like this working.
+        """
+        mac.press(*FILE_MENU[system])
+        mac.move(FILE_MENU[system][0], FILE_MENU[system][1] + 20)
+        mac.shot("file-menu", settle=1.0, park=False)
+        mac.release(*NEW_FOLDER[system])
+        mac.shot("new-folder", settle=4.0)
+
+    def after_write_trash():
+        """The panel, opened from nothing after the Finder took the volume.
+
+        Not the same as the read-only run's version, which brings a panel
+        that is still open forward: this sequence closed it before opening
+        the volume, so this is a panel created after everything it is
+        being asked about had already happened — decision 28 at its
+        strongest.
+
+        It is also the visit that collects the shadow file.  The Finder
+        unmounted the volume with no panel anywhere, so the driver parked
+        both reference numbers, and this is the first thing that has been
+        able to close them.
+        """
+        open_panel("panel-after-trash")
 
     def open_panel(name):
         """Open the panel from the Apple menu, on either system.
@@ -735,6 +785,41 @@ def sequence(mac, system, rows):
         mac.release(*SHUT_DOWN[system])
         mac.shot("shut-down", settle=6.0)
 
+    if write:
+        # A run of its own rather than a branch through the long one.
+        # What it asks is not what the read-only sequence asks — it ends
+        # at "somebody wrote to the volume by clicking, and the image
+        # underneath is untouched" — and threading that through fifteen
+        # shared steps would make both harder to read and neither
+        # complete.  The Trash at the end is what discards the shadow.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("choose", choose),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("write", write_check), ("mount", mount),
+                 ("desktop", desktop), ("open", open_volume),
+                 ("newfolder", new_folder)]
+
+        # How the volume goes is the Finder's decision, not ours, and the
+        # two systems make different halves reachable — which is why both
+        # run rather than one standing in for the other.
+        #
+        # System 6 holds the volume, so the panel's Unmount cannot work
+        # and the Trash is the way; nothing of ours is running when the
+        # Finder unmounts, so the shadow file is left on the disk for the
+        # next mount to reclaim by name and creator, and the panel opened
+        # afterwards is what closes the two files the driver parked.
+        #
+        # System 7 does not hold it, so the panel's own Unmount succeeds —
+        # and that is the path that DELETES the shadow, which is the half
+        # the Trash can never exercise.
+        if system == "6":
+            steps += [("trash", trash), ("after", after_write_trash)]
+        else:
+            steps += [("reopen", reopen), ("unmount", unmount),
+                      ("after", after_write_trash)]
+
+        return steps + [("log", log_app)]
+
     steps = [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
              ("choose", choose), ("drive", pick_drive), ("file", pick_file),
              ("mount", mount), ("desktop", desktop), ("open", open_volume),
@@ -795,6 +880,9 @@ def item_centre(system, top, left, bottom, right):
 CHOOSE_BTN = {s: item_centre(s, 6, 89, 26, 203) for s in CP_ORIGIN}
 MOUNT_BTN = {s: item_centre(s, 130, 89, 150, 169) for s in CP_ORIGIN}
 UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 267) for s in CP_ORIGIN}
+# And the write checkbox, from the same table.  Clicking anywhere in a
+# CheckBox item's rectangle toggles it, so the centre is as good as the box.
+WRITE_CHECK = {s: item_centre(s, 92, 89, 108, 249) for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.
@@ -884,6 +972,12 @@ LOG_APP_ICON = {"6": (108, 104), "7": (415, 310)}
 # screen's own bounds, so these are the same on both systems.
 LOG_SAVE_BTN = (140, 322)
 LOG_QUIT_BTN = (228, 322)
+
+# The Finder's File menu, and New Folder — its first item — in it.  Read
+# off panel-*-file-menu, which is photographed open before the item is
+# chosen for exactly that reason.
+FILE_MENU = {"6": (44, 10), "7": (44, 10)}
+NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
 
 # The Finder's Special menu, and Shut Down in it.  Both read off
 # panel-*-special-menu.
@@ -1025,6 +1119,12 @@ def main():
                     help="skip giving the image a Desktop file first, which "
                          "is what a hand-made image looks like to a System 6 "
                          "Finder that cannot write to it")
+    ap.add_argument("--write", action="store_true",
+                    help="tick the write checkbox before mounting, then make "
+                         "a folder on the mounted volume from the Finder's "
+                         "File menu — OPEN_ITEMS 2.4.  A short sequence of "
+                         "its own, ending at the Trash, which is what "
+                         "discards the shadow")
     ap.add_argument("--fragment", action="store_true",
                     help="put the images on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -1169,7 +1269,7 @@ def main():
                                 stderr=subprocess.DEVNULL,
                                 start_new_session=True)
         mac = Mac(dpy, work, photo_tag(args))
-        for name, step in sequence(mac, args.system, rows):
+        for name, step in sequence(mac, args.system, rows, args.write):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

@@ -234,6 +234,10 @@ const char *mm_write_denial_text(MMWriteDenial why)
         return "Image file is open in another program";
     case kMMWriteDeniedFragmented:
         return "Image file is fragmented";
+    case kMMWriteDeniedNoShadowSpace:
+        return "Not enough free space beside the image";
+    case kMMWriteDeniedTooBigToShadow:
+        return "Image is too large to write to on this Mac";
     case kMMWriteDeniedNotBuilt:
         return "This version cannot write to images";
     default:

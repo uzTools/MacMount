@@ -117,6 +117,25 @@ void mm_mac_device(MMCapture *cap, MMDevice *d)
 pascal OSErr mm_post_event(short evCode, long evMsg) M68K_INLINE(0xA02F);
 
 /*
+ * _AllocContig, for the same reason and by the same mechanism.
+ *
+ * Retro68 declares PBAllocContig as glue rather than as an inline trap,
+ * and glue is not built -mpcrel, which a code resource cannot have.  The
+ * trap itself is _Allocate with the contiguous bit: $A210 beside
+ * PBAllocateSync's $A010.
+ *
+ * It is the whole reason the shadow needs no map (decision 7).  A
+ * volume-bitmap operation that writes no data, so preallocating 800K —
+ * or 650 MB — costs a search of the bitmap and nothing else; and it
+ * either gets one contiguous run or fails, which is a clean go/no-go
+ * rather than something that half-works.
+ */
+#if TARGET_CPU_68K
+#pragma parameter __D0 mm_pb_alloc_contig(__A0)
+#endif
+pascal OSErr mm_pb_alloc_contig(ParmBlkPtr pb) M68K_INLINE(0xA210);
+
+/*
  * Close a file, and open a driver by name, through the parameter-block
  * traps rather than through FSClose and OpenDriver.
  *
@@ -722,13 +741,22 @@ static MMStatus capture_image(short vRefNum, long dirID,
             return st;
     }
 
-    st = mm_build_map(&cap->info, &cap->virt);
-    if (st != kMMOk)
-        return st;
+    /*
+     * The container's map is scratch and lives on the stack: it is wanted
+     * for exactly the compose below, and a copy kept for the life of a
+     * mount is a kilobyte of system heap doing nothing.  See MMCapture.
+     */
+    {
+        MMExtentMap virt;
 
-    st = mm_compose_map(&cap->virt, &cap->host, &cap->composed);
-    if (st != kMMOk)
-        return st;
+        st = mm_build_map(&cap->info, &virt);
+        if (st != kMMOk)
+            return st;
+
+        st = mm_compose_map(&virt, &cap->host, &cap->composed);
+        if (st != kMMOk)
+            return st;
+    }
 
     cap->denial = capture_denial(cap, vcb);
     return kMMOk;
@@ -946,6 +974,392 @@ void mm_mac_capture_close(MMCapture *cap)
 }
 
 /* ------------------------------------------------------------------ */
+/* The shadow file                                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * One name, in the folder the image is in.
+ *
+ * Not derived from the image's name, which would make two images in one
+ * folder collide in a way neither of them could see; one shadow at a time
+ * is what the driver's one mount slot allows anyway, and a fixed name is
+ * what makes a leftover from a session that crashed findable rather than
+ * a growing pile of files nobody recognises.
+ */
+static const unsigned char kShadowName[] = "\x0fMacMount Shadow";
+
+/* Ours, and checked before anything with this name is deleted. */
+#define MM_SHADOW_TYPE     0x4D4D7368UL      /* 'MMsh' */
+#define MM_SHADOW_CREATOR  0x4D4D6E74UL      /* 'MMnt' */
+
+/*
+ * Where a file's bytes physically are, in one call.
+ *
+ * The same three steps capture_image takes for the image, without the
+ * extents overflow walk: this is only ever asked about a file
+ * PBAllocContig has just laid down in one piece, so three descriptors is
+ * two more than it can need.  A file that came back fragmented anyway is
+ * refused rather than patched around — see mm_mac_shadow_create.
+ */
+static MMStatus file_device_runs(short refNum, uint32_t bytes,
+                                 const MMDevice *dev, MMMacWork *work,
+                                 MMFileExtentList *out, uint32_t *overflowRuns,
+                                 OSErr *osErr)
+{
+    FCBPBRec       fcb;
+    VCB           *vcb;
+    MMHfsGeometry  geom;
+    const uint8_t *extRec;
+    uint32_t       extCount = MM_HFS_EXTENTS_PER_RECORD;
+    uint16_t       covered = 0;
+    MMStatus       st;
+
+    *overflowRuns = 0;
+
+    fcb.ioNamePtr = 0;
+    fcb.ioVRefNum = 0;
+    fcb.ioRefNum  = refNum;
+    fcb.ioFCBIndx = 0;
+    if (PBGetFCBInfoSync(&fcb) != noErr) {
+        *osErr = fcb.ioResult;
+        return kMMErrIO;
+    }
+
+    vcb = vcb_for_vrefnum(fcb.ioFCBVRefNum);
+    if (vcb == 0) {
+        *osErr = nsvErr;
+        return kMMErrIO;
+    }
+
+    extRec = fcb_at(refNum);
+    if (extRec == 0) {
+        *osErr = (OSErr)LMGetFSFCBLen();
+        return kMMErrUnsupported;
+    }
+
+    st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
+                                    work->ext);
+    if (st != kMMOk)
+        return st;
+
+    geom.volStartBlock   = 0;
+    geom.allocBlockStart = (uint16_t)vcb->vcbAlBlSt;
+    geom.allocBlockSize  = (uint32_t)vcb->vcbAlBlkSiz;
+
+    st = mm_hfs_file_extents(&geom, work->ext, extCount, bytes, out);
+
+    /* More runs than an FCB holds means the rest are in the extents
+       overflow tree — the same walk the image goes through, and reached
+       for the same reason: a shadow that could not be laid down in one
+       piece is exactly the volume where this happens. */
+    if (st == kMMErrFragmented) {
+        uint32_t k;
+
+        for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
+            covered = (uint16_t)(covered + work->ext[k].blockCount);
+
+        st = overflow_extents(vcb, &geom, dev, (uint32_t)fcb.ioFCBFlNm,
+                              covered, work, &extCount);
+        if (st != kMMOk)
+            return st;
+        *overflowRuns = extCount - MM_HFS_EXTENTS_PER_RECORD;
+
+        st = mm_hfs_file_extents(&geom, work->ext, extCount, bytes, out);
+    }
+
+    return st;
+}
+
+/*
+ * The shadow has no container, so composing its map is the host runs with
+ * a flat 512-byte sector form written over them.
+ *
+ * mm_compose_map would say exactly this, and is not called for one
+ * reason: it wants an identity MMExtentMap to compose against, which is
+ * 1288 bytes of scratch on a machine where the panel's whole state is
+ * already thirteen kilobytes.  The result goes through mm_map_validate
+ * either way, which is what makes it checked rather than asserted.
+ */
+static MMStatus shadow_compose(const MMFileExtentList *host, uint32_t bytes,
+                               MMExtentMap *out)
+{
+    uint32_t i;
+
+    if (host->count == 0 || host->count > MM_MAX_EXTENTS)
+        return kMMErrFragmented;
+    if (host->totalBytes < bytes)
+        return kMMErrTruncated;
+
+    mm_zero(out, (uint32_t)sizeof(*out));
+    for (i = 0; i < host->count; i++) {
+        out->extent[i].virtOffset = host->extent[i].fileOffset;
+        out->extent[i].byteCount  = host->extent[i].byteCount;
+        out->extent[i].fileOffset = host->extent[i].deviceOffset;
+        out->extent[i].sectorSize = MM_VBLOCK_BYTES;
+        out->extent[i].dataOffset = 0;
+        out->extent[i].dataLength = MM_VBLOCK_BYTES;
+        out->extent[i].sectorSkew = 0;
+        out->totalBytes += host->extent[i].byteCount;
+    }
+    out->count = host->count;
+
+    return mm_map_validate(out);
+}
+
+/* A leftover of ours in this folder, gone.  Anything else with the name
+   is left exactly where it is: the type and creator are what say it was
+   ours, and a file that is not is somebody's data. */
+static OSErr shadow_reclaim(short vRefNum, long dirID)
+{
+    HParamBlockRec hpb;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)kShadowName;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    hpb.fileParam.ioFDirIndex  = 0;
+    if (PBHGetFInfoSync(&hpb) != noErr)
+        return noErr;                    /* nothing there, which is usual */
+
+    if ((uint32_t)hpb.fileParam.ioFlFndrInfo.fdType != MM_SHADOW_TYPE
+        || (uint32_t)hpb.fileParam.ioFlFndrInfo.fdCreator != MM_SHADOW_CREATOR)
+        return dupFNErr;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)kShadowName;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    return PBHDeleteSync(&hpb);
+}
+
+MMStatus mm_mac_shadow_create(const MMCapture *cap, MMMacWork *work,
+                              MMShadowFile *sf)
+{
+    HParamBlockRec hpb;
+    ParamBlockRec  pb;
+    MMDevice       dev;
+    MMStatus       st;
+    OSErr          err;
+
+    if (cap == 0 || work == 0 || sf == 0)
+        return kMMErrParam;
+
+    mm_zero(sf, (uint32_t)sizeof(*sf));
+    sf->bytes   = cap->composed.totalBytes;
+    sf->vRefNum = cap->vRefNum;
+    sf->dirID   = cap->dirID;
+
+    if (sf->bytes == 0)
+        return kMMErrParam;
+
+    /*
+     * The cluster size, settled here because FreeMem is a Memory Manager
+     * call and this is the only side of the mount where one is legal
+     * (decision 8).  Capped by the bitmap the driver can hold, which is a
+     * fixed field of its one allocation — so a volume too large to shadow
+     * says so now, by name, rather than later as a short bitmap.
+     */
+    st = mm_shadow_geometry_capped(sf->bytes, (uint32_t)FreeMem(),
+                                   MM_DRVR_PRESENCE_BYTES, &sf->geom);
+    if (st != kMMOk)
+        return st;
+
+    err = shadow_reclaim(sf->vRefNum, sf->dirID);
+    if (err != noErr) {
+        sf->osErr = err;
+        return kMMErrIO;
+    }
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)kShadowName;
+    hpb.fileParam.ioVRefNum    = sf->vRefNum;
+    hpb.fileParam.ioDirID      = sf->dirID;
+    err = PBHCreateSync(&hpb);
+    if (err != noErr) {
+        sf->osErr = err;
+        return kMMErrIO;
+    }
+
+    /* Named as ours, so that the reclaim above can recognise it next
+       time and so that a user looking at the folder can tell what it
+       is. */
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)kShadowName;
+    hpb.fileParam.ioVRefNum    = sf->vRefNum;
+    hpb.fileParam.ioDirID      = sf->dirID;
+    hpb.fileParam.ioFDirIndex  = 0;
+    if (PBHGetFInfoSync(&hpb) == noErr) {
+        hpb.fileParam.ioFlFndrInfo.fdType    = (OSType)MM_SHADOW_TYPE;
+        hpb.fileParam.ioFlFndrInfo.fdCreator = (OSType)MM_SHADOW_CREATOR;
+        hpb.fileParam.ioCompletion = 0;
+        hpb.fileParam.ioNamePtr    = (StringPtr)kShadowName;
+        hpb.fileParam.ioVRefNum    = sf->vRefNum;
+        hpb.fileParam.ioDirID      = sf->dirID;
+        (void)PBHSetFInfoSync(&hpb);
+    }
+
+    /*
+     * Held open for as long as the mount lasts, and with write access, so
+     * that nothing can delete or move it while a composed map is naming
+     * its blocks.  That is the same reason the image file is held open,
+     * and the consequence is the same: somebody has to close it
+     * afterwards, and if this panel is not running when the mount goes,
+     * the driver parks the number for whoever asks next.
+     */
+    hpb.ioParam.ioCompletion = 0;
+    hpb.ioParam.ioNamePtr    = (StringPtr)kShadowName;
+    hpb.ioParam.ioVRefNum    = sf->vRefNum;
+    hpb.fileParam.ioDirID    = sf->dirID;
+    hpb.ioParam.ioPermssn    = fsRdWrPerm;
+    hpb.ioParam.ioMisc       = 0;
+    err = PBHOpenSync(&hpb);
+    if (err != noErr) {
+        sf->osErr = err;
+        return kMMErrIO;
+    }
+    sf->file.refNum = hpb.ioParam.ioRefNum;
+
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = sf->file.refNum;
+    pb.ioParam.ioReqCount   = (long)sf->bytes;
+    err = mm_pb_alloc_contig(&pb);
+    sf->contiguous = (uint8_t)(err == noErr
+                               && pb.ioParam.ioActCount >= (long)sf->bytes);
+
+    /*
+     * And an ordinary allocation when there is no contiguous run that
+     * big, which is decision 25 the right way round.
+     *
+     * Decision 7 asks for contiguity so that the shadow needs no map, and
+     * on a volume that has a run this size it still gets it.  But the
+     * shadow has a map either way — the driver may not ask the File
+     * Manager where a file's bytes are, so every file it touches is an
+     * MMExtentMap of device offsets, and one more of those costs nothing
+     * that is not already spent.  What decision 7 actually buys is the
+     * PREALLOCATION: a shadow that never grows while a write is being
+     * serviced.  That is kept exactly.
+     *
+     * Insisting on contiguity here would mean refusing to write to an
+     * image on a fragmented volume, and a fragmented volume is where the
+     * image is fragmented too — the failure correlating with the problem
+     * that decision 25 is about, arriving one layer up.  Measured: the
+     * probe's --fragment volume has half its space free and not 800K of
+     * it in a row.
+     */
+    if (!sf->contiguous) {
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = sf->file.refNum;
+        pb.ioParam.ioReqCount   = (long)sf->bytes;
+        err = PBAllocateSync(&pb);
+    }
+
+    if (err != noErr || pb.ioParam.ioActCount < (long)sf->bytes) {
+        OSErr why = (err != noErr) ? err : dskFulErr;
+
+        /* Discarding zeroes the struct, so the reason is put back after
+           it.  A failure whose error number has been tidied away is a
+           failure nobody can act on. */
+        mm_mac_shadow_discard(sf);
+        sf->osErr = why;
+        return kMMErrNoSpace;
+    }
+
+    /* The logical end, so that the file the user sees is the size it
+       claims to be.  The blocks are already allocated, so this writes
+       nothing. */
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = sf->file.refNum;
+    pb.ioParam.ioMisc       = (Ptr)(long)sf->bytes;
+    err = PBSetEOFSync(&pb);
+    if (err != noErr) {
+        mm_mac_shadow_discard(sf);
+        sf->osErr = err;
+        return kMMErrIO;
+    }
+
+    /*
+     * Flush the volume before asking where the file's bytes are.
+     *
+     * The allocation has only happened in memory so far.  Where it landed
+     * in more runs than an FCB holds, the rest are records in the extents
+     * overflow B-tree — and that tree is read the way the driver reads
+     * everything, off the disk through the host's own driver, which
+     * cannot see a node HFS is still holding in a cache.  Without this
+     * the walk finds no records at all and the shadow is refused on a
+     * fragmented volume, which is measured: kMMErrNotFound with no OS
+     * error behind it.
+     */
+    {
+        ParamBlockRec fpb;
+
+        fpb.ioParam.ioCompletion = 0;
+        fpb.ioParam.ioNamePtr    = 0;
+        fpb.ioParam.ioVRefNum    = sf->vRefNum;
+        (void)PBFlushVolSync(&fpb);
+    }
+
+    /*
+     * The host disk is the image's: the shadow was made in the image's
+     * own folder, so it is on the same volume and therefore behind the
+     * same driver.  That is why one MMDevice serves the mount, and it is
+     * a construction rather than a coincidence.
+     */
+    mm_mac_device((MMCapture *)cap, &dev);
+
+    /*
+     * The run list is scratch too, for the same reason: it is the input to
+     * the compose below and nothing afterwards asks about it except how
+     * many pieces there were, which is a number.
+     */
+    {
+        MMFileExtentList runs;
+
+        st = file_device_runs(sf->file.refNum, sf->bytes, &dev, work, &runs,
+                              &sf->overflowRuns, &sf->osErr);
+        if (st != kMMOk) {
+            OSErr why = sf->osErr;
+
+            mm_mac_shadow_discard(sf);
+            sf->osErr = why;
+            return st;
+        }
+
+        sf->runs = runs.count;
+
+        st = shadow_compose(&runs, sf->bytes, &sf->composed);
+        if (st != kMMOk) {
+            mm_mac_shadow_discard(sf);
+            return st;
+        }
+    }
+
+    return kMMOk;
+}
+
+void mm_mac_shadow_discard(MMShadowFile *sf)
+{
+    HParamBlockRec hpb;
+
+    if (sf == 0)
+        return;
+
+    if (sf->file.refNum != 0) {
+        (void)mac_close(sf->file.refNum);
+        sf->file.refNum = 0;
+    }
+
+    if (sf->vRefNum != 0 || sf->dirID != 0) {
+        hpb.fileParam.ioCompletion = 0;
+        hpb.fileParam.ioNamePtr    = (StringPtr)kShadowName;
+        hpb.fileParam.ioVRefNum    = sf->vRefNum;
+        hpb.fileParam.ioDirID      = sf->dirID;
+        (void)PBHDeleteSync(&hpb);
+    }
+
+    mm_zero(sf, (uint32_t)sizeof(*sf));
+}
+
+/* ------------------------------------------------------------------ */
 /* Why writing is unavailable                                          */
 /* ------------------------------------------------------------------ */
 
@@ -1006,6 +1420,46 @@ static MMWriteDenial capture_denial(const MMCapture *cap, const VCB *vcb)
     if (PBHOpenSync(&hpb) != noErr)
         return kMMWriteDeniedOpenElsewhere;
     (void)mac_close(hpb.ioParam.ioRefNum);
+
+    /*
+     * And room for the shadow, which is what writing actually costs: a
+     * side file the size of the whole volume, preallocated (decisions 6
+     * and 7).  Counted in allocation blocks rather than bytes because
+     * free blocks times block size overflows a long on a large volume,
+     * and the answer is the same.
+     *
+     * Contiguity cannot be settled here — only PBAllocContig can say, and
+     * it says it by succeeding or failing at mount time.  What can be
+     * settled is whether there is enough room at all, and decision 25 is
+     * why that belongs next to the checkbox rather than in an error
+     * message after the user has pressed Mount.
+     */
+    {
+        uint32_t blkSize = (uint32_t)vcb->vcbAlBlkSiz;
+        uint32_t need;
+
+        if (blkSize == 0)
+            return kMMWriteDeniedUnknownFS;
+        need = (cap->composed.totalBytes + blkSize - 1u) / blkSize;
+        if ((uint32_t)(unsigned short)vcb->vcbFreeBks < need)
+            return kMMWriteDeniedNoShadowSpace;
+    }
+
+    /*
+     * And whether the presence bitmap would fit the driver's, which is a
+     * fixed field of its one allocation.  A separate reason from the one
+     * above: the user can free disk space and cannot make this machine
+     * bigger.
+     */
+    {
+        MMShadowGeom geom;
+
+        if (mm_shadow_geometry_capped(cap->composed.totalBytes,
+                                      (uint32_t)FreeMem(),
+                                      MM_DRVR_PRESENCE_BYTES,
+                                      &geom) != kMMOk)
+            return kMMWriteDeniedTooBigToShadow;
+    }
 
     return kMMWriteOk;
 }
@@ -1140,13 +1594,28 @@ static void put_ctl_pointer(short *csParam, const void *p)
     b[3] = (uint8_t)v;
 }
 
-OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
+OSErr mm_mac_mount(const MMCapture *cap, const MMShadowFile *shadow,
+                   short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut)
 {
     CntrlParam    cpb;
     ParamBlockRec vpb;
     short         driveNum;
     OSErr         err;
+
+    /*
+     * A writable mount without a shadow is refused rather than made
+     * read-only or made to write through: the base image is never opened
+     * for writing during a session (decision 6), and a caller who asked
+     * for writing and did not make one has a bug rather than a
+     * preference.  The driver refuses it again on the far side of the
+     * Control call.
+     */
+    if (writable) {
+        if (shadow == 0 || shadow->file.refNum == 0
+            || shadow->composed.totalBytes != cap->composed.totalBytes)
+            return paramErr;
+    }
 
     driveNum = free_drive_number();
 
@@ -1175,7 +1644,23 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
      * The driver only carries it; see MMMountSpec.
      */
     spec->imageRefNum    = cap->file.refNum;
-    spec->map            = cap->composed;
+    /*
+     * The shadow, by pointer: the driver copies the map before this
+     * Control call returns, and a second 1288-byte copy on the way there
+     * is real money on a 1 MB machine.  Null is how the driver is told
+     * there is no shadow, which is the same fact as writeProtected and is
+     * checked against it there.
+     */
+    if (writable) {
+        spec->shadowRefNum = shadow->file.refNum;
+        spec->shadowGeom   = shadow->geom;
+        spec->shadowMap    = &shadow->composed;
+    } else {
+        spec->shadowRefNum = 0;
+        mm_zero(&spec->shadowGeom, (uint32_t)sizeof(spec->shadowGeom));
+        spec->shadowMap    = (const MMExtentMap *)0;
+    }
+    spec->map            = &cap->composed;
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;
@@ -1231,7 +1716,42 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
 
 OSErr mm_mac_unmount(short drvrRef, short driveNum)
 {
-    CntrlParam cpb;
+    ParamBlockRec vpb;
+    CntrlParam    cpb;
+    OSErr         err;
+
+    /*
+     * Let the volume go HERE, and only then eject.
+     *
+     * This used to be one call: the eject went straight to the driver and
+     * drvr_eject did the PBUnmountVol.  On a read-only volume that works
+     * and has run on both systems for four milestones.  On a WRITABLE
+     * one it stops the machine, measured on a Macintosh Plus under
+     * 6.0.8: unmounting a dirty volume makes the File Manager write the
+     * master directory block, which is a Prime request to .MacMount —
+     * and .MacMount is inside a Control call at that moment, so the
+     * Device Manager queues the write behind the Control that is waiting
+     * for it.  Nothing is wrong with either half; they are simply each
+     * other's deadlock.
+     *
+     * So the unmount happens on this side, where a write to our own
+     * driver is an ordinary queued request, and the eject that follows
+     * finds no volume and only removes the drive queue entry — which is
+     * a path the driver already had, and already treated as success,
+     * because it is what the Finder produces when the user drags the
+     * volume to the Trash.  The button now does what the Trash does
+     * rather than something of its own, which is decision 18 arrived at
+     * from the other end.
+     *
+     * fBsyErr — a file on the volume is still open — comes back from
+     * here and nothing is torn down, exactly as before.
+     */
+    vpb.volumeParam.ioCompletion = 0;
+    vpb.volumeParam.ioNamePtr    = 0;
+    vpb.volumeParam.ioVRefNum    = driveNum;   /* a DRIVE number */
+    err = PBUnmountVol(&vpb);
+    if (err != noErr && err != nsvErr)
+        return err;
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;
@@ -1241,11 +1761,13 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum)
     return PBControlSync((ParmBlkPtr)&cpb);
 }
 
-short mm_mac_take_orphan(short drvrRef)
+short mm_mac_take_orphan(short drvrRef, short *shadowOut)
 {
     CntrlParam     spb;
     const uint8_t *c;
 
+    if (shadowOut != 0)
+        *shadowOut = 0;
     if (drvrRef == 0)
         return 0;
 
@@ -1258,6 +1780,8 @@ short mm_mac_take_orphan(short drvrRef)
         return 0;
 
     c = (const uint8_t *)&spb.csParam[0];
+    if (shadowOut != 0)
+        *shadowOut = (short)(int32_t)mm_be32(c + 4);
     return (short)(int32_t)mm_be32(c);
 }
 

@@ -71,10 +71,20 @@ const char *mm_status_text(MMStatus st);
  * more pieces than this cannot be mounted — mm_compose_map says so with
  * kMMErrFragmented rather than truncating the volume.
  *
- * 64 extents is 1280 bytes in the driver's state block, which is nothing
- * even on a Plus, and more runs than a file on a healthy volume has.
+ * 48 extents is 960 bytes per map, and the driver holds two of them — the
+ * image's and, on a writable mount, the shadow file's.  It was 64 until
+ * writing existed; the second map, the presence bitmap and the write path's
+ * code together cost more system heap than a Macintosh Plus running the
+ * Finder at the 1 MB floor had spare, and this is one of the three
+ * constants that paid for it.  Measured, not estimated: the panel's Mount
+ * came back memFullErr with the driver never installed at all.
+ *
+ * 48 is still far more runs than any floppy image has had here — the
+ * fragmented cases in VERIFIED.md are five and seven — and a file in more
+ * pieces than this is refused by name, as it always was.  Raising it is
+ * still one constant, on a machine with the memory for it.
  */
-#define MM_MAX_EXTENTS      64
+#define MM_MAX_EXTENTS      48
 
 /* What PBGetFCBInfo hands back without going near the extents overflow
    file.  Beyond three runs, the B-tree has to be walked — see
@@ -302,12 +312,27 @@ typedef enum {
     kMMWriteDeniedOpenElsewhere,
     kMMWriteDeniedFragmented,
     /*
-     * There is no write path at all yet — OPEN_ITEMS 2.4.  It is a denial
-     * like the others because decision 3 says the reason next to the
-     * disabled control must be the reason that ACTUALLY applies, and
-     * while this one does it outranks every reason below it.  Showing
-     * "the disk is locked" to a user whose disk being unlocked would
-     * change nothing is the failure decision 3 exists to prevent.
+     * Writing means a shadow file (decision 6), and a shadow file is
+     * preallocated to the whole size of the volume (decision 7).  So the
+     * disk the image sits on needs that much room free, and the user
+     * needs to be told so before they mount rather than after — decision
+     * 25's precondition shown rather than discovered.
+     */
+    kMMWriteDeniedNoShadowSpace,
+    /*
+     * And the presence bitmap lives in the driver's one allocation, which
+     * is never resized, so past a certain volume size there is no cluster
+     * coarse enough to fit.  A separate reason from the one above because
+     * the user can act on that one and cannot act on this one.
+     */
+    kMMWriteDeniedTooBigToShadow,
+    /*
+     * Built without a write path — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c.
+     * It is a denial like the others because decision 3 says the reason
+     * next to the disabled control must be the reason that ACTUALLY
+     * applies, and while this one does it outranks every reason below it.
+     * Showing "the disk is locked" to a user whose disk being unlocked
+     * would change nothing is the failure decision 3 exists to prevent.
      */
     kMMWriteDeniedNotBuilt
 } MMWriteDenial;
@@ -551,6 +576,17 @@ typedef struct MMDevice {
     uint32_t blockCount;
     MMStatus (*readBlocks)(void *ctx, uint32_t firstBlock, uint32_t count,
                            void *buf);
+    /*
+     * Whole blocks again, and 0 on a device nobody may write to.
+     *
+     * It is here rather than in a second device type because it is the
+     * same disk: the write path composes with the map exactly as the read
+     * path does, and a separate writable-device abstraction would be two
+     * things to keep in step for no gain.  A caller that has no business
+     * writing leaves this null and mm_transfer_write refuses by name.
+     */
+    MMStatus (*writeBlocks)(void *ctx, uint32_t firstBlock, uint32_t count,
+                            const void *buf);
 } MMDevice;
 
 /*
@@ -581,6 +617,21 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
                           void *scratch, uint32_t scratchLen);
 
 /*
+ * And the same write.  Requires dev->writeBlocks; kMMErrParam without it,
+ * which is how a read-only device refuses by name rather than by silence.
+ *
+ * A step whose device offset is not a whole block is read, patched and
+ * written back.  That is not an optimisation to be skipped: the bytes
+ * either side of the seam inside that block belong to some other part of
+ * the volume, or to another file entirely, and writing the block without
+ * them is the MountImage failure of decision 19 with the sign flipped.
+ */
+MMStatus mm_transfer_write(const MMExtentMap *map, const MMDevice *dev,
+                           uint32_t vblock, uint32_t blockCount,
+                           const void *src, void *scratch,
+                           uint32_t scratchLen);
+
+/*
  * The same transfer, one device read at a time.
  *
  * mm_transfer_read is a loop; a driver servicing an asynchronous request
@@ -597,26 +648,39 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
  * already owns, so it is legal in driver context, where it lives inside
  * the block Open reserved.
  */
+/*
+ * One device operation.  Both pointers are present because the direction
+ * decides which end of the transfer the caller's memory is on, and a
+ * single pointer would have to be cast in one of the two cases:
+ *
+ *   read           buffer is where the blocks land, source is 0
+ *   write, aligned buffer is 0, source is what to send
+ *   write, bounced both are the scratch buffer — the blocks are read
+ *                  into it, patched, and written back out of it
+ */
 typedef struct {
-    uint32_t firstBlock;
-    uint32_t blockCount;
-    void    *buffer;
+    uint32_t    firstBlock;
+    uint32_t    blockCount;
+    void       *buffer;
+    const void *source;
 } MMReadRequest;
 
 typedef struct {
     const MMExtentMap *map;
     const MMDevice    *dev;
-    uint8_t  *dest;
+    uint8_t       *dest;       /* a read fills this                    */
+    const uint8_t *src;        /* a write sends this                   */
     uint8_t  *scratch;
     uint32_t  scratchLen;
     uint32_t  volOffset;       /* first byte of the volume wanted      */
     uint32_t  total;           /* bytes wanted                         */
     uint32_t  done;            /* bytes delivered so far               */
 
-    /* The read mm_transfer_next last handed out. */
+    /* The operation mm_transfer_next last handed out. */
     uint32_t  pendTake;        /* volume bytes it will yield           */
     uint32_t  pendSkew;        /* where in scratch they start          */
     uint8_t   pendBounce;      /* whether it went through scratch      */
+    uint8_t   writing;         /* the direction, fixed at begin        */
 } MMTransfer;
 
 MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
@@ -625,15 +689,42 @@ MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
                            void *scratch, uint32_t scratchLen);
 
 /*
- * Fill in the next read to issue.  *more is 0 when the request is
+ * The same cursor, pointed the other way.
+ *
+ * One engine with a direction rather than a second engine: the map
+ * arithmetic, the run boundaries and the partial-block seams are the same
+ * questions about the same data, and the only thing that differs is which
+ * way the bytes move through the bounce buffer.  Decision 23 — a property
+ * may branch a function, it may not fork into two implementations.
+ */
+MMStatus mm_transfer_begin_write(MMTransfer *t, const MMExtentMap *map,
+                                 const MMDevice *dev, uint32_t vblock,
+                                 uint32_t blockCount, const void *src,
+                                 void *scratch, uint32_t scratchLen);
+
+/*
+ * Fill in the next operation to issue.  *more is 0 when the request is
  * complete, and then req is untouched.  Nothing is issued here: the
  * caller does that, synchronously or otherwise.
  */
 MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more);
 
 /*
- * Account for the read mm_transfer_next handed out, once it has
- * completed.  Copies out of the bounce buffer where one was used.
+ * Put the caller's bytes into the bounce buffer, between the read and the
+ * write of a read-modify-write step.
+ *
+ * Only meaningful while writing, and only when req went through the
+ * bounce buffer — which is every step whose device offset is not a whole
+ * block, and the last step of any write that ends inside one.  Writing
+ * the block without reading it first would zero the bytes either side of
+ * the ones being changed, and those belong to somebody else.
+ */
+MMStatus mm_transfer_stage(MMTransfer *t);
+
+/*
+ * Account for the operation mm_transfer_next handed out, once it has
+ * completed.  Copies out of the bounce buffer where a READ used one; a
+ * write has already been staged into it.
  */
 MMStatus mm_transfer_finish(MMTransfer *t);
 
@@ -1278,6 +1369,24 @@ typedef struct {
 MMStatus mm_shadow_geometry(uint32_t imageBytes, uint32_t freeMem,
                             MMShadowGeom *out);
 
+/*
+ * The same, with a ceiling on the bitmap.
+ *
+ * The presence bitmap lives in the driver's one allocation — the block
+ * Open reserved, which is never resized, because a structure that grows
+ * while servicing a write is illegal in driver context regardless of free
+ * RAM.  So the driver's buffer is a second budget beside free memory, and
+ * the smaller of the two wins.  Bigger clusters are the way it gives:
+ * coarser promotion, never a shorter bitmap than the volume needs.
+ *
+ * Returns kMMErrNoSpace when even MM_CLUSTER_MAX would need more than
+ * maxBitmapBytes, which is a refusal by name for an image too large to
+ * shadow on this machine.  Pass 0 for no ceiling.
+ */
+MMStatus mm_shadow_geometry_capped(uint32_t imageBytes, uint32_t freeMem,
+                                   uint32_t maxBitmapBytes,
+                                   MMShadowGeom *out);
+
 /* Samples taken to fingerprint the base image.  A full CRC of 650 MB on a
    68000 is not something a user will sit through. */
 #define MM_FP_SAMPLES  4
@@ -1306,10 +1415,32 @@ MMStatus mm_shadow_init(MMShadow *sh, const MMBlockIO *base,
                         const MMBlockIO *shadow, uint32_t freeMem,
                         uint8_t *presence, uint32_t presenceBytes);
 
+/*
+ * The same, with the geometry already decided.
+ *
+ * The driver takes this one.  Free memory is an application-context
+ * question — FreeMem is a Memory Manager call and mounting happens where
+ * that is legal — so the panel settles the cluster size once and hands it
+ * over, and the driver does no arithmetic it could get differently.
+ */
+MMStatus mm_shadow_init_geom(MMShadow *sh, const MMBlockIO *base,
+                             const MMBlockIO *shadow,
+                             const MMShadowGeom *geom,
+                             uint8_t *presence, uint32_t presenceBytes);
+
 int      mm_shadow_present(const MMShadow *sh, uint32_t cluster);
 
-/* Read the cluster from the base, copy it into the shadow, mark it
-   present.  Once per cluster, on first write — decision 9. */
+/*
+ * Read the cluster from the base, copy it into the shadow, mark it
+ * present.  Once per cluster, on first write — decision 9.
+ *
+ * scratch need not hold a whole cluster: it is copied in whole 512-byte
+ * blocks, as many as fit, until the cluster is done.  That is what lets
+ * the cluster size follow from free memory (decision 8) while the buffer
+ * doing the copying is a fixed field of the driver's one allocation.
+ * At least MM_VBLOCK_BYTES, and the part of it past a multiple of that is
+ * not used.
+ */
 MMStatus mm_shadow_promote(MMShadow *sh, uint32_t cluster,
                            void *scratch, uint32_t scratchLen);
 

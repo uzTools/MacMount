@@ -355,12 +355,17 @@ Both limits are **closed**. What is left is a residue and a tunable.
   was the probability of fragmentation *given* the file.
 
   The field cost nothing: `VExtent` was 18 bytes padded to 20, so it fits
-  in the padding and `MMExtentMap` is still 1288 bytes.
+  in the padding and `MMExtentMap` did not change size at all.
 
-- **`MM_MAX_EXTENTS` is 64**, which is 1288 bytes of `MMExtentMap` in the
-  driver's storage. That is generous for a floppy image and possibly not
-  for a 650 MB CD image on a well-used volume. Raising it is a constant, at
-  20 bytes per extent; nothing else changes.
+- **`MM_MAX_EXTENTS` is 48**, which is 968 bytes of `MMExtentMap`, and the
+  driver now holds two of them — the image's and, on a writable mount, the
+  shadow's. It was 64 until writing existed and is one of the three
+  constants that paid for the write path's system heap; `CLAUDE.md`
+  decision 34 has why and `MACOS-NOTES.md` has the measurement. That is
+  still generous for a floppy image — the fragmented cases here are five
+  and seven runs — and possibly not for a 650 MB CD image on a well-used
+  volume. Raising it is a constant, at 20 bytes per extent per map;
+  nothing else changes, on a machine with the memory for it.
 
 ### 2.2a Make a contiguous copy
 
@@ -462,17 +467,141 @@ What is left, none of it architectural:
   is a question with two working answers rather than one, and the panel
   has nowhere to ask it. Not urgent; worth knowing it is now a choice.
 
-### 2.4 Writing
+### 2.4 Writing — done, into a shadow; merging is what is left
 
-There is no write path. The driver announces write protection — `writeProt`
-in `DrvSts` *and* `wPrErr` from Prime, both, because the announcement is
-what makes the File Manager mark the VCB read-only and skip rewriting the
-master directory block.
+**A writable mount works, on the machine.** On a Macintosh Plus under
+System 6.0.8 at the 1 MB floor and under System 7.0.1: a block written
+straight at `.MacMount` reads back, the base image's own bytes are
+unchanged, the shadow file holds the change, and the File Manager creates
+a file on the mounted volume, writes it, flushes the volume and reads it
+back out. The same on a fragmented Disk Copy 4.2 image — seven runs, six
+volume blocks assembled from two places each, every block of the volume
+device-unaligned — whose shadow is itself in seven pieces with four of
+them out of the extents overflow B-tree. `VERIFIED.md` has the runs.
 
-The shadow machinery exists and is tested as pure logic; it has never been
-connected to a mounted volume. Note that a write to the shadow has the same
-device-offset problem as a read, so it needs the read-modify-write the
-bounce buffer implies.
+Read-only is still the default and still announced both ways —
+`writeProt` in `DrvSts` *and* `wPrErr` from Prime — because the
+announcement is what makes the File Manager mark the VCB read-only and
+skip rewriting the master directory block.
+
+What it took, none of which was a second engine:
+
+- `mm_transfer_write`, which is `mm_transfer_read` with the direction
+  changed: one cursor, one set of map arithmetic, and a read-modify-write
+  wherever a step does not cover whole device blocks. `MMDevice` gained a
+  `writeBlocks` beside its `readBlocks`, null on a device nobody may
+  write to.
+- Four `MMBlockIO` adapters in the driver, over the base map and the
+  shadow map. The shadow machinery was written against that interface
+  three milestones ago and needed nothing else to reach a mounted volume.
+- The presence bitmap and a one-block promotion buffer as fields of the
+  block Open reserves, so nothing allocates and nothing grows.
+- `mm_mac_shadow_create`, which makes the file, preallocates it, and
+  captures its runs the same way the image's are captured.
+
+**Two things the machine changed**, both written up as `CLAUDE.md`
+decisions 32 and 33 and both in `MACOS-NOTES.md`: the shadow is the size
+of the volume rather than of the image file and is preallocated rather
+than necessarily contiguous; and the unmount happens in application
+context rather than inside the driver's eject, because a driver calling
+`PBUnmountVol` on its own writable volume deadlocks against its own
+request queue.
+
+What is left, in the order it matters:
+
+- **On System 7, a writable image that already has a `Desktop` file
+  stops the machine.** That Finder converts an old-style desktop file to
+  a desktop database when a *writable* volume appears, and the conversion
+  bombs — "Finder: illegal instruction", before anything has been
+  clicked. The same image read-only on System 7 is fine, the same image
+  writable on System 6 is fine, the same image writable on System 7 with
+  no `Desktop` file on it is fine, and `MMProbe --write` on System 7 —
+  the same driver with no Finder — is green on every check. So the
+  driver's I/O is not what is wrong, and nothing narrower than "the
+  conversion" has been established.
+
+  It is not worked around. Writing on System 7 is not disabled, because
+  disabling it would mean testing a system version, which decision 13
+  forbids and which would be wrong anyway — the conversion is what
+  fails, not the system. What would close it is a debugger on the machine
+  at the moment it bombs, which means answering the one open question
+  this project still has: which debugger runs on a 68000.
+
+  The panel tier runs the System 7 writable sequence with `--no-prime`
+  so that there is no desktop file to convert, and `VERIFIED.md` says so
+  rather than letting a green run imply the case is covered.
+
+- **Merging is not built, so changes are discarded at unmount.** The
+  state machine exists and is tested as pure logic (`src/mm_merge.c`,
+  `tests/unit_write.c`); what does not exist is anything to drive it.
+  Driving it needs the shadow to *survive* an unmount, and that needs
+  three things this milestone deliberately did not build: a header on the
+  shadow carrying the base's fingerprint (decision 10), the presence
+  bitmap written into that header at unmount — it is the only record of
+  which clusters mean anything — and somewhere in the panel to say
+  "merge" and show it happening. The panel says so in the status line
+  meanwhile, before the user writes anything, which is decision 3 applied
+  to data rather than to a checkbox.
+
+  Note that the shadow being volume-indexed makes merge-to-a-copy produce
+  a **raw image**, whatever the base's container was. Merging back into a
+  Disk Copy 4.2 file means writing through `cap.virt` as well, which is
+  application-context arithmetic and not the driver's problem.
+
+- **Writes take the synchronous path**, and so do the reads of a shadowed
+  mount. A write is a read-modify-write at the device with a promotion
+  possibly in front of it — several device operations in a fixed order —
+  and the asynchronous machinery is one cursor and one parameter block
+  per mount. Reads go the same way because a written block has to read
+  back as what was written, and only the presence bitmap knows which
+  those are. Decision 14 keeps the synchronous path canonical everywhere
+  in any case; the counters behind `kMMShadowCode` say which ran rather
+  than leaving it to be inferred. Making it asynchronous is a state
+  machine with several stages and nobody waiting on it: a floppy image is
+  the case that matters (decision 17) and it is already fast.
+
+- **The bitmap ceiling is 256 MB.** `MM_DRVR_PRESENCE_BYTES` is 512,
+  which is 4096 clusters — 2 MB at the 512-byte cluster a Plus picks for
+  a floppy image, 256 MB at the largest cluster. Past that,
+  `kMMWriteDeniedTooBigToShadow` next to the checkbox. Raising it is one
+  constant and a byte of system heap per eight clusters; it has not been
+  raised because a 650 MB image also needs 650 MB free beside it, which
+  is the other refusal and the one a user meets first.
+
+- **Contiguity is not knowable in advance.** The checkbox can say whether
+  there is enough free space, because the VCB counts free allocation
+  blocks; it cannot say whether any of it is in one run, and HFS offers
+  no call that does. A shadow that ends up in pieces is therefore
+  discovered rather than predicted — which now costs nothing, since
+  pieces are fine. What is still discovered rather than predicted is
+  running out of space between the check and the allocation.
+
+- **One writable mount at a time**, like one mount at a time.
+  `MM_DRVR_MAX_MOUNTS` is 1 and the presence bitmap is a field of the
+  mount, so the array grows with it and nothing else changes.
+
+- **Dragging a writable volume to the Trash leaves the drive queue entry
+  behind on System 6.** That Finder ejects *before* it unmounts, so the
+  eject arrives while the volume is still live — which is the case
+  `drvr_eject` has to refuse rather than deadlock in. The Finder ignores
+  the refusal and unmounts the volume itself, so the disk goes from the
+  desktop with no alert; what is left is an entry with no volume on it,
+  which the panel reports and its Unmount button clears. That is the
+  System 7 behaviour arriving on System 6, and it is a trade against a
+  machine that has to be restarted. Closing it properly means the driver
+  finishing an unmount without calling the File Manager, which it cannot
+  do; the other way is for the eject to hand the work back to somebody in
+  application context, and there is nowhere to hand it to when the Finder
+  is what asked.
+
+- **The write path cost about eight kilobytes of System 6 system heap**,
+  and three constants were reduced to fit it at the 1 MB floor —
+  `CLAUDE.md` decision 34. What is not built is any way to raise them
+  again on a machine that has room: they are compile-time constants, and
+  decision 12's "additions gated by capability" would want them chosen at
+  Open time from `FreeMem`. That is a real item and it is cheap; nothing
+  depends on it yet because the floor is what has to work.
+
 
 ### 2.5 Systems above 6.0.8
 

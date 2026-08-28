@@ -21,9 +21,10 @@ with Standard File, press Mount, and the volume appears — you can open it in t
 what is inside it, and drag it to the Trash to put it away. One layout
 serves both systems, and no code in it is selected by system version.
 
-It is read-only, which is the default and not a limitation of the panel:
-the write checkbox is disabled and says why, next to itself, which is what
-it will keep doing when the reason changes.
+Read-only is the default and always will be. Ticking the write checkbox
+mounts the image for writing, and every write goes into a shadow file
+beside it — the image itself is never opened for writing. Where writing
+is unavailable the checkbox is disabled and says why, next to itself.
 
 **It mounts.** On System 6.0.8, Macintosh Plus, 1 MB — the floor target —
 an 800K HFS image and a Disk Copy 4.2 image both appear as volumes, and
@@ -94,15 +95,50 @@ Nothing in MacMount is selected by file system. The driver presents
 Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
 fetches the extensions for the test machine; `make macextfs` runs it.
 
-Not yet: writing and the shadow file.
+**And it writes, without touching your image** — on System 6.0.8, which
+is the primary target; see the note below about System 7.
+
+Tick the write checkbox and MacMount makes a shadow file beside the image,
+preallocated to the size of the volume, and puts every write into that. A
+block is copied out of the image the first time something writes to it and
+never again. The image is opened read-only for the whole session, which is
+not a promise about the code so much as a property of it: the driver has
+no way to write to the base at all.
+
+On a Macintosh Plus at the 1 MB floor, under 6.0.8 and under 7.0.1: the
+Finder creates a file on the mounted volume, the File Manager writes it,
+the volume is flushed, and the file reads back — while a checksum of the
+image's own first 96 blocks, taken through the map at device offsets
+before and after, is identical. Those 96 blocks are the master directory
+block, the allocation bitmap and the start of the catalog, which is what
+HFS rewrites. The same holds for a fragmented Disk Copy image whose
+shadow is itself in seven pieces.
+
+**The changes are discarded when you unmount**, and the panel says so
+before you write anything. Merging them back into the image is a
+deliberate, named action and is not built yet.
+
+One thing does not work: on System 7, mounting a writable image that
+already carries an old-style `Desktop` file crashes the Finder while it
+converts that file to a desktop database. The same image is fine
+read-only, fine writable on System 6, and fine writable on System 7 when
+there is no desktop file to convert. `VERIFIED.md` has the four runs that
+bound it and `OPEN_ITEMS.md` §2.4 has what would close it.
+
+Writing cost about eight kilobytes of a System 6 machine's system heap,
+which is fixed at boot and shared with the control panel, so three
+constants were reduced to keep the 1 MB floor working: the extent cap is
+48 rather than 64, the read-ahead buffer is 1 KB rather than 2, and the
+shadow's presence bitmap is 256 bytes. `OPEN_ITEMS.md` §2.4 has what that
+costs and what it would take to make them follow the machine instead.
 
 ```
 $ make check
 ...
-405034 checks, 0 failures
+405322 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
-check_driver: 5294 bytes
+check_driver: 8234 bytes
 ```
 
 ## Building

@@ -77,6 +77,18 @@
  */
 #define EXTFS_MARKER  "\pExtFS"
 
+/*
+ * And the third: mount the image FOR WRITING, into a shadow file, and
+ * check what a write did — OPEN_ITEMS 2.4.
+ *
+ * Its own mode rather than an extra section on the end of the ordinary
+ * run, because a writable mount is a different mount: the driver serves
+ * both directions through MMShadow rather than through the asynchronous
+ * read path, so the two runs measure different code and putting them in
+ * one report would only mean neither fits on the screen.
+ */
+#define WRITE_MARKER  "\pWrite"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
@@ -88,6 +100,7 @@ static short gCol = 8;
    number once it is open.  See DEFER_MARKER. */
 static Boolean gUseDefer = false;
 static Boolean gExtFSInstalled = false;
+static Boolean gWriteMode = false;
 static short   gDeferRef = 0;
 
 /*
@@ -122,6 +135,16 @@ static void say(const char *s)
     DrawString(p);
 }
 
+/*
+ * The same, for a result that is only interesting when it is not zero.
+ *
+ * The screen is 342 pixels and the report already fills both columns of
+ * it.  A line that falls off the bottom is evidence gathered and then
+ * thrown away, so a run of File Manager calls that all succeeded is one
+ * line saying so rather than five saying nothing.
+ */
+static void say_if(const char *label, long value);
+
 static void say2(const char *label, long value)
 {
     unsigned char num[32];
@@ -139,6 +162,12 @@ static void say2(const char *label, long value)
 
     next_line();
     DrawString(p);
+}
+
+static void say_if(const char *label, long value)
+{
+    if (value != 0)
+        say2(label, value);
 }
 
 /* ------------------------------------------------------------------ */
@@ -560,14 +589,15 @@ static void say_asked_blocks(short drvrRef)
  *
  * Returns 1 if they agree, 0 if they differ, -1 if either read failed.
  */
-static int block_agrees(MMCapture *cap, const MMDevice *dev, uint32_t blk,
+static int block_agrees(MMCapture *cap, const MMExtentMap *virt,
+                        const MMDevice *dev, uint32_t blk,
                         uint8_t *viaFile, uint8_t *viaDisk,
                         uint8_t *bounce, uint32_t bounceLen)
 {
     uint32_t fileOffset, contig;
     short    k;
 
-    if (mm_map_locate(&cap->virt, blk * 512u, &fileOffset, &contig) != kMMOk)
+    if (mm_map_locate(virt, blk * 512u, &fileOffset, &contig) != kMMOk)
         return -1;
     if (file_read_ref(cap->file.refNum, fileOffset, viaFile, 512) != kMMOk)
         return -1;
@@ -586,6 +616,14 @@ static void run(void)
 {
     static MMMacWork work;
     static MMCapture cap;
+    /*
+     * The container's own map, rebuilt here rather than kept in the
+     * capture: this is the only caller that wants it, and a copy carried
+     * for the life of every mount was a kilobyte of a Macintosh Plus's
+     * system heap that a writable mount turned out to need.  mm_build_map
+     * is pure and takes the info the capture does keep.
+     */
+    static MMExtentMap virt;
     static uint8_t   bounce[2048];
     static uint8_t   viaFile[512];
     static uint8_t   viaDisk[512];
@@ -629,6 +667,13 @@ static void run(void)
         gExtFSInstalled = (PBHGetFInfoSync(&fpb) == noErr);
         if (gExtFSInstalled)
             say("--- Foreign File Access installed ---");
+
+        fpb.fileParam.ioNamePtr   = (StringPtr)WRITE_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        gWriteMode = (PBHGetFInfoSync(&fpb) == noErr);
+        if (gWriteMode)
+            say("--- writable mount requested ---");
     }
 
     /*
@@ -647,6 +692,12 @@ static void run(void)
 
     mm_mac_device(&cap, &dev);
 
+    if (mm_build_map(&cap.info, &virt) != kMMOk) {
+        say("could not rebuild the container map");
+        mm_mac_capture_close(&cap);
+        return;
+    }
+
     say2("file bytes      ", (long)cap.fileBytes);
     say2("host runs       ", (long)cap.host.count);
     if (cap.overflowRuns != 0)
@@ -659,7 +710,8 @@ static void run(void)
      * and the machine both allow it — which is not the same as MacMount
      * having a write path, and does not claim to be.
      */
-    say2("write denial    ", (long)cap.denial);
+    if (cap.denial != kMMWriteOk || !gWriteMode)
+        say2("write denial    ", (long)cap.denial);
 
     /*
      * And what the cue sheet said, when the file MMProbe opened was one.
@@ -670,7 +722,8 @@ static void run(void)
      * Manager and the same directory reference the sheet was named with.
      * 0 is "no sheet", 1 is "used".
      */
-    say2("cue state       ", (long)cap.cueState);
+    if (cap.cueState != kMMCueAbsent || !gWriteMode)
+        say2("cue state       ", (long)cap.cueState);
     if (cap.cueState == kMMCueUsed)
         say(cap.tracks);
 
@@ -683,7 +736,7 @@ static void run(void)
      */
     volBlocks = cap.composed.totalBytes / 512;
     for (i = 0; i < volBlocks; i += (volBlocks / 64) + 1) {
-        int agree = block_agrees(&cap, &dev, i, viaFile, viaDisk,
+        int agree = block_agrees(&cap, &virt, &dev, i, viaFile, viaDisk,
                                  bounce, sizeof(bounce));
 
         if (agree < 0) {
@@ -725,15 +778,16 @@ static void run(void)
                 continue;
 
             seams++;
-            agree = block_agrees(&cap, &dev, at / 512u, viaFile, viaDisk,
-                                 bounce, sizeof(bounce));
+            agree = block_agrees(&cap, &virt, &dev, at / 512u, viaFile,
+                                 viaDisk, bounce, sizeof(bounce));
             if (agree < 0)
                 seamFail++;
             else if (agree == 0)
                 seamBad++;
         }
 
-        say2("seam blocks     ", (long)seams);
+        if (seams != 0 || !gWriteMode)
+            say2("seam blocks     ", (long)seams);
 
         /*
          * And how far into a sector's payload the deepest seam fell.  For
@@ -750,7 +804,8 @@ static void run(void)
                 if (cap.composed.extent[e2].sectorSkew > maxSkew)
                     maxSkew = cap.composed.extent[e2].sectorSkew;
             }
-            say2("deepest skew    ", (long)maxSkew);
+            if (maxSkew != 0 || !gWriteMode)
+                say2("deepest skew    ", (long)maxSkew);
         }
         if (seamBad != 0 || seamFail != 0) {
             say2("SEAM MISMATCHES ", (long)seamBad);
@@ -769,7 +824,8 @@ static void run(void)
     /* ---- and now mount it ---- */
 
     {
-        static MMMountSpec spec;
+        static MMMountSpec  spec;
+        static MMShadowFile shadow;
         short              drvrRef = 0;
         short              driveNum = 0, volRef = 0;
         CntrlParam         cpb;
@@ -796,6 +852,31 @@ static void run(void)
          * question OPEN_ITEMS 2.1 turns on.
          */
         say2("host disk drvr  ", (long)cap.disk.drvrRefNum);
+
+        /*
+         * The shadow, before the mount, so that failing to make one is
+         * reported as itself rather than as a mount error.  A volume-
+         * sized contiguous file beside the image: PBAllocContig either
+         * gets one run or fails, and there is nothing in between.
+         */
+        if (gWriteMode) {
+            MMStatus wst = mm_mac_shadow_create(&cap, &work, &shadow);
+
+            say("--- shadow file ---");
+            say2("shadow st=      ", (long)wst);
+            if (wst != kMMOk) {
+                say2("  OS err=       ", (long)shadow.osErr);
+                mm_mac_capture_close(&cap);
+                return;
+            }
+            say2("shadow runs     ", (long)shadow.runs);
+            if (!shadow.contiguous)
+                say("shadow is in pieces (no contiguous run)");
+            if (shadow.overflowRuns != 0)
+                say2("shadow overflow ", (long)shadow.overflowRuns);
+            say2("cluster bytes   ", (long)shadow.geom.clusterBytes);
+            say2("clusters        ", (long)shadow.geom.clusterCount);
+        }
 
         /* Is the driver reachable at all? */
         cpb.ioCompletion = 0;
@@ -895,7 +976,7 @@ static void run(void)
              * that returns extFSErr is a volume nobody claims.
              */
             gExtFSCalls = -1;
-            e = mm_mac_mount(&cap, drvrRef, false, &spec,
+            e = mm_mac_mount(&cap, &shadow, drvrRef, gWriteMode, &spec,
                              &driveNum, &volRef);
         } else {
             Ptr savedExtFS = LMGetToExtFS();
@@ -903,14 +984,19 @@ static void run(void)
             gExtFSCalls = 0;
             LMSetToExtFS((Ptr)MMExtFSHook);
 
-            /* Read-only, always.  Nothing here opts out (decision 1). */
-            e = mm_mac_mount(&cap, drvrRef, false, &spec,
+            /*
+             * Read-only unless the harness asked otherwise with a marker
+             * file, which is the probe's only way of being told anything
+             * (decision 1: read-only is the default, and opting out is
+             * explicit).
+             */
+            e = mm_mac_mount(&cap, &shadow, drvrRef, gWriteMode, &spec,
                              &driveNum, &volRef);
 
             LMSetToExtFS(savedExtFS);
         }
 
-        if (gExtFSCalls >= 0)
+        if (gExtFSCalls >= 0 && !gWriteMode)
             say2("extfs calls     ", gExtFSCalls);
         if (gExtFSCalls > 0) {
             say2("extfs selector  ", gExtFSSelector);
@@ -955,7 +1041,7 @@ static void run(void)
          * volume and then showed an empty root would otherwise read as a
          * success.
          */
-        {
+        if (!gWriteMode) {
             ParamBlockRec pb;
             static Str255 nm;
             short         idx;
@@ -1036,10 +1122,275 @@ static void run(void)
          * end, because everything below issues reads of its own and they
          * would bury the ones this is about.
          */
-        say_asked_blocks(drvrRef);
+        if (!gWriteMode)
+            say_asked_blocks(drvrRef);
+
+        /*
+         * ---- what a write did ----
+         *
+         * Four questions, and each of them fails differently, which is
+         * why none of them is left to be inferred from another:
+         *
+         *   the block reads back        the write went somewhere
+         *   the BASE block is unchanged it did not go into the image
+         *   the SHADOW block holds it   it went where it was meant to
+         *   the counters moved          it went through the shadow at all
+         *
+         * The last is the one that cannot be seen from outside.  A driver
+         * that quietly wrote through to the image would pass the first
+         * check and fail the second; a driver that kept the write in a
+         * buffer somewhere would pass the first two and fail the third.
+         *
+         * Block 8 rather than a sampled spread: the case being exercised
+         * is a promotion, and a promotion happens once per cluster
+         * wherever it is.  What is sampled instead is the check that the
+         * base did not move — over the whole region HFS itself writes to
+         * when a file is created on the volume, further down.
+         */
+        if (gWriteMode && driveNum != 0) {
+            enum { kWriteBlock = 8 };
+            static uint8_t baseWas[512], pattern[512], back[512], side[512];
+            ParamBlockRec  wpb;
+            MMDevice       sdev;
+            short          k;
+            int            bad = 0;
+
+            say("--- writing, at the driver ---");
+
+            mm_mac_device(&cap, &sdev);
+
+            if (mm_transfer_read(&cap.composed, &sdev, kWriteBlock, 1,
+                                 baseWas, bounce, sizeof(bounce)) != kMMOk) {
+                say("could not read the base block first");
+                bad = 1;
+            }
+
+            for (k = 0; k < 512; k++)
+                pattern[k] = (uint8_t)(0xC0 + (k & 31));
+
+            /*
+             * Straight at .MacMount through the Device Manager, with the
+             * File Manager nowhere in it: this is Prime's write path and
+             * nothing else.
+             */
+            wpb.ioParam.ioCompletion = 0;
+            wpb.ioParam.ioRefNum     = drvrRef;
+            wpb.ioParam.ioVRefNum    = driveNum;
+            wpb.ioParam.ioBuffer     = (Ptr)pattern;
+            wpb.ioParam.ioReqCount   = 512;
+            wpb.ioParam.ioPosMode    = fsFromStart;
+            wpb.ioParam.ioPosOffset  = (long)kWriteBlock * 512L;
+            say2("write err       ", (long)PBWriteSync(&wpb));
+
+            wpb.ioParam.ioCompletion = 0;
+            wpb.ioParam.ioRefNum     = drvrRef;
+            wpb.ioParam.ioVRefNum    = driveNum;
+            wpb.ioParam.ioBuffer     = (Ptr)back;
+            wpb.ioParam.ioReqCount   = 512;
+            wpb.ioParam.ioPosMode    = fsFromStart;
+            wpb.ioParam.ioPosOffset  = (long)kWriteBlock * 512L;
+            say2("read back err   ", (long)PBReadSync(&wpb));
+
+            {
+                short differ = 0;
+
+                for (k = 0; k < 512; k++) {
+                    if (back[k] != pattern[k]) { differ = 1; break; }
+                }
+                say2("read back diff  ", (long)differ);
+                bad = bad || differ;
+            }
+
+            /* The base image, through its own map at the device: this is
+               the block on the user's disk, and it must not have moved. */
+            if (mm_transfer_read(&cap.composed, &sdev, kWriteBlock, 1, side,
+                                 bounce, sizeof(bounce)) != kMMOk) {
+                say("could not re-read the base block");
+                bad = 1;
+            } else {
+                short differ = 0;
+
+                for (k = 0; k < 512; k++) {
+                    if (side[k] != baseWas[k]) { differ = 1; break; }
+                }
+                say2("BASE changed    ", (long)differ);
+                bad = bad || differ;
+            }
+
+            /* And the shadow, through its own map, which is where the
+               bytes were supposed to go. */
+            if (mm_transfer_read(&shadow.composed, &sdev, kWriteBlock, 1,
+                                 side, bounce, sizeof(bounce)) != kMMOk) {
+                say("could not read the shadow block");
+                bad = 1;
+            } else {
+                short differ = 0;
+
+                for (k = 0; k < 512; k++) {
+                    if (side[k] != pattern[k]) { differ = 1; break; }
+                }
+                say2("shadow holds it ", (long)(differ ? 0 : 1));
+                bad = bad || differ;
+            }
+
+            /*
+             * ---- and now the File Manager, writing a real file ----
+             *
+             * Which is the case that matters: HFS rewrites the master
+             * directory block, the allocation bitmap and the catalog, so
+             * this is dozens of blocks and several promotions rather than
+             * one.  What it proves that the block above does not is that
+             * a Macintosh can SAVE into the volume.
+             */
+            {
+                static uint8_t before[512], after[512];
+                uint32_t       sum1 = 0, sum2 = 0, b;
+                short          inner = 0;
+                ParamBlockRec  fpb;
+                static char    text[32];
+
+                /*
+                 * A checksum of the base image over the region HFS
+                 * writes into, taken before and after.  Sampling would
+                 * be the wrong instrument here for the reason decision
+                 * 24 gives — so this is every block of the first 96,
+                 * which covers the MDB, the bitmap and the start of the
+                 * catalog on an 800K volume.
+                 */
+                for (b = 0; b < 96; b++) {
+                    if (mm_transfer_read(&cap.composed, &sdev, b, 1, before,
+                                         bounce, sizeof(bounce)) != kMMOk)
+                        break;
+                    sum1 = mm_dc42_checksum(before, 512, sum1);
+                }
+                if (b != 96)
+                    say2("base blocks     ", (long)b);
+
+                fpb.ioParam.ioCompletion = 0;
+                fpb.ioParam.ioNamePtr    = (StringPtr)"\pMacMount Wrote";
+                fpb.ioParam.ioVRefNum    = volRef;
+                fpb.ioParam.ioVersNum    = 0;
+                say_if("create err      ", (long)PBCreateSync(&fpb));
+
+                fpb.ioParam.ioCompletion = 0;
+                fpb.ioParam.ioNamePtr    = (StringPtr)"\pMacMount Wrote";
+                fpb.ioParam.ioVRefNum    = volRef;
+                fpb.ioParam.ioVersNum    = 0;
+                fpb.ioParam.ioPermssn    = fsRdWrPerm;
+                fpb.ioParam.ioMisc       = 0;
+                e = PBOpenSync(&fpb);
+                say_if("open err        ", (long)e);
+                if (e == noErr) {
+                    inner = fpb.ioParam.ioRefNum;
+
+                    fpb.ioParam.ioCompletion = 0;
+                    fpb.ioParam.ioRefNum     = inner;
+                    fpb.ioParam.ioBuffer     = (Ptr)"written by MacMount";
+                    fpb.ioParam.ioReqCount   = 19;
+                    fpb.ioParam.ioPosMode    = fsFromStart;
+                    fpb.ioParam.ioPosOffset  = 0;
+                    say_if("FM write err    ", (long)PBWriteSync(&fpb));
+
+                    fpb.ioParam.ioCompletion = 0;
+                    fpb.ioParam.ioRefNum     = inner;
+                    say_if("FM close err    ", (long)PBCloseSync(&fpb));
+
+                    /*
+                     * And flush the volume, which is what makes this
+                     * test bite: HFS keeps the master directory block
+                     * and the allocation bitmap in memory and writes
+                     * them when it is told to.  Without this the base-
+                     * image comparison below would be comparing against
+                     * writes that had not happened yet — a green result
+                     * that could not have gone red, which is decision
+                     * 24 exactly.
+                     */
+                    fpb.ioParam.ioCompletion = 0;
+                    fpb.ioParam.ioNamePtr    = 0;
+                    fpb.ioParam.ioVRefNum    = volRef;
+                    say_if("flush err       ", (long)PBFlushVolSync(&fpb));
+
+                    /* And through the volume again, which reads the
+                       catalog back off the shadow. */
+                    fpb.ioParam.ioCompletion = 0;
+                    fpb.ioParam.ioNamePtr    = (StringPtr)"\pMacMount Wrote";
+                    fpb.ioParam.ioVRefNum    = volRef;
+                    fpb.ioParam.ioVersNum    = 0;
+                    fpb.ioParam.ioPermssn    = fsRdPerm;
+                    fpb.ioParam.ioMisc       = 0;
+                    say("FM create, write, flush: ok");
+                    if (PBOpenSync(&fpb) != noErr) {
+                        say("reopen failed");
+                        bad = 1;
+                    } else {
+                        inner = fpb.ioParam.ioRefNum;
+                        if (file_read_ref(inner, 0, text, 19) == kMMOk) {
+                            text[19] = 0;
+                            say("--- read back out of the volume ---");
+                            say(text);
+                        } else {
+                            say("could not read it back");
+                            bad = 1;
+                        }
+                        (void)FSClose(inner);
+                    }
+                } else {
+                    bad = 1;
+                }
+
+                for (b = 0; b < 96; b++) {
+                    if (mm_transfer_read(&cap.composed, &sdev, b, 1, after,
+                                         bounce, sizeof(bounce)) != kMMOk)
+                        break;
+                    sum2 = mm_dc42_checksum(after, 512, sum2);
+                }
+                say2("base sum before ", (long)sum1);
+                say2("base sum after  ", (long)sum2);
+                if (sum1 != sum2) {
+                    say("THE BASE IMAGE WAS WRITTEN TO");
+                    bad = 1;
+                }
+            }
+
+            /* Which paths ran, out of the driver rather than reasoned
+               about: correct bytes do not say whether they went through
+               the shadow. */
+            {
+                CntrlParam     spb;
+                const uint8_t *c;
+
+                spb.ioCompletion = 0;
+                spb.ioNamePtr    = 0;
+                spb.ioVRefNum    = driveNum;
+                spb.ioCRefNum    = drvrRef;
+                spb.csCode       = 1003;          /* kMMShadowCode */
+                if (PBStatusSync((ParmBlkPtr)&spb) != noErr) {
+                    say("shadow status failed");
+                    bad = 1;
+                } else {
+                    c = (const uint8_t *)&spb.csParam[0];
+                    say2("drvr cluster    ", (long)mm_be32(c +  0));
+                    say2("promoted        ", (long)mm_be32(c +  8));
+                    say2("shadow reads    ", (long)mm_be32(c + 12));
+                    say2("shadow writes   ", (long)mm_be32(c + 16));
+                    if (mm_be32(c + 16) == 0) {
+                        say("NOTHING WENT THROUGH THE SHADOW");
+                        bad = 1;
+                    }
+                }
+            }
+
+            if (bad)
+                say("RESULT: the write path is wrong");
+        }
 
         /*
          * ---- an asynchronous read, straight at the driver ----
+         *
+         * Read-only mounts only.  A shadowed mount serves both directions
+         * synchronously through MMShadow — see mm_drvr.c — so running
+         * this against one would measure the path it does not take and
+         * report zero for the one it does.
          *
          * PBReadAsync to .MacMount: the Device Manager, with the File
          * Manager nowhere in it.  What is being checked is that the call
@@ -1052,7 +1403,7 @@ static void run(void)
          * so and moves on; the alternative is a Macintosh that stops with
          * nothing on the screen, which is not a test result.
          */
-        {
+        if (!gWriteMode) {
             ParamBlockRec  apb;
             static uint8_t asyncBuf[512];
             static uint8_t syncBuf[512];
@@ -1298,17 +1649,36 @@ static void run(void)
         if (driveNum != 0) {
             OSErr uerr;
 
+            short sh1 = 0, sh2 = 0;
+
             say("--- the image file the driver carried ---");
             say2("our file refNum  ", (long)cap.file.refNum);
+            if (gWriteMode)
+                say2("shadow refNum    ", (long)shadow.file.refNum);
             uerr = mm_mac_unmount(drvrRef, driveNum);
             say2("unmount          ", (long)uerr);
             if (uerr == noErr) {
-                say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef));
-                say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef));
+                say2("orphan, first ask",
+                     (long)mm_mac_take_orphan(drvrRef, &sh1));
+                say2("orphan, again    ",
+                     (long)mm_mac_take_orphan(drvrRef, &sh2));
+                if (gWriteMode) {
+                    say2("shadow orphan    ", (long)sh1);
+                    say2("shadow again     ", (long)sh2);
+                }
             }
         }
 
-        say("RESULT: mounted and read");
+        /*
+         * The shadow goes with the mount, and the changes in it go too.
+         * Merging is a deliberate, named action (decision 6) and is not
+         * built; nothing here may leave a file behind implying otherwise.
+         */
+        if (gWriteMode)
+            mm_mac_shadow_discard(&shadow);
+
+        say(gWriteMode ? "RESULT: mounted, written and read"
+                       : "RESULT: mounted and read");
     }
 
     mm_mac_capture_close(&cap);

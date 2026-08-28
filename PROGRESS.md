@@ -1469,6 +1469,135 @@ close that, and `tools/get_real_samples.py` is where it would go.
 
 ---
 
+## M26 — writing, into a shadow
+
+`MM_WRITE_IMPLEMENTED` is 1. A Macintosh Plus running System 6.0.8 in
+1 MB creates a file on a mounted disk image, writes it, and reads it back
+— and the image file it came from does not change by a single byte.
+
+**One engine, pointed the other way.** `mm_transfer_write` is
+`mm_transfer_read` with a direction on the cursor: the same
+`mm_map_locate`, the same run boundaries, the same bounce buffer. What is
+new is a read-modify-write wherever a step does not cover whole device
+blocks — every block of a Disk Copy image, since its payload starts 84
+bytes in — because the bytes either side of ours inside that block belong
+to another part of the volume, or to another file. `MMDevice` gained a
+`writeBlocks` beside its `readBlocks`, null on a device nobody may write
+to, and `mm_transfer_write` refuses before issuing anything rather than
+half-way through.
+
+**The shadow machinery needed nothing.** It was written in M0 against
+`MMBlockIO` and had never been connected to anything. Connecting it was
+four adapter functions in `driver/mm_drvr.c` — base read, shadow read,
+shadow write, and the arithmetic that turns a volume byte offset into
+whole device blocks — plus a presence bitmap and a one-block promotion
+buffer as fields of the block Open already reserves. Both directions of a
+shadowed mount go through `mm_shadow_read` and `mm_shadow_write`, because
+a block that has been written has to read back as what was written and
+only the presence bitmap knows which those are.
+
+**Checked by** the host suite — `tests/unit_write.c`, and the check that
+matters there is not that the bytes read back but that **nothing either
+side of them moved**: every write is compared against a copy of the whole
+synthetic disk, with the bytes the map says it was allowed to touch
+masked out. A read-modify-write that forgot to read first passes a
+read-back and fails that.
+
+**And on the machine, which is where the results are.**
+`tools/vmac/probe.py --write` asks four questions with four different
+failure modes — the block reads back, the base block is unchanged, the
+shadow block holds it, and the driver's own counters say the write went
+through the shadow at all — then has the File Manager create a file,
+write it, flush the volume and read it back, and checksums the first 96
+volume blocks of the base image before and after. Those 96 blocks are the
+master directory block, the allocation bitmap and the start of the
+catalog: exactly what HFS rewrites. `478208845 → 478208845`, at the 1 MB
+floor under 6.0.8, again under 7.0.1, and again on a fragmented Disk Copy
+image whose shadow is itself in seven pieces.
+
+**Two things the machine settled, and both were decisions rather than
+bugs.**
+
+*The shadow does not have to be contiguous.* Decision 7 asked for
+`PBAllocContig` so that the shadow would need no map. It needs one
+anyway: the driver may not ask the File Manager where a file's bytes are,
+so every file it touches is an `MMExtentMap` of device offsets. And
+insisting on contiguity means refusing to write to an image on a
+fragmented volume — which is exactly where the image is fragmented too,
+so the remedy fails in the same conditions as the problem. That is
+decision 25 arriving one layer up, and the probe's `--fragment` volume
+demonstrated it by returning `dskFulErr` with half its space free.
+`PBAllocContig` first, `PBAllocate` after it, and the extents overflow
+B-tree walked for the shadow exactly as for the image. What decision 7
+was actually buying — the preallocation, so nothing grows while a write
+is being serviced — is kept without exception. `CLAUDE.md` decision 32.
+
+*The unmount had to move out of the driver.* `drvr_eject` called
+`PBUnmountVol` on its own volume, which worked for four milestones
+because a read-only volume has nothing to flush. On a writable one the
+File Manager writes the master directory block, which is a Prime request
+to a driver that is inside a Control call, and the Device Manager queues
+it behind the Control that is waiting for it. The machine stopped with
+the report half drawn and nothing to read. `mm_mac_unmount` now unmounts
+in application context and then ejects — which is what the Finder already
+does when the volume is dragged to the Trash, and is why the driver's
+eject has always treated `nsvErr` as the ordinary case. The driver keeps
+its own `PBUnmountVol` for anything that ejects without unmounting, and
+refuses with `fBsyErr` rather than hanging when the mount is writable and
+a volume is still there. `CLAUDE.md` decision 33, `MACOS-NOTES.md`.
+
+**Two smaller things cost an iteration each**, both in `MACOS-NOTES.md`:
+`PBAllocContig` is not an inline trap in Retro68 and needs the
+`#pragma parameter` that puts the parameter block in A0 — without it the
+code compiles, links, runs, and reads whatever was in A0; and HFS holds a
+newly allocated file's overflow extents in a cache, so the shadow's runs
+cannot be read off the disk until `PBFlushVol`.
+
+**And it cost eight kilobytes of system heap, which is a milestone in
+itself.** A second extent map in the driver, a presence bitmap, a
+promotion buffer and the code for all of it took `MMDriver` from 5.6 KB
+to 8 KB — and on System 6 that is the *system* heap, which is fixed at
+boot, shared with the control panel (a desk accessory lives there), and
+has to yield the driver's state block in one piece. `.MacMount` stopped
+installing at the 1 MB floor with the Finder resident: Mount answered
+`memFullErr` and MMLog said the driver was not installed at all.
+
+It was found by accident, in the writable run, and then confirmed to
+affect the read-only one too — which is the part worth remembering. It
+had already broken the tier it was found in, and the same build had
+mounted an hour earlier, because heap fragmentation makes it
+intermittent before it is reliable.
+
+Two of the panel's structures turned out to be scratch and moved to the
+stack for nothing — the container's own map, which `MMProbe` now rebuilds
+with `mm_build_map` when it wants it, and the shadow's run list. The
+mount spec's maps became pointers, since the driver copies them before
+the Control call returns. Then three constants gave: `MM_MAX_EXTENTS`
+64 → 48, `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, `MM_DRVR_PRESENCE_BYTES`
+512 → 256. Read-ahead went first because giving costs speed and nothing
+else. `CLAUDE.md` decision 34, and the rule it leaves: anything that
+grows a resident structure gets a run at the floor before it is believed.
+
+**And it found one thing it does not explain.** On System 7, mounting a
+writable image that already carries an old-style `Desktop` file bombs the
+Finder while it converts that file to a desktop database — before
+anything has been clicked. Four runs bound it: read-only on System 7 is
+fine, writable on System 6 is fine, writable on System 7 without a
+desktop file is fine, and `MMProbe --write` on System 7 — the same
+driver, no Finder — is green on every check. So the driver's I/O is not
+what is wrong. It is recorded as a failure in `VERIFIED.md` and not
+worked around; the panel tier runs that sequence with `--no-prime` and
+says why. `OPEN_ITEMS.md` §2.4.
+
+**What this does not do is keep the changes.** Merging is decision 6's
+deliberate, named action; the state machine exists and is tested as pure
+logic, and there is nothing to drive it because driving it needs the
+shadow to survive an unmount — a header, the presence bitmap written into
+it, and somewhere in the panel to say "merge". So the shadow is deleted
+when the volume is unmounted, and the panel says so in the status line
+*before* the user writes anything into it, which is decision 3 applied to
+data rather than to a checkbox. `OPEN_ITEMS.md` §2.4.
+
 ---
 
 ## What has NOT been run

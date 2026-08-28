@@ -76,9 +76,18 @@ System 6 runs still happen there.
 | asynchronous read, completing deferred | — | — | ✓ | ✓ |
 | composition to device offsets | ✓ | ✓ | ✓ | ✓ |
 | read path, incl. bounce buffer | ✓ | ✓ | ✓ | ✓ |
-| shadow geometry, promotion, merge | ✓ | ✓ | ✓ | · |
+| write path, incl. read-modify-write | ✓ | ✓ | ✓ | ✓ |
+| a write that disturbs nothing either side of it | ✓ | ✓ | ✓ | ✓ |
+| shadow geometry and promotion | ✓ | ✓ | ✓ | ✓ |
+| a cluster promoted through a smaller buffer | ✓ | ✓ | ✓ | · |
+| the merge state machine | ✓ | ✓ | ✓ | · |
+| the shadow over two maps on one disk | ✓ | ✓ | ✓ | ✓ |
+| a shadow file made, preallocated and captured | — | — | ✓ | ✓ |
+| a shadow in pieces, out of the overflow B-tree | — | — | — | ✓ |
+| the base image unchanged after a volume is written and flushed | — | — | — | ✓ |
 | capture and mount as one shared layer | — | — | ✓ | ✓ |
 | the image file carried, parked and handed back once | — | — | ✓ | ✓ |
+| the shadow file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
 | the log ring, written | ✓ | ✓ | ✓ | ✓ |
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
@@ -274,6 +283,108 @@ that `iso_basic.iso` did not have is what this precaution is for.
 the step itself, and it is not about MFS — any fixture can be held up to
 the ROM this way.
 
+### Writing, into a shadow
+
+`tools/vmac/probe.py --write` mounts the image for writing and asks four
+questions with four different failure modes. The counters come out of the
+driver's own Status call, because correct bytes do not say which path
+produced them: a driver that quietly wrote through to the image would pass
+the read-back and fail the base check, and one that kept the write in a
+buffer would pass both and report no shadow writes at all.
+
+| | `hfs_800k.img`, 6.0.8, 1M | `hfs_800k.img`, 7.0.1, 4M | `dc42_800k.image` fragmented, 6.0.8, 1M |
+|---|---|---|---|
+| shadow runs | 1 | 1 | 7, four out of the B-tree |
+| clusters promoted | 6 | 6 | 6 |
+| contiguous | ✓ | ✓ | no — allocated in pieces |
+| cluster / clusters | 512 / 1600 | 512 / 1600 | 512 / 1600 |
+| a block written at the driver reads back | ✓ | ✓ | ✓ |
+| the base block is unchanged | ✓ | ✓ | ✓ |
+| the shadow block holds it | ✓ | ✓ | ✓ |
+| File Manager: create, write, flush, reopen, read | ✓ | ✓ | ✓ |
+| base checksum, 96 blocks, before → after | 478208845 → 478208845 | same | same |
+| shadow reads / writes | 9 / 7 | 9 / 7 | 6 / 7 |
+| unmount, and both files handed back once | ✓ | ✓ | ✓ |
+
+**The checksum is the row that matters** and it is taken over every one of
+the first 96 volume blocks, not a sample: that range holds the master
+directory block, the allocation bitmap and the start of the catalog, which
+are exactly what HFS rewrites when a file is created. It is read through
+the *image's* map at device offsets, so it is the bytes on the user's
+disk and not a cached idea of them. `PBFlushVol` runs before the second
+reading, because without it the comparison would be against writes that
+had not happened yet — a green result that could not have gone red.
+
+The fragmented column is the whole machinery at once: the image's payload
+starts 84 bytes into a file in seven pieces, so every volume block is
+device-unaligned and six of them are assembled from two places on the
+disk; the shadow it writes into is itself in seven pieces, four of them
+found by walking the extents overflow B-tree. Both maps are read and
+written through the same bounce buffer, and the base image still checksums
+identically.
+
+What has **not** run: a merge, on any tier above `link`. There is nothing
+to drive one — `OPEN_ITEMS.md` §2.4.
+
+### And by clicking
+
+`tools/vmac/panel.py --write`, on the panel tier, which is the only one
+with a Finder on the machine.
+
+The two systems take the volume away differently and both halves run,
+which is the same split the read-only sequence has: System 6's Finder
+holds the volume, so the Trash is the way and no panel is running when it
+happens; System 7's does not, so the panel's own Unmount succeeds — and
+that is the path that deletes the shadow file.
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the checkbox ticks, and says what writing costs | ✓ | ✓ |
+| mounts, and the status line says "changes are discarded" | ✓ | ✓ |
+| the volume opens in the Finder | ✓ | ✓ |
+| **File > New Folder makes a folder on it** | ✓ | ✓ |
+| dragging to the Trash takes the volume away | ✓ | — |
+| the panel, opened afterwards from nothing, reports the state | ✓ | ✓ |
+| the panel's own Unmount, which is what deletes the shadow | — | ✓ |
+| the driver's log, read back by MMLog | ✓ | ✓ |
+
+The log is the row that says what the folder cost, and it is saved off
+the machine as text rather than photographed:
+
+    open -32 0
+    shadow 512 1600
+    mount 7 1600
+    shread 2 1 ... shwrite 2 1 ... shwrite 16 1 ... shwrite 19 1
+
+Block 2 is the master directory block and 16 to 19 are the catalog: the
+Finder rewriting the volume, every block of it going into the shadow.
+
+**On System 7 the writable run is `--no-prime`, and that is a failure
+being recorded rather than a detail.** A writable image that already
+carries an old-style `Desktop` file makes that Finder convert it to a
+desktop database when the volume appears, and the conversion stops the
+machine — "Finder: illegal instruction", before anything has been
+clicked. Three runs bound it and none of them is the driver:
+
+| | result |
+|---|---|
+| the same image, read-only, System 7 | mounts, opens, reads — ✓ |
+| the same image, writable, System 6 | mounts, folder created — ✓ |
+| the same image, writable, System 7, **primed** | Finder bombs at the mount |
+| the same image, writable, System 7, no Desktop file | mounts, folder created, unmounts — ✓ |
+| `MMProbe --write` on System 7 (no Finder) | every check green |
+
+So writing works on System 7 and the desktop-file conversion does not,
+and nothing narrower than that has been established. It is not diagnosed
+further and it is not worked around in the code — `OPEN_ITEMS.md` §2.4.
+
+**On System 6 the drive queue entry is left behind** after the Trash, and
+the panel says so. That Finder ejects before it unmounts, so the eject
+arrives while the volume is still live — the one case `drvr_eject` has to
+refuse rather than deadlock in. `MACOS-NOTES.md` has it; it is the
+System 7 behaviour arriving on System 6, and the panel's Unmount clears
+it.
+
 ## With Apple's external file system installed
 
 Every `-57` and `-58` above is a machine with nothing on it that could
@@ -378,6 +489,12 @@ the mouse — **System 6.0.8 at 1 MB**, the floor target, with the Finder and
 the Control Panel desk accessory in memory beside the panel; System 7.0.1
 at 4 MB, which is the least it boots in. Every row is a photograph in
 `build/vmac/panel-*.png`.
+
+The two systems take the volume away differently and both halves run,
+which is the same split the read-only sequence has: System 6's Finder
+holds the volume, so the Trash is the way and no panel is running when it
+happens; System 7's does not, so the panel's own Unmount succeeds — and
+that is the path that deletes the shadow file.
 
 | | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
 |---|---|---|

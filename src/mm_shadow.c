@@ -33,8 +33,9 @@
 #define MM_CLUSTER_MIN            512u
 #define MM_CLUSTER_MAX          65536u
 
-MMStatus mm_shadow_geometry(uint32_t imageBytes, uint32_t freeMem,
-                            MMShadowGeom *out)
+MMStatus mm_shadow_geometry_capped(uint32_t imageBytes, uint32_t freeMem,
+                                   uint32_t maxBitmapBytes,
+                                   MMShadowGeom *out)
 {
     uint32_t budget, cluster;
 
@@ -53,6 +54,15 @@ MMStatus mm_shadow_geometry(uint32_t imageBytes, uint32_t freeMem,
     if (budget > MM_BITMAP_BUDGET_MAX)
         budget = MM_BITMAP_BUDGET_MAX;
 
+    /*
+     * The driver's buffer is the other budget, and it is a hard one: the
+     * bitmap lives inside the block Open reserved and nothing there is
+     * ever resized.  Where free memory would allow more, this is what the
+     * cluster size actually follows.
+     */
+    if (maxBitmapBytes != 0 && budget > maxBitmapBytes)
+        budget = maxBitmapBytes;
+
     for (cluster = MM_CLUSTER_MIN; cluster < MM_CLUSTER_MAX; cluster <<= 1) {
         uint32_t count  = (imageBytes + cluster - 1) / cluster;
         uint32_t bitmap = (count + 7u) / 8u;
@@ -65,7 +75,23 @@ MMStatus mm_shadow_geometry(uint32_t imageBytes, uint32_t freeMem,
     out->clusterBytes = cluster;
     out->clusterCount = (imageBytes + cluster - 1) / cluster;
     out->bitmapBytes  = (out->clusterCount + 7u) / 8u;
+
+    /*
+     * The loop gives up at MM_CLUSTER_MAX rather than growing for ever,
+     * so an image large enough can still want more bitmap than there is.
+     * Say so here rather than let mm_shadow_init report kMMErrNoSpace
+     * about a buffer the caller cannot change.
+     */
+    if (maxBitmapBytes != 0 && out->bitmapBytes > maxBitmapBytes)
+        return kMMErrNoSpace;
+
     return kMMOk;
+}
+
+MMStatus mm_shadow_geometry(uint32_t imageBytes, uint32_t freeMem,
+                            MMShadowGeom *out)
+{
+    return mm_shadow_geometry_capped(imageBytes, freeMem, 0, out);
 }
 
 /* ------------------------------------------------------------------ */
@@ -164,22 +190,36 @@ static void shadow_mark(MMShadow *sh, uint32_t cluster)
     sh->presence[cluster >> 3] |= (uint8_t)(1u << (cluster & 7u));
 }
 
-MMStatus mm_shadow_init(MMShadow *sh, const MMBlockIO *base,
-                        const MMBlockIO *shadow, uint32_t freeMem,
-                        uint8_t *presence, uint32_t presenceBytes)
+MMStatus mm_shadow_init_geom(MMShadow *sh, const MMBlockIO *base,
+                             const MMBlockIO *shadow,
+                             const MMShadowGeom *geom,
+                             uint8_t *presence, uint32_t presenceBytes)
 {
-    MMStatus st;
-
-    if (!sh || !base || !shadow || !presence)
+    if (!sh || !base || !shadow || !geom || !presence)
         return kMMErrParam;
     if (!base->read || !shadow->read || !shadow->write)
         return kMMErrParam;
+    /*
+     * The geometry was worked out somewhere else, so it is checked here
+     * rather than trusted: a cluster size that did not divide the volume
+     * the way this one assumes would put virtual block N somewhere other
+     * than block N of the shadow, which is the one thing the whole
+     * arrangement rests on.
+     */
+    if (geom->imageBytes != base->size)
+        return kMMErrParam;
+    if (geom->clusterBytes < MM_CLUSTER_MIN
+        || geom->clusterBytes > MM_CLUSTER_MAX
+        || (geom->clusterBytes & (geom->clusterBytes - 1u)) != 0)
+        return kMMErrParam;
+    if (geom->clusterCount
+            != (geom->imageBytes + geom->clusterBytes - 1) / geom->clusterBytes)
+        return kMMErrParam;
+    if (geom->bitmapBytes != (geom->clusterCount + 7u) / 8u)
+        return kMMErrParam;
 
     mm_zero(sh, (uint32_t)sizeof(*sh));
-
-    st = mm_shadow_geometry(base->size, freeMem, &sh->geom);
-    if (st != kMMOk)
-        return st;
+    sh->geom = *geom;
 
     if (presenceBytes < sh->geom.bitmapBytes)
         return kMMErrNoSpace;
@@ -201,6 +241,24 @@ MMStatus mm_shadow_init(MMShadow *sh, const MMBlockIO *base,
     mm_zero(presence, sh->geom.bitmapBytes);
 
     return kMMOk;
+}
+
+MMStatus mm_shadow_init(MMShadow *sh, const MMBlockIO *base,
+                        const MMBlockIO *shadow, uint32_t freeMem,
+                        uint8_t *presence, uint32_t presenceBytes)
+{
+    MMShadowGeom geom;
+    MMStatus     st;
+
+    if (!base)
+        return kMMErrParam;
+
+    st = mm_shadow_geometry(base->size, freeMem, &geom);
+    if (st != kMMOk)
+        return st;
+
+    return mm_shadow_init_geom(sh, base, shadow, &geom, presence,
+                               presenceBytes);
 }
 
 /* ------------------------------------------------------------------ */
@@ -228,14 +286,24 @@ static uint32_t cluster_bytes_at(const MMShadowGeom *g, uint32_t cluster)
 MMStatus mm_shadow_promote(MMShadow *sh, uint32_t cluster,
                            void *scratch, uint32_t scratchLen)
 {
-    uint32_t off, len;
+    uint32_t off, len, step, done;
     MMStatus st;
 
     if (!sh || !scratch)
         return kMMErrParam;
     if (cluster >= sh->geom.clusterCount)
         return kMMErrRange;
-    if (scratchLen < sh->geom.clusterBytes)
+    /*
+     * Whole 512-byte blocks, as many as the buffer holds.  The cluster
+     * size follows from free memory (decision 8) and the buffer doing the
+     * copying is a fixed field of the driver's one allocation, so the two
+     * are not the same number and the copy has to be a loop.  Everything
+     * either end of it is block-aligned: a cluster is a power of two of at
+     * least 512 and the volume is a whole number of blocks, so the tail
+     * cluster is too.
+     */
+    step = (scratchLen / MM_VBLOCK_BYTES) * MM_VBLOCK_BYTES;
+    if (step == 0)
         return kMMErrNoSpace;
 
     if (mm_shadow_present(sh, cluster))
@@ -246,13 +314,17 @@ MMStatus mm_shadow_promote(MMShadow *sh, uint32_t cluster,
     if (len == 0)
         return kMMErrRange;
 
-    st = sh->base.read(sh->base.ctx, off, scratch, len);
-    if (st != kMMOk)
-        return st;
+    for (done = 0; done < len; done += step) {
+        uint32_t take = (len - done < step) ? len - done : step;
 
-    st = sh->shadow.write(sh->shadow.ctx, off, scratch, len);
-    if (st != kMMOk)
-        return st;
+        st = sh->base.read(sh->base.ctx, off + done, scratch, take);
+        if (st != kMMOk)
+            return st;
+
+        st = sh->shadow.write(sh->shadow.ctx, off + done, scratch, take);
+        if (st != kMMOk)
+            return st;
+    }
 
     shadow_mark(sh, cluster);
     return kMMOk;
@@ -269,6 +341,12 @@ MMStatus mm_shadow_read(MMShadow *sh, uint32_t offset, void *buf,
     uint32_t done = 0;
 
     if (!sh || !buf)
+        return kMMErrParam;
+    /* A shadow that was never initialised has a cluster size of zero, and
+       the loop below divides by it.  In driver context that is a bus
+       error with nothing to read afterwards, so it is checked rather than
+       assumed. */
+    if (sh->geom.clusterBytes == 0)
         return kMMErrParam;
     if (offset > sh->geom.imageBytes || len > sh->geom.imageBytes - offset)
         return kMMErrRange;
@@ -304,6 +382,8 @@ MMStatus mm_shadow_write(MMShadow *sh, uint32_t offset, const void *buf,
     uint32_t done = 0;
 
     if (!sh || !buf || !scratch)
+        return kMMErrParam;
+    if (sh->geom.clusterBytes == 0)
         return kMMErrParam;
     if (offset > sh->geom.imageBytes || len > sh->geom.imageBytes - offset)
         return kMMErrRange;

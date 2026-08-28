@@ -576,6 +576,109 @@ which is how the test harness delivers a "late" answer by hand.
 
 *Where:* `mac/mm_probe.c`, `probe_iodone` and `probe_defer_finish`.
 
+### The System 6 system heap is small, fixed, and shared with the panel
+
+A control panel under System 6 without MultiFinder is a desk accessory,
+and a desk accessory's memory comes out of the **system heap** — the same
+place the driver's code is loaded into and the same place
+`NewPtrSysClear` allocates from.  More RAM in the machine does not help:
+the System 6 system heap is sized at boot and does not grow.
+
+So the panel's one handle, the `DRVR` resource, and the driver's state
+block are all competing for the same tens of kilobytes, and the driver's
+state block is the one that has to come out **in one piece**.  When the
+write path pushed it from 5.6 KB to 8 KB, `.MacMount` stopped installing
+at the 1 MB floor with the Finder resident: `Mount` answered `memFullErr`
+and MMLog said the driver was not installed at all.
+
+It fails intermittently before it fails reliably, because it is
+fragmentation as much as exhaustion — the same build mounted at 21:47 and
+did not at 22:20.  Anything that grows a resident structure needs a run at
+the floor before it is believed.
+
+*Where:* `driver/mm_drvr.h` — `MM_DRVR_BOUNCE_BYTES`,
+`MM_DRVR_PRESENCE_BYTES; `include/macmount.h` — `MM_MAX_EXTENTS`.
+
+### `PBUnmountVol` from a driver's own Control routine deadlocks a writable volume
+
+The instance of the rule above that cost a machine, and it is worth its
+own entry because it ran correctly for four milestones before it did.
+
+`.MacMount`'s eject control call genuinely unmounts (decision 18), so it
+called `PBUnmountVol` on its own volume from inside `Control`.  On a
+**read-only** volume nothing is dirty, the File Manager issues no I/O,
+and the call returns.  On a **writable** one the File Manager writes the
+master directory block — a Prime request to `.MacMount`, which is inside
+a Control call at that moment.  The Device Manager queues the write
+behind the Control that is waiting for it, and the two wait for each
+other for ever.  From outside: the report stops mid-line and the machine
+never comes back.  No alert, no MacsBug, nothing to read.
+
+The way out is not inside the driver.  Whoever asks for the unmount does
+it in application context first, and the eject that follows finds no
+volume and only removes the drive queue entry.  That is not a special
+path — it is what the Finder already does when the user drags the volume
+to the Trash, which is why the driver's eject has always treated
+`nsvErr` as the ordinary case.
+
+The driver keeps its own `PBUnmountVol` for whoever ejects without
+unmounting, and refuses with `fBsyErr` when the mount is writable and a
+volume is still on the drive.  A refusal somebody can act on beats a
+machine that has to be restarted.
+
+*Measured:* Macintosh Plus, System 6.0.8, 1 MB, writable mount of
+`hfs_800k.img`.
+*Where:* `mac/mm_mac.c`, `mm_mac_unmount`; `driver/mm_drvr.c`,
+`drvr_eject`.
+
+### A System 6 Finder ejects before it unmounts, so a writable volume leaves its drive behind
+
+The other half of the entry above, and it is the price of the guard.
+
+Dragging a volume to the Trash under 6.0.8 sends `.MacMount` an eject
+control call *while the volume is still in the VCB queue*; the Finder
+unmounts afterwards.  That is why the read-only teardown works the way
+`MACOS-NOTES` has said since M13 — the driver's own `PBUnmountVol` is
+what lets the volume go, and nothing is left over.
+
+On a **writable** mount that call is the deadlock above, so `drvr_eject`
+refuses it with `fBsyErr` when a volume is still there.  The Finder
+ignores the refusal, unmounts the volume itself, and the drive queue
+entry survives with no volume on it.  No alert, no stranded volume — the
+disk goes from the desktop exactly as it should — but the entry is left,
+which is the state the panel already knows how to describe and to clear:
+"Drive 7 is left over with no volume. Unmount it."
+
+That is the System 7 behaviour arriving on System 6, and it is a trade
+rather than a bug: a leftover entry with a button that clears it against
+a machine that has to be restarted.
+
+*Measured:* Macintosh Plus, 6.0.8, 1 MB, writable mount dragged to the
+Trash.
+*Where:* `driver/mm_drvr.c`, `drvr_eject`.
+
+### HFS holds a new file's extents in memory until the volume is flushed
+
+The extents overflow B-tree is read the way this driver reads everything
+— off the disk through the host's own driver, at composed device offsets
+— and that cannot see a node the File Manager is still holding in a
+cache.
+
+A file that has just been created and allocated on a fragmented volume
+lands in more runs than an FCB holds, so the rest of its extents are
+records in that tree, and they are not on the disk yet.  The walk finds
+no records at all and returns "no overflow records", which reads as a
+file whose three descriptors ought to have been enough — a wrong answer
+rather than a missing one.
+
+`PBFlushVol` on the host volume, after the allocation and before asking
+where the bytes are, is the whole fix.  It does not arise for the image
+file, which was written long before anybody opened it.
+
+*Measured:* the shadow file of a writable mount on the probe's
+`--fragment` volume: `kMMErrNotFound` with no OS error behind it.
+*Where:* `mac/mm_mac.c`, `mm_mac_shadow_create`.
+
 ### PBReadAsync may return 1, and 1 is not an error
 
 When the host driver takes an asynchronous request and will finish it
@@ -654,6 +757,15 @@ it is there. That failure is indistinguishable from an unmountable image.
   `-Warray-bounds` fails the build. There is no other way to reach them;
   `mac/` is compiled with `-Wno-array-bounds` and nothing else is.
   (`Makefile`, `mac/CMakeLists.txt`)
+- **`PBAllocContig` is not in any import library Retro68 links**, and its
+  `PBAllocContig(pb, async)` declaration is glue rather than an inline
+  trap — glue is not built `-mpcrel`, which a code resource cannot have.
+  The trap is `_Allocate` with the contiguous bit, `$A210` beside
+  `PBAllocateSync`'s `$A010`, and it takes its parameter block in A0: it
+  needs the `#pragma parameter __D0 f(__A0)` the headers use for every
+  other register trap. **Without the pragma it compiles, links and runs**,
+  reading whatever happened to be in A0 — which is how it came back
+  `kMMErrNoSpace` with no OS error behind it. (`mac/mm_mac.c`)
 - **Mounting a volume does not put an icon on the desktop.** The Finder
   learns about disks from a disk-inserted event and from nothing else, so
   a volume mounted with `PBMountVol` alone is completely usable through
