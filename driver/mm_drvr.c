@@ -56,13 +56,21 @@
 #define kMMOrphanRefCode 1002   /* the image file of a mount that went */
 
 /*
- * TODO(spike): the volume is presented in 512-byte blocks, because that
- * is what the File Manager expects and what HFS uses.  Whether Foreign
- * File Access will attach to a synthetic drive queue entry — and whether
- * it wants 2048-byte logical blocks when it does — is unresolved, and it
- * decides whether ISO 9660 support is a cheap reuse of Apple's stack or a
- * full external file system.  Keep the presentation a named constant so
- * the answer is a one-line change.
+ * The volume is presented in 512-byte blocks, because that is what the
+ * File Manager expects and what HFS uses.
+ *
+ * This used to be a TODO(spike): an ISO 9660 volume has 2048-byte logical
+ * blocks, and whether Apple's Foreign File Access would want them from us
+ * decided whether ISO 9660 was a cheap reuse of Apple's stack or a full
+ * external file system.  It is answered, on the machine: with Foreign
+ * File Access and ISO 9660 File Access installed, an ISO 9660 volume
+ * mounts on this drive queue entry and the File Manager reads a file out
+ * of it, with the presentation below unchanged.  A 2048-byte logical
+ * block is four of ours, so a translator asking for whole ones is already
+ * asking for something we can serve.  VERIFIED.md has the runs.
+ *
+ * It stays a named constant anyway.  It costs nothing, and the next
+ * translator to meet this driver may not be that one.
  */
 #define kMMPresentedBlockSize  MM_VBLOCK_BYTES
 

@@ -63,19 +63,25 @@ branch that finishes from an interrupt later is written but has never run
 — see `VERIFIED.md`, which keeps that distinction rather than rounding it
 up.
 
-ISO 9660 does not mount yet, but it is no longer an open question how it
-will. The File Manager offers our invented drive queue entry to the
-external file system hook exactly as it would a real CD-ROM drive's —
-measured — and Foreign File Access is media-independent and makes no calls
-to a driver beyond Read and Write, which is all `.MacMount` serves. What
-is left is getting Apple's translators onto a test volume.
+**ISO 9660 mounts too, which means CD images work.** Give the Macintosh
+Apple's Foreign File Access — the extension every Mac that ever had a
+CD-ROM drive has — and an ISO image and a 2352-byte Mode 1 CD track both
+appear on the desktop under System 6.0.8 at the 1 MB floor, and the Finder
+lists and opens what is inside them. Including a fragmented track, whose
+five runs come partly out of the extents overflow B-tree and whose seams
+fall inside a sector's payload: the whole machine, at once.
 
-Not yet: writing, the shadow file, and ISO 9660 mounting.
+Nothing in MacMount is selected by file system. The driver presents
+512-byte blocks for an ISO 9660 volume exactly as it does for HFS, and
+Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
+fetches the extensions for the test machine; `make macextfs` runs it.
+
+Not yet: writing and the shadow file.
 
 ```
 $ make check
 ...
-322508 checks, 0 failures
+325706 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
 check_driver: 4974 bytes
@@ -91,17 +97,20 @@ make cdev     # the control panel, as a Control Panel document
 make check    # all three
 ./ci.sh       # everything, plus sanitizers and a 32-bit build
 
-tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1
+tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1,
+                      #       and Apple's Foreign File Access
 make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
 make macprobe7        # the same again on System 7.0.1, same emulated machine
+make macextfs         # ISO 9660, with Apple's translators installed
 make maccdev          # drive the control panel with the mouse, seven runs
 make macapp           # the Mac applications: MMProbe, and MMLog below
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
-`.gitignore` covers it: a Macintosh Plus ROM and System 6.0.8 are Apple's
-and must never be committed. It is deliberately not under `build/`, which
+`.gitignore` covers it: a Macintosh Plus ROM, System 6.0.8 and the CD-ROM
+software Foreign File Access comes in are Apple's and must never be
+committed. It is deliberately not under `build/`, which
 `make clean` removes — re-downloading 80 MB because someone cleaned a
 build is not a reasonable thing to do to anybody. If the sibling
 MacExtract project's cache is already populated it copies from there
@@ -450,8 +459,9 @@ tool will produce.
 
 Two of the three this file used to list are answered, and the answers are
 in `MACOS-NOTES.md`: Foreign File Access *would* attach to a synthetic
-drive queue entry, measured, so ISO 9660 is a reuse of Apple's stack and
-not a project of its own; and the Deferred Task Manager is **not** on the
+drive queue entry — measured first, and since then it has actually mounted
+one — so ISO 9660 is a reuse of Apple's stack and not a project of its
+own; and the Deferred Task Manager is **not** on the
 Plus under System 6.0.8, though it is under 7.0.1 on the same hardware,
 which is why nothing here reasons from the ROM.
 
@@ -459,5 +469,7 @@ Still open, and marked `TODO(spike)` in the code:
 
 - Does a period-style cdev behave under Mac OS 9.2.2's Appearance Manager?
   There is a cdev now, so this is a thing that can be run.
-- 512-byte or 2048-byte logical blocks for an ISO volume?
 - Which debugger actually runs on a 68000?
+
+And one more is answered since: an ISO volume wants **512-byte** logical
+blocks from us, which was the reasoned expectation and is now a mount.

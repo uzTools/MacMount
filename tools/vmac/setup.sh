@@ -16,6 +16,11 @@
 #     mv-4M/minivmac    4 MB Mac Plus, all out
 #     mv-1M/minivmac    1 MB Mac Plus, all out — the floor target
 #     mv-4M-1x, mv-1M-1x  the same at authentic 7 MHz
+#     cdromsetup.dsk    Apple's CD-ROM software 5.0.1, an 800K floppy image
+#     extfs/            the three files unpacked out of it, as MacBinary:
+#                       Foreign File Access, High Sierra File Access and
+#                       ISO 9660 File Access — Apple's external file
+#                       system, which is what mounts an ISO 9660 volume
 #
 # RAM size and speed are both COMPILE-time options in Mini vMac, which is
 # why there are four builds rather than four flags. 1 MB is the floor target
@@ -84,6 +89,19 @@ fetch() {   # fetch <url> <dest> <sha256>
     mv "$2.part" "$2"
 }
 
+# Apple's ISO 9660 stack — Foreign File Access and the two File Access
+# modules it loads.  OPEN_ITEMS 2.3 called finding a pinnable copy "a
+# scavenging problem", because these never shipped as a standalone
+# artefact: they came inside Apple's CD-ROM drive software.  This is one
+# such distribution, an 800K floppy image, with a URL and a SHA-256 like
+# everything else here.
+#
+# Version 5.0.1, dated December 1993.  What that means for the floor
+# target is a question for the machine and not for this file; the runs
+# are in VERIFIED.md.
+CDSW_URL=https://archive.org/download/cd-rom-setup-for-macintosh/CD-ROM%20Setup.dsk
+CDSW_SHA=5ecd806ed3d116fe53933c4e202ae289dbeab2d5b1b7cd2f9c4b4a0faba714fd
+
 fetch "$MV_URL" minivmac.src.tgz "$MV_SHA"
 fetch "$SYS_URL"  System6.hfv    "$SYS_SHA"
 fetch "$SYS7_URL" System7.hfv    "$SYS7_SHA"
@@ -101,6 +119,35 @@ open("vMac.ROM", "wb").write(zipfile.ZipFile("macroms.zip").read(sys.argv[1]))
 PY
     check vMac.ROM "$ROM_SHA" || { echo "setup: ROM SHA-256 mismatch" >&2; exit 1; }
     rm -f macroms.zip
+fi
+
+fetch "$CDSW_URL" cdromsetup.dsk "$CDSW_SHA"
+
+# The three files out of it, as MacBinary so the resource forks survive —
+# an INIT with no resource fork is an empty file.  Extracted once, here,
+# rather than every time a probe runs: hfsutils works through a per-user
+# current volume, and two runs mounting disks at the same time would
+# fight over it.
+if [ -e extfs/stamp ] && [ "$(cat extfs/stamp)" = "$CDSW_SHA" ]; then
+    echo "have extfs/"
+else
+    command -v hmount >/dev/null || {
+        echo "setup: hfsutils is needed to unpack cdromsetup.dsk" >&2; exit 1; }
+    rm -rf extfs; mkdir extfs
+    hmount cdromsetup.dsk >/dev/null
+    hcd ':CD-ROM Software'
+    for f in "Foreign File Access" "High Sierra File Access" \
+             "ISO 9660 File Access"; do
+        hcopy -m "$f" "extfs/$f.bin"
+    done
+    humount cdromsetup.dsk >/dev/null 2>&1 || true
+    for f in "Foreign File Access" "High Sierra File Access" \
+             "ISO 9660 File Access"; do
+        [ -s "extfs/$f.bin" ] || {
+            echo "setup: $f did not come out of cdromsetup.dsk" >&2; exit 1; }
+    done
+    echo "$CDSW_SHA" > extfs/stamp
+    echo "unpacked extfs/ from cdromsetup.dsk"
 fi
 
 build_mv() {    # build_mv <dir> <memsize> <speed>

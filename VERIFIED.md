@@ -46,6 +46,7 @@ System 6 runs still happen there.
 |---|---|---|---|---|
 | detection, all in-scope formats | ✓ | ✓ | ✓ | see below |
 | the external file system hook is offered our drive | — | — | — | ✓ |
+| an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
 | HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
@@ -84,8 +85,8 @@ tried to mount.
 | `hfs_800k.img` — raw HFS | 62/62, 4M and 1M | ✓ 4M, 1M | ✓ |
 | `dc42_800k.image` — Disk Copy 4.2 | 62/62, 4M and 1M | ✓ 4M, 1M | ✓ |
 | `apm_hfs.img` — Apple Partition Map | 62/62, 1M | ✓ 1M | ✓ |
-| `cd_mode1_2352.bin` — Mode 1 CD track | 42/42, 1M | `-57` | — |
-| `iso_basic.iso` — raw ISO 9660 | 42/42, 1M | `-57` | — |
+| `cd_mode1_2352.bin` — Mode 1 CD track | 46/46, 1M | `-57` | — |
+| `iso_basic.iso` — raw ISO 9660 | 46/46, 1M | `-57` | — |
 | `mfs_400k.img` — synthetic MFS | 62/62, 1M | `-60` | — |
 
 And on a volume whose free space was deliberately broken into 128 KB holes,
@@ -98,6 +99,7 @@ so the file lands in more runs than a file control block can hold:
 | `hfs_800k.img` — raw HFS | 1 | 0 | ✓ 4M | ✓ |
 | `dc42_800k.image` — Disk Copy 4.2, fragmented | 7 | 6/6 | ✓ 4M | ✓ |
 | `iso_basic.iso` — raw ISO 9660 | 1 | 0 | `-58` | — |
+| the same, with Foreign File Access installed | 1 | 0 | ✓ 4M | ✓ |
 
 The virtual-volume layer being identical from System 6 to 9.2.2 was a
 design claim in `CLAUDE.md` and is now a result for one system above the
@@ -119,7 +121,7 @@ MacMount does, which is the point.
 |---|---|---|---|---|---|---|
 | `hfs_800k.img` — raw HFS | 7 | 62/62, 4M and 1M | 0 | 0 | ✓ 4M, 1M | ✓ |
 | `dc42_800k.image` — Disk Copy 4.2 | 7 | 62/62, 1M | 6/6 | 0 | ✓ 1M | ✓ |
-| `cd_mode1_2352.bin` — Mode 1 CD track | 5 | 42/42, 1M | 2/2 | 1568 | `-57` | — |
+| `cd_mode1_2352.bin` — Mode 1 CD track | 5 | 46/46, 1M | 2/2 | 1568 | `-57` | — |
 
 Three shapes of seam, and they fail in three different places.
 
@@ -142,9 +144,11 @@ fragmented track and not the exotic one. "deepest skew 1568" is the proof
 the run reached it — a seam in the ECC field would have needed no skew and
 reported zero, which is what the first attempt did.
 
-Its `-57` is `noMacDskErr` and says nothing about the map: the 42-block
-comparison is what verifies the map, and ISO 9660 still needs something to
-claim the volume (`OPEN_ITEMS.md` §2.3).
+Its `-57` is `noMacDskErr` and says nothing about the map: the 46-block
+comparison is what verifies the map. **Every `-57` and `-58` in the three
+tables above is a stock system with nothing installed that could claim an
+ISO 9660 volume.** Give the same machine Apple's translators and the same
+images mount; that is the section below.
 
 **"seam blocks 6/6" means all six were read and compared, not sampled.**
 The probe finds them from the composed map and checks each one explicitly,
@@ -208,6 +212,60 @@ level; see "Never run anywhere".
 hand-written master directory block with no directory and no allocation map
 behind it; it exists to exercise detection. The File Manager is right to
 refuse it. MFS mounting is untested, not broken.
+
+## With Apple's external file system installed
+
+Every `-57` and `-58` above is a machine with nothing on it that could
+claim an ISO 9660 volume. `probe.py --extfs` and `panel.py --extfs` put
+Apple's Foreign File Access and its two File Access modules in the System
+Folder — version 5.0.1, out of the CD-ROM software distribution
+`tools/vmac/setup.sh` fetches and unpacks — and the same images become
+volumes. `make macextfs`.
+
+| image | system | runs | seams | deepest skew | blocks agree | mounts | root listed | file read back |
+|---|---|---|---|---|---|---|---|---|
+| `iso_basic.iso` | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | `README.TXT`, `DATA.BIN` | ✓ |
+| `iso_basic.iso` | 7.0.1, 4M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_mode1_2352.bin` | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
+
+"file read back" is `README.TXT` opened on the mounted volume and its 27
+bytes compared: `MacMount ISO 9660 fixture.` — File Manager → ISO 9660
+File Access → `.MacMount` → the host disk's driver, and back.
+
+**The last row is the one worth having.** A 2352-byte Mode 1 CD track in
+five runs, two of which come out of the extents overflow B-tree, with a
+run boundary 1568 bytes into a sector's payload, sync pattern and header
+stripped and ECC skipped per sector, every block assembled through the
+bounce buffer — and an ISO 9660 file system mounted on top of all of it,
+at the 1 MB floor. Every piece of machinery this project has built, in
+one run.
+
+**Nothing in MacMount changed to make any of it happen.** The driver
+presents 512-byte blocks exactly as it does for HFS, the map is the same
+map, and no code anywhere is selected by file system. That was the bet
+`OPEN_ITEMS.md` §2.3 made and it is the result.
+
+**`root listed` is a measurement and not decoration.** The first run
+mounted the volume, reported `MACMOUNT TEST` and 23 blocks — and had an
+empty root, because `tools/make_fixtures.py` wrote `path table size 0`
+and Apple's translator finds directories through the path table. Volume
+name and size right, contents absent: a volume that mounts and looks like
+a working volume, which is the failure `CLAUDE.md` decision 19 is about.
+Had the probe only tried to open a file by name, the run would have shown
+one error on a screen full of correct numbers. The fixtures now carry both
+path tables; our own parser still does not read them.
+
+**Two probe calls had to change, and they are about the File Manager
+rather than about us.** `PBGetCatInfo` and `PBHOpen` with `ioDirID = 2`
+answer `-120` on a volume Foreign File Access has just mounted — an
+external file system serves the calls it chooses to, and a directory ID
+is an HFS idea. The flat `PBGetFInfo` and `PBOpen` work on both kinds of
+volume, and are what the probe uses now.
+
+**What has not run:** High Sierra File Access, which is installed
+alongside the other two and has no fixture; and writing to any of this,
+which does not exist anywhere (§2.4).
 
 ## The control panel
 
@@ -329,6 +387,27 @@ container.
 | a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
 | an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57` | — | `panel-sys6-isobasic-*` |
 | an MFS volume | `mfs_400k.img` — identified, refused `-60` | — | `panel-sys6-mfs400k-*` |
+
+And with Apple's Foreign File Access installed, where the two refusals
+above become volumes. `--until open`, because the slot question is
+answered above and what these add is a file system:
+
+| run | mounted | what the Finder shows | photographs |
+|---|---|---|---|
+| an ISO 9660 volume | `iso_basic.iso`, on drive 7 | `MACMOUNT TEST`, 2 items, `README.TXT` and `DATA.BIN`, 46K in disk, padlocked | `panel-sys6-isobasic-extfs-*` |
+| a CD track | `cd_mode1_2352.bin`, on drive 7 | the same | `panel-sys6-cdmode12352-extfs-*` |
+| System 7.0.1 | `iso_basic.iso`, 4 MB | the same | `panel-sys7-isobasic-extfs-*` |
+
+The panel calls the second one "2352-byte CD track, ISO 9660, 46K",
+volume `MACMOUNT TEST`, and then "Mounted read-only on drive 7" — the
+same panel, the same sentence, for a CD image and for an 800K floppy
+image, which is the uniformity the product is.
+
+**The two refusal rows above were photographed before the ISO fixtures
+gained their path tables**, so the size in those photographs is 42K where
+it is 46K here. The refusal itself is unchanged and is re-measured in the
+probe tier with the current fixture — `-57`, `noMacDskErr`, on a machine
+with nothing installed to claim the volume.
 
 **Both mounts in a run land on drive 7.** That number is the result, not
 the mount: one slot, given up when the *Finder* took the first volume away
@@ -489,6 +568,10 @@ corrected. An image made from a real disk already has one. See
 - **A fragmented image mounted from a multi-level extents tree.** The test
   volume's tree is one leaf deep; the index-node descent is covered on the
   host only.
+- **High Sierra File Access.** It is installed beside the ISO 9660 one in
+  every `--extfs` run and nothing has put a High Sierra volume in front of
+  it. There is no fixture and no reason to think it differs — same hook,
+  same reads — but that is a reason and not a result.
 - **`.cue` sheet parsing on a Macintosh.** The `.bin` was mounted by
   content detection; nothing has read a `.cue` on the Mac.
 - **Writing from the control panel.** The checkbox has never been enabled,

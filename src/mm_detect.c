@@ -295,14 +295,15 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
             /*
              * On a hybrid disc both an HFS volume and an ISO 9660 file
              * system describe the same blocks.  HFS wins: it is in ROM on
-             * every target machine, while ISO 9660 needs Foreign File
-             * Access to attach to a synthetic drive queue entry, and
-             * whether it does is still an open question.
+             * every target machine, while ISO 9660 needs Apple's Foreign
+             * File Access installed to attach to our drive queue entry.
              *
-             * TODO(spike): does Foreign File Access attach to a synthetic
-             * drive queue entry?  If it does not, ISO 9660 stops being a
-             * cheap reuse of Apple's stack and becomes a full external
-             * file system, and this preference becomes the only path.
+             * That it does attach is now measured rather than hoped for —
+             * an ISO 9660 volume mounts on a Macintosh Plus under System
+             * 6.0.8 and the File Manager reads a file out of it — so this
+             * is a preference between two things that work, not a
+             * fallback from one that might not.  It still prefers HFS,
+             * because HFS needs nothing installed.
              */
             if (info->fs == kMMFSUnknown) {
                 info->fs = kMMFSISO9660;

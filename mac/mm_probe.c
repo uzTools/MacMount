@@ -67,6 +67,16 @@
  */
 #define DEFER_MARKER  "\pDefer"
 
+/*
+ * The other marker file the harness may leave on the test volume.  It
+ * means Apple's Foreign File Access and its File Access modules are in
+ * the System Folder of the boot volume — OPEN_ITEMS 2.3 — and so the
+ * measuring stub below must stay out of ToExtFS: it declines every
+ * volume it is offered, which is the right answer when nothing else is
+ * listening and the wrong one when something is.
+ */
+#define EXTFS_MARKER  "\pExtFS"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
@@ -77,6 +87,7 @@ static short gCol = 8;
 /* Whether to mount through the deferring test driver, and its reference
    number once it is open.  See DEFER_MARKER. */
 static Boolean gUseDefer = false;
+static Boolean gExtFSInstalled = false;
 static short   gDeferRef = 0;
 
 /*
@@ -514,6 +525,13 @@ static void run(void)
         gUseDefer = (PBHGetFInfoSync(&fpb) == noErr);
         if (gUseDefer)
             say("--- deferring host driver requested ---");
+
+        fpb.fileParam.ioNamePtr   = (StringPtr)EXTFS_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        gExtFSInstalled = (PBHGetFInfoSync(&fpb) == noErr);
+        if (gExtFSInstalled)
+            say("--- Foreign File Access installed ---");
     }
 
     /*
@@ -757,7 +775,19 @@ static void run(void)
         if (gDeferRef != 0)
             say("defer: mounting through the shim");
 
-        {
+        if (gExtFSInstalled) {
+            /*
+             * Apple's external file system is the thing being tested, so
+             * nothing of ours goes in front of it.  The stub answers one
+             * question — is our drive offered to the hook at all — and
+             * that question is settled (VERIFIED.md); asking it again
+             * here would cost the answer to this one, because a stub
+             * that returns extFSErr is a volume nobody claims.
+             */
+            gExtFSCalls = -1;
+            e = mm_mac_mount(&cap, drvrRef, false, &spec,
+                             &driveNum, &volRef);
+        } else {
             Ptr savedExtFS = LMGetToExtFS();
 
             gExtFSCalls = 0;
@@ -770,8 +800,9 @@ static void run(void)
             LMSetToExtFS(savedExtFS);
         }
 
-        say2("extfs calls     ", gExtFSCalls);
-        if (gExtFSCalls != 0) {
+        if (gExtFSCalls >= 0)
+            say2("extfs calls     ", gExtFSCalls);
+        if (gExtFSCalls > 0) {
             say2("extfs selector  ", gExtFSSelector);
             say2("extfs ioTrap    ", gExtFSTrap);
             say2("extfs drive     ", gExtFSDrive);
@@ -806,24 +837,78 @@ static void run(void)
          * disk's driver, and the File Manager never learns that the
          * volume is a file on another volume.
          */
+        /*
+         * First, what the volume says is on it, by index rather than by
+         * name.  On an HFS image this is a formality; on an ISO 9660 one
+         * it is the measurement — the names come out of the image through
+         * whatever claimed the volume, and a translator that mounted a
+         * volume and then showed an empty root would otherwise read as a
+         * success.
+         */
         {
-            HParamBlockRec hp;
+            ParamBlockRec pb;
+            static Str255 nm;
+            short         idx;
+
+            for (idx = 1; idx <= 8; idx++) {
+                pb.fileParam.ioCompletion = 0;
+                pb.fileParam.ioNamePtr    = nm;
+                pb.fileParam.ioVRefNum    = volRef;
+                pb.fileParam.ioFVersNum   = 0;
+                pb.fileParam.ioFDirIndex  = idx;
+                if (PBGetFInfoSync(&pb) != noErr)
+                    break;
+                next_line();
+                DrawString((ConstStr255Param)"\proot item      ");
+                DrawString(nm);
+            }
+            if (idx == 1)
+                say("root listed nothing");
+        }
+
+        /*
+         * Then read one out.  Three candidate names, because the file
+         * names are not ours to choose: an HFS image made by hfsutils
+         * has "Read Me", and an ISO 9660 one has README.TXT under
+         * whichever spelling the translator presents — with the version
+         * suffix the standard requires, or without it.  Which one opened
+         * is not printed, because the listing above has just shown what
+         * is there.
+         *
+         * Both of these are the flat calls rather than the HFS ones, and
+         * that is not a style choice.  PBGetCatInfo and PBHOpen with
+         * ioDirID = 2 answered -120 on a volume Foreign File Access had
+         * just mounted: an external file system serves the calls it
+         * chooses to serve, and a directory ID is an HFS idea. The name
+         * and the volume reference are all any of them need.
+         */
+        {
+            ParamBlockRec  pb;
             short          inner = 0;
             static char    text[64];
             long           want = 27;
+            const unsigned char *names[3];
+            short          which;
 
-            hp.ioParam.ioCompletion = 0;
-            hp.ioParam.ioNamePtr    = (StringPtr)"\pRead Me";
-            hp.ioParam.ioVRefNum    = volRef;
-            hp.fileParam.ioDirID    = 2;
-            hp.ioParam.ioPermssn    = fsRdPerm;
-            hp.ioParam.ioMisc       = 0;
+            names[0] = (const unsigned char *)"\pRead Me";
+            names[1] = (const unsigned char *)"\pREADME.TXT";
+            names[2] = (const unsigned char *)"\pREADME.TXT;1";
 
-            e = PBHOpenSync(&hp);
+            e = fnfErr;
+            for (which = 0; which < 3 && e != noErr; which++) {
+                pb.ioParam.ioCompletion = 0;
+                pb.ioParam.ioNamePtr    = (StringPtr)names[which];
+                pb.ioParam.ioVRefNum    = volRef;
+                pb.ioParam.ioVersNum    = 0;
+                pb.ioParam.ioPermssn    = fsRdPerm;
+                pb.ioParam.ioMisc       = 0;
+                e = PBOpenSync(&pb);
+            }
+
             if (e != noErr) {
                 say2("open Read Me    ", (long)e);
             } else {
-                inner = hp.ioParam.ioRefNum;
+                inner = pb.ioParam.ioRefNum;
                 if (file_read_ref(inner, 0, text, (uint32_t)want) == kMMOk) {
                     text[want] = 0;
                     say("--- read through the mounted volume ---");

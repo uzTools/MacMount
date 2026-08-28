@@ -70,8 +70,44 @@ def dir_record(lba, length, flags, name):
     return bytes(rec)
 
 
+def path_table_record(lba, parent, name=b"\x00"):
+    """One path table record: the directory's extent, and whose child it is.
+
+    A path table is how a reader that does not want to walk the directory
+    tree finds a directory, and Apple's ISO 9660 File Access is such a
+    reader — an image without one mounts, reports the right volume name
+    and the right size, and then has an empty root.  That was measured,
+    not assumed: the first fixture here had `path table size 0`, and on a
+    Macintosh Plus it produced exactly that volume.  See VERIFIED.md.
+    """
+    rec = bytearray()
+    rec += bytes([len(name), 0])          # identifier length, extended attrs
+    rec += b"\x00\x00\x00\x00"            # extent, filled in by the caller
+    rec += b"\x00\x00"                    # parent, likewise
+    rec += name
+    if len(rec) % 2:
+        rec += b"\x00"
+    return bytes(rec), lba, parent
+
+
+def path_table(root_lba, big):
+    """The whole path table for a volume whose only directory is the root.
+
+    Two copies exist on every ISO 9660 volume and differ only in byte
+    order — which is the same both-endian problem the volume descriptor
+    has, and the reason this is written out twice here rather than once
+    and byte-swapped.
+    """
+    rec, lba, parent = path_table_record(root_lba, 1)
+    rec = bytearray(rec)
+    struct.pack_into(">I" if big else "<I", rec, 2, lba)
+    struct.pack_into(">H" if big else "<H", rec, 6, parent)
+    return bytes(rec)
+
+
 def pvd(volume_id, space_blocks, root_lba, root_len,
-        block_size=SECTOR, msb_space=None, version=1):
+        block_size=SECTOR, msb_space=None, version=1,
+        pt_size=0, lpt_lba=0, mpt_lba=0):
     s = bytearray(b"\x00" * SECTOR)
     s[0] = 1                                     # primary volume descriptor
     s[1:6] = b"CD001"
@@ -84,7 +120,9 @@ def pvd(volume_id, space_blocks, root_lba, root_len,
     s[120:124] = both16(1)                       # volume set size
     s[124:128] = both16(1)                       # volume sequence number
     s[128:132] = both16(block_size)
-    s[132:140] = both32(0)                       # path table size
+    s[132:140] = both32(pt_size)                 # path table size
+    s[140:144] = struct.pack("<I", lpt_lba)      # type-L path table
+    s[148:152] = struct.pack(">I", mpt_lba)      # type-M path table
     s[156:190] = dir_record(root_lba, root_len, 0x02, b"\x00")
     s[813:830] = b"\x00" * 17                    # creation date, unset
     return bytes(s)
@@ -100,9 +138,12 @@ def terminator():
 
 def build_iso(volume_id, files, msb_space=None, block_size=SECTOR):
     """A minimal but structurally valid ISO 9660: 16 empty system-area
-    sectors, a PVD, a terminator, a root directory and the file data."""
-    root_lba = 18
-    data_lba = 19
+    sectors, a PVD, a terminator, both path tables, a root directory and
+    the file data."""
+    lpt_lba = 18
+    mpt_lba = 19
+    root_lba = 20
+    data_lba = 21
 
     root = bytearray()
     root += dir_record(root_lba, SECTOR, 0x02, b"\x00")   # "."
@@ -114,12 +155,18 @@ def build_iso(volume_id, files, msb_space=None, block_size=SECTOR):
         lba += (len(content) + SECTOR - 1) // SECTOR
     root += b"\x00" * (SECTOR - len(root))
 
+    lpt = path_table(root_lba, False)
+    mpt = path_table(root_lba, True)
+
     total = lba
     out = bytearray()
     out += b"\x00" * (16 * SECTOR)
     out += pvd(volume_id, total, root_lba, SECTOR,
-               block_size=block_size, msb_space=msb_space)
+               block_size=block_size, msb_space=msb_space,
+               pt_size=len(lpt), lpt_lba=lpt_lba, mpt_lba=mpt_lba)
     out += terminator()
+    out += lpt + b"\x00" * (SECTOR - len(lpt))
+    out += mpt + b"\x00" * (SECTOR - len(mpt))
     out += bytes(root)
     for _name, content in files:
         pad = (-len(content)) % SECTOR

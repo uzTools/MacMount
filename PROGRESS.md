@@ -24,7 +24,7 @@ not "works", and the difference has cost this project two afternoons.
   injected block interfaces.
 - A log ring for driver-context diagnostics.
 
-**Checked by** `make test`: 322,508 checks over 20 committed fixtures,
+**Checked by** `make test`: 325,706 checks over 20 committed fixtures,
 green under ASan + UBSan + the alignment sanitizer, as a 32-bit build, and
 on big-endian m68k under `qemu-m68k` (`make m68ktest`). The heaviest test
 runs every fixture through detection at every prefix length with the buffer
@@ -890,6 +890,81 @@ new *image* in front of the panel; this found a documented fact by putting
 a second *system* in front of the same row. Both are the same move.
 
 `make maccdev` runs all of it, and `make check` is green.
+
+---
+
+## M19 — ISO 9660, mounted
+
+`tools/vmac/setup.sh`, `tools/vmac/probe.py`, `tools/vmac/panel.py`,
+`tools/make_fixtures.py`, `mac/mm_probe.c`, `driver/mm_drvr.c`,
+`src/mm_detect.c`, `Makefile`, the ISO fixtures. **No change to the
+driver, the map, the capture or the panel** — the one C change outside a
+comment is in the probe, and it is about how the probe asks questions.
+
+**An ISO 9660 volume mounts.** On a Macintosh Plus under System 6.0.8 at
+the 1 MB floor target, with Apple's Foreign File Access and its ISO 9660
+File Access module in the System Folder: `iso_basic.iso` becomes a volume
+called `MACMOUNT TEST` on drive 7, the Finder opens it and lists
+`README.TXT` and `DATA.BIN`, and the File Manager reads
+"MacMount ISO 9660 fixture." out of it. The same on System 7.0.1.
+
+**And so does a CD track.** `cd_mode1_2352.bin` — 2352-byte Mode 1
+sectors, sync pattern and header stripped and ECC skipped by the extent
+map — mounts the same way and reads the same file back. Including the
+fragmented one: five runs, two of which the extents overflow B-tree
+supplies, with a run boundary 1568 bytes into a sector's payload. Every
+piece of machinery this project has built, at once, with an ISO 9660 file
+system on top of it.
+
+That is what `OPEN_ITEMS.md` §2.3 was for, and the bet it made was that
+nothing of ours would have to change. Nothing did. The driver still
+presents 512-byte blocks; the map is the same map; no code is selected by
+file system anywhere. The `TODO(spike)` on `kMMPresentedBlockSize` asked
+whether an ISO volume would want 2048-byte logical blocks from us, and
+the answer is that a translator asking for whole ones is asking for four
+of ours, which is what the constant already served.
+
+**The sourcing problem is solved, and it was the whole of the item.**
+Apple's translators never shipped as a standalone artefact — they are
+inside the CD-ROM software Apple shipped with its drives — so §2.3 called
+this "a scavenging problem". One such distribution is an 800K floppy
+image on the Internet Archive; `setup.sh` fetches it by URL against a
+SHA-256, exactly as it does the ROM and the System images, and unpacks
+Foreign File Access, High Sierra File Access and ISO 9660 File Access
+out of it. `--extfs` installs them: loose in the System Folder on System
+6, in Extensions on System 7, which is the one thing about installing an
+extension that differs between them.
+
+**One thing was wrong, and it was a fixture.** The first run mounted the
+volume, reported the volume name and the right size — and had an empty
+root, `open Read Me -120`. `tools/make_fixtures.py` wrote `path table
+size 0`, because our own parser walks the directory tree and never needed
+a path table; Apple's translator finds directories through it. That is
+exactly the failure decision 19 names: a volume that mounts, looks like a
+working volume, and is not. The fixtures now carry both path tables, and
+the host suite is green over the regenerated set — 325,706 checks.
+
+Two smaller things had to change to see any of it:
+
+- **The probe's ToExtFS stub had to stay out of the way.** It records a
+  call and returns `extFSErr`, which is the right answer when nothing
+  else is listening and is exactly wrong when something is: a volume that
+  the external file system declines is a volume nobody claims. With
+  `--extfs` the stub is not installed at all, and `extfs calls` is not
+  printed rather than printed as a zero that would mean the opposite of
+  what it says.
+- **The read-back had to stop using HFS calls.** `PBGetCatInfo` and
+  `PBHOpen` with `ioDirID = 2` answered `-120` on a volume Foreign File
+  Access had just mounted: an external file system serves the calls it
+  chooses to serve, and a directory ID is an HFS idea. The flat
+  `PBGetFInfo` and `PBOpen` work on both. The probe now also lists the
+  root by index before reading anything, because on an ISO volume the
+  names come out of the image through somebody else's translator and
+  that listing is the measurement — the run that showed an empty root
+  would otherwise have read as a success with one open that failed.
+
+`make macextfs` runs all six: three probes and three panel sequences,
+System 6 at 1 MB and System 7. `make check` is green.
 
 ---
 

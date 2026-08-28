@@ -44,6 +44,19 @@ VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 VOLUME_NAME = "MMTest"
 IMAGE_NAME = "Test.img"
 
+# Apple's external file system, unpacked by setup.sh.  The order matters
+# only in that Foreign File Access is the INIT and the other two are the
+# modules it goes looking for.
+EXTFS_FILES = ["Foreign File Access",
+               "High Sierra File Access",
+               "ISO 9660 File Access"]
+
+# Where an extension lives, which is the one thing about installing one
+# that is not the same on the two systems: System 6 has no Extensions
+# folder and loads INITs straight out of the System Folder.
+EXTFS_FOLDER = {"6": "System Folder",
+                "7": "System Folder:Extensions"}
+
 # The stock system images setup.sh fetches.  Same emulated Macintosh Plus,
 # same 68000, same ROM for both — so anything that differs between them is
 # the operating system and nothing else, which is what makes running both
@@ -85,6 +98,13 @@ def main():
                     help="put the image on a floppy-sized volume (1440 KB) "
                          "rather than the usual one, to see whether the "
                          "host driver differs — OPEN_ITEMS 2.1")
+    ap.add_argument("--extfs", action="store_true",
+                    help="install Apple's Foreign File Access and its two "
+                         "File Access modules in the System Folder, so that "
+                         "an ISO 9660 volume has something to claim it — "
+                         "OPEN_ITEMS 2.3.  Also tells MMProbe to leave "
+                         "ToExtFS alone, since its measuring stub declines "
+                         "every volume and would decline this one")
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -120,6 +140,14 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "Defer"))
+    if args.extfs:
+        # Asked for the same way --defer is: MMProbe is a boot shell with
+        # no command line, so a file on the test volume is how it is told
+        # anything at all.
+        marker = os.path.join(work, "ExtFS")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "ExtFS"))
     if args.floppy:
         # 1440 KB exactly: a size a Macintosh would call a floppy.  The
         # question is whether Mini vMac serves it through anything other
@@ -142,6 +170,17 @@ def main():
         # stripped that far is a machine that may not boot, and there is
         # no memory pressure to justify finding out.
         mkboot.append("--keep-extras")
+    if args.extfs:
+        folder = EXTFS_FOLDER[args.system]
+        for name in EXTFS_FILES:
+            host = os.path.join(VMAC_HOME, "extfs", name + ".bin")
+            if not os.path.exists(host):
+                raise SystemExit("probe: no %s — run tools/vmac/setup.sh"
+                                 % host)
+            # --resource, not --data: these are code resources and a
+            # data-fork copy of one is an empty file.
+            mkboot.append("--resource")
+            mkboot.append("%s:%s:%s" % (host, folder, name))
     run(*mkboot)
 
     subprocess.run([sys.executable, os.path.join(HERE, "run.py"), boot,
@@ -152,7 +191,8 @@ def main():
           % (args.out, args.system, args.mem, os.path.basename(args.image),
              ", fragmented" if args.fragment else "",
              (", floppy-sized host" if args.floppy else "")
-             + (", deferring host" if args.defer else "")))
+             + (", deferring host" if args.defer else "")
+             + (", Foreign File Access" if args.extfs else "")))
 
 
 if __name__ == "__main__":

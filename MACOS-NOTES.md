@@ -140,6 +140,57 @@ to decide what happened.
 *Symptom:* none — this is a measurement, not a bug.
 *Where:* `mac/mm_extfs.S`, `mac/mm_probe.c`.
 
+### A measuring stub in ToExtFS keeps the real one out
+
+The stub above records the call and returns `extFSErr` — "not mine",
+which is the right answer when nothing else is listening. Leave it
+installed on a machine that *has* Foreign File Access and the volume is
+declined by the thing standing in front of the file system that would
+have claimed it. There is one hook and it is a single address, not a
+chain.
+
+So a run that wants an ISO 9660 volume to mount does not install the
+stub at all, and reports "not asked" rather than a zero that reads as
+"never called".
+
+*Symptom:* an ISO image refused on a machine with the extensions
+installed, exactly as on one without.
+*Where:* `mac/mm_probe.c`, guarded by the `ExtFS` marker file.
+
+### Foreign File Access finds directories through the path table
+
+An ISO 9660 volume with `path table size 0` and no path table location
+**mounts**. `PBHGetVInfo` gives the right volume name and the right block
+count, and the root directory is empty: an opened file is `-43`, an
+indexed listing returns nothing.
+
+The image is not malformed by our own parser's standards, which walks the
+directory records the volume descriptor points at and never looks at a
+path table. Apple's ISO 9660 File Access does look, and a reader that
+finds no directories has no files.
+
+The failure mode is the dangerous one: a volume that mounts and looks
+like a working volume. Nothing short of listing the root shows it.
+
+*Symptom:* a mounted ISO 9660 volume with an empty root.
+*Where:* `tools/make_fixtures.py`, which now writes both path tables.
+
+### An external file system serves the calls it chooses to
+
+On a volume Foreign File Access has mounted, `PBGetCatInfo` and `PBHOpen`
+with `ioDirID = 2` answer **`-120`**, `dirNFErr`. A directory ID is an
+HFS idea and the translator is not HFS. The flat calls — `PBGetFInfo`
+and `PBOpen`, name plus volume reference and nothing else — work, and
+work on an HFS volume too.
+
+Anything that has to read from both kinds of volume should use the flat
+ones. `-120` from a volume that plainly mounted is this, not a broken
+mount.
+
+*Symptom:* `-120` opening a file at the root of a mounted ISO 9660
+volume.
+*Where:* `mac/mm_probe.c`.
+
 ### Preserve A0 across the external file system hook
 
 The hook is entered with A0 pointing at the parameter block the File

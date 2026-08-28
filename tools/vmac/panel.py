@@ -77,6 +77,15 @@ SYSTEMS = {
     "7": ("System7.hfv", "4M"),
 }
 
+# Apple's external file system, unpacked by setup.sh, and where an
+# extension lives on each system.  Same list and same rule as probe.py;
+# see OPEN_ITEMS 2.3.
+EXTFS_FILES = ["Foreign File Access",
+               "High Sierra File Access",
+               "ISO 9660 File Access"]
+EXTFS_FOLDER = {"6": "System Folder",
+                "7": "System Folder:Extensions"}
+
 
 def run(*args, **kw):
     r = subprocess.run(args, capture_output=True, text=True,
@@ -872,6 +881,8 @@ def photo_tag(args):
         tag += "-" + stem.replace("_", "")
     if args.fragment:
         tag += "-frag"
+    if args.extfs:
+        tag += "-extfs"
     if args.keep_extras:
         tag += "-stock"
     return tag
@@ -911,6 +922,10 @@ def main():
                          "pieces, so the capture must walk the extents "
                          "overflow B-tree — with the Finder in memory beside "
                          "the panel, which the probe tier cannot do")
+    ap.add_argument("--extfs", action="store_true",
+                    help="install Apple's Foreign File Access and its two "
+                         "File Access modules, so that an ISO 9660 volume "
+                         "has something to claim it — OPEN_ITEMS 2.3")
     ap.add_argument("--keep-extras", action="store_true",
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
@@ -967,6 +982,15 @@ def main():
               "%s:MMLog" % os.path.abspath(args.log_app)]
     if args.system != "6" or args.keep_extras:
         mkboot.append("--keep-extras")
+    if args.extfs:
+        folder = EXTFS_FOLDER[args.system]
+        for name in EXTFS_FILES:
+            host = os.path.join(VMAC_HOME, "extfs", name + ".bin")
+            if not os.path.exists(host):
+                raise SystemExit("panel: no %s — run tools/vmac/setup.sh"
+                                 % host)
+            mkboot.append("--resource")
+            mkboot.append("%s:%s:%s" % (host, folder, name))
     run(*mkboot)
 
     for path in (emulator(args.mem), rom()):

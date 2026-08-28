@@ -39,7 +39,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. Still to verify: that a period-style cdev behaves under 9.2.2 (Appearance Manager). Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
-| File system | yes | HFS is free (in ROM). ISO 9660 goes through Apple's Foreign File Access stack — **settled**, see `OPEN_ITEMS.md` §2.3: the File Manager offers our synthetic drive to the external file system hook, and Foreign File Access is media-independent and makes no driver calls but Read and Write. The "write our own external file system" fallback is cancelled; do not start it. |
+| File system | yes | HFS is free (in ROM). ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC. No native PPC driver — mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -159,9 +159,8 @@ relitigate — and what tells you when a new situation is the same shape.
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
 
-**Answered, and moved out of this list:** whether Foreign File Access can attach to a synthetic drive queue entry — it can, see `OPEN_ITEMS.md` §2.3. And, in `MACOS-NOTES.md`, whether `DTInstall` is available on the Plus's 128K ROM. It is not — `_DTInstall` resolves to `_Unimplemented` — so an asynchronous completion routine must finish the work itself and call `IODone` rather than defer it. And `-57` is `noMacDskErr`, not `extFSErr`; those are one apart and say opposite things, and this file's predecessors had them the wrong way round.
+**Answered, and moved out of this list:** whether Foreign File Access can attach to a synthetic drive queue entry — it can, and it has: an ISO 9660 volume mounts, see `OPEN_ITEMS.md` §2.3. With it, whether an ISO volume wants 512-byte or 2048-byte logical blocks from us — 512 is right, which was the reasoned expectation and is now a result, and `kMMPresentedBlockSize` in `driver/mm_drvr.c` stays a named constant anyway. And, in `MACOS-NOTES.md`, whether `DTInstall` is available on the Plus's 128K ROM. It is not — `_DTInstall` resolves to `_Unimplemented` — so an asynchronous completion routine must finish the work itself and call `IODone` rather than defer it. And `-57` is `noMacDskErr`, not `extFSErr`; those are one apart and say opposite things, and this file's predecessors had them the wrong way round.
 
-- **512-byte or 2048-byte logical blocks for an ISO volume?** A reasoned expectation that 512 is right — a 2048-byte logical block is four of ours, so a translator reading whole ones is already aligned — but not a result. A named constant in `driver/mm_drvr.c`.
 - **Which debugger actually runs on a 68000** (TMON, an old MacsBug) — do not assert an answer.
 
 ## Where things stand
@@ -175,6 +174,14 @@ including a Disk Copy image in seven runs, six of whose volume blocks are
 assembled from two places on the disk each, and a 2352-byte CD track in
 five runs with a payload split across two places. The same is true on
 System 7.0.1 on the same machine, with no code selected by version.
+
+**And ISO 9660 mounts.** Apple's Foreign File Access and its ISO 9660
+File Access module claim the volume on our drive queue entry: a raw ISO
+and a 2352-byte Mode 1 CD track — including a fragmented one whose payload
+splits inside a sector — both appear on the desktop of a Macintosh Plus
+running System 6.0.8 at the 1 MB floor, and the Finder lists and reads
+what is inside them. `tools/vmac/setup.sh` fetches the extensions;
+`--extfs` installs them.
 
 **And there is a control panel.** On both systems — System 6.0.8 at the
 1 MB floor, with the Finder and the Control Panel desk accessory in memory

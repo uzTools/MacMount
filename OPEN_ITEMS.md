@@ -245,65 +245,60 @@ rather than discovered: it needs a contiguous free run the size of the
 whole image, and the volume that fragmented the file is often the volume
 that has no such run.
 
-### 2.3 ISO 9660 — the question is closed, the work is not
+### 2.3 ISO 9660 — mounted, and what is left is not architecture
 
-**The decision this item existed to make is made: reuse Apple's stack.
-Do not write our own external file system.** Two independent legs, one
-measured and one documented.
+**Done, on the machine.** With Apple's Foreign File Access and its two
+File Access modules in the System Folder, an ISO 9660 volume mounts on
+`.MacMount`'s drive queue entry, the Finder lists what is inside it, and
+the File Manager reads a file out of it — on a Macintosh Plus under
+System 6.0.8 at the 1 MB floor target, and under System 7.0.1.
+`VERIFIED.md` has the runs, including a 2352-byte Mode 1 CD track and a
+fragmented one.
 
-**Measured, on a Macintosh Plus under System 6.0.8.** A stub in `ToExtFS`
-across `PBMountVol` (`mac/mm_extfs.S`, `MACOS-NOTES.md`):
+Nothing in MacMount changed to make that happen. The driver presents
+512-byte blocks, exactly as it did for HFS; the map is the same map; no
+code is selected by file system. That was the whole bet of this item and
+it is paid.
 
-|  | `hfs_800k.img` | `iso_basic.iso` |
-|---|---|---|
-| hook called | 0 | **1** |
-| trap | — | `$A00F`, `_MountVol` |
-| drive | — | ours |
+**The sourcing problem is solved and pinned.** These never shipped as a
+standalone artefact, which is why this item called finding them "a
+scavenging problem". They are inside Apple's CD-ROM drive software, and
+one such distribution is an 800K floppy image on the Internet Archive:
+`tools/vmac/setup.sh` fetches it by URL, checks a SHA-256 like everything
+else there, and unpacks Foreign File Access, High Sierra File Access and
+ISO 9660 File Access into `vmac/extfs/`. `probe.py --extfs` and
+`panel.py --extfs` install them — loose in the System Folder on System 6,
+in Extensions on System 7, which is the one thing about installing an
+extension that is not the same on the two systems.
 
-The HFS column is what makes the ISO column mean something: the hook fires
-exactly when the File Manager cannot identify the volume itself, and it
-fires about *our* drive. Nothing about the drive queue entry being
-invented rather than a real CD-ROM drive's stopped the offer.
+**One thing had to change, and it was a fixture rather than the code.**
+`iso_basic.iso` was hand-written with `path table size 0`, and Apple's
+translator finds directories through the path table. The volume mounted,
+reported the right name and the right size, and had an empty root — the
+exact shape of failure `CLAUDE.md` decision 19 is about, a thing that
+mounts and looks like a working volume. `tools/make_fixtures.py` now
+writes both path tables. Our own parser never needed them and still does
+not read them; a fixture that only satisfies the reader that wrote it is
+not a fixture.
 
-**Documented, by Apple.** The remaining worry was that Foreign File
-Access, written for CD-ROM drives, would interrogate the drive before
-claiming a volume. It does not:
+What is left, none of it architectural:
 
-> Foreign File Access is designed to be media-independent and doesn't make
-> any calls to the driver except the standard Read and Write calls.
-
-> Neither the High Sierra File Access nor the ISO 9660 File Access file
-> system translator assumes anything about the drive in question — you can
-> build an ISO 9660 conforming floppy, and it will be correctly handled.
-
-— *The Ins And Outs Of ISO 9660 And High Sierra*, `develop` issue 3.
-
-Standard Read calls are exactly what `.MacMount` serves. So the two legs
-compose: the File Manager offers our drive to the hook, and the thing on
-the other end of the hook does not care what kind of drive it is.
-
-**What is left is sourcing, not architecture.** A demonstrated mount needs
-Foreign File Access, High Sierra File Access and ISO 9660 File Access on
-the test volume, and they are not a standalone artefact — they shipped
-inside Apple's CD-ROM software distributions, so there is no URL and
-SHA-256 to add to `tools/vmac/setup.sh` the way the ROM and System 6.0.8
-have one. Finding a pinnable copy is the next step, and it is a
-scavenging problem.
-
-Two consequences worth writing down now:
-
-- **The fallback is cancelled.** `CLAUDE.md`'s architecture table offers
-  "our own external file system as fallback". On this evidence it is not
-  needed, and it would be weeks of work against undocumented VCB and
-  vRefNum conventions with a hung machine as the failure mode. Do not
-  start it on a hunch.
-- **512-byte presentation is probably right, and still untested.** The
-  driver presents 512-byte blocks and refuses a request that is not a
-  whole number of them. An ISO 9660 volume has 2048-byte logical blocks,
-  which is four of ours, so a translator reading whole logical blocks asks
-  for offsets and counts that are already 512-aligned. That is a reasoned
-  expectation from the quotation above, not a result. The presentation
-  size is a named constant in `driver/mm_drvr.c` if it turns out wrong.
+- **The extensions are a dependency the user must supply.** MacMount
+  cannot ship Apple's translators, so an ISO image mounts only on a
+  machine that has Foreign File Access installed — which every Mac that
+  ever had a CD-ROM drive does. The panel should say so when it refuses
+  an ISO: right now it reports the number the system gave it (`-57` on
+  System 6, `-58` on System 7), which is accurate and does not tell the
+  user what to install. That is a string, and it belongs with §2.6.
+- **High Sierra is installed and untested.** There is no fixture for it
+  and no reason to think it differs — it goes through the same hook and
+  the same reads — but nothing has run.
+- **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
+- **A hybrid disc** — `hybrid_apm_iso.img` — still exposes its HFS
+  partition by preference (decision 4 and `src/mm_detect.c`). Now that
+  both file systems demonstrably mount, which one a hybrid should offer
+  is a question with two working answers rather than one, and the panel
+  has nowhere to ask it. Not urgent; worth knowing it is now a choice.
 
 ### 2.4 Writing
 

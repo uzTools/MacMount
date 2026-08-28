@@ -338,9 +338,11 @@ macprobe: macapp
 #                one in 147, which is what sectorSkew describes
 #
 # The CD case reports PBMountVol -57.  That is noMacDskErr — the File
-# Manager not recognising an ISO 9660 volume, which is correct — and not
-# about the map: the 42-block comparison above it is what says the map is
-# right.  See OPEN_ITEMS 2.3.
+# Manager not recognising an ISO 9660 volume by itself, which is correct
+# on a machine with nothing installed to recognise one — and not about the
+# map: the block comparison above it is what says the map is right.  Give
+# the machine Apple's translators and the same image mounts; that is the
+# macextfs target below.
 # The tier above the floor: System 7.0.1 on the SAME emulated Macintosh
 # Plus, same 68000, same ROM.  Only the operating system changes, so
 # anything that behaves differently is the OS and not the machine.
@@ -366,10 +368,48 @@ macprobefrag: macapp
 	    --image fixtures/cd_mode1_2352.bin \
 	    -o build/vmac/probe-frag-cd-1M.png
 
+# ISO 9660, with the file system that mounts it.
+#
+# Everything else here runs on a stock system with nothing installed.
+# This one installs Apple's Foreign File Access and its two File Access
+# modules, which is what an ISO 9660 volume needs to be claimed by
+# anything at all, and is the only tier where an ISO image becomes a
+# volume rather than an error number.  tools/vmac/setup.sh fetches them.
+#
+# Both halves matter and they answer different questions.  The probe says
+# the map is right and the File Manager can read through it; the panel
+# says somebody can do it by clicking, with a Finder in memory at the
+# 1 MB floor.
+macextfs: macapp cdev
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/iso_basic.iso \
+	    -o build/vmac/iso-extfs-sys6-1M.png
+	# The one that needs every part of the machinery at once: five runs
+	# out of the extents overflow B-tree, seams inside a sector's
+	# payload, sync and ECC stripped per sector, and an ISO 9660 file
+	# system on top of all of it.
+	python3 tools/vmac/probe.py --extfs --mem 1M --fragment \
+	    --image fixtures/cd_mode1_2352.bin \
+	    -o build/vmac/iso-extfs-sys6-1M-cd2352-frag.png
+	python3 tools/vmac/probe.py --extfs --system 7 \
+	    --image fixtures/iso_basic.iso \
+	    -o build/vmac/iso-extfs-sys7.png
+	# --no-prime: priming hands the image to the emulator as a writable
+	# floppy so a System 6 Finder can put a Desktop file on it, and Mini
+	# vMac takes 800K and 1.4M raw floppies and nothing else.  An ISO
+	# 9660 volume is read-only anyway and its translator does not want
+	# one.
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/iso_basic.iso
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_mode1_2352.bin
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 7 --image fixtures/iso_basic.iso
+
 check: test m68ktest m68k
 
 clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test fixtures m68k m68ktest cdev macapp macprobe \
-        macprobefrag macprobe7 maccdev check clean
+        macprobefrag macprobe7 macextfs maccdev check clean
