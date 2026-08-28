@@ -696,10 +696,18 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
          * track we recognise and do not present; a sheet whose files
          * outnumber its tracks kept no name for the one we want, which
          * makes it a sheet we cannot act on.
+         *
+         * And "no data track" is only a fact about the disc when the
+         * whole sheet fitted.  A sheet longer than MM_MAX_TRACKS stops
+         * at the sixteenth, so a disc whose data track comes after that
+         * has one — saying it is an audio CD would be a confident,
+         * wrong answer about somebody's disc.
          */
-        cap->info.refused = (st == kMMErrUnsupported) ? kMMFormatMode2XA
-                          : (st == kMMErrNotFound)    ? kMMFormatCueAudio
-                                                      : kMMFormatCueUnreadable;
+        cap->info.refused =
+            (st == kMMErrUnsupported)                       ? kMMFormatMode2XA
+          : (st == kMMErrNotFound && work->cue.truncated)   ? kMMFormatCueTooMany
+          : (st == kMMErrNotFound)                          ? kMMFormatCueAudio
+                                                            : kMMFormatCueUnreadable;
         return st;
     }
 

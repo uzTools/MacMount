@@ -111,13 +111,13 @@ void test_text(void)
      * format added without one shows up in the panel as a sentence about
      * nothing.
      */
-    for (i = 0; i <= (int)kMMFormatCueUnreadable + 2; i++) {
+    for (i = 0; i <= (int)kMMFormatCueTooMany + 2; i++) {
         const char *s = mm_format_text((MMFormatId)i);
 
         CHECK(strlen(s) > 0);
         fits("format", s);
     }
-    for (i = 0; i <= (int)kMMFSISO9660 + 2; i++) {
+    for (i = 0; i <= (int)kMMFSHighSierra + 2; i++) {
         const char *s = mm_filesystem_text((MMFilesystem)i);
 
         CHECK(strlen(s) > 0);
@@ -141,7 +141,7 @@ void test_text(void)
         for (i = 0; i <= (int)kMMContainerRaw524; i++) {
             int j;
 
-            for (j = 0; j <= (int)kMMFSISO9660; j++) {
+            for (j = 0; j <= (int)kMMFSHighSierra; j++) {
                 /* The wrapper goes in front when there is one, so the
                    longest line the panel can build has it. */
                 strcpy(line, mm_wrapper_text(kMMWrapperMacBinary));

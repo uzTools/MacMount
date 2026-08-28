@@ -98,6 +98,8 @@ const char *mm_format_text(MMFormatId id)
         return "Audio CD: there is no data track on it";
     case kMMFormatCueUnreadable:
         return "Cue sheet: it cannot be read";
+    case kMMFormatCueTooMany:
+        return "Cue sheet: too many tracks to read";
     default:
         return "Format not supported";
     }

@@ -1169,6 +1169,15 @@ cannot make one. A track that was dropped may perfectly well be in this
 file. `MM_TRACKS_TEXT_MIN` went from 48 to 64 and
 `tests/unit_text.c` holds the new worst case to the panel's 44 characters.
 
+The same rule caught a refusal this change had just made untrue.
+"Audio CD: there is no data track on it" is a statement about the disc,
+and a sheet that stopped at the sixteenth track cannot make it — a CD
+Extra album with sixteen songs and the data last has a data track we did
+not see. `kMMFormatCueTooMany` — "Cue sheet: too many tracks to read" —
+is that case, and `mm_cue_mount_target`'s `kMMErrNotFound` is now
+documented as a statement about the sheet as parsed rather than about the
+disc. Found by being asked why the limit is sixteen at all.
+
 **High Sierra is recognised, named, and mounts — and its directory does
 not read.** ISO 9660's predecessor is one parser asking one question about
 its input (decision 23): `mm_iso_parse_pvd` finds "CD001" at byte 1 or

@@ -611,6 +611,11 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   and a data track in that position would present the dropped tracks as
   part of its volume — decision 19, arriving from the other direction.
 
+  And one refusal had to be split, because truncation made it false: a
+  disc whose data track is past the sixteenth has one, so "Audio CD:
+  there is no data track on it" is now reserved for sheets that fitted
+  and `kMMFormatCueTooMany` says the other thing.
+
   Not run on a Macintosh: no such disc image exists in the fixtures, and
   the sentence is held to the panel's width by `tests/unit_text.c`
   instead.

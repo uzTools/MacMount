@@ -245,7 +245,15 @@ typedef enum {
     kMMFormatCueSheet,      /* cue text where an image was expected         */
     kMMFormatCueMissing,    /* the image it names is not in the folder      */
     kMMFormatCueAudio,      /* an audio disc: no data track anywhere in it  */
-    kMMFormatCueUnreadable  /* cue text that will not parse                 */
+    kMMFormatCueUnreadable, /* cue text that will not parse                 */
+    /*
+     * A fifth, and it exists because the fourth would otherwise be a lie.
+     * A sheet longer than MM_MAX_TRACKS is kept as far as it goes, so a
+     * disc whose data track is past the sixteenth has one and we did not
+     * see it — and "there is no data track on it" is then a false
+     * statement about somebody's disc rather than a short one.
+     */
+    kMMFormatCueTooMany     /* the data track is past the end of what fit   */
 } MMFormatId;
 
 /* A whole short sentence, not just a name: it is what the panel shows in
@@ -1060,7 +1068,14 @@ MMStatus mm_cue_choose_in(const MMCueSheet *sheet, uint16_t fileIndex,
  * and nothing derives one from another — see decision 30.  The caller
  * opens sheet->file[*fileIndex] and mounts *track out of it.
  *
- * kMMErrNotFound   an audio disc: there is no data track anywhere in it
+ * kMMErrNotFound   no data track among the tracks this sheet HOLDS.  On a
+ *                  sheet that fitted, that is a statement about the disc
+ *                  — it is an audio CD.  On one that did not
+ *                  (`truncated`), it is a statement about our reading of
+ *                  it, and the caller must say so: the disc may have a
+ *                  data track past the sixteenth, and telling somebody
+ *                  their mixed-mode disc is an audio CD is worse than
+ *                  telling them nothing
  * kMMErrUnsupported the only data track is Mode 2 / XA; *track says which
  * kMMErrNoSpace    the sheet has more FILE statements than it kept names
  *                  for, and the one wanted is past the end

@@ -1064,6 +1064,48 @@ void test_cue(void)
         CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 150);
     }
 
+    /*
+     * The disc whose data track is past the end of what fit: sixteen
+     * audio tracks and then the data, which is what a CD Extra album
+     * with a long track list looks like.
+     *
+     * There is no data track to choose, and that answer must NOT be
+     * repeated as a fact about the disc.  "There is no data track on it"
+     * is true of an audio CD and false of this one, and the difference is
+     * `truncated` — which is why mm_cue_mount_target's kMMErrNotFound is
+     * documented as a statement about the sheet as parsed, and why
+     * mac/mm_mac.c names this refusal kMMFormatCueTooMany instead.
+     */
+    {
+        char     cue[1024];
+        uint32_t at = 0;
+        int      t;
+
+        at += (uint32_t)sprintf(cue + at, "FILE \"late.bin\" BINARY\n");
+        for (t = 0; t < 17; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
+                                    (t == 16) ? "MODE1/2352" : "AUDIO");
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
+                                    t * 2);
+        }
+
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
+        CHECK_EQ(sheet.truncated, 1);
+        CHECK_EQ(sheet.trackCount, MM_MAX_TRACKS);
+        {
+            uint16_t file = 0xFFFFu;
+
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file),
+                     kMMErrNotFound);
+        }
+        /* And the sentence that goes with it is its own, so that the one
+           about audio discs stays true. */
+        CHECK_STR(mm_format_text(kMMFormatCueTooMany),
+                  "Cue sheet: too many tracks to read");
+        CHECK(mm_format_text(kMMFormatCueTooMany)
+              != mm_format_text(kMMFormatCueAudio));
+    }
+
     /* A seventeenth track with no position of its own cannot give the
        sixteenth a length, and a length taken from its zero would run
        backwards from the start of the file. */
