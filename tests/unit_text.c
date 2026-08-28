@@ -82,11 +82,40 @@ void test_text(void)
     /* Containers and file systems: two independent facts, two strings,
        shown side by side on one line — so they are checked against half
        the width each. */
-    for (i = 0; i <= (int)kMMContainerRaw2352 + 2; i++) {
+    for (i = 0; i <= (int)kMMContainerRaw524 + 2; i++) {
         const char *s = mm_container_text((MMContainer)i);
 
         CHECK(strlen(s) > 0);
         fits("container", s);
+    }
+
+    /*
+     * Wrappers.  kMMWrapperNone is the one that is deliberately empty —
+     * saying "None" in front of every ordinary image would spend a third
+     * of the line on the fact that nothing unusual happened — and every
+     * other one has to be short enough to sit in front of a container
+     * name, which the combined line below is what actually checks.
+     */
+    CHECK_STR(mm_wrapper_text(kMMWrapperNone), "");
+    for (i = 1; i <= (int)kMMWrapperMacBinary + 2; i++) {
+        const char *s = mm_wrapper_text((MMWrapper)i);
+
+        CHECK(strlen(s) > 0);
+        fits("wrapper", s);
+    }
+
+    /*
+     * Refusals by name.  These replace the status line, so each one is a
+     * whole sentence and each one has to fit the line on its own — and
+     * every value must have text for the same reason a denial must: a
+     * format added without one shows up in the panel as a sentence about
+     * nothing.
+     */
+    for (i = 0; i <= (int)kMMFormatMode2XA + 2; i++) {
+        const char *s = mm_format_text((MMFormatId)i);
+
+        CHECK(strlen(s) > 0);
+        fits("format", s);
     }
     for (i = 0; i <= (int)kMMFSISO9660 + 2; i++) {
         const char *s = mm_filesystem_text((MMFilesystem)i);
@@ -109,11 +138,15 @@ void test_text(void)
         char line[256];
         size_t n;
 
-        for (i = 0; i <= (int)kMMContainerRaw2352; i++) {
+        for (i = 0; i <= (int)kMMContainerRaw524; i++) {
             int j;
 
             for (j = 0; j <= (int)kMMFSISO9660; j++) {
-                strcpy(line, mm_container_text((MMContainer)i));
+                /* The wrapper goes in front when there is one, so the
+                   longest line the panel can build has it. */
+                strcpy(line, mm_wrapper_text(kMMWrapperMacBinary));
+                strcat(line, ", ");
+                strcat(line, mm_container_text((MMContainer)i));
                 strcat(line, ", ");
                 strcat(line, mm_filesystem_text((MMFilesystem)j));
                 strcat(line, ", 650M, 64 pieces");

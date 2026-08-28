@@ -317,6 +317,172 @@ void test_dc42(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* MacBinary                                                           */
+/* ------------------------------------------------------------------ */
+
+/* CRC-16/XMODEM over the first 124 bytes, written here rather than shared
+   with the parser so that the check is against a second implementation
+   and not against itself. */
+static uint16_t mb_crc(const uint8_t *p, uint32_t n)
+{
+    uint32_t i;
+    int      bit;
+    uint16_t crc = 0;
+
+    for (i = 0; i < n; i++) {
+        crc = (uint16_t)(crc ^ ((uint16_t)p[i] << 8));
+        for (bit = 0; bit < 8; bit++) {
+            uint32_t shifted = (uint32_t)crc << 1;
+
+            crc = (uint16_t)((crc & 0x8000u) ? (shifted ^ 0x1021u) : shifted);
+        }
+    }
+    return crc;
+}
+
+/* A well-formed MacBinary III header for a data fork of dataLen bytes. */
+static void mb_header(uint8_t *h, uint32_t dataLen, uint32_t rsrcLen)
+{
+    uint16_t crc;
+
+    memset(h, 0, MM_MACBINARY_HEADER_BYTES);
+    h[1] = 9;
+    memcpy(h + 2, "Test.imag", 9);
+    memcpy(h + 65, "dImg", 4);
+    memcpy(h + 69, "dCpy", 4);
+    h[83] = (uint8_t)(dataLen >> 24); h[84] = (uint8_t)(dataLen >> 16);
+    h[85] = (uint8_t)(dataLen >> 8);  h[86] = (uint8_t)dataLen;
+    h[87] = (uint8_t)(rsrcLen >> 24); h[88] = (uint8_t)(rsrcLen >> 16);
+    h[89] = (uint8_t)(rsrcLen >> 8);  h[90] = (uint8_t)rsrcLen;
+    memcpy(h + 102, "mBIN", 4);
+    h[122] = 130;
+    h[123] = 129;
+    crc = mb_crc(h, 124);
+    h[124] = (uint8_t)(crc >> 8);
+    h[125] = (uint8_t)crc;
+}
+
+void test_macbinary(void)
+{
+    uint8_t           h[MM_MACBINARY_HEADER_BYTES];
+    MMMacBinaryHeader mb;
+
+    /* The wrapped fixtures, through the parser rather than through
+       detection: what the header says has to match what the file is. */
+    if (fixture_exists("macbin_hfs_800k.bin")) {
+        uint8_t  *img;
+        uint32_t  len;
+
+        img = fixture_load("macbin_hfs_800k.bin", &len);
+        if (img) {
+            CHECK_EQ(mm_macbinary_parse(img, len, len, &mb), kMMOk);
+            CHECK_EQ(mb.dataLength, 800u * 1024u);
+            CHECK_EQ(mb.rsrcLength, 0);
+            CHECK_EQ(mb.hasSignature, 1);
+            CHECK_EQ(mb.crcChecked, 1);
+            CHECK_STR(mb.type, "dImg");
+            free(img);
+        }
+    }
+
+    if (fixture_exists("macbin_dc42_800k.bin")) {
+        uint8_t  *img;
+        uint32_t  len;
+
+        img = fixture_load("macbin_dc42_800k.bin", &len);
+        if (img) {
+            CHECK_EQ(mm_macbinary_parse(img, len, len, &mb), kMMOk);
+            /* The whole Disk Copy file: its header, its sector data and
+               the tag bytes it keeps after them. */
+            CHECK_EQ(mb.dataLength, MM_DC42_HEADER_BYTES + 800u * 1024u
+                                    + (800u * 1024u / 512u) * 12u);
+            CHECK_EQ(mb.rsrcLength, 300);
+            free(img);
+        }
+    }
+
+    /* A file the header describes exactly: 128 + the two padded forks. */
+    mb_header(h, 819200u, 300u);
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 384u, &mb),
+             kMMOk);
+
+    /* A writer that stopped at the last byte of the resource fork rather
+       than padding it.  Every reader accepts that, so this one does. */
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 300u, &mb),
+             kMMOk);
+
+    /* Shorter than the forks it claims: not a wrapper, a truncated file. */
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrTruncated);
+
+    /*
+     * Longer than the padded forks.  This is the check that keeps an
+     * arbitrary file from being unwrapped by 128 bytes: the fork lengths
+     * have to account for the whole file, and in a file that is not
+     * MacBinary they do not.
+     */
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 1024u, &mb),
+             kMMErrNotFound);
+
+    /* One bit of the header changed, CRC not recomputed.  A file that
+       declares a CRC has to pass it. */
+    mb_header(h, 819200u, 0u);
+    h[65] = 'D';
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrNotFound);
+
+    /* The three reserved bytes, each on its own. */
+    mb_header(h, 819200u, 0u);
+    h[0] = 1;
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrNotFound);
+    mb_header(h, 819200u, 0u);
+    h[74] = 1;
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrNotFound);
+    mb_header(h, 819200u, 0u);
+    h[82] = 1;
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrNotFound);
+
+    /* A name length outside 1..63, both ends. */
+    mb_header(h, 819200u, 0u);
+    h[1] = 0;
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrNotFound);
+    mb_header(h, 819200u, 0u);
+    h[1] = 64;
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb),
+             kMMErrNotFound);
+
+    /* A secondary header is defined, unused by everything, and would move
+       the data fork.  Refused rather than guessed at. */
+    mb_header(h, 819200u, 0u);
+    h[120] = 0; h[121] = 128;
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 128u, &mb),
+             kMMErrUnsupported);
+
+    /* Nothing at all, and less than a header. */
+    memset(h, 0, sizeof(h));
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 100000u, &mb), kMMErrNotFound);
+    CHECK_EQ(mm_macbinary_parse(h, 64u, 100000u, &mb), kMMErrTruncated);
+    CHECK_EQ(mm_macbinary_parse(NULL, sizeof(h), 100000u, &mb), kMMErrParam);
+
+    /*
+     * A MacBinary I header: no signature, no CRC, nothing but the shape.
+     * It has to be accepted — most wrapped images from the period are
+     * this — which is exactly why the size arithmetic above cannot be
+     * relaxed.
+     */
+    mb_header(h, 819200u, 0u);
+    memset(h + 101, 0, 27);             /* everything MacBinary II added */
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u, &mb), kMMOk);
+    CHECK_EQ(mb.hasSignature, 0);
+    CHECK_EQ(mb.crcChecked, 0);
+    CHECK_EQ(mb.dataLength, 819200u);
+}
+
+/* ------------------------------------------------------------------ */
 /* Apple Partition Map                                                 */
 /* ------------------------------------------------------------------ */
 

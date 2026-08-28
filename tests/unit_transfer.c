@@ -764,7 +764,13 @@ void test_transfer_fixtures(void)
     static const char *kNames[] = {
         "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
         "dc42_800k_notags.image", "iso_basic.iso", "mfs_400k.img",
-        "apm_hfs.img", "cd_mode1_2352.bin", "hybrid_apm_iso.img"
+        "apm_hfs.img", "cd_mode1_2352.bin", "hybrid_apm_iso.img",
+        /* The containers added with the format work: a wrapper, a
+           subchannel-carrying track and a tagged floppy dump.  Each is
+           read back in pieces, which is where a sector geometry and a
+           fragmented file meet. */
+        "macbin_hfs_800k.bin", "macbin_dc42_800k.bin",
+        "cd_mode1_2448.bin", "tag524_800k.img"
     };
     size_t   i;
     int      pieces;

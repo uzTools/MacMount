@@ -251,6 +251,125 @@ def build_dc42(name, data, tags=True, encoding=0x00, fmt=0x02):
 
 
 # ------------------------------------------------------------------ #
+# MacBinary                                                           #
+# ------------------------------------------------------------------ #
+
+
+def macbinary_crc(data):
+    """CRC-16/XMODEM over the first 124 bytes of the header.  MacBinary II
+    and III carry it at offset 124; MacBinary I leaves it zero."""
+    crc = 0
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 \
+                else (crc << 1) & 0xFFFF
+    return crc
+
+
+def build_macbinary(name, data, ftype=b"dImg", creator=b"dCpy", rsrc=b""):
+    """A MacBinary III wrapper: 128 bytes of Finder information, the data
+    fork, the resource fork, each padded to a multiple of 128.
+
+    MacBinary III rather than I because it is what a file downloaded today
+    actually is, and because carrying the CRC means the fixture exercises
+    the check that rejects a header of arbitrary bytes."""
+    h = bytearray(128)
+    nb = name.encode("mac_roman")
+    assert 1 <= len(nb) <= 63
+    h[0] = 0                              # version, always zero
+    h[1] = len(nb)
+    h[2:2 + len(nb)] = nb
+    h[65:69] = ftype
+    h[69:73] = creator
+    struct.pack_into(">I", h, 83, len(data))
+    struct.pack_into(">I", h, 87, len(rsrc))
+    struct.pack_into(">I", h, 91, FROZEN_DATE)     # creation
+    struct.pack_into(">I", h, 95, FROZEN_DATE)     # modification
+    h[102:106] = b"mBIN"                  # MacBinary III signature
+    h[122] = 130                          # version used to write it
+    h[123] = 129                          # version needed to read it
+    struct.pack_into(">H", h, 124, macbinary_crc(bytes(h[:124])))
+
+    def pad(b):
+        return b + b"\x00" * (-len(b) % 128)
+
+    return bytes(h) + pad(data) + pad(rsrc)
+
+
+# ------------------------------------------------------------------ #
+# Sector layouts                                                      #
+# ------------------------------------------------------------------ #
+
+
+def wrap_2448(iso_bytes):
+    """A Mode 1 track with its 96 bytes of subchannel after each sector.
+    Nothing in a sector says the subchannel is there — where the next sync
+    pattern falls is the only evidence — so the subchannel here is a
+    recognisable pattern rather than zeros, to make a reader that walks
+    into it fail rather than read zeros and carry on."""
+    out = bytearray()
+    raw = wrap_2352(iso_bytes, mode=1)
+    for i in range(0, len(raw), 2352):
+        out += raw[i:i + 2352]
+        out += bytes((i // 2352 + j) & 0xFF for j in range(96))
+    return bytes(out)
+
+
+def wrap_524(raw_bytes, tags_first=True):
+    """A floppy dump that kept its tag bytes: 12 tag bytes and 512 of data
+    per sector, in the order the drive delivers them.
+
+    The tags are not zeros for the same reason as above — a wrong tag
+    offset must produce a volume that fails to parse, not one made of
+    plausible-looking bytes — and they are derived from the sector number
+    so the fixture is reproducible."""
+    out = bytearray()
+    for i in range(0, len(raw_bytes), VBLOCK):
+        sector = raw_bytes[i:i + VBLOCK].ljust(VBLOCK, b"\x00")
+        n = i // VBLOCK
+        tag = struct.pack(">IHHI", n, 0x1234, n & 0xFFFF, 0xA5A50000 | n)
+        assert len(tag) == 12
+        out += (tag + sector) if tags_first else (sector + tag)
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ #
+# Formats recognised only in order to be refused                      #
+# ------------------------------------------------------------------ #
+
+
+def build_dart(kb=800, compression=1, src_type=1):
+    """The header of an Apple DART archive, and nothing else that is real.
+
+    DART is compressed, which puts it out of scope for good (CLAUDE.md),
+    and it is the format a user of these machines is most likely to be
+    holding.  So what the fixture has to exercise is the refusal being by
+    name, and for that the header is the whole of the evidence: a
+    compression byte, a source-device byte and the size in kilobytes.
+    The block lengths after it are filler, and are marked as such."""
+    h = bytearray()
+    h += bytes([compression, src_type])
+    h += struct.pack(">H", kb)
+    blocks = 40 if kb <= 800 else 72
+    h += b"".join(struct.pack(">h", 2048) for _ in range(blocks))
+    body = bytes((i * 89 + 7) & 0xFF for i in range(4096))
+    return bytes(h) + body
+
+
+def build_udif(payload_kb=8):
+    """A file with UDIF's 'koly' trailer.  A .dmg says what it is in its
+    last 512 bytes, which is why it is recognisable at all without
+    decompressing anything."""
+    body = bytes((i * 53 + 3) & 0xFF for i in range(payload_kb * 1024))
+    trailer = bytearray(512)
+    trailer[0:4] = b"koly"
+    struct.pack_into(">I", trailer, 4, 4)          # version
+    struct.pack_into(">I", trailer, 8, 512)        # header size
+    return body + bytes(trailer)
+
+
+# ------------------------------------------------------------------ #
 # Apple Partition Map                                                 #
 # ------------------------------------------------------------------ #
 
@@ -435,6 +554,12 @@ def main():
     # that "not supported" is tested as an outcome rather than assumed.
     write(out_dir, "cd_mode2_2352.bin", wrap_2352(iso, mode=2))
 
+    # The same track with its subchannel data.  Byte for byte identical to
+    # the one above for the first 2352 bytes, which is the point: nothing
+    # in a sector says which of the two it is, and only where the second
+    # sync pattern falls can tell them apart.
+    write(out_dir, "cd_mode1_2448.bin", wrap_2448(iso))
+
     # -- Floppies ---------------------------------------------------- #
 
     if hfs_tools_present():
@@ -457,6 +582,27 @@ def main():
         write(out_dir, "dc42_800k.image", build_dc42("Test Volume", raw800))
         write(out_dir, "dc42_800k_notags.image",
               build_dc42("Test Volume", raw800, tags=False))
+
+        # The same two images as they arrive from an archive that would
+        # otherwise have dropped their resource forks.  A .image.bin is
+        # not a format, it is a file that has been through something, and
+        # both of these must detect as what is inside them.
+        write(out_dir, "macbin_hfs_800k.bin",
+              build_macbinary("Test Volume.img", raw800))
+        write(out_dir, "macbin_dc42_800k.bin",
+              build_macbinary("Test Volume.image",
+                              build_dc42("Test Volume", raw800),
+                              rsrc=b"\x00" * 300))
+
+        # A dump that kept its tag bytes: 12 in front of every 512, the
+        # order the drive delivers them in.
+        write(out_dir, "tag524_800k.img", wrap_524(raw800))
+
+        # And the other order, which more than one tool has written.  The
+        # geometry is checked against the volume rather than guessed, so
+        # both have to come out with the same 800K volume in them.
+        write(out_dir, "tag524_800k_datafirst.img",
+              wrap_524(raw800, tags_first=False))
 
         # An HFS volume behind a partition map, block 0 being 'ER' rather
         # than boot blocks.  This is the case where mounting the container
@@ -511,6 +657,20 @@ def main():
     odd = bytearray(build_dc42("Odd", b"\x00" * (800 * 1024)))
     struct.pack_into(">I", odd, 64, 800 * 1024 + 3)
     write(out_dir, "dc42_oddsize.image", bytes(odd))
+
+    # -- Recognised in order to be refused by name -------------------- #
+
+    # Each of these is a file a user of these machines plausibly has, and
+    # for each one the answer used to be "Not a recognised disk image" —
+    # the same sentence garbage.bin gets.  What is tested is that they are
+    # named, not that anything can be done with them.
+    write(out_dir, "dart_800k.dart", build_dart(kb=800))
+    write(out_dir, "udif_trailer.dmg", build_udif())
+    write(out_dir, "stuffit.sit",
+          b"SIT!rLau" + bytes((i * 17 + 5) & 0xFF for i in range(2048)))
+    write(out_dir, "binhex.hqx",
+          b"(This file must be converted with BinHex 4.0)\r\r:"
+          + b"A" * 2048 + b":\r")
 
     # Not a disk image at all.
     write(out_dir, "garbage.bin",

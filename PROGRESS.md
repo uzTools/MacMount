@@ -968,6 +968,75 @@ System 6 at 1 MB and System 7. `make check` is green.
 
 ---
 
+## M20 — three more containers, and refusals that have a name
+
+`src/mm_macbinary.c` (new), `src/mm_detect.c`, `src/mm_text.c`,
+`include/macmount.h`, `mac/mm_cdev.c`, `mac/mm_mac.c`,
+`tools/make_fixtures.py`, `tools/vmac/panel.py`, the tests, nine new
+fixtures. **No change to the driver, the map, the transfer engine or the
+capture.** Every one of these is a `payloadOffset` and a
+`sectorSize`/`dataOffset`/`dataLength` triple, which is what `VExtent`
+was built to say.
+
+**A MacBinary wrapper mounts.** `.img.bin` and `.image.bin` are how a
+Macintosh disk image survives an archive that would drop its resource
+fork, and they are everywhere; until now they were `kMMErrNotFound`, so
+the panel said "Not a recognised disk image" about a file that plainly
+is one. `detect_wrapper` turns the 128-byte header into a base offset and
+a length and hands them to the container probe, which is unchanged: a
+wrapped raw image detects as raw, a wrapped Disk Copy image detects as
+Disk Copy. On a Macintosh Plus under System 6.0.8 at 1 MB the wrapped
+800K image mounts, 62/62 blocks agree, and the File Manager reads
+`Read Me` out of it.
+
+**The hard part was refusing one that is not there.** MacBinary I has no
+signature — accepting a wrapper that is not there shifts every block of
+the volume by 128 bytes, which is a mount that looks like it worked. The
+test is the shape of the header plus the arithmetic: the padded fork
+lengths must account for the whole file, within the 127 bytes a writer
+may leave off. MacBinary II and III carry a CRC of the header and a file
+that declares one must pass it. And every other fixture in the tree is
+run through the parser and must be rejected, which is a test about the
+new code refusing the old files rather than about the new files.
+
+**Two sector layouts.** A 2448-byte track is 2352 plus 96 bytes of
+subchannel, and nothing in a sector says which it is — so `cd_sector_size`
+asks where the *next* sync pattern falls, and only a one-sector file
+falls back on which size divides it. A 524-byte floppy dump is 12 tag
+bytes and 512 of data per sector; both orders exist, and the order is not
+guessed — `detect_524` builds the map each way and keeps the one with a
+master directory block at byte 1024. A wrong offset therefore fails
+instead of producing a volume of shifted sectors.
+
+**What proves them is the bytes, not the geometry.**
+`test_detect_geometry` reads the whole volume through the map and
+compares it with the image the fixture was made from. Both were
+mutation-tested — force 2352, swap the tag order — and both turned it
+red, at block 4 and block 0 respectively. A check on `sectorSize` alone
+would have passed either mutation. Decision 24.
+
+Both ran on the machine: `tag524_800k.img` mounts at the 1 MB floor and a
+file comes back out of it; `cd_mode1_2448.bin` mounts as ISO 9660 through
+Foreign File Access, root listed, `README.TXT` read.
+
+**And every refusal now has a name.** Detection sets
+`MMImageInfo.refused` and the panel shows `mm_format_text` in place of
+the status line, so a user holding a DART archive is told "DART:
+compressed, cannot be mounted" rather than the sentence a user holding
+64 KB of noise gets. Named: DART, UDIF/`.dmg`, StuffIt, BinHex, Zip and
+gzip, and Mode 2 / XA. The pass runs **only when nothing mounted**, which
+is what makes it safe to be generous — the answer was a refusal either
+way — and `garbage.bin` is still unnamed, which is the test that the
+generosity has a floor.
+
+What that pass has never seen is a *real* file of any of those kinds: the
+fixtures carry a real header and filler behind it. `OPEN_ITEMS.md` §2.8.
+
+`make check` is green — 384,986 checks on the host, under ASan/UBSan and
+the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

@@ -383,6 +383,15 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     uint16_t       covered = 0;
     MMStatus       st;
 
+    /*
+     * Detection fills this in, and a capture that fails before reaching
+     * detection must not leave the last image's answer behind: the panel
+     * reads info.refused to name a refused format, and a name carried
+     * over from the previous file is a wrong answer rather than a missing
+     * one.
+     */
+    mm_zero(&cap->info, (uint32_t)sizeof(cap->info));
+
     cap->file.refNum   = 0;
     cap->disk.lastErr  = noErr;
     cap->overflowRuns  = 0;

@@ -20,6 +20,16 @@
 
 #define APM_MAX_ENTRIES    16
 
+/* A floppy sector as the drive delivers it: twelve tag bytes and then the
+   512 bytes of data.  Disk Copy 4.2 separates them and puts every tag at
+   the end of the file; a raw dump leaves them where they were. */
+#define TAG_SECTOR_BYTES  524
+#define TAG_BYTES          12
+
+/* A CD sector, and a CD sector followed by its 96 bytes of subchannel. */
+#define CD_SECTOR_BYTES   2352
+#define CD_SUBCH_BYTES    2448
+
 /* The 12-byte sync pattern that opens every 2352-byte CD sector. */
 static const uint8_t kSyncPattern[12] = {
     0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00
@@ -108,21 +118,133 @@ static int is_2352_sector(const uint8_t *sec, uint32_t len, uint8_t *mode)
     return 1;
 }
 
-static MMStatus detect_container(const MMReader *r, uint8_t *scratch,
+/*
+ * Which of the two CD sector sizes this is.
+ *
+ * Nothing in a sector's own header says whether 96 bytes of subchannel
+ * follow it, so the question is answered by asking where the next sector
+ * begins: a track with subchannel has its second sync pattern at 2448 and
+ * a bare one has it at 2352.  Only when there is no second sector to look
+ * at does this fall back on which size divides the file, which is what a
+ * one-sector image leaves available.
+ */
+static uint16_t cd_sector_size(const MMReader *r, uint32_t base,
+                               uint32_t avail)
+{
+    uint8_t probe[SECTOR2352_PROBE_BYTES];
+    uint8_t mode;
+
+    if (avail >= CD_SECTOR_BYTES + SECTOR2352_PROBE_BYTES
+        && r->read(r->ctx, base + CD_SECTOR_BYTES, probe,
+                   (uint32_t)sizeof(probe)) == kMMOk
+        && is_2352_sector(probe, (uint32_t)sizeof(probe), &mode))
+        return CD_SECTOR_BYTES;
+
+    if (avail >= CD_SUBCH_BYTES + SECTOR2352_PROBE_BYTES
+        && r->read(r->ctx, base + CD_SUBCH_BYTES, probe,
+                   (uint32_t)sizeof(probe)) == kMMOk
+        && is_2352_sector(probe, (uint32_t)sizeof(probe), &mode))
+        return CD_SUBCH_BYTES;
+
+    if ((avail % CD_SECTOR_BYTES) == 0)
+        return CD_SECTOR_BYTES;
+    if ((avail % CD_SUBCH_BYTES) == 0)
+        return CD_SUBCH_BYTES;
+    return CD_SECTOR_BYTES;
+}
+
+/*
+ * Is there a Macintosh file system at byte 1024 of the volume this
+ * geometry describes?
+ *
+ * Used by the 524-byte probe, where the geometry cannot be recognised
+ * from a signature — a tagged dump has no header of any kind — and the
+ * only evidence is that reading it one way produces a volume and reading
+ * it the other way produces nothing.  That is what makes it safe to try
+ * two tag positions: a wrong one does not shift the volume, it fails.
+ */
+static int volume_has_mac_fs(const MMReader *r, const MMExtentMap *map,
+                             uint8_t *scratch)
+{
+    MMHfsVolume hfs;
+    MMMfsVolume mfs;
+
+    if (map->totalBytes < VOL_OFF_MDB + MM_VBLOCK_BYTES)
+        return 0;
+    if (read_logical(r, map, VOL_OFF_MDB, scratch, MM_VBLOCK_BYTES) != kMMOk)
+        return 0;
+    return mm_hfs_parse_mdb(scratch, MM_VBLOCK_BYTES, &hfs) == kMMOk
+        || mm_mfs_parse_mdb(scratch, MM_VBLOCK_BYTES, &mfs) == kMMOk;
+}
+
+/*
+ * A floppy dump that kept its tag bytes.
+ *
+ * The drive delivers 524 bytes per sector — twelve tag bytes and 512 of
+ * data — and a tool that writes them out as they arrive produces a file
+ * that is a whole number of 524s and looks like nothing else.  Disk Copy
+ * 4.2 gathers the tags at the end instead, which is why that container is
+ * one extent past a header and this one is a sector geometry.
+ *
+ * Both orders are tried because both exist: the sector on the disk is tag
+ * then data, and more than one tool has written data then tag.  Guessing
+ * wrong is not a risk here the way it is for a CD sector, because the
+ * guess is checked against the volume rather than assumed — see
+ * volume_has_mac_fs.
+ */
+static MMStatus detect_524(const MMReader *r, uint32_t base, uint32_t avail,
+                           uint8_t *scratch, MMImageInfo *info)
+{
+    static const uint16_t kTagAt[2] = { TAG_BYTES, 0 };
+    uint32_t sectors = avail / TAG_SECTOR_BYTES;
+    uint32_t i;
+
+    if ((avail % TAG_SECTOR_BYTES) != 0 || sectors < 3)
+        return kMMErrNotFound;
+
+    for (i = 0; i < 2; i++) {
+        MMExtentMap map;
+
+        if (geom_map(base, sectors * MM_VBLOCK_BYTES, TAG_SECTOR_BYTES,
+                     kTagAt[i], MM_VBLOCK_BYTES, &map) != kMMOk)
+            continue;
+        if (!volume_has_mac_fs(r, &map, scratch))
+            continue;
+
+        info->container     = kMMContainerRaw524;
+        info->payloadOffset = base;
+        info->payloadBytes  = sectors * MM_VBLOCK_BYTES;
+        info->sectorSize    = TAG_SECTOR_BYTES;
+        info->dataOffset    = kTagAt[i];
+        info->dataLength    = MM_VBLOCK_BYTES;
+        return kMMOk;
+    }
+
+    return kMMErrNotFound;
+}
+
+/*
+ * base and avail are where the container starts in the file and how many
+ * bytes of it there are.  For an ordinary image that is 0 and the file
+ * size; inside a MacBinary wrapper it is 128 and the data fork's length,
+ * and nothing below this line knows the difference.
+ */
+static MMStatus detect_container(const MMReader *r, uint32_t base,
+                                 uint32_t avail, uint8_t *scratch,
                                  MMImageInfo *info)
 {
     MMDc42Header dc;
-    uint32_t     head = (r->size < MM_SCRATCH_MIN) ? r->size : MM_SCRATCH_MIN;
+    uint32_t     head = (avail < MM_SCRATCH_MIN) ? avail : MM_SCRATCH_MIN;
     uint8_t      mode;
     MMStatus     st;
 
-    st = r->read(r->ctx, 0, scratch, head);
+    st = r->read(r->ctx, base, scratch, head);
     if (st != kMMOk)
         return st;
 
-    if (mm_dc42_parse(scratch, head, r->size, &dc) == kMMOk) {
+    if (mm_dc42_parse(scratch, head, avail, &dc) == kMMOk) {
         info->container     = kMMContainerDiskCopy42;
-        info->payloadOffset = MM_DC42_HEADER_BYTES;
+        info->payloadOffset = base + MM_DC42_HEADER_BYTES;
         info->payloadBytes  = dc.dataSize;
         info->sectorSize    = MM_VBLOCK_BYTES;
         info->dataOffset    = 0;
@@ -130,13 +252,19 @@ static MMStatus detect_container(const MMReader *r, uint8_t *scratch,
         return kMMOk;
     }
 
-    if (r->size >= 2352u && is_2352_sector(scratch, head, &mode)) {
-        uint32_t sectors = r->size / 2352u;
+    if (avail >= CD_SECTOR_BYTES && is_2352_sector(scratch, head, &mode)) {
+        uint16_t sectorSize = cd_sector_size(r, base, avail);
+        uint32_t sectors    = avail / sectorSize;
 
-        info->container     = kMMContainerRaw2352;
-        info->payloadOffset = 0;
-        info->sectorSize    = 2352;
+        if (sectors == 0)
+            return kMMErrTruncated;
+
+        info->container     = (sectorSize == CD_SUBCH_BYTES)
+                            ? kMMContainerRaw2448 : kMMContainerRaw2352;
+        info->payloadOffset = base;
+        info->sectorSize    = sectorSize;
         info->dataLength    = 2048;
+        info->payloadBytes  = sectors * 2048u;
 
         if (mode == 1) {
             info->dataOffset = 16;
@@ -150,27 +278,157 @@ static MMStatus detect_container(const MMReader *r, uint8_t *scratch,
              * and a real disc to check it against.
              */
             info->dataOffset = 24;
-            info->payloadBytes = sectors * 2048u;
+            info->refused    = kMMFormatMode2XA;
             return kMMErrUnsupported;
         } else {
             return kMMErrCorrupt;
         }
 
-        info->payloadBytes = sectors * 2048u;
         return kMMOk;
     }
+
+    if (detect_524(r, base, avail, scratch, info) == kMMOk)
+        return kMMOk;
 
     /*
      * Anything else is raw.  Whether it is a floppy image, a hard disk
      * dump or an ISO is decided below by what is inside it, not here.
      */
     info->container     = kMMContainerRaw;
-    info->payloadOffset = 0;
-    info->payloadBytes  = r->size;
+    info->payloadOffset = base;
+    info->payloadBytes  = avail;
     info->sectorSize    = MM_VBLOCK_BYTES;
     info->dataOffset    = 0;
     info->dataLength    = MM_VBLOCK_BYTES;
     return kMMOk;
+}
+
+/*
+ * The 128 bytes in front of the container, if there are any.
+ *
+ * A .image.bin is a disk image that has been through something that would
+ * have dropped its resource fork.  There is nothing to interpret in the
+ * wrapper beyond where the data fork starts and how long it is; the file
+ * inside is detected exactly as it would be on its own.
+ *
+ * A refusal here is not an error — it means "no wrapper", which is the
+ * ordinary case — so this returns kMMOk with base 0 and hands back
+ * whatever it did not recognise.
+ */
+static MMStatus detect_wrapper(const MMReader *r, uint8_t *scratch,
+                               MMImageInfo *info, uint32_t *base,
+                               uint32_t *avail)
+{
+    MMMacBinaryHeader mb;
+    MMStatus          st;
+
+    *base  = 0;
+    *avail = r->size;
+
+    if (r->size < MM_MACBINARY_HEADER_BYTES + MM_VBLOCK_BYTES)
+        return kMMOk;
+
+    st = r->read(r->ctx, 0, scratch, MM_MACBINARY_HEADER_BYTES);
+    if (st != kMMOk)
+        return st;
+
+    if (mm_macbinary_parse(scratch, MM_MACBINARY_HEADER_BYTES, r->size, &mb)
+        != kMMOk)
+        return kMMOk;
+
+    /* A wrapper around something too short to be a volume is a MacBinary
+       file of an ordinary document, and unwrapping it would only turn
+       "not a disk image" into "not a disk image, 128 bytes in". */
+    if (mb.dataLength < MM_VBLOCK_BYTES)
+        return kMMOk;
+
+    info->wrapper = kMMWrapperMacBinary;
+    *base  = MM_MACBINARY_HEADER_BYTES;
+    *avail = mb.dataLength;
+    return kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
+/* Naming a refusal                                                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * DART, Apple's compressed floppy archive.  Out of scope (chunked
+ * decompression breaks random access) and the format a user of these
+ * machines is most likely to be holding, which is exactly the combination
+ * that has to be refused by name rather than as "not a recognised disk
+ * image".
+ *
+ * There is no signature: a compression byte, a source-device byte and the
+ * size in kilobytes are the whole of the header before the block lengths
+ * start, so all three are checked together.
+ */
+static int is_dart(const uint8_t *h, uint32_t len)
+{
+    uint16_t kb;
+
+    if (len < 4)
+        return 0;
+    if (h[0] > 2)                       /* RLE, LZH, or stored              */
+        return 0;
+
+    kb = mm_be16(h + 2);
+    if (kb != 400u && kb != 800u && kb != 1440u)
+        return 0;
+
+    switch (h[1]) {                     /* what it was copied from          */
+    case 1:  case 2:  case 3:           /* Macintosh, Lisa, Apple II        */
+    case 16: case 17: case 18:          /* high density, and the MS-DOS two */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/*
+ * Called only when nothing mounted, so it can afford to be generous: the
+ * alternative answer is already "not a recognised disk image", and being
+ * wrong about which unsupported format this is costs a word in a sentence
+ * that was going to be a refusal either way.  It runs at base, so a DART
+ * archive inside a MacBinary wrapper is named as a DART archive.
+ */
+static MMStatus name_refusal(const MMReader *r, uint32_t base, uint32_t avail,
+                             uint8_t *scratch, MMImageInfo *info)
+{
+    uint32_t head = (avail < 64u) ? avail : 64u;
+
+    if (avail >= 512u
+        && r->read(r->ctx, base + avail - 512u, scratch, 512u) == kMMOk
+        && mm_eq(scratch, "koly", 4)) {
+        /* UDIF keeps its block map in a trailer, so the last 512 bytes are
+           where a .dmg says what it is. */
+        info->refused = kMMFormatUDIF;
+        return kMMErrUnsupported;
+    }
+
+    if (r->read(r->ctx, base, scratch, head) != kMMOk)
+        return kMMErrNotFound;
+
+    if (head >= 8 && (mm_eq(scratch, "SIT!", 4) || mm_eq(scratch, "StuffIt", 7)
+                      || mm_eq(scratch, "SITD", 4))) {
+        info->refused = kMMFormatStuffIt;
+        return kMMErrUnsupported;
+    }
+    if (head >= 19 && mm_eq(scratch, "(This file must be", 18)) {
+        info->refused = kMMFormatBinHex;
+        return kMMErrUnsupported;
+    }
+    if (head >= 4 && (mm_eq(scratch, "PK\003\004", 4)
+                      || (scratch[0] == 0x1Fu && scratch[1] == 0x8Bu))) {
+        info->refused = kMMFormatArchive;
+        return kMMErrUnsupported;
+    }
+    if (is_dart(scratch, head)) {
+        info->refused = kMMFormatDART;
+        return kMMErrUnsupported;
+    }
+
+    return kMMErrNotFound;
 }
 
 /* ------------------------------------------------------------------ */
@@ -348,6 +606,7 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
     uint8_t       *buf = (uint8_t *)scratch;
     MMExtentMap    map;
     MMPartitionMap pm;
+    uint32_t       base, avail;
     MMStatus       st;
 
     if (!r || !r->read || !scratch || !info)
@@ -364,7 +623,11 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
 
     mm_zero(info, (uint32_t)sizeof(*info));
 
-    st = detect_container(r, buf, info);
+    st = detect_wrapper(r, buf, info, &base, &avail);
+    if (st != kMMOk)
+        return st;
+
+    st = detect_container(r, base, avail, buf, info);
     if (st != kMMOk) {
         info->denial = write_denial(info);
         return st;
@@ -437,8 +700,14 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
     probe_filesystems(r, &map, buf, info);
     info->denial = write_denial(info);
 
+    /*
+     * Nothing mountable.  Before saying so, look for the formats that are
+     * out of scope rather than unrecognisable — a user holding a DART
+     * archive or a .dmg is told which one it is, and a user holding 64 KB
+     * of noise is told what they were always told.
+     */
     if (info->fs == kMMFSUnknown)
-        return kMMErrNotFound;
+        return name_refusal(r, base, avail, buf, info);
 
     return kMMOk;
 }

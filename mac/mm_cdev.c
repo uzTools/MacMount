@@ -311,15 +311,27 @@ static void describe_image(MMPanel *pan, unsigned char *out)
     pset(out, "");
     if (!pan->haveImage) {
         if (pan->chose) {
-            /* A refusal by name, which is the whole point of having
-               names for them. */
-            pcat(out, mm_status_text(pan->lastStatus));
+            /*
+             * A refusal by name, which is the whole point of having names
+             * for them.  Detection names the format when it recognised
+             * one in order to refuse it — a DART archive, a .dmg — and
+             * that is worth more here than the status, which for every
+             * one of them is the same sentence.
+             */
+            if (info->refused != kMMFormatUnknown)
+                pcat(out, mm_format_text(info->refused));
+            else
+                pcat(out, mm_status_text(pan->lastStatus));
         } else {
             pcat(out, "No image chosen.");
         }
         return;
     }
 
+    if (info->wrapper != kMMWrapperNone) {
+        pcat(out, mm_wrapper_text(info->wrapper));
+        pcat(out, ", ");
+    }
     pcat(out, mm_container_text(info->container));
     pcat(out, ", ");
     pcat(out, mm_filesystem_text(info->fs));

@@ -84,11 +84,13 @@ extents.
 
 A format is supported if and only if it compiles down to this map.
 
-**In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M), Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS image, `.bin`/`.cue` Mode 1/2352 (strip sync + header + ECC per sector).
+**In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M), Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS image, `.bin`/`.cue` Mode 1/2352 (strip sync + header + ECC per sector), Mode 1/2448 (the same plus 96 bytes of subchannel), a 524-byte-sector floppy dump (12 tag bytes per sector, either side of the data), and a **MacBinary wrapper** in front of any of them (128 bytes; the container inside is detected as if it were alone).
 
 **Floppy images are the on-ramp, not an extension.** A raw floppy image is a single extent; a Disk Copy 4.2 image is a single extent past its header. Mounting an 800K HFS image is both the first milestone and complete floppy support. **Do not add a "small image fits in RAM" path** — one extent map for every size, or the duplication this design exists to avoid comes back.
 
 **Explicitly out of scope:** compressed NDIF and UDIF/`.dmg`. Both need chunked decompression, which breaks random access without a cache, and NDIF's block map lives in the resource fork.
+
+**Out of scope is not the same as unrecognised.** A format that is refused is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel says "DART: compressed, cannot be mounted" rather than "Not a recognised disk image", which is what a user holding 64 KB of noise is told. Recognising a format in order to refuse it costs a signature check and turns "this program does not work" into "this program does not do that". Anything added to the out-of-scope list should be added to `MMFormatId` in the same commit.
 
 **Detection is by content, never by file extension.** A `.toast` file may be a CD image or a bare HFS partition dump. An image may carry an Apple Partition Map (`ER` signature at block 0), in which case we expose one partition, not the whole file.
 
@@ -188,6 +190,13 @@ what is inside them. `tools/vmac/setup.sh` fetches the extensions;
 beside it — it chooses an image with Standard File, mounts it, the volume
 appears on the desktop and opens in the Finder, and dragging it to the
 Trash puts it away. One layout serves both.
+
+**And the container axis is nearly filled in.** A MacBinary wrapper, a
+2448-byte CD track and a 524-byte tagged floppy dump all mount on that
+same machine, and a format that cannot be mounted is refused by name
+rather than as "not a recognised disk image". What is left there is
+multi-track discs, which is wiring rather than parsing: `mm_cue_parse`
+exists and nothing calls it. `OPEN_ITEMS.md` §2.8.
 
 Do not re-plan or re-do any of that.
 

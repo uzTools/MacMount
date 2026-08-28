@@ -312,6 +312,21 @@ maccdev: cdev macapp
 		--image fixtures/iso_longname.iso
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/hfs_maxname.img
+	# The containers added last: a MacBinary wrapper, which primes like
+	# any other because its payload is a window in the file, and a
+	# 524-byte dump, which cannot be primed at all — Mini vMac takes a
+	# floppy with 512-byte sectors and this has 524 — so it stops at the
+	# mount rather than at the Finder's desktop-file alert.
+	python3 tools/vmac/panel.py --system 6 --until open \
+		--image fixtures/macbin_hfs_800k.bin
+	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+		--image fixtures/tag524_800k.img
+	# A refusal that names the format, which is the other half of
+	# handling a format: the panel says "DART: compressed, cannot be
+	# mounted" where every unsupported file used to get the sentence a
+	# file of noise gets.
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/dart_800k.dart
 
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
@@ -322,6 +337,16 @@ macprobe: macapp
 	# this one mean something.
 	python3 tools/vmac/probe.py --mem 1M --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-iso-1M.png
+	# The two containers whose geometry cannot be checked from the
+	# outside: a wrapper that is 128 bytes of header before the volume,
+	# and a sector with twelve tag bytes in front of every 512.  Both
+	# would mount and be wrong if the offset were off, so what these
+	# runs add is the File Manager reading a file back out of them.
+	python3 tools/vmac/probe.py --mem 1M \
+	    --image fixtures/macbin_hfs_800k.bin \
+	    -o build/vmac/probe-macbin-1M.png
+	python3 tools/vmac/probe.py --mem 1M --image fixtures/tag524_800k.img \
+	    -o build/vmac/probe-tag524-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
 
@@ -391,6 +416,13 @@ macextfs: macapp cdev
 	python3 tools/vmac/probe.py --extfs --mem 1M --fragment \
 	    --image fixtures/cd_mode1_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-cd2352-frag.png
+	# 2352 plus 96 bytes of subchannel.  Its first sector is byte for
+	# byte the 2352-byte track's, so nothing but where the second sync
+	# pattern falls distinguishes them, and a wrong answer is a volume
+	# whose sectors drift 96 bytes each.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/cd_mode1_2448.bin \
+	    -o build/vmac/iso-extfs-sys6-1M-cd2448.png
 	python3 tools/vmac/probe.py --extfs --system 7 \
 	    --image fixtures/iso_basic.iso \
 	    -o build/vmac/iso-extfs-sys7.png

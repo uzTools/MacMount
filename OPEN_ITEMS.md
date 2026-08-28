@@ -488,33 +488,40 @@ What is left:
   and `mm_mac_log_read` is where it would come from. Not built: the
   panel's window is full, and §2.6 has better uses for the space.
 
-### 2.8 Image formats not handled
+### 2.8 Image formats — three of four built, one left
 
 Three axes, and this is the container one. The file system axis is §2.3
 (High Sierra is installed and has no fixture) and `VERIFIED.md` (MFS is
 detected and has never mounted). Part 1 above has what is refused on
-purpose. What follows is what is simply absent, with what it would cost.
+purpose.
 
-Ranked by how likely somebody is to be holding the file.
+Ranked by how likely somebody is to be holding the file. What is left is
+the second entry: multi-track discs, which is wiring rather than parsing.
 
-- **A MacBinary wrapper.** `.img.bin` and `.image.bin` are how a Macintosh
-  disk image survives an archive that would otherwise lose its resource
-  fork, and they are everywhere. A 128-byte header sits in front of the
-  image and the data fork length is at offset 83.
+- ~~**A MacBinary wrapper.**~~ **Built, and it mounts.**
+  `src/mm_macbinary.c` parses the 128-byte header, `detect_wrapper` in
+  `src/mm_detect.c` turns it into a base offset and a length, and
+  everything below that line is unchanged: the container inside is
+  detected as if it were alone. A wrapped `hfs_800k.img` and a wrapped
+  `dc42_800k.image` come out as raw HFS and as Disk Copy 4.2, with the
+  wrapper reported separately (`MMImageInfo.wrapper`) so the panel can
+  say "MacBinary, Disk Copy 4.2, HFS, 800K".
 
-  **Measured, on the host:** a MacBinary-wrapped `hfs_800k.img` and a
-  wrapped `dc42_800k.image` both come back `kMMErrNotFound`, container
-  raw, no file system, no volume name. So the behaviour is safe — the
-  panel says "Not a recognised disk image" rather than mounting 128 bytes
-  of header as the front of a volume — and it is also useless, because
-  the file *is* a disk image and the user can see that it is.
+  **The whole difficulty was accepting one that is not there.** MacBinary
+  I has no signature at all, and a wrapper wrongly accepted shifts every
+  block of the volume by 128 bytes — a mount that looks like it worked.
+  So the test is the shape of the header (three reserved bytes, a name
+  length of 1..63) *and* the arithmetic: the padded fork lengths have to
+  account for the whole file, within the 127 bytes a writer may leave
+  off the end. MacBinary II and III also carry a CRC of the header, and a
+  file that declares one has to pass it. Every other fixture in the tree
+  is run through `mm_macbinary_parse` and must be rejected —
+  `test_detect_false_positives` — because a container recognised by shape
+  can only be trusted if it refuses everything else.
 
-  The cost is small and the shape is already there: recognise the header,
-  set `payloadOffset` to 128 and `payloadBytes` from the length field, and
-  run detection again inside it — which is what `kMMContainerDiskCopy42`
-  already does with its own 84 bytes. It needs a fixture and it needs
-  care that a 128-byte header of arbitrary bytes is not mistaken for one,
-  which is the same problem every container here has.
+  **Run on the machine:** `macbin_hfs_800k.bin` mounts on a Macintosh
+  Plus under System 6.0.8 at the 1 MB floor, 62/62 blocks agree, and the
+  File Manager reads `Read Me` back out of it. `VERIFIED.md` has it.
 
 - **Multi-track and multi-session discs.** `is_2352_sector` probes byte 0
   of the file, so a `.bin` whose first track is audio is not recognised at
@@ -534,29 +541,50 @@ Ranked by how likely somebody is to be holding the file.
   the data track's `indexSector` as the container's `payloadOffset`, and
   the map takes it from there.
 
-- **Sector layouts we do not describe.** 2336 (Mode 2 Form 2), 2448
-  (2352 plus subchannel), and 524-byte floppy dumps with the tag bytes
-  interleaved after each sector rather than gathered at the end the way
-  Disk Copy 4.2 puts them.
+- **Sector layouts.** Two of the three are built. Each is a `sectorSize` /
+  `dataOffset` / `dataLength` triple and nothing else — `VExtent` was made
+  to say exactly this — so what they needed was not a mechanism but a way
+  of being *recognised* that cannot be wrong, because getting the offset
+  wrong produces a volume of shifted sectors, which mounts.
 
-  Each of these is a `sectorSize` / `dataOffset` / `dataLength` triple and
-  nothing else — `VExtent` was built to say exactly this, and a raw
-  2352-byte Mode 1 track is the same statement with different numbers.
-  What none of them has is a fixture or a real disc, which is the same
-  reason Mode 2 / XA stays refused by name in part 1: getting the offset
-  wrong produces a volume made of shifted sectors, which mounts.
+  - ~~**2448 (2352 plus subchannel).**~~ Built. Nothing in a sector says
+    whether 96 bytes of subchannel follow it, so `cd_sector_size` asks
+    where the *next* sync pattern falls; only a one-sector file falls back
+    on which size divides it. `cd_mode1_2448.bin` mounts as ISO 9660 on a
+    Macintosh Plus at the 1 MB floor with Foreign File Access installed.
+  - ~~**524-byte floppy dumps.**~~ Built, both tag orders — the drive
+    delivers tag then data, and more than one tool has written data then
+    tag. The order is not guessed: `detect_524` builds the map each way
+    and keeps the one with a master directory block at byte 1024, so a
+    wrong offset fails rather than shifting the volume. `tag524_800k.img`
+    mounts on a Macintosh Plus at 1 MB and the File Manager reads a file
+    out of it.
+  - **2336 (Mode 2 Form 2)** stays absent, and it is Mode 2 / XA
+    territory — refused by name in part 1, for the reason given there.
 
-- **And the cross-cutting one: a refusal should name the format.**
-  Everything above, plus every compressed format in part 1, collapses to
-  the same sentence in the panel — "Not a recognised disk image" — because
-  detection returns `kMMErrNotFound` and there is nothing behind it to
-  say more. A user holding a `.dart` or a `.dmg` is told the same thing as
-  a user holding 64 KB of noise.
+  What proves the two that are built is not the geometry but the bytes:
+  `test_detect_geometry` reads the whole volume through the composed map
+  and compares it with the image the fixture was made from, block by
+  block. A 96-byte or 12-byte drift is invisible in the first sector and
+  certain by the fourth, and a check of `sectorSize` alone would not see
+  it. Both were mutation-tested — forcing 2352, and swapping the tag
+  order — and both turned that test red.
 
-  Recognising a format in order to refuse it by name is cheap, it is
-  already the pattern for Mode 2 / XA (`kMMErrUnsupported`, with the
-  reason in `src/mm_detect.c`), and it is worth more than any single
-  format above: it turns "this program does not work" into "this program
-  does not do that", which is the difference between a bug report and an
-  informed user. It belongs with §2.6, whose whole subject is what the
-  panel says.
+- ~~**And the cross-cutting one: a refusal should name the format.**~~
+  Built. `MMFormatId` and `mm_format_text`, set by `name_refusal` in
+  `src/mm_detect.c` and displayed by the panel in place of the status
+  line. What is named: DART, UDIF/`.dmg` (the `koly` trailer), StuffIt,
+  BinHex, Zip and gzip, and Mode 2 / XA, which was already named and now
+  carries the same field as the rest.
+
+  It runs **only when nothing mounted**, which is what makes it safe to be
+  generous: the answer was going to be a refusal either way, so being
+  wrong about which unsupported format this is costs a word in a sentence
+  rather than a mount. Anything it does not recognise still gets "Not a
+  recognised disk image", and `garbage.bin` is the test that says so.
+
+  **What has not been in front of it is a real file of any of those
+  kinds.** The fixtures carry a real header and a body that is filler —
+  which is all the refusal reads — but nobody has pointed it at a DART
+  archive from the Internet Archive or a `.dmg` made by Disk Copy 6. That
+  is the gap worth closing first if any of this is doubted.

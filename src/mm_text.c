@@ -43,7 +43,49 @@ const char *mm_container_text(MMContainer c)
     case kMMContainerRaw:        return "Raw image";
     case kMMContainerDiskCopy42: return "Disk Copy 4.2";
     case kMMContainerRaw2352:    return "2352-byte CD track";
+    case kMMContainerRaw2448:    return "2448-byte CD track";
+    case kMMContainerRaw524:     return "524-byte tagged sectors";
     default:                     return "Unknown format";
+    }
+}
+
+/*
+ * What the container is inside.  Empty for the ordinary case, because the
+ * panel builds one line out of these and "None, Raw image, HFS" would
+ * spend a third of it saying that nothing unusual happened.
+ */
+const char *mm_wrapper_text(MMWrapper w)
+{
+    switch (w) {
+    case kMMWrapperNone:      return "";
+    case kMMWrapperMacBinary: return "MacBinary";
+    default:                  return "Unknown wrapper";
+    }
+}
+
+/*
+ * A refusal, by name.  A whole sentence rather than a name, because it
+ * replaces the status line in the panel and that line is all the user
+ * gets: "DART" alone reads as a fault, and "DART: compressed, cannot be
+ * mounted" reads as a decision somebody made.
+ */
+const char *mm_format_text(MMFormatId id)
+{
+    switch (id) {
+    case kMMFormatDART:
+        return "DART: compressed, cannot be mounted";
+    case kMMFormatUDIF:
+        return "Apple .dmg: compressed, not supported";
+    case kMMFormatStuffIt:
+        return "StuffIt archive, not a disk image";
+    case kMMFormatBinHex:
+        return "BinHex file, not a disk image";
+    case kMMFormatArchive:
+        return "Compressed archive, not a disk image";
+    case kMMFormatMode2XA:
+        return "Mode 2 / XA CD track, not supported";
+    default:
+        return "Format not supported";
     }
 }
 
@@ -133,7 +175,7 @@ const char *mm_write_denial_text(MMWriteDenial why)
     case kMMWriteDeniedUnknownFS:
         return "Unrecognised file system";
     case kMMWriteDeniedSectorForm:
-        return "CD sector format cannot be written";
+        return "This sector layout cannot be written";
     case kMMWriteDeniedFileLocked:
         return "Image file is locked";
     case kMMWriteDeniedVolumeLocked:

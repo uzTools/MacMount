@@ -45,6 +45,11 @@ System 6 runs still happen there.
 | | host | qemu | link | Plus |
 |---|---|---|---|---|
 | detection, all in-scope formats | ✓ | ✓ | ✓ | see below |
+| a MacBinary wrapper, and every other fixture refusing to be one | ✓ | ✓ | ✓ | ✓ |
+| 2448-byte sectors, found from where the next sync pattern falls | ✓ | ✓ | ✓ | ✓ |
+| 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
+| the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
+| a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART |
 | the external file system hook is offered our drive | — | — | — | ✓ |
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
@@ -85,9 +90,22 @@ tried to mount.
 | `hfs_800k.img` — raw HFS | 62/62, 4M and 1M | ✓ 4M, 1M | ✓ |
 | `dc42_800k.image` — Disk Copy 4.2 | 62/62, 4M and 1M | ✓ 4M, 1M | ✓ |
 | `apm_hfs.img` — Apple Partition Map | 62/62, 1M | ✓ 1M | ✓ |
+| `macbin_hfs_800k.bin` — MacBinary wrapper, raw HFS | 62/62, 1M | ✓ 1M | ✓ |
+| `tag524_800k.img` — 524-byte tagged sectors | 62/62, 1M | ✓ 1M | ✓ |
 | `cd_mode1_2352.bin` — Mode 1 CD track | 46/46, 1M | `-57` | — |
+| `cd_mode1_2448.bin` — Mode 1 + subchannel | 46/46, 1M | see extfs | — |
 | `iso_basic.iso` — raw ISO 9660 | 46/46, 1M | `-57` | — |
 | `mfs_400k.img` — synthetic MFS | 62/62, 1M | `-60` | — |
+
+The two new containers are read the same way as everything above and
+their numbers say the same thing, but what makes them a result is the
+byte comparison rather than the block count: a wrapper accepted where
+there is none, or a tag offset off by twelve, produces a volume that
+mounts and is wrong. `test_detect_geometry` on the host reads the whole
+volume through the map and compares it with the image the fixture was
+made from — and was mutation-tested, forcing 2352 for the 2448 track and
+swapping the tag order, both of which turned it red. The Macintosh rows
+here say the same map works on the machine.
 
 And on a volume whose free space was deliberately broken into 128 KB holes,
 so the file lands in more runs than a file control block can hold:
@@ -228,6 +246,7 @@ volumes. `make macextfs`.
 | `iso_basic.iso` | 7.0.1, 4M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2352.bin` | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
+| `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: `MacMount ISO 9660 fixture.` — File Manager → ISO 9660
@@ -387,6 +406,20 @@ container.
 | a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
 | an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57` | — | `panel-sys6-isobasic-*` |
 | an MFS volume | `mfs_400k.img` — identified, refused `-60` | — | `panel-sys6-mfs400k-*` |
+| a MacBinary wrapper | `macbin_hfs_800k.bin`, and the Finder opened it | — | `panel-sys6-macbinhfs800k-*` |
+| tagged sectors | `tag524_800k.img`, mounted read-only on drive 7 | — | `panel-sys6-tag524800k-*` |
+| a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — | `panel-sys6-dart800k-*` |
+
+The panel calls the first of those two "MacBinary, Raw image, HFS, 800K"
+and the second "524-byte tagged sectors, HFS, 800K" — the wrapper and the
+container are two facts and are shown as two, because they are.
+
+The tagged one is `--no-prime`, so its Finder meets a read-only volume
+with no desktop file and says "please unlock the disk and try again":
+that is the System 6 behaviour §2.6 describes and not a fault of the
+mount, which had already happened — "Mounted read-only on drive 7" is on
+the panel behind the alert. Priming it would mean handing Mini vMac a
+floppy whose sectors are 524 bytes, which is not a floppy it will take.
 
 And with Apple's Foreign File Access installed, where the two refusals
 above become volumes. `--until open`, because the slot question is
@@ -574,6 +607,18 @@ corrected. An image made from a real disk already has one. See
   same reads — but that is a reason and not a result.
 - **`.cue` sheet parsing on a Macintosh.** The `.bin` was mounted by
   content detection; nothing has read a `.cue` on the Mac.
+- **A real file of any format that is refused by name.** DART, UDIF,
+  StuffIt and BinHex are named from a header the fixtures write, with
+  filler behind it. Nothing has put an actual DART archive or a `.dmg`
+  made by Disk Copy 6 in front of detection. The panel *has* shown one of
+  those names on a machine — "DART: compressed, cannot be mounted", with
+  Mount disabled, on System 6.0.8 at 1 MB — but it was that fixture's
+  header it read. `OPEN_ITEMS.md` §2.8.
+- **524-byte sectors with the tags after the data**, on a Macintosh. Both
+  orders are covered on the host and under qemu; the run on the machine
+  is the tag-first one, which is the order the drive delivers.
+- **2336-byte sectors (Mode 2 Form 2).** No fixture, no disc, and it is
+  Mode 2 / XA territory, which is refused by name on purpose.
 - **Writing from the control panel.** The checkbox has never been enabled,
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",

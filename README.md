@@ -175,8 +175,15 @@ part-way through a sector's payload. `mm_map_locate` returns a short count
 at a seam and `mm_transfer_read` loops on it. See "seams", below.
 
 Supported today: raw floppy and hard-disk images, Disk Copy 4.2, raw
-ISO/CDR, raw HFS, `.bin`/`.cue` Mode 1/2352, and Apple Partition Maps.
+ISO/CDR, raw HFS, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus
+subchannel), 524-byte floppy dumps that kept their tag bytes, Apple
+Partition Maps, and a MacBinary wrapper in front of any of them.
 Detection is always by content, never by extension.
+
+A format that is *not* supported is refused by name where it can be
+recognised — DART, UDIF/`.dmg`, StuffIt, BinHex, Zip and gzip, Mode 2 /
+XA — so the panel says which one it is rather than "Not a recognised disk
+image", which is what a file of noise gets.
 
 ## Where the image file physically is
 

@@ -192,8 +192,51 @@ typedef enum {
     kMMContainerUnknown = 0,
     kMMContainerRaw,           /* linear: raw floppy, ISO/CDR, HFS dump    */
     kMMContainerDiskCopy42,    /* 84-byte header, tag bytes past the data  */
-    kMMContainerRaw2352        /* .bin, sync + header + payload + ECC      */
+    kMMContainerRaw2352,       /* .bin, sync + header + payload + ECC      */
+    kMMContainerRaw2448,       /* the same, plus 96 bytes of subchannel    */
+    kMMContainerRaw524         /* floppy dump with each sector's tag bytes */
 } MMContainer;
+
+/*
+ * What is in front of the container, if anything.  A MacBinary wrapper is
+ * not a container in its own right — it says nothing about how bytes map
+ * to a volume — it is 128 bytes that have to be stepped over before the
+ * question can be asked at all.  A .image.bin is the ordinary way a
+ * Macintosh disk image survives an archive that would otherwise drop its
+ * resource fork, so the file underneath is usually one of the containers
+ * above and is detected as such.
+ */
+typedef enum {
+    kMMWrapperNone = 0,
+    kMMWrapperMacBinary
+} MMWrapper;
+
+const char *mm_wrapper_text(MMWrapper w);
+
+/*
+ * A format recognised only in order to refuse it by name.
+ *
+ * Every format MacMount does not handle used to arrive at the panel as one
+ * sentence — "Not a recognised disk image" — which tells a user holding a
+ * .dart the same thing as a user holding 64 KB of noise.  Naming the
+ * format costs a signature check and turns "this program does not work"
+ * into "this program does not do that".  It is deliberately not a list of
+ * everything that exists: it is the files a user of these machines is
+ * actually holding when a mount fails.
+ */
+typedef enum {
+    kMMFormatUnknown = 0,
+    kMMFormatDART,          /* Apple's compressed floppy archive           */
+    kMMFormatUDIF,          /* .dmg, 'koly' trailer                        */
+    kMMFormatStuffIt,
+    kMMFormatBinHex,
+    kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
+    kMMFormatMode2XA        /* Mode 2 / XA CD sectors                       */
+} MMFormatId;
+
+/* A whole short sentence, not just a name: it is what the panel shows in
+   place of the status text, and one line is all it has. */
+const char *mm_format_text(MMFormatId id);
 
 /* What is inside it.  Read-only-ness follows this, never the container
    and never the extension — see decision 4. */
@@ -219,7 +262,14 @@ typedef enum {
     kMMWriteOk = 0,
     kMMWriteDeniedISO9660,      /* no allocation bitmap, no replacements   */
     kMMWriteDeniedUnknownFS,    /* we cannot say what would be corrupted   */
-    kMMWriteDeniedSectorForm,   /* 2352-byte sectors: we do not redo ECC   */
+    /*
+     * The volume's bytes do not fill its sectors: a 2352-byte CD sector
+     * whose ECC we do not recompute, or a 524-byte floppy sector whose
+     * tag bytes carry the file number and sequence the disk was written
+     * with.  In both cases writing the payload alone leaves the sector
+     * saying something it no longer means.
+     */
+    kMMWriteDeniedSectorForm,
     kMMWriteDeniedFileLocked,
     kMMWriteDeniedVolumeLocked,
     kMMWriteDeniedRemote,
@@ -264,6 +314,8 @@ void mm_size_text(uint32_t bytes, char *buf, uint32_t len);
 
 typedef struct {
     MMContainer   container;
+    MMWrapper     wrapper;         /* what the container sits inside       */
+    MMFormatId    refused;         /* set only when we name a refusal      */
     MMFilesystem  fs;              /* the file system we expose            */
     uint8_t       fsFound;         /* MM_FSBIT_* for everything present    */
 
@@ -726,6 +778,39 @@ MMStatus mm_dc42_parse(const uint8_t *buf, uint32_t len, uint32_t fileSize,
    words.  Verifying it on a Plus costs a pass over the whole image, so the
    caller decides when to pay for it. */
 uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed);
+
+/* ------------------------------------------------------------------ */
+/* MacBinary                                                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A 128-byte header carrying the Finder information, then the data fork,
+ * then the resource fork, each padded to a multiple of 128.  For us it is
+ * a way of finding the data fork, and nothing else: the resource fork is
+ * where an NDIF image keeps its block map, and NDIF is out of scope.
+ *
+ * MacBinary has no magic number.  A MacBinary III file has 'mBIN' at
+ * offset 102 and a MacBinary I file has nothing at all, so the check is
+ * the shape of the header and the arithmetic of the fork lengths against
+ * the file size — the same position mm_dc42_parse is in, and it is why
+ * both are checked against a file size rather than against a signature.
+ */
+#define MM_MACBINARY_HEADER_BYTES  128
+
+typedef struct {
+    uint32_t dataLength;           /* the fork our image lives in          */
+    uint32_t rsrcLength;
+    uint32_t commentLength;
+    char     name[64];             /* NUL-terminated                       */
+    uint8_t  nameLen;
+    char     type[5];              /* four characters, NUL-terminated      */
+    char     creator[5];
+    uint8_t  hasSignature;         /* 'mBIN' present: MacBinary III        */
+    uint8_t  crcChecked;           /* the CRC was present and it matched   */
+} MMMacBinaryHeader;
+
+MMStatus mm_macbinary_parse(const uint8_t *buf, uint32_t len,
+                            uint32_t fileSize, MMMacBinaryHeader *out);
 
 /* ------------------------------------------------------------------ */
 /* Apple Partition Map                                                 */

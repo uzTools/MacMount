@@ -161,10 +161,34 @@ def apm_payload(data):
             return None
 
 
+def macbinary_payload(data):
+    """(offset, length) of the data fork inside a MacBinary wrapper.
+
+    The third container that puts the volume somewhere other than byte
+    zero, and the easiest of them to put back: MacBinary's CRC covers the
+    128-byte header and says nothing about the forks, so bytes the Finder
+    changed go back where they came from and the header is still true.
+
+    A wrapper around a Disk Copy image is not unwrapped twice here — the
+    caller takes the window it is given — so this deliberately only
+    reports a data fork that is itself floppy-shaped.
+    """
+    if len(data) < 128 + 512:
+        return None
+    if data[0] != 0 or data[74] != 0 or data[82] != 0:
+        return None
+    if not 1 <= data[1] <= 63:
+        return None
+    length = int.from_bytes(data[83:87], "big")
+    if length % 1024 or 128 + length > len(data):
+        return None
+    return 128, length
+
+
 def payload_window(data):
     """Where the floppy-shaped bytes live inside a container, or None.
 
-    (offset, length, kind).  Two of the in-scope containers put the
+    (offset, length, kind).  Three of the in-scope containers put the
     volume somewhere other than byte zero, and each has to be put back a
     different way, which is what kind is for.
     """
@@ -174,6 +198,9 @@ def payload_window(data):
     window = apm_payload(data)
     if window is not None:
         return window[0], window[1], "apm"
+    window = macbinary_payload(data)
+    if window is not None:
+        return window[0], window[1], "macbinary"
     return None
 
 
