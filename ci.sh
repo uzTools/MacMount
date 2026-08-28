@@ -30,6 +30,9 @@ mkdir -p build/fixture-check
 python3 tools/make_fixtures.py build/fixture-check >/dev/null \
     || fail "fixture generation"
 for f in fixtures/*; do
+    # fixtures/real/ is a directory of files other people's software wrote,
+    # fetched by tools/get_real_samples.py and never generated here.
+    [ -f "$f" ] || continue
     name=$(basename "$f")
     [ -f "build/fixture-check/$name" ] \
         || fail "make_fixtures.py no longer produces $name"

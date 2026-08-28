@@ -300,6 +300,49 @@ def prime_floppy(boot, image, mem, work, system, tag="prime"):
         dpy.close()
 
 
+def rom_floppy(image, mem, work, system, tag="romfloppy"):
+    """Hand the image to the Macintosh as an ordinary floppy, with nothing
+    of MacMount's involved, and open what appears.
+
+    Not a MacMount test.  It is how a fixture this repository wrote is
+    checked against the machine before the driver is ever pointed at it:
+    the ROM's own File Manager either recognises the volume or does not,
+    and the Finder either lists what is inside it or does not.
+
+    That check exists because a fixture verified only by the parser in
+    this tree proves that two pieces of our own code agree.  It has been
+    wrong three times — `iso_basic.iso` with no path table, the High
+    Sierra path table records, and `mfs_400k.img` as a volume header with
+    nothing behind it — and each time the failure was a volume that
+    mounted and looked like a working volume, which is what decision 19 is
+    about.  Cheaper here than after a day on the driver.
+    """
+    stock = os.path.join(VMAC_HOME, SYSTEMS[system][0])
+    copy = os.path.join(work, "romfloppy-" + os.path.basename(image))
+    shutil.copyfile(image, copy)
+
+    dpy = Display()
+    proc = None
+    try:
+        proc = subprocess.Popen([emulator(mem), "-r", rom(), stock, copy],
+                                env=dpy.env(), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+        mac = Mac(dpy, work, tag)
+        time.sleep(26)
+        mac.shot("desktop", settle=0)
+        mac.click(PRIMED_DISK[0], PRIMED_DISK[1], count=2)
+        mac.shot("window", settle=4.0)
+    finally:
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        dpy.close()
+
+
 # The second disk icon on the desktop, and the Trash.  Both read off the
 # photographs; the two systems do not put the Trash in the same place.
 PRIMED_DISK = (470, 108)
@@ -978,10 +1021,26 @@ def main():
                     help="install Apple's Foreign File Access and its two "
                          "File Access modules, so that an ISO 9660 volume "
                          "has something to claim it — OPEN_ITEMS 2.3")
+    ap.add_argument("--as-floppy", action="store_true",
+                    help="do not run the panel at all: hand the image to the "
+                         "Macintosh as an ordinary floppy and open what "
+                         "appears, which is how a fixture is checked against "
+                         "the ROM before MacMount is pointed at it")
     ap.add_argument("--keep-extras", action="store_true",
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
     args = ap.parse_args()
+
+    if args.as_floppy:
+        # Before the panel checks: this mode needs neither the cdev nor
+        # the log reader, and requiring a build to run it would be a
+        # reason not to bother.
+        work = args.work or os.path.join(REPO, "build", "vmac")
+        os.makedirs(work, exist_ok=True)
+        mem = args.mem or SYSTEMS[args.system][1]
+        rom_floppy(args.image, mem, work, args.system,
+                   tag=photo_tag(args) + "-romfloppy")
+        return
 
     if not os.path.exists(args.panel):
         raise SystemExit("panel: no %s — build it with `make cdev`"

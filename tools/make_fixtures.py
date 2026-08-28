@@ -679,30 +679,159 @@ def build_hfs(path, size_bytes, volume_name, files=()):
     return data
 
 
-def build_mfs(size_bytes, volume_name):
-    """A 400K MFS volume header.  hfsutils cannot write MFS and nothing on
-    Linux can, so this is the master directory block and nothing else —
-    enough to prove detection reports MFS and reads the name, which is all
-    the core claims about MFS."""
+# The geometry of a 400K single-sided floppy, which is the only shape of
+# MFS volume that was ever ordinary.  Logical blocks of 512 bytes:
+#
+#   0-1      boot blocks
+#   2-3      master directory block, then the volume allocation block map
+#   4-15     file directory
+#   16-797   391 allocation blocks of 1024 bytes
+#   798-799  unused — the allocation area does not divide the disk evenly
+#
+# Written out rather than derived, because these are the numbers a real
+# disk has and a derived set that merely fits would be a different volume
+# that happens to be self-consistent.
+MFS_DIR_START   = 4
+MFS_DIR_BLOCKS  = 12
+MFS_ALLOC_START = 16
+MFS_ALLOC_SIZE  = 1024
+MFS_ALLOC_COUNT = 391
+
+# 1 January 1990, in seconds since 1904.  A constant rather than the clock:
+# fixtures have to be byte-for-byte reproducible.
+MFS_STAMP = 2713996800
+
+# The allocation block map numbers blocks from 2, and 1 means "last block
+# of this file".  So 0 and 1 are not block numbers and a chain never names
+# them.
+MFS_FIRST_ALLOC_BLOCK = 2
+MFS_LAST_IN_CHAIN     = 1
+
+
+def mfs_dir_entry(fnum, name, data_start, data_len, ftype, creator):
+    """One file directory entry: 50 fixed bytes, then the name as a Pascal
+    string, padded to an even length."""
+    e = bytearray(50)
+    e[0] = 0x80                                   # flFlags: entry in use
+    e[1] = 0                                      # flTyp: version
+    e[2:6] = ftype                                # flUsrWds, an FInfo
+    e[6:10] = creator
+    struct.pack_into(">I", e, 18, fnum)           # flFlNum
+    struct.pack_into(">H", e, 22, data_start)     # flStBlk
+    struct.pack_into(">I", e, 24, data_len)       # flLgLen
+    blocks = (data_len + MFS_ALLOC_SIZE - 1) // MFS_ALLOC_SIZE
+    struct.pack_into(">I", e, 28, blocks * MFS_ALLOC_SIZE)   # flPyLen
+    # flRStBlk, flRLgLen, flRPyLen stay zero: no resource fork.
+    struct.pack_into(">I", e, 42, MFS_STAMP)      # flCrDat
+    struct.pack_into(">I", e, 46, MFS_STAMP)      # flMdDat
+    nb = name.encode("mac_roman")
+    if not 1 <= len(nb) <= 255:
+        raise ValueError("MFS file name %r" % name)
+    e.append(len(nb))
+    e += nb
+    if len(e) % 2:
+        e.append(0)
+    return bytes(e)
+
+
+def mfs_block_map(chains):
+    """The volume allocation block map: one 12-bit entry per allocation
+    block, packed two entries to three bytes, most significant nibble
+    first."""
+    out = bytearray((MFS_ALLOC_COUNT * 12 + 7) // 8)
+    for i, v in enumerate(chains):
+        bit = i * 12
+        byte, shift = divmod(bit, 8)
+        if shift == 0:
+            out[byte] = (v >> 4) & 0xFF
+            out[byte + 1] = (out[byte + 1] & 0x0F) | ((v & 0x0F) << 4)
+        else:
+            out[byte] = (out[byte] & 0xF0) | ((v >> 8) & 0x0F)
+            out[byte + 1] = v & 0xFF
+    return bytes(out)
+
+
+def build_mfs(size_bytes, volume_name, files=()):
+    """A whole MFS volume: master directory block, allocation block map,
+    file directory and file data.
+
+    Nothing on Linux writes MFS — hfsutils is HFS only — so this is built
+    from the format as Inside Macintosh gives it, and what says it is right
+    is not this file agreeing with itself.  It is the Macintosh: the image
+    is handed to a Plus as an ordinary floppy and the ROM's own File
+    Manager mounts it, before it is ever handed to MacMount.  A volume
+    header with nothing behind it is what this fixture used to be, and it
+    could only ever prove detection.
+    """
+    end = (MFS_ALLOC_START + MFS_ALLOC_COUNT * (MFS_ALLOC_SIZE // VBLOCK))
+    if size_bytes < end * VBLOCK:
+        raise ValueError("MFS geometry needs %d bytes, given %d"
+                         % (end * VBLOCK, size_bytes))
+
     img = bytearray(size_bytes)
+    chains = [0] * MFS_ALLOC_COUNT
+    entries = []
+    next_block = MFS_FIRST_ALLOC_BLOCK
+
+    for i, (name, data, ftype, creator) in enumerate(files):
+        n = (len(data) + MFS_ALLOC_SIZE - 1) // MFS_ALLOC_SIZE
+        if next_block - MFS_FIRST_ALLOC_BLOCK + n > MFS_ALLOC_COUNT:
+            raise ValueError("MFS volume full")
+        start = next_block if n else 0
+        for k in range(n):
+            block = next_block + k
+            off = (MFS_ALLOC_START
+                   + (block - MFS_FIRST_ALLOC_BLOCK)
+                     * (MFS_ALLOC_SIZE // VBLOCK)) * VBLOCK
+            chunk = data[k * MFS_ALLOC_SIZE:(k + 1) * MFS_ALLOC_SIZE]
+            img[off:off + len(chunk)] = chunk
+            chains[block - MFS_FIRST_ALLOC_BLOCK] = (
+                MFS_LAST_IN_CHAIN if k == n - 1 else block + 1)
+        entries.append(mfs_dir_entry(i + 1, name, start, len(data),
+                                     ftype, creator))
+        next_block += n
+
+    # The directory.  An entry may not straddle a logical block: the File
+    # Manager reads the directory a block at a time and stops at the first
+    # entry whose in-use bit is clear, so a spilled entry would be read as
+    # the end of the directory.
+    block, pos = 0, 0
+    for e in entries:
+        if pos + len(e) > VBLOCK:
+            block, pos = block + 1, 0
+            if block >= MFS_DIR_BLOCKS:
+                raise ValueError("MFS directory full")
+        off = (MFS_DIR_START + block) * VBLOCK + pos
+        img[off:off + len(e)] = e
+        pos += len(e)
+
+    used = next_block - MFS_FIRST_ALLOC_BLOCK
     mdb = bytearray(64)
-    struct.pack_into(">H", mdb, 0, 0xD2D7)        # signature
-    struct.pack_into(">I", mdb, 2, 0xA1B2C3D4)    # creation date
-    struct.pack_into(">I", mdb, 6, 0xA1B2C3D4)    # last backup
-    struct.pack_into(">H", mdb, 10, 0x0000)       # attributes
-    struct.pack_into(">H", mdb, 12, 0)            # number of files
-    struct.pack_into(">H", mdb, 14, 4)            # directory start block
-    struct.pack_into(">H", mdb, 16, 12)           # directory length
-    struct.pack_into(">H", mdb, 18, 391)          # allocation blocks
-    struct.pack_into(">I", mdb, 20, 1024)         # allocation block size
-    struct.pack_into(">I", mdb, 24, 1024)         # clump size
-    struct.pack_into(">H", mdb, 28, 16)           # first allocation block
-    struct.pack_into(">I", mdb, 30, 17)           # next file number
-    struct.pack_into(">H", mdb, 34, 380)          # free blocks
+    struct.pack_into(">H", mdb, 0, 0xD2D7)                # drSigWord
+    struct.pack_into(">I", mdb, 2, MFS_STAMP)             # drCrDate
+    struct.pack_into(">I", mdb, 6, 0)                     # drLsBkUp
+    struct.pack_into(">H", mdb, 10, 0x0100)               # drAtrb: unmounted
+    struct.pack_into(">H", mdb, 12, len(entries))         # drNmFls
+    struct.pack_into(">H", mdb, 14, MFS_DIR_START)        # drDirSt
+    struct.pack_into(">H", mdb, 16, MFS_DIR_BLOCKS)       # drBlLen
+    struct.pack_into(">H", mdb, 18, MFS_ALLOC_COUNT)      # drNmAlBlks
+    struct.pack_into(">I", mdb, 20, MFS_ALLOC_SIZE)       # drAlBlkSiz
+    struct.pack_into(">I", mdb, 24, MFS_ALLOC_SIZE)       # drClpSiz
+    struct.pack_into(">H", mdb, 28, MFS_ALLOC_START)      # drAlBlSt
+    struct.pack_into(">I", mdb, 30, len(entries) + 1)     # drNxtFNum
+    struct.pack_into(">H", mdb, 34, MFS_ALLOC_COUNT - used)  # drFreeBks
     nb = volume_name.encode("mac_roman")
+    if not 1 <= len(nb) <= 27:
+        raise ValueError("MFS volume name %r" % volume_name)
     mdb[36] = len(nb)
     mdb[37:37 + len(nb)] = nb
-    img[1024:1024 + len(mdb)] = mdb
+
+    img[2 * VBLOCK:2 * VBLOCK + len(mdb)] = mdb
+    bmap = mfs_block_map(chains)
+    off = 2 * VBLOCK + len(mdb)
+    if off + len(bmap) > MFS_DIR_START * VBLOCK:
+        raise ValueError("MFS block map runs into the directory")
+    img[off:off + len(bmap)] = bmap
     return bytes(img)
 
 
@@ -955,7 +1084,13 @@ def main():
     else:
         print("  (hfsutils not found — HFS fixtures skipped)", file=sys.stderr)
 
-    write(out_dir, "mfs_400k.img", build_mfs(400 * 1024, "MFS Disk"))
+    # A whole MFS volume, not just its header, and with the same "Read Me"
+    # the HFS fixture carries so that the probe's read-back finds one on
+    # either kind of volume.
+    write(out_dir, "mfs_400k.img",
+          build_mfs(400 * 1024, "MFS Disk",
+                    [("Read Me", b"MacMount 400K MFS fixture.\n",
+                      b"TEXT", b"ttxt")]))
 
     # -- Deliberately malformed -------------------------------------- #
 

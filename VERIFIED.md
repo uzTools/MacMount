@@ -109,7 +109,7 @@ tried to mount.
 | `cd_mixed_2352.cue` → the `.bin` it names | 46/46, 1M | `-57` | — |
 | `cd_mode1_2448.bin` — Mode 1 + subchannel | 46/46, 1M | see extfs | — |
 | `iso_basic.iso` — raw ISO 9660 | 46/46, 1M | `-57` | — |
-| `mfs_400k.img` — synthetic MFS | 62/62, 1M | `-60` | — |
+| `mfs_400k.img` — MFS | 62/62, 1M | ✓ 1M | ✓ |
 
 The two new containers are read the same way as everything above and
 their numbers say the same thing, but what makes them a result is the
@@ -130,6 +130,7 @@ so the file lands in more runs than a file control block can hold:
 |---|---|---|---|---|
 | `hfs_800k.img` — raw HFS | 1 | 0 | ✓ 4M | ✓ |
 | `dc42_800k.image` — Disk Copy 4.2, fragmented | 7 | 6/6 | ✓ 4M | ✓ |
+| `mfs_400k.img` — MFS | 1 | 0 | ✓ 4M | ✓ |
 | `iso_basic.iso` — raw ISO 9660 | 1 | 0 | `-58` | — |
 | the same, with Foreign File Access installed | 1 | 0 | ✓ 4M | ✓ |
 
@@ -240,10 +241,38 @@ and one correction on documented grounds, `DrvrIOComplete` calling
 IODone rather than jumping to it. What is *not* proved is interrupt
 level; see "Never run anywhere".
 
-**`-60` is `badMDBErr`, and it says nothing about MFS.** That fixture is a
-hand-written master directory block with no directory and no allocation map
-behind it; it exists to exercise detection. The File Manager is right to
-refuse it. MFS mounting is untested, not broken.
+**MFS mounts, and what changed was the fixture.** `mfs_400k.img` used to
+report `-60`, `badMDBErr`, and this document used to explain that the
+number said nothing about MFS: the fixture was a master directory block
+with no directory and no allocation map behind it, and the File Manager
+was right to refuse it. It is a whole volume now — MDB, volume allocation
+block map, twelve directory blocks and a file — and it mounts on a
+Macintosh Plus under System 6.0.8 at the 1 MB floor and under System
+7.0.1, with `Read Me` listed and its 27 bytes read back through the File
+Manager.
+
+Nothing in MacMount changed. MFS is in ROM beside HFS, so this needed no
+translator and no code: the same driver, the same map, the same 512-byte
+blocks.
+
+**The blocks the file system asked for are what say it is really MFS**,
+and not something else that mounted: `2 3 4 5 6 7 8 9 10 11 12 13 14 15
+16` — block 2 for the master directory block, 3 for the rest of the
+allocation block map, 4 to 15 for the flat file directory, and 16 for the
+file's first allocation block. That is the MFS layout and nothing else
+has it; an HFS volume asks for a B-tree.
+
+**The fixture was checked before MacMount ever saw it.** It is handed to
+the same emulated Macintosh Plus as an ordinary floppy first, and the
+ROM's own File Manager mounts it: `MFS Disk`, one item, `Read Me`, 386K
+available. That step is the whole reason to believe the result — nothing
+on Linux writes MFS, `tools/make_fixtures.py` builds it from the format
+as Inside Macintosh gives it, and a fixture checked only by the reader
+that wrote it proves that two pieces of our code agree. The path table
+that `iso_basic.iso` did not have is what this precaution is for.
+`make macmfs` runs it, and then both probes; `panel.py --as-floppy` is
+the step itself, and it is not about MFS — any fixture can be held up to
+the ROM this way.
 
 ## With Apple's external file system installed
 
@@ -461,7 +490,7 @@ container.
 | a 1.4 MB floppy | `hfs_1440k.img`, raw HFS | — | `panel-sys6-hfs1440k-*` |
 | a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
 | an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57` | — | `panel-sys6-isobasic-*` |
-| an MFS volume | `mfs_400k.img` — identified, refused `-60` | — | `panel-sys6-mfs400k-*` |
+| an MFS volume | `mfs_400k.img`, and the Finder opened it | — | `panel-sys6-mfs400k-*` |
 | a MacBinary wrapper | `macbin_hfs_800k.bin`, and the Finder opened it | — | `panel-sys6-macbinhfs800k-*` |
 | tagged sectors | `tag524_800k.img`, mounted read-only on drive 7 | — | `panel-sys6-tag524800k-*` |
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — | `panel-sys6-dart800k-*` |
@@ -556,15 +585,17 @@ how many it will expose, which is detection by content going further than
 a format name. It mounts as `Test Volume` and the Finder lists the
 `Read Me` inside it.
 
-**Two refusals, both by number and both after the image was identified.**
+**A refusal by number, after the image was identified.**
 `iso_basic.iso` is described as "Raw image, ISO 9660, 42K" with the volume
 name `MACMOUNT TEST` out of the image, and Mount reports "The system
 refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3 is
-about. `mfs_400k.img` is "Raw image, MFS, 400K", volume `MFS Disk`, and is
-refused `-60`, `badMDBErr`, which is the File Manager being right about a
-hand-written master directory block with no directory behind it. Naming
-the image and then the error is what makes a refusal actionable; the
-alternative is a button that appears not to work.
+about on a machine with no translator installed. Naming the image and
+then the error is what makes a refusal actionable; the alternative is a
+button that appears not to work.
+
+`mfs_400k.img` was the second one and is not a refusal any more. It is
+"Raw image, MFS, 400K", volume `MFS Disk`, "Mounted read-only on drive 7",
+and the Finder opens it and lists `Read Me`.
 
 **The log is the only evidence here that is not a photograph.** MMLog is
 launched last, on the driver the run has just been using, and its Save

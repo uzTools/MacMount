@@ -304,7 +304,12 @@ maccdev: cdev macapp
 		--image fixtures/apm_hfs.img
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/iso_basic.iso
-	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+	# MFS.  It used to stop at the mount, because the fixture was a
+	# master directory block with nothing behind it and the File
+	# Manager was right to refuse it.  It is a whole volume now, so it
+	# goes all the way to the Finder opening it — and it primes like
+	# any other floppy image.
+	python3 tools/vmac/panel.py --system 6 --until open \
 		--image fixtures/mfs_400k.img
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/iso_longname.iso
@@ -382,6 +387,7 @@ macprobe: macapp
 	    -o build/vmac/probe-mixed-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
+	$(MAKE) macmfs
 
 # The same capture on a volume whose free space is deliberately in pieces,
 # so the image lands in more runs than an FCB holds and the capture has to
@@ -415,6 +421,27 @@ macprobe7: macapp
 	    -o build/vmac/probe-sys7-frag-dc42.png
 	python3 tools/vmac/probe.py --system 7 --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-sys7-iso.png
+
+# MFS, which is in ROM beside HFS and needed no code of ours at all.
+#
+# Three steps, and the first is the one worth explaining.  The fixture is
+# handed to the machine as an ordinary floppy with nothing of MacMount's
+# involved, so that the ROM's own File Manager says whether it is an MFS
+# volume before the driver is ever pointed at it.  Nothing on Linux writes
+# MFS, so tools/make_fixtures.py builds it from the format as documented —
+# and a fixture checked only by the parser in this tree proves that two
+# pieces of our own code agree with each other.  That has been wrong three
+# times, and each time it produced a volume that mounted and looked like a
+# working volume.  OPEN_ITEMS 2.9.
+#
+# The panel run for the same image is in maccdev with the other clicking.
+macmfs: macapp
+	python3 tools/vmac/panel.py --system 6 --as-floppy \
+	    --image fixtures/mfs_400k.img
+	python3 tools/vmac/probe.py --mem 1M --image fixtures/mfs_400k.img \
+	    -o build/vmac/probe-mfs-1M.png
+	python3 tools/vmac/probe.py --system 7 --image fixtures/mfs_400k.img \
+	    -o build/vmac/probe-sys7-mfs.png
 
 macprobefrag: macapp
 	python3 tools/vmac/probe.py --mem 1M --fragment \

@@ -1404,6 +1404,71 @@ Three things this is worth remembering for, past the format:
   A fixture that only satisfies the reader that wrote it is not a
   fixture, and that lesson is now on its third format.
 
+## M25 — MFS mounts, and the fixture was the whole of it
+
+`mfs_400k.img` had reported `PBMountVol -60` since M13, and `VERIFIED.md`
+explained, correctly, that `badMDBErr` said nothing about MFS: the fixture
+was a master directory block with 400 KB of zeros behind it and the File
+Manager was right to refuse it. That explanation was true for four
+milestones and it was also the reason nobody looked. The last file system
+in scope had never mounted, and what stood in the way was ours.
+
+**What it took was a fixture and no code at all.** `build_mfs` in
+`tools/make_fixtures.py` now writes a whole volume:
+
+- the master directory block, with the geometry a real 400K single-sided
+  disk has — directory at logical block 4 for twelve blocks, 391
+  allocation blocks of 1024 bytes starting at block 16, and two blocks at
+  the end of the disk that belong to nothing;
+- the **volume allocation block map** at byte 64 of the MDB's block,
+  running on into the next one: one 12-bit entry per allocation block,
+  packed two entries to three bytes, numbered from 2, with 1 meaning
+  "last block of this file";
+- twelve blocks of **flat file directory** — MFS has no folders — each
+  entry 50 fixed bytes and then a Pascal name, padded even, and never
+  straddling a block, because the File Manager reads the directory a
+  block at a time and stops at the first entry whose in-use bit is clear;
+- and `Read Me`, the same 27 bytes the HFS fixture carries so that the
+  probe's read-back finds one on either kind of volume.
+
+**MacMount needed nothing.** MFS is in ROM beside HFS on every target
+machine, so unlike ISO 9660 there is no translator to install and unlike
+High Sierra there was no structure to read a second time. Same driver,
+same map, same 512-byte blocks, no code selected by file system. It
+mounts at the 1 MB floor under System 6.0.8 and under System 7.0.1, and
+the control panel mounts it by clicking with the Finder resident and the
+Finder opens the volume.
+
+**The fixture was checked before MacMount ever saw it, and that is the
+part worth keeping.** Nothing on Linux writes MFS — hfsutils is HFS only
+— so the builder is written from the format as Inside Macintosh gives it,
+and a fixture checked only by the parser in this tree would prove that
+two pieces of our own code agree with each other. So the image goes to
+the same emulated Macintosh Plus as an ordinary floppy first, and the
+ROM's own File Manager mounts it: `MFS Disk`, one item, `Read Me`, 386K
+available. Only then does the driver get it. That is the same precaution
+`iso_basic.iso`'s missing path table and the High Sierra path table
+records both taught, arriving early enough to cost nothing.
+
+**And the mount is checked for being the right kind of mount.**
+`say_asked_blocks` — built in M24 to find out where High Sierra stopped —
+prints the volume blocks the file system asked for, in order:
+
+    MFS   blocks asked for 15   2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+
+Block 2 is the master directory block, 3 is the rest of the allocation
+block map, 4 to 15 are the directory, 16 is the file. That is the MFS
+layout and nothing else has it; an HFS volume asks for a B-tree. The
+instrument built to explain a failure is turning into the one that says
+*which* file system mounted rather than only that something did.
+
+What this does not say is that **MFS as such** mounts — only that the MFS
+volume this repository can write mounts. A real MFS floppy image would
+close that, and `tools/get_real_samples.py` is where it would go.
+`OPEN_ITEMS.md` §2.9.
+
+---
+
 ---
 
 ## What has NOT been run

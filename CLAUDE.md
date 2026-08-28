@@ -39,7 +39,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. Still to verify: that a period-style cdev behaves under 9.2.2 (Appearance Manager). Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
-| File system | yes | HFS is free (in ROM). ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
+| File system | yes | HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under System 7.0.1, with no code of ours added for it. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC. No native PPC driver — mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -221,6 +221,13 @@ what is inside them. `tools/vmac/setup.sh` fetches the extensions;
 beside it — it chooses an image with Standard File, mounts it, the volume
 appears on the desktop and opens in the Finder, and dragging it to the
 Trash puts it away. One layout serves both.
+
+**And MFS mounts too**, which fills in the file system axis: HFS, MFS,
+ISO 9660 and High Sierra, all on the same drive queue entry with no code
+selected by file system. MFS needed nothing built — it is in ROM beside
+HFS — and what had been standing in its way for four milestones was our
+own fixture, which was a volume header with nothing behind it.
+`OPEN_ITEMS.md` §2.9.
 
 **And the container axis is filled in.** A MacBinary wrapper, a
 2448-byte CD track and a 524-byte tagged floppy dump all mount on that

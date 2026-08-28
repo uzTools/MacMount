@@ -280,7 +280,7 @@ rather than discovered: it needs a contiguous free run the size of the
 whole image, and the volume that fragmented the file is often the volume
 that has no such run.
 
-### 2.3 ISO 9660 — mounted; High Sierra — mounted and unreadable
+### 2.3 ISO 9660 and High Sierra — mounted, and read
 
 **Done, on the machine.** With Apple's Foreign File Access and its two
 File Access modules in the System Folder, an ISO 9660 volume mounts on
@@ -448,8 +448,9 @@ What is left, in the order it matters:
   resident, a second image is mounted in the slot the first one left, and
   the 2352-byte track is identified and refused by number.
   `VERIFIED.md` has the table. And now the other four as well: a 1.4 MB
-  HFS image, an Apple Partition Map exposing its HFS partition, and
-  `iso_basic.iso` and `mfs_400k.img` identified and refused by number.
+  HFS image, an Apple Partition Map exposing its HFS partition,
+  `iso_basic.iso` identified and refused by number, and `mfs_400k.img`,
+  which is mounted and opened rather than refused since §2.9.
   Nothing a user could plausibly point the panel at is unclicked.
 
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled and
@@ -545,9 +546,8 @@ What is left:
 ### 2.8 Image formats — the container axis is built
 
 Three axes, and this is the container one. The file system axis is §2.3
-(High Sierra mounts and its directory does not read) and `VERIFIED.md`
-(MFS is detected and has never mounted). Part 1 above has what is refused on
-purpose.
+(ISO 9660 and High Sierra, both mounted and read) and §2.9 (MFS, mounted
+and read). Part 1 above has what is refused on purpose.
 
 Ranked by how likely somebody is to be holding the file. What is left is
 multi-session discs, and Mode 2 / XA, which is refused on purpose.
@@ -698,3 +698,65 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   collection archives — so that refusal is still checked against a header
   `make_fixtures.py` writes. Whoever has one should point the panel at
   it.
+
+### 2.9 MFS — mounted, and read
+
+**Done, on the machine.** `mfs_400k.img` mounts on a Macintosh Plus under
+System 6.0.8 at the 1 MB floor and under System 7.0.1, the root lists
+`Read Me`, and the File Manager reads its 27 bytes back. The control
+panel mounts it by clicking, with the Finder resident at the floor, and
+the Finder opens the volume. `make macmfs` is the three runs behind that
+— the fixture as a plain floppy, then the probe on each system — and the
+clicking is in `make maccdev` with the rest. `VERIFIED.md` has them.
+
+**Nothing in MacMount changed, and that is the second time that sentence
+has been the result.** MFS is in ROM beside HFS on every target machine,
+so unlike ISO 9660 it needs no translator installed and unlike High
+Sierra it needed no second reading of a structure. The driver presents
+512-byte blocks, the map is the same map, and no code is selected by file
+system.
+
+**What was wrong was the fixture, which is the third time _that_ sentence
+has been the result** — after `iso_basic.iso` and its missing path table,
+and after the High Sierra path table records. `tools/make_fixtures.py`
+wrote a master directory block and 400 KB of zeros behind it, so the
+`-60` this document reported for four milestones was `badMDBErr` from a
+File Manager that was right. `build_mfs` now writes a whole volume: the
+MDB, the volume allocation block map as 12-bit entries two to three
+bytes, twelve blocks of flat file directory, and the file's data in
+allocation block 2.
+
+**And it is checked before MacMount sees it.** Nothing on Linux writes
+MFS — hfsutils is HFS only — so the builder is written from the format as
+Inside Macintosh gives it, and a fixture checked only by the parser in
+this tree would prove that two pieces of our own code agree. So the image
+goes to the same emulated Macintosh Plus as an ordinary floppy first, and
+the ROM's own File Manager mounts it: `MFS Disk`, one item, `Read Me`,
+386K available. Only then is it given to the driver.
+
+**The blocks the file system asked for are what say the mount is really
+MFS**: `2 3 4 5 6 7 8 9 10 11 12 13 14 15 16` — the MDB, the rest of the
+block map, the twelve directory blocks, then the file. An HFS volume asks
+for a B-tree. `say_asked_blocks`, built in M24 to find out why High
+Sierra stopped, is what reads that out, and it is becoming the instrument
+that says *which* file system mounted rather than only that something
+did.
+
+What is left, none of it architectural:
+
+- **Only one MFS volume has ever been mounted**, and this repository
+  wrote it. A real MFS floppy image — there are many on the Internet
+  Archive — would be the same check `fixtures/real/` already applies to
+  the container formats, and `tools/get_real_samples.py` is where it
+  would go. Until then, "MFS mounts" means "the MFS volume we can write
+  mounts", which is one claim short of the one worth making.
+- **Fragmentation has not been run on an MFS image**, and there is a
+  reason to think it does not need to be: a host file's runs are a
+  property of the host volume and not of what is inside the image, and
+  the seam cases are already covered by three other formats including one
+  whose seams fall inside a sector payload. Cheap to run if it is ever
+  doubted.
+- **Writing to an MFS volume** is §2.4 like everything else, and is
+  further away here than for HFS: MFS has no allocation bitmap in the HFS
+  sense, and the shadow file's presence bitmap does not care, but nothing
+  has been thought through and nothing should be assumed.
