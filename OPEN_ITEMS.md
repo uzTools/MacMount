@@ -21,11 +21,96 @@ relitigated.
   floppy archive format and a great deal of System 6 and 7 era software
   is distributed in it. Being out of scope is not the same as being
   unexpected, and §2.8 is about the difference.
-- **CD image containers authored on a PC** — `.nrg`, `.cdi`, `.mdf`/`.mds`,
-  `.ccd`/`.sub`. Each is a proprietary header in front of sectors we could
-  otherwise describe, and none of them is what a vintage Macintosh user
-  has. Raw `.bin`/`.cue` and raw ISO cover that audience; these are a
-  format-parsing exercise with no user behind it.
+- **CD image containers authored elsewhere** — `.nrg`, `.cdi`, `.mdf`/`.mds`,
+  `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could
+  otherwise describe.
+
+  **The reason this entry used to give was wrong, and it is written out
+  rather than quietly replaced**, because a decision whose reasoning has
+  been shown false comes back otherwise. It said none of these is what a
+  vintage Macintosh user has. But the user is not in 1995 — they are
+  preserving their shelf of discs *now*, and they reach for whatever rips
+  most accurately, which is not a Macintosh tool.
+
+  **The real reason is that the accurate rip already arrives with a cue
+  sheet, and we already mount it.** The tool the preservation world
+  standardised on is DiscImageCreator, not CloneCD or Alcohol; it writes
+  `IMG/SUB/CCD/CUE + BIN/CUE`, and the cue beside the ccd names the img.
+  So the file that carries the disc is reachable through decision 30's
+  existing path — the user picks the sheet, the sheet names its image,
+  and everything it claims is checked against the bytes. What `.ccd`
+  uniquely adds is subchannel data and session structure, and neither is
+  something MacMount presents.
+
+  **Checked against real Macintosh discs rather than reasoned about.**
+  Eight `.ccd` files were read off Internet Archive redumps of Macintosh
+  CD-ROMs — they are inside each item's `[LOGS]` zip, which the Archive
+  serves file by file, so each cost 769 bytes rather than the gigabyte the
+  images sit in. `Nova_EmperorsMahjongMAC_USA` is the one to look at
+  first. And `yellowbrickroadiii_single`, a Macintosh mixed-mode disc of
+  one data track and six audio, is distributed as per-track `.bin` files
+  and a cue with one `FILE` each: that is `cd_split_data.cue`, which
+  mounts on a Macintosh Plus already.
+
+  Two things about the format, for whoever is ever tempted. A `.ccd` has
+  **no filename field at all** — it cannot name its image, which is why
+  the question of deriving one file's name from another's came up and
+  then did not need answering. And its `PLBA` is a blind MSF-to-LBA
+  conversion that is **meaningless on `Point=0xa0` and `0xa1` entries**,
+  where the payload is a track *number*: Emperor's Mahjong carries
+  `PLBA=4350` on an entry that says "first track = 1". Reading it as an
+  address gives a track starting 4350 sectors into the disc, which is
+  decision 19's failure arriving through a descriptor file.
+- **Multi-session discs.** Moved here from part 2, where it was listed as
+  missing work. It is not work that is missing; it is work with almost
+  nothing behind it.
+
+  **A rip is made per session, because that is what a drive will serve.**
+  The lead-in that holds a session's table of contents is not user data
+  and no drive hands it over, so a sequential whole-disc read walks into
+  unreadable territory at the first session boundary. Ripping tools
+  therefore work one session at a time, and what a user ends up holding is
+  a single-session image — which mounts here already, correctly.
+
+  The formats that *can* describe a whole multisession disc are `.ccd` and
+  `.mds`, which are declined above. So the item asked for support for
+  something that arrives only in containers we do not read, for a reason
+  that has nothing to do with sessions.
+
+  **And no Macintosh disc sampled has more than one.** All eight of the
+  `.ccd` files described above say `Sessions=1`. That is a small sample
+  and it is the first evidence in either direction; the item previously
+  rested on "a hybrid Macintosh/PC disc of the period **may** put its
+  Macintosh volume in a second session", which nothing had ever been in
+  front of. Period Mac/PC hybrids were overwhelmingly single-session with
+  an Apple Partition Map — `hybrid_apm_iso.img`, which works.
+
+  What would reopen it: an actual Macintosh disc with `Sessions=2`. Then
+  the presentation question is already answered by decision 31 — the last
+  session, because that is the TOC a drive reads — and the trap is that a
+  later session's directory references earlier sessions by absolute disc
+  address, so the volume must still start at sector 0 and only the
+  descriptor lookup moves. Take the session as a window and you get a
+  volume that lists correctly and reads garbage.
+- **UDF**, and therefore packet-written CD-RW discs. CD-RW as a *medium*
+  is invisible to us — a rip of one is the same sectors as any other rip,
+  and nothing in a file says what it was burned on. CD-RW as a *practice*
+  means packet writing with UDF on top, which is a different file system
+  with no support anywhere below Mac OS 8.5 and none at all on the
+  primary target.
+
+  Out of scope as a file system, then. But it should be a **named
+  refusal** and is not one yet: UDF's volume recognition sequence sits at
+  sector 16 — the same read `probe_filesystems` already does at
+  `VOL_OFF_PVD` — and puts `BEA01`, `NSR02`/`NSR03` and `TEA01` in the
+  byte slot `CD001` occupies. That is a signature check in `name_refusal`,
+  which already does five of them, and it composes for free: refusals only
+  run when nothing mounted, so a UDF/ISO bridge disc would still mount its
+  ISO 9660 view. Worth adding the next time that file is open; not worth
+  its own piece of work.
+
+  Packet-written discs also tend to use Mode 2 Form 1 sectors, which is
+  the Mode 2 / XA entry above and needs nothing new.
 - **HFS+** as a mounted file system, and as a host volume. Its extent
   descriptors and overflow B-tree differ from HFS, so an image sitting on
   an HFS+ volume costs a second extent walk. An HFS wrapper around HFS+ is
@@ -549,8 +634,9 @@ Three axes, and this is the container one. The file system axis is §2.3
 (ISO 9660 and High Sierra, both mounted and read) and §2.9 (MFS, mounted
 and read). Part 1 above has what is refused on purpose.
 
-Ranked by how likely somebody is to be holding the file. What is left is
-multi-session discs, and Mode 2 / XA, which is refused on purpose.
+Ranked by how likely somebody is to be holding the file. Nothing is left:
+Mode 2 / XA and multi-session discs are both refused on purpose, and part
+1 has why.
 
 - ~~**A MacBinary wrapper.**~~ **Built, and it mounts.**
   `src/mm_macbinary.c` parses the 128-byte header, `detect_wrapper` in
@@ -630,14 +716,6 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   held to the panel's width by `tests/unit_text.c` instead. The
   forty-track case that used to be truncated now mounts on one —
   `VERIFIED.md`.
-
-- **Multi-session discs.** Still open, and it is not the same problem. A
-  cue sheet describes tracks, not sessions, and a hybrid Macintosh/PC
-  disc of the period may put its Macintosh volume in a second session
-  whose volume descriptor is at a different offset. Nothing here has been
-  in front of one. Closing it means a fixture with two sessions and a way
-  to choose between the volumes — which is the shape `mm_apm_choose`
-  already has for partitions.
 
 - **Sector layouts.** Two of the three are built. Each is a `sectorSize` /
   `dataOffset` / `dataLength` triple and nothing else — `VExtent` was made

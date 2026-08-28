@@ -188,6 +188,27 @@ relitigate — and what tells you when a new situation is the same shape.
     MountImage failure of decision 19 arriving through a text file.
     `MMImageInfo.fsBytes` is what refuses it.
 
+31. **Present what a Macintosh CD drive would have presented, and
+    nothing more.** The rule the other presentation decisions turn out to
+    be instances of, so it is written once here rather than argued each
+    time. A multisession disc shows its **last** session, because that is
+    the table of contents a multisession-capable drive reads — so there is
+    no session to choose and no panel to choose it on. A hybrid disc shows
+    the HFS volume, which is what a *Macintosh* would mount, and that is a
+    better reason than the one decision 4 gives. Audio tracks are counted
+    and described and never presented, and a mixed-mode disc's volume ends
+    where its audio begins, both of which were already true.
+
+    It has teeth, and the teeth are why it is worth writing down. A later
+    session's directory references files written in earlier sessions **by
+    absolute disc address**, so presenting the last session means the
+    volume still begins at sector 0 and only the descriptor lookup moves
+    to that session's sector 16. Take the session as a window — the way a
+    cue sheet's data track is taken as a window — and the result lists
+    correctly and reads garbage out of the older files, which is decision
+    19 arriving by yet another route. The principle makes that forced
+    rather than a judgement call.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
