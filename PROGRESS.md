@@ -1037,6 +1037,83 @@ the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
 
 ---
 
+## M21 — mixed-mode discs, and the sheet that describes them
+
+`src/mm_cue.c`, `src/mm_detect.c`, `src/mm_text.c`, `include/macmount.h`,
+`mac/mm_mac.c`, `mac/mm_cdev.c`, `mac/mm_cdev.r`, `mac/mm_probe.c`,
+`tools/make_fixtures.py`, `tools/vmac/{panel,probe}.py`, the tests, eight
+new fixtures. **No change to the driver, the map, the transfer engine or
+the composition.** A data track is a window in a file, and a window is
+what `mm_detect_window` takes.
+
+**The problem was a silent one.** A mixed-mode disc — a data track and
+the soundtrack after it, which is a great many Macintosh CD-ROMs —
+mounted as a data track that ran to the end of the file, so forty minutes
+of music was inside the volume and nothing said so. And a disc whose
+*first* track is audio was not recognised at all: `is_2352_sector` probes
+byte 0, and byte 0 of that file is music.
+
+**`mm_cue_parse` existed and nothing called it.** It does now, and it
+grew the two things a mixed-mode disc needs: several `FILE` statements —
+one file per track is how most rippers write one — and track *lengths*,
+computed from where the next track's pregap begins rather than from where
+its data does. A track ends where the next track's two-second gap starts;
+measuring to the next `INDEX 01` instead makes every data track 150
+sectors too long, and those 150 sectors are silence.
+
+**The sheet is a hint and is never trusted.** `mm_detect_cue` takes the
+track the sheet names, computes the window, and detects inside it — and
+three things have to agree before the answer is kept: the sector form
+(the sheet cannot tell 2352 from 2448, so both are tried and the bytes
+decide), a file system found at that offset, and the volume *fitting* in
+the window. The last one is the interesting one. A sheet whose track
+starts in the right place and stops three sectors early passes everything
+else: sync pattern present, primary volume descriptor at sector 16, map
+valid — and a volume quietly cut short, which is the failure decision 19
+is about. `MMImageInfo.fsBytes` — what the file system says about its own
+size — is what catches it, and nothing else could have.
+
+**Finding the sheet is the one thing in MacMount that goes by a name.**
+There is nothing inside a `.bin` that says what its cue sheet is called;
+sharing a stem is the only convention there has ever been. That is a new
+decision in `CLAUDE.md` (30) rather than a quiet exception, and it is
+narrow: the name chooses which *other file* to read, and everything that
+file claims is checked against the bytes. A sheet belonging to another
+disc leaves the capture exactly where it would have been without one.
+
+**The panel has a track line**, which is the point of the whole thing:
+"Tracks: 1 data, 2-3 audio, 0:02". When there is no sheet it says
+"unknown (no cue sheet)" rather than nothing, because a blank line where
+the audio would be is a panel saying there is none. Item 12 in
+`mac/mm_cdev.r`, and everything below it moved up a few pixels — the
+System 6 panel is 253 tall and that is measured, not chosen. One layout
+still serves both systems; both photographed.
+
+**Audio tracks are described and not presented.** Nothing plays them,
+extracts them or maps them, and that is deliberate: what the interface
+owed the user was to say they are there.
+
+**On a Macintosh Plus, System 6.0.8, at the 1 MB floor.** The mixed disc:
+file 742K, volume 92 blocks, map agrees with the disk, `1 data, 2-3
+audio, 0:02` on the panel and in the probe. The audio-first disc, whose
+data track starts 225 sectors into the file and which nothing recognised
+before: mounted through Foreign File Access, `MACMOUNT TEST`,
+`README.TXT` and `DATA.BIN` listed by the Finder, and the File Manager
+read the file back out of it. The split rip: "1 data, 2-3 audio in other
+files". And the sheet picked instead of the image is refused by name —
+"Cue sheet: choose the disc image itself" — which is the mistake two
+files with the same stem invite.
+
+**The fixtures are new and one of them checks itself.** `audio_sectors`
+asserts that what it generates contains no sync pattern, because a
+"data track" recognised inside the audio would make every one of these
+tests pass for a reason that has nothing to do with the cue sheet.
+
+`make check` is green — 400,444 checks on the host, under ASan/UBSan and
+the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

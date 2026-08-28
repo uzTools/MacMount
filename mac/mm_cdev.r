@@ -108,17 +108,26 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * is cheaper than trimming words until the worst case fits, and
      * tests/unit_text.c holds them to what fits in two lines.
      */
+    /*
+     * Item 12 is the track line, and it sits under item 3 rather than at
+     * the bottom where its number would suggest: the numbers are the
+     * order the Control Panel appends them in and have nothing to do with
+     * where they are drawn.  Everything below it moved up by a few pixels
+     * to make room, which is all the room there was — the panel is 253
+     * pixels tall on System 6 and that is measured, not chosen.
+     */
     /*  1 */ {  6,  89,  26, 203}, Button    { enabled,  "Choose Image\0xC9" },
     /*  2 */ { 30,  89,  44, 318}, StaticText{ disabled, "" },
     /*  3 */ { 45,  89,  73, 318}, StaticText{ disabled, "" },
-    /*  4 */ { 80,  89,  96, 249}, CheckBox  { enabled,  "Open for writing" },
-    /*  5 */ { 98, 103, 112, 318}, StaticText{ disabled, "" },
-    /*  6 */ {120,  89, 140, 169}, Button    { enabled,  "Mount" },
-    /*  7 */ {120, 177, 140, 267}, Button    { enabled,  "Unmount" },
-    /*  8 */ {150,  89, 164, 318}, StaticText{ disabled, "" },
-    /*  9 */ {165,  89, 193, 318}, StaticText{ disabled, "" },
-    /* 10 */ {194,  89, 208, 318}, StaticText{ disabled, "" },
-    /* 11 */ {212,  89, 242, 318}, StaticText{ disabled, "" }
+    /*  4 */ { 92,  89, 108, 249}, CheckBox  { enabled,  "Open for writing" },
+    /*  5 */ {110, 103, 124, 318}, StaticText{ disabled, "" },
+    /*  6 */ {130,  89, 150, 169}, Button    { enabled,  "Mount" },
+    /*  7 */ {130, 177, 150, 267}, Button    { enabled,  "Unmount" },
+    /*  8 */ {158,  89, 172, 318}, StaticText{ disabled, "" },
+    /*  9 */ {173,  89, 201, 318}, StaticText{ disabled, "" },
+    /* 10 */ {202,  89, 216, 318}, StaticText{ disabled, "" },
+    /* 11 */ {219,  89, 249, 318}, StaticText{ disabled, "" },
+    /* 12 */ { 74,  89,  88, 318}, StaticText{ disabled, "" }
     }
 };
 

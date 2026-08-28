@@ -327,6 +327,27 @@ maccdev: cdev macapp
 	# file of noise gets.
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/dart_800k.dart
+	# Mixed-mode discs, which need the cue sheet beside the image to be
+	# more than their first track.  What these three photograph is the
+	# track line: a disc with audio on it says so, and a disc with no
+	# sheet beside it says that rather than nothing.
+	#
+	# The sheet is copied under the name derived from the image's, which
+	# on this volume is "A Test.img" — so the sheet's own FILE line does
+	# not match, and the capture falls back on position and checks the
+	# bytes.  That is the ordinary state of a downloaded disc image and
+	# it is deliberately what runs here.
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/cd_mixed_2352.bin \
+		--sidecar fixtures/cd_mixed_2352.cue
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/cd_split_data.bin \
+		--sidecar fixtures/cd_split_data.cue
+	# And the sheet picked instead of the image it names, which is the
+	# mistake the two files invite: refused by name, with what to do
+	# about it.
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/cd_mixed_2352.cue
 
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
@@ -347,6 +368,13 @@ macprobe: macapp
 	    -o build/vmac/probe-macbin-1M.png
 	python3 tools/vmac/probe.py --mem 1M --image fixtures/tag524_800k.img \
 	    -o build/vmac/probe-tag524-1M.png
+	# A mixed-mode disc, with the cue sheet beside it.  What this adds is
+	# the volume ending where the audio begins: the file is 742K and the
+	# volume is 92 blocks, and the map has to agree with the disk over
+	# every one of them.
+	python3 tools/vmac/probe.py --mem 1M --image fixtures/cd_mixed_2352.bin \
+	    --sidecar fixtures/cd_mixed_2352.cue \
+	    -o build/vmac/probe-mixed-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
 
@@ -437,6 +465,22 @@ macextfs: macapp cdev
 	    --system 6 --image fixtures/cd_mode1_2352.bin
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 7 --image fixtures/iso_basic.iso
+	# The disc whose data track is not at the start of the file: a
+	# hundred and fifty sectors of pregap and a second of music in front
+	# of it, and nothing but the cue sheet says so.  Without the sheet
+	# this file is not recognised at all — there is no sync pattern at
+	# byte 0 — so it is the one that says the cue path works rather than
+	# merely runs.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/cd_audiofirst_2352.bin \
+	    --sidecar fixtures/cd_audiofirst_2352.cue \
+	    -o build/vmac/iso-extfs-sys6-1M-audiofirst.png
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_audiofirst_2352.bin \
+	    --sidecar fixtures/cd_audiofirst_2352.cue
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 7 --image fixtures/cd_mixed_2352.bin \
+	    --sidecar fixtures/cd_mixed_2352.cue
 
 check: test m68ktest m68k
 

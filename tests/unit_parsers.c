@@ -601,7 +601,9 @@ void test_cue(void)
             "    INDEX 01 00:00:00\r\n";
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
-        CHECK_STR(sheet.fileName, "cd_mode1_2352.bin");
+        CHECK_EQ(sheet.fileCount, 1);
+        CHECK_EQ(sheet.namedFiles, 1);
+        CHECK_STR(sheet.file[0].name, "cd_mode1_2352.bin");
         CHECK_EQ(sheet.trackCount, 1);
         CHECK_EQ(sheet.track[0].mode, kMMTrackMode1_2352);
         CHECK_EQ(sheet.track[0].sectorSize, 2352);
@@ -642,7 +644,7 @@ void test_cue(void)
             "    index 01 00:00:00\n";
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
-        CHECK_STR(sheet.fileName, "My Disc.bin");
+        CHECK_STR(sheet.file[0].name, "My Disc.bin");
         CHECK_EQ(sheet.track[0].sectorSize, 2048);
         CHECK_EQ(sheet.track[0].dataOffset, 0);
     }
@@ -672,19 +674,290 @@ void test_cue(void)
         CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMErrNotFound);
     }
 
-    /* Several FILE statements: refused, rather than silently building a
-       map from the first half of a disc. */
+    /*
+     * Several FILE statements, which is how a mixed-mode disc is
+     * ordinarily ripped: one file per track.  Each track belongs to the
+     * file it was listed under, and its sector numbers are relative to
+     * that file — so the audio track here starts at sector 0 of its own
+     * file and is not 0 sectors long.
+     */
     {
         const char *cue =
-            "FILE \"a.bin\" BINARY\n"
+            "FILE \"data.bin\" BINARY\n"
             "  TRACK 01 MODE1/2352\n"
             "    INDEX 01 00:00:00\n"
-            "FILE \"b.bin\" BINARY\n"
-            "  TRACK 02 MODE1/2352\n"
+            "FILE \"audio.bin\" BINARY\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 00:00:00\n";
+        uint32_t off, bytes;
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_EQ(sheet.fileCount, 2);
+        CHECK_EQ(sheet.namedFiles, 2);
+        CHECK_STR(sheet.file[1].name, "audio.bin");
+        CHECK_EQ(sheet.track[0].fileIndex, 0);
+        CHECK_EQ(sheet.track[1].fileIndex, 1);
+        /* Last of its own file, both of them: neither length is known
+           from the sheet alone. */
+        CHECK_EQ(sheet.track[0].sectorCount, 0);
+        CHECK_EQ(sheet.track[1].sectorCount, 0);
+
+        /* The data track is the one to mount, and only in file 0. */
+        CHECK_EQ(mm_cue_choose_in(&sheet, 0, &idx), kMMOk);
+        CHECK_EQ(idx, 0);
+        CHECK_EQ(mm_cue_choose_in(&sheet, 1, &idx), kMMErrNotFound);
+
+        /* Which FILE the caller is holding, by name: case and any
+           directory in front of it are noise. */
+        CHECK_EQ(mm_cue_file_named(&sheet, "AUDIO.BIN", 9, &idx), kMMOk);
+        CHECK_EQ(idx, 1);
+        CHECK_EQ(mm_cue_file_named(&sheet, "D:\\rips\\data.bin", 16, &idx),
+                 kMMOk);
+        CHECK_EQ(idx, 0);
+        CHECK_EQ(mm_cue_file_named(&sheet, "other.bin", 9, &idx),
+                 kMMErrNotFound);
+
+        /* A track whose length the sheet does not give runs to the end of
+           its file, and only the caller knows where that is. */
+        CHECK_EQ(mm_cue_track_span(&sheet, 0, 2352, 2352 * 10, &off, &bytes),
+                 kMMOk);
+        CHECK_EQ(off, 0);
+        CHECK_EQ(bytes, 2352 * 10);
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 2352 * 10, 2352), kMMOk);
+        CHECK_EQ(sheet.track[0].sectorCount, 10);
+    }
+
+    /* A sheet written on a PC, whose FILE carries a path that exists on
+       no Macintosh.  The directory is dropped rather than making the name
+       too long to keep — nothing here ever opens a file the sheet names,
+       and the tail is the only part that could match anything. */
+    {
+        const char *cue =
+            "FILE \"D:\\rips\\some very long directory name\\disc.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
             "    INDEX 01 00:00:00\n";
 
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_STR(sheet.file[0].name, "disc.bin");
+        CHECK_EQ(mm_cue_file_named(&sheet, "disc.bin", 8, &idx), kMMOk);
+    }
+
+    /*
+     * A mixed-mode disc in ONE file: the audio follows the data, and the
+     * data track's length is what keeps forty minutes of music out of the
+     * volume.  Track 2 has a two-second pregap, which belongs to track 2
+     * on the disc and sits where track 1's bytes stop — so track 1 is 150
+     * sectors shorter than the distance to track 2's data.
+     */
+    {
+        const char *cue =
+            "FILE \"mixed.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 00 00:20:00\n"
+            "    INDEX 01 00:22:00\n"
+            "  TRACK 03 AUDIO\n"
+            "    INDEX 01 00:42:00\n";
+        uint32_t off, bytes;
+        char     text[MM_TRACKS_TEXT_MIN];
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_EQ(sheet.fileCount, 1);
+        CHECK_EQ(sheet.track[0].sectorCount, 20 * 75);
+        CHECK_EQ(sheet.track[1].hasPregap, 1);
+        CHECK_EQ(sheet.track[1].startSector, 20 * 75);
+        CHECK_EQ(sheet.track[1].indexSector, 22 * 75);
+        /* 42:00 - 22:00 in sectors, pregap and all. */
+        CHECK_EQ(sheet.track[1].sectorCount, 20 * 75);
+        CHECK_EQ(sheet.track[2].sectorCount, 0);
+
+        CHECK_EQ(mm_cue_track_span(&sheet, 0, 2352, 60 * 75 * 2352,
+                                   &off, &bytes), kMMOk);
+        CHECK_EQ(off, 0);
+        CHECK_EQ(bytes, 20 * 75 * 2352);
+
+        /* The last track's length, once somebody says how big the file
+           is: 60 seconds of sectors, less the 42 the last track starts
+           at. */
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 60 * 75 * 2352, 2352), kMMOk);
+        CHECK_EQ(sheet.track[2].sectorCount, 18 * 75);
+
+        /* And what the panel says about all that.  Both audio tracks are
+           in this file and both lengths are now known, so there is a
+           running time: 20 + 18 seconds of audio. */
+        mm_cue_summary(&sheet, 0, text, sizeof text);
+        CHECK_STR(text, "1 data, 2-3 audio, 0:38");
+    }
+
+    /* The same summary when the audio is somewhere else entirely: no
+       running time can be computed from a file that does not hold it, so
+       none is claimed. */
+    {
+        const char *cue =
+            "FILE \"data.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n"
+            "FILE \"t2.bin\" BINARY\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 00:00:00\n"
+            "FILE \"t3.bin\" BINARY\n"
+            "  TRACK 03 AUDIO\n"
+            "    INDEX 01 00:00:00\n";
+        char text[MM_TRACKS_TEXT_MIN];
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        mm_cue_summary(&sheet, 0, text, sizeof text);
+        CHECK_STR(text, "1 data, 2-3 audio in other files");
+
+        /* A buffer too short comes back empty rather than as a sentence
+           that stops — the same rule mm_size_text follows. */
+        text[0] = 'x';
+        mm_cue_summary(&sheet, 0, text, 4);
+        CHECK_STR(text, "");
+    }
+
+    /* A disc with no audio at all says so, rather than leaving the line
+       to be read as "audio not mentioned". */
+    {
+        const char *cue =
+            "FILE \"one.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n";
+        char text[MM_TRACKS_TEXT_MIN];
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        mm_cue_summary(&sheet, 0, text, sizeof text);
+        CHECK_STR(text, "1 data, no audio");
+    }
+
+    /* Data last, which is what a CD Extra disc looks like, and two data
+       tracks, only one of which is mounted.  Saying "of 2" is the
+       difference between describing the disc and describing our half. */
+    {
+        const char *cue =
+            "FILE \"extra.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 00:10:00\n"
+            "  TRACK 03 MODE1/2352\n"
+            "    INDEX 01 00:20:00\n";
+        char text[MM_TRACKS_TEXT_MIN];
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
+        CHECK_EQ(idx, 0);
+        mm_cue_summary(&sheet, 2, text, sizeof text);
+        CHECK_STR(text, "3 data of 2, 2 audio, 0:10");
+    }
+
+    /* More FILE statements than there is room for names: they are still
+       counted, and every track still knows which one it is in.  What is
+       lost is only the ability to say what the extra ones are called. */
+    {
+        char       cue[512];
+        uint32_t   at = 0;
+        int        f;
+
+        for (f = 0; f < 6; f++) {
+            const char *n = "FILE \"t#.bin\" BINARY\n"
+                            "  TRACK 0# AUDIO\n"
+                            "    INDEX 01 00:00:00\n";
+            uint32_t i;
+
+            /* '#' and not 'X', which is also the last letter of INDEX. */
+            for (i = 0; n[i]; i++) {
+                char c = n[i];
+                if (c == '#')
+                    c = (char)('1' + f);
+                cue[at++] = c;
+            }
+        }
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
+        CHECK_EQ(sheet.fileCount, 6);
+        CHECK_EQ(sheet.namedFiles, MM_MAX_CUE_FILES);
+        CHECK_EQ(sheet.trackCount, 6);
+        CHECK_EQ(sheet.track[5].fileIndex, 5);
+        CHECK_EQ(mm_cue_file_named(&sheet, "t6.bin", 6, &idx), kMMErrNotFound);
+    }
+
+    /* Sector numbers inside one file that go backwards describe some
+       other disc, and a length computed from them would be enormous
+       rather than wrong-looking. */
+    {
+        const char *cue =
+            "FILE \"backwards.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:30:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 00:10:00\n";
+
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet),
-                 kMMErrUnsupported);
+                 kMMErrCorrupt);
+    }
+
+    /* A track with no INDEX 01 has no position at all, which is also
+       what a sheet cut off part-way through looks like. */
+    {
+        const char *cue =
+            "FILE \"cut.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n";
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet),
+                 kMMErrCorrupt);
+    }
+
+    /* The name of the sheet beside an image, which is the one thing in
+       MacMount that goes by a file name at all. */
+    {
+        char     name[32];
+        uint32_t len;
+
+        CHECK_EQ(mm_cue_sidecar_name("Disc.bin", 8, 0, name, sizeof name,
+                                     &len), kMMOk);
+        CHECK_STR(name, "Disc.cue");
+        CHECK_EQ(len, 8);
+        CHECK_EQ(mm_cue_sidecar_name("Disc.bin", 8, 1, name, sizeof name,
+                                     &len), kMMOk);
+        CHECK_STR(name, "Disc.bin.cue");
+
+        /* Nothing that looks like an extension: only the appended form
+           is a candidate. */
+        CHECK_EQ(mm_cue_sidecar_name("Disc", 4, 0, name, sizeof name, &len),
+                 kMMErrNotFound);
+        CHECK_EQ(mm_cue_sidecar_name("Disc", 4, 1, name, sizeof name, &len),
+                 kMMOk);
+        CHECK_STR(name, "Disc.cue");
+        CHECK_EQ(mm_cue_sidecar_name("Disc 1.2", 8, 0, name, sizeof name,
+                                     &len), kMMOk);
+        CHECK_STR(name, "Disc 1.cue");
+
+        /* Past the last candidate, so a caller can loop until it stops. */
+        CHECK_EQ(mm_cue_sidecar_name("Disc.bin", 8, 2, name, sizeof name,
+                                     &len), kMMErrNotFound);
+
+        /* A name that would not fit is not silently cut short: a
+           truncated name names a different file. */
+        CHECK_EQ(mm_cue_sidecar_name("A2345678901234567890123456789.bin", 33,
+                                     0, name, 32, &len), kMMErrNoSpace);
+    }
+
+    /* Cue text by shape, for naming the mistake of picking the sheet
+       instead of the image.  Truncated text still counts; binary never
+       does. */
+    {
+        const char *sheetText =
+            "FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00";
+        const char *noTrack = "FILE \"a.bin\" BINARY\n";
+        const char  binary[] = { 'F', 'I', 'L', 'E', 0x00, (char)0xFF, 'T' };
+
+        CHECK_EQ(mm_cue_looks_like(sheetText, (uint32_t)strlen(sheetText)), 1);
+        CHECK_EQ(mm_cue_looks_like(noTrack, (uint32_t)strlen(noTrack)), 0);
+        CHECK_EQ(mm_cue_looks_like(binary, (uint32_t)sizeof binary), 0);
+        CHECK_EQ(mm_cue_looks_like(NULL, 0), 0);
     }
 
     /* Malformed input, one kind at a time. */
@@ -733,7 +1006,7 @@ void test_cue(void)
 
         if (text) {
             CHECK_EQ(mm_cue_parse((const char *)text, len, &sheet), kMMOk);
-            CHECK_STR(sheet.fileName, "cd_mode1_2352.bin");
+            CHECK_STR(sheet.file[0].name, "cd_mode1_2352.bin");
             free(text);
         }
     }

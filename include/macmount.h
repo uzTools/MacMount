@@ -231,7 +231,8 @@ typedef enum {
     kMMFormatStuffIt,
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
-    kMMFormatMode2XA        /* Mode 2 / XA CD sectors                       */
+    kMMFormatMode2XA,       /* Mode 2 / XA CD sectors                       */
+    kMMFormatCueSheet       /* the sheet beside an image, not the image     */
 } MMFormatId;
 
 /* A whole short sentence, not just a name: it is what the panel shows in
@@ -340,6 +341,19 @@ typedef struct {
     uint8_t       dispNameLen;
     uint8_t       nameTruncated;
 
+    /*
+     * How big the file system inside says it is, or 0 if it does not say.
+     *
+     * Not the same number as payloadBytes, and the difference is the
+     * point: payloadBytes is how much of the file we decided to expose,
+     * and this is how much the volume claims for itself.  A window handed
+     * in from outside — a cue sheet's idea of where a track ends — is
+     * wrong if the volume inside it does not fit, and this is what says
+     * so.  A lower bound for HFS, whose MDB counts allocation blocks and
+     * not the blocks in front of them.
+     */
+    uint32_t      fsBytes;
+
     uint8_t       embeddedHFSPlus;      /* HFS wrapper; out of scope       */
     uint8_t       bothEndianMismatch;   /* ISO 9660 LSB and MSB disagreed  */
 } MMImageInfo;
@@ -354,6 +368,26 @@ typedef struct {
  */
 MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
                    MMImageInfo *info);
+
+/*
+ * The same, over a window of the file rather than over all of it.
+ *
+ * mm_detect is this with the window worked out from a wrapper, if there
+ * is one, and from the file's size otherwise.  A caller that already
+ * knows where the volume it wants begins — because a cue sheet said so —
+ * hands it in here instead, and everything below the container is
+ * identical: the bytes decide, and the window only says which bytes.
+ *
+ * No wrapper is looked for: a caller with a window has already resolved
+ * where the container starts, and 128 bytes into a CD track is not where
+ * a MacBinary header is.
+ */
+MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
+                          void *scratch, uint32_t scratchLen,
+                          MMImageInfo *info);
+
+/* Detection guided by a cue sheet is mm_detect_cue, declared with the
+   cue sheet itself below: it needs the type. */
 
 /* ------------------------------------------------------------------ */
 /* Extent map                                                          */
@@ -862,28 +896,198 @@ typedef enum {
 
 #define MM_MAX_TRACKS  16
 
+/*
+ * How many FILE statements this holds the NAME of.
+ *
+ * Not how many it counts: fileCount below counts them all, and every
+ * track knows which one it belongs to whatever that number is.  What is
+ * bounded is the storage for names, because a mixed-mode disc ripped one
+ * track per file has as many names as it has tracks and the panel lives
+ * in a handle on a 1 MB machine.  Four is enough to name the file a data
+ * track is in for every layout anybody actually has — data first, or data
+ * last after a session gap — and past that the interface says "another
+ * file" rather than which.
+ */
+#define MM_MAX_CUE_FILES  4
+#define MM_CUE_NAME_MAX   63
+
 typedef struct {
     uint8_t     number;
     MMTrackMode mode;
-    uint32_t    indexSector;   /* INDEX 01, in sectors from the file start */
+    uint8_t     fileIndex;     /* which FILE it lives in                   */
+    /*
+     * Both indexes, because they answer different questions.  INDEX 01 is
+     * where the track's own data starts and is what a map is built from;
+     * INDEX 00 is the pregap in front of it, which belongs to this track
+     * on the disc but sits in the file where the PREVIOUS track's bytes
+     * stop.  So a track's length is measured to the next track's
+     * startSector and never to its indexSector, or a data track would be
+     * two seconds longer than it is and those two seconds would be
+     * whatever the pregap holds.
+     */
+    uint32_t    startSector;   /* INDEX 00 if there is one, else INDEX 01  */
+    uint32_t    indexSector;   /* INDEX 01, in sectors from its file start */
+    uint32_t    sectorCount;   /* 0: it runs to the end of its own file    */
+    uint8_t     hasPregap;     /* an INDEX 00 was given                    */
+    uint8_t     hasIndex;      /* an INDEX 01 was given, which is required */
     uint16_t    sectorSize;
     uint16_t    dataOffset;
     uint16_t    dataLength;
 } MMCueTrack;
 
 typedef struct {
-    char       fileName[64];
-    uint8_t    fileNameLen;
+    char       name[MM_CUE_NAME_MAX + 1];
+    uint8_t    nameLen;
+} MMCueFile;
+
+typedef struct {
+    uint16_t   fileCount;      /* FILE statements seen                     */
+    uint16_t   namedFiles;     /* how many of them this holds the name of  */
+    MMCueFile  file[MM_MAX_CUE_FILES];
     uint16_t   trackCount;
     MMCueTrack track[MM_MAX_TRACKS];
 } MMCueSheet;
 
-/* Parse cue-sheet text.  Only the first FILE is honoured: a sheet that
-   spans several binaries is out of scope, and saying so beats guessing. */
+/*
+ * Parse cue-sheet text.
+ *
+ * A sheet may name several binaries — the ordinary way a mixed-mode disc
+ * is ripped is one file per track — and that is not a refusal: every
+ * track records which FILE it belongs to, and its sector numbers are
+ * relative to that file's start, which is what a cue sheet means by them.
+ * Only one file is ever mounted, and the caller says which it is holding.
+ */
 MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out);
 
-/* The first track we can present as a volume. */
+/*
+ * Does this look like cue-sheet text at all?
+ *
+ * A shape test, not a parse: it is what lets a user who picked the sheet
+ * instead of the image be told which one they picked, rather than that
+ * their file is not a recognised disk image.  Truncated input is fine —
+ * the caller shows it the first few kilobytes — so this asks only that
+ * what is there is text, and that a FILE and a TRACK line are in it.
+ */
+int mm_cue_looks_like(const char *text, uint32_t len);
+
+/* The first track we can present as a volume, anywhere in the sheet. */
 MMStatus mm_cue_choose(const MMCueSheet *sheet, uint16_t *index);
+
+/* The same, restricted to one FILE: the file the caller actually has
+   open.  kMMErrNotFound if that file holds no data track at all. */
+MMStatus mm_cue_choose_in(const MMCueSheet *sheet, uint16_t fileIndex,
+                          uint16_t *index);
+
+/*
+ * Which FILE of the sheet is named `name`, ignoring case and ignoring any
+ * directory in front of it.  kMMErrNotFound if none is — which is the
+ * ordinary case for a file that has been renamed since it was ripped, and
+ * is a reason to fall back on position rather than to refuse.
+ */
+MMStatus mm_cue_file_named(const MMCueSheet *sheet, const char *name,
+                           uint32_t len, uint16_t *index);
+
+/*
+ * The byte window one track occupies inside its own file.
+ *
+ * sectorSize is the caller's, not the sheet's: a sheet says MODE1/2352
+ * for a track that was written with 96 bytes of subchannel after every
+ * sector, and only the bytes can settle that.  The last track of a file
+ * runs to the end of it, which is why fileBytes is wanted here.
+ */
+MMStatus mm_cue_track_span(const MMCueSheet *sheet, uint16_t index,
+                           uint16_t sectorSize, uint32_t fileBytes,
+                           uint32_t *offset, uint32_t *bytes);
+
+/*
+ * Give the last track of one file the length its file size implies.
+ *
+ * Until this is called that track's sectorCount is 0, meaning "to the end
+ * of a file whose size the sheet does not know".  Called once, after the
+ * sector size has been settled by detection, it makes the sheet's own
+ * arithmetic complete for that file — which is what lets a running time
+ * be displayed rather than left out.
+ */
+MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
+                           uint32_t fileBytes, uint16_t sectorSize);
+
+/*
+ * What the interface says about the tracks: "1 data, 2-9 audio, 41:07".
+ *
+ * In the core, and not in the panel that shows it, for the same reason
+ * mm_size_text is: it is arithmetic with boundaries in it — a running
+ * time in minutes and seconds, a range of track numbers that may not be
+ * a range — and the only place it could be tested if it lived in the cdev
+ * is a Macintosh with a mixed-mode disc image in front of it.
+ *
+ * buf must be at least MM_TRACKS_TEXT_MIN bytes; anything shorter comes
+ * back as the empty string rather than as a sentence that stops.
+ */
+#define MM_TRACKS_TEXT_MIN  48
+
+void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
+                    char *buf, uint32_t len);
+
+/*
+ * Whether there was a sheet, and what came of it.
+ *
+ * A track list is not something the interface may leave blank when it
+ * does not have one: a mixed-mode disc mounted from a bare .bin looks
+ * exactly like a single-track disc, and a panel that says nothing is
+ * saying "one data track" to anybody reading it.  So every one of these
+ * has text, including the ordinary "there was no sheet".
+ */
+typedef enum {
+    kMMCueAbsent = 0,      /* no sheet beside the image                    */
+    kMMCueUsed,            /* a sheet, and the bytes agreed with it        */
+    kMMCueOtherFile,       /* a sheet, whose data track is in another file */
+    kMMCueRejected,        /* a sheet, and the bytes disagreed with it     */
+    kMMCueUnreadable       /* a sheet that could not be read or parsed     */
+} MMCueState;
+
+/* Empty for kMMCueUsed, where mm_cue_summary is what gets shown. */
+const char *mm_cue_state_text(MMCueState state);
+
+/*
+ * The name of the cue sheet that would sit beside an image called `name`:
+ * its own name with the extension replaced (which = 0), and its whole
+ * name with .cue appended (which = 1).  Both, because "DISC.BIN" and
+ * "DISC.BIN.cue" are both things people have.
+ *
+ * kMMErrNoSpace if the answer would not fit — an HFS file name is 31
+ * characters, and a name that has been cut short names a different file
+ * rather than a shorter one.  kMMErrNotFound past the last candidate, so
+ * a caller can loop until it stops.
+ */
+MMStatus mm_cue_sidecar_name(const char *name, uint32_t len, uint16_t which,
+                             char *out, uint32_t outLen, uint32_t *outLenOut);
+
+/*
+ * Detection guided by a cue sheet, for the file that is `fileIndex` of it.
+ *
+ * The sheet is a hint and is never trusted: the track it names is
+ * detected at the offset the sheet implies, and a sheet that describes
+ * some other file fails there rather than producing a volume of shifted
+ * sectors.  A caller that gets an error here should detect the file as if
+ * there were no sheet, which is what it would have done anyway.
+ *
+ * On success *trackOut is the track that was mounted, and info describes
+ * that track alone — a mixed-mode disc's volume ends where its audio
+ * begins, and a map that ran to the end of the file would present forty
+ * minutes of music as though it were part of the file system.
+ *
+ * *sectorOut is the sector size the sheet's addresses turned out to be
+ * in, which is not always the one it declared and not always the one the
+ * container reports: a MODE1/2352 track may have subchannel after every
+ * sector, and a MODE1/2048 track detects as a raw image of 512-byte
+ * blocks while its sheet still counts in 2048s.  It is what
+ * mm_cue_track_span and mm_cue_close_file want, and passing anything else
+ * to them gives a track the wrong length.
+ */
+MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
+                       uint16_t fileIndex, void *scratch, uint32_t scratchLen,
+                       uint16_t *trackOut, uint16_t *sectorOut,
+                       MMImageInfo *info);
 
 /* ------------------------------------------------------------------ */
 /* Shadow file                                                         */

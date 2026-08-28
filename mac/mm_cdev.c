@@ -95,6 +95,12 @@
 #define kFullNameText   9
 #define kPathText      10
 #define kStatusText    11
+/*
+ * The track line, added last and drawn third: an item's number is the
+ * order the Control Panel appends it in, not where it sits.  See the
+ * rectangles in mac/mm_cdev.r.
+ */
+#define kTracksText    12
 
 /*
  * Whether there is a write path at all.  There is not — OPEN_ITEMS 2.4 —
@@ -358,6 +364,40 @@ static void describe_image(MMPanel *pan, unsigned char *out)
 }
 
 /*
+ * What else is on the disc, which for a CD image is not a detail.
+ *
+ * A mixed-mode disc — a data track and the soundtrack after it, which is
+ * a great many Macintosh CD-ROMs — mounts from a bare .bin looking
+ * exactly like a single-track disc, and a panel that says nothing about
+ * the audio is telling the user there is none.  So the line is shown
+ * whenever the image is a CD track, and when there is no sheet to read it
+ * says that rather than staying blank.
+ *
+ * Nothing here is a decision: capture settled all of it, once, and this
+ * is the sentence it wrote.
+ */
+static void describe_tracks(MMPanel *pan, unsigned char *out)
+{
+    const MMImageInfo *info = &pan->cap.info;
+
+    pset(out, "");
+    if (!pan->haveImage)
+        return;
+    /* A floppy image has no tracks to describe, and a line about them
+       would be a line about nothing. */
+    if (pan->cap.cueState == kMMCueAbsent
+        && info->container != kMMContainerRaw2352
+        && info->container != kMMContainerRaw2448)
+        return;
+
+    pcat(out, "Tracks: ");
+    if (pan->cap.cueState == kMMCueUsed)
+        pcat(out, pan->cap.tracks);
+    else
+        pcat(out, mm_cue_state_text(pan->cap.cueState));
+}
+
+/*
  * Redraw everything from the state.  One function, called after every
  * action, so that "what the panel says" and "what is true" cannot drift:
  * there is no path that changes one without the other.
@@ -385,6 +425,9 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 
     describe_image(pan, s);
     set_text(dlg, base, kFormatText, s);
+
+    describe_tracks(pan, s);
+    set_text(dlg, base, kTracksText, s);
 
     /*
      * Choosing is disabled while a volume is mounted, and the status line

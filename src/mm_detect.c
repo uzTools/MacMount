@@ -385,6 +385,21 @@ static int is_dart(const uint8_t *h, uint32_t len)
     }
 }
 
+/* Is the window cue-sheet text?  Read through the caller's buffer, which
+   is at least one sector, and that is as much of a sheet as anybody needs
+   to see to recognise one. */
+static int is_cue_text(const MMReader *r, uint32_t base, uint32_t avail,
+                       uint8_t *scratch, uint32_t scratchLen)
+{
+    uint32_t take = (avail < scratchLen) ? avail : scratchLen;
+
+    if (take == 0u)
+        return 0;
+    if (r->read(r->ctx, base, scratch, take) != kMMOk)
+        return 0;
+    return mm_cue_looks_like((const char *)scratch, take);
+}
+
 /*
  * Called only when nothing mounted, so it can afford to be generous: the
  * alternative answer is already "not a recognised disk image", and being
@@ -425,6 +440,18 @@ static MMStatus name_refusal(const MMReader *r, uint32_t base, uint32_t avail,
     }
     if (is_dart(scratch, head)) {
         info->refused = kMMFormatDART;
+        return kMMErrUnsupported;
+    }
+
+    /*
+     * The cue sheet itself, picked instead of the image it names.  Not a
+     * far-fetched mistake: the sheet is the file with the meaningful name
+     * and the .bin beside it is often called something like TRACK01.BIN.
+     * Naming it is what turns "not a recognised disk image" — which is
+     * true and useless — into a sentence that says what to do next.
+     */
+    if (is_cue_text(r, base, avail, scratch, MM_SCRATCH_MIN)) {
+        info->refused = kMMFormatCueSheet;
         return kMMErrUnsupported;
     }
 
@@ -533,10 +560,14 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
             info->fsFound |= MM_FSBIT_HFS;
             info->fs = kMMFSHFS;
             info->embeddedHFSPlus = hfs.embeddedHFSPlus;
+            /* A lower bound: the MDB counts allocation blocks and not the
+               boot blocks and bitmap in front of them. */
+            info->fsBytes = (uint32_t)hfs.allocBlockCount * hfs.allocBlockSize;
             set_names(info, hfs.volName, hfs.volNameLen);
         } else if (mm_mfs_parse_mdb(scratch, MM_VBLOCK_BYTES, &mfs) == kMMOk) {
             info->fsFound |= MM_FSBIT_MFS;
             info->fs = kMMFSMFS;
+            info->fsBytes = (uint32_t)mfs.allocBlockCount * mfs.allocBlockSize;
             set_names(info, mfs.volName, mfs.volNameLen);
         }
     }
@@ -565,6 +596,16 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
              */
             if (info->fs == kMMFSUnknown) {
                 info->fs = kMMFSISO9660;
+                /* Clamped rather than wrapped: a volume space size that
+                   does not fit in 32 bits is a number to disbelieve, and
+                   disbelieving it upwards is the safe direction — it makes
+                   a window that claims to hold it fail. */
+                info->fsBytes =
+                    (iso.logicalBlockSize != 0u
+                     && iso.volumeSpaceBlocks
+                        <= MM_MAX_IMAGE_BYTES / iso.logicalBlockSize)
+                    ? iso.volumeSpaceBlocks * (uint32_t)iso.logicalBlockSize
+                    : MM_MAX_IMAGE_BYTES;
                 set_names(info, iso.volumeId, iso.volumeIdLen);
             }
         }
@@ -600,32 +641,23 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
 
 /* ------------------------------------------------------------------ */
 
-MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
-                   MMImageInfo *info)
+/*
+ * Everything below the wrapper: what the container is, which partition of
+ * it we expose, and what file system is in there.
+ *
+ * Split out because there are two ways to arrive here.  mm_detect works
+ * the window out for itself — the whole file, or the data fork inside a
+ * MacBinary header.  mm_detect_window is handed one, because a cue sheet
+ * said where a track begins and ends.  Below this line the two are the
+ * same code and the same evidence: the bytes in the window decide, and
+ * where the window came from is not consulted again.
+ */
+static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
+                            uint8_t *buf, MMImageInfo *info)
 {
-    uint8_t       *buf = (uint8_t *)scratch;
     MMExtentMap    map;
     MMPartitionMap pm;
-    uint32_t       base, avail;
     MMStatus       st;
-
-    if (!r || !r->read || !scratch || !info)
-        return kMMErrParam;
-    if (scratchLen < MM_SCRATCH_MIN)
-        return kMMErrNoSpace;
-    /* Smaller than one 512-byte block is not an image that lost its tail,
-       it is not an image; say truncated rather than letting the map
-       builder report a parameter error about the caller's own file. */
-    if (r->size < MM_VBLOCK_BYTES)
-        return kMMErrTruncated;
-    if (r->size > MM_MAX_IMAGE_BYTES)
-        return kMMErrRange;
-
-    mm_zero(info, (uint32_t)sizeof(*info));
-
-    st = detect_wrapper(r, buf, info, &base, &avail);
-    if (st != kMMOk)
-        return st;
 
     st = detect_container(r, base, avail, buf, info);
     if (st != kMMOk) {
@@ -710,4 +742,181 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
         return name_refusal(r, base, avail, buf, info);
 
     return kMMOk;
+}
+
+/* Everything mm_detect and mm_detect_window both have to check before
+   they look at a byte: an unusable reader, a scratch buffer too small to
+   hold a sector, and a file that is not one an extent map can address. */
+static MMStatus detect_ready(const MMReader *r, const void *scratch,
+                             uint32_t scratchLen, MMImageInfo *info)
+{
+    if (!r || !r->read || !scratch || !info)
+        return kMMErrParam;
+    if (scratchLen < MM_SCRATCH_MIN)
+        return kMMErrNoSpace;
+    /* Smaller than one 512-byte block is not an image that lost its tail,
+       it is not an image; say truncated rather than letting the map
+       builder report a parameter error about the caller's own file. */
+    if (r->size < MM_VBLOCK_BYTES)
+        return kMMErrTruncated;
+    if (r->size > MM_MAX_IMAGE_BYTES)
+        return kMMErrRange;
+    return kMMOk;
+}
+
+MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
+                   MMImageInfo *info)
+{
+    uint8_t *buf = (uint8_t *)scratch;
+    uint32_t base, avail;
+    MMStatus st;
+
+    st = detect_ready(r, scratch, scratchLen, info);
+    /*
+     * Too short to hold a volume, which a cue sheet always is: a few
+     * hundred bytes of text.  Ask before saying "truncated", because a
+     * user who picked the sheet by mistake is told what they picked
+     * rather than that their file lost its tail.
+     */
+    if (st == kMMErrTruncated) {
+        mm_zero(info, (uint32_t)sizeof(*info));
+        if (is_cue_text(r, 0, r->size, buf, scratchLen)) {
+            info->refused = kMMFormatCueSheet;
+            return kMMErrUnsupported;
+        }
+    }
+    if (st != kMMOk)
+        return st;
+
+    mm_zero(info, (uint32_t)sizeof(*info));
+
+    st = detect_wrapper(r, buf, info, &base, &avail);
+    if (st != kMMOk)
+        return st;
+
+    return detect_body(r, base, avail, buf, info);
+}
+
+MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
+                          void *scratch, uint32_t scratchLen,
+                          MMImageInfo *info)
+{
+    MMStatus st = detect_ready(r, scratch, scratchLen, info);
+
+    if (st != kMMOk)
+        return st;
+    if (avail < MM_VBLOCK_BYTES)
+        return kMMErrTruncated;
+    if (base >= r->size || avail > r->size - base)
+        return kMMErrRange;
+
+    mm_zero(info, (uint32_t)sizeof(*info));
+    return detect_body(r, base, avail, (uint8_t *)scratch, info);
+}
+
+/* ------------------------------------------------------------------ */
+/* Guided by a cue sheet                                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A cue sheet is the only thing that can say where a track begins, and it
+ * is a text file somebody else wrote about a file that may since have been
+ * renamed, split or re-ripped.  So it is used the way the 524-byte tag
+ * order is used: as a candidate, checked against the bytes, discarded if
+ * they disagree.
+ *
+ * Three things have to agree before the sheet is believed:
+ *
+ *   the sector form   a MODE1/2352 track must detect as a 2352-byte one.
+ *                     The sheet cannot tell 2352 from 2448 — nothing in a
+ *                     sector says whether subchannel follows it — so both
+ *                     are tried and the file decides which it is.
+ *   a file system     detection has to find one at the offset the sheet
+ *                     implies, which is what a sheet for some other file
+ *                     will not do.
+ *   the sizes         the volume must FIT in the window the sheet gives.
+ *                     This is the one that catches a sheet whose track
+ *                     lengths belong to a different pressing: the window
+ *                     starts in the right place, the file system is found,
+ *                     and the volume is quietly cut short.  A truncated
+ *                     volume mounts, which is the failure decision 19 is
+ *                     about, so it is refused here.
+ */
+MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
+                       uint16_t fileIndex, void *scratch, uint32_t scratchLen,
+                       uint16_t *trackOut, uint16_t *sectorOut,
+                       MMImageInfo *info)
+{
+    uint16_t candidate[2];
+    uint16_t nCandidates = 0, i, track = 0;
+    MMStatus st;
+
+    st = detect_ready(r, scratch, scratchLen, info);
+    if (st != kMMOk)
+        return st;
+    if (!sheet)
+        return kMMErrParam;
+
+    st = mm_cue_choose_in(sheet, fileIndex, &track);
+    if (st != kMMOk) {
+        /*
+         * No track here we can present.  Mode 2 is named rather than
+         * refused blankly — it is one constant from working and the panel
+         * says which format it was — and an audio-only file is simply not
+         * a volume.
+         */
+        mm_zero(info, (uint32_t)sizeof(*info));
+        if (st == kMMErrUnsupported) {
+            info->refused = kMMFormatMode2XA;
+            if (trackOut)
+                *trackOut = track;
+        }
+        return st;
+    }
+
+    candidate[nCandidates++] = sheet->track[track].sectorSize;
+    if (candidate[0] == CD_SECTOR_BYTES)
+        candidate[nCandidates++] = CD_SUBCH_BYTES;
+
+    st = kMMErrNotFound;
+    for (i = 0; i < nCandidates; i++) {
+        uint32_t base, bytes;
+        MMStatus attempt;
+
+        attempt = mm_cue_track_span(sheet, track, candidate[i], r->size,
+                                    &base, &bytes);
+        if (attempt != kMMOk) {
+            if (i == 0)
+                st = attempt;
+            continue;
+        }
+
+        attempt = mm_detect_window(r, base, bytes, scratch, scratchLen, info);
+
+        if (attempt == kMMOk && candidate[i] >= CD_SECTOR_BYTES
+            && info->sectorSize != candidate[i])
+            attempt = kMMErrNotFound;   /* not the sector form it claimed */
+        if (attempt == kMMOk && info->fsBytes > info->payloadBytes)
+            attempt = kMMErrRange;      /* the volume does not fit in it  */
+
+        if (attempt == kMMOk) {
+            if (trackOut)
+                *trackOut = track;
+            if (sectorOut)
+                *sectorOut = candidate[i];
+            return kMMOk;
+        }
+
+        /*
+         * Report the FIRST candidate's failure and not the last.  The
+         * first is the sector form the sheet itself declared, so its
+         * complaint is about the sheet; anything after it is our own
+         * guess at a form the sheet cannot express, and "that guess did
+         * not work either" is not what went wrong.
+         */
+        if (i == 0)
+            st = attempt;
+    }
+
+    return st;
 }

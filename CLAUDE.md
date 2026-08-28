@@ -86,13 +86,15 @@ A format is supported if and only if it compiles down to this map.
 
 **In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M), Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS image, `.bin`/`.cue` Mode 1/2352 (strip sync + header + ECC per sector), Mode 1/2448 (the same plus 96 bytes of subchannel), a 524-byte-sector floppy dump (12 tag bytes per sector, either side of the data), and a **MacBinary wrapper** in front of any of them (128 bytes; the container inside is detected as if it were alone).
 
+A **mixed-mode disc** is in scope as its data track: the cue sheet says where that track starts and stops, and the extent map covers that window and nothing else. The audio tracks are counted and displayed and never presented as anything — see `OPEN_ITEMS.md` §1.
+
 **Floppy images are the on-ramp, not an extension.** A raw floppy image is a single extent; a Disk Copy 4.2 image is a single extent past its header. Mounting an 800K HFS image is both the first milestone and complete floppy support. **Do not add a "small image fits in RAM" path** — one extent map for every size, or the duplication this design exists to avoid comes back.
 
 **Explicitly out of scope:** compressed NDIF and UDIF/`.dmg`. Both need chunked decompression, which breaks random access without a cache, and NDIF's block map lives in the resource fork.
 
 **Out of scope is not the same as unrecognised.** A format that is refused is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel says "DART: compressed, cannot be mounted" rather than "Not a recognised disk image", which is what a user holding 64 KB of noise is told. Recognising a format in order to refuse it costs a signature check and turns "this program does not work" into "this program does not do that". Anything added to the out-of-scope list should be added to `MMFormatId` in the same commit.
 
-**Detection is by content, never by file extension.** A `.toast` file may be a CD image or a bare HFS partition dump. An image may carry an Apple Partition Map (`ER` signature at block 0), in which case we expose one partition, not the whole file.
+**Detection is by content, never by file extension.** A `.toast` file may be a CD image or a bare HFS partition dump. An image may carry an Apple Partition Map (`ER` signature at block 0), in which case we expose one partition, not the whole file. The one thing a name is used for is finding the cue sheet beside an image — decision 30, which is about which *other file* to read and not about what anything is.
 
 ## Decisions already made — do not relitigate
 
@@ -157,6 +159,27 @@ relitigate — and what tells you when a new situation is the same shape.
 
 29. **When the model changes, this file changes in the same commit.** The `VExtent` above is printed here and every session is told to build against it. A stale comment gets ignored; a stale instruction sheet gets *obeyed* — the next session resolves a disagreement in this file's favour and writes the old model back. `tools/check_docs.py` catches a renamed path, not a wrong idea. Nothing else in this file is allowed to track state, for the same reason: `VERIFIED.md`, `PROGRESS.md` and `OPEN_ITEMS.md` exist so that it does not have to.
 
+30. **A sidecar file is found by name; what it says is still checked
+    against the bytes.** There is nothing inside a `.bin` that names its
+    cue sheet, and sharing a stem is the only convention there has ever
+    been — so `mm_cue_sidecar_name` derives one name from the other, and
+    that is a real exception to "detection is by content, never by
+    extension". It is narrow on purpose, and it is the *only* one: the
+    name chooses which file to open, and decides nothing about what
+    either file is. Everything the sheet then claims — where the data
+    track starts, how long it is, what sector form it has — is checked by
+    `mm_detect_cue` against the bytes at that offset, and a sheet that
+    loses any of those three checks leaves the capture exactly where it
+    would have been without one. Which is the shape any future sidecar
+    should take: named by convention, believed only on evidence.
+
+    The check that matters is the third one, and it is the one that looks
+    unnecessary. A sheet whose track starts in the right place and stops
+    early passes every other test — sync pattern present, file system
+    found, map valid — and produces a volume that is quietly short, which
+    is the MountImage failure of decision 19 arriving through a text
+    file. `MMImageInfo.fsBytes` is what refuses it.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -191,12 +214,18 @@ beside it — it chooses an image with Standard File, mounts it, the volume
 appears on the desktop and opens in the Finder, and dragging it to the
 Trash puts it away. One layout serves both.
 
-**And the container axis is nearly filled in.** A MacBinary wrapper, a
+**And the container axis is filled in.** A MacBinary wrapper, a
 2448-byte CD track and a 524-byte tagged floppy dump all mount on that
 same machine, and a format that cannot be mounted is refused by name
-rather than as "not a recognised disk image". What is left there is
-multi-track discs, which is wiring rather than parsing: `mm_cue_parse`
-exists and nothing calls it. `OPEN_ITEMS.md` §2.8.
+rather than as "not a recognised disk image".
+
+**Including mixed-mode discs.** The cue sheet beside an image is found,
+parsed and checked against the bytes, so a disc's volume ends where its
+audio begins, a disc whose *first* track is audio mounts at all, and the
+panel says what else is on it — "Tracks: 1 data, 2-3 audio, 0:02". The
+audio tracks are described and never presented; that is out of scope by
+name in `OPEN_ITEMS.md` §1. What is left on this axis is multi-session
+discs. `OPEN_ITEMS.md` §2.8.
 
 Do not re-plan or re-do any of that.
 
@@ -233,4 +262,8 @@ track state. The authoritative status is:
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator claiming. These are deferred ergonomics, deliberately. Auto-mount-at-startup was worth revisiting once mounting worked, and now is; it was never blocked by System 6.
 - Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early.
 - Do not implement compressed image formats.
+- Do not present a disc's audio tracks as anything. They are read out of
+  the cue sheet, counted and displayed, and that is the whole of it —
+  `OPEN_ITEMS.md` §1 has why. Synthesising an AIFF in front of a track is
+  a second kind of virtual volume.
 - Do not introduce a second image-access engine "for modern systems". The System 6 path is correct and sufficient on 9.2.2.

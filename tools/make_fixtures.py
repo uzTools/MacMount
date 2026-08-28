@@ -20,6 +20,7 @@ change.
     python3 tools/make_fixtures.py fixtures
 """
 
+import math
 import os
 import shutil
 import struct
@@ -193,15 +194,21 @@ def lba_to_msf_bytes(lba):
     return bytes([bcd(m), bcd(s), bcd(f)])
 
 
-def wrap_2352(iso_bytes, mode=1):
+def wrap_2352(iso_bytes, mode=1, first_lba=0):
     """Wrap 2048-byte logical blocks in Mode 1 sectors: sync, header,
     payload, then the ECC we skip.  The ECC bytes are not real — nothing
     in the core reads them, and generating correct Reed-Solomon here would
-    test the generator rather than the parser."""
+    test the generator rather than the parser.
+
+    first_lba is where the track sits on the disc, which is not where it
+    sits in the file once something else is in front of it.  The header
+    carries the disc address and nothing in MacMount reads it; the
+    parameter exists so a fixture cannot quietly teach anybody that the
+    two are the same number."""
     out = bytearray()
     for i in range(0, len(iso_bytes), SECTOR):
         payload = iso_bytes[i:i + SECTOR].ljust(SECTOR, b"\x00")
-        lba = i // SECTOR
+        lba = first_lba + i // SECTOR
         out += SYNC
         out += lba_to_msf_bytes(lba)
         out += bytes([mode])
@@ -295,6 +302,65 @@ def build_macbinary(name, data, ftype=b"dImg", creator=b"dCpy", rsrc=b""):
         return b + b"\x00" * (-len(b) % 128)
 
     return bytes(h) + pad(data) + pad(rsrc)
+
+
+# ------------------------------------------------------------------ #
+# Audio tracks, and the sheets that describe them                     #
+# ------------------------------------------------------------------ #
+
+# A CD's two-second gap in front of a track, in sectors.  Real, and worth
+# having in a fixture: it is where a track's bytes stop being the previous
+# track's, so a length measured to the next track's DATA rather than to
+# its pregap is two seconds long in the wrong place.
+PREGAP_SECTORS = 150
+
+
+def audio_sectors(count, freq=440.0, phase=0.0):
+    """Sectors of 16-bit stereo PCM at 44.1 kHz — a sine tone.
+
+    Nothing in MacMount reads audio bytes; what matters about them is what
+    they are NOT.  A 2352-byte sector that begins with the sync pattern is
+    a data sector, and that is the whole of how a data track is
+    recognised, so a fixture whose "audio" happened to contain one would
+    make the detector right for a reason that has nothing to do with the
+    cue sheet.  The assert below is the fixture checking itself.
+    """
+    out = bytearray()
+    samples = count * 2352 // 4
+    for n in range(samples):
+        v = int(20000 * math.sin(2 * math.pi * freq * n / 44100.0 + phase))
+        out += struct.pack("<hh", v, v)
+    data = bytes(out[:count * 2352])
+    assert SYNC not in data, "audio fixture contains a sync pattern"
+    return data
+
+
+def msf(sectors):
+    """A cue sheet's minute:second:frame, counted from the start of its
+    own FILE — which is not how a sector header counts, and the two being
+    75 frames apart in the same file is the kind of thing that only shows
+    up as a volume made of the wrong bytes."""
+    m, rest = divmod(sectors, 60 * 75)
+    s, f = divmod(rest, 75)
+    return "%02d:%02d:%02d" % (m, s, f)
+
+
+def cue_sheet(entries):
+    """A cue sheet from (file name, [(number, mode, pregap, index)]) pairs.
+
+    Written with CRLF, because that is what the tools that produce these
+    write and a parser that only handles one line ending is a parser that
+    works on the fixtures and not on anybody's disc.
+    """
+    out = ""
+    for name, tracks in entries:
+        out += 'FILE "%s" BINARY\r\n' % name
+        for number, mode, pregap, index in tracks:
+            out += "  TRACK %02d %s\r\n" % (number, mode)
+            if pregap is not None:
+                out += "    INDEX 00 %s\r\n" % msf(pregap)
+            out += "    INDEX 01 %s\r\n" % msf(index)
+    return out.encode("ascii")
 
 
 # ------------------------------------------------------------------ #
@@ -559,6 +625,73 @@ def main():
     # in a sector says which of the two it is, and only where the second
     # sync pattern falls can tell them apart.
     write(out_dir, "cd_mode1_2448.bin", wrap_2448(iso))
+
+    # -- mixed-mode discs -------------------------------------------- #
+    #
+    # A data track and audio tracks on one disc, which is what a great
+    # many Macintosh CD-ROMs of the period are: an application, and the
+    # soundtrack playable in any CD player.  Three fixtures, because the
+    # three layouts fail in different places.
+    #
+    # The audio here is deliberately short.  A real disc's audio is forty
+    # minutes; what these have to exercise is the arithmetic at the seam
+    # between the tracks, and that is the same for one second as for one
+    # hour.
+
+    data_sectors = len(iso) // SECTOR
+    # One second of audio per track, exactly: 75 sectors.  Short enough to
+    # commit and long enough that the running time the panel computes is a
+    # number somebody can check by hand rather than a rounded-down zero.
+    audio_len = 75
+
+    # 1. Everything in one file, data first.  Without the sheet this
+    #    mounts as a data track that runs to the end of the file, taking
+    #    the audio in with it as though it were part of the volume.
+    audio1 = audio_sectors(audio_len, 440.0)
+    audio2 = audio_sectors(audio_len, 660.0)
+    mixed = (wrap_2352(iso, mode=1)
+             + audio_sectors(PREGAP_SECTORS, 0.0)     # silence, as a gap is
+             + audio1 + audio2)
+    write(out_dir, "cd_mixed_2352.bin", mixed)
+    write(out_dir, "cd_mixed_2352.cue", cue_sheet([
+        ("cd_mixed_2352.bin", [
+            (1, "MODE1/2352", None, 0),
+            # The pregap belongs to track 2 and sits where track 1's bytes
+            # stop, so track 1 is data_sectors long and not 150 more.
+            (2, "AUDIO", data_sectors, data_sectors + PREGAP_SECTORS),
+            (3, "AUDIO", None,
+             data_sectors + PREGAP_SECTORS + audio_len),
+        ]),
+    ]))
+
+    # 2. Audio first, data second — a disc whose data track is not at the
+    #    beginning of the file.  Byte 0 is music, so there is no sync
+    #    pattern there and nothing recognises this file at all without the
+    #    sheet: it is the case the whole cue path exists for.
+    audio_first = (audio_sectors(audio_len, 220.0)
+                   + audio_sectors(PREGAP_SECTORS, 0.0)
+                   + wrap_2352(iso, mode=1,
+                               first_lba=audio_len + PREGAP_SECTORS))
+    write(out_dir, "cd_audiofirst_2352.bin", audio_first)
+    write(out_dir, "cd_audiofirst_2352.cue", cue_sheet([
+        ("cd_audiofirst_2352.bin", [
+            (1, "AUDIO", None, 0),
+            (2, "MODE1/2352", audio_len, audio_len + PREGAP_SECTORS),
+        ]),
+    ]))
+
+    # 3. One file per track, which is how most rippers write a mixed-mode
+    #    disc.  The data file is a plain single-track binary and mounts
+    #    with or without the sheet; what the sheet adds is knowing that
+    #    the disc has three tracks, two of which are somewhere else.
+    write(out_dir, "cd_split_data.bin", wrap_2352(iso, mode=1))
+    write(out_dir, "cd_split_t02.bin", audio1)
+    write(out_dir, "cd_split_t03.bin", audio2)
+    write(out_dir, "cd_split_data.cue", cue_sheet([
+        ("cd_split_data.bin", [(1, "MODE1/2352", None, 0)]),
+        ("cd_split_t02.bin", [(2, "AUDIO", None, 0)]),
+        ("cd_split_t03.bin", [(3, "AUDIO", None, 0)]),
+    ]))
 
     # -- Floppies ---------------------------------------------------- #
 

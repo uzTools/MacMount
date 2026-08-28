@@ -84,8 +84,39 @@ const char *mm_format_text(MMFormatId id)
         return "Compressed archive, not a disk image";
     case kMMFormatMode2XA:
         return "Mode 2 / XA CD track, not supported";
+    case kMMFormatCueSheet:
+        /* Not a refusal of a format at all: it is the sheet that goes
+           beside the image, and the image is what to pick. */
+        return "Cue sheet: choose the disc image itself";
     default:
         return "Format not supported";
+    }
+}
+
+/*
+ * What became of the cue sheet, for the one line that says what is on the
+ * disc besides the volume.
+ *
+ * "unknown" rather than nothing, because a mixed-mode disc mounted from a
+ * bare .bin is indistinguishable from a single-track one, and a blank
+ * line reads as "there is only the volume" — which is the thing MacMount
+ * did silently until it could read a sheet.
+ */
+const char *mm_cue_state_text(MMCueState state)
+{
+    switch (state) {
+    case kMMCueUsed:
+        return "";                  /* mm_cue_summary says it instead */
+    case kMMCueAbsent:
+        return "unknown (no cue sheet)";
+    case kMMCueOtherFile:
+        return "the data track is in another file";
+    case kMMCueRejected:
+        return "cue sheet is not this disc";
+    case kMMCueUnreadable:
+        return "cue sheet could not be read";
+    default:
+        return "unknown";
     }
 }
 

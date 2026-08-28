@@ -745,10 +745,13 @@ def item_centre(system, top, left, bottom, right):
     return (ox + (left + right) // 2, oy + (top + bottom) // 2)
 
 
-# The three buttons, from the rectangles in mm_cdev.r.
+# The three buttons, from the rectangles in mm_cdev.r.  They moved down
+# ten pixels when the track line was added above them; a stale copy of a
+# rectangle here is a click on nothing, followed by fifteen steps aimed at
+# a screen that never appeared.
 CHOOSE_BTN = {s: item_centre(s, 6, 89, 26, 203) for s in CP_ORIGIN}
-MOUNT_BTN = {s: item_centre(s, 120, 89, 140, 169) for s in CP_ORIGIN}
-UNMOUNT_BTN = {s: item_centre(s, 120, 177, 140, 267) for s in CP_ORIGIN}
+MOUNT_BTN = {s: item_centre(s, 130, 89, 150, 169) for s in CP_ORIGIN}
+UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 267) for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.
@@ -788,13 +791,19 @@ def image_rows(volume):
     """
     listing = list_files(volume)
     rows = []
-    for n, name in enumerate(IMAGE_NAMES):
-        if listing[n:n + 1] != [name]:
-            raise SystemExit("panel: %s is not row %d of %s — it holds %s"
-                             % (name, n, volume, ", ".join(listing[:6])))
-        rows.append(n)
-    if len(IMAGE_NAMES) > SF_VISIBLE_ROWS:
-        raise SystemExit("panel: more images than the list shows at once")
+    for name in IMAGE_NAMES:
+        if name not in listing:
+            raise SystemExit("panel: %s is not on %s — it holds %s"
+                             % (name, volume, ", ".join(listing[:6])))
+        rows.append(listing.index(name))
+    # A cue sheet beside the image is one more row, and it sorts BEFORE
+    # the image it belongs to — "A Test.cue" before "A Test.img" — so the
+    # rows are looked up rather than counted off.  They still have to be
+    # on the screen without scrolling.
+    if max(rows) >= SF_VISIBLE_ROWS:
+        raise SystemExit("panel: %s is row %d, past the %d the list shows"
+                         % (IMAGE_NAMES[rows.index(max(rows))], max(rows),
+                            SF_VISIBLE_ROWS))
     return rows
 
 
@@ -903,9 +912,14 @@ def photo_tag(args):
     this tier is that the evidence is a picture somebody looked at.
     """
     tag = "sys" + args.system
-    stem = os.path.splitext(os.path.basename(args.image))[0]
+    # The whole name, extension and all.  A .bin and the .cue beside it
+    # share a stem, and a run of each is a run of two different things —
+    # one mounts and one is refused by name — so a tag made from the stem
+    # alone had the second overwriting the first's photographs.
+    name = os.path.basename(args.image)
+    stem, ext = os.path.splitext(name)
     if stem != "hfs_800k":
-        tag += "-" + stem.replace("_", "")
+        tag += "-" + (stem + ext).replace("_", "").replace(".", "")
     if args.fragment:
         tag += "-frag"
     if args.extfs:
@@ -932,6 +946,9 @@ def main():
                                                       "MMLog.bin"),
                     help="the companion log reader, put at the root of the "
                          "boot volume so the last step can launch it")
+    ap.add_argument("--sidecar", default=None,
+                    help="a .cue sheet to put beside the first image, under "
+                         "the name the capture looks for")
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS))
     ap.add_argument("--mem", default=None, choices=["1M", "4M"],
                     help="default: the floor for the system chosen — 1 MB "
@@ -1031,6 +1048,15 @@ def main():
                                "prime%d" % (n + 1))
 
     on_volume = list(zip(images, IMAGE_NAMES))
+    if args.sidecar:
+        # The cue sheet, under the name the capture derives from the
+        # image's: its own with the extension replaced.  The image is
+        # renamed on the way onto this volume and the sheet's FILE line
+        # still says what it was ripped as, which is exactly the case a
+        # downloaded disc image presents — so this run also covers the
+        # capture falling back on position when the name does not match.
+        stem = os.path.splitext(IMAGE_NAMES[0])[0]
+        on_volume.append((args.sidecar, stem + ".cue"))
     sizes_kb = [os.path.getsize(p) // 1024 for p in images]
     if args.fragment:
         chunk_kb, vol_kb = fragment_geometry(max(sizes_kb), sum(sizes_kb))

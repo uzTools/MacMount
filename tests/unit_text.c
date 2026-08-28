@@ -290,4 +290,75 @@ void test_text(void)
         }
         fits("full name, wrapped alone onto its line", name);
     }
+
+    /*
+     * The track line, which is one line with nowhere to wrap to (item 12
+     * in mac/mm_cdev.r).  The worst case is not a string anybody wrote
+     * either: it is a disc with two-digit track numbers, a second data
+     * track that is not the one mounted, and over an hour of audio — all
+     * of which lengthen the sentence at once.
+     */
+    {
+        char       line[256];
+        char       text[MM_TRACKS_TEXT_MIN];
+        MMCueSheet sheet;
+        char       cue[2048];   /* sixteen tracks of three lines each */
+        size_t     at = 0;
+        int        t;
+
+        /* Sixteen tracks numbered 84 to 99, the first and last of them
+           data, each an hour and a quarter apart at the end so the
+           running time is as long as a CD can make it. */
+        at += (size_t)sprintf(cue + at, "FILE \"disc.bin\" BINARY\r\n");
+        for (t = 0; t < MM_MAX_TRACKS; t++) {
+            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n",
+                                  84 + t,
+                                  (t == 0 || t == MM_MAX_TRACKS - 1)
+                                  ? "MODE1/2352" : "AUDIO");
+            at += (size_t)sprintf(cue + at, "    INDEX 01 %02d:00:00\r\n",
+                                  t * 5);
+        }
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 80u * 60u * 75u * 2352u, 2352),
+                 kMMOk);
+
+        mm_cue_summary(&sheet, 0, text, sizeof text);
+        strcpy(line, "Tracks: ");
+        strcat(line, text);
+        fits("track line", line);
+
+        /* The same disc ripped one track per file, where the audio
+           lengths are unknown and the line says so instead. */
+        at = 0;
+        for (t = 0; t < MM_MAX_TRACKS; t++) {
+            at += (size_t)sprintf(cue + at, "FILE \"t%02d.bin\" BINARY\r\n",
+                                  84 + t);
+            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n",
+                                  84 + t, (t == 0) ? "MODE1/2352" : "AUDIO");
+            at += (size_t)sprintf(cue + at, "    INDEX 01 00:00:00\r\n");
+        }
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
+        mm_cue_summary(&sheet, 0, text, sizeof text);
+        strcpy(line, "Tracks: ");
+        strcat(line, text);
+        fits("track line, audio elsewhere", line);
+
+        /* And what the panel says when there is no summary to show,
+           which is every case but one — including the ordinary case of a
+           bare .bin with no sheet beside it.  Every value must have text
+           for the same reason a denial must: a state added without one
+           leaves the line blank, and a blank track line reads as "there
+           is only the volume". */
+        CHECK_STR(mm_cue_state_text(kMMCueUsed), "");
+        for (t = 0; t <= (int)kMMCueUnreadable + 2; t++) {
+            const char *s = mm_cue_state_text((MMCueState)t);
+
+            if (t == (int)kMMCueUsed)
+                continue;
+            CHECK(strlen(s) > 0);
+            strcpy(line, "Tracks: ");
+            strcat(line, s);
+            fits("track line", line);
+        }
+    }
 }

@@ -369,6 +369,172 @@ static MMStatus capture_fail(MMCapture *cap, OSErr err, MMStatus st)
     return st;
 }
 
+/* ------------------------------------------------------------------ */
+/* The cue sheet beside the image                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Open a file in the same folder as the image, read all of it, and close
+ * it again.  Returns how many bytes arrived, or 0.
+ *
+ * A cue sheet is a few hundred bytes and is read whole or not at all: a
+ * sheet cut off at the end of the buffer describes a disc with fewer
+ * tracks than it has, which is a wrong answer rather than a short one.
+ *
+ * *present says whether the file was there, which is not the same
+ * question as whether anything was read: a sheet too big for the buffer
+ * is a sheet the panel should say it could not read, and one that is not
+ * there at all is the ordinary case with nothing to report.
+ */
+static uint32_t read_sibling(const MMCapture *cap, ConstStr255Param name,
+                             uint8_t *buf, uint32_t max, int *present)
+{
+    HParamBlockRec hpb;
+    FCBPBRec       fcb;
+    ParamBlockRec  pb;
+    uint32_t       size;
+
+    *present = 0;
+    hpb.ioParam.ioCompletion = 0;
+    hpb.ioParam.ioNamePtr    = (StringPtr)name;
+    hpb.ioParam.ioVRefNum    = cap->vRefNum;
+    hpb.fileParam.ioDirID    = cap->dirID;
+    hpb.ioParam.ioPermssn    = fsRdPerm;
+    hpb.ioParam.ioMisc       = 0;
+    if (PBHOpenSync(&hpb) != noErr)
+        return 0;
+    *present = 1;
+
+    fcb.ioNamePtr = 0;
+    fcb.ioVRefNum = 0;
+    fcb.ioRefNum  = hpb.ioParam.ioRefNum;
+    fcb.ioFCBIndx = 0;
+    size = (PBGetFCBInfoSync(&fcb) == noErr)
+         ? (uint32_t)fcb.ioFCBEOF : 0xFFFFFFFFuL;
+
+    if (size == 0u || size > max) {
+        (void)mac_close(hpb.ioParam.ioRefNum);
+        return 0;
+    }
+
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = hpb.ioParam.ioRefNum;
+    pb.ioParam.ioBuffer     = (Ptr)buf;
+    pb.ioParam.ioReqCount   = (long)size;
+    pb.ioParam.ioPosMode    = fsFromStart;
+    pb.ioParam.ioPosOffset  = 0;
+    if (PBReadSync(&pb) != noErr || pb.ioParam.ioActCount != (long)size)
+        size = 0;
+
+    (void)mac_close(hpb.ioParam.ioRefNum);
+    return size;
+}
+
+/*
+ * Find the cue sheet next to the image, and let it say where the data
+ * track is.
+ *
+ * This is the one place in MacMount that goes by a file name, and it does
+ * not break the rule that detection is by content: it decides which OTHER
+ * FILE to look at, and nothing more.  There is nothing inside a .bin that
+ * says what its sheet is called, and sharing a stem is the only
+ * convention there has ever been.  What the sheet then claims is checked
+ * against the bytes by mm_detect_cue, which is why a sheet belonging to
+ * some other disc leaves us exactly where we would have been without it.
+ *
+ * On kMMCueUsed, cap->info describes the data track alone and the caller
+ * must not detect again.  On anything else cap->info has not been left in
+ * a usable state and the caller detects the file as if there were no
+ * sheet at all.
+ */
+static MMCueState capture_cue(MMCapture *cap, MMMacWork *work,
+                              const MMReader *reader)
+{
+    Str63       sheetName;
+    char        candidate[64];
+    uint32_t    nameLen, len;
+    uint16_t    which, fileIndex, track = 0, sectorSize = 0;
+    int         present;
+    MMCueState  worst = kMMCueAbsent;
+
+    for (which = 0; which < 2u; which++) {
+        MMStatus st;
+        uint32_t i;
+
+        if (mm_cue_sidecar_name((const char *)cap->name + 1, cap->name[0],
+                                which, candidate, (uint32_t)sizeof candidate,
+                                &nameLen) != kMMOk)
+            continue;
+        if (nameLen > 63u)
+            continue;
+
+        sheetName[0] = (unsigned char)nameLen;
+        for (i = 0; i < nameLen; i++)
+            sheetName[i + 1] = (unsigned char)candidate[i];
+
+        len = read_sibling(cap, sheetName, work->scratch,
+                           (uint32_t)sizeof work->scratch, &present);
+        if (len == 0u) {
+            /* There and unreadable is a different answer from not there,
+               and the panel shows a different sentence for each. */
+            if (present)
+                worst = kMMCueUnreadable;
+            continue;
+        }
+
+        /*
+         * Parsed out of the scratch buffer and into the sheet, which is
+         * why detection may use the same buffer immediately afterwards:
+         * nothing below points back into the text.
+         */
+        st = mm_cue_parse((const char *)work->scratch, len, &work->cue);
+        if (st != kMMOk) {
+            worst = kMMCueUnreadable;
+            continue;
+        }
+
+        /*
+         * Which FILE of the sheet this is.  By name when the name still
+         * matches, and by position when it does not — a renamed file is
+         * ordinary, and being wrong about it costs nothing, because the
+         * bytes are what decide.
+         */
+        if (mm_cue_file_named(&work->cue, (const char *)cap->name + 1,
+                              cap->name[0], &fileIndex) != kMMOk)
+            fileIndex = 0;
+
+        st = mm_detect_cue(reader, &work->cue, fileIndex, work->scratch,
+                           (uint32_t)sizeof work->scratch, &track,
+                           &sectorSize, &cap->info);
+        if (st == kMMOk) {
+            /* The last track of this file runs to the end of it, and only
+               now is there both a size and a settled sector size to say
+               how long that is.  The sector size is the one the sheet's
+               addresses turned out to be in, which is not the container's
+               for a MODE1/2048 track and not the sheet's for a 2448 one. */
+            (void)mm_cue_close_file(&work->cue, fileIndex, cap->fileBytes,
+                                    sectorSize);
+            mm_cue_summary(&work->cue, track, cap->tracks,
+                           (uint32_t)sizeof cap->tracks);
+            return kMMCueUsed;
+        }
+
+        /*
+         * The sheet is good and this file is not the one with the volume
+         * in it — an audio track, picked instead of the data track.
+         * Saying which is the difference between a refusal and a dead
+         * end.
+         */
+        if (mm_cue_choose(&work->cue, &track) == kMMOk
+            && work->cue.track[track].fileIndex != (uint8_t)fileIndex)
+            worst = kMMCueOtherFile;
+        else
+            worst = kMMCueRejected;
+    }
+
+    return worst;
+}
+
 MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
                         MMMacWork *work, MMCapture *cap)
 {
@@ -397,6 +563,10 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     cap->overflowRuns  = 0;
     cap->osErr         = noErr;
     cap->denial        = kMMWriteDeniedUnknownFS;
+    /* Like info above: a track list carried over from the last image
+       would be a wrong answer rather than a missing one. */
+    cap->cueState      = kMMCueAbsent;
+    cap->tracks[0]     = '\0';
     cap->vRefNum       = vRefNum;
     cap->dirID         = dirID;
     pstr_copy(cap->name, name, 63);
@@ -508,9 +678,21 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
 
     mm_mac_reader(cap, &reader);
 
-    st = mm_detect(&reader, work->scratch, sizeof(work->scratch), &cap->info);
-    if (st != kMMOk)
-        return st;
+    /*
+     * A cue sheet beside the image, if there is one, decides which part
+     * of the file is the volume: a mixed-mode disc's data track ends
+     * where its audio begins, and nothing inside the .bin says where that
+     * is.  Everything it claims is checked against the bytes, so a sheet
+     * that describes some other disc leaves this exactly where it would
+     * have been — which is the ordinary path below.
+     */
+    cap->cueState = capture_cue(cap, work, &reader);
+    if (cap->cueState != kMMCueUsed) {
+        st = mm_detect(&reader, work->scratch, sizeof(work->scratch),
+                       &cap->info);
+        if (st != kMMOk)
+            return st;
+    }
 
     st = mm_build_map(&cap->info, &cap->virt);
     if (st != kMMOk)

@@ -65,6 +65,17 @@ typedef struct {
     uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
     uint8_t     node[MM_BT_NODE_MAX];       /* one extents-overflow node    */
     MMHfsExtent ext[MM_MAX_EXTENTS];        /* descriptors, before merging  */
+    /*
+     * The cue sheet beside the image, while it is being used.
+     *
+     * Here rather than in MMCapture because nothing needs it after the
+     * capture: the driver is not told about tracks — the map is still the
+     * only thing it knows — and what the panel shows is one sentence,
+     * which capture writes into MMCapture.tracks and this is free again.
+     * Eight hundred bytes of a 1 MB machine is worth spending during a
+     * capture and not for as long as a volume is mounted.
+     */
+    MMCueSheet  cue;
 } MMMacWork;
 
 /* The open image file, as an MMReader context. */
@@ -123,6 +134,22 @@ typedef struct {
      * Fragmentation is deliberately not among them; see decision 20.
      */
     MMWriteDenial    denial;
+
+    /*
+     * What else is on the disc, from the cue sheet beside the image, and
+     * what became of that sheet.
+     *
+     * One sentence rather than the sheet it came from, for the reason in
+     * MMMacWork: nothing after the capture needs the tracks themselves.
+     * It is also decided once, here, like the write denial and for the
+     * same reason — the panel redraws far more often than it captures.
+     *
+     * A mixed-mode disc mounted from a bare .bin looks exactly like a
+     * single-track one, so kMMCueAbsent is a result to display and not a
+     * blank to leave.
+     */
+    MMCueState       cueState;
+    char             tracks[MM_TRACKS_TEXT_MIN];
 
     MMFileExtentList host;             /* where the file's bytes are      */
     MMImageInfo      info;             /* what the image is               */

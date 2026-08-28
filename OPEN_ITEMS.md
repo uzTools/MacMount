@@ -37,6 +37,18 @@ relitigated.
   mounting works; it was never blocked by System 6.
 - **Mode 2 / XA CD sectors.** Recognised and refused by name. One constant
   from working, and not claimed until there is a fixture and a real disc.
+- **Audio tracks, as audio.** A mixed-mode disc's audio tracks are read
+  out of its cue sheet, counted, timed and displayed — and that is all
+  they are. Nothing plays one, extracts one to AIFF, or presents one as a
+  file on the mounted volume.
+
+  They are named here rather than left unmentioned for the reason DART
+  is. The disc is a disc a user has, the tracks are on it, and a program
+  that says nothing about them is telling the user there is nothing
+  there. Saying "tracks 2-9 audio" costs a sentence and turns a silent
+  omission into a stated boundary. Presenting them as files would need an
+  AIFF header synthesised in front of a track and byte-swapped samples
+  behind it, which is a second kind of virtual volume and not this one.
 
 ## 2. Missing, in the order that unblocks the most
 
@@ -488,7 +500,7 @@ What is left:
   and `mm_mac_log_read` is where it would come from. Not built: the
   panel's window is full, and §2.6 has better uses for the space.
 
-### 2.8 Image formats — three of four built, one left
+### 2.8 Image formats — the container axis is built
 
 Three axes, and this is the container one. The file system axis is §2.3
 (High Sierra is installed and has no fixture) and `VERIFIED.md` (MFS is
@@ -496,7 +508,7 @@ detected and has never mounted). Part 1 above has what is refused on
 purpose.
 
 Ranked by how likely somebody is to be holding the file. What is left is
-the second entry: multi-track discs, which is wiring rather than parsing.
+multi-session discs, and Mode 2 / XA, which is refused on purpose.
 
 - ~~**A MacBinary wrapper.**~~ **Built, and it mounts.**
   `src/mm_macbinary.c` parses the 128-byte header, `detect_wrapper` in
@@ -523,23 +535,48 @@ the second entry: multi-track discs, which is wiring rather than parsing.
   Plus under System 6.0.8 at the 1 MB floor, 62/62 blocks agree, and the
   File Manager reads `Read Me` back out of it. `VERIFIED.md` has it.
 
-- **Multi-track and multi-session discs.** `is_2352_sector` probes byte 0
-  of the file, so a `.bin` whose first track is audio is not recognised at
-  all, and a data track that does not start at offset 0 cannot be
-  reached.
+- ~~**Multi-track discs.**~~ **Built, and they mount.** The cue sheet
+  beside the image is found by name, parsed, and used as a *hint*:
+  `mm_detect_cue` detects inside the window the sheet implies and keeps
+  the answer only if the sector form, the file system and the volume's
+  own size all agree with it. A mixed-mode disc's volume now ends where
+  its audio begins, and a disc whose first track is audio — which had no
+  sync pattern at byte 0 and was not recognised at all — mounts on a
+  Macintosh Plus under System 6.0.8 at the 1 MB floor. The panel says
+  what else is on the disc: "Tracks: 1 data, 2-3 audio, 0:02".
 
-  The parser for this **already exists and nothing calls it**.
-  `mm_cue_parse` reads a cue sheet and collects its tracks, and
-  `mm_cue_choose` picks the first Mode 1; both are covered by host tests. But no code in
-  `mac/` or `driver/` mentions a cue sheet, and `indexSector` — the field
-  that says where the chosen track starts — is written by the parser and
-  read by nothing in the tree. `VERIFIED.md` already says no `.cue` has
-  been read on a Macintosh; the reason is that there is no caller, not
-  that the run has not been done.
+  The audio tracks themselves are out of scope, by name, in part 1.
 
-  So this is wiring rather than parsing: a cue sheet beside the `.bin`,
-  the data track's `indexSector` as the container's `payloadOffset`, and
-  the map takes it from there.
+  **What is left, and it is small.** Two things about a sheet that has
+  been found:
+
+  - The picked file is identified among the sheet's `FILE`s **by name**,
+    and falls back on the first when the name does not match — which is
+    the ordinary state of a downloaded image, and is why nothing trusts
+    the answer without checking the bytes. The cost is that a file that
+    has been renamed *and* is not the data track reports "cue sheet is
+    not this disc" rather than "the data track is in another file". The
+    second sentence exists and needs the name to match.
+  - **A disc with more than `MM_MAX_TRACKS` tracks gets no track list at
+    all.** The limit is 16, a sheet with more returns `kMMErrNoSpace`,
+    and 2 KB of `MM_SCRATCH_MIN` runs out at about thirty tracks anyway —
+    so a mixed-mode disc with twenty audio tracks falls back to being
+    mounted as one oversized data track, with "cue sheet could not be
+    read" beside it. Refusing whole is deliberate, because half a sheet
+    describes a disc with fewer tracks than it has; what is missing is
+    the third option, which is to keep the tracks that fit and *say* the
+    list is short. Geometry would survive it — the data track's length
+    needs only the track after it — so this is a `truncated` flag on
+    `MMCueSheet`, a sentence in `mm_cue_summary`, and a bigger text
+    buffer. Nobody has been holding such a disc yet.
+
+- **Multi-session discs.** Still open, and it is not the same problem. A
+  cue sheet describes tracks, not sessions, and a hybrid Macintosh/PC
+  disc of the period may put its Macintosh volume in a second session
+  whose volume descriptor is at a different offset. Nothing here has been
+  in front of one. Closing it means a fixture with two sessions and a way
+  to choose between the volumes — which is the shape `mm_apm_choose`
+  already has for partitions.
 
 - **Sector layouts.** Two of the three are built. Each is a `sectorSize` /
   `dataOffset` / `dataLength` triple and nothing else — `VExtent` was made

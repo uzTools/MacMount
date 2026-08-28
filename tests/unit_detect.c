@@ -407,6 +407,14 @@ void test_detect_false_positives(void)
         { "dc42_800k.image",          kMMContainerDiskCopy42 },
         { "dc42_800k_notags.image",   kMMContainerDiskCopy42 },
         { "cd_mode1_2352.bin",        kMMContainerRaw2352    },
+        /* A mixed-mode disc still mounts without its sheet — as one
+           oversized data track, which is what the sheet is for — and one
+           whose first track is audio has no sync pattern at byte 0 and
+           does not mount at all. */
+        { "cd_mixed_2352.bin",        kMMContainerRaw2352    },
+        { "cd_split_data.bin",        kMMContainerRaw2352    },
+        { "cd_audiofirst_2352.bin",   kMMContainerUnknown    },
+        { "cd_mixed_2352.cue",        kMMContainerUnknown    },
         { "garbage.bin",              kMMContainerUnknown    },
         { "iso_badblocksize.iso",     kMMContainerUnknown    },
         { "dart_800k.dart",           kMMContainerUnknown    },
@@ -417,6 +425,7 @@ void test_detect_false_positives(void)
     static const char *kNotWrapped[] = {
         "iso_basic.iso", "iso_longname.iso", "iso_truncated.iso",
         "cd_mode1_2352.bin", "cd_mode1_2448.bin", "cd_mode2_2352.bin",
+        "cd_mixed_2352.bin", "cd_audiofirst_2352.bin", "cd_split_data.bin",
         "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
         "dc42_800k_notags.image", "dc42_truncated.image", "dc42_oddsize.image",
         "tag524_800k.img", "tag524_800k_datafirst.img", "apm_hfs.img",
@@ -628,6 +637,10 @@ void test_truncation(void)
         "iso_basic.iso", "iso_longname.iso", "iso_endian_mismatch.iso",
         "iso_badblocksize.iso", "cd_mode1_2352.bin", "cd_mode2_2352.bin",
         "cd_mode1_2448.bin",
+        /* The mixed-mode ones, whose audio holds no structure at all: a
+           prefix of one is a file that ends in the middle of music, and
+           the geometry has to fail rather than find something in it. */
+        "cd_mixed_2352.bin", "cd_audiofirst_2352.bin", "cd_split_t02.bin",
         "mfs_400k.img", "garbage.bin", "tiny.bin",
         "hfs_800k.img", "dc42_800k.image", "apm_hfs.img",
         "hybrid_apm_iso.img",
@@ -644,5 +657,375 @@ void test_truncation(void)
     for (i = 0; i < sizeof(kNames) / sizeof(kNames[0]); i++) {
         if (fixture_exists(kNames[i]))
             sweep_prefixes(kNames[i]);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Detection guided by a cue sheet                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A mixed-mode disc, which is what a great many Macintosh CD-ROMs are: a
+ * data track and the soundtrack after it.  The sheet beside the binary is
+ * the only thing that says so — nothing inside a .bin marks where its
+ * data track ends — and these check both halves of that: what the sheet
+ * buys, and that a sheet which does not describe this file is refused
+ * rather than believed.
+ */
+static MMStatus detect_with_cue(const char *binName, const char *cueName,
+                                const char *asFile, MMCueSheet *sheet,
+                                uint16_t *trackOut, uint16_t *sectorOut,
+                                MMImageInfo *info, uint32_t *lenOut)
+{
+    uint8_t  scratch[MM_SCRATCH_MIN];
+    MemImage img;
+    MMReader r;
+    uint8_t *data, *text;
+    uint32_t len, textLen;
+    uint16_t fileIndex = 0;
+    MMStatus st;
+
+    data = fixture_load(binName, &len);
+    text = fixture_load(cueName, &textLen);
+    if (!data || !text) {
+        free(data);
+        free(text);
+        return kMMErrIO;
+    }
+
+    st = mm_cue_parse((const char *)text, textLen, sheet);
+    free(text);
+    if (st != kMMOk) {
+        free(data);
+        return st;
+    }
+
+    /* Which FILE of the sheet the caller is holding.  By name when the
+       name is still the one it was ripped under, and by position when it
+       is not — which is what a renamed file leaves, and is why nothing
+       below trusts the answer without checking the bytes. */
+    if (asFile != NULL) {
+        st = mm_cue_file_named(sheet, asFile, (uint32_t)strlen(asFile),
+                               &fileIndex);
+        if (st != kMMOk)
+            fileIndex = 0;
+    }
+
+    img.data  = data;
+    img.len   = len;
+    img.reads = 0;
+    mem_reader(&img, &r);
+
+    st = mm_detect_cue(&r, sheet, fileIndex, scratch, sizeof(scratch),
+                       trackOut, sectorOut, info);
+    if (lenOut)
+        *lenOut = len;
+    free(data);
+    return st;
+}
+
+/* The volume the cue-derived map produces, byte for byte against the ISO
+   it was made from.  A window that starts in the right place and stops in
+   the wrong one still mounts, so the bytes are what settles it. */
+static void cue_volume_matches(const char *binName, const char *cueName,
+                               const char *reference)
+{
+    uint8_t    *data, *ref, *got;
+    uint32_t    len, refLen, done;
+    uint8_t     scratch[MM_SCRATCH_MIN];
+    MemImage    img;
+    MMReader    r;
+    MMCueSheet  sheet;
+    MMImageInfo info;
+    MMExtentMap map;
+    uint8_t    *text;
+    uint32_t    textLen;
+    uint16_t    track = 0;
+
+    data = fixture_load(binName, &len);
+    ref  = fixture_load(reference, &refLen);
+    text = fixture_load(cueName, &textLen);
+    if (!data || !ref || !text) {
+        free(data);
+        free(ref);
+        free(text);
+        return;
+    }
+
+    CHECK_EQ(mm_cue_parse((const char *)text, textLen, &sheet), kMMOk);
+    free(text);
+
+    img.data = data; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+
+    CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                           &track, NULL, &info), kMMOk);
+    CHECK_EQ(mm_build_map(&info, &map), kMMOk);
+    CHECK_EQ(map.totalBytes, refLen);
+
+    got = (uint8_t *)malloc(map.totalBytes);
+    for (done = 0; done < map.totalBytes; ) {
+        uint32_t fileOff, contig, take;
+
+        CHECK_EQ(mm_map_locate(&map, done, &fileOff, &contig), kMMOk);
+        take = contig;
+        if (take > map.totalBytes - done)
+            take = map.totalBytes - done;
+        if (take == 0 || fileOff + take > len) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "%s: extent runs off the file at %lu", binName,
+                         (unsigned long)done);
+            break;
+        }
+        memcpy(got + done, data + fileOff, take);
+        done += take;
+    }
+
+    if (memcmp(got, ref, refLen < map.totalBytes ? refLen : map.totalBytes)
+        != 0) {
+        mm_test_fail(__FILE__, __LINE__,
+                     "%s: the volume is not %s", binName, reference);
+    } else {
+        mm_test_checks++;
+    }
+
+    free(got);
+    free(ref);
+    free(data);
+}
+
+void test_detect_cue(void)
+{
+    MMCueSheet  sheet;
+    MMImageInfo info;
+    uint16_t    track = 0, sector = 0;
+    uint32_t    len = 0;
+    char        text[MM_TRACKS_TEXT_MIN];
+
+    if (!fixture_exists("cd_mixed_2352.bin"))
+        return;
+
+    /* ---- data first, audio after it, all in one file ---- */
+
+    /*
+     * Without the sheet this mounts, and that is the problem: the whole
+     * file is taken for the data track, so the volume is four times the
+     * size of the ISO in it and the extra is music.
+     */
+    CHECK_EQ(detect_fixture("cd_mixed_2352.bin", &info, &len), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.payloadBytes, (len / 2352) * 2048);
+    CHECK(info.payloadBytes > info.fsBytes);
+
+    /* With it, the volume ends where the audio begins. */
+    CHECK_EQ(detect_with_cue("cd_mixed_2352.bin", "cd_mixed_2352.cue",
+                             "cd_mixed_2352.bin", &sheet, &track, &sector, &info,
+                             &len), kMMOk);
+    CHECK_EQ(sheet.trackCount, 3);
+    CHECK_EQ(track, 0);
+    /* The sector size the sheet's addresses turned out to be in, which is
+       what the track lengths must be measured with. */
+    CHECK_EQ(sector, 2352);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.payloadOffset, 0);
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    CHECK_STR(info.volName, "MACMOUNT TEST");
+
+    /* And the bytes of it are the ISO, which is the only check that
+       catches a window off by a sector. */
+    cue_volume_matches("cd_mixed_2352.bin", "cd_mixed_2352.cue",
+                       "iso_basic.iso");
+
+    /* What the panel will say about the disc.  The two audio tracks are
+       in this file, so their length is known once the file's size is. */
+    CHECK_EQ(mm_cue_close_file(&sheet, 0, len, 2352), kMMOk);
+    mm_cue_summary(&sheet, track, text, sizeof text);
+    CHECK_STR(text, "1 data, 2-3 audio, 0:02");
+
+    /* ---- audio first: the case nothing recognised at all ---- */
+
+    /*
+     * Byte 0 is music, so there is no sync pattern where a CD track is
+     * looked for and no file system where a volume is looked for.  This
+     * is the file the whole cue path exists for.
+     */
+    CHECK_EQ(detect_fixture("cd_audiofirst_2352.bin", &info, &len),
+             kMMErrNotFound);
+    CHECK_EQ(info.fs, kMMFSUnknown);
+
+    CHECK_EQ(detect_with_cue("cd_audiofirst_2352.bin",
+                             "cd_audiofirst_2352.cue",
+                             "cd_audiofirst_2352.bin", &sheet, &track,
+                             &sector, &info, &len), kMMOk);
+    CHECK_EQ(track, 1);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.payloadOffset, (75u + 150u) * 2352u);
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    cue_volume_matches("cd_audiofirst_2352.bin", "cd_audiofirst_2352.cue",
+                       "iso_basic.iso");
+
+    mm_cue_summary(&sheet, track, text, sizeof text);
+    CHECK_STR(text, "2 data, 1 audio, 0:01");
+
+    /* ---- one file per track ---- */
+
+    CHECK_EQ(detect_with_cue("cd_split_data.bin", "cd_split_data.cue",
+                             "cd_split_data.bin", &sheet, &track, &sector, &info,
+                             &len), kMMOk);
+    CHECK_EQ(sheet.fileCount, 3);
+    CHECK_EQ(track, 0);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    /* The audio is in files this one does not contain, so there is no
+       running time to give and the panel says where it is instead. */
+    mm_cue_summary(&sheet, track, text, sizeof text);
+    CHECK_STR(text, "1 data, 2-3 audio in other files");
+
+    /* The audio files hold no volume, and asking for one says so rather
+       than mounting the first thing that parses. */
+    CHECK_EQ(detect_with_cue("cd_split_t02.bin", "cd_split_data.cue",
+                             "cd_split_t02.bin", &sheet, &track, &sector, &info,
+                             &len), kMMErrNotFound);
+
+    /* ---- a sheet that does not describe this file ---- */
+
+    /*
+     * The sheet's data track starts 180 sectors into a file that is 23
+     * sectors long.  Refused for range rather than read from wherever
+     * that lands.
+     */
+    CHECK(detect_with_cue("cd_mode1_2352.bin", "cd_audiofirst_2352.cue",
+                          NULL, &sheet, &track, &sector, &info, &len) != kMMOk);
+
+    /*
+     * The harder one: a sheet whose track STARTS in the right place and
+     * stops three sectors too early.  Everything about it works — the
+     * sync pattern is there, the primary volume descriptor is at sector
+     * 16 where it belongs, the map validates — and the volume is quietly
+     * short.  The file system's own idea of its size is what catches it,
+     * and nothing else could have.
+     */
+    {
+        static const char kShort[] =
+            "FILE \"cd_mode1_2352.bin\" BINARY\r\n"
+            "  TRACK 01 MODE1/2352\r\n"
+            "    INDEX 01 00:00:00\r\n"
+            "  TRACK 02 AUDIO\r\n"
+            "    INDEX 01 00:00:20\r\n";
+        uint8_t  scratch[MM_SCRATCH_MIN];
+        MemImage img;
+        MMReader r;
+        uint8_t *data;
+
+        data = fixture_load("cd_mode1_2352.bin", &len);
+        if (data) {
+            img.data = data; img.len = len; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_cue_parse(kShort, (uint32_t)sizeof(kShort) - 1,
+                                  &sheet), kMMOk);
+            CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                                   &track, NULL, &info), kMMErrRange);
+            free(data);
+        }
+    }
+
+    /*
+     * A sheet cannot tell 2352 from 2448 — nothing in a sector says
+     * whether its subchannel follows it — so both are tried and the file
+     * decides.  This sheet says MODE1/2352 and the file is 2448.
+     */
+    {
+        static const char kSheet[] =
+            "FILE \"cd_mode1_2448.bin\" BINARY\r\n"
+            "  TRACK 01 MODE1/2352\r\n"
+            "    INDEX 01 00:00:00\r\n";
+        uint8_t  scratch[MM_SCRATCH_MIN];
+        MemImage img;
+        MMReader r;
+        uint8_t *data;
+
+        data = fixture_load("cd_mode1_2448.bin", &len);
+        if (data) {
+            img.data = data; img.len = len; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_cue_parse(kSheet, (uint32_t)sizeof(kSheet) - 1,
+                                  &sheet), kMMOk);
+            CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                                   &track, &sector, &info), kMMOk);
+            CHECK_EQ(info.container, kMMContainerRaw2448);
+            CHECK_EQ(info.sectorSize, 2448);
+            /* The sheet said 2352 and the file is 2448.  A track length
+               measured in the size the sheet declared would be short by
+               one sector in every twenty-five. */
+            CHECK_EQ(sector, 2448);
+            free(data);
+        }
+    }
+
+    /* A Mode 2 track is named rather than refused blankly, exactly as it
+       is without a sheet. */
+    {
+        static const char kSheet[] =
+            "FILE \"cd_mode2_2352.bin\" BINARY\r\n"
+            "  TRACK 01 MODE2/2352\r\n"
+            "    INDEX 01 00:00:00\r\n";
+        uint8_t  scratch[MM_SCRATCH_MIN];
+        MemImage img;
+        MMReader r;
+        uint8_t *data;
+
+        data = fixture_load("cd_mode2_2352.bin", &len);
+        if (data) {
+            img.data = data; img.len = len; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_cue_parse(kSheet, (uint32_t)sizeof(kSheet) - 1,
+                                  &sheet), kMMOk);
+            CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                                   &track, NULL, &info), kMMErrUnsupported);
+            CHECK_EQ(info.refused, kMMFormatMode2XA);
+            free(data);
+        }
+    }
+
+    /* ---- the sheet, picked instead of the image ---- */
+
+    /*
+     * A few hundred bytes of text is not a disk image, and saying so by
+     * name is the difference between "this program does not work" and
+     * "you picked the wrong file of the two".
+     */
+    CHECK_EQ(detect_fixture("cd_mixed_2352.cue", &info, &len),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatCueSheet);
+    CHECK(strlen(mm_format_text(info.refused)) > 0);
+
+    /* And nothing else in the tree is mistaken for one. */
+    {
+        static const char *kNotCue[] = {
+            "iso_basic.iso", "hfs_800k.img", "dc42_800k.image",
+            "cd_mode1_2352.bin", "cd_mixed_2352.bin", "garbage.bin",
+            "stuffit.sit", "binhex.hqx", "dart_800k.dart", "tiny.bin"
+        };
+        size_t i;
+
+        for (i = 0; i < sizeof(kNotCue) / sizeof(kNotCue[0]); i++) {
+            uint8_t *data;
+
+            if (!fixture_exists(kNotCue[i]))
+                continue;
+            data = fixture_load(kNotCue[i], &len);
+            if (!data)
+                continue;
+            if (mm_cue_looks_like((const char *)data, len)) {
+                mm_test_fail(__FILE__, __LINE__, "%s reads as cue text",
+                             kNotCue[i]);
+            } else {
+                mm_test_checks++;
+            }
+            free(data);
+        }
     }
 }

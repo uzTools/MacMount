@@ -71,6 +71,17 @@ lists and opens what is inside them. Including a fragmented track, whose
 five runs come partly out of the extents overflow B-tree and whose seams
 fall inside a sector's payload: the whole machine, at once.
 
+**And mixed-mode discs are read as discs.** A CD with a data track and a
+soundtrack after it — a great many Macintosh CD-ROMs — used to mount as a
+data track that ran to the end of the file, with forty minutes of music
+inside the volume and nothing saying so. MacMount now reads the `.cue`
+sheet beside the image: the volume ends where the audio begins, a disc
+whose *first* track is audio mounts at all, and the panel says what else
+is on the disc — "Tracks: 1 data, 2-3 audio, 0:02". The sheet is a hint
+and never more than one; everything it claims is checked against the
+bytes, so a sheet belonging to some other disc changes nothing. The audio
+tracks are described and not presented; nothing plays or extracts them.
+
 Nothing in MacMount is selected by file system. The driver presents
 512-byte blocks for an ISO 9660 volume exactly as it does for HFS, and
 Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
@@ -81,10 +92,10 @@ Not yet: writing and the shadow file.
 ```
 $ make check
 ...
-325706 checks, 0 failures
+400444 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
-check_driver: 4974 bytes
+check_driver: 5294 bytes
 ```
 
 ## Building
