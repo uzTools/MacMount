@@ -565,13 +565,13 @@ static void run(void)
     say2("write denial    ", (long)cap.denial);
 
     /*
-     * And what the cue sheet beside the image said, if there was one.
+     * And what the cue sheet said, when the file MMProbe opened was one.
      * The state is a number here rather than a sentence because the
      * probe's screen is eight characters and a long, and the sentence is
      * the panel's job; what matters on this side is that the capture
-     * found the sheet at all — which needs the File Manager, the same
-     * directory reference the image was named with, and a file the user
-     * did not pick.  0 is "no sheet", 1 is "used".
+     * followed the sheet to another file at all — which needs the File
+     * Manager and the same directory reference the sheet was named with.
+     * 0 is "no sheet", 1 is "used".
      */
     say2("cue state       ", (long)cap.cueState);
     if (cap.cueState == kMMCueUsed)

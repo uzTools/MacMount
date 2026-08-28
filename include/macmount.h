@@ -232,7 +232,20 @@ typedef enum {
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
     kMMFormatMode2XA,       /* Mode 2 / XA CD sectors                       */
-    kMMFormatCueSheet       /* the sheet beside an image, not the image     */
+    /*
+     * A cue sheet, and the three ways one the user picked does not lead
+     * to a volume.  Separate values rather than one, because they need
+     * different things done about them: nothing, find the image, accept
+     * that an audio disc has nothing on it, or look at the sheet.
+     *
+     * The first is detection's own answer — this file is a sheet and not
+     * an image — and is what a caller that does not follow sheets gets.
+     * The other three are what following one ran into.
+     */
+    kMMFormatCueSheet,      /* cue text where an image was expected         */
+    kMMFormatCueMissing,    /* the image it names is not in the folder      */
+    kMMFormatCueAudio,      /* an audio disc: no data track anywhere in it  */
+    kMMFormatCueUnreadable  /* cue text that will not parse                 */
 } MMFormatId;
 
 /* A whole short sentence, not just a name: it is what the panel shows in
@@ -899,16 +912,14 @@ typedef enum {
 /*
  * How many FILE statements this holds the NAME of.
  *
- * Not how many it counts: fileCount below counts them all, and every
- * track knows which one it belongs to whatever that number is.  What is
- * bounded is the storage for names, because a mixed-mode disc ripped one
- * track per file has as many names as it has tracks and the panel lives
- * in a handle on a 1 MB machine.  Four is enough to name the file a data
- * track is in for every layout anybody actually has — data first, or data
- * last after a session gap — and past that the interface says "another
- * file" rather than which.
+ * As many as there are tracks, which is not a limit: a sheet cannot name
+ * more files than it has tracks in them, so no layout can outrun this.
+ * It matters because the name is what gets OPENED — the user picks the
+ * sheet and the sheet says which image to mount — so a file whose name
+ * was not kept is a disc that cannot be mounted at all, and "data last,
+ * one file per track" is a real layout that four names would lose.
  */
-#define MM_MAX_CUE_FILES  4
+#define MM_MAX_CUE_FILES  MM_MAX_TRACKS
 #define MM_CUE_NAME_MAX   63
 
 typedef struct {
@@ -979,13 +990,20 @@ MMStatus mm_cue_choose_in(const MMCueSheet *sheet, uint16_t fileIndex,
                           uint16_t *index);
 
 /*
- * Which FILE of the sheet is named `name`, ignoring case and ignoring any
- * directory in front of it.  kMMErrNotFound if none is — which is the
- * ordinary case for a file that has been renamed since it was ripped, and
- * is a reason to fall back on position rather than to refuse.
+ * What a user who picked a cue sheet has asked for: the track to mount,
+ * and the FILE that holds it.
+ *
+ * The sheet names its own image, so nothing here guesses at a file name
+ * and nothing derives one from another — see decision 30.  The caller
+ * opens sheet->file[*fileIndex] and mounts *track out of it.
+ *
+ * kMMErrNotFound   an audio disc: there is no data track anywhere in it
+ * kMMErrUnsupported the only data track is Mode 2 / XA; *track says which
+ * kMMErrNoSpace    the sheet has more FILE statements than it kept names
+ *                  for, and the one wanted is past the end
  */
-MMStatus mm_cue_file_named(const MMCueSheet *sheet, const char *name,
-                           uint32_t len, uint16_t *index);
+MMStatus mm_cue_mount_target(const MMCueSheet *sheet, uint16_t *track,
+                             uint16_t *fileIndex);
 
 /*
  * The byte window one track occupies inside its own file.
@@ -1029,38 +1047,23 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
                     char *buf, uint32_t len);
 
 /*
- * Whether there was a sheet, and what came of it.
+ * Whether the mount came from a cue sheet, and what came of it.
  *
  * A track list is not something the interface may leave blank when it
  * does not have one: a mixed-mode disc mounted from a bare .bin looks
  * exactly like a single-track disc, and a panel that says nothing is
  * saying "one data track" to anybody reading it.  So every one of these
- * has text, including the ordinary "there was no sheet".
+ * has text, including the ordinary "no sheet was picked" — which is also
+ * where the interface says what to pick instead.
  */
 typedef enum {
-    kMMCueAbsent = 0,      /* no sheet beside the image                    */
-    kMMCueUsed,            /* a sheet, and the bytes agreed with it        */
-    kMMCueOtherFile,       /* a sheet, whose data track is in another file */
-    kMMCueRejected,        /* a sheet, and the bytes disagreed with it     */
-    kMMCueUnreadable       /* a sheet that could not be read or parsed     */
+    kMMCueAbsent = 0,      /* the image was picked on its own              */
+    kMMCueUsed,            /* a sheet was picked, and the bytes agreed     */
+    kMMCueRejected         /* a sheet was picked, and the bytes did not    */
 } MMCueState;
 
 /* Empty for kMMCueUsed, where mm_cue_summary is what gets shown. */
 const char *mm_cue_state_text(MMCueState state);
-
-/*
- * The name of the cue sheet that would sit beside an image called `name`:
- * its own name with the extension replaced (which = 0), and its whole
- * name with .cue appended (which = 1).  Both, because "DISC.BIN" and
- * "DISC.BIN.cue" are both things people have.
- *
- * kMMErrNoSpace if the answer would not fit — an HFS file name is 31
- * characters, and a name that has been cut short names a different file
- * rather than a shorter one.  kMMErrNotFound past the last candidate, so
- * a caller can loop until it stops.
- */
-MMStatus mm_cue_sidecar_name(const char *name, uint32_t len, uint16_t which,
-                             char *out, uint32_t outLen, uint32_t *outLenOut);
 
 /*
  * Detection guided by a cue sheet, for the file that is `fileIndex` of it.

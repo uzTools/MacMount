@@ -111,7 +111,7 @@ void test_text(void)
      * format added without one shows up in the panel as a sentence about
      * nothing.
      */
-    for (i = 0; i <= (int)kMMFormatMode2XA + 2; i++) {
+    for (i = 0; i <= (int)kMMFormatCueUnreadable + 2; i++) {
         const char *s = mm_format_text((MMFormatId)i);
 
         CHECK(strlen(s) > 0);
@@ -350,7 +350,7 @@ void test_text(void)
            leaves the line blank, and a blank track line reads as "there
            is only the volume". */
         CHECK_STR(mm_cue_state_text(kMMCueUsed), "");
-        for (t = 0; t <= (int)kMMCueUnreadable + 2; t++) {
+        for (t = 0; t <= (int)kMMCueRejected + 2; t++) {
             const char *s = mm_cue_state_text((MMCueState)t);
 
             if (t == (int)kMMCueUsed)

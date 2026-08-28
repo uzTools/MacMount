@@ -370,8 +370,9 @@ static void describe_image(MMPanel *pan, unsigned char *out)
  * a great many Macintosh CD-ROMs — mounts from a bare .bin looking
  * exactly like a single-track disc, and a panel that says nothing about
  * the audio is telling the user there is none.  So the line is shown
- * whenever the image is a CD track, and when there is no sheet to read it
- * says that rather than staying blank.
+ * whenever the image is a CD track, and when no sheet was picked it says
+ * so, with what to pick instead: nothing goes looking for one, and this
+ * line is where the user finds that out.
  *
  * Nothing here is a decision: capture settled all of it, once, and this
  * is the sentence it wrote.

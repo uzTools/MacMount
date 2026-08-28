@@ -920,6 +920,12 @@ def photo_tag(args):
     stem, ext = os.path.splitext(name)
     if stem != "hfs_800k":
         tag += "-" + (stem + ext).replace("_", "").replace(".", "")
+    # A cue sheet with its image beside it and one without are two runs
+    # of the same file that answer opposite questions — it mounts, or it
+    # says the image is not here — so they must not overwrite each
+    # other's photographs.
+    if ext.lower() == ".cue" and not args.companion:
+        tag += "-noimage"
     if args.fragment:
         tag += "-frag"
     if args.extfs:
@@ -946,9 +952,11 @@ def main():
                                                       "MMLog.bin"),
                     help="the companion log reader, put at the root of the "
                          "boot volume so the last step can launch it")
-    ap.add_argument("--sidecar", default=None,
-                    help="a .cue sheet to put beside the first image, under "
-                         "the name the capture looks for")
+    ap.add_argument("--companion", default=None,
+                    help="a second file to put on the test volume UNDER ITS "
+                         "OWN NAME, for pointing MacMount at a .cue sheet: "
+                         "the sheet names its image, so the image has to be "
+                         "there under the name the sheet uses")
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS))
     ap.add_argument("--mem", default=None, choices=["1M", "4M"],
                     help="default: the floor for the system chosen — 1 MB "
@@ -1048,23 +1056,24 @@ def main():
                                "prime%d" % (n + 1))
 
     on_volume = list(zip(images, IMAGE_NAMES))
-    if args.sidecar:
-        # The cue sheet, under the name the capture derives from the
-        # image's: its own with the extension replaced.  The image is
-        # renamed on the way onto this volume and the sheet's FILE line
-        # still says what it was ripped as, which is exactly the case a
-        # downloaded disc image presents — so this run also covers the
-        # capture falling back on position when the name does not match.
-        stem = os.path.splitext(IMAGE_NAMES[0])[0]
-        on_volume.append((args.sidecar, stem + ".cue"))
+    extra_kb = 0
+    if args.companion:
+        # Under its own name, which is the whole point: the file being
+        # picked is a cue sheet, and the sheet names this one.  Nothing
+        # derives one name from the other — the sheet says it — so a
+        # renamed companion is a run that must FAIL to find its image,
+        # which is a different test and not this one.
+        on_volume.append((args.companion, os.path.basename(args.companion)))
+        extra_kb = os.path.getsize(args.companion) // 1024
     sizes_kb = [os.path.getsize(p) // 1024 for p in images]
     if args.fragment:
-        chunk_kb, vol_kb = fragment_geometry(max(sizes_kb), sum(sizes_kb))
+        chunk_kb, vol_kb = fragment_geometry(max(sizes_kb + [extra_kb]),
+                                            sum(sizes_kb) + extra_kb)
         make_fragmented_volume(imgvol, vol_kb, IMAGE_VOLUME, on_volume,
                                chunk_kb)
     else:
-        make_volume(imgvol, max(2048, sum(sizes_kb) * 2), IMAGE_VOLUME,
-                    on_volume)
+        make_volume(imgvol, max(2048, (sum(sizes_kb) + extra_kb) * 2),
+                    IMAGE_VOLUME, on_volume)
 
     # Which rows the sequence will have to click on, worked out from
     # what is on the volume rather than assumed.  A click on the wrong

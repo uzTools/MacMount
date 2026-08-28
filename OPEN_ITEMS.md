@@ -37,6 +37,18 @@ relitigated.
   mounting works; it was never blocked by System 6.
 - **Mode 2 / XA CD sectors.** Recognised and refused by name. One constant
   from working, and not claimed until there is a fixture and a real disc.
+- **Finding a cue sheet beside an image the user picked.** The sheet is
+  how a mixed-mode disc becomes more than its first track, and the way to
+  one is to **pick it**: it names its image and MacMount opens that. What
+  is deliberately not built is the other direction — pick `Disc.bin`, go
+  looking for `Disc.cue` — because that means deriving one file's name
+  from another's, which is the one thing detection by content forbids.
+
+  It was built once, in the first cut of this work, and taken back out.
+  The cost of not having it is stated rather than hidden: a `.bin` picked
+  on its own mounts as its first track, with no idea where that track
+  stops and no track list, and the panel says "Tracks: unknown (choose
+  the .cue file)" rather than leaving the line blank. Decision 30.
 - **Audio tracks, as audio.** A mixed-mode disc's audio tracks are read
   out of its cue sheet, counted, timed and displayed — and that is all
   they are. Nothing plays one, extracts one to AIFF, or presents one as a
@@ -535,9 +547,10 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   Plus under System 6.0.8 at the 1 MB floor, 62/62 blocks agree, and the
   File Manager reads `Read Me` back out of it. `VERIFIED.md` has it.
 
-- ~~**Multi-track discs.**~~ **Built, and they mount.** The cue sheet
-  beside the image is found by name, parsed, and used as a *hint*:
-  `mm_detect_cue` detects inside the window the sheet implies and keeps
+- ~~**Multi-track discs.**~~ **Built, and they mount.** The user picks
+  the `.cue` sheet; it is recognised as one by reading it, it names its
+  image, and `mm_mac_capture` opens that. What the sheet then says is a
+  *hint*: `mm_detect_cue` detects inside the window it implies and keeps
   the answer only if the sector form, the file system and the volume's
   own size all agree with it. A mixed-mode disc's volume now ends where
   its audio begins, and a disc whose first track is audio — which had no
@@ -545,30 +558,21 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   Macintosh Plus under System 6.0.8 at the 1 MB floor. The panel says
   what else is on the disc: "Tracks: 1 data, 2-3 audio, 0:02".
 
-  The audio tracks themselves are out of scope, by name, in part 1.
+  The audio tracks themselves are out of scope by name in part 1, and so
+  is going looking for a sheet the user did not pick.
 
-  **What is left, and it is small.** Two things about a sheet that has
-  been found:
-
-  - The picked file is identified among the sheet's `FILE`s **by name**,
-    and falls back on the first when the name does not match — which is
-    the ordinary state of a downloaded image, and is why nothing trusts
-    the answer without checking the bytes. The cost is that a file that
-    has been renamed *and* is not the data track reports "cue sheet is
-    not this disc" rather than "the data track is in another file". The
-    second sentence exists and needs the name to match.
-  - **A disc with more than `MM_MAX_TRACKS` tracks gets no track list at
-    all.** The limit is 16, a sheet with more returns `kMMErrNoSpace`,
-    and 2 KB of `MM_SCRATCH_MIN` runs out at about thirty tracks anyway —
-    so a mixed-mode disc with twenty audio tracks falls back to being
-    mounted as one oversized data track, with "cue sheet could not be
-    read" beside it. Refusing whole is deliberate, because half a sheet
-    describes a disc with fewer tracks than it has; what is missing is
-    the third option, which is to keep the tracks that fit and *say* the
-    list is short. Geometry would survive it — the data track's length
-    needs only the track after it — so this is a `truncated` flag on
-    `MMCueSheet`, a sentence in `mm_cue_summary`, and a bigger text
-    buffer. Nobody has been holding such a disc yet.
+  **What is left, and it is one thing.** A disc with more than
+  `MM_MAX_TRACKS` tracks is refused whole: the limit is 16, a sheet with
+  more returns `kMMErrNoSpace`, and 2 KB of `MM_SCRATCH_MIN` runs out at
+  about thirty tracks anyway — so picking the sheet of a disc with twenty
+  audio tracks says "Cue sheet: it cannot be read" and the image has to
+  be picked on its own instead. Refusing whole is deliberate, because
+  half a sheet describes a disc with fewer tracks than it has; what is
+  missing is the third option, which is to keep the tracks that fit and
+  *say* the list is short. Geometry would survive it — the data track's
+  length needs only the track after it — so this is a `truncated` flag on
+  `MMCueSheet`, a sentence in `mm_cue_summary`, and a bigger text buffer.
+  Nobody has been holding such a disc yet.
 
 - **Multi-session discs.** Still open, and it is not the same problem. A
   cue sheet describes tracks, not sessions, and a hybrid Macintosh/PC

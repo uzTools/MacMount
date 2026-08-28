@@ -81,11 +81,11 @@ def main():
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
     ap.add_argument("--mem", default="4M", choices=["1M", "4M"])
-    ap.add_argument("--sidecar", default=None,
-                    help="a .cue sheet to put beside the image, under the "
-                         "name the capture derives from the image's own — "
-                         "which is what a mixed-mode disc needs to be more "
-                         "than its first track")
+    ap.add_argument("--companion", default=None,
+                    help="a second file to put on the test volume UNDER ITS "
+                         "OWN NAME, for pointing MacMount at a .cue sheet: "
+                         "the sheet names its image, so the image has to be "
+                         "there under the name the sheet uses")
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS),
                     help="which stock system image to boot (default 6)")
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
@@ -140,15 +140,11 @@ def main():
 
     image_kb = os.path.getsize(args.image) // 1024
     on_volume = [(args.image, IMAGE_NAME)]
-    if args.sidecar:
-        # The cue sheet, under the name the capture will look for: the
-        # image's own name with the extension replaced.  It goes on the
-        # volume beside the image because that is the only place anything
-        # looks for it, and the image is renamed on the way here — which
-        # is the ordinary case for a file somebody downloaded, and the
-        # reason the sheet's own FILE line is not trusted to match.
-        stem = os.path.splitext(IMAGE_NAME)[0]
-        on_volume.append((args.sidecar, stem + ".cue"))
+    if args.companion:
+        # Under its own name, because the file being picked is a cue
+        # sheet and the sheet names this one.  MMProbe opens IMAGE_NAME
+        # and the capture follows the sheet from there.
+        on_volume.append((args.companion, os.path.basename(args.companion)))
     if args.defer:
         marker = os.path.join(work, "Defer")
         with open(marker, "wb"):

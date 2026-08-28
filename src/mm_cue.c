@@ -432,46 +432,40 @@ MMStatus mm_cue_choose_in(const MMCueSheet *sheet, uint16_t fileIndex,
 }
 
 /*
- * Which FILE this name is, ignoring case and ignoring any directory in
- * front of it.
+ * What a user who picked a cue sheet has asked for.
  *
- * A cue sheet is a text file written on some other machine, so its FILE
- * may carry a DOS path, a Unix path, or a name whose case does not match
- * the one HFS is showing.  None of that is evidence that it describes a
- * different file, and none of it is evidence that it describes this one
- * either — which is why the answer here only chooses WHICH file of the
- * sheet to believe, and the bytes at the offset it implies are what
- * decides whether to believe it at all.
+ * The sheet says which file holds which track, so there is nothing to
+ * work out and nothing to guess: the first track we can present as a
+ * volume, and the name of the file it lives in.  Everything that name
+ * then leads to is still checked against the bytes — the name gets a file
+ * open, and mm_detect_cue decides whether to believe the rest.
  */
-MMStatus mm_cue_file_named(const MMCueSheet *sheet, const char *name,
-                           uint32_t len, uint16_t *index)
+MMStatus mm_cue_mount_target(const MMCueSheet *sheet, uint16_t *track,
+                             uint16_t *fileIndex)
 {
-    uint16_t f;
-    uint32_t at, n;
+    uint16_t chosen = 0;
+    MMStatus st;
 
-    if (!sheet || !name || !index)
+    if (!sheet || !track || !fileIndex)
         return kMMErrParam;
 
-    at = cue_base_name(name, len);
-    n  = len - at;
+    st = mm_cue_choose(sheet, &chosen);
+    *track = chosen;
+    if (st != kMMOk && st != kMMErrUnsupported)
+        return st;
 
-    for (f = 0; f < sheet->namedFiles; f++) {
-        const MMCueFile *file = &sheet->file[f];
-        uint32_t fat = cue_base_name(file->name, file->nameLen);
-        uint32_t i;
+    *fileIndex = sheet->track[chosen].fileIndex;
 
-        if ((uint32_t)file->nameLen - fat != n)
-            continue;
-        for (i = 0; i < n; i++) {
-            if (cue_upper(file->name[fat + i]) != cue_upper(name[at + i]))
-                break;
-        }
-        if (i == n) {
-            *index = f;
-            return kMMOk;
-        }
-    }
-    return kMMErrNotFound;
+    /*
+     * A file whose name was not kept cannot be opened, and a mount that
+     * cannot name its own image is not a mount.  It takes more FILE
+     * statements than tracks to reach this, which is a sheet describing
+     * files it puts nothing in.
+     */
+    if (*fileIndex >= sheet->namedFiles)
+        return kMMErrNoSpace;
+
+    return st;
 }
 
 MMStatus mm_cue_track_span(const MMCueSheet *sheet, uint16_t index,
@@ -678,58 +672,4 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
     }
 
     buf[at] = '\0';
-}
-
-/* ------------------------------------------------------------------ */
-/* Finding the sheet                                                   */
-/* ------------------------------------------------------------------ */
-
-/*
- * The one thing in MacMount that goes by a file name.
- *
- * Detection is by content and never by extension — decision 4 and the
- * whole of mm_detect.c — and this does not break that rule, because it
- * does not decide what anything IS.  It decides which OTHER FILE to look
- * at, and a cue sheet is a sidecar: there is nothing inside a .bin that
- * says what its sheet is called, and the convention that the two share a
- * stem is the only thing there has ever been.  What the sheet then says
- * is checked against the bytes like everything else.
- */
-MMStatus mm_cue_sidecar_name(const char *name, uint32_t len, uint16_t which,
-                             char *out, uint32_t outLen, uint32_t *outLenOut)
-{
-    static const char kExt[] = ".cue";
-    uint32_t stem = len, i;
-
-    if (!name || !out || outLen == 0u)
-        return kMMErrParam;
-    if (which > 1u)
-        return kMMErrNotFound;
-
-    if (which == 0u) {
-        /* The last dot, if it has a plausible extension after it: "DISC"
-           has no extension to replace, and neither has "Disc 1.2". */
-        uint32_t dot = 0;
-
-        for (i = 0; i < len; i++) {
-            if (name[i] == '.')
-                dot = i + 1u;
-        }
-        if (dot < 2u || dot >= len || len - dot > 4u)
-            return kMMErrNotFound;
-        stem = dot - 1u;
-    }
-
-    if (stem + 4u + 1u > outLen)
-        return kMMErrNoSpace;
-
-    for (i = 0; i < stem; i++)
-        out[i] = name[i];
-    for (i = 0; i < 4u; i++)
-        out[stem + i] = kExt[i];
-    out[stem + 4u] = '\0';
-
-    if (outLenOut)
-        *outLenOut = stem + 4u;
-    return kMMOk;
 }

@@ -338,14 +338,19 @@ maccdev: cdev macapp
 	# bytes.  That is the ordinary state of a downloaded disc image and
 	# it is deliberately what runs here.
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
-		--image fixtures/cd_mixed_2352.bin \
-		--sidecar fixtures/cd_mixed_2352.cue
+		--image fixtures/cd_mixed_2352.cue \
+		--companion fixtures/cd_mixed_2352.bin
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
-		--image fixtures/cd_split_data.bin \
-		--sidecar fixtures/cd_split_data.cue
-	# And the sheet picked instead of the image it names, which is the
-	# mistake the two files invite: refused by name, with what to do
-	# about it.
+		--image fixtures/cd_split_data.cue \
+		--companion fixtures/cd_split_data.bin
+	# The same disc without its sheet, which is the other half of the
+	# decision: a lone .bin mounts as its first track and the panel
+	# says the track list is unknown and what to pick to get one.
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/cd_mixed_2352.bin
+	# A sheet whose image is not in the folder — no --companion, so it
+	# is not there — refused by name, with what to do about it, rather
+	# than "not a recognised disk image".
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.cue
 
@@ -372,8 +377,8 @@ macprobe: macapp
 	# the volume ending where the audio begins: the file is 742K and the
 	# volume is 92 blocks, and the map has to agree with the disk over
 	# every one of them.
-	python3 tools/vmac/probe.py --mem 1M --image fixtures/cd_mixed_2352.bin \
-	    --sidecar fixtures/cd_mixed_2352.cue \
+	python3 tools/vmac/probe.py --mem 1M --image fixtures/cd_mixed_2352.cue \
+	    --companion fixtures/cd_mixed_2352.bin \
 	    -o build/vmac/probe-mixed-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
@@ -472,15 +477,15 @@ macextfs: macapp cdev
 	# byte 0 — so it is the one that says the cue path works rather than
 	# merely runs.
 	python3 tools/vmac/probe.py --extfs --mem 1M \
-	    --image fixtures/cd_audiofirst_2352.bin \
-	    --sidecar fixtures/cd_audiofirst_2352.cue \
+	    --image fixtures/cd_audiofirst_2352.cue \
+	    --companion fixtures/cd_audiofirst_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-audiofirst.png
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
-	    --system 6 --image fixtures/cd_audiofirst_2352.bin \
-	    --sidecar fixtures/cd_audiofirst_2352.cue
+	    --system 6 --image fixtures/cd_audiofirst_2352.cue \
+	    --companion fixtures/cd_audiofirst_2352.bin
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
-	    --system 7 --image fixtures/cd_mixed_2352.bin \
-	    --sidecar fixtures/cd_mixed_2352.cue
+	    --system 7 --image fixtures/cd_mixed_2352.cue \
+	    --companion fixtures/cd_mixed_2352.bin
 
 check: test m68ktest m68k
 

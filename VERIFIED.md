@@ -49,7 +49,8 @@ System 6 runs still happen there.
 | 2448-byte sectors, found from where the next sync pattern falls | ✓ | ✓ | ✓ | ✓ |
 | 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
 | cue sheets: several `FILE`s, track lengths, pregaps | ✓ | ✓ | ✓ | ✓ |
-| the sheet found beside the image, by name, and read | — | — | ✓ | ✓ |
+| a picked file recognised as cue text, by content | ✓ | ✓ | ✓ | ✓ |
+| the image the sheet names, opened and mounted | — | — | ✓ | ✓ |
 | a data track that does not start at byte 0 of the file | ✓ | ✓ | ✓ | ✓ |
 | a volume that ends before the file does | ✓ | ✓ | ✓ | ✓ |
 | a sheet refused because the volume does not fit its window | ✓ | ✓ | ✓ | · |
@@ -98,7 +99,7 @@ tried to mount.
 | `macbin_hfs_800k.bin` — MacBinary wrapper, raw HFS | 62/62, 1M | ✓ 1M | ✓ |
 | `tag524_800k.img` — 524-byte tagged sectors | 62/62, 1M | ✓ 1M | ✓ |
 | `cd_mode1_2352.bin` — Mode 1 CD track | 46/46, 1M | `-57` | — |
-| `cd_mixed_2352.bin` + its sheet — data, then audio | 46/46, 1M | `-57` | — |
+| `cd_mixed_2352.cue` → the `.bin` it names | 46/46, 1M | `-57` | — |
 | `cd_mode1_2448.bin` — Mode 1 + subchannel | 46/46, 1M | see extfs | — |
 | `iso_basic.iso` — raw ISO 9660 | 46/46, 1M | `-57` | — |
 | `mfs_400k.img` — synthetic MFS | 62/62, 1M | `-60` | — |
@@ -253,7 +254,7 @@ volumes. `make macextfs`.
 | `cd_mode1_2352.bin` | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
-| `cd_audiofirst_2352.bin` + its sheet | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: `MacMount ISO 9660 fixture.` — File Manager → ISO 9660
@@ -416,9 +417,10 @@ container.
 | a MacBinary wrapper | `macbin_hfs_800k.bin`, and the Finder opened it | — | `panel-sys6-macbinhfs800k-*` |
 | tagged sectors | `tag524_800k.img`, mounted read-only on drive 7 | — | `panel-sys6-tag524800k-*` |
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — | `panel-sys6-dart800k-*` |
-| a mixed-mode disc | `cd_mixed_2352.bin` — "2352-byte CD track, ISO 9660, 46K" and "Tracks: 1 data, 2-3 audio, 0:02" | — | `panel-sys6-cdmixed2352bin-*` |
-| a disc ripped one file per track | `cd_split_data.bin` — "Tracks: 1 data, 2-3 audio in other files" | — | `panel-sys6-cdsplitdatabin-*` |
-| the sheet, picked instead of the image | `cd_mixed_2352.cue` — "Cue sheet: choose the disc image itself" | — | `panel-sys6-cdmixed2352cue-*` |
+| a mixed-mode disc, by its sheet | `cd_mixed_2352.cue`, which mounts `cd_mixed_2352.bin` — "2352-byte CD track, ISO 9660, 46K" and "Tracks: 1 data, 2-3 audio, 0:02" | — | `panel-sys6-cdmixed2352cue-*` |
+| the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, the audio counted in, "Tracks: unknown (choose the .cue file)" | — | `panel-sys6-cdmixed2352bin-*` |
+| a disc ripped one file per track | `cd_split_data.cue`, which mounts `cd_split_data.bin` — "Tracks: 1 data, 2-3 audio in other files" | — | `panel-sys6-cdsplitdatacue-*` |
+| a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — | `panel-sys6-cdmixed2352cue-noimage-*` |
 
 The panel calls the first of those two "MacBinary, Raw image, HFS, 800K"
 and the second "524-byte tagged sectors, HFS, 800K" — the wrapper and the
@@ -439,9 +441,9 @@ answered above and what these add is a file system:
 |---|---|---|---|
 | an ISO 9660 volume | `iso_basic.iso`, on drive 7 | `MACMOUNT TEST`, 2 items, `README.TXT` and `DATA.BIN`, 46K in disk, padlocked | `panel-sys6-isobasic-extfs-*` |
 | a CD track | `cd_mode1_2352.bin`, on drive 7 | the same | `panel-sys6-cdmode12352-extfs-*` |
-| a data track 225 sectors in | `cd_audiofirst_2352.bin`, on drive 7 | the same | `panel-sys6-cdaudiofirst2352bin-extfs-*` |
+| a data track 225 sectors in | `cd_audiofirst_2352.cue`, which mounts the `.bin` it names, on drive 7 | the same | `panel-sys6-cdaudiofirst2352cue-extfs-*` |
 | System 7.0.1 | `iso_basic.iso`, 4 MB | the same | `panel-sys7-isobasic-extfs-*` |
-| System 7.0.1, mixed-mode | `cd_mixed_2352.bin`, 4 MB | the same | `panel-sys7-cdmixed2352bin-extfs-*` |
+| System 7.0.1, mixed-mode | `cd_mixed_2352.cue`, 4 MB | the same | `panel-sys7-cdmixed2352cue-extfs-*` |
 
 The panel calls the second one "2352-byte CD track, ISO 9660, 46K",
 volume `MACMOUNT TEST`, and then "Mounted read-only on drive 7" — the
@@ -620,11 +622,11 @@ corrected. An image made from a real disk already has one. See
 - **Audio tracks, as anything but a sentence.** They are counted, timed
   and displayed; nothing plays, extracts or maps one, and nothing is
   meant to. `OPEN_ITEMS.md` §1.
-- **A cue sheet whose data track is in a file the user did not pick**, on
-  a Macintosh. `kMMCueOtherFile` needs the picked file's name to match a
-  `FILE` in the sheet, and the harness renames every image it copies onto
-  the test volume — which is the case that exercises the *other* branch,
-  the fall back on position. The state is covered on the host.
+- **A cue sheet naming a file with a Macintosh-illegal or over-long
+  name.** The sheet's `FILE` is opened as written, less any directory in
+  front of it; a name of more than 31 characters, or one carrying a
+  colon, cannot exist on an HFS volume and comes back as "its disc image
+  is not here". No fixture does this.
 - **Multi-session discs.** A cue sheet describes tracks and not sessions,
   and nothing has been in front of a second session's volume descriptor.
 - **A real file of any format that is refused by name.** DART, UDIF,

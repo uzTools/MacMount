@@ -66,7 +66,7 @@ typedef struct {
     uint8_t     node[MM_BT_NODE_MAX];       /* one extents-overflow node    */
     MMHfsExtent ext[MM_MAX_EXTENTS];        /* descriptors, before merging  */
     /*
-     * The cue sheet beside the image, while it is being used.
+     * The cue sheet the user picked, while it is being used.
      *
      * Here rather than in MMCapture because nothing needs it after the
      * capture: the driver is not told about tracks — the map is still the
@@ -136,8 +136,8 @@ typedef struct {
     MMWriteDenial    denial;
 
     /*
-     * What else is on the disc, from the cue sheet beside the image, and
-     * what became of that sheet.
+     * What else is on the disc, from the cue sheet the user picked, and
+     * what became of it.
      *
      * One sentence rather than the sheet it came from, for the reason in
      * MMMacWork: nothing after the capture needs the tracks themselves.
@@ -146,7 +146,8 @@ typedef struct {
      *
      * A mixed-mode disc mounted from a bare .bin looks exactly like a
      * single-track one, so kMMCueAbsent is a result to display and not a
-     * blank to leave.
+     * blank to leave — and it is the state of every image picked on its
+     * own, because nothing goes looking for a sheet (decision 30).
      */
     MMCueState       cueState;
     char             tracks[MM_TRACKS_TEXT_MIN];

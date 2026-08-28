@@ -661,6 +661,17 @@ void test_cue(void)
         CHECK_EQ(sheet.track[0].mode, kMMTrackMode2_2352);
         CHECK_EQ(sheet.track[0].dataOffset, 24);
         CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMErrUnsupported);
+        /* A user who picks this sheet is told which format it was, not
+           that the disc is unreadable: the file index comes back too, so
+           the caller knows it found a track rather than nothing. */
+        {
+            uint16_t file = 0xFFFFu;
+
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file),
+                     kMMErrUnsupported);
+            CHECK_EQ(idx, 0);
+            CHECK_EQ(file, 0);
+        }
     }
 
     /* An audio-only disc has no volume on it at all. */
@@ -707,15 +718,17 @@ void test_cue(void)
         CHECK_EQ(idx, 0);
         CHECK_EQ(mm_cue_choose_in(&sheet, 1, &idx), kMMErrNotFound);
 
-        /* Which FILE the caller is holding, by name: case and any
-           directory in front of it are noise. */
-        CHECK_EQ(mm_cue_file_named(&sheet, "AUDIO.BIN", 9, &idx), kMMOk);
-        CHECK_EQ(idx, 1);
-        CHECK_EQ(mm_cue_file_named(&sheet, "D:\\rips\\data.bin", 16, &idx),
-                 kMMOk);
-        CHECK_EQ(idx, 0);
-        CHECK_EQ(mm_cue_file_named(&sheet, "other.bin", 9, &idx),
-                 kMMErrNotFound);
+        /* What a user who picked this sheet gets: the data track, and
+           the name of the file to open for it — which is not the file
+           the sheet lists first in every layout, and is never guessed. */
+        {
+            uint16_t file = 0xFFFFu;
+
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file), kMMOk);
+            CHECK_EQ(idx, 0);
+            CHECK_EQ(file, 0);
+            CHECK_STR(sheet.file[file].name, "data.bin");
+        }
 
         /* A track whose length the sheet does not give runs to the end of
            its file, and only the caller knows where that is. */
@@ -739,7 +752,6 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_STR(sheet.file[0].name, "disc.bin");
-        CHECK_EQ(mm_cue_file_named(&sheet, "disc.bin", 8, &idx), kMMOk);
     }
 
     /*
@@ -852,9 +864,9 @@ void test_cue(void)
         CHECK_STR(text, "3 data of 2, 2 audio, 0:10");
     }
 
-    /* More FILE statements than there is room for names: they are still
-       counted, and every track still knows which one it is in.  What is
-       lost is only the ability to say what the extra ones are called. */
+    /* One file per track, which is how most rippers write a mixed-mode
+       disc: every one of them is named, because the name is what gets
+       opened and a file whose name was dropped could not be mounted. */
     {
         char       cue[512];
         uint32_t   at = 0;
@@ -876,10 +888,18 @@ void test_cue(void)
         }
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
         CHECK_EQ(sheet.fileCount, 6);
-        CHECK_EQ(sheet.namedFiles, MM_MAX_CUE_FILES);
+        CHECK_EQ(sheet.namedFiles, 6);
         CHECK_EQ(sheet.trackCount, 6);
         CHECK_EQ(sheet.track[5].fileIndex, 5);
-        CHECK_EQ(mm_cue_file_named(&sheet, "t6.bin", 6, &idx), kMMErrNotFound);
+        CHECK_STR(sheet.file[5].name, "t6.bin");
+        /* Audio all the way down: there is nothing on it to mount, and
+           that is a different answer from "this file is not an image". */
+        {
+            uint16_t file = 0;
+
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file),
+                     kMMErrNotFound);
+        }
     }
 
     /* Sector numbers inside one file that go backwards describe some
@@ -910,44 +930,9 @@ void test_cue(void)
                  kMMErrCorrupt);
     }
 
-    /* The name of the sheet beside an image, which is the one thing in
-       MacMount that goes by a file name at all. */
-    {
-        char     name[32];
-        uint32_t len;
-
-        CHECK_EQ(mm_cue_sidecar_name("Disc.bin", 8, 0, name, sizeof name,
-                                     &len), kMMOk);
-        CHECK_STR(name, "Disc.cue");
-        CHECK_EQ(len, 8);
-        CHECK_EQ(mm_cue_sidecar_name("Disc.bin", 8, 1, name, sizeof name,
-                                     &len), kMMOk);
-        CHECK_STR(name, "Disc.bin.cue");
-
-        /* Nothing that looks like an extension: only the appended form
-           is a candidate. */
-        CHECK_EQ(mm_cue_sidecar_name("Disc", 4, 0, name, sizeof name, &len),
-                 kMMErrNotFound);
-        CHECK_EQ(mm_cue_sidecar_name("Disc", 4, 1, name, sizeof name, &len),
-                 kMMOk);
-        CHECK_STR(name, "Disc.cue");
-        CHECK_EQ(mm_cue_sidecar_name("Disc 1.2", 8, 0, name, sizeof name,
-                                     &len), kMMOk);
-        CHECK_STR(name, "Disc 1.cue");
-
-        /* Past the last candidate, so a caller can loop until it stops. */
-        CHECK_EQ(mm_cue_sidecar_name("Disc.bin", 8, 2, name, sizeof name,
-                                     &len), kMMErrNotFound);
-
-        /* A name that would not fit is not silently cut short: a
-           truncated name names a different file. */
-        CHECK_EQ(mm_cue_sidecar_name("A2345678901234567890123456789.bin", 33,
-                                     0, name, 32, &len), kMMErrNoSpace);
-    }
-
-    /* Cue text by shape, for naming the mistake of picking the sheet
-       instead of the image.  Truncated text still counts; binary never
-       does. */
+    /* Cue text by shape, which is how a picked file is recognised as a
+       sheet at all — by content, like everything else.  Truncated text
+       still counts; binary never does. */
     {
         const char *sheetText =
             "FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00";

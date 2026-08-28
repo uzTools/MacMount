@@ -444,11 +444,10 @@ static MMStatus name_refusal(const MMReader *r, uint32_t base, uint32_t avail,
     }
 
     /*
-     * The cue sheet itself, picked instead of the image it names.  Not a
-     * far-fetched mistake: the sheet is the file with the meaningful name
-     * and the .bin beside it is often called something like TRACK01.BIN.
-     * Naming it is what turns "not a recognised disk image" — which is
-     * true and useless — into a sentence that says what to do next.
+     * Cue text where an image was expected.  Detection cannot follow a
+     * sheet — that needs a folder to look in and a file to open, which is
+     * the platform layer's business — so all it does is name what this
+     * is, and leave "which image does it mean" to whoever can ask.
      */
     if (is_cue_text(r, base, avail, scratch, MM_SCRATCH_MIN)) {
         info->refused = kMMFormatCueSheet;
@@ -774,9 +773,9 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
     st = detect_ready(r, scratch, scratchLen, info);
     /*
      * Too short to hold a volume, which a cue sheet always is: a few
-     * hundred bytes of text.  Ask before saying "truncated", because a
-     * user who picked the sheet by mistake is told what they picked
-     * rather than that their file lost its tail.
+     * hundred bytes of text.  Ask before saying "truncated", so that a
+     * sheet is named as one rather than reported as a file that lost its
+     * tail.
      */
     if (st == kMMErrTruncated) {
         mm_zero(info, (uint32_t)sizeof(*info));

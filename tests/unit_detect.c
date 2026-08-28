@@ -673,7 +673,7 @@ void test_truncation(void)
  * rather than believed.
  */
 static MMStatus detect_with_cue(const char *binName, const char *cueName,
-                                const char *asFile, MMCueSheet *sheet,
+                                int useTarget, MMCueSheet *sheet,
                                 uint16_t *trackOut, uint16_t *sectorOut,
                                 MMImageInfo *info, uint32_t *lenOut)
 {
@@ -700,15 +700,17 @@ static MMStatus detect_with_cue(const char *binName, const char *cueName,
         return st;
     }
 
-    /* Which FILE of the sheet the caller is holding.  By name when the
-       name is still the one it was ripped under, and by position when it
-       is not — which is what a renamed file leaves, and is why nothing
-       below trusts the answer without checking the bytes. */
-    if (asFile != NULL) {
-        st = mm_cue_file_named(sheet, asFile, (uint32_t)strlen(asFile),
-                               &fileIndex);
-        if (st != kMMOk)
-            fileIndex = 0;
+    /* Which FILE of the sheet holds the volume, which the sheet says
+       rather than anybody working out: this is what the capture does
+       with a sheet the user picked. */
+    if (useTarget) {
+        uint16_t target = 0;
+
+        st = mm_cue_mount_target(sheet, &target, &fileIndex);
+        if (st != kMMOk) {
+            free(data);
+            return st;
+        }
     }
 
     img.data  = data;
@@ -820,7 +822,7 @@ void test_detect_cue(void)
 
     /* With it, the volume ends where the audio begins. */
     CHECK_EQ(detect_with_cue("cd_mixed_2352.bin", "cd_mixed_2352.cue",
-                             "cd_mixed_2352.bin", &sheet, &track, &sector, &info,
+                             1, &sheet, &track, &sector, &info,
                              &len), kMMOk);
     CHECK_EQ(sheet.trackCount, 3);
     CHECK_EQ(track, 0);
@@ -857,7 +859,7 @@ void test_detect_cue(void)
 
     CHECK_EQ(detect_with_cue("cd_audiofirst_2352.bin",
                              "cd_audiofirst_2352.cue",
-                             "cd_audiofirst_2352.bin", &sheet, &track,
+                             1, &sheet, &track,
                              &sector, &info, &len), kMMOk);
     CHECK_EQ(track, 1);
     CHECK_EQ(info.container, kMMContainerRaw2352);
@@ -873,7 +875,7 @@ void test_detect_cue(void)
     /* ---- one file per track ---- */
 
     CHECK_EQ(detect_with_cue("cd_split_data.bin", "cd_split_data.cue",
-                             "cd_split_data.bin", &sheet, &track, &sector, &info,
+                             1, &sheet, &track, &sector, &info,
                              &len), kMMOk);
     CHECK_EQ(sheet.fileCount, 3);
     CHECK_EQ(track, 0);
@@ -884,10 +886,12 @@ void test_detect_cue(void)
     mm_cue_summary(&sheet, track, text, sizeof text);
     CHECK_STR(text, "1 data, 2-3 audio in other files");
 
-    /* The audio files hold no volume, and asking for one says so rather
-       than mounting the first thing that parses. */
+    /* The same sheet against the wrong bytes: what the sheet calls its
+       data file, opened on the audio track instead — which is what a
+       folder where two files were swapped or renamed would give.  There
+       is no volume there and none is invented. */
     CHECK_EQ(detect_with_cue("cd_split_t02.bin", "cd_split_data.cue",
-                             "cd_split_t02.bin", &sheet, &track, &sector, &info,
+                             1, &sheet, &track, &sector, &info,
                              &len), kMMErrNotFound);
 
     /* ---- a sheet that does not describe this file ---- */
@@ -898,7 +902,7 @@ void test_detect_cue(void)
      * that lands.
      */
     CHECK(detect_with_cue("cd_mode1_2352.bin", "cd_audiofirst_2352.cue",
-                          NULL, &sheet, &track, &sector, &info, &len) != kMMOk);
+                          1, &sheet, &track, &sector, &info, &len) != kMMOk);
 
     /*
      * The harder one: a sheet whose track STARTS in the right place and
@@ -990,16 +994,24 @@ void test_detect_cue(void)
         }
     }
 
-    /* ---- the sheet, picked instead of the image ---- */
+    /* ---- the sheet, handed to detection ---- */
 
     /*
-     * A few hundred bytes of text is not a disk image, and saying so by
-     * name is the difference between "this program does not work" and
-     * "you picked the wrong file of the two".
+     * Detection cannot follow a sheet: that needs a folder to look in and
+     * a file to open, which is the platform layer's business.  What it
+     * can do is name what this file is, so that the answer is never "not
+     * a recognised disk image" about the one file that describes the
+     * disc.
      */
     CHECK_EQ(detect_fixture("cd_mixed_2352.cue", &info, &len),
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatCueSheet);
+    /* Every way a picked sheet can fail has its own sentence, because
+       "find the image", "there is nothing on it" and "look at the sheet"
+       are three different things to do about it. */
+    CHECK(strlen(mm_format_text(kMMFormatCueMissing)) > 0);
+    CHECK(strlen(mm_format_text(kMMFormatCueAudio)) > 0);
+    CHECK(strlen(mm_format_text(kMMFormatCueUnreadable)) > 0);
     CHECK(strlen(mm_format_text(info.refused)) > 0);
 
     /* And nothing else in the tree is mistaken for one. */

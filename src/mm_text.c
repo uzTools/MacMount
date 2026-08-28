@@ -84,10 +84,20 @@ const char *mm_format_text(MMFormatId id)
         return "Compressed archive, not a disk image";
     case kMMFormatMode2XA:
         return "Mode 2 / XA CD track, not supported";
+    /*
+     * A cue sheet is the right file to pick, so none of these is "you
+     * picked the wrong thing".  Each says what stopped, and the three are
+     * separate because a user can act on the first, cannot act on the
+     * second, and needs to look at the sheet for the third.
+     */
     case kMMFormatCueSheet:
-        /* Not a refusal of a format at all: it is the sheet that goes
-           beside the image, and the image is what to pick. */
-        return "Cue sheet: choose the disc image itself";
+        return "Cue sheet, not a disc image";
+    case kMMFormatCueMissing:
+        return "Cue sheet: its disc image is not here";
+    case kMMFormatCueAudio:
+        return "Audio CD: there is no data track on it";
+    case kMMFormatCueUnreadable:
+        return "Cue sheet: it cannot be read";
     default:
         return "Format not supported";
     }
@@ -100,7 +110,9 @@ const char *mm_format_text(MMFormatId id)
  * "unknown" rather than nothing, because a mixed-mode disc mounted from a
  * bare .bin is indistinguishable from a single-track one, and a blank
  * line reads as "there is only the volume" — which is the thing MacMount
- * did silently until it could read a sheet.
+ * did silently until it could read a sheet.  It also says what to do
+ * about it, because with nothing hunting for sheets by name the user
+ * picking one is the only way there is.
  */
 const char *mm_cue_state_text(MMCueState state)
 {
@@ -108,13 +120,12 @@ const char *mm_cue_state_text(MMCueState state)
     case kMMCueUsed:
         return "";                  /* mm_cue_summary says it instead */
     case kMMCueAbsent:
-        return "unknown (no cue sheet)";
-    case kMMCueOtherFile:
-        return "the data track is in another file";
+        /* Not merely "unknown": the user can have the answer, and this
+           says how.  Nothing looks for a sheet on its own — decision 30
+           — so the only way to one is to pick it. */
+        return "unknown (choose the .cue file)";
     case kMMCueRejected:
         return "cue sheet is not this disc";
-    case kMMCueUnreadable:
-        return "cue sheet could not be read";
     default:
         return "unknown";
     }
