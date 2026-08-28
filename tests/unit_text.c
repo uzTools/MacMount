@@ -343,6 +343,32 @@ void test_text(void)
         strcat(line, text);
         fits("track line, audio elsewhere", line);
 
+        /*
+         * And a disc with more tracks than the sheet is kept in, which is
+         * the longest of the three: two-digit numbers, a second data
+         * track, and "and more" on the end.  It fits because "and more"
+         * REPLACES the running time and the "in other files" — a list
+         * that stopped short is not entitled to either, so the clause
+         * that says so costs nothing net.
+         */
+        at = 0;
+        at += (size_t)sprintf(cue + at, "FILE \"disc.bin\" BINARY\r\n");
+        for (t = 0; t < 20; t++) {
+            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n",
+                                  80 + t,
+                                  (t == 0 || t == MM_MAX_TRACKS - 1)
+                                  ? "MODE1/2352" : "AUDIO");
+            at += (size_t)sprintf(cue + at, "    INDEX 01 %02d:00:00\r\n",
+                                  t * 3);
+        }
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
+        CHECK_EQ(sheet.truncated, 1);
+        mm_cue_summary(&sheet, 0, text, sizeof text);
+        CHECK_STR(text, "80 data of 2, 81-94 audio, and more");
+        strcpy(line, "Tracks: ");
+        strcat(line, text);
+        fits("track line, more tracks than fit", line);
+
         /* And what the panel says when there is no summary to show,
            which is every case but one — including the ordinary case of a
            bare .bin with no sheet beside it.  Every value must have text

@@ -175,6 +175,35 @@ like a working volume. Nothing short of listing the root shows it.
 *Symptom:* a mounted ISO 9660 volume with an empty root.
 *Where:* `tools/make_fixtures.py`, which now writes both path tables.
 
+### What Apple's File Access modules check before they will believe a disc
+
+Read out of the modules themselves — `vmac/extfs/High Sierra File
+Access.bin` and `ISO 9660 File Access.bin`, resource `NCOD` 128,
+disassembled with Retro68's `objdump` — because a hand-written fixture
+that mounts and then has no directory gives no clue which field it
+failed. Both modules are the same C++ program with different constants,
+so the pair reads as one table:
+
+|                            | ISO 9660 | High Sierra |
+|---|---|---|
+| standard identifier        | `CD001` at 1 | `CDROM` at 9 |
+| descriptor type byte       | 0 | 8 |
+| file structure version     | 881 | **854** |
+| path table size, LSB / MSB | 132 / 136 | **140 / 144** |
+
+The validator wants: the type byte 1 (or 255, the terminator); the file
+structure version **1, with 0 tolerated**; and the two copies of the path
+table size to agree. It answers `-60` (`badMDBErr`) for the first two and
+`-58` (`extFSErr`) for the third — which is the technote's list of common
+authoring bugs, enforced.
+
+`hs_basic.iso` passes all of them, which is why it mounts. What it does
+not do is produce a readable root directory, and the reason is not in
+this routine. See `OPEN_ITEMS.md` §2.3.
+
+*Where:* `tools/make_fixtures.py` writes both descriptors; the offsets
+above are what its `hs_svd` has to satisfy.
+
 ### An external file system serves the calls it chooses to
 
 On a volume Foreign File Access has mounted, `PBGetCatInfo` and `PBHOpen`

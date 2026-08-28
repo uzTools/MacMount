@@ -137,6 +137,10 @@ const char *mm_filesystem_text(MMFilesystem fs)
     case kMMFSHFS:     return "HFS";
     case kMMFSMFS:     return "MFS";
     case kMMFSISO9660: return "ISO 9660";
+    /* Its own name and not "ISO 9660": the disc says which it is, the
+       system needs a different translator for it, and the panel is where
+       a user finds out which extension they are missing. */
+    case kMMFSHighSierra: return "High Sierra";
     default:           return "unknown file system";
     }
 }
@@ -212,8 +216,8 @@ const char *mm_write_denial_text(MMWriteDenial why)
     switch (why) {
     case kMMWriteOk:
         return "";
-    case kMMWriteDeniedISO9660:
-        return "ISO 9660 discs cannot be written to";
+    case kMMWriteDeniedCDFileSystem:
+        return "CD file systems cannot be written to";
     case kMMWriteDeniedUnknownFS:
         return "Unrecognised file system";
     case kMMWriteDeniedSectorForm:

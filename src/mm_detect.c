@@ -577,7 +577,9 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
         MMIsoVolume iso;
 
         if (mm_iso_parse_pvd(scratch, 2048u, &iso) == kMMOk) {
-            info->fsFound |= MM_FSBIT_ISO9660;
+            int hs = (iso.variant == kMMIsoHighSierra);
+
+            info->fsFound |= hs ? MM_FSBIT_HIGHSIERRA : MM_FSBIT_ISO9660;
             info->bothEndianMismatch = iso.bothEndianMismatch;
 
             /*
@@ -594,7 +596,12 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
              * because HFS needs nothing installed.
              */
             if (info->fs == kMMFSUnknown) {
-                info->fs = kMMFSISO9660;
+                /* Named apart, because the panel says which one it is and
+                   a High Sierra disc called ISO 9660 is the same sort of
+                   near-miss as a 1.4 MB image called 1M.  Nothing below
+                   this line treats them differently: same translator
+                   package, same reads, same 512-byte blocks. */
+                info->fs = hs ? kMMFSHighSierra : kMMFSISO9660;
                 /* Clamped rather than wrapped: a volume space size that
                    does not fit in 32 bits is a number to disbelieve, and
                    disbelieving it upwards is the safe direction — it makes
@@ -632,7 +639,8 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
     case kMMFSMFS:
         return kMMWriteOk;
     case kMMFSISO9660:
-        return kMMWriteDeniedISO9660;
+    case kMMFSHighSierra:
+        return kMMWriteDeniedCDFileSystem;
     default:
         return kMMWriteDeniedUnknownFS;
     }

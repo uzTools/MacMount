@@ -459,6 +459,21 @@ macextfs: macapp cdev
 	python3 tools/vmac/probe.py --extfs --system 7 \
 	    --image fixtures/iso_basic.iso \
 	    -o build/vmac/iso-extfs-sys7.png
+	# High Sierra, the format ISO 9660 was standardised from and the one
+	# Apple's third translator is for — installed beside the other two in
+	# every run above and, until this fixture, with nothing ever put in
+	# front of it.
+	#
+	# This run does NOT succeed all the way, and it is here so that the
+	# part that does is repeatable: the volume mounts, High Sierra File
+	# Access claims it and reports its name and its 23 blocks, and then
+	# the root directory lists nothing and opening a file in it is -120.
+	# VERIFIED.md has what that means and OPEN_ITEMS 2.3 has what to try
+	# next; the map is verified by the 46 blocks compared above it, as
+	# everywhere else here.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/hs_basic.iso \
+	    -o build/vmac/hs-extfs-sys6-1M.png
 	# --no-prime: priming hands the image to the emulator as a writable
 	# floppy so a System 6 Finder can put a Desktop file on it, and Mini
 	# vMac takes 800K and 1.4M raw floppies and nothing else.  An ISO
@@ -470,6 +485,13 @@ macextfs: macapp cdev
 	    --system 6 --image fixtures/cd_mode1_2352.bin
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 7 --image fixtures/iso_basic.iso
+	# The same High Sierra image with a Finder in memory, which is where
+	# the half that fails is legible: the panel says "High Sierra, 46K"
+	# and "Mounted read-only on drive 7", and the Finder puts up "The
+	# disk MACMOUNT TEST is damaged and can't be used."  Two photographs
+	# of one volume, and they are the finding.
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/hs_basic.iso
 	# The disc whose data track is not at the start of the file: a
 	# hundred and fifty sectors of pregap and a second of music in front
 	# of it, and nothing but the cue sheet says so.  Without the sheet

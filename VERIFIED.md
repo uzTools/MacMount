@@ -59,6 +59,9 @@ System 6 runs still happen there.
 | the external file system hook is offered our drive | — | — | — | ✓ |
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
+| High Sierra: the same parser, shifted | ✓ | ✓ | ✓ | see below |
+| a cue sheet with more tracks than fit | ✓ | ✓ | ✓ | · |
+| files other people's software wrote (`fixtures/real/`) | ✓ | ✓ | — | · |
 | HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
 | extents overflow B-tree walk | ✓ | ✓ | ✓ | ✓ |
@@ -255,6 +258,7 @@ volumes. `make macextfs`.
 | `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | **nothing** | `-120` |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: `MacMount ISO 9660 fixture.` — File Manager → ISO 9660
@@ -290,9 +294,30 @@ external file system serves the calls it chooses to, and a directory ID
 is an HFS idea. The flat `PBGetFInfo` and `PBOpen` work on both kinds of
 volume, and are what the probe uses now.
 
-**What has not run:** High Sierra File Access, which is installed
-alongside the other two and has no fixture; and writing to any of this,
-which does not exist anywhere (§2.4).
+**The last row is the one that says no**, and it is worth as much as the
+others. `hs_basic.iso` is a hand-written High Sierra volume — the format
+ISO 9660 was standardised from — and High Sierra File Access, installed
+beside the other two in every run above and never before given anything
+to do, **claims it**: the volume mounts, `PBGetVInfo` reports
+`MACMOUNT TEST` and its 23 blocks, and the panel says "Mounted read-only
+on drive 7". Then the root lists nothing, opening `README.TXT` is `-120`,
+and a Finder in memory puts up "The disk MACMOUNT TEST is damaged and
+can't be used".
+
+That is the shape `iso_basic.iso` had before it grew path tables, and it
+is a fact about the fixture rather than about MacMount: the 46 blocks
+compared are what verifies the map, and nothing about this volume reaches
+the driver differently from an ISO one. Three variants were tried on the
+machine and none of them changed it — both readings of a High Sierra
+path-table record's two-byte name length, and the table's location
+written into every optional descriptor slot as well as the mandatory one.
+What Apple's module definitely checks, read out of its own code, is in
+`MACOS-NOTES.md`, and this fixture passes all of it. `OPEN_ITEMS.md` §2.3
+has what to try next.
+
+**What has not run:** a High Sierra volume that can be read once it is
+mounted; and writing to any of this, which does not exist anywhere
+(§2.4).
 
 ## The control panel
 
@@ -444,11 +469,18 @@ answered above and what these add is a file system:
 | a data track 225 sectors in | `cd_audiofirst_2352.cue`, which mounts the `.bin` it names, on drive 7 | the same | `panel-sys6-cdaudiofirst2352cue-extfs-*` |
 | System 7.0.1 | `iso_basic.iso`, 4 MB | the same | `panel-sys7-isobasic-extfs-*` |
 | System 7.0.1, mixed-mode | `cd_mixed_2352.cue`, 4 MB | the same | `panel-sys7-cdmixed2352cue-extfs-*` |
+| a High Sierra volume | `hs_basic.iso`, on drive 7 | "The disk MACMOUNT TEST is damaged and can't be used" | `panel-sys6-hsbasiciso-extfs-*` |
 
 The panel calls the second one "2352-byte CD track, ISO 9660, 46K",
 volume `MACMOUNT TEST`, and then "Mounted read-only on drive 7" — the
 same panel, the same sentence, for a CD image and for an 800K floppy
 image, which is the uniformity the product is.
+
+**And the last row is the one that went wrong**, photographed for the
+same reason the others are: the panel behind the alert says "High Sierra,
+46K" and "Mounted read-only on drive 7", so the mount and the refusal to
+read are two different things and the photograph shows both at once. The
+probe section above has what is known about why.
 
 **The two refusal rows above were photographed before the ISO fixtures
 gained their path tables**, so the size in those photographs is 42K where
@@ -615,10 +647,12 @@ corrected. An image made from a real disk already has one. See
 - **A fragmented image mounted from a multi-level extents tree.** The test
   volume's tree is one leaf deep; the index-node descent is covered on the
   host only.
-- **High Sierra File Access.** It is installed beside the ISO 9660 one in
-  every `--extfs` run and nothing has put a High Sierra volume in front of
-  it. There is no fixture and no reason to think it differs — same hook,
-  same reads — but that is a reason and not a result.
+- **A High Sierra volume that can be READ.** There is a fixture now, and
+  High Sierra File Access claims it, names it and reports its size on a
+  Macintosh Plus at the 1 MB floor — and then its root lists nothing and
+  the Finder calls the disk damaged. "No reason to think it differs" was
+  the assumption; it does differ, and where is not yet known.
+  `OPEN_ITEMS.md` §2.3.
 - **Audio tracks, as anything but a sentence.** They are counted, timed
   and displayed; nothing plays, extracts or maps one, and nothing is
   meant to. `OPEN_ITEMS.md` §1.
@@ -629,13 +663,20 @@ corrected. An image made from a real disk already has one. See
   is not here". No fixture does this.
 - **Multi-session discs.** A cue sheet describes tracks and not sessions,
   and nothing has been in front of a second session's volume descriptor.
-- **A real file of any format that is refused by name.** DART, UDIF,
-  StuffIt and BinHex are named from a header the fixtures write, with
-  filler behind it. Nothing has put an actual DART archive or a `.dmg`
-  made by Disk Copy 6 in front of detection. The panel *has* shown one of
-  those names on a machine — "DART: compressed, cannot be mounted", with
-  Mount disabled, on System 6.0.8 at 1 MB — but it was that fixture's
-  header it read. `OPEN_ITEMS.md` §2.8.
+- **A real DART archive**, which is the one a user of these machines is
+  most likely to be holding. `tools/get_real_samples.py` fetches three
+  files nobody here wrote — a MacBinary wrapper made by DiskDup+ in 1995
+  around a real 800K floppy, a real StuffIt 5 archive inside another one,
+  and a real UDIF `.dmg` with a genuine `koly` trailer — and all three
+  are identified or refused correctly, on the host and under qemu. No
+  DART archive reachable on the Internet Archive is a plain file, so that
+  refusal is still checked against a header `make_fixtures.py` writes.
+  The panel *has* shown the name on a machine — "DART: compressed, cannot
+  be mounted", with Mount disabled, on System 6.0.8 at 1 MB — but it was
+  that fixture's header it read. `OPEN_ITEMS.md` §2.8.
+
+- **Any of the real files, on a Macintosh.** They are host-side evidence
+  about the parsers; none has been put in front of the panel.
 - **524-byte sectors with the tags after the data**, on a Macintosh. Both
   orders are covered on the host and under qemu; the run on the machine
   is the tag-first one, which is the order the drive delivers.
@@ -649,6 +690,11 @@ corrected. An image made from a real disk already has one. See
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under
   qemu, and never seen on a machine.
+- **A cue sheet with more tracks than fit, on a Macintosh.** A
+  seventeenth track is kept only for the length it gives the sixteenth,
+  and the panel's "and more" has been measured against the panel's width
+  but never photographed on one.
+
 - **Two volumes mounted at once.** One at a time is all
   `MM_DRVR_MAX_MOUNTS` allows, and mounting a second *after* the first is
   gone is now run on a machine — but nothing has asked for two.

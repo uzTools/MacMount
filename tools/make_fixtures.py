@@ -176,6 +176,129 @@ def build_iso(volume_id, files, msb_space=None, block_size=SECTOR):
 
 
 # ------------------------------------------------------------------ #
+# High Sierra                                                         #
+# ------------------------------------------------------------------ #
+#
+# The 1986 format ISO 9660 was standardised from, and what the discs
+# pressed before 1988 are in.  Apple ships a translator for it — High
+# Sierra File Access, in the same package as ISO 9660 File Access — and
+# it has been installed in every --extfs run here since those runs began
+# with nothing to put in front of it.  This is that thing.
+#
+# It is the same volume with two displacements: every field of the
+# descriptor is eight bytes later, because it begins with the block
+# number it is stored at, and the root directory record is sixteen bytes
+# later still, because four more path-table pointers sit in front of it.
+
+
+def hs_dir_record(lba, length, flags, name):
+    """A High Sierra directory record: the same 33 bytes as ISO 9660's,
+    with a six-byte recording date where ISO has seven — which moves the
+    flags one byte earlier and leaves everything else where it was."""
+    name = name if isinstance(name, bytes) else name.encode("ascii")
+    rec = bytearray()
+    rec += b"\x00"                       # length, filled in below
+    rec += b"\x00"                       # extended attribute length
+    rec += both32(lba)
+    rec += both32(length)
+    rec += bytes(6)                      # recording date, six bytes
+    rec += bytes([flags])
+    rec += b"\x00"                       # reserved
+    rec += b"\x00\x00"                   # interleave size, interleave skip
+    rec += both16(1)                     # volume sequence number
+    rec += bytes([len(name)])
+    rec += name
+    if len(rec) % 2:
+        rec += b"\x00"
+    rec[0] = len(rec)
+    return bytes(rec)
+
+
+def hs_path_table(root_lba, big):
+    """The path table for a volume whose only directory is the root.
+
+    A High Sierra record begins with a two-byte name length where ISO
+    9660 has one byte and an extended-attribute byte.  In the
+    little-endian copy those are the same bytes either way; in the
+    big-endian copy they are not, and the big-endian copy is the one a
+    68000 reads."""
+    name = b"\x00"
+    end = ">" if big else "<"
+    rec = struct.pack(end + "H", len(name))
+    rec += struct.pack(end + "I", root_lba)
+    rec += struct.pack(end + "H", 1)     # parent: the root is its own
+    rec += name
+    if len(rec) % 2:
+        rec += b"\x00"
+    return rec
+
+
+def hs_svd(volume_id, space_blocks, root_lba, root_len, self_lba,
+           block_size=SECTOR, pt_size=0, lpt_lba=0, mpt_lba=0):
+    s = bytearray(b"\x00" * SECTOR)
+    s[0:8] = both32(self_lba)                    # where this descriptor is
+    s[8] = 1                                     # standard volume descriptor
+    s[9:14] = b"CDROM"
+    s[14] = 1                                    # version
+    s[16:48] = b" " * 32                         # system identifier
+    vid = volume_id.encode("ascii")
+    assert len(vid) <= 32
+    s[48:80] = vid + b" " * (32 - len(vid))
+    s[88:96] = both32(space_blocks)
+    s[128:132] = both16(1)                       # volume set size
+    s[132:136] = both16(1)                       # volume sequence number
+    s[136:140] = both16(block_size)
+    s[140:148] = both32(pt_size)
+    s[148:152] = struct.pack("<I", lpt_lba)      # mandatory L path table
+    s[164:168] = struct.pack(">I", mpt_lba)      # mandatory M path table
+    s[180:214] = hs_dir_record(root_lba, root_len, 0x02, b"\x00")
+    return bytes(s)
+
+
+def hs_terminator(self_lba):
+    s = bytearray(b"\x00" * SECTOR)
+    s[0:8] = both32(self_lba)
+    s[8] = 255
+    s[9:14] = b"CDROM"
+    s[14] = 1
+    return bytes(s)
+
+
+def build_hs(volume_id, files):
+    """The same shape as build_iso, in the older format."""
+    lpt_lba = 18
+    mpt_lba = 19
+    root_lba = 20
+    data_lba = 21
+
+    root = bytearray()
+    root += hs_dir_record(root_lba, SECTOR, 0x02, b"\x00")   # "."
+    root += hs_dir_record(root_lba, SECTOR, 0x02, b"\x01")   # ".."
+
+    lba = data_lba
+    for name, content in files:
+        root += hs_dir_record(lba, len(content), 0x00, name)
+        lba += (len(content) + SECTOR - 1) // SECTOR
+    root += b"\x00" * (SECTOR - len(root))
+
+    lpt = hs_path_table(root_lba, False)
+    mpt = hs_path_table(root_lba, True)
+
+    out = bytearray()
+    out += b"\x00" * (16 * SECTOR)
+    out += hs_svd(volume_id, lba, root_lba, SECTOR, 16,
+                  pt_size=len(lpt), lpt_lba=lpt_lba, mpt_lba=mpt_lba)
+    out += hs_terminator(17)
+    out += lpt + b"\x00" * (SECTOR - len(lpt))
+    out += mpt + b"\x00" * (SECTOR - len(mpt))
+    out += bytes(root)
+    for _name, content in files:
+        pad = (-len(content)) % SECTOR
+        out += content + b"\x00" * pad
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ #
 # 2352-byte sectors                                                   #
 # ------------------------------------------------------------------ #
 
@@ -607,6 +730,17 @@ def main():
     bad = bytearray(iso)
     bad[16 * SECTOR + 128:16 * SECTOR + 132] = both16(0)
     write(out_dir, "iso_badblocksize.iso", bytes(bad))
+
+    # -- High Sierra --------------------------------------------------- #
+
+    # The format before ISO 9660, which Apple's High Sierra File Access
+    # exists for.  Same files as the ISO fixture, so the same probe reads
+    # the same 27 bytes back through a different translator.
+    write(out_dir, "hs_basic.iso",
+          build_hs("MACMOUNT TEST", [
+              (b"README.TXT;1", b"MacMount High Sierra disc.\n"),
+              (b"DATA.BIN;1", bytes(range(256)) * 8),
+          ]))
 
     # -- 2352-byte sectors ------------------------------------------- #
 

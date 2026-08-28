@@ -201,13 +201,40 @@ static MMStatus cue_lengths(MMCueSheet *out)
             return kMMErrCorrupt;
         t->sectorCount = n->startSector - t->indexSector;
     }
+
+    /*
+     * And the last one that fitted, from the first one that did not.
+     *
+     * Only when the two are in the same file: a sheet cut off at a FILE
+     * boundary leaves a track that really is the last of its file, and
+     * that length comes from the file's size instead.  The track that
+     * supplies a length must have a position, exactly as above — without
+     * one it would supply a zero, and the length below it would be the
+     * distance backwards from the start of the file.
+     */
+    if (out->truncated && out->trackCount > 0u) {
+        MMCueTrack *t = &out->track[out->trackCount - 1];
+
+        if (out->beyond.fileIndex == t->fileIndex) {
+            if (!out->beyond.hasIndex)
+                return kMMErrCorrupt;
+            if (out->beyond.startSector < t->indexSector)
+                return kMMErrCorrupt;
+            t->sectorCount = out->beyond.startSector - t->indexSector;
+        }
+    }
+
     return kMMOk;
 }
 
 MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out)
 {
-    uint32_t pos = 0;
-    int      current = -1;
+    uint32_t    pos = 0;
+    MMCueTrack *cur = (MMCueTrack *)0;
+    /* Where the INDEX lines of a track past the first one that did not
+       fit are parsed to and thrown away.  A sheet's lines are read in one
+       pass, so they have to go somewhere; nothing ever reads this. */
+    MMCueTrack  sink;
 
     if (!text || !out)
         return kMMErrParam;
@@ -275,25 +302,40 @@ MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out)
             if (mode == kMMTrackUnknown)
                 return kMMErrUnsupported;
 
-            if (out->trackCount >= MM_MAX_TRACKS)
-                return kMMErrNoSpace;
+            /*
+             * A disc with more tracks than fit is described as far as it
+             * fits and marked short, rather than refused whole: the sheet
+             * is the only thing that says where the data track stops, and
+             * losing it costs the user the volume.  The first track that
+             * does not fit is still parsed — into `beyond`, which is what
+             * gives the last one that did fit its length — and the ones
+             * after that go into the sink.
+             */
+            if (out->trackCount < MM_MAX_TRACKS) {
+                cur = &out->track[out->trackCount++];
+            } else if (!out->truncated) {
+                out->truncated = 1u;
+                cur = &out->beyond;
+            } else {
+                cur = &sink;
+            }
 
-            current = (int)out->trackCount++;
-            out->track[current].number = (uint8_t)num;
+            mm_zero(cur, (uint32_t)sizeof(*cur));
+            cur->number = (uint8_t)num;
             /* Tracks before any FILE belong to file 0, which does not
                exist; the sheet is rejected below for having no FILE at
                all, and this only keeps the index in range until then. */
-            out->track[current].fileIndex =
+            cur->fileIndex =
                 (uint8_t)((out->fileCount > 0u) ? out->fileCount - 1u : 0u);
-            cue_set_mode(&out->track[current], mode);
+            cue_set_mode(cur, mode);
 
         } else if (cue_token_is(text, ts, te, "INDEX")) {
             uint32_t ns, ne, idx, sector;
             MMCueTrack *t;
 
-            if (current < 0)
+            if (cur == (MMCueTrack *)0)
                 return kMMErrCorrupt;
-            t = &out->track[current];
+            t = cur;
 
             ne = cue_token(text, lineEnd, &p, &ns);
             if (!cue_two_digits(text, ns, ne, &idx))
@@ -587,6 +629,11 @@ static uint32_t cue_put_text(char *buf, uint32_t at, const char *s)
  *   the running time is left out entirely when any audio track's length
  *                    is unknown, because a total that silently omits a
  *                    track is worse than no total
+ *   "and more"       the sheet had more tracks than MM_MAX_TRACKS and the
+ *                    list stops short of the disc.  It replaces both of
+ *                    the clauses above rather than joining them: each of
+ *                    those is a statement about the whole disc, and a
+ *                    short list cannot make one
  */
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
                     char *buf, uint32_t len)
@@ -639,7 +686,10 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
     }
 
     if (audioCount == 0u) {
-        at = cue_put_text(buf, at, ", no audio");
+        /* "no audio" is a claim about the whole disc, and a list that
+           stopped short is not entitled to make one. */
+        at = cue_put_text(buf, at,
+                          sheet->truncated ? ", and more" : ", no audio");
         buf[at] = '\0';
         return;
     }
@@ -657,7 +707,18 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
         at = cue_put_text(buf, at, " audio tracks");
     }
 
-    if (audioHere == 0u) {
+    if (sheet->truncated) {
+        /*
+         * A list that stopped short supports no claim about the whole
+         * disc, and the two clauses below are both such claims.  Not the
+         * running time — the dropped tracks are exactly what it would
+         * omit — and not "in other files" either, because a track that
+         * did not fit may perfectly well be in this one.  What is left is
+         * the tracks that ARE here, and the fact that they are not all of
+         * them.
+         */
+        at = cue_put_text(buf, at, ", and more");
+    } else if (audioHere == 0u) {
         at = cue_put_text(buf, at, " in other files");
     } else if (audioHere == audioCount && timed) {
         uint32_t secs = sectors / CUE_SECTORS_PER_SECOND;

@@ -22,12 +22,28 @@
 #define ISO_OFF_BLKSIZE    128   /* both-endian 16             */
 #define ISO_OFF_ROOTREC    156   /* 34-byte directory record   */
 
-/* Offsets inside a directory record. */
+/*
+ * High Sierra says the same things in the same order, displaced twice.
+ *
+ * Every field above is eight bytes later, because the descriptor begins
+ * with the block number it is stored at; and the root directory record is
+ * sixteen bytes later still, because four more path-table pointers sit in
+ * front of it.  Two shifts and not one, which is why the second is
+ * written out rather than derived.
+ */
+#define HS_SHIFT           8
+#define HS_OFF_ID          (ISO_OFF_ID + HS_SHIFT)      /* "CDROM"        */
+#define HS_OFF_ROOTREC     180
+
+/* Offsets inside a directory record.  The two forms agree everywhere but
+   the flags: a High Sierra recording date is six bytes and an ISO 9660
+   one is seven, and the flags follow it. */
 #define DR_OFF_LEN         0
 #define DR_OFF_EXTATTR     1
 #define DR_OFF_EXTENT      2     /* both-endian 32             */
 #define DR_OFF_DATALEN     10    /* both-endian 32             */
 #define DR_OFF_FLAGS       25
+#define HS_DR_OFF_FLAGS    24
 #define DR_OFF_VOLSEQ      28    /* both-endian 16             */
 #define DR_OFF_NAMELEN     32
 #define DR_OFF_NAME        33
@@ -56,6 +72,7 @@ MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
                           MMIsoVolume *out)
 {
     uint32_t rootRec;
+    uint32_t shift;
 
     if (!sector || !out)
         return kMMErrParam;
@@ -64,16 +81,31 @@ MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
 
     mm_zero(out, (uint32_t)sizeof(*out));
 
-    if (!mm_eq(sector + ISO_OFF_ID, "CD001", 5))
+    /*
+     * Which form this is, from its own standard identifier and nothing
+     * else — the same rule the containers follow.  The two strings are at
+     * different offsets, so neither can be mistaken for the other.
+     */
+    if (mm_eq(sector + ISO_OFF_ID, "CD001", 5)) {
+        out->variant = kMMIsoISO9660;
+        shift        = 0;
+        rootRec      = ISO_OFF_ROOTREC;
+    } else if (mm_eq(sector + HS_OFF_ID, "CDROM", 5)) {
+        out->variant = kMMIsoHighSierra;
+        shift        = HS_SHIFT;
+        rootRec      = HS_OFF_ROOTREC;
+    } else {
         return kMMErrNotFound;
-    if (sector[ISO_OFF_TYPE] != ISO_PVD_TYPE)
+    }
+
+    if (sector[shift + ISO_OFF_TYPE] != ISO_PVD_TYPE)
         return kMMErrNotFound;
-    if (sector[ISO_OFF_VERSION] != 1)
+    if (sector[shift + ISO_OFF_VERSION] != 1)
         return kMMErrCorrupt;
 
-    out->volumeSpaceBlocks = mm_both32(sector + ISO_OFF_SPACE,
+    out->volumeSpaceBlocks = mm_both32(sector + shift + ISO_OFF_SPACE,
                                        &out->bothEndianMismatch);
-    out->logicalBlockSize  = mm_both16(sector + ISO_OFF_BLKSIZE,
+    out->logicalBlockSize  = mm_both16(sector + shift + ISO_OFF_BLKSIZE,
                                        &out->bothEndianMismatch);
 
     /*
@@ -86,10 +118,9 @@ MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
     if (out->volumeSpaceBlocks == 0)
         return kMMErrCorrupt;
 
-    iso_copy_dchars(sector + ISO_OFF_VOLID, MM_VOLNAME_MAX,
+    iso_copy_dchars(sector + shift + ISO_OFF_VOLID, MM_VOLNAME_MAX,
                     out->volumeId, &out->volumeIdLen);
 
-    rootRec = ISO_OFF_ROOTREC;
     if (sector[rootRec + DR_OFF_LEN] < DR_MIN_BYTES)
         return kMMErrCorrupt;
 
@@ -105,7 +136,7 @@ MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
 }
 
 MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
-                            uint16_t logicalBlockSize,
+                            MMIsoVariant variant, uint16_t logicalBlockSize,
                             uint32_t *cursor, MMIsoDirEnt *out)
 {
     uint32_t pos;
@@ -149,7 +180,8 @@ MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
     mm_zero(out, (uint32_t)sizeof(*out));
     out->extentLBA  = mm_both32(buf + pos + DR_OFF_EXTENT, (uint8_t *)0);
     out->dataLength = mm_both32(buf + pos + DR_OFF_DATALEN, (uint8_t *)0);
-    out->flags      = buf[pos + DR_OFF_FLAGS];
+    out->flags      = buf[pos + ((variant == kMMIsoHighSierra)
+                                 ? HS_DR_OFF_FLAGS : DR_OFF_FLAGS)];
     out->nameLen    = nameLen;
     mm_copy(out->name, buf + pos + DR_OFF_NAME, nameLen);
     out->name[nameLen] = '\0';

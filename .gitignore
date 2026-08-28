@@ -16,3 +16,10 @@ build-mac/
 # panel.py imports run.py rather than shelling out to it, so Python leaves
 # bytecode next to the harness.
 __pycache__/
+
+# What tools/get_real_samples.py downloads: files made by other people's
+# software, fetched by URL and checked by SHA-256, so that the parsers are
+# tested against something this repository did not write.  They are
+# somebody else's software and they are large; the tests that use them are
+# skipped when they are not here.
+/fixtures/real/

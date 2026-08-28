@@ -1133,6 +1133,107 @@ the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
 
 ---
 
+## M22 — three cheap credibility items, and one of them said no
+
+`src/mm_iso9660.c`, `src/mm_detect.c`, `src/mm_cue.c`, `src/mm_text.c`,
+`include/macmount.h`, `tools/make_fixtures.py`, `tools/get_real_samples.py`,
+the tests, one new fixture. **No change to the driver, the map, the
+transfer engine or the composition**, and none was expected: all three of
+these are about what is put *in front of* the parsers.
+
+Three things that had been on the list as cheap, taken together because
+each one closes a cell that says "covered by a test we wrote ourselves".
+
+**A cue sheet with more tracks than fit now parses.** It used to be
+refused whole — `kMMErrNoSpace`, and the panel said "Cue sheet: it cannot
+be read" — which cost the user the one thing a sheet is for, because a
+twenty-track disc's data track has to stop somewhere and only the sheet
+says where. Now the first sixteen are kept, `MMCueSheet.truncated` is
+set, and `mm_cue_summary` ends "and more".
+
+The part worth the design was the last kept track's length. Dropping the
+overflow entirely would leave track sixteen as the last of its file, and
+`mm_cue_close_file` would hand it everything to the end — a data track in
+that position would present the dropped tracks as part of its volume,
+which is decision 19 pointing the other way. So the first track that does
+*not* fit is still parsed, into `MMCueSheet.beyond`, and exists for one
+purpose: to say where the last one that did fit stops. When it is in
+another file — a sheet cut off at a `FILE` boundary — the last kept track
+really is the last of its file and the file's size is what ends it. Both
+are tested.
+
+"and more" also *replaces* the running time and the "in other files"
+clause rather than joining them, and that is not a width trick: each of
+those is a claim about the whole disc, and a list that stopped short
+cannot make one. A track that was dropped may perfectly well be in this
+file. `MM_TRACKS_TEXT_MIN` went from 48 to 64 and
+`tests/unit_text.c` holds the new worst case to the panel's 44 characters.
+
+**High Sierra is recognised, named, and mounts — and its directory does
+not read.** ISO 9660's predecessor is one parser asking one question about
+its input (decision 23): `mm_iso_parse_pvd` finds "CD001" at byte 1 or
+"CDROM" at byte 9 and shifts every field by eight, and the root directory
+record by twenty-four. `mm_iso_next_dirent` takes the variant for one
+byte — a High Sierra date is six bytes where ISO's is seven, so the flags
+sit one earlier. `kMMFSHighSierra` is its own name in the panel, because
+a High Sierra disc called "ISO 9660" is the same near-miss as a 1.4 MB
+image called "1M", and because the two need different extensions
+installed.
+
+On a Macintosh Plus, System 6.0.8, at the 1 MB floor with Apple's
+translators installed: `hs_basic.iso` is identified, 46 of 46 blocks
+agree with the disk, `PBMountVol` succeeds, and **High Sierra File Access
+claims the volume** — right name, right 23 blocks. Then the root lists
+nothing, `PBOpen` is -120, and the Finder says the disk is damaged. That
+is the empty-root shape `iso_basic.iso` had before it grew path tables,
+and it is the fixture that is suspect rather than the driver: the map is
+verified by the 46 blocks, and nothing about this volume reaches the
+driver differently from an ISO one.
+
+Three fixture variants were tried on the machine and none changed it —
+the two readings of a High Sierra path-table record's two-byte name
+length, and the table's location written into every optional slot as well
+as the mandatory one. What was learnt instead came from disassembling
+Apple's module (`vmac/extfs/High Sierra File Access.bin`, NCOD 128) and
+comparing it with the ISO 9660 one: the descriptor validator checks the
+type byte at offset 8, the file structure version at 854 — 1, or 0
+tolerated — and that the path table size at 140 equals its big-endian
+copy at 144. All three pass for this fixture, which is why it mounts.
+`MACOS-NOTES.md` has the offsets; `OPEN_ITEMS.md` §2.3 has what to try
+next.
+
+**And three real files, made by other people's software.** Every fixture
+in the tree is written by `tools/make_fixtures.py`, which is right — the
+inputs that matter most are the ones no authoring tool will produce — and
+it means a MacBinary header this repository writes and then accepts
+proves only that it agrees with itself. The whole difficulty of MacBinary
+is refusing a wrapper that is not there.
+
+`tools/get_real_samples.py` fetches three files off the Internet Archive
+by URL and SHA-256, into `fixtures/real/`, uncommitted and skipped when
+absent:
+
+- `Lineshare3.2.image.bin` — a real MacBinary wrapper written by DiskDup+
+  in 1995, around a real 800K HFS floppy. Detection says MacBinary, raw
+  image, HFS, volume `LineShare 3.2`, payload at 128, 819200 bytes.
+- `SerialNumbersV2.0.sit.bin` — a real StuffIt 5 archive inside a real
+  MacBinary wrapper. The wrapper comes off and what is under it is
+  refused by name.
+- `RealZoomosx12.dmg` — a real UDIF image made by Apple's tools: 300 KB
+  of zlib with a genuine `koly` trailer. Named, and refused.
+
+All three passed the first time they were run, which is the result: the
+shape tests match the formats and not merely the generator. What is still
+missing is a real DART archive — the one a user of these machines is most
+likely to be holding — and nothing reachable on the Internet Archive
+carries one as a plain file. That is written down in the fetcher and in
+`VERIFIED.md` rather than left as an assumption.
+
+`make check` is green — 404,675 checks on the host, under ASan/UBSan and
+the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

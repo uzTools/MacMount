@@ -40,8 +40,8 @@ void test_iso9660(void)
         int          seenReadme = 0, count = 0;
         const uint8_t *root = iso + vol.rootExtentLBA * SECTOR;
 
-        while (mm_iso_next_dirent(root, SECTOR, vol.logicalBlockSize,
-                                  &cursor, &ent) == kMMOk) {
+        while (mm_iso_next_dirent(root, SECTOR, vol.variant,
+                                  vol.logicalBlockSize, &cursor, &ent) == kMMOk) {
             count++;
             if (ent.nameLen == 12 && memcmp(ent.name, "README.TXT;1", 12) == 0) {
                 seenReadme = 1;
@@ -101,20 +101,23 @@ void test_iso9660(void)
         memset(buf, 0, sizeof(buf));
         buf[0] = 200;                    /* record length past the buffer */
         buf[32] = 4;
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), 2048, &cursor, &ent),
+        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
+                                    &cursor, &ent),
                  kMMErrCorrupt);
 
         /* Name length past the record length. */
         cursor = 0;
         buf[0] = 40;
         buf[32] = 200;
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), 2048, &cursor, &ent),
+        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
+                                    &cursor, &ent),
                  kMMErrCorrupt);
 
         /* A record shorter than a record. */
         cursor = 0;
         buf[0] = 10;
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), 2048, &cursor, &ent),
+        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
+                                    &cursor, &ent),
                  kMMErrCorrupt);
     }
 
@@ -138,14 +141,78 @@ void test_iso9660(void)
         buf[2048 + 32] = 1;
         buf[2048 + 33] = 'B';
 
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), 2048, &cursor, &ent),
+        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
+                                    &cursor, &ent),
                  kMMOk);
         CHECK_EQ(ent.name[0], 'A');
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), 2048, &cursor, &ent),
+        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
+                                    &cursor, &ent),
                  kMMOk);
         CHECK_EQ(ent.name[0], 'B');
-        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), 2048, &cursor, &ent),
+        CHECK_EQ(mm_iso_next_dirent(buf, sizeof(buf), kMMIsoISO9660, 2048,
+                                    &cursor, &ent),
                  kMMErrNotFound);
+    }
+
+    /*
+     * High Sierra: the same volume, said the older way.  One parser and
+     * one question about its input — the standard identifier, at its own
+     * offset in each form — rather than a second parser (decision 23).
+     */
+    iso = fixture_load("hs_basic.iso", &len);
+    if (iso) {
+        CHECK_EQ(mm_iso_parse_pvd(iso + 16 * SECTOR, SECTOR, &vol), kMMOk);
+        CHECK_EQ(vol.variant, kMMIsoHighSierra);
+        CHECK_EQ(vol.logicalBlockSize, 2048);
+        CHECK_STR(vol.volumeId, "MACMOUNT TEST");
+        CHECK_EQ(vol.rootExtentLBA, 20);
+        CHECK_EQ(vol.rootDataLength, SECTOR);
+        CHECK_EQ(vol.bothEndianMismatch, 0);
+
+        {
+            uint32_t       cursor = 0;
+            MMIsoDirEnt    ent;
+            int            seenReadme = 0, count = 0;
+            const uint8_t *root = iso + vol.rootExtentLBA * SECTOR;
+
+            while (mm_iso_next_dirent(root, SECTOR, vol.variant,
+                                      vol.logicalBlockSize,
+                                      &cursor, &ent) == kMMOk) {
+                if (count == 0)
+                    CHECK_EQ(ent.flags & 0x02, 0x02);   /* "." is a dir */
+                count++;
+                if (ent.nameLen == 12
+                    && memcmp(ent.name, "README.TXT;1", 12) == 0) {
+                    seenReadme = 1;
+                    CHECK_EQ(ent.flags & 0x02, 0);
+                    CHECK_EQ(ent.dataLength, 27);
+                }
+            }
+            CHECK_EQ(count, 4);
+            CHECK(seenReadme);
+        }
+
+        /*
+         * And the one byte that is not in the same place.  Read as ISO
+         * 9660, this volume's "." record picks up the byte before its
+         * flags — the last of the date in one form, a reserved zero in
+         * the other — and stops being a directory.  Everything else about
+         * the record still reads correctly, which is exactly why the
+         * offset has to be settled by the descriptor rather than
+         * discovered later.
+         */
+        {
+            uint32_t       cursor = 0;
+            MMIsoDirEnt    ent;
+            const uint8_t *root = iso + vol.rootExtentLBA * SECTOR;
+
+            CHECK_EQ(mm_iso_next_dirent(root, SECTOR, kMMIsoISO9660,
+                                        2048, &cursor, &ent), kMMOk);
+            CHECK_EQ(ent.extentLBA, 20);
+            CHECK_EQ(ent.flags & 0x02, 0);
+        }
+
+        free(iso);
     }
 }
 
@@ -900,6 +967,121 @@ void test_cue(void)
             CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file),
                      kMMErrNotFound);
         }
+    }
+
+    /*
+     * A disc with more tracks than MM_MAX_TRACKS: kept as far as it goes,
+     * and said to be short.  Refusing it whole was the first behaviour,
+     * and it cost the user the one thing the sheet is for — a twenty-track
+     * disc's data track has to stop somewhere, and only the sheet says
+     * where.
+     *
+     * The load-bearing assertion is the last kept track's length.  It
+     * comes from the first track that did NOT fit, which is the whole
+     * reason that one is parsed at all: without it the sixteenth track
+     * would be the last of its file, would be given everything to the end
+     * of it, and a data track in that position would present four dropped
+     * tracks as part of its volume.
+     */
+    {
+        char     cue[1024];
+        uint32_t at = 0;
+        int      t;
+
+        at += (uint32_t)sprintf(cue + at, "FILE \"twenty.bin\" BINARY\n");
+        for (t = 0; t < 20; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
+                                    (t == 0) ? "MODE1/2352" : "AUDIO");
+            /* Two seconds apart, so every length is 150 sectors. */
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
+                                    t * 2);
+        }
+
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
+        CHECK_EQ(sheet.trackCount, MM_MAX_TRACKS);
+        CHECK_EQ(sheet.truncated, 1);
+        CHECK_EQ(sheet.track[0].sectorCount, 150);
+        CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 150);
+
+        /* And it stays 150 when somebody says how big the file is: the
+           track already has an end, so the file's end is not it. */
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 20 * 150 * 2352, 2352), kMMOk);
+        CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 150);
+
+        /* Which is what keeps the window off the tracks that were
+           dropped — four of them, 600 sectors, past the end of this one. */
+        {
+            uint32_t off, bytes;
+
+            CHECK_EQ(mm_cue_track_span(&sheet, MM_MAX_TRACKS - 1, 2352,
+                                       20 * 150 * 2352, &off, &bytes),
+                     kMMOk);
+            CHECK_EQ(off, 15 * 150 * 2352);
+            CHECK_EQ(bytes, 150 * 2352);
+        }
+
+        /* The sentence says the list is short, and claims nothing that
+           only the whole list could support: no running time. */
+        {
+            char text[MM_TRACKS_TEXT_MIN];
+
+            mm_cue_summary(&sheet, 0, text, sizeof text);
+            CHECK_STR(text, "1 data, 2-16 audio, and more");
+        }
+
+        /* The tracks that did not fit are gone, not hidden somewhere the
+           rest of the code can find them. */
+        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
+        CHECK_EQ(idx, 0);
+    }
+
+    /*
+     * The same, cut off at a FILE boundary instead.  Here the sixteenth
+     * track really IS the last of its file, so its length comes from the
+     * file's size after all — the track that did not fit is in another
+     * file and says nothing about this one.
+     */
+    {
+        char     cue[1024];
+        uint32_t at = 0;
+        int      t;
+
+        at += (uint32_t)sprintf(cue + at, "FILE \"first.bin\" BINARY\n");
+        for (t = 0; t < MM_MAX_TRACKS; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
+                                    (t == 0) ? "MODE1/2352" : "AUDIO");
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
+                                    t * 2);
+        }
+        at += (uint32_t)sprintf(cue + at, "FILE \"second.bin\" BINARY\n"
+                                          "  TRACK 17 AUDIO\n"
+                                          "    INDEX 01 00:00:00\n");
+
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
+        CHECK_EQ(sheet.truncated, 1);
+        CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 0);
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 16 * 150 * 2352, 2352), kMMOk);
+        CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 150);
+    }
+
+    /* A seventeenth track with no position of its own cannot give the
+       sixteenth a length, and a length taken from its zero would run
+       backwards from the start of the file. */
+    {
+        char     cue[1024];
+        uint32_t at = 0;
+        int      t;
+
+        at += (uint32_t)sprintf(cue + at, "FILE \"noindex.bin\" BINARY\n");
+        for (t = 0; t < MM_MAX_TRACKS; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
+                                    (t == 0) ? "MODE1/2352" : "AUDIO");
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
+                                    t * 2);
+        }
+        at += (uint32_t)sprintf(cue + at, "  TRACK 17 AUDIO\n");
+
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMErrCorrupt);
     }
 
     /* Sector numbers inside one file that go backwards describe some

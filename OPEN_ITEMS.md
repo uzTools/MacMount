@@ -280,7 +280,7 @@ rather than discovered: it needs a contiguous free run the size of the
 whole image, and the volume that fragmented the file is often the volume
 that has no such run.
 
-### 2.3 ISO 9660 — mounted, and what is left is not architecture
+### 2.3 ISO 9660 — mounted; High Sierra — mounted and unreadable
 
 **Done, on the machine.** With Apple's Foreign File Access and its two
 File Access modules in the System Folder, an ISO 9660 volume mounts on
@@ -325,9 +325,44 @@ What is left, none of it architectural:
   an ISO: right now it reports the number the system gave it (`-57` on
   System 6, `-58` on System 7), which is accurate and does not tell the
   user what to install. That is a string, and it belongs with §2.6.
-- **High Sierra is installed and untested.** There is no fixture for it
-  and no reason to think it differs — it goes through the same hook and
-  the same reads — but nothing has run.
+- **High Sierra mounts and cannot be read, and this is now the open
+  question of this section.** There is a fixture — `hs_basic.iso`, written
+  by `tools/make_fixtures.py` — the core recognises it and names it
+  (`kMMFSHighSierra`, its own name and not "ISO 9660"), the map is
+  verified by 46 of 46 blocks, `PBMountVol` succeeds and **High Sierra
+  File Access claims the volume**: right name, right 23 blocks, "Mounted
+  read-only on drive 7" on the panel. Then the root directory lists
+  nothing, `PBOpen` answers `-120`, and a Finder in memory says the disk
+  is damaged.
+
+  "No reason to think it differs" was the assumption this item carried,
+  and it was wrong. What is known:
+
+  - It is the fixture that is suspect, not the driver. The 46 blocks are
+    what verifies the map, and nothing about this volume reaches the
+    driver differently from an ISO 9660 one.
+  - It is the same failure shape `iso_basic.iso` had with `path table
+    size 0` — mounts, names itself, empty root — which is what makes the
+    path table the first suspect.
+  - Three variants have been tried on the machine and none changed it:
+    the two readings of a High Sierra path-table record's two-byte name
+    length, and the table's location written into every optional
+    descriptor slot as well as the mandatory one at 164.
+  - Apple's module has been disassembled far enough to know what its
+    descriptor validator checks — type byte at 8, file structure version
+    at 854 (1, or 0 tolerated), path table size at 140 equal to its
+    big-endian copy at 144 — and this fixture passes all of it, which is
+    why it mounts. `MACOS-NOTES.md` has the table.
+
+  What would close it, cheapest first. **Find out which sectors the
+  module actually reads**: the driver already logs every Prime call, and
+  the sector numbers would say whether it read the path tables (18, 19),
+  the root directory (20), or stopped before either — that is one
+  screenful of the log against `mm_mac_log_read`, and it turns guessing
+  into reading. Failing that, a **real High Sierra disc image** to compare
+  against, which none of the searching for this milestone found. The
+  module's directory code is behind C++ virtual dispatch, so following it
+  further in the disassembly is a bigger job than either.
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
 - **A hybrid disc** — `hybrid_apm_iso.img` — still exposes its HFS
   partition by preference (decision 4 and `src/mm_detect.c`). Now that
@@ -515,8 +550,8 @@ What is left:
 ### 2.8 Image formats — the container axis is built
 
 Three axes, and this is the container one. The file system axis is §2.3
-(High Sierra is installed and has no fixture) and `VERIFIED.md` (MFS is
-detected and has never mounted). Part 1 above has what is refused on
+(High Sierra mounts and its directory does not read) and `VERIFIED.md`
+(MFS is detected and has never mounted). Part 1 above has what is refused on
 purpose.
 
 Ranked by how likely somebody is to be holding the file. What is left is
@@ -561,18 +596,24 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   The audio tracks themselves are out of scope by name in part 1, and so
   is going looking for a sheet the user did not pick.
 
-  **What is left, and it is one thing.** A disc with more than
-  `MM_MAX_TRACKS` tracks is refused whole: the limit is 16, a sheet with
-  more returns `kMMErrNoSpace`, and 2 KB of `MM_SCRATCH_MIN` runs out at
-  about thirty tracks anyway — so picking the sheet of a disc with twenty
-  audio tracks says "Cue sheet: it cannot be read" and the image has to
-  be picked on its own instead. Refusing whole is deliberate, because
-  half a sheet describes a disc with fewer tracks than it has; what is
-  missing is the third option, which is to keep the tracks that fit and
-  *say* the list is short. Geometry would survive it — the data track's
-  length needs only the track after it — so this is a `truncated` flag on
-  `MMCueSheet`, a sentence in `mm_cue_summary`, and a bigger text buffer.
-  Nobody has been holding such a disc yet.
+  ~~**What is left, and it is one thing.** A disc with more than
+  `MM_MAX_TRACKS` tracks is refused whole.~~ Closed, and it turned out to
+  be one line more than this item predicted. The first sixteen tracks are
+  kept, `MMCueSheet.truncated` is set and `mm_cue_summary` ends "and
+  more" — and the sentence *drops* the running time and the "in other
+  files" clause rather than adding to them, because each of those is a
+  claim about the whole disc that a short list cannot support.
+
+  The line this item did not foresee: the first track that does **not**
+  fit is still parsed, into `MMCueSheet.beyond`, because it is what says
+  where the sixteenth stops. Without it the sixteenth would be the last
+  of its file, `mm_cue_close_file` would give it everything to the end,
+  and a data track in that position would present the dropped tracks as
+  part of its volume — decision 19, arriving from the other direction.
+
+  Not run on a Macintosh: no such disc image exists in the fixtures, and
+  the sentence is held to the panel's width by `tests/unit_text.c`
+  instead.
 
 - **Multi-session discs.** Still open, and it is not the same problem. A
   cue sheet describes tracks, not sessions, and a hybrid Macintosh/PC
@@ -624,8 +665,20 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   rather than a mount. Anything it does not recognise still gets "Not a
   recognised disk image", and `garbage.bin` is the test that says so.
 
-  **What has not been in front of it is a real file of any of those
-  kinds.** The fixtures carry a real header and a body that is filler —
-  which is all the refusal reads — but nobody has pointed it at a DART
-  archive from the Internet Archive or a `.dmg` made by Disk Copy 6. That
-  is the gap worth closing first if any of this is doubted.
+  **Real files, written by other people's software, now go through
+  it** — `tools/get_real_samples.py` fetches three off the Internet
+  Archive by URL and SHA-256 into `fixtures/real/`, uncommitted, and the
+  tests that use them are skipped when they are absent. A real MacBinary
+  wrapper made by DiskDup+ in 1995 around a real 800K floppy is
+  identified; a real StuffIt 5 archive inside another such wrapper is
+  refused by name; a real UDIF `.dmg` with a genuine `koly` trailer is
+  refused by name. All three passed the first time, which is what the
+  exercise was for: a shape test that only ever sees files this
+  repository wrote proves it agrees with itself.
+
+  **What is still missing is a real DART archive**, which is the one a
+  user of these machines is most likely to be holding. Nothing reachable
+  on the Internet Archive carries one as a plain file — they are inside
+  collection archives — so that refusal is still checked against a header
+  `make_fixtures.py` writes. Whoever has one should point the panel at
+  it.

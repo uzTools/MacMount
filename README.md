@@ -148,6 +148,7 @@ already builds. Neither is needed for `make test`.
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
+| `tools/get_real_samples.py` | fetches a few files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac |
 | `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |

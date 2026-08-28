@@ -258,12 +258,14 @@ typedef enum {
     kMMFSUnknown = 0,
     kMMFSHFS,
     kMMFSMFS,
-    kMMFSISO9660
+    kMMFSISO9660,
+    kMMFSHighSierra
 } MMFilesystem;
 
-#define MM_FSBIT_HFS      0x01u
-#define MM_FSBIT_MFS      0x02u
-#define MM_FSBIT_ISO9660  0x04u
+#define MM_FSBIT_HFS         0x01u
+#define MM_FSBIT_MFS         0x02u
+#define MM_FSBIT_ISO9660     0x04u
+#define MM_FSBIT_HIGHSIERRA  0x08u
 
 /*
  * Why the write checkbox is disabled.  The core can only determine the
@@ -274,7 +276,9 @@ typedef enum {
  */
 typedef enum {
     kMMWriteOk = 0,
-    kMMWriteDeniedISO9660,      /* no allocation bitmap, no replacements   */
+    /* ISO 9660 and High Sierra both: no allocation bitmap and no
+       replacement structures, so there is nothing to write into. */
+    kMMWriteDeniedCDFileSystem,
     kMMWriteDeniedUnknownFS,    /* we cannot say what would be corrupted   */
     /*
      * The volume's bytes do not fill its sectors: a 2352-byte CD sector
@@ -739,7 +743,27 @@ MMStatus mm_fork_read_node(void *ctx, uint32_t nodeNumber, uint8_t *buf,
 /* ISO 9660                                                            */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Which of the two the descriptor is written in.
+ *
+ * High Sierra is what ISO 9660 was standardised from, and the discs
+ * pressed before 1988 are in it — which on these machines is a real
+ * proportion of the discs anybody still has.  It is the same volume
+ * laid out with an eight-byte block number in front of every field and
+ * four more path-table pointers, so it is one parser asking one question
+ * about its input, and not a second parser (decision 23).
+ *
+ * Apple ships a separate translator for it — High Sierra File Access,
+ * beside ISO 9660 File Access in the same Foreign File Access package —
+ * so a machine that can mount one can mount the other.
+ */
+typedef enum {
+    kMMIsoISO9660 = 0,             /* "CD001" at byte 1  (ECMA-119)        */
+    kMMIsoHighSierra               /* "CDROM" at byte 9  (the 1986 form)   */
+} MMIsoVariant;
+
 typedef struct {
+    MMIsoVariant variant;
     uint32_t volumeSpaceBlocks;    /* in logical blocks                    */
     uint16_t logicalBlockSize;     /* 2048 in practice, 512 is legal       */
     uint32_t rootExtentLBA;
@@ -749,7 +773,8 @@ typedef struct {
     uint8_t  bothEndianMismatch;
 } MMIsoVolume;
 
-/* Parse a primary volume descriptor from a full 2048-byte sector. */
+/* Parse a primary volume descriptor from a full 2048-byte sector.  Either
+   form is accepted, and out->variant says which was found. */
 MMStatus mm_iso_parse_pvd(const uint8_t *sector, uint32_t len,
                           MMIsoVolume *out);
 
@@ -768,9 +793,14 @@ typedef struct {
  *
  * Returns kMMOk with a filled entry, kMMErrNotFound at the end of the
  * buffer, or kMMErrCorrupt for a record that would run past it.
+ *
+ * The variant is wanted for one byte: a High Sierra record's date is six
+ * bytes where ISO 9660's is seven, so the flags that say "this is a
+ * directory" sit one byte earlier.  Everything else about the record —
+ * the extent, the length, the name — is at the same place in both.
  */
 MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
-                            uint16_t logicalBlockSize,
+                            MMIsoVariant variant, uint16_t logicalBlockSize,
                             uint32_t *cursor, MMIsoDirEnt *out);
 
 /* ------------------------------------------------------------------ */
@@ -907,6 +937,16 @@ typedef enum {
     kMMTrackMode2_2336
 } MMTrackMode;
 
+/*
+ * How many tracks a sheet is described in.
+ *
+ * A disc with more than this is not refused: it is described as far as
+ * this goes and SAID to be short — see MMCueSheet.truncated.  Refusing
+ * whole was the first behaviour and it was worse than either alternative,
+ * because a twenty-track disc's sheet is the only thing that says where
+ * its data track stops, and without it the image has to be picked on its
+ * own and mounted as its whole first file.
+ */
 #define MM_MAX_TRACKS  16
 
 /*
@@ -956,7 +996,25 @@ typedef struct {
     uint16_t   namedFiles;     /* how many of them this holds the name of  */
     MMCueFile  file[MM_MAX_CUE_FILES];
     uint16_t   trackCount;
+    /*
+     * The disc has more tracks than this describes.  Everything here is
+     * still true; it is short, and mm_cue_summary says so, because a list
+     * that stops without saying it stopped is a disc with fewer tracks on
+     * it than it has.
+     */
+    uint8_t    truncated;
     MMCueTrack track[MM_MAX_TRACKS];
+    /*
+     * The first track that did not fit, kept for one reason: it is what
+     * says where the last track that DID fit stops.  Without it that
+     * track would be the last of its file, would be given the rest of the
+     * file by mm_cue_close_file, and a data track in that position would
+     * present the dropped tracks as part of its volume — a window that is
+     * knowingly too long, which is decision 19 in the other direction.
+     *
+     * It is never chosen, never mounted and never counted.
+     */
+    MMCueTrack beyond;
 } MMCueSheet;
 
 /*
@@ -967,6 +1025,11 @@ typedef struct {
  * track records which FILE it belongs to, and its sector numbers are
  * relative to that file's start, which is what a cue sheet means by them.
  * Only one file is ever mounted, and the caller says which it is holding.
+ *
+ * A sheet with more than MM_MAX_TRACKS tracks parses: the first
+ * MM_MAX_TRACKS are kept, `truncated` is set, and the geometry of the
+ * kept ones is unaffected — including the last one's, which comes from
+ * the first track that did not fit.
  */
 MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out);
 
@@ -1038,10 +1101,15 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
  * a range — and the only place it could be tested if it lived in the cdev
  * is a Macintosh with a mixed-mode disc image in front of it.
  *
+ * A sheet that did not fit ends "and more", and claims nothing else
+ * about the disc as a whole — no running time, and no "in other files".
+ * A total that silently omits tracks is worse than no total, which is
+ * the rule an untimed audio track already follows.
+ *
  * buf must be at least MM_TRACKS_TEXT_MIN bytes; anything shorter comes
  * back as the empty string rather than as a sentence that stops.
  */
-#define MM_TRACKS_TEXT_MIN  48
+#define MM_TRACKS_TEXT_MIN  64
 
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
                     char *buf, uint32_t len);
