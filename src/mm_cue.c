@@ -67,9 +67,18 @@ static uint32_t cue_token(const char *text, uint32_t len, uint32_t *pos,
     return p;
 }
 
+/*
+ * The end of the line starting at pos, or len if it does not end.
+ *
+ * Either terminator ends it.  A cue sheet is a text file from whatever
+ * machine ripped the disc: DOS wrote CR LF, a Macintosh wrote CR alone,
+ * and taking only LF makes a Macintosh-written sheet one enormous line
+ * with a single token in it.  CR is already whitespace to the tokeniser,
+ * so a CR LF pair costs an empty line and nothing else.
+ */
 static uint32_t cue_line_end(const char *text, uint32_t len, uint32_t pos)
 {
-    while (pos < len && text[pos] != '\n')
+    while (pos < len && text[pos] != '\n' && text[pos] != '\r')
         pos++;
     return pos;
 }
@@ -227,154 +236,290 @@ static MMStatus cue_lengths(MMCueSheet *out)
     return kMMOk;
 }
 
-MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out)
+/* ------------------------------------------------------------------ */
+/* Parsing, a line at a time                                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Where INDEX lines go when the track they belong to is not one we keep.
+ * Both are negative, so `cur >= 0` is "a track in the array".
+ */
+#define CUE_CUR_NONE    (-1)        /* no TRACK line has been seen yet    */
+#define CUE_CUR_BEYOND  (-2)        /* the first one that did not fit     */
+#define CUE_CUR_SINK    (-3)        /* the ones after that                */
+
+static MMCueTrack *cue_current(MMCueSheet *out, MMCueParse *st)
 {
-    uint32_t    pos = 0;
-    MMCueTrack *cur = (MMCueTrack *)0;
-    /* Where the INDEX lines of a track past the first one that did not
-       fit are parsed to and thrown away.  A sheet's lines are read in one
-       pass, so they have to go somewhere; nothing ever reads this. */
-    MMCueTrack  sink;
+    if (st->cur >= 0)
+        return &out->track[st->cur];
+    if (st->cur == CUE_CUR_BEYOND)
+        return &out->beyond;
+    if (st->cur == CUE_CUR_SINK)
+        return &st->sink;
+    return (MMCueTrack *)0;
+}
 
-    if (!text || !out)
-        return kMMErrParam;
+/*
+ * A FILE statement: remember the name, and do not store it yet.
+ *
+ * The name is only ever wanted for a file that turns out to hold a data
+ * track, because that is the only file anything opens.  Holding it here
+ * until a TRACK line says so is what lets a forty-track rip with one
+ * audio file per track cost eight names instead of forty — and, more to
+ * the point, keeps the name of a data track that comes last.
+ *
+ * A name too long to store is not an error here either.  It becomes one
+ * only if a data track lands in it, and then it arrives as "no name was
+ * kept", which is what mm_cue_mount_target already reports.
+ */
+static void cue_file_line(const char *text, uint32_t lineEnd, uint32_t *p,
+                          MMCueSheet *out, MMCueParse *st)
+{
+    uint32_t ns, ne;
 
-    mm_zero(out, (uint32_t)sizeof(*out));
+    ne = cue_token(text, lineEnd, p, &ns);
 
-    while (pos < len) {
-        uint32_t lineEnd = cue_line_end(text, len, pos);
-        uint32_t p = pos;
-        uint32_t ts, te;
+    if (out->fileCount != 0xFFFFu)
+        out->fileCount++;
 
-        te = cue_token(text, lineEnd, &p, &ts);
+    /*
+     * The name alone, with any directory in front of it dropped.  A sheet
+     * written on a PC may carry "D:\rips\disc 1\track01.bin", and none of
+     * that path exists on a Macintosh.
+     */
+    ns += cue_base_name(text + ns, ne - ns);
+    if (ne - ns > MM_CUE_NAME_MAX) {
+        st->pendingLen = 0;
+        return;
+    }
+    mm_copy(st->pending, text + ns, ne - ns);
+    st->pending[ne - ns] = '\0';
+    st->pendingLen = (uint16_t)(ne - ns);
+}
 
-        if (cue_token_is(text, ts, te, "FILE")) {
-            uint32_t ns, ne;
-            ne = cue_token(text, lineEnd, &p, &ns);
+/* This file holds a data track, so its name is one somebody may have to
+   open.  Kept once per file, and only for as many files as fit. */
+static void cue_keep_name(MMCueSheet *out, MMCueParse *st, uint16_t fileIndex)
+{
+    MMCueFile *f;
 
-            /*
-             * A second FILE starts a new one rather than ending the
-             * parse.  One file per track is how a mixed-mode disc is
-             * ordinarily ripped, and refusing the sheet loses the only
-             * description of the disc there is — including, for the file
-             * the caller does have, where its own tracks are.
-             *
-             * Nothing here mounts more than one file.  What the extra
-             * names buy is the ability to say that the data track is in
-             * a file the user did not pick, instead of failing to find
-             * one.
-             */
-            if (out->fileCount == 0xFFFFu)
-                return kMMErrNoSpace;
-            out->fileCount++;
+    if (st->pendingLen == 0u)
+        return;
+    if (out->namedFiles > 0u
+        && out->file[out->namedFiles - 1].index == fileIndex)
+        return;                          /* already kept, earlier track */
+    if (out->namedFiles >= MM_MAX_CUE_FILES)
+        return;
 
-            if (out->namedFiles < MM_MAX_CUE_FILES) {
-                MMCueFile *f = &out->file[out->namedFiles];
+    f = &out->file[out->namedFiles++];
+    f->index   = fileIndex;
+    f->nameLen = (uint8_t)st->pendingLen;
+    mm_copy(f->name, st->pending, st->pendingLen);
+    f->name[st->pendingLen] = '\0';
+}
 
-                /*
-                 * The name alone, with any directory in front of it
-                 * dropped.  A sheet written on a PC may carry
-                 * "D:\rips\disc 1\track01.bin", and none of that path
-                 * exists on a Macintosh — nor does anything here ever
-                 * open a file the sheet names.  Keeping the tail is what
-                 * makes such a sheet usable rather than one name too long
-                 * to store.
-                 */
-                ns += cue_base_name(text + ns, ne - ns);
-                if (ne - ns > MM_CUE_NAME_MAX)
-                    return kMMErrNoSpace;
-                mm_copy(f->name, text + ns, ne - ns);
-                f->name[ne - ns] = '\0';
-                f->nameLen = (uint8_t)(ne - ns);
-                out->namedFiles++;
-            }
+static MMStatus cue_track_line(const char *text, uint32_t lineEnd, uint32_t *p,
+                               MMCueSheet *out, MMCueParse *st)
+{
+    uint32_t    ns, ne, num;
+    MMTrackMode mode;
+    MMCueTrack *cur;
+    uint16_t    fileIndex;
 
-        } else if (cue_token_is(text, ts, te, "TRACK")) {
-            uint32_t ns, ne, num;
-            MMTrackMode mode;
+    ne = cue_token(text, lineEnd, p, &ns);
+    if (!cue_two_digits(text, ns, ne, &num))
+        return kMMErrCorrupt;
 
-            ne = cue_token(text, lineEnd, &p, &ns);
-            if (!cue_two_digits(text, ns, ne, &num))
-                return kMMErrCorrupt;
+    ne = cue_token(text, lineEnd, p, &ns);
+    mode = cue_mode_from_token(text, ns, ne);
+    if (mode == kMMTrackUnknown)
+        return kMMErrUnsupported;
 
-            ne = cue_token(text, lineEnd, &p, &ns);
-            mode = cue_mode_from_token(text, ns, ne);
-            if (mode == kMMTrackUnknown)
-                return kMMErrUnsupported;
-
-            /*
-             * A disc with more tracks than fit is described as far as it
-             * fits and marked short, rather than refused whole: the sheet
-             * is the only thing that says where the data track stops, and
-             * losing it costs the user the volume.  The first track that
-             * does not fit is still parsed — into `beyond`, which is what
-             * gives the last one that did fit its length — and the ones
-             * after that go into the sink.
-             */
-            if (out->trackCount < MM_MAX_TRACKS) {
-                cur = &out->track[out->trackCount++];
-            } else if (!out->truncated) {
-                out->truncated = 1u;
-                cur = &out->beyond;
-            } else {
-                cur = &sink;
-            }
-
-            mm_zero(cur, (uint32_t)sizeof(*cur));
-            cur->number = (uint8_t)num;
-            /* Tracks before any FILE belong to file 0, which does not
-               exist; the sheet is rejected below for having no FILE at
-               all, and this only keeps the index in range until then. */
-            cur->fileIndex =
-                (uint8_t)((out->fileCount > 0u) ? out->fileCount - 1u : 0u);
-            cue_set_mode(cur, mode);
-
-        } else if (cue_token_is(text, ts, te, "INDEX")) {
-            uint32_t ns, ne, idx, sector;
-            MMCueTrack *t;
-
-            if (cur == (MMCueTrack *)0)
-                return kMMErrCorrupt;
-            t = cur;
-
-            ne = cue_token(text, lineEnd, &p, &ns);
-            if (!cue_two_digits(text, ns, ne, &idx))
-                return kMMErrCorrupt;
-
-            ne = cue_token(text, lineEnd, &p, &ns);
-            if (!cue_parse_msf(text, ns, ne, &sector))
-                return kMMErrCorrupt;
-
-            /*
-             * INDEX 01 is where the track's data starts, and is the only
-             * one a map is ever built from.  INDEX 00 is the pregap in
-             * front of it, which is where the PREVIOUS track's bytes stop
-             * — so it is kept as this track's startSector and the higher
-             * indexes (02 and up, which are marks inside a track) are
-             * skipped entirely.
-             */
-            if (idx == 0u) {
-                t->startSector = sector;
-                t->hasPregap   = 1u;
-            } else if (idx == 1u) {
-                t->indexSector = sector;
-                if (!t->hasPregap)
-                    t->startSector = sector;
-                t->hasIndex = 1u;
-            }
-        }
-        /* REM, CATALOG, PERFORMER, TITLE, FLAGS, PREGAP and anything else
-           carry no geometry, so they are skipped rather than rejected. */
-
-        pos = (lineEnd < len) ? lineEnd + 1 : len;
+    /*
+     * A disc with more tracks than fit is described as far as it fits and
+     * marked short, rather than refused whole.  MM_MAX_TRACKS is now the
+     * disc's own limit, so nothing legal comes here — but a sheet that
+     * declares a hundredth track still has to produce an honest answer
+     * rather than a wrong one.  The first track that does not fit is
+     * parsed into `beyond`, which is what gives the last one that did fit
+     * its length; the rest go into the sink.
+     */
+    if (out->trackCount < MM_MAX_TRACKS) {
+        st->cur = (int32_t)out->trackCount++;
+    } else if (!out->truncated) {
+        out->truncated = 1u;
+        st->cur = CUE_CUR_BEYOND;
+    } else {
+        st->cur = CUE_CUR_SINK;
     }
 
+    cur = cue_current(out, st);
+    mm_zero(cur, (uint32_t)sizeof(*cur));
+    cur->number = (uint8_t)num;
+    /* Tracks before any FILE belong to file 0, which does not exist; the
+       sheet is rejected at the end for having no FILE at all, and this
+       only keeps the ordinal in range until then. */
+    fileIndex = (uint16_t)((out->fileCount > 0u) ? out->fileCount - 1u : 0u);
+    cur->fileIndex = fileIndex;
+    cue_set_mode(cur, mode);
+
+    if (mode != kMMTrackAudio)
+        cue_keep_name(out, st, fileIndex);
+
+    return kMMOk;
+}
+
+static MMStatus cue_index_line(const char *text, uint32_t lineEnd, uint32_t *p,
+                               MMCueSheet *out, MMCueParse *st)
+{
+    uint32_t    ns, ne, idx, sector;
+    MMCueTrack *t = cue_current(out, st);
+
+    if (t == (MMCueTrack *)0)
+        return kMMErrCorrupt;
+
+    ne = cue_token(text, lineEnd, p, &ns);
+    if (!cue_two_digits(text, ns, ne, &idx))
+        return kMMErrCorrupt;
+
+    ne = cue_token(text, lineEnd, p, &ns);
+    if (!cue_parse_msf(text, ns, ne, &sector))
+        return kMMErrCorrupt;
+
+    /*
+     * INDEX 01 is where the track's data starts, and is the only one a map
+     * is ever built from.  INDEX 00 is the pregap in front of it, which is
+     * where the PREVIOUS track's bytes stop — so it is kept as this
+     * track's startSector and the higher indexes (02 and up, which are
+     * marks inside a track) are skipped entirely.
+     */
+    if (idx == 0u) {
+        t->startSector = sector;
+        t->hasPregap   = 1u;
+    } else if (idx == 1u) {
+        t->indexSector = sector;
+        if (!t->hasPregap)
+            t->startSector = sector;
+        t->hasIndex = 1u;
+    }
+    return kMMOk;
+}
+
+static MMStatus cue_line(const char *text, uint32_t pos, uint32_t lineEnd,
+                         MMCueSheet *out, MMCueParse *st)
+{
+    uint32_t p = pos, ts, te;
+
+    te = cue_token(text, lineEnd, &p, &ts);
+
+    if (cue_token_is(text, ts, te, "FILE")) {
+        cue_file_line(text, lineEnd, &p, out, st);
+        return kMMOk;
+    }
+    if (cue_token_is(text, ts, te, "TRACK"))
+        return cue_track_line(text, lineEnd, &p, out, st);
+    if (cue_token_is(text, ts, te, "INDEX"))
+        return cue_index_line(text, lineEnd, &p, out, st);
+
+    /* REM, CATALOG, PERFORMER, TITLE, FLAGS, PREGAP and anything else
+       carry no geometry, so they are skipped rather than rejected. */
+    return kMMOk;
+}
+
+void mm_cue_parse_begin(MMCueSheet *out, MMCueParse *state)
+{
+    if (!out || !state)
+        return;
+    mm_zero(out, (uint32_t)sizeof(*out));
+    mm_zero(state, (uint32_t)sizeof(*state));
+    state->cur = CUE_CUR_NONE;
+}
+
+MMStatus mm_cue_parse_chunk(const char *text, uint32_t len, uint32_t capacity,
+                            int atEnd, MMCueSheet *out, MMCueParse *state,
+                            uint32_t *used)
+{
+    uint32_t pos = 0;
+
+    if (!text || !out || !state || !used)
+        return kMMErrParam;
+
+    *used = 0;
+    while (pos < len) {
+        uint32_t lineEnd = cue_line_end(text, len, pos);
+        MMStatus st;
+
+        if (lineEnd == len && !atEnd) {
+            /*
+             * An unterminated tail: the caller has more text and this
+             * line continues into it, so it is theirs to keep and hand
+             * back with the next read behind it.
+             *
+             * Unless their buffer is full of it, in which case one line
+             * is longer than everything they can hold.  No cue sheet is
+             * written that way, and the alternative — "nothing consumed,
+             * ask me again" — is a caller that never moves.
+             */
+            if (pos == 0u && len >= capacity)
+                return kMMErrCorrupt;
+            return kMMOk;
+        }
+
+        st = cue_line(text, pos, lineEnd, out, state);
+        if (st != kMMOk)
+            return st;
+
+        pos   = (lineEnd < len) ? lineEnd + 1 : len;
+        *used = pos;
+    }
+    return kMMOk;
+}
+
+MMStatus mm_cue_parse_end(MMCueSheet *out, MMCueParse *state)
+{
+    if (!out || !state)
+        return kMMErrParam;
     if (out->fileCount == 0u)
         return kMMErrNotFound;
     if (out->trackCount == 0u)
         return kMMErrCorrupt;
-
     return cue_lengths(out);
+}
+
+MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out)
+{
+    MMCueParse state;
+    uint32_t   used = 0;
+    MMStatus   st;
+
+    if (!text || !out)
+        return kMMErrParam;
+
+    mm_cue_parse_begin(out, &state);
+    st = mm_cue_parse_chunk(text, len, len, 1, out, &state, &used);
+    if (st != kMMOk)
+        return st;
+    return mm_cue_parse_end(out, &state);
+}
+
+MMStatus mm_cue_file_name(const MMCueSheet *sheet, uint16_t fileIndex,
+                          const char **name, uint8_t *len)
+{
+    uint16_t i;
+
+    if (!sheet || !name || !len)
+        return kMMErrParam;
+
+    for (i = 0; i < sheet->namedFiles; i++) {
+        if (sheet->file[i].index == fileIndex) {
+            *name = sheet->file[i].name;
+            *len  = sheet->file[i].nameLen;
+            return kMMOk;
+        }
+    }
+    *name = (const char *)0;
+    *len  = 0;
+    return kMMErrNotFound;
 }
 
 /*
@@ -500,12 +645,18 @@ MMStatus mm_cue_mount_target(const MMCueSheet *sheet, uint16_t *track,
 
     /*
      * A file whose name was not kept cannot be opened, and a mount that
-     * cannot name its own image is not a mount.  It takes more FILE
-     * statements than tracks to reach this, which is a sheet describing
-     * files it puts nothing in.
+     * cannot name its own image is not a mount.  Names are kept for the
+     * files that hold data tracks, so reaching this takes a sheet with
+     * more than MM_MAX_CUE_FILES of those — or one whose FILE carried a
+     * name too long to store.
      */
-    if (*fileIndex >= sheet->namedFiles)
-        return kMMErrNoSpace;
+    {
+        const char *name;
+        uint8_t     len;
+
+        if (mm_cue_file_name(sheet, *fileIndex, &name, &len) != kMMOk)
+            return kMMErrNoSpace;
+    }
 
     return st;
 }
@@ -624,8 +775,12 @@ static uint32_t cue_put_text(char *buf, uint32_t at, const char *s)
  *   "of 3"           there is more than one data track and only one of
  *                    them is mounted, so naming ours without saying so
  *                    would present a two-volume disc as a one-volume one
- *   "in other files" the audio is in files this one does not contain, so
- *                    no running time can be computed from what we have
+ *   "elsewhere"      the audio is in files this one does not contain, so
+ *                    no running time can be computed from what we have.
+ *                    One word rather than "in other files", which is the
+ *                    same fact in fifteen characters: with ninety-nine
+ *                    tracks allowed the numbers in this sentence grew,
+ *                    and the panel's line did not
  *   the running time is left out entirely when any audio track's length
  *                    is unknown, because a total that silently omits a
  *                    track is worse than no total
@@ -642,7 +797,7 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
     uint16_t i, dataCount = 0, audioCount = 0, audioHere = 0;
     uint32_t lo = 0, hi = 0, sectors = 0;
     int      consecutive = 1, timed = 1;
-    uint8_t  file;
+    uint16_t file;
 
     if (buf == NULL || len < MM_TRACKS_TEXT_MIN) {
         if (buf != NULL && len > 0u)
@@ -703,8 +858,17 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
         }
         at = cue_put_text(buf, at, " audio");
     } else {
+        /*
+         * Not a range, because the audio track numbers are not one: a
+         * data track sits between them.  A count, and without the word
+         * "tracks" after it — that word is what puts the longest form of
+         * this sentence past the width of the line it goes on, and the
+         * reading it protects ("8 audio" as a count against "8 audio" as
+         * track 8) is a distinction the range form's dash already makes
+         * everywhere it matters.
+         */
         at = cue_put_num(buf, at, audioCount);
-        at = cue_put_text(buf, at, " audio tracks");
+        at = cue_put_text(buf, at, " audio");
     }
 
     if (sheet->truncated) {
@@ -719,7 +883,7 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
          */
         at = cue_put_text(buf, at, ", and more");
     } else if (audioHere == 0u) {
-        at = cue_put_text(buf, at, " in other files");
+        at = cue_put_text(buf, at, " elsewhere");
     } else if (audioHere == audioCount && timed) {
         uint32_t secs = sectors / CUE_SECTORS_PER_SECOND;
 

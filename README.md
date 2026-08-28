@@ -84,6 +84,11 @@ bytes. Nothing goes looking for a sheet you did not pick, so a lone
 `.bin` says "Tracks: unknown (choose the .cue file)". The audio tracks
 are described and not presented; nothing plays or extracts them.
 
+A sheet may describe up to ninety-nine tracks, which is every track a CD
+can carry, and may be of any length — a forty-track soundtrack with a
+title on each is six kilobytes of text and is read through a two-kilobyte
+buffer a piece at a time.
+
 Nothing in MacMount is selected by file system. The driver presents
 512-byte blocks for an ISO 9660 volume exactly as it does for HFS, and
 Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
@@ -94,7 +99,7 @@ Not yet: writing and the shadow file.
 ```
 $ make check
 ...
-400443 checks, 0 failures
+405034 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
 check_driver: 5294 bytes

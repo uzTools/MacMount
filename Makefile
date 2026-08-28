@@ -485,6 +485,19 @@ macextfs: macapp cdev
 	    --system 6 --image fixtures/cd_mode1_2352.bin
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 7 --image fixtures/iso_basic.iso
+	# The soundtrack disc: forty tracks, and a sheet of six and a half
+	# kilobytes because every track carries a title.  Three times the
+	# buffer it is read through, which is the point — until the sheet
+	# was parsed a chunk at a time this file was not recognised as a cue
+	# sheet at all, and what a disc could say about itself was bounded
+	# by a buffer rather than by the disc.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/cd_manytracks.cue \
+	    --companion fixtures/cd_manytracks_data.bin \
+	    -o build/vmac/manytracks-extfs-sys6-1M.png
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_manytracks.cue \
+	    --companion fixtures/cd_manytracks_data.bin
 	# The same High Sierra image with a Finder in memory, which is where
 	# the half that fails is legible: the panel says "High Sierra, 46K"
 	# and "Mounted read-only on drive 7", and the Finder puts up "The

@@ -946,34 +946,58 @@ typedef enum {
 } MMTrackMode;
 
 /*
- * How many tracks a sheet is described in.
+ * How many tracks a sheet is described in: ninety-nine, which is the
+ * disc's own limit and not ours.
  *
- * A disc with more than this is not refused: it is described as far as
- * this goes and SAID to be short — see MMCueSheet.truncated.  Refusing
- * whole was the first behaviour and it was worse than either alternative,
- * because a twenty-track disc's sheet is the only thing that says where
- * its data track stops, and without it the image has to be picked on its
- * own and mounted as its whole first file.
+ * Red Book numbers tracks from 1 to 99, so no CD can carry more and this
+ * bound cannot be reached by a disc that exists.  It replaces a 16 that
+ * was picked before anything called the cue parser and never revisited —
+ * and 16 was met by ordinary discs, which is the difference: a limit a
+ * user can run into is a limit, and one the format forbids is a size.
+ *
+ * The truncation machinery below stays anyway, for a sheet that declares
+ * more than ninety-nine tracks. Nothing legal produces one, but the
+ * behaviour it exists for — describe what fits and SAY the list is short
+ * — is the only honest answer if something does.
  */
-#define MM_MAX_TRACKS  16
+#define MM_MAX_TRACKS  99
 
 /*
  * How many FILE statements this holds the NAME of.
  *
- * As many as there are tracks, which is not a limit: a sheet cannot name
- * more files than it has tracks in them, so no layout can outrun this.
- * It matters because the name is what gets OPENED — the user picks the
- * sheet and the sheet says which image to mount — so a file whose name
- * was not kept is a disc that cannot be mounted at all, and "data last,
- * one file per track" is a real layout that four names would lose.
+ * Not one per track any more, and the reason is what the name is FOR: it
+ * is the file that gets opened.  Only a file containing a data track is
+ * ever opened, so only those are kept — with the ordinal of the FILE
+ * statement they came from, since they are now a sparse set — and a rip
+ * with one audio file per track spends nothing on ninety-eight names
+ * nothing can use.
+ *
+ * That also fixes what the old rule was written to protect: "data last,
+ * one file per track" kept names for the first sixteen files and lost the
+ * one at the end, which was the only one that mattered.
  */
-#define MM_MAX_CUE_FILES  MM_MAX_TRACKS
+#define MM_MAX_CUE_FILES  8
 #define MM_CUE_NAME_MAX   63
+
+/*
+ * The largest file that will be read as a cue sheet at all.
+ *
+ * Not a limit on what a sheet may describe — that is MM_MAX_TRACKS, and
+ * the text is parsed through a buffer a chunk at a time, so its length
+ * costs nothing.  This is the bound that stops a 650 MB image whose first
+ * kilobytes happen to read as text from being pulled through the disk of
+ * a Macintosh Plus before being refused.  Two and a half kilobytes per
+ * track of the longest disc there is.
+ */
+#define MM_CUE_TEXT_MAX   (250uL * 1024uL)
 
 typedef struct {
     uint8_t     number;
     MMTrackMode mode;
-    uint8_t     fileIndex;     /* which FILE it lives in                   */
+    /* Which FILE it lives in, counting every FILE statement from 0.  Two
+       bytes because a sheet may name more files than a disc has tracks,
+       and a wrapped ordinal would put a track in the wrong file. */
+    uint16_t    fileIndex;
     /*
      * Both indexes, because they answer different questions.  INDEX 01 is
      * where the track's own data starts and is what a map is built from;
@@ -995,13 +1019,17 @@ typedef struct {
 } MMCueTrack;
 
 typedef struct {
+    uint16_t   index;          /* which FILE statement this was, from 0    */
     char       name[MM_CUE_NAME_MAX + 1];
     uint8_t    nameLen;
 } MMCueFile;
 
 typedef struct {
     uint16_t   fileCount;      /* FILE statements seen                     */
-    uint16_t   namedFiles;     /* how many of them this holds the name of  */
+    uint16_t   namedFiles;     /* how many names were kept; see file[]     */
+    /* The files that hold a data track, in the order they appeared, each
+       carrying the ordinal of its FILE statement.  Sparse: index it with
+       mm_cue_file_name and never with a track's fileIndex. */
     MMCueFile  file[MM_MAX_CUE_FILES];
     uint16_t   trackCount;
     /*
@@ -1037,9 +1065,59 @@ typedef struct {
  * A sheet with more than MM_MAX_TRACKS tracks parses: the first
  * MM_MAX_TRACKS are kept, `truncated` is set, and the geometry of the
  * kept ones is unaffected — including the last one's, which comes from
- * the first track that did not fit.
+ * the first track that did not fit.  No legal disc reaches that.
  */
 MMStatus mm_cue_parse(const char *text, uint32_t len, MMCueSheet *out);
+
+/*
+ * The same parse, a piece of the text at a time.
+ *
+ * A ninety-nine track sheet with a title on every track is ten or twelve
+ * kilobytes, and reading it whole would mean a buffer of that size on a
+ * machine with a megabyte in it — so the platform layer reads through a
+ * buffer it already has and hands over what it has got.  The parser holds
+ * its place in MMCueParse; the sheet is the same sheet either way, which
+ * is what the chunk-size sweep in the tests checks.
+ *
+ * MMCueParse is the caller's to allocate and opaque to the caller.
+ *
+ * `used` comes back as the number of bytes consumed, which always ends
+ * just past a line terminator — the caller keeps the rest and puts the
+ * next read after it.  When `atEnd` is set the remainder is parsed as a
+ * final line and everything is consumed.
+ *
+ * `capacity` is the whole of the caller's buffer, and it is here so that
+ * one failure belongs to the parser rather than to every caller: a full
+ * buffer with no line terminator in it is a cue line longer than
+ * anything the caller can ever hold, which is not a cue sheet, and
+ * returning "nothing consumed, ask me again" would be a caller that
+ * cannot make progress — on a Macintosh, a machine that stops.
+ */
+typedef struct {
+    int32_t    cur;            /* which track INDEX lines belong to        */
+    uint16_t   pendingLen;     /* the current FILE's name, until a data    */
+    char       pending[MM_CUE_NAME_MAX + 1];   /* track shows it is wanted */
+    MMCueTrack sink;           /* dropped tracks past `beyond`             */
+} MMCueParse;
+
+void     mm_cue_parse_begin(MMCueSheet *out, MMCueParse *state);
+MMStatus mm_cue_parse_chunk(const char *text, uint32_t len, uint32_t capacity,
+                            int atEnd, MMCueSheet *out, MMCueParse *state,
+                            uint32_t *used);
+MMStatus mm_cue_parse_end(MMCueSheet *out, MMCueParse *state);
+
+/*
+ * The name of the file a track lives in, by the ordinal in
+ * MMCueTrack.fileIndex.
+ *
+ * kMMErrNotFound when no name was kept for it, which is the ordinary
+ * answer for a file holding only audio: nothing opens one, so nothing
+ * stores its name.  The caller that wants to OPEN a file is asking about
+ * one mm_cue_mount_target chose, and that one has a name unless more
+ * than MM_MAX_CUE_FILES files carried data tracks.
+ */
+MMStatus mm_cue_file_name(const MMCueSheet *sheet, uint16_t fileIndex,
+                          const char **name, uint8_t *len);
 
 /*
  * Does this look like cue-sheet text at all?

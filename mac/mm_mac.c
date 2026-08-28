@@ -381,11 +381,19 @@ static MMStatus capture_fail(MMCapture *cap, OSErr err, MMStatus st)
  * beside an image: decision 30 and OPEN_ITEMS part 1.  A sheet is used
  * when the user hands us one, and a lone image is detected as itself.
  *
- * The sheet must fit in the buffer whole.  A sheet cut off at the end of
- * it describes a disc with fewer tracks than it has, and the track after
- * the data one is what says where the data stops — so a truncated sheet
- * is not a shorter answer, it is a wrong one.  It parses or it is refused
- * by name.
+ * The sheet does NOT have to fit in the buffer.  It used to: a file
+ * longer than the two-kilobyte scratch was not read as one at all, which
+ * put a limit on the disc rather than on the buffer — ninety-nine tracks
+ * with a title on each is ten kilobytes of text, and a forty-track
+ * soundtrack is past two.  It is read through the same buffer a chunk at
+ * a time and parsed as it goes, so what a sheet may describe is bounded
+ * by the disc (MM_MAX_TRACKS) and not by what is in front of it.
+ *
+ * What the first chunk decides is only whether this is a sheet at all,
+ * and that is safe to decide there: a cue sheet's FILE and TRACK lines
+ * are in its first hundred bytes, and a binary file fails the text test
+ * within a line or two.  A file that is not text is never read past the
+ * first chunk.
  *
  * Returns 0 for "not a sheet, carry on with this file", 1 for "a sheet,
  * and *st says what came of it".
@@ -394,32 +402,82 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
                             uint32_t fileBytes, MMStatus *st)
 {
     ParamBlockRec pb;
+    MMCueParse    parse;
+    uint32_t      offset = 0;      /* how much of the file has been read  */
+    uint32_t      have   = 0;      /* bytes in the buffer, unparsed       */
+    int           first  = 1;
 
     /*
-     * A disk image is at least one 512-byte block and a cue sheet is a
-     * few hundred bytes of text, so a file too big to be a sheet is not
-     * read as one — which also keeps this off the front of every 650 MB
-     * image.
+     * A disk image is at least one 512-byte block, and a cue sheet is
+     * text describing at most ninety-nine tracks.  The bound is generous
+     * — two and a half kilobytes a track — and it is here so that a file
+     * whose first chunk happens to read as text is not pulled through a
+     * Macintosh's disk in its entirety before being refused.
      */
-    if (fileBytes == 0u || fileBytes > (uint32_t)sizeof work->scratch)
+    if (fileBytes == 0u || fileBytes > MM_CUE_TEXT_MAX)
         return 0;
 
-    pb.ioParam.ioCompletion = 0;
-    pb.ioParam.ioRefNum     = cap->file.refNum;
-    pb.ioParam.ioBuffer     = (Ptr)work->scratch;
-    pb.ioParam.ioReqCount   = (long)fileBytes;
-    pb.ioParam.ioPosMode    = fsFromStart;
-    pb.ioParam.ioPosOffset  = 0;
-    if (PBReadSync(&pb) != noErr || pb.ioParam.ioActCount != (long)fileBytes)
-        return 0;
+    mm_cue_parse_begin(&work->cue, &parse);
 
-    if (!mm_cue_looks_like((const char *)work->scratch, fileBytes))
-        return 0;
+    for (;;) {
+        uint32_t want = (uint32_t)sizeof work->scratch - have;
+        uint32_t used = 0;
+        MMStatus pst;
 
-    /* From here on this file is a sheet, and every way out of it is an
-       answer about the sheet rather than about an image. */
-    if (mm_cue_parse((const char *)work->scratch, fileBytes, &work->cue)
-        != kMMOk) {
+        if (want > fileBytes - offset)
+            want = fileBytes - offset;
+
+        if (want > 0u) {
+            pb.ioParam.ioCompletion = 0;
+            pb.ioParam.ioRefNum     = cap->file.refNum;
+            pb.ioParam.ioBuffer     = (Ptr)(work->scratch + have);
+            pb.ioParam.ioReqCount   = (long)want;
+            pb.ioParam.ioPosMode    = fsFromStart;
+            pb.ioParam.ioPosOffset  = (long)offset;
+            if (PBReadSync(&pb) != noErr
+                || pb.ioParam.ioActCount != (long)want) {
+                /* Unreadable before we know what it is: not a sheet, and
+                   detection will say what it makes of the file. */
+                if (first)
+                    return 0;
+                cap->info.refused = kMMFormatCueUnreadable;
+                *st = kMMErrIO;
+                return 1;
+            }
+            have   += want;
+            offset += want;
+        }
+
+        if (first) {
+            if (!mm_cue_looks_like((const char *)work->scratch, have))
+                return 0;
+            /* From here on this file is a sheet, and every way out of it
+               is an answer about the sheet rather than about an image. */
+            first = 0;
+        }
+
+        pst = mm_cue_parse_chunk((const char *)work->scratch, have,
+                                 (uint32_t)sizeof work->scratch,
+                                 offset >= fileBytes, &work->cue, &parse,
+                                 &used);
+        if (pst != kMMOk) {
+            cap->info.refused = kMMFormatCueUnreadable;
+            *st = pst;
+            return 1;
+        }
+
+        if (offset >= fileBytes)
+            break;
+
+        /* Whatever was left is the beginning of a line, and the next read
+           goes behind it.  The copy moves down, which a forward byte loop
+           does safely. */
+        if (used < have)
+            mm_copy(work->scratch, work->scratch + used, have - used);
+        have -= used;
+    }
+
+    if (mm_cue_parse_end(&work->cue, &parse) != kMMOk) {
         cap->info.refused = kMMFormatCueUnreadable;
         *st = kMMErrCorrupt;
         return 1;
@@ -699,9 +757,10 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
          *
          * And "no data track" is only a fact about the disc when the
          * whole sheet fitted.  A sheet longer than MM_MAX_TRACKS stops
-         * at the sixteenth, so a disc whose data track comes after that
-         * has one — saying it is an audio CD would be a confident,
-         * wrong answer about somebody's disc.
+         * short of the disc, so one whose data track comes after that has
+         * one — saying it is an audio CD would be a confident, wrong
+         * answer about somebody's disc.  No legal disc has more than
+         * ninety-nine tracks, so this is now a guard rather than a case.
          */
         cap->info.refused =
             (st == kMMErrUnsupported)                       ? kMMFormatMode2XA
@@ -711,9 +770,22 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
         return st;
     }
 
-    imageName[0] = work->cue.file[fileIndex].nameLen;
-    for (i = 0; i < imageName[0]; i++)
-        imageName[i + 1] = (unsigned char)work->cue.file[fileIndex].name[i];
+    {
+        const char *sheetName = (const char *)0;
+        uint8_t     sheetNameLen = 0;
+
+        /* mm_cue_mount_target has already established that this one has
+           a name; asking again is how the name is reached, because the
+           kept names are a sparse set and not one per FILE. */
+        if (mm_cue_file_name(&work->cue, fileIndex, &sheetName,
+                             &sheetNameLen) != kMMOk) {
+            cap->info.refused = kMMFormatCueUnreadable;
+            return kMMErrNoSpace;
+        }
+        imageName[0] = sheetNameLen;
+        for (i = 0; i < sheetNameLen; i++)
+            imageName[i + 1] = (unsigned char)sheetName[i];
+    }
 
     st = capture_image(vRefNum, dirID, imageName, work, cap, &work->cue,
                        fileIndex, &wasSheet);

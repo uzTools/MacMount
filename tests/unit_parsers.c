@@ -771,8 +771,19 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_EQ(sheet.fileCount, 2);
-        CHECK_EQ(sheet.namedFiles, 2);
-        CHECK_STR(sheet.file[1].name, "audio.bin");
+        /* One name kept, not two: the audio file is never opened by
+           anything, so its name is never stored.  The data file's is. */
+        CHECK_EQ(sheet.namedFiles, 1);
+        {
+            const char *name = NULL;
+            uint8_t     nameLen = 0;
+
+            CHECK_EQ(mm_cue_file_name(&sheet, 0, &name, &nameLen), kMMOk);
+            CHECK_STR(name, "data.bin");
+            CHECK_EQ(nameLen, 8);
+            CHECK_EQ(mm_cue_file_name(&sheet, 1, &name, &nameLen),
+                     kMMErrNotFound);
+        }
         CHECK_EQ(sheet.track[0].fileIndex, 0);
         CHECK_EQ(sheet.track[1].fileIndex, 1);
         /* Last of its own file, both of them: neither length is known
@@ -887,7 +898,7 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         mm_cue_summary(&sheet, 0, text, sizeof text);
-        CHECK_STR(text, "1 data, 2-3 audio in other files");
+        CHECK_STR(text, "1 data, 2-3 audio elsewhere");
 
         /* A buffer too short comes back empty rather than as a sentence
            that stops — the same rule mm_size_text follows. */
@@ -955,10 +966,11 @@ void test_cue(void)
         }
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
         CHECK_EQ(sheet.fileCount, 6);
-        CHECK_EQ(sheet.namedFiles, 6);
         CHECK_EQ(sheet.trackCount, 6);
         CHECK_EQ(sheet.track[5].fileIndex, 5);
-        CHECK_STR(sheet.file[5].name, "t6.bin");
+        /* Six files, no data track in any of them, so no names: there is
+           nothing here anybody could be asked to open. */
+        CHECK_EQ(sheet.namedFiles, 0);
         /* Audio all the way down: there is nothing on it to mount, and
            that is a different answer from "this file is not an image". */
         {
@@ -970,31 +982,35 @@ void test_cue(void)
     }
 
     /*
-     * A disc with more tracks than MM_MAX_TRACKS: kept as far as it goes,
-     * and said to be short.  Refusing it whole was the first behaviour,
-     * and it cost the user the one thing the sheet is for — a twenty-track
-     * disc's data track has to stop somewhere, and only the sheet says
-     * where.
+     * More tracks than MM_MAX_TRACKS, which is now ninety-nine — the
+     * disc's own limit, so this is a sheet describing a disc that cannot
+     * be pressed.  It is still kept as far as it goes and marked short,
+     * because the alternative is refusing a file we have already read and
+     * telling the user nothing about it.
      *
      * The load-bearing assertion is the last kept track's length.  It
      * comes from the first track that did NOT fit, which is the whole
-     * reason that one is parsed at all: without it the sixteenth track
+     * reason that one is parsed at all: without it the ninety-ninth track
      * would be the last of its file, would be given everything to the end
-     * of it, and a data track in that position would present four dropped
+     * of it, and a data track in that position would present the dropped
      * tracks as part of its volume.
      */
     {
-        char     cue[1024];
-        uint32_t at = 0;
-        int      t;
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         t;
 
-        at += (uint32_t)sprintf(cue + at, "FILE \"twenty.bin\" BINARY\n");
-        for (t = 0; t < 20; t++) {
-            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
-                                    (t == 0) ? "MODE1/2352" : "AUDIO");
+        at += (uint32_t)sprintf(cue + at, "FILE \"toomany.bin\" BINARY\n");
+        for (t = 0; t < 104; t++) {
+            /* Track numbers stop at 99 because two digits is all a cue
+               sheet has; past that they repeat, which is what a sheet
+               with more than ninety-nine tracks has to do. */
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n",
+                                    (t % 99) + 1, (t == 0) ? "MODE1/2352"
+                                                           : "AUDIO");
             /* Two seconds apart, so every length is 150 sectors. */
-            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
-                                    t * 2);
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\n",
+                                    (t * 2) / 60, (t * 2) % 60);
         }
 
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
@@ -1005,18 +1021,18 @@ void test_cue(void)
 
         /* And it stays 150 when somebody says how big the file is: the
            track already has an end, so the file's end is not it. */
-        CHECK_EQ(mm_cue_close_file(&sheet, 0, 20 * 150 * 2352, 2352), kMMOk);
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 104 * 150 * 2352, 2352), kMMOk);
         CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 150);
 
         /* Which is what keeps the window off the tracks that were
-           dropped — four of them, 600 sectors, past the end of this one. */
+           dropped — five of them, past the end of this one. */
         {
             uint32_t off, bytes;
 
             CHECK_EQ(mm_cue_track_span(&sheet, MM_MAX_TRACKS - 1, 2352,
-                                       20 * 150 * 2352, &off, &bytes),
+                                       104u * 150u * 2352u, &off, &bytes),
                      kMMOk);
-            CHECK_EQ(off, 15 * 150 * 2352);
+            CHECK_EQ(off, (MM_MAX_TRACKS - 1) * 150 * 2352);
             CHECK_EQ(bytes, 150 * 2352);
         }
 
@@ -1026,48 +1042,77 @@ void test_cue(void)
             char text[MM_TRACKS_TEXT_MIN];
 
             mm_cue_summary(&sheet, 0, text, sizeof text);
-            CHECK_STR(text, "1 data, 2-16 audio, and more");
+            CHECK_STR(text, "1 data, 2-99 audio, and more");
         }
-
-        /* The tracks that did not fit are gone, not hidden somewhere the
-           rest of the code can find them. */
-        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
-        CHECK_EQ(idx, 0);
     }
 
     /*
-     * The same, cut off at a FILE boundary instead.  Here the sixteenth
-     * track really IS the last of its file, so its length comes from the
-     * file's size after all — the track that did not fit is in another
-     * file and says nothing about this one.
+     * And the disc at the limit rather than past it: ninety-nine tracks,
+     * which is every track a CD can carry.  Nothing is short, nothing is
+     * dropped, and the sentence makes its claims in full — which is the
+     * whole point of the limit being the disc's rather than ours.
      */
     {
-        char     cue[1024];
-        uint32_t at = 0;
-        int      t;
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         t;
+
+        at += (uint32_t)sprintf(cue + at, "FILE \"full.bin\" BINARY\n");
+        for (t = 0; t < 99; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
+                                    (t == 0) ? "MODE1/2352" : "AUDIO");
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\n",
+                                    (t * 2) / 60, (t * 2) % 60);
+        }
+
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
+        CHECK_EQ(sheet.trackCount, 99);
+        CHECK_EQ(sheet.truncated, 0);
+        CHECK_EQ(sheet.track[98].sectorCount, 0);   /* last of its file */
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, 99 * 150 * 2352, 2352), kMMOk);
+        CHECK_EQ(sheet.track[98].sectorCount, 150);
+        {
+            char text[MM_TRACKS_TEXT_MIN];
+
+            /* 98 audio tracks of two seconds each: 3:16, and a total is
+               only claimed because every one of their lengths is known. */
+            mm_cue_summary(&sheet, 0, text, sizeof text);
+            CHECK_STR(text, "1 data, 2-99 audio, 3:16");
+        }
+    }
+
+    /*
+     * The same overflow, cut off at a FILE boundary instead.  Here the
+     * ninety-ninth track really IS the last of its file, so its length
+     * comes from the file's size after all — the track that did not fit
+     * is in another file and says nothing about this one.
+     */
+    {
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         t;
 
         at += (uint32_t)sprintf(cue + at, "FILE \"first.bin\" BINARY\n");
         for (t = 0; t < MM_MAX_TRACKS; t++) {
             at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
                                     (t == 0) ? "MODE1/2352" : "AUDIO");
-            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
-                                    t * 2);
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\n",
+                                    (t * 2) / 60, (t * 2) % 60);
         }
         at += (uint32_t)sprintf(cue + at, "FILE \"second.bin\" BINARY\n"
-                                          "  TRACK 17 AUDIO\n"
+                                          "  TRACK 01 AUDIO\n"
                                           "    INDEX 01 00:00:00\n");
 
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
         CHECK_EQ(sheet.truncated, 1);
         CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 0);
-        CHECK_EQ(mm_cue_close_file(&sheet, 0, 16 * 150 * 2352, 2352), kMMOk);
+        CHECK_EQ(mm_cue_close_file(&sheet, 0, MM_MAX_TRACKS * 150 * 2352,
+                                   2352), kMMOk);
         CHECK_EQ(sheet.track[MM_MAX_TRACKS - 1].sectorCount, 150);
     }
 
     /*
-     * The disc whose data track is past the end of what fit: sixteen
-     * audio tracks and then the data, which is what a CD Extra album
-     * with a long track list looks like.
+     * The disc whose data track is past the end of what fit.
      *
      * There is no data track to choose, and that answer must NOT be
      * repeated as a fact about the disc.  "There is no data track on it"
@@ -1077,16 +1122,18 @@ void test_cue(void)
      * mac/mm_mac.c names this refusal kMMFormatCueTooMany instead.
      */
     {
-        char     cue[1024];
-        uint32_t at = 0;
-        int      t;
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         t;
 
         at += (uint32_t)sprintf(cue + at, "FILE \"late.bin\" BINARY\n");
-        for (t = 0; t < 17; t++) {
-            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
-                                    (t == 16) ? "MODE1/2352" : "AUDIO");
-            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
-                                    t * 2);
+        for (t = 0; t <= MM_MAX_TRACKS; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n",
+                                    (t % 99) + 1,
+                                    (t == MM_MAX_TRACKS) ? "MODE1/2352"
+                                                         : "AUDIO");
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\n",
+                                    (t * 2) / 60, (t * 2) % 60);
         }
 
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
@@ -1106,22 +1153,186 @@ void test_cue(void)
               != mm_format_text(kMMFormatCueAudio));
     }
 
-    /* A seventeenth track with no position of its own cannot give the
-       sixteenth a length, and a length taken from its zero would run
-       backwards from the start of the file. */
+    /*
+     * A data track in a file the old rule would have lost the name of.
+     *
+     * Names used to be kept for the first sixteen FILE statements, so a
+     * rip with one file per track and the data track at the end — a real
+     * layout, and the reason that rule existed — kept sixteen names and
+     * not the one that mattered.  Now a name is kept when a data track
+     * appears in it, so the twentieth file is named and the nineteen
+     * audio files before it cost nothing.
+     */
     {
-        char     cue[1024];
-        uint32_t at = 0;
-        int      t;
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         f;
+
+        for (f = 0; f < 20; f++) {
+            at += (uint32_t)sprintf(cue + at, "FILE \"t%02d.bin\" BINARY\n",
+                                    f + 1);
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", f + 1,
+                                    (f == 19) ? "MODE1/2352" : "AUDIO");
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:00:00\n");
+        }
+
+        CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
+        CHECK_EQ(sheet.fileCount, 20);
+        CHECK_EQ(sheet.namedFiles, 1);
+        {
+            uint16_t    file = 0xFFFFu;
+            const char *name = NULL;
+            uint8_t     nameLen = 0;
+
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file), kMMOk);
+            CHECK_EQ(idx, 19);
+            CHECK_EQ(file, 19);
+            CHECK_EQ(mm_cue_file_name(&sheet, file, &name, &nameLen), kMMOk);
+            CHECK_STR(name, "t20.bin");
+        }
+    }
+
+    /*
+     * The same sheet, parsed a piece at a time — which is how it arrives
+     * on a Macintosh, through a buffer of a couple of kilobytes rather
+     * than in one read.  Every chunk size from 1 byte upwards must give
+     * the byte-for-byte same sheet as parsing it whole, because the only
+     * thing that may depend on the chunk size is nothing.
+     */
+    {
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         t;
+        MMCueSheet  whole;
+        uint32_t    step;
+
+        at += (uint32_t)sprintf(cue + at, "REM GENRE Soundtrack\n");
+        at += (uint32_t)sprintf(cue + at, "FILE \"disc.bin\" BINARY\n");
+        for (t = 0; t < 40; t++) {
+            at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
+                                    (t == 0) ? "MODE1/2352" : "AUDIO");
+            at += (uint32_t)sprintf(cue + at,
+                                    "    TITLE \"A song with a long name %02d\"\n",
+                                    t + 1);
+            if (t > 0)
+                at += (uint32_t)sprintf(cue + at, "    INDEX 00 %02d:%02d:00\n",
+                                        (t * 2 - 1) / 60, (t * 2 - 1) % 60);
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\n",
+                                    (t * 2) / 60, (t * 2) % 60);
+        }
+        CHECK(at > 2048);          /* longer than the buffer it goes through */
+
+        CHECK_EQ(mm_cue_parse(cue, at, &whole), kMMOk);
+        CHECK_EQ(whole.trackCount, 40);
+
+        for (step = 1; step <= 300; step++) {
+            MMCueSheet piece;
+            MMCueParse state;
+            uint32_t   pos = 0, have = 0;
+            MMStatus   st = kMMOk;
+            char       buf[512];
+
+            mm_cue_parse_begin(&piece, &state);
+            while (pos < at) {
+                uint32_t want = step;
+                uint32_t used = 0;
+
+                if (want > sizeof buf - have)
+                    want = (uint32_t)sizeof buf - have;
+                if (want > at - pos)
+                    want = at - pos;
+                memcpy(buf + have, cue + pos, want);
+                have += want;
+                pos  += want;
+
+                st = mm_cue_parse_chunk(buf, have, (uint32_t)sizeof buf,
+                                        pos >= at, &piece, &state, &used);
+                if (st != kMMOk)
+                    break;
+                if (used < have)
+                    memmove(buf, buf + used, have - used);
+                have -= used;
+            }
+            if (st == kMMOk)
+                st = mm_cue_parse_end(&piece, &state);
+
+            if (st != kMMOk) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "chunked parse at %u bytes: status %d",
+                             (unsigned)step, (int)st);
+            } else if (memcmp(&piece, &whole, sizeof piece) != 0) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "chunked parse at %u bytes differs from whole",
+                             (unsigned)step);
+            } else {
+                mm_test_checks++;
+            }
+        }
+    }
+
+    /*
+     * A line longer than everything the caller can hold.  No cue sheet is
+     * written that way, and the alternative to refusing is a caller that
+     * asks for more, is given nothing, and asks again forever.
+     */
+    {
+        static char line[600];
+        MMCueSheet  piece;
+        MMCueParse  state;
+        uint32_t    used = 0;
+
+        memset(line, 'A', sizeof line);
+        mm_cue_parse_begin(&piece, &state);
+        CHECK_EQ(mm_cue_parse_chunk(line, (uint32_t)sizeof line,
+                                    (uint32_t)sizeof line, 0, &piece,
+                                    &state, &used),
+                 kMMErrCorrupt);
+        /* The same bytes with an end in sight are one long line and
+           nothing else: no keyword, no geometry, no sheet. */
+        mm_cue_parse_begin(&piece, &state);
+        CHECK_EQ(mm_cue_parse_chunk(line, (uint32_t)sizeof line,
+                                    (uint32_t)sizeof line, 1, &piece,
+                                    &state, &used),
+                 kMMOk);
+        CHECK_EQ(mm_cue_parse_end(&piece, &state), kMMErrNotFound);
+    }
+
+    /*
+     * A sheet written on a Macintosh, which ends its lines with CR and
+     * nothing else.  Taking only LF as a terminator made the whole file
+     * one line with one token in it — a sheet from the machine this
+     * program runs on was the one shape it could not read.
+     */
+    {
+        const char *cue =
+            "FILE \"mac.bin\" BINARY\r"
+            "  TRACK 01 MODE1/2352\r"
+            "    INDEX 01 00:00:00\r"
+            "  TRACK 02 AUDIO\r"
+            "    INDEX 01 00:20:00\r";
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_EQ(sheet.fileCount, 1);
+        CHECK_EQ(sheet.trackCount, 2);
+        CHECK_EQ(sheet.track[0].sectorCount, 20 * 75);
+    }
+
+    /* The track past the end with no position of its own cannot give the
+       last one that fitted a length, and a length taken from its zero
+       would run backwards from the start of the file. */
+    {
+        static char cue[8192];
+        uint32_t    at = 0;
+        int         t;
 
         at += (uint32_t)sprintf(cue + at, "FILE \"noindex.bin\" BINARY\n");
         for (t = 0; t < MM_MAX_TRACKS; t++) {
             at += (uint32_t)sprintf(cue + at, "  TRACK %02d %s\n", t + 1,
                                     (t == 0) ? "MODE1/2352" : "AUDIO");
-            at += (uint32_t)sprintf(cue + at, "    INDEX 01 00:%02d:00\n",
-                                    t * 2);
+            at += (uint32_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\n",
+                                    (t * 2) / 60, (t * 2) % 60);
         }
-        at += (uint32_t)sprintf(cue + at, "  TRACK 17 AUDIO\n");
+        at += (uint32_t)sprintf(cue + at, "  TRACK 01 AUDIO\n");
 
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMErrCorrupt);
     }

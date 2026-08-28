@@ -299,30 +299,32 @@ void test_text(void)
      * of which lengthen the sentence at once.
      */
     {
-        char       line[256];
-        char       text[MM_TRACKS_TEXT_MIN];
-        MMCueSheet sheet;
-        char       cue[2048];   /* sixteen tracks of three lines each */
-        size_t     at = 0;
-        int        t;
+        char        line[256];
+        char        text[MM_TRACKS_TEXT_MIN];
+        MMCueSheet  sheet;
+        static char cue[8192];  /* ninety-nine tracks of three lines each */
+        size_t      at = 0;
+        int         t;
 
-        /* Sixteen tracks numbered 84 to 99, the first and last of them
-           data, each an hour and a quarter apart at the end so the
-           running time is as long as a CD can make it. */
+        /* Ninety-nine tracks — every one a CD can carry — the first and
+           last of them data, five minutes apart, so the running time is
+           as long as a disc can make it and the numbers are as wide. */
         at += (size_t)sprintf(cue + at, "FILE \"disc.bin\" BINARY\r\n");
-        for (t = 0; t < MM_MAX_TRACKS; t++) {
-            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n",
-                                  84 + t,
-                                  (t == 0 || t == MM_MAX_TRACKS - 1)
-                                  ? "MODE1/2352" : "AUDIO");
-            at += (size_t)sprintf(cue + at, "    INDEX 01 %02d:00:00\r\n",
-                                  t * 5);
+        for (t = 0; t < 99; t++) {
+            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n", t + 1,
+                                  (t == 0 || t == 98) ? "MODE1/2352"
+                                                      : "AUDIO");
+            at += (size_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\r\n",
+                                  (t * 45) / 60, (t * 45) % 60);
         }
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
+        CHECK_EQ(sheet.trackCount, 99);
         CHECK_EQ(mm_cue_close_file(&sheet, 0, 80u * 60u * 75u * 2352u, 2352),
                  kMMOk);
 
-        mm_cue_summary(&sheet, 0, text, sizeof text);
+        /* Read from the LAST data track, so the number in front is two
+           digits and the "of 2" is there as well. */
+        mm_cue_summary(&sheet, 98, text, sizeof text);
         strcpy(line, "Tracks: ");
         strcat(line, text);
         fits("track line", line);
@@ -330,44 +332,69 @@ void test_text(void)
         /* The same disc ripped one track per file, where the audio
            lengths are unknown and the line says so instead. */
         at = 0;
-        for (t = 0; t < MM_MAX_TRACKS; t++) {
+        for (t = 0; t < 99; t++) {
             at += (size_t)sprintf(cue + at, "FILE \"t%02d.bin\" BINARY\r\n",
-                                  84 + t);
-            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n",
-                                  84 + t, (t == 0) ? "MODE1/2352" : "AUDIO");
+                                  t + 1);
+            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n", t + 1,
+                                  (t == 0 || t == 98) ? "MODE1/2352"
+                                                      : "AUDIO");
             at += (size_t)sprintf(cue + at, "    INDEX 01 00:00:00\r\n");
         }
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
-        mm_cue_summary(&sheet, 0, text, sizeof text);
+        mm_cue_summary(&sheet, 98, text, sizeof text);
+        CHECK_STR(text, "99 data of 2, 2-98 audio elsewhere");
         strcpy(line, "Tracks: ");
         strcat(line, text);
         fits("track line, audio elsewhere", line);
 
         /*
-         * And a disc with more tracks than the sheet is kept in, which is
-         * the longest of the three: two-digit numbers, a second data
-         * track, and "and more" on the end.  It fits because "and more"
-         * REPLACES the running time and the "in other files" — a list
-         * that stopped short is not entitled to either, so the clause
-         * that says so costs nothing net.
+         * And the form that has no range in it, because a data track sits
+         * in the middle of the audio: a count instead.  This is the
+         * longest the sentence gets, and it is why the count carries no
+         * word after it and the audio is "elsewhere" rather than "in
+         * other files" — with ninety-nine tracks allowed, the older
+         * wording ran three characters past the line.
+         */
+        at = 0;
+        for (t = 0; t < 99; t++) {
+            at += (size_t)sprintf(cue + at, "FILE \"t%02d.bin\" BINARY\r\n",
+                                  t + 1);
+            at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n", t + 1,
+                                  (t == 0 || t == 49) ? "MODE1/2352"
+                                                      : "AUDIO");
+            at += (size_t)sprintf(cue + at, "    INDEX 01 00:00:00\r\n");
+        }
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
+        mm_cue_summary(&sheet, 49, text, sizeof text);
+        CHECK_STR(text, "50 data of 2, 97 audio elsewhere");
+        strcpy(line, "Tracks: ");
+        strcat(line, text);
+        fits("track line, audio not in a range", line);
+
+        /*
+         * And a sheet with more tracks than a disc can have, which is the
+         * only way the list is short now.  "and more" REPLACES the
+         * running time and the "elsewhere" — a list that stopped short is
+         * not entitled to either — so the clause that says so costs
+         * nothing net.
          */
         at = 0;
         at += (size_t)sprintf(cue + at, "FILE \"disc.bin\" BINARY\r\n");
-        for (t = 0; t < 20; t++) {
+        for (t = 0; t < 104; t++) {
             at += (size_t)sprintf(cue + at, "  TRACK %02d %s\r\n",
-                                  80 + t,
-                                  (t == 0 || t == MM_MAX_TRACKS - 1)
-                                  ? "MODE1/2352" : "AUDIO");
-            at += (size_t)sprintf(cue + at, "    INDEX 01 %02d:00:00\r\n",
-                                  t * 3);
+                                  (t % 99) + 1,
+                                  (t == 0 || t == 49) ? "MODE1/2352"
+                                                      : "AUDIO");
+            at += (size_t)sprintf(cue + at, "    INDEX 01 %02d:%02d:00\r\n",
+                                  (t * 30) / 60, (t * 30) % 60);
         }
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
         CHECK_EQ(sheet.truncated, 1);
-        mm_cue_summary(&sheet, 0, text, sizeof text);
-        CHECK_STR(text, "80 data of 2, 81-94 audio, and more");
+        mm_cue_summary(&sheet, 49, text, sizeof text);
+        CHECK_STR(text, "50 data of 2, 97 audio, and more");
         strcpy(line, "Tracks: ");
         strcat(line, text);
-        fits("track line, more tracks than fit", line);
+        fits("track line, more tracks than a disc has", line);
 
         /* And what the panel says when there is no summary to show,
            which is every case but one — including the ordinary case of a

@@ -906,7 +906,7 @@ void test_detect_cue(void)
     /* The audio is in files this one does not contain, so there is no
        running time to give and the panel says where it is instead. */
     mm_cue_summary(&sheet, track, text, sizeof text);
-    CHECK_STR(text, "1 data, 2-3 audio in other files");
+    CHECK_STR(text, "1 data, 2-3 audio elsewhere");
 
     /* The same sheet against the wrong bytes: what the sheet calls its
        data file, opened on the audio track instead — which is what a
@@ -915,6 +915,31 @@ void test_detect_cue(void)
     CHECK_EQ(detect_with_cue("cd_split_t02.bin", "cd_split_data.cue",
                              1, &sheet, &track, &sector, &info,
                              &len), kMMErrNotFound);
+
+    /*
+     * A forty-track soundtrack, whose sheet is six and a half kilobytes
+     * of text — three times the buffer a Macintosh reads it through.
+     * Every track carries a title and a performer, which is what a real
+     * ripper writes and what makes a sheet long.
+     *
+     * The whole sheet is what matters here: the data track's length
+     * comes from where track 2 begins, so a sheet cut off at the buffer
+     * would either lose the track list or, worse, keep a data track with
+     * no end.  Under the old limits this file was not read as a cue
+     * sheet at all.
+     */
+    CHECK_EQ(detect_with_cue("cd_manytracks_data.bin", "cd_manytracks.cue",
+                             1, &sheet, &track, &sector, &info,
+                             &len), kMMOk);
+    CHECK_EQ(sheet.fileCount, 40);
+    CHECK_EQ(sheet.trackCount, 40);
+    CHECK_EQ(sheet.truncated, 0);
+    CHECK_EQ(sheet.namedFiles, 1);     /* only the data track's file */
+    CHECK_EQ(track, 0);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    mm_cue_summary(&sheet, track, text, sizeof text);
+    CHECK_STR(text, "1 data, 2-40 audio elsewhere");
 
     /* ---- a sheet that does not describe this file ---- */
 
@@ -1041,6 +1066,7 @@ void test_detect_cue(void)
         static const char *kNotCue[] = {
             "iso_basic.iso", "hfs_800k.img", "dc42_800k.image",
             "cd_mode1_2352.bin", "cd_mixed_2352.bin", "garbage.bin",
+            "cd_manytracks_data.bin",
             "stuffit.sit", "binhex.hqx", "dart_800k.dart", "tiny.bin"
         };
         size_t i;

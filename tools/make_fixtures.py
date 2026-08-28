@@ -468,18 +468,30 @@ def msf(sectors):
     return "%02d:%02d:%02d" % (m, s, f)
 
 
-def cue_sheet(entries):
+def cue_sheet(entries, titles=False):
     """A cue sheet from (file name, [(number, mode, pregap, index)]) pairs.
 
     Written with CRLF, because that is what the tools that produce these
     write and a parser that only handles one line ending is a parser that
     works on the fixtures and not on anybody's disc.
+
+    titles adds the TITLE and PERFORMER lines a real ripper writes.  They
+    carry no geometry and the parser skips them — which is the point:
+    they are most of the length of a real sheet, and length is what the
+    chunked reader exists for.
     """
     out = ""
+    if titles:
+        out += 'REM GENRE Soundtrack\r\n'
+        out += 'PERFORMER "The MacMount Players"\r\n'
+        out += 'TITLE "A Disc With A Great Many Tracks On It"\r\n'
     for name, tracks in entries:
         out += 'FILE "%s" BINARY\r\n' % name
         for number, mode, pregap, index in tracks:
             out += "  TRACK %02d %s\r\n" % (number, mode)
+            if titles:
+                out += '    TITLE "Track Number %02d, A Song With A Name"\r\n' % number
+                out += '    PERFORMER "The MacMount Players"\r\n'
             if pregap is not None:
                 out += "    INDEX 00 %s\r\n" % msf(pregap)
             out += "    INDEX 01 %s\r\n" % msf(index)
@@ -826,6 +838,24 @@ def main():
         ("cd_split_t02.bin", [(2, "AUDIO", None, 0)]),
         ("cd_split_t03.bin", [(3, "AUDIO", None, 0)]),
     ]))
+
+    # 4. A soundtrack disc: one data track and thirty-nine songs, with a
+    #    title and a performer on every one of them.  Nothing about the
+    #    tracks is new — what is new is the SIZE of the sheet.  Five
+    #    kilobytes of text does not fit in the buffer a Macintosh reads
+    #    through, so until it was parsed a chunk at a time this file was
+    #    not recognised as a cue sheet at all, and the limit on what a
+    #    disc could say about itself was the limit of that buffer.
+    #
+    #    The audio is in files that do not exist here, exactly as the
+    #    split rip above: only the data track's file is ever opened, and
+    #    a fixture that carried forty minutes of silence to prove it
+    #    would be forty megabytes.
+    many = [("cd_manytracks_data.bin", [(1, "MODE1/2352", None, 0)])]
+    for n in range(2, 41):
+        many.append(("cd_manytracks_t%02d.bin" % n, [(n, "AUDIO", None, 0)]))
+    write(out_dir, "cd_manytracks_data.bin", wrap_2352(iso, mode=1))
+    write(out_dir, "cd_manytracks.cue", cue_sheet(many, titles=True))
 
     # -- Floppies ---------------------------------------------------- #
 

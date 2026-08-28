@@ -60,7 +60,10 @@ System 6 runs still happen there.
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
 | High Sierra: the same parser, shifted | ✓ | ✓ | ✓ | see below |
-| a cue sheet with more tracks than fit | ✓ | ✓ | ✓ | · |
+| a cue sheet of 99 tracks, and one past that | ✓ | ✓ | ✓ | ✓ 40 |
+| the same sheet parsed a chunk at a time | ✓ | ✓ | ✓ | ✓ |
+| a sheet longer than the buffer it is read through | — | — | ✓ | ✓ |
+| a sheet whose lines end in CR, as a Macintosh writes them | ✓ | ✓ | ✓ | · |
 | files other people's software wrote (`fixtures/real/`) | ✓ | ✓ | — | · |
 | HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
@@ -259,6 +262,7 @@ volumes. `make macextfs`.
 | `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | **nothing** | `-120` |
+| `cd_manytracks.cue` → the `.bin` it names, 40 tracks | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: `MacMount ISO 9660 fixture.` — File Manager → ISO 9660
@@ -444,7 +448,7 @@ container.
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — | `panel-sys6-dart800k-*` |
 | a mixed-mode disc, by its sheet | `cd_mixed_2352.cue`, which mounts `cd_mixed_2352.bin` — "2352-byte CD track, ISO 9660, 46K" and "Tracks: 1 data, 2-3 audio, 0:02" | — | `panel-sys6-cdmixed2352cue-*` |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, the audio counted in, "Tracks: unknown (choose the .cue file)" | — | `panel-sys6-cdmixed2352bin-*` |
-| a disc ripped one file per track | `cd_split_data.cue`, which mounts `cd_split_data.bin` — "Tracks: 1 data, 2-3 audio in other files" | — | `panel-sys6-cdsplitdatacue-*` |
+| a disc ripped one file per track | `cd_split_data.cue`, which mounts `cd_split_data.bin` — "Tracks: 1 data, 2-3 audio elsewhere" | — | `panel-sys6-cdsplitdatacue-*` |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — | `panel-sys6-cdmixed2352cue-noimage-*` |
 
 The panel calls the first of those two "MacBinary, Raw image, HFS, 800K"
@@ -470,6 +474,7 @@ answered above and what these add is a file system:
 | System 7.0.1 | `iso_basic.iso`, 4 MB | the same | `panel-sys7-isobasic-extfs-*` |
 | System 7.0.1, mixed-mode | `cd_mixed_2352.cue`, 4 MB | the same | `panel-sys7-cdmixed2352cue-extfs-*` |
 | a High Sierra volume | `hs_basic.iso`, on drive 7 | "The disk MACMOUNT TEST is damaged and can't be used" | `panel-sys6-hsbasiciso-extfs-*` |
+| a forty-track soundtrack, by its sheet | `cd_manytracks.cue`, which mounts `cd_manytracks_data.bin`, on drive 7 | `MACMOUNT TEST`, 2 items, 46K in disk | `panel-sys6-cdmanytrackscue-extfs-*` |
 
 The panel calls the second one "2352-byte CD track, ISO 9660, 46K",
 volume `MACMOUNT TEST`, and then "Mounted read-only on drive 7" — the
@@ -609,6 +614,12 @@ plus one unbreakable 32-character word wrapped the name onto a line that
 was never drawn. The label was there, so the line looked present. Nothing
 but an image with a name long enough to truncate would have shown it, and
 none had ever been put in front of the panel. `PROGRESS.md` M14.
+
+**"elsewhere" is a re-photograph, not a rewritten caption.** That line
+said "in other files" until the track limit became the disc's own
+ninety-nine: the numbers in the sentence grew and its longest form ran
+past the panel's line, so two words were shortened and this row was run
+again rather than edited. `PROGRESS.md` M23.
 
 **Every fixture a user could plausibly point the panel at has now been
 clicked on.** What is left unclicked is `hybrid_apm_iso.img`, which the

@@ -92,6 +92,9 @@ static inline void mm_zero(void *p, uint32_t n)
         b[i] = 0;
 }
 
+/* Forward, byte at a time — which also makes it safe for an overlap that
+   moves DOWN, as shifting the tail of a buffer to its front does.  An
+   overlap the other way would need a backward loop and there is none. */
 static inline void mm_copy(void *dst, const void *src, uint32_t n)
 {
     uint8_t       *d = (uint8_t *)dst;

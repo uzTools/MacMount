@@ -597,28 +597,44 @@ multi-session discs, and Mode 2 / XA, which is refused on purpose.
   is going looking for a sheet the user did not pick.
 
   ~~**What is left, and it is one thing.** A disc with more than
-  `MM_MAX_TRACKS` tracks is refused whole.~~ Closed, and it turned out to
-  be one line more than this item predicted. The first sixteen tracks are
-  kept, `MMCueSheet.truncated` is set and `mm_cue_summary` ends "and
-  more" — and the sentence *drops* the running time and the "in other
-  files" clause rather than adding to them, because each of those is a
-  claim about the whole disc that a short list cannot support.
+  `MM_MAX_TRACKS` tracks is refused whole.~~ Closed twice. First by
+  keeping the tracks that fit and saying the list was short; then by
+  asking why the limit was sixteen at all and finding that it was nobody's
+  conclusion — it came in with the first commit, before anything called
+  the parser. It is ninety-nine now, which is Red Book's own limit, so no
+  disc that exists can reach it.
 
-  The line this item did not foresee: the first track that does **not**
-  fit is still parsed, into `MMCueSheet.beyond`, because it is what says
-  where the sixteenth stops. Without it the sixteenth would be the last
-  of its file, `mm_cue_close_file` would give it everything to the end,
-  and a data track in that position would present the dropped tracks as
-  part of its volume — decision 19, arriving from the other direction.
+  What that cost, since neither budget behind the 16 was about tracks: the
+  filename slots stopped being one per track and are kept only for files
+  holding a data track (which also fixed "data last, one file per track",
+  the very layout the old rule was written for), and the sheet is parsed a
+  chunk at a time instead of having to fit in a 2 KB buffer — a real
+  ripper's sheet is about 120 bytes a track, so that buffer, not the
+  constant, was what a forty-track disc actually hit. `PROGRESS.md` M23.
+
+  The truncation machinery stays, and is now unreachable by any legal
+  disc — which is where it belongs. A sheet declaring a hundredth track
+  keeps the ninety-nine that fit, sets `MMCueSheet.truncated`, and ends
+  its sentence "and more" in place of the running time and the
+  "elsewhere" clause, because each of those is a claim about the whole
+  disc that a short list cannot support. `MMCueSheet.beyond` keeps the
+  first track that did not fit, for the one thing it is good for: saying
+  where the last one that did fit stops. Without it that track would be
+  the last of its file, `mm_cue_close_file` would give it everything to
+  the end, and a data track in that position would present the dropped
+  ones as part of its volume — decision 19, arriving from the other
+  direction.
 
   And one refusal had to be split, because truncation made it false: a
-  disc whose data track is past the sixteenth has one, so "Audio CD:
-  there is no data track on it" is now reserved for sheets that fitted
+  disc whose data track is past the end of what fit has one, so "Audio
+  CD: there is no data track on it" is reserved for sheets that fitted
   and `kMMFormatCueTooMany` says the other thing.
 
-  Not run on a Macintosh: no such disc image exists in the fixtures, and
-  the sentence is held to the panel's width by `tests/unit_text.c`
-  instead.
+  Not run on a Macintosh: **the truncated case**, since no disc has more
+  than ninety-nine tracks and no fixture pretends to. The sentence is
+  held to the panel's width by `tests/unit_text.c` instead. The
+  forty-track case that used to be truncated now mounts on one —
+  `VERIFIED.md`.
 
 - **Multi-session discs.** Still open, and it is not the same problem. A
   cue sheet describes tracks, not sessions, and a hybrid Macintosh/PC

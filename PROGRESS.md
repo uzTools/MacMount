@@ -1243,6 +1243,96 @@ the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
 
 ---
 
+## M23 — the limit on tracks was ours, and it is gone
+
+`include/macmount.h`, `src/mm_cue.c`, `mac/mm_mac.c`, `tools/make_fixtures.py`,
+the tests, two new fixtures. **No change to the driver, the map, the
+transfer engine or the composition.**
+
+`MM_MAX_TRACKS` was 16. It arrived in the first commit of the core, before
+anything called the cue parser, and nothing had revisited it — so the
+number was never a conclusion, and ordinary discs met it. It is now **99**,
+which is the disc's own limit: Red Book numbers tracks 1 to 99, so the
+bound cannot be reached by a CD that exists.
+
+Two budgets held it at 16, and neither was about tracks.
+
+**The parsed sheet.** `MMCueSheet` was 1524 bytes on m68k, and 1040 of
+those were sixteen filename slots — because `MM_MAX_CUE_FILES` was defined
+as `MM_MAX_TRACKS`, so each track cost 93 bytes rather than 28. At
+ninety-nine tracks that rule would have made the sheet nine kilobytes.
+Names are now kept only for files that hold a **data track**, which is the
+only kind of file anything ever opens, and carry the ordinal of the FILE
+statement they came from. Eight slots, and a rip with one audio file per
+track spends nothing.
+
+That also fixed what the old rule existed to protect. "Data last, one file
+per track" is a real layout; the old code kept names for the first sixteen
+files and lost the one at the end, which was the only one that mattered.
+There is a test for exactly that: twenty files, data in the twentieth, and
+its name is the one that is kept.
+
+**The sheet text, which is the one that actually bound.** A cue file
+larger than the 2 KB scratch buffer was not read as a sheet *at all* —
+`picked_cue_sheet` refused it by size before looking. A minimal sheet is
+~40 bytes a track, but the ones real rippers write carry `TITLE` and
+`PERFORMER` on every track and run to ~120, so the true ceiling was
+about sixteen tracks: the limit and the buffer met by coincidence.
+
+It is now parsed a chunk at a time — `mm_cue_parse_begin`,
+`mm_cue_parse_chunk`, `mm_cue_parse_end` — through the buffer the platform
+layer already has, in constant memory. `mm_cue_parse` is the one-shot
+wrapper over the same code, so every existing caller and test is
+unchanged. What a sheet may describe is now bounded by the disc.
+
+`capacity` is a parameter of the chunk call rather than a caller's
+responsibility, and that is deliberate: a full buffer with no line
+terminator in it is a line longer than anything the caller can hold, and
+answering "nothing consumed, ask me again" would be a caller that never
+moves — on a Macintosh, a machine that stops. `MM_CUE_TEXT_MAX` (250 KB)
+is the other end of it: a bound on what will be pulled through a Plus's
+disk before a file whose first kilobytes read as text is refused.
+
+**The equivalence is what the test checks, not the arithmetic.** The same
+forty-track sheet is parsed at every chunk size from 1 to 300 bytes
+through a 512-byte buffer, and each result is compared byte for byte with
+the whole-text parse. A chunked parser that agrees with itself at one size
+proves nothing; the only property worth asserting is that the chunk size
+changes nothing at all.
+
+**Found on the way: a sheet written on a Macintosh did not parse.**
+`cue_line_end` stopped at LF only, so a CR-terminated file — which is what
+a Macintosh text editor writes — was one enormous line with a single token
+in it. Both terminators end a line now. The one machine this program runs
+on was the one whose sheets it could not read.
+
+**And the sentence had to get shorter.** With ninety-nine tracks the
+numbers in "1 data, 2-9 audio, 41:07" grew, and the longest form ran past
+the 44 characters the panel's line holds. Two words paid for it: the audio
+is "elsewhere" rather than "in other files", and the count form — used
+when a data track sits between the audio tracks, so there is no range to
+give — is "97 audio" rather than "97 audio tracks". `tests/unit_text.c`
+now measures four worst cases built from ninety-nine-track sheets rather
+than sixteen-track ones.
+
+**On a Macintosh Plus, System 6.0.8, at the 1 MB floor.**
+`cd_manytracks.cue` is a forty-track soundtrack whose sheet is 6,709 bytes
+— three times the buffer it is read through. The probe reports `cue state
+1`, "1 data, 2-40 audio elsewhere", 46 of 46 blocks agreeing with the
+disk, the volume mounted on drive 7 with `MACMOUNT TEST` and 23 blocks,
+`README.TXT` and `DATA.BIN` listed, and the file read back. The panel
+mounts the same disc by clicking, with the Finder resident.
+
+That last part is also the memory result: `MMCueSheet` grew from 1524 to
+3352 bytes and `MMMacWork` from 4852 to 6680, so the panel's single handle
+went from about 8.5 KB to about 10.3 KB. On the machine with the least
+room this project targets, and it was measured rather than reasoned about.
+
+`make check` is green — 405,034 checks on the host, under ASan/UBSan and
+the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the
