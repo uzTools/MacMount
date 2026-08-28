@@ -464,13 +464,10 @@ macextfs: macapp cdev
 	# every run above and, until this fixture, with nothing ever put in
 	# front of it.
 	#
-	# This run does NOT succeed all the way, and it is here so that the
-	# part that does is repeatable: the volume mounts, High Sierra File
-	# Access claims it and reports its name and its 23 blocks, and then
-	# the root directory lists nothing and opening a file in it is -120.
-	# VERIFIED.md has what that means and OPEN_ITEMS 2.3 has what to try
-	# next; the map is verified by the 46 blocks compared above it, as
-	# everywhere else here.
+	# The blocks this one asks for are the interesting part of the
+	# output: the probe prints them, and they are what showed that the
+	# translator was reading the path table and stopping there when the
+	# fixture had the record layout wrong.  MACOS-NOTES.md has it.
 	python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/hs_basic.iso \
 	    -o build/vmac/hs-extfs-sys6-1M.png
@@ -498,11 +495,9 @@ macextfs: macapp cdev
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_manytracks.cue \
 	    --companion fixtures/cd_manytracks_data.bin
-	# The same High Sierra image with a Finder in memory, which is where
-	# the half that fails is legible: the panel says "High Sierra, 46K"
-	# and "Mounted read-only on drive 7", and the Finder puts up "The
-	# disk MACMOUNT TEST is damaged and can't be used."  Two photographs
-	# of one volume, and they are the finding.
+	# The same High Sierra image with a Finder in memory: the panel says
+	# "High Sierra, 46K" and "Mounted read-only on drive 7", and the
+	# Finder opens the volume and lists what is in it.
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/hs_basic.iso
 	# The disc whose data track is not at the start of the file: a

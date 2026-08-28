@@ -1333,6 +1333,79 @@ the alignment sanitizer, as 32-bit, and on big-endian m68k under qemu.
 
 ---
 
+## M24 — High Sierra reads, and an instrument that says why not
+
+`mac/mm_probe.c`, `tools/make_fixtures.py`, the docs. **No change to the
+core, the driver, the map or the panel** — the thing that was wrong was a
+fixture, and the thing that was missing was a way to see it.
+
+M22 left High Sierra half-done: `hs_basic.iso` mounted, Apple's High
+Sierra File Access claimed it and reported the right name and the right
+23 blocks, and then the root directory listed nothing, `PBOpen` answered
+`-120`, and a Finder in memory called the disk damaged. Two fixture
+variants had been tried against the machine and neither moved it. That is
+the state this milestone started from: a volume that mounts and looks
+like a working volume, which is the failure decision 19 is about.
+
+**The instrument first.** `say_asked_blocks` reads the driver's own log
+after a mount and prints the volume blocks the file system asked for, in
+order. The driver has logged one line per Prime call since M17; nothing
+had ever read them back for this, and the mount seen from the other side
+is a different measurement from anything else the probe does — it says
+what the *translator* went looking for rather than what we can serve.
+Two runs, side by side:
+
+    ISO 9660      blocks asked for 10   2 0 64 0 64 68 64 76 80 84
+    High Sierra   blocks asked for  6   2 0 64   68 64 76
+
+Sector 16 is blocks 64-67, the volume descriptor; 17 is 68, the
+terminator; 19 is 76, the big-endian path table; 20 is 80, the root
+directory. Both read the path table. Only one went on to the root. Six
+numbers turned "something is wrong somewhere in a format nobody
+documents" into one structure, and they took an afternoon's worth of
+guessing off the table.
+
+**Then a real disc, rather than a third guess.** The PC-SIG Library on CD
+ROM, Ninth Edition (1990), on the Internet Archive, is a genuine High
+Sierra disc — `CDROM` at byte 9 of sector 16. Three HTTP range requests
+read its descriptor and the path tables its own pointers name, out of a
+530 MB file nobody had to download. A High Sierra path table record is:
+
+    extent (4) | ext attr len (1) | name len (1) | parent (2) | name
+
+The **extent comes first**, where ISO 9660 puts the two length bytes, and
+those two bytes are in the opposite order as well. Both readings tried
+before — the one in Linux's `hs_path_table` struct and the one ISO 9660
+inherited — put a length first, so Apple's module was taking the extent's
+leading bytes as a name length, finding nothing it could use, and
+stopping. The same disc confirmed the descriptor offsets the disassembly
+had already given: L path table at 148, **M at 164**, root directory
+record at 180, file structure version 1 at 854.
+
+**On a Macintosh Plus, System 6.0.8, at the 1 MB floor**, with the
+corrected fixture: the volume mounts, the root lists `README.TXT` and
+`DATA.BIN`, the File Manager reads "MacMount High Sierra disc." back out,
+and the block list is the ISO shape — `2 0 64 68 64 76 80 84 84`. The
+panel mounts it by clicking with the Finder resident, and the Finder
+opens the volume and lists both files. All three of Apple's translators
+now have something to do.
+
+Three things this is worth remembering for, past the format:
+
+- **The measurement that ended it cost less than the guesses.** Two
+  fixture variants had already been through the emulator; the instrument
+  that showed where the reader stopped was about eighty lines and is now
+  part of every probe run.
+- **A real artefact beats a specification you cannot find.** Two
+  documented-looking readings were both wrong, and one disc settled it in
+  three range requests.
+- **`fsver = 1`.** The real disc carries it, ours carried 0, and Apple's
+  validator tolerates either — so it changed nothing and was set anyway.
+  A fixture that only satisfies the reader that wrote it is not a
+  fixture, and that lesson is now on its third format.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

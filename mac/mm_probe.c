@@ -454,6 +454,103 @@ static void say_deferred_task(void)
     say2("DTInstall trap  ", (dt != unimpl) ? 1L : 0L);
 }
 
+
+/*
+ * Which blocks the file system actually asked us for.
+ *
+ * The driver logs one line per Prime call with the volume block it
+ * started at, and that list is the only way to see a mount from the OTHER
+ * side: what the File Manager — or, for an ISO 9660 or High Sierra
+ * volume, Apple's translator — went looking for, in the order it looked.
+ *
+ * It exists because of a mount that succeeded and then had an empty root
+ * directory.  Everything on our side of that was verified: the map agreed
+ * with the disk over every block compared, and the volume named itself
+ * correctly.  What was left was which structure the translator read
+ * before it gave up, and on a 2048-byte-sector disc the answer is a block
+ * number: sector 16 is the volume descriptor (blocks 64-67), 18 and 19
+ * are the path tables (72-79), 20 is the root directory (80-83).
+ *
+ * Printed as a list of numbers rather than as the log itself, because the
+ * log is a line per read and the screen is not.
+ */
+static void say_asked_blocks(short drvrRef)
+{
+    static char   logBuf[MM_DRVR_LOG_BYTES];
+    unsigned char line[64];
+    unsigned char num[32];
+    long          avail = 0, size = 0, got;
+    int           direct = 0;
+    long          i = 0;
+    short         n = 0, shown = 0;
+    long          reads = 0;
+
+    got = mm_mac_log_read(drvrRef, logBuf, (long)sizeof(logBuf),
+                          &avail, &size, &direct);
+    if (got <= 0) {
+        say2("blocks asked for", got);
+        return;
+    }
+
+    /* A wrapped ring begins mid-line, and that fragment is not a record. */
+    if (got < avail || (size > 0 && avail >= size)) {
+        while (i < got && logBuf[i] != '\n')
+            i++;
+        if (i < got)
+            i++;
+    }
+
+    while (i < got) {
+        long start = i, value = 0;
+        int  isRead;
+
+        while (i < got && logBuf[i] != '\n')
+            i++;
+
+        /* "read", "readnow", "readasy" and "readerr" all begin a read.
+           Matching only the one Mini vMac produces would leave this
+           quietly empty on a machine whose disk defers. */
+        isRead = (i - start > 5)
+                 && logBuf[start] == 'r' && logBuf[start + 1] == 'e'
+                 && logBuf[start + 2] == 'a' && logBuf[start + 3] == 'd';
+        if (isRead) {
+            long p = start + 4;
+
+            while (p < i && (logBuf[p] < '0' || logBuf[p] > '9'))
+                p++;
+            while (p < i && logBuf[p] >= '0' && logBuf[p] <= '9')
+                value = value * 10 + (long)(logBuf[p++] - '0');
+
+            reads++;
+            if (shown < 48) {
+                short k;
+
+                NumToString(value, num);
+                if (n + num[0] + 1 > 36) {
+                    line[0] = (unsigned char)n;
+                    next_line();
+                    DrawString(line);
+                    n = 0;
+                }
+                if (n > 0)
+                    line[++n] = ' ';
+                for (k = 1; k <= num[0]; k++)
+                    line[++n] = num[k];
+                shown++;
+            }
+        }
+        if (i < got)
+            i++;
+    }
+
+    say2("blocks asked for", reads);
+    if (n > 0) {
+        line[0] = (unsigned char)n;
+        next_line();
+        DrawString(line);
+    }
+}
+
 /* ------------------------------------------------------------------ */
 
 /*
@@ -932,6 +1029,14 @@ static void run(void)
                 FSClose(inner);
             }
         }
+
+        /*
+         * And the same mount from the other side: the blocks the file
+         * system asked us for, in order.  Read here rather than at the
+         * end, because everything below issues reads of its own and they
+         * would bury the ones this is about.
+         */
+        say_asked_blocks(drvrRef);
 
         /*
          * ---- an asynchronous read, straight at the driver ----

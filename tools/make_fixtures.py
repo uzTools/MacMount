@@ -217,15 +217,23 @@ def hs_dir_record(lba, length, flags, name):
 def hs_path_table(root_lba, big):
     """The path table for a volume whose only directory is the root.
 
-    A High Sierra record begins with a two-byte name length where ISO
-    9660 has one byte and an extended-attribute byte.  In the
-    little-endian copy those are the same bytes either way; in the
-    big-endian copy they are not, and the big-endian copy is the one a
-    68000 reads."""
+    A High Sierra record puts the EXTENT first, where ISO 9660 puts the
+    two length bytes:
+
+        extent (4, single-endian) | ext attr len (1) | name len (1) |
+        parent (2, single-endian) | name, padded to an even length
+
+    Read off a real one — The PC-SIG Library on CD ROM, Ninth Edition,
+    1990 — rather than reasoned about, because two readings that both
+    looked right were both wrong.  Apple's High Sierra File Access reads
+    this table and nothing else to find a directory: with the ISO order
+    here it took the extent's first bytes as a name length, gave up, and
+    left a volume that mounts with an empty root.  VERIFIED.md has the
+    block numbers that showed where it stopped."""
     name = b"\x00"
     end = ">" if big else "<"
-    rec = struct.pack(end + "H", len(name))
-    rec += struct.pack(end + "I", root_lba)
+    rec = struct.pack(end + "I", root_lba)
+    rec += bytes([0, len(name)])         # extended attributes, then name
     rec += struct.pack(end + "H", 1)     # parent: the root is its own
     rec += name
     if len(rec) % 2:
@@ -252,6 +260,11 @@ def hs_svd(volume_id, space_blocks, root_lba, root_len, self_lba,
     s[148:152] = struct.pack("<I", lpt_lba)      # mandatory L path table
     s[164:168] = struct.pack(">I", mpt_lba)      # mandatory M path table
     s[180:214] = hs_dir_record(root_lba, root_len, 0x02, b"\x00")
+    # File structure version.  Apple's module tolerates 0 and wants 1 —
+    # its validator tests for both, and the real disc this format was read
+    # off carries 1.  A fixture that only satisfies the reader that wrote
+    # it is not a fixture.
+    s[854] = 1
     return bytes(s)
 
 

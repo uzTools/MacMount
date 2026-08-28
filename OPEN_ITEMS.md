@@ -325,44 +325,39 @@ What is left, none of it architectural:
   an ISO: right now it reports the number the system gave it (`-57` on
   System 6, `-58` on System 7), which is accurate and does not tell the
   user what to install. That is a string, and it belongs with §2.6.
-- **High Sierra mounts and cannot be read, and this is now the open
-  question of this section.** There is a fixture — `hs_basic.iso`, written
-  by `tools/make_fixtures.py` — the core recognises it and names it
-  (`kMMFSHighSierra`, its own name and not "ISO 9660"), the map is
-  verified by 46 of 46 blocks, `PBMountVol` succeeds and **High Sierra
-  File Access claims the volume**: right name, right 23 blocks, "Mounted
-  read-only on drive 7" on the panel. Then the root directory lists
-  nothing, `PBOpen` answers `-120`, and a Finder in memory says the disk
-  is damaged.
+- ~~**High Sierra mounts and cannot be read.**~~ **Closed: it reads.**
+  `hs_basic.iso` is identified as High Sierra and named apart from ISO
+  9660 (the two need different extensions installed, so calling it the
+  wrong one sends the user after the wrong file), the map is verified by
+  46 of 46 blocks, and on a Macintosh Plus under System 6.0.8 at the
+  1 MB floor **Apple's High Sierra File Access mounts it, the Finder
+  lists `README.TXT` and `DATA.BIN`, and the File Manager reads the file
+  back**. The third of Apple's three translators now has something to do.
 
-  "No reason to think it differs" was the assumption this item carried,
-  and it was wrong. What is known:
+  It was the fixture, as suspected, and what found it was an instrument
+  rather than another guess. `say_asked_blocks` in `mac/mm_probe.c` reads
+  the driver's log after a mount and prints the volume blocks the file
+  system asked for, in order — the mount seen from the other side. The
+  two runs side by side said where it stopped:
 
-  - It is the fixture that is suspect, not the driver. The 46 blocks are
-    what verifies the map, and nothing about this volume reaches the
-    driver differently from an ISO 9660 one.
-  - It is the same failure shape `iso_basic.iso` had with `path table
-    size 0` — mounts, names itself, empty root — which is what makes the
-    path table the first suspect.
-  - Three variants have been tried on the machine and none changed it:
-    the two readings of a High Sierra path-table record's two-byte name
-    length, and the table's location written into every optional
-    descriptor slot as well as the mandatory one at 164.
-  - Apple's module has been disassembled far enough to know what its
-    descriptor validator checks — type byte at 8, file structure version
-    at 854 (1, or 0 tolerated), path table size at 140 equal to its
-    big-endian copy at 144 — and this fixture passes all of it, which is
-    why it mounts. `MACOS-NOTES.md` has the table.
+      ISO 9660      2 0 64 0 64 68 64 76 80 84
+      High Sierra   2 0 64   68 64 76
 
-  What would close it, cheapest first. **Find out which sectors the
-  module actually reads**: the driver already logs every Prime call, and
-  the sector numbers would say whether it read the path tables (18, 19),
-  the root directory (20), or stopped before either — that is one
-  screenful of the log against `mm_mac_log_read`, and it turns guessing
-  into reading. Failing that, a **real High Sierra disc image** to compare
-  against, which none of the searching for this milestone found. The
-  module's directory code is behind C++ virtual dispatch, so following it
-  further in the disassembly is a bigger job than either.
+  Sector 16 is blocks 64-67 (the descriptor), 17 is 68 (the terminator),
+  19 is 76 (the big-endian path table), 20 is 80 (the root directory).
+  Both read the path table; only one went on to the root. That turned
+  "something is wrong somewhere" into one structure.
+
+  The structure was then settled against a **real High Sierra disc** —
+  The PC-SIG Library on CD ROM, Ninth Edition (1990), on the Internet
+  Archive — read with HTTP range requests: 2 KB at sector 16 for the
+  descriptor, then the path tables its own pointers name. A High Sierra
+  path table record puts the **extent first**, where ISO 9660 puts the
+  two length bytes, and swaps those two bytes as well. Both readings
+  tried before that were wrong in the same way, and each of them produced
+  a volume that mounted and looked like a working volume — decision 19's
+  failure, arriving through a fixture. `MACOS-NOTES.md` has the layout.
+
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
 - **A hybrid disc** — `hybrid_apm_iso.img` — still exposes its HFS
   partition by preference (decision 4 and `src/mm_detect.c`). Now that

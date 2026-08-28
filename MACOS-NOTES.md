@@ -197,12 +197,46 @@ table size to agree. It answers `-60` (`badMDBErr`) for the first two and
 `-58` (`extFSErr`) for the third — which is the technote's list of common
 authoring bugs, enforced.
 
-`hs_basic.iso` passes all of them, which is why it mounts. What it does
-not do is produce a readable root directory, and the reason is not in
-this routine. See `OPEN_ITEMS.md` §2.3.
+`hs_basic.iso` passes all of them, which is why it mounts.
 
 *Where:* `tools/make_fixtures.py` writes both descriptors; the offsets
 above are what its `hs_svd` has to satisfy.
+
+### A High Sierra path table record puts the extent first
+
+The record layouts are not the same, and this is the one difference that
+is not a displacement:
+
+```
+High Sierra:  extent (4) | ext attr len (1) | name len (1) |
+              parent (2) | name, padded to even
+ISO 9660:     name len (1) | ext attr len (1) | extent (4) |
+              parent (2) | name, padded to even
+```
+
+Single-endian, per table: LSB in the type-L copy, MSB in the type-M copy.
+The two length bytes are in the *opposite order* to ISO 9660's as well,
+which is invisible for the root — both are `00 01` — and matters for
+every named directory.
+
+This cost a day. Apple's High Sierra File Access finds directories
+through the path table and reads nothing else: with an ISO-ordered record
+it takes the extent's first bytes as a name length, gives up, and leaves
+a volume that **mounts, names itself correctly, reports the right size,
+and has an empty root**. The Finder then says the disk is damaged. Two
+plausible readings were tried against the machine and both failed, and
+the thing that settled it was a real disc — The PC-SIG Library on CD ROM,
+Ninth Edition (1990), on the Internet Archive — read through HTTP range
+requests at sector 16 and at the path tables its descriptor points to.
+
+The path table pointers in a High Sierra descriptor are four bytes each
+at 148 (L, mandatory), 152-160 (three optional L copies), **164 (M,
+mandatory)** and 168-176 (three optional M copies), ending exactly where
+the root directory record begins at 180. The real disc has 34 at 148 and
+98 at 164 and zeros in the optional slots.
+
+*Symptom:* a High Sierra volume that mounts with nothing in its root.
+*Where:* `tools/make_fixtures.py`, `hs_path_table`.
 
 ### An external file system serves the calls it chooses to
 

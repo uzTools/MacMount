@@ -59,7 +59,8 @@ System 6 runs still happen there.
 | the external file system hook is offered our drive | — | — | — | ✓ |
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
-| High Sierra: the same parser, shifted | ✓ | ✓ | ✓ | see below |
+| High Sierra: the same parser, shifted | ✓ | ✓ | ✓ | ✓ |
+| the blocks a file system asked us for, in order | — | — | ✓ | ✓ |
 | a cue sheet of 99 tracks, and one past that | ✓ | ✓ | ✓ | ✓ 40 |
 | the same sheet parsed a chunk at a time | ✓ | ✓ | ✓ | ✓ |
 | a sheet longer than the buffer it is read through | — | — | ✓ | ✓ |
@@ -261,7 +262,7 @@ volumes. `make macextfs`.
 | `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
-| `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | **nothing** | `-120` |
+| `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_manytracks.cue` → the `.bin` it names, 40 tracks | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
@@ -298,30 +299,48 @@ external file system serves the calls it chooses to, and a directory ID
 is an HFS idea. The flat `PBGetFInfo` and `PBOpen` work on both kinds of
 volume, and are what the probe uses now.
 
-**The last row is the one that says no**, and it is worth as much as the
-others. `hs_basic.iso` is a hand-written High Sierra volume — the format
-ISO 9660 was standardised from — and High Sierra File Access, installed
-beside the other two in every run above and never before given anything
-to do, **claims it**: the volume mounts, `PBGetVInfo` reports
-`MACMOUNT TEST` and its 23 blocks, and the panel says "Mounted read-only
-on drive 7". Then the root lists nothing, opening `README.TXT` is `-120`,
-and a Finder in memory puts up "The disk MACMOUNT TEST is damaged and
-can't be used".
+**High Sierra reads, and how it got there is the part worth keeping.**
+`hs_basic.iso` is a hand-written High Sierra volume — the format ISO 9660
+was standardised from — and Apple's third translator, installed beside
+the other two in every run above and never before given anything to do,
+mounts it: `MACMOUNT TEST`, 23 blocks, `README.TXT` and `DATA.BIN` listed
+by the Finder, and 27 bytes read back through the File Manager.
 
-That is the shape `iso_basic.iso` had before it grew path tables, and it
-is a fact about the fixture rather than about MacMount: the 46 blocks
-compared are what verifies the map, and nothing about this volume reaches
-the driver differently from an ISO one. Three variants were tried on the
-machine and none of them changed it — both readings of a High Sierra
-path-table record's two-byte name length, and the table's location
-written into every optional descriptor slot as well as the mandatory one.
-What Apple's module definitely checks, read out of its own code, is in
-`MACOS-NOTES.md`, and this fixture passes all of it. `OPEN_ITEMS.md` §2.3
-has what to try next.
+It did not, for a day. The volume mounted, named itself correctly,
+reported the right size — and had an empty root, with `PBOpen` answering
+`-120` and a Finder in memory calling the disk damaged. That is a volume
+that mounts and looks like a working volume, which is the failure
+`CLAUDE.md` decision 19 is about, and the same shape `iso_basic.iso` had
+before it grew path tables.
 
-**What has not run:** a High Sierra volume that can be read once it is
-mounted; and writing to any of this, which does not exist anywhere
-(§2.4).
+**What found it was an instrument, not another guess.** Two fixture
+variants had already been tried on the machine and neither moved it.
+`say_asked_blocks` in `mac/mm_probe.c` reads the driver's own log after a
+mount and prints the volume blocks the file system asked for, in order —
+the mount seen from the other side:
+
+    ISO 9660      blocks asked for 10   2 0 64 0 64 68 64 76 80 84
+    High Sierra   blocks asked for  6   2 0 64   68 64 76
+    High Sierra, once fixed          9  2 0 64 68 64 76 80 84 84
+
+Sector 16 is blocks 64-67, the volume descriptor; 17 is 68, the
+terminator; 19 is 76, the big-endian path table; 20 is 80, the root
+directory; 21 is 84, the file. Both volumes read the path table and only
+one went on to the root, which turned "something is wrong somewhere" into
+one structure.
+
+**And the structure was settled against a real disc rather than reasoned
+about again.** The PC-SIG Library on CD ROM, Ninth Edition (1990) is a
+genuine High Sierra disc on the Internet Archive; three HTTP range
+requests — 2 KB at sector 16, then the path tables its own pointers name
+— gave the record layout directly. It puts the **extent first**, where
+ISO 9660 puts the two length bytes, and swaps those two bytes as well.
+Both readings tried before were wrong the same way, and Apple's module
+was taking the extent's leading bytes as a name length. `MACOS-NOTES.md`
+has the layout and the offsets.
+
+**What has not run:** writing to any of this, which does not exist
+anywhere (§2.4).
 
 ## The control panel
 
@@ -473,7 +492,7 @@ answered above and what these add is a file system:
 | a data track 225 sectors in | `cd_audiofirst_2352.cue`, which mounts the `.bin` it names, on drive 7 | the same | `panel-sys6-cdaudiofirst2352cue-extfs-*` |
 | System 7.0.1 | `iso_basic.iso`, 4 MB | the same | `panel-sys7-isobasic-extfs-*` |
 | System 7.0.1, mixed-mode | `cd_mixed_2352.cue`, 4 MB | the same | `panel-sys7-cdmixed2352cue-extfs-*` |
-| a High Sierra volume | `hs_basic.iso`, on drive 7 | "The disk MACMOUNT TEST is damaged and can't be used" | `panel-sys6-hsbasiciso-extfs-*` |
+| a High Sierra volume | `hs_basic.iso`, on drive 7 | `MACMOUNT TEST`, 2 items, `README.TXT` and `DATA.BIN`, 46K in disk, padlocked | `panel-sys6-hsbasiciso-extfs-*` |
 | a forty-track soundtrack, by its sheet | `cd_manytracks.cue`, which mounts `cd_manytracks_data.bin`, on drive 7 | `MACMOUNT TEST`, 2 items, 46K in disk | `panel-sys6-cdmanytrackscue-extfs-*` |
 
 The panel calls the second one "2352-byte CD track, ISO 9660, 46K",
@@ -481,11 +500,11 @@ volume `MACMOUNT TEST`, and then "Mounted read-only on drive 7" — the
 same panel, the same sentence, for a CD image and for an 800K floppy
 image, which is the uniformity the product is.
 
-**And the last row is the one that went wrong**, photographed for the
-same reason the others are: the panel behind the alert says "High Sierra,
-46K" and "Mounted read-only on drive 7", so the mount and the refusal to
-read are two different things and the photograph shows both at once. The
-probe section above has what is known about why.
+**The High Sierra row was a "damaged disk" alert until the path table in
+its fixture was written the way a real disc writes one.** It is here as a
+volume like the others now, and what was in between — an instrument that
+prints the blocks the file system asked for, and a real 1990 disc read
+through range requests — is in the probe section above.
 
 **The two refusal rows above were photographed before the ISO fixtures
 gained their path tables**, so the size in those photographs is 42K where
@@ -658,12 +677,11 @@ corrected. An image made from a real disk already has one. See
 - **A fragmented image mounted from a multi-level extents tree.** The test
   volume's tree is one leaf deep; the index-node descent is covered on the
   host only.
-- **A High Sierra volume that can be READ.** There is a fixture now, and
-  High Sierra File Access claims it, names it and reports its size on a
-  Macintosh Plus at the 1 MB floor — and then its root lists nothing and
-  the Finder calls the disk damaged. "No reason to think it differs" was
-  the assumption; it does differ, and where is not yet known.
-  `OPEN_ITEMS.md` §2.3.
+- **A real High Sierra disc, mounted.** Ours is a fixture, and the
+  layout in it was read off a real one (The PC-SIG Library, Ninth
+  Edition, 1990) through range requests rather than by downloading 530 MB
+  and putting it in front of the panel. The structures agree; the disc
+  itself has never been mounted here.
 - **Audio tracks, as anything but a sentence.** They are counted, timed
   and displayed; nothing plays, extracts or maps one, and nothing is
   meant to. `OPEN_ITEMS.md` §1.
