@@ -12,9 +12,20 @@ relitigated.
 
 ## 1. Out of scope, on purpose
 
-- **Compressed images** — NDIF and UDIF/`.dmg`. Chunked decompression
-  breaks random access without a cache, and NDIF's block map lives in the
-  resource fork.
+- **Compressed images** — NDIF, UDIF/`.dmg` and **DART**. Chunked
+  decompression breaks random access without a cache, and NDIF's block
+  map lives in the resource fork.
+
+  DART is named here rather than left unmentioned because it is the one a
+  user of these machines is most likely to be holding: it was Apple's own
+  floppy archive format and a great deal of System 6 and 7 era software
+  is distributed in it. Being out of scope is not the same as being
+  unexpected, and §2.8 is about the difference.
+- **CD image containers authored on a PC** — `.nrg`, `.cdi`, `.mdf`/`.mds`,
+  `.ccd`/`.sub`. Each is a proprietary header in front of sectors we could
+  otherwise describe, and none of them is what a vintage Macintosh user
+  has. Raw `.bin`/`.cue` and raw ISO cover that audience; these are a
+  format-parsing exercise with no user behind it.
 - **HFS+** as a mounted file system, and as a host volume. Its extent
   descriptors and overflow B-tree differ from HFS, so an image sitting on
   an HFS+ volume costs a second extent walk. An HFS wrapper around HFS+ is
@@ -476,3 +487,76 @@ What is left:
   the last few lines after a refused mount is the obvious next caller,
   and `mm_mac_log_read` is where it would come from. Not built: the
   panel's window is full, and §2.6 has better uses for the space.
+
+### 2.8 Image formats not handled
+
+Three axes, and this is the container one. The file system axis is §2.3
+(High Sierra is installed and has no fixture) and `VERIFIED.md` (MFS is
+detected and has never mounted). Part 1 above has what is refused on
+purpose. What follows is what is simply absent, with what it would cost.
+
+Ranked by how likely somebody is to be holding the file.
+
+- **A MacBinary wrapper.** `.img.bin` and `.image.bin` are how a Macintosh
+  disk image survives an archive that would otherwise lose its resource
+  fork, and they are everywhere. A 128-byte header sits in front of the
+  image and the data fork length is at offset 83.
+
+  **Measured, on the host:** a MacBinary-wrapped `hfs_800k.img` and a
+  wrapped `dc42_800k.image` both come back `kMMErrNotFound`, container
+  raw, no file system, no volume name. So the behaviour is safe — the
+  panel says "Not a recognised disk image" rather than mounting 128 bytes
+  of header as the front of a volume — and it is also useless, because
+  the file *is* a disk image and the user can see that it is.
+
+  The cost is small and the shape is already there: recognise the header,
+  set `payloadOffset` to 128 and `payloadBytes` from the length field, and
+  run detection again inside it — which is what `kMMContainerDiskCopy42`
+  already does with its own 84 bytes. It needs a fixture and it needs
+  care that a 128-byte header of arbitrary bytes is not mistaken for one,
+  which is the same problem every container here has.
+
+- **Multi-track and multi-session discs.** `is_2352_sector` probes byte 0
+  of the file, so a `.bin` whose first track is audio is not recognised at
+  all, and a data track that does not start at offset 0 cannot be
+  reached.
+
+  The parser for this **already exists and nothing calls it**.
+  `mm_cue_parse` reads a cue sheet and collects its tracks, and
+  `mm_cue_choose` picks the first Mode 1; both are covered by host tests. But no code in
+  `mac/` or `driver/` mentions a cue sheet, and `indexSector` — the field
+  that says where the chosen track starts — is written by the parser and
+  read by nothing in the tree. `VERIFIED.md` already says no `.cue` has
+  been read on a Macintosh; the reason is that there is no caller, not
+  that the run has not been done.
+
+  So this is wiring rather than parsing: a cue sheet beside the `.bin`,
+  the data track's `indexSector` as the container's `payloadOffset`, and
+  the map takes it from there.
+
+- **Sector layouts we do not describe.** 2336 (Mode 2 Form 2), 2448
+  (2352 plus subchannel), and 524-byte floppy dumps with the tag bytes
+  interleaved after each sector rather than gathered at the end the way
+  Disk Copy 4.2 puts them.
+
+  Each of these is a `sectorSize` / `dataOffset` / `dataLength` triple and
+  nothing else — `VExtent` was built to say exactly this, and a raw
+  2352-byte Mode 1 track is the same statement with different numbers.
+  What none of them has is a fixture or a real disc, which is the same
+  reason Mode 2 / XA stays refused by name in part 1: getting the offset
+  wrong produces a volume made of shifted sectors, which mounts.
+
+- **And the cross-cutting one: a refusal should name the format.**
+  Everything above, plus every compressed format in part 1, collapses to
+  the same sentence in the panel — "Not a recognised disk image" — because
+  detection returns `kMMErrNotFound` and there is nothing behind it to
+  say more. A user holding a `.dart` or a `.dmg` is told the same thing as
+  a user holding 64 KB of noise.
+
+  Recognising a format in order to refuse it by name is cheap, it is
+  already the pattern for Mode 2 / XA (`kMMErrUnsupported`, with the
+  reason in `src/mm_detect.c`), and it is worth more than any single
+  format above: it turns "this program does not work" into "this program
+  does not do that", which is the difference between a bug report and an
+  informed user. It belongs with §2.6, whose whole subject is what the
+  panel says.
