@@ -170,12 +170,34 @@ relitigate — and what tells you when a new situation is the same shape.
     — not by its name or its type), the sheet says which file holds the
     track worth mounting, and `mm_mac_capture` opens *that*.
 
-    **A lone image is therefore detected as itself**, and for a
-    mixed-mode disc that means its first track with no idea where the
-    track stops. That is an accepted limitation and is written down as
-    one in `OPEN_ITEMS.md` part 1; the panel says "Tracks: unknown
-    (choose the .cue file)" rather than leaving the line blank, because
-    the user can have the answer and this is how.
+30a. **And one look the other way, which narrows 30 rather than
+    reversing it.** A lone image used to be detected as itself, full
+    stop — for a mixed-mode disc, its first track with no idea where the
+    track stops, and a panel saying "Tracks: unknown (choose the .cue
+    file)" while `Disc.cue` sat in the same folder. That was an accepted
+    limitation for four milestones and it is now closed: `sibling_sheet`
+    in `mac/mm_mac.c` derives `Disc.cue` from `Disc.bin` and tries it.
+
+    **What makes the guess safe is that it is never believed.** The
+    sibling has to open, read as cue text by content, parse, have a data
+    track — and that track's `FILE` has to name *the very file the user
+    picked*. A sheet for a different disc, or for the split-track rip of
+    this one, fails that last test and is dropped. What it then claims
+    still goes through `mm_detect_cue` against the bytes, exactly as a
+    picked sheet does. So the worst a wrong guess can do is nothing: the
+    capture falls back to the image detected as itself.
+
+    **The distinction 30 is really drawing is guessing versus checking**,
+    and that was clear only once a guess that cannot be wrong existed.
+    Deriving a name is how you find a *candidate*; it is not how you
+    decide anything. Nothing here mounts a file because of what it is
+    called. And the direction still matters for the case that has no
+    check available — a `.ccd` cannot name its image, so nothing derives
+    one for it; `OPEN_ITEMS.md` part 1 has why that costs nothing.
+
+    A lone image with genuinely no sheet beside it still says "Tracks:
+    unknown (choose the .cue file)", because that is still true and still
+    the way to an answer.
 
     **The sheet is still not believed on its own say-so.** Everything it
     claims — where the data track starts, how long it is, what sector

@@ -122,18 +122,30 @@ relitigated.
   mounting works; it was never blocked by System 6.
 - **Mode 2 / XA CD sectors.** Recognised and refused by name. One constant
   from working, and not claimed until there is a fixture and a real disc.
-- **Finding a cue sheet beside an image the user picked.** The sheet is
-  how a mixed-mode disc becomes more than its first track, and the way to
-  one is to **pick it**: it names its image and MacMount opens that. What
-  is deliberately not built is the other direction — pick `Disc.bin`, go
-  looking for `Disc.cue` — because that means deriving one file's name
-  from another's, which is the one thing detection by content forbids.
+- ~~**Finding a cue sheet beside an image the user picked.**~~ **No
+  longer out of scope: built, and it mounts.** This entry said that
+  deriving `Disc.cue` from `Disc.bin` was the one thing detection by
+  content forbids, and that the cost — a mixed-mode `.bin` mounting as
+  its first track with no track list — was stated rather than hidden.
 
-  It was built once, in the first cut of this work, and taken back out.
-  The cost of not having it is stated rather than hidden: a `.bin` picked
-  on its own mounts as its first track, with no idea where that track
-  stops and no track list, and the panel says "Tracks: unknown (choose
-  the .cue file)" rather than leaving the line blank. Decision 30.
+  It is built now, and what changed is a distinction rather than a
+  decision. Deriving a name finds a *candidate*; it decides nothing. The
+  sibling must open, read as cue text by content, parse, have a data
+  track, and name back the very file the user picked — and everything it
+  then claims goes through `mm_detect_cue` against the bytes. A wrong
+  guess costs nothing: the capture falls back to the image detected as
+  itself, which is what it always did. Decision 30a, and `sibling_sheet`
+  in `mac/mm_mac.c`.
+
+  Picked on a Macintosh Plus under System 6.0.8 at the 1 MB floor:
+  `cd_mixed_2352.bin` alone, with its sheet in the folder, is now
+  "2352-byte CD track, ISO 9660, **46K**" and "Tracks: 1 data, 2-3 audio,
+  0:02" where it used to be 646K and "Tracks: unknown". The same file
+  with no sheet beside it still says unknown. `VERIFIED.md`.
+
+  The direction still matters where no check is available: a `.ccd` has
+  no filename field, so nothing derives one for it — and nothing needs
+  to, for the reason the entry above it gives.
 - **Audio tracks, as audio.** A mixed-mode disc's audio tracks are read
   out of its cue sheet, counted, timed and displayed — and that is all
   they are. Nothing plays one, extracts one to AIFF, or presents one as a

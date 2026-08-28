@@ -353,6 +353,16 @@ maccdev: cdev macapp
 	# says the track list is unknown and what to pick to get one.
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.bin
+	# And the same .bin with its sheet in the folder, which is what
+	# decision 30a added: nothing is picked but the .bin, the panel
+	# finds cd_mixed_2352.cue beside it by name, and the track list
+	# and the volume's end come back.  --image-name is what makes this
+	# a test at all — the picked file's own name is the input here, so
+	# the harness may not rename it to "A Test.img".
+	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+		--image fixtures/cd_mixed_2352.bin \
+		--image-name cd_mixed_2352.bin \
+		--companion fixtures/cd_mixed_2352.cue
 	# A sheet whose image is not in the folder — no --companion, so it
 	# is not there — refused by name, with what to do about it, rather
 	# than "not a recognised disk image".
@@ -543,6 +553,15 @@ macextfs: macapp cdev
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 7 --image fixtures/cd_mixed_2352.cue \
 	    --companion fixtures/cd_mixed_2352.bin
+	# The sheet found rather than picked — decision 30a.  Nothing is
+	# chosen but the .bin, and the volume still ends where the audio
+	# begins: 46K mounted, not the 646K the file holds.  --image-name
+	# is what makes it a test, since the picked file's own name is the
+	# input and the harness would otherwise rename it.
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_mixed_2352.bin \
+	    --image-name cd_mixed_2352.bin \
+	    --companion fixtures/cd_mixed_2352.cue
 
 check: test m68ktest m68k
 

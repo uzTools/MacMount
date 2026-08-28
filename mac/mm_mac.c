@@ -363,6 +363,29 @@ static void pstr_copy(unsigned char *dst, const unsigned char *src,
         dst[i] = src[i];
 }
 
+/* HFS compares names without regard to case, so anything comparing a name
+   the user picked against a name a cue sheet wrote has to as well. ASCII
+   only: the characters in question are a file extension and a name typed
+   by a ripper, and MacRoman's accented letters have no case pairs a byte
+   comparison could get right anyway. */
+static unsigned char lower_ascii(unsigned char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (unsigned char)(c + ('a' - 'A')) : c;
+}
+
+static int name_eq_nocase(const unsigned char *a, uint8_t aLen,
+                          const unsigned char *b, uint8_t bLen)
+{
+    uint8_t i;
+
+    if (aLen != bLen)
+        return 0;
+    for (i = 0; i < aLen; i++)
+        if (lower_ascii(a[i]) != lower_ascii(b[i]))
+            return 0;
+    return 1;
+}
+
 static MMStatus capture_fail(MMCapture *cap, OSErr err, MMStatus st)
 {
     cap->osErr = err;
@@ -711,16 +734,111 @@ static MMStatus capture_image(short vRefNum, long dirID,
     return kMMOk;
 }
 
+/* ------------------------------------------------------------------ */
+/* The sheet beside the image                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Disc.bin -> Disc.cue.  The name only; whether anything is there is the
+ * next question and is answered by opening it.
+ *
+ * Returns 0 when there is no sibling to look for: a name with nothing
+ * before its dot, one too long to extend, or one that would name the file
+ * we already have — which is what happens when the user picked the sheet
+ * itself, and is why that case never reaches the probe below.
+ */
+static int sibling_cue_name(ConstStr255Param name, Str63 out)
+{
+    uint8_t len = name[0], stem, i;
+
+    if (len == 0)
+        return 0;
+
+    stem = len;
+    for (i = len; i >= 1; i--) {
+        if (name[i] == '.') {
+            stem = (uint8_t)(i - 1);
+            break;
+        }
+    }
+    if (stem == 0 || stem > 59)   /* ".cue" has to fit, and Str63 is 63 */
+        return 0;
+
+    for (i = 1; i <= stem; i++)
+        out[i] = name[i];
+    out[stem + 1] = '.';
+    out[stem + 2] = 'c';
+    out[stem + 3] = 'u';
+    out[stem + 4] = 'e';
+    out[0] = (uint8_t)(stem + 4);
+
+    return !name_eq_nocase(&name[1], len, &out[1], out[0]);
+}
+
+/*
+ * Look for Disc.cue beside the Disc.bin the user picked, and keep it only
+ * if it turns out to be about that file.
+ *
+ * Decision 30 forbade this and decision 30a allows exactly this much. The
+ * thing decision 30 is against is *guessing*, and what makes the guess
+ * safe here is that it is never believed on its own: the sibling has to
+ * open, has to read as cue text by content, has to parse, has to have a
+ * data track — and that track's FILE has to name the very file the user
+ * picked. A sheet for a different disc, or for the split-track rip of
+ * this one, fails that last test and is dropped. Everything it then says
+ * about where the track starts and stops still goes through
+ * mm_detect_cue, which checks it against the bytes.
+ *
+ * So the worst a wrong guess can do is nothing: the capture proceeds
+ * exactly as it did before this existed, which is the image detected as
+ * itself.
+ *
+ * What it buys is the case that used to be a stated limitation. A
+ * mixed-mode disc's .bin picked on its own mounted as its first track
+ * with no idea where the track stopped, and the panel said "Tracks:
+ * unknown (choose the .cue file)" while the sheet sat in the same folder.
+ *
+ * Returns 1 with *fileIndex set when work->cue is a sheet to mount this
+ * file with. cap is scratch here — the caller captures again afterwards
+ * either way — but the file it opens is always closed.
+ */
+static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
+                         MMMacWork *work, MMCapture *cap,
+                         uint16_t *fileIndex)
+{
+    Str63       sheetName;
+    const char *cueName = (const char *)0;
+    uint8_t     cueLen = 0;
+    uint16_t    track = 0;
+    int         wasSheet = 0;
+    MMStatus    st;
+
+    if (!sibling_cue_name(name, sheetName))
+        return 0;
+
+    st = capture_image(vRefNum, dirID, sheetName, work, cap, 0, 0, &wasSheet);
+    mm_mac_capture_close(cap);
+    if (!wasSheet || st != kMMOk)
+        return 0;
+
+    if (mm_cue_mount_target(&work->cue, &track, fileIndex) != kMMOk)
+        return 0;
+    if (mm_cue_file_name(&work->cue, *fileIndex, &cueName, &cueLen) != kMMOk)
+        return 0;
+
+    return name_eq_nocase((const unsigned char *)cueName, cueLen,
+                          &name[1], name[0]);
+}
+
 /*
  * The user picked a file.  If it is an image, mount that; if it is a cue
  * sheet, mount the image the SHEET names.
  *
- * One hop, and only in that direction.  Nothing looks for a sheet beside
- * an image — decision 30 — so an image picked on its own is detected as
- * itself, which for a mixed-mode disc means its first track and no idea
- * where that track stops.  That is a stated limitation and not an
- * accident: guessing at a file name is the one thing detection by content
- * cannot do, and the sheet is one click away.
+ * One hop from a sheet, and one look the other way.  A sheet names its
+ * image and we open that; an image picked on its own gets Disc.cue tried
+ * beside it, and the sheet is kept only if it names that same file back.
+ * Decision 30 and 30a.  Which of the two happened is not a mode: both end
+ * in the same capture, with a sheet or without one.
  *
  * Every way this fails is named.  A sheet that will not parse, a sheet
  * for an audio disc with no data track on it, and a sheet whose image is
@@ -735,6 +853,24 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     uint16_t track = 0, fileIndex = 0, i;
     int      wasSheet = 0;
     MMStatus st;
+
+    /*
+     * The sibling is probed BEFORE the picked file is captured, not after
+     * a capture that would have to be thrown away.  The ordinary case is
+     * an image with no sheet beside it, and that must cost one failed
+     * open — not a second extent walk over a file already walked.
+     */
+    if (sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex)) {
+        st = capture_image(vRefNum, dirID, name, work, cap, &work->cue,
+                           fileIndex, &wasSheet);
+        if (!wasSheet && cap->cueState == kMMCueUsed)
+            return st;
+        /* The sheet parsed and named this file, and the bytes at the
+           offset it gave disagreed with it.  mm_detect_cue has already
+           declined it and the capture below is the one without a sheet,
+           which is what a lone image has always got. */
+        mm_mac_capture_close(cap);
+    }
 
     st = capture_image(vRefNum, dirID, name, work, cap, 0, 0, &wasSheet);
     if (!wasSheet)

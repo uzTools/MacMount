@@ -815,7 +815,7 @@ def sf_row(system, n):
 SF_VISIBLE_ROWS = 9
 
 
-def image_rows(volume):
+def image_rows(volume, names=IMAGE_NAMES):
     """Which rows of Standard File's list the images will be on.
 
     Derived from what is on the volume rather than written down, and the
@@ -834,7 +834,7 @@ def image_rows(volume):
     """
     listing = list_files(volume)
     rows = []
-    for name in IMAGE_NAMES:
+    for name in names:
         if name not in listing:
             raise SystemExit("panel: %s is not on %s — it holds %s"
                              % (name, volume, ", ".join(listing[:6])))
@@ -845,7 +845,7 @@ def image_rows(volume):
     # on the screen without scrolling.
     if max(rows) >= SF_VISIBLE_ROWS:
         raise SystemExit("panel: %s is row %d, past the %d the list shows"
-                         % (IMAGE_NAMES[rows.index(max(rows))], max(rows),
+                         % (names[rows.index(max(rows))], max(rows),
                             SF_VISIBLE_ROWS))
     return rows
 
@@ -969,6 +969,13 @@ def photo_tag(args):
     # other's photographs.
     if ext.lower() == ".cue" and not args.companion:
         tag += "-noimage"
+    # And the mirror of that: an image with its sheet beside it and one
+    # without are two runs of the same file answering opposite questions —
+    # the track list comes back, or it stays unknown (decision 30a) — so
+    # the second must not overwrite the first's photographs either.
+    if ext.lower() != ".cue" and args.companion \
+            and args.companion.lower().endswith(".cue"):
+        tag += "-sheet"
     if args.fragment:
         tag += "-frag"
     if args.extfs:
@@ -995,6 +1002,12 @@ def main():
                                                       "MMLog.bin"),
                     help="the companion log reader, put at the root of the "
                          "boot volume so the last step can launch it")
+    ap.add_argument("--image-name", default=None,
+                    help="put the first image on the test volume under this "
+                         "name instead of \"A Test.img\".  For the one "
+                         "question where the picked file's own name is the "
+                         "input: Disc.bin finding Disc.cue beside it "
+                         "(decision 30a), which a renamed image cannot test")
     ap.add_argument("--companion", default=None,
                     help="a second file to put on the test volume UNDER ITS "
                          "OWN NAME, for pointing MacMount at a .cue sheet: "
@@ -1114,7 +1127,10 @@ def main():
             prime_desktop_file(boot, image, args.mem, work, args.system,
                                "prime%d" % (n + 1))
 
-    on_volume = list(zip(images, IMAGE_NAMES))
+    names = list(IMAGE_NAMES)
+    if args.image_name:
+        names[0] = args.image_name
+    on_volume = list(zip(images, names))
     extra_kb = 0
     if args.companion:
         # Under its own name, which is the whole point: the file being
@@ -1139,9 +1155,9 @@ def main():
     # row does not produce an error, it produces a plausible screen and
     # fifteen more steps aimed at coordinates nothing is at any more, so
     # this is the last point at which it can be caught cheaply.
-    rows = image_rows(imgvol)
+    rows = image_rows(imgvol, names)
     print("panel: %s on rows %s"
-          % (", ".join(IMAGE_NAMES), ", ".join(str(r) for r in rows)))
+          % (", ".join(names), ", ".join(str(r) for r in rows)))
 
     dpy = Display()
     proc = None

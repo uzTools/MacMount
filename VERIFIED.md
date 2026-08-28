@@ -496,6 +496,7 @@ container.
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — | `panel-sys6-dart800k-*` |
 | a mixed-mode disc, by its sheet | `cd_mixed_2352.cue`, which mounts `cd_mixed_2352.bin` — "2352-byte CD track, ISO 9660, 46K" and "Tracks: 1 data, 2-3 audio, 0:02" | — | `panel-sys6-cdmixed2352cue-*` |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, the audio counted in, "Tracks: unknown (choose the .cue file)" | — | `panel-sys6-cdmixed2352bin-*` |
+| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone, `cd_mixed_2352.cue` in the folder — "46K" and "Tracks: 1 data, 2-3 audio, 0:02" | — | `panel-sys6-cdmixed2352bin-sheet-*` |
 | a disc ripped one file per track | `cd_split_data.cue`, which mounts `cd_split_data.bin` — "Tracks: 1 data, 2-3 audio elsewhere" | — | `panel-sys6-cdsplitdatacue-*` |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — | `panel-sys6-cdmixed2352cue-noimage-*` |
 
@@ -519,6 +520,8 @@ answered above and what these add is a file system:
 | an ISO 9660 volume | `iso_basic.iso`, on drive 7 | `MACMOUNT TEST`, 2 items, `README.TXT` and `DATA.BIN`, 46K in disk, padlocked | `panel-sys6-isobasic-extfs-*` |
 | a CD track | `cd_mode1_2352.bin`, on drive 7 | the same | `panel-sys6-cdmode12352-extfs-*` |
 | a data track 225 sectors in | `cd_audiofirst_2352.cue`, which mounts the `.bin` it names, on drive 7 | the same | `panel-sys6-cdaudiofirst2352cue-extfs-*` |
+| a sheet found rather than picked | `cd_mixed_2352.bin` alone — mounted, 46K, Finder lists `README.TXT` and `DATA.BIN` | the same | `panel-sys6-cdmixed2352bin-sheet-extfs-*` |
+| the same, a one-track disc | `cd_mode1_2352.bin` alone, `cd_mode1_2352.cue` beside it | the same | `panel-sys6-cdmode12352bin-sheet-extfs-*` |
 | System 7.0.1 | `iso_basic.iso`, 4 MB | the same | `panel-sys7-isobasic-extfs-*` |
 | System 7.0.1, mixed-mode | `cd_mixed_2352.cue`, 4 MB | the same | `panel-sys7-cdmixed2352cue-extfs-*` |
 | a High Sierra volume | `hs_basic.iso`, on drive 7 | `MACMOUNT TEST`, 2 items, `README.TXT` and `DATA.BIN`, 46K in disk, padlocked | `panel-sys6-hsbasiciso-extfs-*` |
@@ -596,6 +599,25 @@ button that appears not to work.
 `mfs_400k.img` was the second one and is not a refusal any more. It is
 "Raw image, MFS, 400K", volume `MFS Disk`, "Mounted read-only on drive 7",
 and the Finder opens it and lists `Read Me`.
+
+**The sheet found beside the image is decision 30a**, and what makes the
+row mean something is the row above it: the same `.bin`, in a folder with
+no sheet in it, still says 646K and "Tracks: unknown". Both runs exist
+because a lookup that always fired and a lookup that never fired would
+photograph identically on the second one alone.
+
+**One run of it failed and did not fail again, and that is recorded
+rather than tidied away.** The first attempt at `cd_mixed_2352.bin` with
+its sheet, System 6 at the 1 MB floor with Foreign File Access and the
+Finder in memory, reported `-108` — `memFullErr` — at the mount. The same
+command run again mounted, and so did the smaller `cd_mode1_2352.bin` in
+the same configuration; the same disc through the sheet the user picks
+mounts there too, and the probe tier at 1 MB has no trouble with it. So
+this is not a code path that fails: it is the tightest configuration this
+project has — a 1 MB Macintosh Plus holding the Finder, Apple's three
+translators, a control panel and a 742K image — running out of heap on
+one occasion. Worth knowing before somebody reads a single `-108` as a
+bug in the capture.
 
 **The log is the only evidence here that is not a photograph.** MMLog is
 launched last, on the driver the run has just been using, and its Save
