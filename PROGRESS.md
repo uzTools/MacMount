@@ -1641,14 +1641,24 @@ be stale after exactly the action the panel recommends. Not on `nulDev`,
 which runs several times a second — that handler's two queue walks are
 cheap and a File Manager call is not.
 
-The activation half **has not been exercised on a Macintosh**, and is
-recorded in `VERIFIED.md` as unrun rather than quietly counted with the
-rest of M27. What is unproven is delivery: whether a System 6 Control
-Panel sends `activDev` to a cdev when its window is reactivated. Closing
-it needs a panel run that drives Get Info's own Locked checkbox, which is
-several coordinates nobody here has measured. While nothing is writable
-the cost of being wrong is a stale tick, which is why it did not hold
-this up.
+Whether a Control Panel delivers `activDev` to a cdev at all was not
+known here, so the activation half went in unproven and `panel.py
+--getinfo` was written to settle it: load an image, unlock it in the
+Finder's own Get Info, come back to the panel. **It does.** The tick goes
+and the line changes to "Not locked. Change it in Get Info.", on System
+6.0.8 at the 1 MB floor and on System 7.0.1, and the catalog on the host
+reads `filFlags 0x00` afterwards.
+
+That run is worth more than the one row it closes. It is the sequence
+decision 35 tells the user to perform, end to end, and the Finder's Get
+Info window is the only place in this tier where something **other than
+MacMount** says MacMount locked the file — `☒ Locked` beside the image's
+name, in Apple's own window, before the click that clears it.
+
+It also exercises the branch added while writing this milestone. A reason
+line that said `Could not lock it: error 0` was reachable by exactly this
+sequence — the panel calling its own advice a failure — and "Not locked.
+Change it in Get Info." is what the photograph shows instead.
 
 **The checkbox is permanently inactive**, which is `MM_WRITE_IMPLEMENTED`
 being 0 in `mac/mm_cdev.c`: this build mounts nothing for writing, and

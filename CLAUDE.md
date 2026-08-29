@@ -362,10 +362,11 @@ relitigate — and what tells you when a new situation is the same shape.
     Nothing is remembered per image anywhere, and the panel re-reads the
     bit rather than caching it — on load, and on activation, the second
     because being brought to the front is when the user has come back
-    from Get Info. Decision 28 arriving somewhere new. *The activation
-    half is written and has never been exercised: whether a System 6
-    Control Panel delivers `activDev` to a cdev is not known here.
-    `VERIFIED.md` carries it as unrun rather than as working.*
+    from Get Info. Decision 28 arriving somewhere new — and measured
+    rather than assumed, because whether a Control Panel delivers
+    `activDev` to a cdev at all was not known here. It does, on both
+    systems: unlock the image in Get Info, come back, and the tick is
+    gone.
 
     *And the limit, said once so it is not rediscovered as a bug.*
     `fLock` is a File Manager convention and stops nothing MacMount does:

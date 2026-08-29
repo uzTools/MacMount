@@ -541,6 +541,25 @@ without closing the Control Panel.
 | Unload puts it down: no image, Mount and Unload greyed | ✓ | ✓ |
 | **the file's catalog says `filFlags 0x01` afterwards** | ✓ | ✓ |
 
+And the sequence the panel *recommends*, end to end — `panel.py
+--getinfo`: load an image, unlock it in the Finder's own Get Info, come
+back to the panel. This is what says the panel asks the machine rather
+than remembering, and it is also the only place in this tier where
+something other than MacMount says MacMount locked the file.
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the Finder's Get Info shows the image `☒ Locked` | ✓ | ✓ |
+| unticking it there unlocks a file MacMount holds open | ✓ | ✓ |
+| **the reactivated panel shows the tick gone** | ✓ | ✓ |
+| and the line reads "Not locked. Change it in Get Info." | ✓ | ✓ |
+| the file's catalog says `filFlags 0x00` afterwards | ✓ | ✓ |
+
+So `activDev` *is* delivered to a cdev on both systems, which was the
+doubt. The third row is the one that could have gone red: a panel that
+kept what it saw at load time would show a stale tick there and nowhere
+else.
+
 The last row is the one with none of MacMount in it. The panel's checkbox
 is drawn from our own `PBHGetFInfo`; that row is the file's catalog
 record read straight out of the host's copy of the disk image, after a
@@ -874,20 +893,6 @@ corrected. An image made from a real disk already has one. See
   behaviour is not. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
-- **The locked bit being re-read when the panel is activated.** Loading
-  an image locks it and the panel shows that, on both systems, and the
-  catalog on the host agrees. What has not run is the sequence the panel
-  *recommends*: unlock the image in the Finder's Get Info, come back to
-  the panel, and see the tick go and the line change to "Not locked.
-  Change it in Get Info." The code is `if (message == activDev)` in
-  `mac/mm_cdev.c`, and what is unproven is delivery — whether a System 6
-  Control Panel sends `activDev` to a cdev at all when its window is
-  reactivated. If it does not, the panel shows a stale tick until
-  something else redraws it. A display fault rather than a data one,
-  while nothing is writable. Closing it needs a panel run that drives
-  Get Info's own checkbox, which is several coordinates nobody here has
-  measured yet.
-
 - **A fragmented image mounted from a multi-level extents tree.** The test
   volume's tree is one leaf deep; the index-node descent is covered on the
   host only.

@@ -297,6 +297,17 @@ maccdev: cdev macapp
 	# the visit.
 	python3 tools/vmac/panel.py --system 6 --no-prime --unload
 	python3 tools/vmac/panel.py --system 7 --no-prime --unload
+	# And the sequence decision 35 tells the user to perform, end to
+	# end: load an image, which locks it; unlock it in the Finder's own
+	# Get Info; come back to the panel.  What the last photograph has to
+	# show is the tick GONE and the line changed to "Not locked", which
+	# is the panel having re-read the bit on activation rather than kept
+	# what it saw at load time.
+	#
+	# The Finder's Get Info is also the only place in this whole tier
+	# that says MacMount locked the file WITHOUT asking MacMount.
+	python3 tools/vmac/panel.py --system 6 --no-prime --getinfo
+	python3 tools/vmac/panel.py --system 7 --no-prime --getinfo
 	# Writing by clicking used to run here, on both systems, and it is
 	# gone rather than broken: this build does not offer a writable
 	# mount at all — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c — so the

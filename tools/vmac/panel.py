@@ -496,7 +496,8 @@ def await_shutdown(dpy, work, timeout=180):
 
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
-def sequence(mac, system, rows, write=False, unload_only=False):
+def sequence(mac, system, rows, write=False, unload_only=False,
+             getinfo_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -547,6 +548,55 @@ def sequence(mac, system, rows, write=False, unload_only=False):
         """
         mac.click(*UNLOAD_BTN[system])
         mac.shot("unloaded", settle=2.5)
+
+    def open_image_volume():
+        """Open MMTest in the Finder, which also deactivates the panel.
+
+        Deactivating it is half the point.  What this run is for is the
+        panel being brought BACK, and there is nothing to bring back
+        unless something else took the front first.
+        """
+        mac.click(*IMAGE_DISK[system], count=2)
+        mac.shot("image-volume-window", settle=3.0)
+
+    def select_image():
+        mac.click(*IMAGE_FILE_ICON[system])
+        mac.shot("image-selected", settle=1.5)
+
+    def get_info():
+        mac.press(*FILE_MENU[system])
+        mac.move(FILE_MENU[system][0], FILE_MENU[system][1] + 30)
+        mac.shot("file-menu", settle=1.0, park=False)
+        mac.release(*GET_INFO[system])
+        mac.shot("get-info", settle=3.0)
+
+    def unlock_in_get_info():
+        """Untick Locked, in the Finder's own window.
+
+        The whole run turns on this click being somebody else's: the bit
+        is changed by the Finder, with MacMount looking at neither the
+        file nor the screen, which is exactly the situation decision 35
+        tells the user to create.
+        """
+        mac.click(*GET_INFO_LOCKED[system])
+        mac.shot("unlocked-in-get-info", settle=2.0)
+        mac.click(*GET_INFO_CLOSE[system])
+        mac.shot("get-info-closed", settle=2.0)
+        # And the volume's window with it.  Not tidying up: it covers
+        # everything of the panel above its last two lines, including the
+        # checkbox this run exists to photograph.
+        mac.click(*IMAGE_VOL_CLOSE[system])
+        mac.shot("volume-window-closed", settle=2.0)
+
+    def reactivate_panel():
+        """Bring the panel back to the front, and nothing else.
+
+        Clicking its title bar rather than any of its controls: what is
+        being tested is the activation itself, and a click that also
+        pressed something would not say which of the two redrew the box.
+        """
+        mac.click(*CP_TITLE[system])
+        mac.shot("panel-reactivated", settle=3.0)
 
     def pick_drive():
         # Standard File opens somewhere else; the image is on a volume of
@@ -879,6 +929,24 @@ def sequence(mac, system, rows, write=False, unload_only=False):
 
         return steps + [("log", log_app)]
 
+    if getinfo_only:
+        # Load an image — which locks it — then unlock it in the Finder's
+        # Get Info and come back to the panel.  What the last photograph
+        # has to show is the tick GONE and the line changed, which is the
+        # panel having re-read the bit on activDev rather than kept what
+        # it saw at load time.
+        #
+        # It is also the sequence decision 35 tells the user to perform,
+        # end to end, which no other run does.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("volwindow", open_image_volume),
+                ("select", select_image), ("info", get_info),
+                ("unlock", unlock_in_get_info),
+                ("reactivate", reactivate_panel),
+                ("close", close_panel), ("shutdown", shut_down)]
+
     if unload_only:
         # Load an image and let it go again, which is the whole of what
         # Unload does and needs nothing mounted to show it.  Short because
@@ -1026,6 +1094,29 @@ def image_rows(volume, names=IMAGE_NAMES):
 # Measured off panel-sys7-10: the box is x 109..119, y 47..57.
 CLOSE_BOX = {"6": (104, 43), "7": (114, 52)}
 
+# The volume the IMAGES are on — MMTest, the second disk down the
+# right-hand edge, under the boot volume.  Read off panel-*-06-chosen,
+# where it sits between "Macintosh" above and the Trash below.
+IMAGE_DISK = {"6": (470, 108), "7": (470, 110)}
+
+# "A Test.img" inside that volume's window, the Finder's File > Get Info
+# item, and the Locked checkbox and close box of the window it opens.
+# Every one of these is read off a photograph the step before takes,
+# which is why each of those steps photographs before it clicks.
+#
+# The two systems lay the volume's window out differently and put the
+# Locked box in different places entirely — System 6 has it up beside the
+# file's name, System 7 down at the foot of the window under Comments —
+# so only the File menu's Get Info is shared, and that by coincidence.
+IMAGE_FILE_ICON = {"6": (108, 100), "7": (38, 88)}
+GET_INFO = {"6": (44, 105), "7": (44, 105)}
+GET_INFO_LOCKED = {"6": (228, 57), "7": (28, 292)}
+GET_INFO_CLOSE = {"6": (21, 37), "7": (20, 36)}
+# And the close box of the MMTest window itself, which has to go before
+# the panel is looked at: it covers everything above the panel's last two
+# lines, including the checkbox this run exists to photograph.
+IMAGE_VOL_CLOSE = {"6": (30, 52), "7": (20, 36)}
+
 # The volume MacMount mounts, as the third disk down the right-hand edge,
 # and the close box of the window the Finder opens on it.
 MOUNTED_DISK = {"6": (470, 172), "7": (470, 175)}
@@ -1080,7 +1171,10 @@ LOG_FILE_NAME = "MacMount Log"
 # is not reachable — and by the time the run needs the panel again there,
 # it has been closed rather than merely covered, so it is opened from the
 # Apple menu instead.
-CP_TITLE = {"6": (300, 43)}
+# --getinfo needs it on System 7 as well, and there it IS reachable: the
+# panel's window is still open and in front of the folder window, because
+# that run never closes it.  Read off panel-sys7-*-chosen.
+CP_TITLE = {"6": (300, 43), "7": (215, 45)}
 
 
 def collect_saved_log(boot, work, tag):
@@ -1200,6 +1294,13 @@ def main():
                          "whether the panel comes all the way back to "
                          "having no image, which every other run reaches "
                          "only by closing the Control Panel")
+    ap.add_argument("--getinfo", action="store_true",
+                    help="load an image, unlock it in the Finder's Get "
+                         "Info, and come back to the panel.  The run that "
+                         "checks the panel re-reads the locked bit on "
+                         "activation rather than keeping what it saw at "
+                         "load time — and the sequence decision 35 tells "
+                         "the user to perform")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)
@@ -1374,7 +1475,7 @@ def main():
                                 start_new_session=True)
         mac = Mac(dpy, work, photo_tag(args))
         for name, step in sequence(mac, args.system, rows, args.write,
-                                   args.unload):
+                                   args.unload, args.getinfo):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -1422,12 +1523,23 @@ def main():
         flags = file_flags(imgvol, names[0])
         print("panel: %s filFlags 0x%02X, locked bit %d"
               % (names[0], flags, flags & 1))
-        if not flags & 1:
+        # --getinfo ends with the Finder having UNLOCKED it, so the bit is
+        # expected the other way round there — and checking for the value
+        # the run should have produced, rather than for "locked", is what
+        # makes each run able to fail.
+        want = 0 if args.getinfo else 1
+        if (flags & 1) != want:
+            if want:
+                raise SystemExit(
+                    "panel: loading the image did not lock it on disk "
+                    "(filFlags 0x%02X).  The panel showing it ticked and "
+                    "the catalog saying otherwise means the lock never "
+                    "left the File Manager." % flags)
             raise SystemExit(
-                "panel: loading the image did not lock it on disk "
-                "(filFlags 0x%02X).  The panel showing it ticked and the "
-                "catalog saying otherwise means the lock never left the "
-                "File Manager." % flags)
+                "panel: Get Info's Locked box was unticked and the file is "
+                "still locked on disk (filFlags 0x%02X).  Either the click "
+                "missed or the Finder could not unlock a file MacMount "
+                "holds open." % flags)
 
 
 if __name__ == "__main__":
