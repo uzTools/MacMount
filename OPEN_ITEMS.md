@@ -1132,6 +1132,34 @@ Mac OS 8.1 Finder bombed, "error type 41", where the same boot with an
 HFS image in its place mounted it on the desktop. `MACOS-NOTES.md` has
 the pair.
 
+**The window is narrower than "after System 7", and it is worth having
+exactly.** Apple removed MFS *writing* in Mac OS 7.6.1 — because writes to
+an MFS volume "often resulted in errors or system hangs", which is the
+same direction of travel as the bomb above — and removed MFS altogether in
+Mac OS 8.0. So: **7.5.5 and earlier read and write, 7.6 and 7.6.1 read
+only, 8.0 and later nothing.**
+
+**Which means MFS never stops working on the target machine.** Mac OS 7.6
+needs a 68030; a Macintosh Plus tops out at 7.5.5. So every System the
+floor target can run is inside the read/write window, and the loss appears
+only on machines that by definition are not the floor target. That is the
+whole of what this costs the product.
+
+**And no period software closes it.** Nothing was found that lets Mac OS 8
+or 9 mount an MFS volume — the preservation community's own summary of
+reading old Mac disks is "OS 9 ain't gonna cut it. Nor is OS 8", and names
+no utility. **That is the asymmetry that makes §2.3's precedent not
+apply here**: ISO 9660 was cancelled as our work because Apple's Foreign
+File Access already existed and could simply be installed. For MFS on
+Mac OS 8 there is nobody's module to install, so the choice really is
+between writing one and refusing by name.
+
+If one is ever written, the format reference is Apple's own **MFSLives**,
+a sample VFS plug-in giving read-only access to MFS. It is for Mac OS X
+10.4 and later, so none of its code is usable here — what it is good for
+is being a second reading of the on-disk structures that is not ours,
+which is the check `tools/make_fixtures.py`'s MFS builder never had.
+
 **So what is left here is a refusal, not a mount**, and it is the
 smallest of the three things that could be done:
 

@@ -225,8 +225,11 @@ the fragmented Disk Copy image agrees on all six of its seam blocks.
 
 **And the last row is the one worth the tier.** MFS mounts on all three
 Plus systems and does not mount here: `-58`, `extFSErr`, nothing will
-claim the volume. Apple took MFS out of the File Manager after System 7,
-and a machine running Mac OS 8.1 has no code that can read one.
+claim the volume. Apple removed MFS writing in Mac OS 7.6.1 and MFS
+altogether in Mac OS 8.0, and no third-party module for a later system is
+known to exist — so a machine running Mac OS 8.1 has nothing that can read
+one. A Macintosh Plus stops at 7.5.5, which is inside the window, so this
+costs the floor target nothing at all.
 
 Nothing of ours is wrong with it and the probe says so in the same
 photograph: `blocks compared 62`, `map agrees with the disk`. The map is
