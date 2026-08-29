@@ -1122,11 +1122,23 @@ corrected. An image made from a real disk already has one. See
   a cdev has no keyboard — four measurements, all in `MACOS-NOTES.md`.
 - **An image mounted on Mac OS 9.2.2.** Not for want of a driver: for want
   of a volume to put the image on. See the table above.
-- **The Finder tested on Mac OS 8.1.** The Quadra tier runs MMProbe as the
-  boot shell with no desktop, like every probe tier. What a Mac OS 8
-  Finder does with our drive queue entry — the icon, the Trash gesture,
-  Put Away — is unrun, and unlike the 9.2.2 case there is nothing stopping
-  it: Basilisk II has a working pointer.
+- **The control panel, on Mac OS 8.1 — it has never been opened there.**
+  Not a failure; an untested case. The Quadra tier runs MMProbe as the
+  boot shell with no desktop, like every probe tier, so the cdev is not
+  even on the volume. Everything *behind* the panel is proven there —
+  `mac/mm_mac.c` is the capture and mount, and MMProbe and the panel call
+  the same code by design — but no cdev message, no `DITL`, no Standard
+  File and no Finder reaction has run above System 7.5.3.
+
+  **The two tiers above the Plus prove opposite halves and neither proves
+  both.** On 8.1 the engine is proven and the panel is unrun; on 9.2.2 the
+  panel is proven to open and draw and the engine has no volume to run
+  against. Nothing yet has done the whole thing on either.
+
+- **What a Mac OS 8 Finder does with our drive queue entry** — the icon,
+  the Trash gesture, Put Away, decision 27's `diskInPlace` byte. Unrun for
+  the same reason, and unlike the 9.2.2 case there is nothing stopping it:
+  Basilisk II has a working pointer.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under
