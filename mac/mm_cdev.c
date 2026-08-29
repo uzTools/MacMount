@@ -150,13 +150,6 @@ typedef struct {
     OSErr       lastErr;         /* what the last mount or unmount said */
     Boolean     chose;           /* an image has been chosen this visit */
     MMCapture   cap;
-    /*
-     * The shadow of a writable mount, made at Mount and deleted at
-     * Unmount.  Here rather than beside the capture because it is not
-     * something learned about the image: it is a file this panel created,
-     * and the panel is what has to delete it again.
-     */
-    MMShadowFile shadow;
     MMMacWork   work;
     MMMountSpec spec;
 } MMPanel;
@@ -610,29 +603,20 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * diagnostic and it is our bug-report channel, and it costs one line.
      */
     /*
-     * What is actually running, not what was asked for.  A shadowed mount
-     * serves both directions synchronously through the shadow whatever
-     * asyncReads said, and decision 14 wants this line to be the user's
-     * diagnostic — a line that reported the request rather than the path
-     * would be worth nothing in a bug report.
+     * One sentence now.  There used to be two — a shadowed mount served
+     * both directions synchronously through the shadow whatever
+     * asyncReads said, so reporting the request rather than the path
+     * would have been worth nothing in a bug report — and with the shadow
+     * parked there is one path again.
      *
-     * Two sentences rather than one with a word swapped in, because item
-     * 10 in mac/mm_cdev.r is one line tall: "...1K buffer, shadow" is one
-     * character too long and the word wrapped into the part of the box
-     * that cannot be seen, which is a line that reads as though the path
-     * had no name.  Measured on the machine, which is the only place a
-     * proportional font's width is a fact.
+     * Item 10 in mac/mm_cdev.r is one line tall, which is why this is
+     * counted rather than estimated: a word too many does not overflow,
+     * it wraps into the part of the box that cannot be seen.
      */
-    if (mounted && !volLocked) {
-        pset(s, "Path: shadow file, Device Manager, ");
-        pcatnum(s, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
-        pcat(s, "K buffer");
-    } else {
-        pset(s, "Path: extents + Device Manager, ");
-        pcatnum(s, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
-        pcat(s, "K buffer, ");
-        pcat(s, pan->spec.asyncReads ? "async" : "sync");
-    }
+    pset(s, "Path: extents + Device Manager, ");
+    pcatnum(s, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
+    pcat(s, "K buffer, ");
+    pcat(s, pan->spec.asyncReads ? "async" : "sync");
     set_text(dlg, base, kPathText, s);
 
     /* ---- and what just happened ---- */
@@ -664,15 +648,15 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             pcat(s, ".");
         } else {
             /*
-             * What "for writing" actually means, said where the user can
-             * still act on it.  Changes are in the shadow file and
-             * merging is not built, so unmounting throws them away — and
-             * a panel that let somebody discover that afterwards would be
-             * the failure decision 3 is about, one step along.
+             * Not reachable: nothing this build mounts is writable, and
+             * the File Manager is asked rather than told — volLocked is
+             * read off the VCB (decision 28), so this is what the panel
+             * says if the VCB ever disagrees with what we asked for.
+             * Reporting that plainly beats reporting it as read-only.
              */
-            pcat(s, "Mounted for writing on drive ");
+            pcat(s, "Mounted WRITABLE on drive ");
             pcatnum(s, (long)pan->driveNum);
-            pcat(s, ". Changes are discarded on unmount.");
+            pcat(s, ", which this version never asks for.");
         }
     } else if (stranded) {
         pcat(s, "Drive ");
@@ -733,19 +717,7 @@ static void forget_image(MMPanel *pan)
  */
 static void collect_orphan(MMPanel *pan)
 {
-    short shadowRef = 0;
-    short ref = mm_mac_take_orphan(pan->drvrRef, &shadowRef);
-
-    /*
-     * The shadow file of a writable mount, if there was one.  Closed
-     * unconditionally: unlike the image, this panel did not necessarily
-     * create it and has nothing else that would.  The file it leaves
-     * behind on the disk is reclaimed by name and by creator the next
-     * time a shadow is made — which is how a mount torn down by the
-     * Finder, with no panel anywhere, still comes out even.
-     */
-    if (shadowRef != 0 && shadowRef != pan->shadow.file.refNum)
-        (void)mm_mac_close_file(shadowRef);
+    short ref = mm_mac_take_orphan(pan->drvrRef);
 
     if (ref == 0)
         return;
@@ -904,32 +876,12 @@ static void do_mount(MMPanel *pan)
     writable = (Boolean)(pan->fileLocked == 0 &&
                          panel_denial(pan) == kMMWriteOk);
 
-    /*
-     * The shadow, before the mount rather than during it, so that a
-     * failure to make one is reported as itself.  The reasons it can fail
-     * that the checkbox already covers are checked at capture time; what
-     * is left here is contiguity, which only PBAllocContig can settle and
-     * which decision 25 says to keep as a named fallback rather than
-     * pretend to have predicted.
-     */
-    if (writable) {
-        pan->lastStatus = mm_mac_shadow_create(&pan->cap, &pan->work, &pan->shadow);
-        if (pan->lastStatus != kMMOk) {
-            pan->lastErr = pan->shadow.osErr;
-            mm_mac_shadow_discard(&pan->shadow);
-            return;
-        }
-    }
-
-    err = mm_mac_mount(&pan->cap, &pan->shadow, pan->drvrRef, writable,
+    err = mm_mac_mount(&pan->cap, pan->drvrRef, writable,
                        &pan->spec, &pan->driveNum, &pan->volRef);
     if (err != noErr) {
         pan->lastErr  = err;
         pan->driveNum = 0;
         pan->volRef   = 0;
-        /* Nothing is mounted, so nothing is written into it, so the
-           shadow is not holding anything anybody wants. */
-        mm_mac_shadow_discard(&pan->shadow);
     }
 }
 
@@ -953,25 +905,11 @@ static void do_unmount(MMPanel *pan)
     pan->volRef   = 0;
 
     /*
-     * The driver parked both our reference numbers on the way out.  Take
-     * them back before closing anything, so that neither can be handed to
-     * a later visit and closed a second time.
-     *
-     * Before the discard below, and that order is the whole of it:
-     * collect_orphan skips the shadow it can see this panel still holds,
-     * and discarding first would zero that field and leave it closing a
-     * number this panel had already closed.
+     * The driver parked our image file's reference number on the way out.
+     * Take it back before closing anything, so it cannot be handed to a
+     * later visit and closed a second time.
      */
     collect_orphan(pan);
-
-    /*
-     * The shadow goes with the mount, and so do the changes in it.
-     * Merging them back into the image is a deliberate, named action
-     * (decision 6) and is not built; discarding is the other half of that
-     * sentence, and doing it here rather than leaving a file behind is
-     * what stops the panel implying otherwise.
-     */
-    mm_mac_shadow_discard(&pan->shadow);
 
     /* Now that no volume depends on where the file's bytes are, let it
        go.  A second image can be chosen after this and not before. */

@@ -1573,7 +1573,7 @@ stack for nothing — the container's own map, which `MMProbe` now rebuilds
 with `mm_build_map` when it wants it, and the shadow's run list. The
 mount spec's maps became pointers, since the driver copies them before
 the Control call returns. Then three constants gave: `MM_MAX_EXTENTS`
-64 → 48, `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, `MM_DRVR_PRESENCE_BYTES`
+64 → 48, `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, MM_DRVR_PRESENCE_BYTES
 512 → 256. Read-ahead went first because giving costs speed and nothing
 else. `CLAUDE.md` decision 34, and the rule it leaves: anything that
 grows a resident structure gets a run at the floor before it is believed.
@@ -1713,6 +1713,87 @@ it — the write path is no longer exercised on a Macintosh at all.
 rather than as a claim about what runs now, because deleting them would
 lose the only description of what a build that offers writing again has
 to reproduce.
+
+---
+
+## M28 — the shadow is parked, and the floor gets its room back
+
+Decision 35 turned writing off at the panel and left the machinery in
+place, which looked like the careful choice: it was built, it was
+measured on real hardware, and deleting working code to save nothing is
+vandalism.
+
+It was not saving nothing. `MMDriver` is one allocation out of a System 6
+system heap, made at Open and never grown, so **every field in it is
+spent whether or not any path reaches it** — a second `MMExtentMap` for
+the shadow, a presence bitmap, a promotion buffer. And a `DRVR` is loaded
+into that same heap, so its code is spent the same way: here, unlike
+almost anywhere else, **unreachable code is not free either**.
+
+Measured on the m68k build rather than estimated, which turned out to
+matter:
+
+| | before | after | freed |
+|---|---|---|---|
+| `DRVR` resource, code | 8234 | 5436 | 2798 |
+| `MMDriver`, state | 6130 | 5648 | 482 |
+
+**3280 bytes, not the eight kilobytes decision 34 names.** That figure
+was the cost of *adding* the write path across the driver, the mac layer
+and the panel together, and quoting it back for what the driver alone
+returns would have been an estimate wearing a measurement's clothes. The
+first draft of this milestone said eight kilobytes; `size` on the two
+objects is what corrected it.
+
+The state block gave up 1826 bytes gross and kept only 482, because 1344
+went straight back out on capability — see below.
+
+### What moved
+
+Out of `MMDriver`: `shadowMap`, `shadow`, `presence`, `promote`,
+`shadowed`, the two shadow counters, the orphan shadow reference and the
+shadow status call. Out of `mac/mm_mac.c`: `MMShadowFile` and the two
+functions over it, and the two write denials that were conditions of the
+shadow rather than of writing. Out of the panel and out of MMProbe, whose
+whole write mode went with it.
+
+Three constants came back — the three decision 34 spent. `MM_MAX_EXTENTS`
+48 → 64 (320 bytes of map), `MM_DRVR_BOUNCE_BYTES` 1024 → 2048, and the
+presence bitmap's constant gone entirely. That is the 1344 bytes the
+state block handed straight back, and it is decision 34's trade run in
+reverse: read-ahead was the first thing to give and is the first thing
+back, because giving it costs speed and nothing else. The extent count is
+the half a user can feel — it decides whether a fragmented image is
+refused rather than mounted short.
+
+Two refusals stayed exactly where they were, and that is deliberate. The
+driver still refuses a mount that asks not to be write-protected, and
+`mm_mac_mount` still refuses one on this side of the Control call. They
+used to read "a writable mount must arrive with a shadow"; the shadow is
+parked and the refusal is not.
+
+### Parked, not deleted
+
+`src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched and
+still pass — `shadow`, `shadowvol`, `merge` and `write` in `make check`.
+That is the logic and it is the expensive half to rebuild; what went is
+the wiring, which is the cheap half and the half that rots.
+`OPEN_ITEMS.md` §2.4 lists what to reconnect, and the commit that parked
+it is the archive.
+
+### And two harnesses that would have lied
+
+`panel.py --write` clicked a checkbox that is now permanently inactive.
+`probe.py --write` put a marker file on the test volume that MMProbe no
+longer reads. Each would have run to completion: built a volume, booted a
+Macintosh, mounted the image read-only, and reported it as a write. A run
+that quietly measures something else is worse than one that stops, so
+both now stop before anything is built or booted.
+
+`VERIFIED.md` keeps what they used to produce, marked as a record of what
+did run rather than as a claim about what runs now. Deleting those rows
+would lose the only description of what a build that offers writing again
+has to reproduce.
 
 ---
 

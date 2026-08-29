@@ -71,20 +71,24 @@ const char *mm_status_text(MMStatus st);
  * more pieces than this cannot be mounted — mm_compose_map says so with
  * kMMErrFragmented rather than truncating the volume.
  *
- * 48 extents is 960 bytes per map, and the driver holds two of them — the
- * image's and, on a writable mount, the shadow file's.  It was 64 until
- * writing existed; the second map, the presence bitmap and the write path's
- * code together cost more system heap than a Macintosh Plus running the
- * Finder at the 1 MB floor had spare, and this is one of the three
- * constants that paid for it.  Measured, not estimated: the panel's Mount
- * came back memFullErr with the driver never installed at all.
+ * 64 extents is 1280 bytes per map, and the driver holds one — the
+ * image's.
  *
- * 48 is still far more runs than any floppy image has had here — the
+ * It went to 48 when writing existed, because the driver then held two —
+ * the image's and the shadow file's — and that map, the presence bitmap
+ * and the write path's code together cost more system heap than a
+ * Macintosh Plus running the Finder at the 1 MB floor had spare.
+ * Measured, not estimated: the panel's Mount came back memFullErr with
+ * the driver never installed at all.  The shadow is parked now and the
+ * second map with it, so this is back where it started.
+ *
+ * Either number is far more runs than any floppy image has had here — the
  * fragmented cases in VERIFIED.md are five and seven — and a file in more
- * pieces than this is refused by name, as it always was.  Raising it is
- * still one constant, on a machine with the memory for it.
+ * pieces than this is refused by name rather than truncated.  Whichever
+ * way it moves, it moves as one constant and gets a run at the floor
+ * before it is believed (decision 34).
  */
-#define MM_MAX_EXTENTS      48
+#define MM_MAX_EXTENTS      64
 
 /* What PBGetFCBInfo hands back without going near the extents overflow
    file.  Beyond three runs, the B-tree has to be walked — see

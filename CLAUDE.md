@@ -41,7 +41,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. Still to verify: that a period-style cdev behaves under 9.2.2 (Appearance Manager). Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
 | File system | yes | HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under System 7.0.1, with no code of ours added for it. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC. No native PPC driver — mounting is I/O-bound. |
-| Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Writes go through the same map to a shadow file — synchronously, and to the shadow only; the image is never written. |
+| Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
 
 ### The central contract
@@ -89,7 +89,10 @@ the other way and a read-modify-write wherever a step does not cover
 whole device blocks. `MMDevice` carries a `writeBlocks` beside its
 `readBlocks`, null on a device nobody may write to, and one cursor serves
 both directions — `mm_transfer_write` is `mm_transfer_read` with the
-direction changed, not a second engine (decision 23).
+direction changed, not a second engine (decision 23). *This still holds
+and `mm_transfer_write` is still here and still tested; what is parked is
+what a write landed in, not how it got there. In the driver today
+`writeBlocks` is null on every mount — decision 36.*
 
 **In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M), Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS image, `.bin`/`.cue` Mode 1/2352 (strip sync + header + ECC per sector), Mode 1/2448 (the same plus 96 bytes of subchannel), a 524-byte-sector floppy dump (12 tag bytes per sector, either side of the data), and a **MacBinary wrapper** in front of any of them (128 bytes; the container inside is detected as if it were alone).
 
@@ -113,7 +116,7 @@ A **mixed-mode disc** is in scope as its data track, and the way in is the `.cue
 6. **Shadow file for real writes** (later phase, but design for it now): writes land in a side file, the original is never opened for writing during the session. Merging is a deliberate, named, discardable action.
 7. **The shadow file is preallocated to the exact size of the volume**, via `PBAllocContig` (a volume-bitmap operation — near-instant, it does not write data). Virtual block N lives at block N of the shadow, and the only structure beside it is a presence bitmap. The preallocation is what removes the growing-structure problem, by construction. *Amended by decision 32 in two places, both measured: the size is the volume's rather than the image file's, and contiguity is preferred rather than required.*
 8. **Cluster size is derived from `FreeMem` at mount time** — a parameter, not a code path. 8 KB clusters on a Plus (10 KB bitmap for a 650 MB image), 512 bytes on a G3.
-9. **First write to a cluster promotes it:** read the cluster from the base image, copy it into the shadow, then apply the write. Once per cluster.
+9. **First write to a cluster promotes it:** read the cluster from the base image, copy it into the shadow, then apply the write. Once per cluster. *Built, measured, and parked — decision 36. Decisions 6 through 11 and 32 describe a thing that is not in the running program today; they are kept whole because they are what it does when it comes back.*
 10. **Shadow header carries a fingerprint of the base** (size, modification date, checksum of a few sampled blocks — not a full CRC on a 68000). Refuse to merge if the base has changed.
 11. **Merging is resumable.** Mark each cluster as merged as you go; a crash mid-merge resumes where it stopped. A half-merged image is the worst possible state. Offer merge-to-a-copy as a variant.
 12. **Divergence between platforms means disabling features, not duplicating implementations.** A feature absent on the Plus is a code path that never needs testing on the Plus. Two implementations of the same function means two paths to test everywhere, and bugs live in the seam. Read-ahead cache size, simultaneous mounts, background checksum verification, decompression: all *additions*, gated by capability.
@@ -121,7 +124,7 @@ A **mixed-mode disc** is in scope as its data track, and the way in is the `.cue
 14. **Keep the System 6 path live everywhere**, behind a setting. Forcing the slow path on a G3 is a free A/B when a mount fails. Display the selected path in the interface ("extents + Device Manager, 64 KB cache") — it is both the user's diagnostic and our bug-report channel.
 15. **Volume names will be truncated, so handle it explicitly.** An ISO 9660 volume identifier is 32 bytes; an HFS volume name is 27 characters and an HFS file name is 31. Mounting an ISO image can therefore shorten the displayed name, and two distinct images can end up displaying the same one. Never treat the displayed name as an identifier, and show the full name alongside the truncated one in the interface.
 16. **Present the volume as ejectable**, so dragging to the Trash and "Put Away" unmount it the way MountImage behaved.
-17. **Writing matters far more for floppy images than for CD images.** Nobody edits a CD; everybody wants to save into an 800K image. A shadow file for a 1.4 MB image costs nothing, so consider shadow mode as the default whenever a writable image is mounted — protection without giving up the capability.
+17. **Writing matters far more for floppy images than for CD images.** Nobody edits a CD; everybody wants to save into an 800K image. A shadow file for a 1.4 MB image costs nothing, so consider shadow mode as the default whenever a writable image is mounted — protection without giving up the capability. *Still the reason writing is worth bringing back, and the reason it is a floppy image that should prove it when it is.*
 18. **Eject and unmount are not the same thing, and conflating them strands the user.** Ejecting a real floppy leaves the volume offline: dimmed icon, and the system demands the disk back on the next access. That state is meaningless for a virtual volume and there is no way out of it. On an eject control call, genuinely unmount and remove the drive queue entry — leave nothing behind. If a file on the volume is still open the unmount fails with `fBsyErr`; report that explicitly rather than half-tearing-down.
 
 ### Forced by the machine
@@ -309,7 +312,8 @@ relitigate — and what tells you when a new situation is the same shape.
 
     Three constants paid for it, and the choice of which is the decision:
     `MM_MAX_EXTENTS` 64 → 48, `MM_DRVR_BOUNCE_BYTES` 2048 → 1024,
-    `MM_DRVR_PRESENCE_BYTES` 512 → 256. Read-ahead gave first, because
+    MM_DRVR_PRESENCE_BYTES 512 → 256 (that one no longer exists —
+    decision 36). Read-ahead gave first, because
     giving costs speed and nothing else (decision 12 already calls it a
     capability parameter). Two structures the panel was keeping for the
     life of a mount — the container's own map and the shadow's run list —
@@ -383,6 +387,64 @@ relitigate — and what tells you when a new situation is the same shape.
     `PBHSetFLock` works with our own read path already open on the file,
     which the load sequence depends on and which `MACOS-NOTES.md` has.
 
+
+36. **Code for a capability nobody can reach is not free, and the thing
+    it costs is the floor.** Decision 35 turned writing off at the
+    panel. The machinery stayed, and for a while that looked like the
+    careful choice — it was built, it was measured on real hardware, and
+    deleting working code to save nothing is vandalism.
+
+    It was not saving nothing. `MMDriver` is one allocation out of a
+    System 6 system heap, made at Open and never grown, so every field in
+    it is spent whether or not any path reaches it: a second
+    `MMExtentMap` for the shadow, a presence bitmap, a promotion buffer.
+    And a `DRVR` is loaded into that same heap, so its code is spent the
+    same way. **Here, unlike almost anywhere else, unreachable code is
+    not free either** — which is why this was measured rather than
+    reasoned about.
+
+    So the shadow is **parked**: out of `MMDriver`, out of `mm_mac.c`,
+    out of the panel, out of MMProbe. Measured on the m68k build:
+
+    | | before | after | freed |
+    |---|---|---|---|
+    | `DRVR` resource, code | 8234 | 5436 | 2798 |
+    | `MMDriver`, state | 6130 | 5648 | 482 |
+
+    **3280 bytes of System 6 system heap, and not the eight kilobytes
+    decision 34 names.** That figure was the cost of *adding* the write
+    path across the driver, the mac layer and the panel together, and
+    quoting it back for what the driver alone returns would have been an
+    estimate wearing a measurement's clothes. It was written that way
+    here first, and `size` on the two objects is what corrected it.
+
+    The state block gave up 1826 bytes gross and kept only 482, because
+    1344 went straight back out on capability: `MM_MAX_EXTENTS` 48 → 64
+    (320 bytes of map) and `MM_DRVR_BOUNCE_BYTES` 1024 → 2048. That is
+    decision 34's trade run in reverse — read-ahead was the first thing
+    to give and is the first thing back — and the extent count is the
+    half a user can feel, because it decides whether a fragmented image
+    is refused.
+
+    *Parked, not deleted, and the difference is which half was kept.*
+    `src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched and
+    still pass; that is the logic, and it is the expensive half to
+    rebuild. What went is the wiring, which is the cheap half and the
+    half that rots. `OPEN_ITEMS.md` §2.4 lists what to reconnect, and
+    decisions 6 through 11, 17 and 32 are kept whole above because they
+    are what it does when it comes back.
+
+    *Two harnesses now refuse rather than mislead.* `panel.py --write`
+    and `probe.py --write` would each still have run: built a volume,
+    booted a Macintosh, mounted read-only, and reported it. A run that
+    quietly measures something else is worse than one that stops, so both
+    stop, before anything is built or booted.
+
+    The rule this leaves is decision 34's, pointed the other way:
+    anything that *shrinks* a resident structure gets a run at the floor
+    too. Not because it might fail — because the room it gives back is
+    the whole reason for doing it, and an unmeasured saving is a guess.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -429,17 +491,31 @@ own fixture, which was a volume header with nothing behind it.
 same machine, and a format that cannot be mounted is refused by name
 rather than as "not a recognised disk image".
 
-**And it writes.** A writable mount puts every write into a shadow file
-beside the image and never touches the image at all — measured on a
-Macintosh Plus under System 6.0.8 at the 1 MB floor and under System
-7.0.1 (with one System 7 failure recorded in `VERIFIED.md`: that Finder
-bombs converting an existing `Desktop` file on a writable volume): a block written straight at the driver reads back, the base
-image's own bytes are unchanged, the shadow holds the change, and the
-File Manager creates a file on the mounted volume, writes it, flushes the
-volume and reads it back out. The same on a fragmented Disk Copy image
-whose shadow is itself in seven pieces. Changes are discarded when the
-volume is unmounted; merging them back is decision 6's named action and
-is not built. `OPEN_ITEMS.md` §2.4.
+**It wrote, and that is parked.** A writable mount put every write into
+a shadow file beside the image and never touched the image at all —
+measured on a Macintosh Plus under System 6.0.8 at the 1 MB floor and
+under System 7.0.1 (with one System 7 failure recorded in `VERIFIED.md`:
+that Finder bombs converting an existing `Desktop` file on a writable
+volume): a block written straight at the driver read back, the base
+image's own bytes were unchanged, the shadow held the change, and the
+File Manager created a file on the mounted volume, wrote it, flushed the
+volume and read it back out. The same on a fragmented Disk Copy image
+whose shadow was itself in seven pieces.
+
+**None of that is in the running program.** Decision 35 turned writing
+off at the panel and decision 36 took the machinery out of the driver,
+because a shadow nothing could ask for was still costing a System 6
+system heap the fields it needs. Every mount is read-only, and what
+protects an image is its own locked bit, which loading sets. The logic —
+`src/mm_shadow.c`, `src/mm_merge.c`, their tests — is untouched and still
+passes; the wiring is what went. `OPEN_ITEMS.md` §2.4 has what to
+reconnect.
+
+**Read-only is the image file's own locked bit.** Loading an image locks
+it, in the file system, where the Finder's Get Info shows it; the panel
+displays that bit and never changes it back. Measured on both systems,
+including the sequence the panel recommends: unlock in Get Info, come
+back, and the tick is gone. Decision 35.
 
 **Including mixed-mode discs, when the user picks the cue sheet.** The
 sheet names its image, MacMount opens that, and everything the sheet

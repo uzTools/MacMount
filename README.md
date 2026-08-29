@@ -99,10 +99,14 @@ Nothing in MacMount is selected by file system. The driver presents
 Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
 fetches the extensions for the test machine; `make macextfs` runs it.
 
-**And it writes, without touching your image** — built and measured, and
-**not offered by this version**, which mounts everything read-only. What
-follows ran on System 6.0.8, the primary target; see the note below about
-System 7. `OPEN_ITEMS.md` §2.4 has what turning it back on costs.
+**It wrote, without touching your image — and that is parked.** The
+machinery is out of the driver and the panel: a shadow nothing could ask
+for was still costing a Macintosh Plus the system heap it needs at the
+1 MB floor, so it went, and `MM_MAX_EXTENTS` went back to 64 with it —
+which is how many pieces a fragmented image may be in before MacMount
+refuses it. What follows ran on System 6.0.8, the primary target, on the
+build of 2026-08-28; see the note below about System 7. The pure logic is
+still here and still tested. `OPEN_ITEMS.md` §2.4 has what to reconnect.
 
 Tick the write checkbox and MacMount makes a shadow file beside the image,
 preallocated to the size of the volume, and puts every write into that. A

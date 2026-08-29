@@ -283,7 +283,19 @@ that `iso_basic.iso` did not have is what this precaution is for.
 the step itself, and it is not about MFS — any fixture can be held up to
 the ROM this way.
 
-### Writing, into a shadow
+### Writing, into a shadow — **parked; a record, not a claim**
+
+The shadow machinery is out of the driver, the mac layer, the panel and
+MMProbe (`CLAUDE.md` decision 36). `probe.py --write` refuses rather than
+running, so nothing below is re-run by `make macprobe`. It ran, on the
+build of 2026-08-28, and is kept because it is what a build that offers
+writing again has to reproduce.
+
+The core logic it was built on is NOT parked and is still checked every
+`make check`: `shadow`, `shadowvol`, `merge` and `write` in the table
+above.
+
+#### What it produced when it ran
 
 `tools/vmac/probe.py --write` mounts the image for writing and asks four
 questions with four different failure modes. The counters come out of the

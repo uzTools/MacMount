@@ -470,23 +470,54 @@ What is left, none of it architectural:
 ### 2.4 Writing — built and measured, and **not offered by this build**
 
 **Read this first.** Everything in this section ran and is true of the
-code, and none of it is reachable from the control panel today:
-`MM_WRITE_IMPLEMENTED` in `mac/mm_cdev.c` is 0, so every mount is
-read-only and the checkbox beside the image shows the file's own locked
-bit instead of a choice (`CLAUDE.md` decision 35). The shadow machinery
-is still in the tree and still tested on the host; what changed is the
-interface, and one constant.
+code that was here. **It is parked** — `CLAUDE.md` decision 36 — and
+what follows is a description of a thing that is not in the running
+program, kept because it is what comes back.
 
-Two things follow, and both are deliberate. `tools/vmac/panel.py --write`
-refuses rather than clicking an inactive control, so `make maccdev` no
-longer exercises the write path on a Macintosh at all — `VERIFIED.md`
-keeps those results as a record of what did run rather than as a claim
-about what runs now. And the driver still pays for a shadow it cannot be
-asked for: `shadowMap`, `shadow`, `presence` and `promote` are fields of
-`MMDriver` and cost System 6 system heap whether or not anything reaches
-them, which is the eight kilobytes decision 34 had to find. Taking them
-out would hand that back and let `MM_MAX_EXTENTS` go to 64 and
-`MM_DRVR_BOUNCE_BYTES` to 2048. It has not been done.
+*What is still here, untouched and still passing:* `src/mm_shadow.c`,
+`src/mm_merge.c` and their tests — `shadow`, `shadowvol`, `merge` and
+`write` in `make check`. That is the logic, and it is the expensive half
+to rebuild.
+
+*What went:* the wiring. Out of `MMDriver` — a second `MMExtentMap`, the
+presence bitmap, the promotion buffer, the shadow status call. Out of
+`mac/mm_mac.c` — `MMShadowFile` and the two functions over it, and the
+two write denials that were conditions of the shadow rather than of
+writing. Out of the panel and out of MMProbe.
+
+*What it bought:* 3280 bytes of System 6 system heap, measured on the
+m68k build — the `DRVR` resource 8234 → 5436, and `MMDriver` 6130 → 5648.
+Not the eight kilobytes decision 34 names: that was the cost of adding
+the write path across the driver, the mac layer and the panel together.
+
+Most of the state saving went straight back out, on purpose. The block
+gave up 1826 bytes gross and kept 482, because `MM_MAX_EXTENTS` went
+48 → 64 (320 bytes of map) and `MM_DRVR_BOUNCE_BYTES` 1024 → 2048. The
+extent count is the one a user can feel — it decides whether a fragmented
+image is refused — and read-ahead was the first thing decision 34 took,
+so it is the first thing back.
+
+*Which means reconnecting it costs those two constants again*, and the
+run at the floor is not optional: that is the failure it produced the
+first time.
+
+*To reconnect it:* give `MMMountSpec` its shadow map, geometry and
+reference number back; give `MMDriver` the second map, the bitmap and the
+promotion buffer; put `shadow_io` and the two `MMBlockIO` callbacks back
+in front of `mm_shadow_read` / `mm_shadow_write`; point
+`drvr_setup_device` at `drvr_write_blocks` again; restore
+`mm_mac_shadow_create` / `_discard`; and set `MM_WRITE_IMPLEMENTED` to 1.
+The git history has all of it — the commit that parked it is the archive.
+And it needs a run at the 1 MB floor before it is believed, because that
+is what it failed the first time.
+
+*Two harnesses refuse rather than mislead.* `tools/vmac/panel.py --write`
+clicked a checkbox that is now inactive; `tools/vmac/probe.py --write`
+put a marker file on the test volume that MMProbe no longer reads. Each
+would have built a volume, booted a Macintosh, mounted read-only and
+reported it as a write. Both now stop before anything is built or booted.
+`VERIFIED.md` keeps the results they used to produce, marked as a record
+of what did run rather than a claim about what runs now.
 
 
 
@@ -618,18 +649,20 @@ What is left, in the order it matters:
   per mount. Reads go the same way because a written block has to read
   back as what was written, and only the presence bitmap knows which
   those are. Decision 14 keeps the synchronous path canonical everywhere
-  in any case; the counters behind `kMMShadowCode` say which ran rather
+  in any case; the counters behind the driver's kMMShadowCode status call
+  said which ran rather
   than leaving it to be inferred. Making it asynchronous is a state
   machine with several stages and nobody waiting on it: a floppy image is
   the case that matters (decision 17) and it is already fast.
 
-- **The bitmap ceiling is 128 MB.** `MM_DRVR_PRESENCE_BYTES` is 256,
-  which is 2048 clusters — 1 MB at the 512-byte cluster a Plus picks for
-  a floppy image, 128 MB at the largest cluster. It was 512 until
-  decision 34 spent it on the write path fitting in the System 6 system
-  heap at all; this line said so for a day after it stopped being true,
-  which is what `CLAUDE.md` decision 29 is about happening to a file that
-  is allowed to track state. Past that,
+- **The bitmap ceiling was 128 MB.** MM_DRVR_PRESENCE_BYTES was 256 —
+  2048 clusters, which is 1 MB at the 512-byte cluster a Plus picks for a
+  floppy image and 128 MB at the largest. It was 512 until decision 34
+  spent it on the write path fitting in a System 6 system heap at all,
+  and this line said so for a day after it stopped being true, which is
+  what `CLAUDE.md` decision 29 is about happening to a file allowed to
+  track state. The constant is gone now, with the bitmap (decision 36),
+  and the ceiling comes back with them. Past that,
   `kMMWriteDeniedTooBigToShadow` next to the checkbox. Raising it is one
   constant and a byte of system heap per eight clusters; it has not been
   raised because a 650 MB image also needs 650 MB free beside it, which

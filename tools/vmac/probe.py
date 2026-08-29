@@ -111,17 +111,28 @@ def main():
                          "ToExtFS alone, since its measuring stub declines "
                          "every volume and would decline this one")
     ap.add_argument("--write", action="store_true",
-                    help="mount the image FOR WRITING, into a shadow file "
-                         "beside it, and check what a write did — "
-                         "OPEN_ITEMS 2.4.  Asked for with a marker file on "
-                         "the test volume, like --defer.  The volume needs "
-                         "room for a second copy of the image, which the "
-                         "sizes below already leave")
+                    help="REFUSED.  Mounted the image for writing into a "
+                         "shadow file beside it and checked what a write "
+                         "did — OPEN_ITEMS 2.4.  The shadow is parked and "
+                         "MMProbe no longer has a write mode, so this says "
+                         "so rather than booting a Macintosh to find out")
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
                          "overflow B-tree")
     args = ap.parse_args()
+
+    # Refused before a volume is built or a machine is booted.  MMProbe's
+    # write mode went with the shadow (OPEN_ITEMS 2.4); without this, the
+    # Write marker would be put on the test volume, MMProbe would ignore
+    # it, and the run would report an ordinary read-only mount as though
+    # it had measured a write.  A run that quietly measures something
+    # else is worse than one that stops.
+    if args.write:
+        raise SystemExit(
+            "probe: --write is gone with the shadow (OPEN_ITEMS 2.4).  "
+            "MMProbe has no write mode, and this run would report a "
+            "read-only mount as though it had measured a write.")
 
     if not os.path.exists(args.app):
         raise SystemExit("probe: no %s — build it with `make macapp`" % args.app)
@@ -165,11 +176,6 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "ExtFS"))
-    if args.write:
-        marker = os.path.join(work, "Write")
-        with open(marker, "wb"):
-            pass
-        on_volume.append((marker, "Write"))
     if args.floppy:
         # 1440 KB exactly: a size a Macintosh would call a floppy.  The
         # question is whether Mini vMac serves it through anything other
@@ -215,7 +221,7 @@ def main():
              (", floppy-sized host" if args.floppy else "")
              + (", deferring host" if args.defer else "")
              + (", Foreign File Access" if args.extfs else "")
-             + (", writable" if args.write else "")))
+             ))
 
 
 if __name__ == "__main__":

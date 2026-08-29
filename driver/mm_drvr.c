@@ -54,7 +54,6 @@
 #define kMMLogReadCode  1000
 #define kMMPathsCode    1001    /* which read paths have executed      */
 #define kMMOrphanRefCode 1002   /* the image file of a mount that went */
-#define kMMShadowCode   1003    /* the shadow's geometry and what it holds */
 
 /*
  * The volume is presented in 512-byte blocks, because that is what the
@@ -307,102 +306,6 @@ static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
 }
 
 /*
- * And the write, which has no asynchronous form.
- *
- * Not an omission.  A write into a shadowed volume is a read-modify-write
- * at the device, and often a promotion — read a cluster from the base,
- * write it to the shadow — before that, so one Prime call is several
- * device operations in a fixed order, each depending on the last.  The
- * asynchronous read path is one cursor and one parameter block per mount;
- * turning this into that is a state machine with several stages, and
- * decision 14 says the synchronous path is canonical and stays live
- * everywhere anyway.  So writes take it, and so do the reads of a
- * shadowed mount, and the counters say so rather than leaving it to be
- * inferred.
- */
-static MMStatus drvr_write_blocks(void *ctx, uint32_t firstBlock,
-                                  uint32_t count, const void *buf)
-{
-    MMMount      *mnt = (MMMount *)ctx;
-    MMReadRequest req;
-    OSErr         err;
-
-    req.firstBlock = firstBlock;
-    req.blockCount = count;
-    req.buffer     = (void *)0;
-    req.source     = buf;
-    drvr_fill_host_pb(mnt, &req, buf);
-    mnt->hostPB.ioParam.ioCompletion = 0;
-
-    err = PBWriteSync(&mnt->hostPB);
-    if (err != noErr)
-        return kMMErrIO;
-    if (mnt->hostPB.ioParam.ioActCount != mnt->hostPB.ioParam.ioReqCount)
-        return kMMErrTruncated;
-    return kMMOk;
-}
-
-/* ------------------------------------------------------------------ */
-/* The shadow, as two files reached through the same host disk          */
-/* ------------------------------------------------------------------ */
-
-/*
- * MMBlockIO over a map: byte offsets in the volume on this side, whole
- * device blocks on the other.  Four short functions are the whole of what
- * it took to connect the shadow machinery to a mounted volume, because
- * the shadow was written against this interface and the transfer engine
- * already speaks it.
- *
- * Everything reaching here is a whole number of 512-byte blocks: the File
- * Manager issues nothing else to a block device, a cluster is a power of
- * two of at least 512, and the volume is a whole number of blocks.  It is
- * checked rather than assumed, because a byte offset that was not would
- * silently address the wrong block.
- */
-static MMStatus shadow_io(MMMount *mnt, const MMExtentMap *map,
-                          uint32_t offset, void *dst, const void *src,
-                          uint32_t len)
-{
-    if ((offset % MM_VBLOCK_BYTES) != 0 || (len % MM_VBLOCK_BYTES) != 0)
-        return kMMErrParam;
-    if (mnt->owner == (MMDriver *)0)
-        return kMMErrParam;
-
-    if (src != (const void *)0)
-        return mm_transfer_write(map, &mnt->dev, offset / MM_VBLOCK_BYTES,
-                                 len / MM_VBLOCK_BYTES, src,
-                                 mnt->owner->bounce, MM_DRVR_BOUNCE_BYTES);
-
-    return mm_transfer_read(map, &mnt->dev, offset / MM_VBLOCK_BYTES,
-                            len / MM_VBLOCK_BYTES, dst,
-                            mnt->owner->bounce, MM_DRVR_BOUNCE_BYTES);
-}
-
-static MMStatus drvr_base_read(void *ctx, uint32_t offset, void *buf,
-                               uint32_t len)
-{
-    MMMount *mnt = (MMMount *)ctx;
-
-    return shadow_io(mnt, &mnt->map, offset, buf, (const void *)0, len);
-}
-
-static MMStatus drvr_shadow_read(void *ctx, uint32_t offset, void *buf,
-                                 uint32_t len)
-{
-    MMMount *mnt = (MMMount *)ctx;
-
-    return shadow_io(mnt, &mnt->shadowMap, offset, buf, (const void *)0, len);
-}
-
-static MMStatus drvr_shadow_write(void *ctx, uint32_t offset,
-                                  const void *buf, uint32_t len)
-{
-    MMMount *mnt = (MMMount *)ctx;
-
-    return shadow_io(mnt, &mnt->shadowMap, offset, (void *)0, buf, len);
-}
-
-/*
  * The device, rebuilt on every Prime.
  *
  * It points at the mount, which is where the host driver's reference
@@ -416,10 +319,15 @@ static void drvr_setup_device(MMMount *mnt)
     mnt->dev.blockSize   = mnt->hostBlockSize;
     mnt->dev.blockCount  = mnt->hostBlockCount;
     mnt->dev.readBlocks  = drvr_read_blocks;
-    mnt->dev.writeBlocks = mnt->shadowed ? drvr_write_blocks
-                                         : (MMStatus (*)(void *, uint32_t,
-                                                         uint32_t,
-                                                         const void *))0;
+    /*
+     * Null, always.  Nothing this driver serves is writable, and the way
+     * to say so is not to have a way to write.  What a write path needs
+     * from this file is a function here again — not a second engine; the
+     * contract in CLAUDE.md is one map and one formula with the bytes
+     * going the other way, and mm_transfer_write is still in the core.
+     */
+    mnt->dev.writeBlocks = (MMStatus (*)(void *, uint32_t, uint32_t,
+                                         const void *))0;
 }
 
 /*
@@ -629,57 +537,10 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 
     drvr_setup_device(mnt);
 
-    /*
-     * ---- a shadowed mount ----
-     *
-     * Both directions go through MMShadow, and reads as well as writes:
-     * a block that has been written has to read back as what was written,
-     * and only the presence bitmap knows which those are.
-     *
-     * Synchronously, on the canonical path.  A write is a read-modify-
-     * write at the device with a promotion possibly in front of it —
-     * several device operations in a fixed order — and the asynchronous
-     * machinery is one cursor and one parameter block per mount.
-     * Decision 14 keeps this path live everywhere in any case, and the
-     * counters below say which one ran rather than leaving it to be
-     * inferred from correct bytes.
-     */
-    if (mnt->shadowed) {
-        MMStatus sst;
-
-        if (writing) {
-            mnt->nShadowWrites++;
-            sst = mm_shadow_write(&mnt->shadow,
-                                  vblock * kMMPresentedBlockSize,
-                                  pb->ioParam.ioBuffer,
-                                  blocks * kMMPresentedBlockSize,
-                                  st->promote, MM_DRVR_PROMOTE_BYTES);
-        } else {
-            mnt->nShadowReads++;
-            sst = mm_shadow_read(&mnt->shadow,
-                                 vblock * kMMPresentedBlockSize,
-                                 pb->ioParam.ioBuffer,
-                                 blocks * kMMPresentedBlockSize);
-        }
-
-        if (sst != kMMOk) {
-            mm_log_event(&st->log, writing ? "wrterr" : "shrderr",
-                         (int32_t)vblock, (int32_t)sst);
-            pb->ioParam.ioActCount = 0;
-            return (short)ioErr;
-        }
-
-        mm_log_event(&st->log, writing ? "shwrite" : "shread",
-                     (int32_t)vblock, (int32_t)blocks);
-        pb->ioParam.ioActCount = count;
-        return (short)noErr;
-    }
-
     if (writing) {
         /*
-         * Not reachable: a mount that is not write-protected has a shadow
-         * (drvr_mount refuses one without), and a mount that is has
-         * already returned wPrErr above.  Kept as the third statement of
+         * Not reachable: every mount is write-protected and has already
+         * returned wPrErr above.  Kept as the second statement of
          * decision 1 rather than as an assertion, because the thing being
          * prevented is a write reaching the user's image file.
          */
@@ -790,23 +651,15 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
         return (short)paramErr;
     }
     /*
-     * A writable mount must arrive with a shadow, and the shadow must
-     * cover exactly the volume the map describes.  The base image is
-     * never opened for writing during a session (decision 6), so this is
-     * what makes "the driver cannot write to the user's image" a property
-     * of the code rather than of everybody remembering it: without a
-     * shadow there is nothing for a write to land in, and the mount is
-     * refused instead of quietly becoming read/write on the base.
+     * Every mount is write-protected, and one that asks not to be is
+     * refused here rather than quietly becoming read/write on the user's
+     * image.  That is what makes "the driver cannot write to the base" a
+     * property of the code rather than of everybody remembering it, and
+     * it is the same refusal that used to read "a writable mount must
+     * arrive with a shadow": the shadow is parked, the refusal is not.
      */
-    if ((spec->shadowMap != (const MMExtentMap *)0)
-            != (spec->writeProtected == 0))
+    if (spec->writeProtected == 0)
         return (short)paramErr;
-    if (spec->shadowMap != (const MMExtentMap *)0) {
-        if (mm_map_validate(spec->shadowMap) != kMMOk)
-            return (short)paramErr;
-        if (spec->shadowMap->totalBytes != spec->map->totalBytes)
-            return (short)paramErr;
-    }
 
     mnt = (MMMount *)0;
     for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
@@ -826,59 +679,13 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostBlockCount = spec->hostBlockCount;
     mnt->asyncReads     = spec->asyncReads;
     mnt->imageRefNum    = spec->imageRefNum;
-    mnt->shadowRefNum   = 0;
     mnt->owner          = st;
-    mnt->shadowed       = 0;
-    mnt->nShadowReads   = 0;
-    mnt->nShadowWrites  = 0;
     mnt->busy           = 0;
     mnt->inIssue        = 0;
     mnt->stepDone       = 0;
     mnt->done.pb        = 0;
     mnt->done.dce       = 0;
     mnt->map            = *spec->map;
-
-    /*
-     * Set the shadow up before anything is enqueued.  It needs the
-     * device, which needs the mount's own fields, which is why it happens
-     * here rather than in Prime — and if it fails the mount does, before
-     * there is a drive queue entry for the File Manager to find.
-     */
-    if (spec->shadowMap != (const MMExtentMap *)0) {
-        MMBlockIO base, shadow;
-
-        mnt->shadowMap = *spec->shadowMap;
-        mnt->shadowed  = 1;
-        drvr_setup_device(mnt);
-
-        base.ctx   = mnt;
-        base.size  = mnt->map.totalBytes;
-        base.read  = drvr_base_read;
-        /* No write.  The base image is read-only for the whole session,
-           and the way to say so is not to have a way to write it. */
-        base.write = 0;
-
-        shadow.ctx   = mnt;
-        shadow.size  = mnt->shadowMap.totalBytes;
-        shadow.read  = drvr_shadow_read;
-        shadow.write = drvr_shadow_write;
-
-        if (mm_shadow_init_geom(&mnt->shadow, &base, &shadow,
-                                &spec->shadowGeom, mnt->presence,
-                                MM_DRVR_PRESENCE_BYTES) != kMMOk) {
-            mnt->shadowed = 0;
-            mm_log_event(&st->log, "shadowbad",
-                         (int32_t)spec->shadowGeom.clusterBytes,
-                         (int32_t)spec->shadowGeom.bitmapBytes);
-            return (short)paramErr;
-        }
-
-        mnt->shadowRefNum   = spec->shadowRefNum;
-        mnt->writeProtected = 0;
-        mm_log_event(&st->log, "shadow",
-                     (int32_t)mnt->shadow.geom.clusterBytes,
-                     (int32_t)mnt->shadow.geom.clusterCount);
-    }
 
     /*
      * The four bytes the Disk Driver reads at negative offsets from the
@@ -964,21 +771,7 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      * anywhere.
      */
     st->orphanRefNum    = mnt->imageRefNum;
-    st->orphanShadowRef = mnt->shadowRefNum;
     mnt->imageRefNum    = 0;
-    mnt->shadowRefNum   = 0;
-
-    if (mnt->shadowed) {
-        uint32_t c, promoted = 0;
-
-        for (c = 0; c < mnt->shadow.geom.clusterCount; c++) {
-            if (mm_shadow_present(&mnt->shadow, c))
-                promoted++;
-        }
-        mm_log_event(&st->log, "shadowoff", (int32_t)promoted,
-                     (int32_t)mnt->nShadowWrites);
-        mnt->shadowed = 0;
-    }
 
     mnt->inUse = 0;
     mnt->driveNumber = 0;
@@ -995,33 +788,6 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
  * entry and leaves nothing behind.  If a file on the volume is still open
  * the unmount fails, and we report that rather than half-tearing-down.
  */
-/*
- * Whether a volume is mounted on a drive, read straight out of the VCB
- * queue.
- *
- * A low-memory global and a linked walk: no File Manager call, so it is
- * legal here where PBUnmountVol only conditionally is.
- */
-static int drvr_volume_on_drive(int16_t driveNum)
-{
-    /*
-     * The header goes through a volatile local so GCC cannot fold it, for
-     * the reason drvr_mark gives: a literal address dereferenced directly
-     * reads as indexing a zero-length array and -Warray-bounds rejects
-     * it.  Low memory is a legitimate place for a driver to look, and
-     * 0x0356 is what LMGetVCBQHdr expands to.
-     */
-    volatile unsigned long vcbQHdr = 0x0356UL;
-    QHdrPtr q = (QHdrPtr)(void *)(uintptr_t)vcbQHdr;
-    VCB    *v;
-
-    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
-        if (v->vcbDrvNum == driveNum)
-            return 1;
-    }
-    return 0;
-}
-
 static short drvr_eject(MMDriver *st, MMMount *mnt)
 {
     OSErr err;
@@ -1039,32 +805,26 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
      * answer is passed straight back rather than half-torn-down.
      */
     /*
-     * ...unless the volume is still there and writing to it is possible,
-     * because then this call is a deadlock rather than a teardown.
+     * There used to be a refusal in front of this — a volume still
+     * mounted AND writable came back fBsyErr — and it went with the
+     * shadow (decision 36), because it was only ever about a writable
+     * volume.
      *
-     * Unmounting a dirty volume makes the File Manager write the master
-     * directory block, which is a Prime request to this driver — and this
-     * driver is inside a Control call right now, so the Device Manager
-     * queues that write behind the Control that is waiting for it.
-     * Measured on a Macintosh Plus under System 6.0.8, as a machine that
-     * stops with the report half drawn.
+     * The hazard it guarded is decision 33 and has not gone away: the
+     * File Manager writes the master directory block on the way out of a
+     * DIRTY volume, and that write is a Prime request to this driver
+     * while this driver is inside a Control call, so the Device Manager
+     * queues it behind the Control that is waiting for it.  Measured on a
+     * Macintosh Plus under System 6.0.8, as a machine that stops with the
+     * report half drawn.
      *
-     * Nobody should reach this: the panel and MMProbe unmount before they
-     * eject (mm_mac_unmount), and so does the Finder when the volume is
-     * dragged to the Trash, which is why drvr_eject already treats "no
-     * such volume" as the ordinary case.  Something that ejects a
-     * writable volume without unmounting it first has done something
-     * wrong, and the answer to that is a refusal it can act on rather
-     * than a machine that has to be restarted.
-     *
-     * The VCB queue is a low-memory global, so asking is a read and not a
-     * File Manager call.
+     * Nothing this driver serves is writable now, so nothing is dirty,
+     * so there is nothing to wait for.  Put the refusal back with the
+     * shadow — and note that "is a volume mounted here" was answered by
+     * reading the VCB queue out of low memory, which is a read and not a
+     * File Manager call, and is legal here where PBUnmountVol only
+     * conditionally is.
      */
-    if (mnt->shadowed && drvr_volume_on_drive(mnt->driveNumber)) {
-        mm_log_event(&st->log, "ejectlive", mnt->driveNumber, 0);
-        return (short)fBsyErr;
-    }
-
     {
         ParamBlockRec pb;
 
@@ -1246,48 +1006,13 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
         uint8_t *p = (uint8_t *)&pb->cntrlParam.csParam[0];
 
         /* Two longs, like the counters below: there is no 16-bit writer
-           in mm_bytes.h and two uses do not earn one.  The second is the
-           shadow file of a writable mount, and is 0 for a read-only one
-           and for a caller with nothing to collect. */
+           in mm_bytes.h and two uses do not earn one.  The second was the
+           shadow file of a writable mount and is now always 0 — kept in
+           the reply so a caller written against either version reads the
+           same two longs and closes the same one file. */
         mm_put_be32(p + 0, (uint32_t)(int32_t)st->orphanRefNum);
-        mm_put_be32(p + 4, (uint32_t)(int32_t)st->orphanShadowRef);
+        mm_put_be32(p + 4, 0);
         st->orphanRefNum    = 0;
-        st->orphanShadowRef = 0;
-        return (short)noErr;
-    }
-
-    /*
-     * What the shadow is and what it holds, for a caller that wants to
-     * know whether writing did what it claimed.
-     *
-     * Five longs: the cluster size and count the geometry settled on, how
-     * many clusters have been promoted, and how many reads and writes
-     * went through the shadow at all.  The last two are the ones that
-     * cannot be inferred — a volume that reads back what was written to
-     * it looks the same whether the write reached the shadow or the base,
-     * and that is exactly the difference worth measuring.
-     */
-    if (csCode == kMMShadowCode) {
-        uint8_t *p;
-        uint32_t c, promoted = 0;
-
-        mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
-        if (mnt == (MMMount *)0)
-            return (short)nsvErr;
-
-        if (mnt->shadowed) {
-            for (c = 0; c < mnt->shadow.geom.clusterCount; c++) {
-                if (mm_shadow_present(&mnt->shadow, c))
-                    promoted++;
-            }
-        }
-
-        p = (uint8_t *)&pb->cntrlParam.csParam[0];
-        mm_put_be32(p +  0, mnt->shadowed ? mnt->shadow.geom.clusterBytes : 0);
-        mm_put_be32(p +  4, mnt->shadowed ? mnt->shadow.geom.clusterCount : 0);
-        mm_put_be32(p +  8, promoted);
-        mm_put_be32(p + 12, mnt->nShadowReads);
-        mm_put_be32(p + 16, mnt->nShadowWrites);
         return (short)noErr;
     }
 
