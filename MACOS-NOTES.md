@@ -679,6 +679,30 @@ file, which was written long before anybody opened it.
 `--fragment` volume: `kMMErrNotFound` with no OS error behind it.
 *Where:* `mac/mm_mac.c`, `mm_mac_shadow_create`.
 
+### `PBHSetFLock` works on a file we already hold open for reading
+
+Locking the image file is the panel's way of saying it is read-only, and
+by the time the panel could do it the file is already open: capture opens
+it `fsRdPerm` and leaves it open on purpose, because an open file is one
+nobody can delete out from under a mounted volume.  Whether the File
+Manager would take the lock anyway is not in Inside Macintosh, and the
+sequence would have had to be turned round if it did not.
+
+It does.  `PBHSetFLockSync` returns `noErr`, the attribute's bit 0
+actually changes, the already-open read path keeps returning bytes, and
+`PBHRstFLockSync` puts it back — so the load sequence stays
+capture-then-lock and needs no special order.
+
+The lock is a File Manager convention and stops nothing this program
+does: our writes go to the host disk's own driver at composed device
+offsets, where nothing consults it.  It is what other software sees, and
+what Get Info shows.
+
+*Measured:* System 6.0.8 at the 1 MB floor and System 7.0.1, same
+emulated Macintosh Plus — `bit before 0, SetFLock 0, bit after set 1,
+read after lock 0, RstFLock 0, bit after reset 0` on both.
+*Where:* `mac/mm_probe.c`, `say_flock_spike`.
+
 ### PBReadAsync may return 1, and 1 is not an error
 
 When the host driver takes an asynchronous request and will finish it

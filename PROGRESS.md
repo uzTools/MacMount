@@ -1608,6 +1608,104 @@ and an estimate nobody rechecks is how a cheap thing stays unbuilt.
 
 ---
 
+## M27 — read-only is the file's own locked bit, and the panel stops offering to write
+
+The write checkbox was a preference of ours: unticked by default, ticked
+to mount for writing, disabled with a reason when writing was
+unavailable. It is now the image file's **locked bit** — the one the
+Finder's Get Info shows — read off the file rather than remembered, and
+loading an image sets it. `CLAUDE.md` decision 35 has the reasoning; what
+follows is what was built and what checked it.
+
+**The panel gained Load and Unload**, beside the Mount and Unmount that
+were already there, and the two rows are the same shape on purpose: the
+row that names an image, then the row that mounts it. Unload is the
+counterpart Load never had — closing the Control Panel already released
+the image, so without it the only way to let one go was to load a
+different one or to leave.
+
+**Loading locks the image.** `mm_mac_lock_image` in `mac/mm_mac.c` is one
+`PBHSetFLockSync`, and it is allowed to fail without failing the load: a
+locked host disk or a file server with no write access refuses the
+change, and the checkbox then shows the file as it actually is with the
+reason beside it, which is the whole contract. **Nothing here ever
+unlocks it.** The bit belongs to the file rather than to the visit, so a
+panel that reverted it would silently undo a lock the user had set — and,
+a cdev being thrown away between visits, it could not tell the two cases
+apart anyway.
+
+**And it is re-read rather than cached**, on load and on `activDev`. The
+panel tells the user to change the bit in Get Info; being brought to the
+front is when they have come back from doing it, and a cached tick would
+be stale after exactly the action the panel recommends. Not on `nulDev`,
+which runs several times a second — that handler's two queue walks are
+cheap and a File Manager call is not.
+
+The activation half **has not been exercised on a Macintosh**, and is
+recorded in `VERIFIED.md` as unrun rather than quietly counted with the
+rest of M27. What is unproven is delivery: whether a System 6 Control
+Panel sends `activDev` to a cdev when its window is reactivated. Closing
+it needs a panel run that drives Get Info's own Locked checkbox, which is
+several coordinates nobody here has measured. While nothing is writable
+the cost of being wrong is a stale tick, which is why it did not hold
+this up.
+
+**The checkbox is permanently inactive**, which is `MM_WRITE_IMPLEMENTED`
+being 0 in `mac/mm_cdev.c`: this build mounts nothing for writing, and
+the status line says "Ready to mount, read-only" *before* the mount as
+well as after. `do_mount` still asks the question it will always ask —
+the file is not locked, and nothing finer forbids it — so the line that
+allows writing is written the way it will stay and is simply never true.
+The shadow machinery is untouched and still tested on the host;
+`OPEN_ITEMS.md` §2.4 has what turning it back on costs, and what the
+driver is still paying for it in the meantime.
+
+### What checked it
+
+**A spike first, because the load sequence depended on an answer nobody
+had.** Capture opens the image `fsRdPerm` and leaves it open on purpose,
+so by the time the panel could lock the file, it is already open. Inside
+Macintosh does not say whether `PBHSetFLock` tolerates that, and the whole
+sequence would have had to be turned round if it did not. `say_flock_spike`
+in `mac/mm_probe.c` asks the machine: **`bit before 0, SetFLock 0, bit
+after set 1, read after lock 0, RstFLock 0, bit after reset 0`** — on
+System 6.0.8 at the 1 MB floor and on System 7.0.1, the same emulated
+Macintosh Plus. It takes, the already-open path keeps reading, and it is
+reversible. `MACOS-NOTES.md` has it.
+
+Six numbers rather than a verdict, deliberately: a spike that printed
+"works" would hide the two ways it can half-work — the call returning
+`noErr` without the bit changing, and the bit changing while the open
+path stops reading — and each of those is a different decision.
+
+**Then by clicking**, `panel.py --unload`, a run of its own because the
+frame worth having is one no other run reaches without closing the
+Control Panel: a panel with an image loaded and described and its
+read-only box ticked, then the same panel with no image at all.
+
+**And then with none of MacMount in it**, which is the row that matters.
+The panel's checkbox is drawn from our own `PBHGetFInfo`, so a lock that
+reached a File Manager cache and never the disk would look identical from
+there. So the unload run ends with a Shut Down — which is what flushes
+the catalog — and the harness reads the file's catalog record straight
+out of the host's copy of the disk image afterwards: **`filFlags 0x01`**,
+on both systems. `file_flags` in `tools/vmac/hfsvol.py`, which finds the
+record by its key and checks all four parts of it rather than trusting a
+name found in file data.
+
+That one row says both halves of decision 35 at once: loading really
+locked the file on disk, and unloading did not unlock it.
+
+**What stopped running.** `panel.py --write` clicked a checkbox that is
+now inactive, so it refuses instead, and `make maccdev` no longer invokes
+it — the write path is no longer exercised on a Macintosh at all.
+`VERIFIED.md` keeps those results, marked as a record of what did run
+rather than as a claim about what runs now, because deleting them would
+lose the only description of what a build that offers writing again has
+to reproduce.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

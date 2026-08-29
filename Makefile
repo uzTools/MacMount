@@ -285,20 +285,25 @@ cdev: $(M68K_BUILD)/MacMount.bin
 maccdev: cdev macapp
 	python3 tools/vmac/panel.py --system 6
 	python3 tools/vmac/panel.py --system 7
-	# Writing, by clicking: tick the checkbox, mount, and make a folder
-	# on the volume from the Finder's own File menu.  The one thing this
-	# tier can show that the probe cannot is a person writing to a disk
-	# image — the probe measures the bytes, this shows the folder.  The
-	# Trash at the end is what discards the shadow.
-	python3 tools/vmac/panel.py --system 6 --write
-	# --no-prime on System 7, and it is a known failure rather than a
-	# tidy-up: a writable image that already carries an old-style
-	# Desktop file makes that Finder convert it to a desktop database,
-	# and the conversion stops the machine.  Read-only mounts of the
-	# same image are fine, System 6 writes to it, and System 7 writes to
-	# it when there is no Desktop file to convert — so what runs here is
-	# the last of those.  VERIFIED.md records the failure as a failure.
-	python3 tools/vmac/panel.py --system 7 --write --no-prime
+	# Load and Unload, which is the pair that does not mount anything:
+	# an image is taken up and put down again, and what the last frame
+	# has to show is a panel all the way back to having none — Mount
+	# greyed, both description lines empty.  Every other run reaches
+	# that state only by closing the Control Panel.
+	#
+	# The read-only box is the other half of it.  Loading locks the
+	# image file, unloading does NOT unlock it, and the box says so
+	# both times, because the bit belongs to the file rather than to
+	# the visit.
+	python3 tools/vmac/panel.py --system 6 --no-prime --unload
+	python3 tools/vmac/panel.py --system 7 --no-prime --unload
+	# Writing by clicking used to run here, on both systems, and it is
+	# gone rather than broken: this build does not offer a writable
+	# mount at all — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c — so the
+	# checkbox those runs ticked is now the image file's own locked bit
+	# and is never clickable.  panel.py --write refuses rather than
+	# clicking a dead control and failing eight steps later.  What
+	# those runs proved is in VERIFIED.md, marked as no longer offered.
 	python3 tools/vmac/panel.py --system 6 --fragment
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/cd_mode1_2352.bin

@@ -974,6 +974,68 @@ void mm_mac_capture_close(MMCapture *cap)
 }
 
 /* ------------------------------------------------------------------ */
+/* The image file's own locked bit                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The Finder's locked bit, which is bit 0 of ioFlAttrib and the one Get
+ * Info shows.
+ *
+ * -1 rather than 0 when it cannot be read at all.  "Not locked" and
+ * "could not ask" are different answers, and the panel draws a checkbox
+ * from this: rounding one into the other would put a tick — or no tick —
+ * on the strength of a File Manager call that failed.
+ */
+short mm_mac_image_locked(const MMCapture *cap)
+{
+    HParamBlockRec hpb;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
+    hpb.fileParam.ioVRefNum    = cap->vRefNum;
+    hpb.fileParam.ioDirID      = cap->dirID;
+    hpb.fileParam.ioFDirIndex  = 0;          /* by name, not by index */
+    if (PBHGetFInfoSync(&hpb) != noErr)
+        return -1;
+    return (short)(hpb.fileParam.ioFlAttrib & 0x01);
+}
+
+/*
+ * Lock it.
+ *
+ * Called once, when an image is loaded, and never undone by us: the bit
+ * belongs to the file rather than to this session, so a panel that
+ * unlocked on unload would silently undo a lock the user had set
+ * themselves — and a machine that lost power between the two would leave
+ * the question of who owns it unanswerable.  The way back is Get Info,
+ * which is where the bit already lives.
+ *
+ * Safe to call on a file that is already locked: the File Manager takes
+ * the request and the bit stays 1.
+ *
+ * It runs with our own read path already open on the file, which
+ * mm_mac_capture left there on purpose, and that is measured rather than
+ * assumed — MACOS-NOTES.md, "PBHSetFLock works on a file we already hold
+ * open for reading".  So the load sequence stays capture-then-lock and
+ * needs no special order.
+ *
+ * What this does NOT do is stop MacMount writing to the image.  Our
+ * writes go to the host disk's own driver at composed device offsets,
+ * where no File Manager convention is consulted.  The bit is what other
+ * software sees, and what the panel shows.
+ */
+OSErr mm_mac_lock_image(const MMCapture *cap)
+{
+    HParamBlockRec hpb;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
+    hpb.fileParam.ioVRefNum    = cap->vRefNum;
+    hpb.fileParam.ioDirID      = cap->dirID;
+    return PBHSetFLockSync(&hpb);
+}
+
+/* ------------------------------------------------------------------ */
 /* The shadow file                                                     */
 /* ------------------------------------------------------------------ */
 

@@ -8,7 +8,7 @@ desktop. So this boots the ordinary way — Finder, desktop, Control Panel —
 installs MacMount in the System Folder, and works the mouse.
 
     tools/vmac/panel.py                        # the whole sequence
-    tools/vmac/panel.py --until choose         # stop part-way
+    tools/vmac/panel.py --until load           # stop part-way
     tools/vmac/panel.py --system 7
     tools/vmac/panel.py --fragment             # images the volume broke up
     tools/vmac/panel.py --image fixtures/cd_mode1_2352.bin --no-prime \
@@ -51,7 +51,7 @@ sys.path.insert(0, HERE)
 
 from run import Display                                    # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
-                    fragment_geometry, list_files)
+                    fragment_geometry, list_files, file_flags)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from make_fixtures import dc42_checksum                    # noqa: E402
@@ -463,9 +463,40 @@ class Mac:
         return path
 
 
+def await_shutdown(dpy, work, timeout=180):
+    """Wait for "It is now safe to switch off your Macintosh."
+
+    Watched rather than timed, and watched on the screen rather than on
+    the process: Mini vMac parks on that alert instead of quitting, so
+    there is nothing to wait for except the picture.
+
+    The picture is easy to tell from every other one this program takes.
+    The shutdown screen is black but for one alert and measures 0.29 mean
+    brightness on both systems; the dimmest thing else here is a System 6
+    desktop at 0.52.  Half way between them is the threshold, and the
+    margin is what keeps this from becoming a second flaky wait.
+    """
+    probe = os.path.join(work, "shutdown-probe.png")
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if dpy.screenshot(probe):
+            out = subprocess.run(["convert", probe, "-format",
+                                  "%[fx:mean]", "info:"],
+                                 capture_output=True, text=True)
+            try:
+                if float(out.stdout.strip()) < 0.40:
+                    return
+            except ValueError:
+                pass
+        time.sleep(2)
+    raise SystemExit(
+        "panel: the machine never reached the shutdown screen, so nothing "
+        "read off the disk image after this is worth believing")
+
+
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
-def sequence(mac, system, rows, write=False):
+def sequence(mac, system, rows, write=False, unload_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -496,9 +527,26 @@ def sequence(mac, system, rows, write=False):
         mac.click(*CDEV_ICON[system], count=2)
         mac.shot("control-panel", settle=5.0)
 
-    def choose():
-        mac.click(*CHOOSE_BTN[system])
+    def load():
+        mac.click(*LOAD_BTN[system])
         mac.shot("standard-file", settle=2.5)
+
+    def close_panel():
+        mac.click(*CLOSE_BOX[system])
+        mac.shot("panel-closed", settle=3.0)
+
+    def unload():
+        """Let the image go again, which is what Unload is for.
+
+        What the photograph has to show is the panel back to having no
+        image: the file line and the format line empty, Mount greyed, and
+        the status line asking for an image again.  The read-only box
+        stays as it is — loading locked the file and unloading does not
+        unlock it, because that bit belongs to the file rather than to
+        this visit.
+        """
+        mac.click(*UNLOAD_BTN[system])
+        mac.shot("unloaded", settle=2.5)
 
     def pick_drive():
         # Standard File opens somewhere else; the image is on a volume of
@@ -727,7 +775,7 @@ def sequence(mac, system, rows, write=False):
         is no Drive click this time.  If that ever stops being true the
         photograph shows the wrong volume rather than a wrong file.
         """
-        mac.click(*CHOOSE_BTN[system])
+        mac.click(*LOAD_BTN[system])
         mac.shot("standard-file-2", settle=2.5)
         mac.click(*sf_row(system, rows[1]), count=2)
         mac.shot("chosen-2", settle=3.0)
@@ -779,6 +827,15 @@ def sequence(mac, system, rows, write=False):
         # anything find it: measured, the log's TEXT was in the image and
         # its catalog entry was not.  Shut Down ejects the disks, which
         # closes them.
+        shut_down()
+
+    def shut_down():
+        """Special -> Shut Down, and wait for it.
+
+        A step of its own because two sequences need it and for the same
+        reason: what a run leaves in the host's disk image is only what
+        was flushed to it, and Shut Down is what flushes.
+        """
         mac.press(*SPECIAL_MENU[system])
         mac.move(SPECIAL_MENU[system][0], SPECIAL_MENU[system][1] + 30)
         mac.shot("special-menu", settle=1.0, park=False)
@@ -786,6 +843,8 @@ def sequence(mac, system, rows, write=False):
         mac.shot("shut-down", settle=6.0)
 
     if write:
+        # Refused in main() before an emulator is started; see there.
+        #
         # A run of its own rather than a branch through the long one.
         # What it asks is not what the read-only sequence asks — it ends
         # at "somebody wrote to the volume by clicking, and the image
@@ -793,7 +852,7 @@ def sequence(mac, system, rows, write=False):
         # shared steps would make both harder to read and neither
         # complete.  The Trash at the end is what discards the shadow.
         steps = [("boot", boot), ("apple", apple_menu),
-                 ("panel", control_panel), ("choose", choose),
+                 ("panel", control_panel), ("load", load),
                  ("drive", pick_drive), ("file", pick_file),
                  ("write", write_check), ("mount", mount),
                  ("desktop", desktop), ("open", open_volume),
@@ -820,8 +879,27 @@ def sequence(mac, system, rows, write=False):
 
         return steps + [("log", log_app)]
 
+    if unload_only:
+        # Load an image and let it go again, which is the whole of what
+        # Unload does and needs nothing mounted to show it.  Short because
+        # the interesting frame is the one after the click: a panel with
+        # no image, which is a state every other run passes through only
+        # by closing.
+        # The close and the Shut Down are not tidying up.  Loading the
+        # image LOCKED it, in the file system, and whether that reached
+        # the disk rather than a File Manager cache is the one thing a
+        # photograph of our own panel cannot say — it is our code asking
+        # our question.  Shut Down flushes the volume, and the harness
+        # then reads the file's catalog flags straight out of the host's
+        # image file, which is an answer with none of MacMount in it.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("unload", unload), ("close", close_panel),
+                ("shutdown", shut_down)]
+
     steps = [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
-             ("choose", choose), ("drive", pick_drive), ("file", pick_file),
+             ("load", load), ("drive", pick_drive), ("file", pick_file),
              ("mount", mount), ("desktop", desktop), ("open", open_volume),
              ("reopen", reopen), ("unmount", unmount)]
 
@@ -836,10 +914,10 @@ def sequence(mac, system, rows, write=False):
     # Same steps, same code, in the order each Finder makes possible.
     if system == "6":
         steps += [("trash", trash), ("after", after_trash),
-                  ("choose2", choose_second), ("mount2", mount_second),
+                  ("load2", choose_second), ("mount2", mount_second),
                   ("desktop2", desktop_second)]
     else:
-        steps += [("choose2", choose_second), ("mount2", mount_second),
+        steps += [("load2", choose_second), ("mount2", mount_second),
                   ("desktop2", desktop_second),
                   ("trash", trash), ("after", after_trash),
                   ("clear", clear_leftover)]
@@ -877,11 +955,15 @@ def item_centre(system, top, left, bottom, right):
 # ten pixels when the track line was added above them; a stale copy of a
 # rectangle here is a click on nothing, followed by fifteen steps aimed at
 # a screen that never appeared.
-CHOOSE_BTN = {s: item_centre(s, 6, 89, 26, 203) for s in CP_ORIGIN}
+LOAD_BTN = {s: item_centre(s, 6, 89, 26, 199) for s in CP_ORIGIN}
+UNLOAD_BTN = {s: item_centre(s, 6, 207, 26, 297) for s in CP_ORIGIN}
 MOUNT_BTN = {s: item_centre(s, 130, 89, 150, 169) for s in CP_ORIGIN}
 UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 267) for s in CP_ORIGIN}
-# And the write checkbox, from the same table.  Clicking anywhere in a
-# CheckBox item's rectangle toggles it, so the centre is as good as the box.
+# And the read-only checkbox, from the same table.  It is permanently
+# inactive — what it shows is the image file's own locked bit and the place
+# to change that is the Finder's Get Info — so nothing clicks it; the
+# coordinates are here because the write sequence below still names them
+# and will need them again if writing comes back.
 WRITE_CHECK = {s: item_centre(s, 92, 89, 108, 249) for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
@@ -1112,6 +1194,12 @@ def main():
                     help="default: the floor for the system chosen — 1 MB "
                          "for System 6, 4 MB for System 7, which will not "
                          "boot in less")
+    ap.add_argument("--unload", action="store_true",
+                    help="load an image and let it go again, and stop "
+                         "there.  Nothing is mounted: what this asks is "
+                         "whether the panel comes all the way back to "
+                         "having no image, which every other run reaches "
+                         "only by closing the Control Panel")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)
@@ -1124,7 +1212,10 @@ def main():
                          "a folder on the mounted volume from the Finder's "
                          "File menu — OPEN_ITEMS 2.4.  A short sequence of "
                          "its own, ending at the Trash, which is what "
-                         "discards the shadow")
+                         "discards the shadow.  REFUSED while the panel "
+                         "does not offer writing: MM_WRITE_IMPLEMENTED in "
+                         "mac/mm_cdev.c is 0 and the checkbox this clicks "
+                         "is permanently inactive")
     ap.add_argument("--fragment", action="store_true",
                     help="put the images on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -1143,6 +1234,19 @@ def main():
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
     args = ap.parse_args()
+
+    # The write sequence ticks a checkbox that is no longer a control:
+    # item 4 shows the image file's own locked bit and the code keeps it
+    # permanently inactive, so the click does nothing, the mount comes up
+    # read-only, and the run fails eight steps later at "make a folder on
+    # the volume".  Refused here, before a volume is built or a machine is
+    # booted to prime it — the first thing this program does otherwise is
+    # spend two minutes preparing for a run that cannot pass.
+    if args.write:
+        raise SystemExit(
+            "panel: --write needs MM_WRITE_IMPLEMENTED in mac/mm_cdev.c, "
+            "which is 0.  This build mounts everything read-only and the "
+            "checkbox this would tick is inactive.")
 
     if args.as_floppy:
         # Before the panel checks: this mode needs neither the cdev nor
@@ -1269,7 +1373,8 @@ def main():
                                 stderr=subprocess.DEVNULL,
                                 start_new_session=True)
         mac = Mac(dpy, work, photo_tag(args))
-        for name, step in sequence(mac, args.system, rows, args.write):
+        for name, step in sequence(mac, args.system, rows, args.write,
+                                   args.unload):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -1277,6 +1382,20 @@ def main():
             ran.append(name)
             if args.until == name:
                 break
+
+        # Wait for the machine to actually finish shutting down, because
+        # that is what flushes and unmounts its volumes — and anything
+        # read off the disk image afterwards is only worth having if it
+        # did.  Sleeping six seconds was not enough: it flushed System 6
+        # every time and System 7 most of the time, and the run that fell
+        # short came back as "loading the image did not lock it", which is
+        # a false report of the one thing that run exists to check.
+        #
+        # Waiting for the emulator to EXIT is wrong and was tried: Mini
+        # vMac does not quit when the Mac shuts down, it parks on "It is
+        # now safe to switch off your Macintosh" and sits there.
+        if "shutdown" in ran or "log" in ran:
+            await_shutdown(dpy, work)
     finally:
         if proc and proc.poll() is None:
             proc.terminate()
@@ -1290,6 +1409,25 @@ def main():
     # the disk image while it is read.
     if "log" in ran:
         collect_saved_log(boot, work, photo_tag(args))
+
+    # And the one thing the photographs cannot settle: whether loading the
+    # image actually locked the FILE, on the disk, rather than somewhere
+    # only MacMount can see.  The panel's checkbox is drawn from our own
+    # PBHGetFInfo; this is the catalog record, off the host's image file,
+    # with none of MacMount in it.
+    #
+    # Only after a shutdown, which is what flushes the catalog — the
+    # unload sequence ends with one for exactly this reason.
+    if "shutdown" in ran:
+        flags = file_flags(imgvol, names[0])
+        print("panel: %s filFlags 0x%02X, locked bit %d"
+              % (names[0], flags, flags & 1))
+        if not flags & 1:
+            raise SystemExit(
+                "panel: loading the image did not lock it on disk "
+                "(filFlags 0x%02X).  The panel showing it ticked and the "
+                "catalog saying otherwise means the lock never left the "
+                "File Manager." % flags)
 
 
 if __name__ == "__main__":

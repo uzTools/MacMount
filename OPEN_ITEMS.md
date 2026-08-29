@@ -467,7 +467,28 @@ What is left, none of it architectural:
   is a question with two working answers rather than one, and the panel
   has nowhere to ask it. Not urgent; worth knowing it is now a choice.
 
-### 2.4 Writing — done, into a shadow; merging is what is left
+### 2.4 Writing — built and measured, and **not offered by this build**
+
+**Read this first.** Everything in this section ran and is true of the
+code, and none of it is reachable from the control panel today:
+`MM_WRITE_IMPLEMENTED` in `mac/mm_cdev.c` is 0, so every mount is
+read-only and the checkbox beside the image shows the file's own locked
+bit instead of a choice (`CLAUDE.md` decision 35). The shadow machinery
+is still in the tree and still tested on the host; what changed is the
+interface, and one constant.
+
+Two things follow, and both are deliberate. `tools/vmac/panel.py --write`
+refuses rather than clicking an inactive control, so `make maccdev` no
+longer exercises the write path on a Macintosh at all — `VERIFIED.md`
+keeps those results as a record of what did run rather than as a claim
+about what runs now. And the driver still pays for a shadow it cannot be
+asked for: `shadowMap`, `shadow`, `presence` and `promote` are fields of
+`MMDriver` and cost System 6 system heap whether or not anything reaches
+them, which is the eight kilobytes decision 34 had to find. Taking them
+out would hand that back and let `MM_MAX_EXTENTS` go to 64 and
+`MM_DRVR_BOUNCE_BYTES` to 2048. It has not been done.
+
+
 
 **A writable mount works, on the machine.** On a Macintosh Plus under
 System 6.0.8 at the 1 MB floor and under System 7.0.1: a block written
@@ -602,9 +623,13 @@ What is left, in the order it matters:
   machine with several stages and nobody waiting on it: a floppy image is
   the case that matters (decision 17) and it is already fast.
 
-- **The bitmap ceiling is 256 MB.** `MM_DRVR_PRESENCE_BYTES` is 512,
-  which is 4096 clusters — 2 MB at the 512-byte cluster a Plus picks for
-  a floppy image, 256 MB at the largest cluster. Past that,
+- **The bitmap ceiling is 128 MB.** `MM_DRVR_PRESENCE_BYTES` is 256,
+  which is 2048 clusters — 1 MB at the 512-byte cluster a Plus picks for
+  a floppy image, 128 MB at the largest cluster. It was 512 until
+  decision 34 spent it on the write path fitting in the System 6 system
+  heap at all; this line said so for a day after it stopped being true,
+  which is what `CLAUDE.md` decision 29 is about happening to a file that
+  is allowed to track state. Past that,
   `kMMWriteDeniedTooBigToShadow` next to the checkbox. Raising it is one
   constant and a byte of system heap per eight clusters; it has not been
   raised because a 650 MB image also needs 650 MB free beside it, which

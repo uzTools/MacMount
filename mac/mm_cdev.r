@@ -88,8 +88,10 @@ data 'mach' (-4064, "MacMount", purgeable) {
  * numbers here are what mm_cdev.c calls kChooseBtn and the rest, and the
  * Control Panel adds its own item count to every one of them.
  *
- * Static text is disabled so that clicking it reports nothing; only the
- * three buttons and the checkbox are things to press.
+ * Static text is disabled so that clicking it reports nothing.  Only the
+ * four buttons are things to press: item 4 is a checkbox the code keeps
+ * permanently inactive, because what it shows is the image file's own
+ * locked bit and the place to change that is the Finder's Get Info.
  *
  * Four lines of state at the bottom, and they are not decoration:
  * decision 3 puts the reason beside the disabled checkbox, decision 14
@@ -116,10 +118,18 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * to make room, which is all the room there was — the panel is 253
      * pixels tall on System 6 and that is measured, not chosen.
      */
-    /*  1 */ {  6,  89,  26, 203}, Button    { enabled,  "Choose Image\0xC9" },
+    /*
+     * Item 13 is Unload, and it sits at the TOP beside item 1 for the
+     * same reason: an item's number is the order the Control Panel
+     * appends it in, not where it is drawn.  It pairs with Load the way
+     * Mount and Unmount pair below, and the two rows are deliberately the
+     * same shape — the row that names the image, then the row that
+     * mounts it.
+     */
+    /*  1 */ {  6,  89,  26, 199}, Button    { enabled,  "Load Image\0xC9" },
     /*  2 */ { 30,  89,  44, 318}, StaticText{ disabled, "" },
     /*  3 */ { 45,  89,  73, 318}, StaticText{ disabled, "" },
-    /*  4 */ { 92,  89, 108, 249}, CheckBox  { enabled,  "Open for writing" },
+    /*  4 */ { 92,  89, 108, 249}, CheckBox  { enabled,  "Read-only" },
     /*  5 */ {110, 103, 124, 318}, StaticText{ disabled, "" },
     /*  6 */ {130,  89, 150, 169}, Button    { enabled,  "Mount" },
     /*  7 */ {130, 177, 150, 267}, Button    { enabled,  "Unmount" },
@@ -127,7 +137,8 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     /*  9 */ {173,  89, 201, 318}, StaticText{ disabled, "" },
     /* 10 */ {202,  89, 216, 318}, StaticText{ disabled, "" },
     /* 11 */ {219,  89, 249, 318}, StaticText{ disabled, "" },
-    /* 12 */ { 74,  89,  88, 318}, StaticText{ disabled, "" }
+    /* 12 */ { 74,  89,  88, 318}, StaticText{ disabled, "" },
+    /* 13 */ {  6, 207,  26, 297}, Button    { enabled,  "Unload" }
     }
 };
 

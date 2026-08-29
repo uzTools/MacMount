@@ -269,6 +269,31 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
 /* Close the image file.  Safe on a capture that never opened one. */
 void mm_mac_capture_close(MMCapture *cap);
 
+/*
+ * The image file's own locked bit — the one Get Info shows — as 1, 0, or
+ * -1 when the File Manager would not say.
+ *
+ * The panel draws a checkbox from this and re-reads it rather than
+ * remembering it (decision 28): the user is told to change it in the
+ * Finder, so a cached answer would be stale after exactly the action the
+ * panel recommends.
+ */
+short mm_mac_image_locked(const MMCapture *cap);
+
+/*
+ * Set that bit.  Done once, when an image is loaded, and never undone by
+ * us — the bit belongs to the file rather than to the session, and Get
+ * Info is the way back.
+ *
+ * Safe on a file that is already locked, and safe with our own read path
+ * open on it; the second of those is measured, in MACOS-NOTES.md.
+ *
+ * It does not stop MacMount writing to the image: our writes reach the
+ * host disk's driver at composed device offsets, where no File Manager
+ * convention is consulted.  It is what other software sees.
+ */
+OSErr mm_mac_lock_image(const MMCapture *cap);
+
 /* The two injected interfaces, rebuilt from a capture.  Both point into
    *cap, so it must not move while either is in use. */
 void mm_mac_reader(MMCapture *cap, MMReader *r);

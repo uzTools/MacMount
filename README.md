@@ -16,15 +16,19 @@ platforms; the two are meant to read as one family.
 
 **There is a control panel, and it puts a disk image on the desktop.**
 On a Macintosh Plus under System 6.0.8 at the 1 MB floor target, and again
-under System 7.0.1: open the Control Panel, pick MacMount, choose an image
+under System 7.0.1: open the Control Panel, pick MacMount, load an image
 with Standard File, press Mount, and the volume appears — you can open it in the Finder, read
-what is inside it, and drag it to the Trash to put it away. One layout
-serves both systems, and no code in it is selected by system version.
+what is inside it, and drag it to the Trash to put it away. Unload lets go
+of the image again. One layout serves both systems, and no code in it is
+selected by system version.
 
-Read-only is the default and always will be. Ticking the write checkbox
-mounts the image for writing, and every write goes into a shadow file
-beside it — the image itself is never opened for writing. Where writing
-is unavailable the checkbox is disabled and says why, next to itself.
+**Every mount is read-only, and loading an image locks it.** Loading sets
+the file's own locked bit — the one the Finder's Get Info shows — so the
+image is protected against everything on the machine, not only against
+MacMount. The checkbox beside the file name is that bit, read off the file
+rather than remembered, and it is never changed from here: Get Info is
+where it changes back, and the panel says so. Writing into a shadow file
+is built and measured, and this version does not offer it.
 
 **It mounts.** On System 6.0.8, Macintosh Plus, 1 MB — the floor target —
 an 800K HFS image and a Disk Copy 4.2 image both appear as volumes, and
@@ -95,8 +99,10 @@ Nothing in MacMount is selected by file system. The driver presents
 Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
 fetches the extensions for the test machine; `make macextfs` runs it.
 
-**And it writes, without touching your image** — on System 6.0.8, which
-is the primary target; see the note below about System 7.
+**And it writes, without touching your image** — built and measured, and
+**not offered by this version**, which mounts everything read-only. What
+follows ran on System 6.0.8, the primary target; see the note below about
+System 7. `OPEN_ITEMS.md` §2.4 has what turning it back on costs.
 
 Tick the write checkbox and MacMount makes a shadow file beside the image,
 preallocated to the size of the volume, and puts every write into that. A
@@ -340,11 +346,16 @@ state changes without it, as it does when you drag the volume to the
 Trash.
 
 Four of the settled decisions are things the panel has to *show*, and they
-are why several of its lines exist: the reason the write checkbox is
-disabled, next to the checkbox, always; the path being used, because it is
+are why several of its lines exist: the reason the read-only box cannot be
+changed here, next to the box, always; the path being used, because it is
 both the user's diagnostic and our bug-report channel; the full volume
 name beside the truncated one; and read-only unless someone explicitly
 says otherwise, every time, with no memory of what they said last.
+
+The read-only box is the one that asks the machine hardest. It is not a
+setting: it is the image file's locked bit, re-read whenever the panel
+might have missed a change — on load, and whenever the panel is brought to
+the front, which is when you have come back from Get Info.
 
 One `nrct` rectangle serves both systems, and it is the System 6 one.
 System 6 draws a cdev's items at their `DITL` coordinates inside the
@@ -477,8 +488,10 @@ Most of what seems fussy here is a hardware constraint:
   `__udivsi3`: libgcc's is not built `-mpcrel`.
 - **Read-only by default, always.** Mounting an image read/write dirties
   it even when the user touches nothing — HFS rewrites the master
-  directory block, and the Finder writes window positions. Writing is an
-  opt-in, and when it is unavailable the interface says why.
+  directory block, and the Finder writes window positions. This version
+  goes further and mounts nothing for writing; what the panel shows
+  instead is the image file's own locked bit, which loading sets and only
+  the Finder clears.
 
 `CLAUDE.md` has the full list, and the reasoning behind each one.
 

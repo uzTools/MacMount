@@ -106,6 +106,52 @@ def list_files(volume):
     return sorted(names, key=lambda s: s.lower())
 
 
+def file_flags(volume, name):
+    """The filFlags byte of a file's catalog record, read off the image.
+
+    Bit 0 is the Finder's locked bit — the one Get Info shows, and the one
+    MacMount sets when an image is loaded.
+
+    Read out of the host's copy of the volume rather than asked of the
+    Macintosh, which is the whole point of it: the panel's checkbox is our
+    code asking our question, and a lock that reached a File Manager cache
+    and never the disk would look identical from there.  Only a run that
+    shut the machine down properly has flushed the catalog this reads;
+    killing the emulator leaves it behind, which panel.py's shut_down step
+    exists for.
+
+    hfsutils cannot say — hdir does not report the bit — so the catalog
+    record is found by its key.  A catalog key is a length byte, a
+    reserved byte, a four-byte parent directory ID and the name as a
+    Pascal string; the record follows it, padded to an even offset, and
+    starts with cdrType 2 for a file.  All four of those are checked, so a
+    chance occurrence of the name inside file data cannot be mistaken for
+    a record — which matters here, where the volume is mostly disk images
+    and one of them could contain anything.
+
+    The parent is required to be 2, the root directory, because that is
+    where the test volume puts its images.  A file in a folder would need
+    its directory ID passed in.
+    """
+    data = open(volume, "rb").read()
+    want = bytes([len(name)]) + name.encode("mac-roman")
+    at = data.find(want)
+    while at >= 0:
+        ks = at - 6                       # back over parentID and the two
+        if ks >= 0 and data[ks + 1] == 0:  # length/reserved bytes
+            klen = data[ks]
+            parent = int.from_bytes(data[ks + 2:ks + 6], "big")
+            rec = ks + 1 + klen
+            if rec % 2:
+                rec += 1
+            if (klen >= 6 + len(name) and parent == 2
+                    and rec + 3 <= len(data) and data[rec] == 2):
+                return data[rec + 2]
+        at = data.find(want, at + 1)
+    raise SystemExit("hfsvol: no catalog record for %r in %s"
+                     % (name, volume))
+
+
 def make_fragmented_volume(out, kb, label, files, chunk_kb=128):
     """A volume whose free space is in pieces, so the files have to be too.
 

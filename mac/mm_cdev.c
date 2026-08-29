@@ -84,10 +84,10 @@
  * that wrong addresses the Control Panel's own items, which is not an
  * error — it is the machine quietly rewriting somebody else's window.
  */
-#define kChooseBtn      1
+#define kLoadBtn        1
 #define kFileText       2
 #define kFormatText     3
-#define kWriteCheck     4
+#define kLockCheck      4
 #define kReasonText     5
 #define kMountBtn       6
 #define kUnmountBtn     7
@@ -101,19 +101,27 @@
  * rectangles in mac/mm_cdev.r.
  */
 #define kTracksText    12
+/* Unload, appended after it and drawn at the top beside Load, for the
+   same reason. */
+#define kUnloadBtn     13
 
 /*
- * Whether there is a write path at all.  There is, and this stays a named
- * constant so that a build without one still says so next to the
- * checkbox rather than offering something that is not there.
+ * Whether this build will mount an image for writing.  It will not.
  *
- * Writing means a shadow file: the changes land beside the image and the
- * image itself is never opened for writing (decision 6).  Merging them
- * back is a deliberate, named action and is not built, so the shadow goes
- * when the volume is unmounted — which the panel says, in the status
- * line, before the user writes anything into it.
+ * The machinery exists and has run — a shadow file beside the image, with
+ * the image never opened for writing — but this version does not offer
+ * it, so every mount is read-only and the panel says so rather than
+ * showing a control that leads nowhere.  A named constant rather than
+ * deleted code, because the switch is where the decision is legible and
+ * because panel_denial below already knows what to say when it is off.
+ *
+ * What decides writability when it comes back is the image file's own
+ * locked bit, plus the finer refusals capture already computes: an ISO
+ * 9660 file system has no allocation bitmap, a 2352-byte sector form
+ * would need its ECC recomputed.  do_mount asks for both, so the line
+ * that will allow writing is already written and is simply never true.
  */
-#define MM_WRITE_IMPLEMENTED  1
+#define MM_WRITE_IMPLEMENTED  0
 
 /*
  * Everything the panel remembers, in the one handle cdevValue carries.
@@ -128,7 +136,16 @@ typedef struct {
     short       driveNum;        /* the drive we mounted, or 0         */
     short       volRef;          /* the volume on it, or 0             */
     Boolean     haveImage;
-    Boolean     wantWrite;
+    /*
+     * The image file's own locked bit — 1, 0, or -1 when the File Manager
+     * would not say.  Not a preference of ours and not remembered: it is
+     * re-read from the file whenever the panel might have missed a change
+     * (decision 28), because the way to change it is the Finder's Get
+     * Info and a cached tick would be stale after exactly the action the
+     * panel tells the user to take.
+     */
+    short       fileLocked;
+    OSErr       lockErr;         /* what setting it said, at load time */
     MMStatus    lastStatus;      /* what capture said                  */
     OSErr       lastErr;         /* what the last mount or unmount said */
     Boolean     chose;           /* an image has been chosen this visit */
@@ -342,7 +359,7 @@ static void describe_image(MMPanel *pan, unsigned char *out)
             else
                 pcat(out, mm_status_text(pan->lastStatus));
         } else {
-            pcat(out, "No image chosen.");
+            pcat(out, "No image loaded.");
         }
         return;
     }
@@ -444,34 +461,70 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     set_text(dlg, base, kTracksText, s);
 
     /*
-     * Choosing is disabled while a volume is mounted, and the status line
+     * Loading is disabled while a volume is mounted, and the status line
      * says why.  One mount at a time is the driver's limit already; what
      * this prevents is losing hold of the open image file the mounted
-     * volume is made of.
+     * volume is made of.  Unloading is the same rule from the other side:
+     * the open file is what stops the image being deleted from under the
+     * volume, so it may only go once the volume has.
      */
-    set_enabled(dlg, base, kChooseBtn,
+    set_enabled(dlg, base, kLoadBtn,
                 (Boolean)(!mounted && !stranded));
+    set_enabled(dlg, base, kUnloadBtn,
+                (Boolean)(pan->haveImage && !mounted && !stranded));
 
-    /* ---- writing ---- */
+    /* ---- the image file's locked bit ---- */
 
-    set_check(dlg, base, kWriteCheck, pan->wantWrite);
-    set_enabled(dlg, base, kWriteCheck,
-                (Boolean)(pan->haveImage && !mounted &&
-                          panel_denial(pan) == kMMWriteOk));
     /*
-     * When writing is available the line beside the checkbox says what it
-     * costs rather than staying blank.  Item 5 in mac/mm_cdev.r is one
-     * line tall and 215 pixels wide, so this obeys the same 44-character
-     * limit tests/unit_text.c holds the denials to — a longer sentence
-     * does not overflow, it wraps into a box that cannot show the second
-     * line, and the user reads half of it.
+     * Not a preference and not a control: this is bit 0 of the file's
+     * ioFlAttrib, the one Get Info shows, read off the file rather than
+     * remembered.  Loading sets it; the Finder is where it is changed
+     * back.  So it is permanently inactive, and the line beside it says
+     * where the control actually is — which is decision 3 asking its
+     * usual question of a control that is disabled for one reason
+     * always.
+     *
+     * -1 means the File Manager would not say, and it draws unticked with
+     * the reason line carrying the difference: an unticked box that means
+     * "not locked" and one that means "could not ask" must not look the
+     * same when the whole point of the box is to be believed.
      */
-    if (panel_denial(pan) == kMMWriteOk && pan->haveImage && !mounted)
+    set_check(dlg, base, kLockCheck, (Boolean)(pan->fileLocked == 1));
+    set_enabled(dlg, base, kLockCheck, false);
+    /*
+     * Item 5 in mac/mm_cdev.r is one line tall and 215 pixels wide, so
+     * every sentence here obeys the same 44-character limit
+     * tests/unit_text.c holds the denials to — a longer one does not
+     * overflow, it wraps into a box that cannot show the second line, and
+     * the user reads half of it.
+     */
+    if (!pan->haveImage)
+        set_ctext(dlg, base, kReasonText, "");
+    else if (pan->fileLocked == 1)
         set_ctext(dlg, base, kReasonText,
-                  "Changes are discarded when you unmount");
-    else
+                  "Locked. Change it in the Finder's Get Info.");
+    else if (pan->fileLocked < 0)
         set_ctext(dlg, base, kReasonText,
-                  mm_write_denial_text(panel_denial(pan)));
+                  "The system would not say if it is locked.");
+    else if (pan->lockErr != noErr) {
+        /* Loading tried and the file system refused: a locked disk, a
+           server with no write access.  The number is what the user can
+           act on, and it is the OS's rather than ours. */
+        pset(s, "Could not lock it: error ");
+        pcatnum(s, (long)pan->lockErr);
+        set_text(dlg, base, kReasonText, s);
+    }
+    else {
+        /*
+         * Loading locked it and it is not locked now, which means the
+         * user unlocked it — in Get Info, which is what the line above
+         * told them to do.  Saying "could not lock it: error 0" here
+         * would be the panel calling its own advice a failure, and it is
+         * reachable by exactly the sequence the panel recommends.
+         */
+        set_ctext(dlg, base, kReasonText,
+                  "Not locked. Change it in Get Info.");
+    }
 
     /* ---- the buttons ---- */
 
@@ -626,9 +679,15 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
         pcatnum(s, (long)pan->driveNum);
         pcat(s, " is left over with no volume. Unmount it.");
     } else if (pan->haveImage) {
-        pcat(s, "Ready to mount.");
+        /*
+         * "read-only" here rather than only after the fact.  This version
+         * mounts nothing for writing, and a user who found that out from
+         * the line that appears AFTER the mount would have met decision
+         * 3's failure one step along.
+         */
+        pcat(s, "Ready to mount, read-only.");
     } else {
-        pcat(s, "Choose a disk image to mount.");
+        pcat(s, "Load a disk image to mount it.");
     }
     set_text(dlg, base, kStatusText, s);
 }
@@ -695,7 +754,24 @@ static void collect_orphan(MMPanel *pan)
     (void)mm_mac_close_file(ref);
 }
 
-static void do_choose(MMPanel *pan)
+/*
+ * Read the image file's locked bit back off the file.
+ *
+ * Every place the panel could have missed a change calls this: after a
+ * load, and when the panel is activated, which is when the user has come
+ * back from the Finder's Get Info.  Not on every null event — that runs
+ * several times a second and this is a File Manager call, where the null
+ * handler's two queue walks are not.
+ */
+static void reread_lock(MMPanel *pan)
+{
+    if (pan->haveImage)
+        pan->fileLocked = mm_mac_image_locked(&pan->cap);
+    else
+        pan->fileLocked = 0;
+}
+
+static void do_load(MMPanel *pan)
 {
     SFReply  reply;
     SFTypeList types;
@@ -723,9 +799,10 @@ static void do_choose(MMPanel *pan)
         return;
 
     forget_image(pan);
-    pan->chose     = true;
-    pan->lastErr   = noErr;
-    pan->wantWrite = false;             /* never sticky — decision 5 */
+    pan->chose      = true;
+    pan->lastErr    = noErr;
+    pan->lockErr    = noErr;
+    pan->fileLocked = 0;
 
     /*
      * Standard File hands back a WORKING DIRECTORY reference number under
@@ -741,6 +818,45 @@ static void do_choose(MMPanel *pan)
         return;
     }
     pan->haveImage = true;
+
+    /*
+     * And lock it, which is what "loaded" means here: the image the panel
+     * is holding is marked read-only in the file system, where the Finder
+     * shows it and where other software has to look.
+     *
+     * Allowed to fail without failing the load.  A locked host disk or a
+     * file server with no write access refuses the change, and refusing
+     * to load the image over it would turn a display problem into a dead
+     * end — the checkbox then shows the file as it actually is, which is
+     * the whole contract, and the line beside it says why it could not be
+     * changed.
+     *
+     * Never undone.  The bit belongs to the file rather than to this
+     * visit; Get Info is the way back.
+     */
+    pan->lockErr = mm_mac_lock_image(&pan->cap);
+    reread_lock(pan);
+}
+
+/*
+ * Let the image go without touching anything else.
+ *
+ * The counterpart to Load, and the reason it exists as a button: closing
+ * the Control Panel already does this (see closeDev), so without it the
+ * only way to release an image was to load a different one or to leave.
+ *
+ * It does not unlock the file.  Loading marked the image read-only in the
+ * file system and that is a property of the file now, not of this panel
+ * having it open.
+ */
+static void do_unload(MMPanel *pan)
+{
+    forget_image(pan);
+    pan->chose      = false;
+    pan->lastErr    = noErr;
+    pan->lastStatus = kMMOk;
+    pan->lockErr    = noErr;
+    pan->fileLocked = 0;
 }
 
 static void do_mount(MMPanel *pan)
@@ -761,10 +877,17 @@ static void do_mount(MMPanel *pan)
 
     /*
      * writable is decided here, passed, and never remembered (decision
-     * 5).  It can only be true if the checkbox was both enabled and
-     * ticked, which needs the denial to be kMMWriteOk.
+     * 5).  Two things have to agree: the image file is not locked, which
+     * is the policy the user sets in the Finder and the panel displays,
+     * and nothing finer forbids it — an ISO 9660 file system, a sector
+     * form whose ECC we cannot recompute, a locked disk under the file.
+     *
+     * With MM_WRITE_IMPLEMENTED off, panel_denial is never kMMWriteOk and
+     * this is never true.  The line is written the way it will stay,
+     * rather than hard-coded to false and rewritten later.
      */
-    writable = (Boolean)(pan->wantWrite && panel_denial(pan) == kMMWriteOk);
+    writable = (Boolean)(pan->fileLocked == 0 &&
+                         panel_denial(pan) == kMMWriteOk);
 
     /*
      * The shadow, before the mount rather than during it, so that a
@@ -937,23 +1060,17 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     switch (message) {
     case hitDev:
         switch (item - numItems) {
-        case kChooseBtn:
-            do_choose(pan);
+        case kLoadBtn:
+            do_load(pan);
+            break;
+        case kUnloadBtn:
+            do_unload(pan);
             break;
         case kMountBtn:
             do_mount(pan);
             break;
         case kUnmountBtn:
             do_unmount(pan);
-            break;
-        case kWriteCheck:
-            /*
-             * Only reachable while the checkbox is enabled, which needs a
-             * write path to exist.  Read-only is the default every time
-             * an image is chosen and is never remembered per image
-             * (decision 5).
-             */
-            pan->wantWrite = (Boolean)!pan->wantWrite;
             break;
         default:
             return cdevValue;
@@ -1016,6 +1133,29 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                     collect_orphan(pan);
                     forget_image(pan);
                 }
+                use_panel_font(dlg);
+                refresh(pan, dlg, numItems);
+            }
+        }
+        /*
+         * And on activation, the image file's locked bit, read off the
+         * file again.
+         *
+         * Being brought to the front is when the user has come back from
+         * the Finder's Get Info, which is the one place that bit can be
+         * changed — so a panel that kept what it saw at load time would
+         * show a stale tick after exactly the action it told them to
+         * take.  Decision 28 arriving somewhere new: ask the machine.
+         *
+         * Here rather than in the null handler above, which runs several
+         * times a second: this is a File Manager call and those are two
+         * queue walks.
+         */
+        if (message == activDev) {
+            short was = pan->fileLocked;
+
+            reread_lock(pan);
+            if (was != pan->fileLocked) {
                 use_panel_font(dlg);
                 refresh(pan, dlg, numItems);
             }

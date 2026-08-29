@@ -326,7 +326,18 @@ identically.
 What has **not** run: a merge, on any tier above `link`. There is nothing
 to drive one — `OPEN_ITEMS.md` §2.4.
 
-### And by clicking
+### And by clicking — **no longer offered, and kept as a record**
+
+This build does not mount anything for writing: `MM_WRITE_IMPLEMENTED` in
+`mac/mm_cdev.c` is 0 and the checkbox these runs ticked now shows the
+image file's own locked bit and is permanently inactive (decision 35).
+`tools/vmac/panel.py --write` refuses rather than clicking a dead control,
+and `make maccdev` no longer invokes it.
+
+Everything below **did run**, on the build of 2026-08-28, and is left here
+rather than deleted: it is what the write path is known to do, and what a
+build that offers it again has to reproduce. It is not a claim about what
+`make maccdev` checks today.
 
 `tools/vmac/panel.py --write`, on the panel tier, which is the only one
 with a Finder on the machine.
@@ -502,7 +513,7 @@ that is the path that deletes the shadow file.
 | items land inside the panel's area | ✓ | ✓ |
 | Standard File chooses an image on another volume | ✓ | ✓ |
 | the image is identified and described | ✓ | ✓ |
-| the write checkbox is disabled, with the reason beside it | ✓ | ✓ |
+| the read-only box is ticked and inactive, with Get Info beside it | ✓ | ✓ |
 | the selected path is displayed | ✓ | ✓ |
 | Mount puts the volume on the desktop | ✓ | ✓ |
 | the Finder opens the volume and lists what is inside | ✓ | ✓ |
@@ -518,6 +529,25 @@ that is the path that deletes the shadow file.
 | MMLog finds the installed driver and shows its log | ✓ | ✓ |
 | MMLog saves the log, and the file comes off the disk image | ✓ 18 lines | ✓ 17 lines |
 | MMLog's Quit gives the Finder back | ✓ | ✓ |
+
+And Load and Unload, which mount nothing — `panel.py --unload`, a run of
+its own because the frame worth having is the one no other run reaches
+without closing the Control Panel.
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| Load takes an image up, and the panel describes it | ✓ | ✓ |
+| loading ticks the read-only box | ✓ | ✓ |
+| Unload puts it down: no image, Mount and Unload greyed | ✓ | ✓ |
+| **the file's catalog says `filFlags 0x01` afterwards** | ✓ | ✓ |
+
+The last row is the one with none of MacMount in it. The panel's checkbox
+is drawn from our own `PBHGetFInfo`; that row is the file's catalog
+record read straight out of the host's copy of the disk image, after a
+Shut Down, which is what flushes it — `file_flags` in
+`tools/vmac/hfsvol.py`. It says both halves of decision 35 at once: that
+loading really locked the file on disk, and that unloading did not unlock
+it.
 
 **Five of those System 7 cells said ✓ for two milestones without ever
 having been run, and this document said they had been.** Nothing about
@@ -844,6 +874,20 @@ corrected. An image made from a real disk already has one. See
   behaviour is not. `OPEN_ITEMS.md` §2.1.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
+- **The locked bit being re-read when the panel is activated.** Loading
+  an image locks it and the panel shows that, on both systems, and the
+  catalog on the host agrees. What has not run is the sequence the panel
+  *recommends*: unlock the image in the Finder's Get Info, come back to
+  the panel, and see the tick go and the line change to "Not locked.
+  Change it in Get Info." The code is `if (message == activDev)` in
+  `mac/mm_cdev.c`, and what is unproven is delivery — whether a System 6
+  Control Panel sends `activDev` to a cdev at all when its window is
+  reactivated. If it does not, the panel shows a stale tick until
+  something else redraws it. A display fault rather than a data one,
+  while nothing is writable. Closing it needs a panel run that drives
+  Get Info's own checkbox, which is several coordinates nobody here has
+  measured yet.
+
 - **A fragmented image mounted from a multi-level extents tree.** The test
   volume's tree is one leaf deep; the index-node descent is covered on the
   host only.

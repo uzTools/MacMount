@@ -105,9 +105,9 @@ A **mixed-mode disc** is in scope as its data track, and the way in is the `.cue
 
 ## Decisions already made — do not relitigate
 
-1. **Read-only by default, always.** Writing is an explicit opt-in checkbox, disabled when unavailable. Mounting read/write dirties an image even when the user touches nothing: HFS rewrites the MDB, the Finder writes window positions and updates the Desktop DB.
+1. **Read-only by default, always.** Writing is an explicit opt-in checkbox, disabled when unavailable. Mounting read/write dirties an image even when the user touches nothing: HFS rewrites the MDB, the Finder writes window positions and updates the Desktop DB. *Amended by decision 35: the checkbox is no longer an opt-in of ours but the image file's own locked bit, and this build does not offer a writable mount at all. The reasoning above is why.*
 2. **Announce the protection, don't just refuse writes.** Set `writeProt` in `DrvSts` *and* return `wPrErr`. The announcement is what makes the File Manager mark the VCB read-only at mount time and skip rewriting the MDB.
-3. **The write checkbox is disabled for many reasons, not just a locked file:** locked host volume, network share without write access, file already open elsewhere, intrinsically non-writable format, an image whose physical layout the extent map cannot describe. **Always display the reason next to the disabled control.** Fragmentation is not one of those reasons at all any more — see decision 20 — and a reason that no longer applies is worse than a missing one, because the user cannot act on it.
+3. **The write checkbox is disabled for many reasons, not just a locked file:** *— and it is now disabled always, for one reason, because it shows the image file's own locked bit rather than a choice of ours. See decision 35; the list below is what decides writability when writing is offered again, and `capture_denial` still computes every one of it.* locked host volume, network share without write access, file already open elsewhere, intrinsically non-writable format, an image whose physical layout the extent map cannot describe. **Always display the reason next to the disabled control.** Fragmentation is not one of those reasons at all any more — see decision 20 — and a reason that no longer applies is worse than a missing one, because the user cannot act on it.
 4. **Read-only-ness follows the file system being exposed, never the container format or the extension.** An `.iso` containing an HFS partition exposes a writable HFS volume. ISO 9660 itself has no allocation bitmap and no replacement structures, so it is read-only as a file system.
 5. **The write choice is never sticky per image.** A remembered "read/write" flag is exactly the mechanism that causes the accident we are preventing.
 6. **Shadow file for real writes** (later phase, but design for it now): writes land in a side file, the original is never opened for writing during the session. Merging is a deliberate, named, discardable action.
@@ -271,7 +271,8 @@ relitigate — and what tells you when a new situation is the same shape.
 
     One thing follows and is not optional. **The panel says, before the
     user writes anything, that changes go to a shadow and are discarded
-    on unmount.** Merging is a deliberate, named action (decision 6) and
+    on unmount.** *Moot while decision 35 stands and no mount is
+    writable; the sentence comes back with the checkbox, not after it.* Merging is a deliberate, named action (decision 6) and
     is not built yet; a user who found that out afterwards would have met
     decision 3's failure one step along, with data instead of a checkbox.
 
@@ -320,6 +321,66 @@ relitigate — and what tells you when a new situation is the same shape.
     before it fails reliably, because it is heap fragmentation as much as
     exhaustion — the same build mounted at one attempt and not at the
     next. `MACOS-NOTES.md` has the shape of it.
+
+35. **The read-only status is the image file's own locked bit, and the
+    system owns it.** Decision 1 made writing an opt-in checkbox of ours
+    with read-only as the default, and decision 3 gave that checkbox a
+    reason line. Both were describing a preference the panel held for
+    the length of a mount. What replaced it is smaller and harder to get
+    wrong: there is no preference. The checkbox shows bit 0 of the image
+    file's `ioFlAttrib` — the bit the Finder's Get Info shows — read off
+    the file rather than remembered, and loading an image sets it.
+
+    *Why the bit rather than a flag of ours.* One fact in one place. A
+    user who wants to know whether an image is protected asks the Finder;
+    a user who wants to change it changes it there. Two mechanisms that
+    could disagree became one that cannot. And it survives what a session
+    preference does not — a crash, the power switch, the disk being
+    carried to the next machine — which is the whole point of protecting
+    an image in the first place.
+
+    *It is never unlocked by us.* Loading locks; unloading does not
+    unlock, and neither does unmounting or closing the panel. The bit
+    belongs to the file rather than to the visit, so a panel that
+    reverted it would silently undo a lock the user had set themselves —
+    and, a cdev being thrown away between visits (decision 28), it could
+    not tell the two cases apart even if it wanted to. Get Info is the
+    way back, and the line beside the checkbox says so rather than
+    leaving the user to find it.
+
+    *The panel does not offer to change it*, which is what makes the
+    checkbox permanently inactive, and that is `MM_WRITE_IMPLEMENTED`
+    being 0 in `mac/mm_cdev.c`. Every mount this build makes is
+    read-only, and the status line says so before the mount as well as
+    after. `do_mount` still asks the question it will always ask — the
+    file is not locked, and nothing finer forbids it — so the line that
+    allows writing is written the way it will stay and is simply never
+    true.
+
+    *This does not make decision 5 sticky.* The bit is not the write
+    choice; it is a property of the file that the write choice consults.
+    Nothing is remembered per image anywhere, and the panel re-reads the
+    bit rather than caching it — on load, and on activation, the second
+    because being brought to the front is when the user has come back
+    from Get Info. Decision 28 arriving somewhere new. *The activation
+    half is written and has never been exercised: whether a System 6
+    Control Panel delivers `activDev` to a cdev is not known here.
+    `VERIFIED.md` carries it as unrun rather than as working.*
+
+    *And the limit, said once so it is not rediscovered as a bug.*
+    `fLock` is a File Manager convention and stops nothing MacMount does:
+    our writes reach the host disk's own driver at composed device
+    offsets, where nothing consults it. It is what other software sees,
+    and what the user sees. The gate on our own writes is
+    `MMDevice.writeBlocks` and the constant above, and it always was.
+
+    *Measured:* loading an image on a Macintosh Plus under System 6.0.8
+    at the 1 MB floor leaves `filFlags 0x01` in the volume's catalog,
+    read back off the host's copy of the disk image with none of MacMount
+    in it — `tools/vmac/panel.py --unload`, which shuts the machine down
+    first because the catalog is otherwise still in a cache. And
+    `PBHSetFLock` works with our own read path already open on the file,
+    which the load sequence depends on and which `MACOS-NOTES.md` has.
 
 ## Open questions — flag, do not guess
 

@@ -612,6 +612,91 @@ static int block_agrees(MMCapture *cap, const MMExtentMap *virt,
     return 1;
 }
 
+/* ------------------------------------------------------------------ */
+/* Locking the image file, with our own read path open on it           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Bit 0 of ioFlAttrib: the Finder's locked bit, the one Get Info shows.
+ *
+ * -1 rather than 0 when it cannot be read at all, because "not locked"
+ * and "could not ask" are different answers and a spike that rounded one
+ * into the other would be measuring nothing.
+ */
+static short flock_bit(const MMCapture *cap)
+{
+    HParamBlockRec hpb;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
+    hpb.fileParam.ioVRefNum    = cap->vRefNum;
+    hpb.fileParam.ioDirID      = cap->dirID;
+    hpb.fileParam.ioFDirIndex  = 0;          /* by name, not by index */
+    if (PBHGetFInfoSync(&hpb) != noErr)
+        return -1;
+    return (short)(hpb.fileParam.ioFlAttrib & 0x01);
+}
+
+/*
+ * Can the image file be locked while we hold a read path open on it, and
+ * does that path still work afterwards?
+ *
+ * The panel is to set the Finder's locked bit on every image it loads,
+ * and by the time it could, mm_mac_capture has already opened the file
+ * fsRdPerm and left it open on purpose — an open file is one nobody can
+ * delete out from under a mounted volume.  So either PBHSetFLock
+ * tolerates that path or the whole load sequence has to be turned round
+ * and the lock set before the open.  Inside Macintosh does not say, and
+ * the answer is a property of this File Manager rather than of the
+ * documentation, so it is asked here.
+ *
+ * Six numbers rather than a verdict.  A spike that printed "works" would
+ * hide the two ways it can half-work: the call returning noErr without
+ * the bit changing, and the bit changing while the open path stops
+ * reading.  Each of those is one line, and each is a different decision.
+ *
+ * Run last, after every other measurement in this program, so that a
+ * lock which broke the open path cannot be mistaken for a bad map.  The
+ * file is left as it was found.
+ */
+static void say_flock_spike(MMCapture *cap)
+{
+    static uint8_t block[512];
+    HParamBlockRec hpb;
+    OSErr          setErr, rstErr;
+    MMStatus       readSt;
+    short          bitBefore, bitSet, bitRst;
+
+    say("--- fLock with our read path open ---");
+
+    bitBefore = flock_bit(cap);
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
+    hpb.fileParam.ioVRefNum    = cap->vRefNum;
+    hpb.fileParam.ioDirID      = cap->dirID;
+    setErr = PBHSetFLockSync(&hpb);
+    bitSet = flock_bit(cap);
+
+    /* The path capture opened, used after the lock.  A lock that
+       invalidated it would show up here and nowhere else. */
+    readSt = file_read_ref(cap->file.refNum, 0, block, sizeof block);
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)cap->name;
+    hpb.fileParam.ioVRefNum    = cap->vRefNum;
+    hpb.fileParam.ioDirID      = cap->dirID;
+    rstErr = PBHRstFLockSync(&hpb);
+    bitRst = flock_bit(cap);
+
+    say2("  bit before     ", (long)bitBefore);
+    say2("  SetFLock       ", (long)setErr);
+    say2("  bit after set  ", (long)bitSet);
+    say2("  read after lock", (long)readSt);
+    say2("  RstFLock       ", (long)rstErr);
+    say2("  bit after reset", (long)bitRst);
+}
+
 static void run(void)
 {
     static MMMacWork work;
@@ -1680,6 +1765,8 @@ static void run(void)
         say(gWriteMode ? "RESULT: mounted, written and read"
                        : "RESULT: mounted and read");
     }
+
+    say_flock_spike(&cap);
 
     mm_mac_capture_close(&cap);
 }
