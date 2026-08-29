@@ -1126,6 +1126,49 @@ and there is no code path of ours to disable: `CLAUDE.md` decision 12's
 "a feature absent on a platform is a code path that never needs testing
 there", arriving for the first time.
 
+**And Mac OS 8 does not decline it politely.** With none of MacMount
+involved — the fixture handed to Basilisk II as an ordinary disk — the
+Mac OS 8.1 Finder bombed, "error type 41", where the same boot with an
+HFS image in its place mounted it on the desktop. `MACOS-NOTES.md` has
+the pair.
+
+**So what is left here is a refusal, not a mount**, and it is the
+smallest of the three things that could be done:
+
+- **Refuse by name.** `mm_detect` already says the volume is MFS before
+  anything is mounted, and `MMFormatId` / `mm_format_text` already exist
+  to turn a refusal into a sentence — that is what makes the panel say
+  "DART: compressed, cannot be mounted" instead of a number. The same
+  shape here: on a system that cannot read MFS, say so and do not offer
+  the mount. Given the bomb above, that is protective rather than merely
+  tidier.
+
+  The capability has to be **probed, not version-tested** (decision 13),
+  and no Gestalt bit for MFS is known here — so the probe is the mount
+  itself: `extFSErr` on a volume we detected as MFS is the answer, and
+  the panel says it in words instead of showing `-58`. That is one
+  branch and one string, and it is what should be built.
+
+- **Write an MFS external file system.** The only route that actually
+  mounts. The hook machinery exists — `mac/mm_extfs.S` sits in `ToExtFS`
+  today as a measuring stub — but what would go behind it is a real
+  subsystem: an MFS directory reader in the core, plus the File Manager
+  calls a Finder makes of a volume. It runs in File Manager context, so
+  it may not call the File Manager; its reads go through our own driver
+  at composed device offsets, which is the path everything here already
+  uses. It would be an addition gated by capability so it never loads on
+  a Plus (decision 12). Note that §2.3 cancelled exactly this shape of
+  work for ISO 9660 because Apple's module existed; here nobody's does.
+  It is the largest single piece of work this project could take on, and
+  it buys one file system on the two systems least likely to be holding
+  one.
+
+- **Convert instead of mount** — write an HFS copy of the image, which
+  then mounts anywhere. Application context, no driver work, and it
+  survives being carried to a modern machine. But it writes a new file,
+  writing is parked (decisions 35 and 36), and it is arguably
+  MacExtract's job rather than a mounter's.
+
 What is left, none of it architectural:
 
 - **Only one MFS volume has ever been mounted**, and this repository

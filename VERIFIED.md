@@ -236,6 +236,14 @@ measuring stub in `ToExtFS`, which declines every volume and could have
 been the refusal, and once with `--extfs`, which keeps the stub out and
 leaves Apple's Foreign File Access to answer. Same `-58` both times.
 
+**And it is worse than a refusal, measured with none of MacMount in it.**
+The fixture was handed to Basilisk II as an ordinary disk, no driver of
+ours installed: the Mac OS 8.1 Finder **bombed**, "error type 41". The
+same boot with `hfs_800k.img` in its place mounted it as `Test Volume` on
+the desktop. So Mac OS 8 does not decline an MFS volume politely; it goes
+wrong on one, and MacMount's `-58` is the tidier of the two outcomes.
+`MACOS-NOTES.md` has it.
+
 This is the **first** thing any tier has found that MacMount does on one
 system and cannot do on another, and it is not a divergence to fix — it
 is a capability the platform removed. `CLAUDE.md` decision 12's line is

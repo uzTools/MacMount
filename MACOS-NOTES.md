@@ -745,6 +745,36 @@ it is there. That failure is indistinguishable from an unmountable image.
 
 *Where:* `mac/mm_probe.c` (`mount_all_drives`, `await_volume`).
 
+### Mac OS 8 has no MFS, and an MFS volume takes the Finder down with it
+
+*Found on:* Mac OS 8.1, Basilisk II, Quadra 650.
+
+Apple took MFS out of the File Manager after System 7. What that costs is
+worse than a refusal, and it was measured **outside MacMount** so that
+nothing here could be blamed on our map or our drive queue entry: the
+fixture was handed to Basilisk II as an ordinary `disk`, with no driver of
+ours installed at all.
+
+| what was attached | what Mac OS 8.1 did |
+|---|---|
+| `mfs_400k.img` | the Finder bombed — "system error occurred, Finder, error type 41" |
+| `hfs_800k.img` | mounted, `Test Volume` on the desktop |
+
+Same boot, same emulator, same keystrokes; only the file system differs.
+It is not that Mac OS 8 declines an MFS volume politely — it goes wrong on
+one.
+
+**Through MacMount the same image fails cleanly**, `-58`, because the mount
+is refused before a volume exists for the Finder to react to, and the probe
+says `map agrees with the disk` over 62 blocks in the same photograph. So
+this is not a bug of ours and there is no code path of ours to disable.
+What it argues for is refusing an MFS image **by name** on a system that
+cannot read one, rather than offering the mount and letting the user find
+out — `OPEN_ITEMS.md` §2.9.
+
+*Not established:* the exact mechanism, or whether every Mac OS 8 build
+behaves this way. Two runs, one machine, one emulator.
+
 ### Mac OS 9.2.2 under QEMU has no way to place a pointer
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.
