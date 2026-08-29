@@ -201,9 +201,12 @@ already builds. Neither is needed for `make test`.
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
 | `tools/get_real_samples.py` | fetches a few files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
-| `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac |
+| `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac — a Macintosh Plus, System 6.0.8 to 7.5.3 |
 | `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |
 | `tools/vmac/hfsvol.py` | the test volume, contiguous or deliberately in holes |
+| `tools/bii/probe.py` | the same probe on Mac OS 8.1, on a Quadra 650 under Basilisk II |
+| `tools/qemu/panel.py` | opens the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |
+| `tools/qemu/probe.py` | and runs MMProbe there — 68K code, on a PowerPC |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |
@@ -395,6 +398,23 @@ It runs as the boot shell, with no Finder, and reports by drawing on the
 screen, because a Mac with no Finder has no other way to tell anybody
 anything. `make macprobe` builds the disks, boots System 6.0.8 under Mini
 vMac and photographs the result.
+
+There are three emulators, one per machine, each with its own setup script
+and its own gitignored directory of things that may not be committed:
+
+| what | machine | system | setup | run |
+|---|---|---|---|---|
+| Mini vMac | Macintosh Plus, 68000 | 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make maccdev`, `make macprobe75` |
+| Basilisk II | Quadra 650, 68040 | Mac OS 8.1 | `tools/bii/setup.sh` | `make macos8` |
+| QEMU `mac99` | Power Macintosh G4 | Mac OS 9.2.2 | `tools/qemu/setup.sh` | `make macos9` |
+
+**The floor target is the first row and nothing else can stand in for it.**
+A 68040 has an MMU and does not raise an address error on a misaligned
+word; a G4 is not a 68000 at all; both have orders of magnitude more
+memory. What the other two rows are for is the other axis — that no code
+is selected by system version or by machine — and for the two questions
+only they can answer: that the panel behaves under 9.2.2's Appearance
+Manager, and that our 68K code runs on a PowerPC.
 
 On **System 6.0.8, Macintosh Plus, 1 MB** — the floor target — a raw 800K
 HFS image and a Disk Copy 4.2 image both report *map agrees with the disk*

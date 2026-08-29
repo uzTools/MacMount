@@ -317,8 +317,13 @@ interrupt reliably. What interrupt-level proof still needs:
 
 - **Real hardware**, where a real `.Sony` genuinely defers and the
   completion arrives from an actual interrupt.
-- **Basilisk II**, a different machine (68020 and up) and so a different
-  tier — and its disk emulation may well complete inline too.
+- ~~**Basilisk II**, a different machine (68020 and up) and so a
+  different tier — and its disk emulation may well complete inline
+  too.~~ **Tried, and it does.** Mac OS 8.1 on the Quadra 650 reports
+  `paths inline 11, deferred 0`, which is Mini vMac's answer on a
+  different emulator, a different CPU and a different System. The
+  possibility this line allowed for is the one that happened, so the
+  second candidate is void and real hardware is the only one left.
 
 `make macprobe` runs without the shim; `probe.py --defer` is the run
 that goes through it.
@@ -703,7 +708,7 @@ What is left, in the order it matters:
   depends on it yet because the floor is what has to work.
 
 
-### 2.5 Systems above 6.0.8
+### 2.5 Systems above 6.0.8 — 7.0.1, 7.5.3, 8.1 and 9.2.2 all run
 
 **System 7.0.1 is done.** `make macprobe7` boots it on the same emulated
 Macintosh Plus — same 68000, same 128K ROM, only the System changed — and
@@ -728,15 +733,65 @@ Both are in `MACOS-NOTES.md`, and neither is the virtual-volume layer:
 It also found a bug that System 6 was hiding: the `ToExtFS` stub was not
 preserving A0, which 6.0.8 tolerated and 7.0.1 turned into `paramErr`.
 
-**What is left:** Mac OS 8 and 9, which need a different emulator —
-Mini vMac is a Macintosh Plus and stops at 7.5.5. Specifically unverified
-above System 7: that a period-style cdev behaves under 9.2.2's Appearance
-Manager. `CLAUDE.md` asks to check that early and it could not be checked
-before there was a cdev; there is one now, so this is a thing that can be
-run rather than a thing that cannot.
+**System 7.5.3 is done too**, and it was nearly free exactly as this item
+said: one entry in `SYSTEMS`, one pinned disk image, `--system 7.5`. Five
+images, and every number is the 7.0.1 number. That is the third System on
+one Macintosh Plus — same 68000, same 128K ROM — and the top of what this
+machine will run.
 
-Also untried, and nearly free now that the harness takes `--system`:
-System 7.5.5, the last a Macintosh Plus will run.
+It is 7.5.3 and not the 7.5.5 this item used to name. 7.5.5 ships as an
+updater to be run on a booted machine, not as a disk; what
+`tools/vmac/setup.sh` pins is a disk that already boots. The gap is a
+patch level and the runs say 7.5.3 rather than rounding it up.
+
+**Mac OS 8.1 is done**, on an emulated Quadra 650 under Basilisk II —
+`tools/bii/`, `make macos8`. Six images mount and read back, including a
+fragmented Disk Copy image out of the extents overflow B-tree, a
+2352-byte CD track, and a mixed-mode disc through its cue sheet. Nothing
+was selected by system or by machine because there is nothing to select.
+ISO 9660 needed no installation there: Mac OS 8.1 ships Foreign File
+Access and both File Access modules itself.
+
+**Mac OS 9.2.2 is booted**, on QEMU's `mac99` — a Power Macintosh G4,
+`tools/qemu/`, `make macos9`. Two results:
+
+- **The Appearance Manager question is answered.** A period-style cdev
+  behaves: the panel opens, in Platinum chrome, at the size the System 6
+  `DITL` gives it, with the right controls enabled and disabled and the
+  diagnostic line present. One rectangle serves System 6, 7, 7.5 and 9.
+- **MMProbe runs on a PowerPC**, under Mac OS 9's own 68K emulator. That
+  is the first time anything of MacMount's has executed on that
+  processor, and the only evidence for `CLAUDE.md`'s "a 68K DRVR runs
+  everywhere, including under emulation on PPC" that is not reasoning.
+
+**What is left on 9.2.2, and it is the harness rather than MacMount.**
+
+- **Nothing on that machine can be clicked.** Four things were tried and
+  `MACOS-NOTES.md` has all four: `usb-tablet` enumerates and Mac OS 9
+  ignores it; the relative USB mouse moves the pointer but not by what it
+  is told, so a coordinate cannot be reached; ADB would work and 9.2.2
+  will not boot on the QEMU machine variants that have it; a cdev has no
+  keyboard, so Return does not press even the default button. Both
+  programs are opened out of the boot CD's Startup Items instead.
+- **And so no image is mounted there**, because there is no volume to put
+  one on. An IDE disk with an ordinary Apple Partition Map is seen and
+  not mounted — Drive Setup says `<not mounted>` — and the disk that
+  would mount is one Drive Setup has initialised, which means pressing a
+  button. A second CD-ROM mounts and is read-only, and the capture
+  refuses it.
+
+  **What would close it:** a pointer. Either a QEMU build or machine
+  variant whose absolute pointer Mac OS 9 accepts, or one successful
+  Drive Setup run whose partition map is then read off the image and used
+  as the template in `tools/qemu/disk.py` — which is the shape this
+  project prefers, since it makes the machine the oracle for the map
+  rather than the documentation.
+
+**What is left above that:** nothing. 9.2.2 is the last classic Mac OS and
+this project's stated ceiling. What no tier can close is a 68000 above
+System 7.5.3 — Mac OS 8.1 will not run on a Macintosh Plus — so "no code
+is selected by system version" is shown across four systems and "none by
+machine" across three machines, and never both at once past 7.5.3.
 
 ### 2.6 The control panel — built, and three things it does not do yet
 
@@ -1060,6 +1115,16 @@ for a B-tree. `say_asked_blocks`, built in M24 to find out why High
 Sierra stopped, is what reads that out, and it is becoming the instrument
 that says *which* file system mounted rather than only that something
 did.
+
+**And it stops at System 7.** MFS does *not* mount on Mac OS 8.1 — `-58`,
+`extFSErr`, run twice on the Quadra tier to separate the system's answer
+from MMProbe's own measuring stub. Apple took MFS out of the File Manager
+after System 7 and a Mac OS 8 machine has nothing that can read one. The
+map is right in the same photograph — 62 blocks compared, all agreeing —
+so this is a capability the platform removed rather than anything to fix,
+and there is no code path of ours to disable: `CLAUDE.md` decision 12's
+"a feature absent on a platform is a code path that never needs testing
+there", arriving for the first time.
 
 What is left, none of it architectural:
 

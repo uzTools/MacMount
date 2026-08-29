@@ -6,7 +6,12 @@ where the code that depends on it lives — **the code is the source of
 truth**; this is an index so a fresh session does not have to rediscover
 them.
 
-Everything here was found on System 6.0.8 on an emulated Macintosh Plus.
+Most of it was found on System 6.0.8 on an emulated Macintosh Plus, which
+is the floor target. Where a fact came from somewhere else — System 7.5.3
+on the same Plus, Mac OS 8.1 on an emulated Quadra 650 under Basilisk II,
+or Mac OS 9.2.2 on QEMU's `mac99` — the entry says so, because "the
+Macintosh does this" and "this one machine does this" are different
+claims.
 
 ---
 
@@ -739,6 +744,125 @@ those disks, so the application must *wait* for a volume rather than assume
 it is there. That failure is indistinguishable from an unmountable image.
 
 *Where:* `mac/mm_probe.c` (`mount_all_drives`, `await_volume`).
+
+### Mac OS 9.2.2 under QEMU has no way to place a pointer
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+Four things were tried and the last one is the only one that works. Every
+one of the first three photographs as *a harness whose clicks all missed*
+rather than as a harness that cannot click, which is why they are written
+down rather than left to be retried.
+
+- **`usb-tablet`.** It enumerates, `query-mice` reports it as absolute,
+  `mouse_set` makes it current, and Mac OS 9 ignores every report it
+  sends. The pointer does not move at all.
+- **The relative USB mouse** the machine brings up by itself. This does
+  move the pointer, and not by what it is told: a burst of events is
+  partly dropped, the same burst twice moves a different distance — 400
+  pixels apart on two runs — and on a third the pointer did not move.
+  Pausing between events does not fix it. A coordinate cannot be reached,
+  so a click cannot be aimed.
+- **ADB**, which is the pointer Mac OS was designed around. QEMU only
+  builds the ADB bus on `via=cuda` or `via=pmu-adb`, and Mac OS 9.2.2
+  will not boot on either: a grey screen. It needs `via=pmu`, which has
+  USB and no ADB.
+- **`sendkey` works.** Command-Q reached the guest and quit SimpleText.
+
+*Where:* `tools/qemu/mac99.py` — `point()` raises rather than returning,
+so nothing can quietly click at the last place the pointer happened to be.
+
+### A cdev has no keyboard, so the default button cannot be pressed either
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+With the keyboard as the only input, the obvious next move is Return: the
+panel's "Load Image…" is drawn with the default-button ring under the
+Appearance Manager, so it looks like Return would press it. It does not,
+and neither does anything else — a cdev of this period is called with
+`initDev`, `hitDev`, `nulDev` and so on, and ours does not handle
+`keyEvtDev`. There is nothing to fix here unless the panel is given
+keyboard handling it has never needed.
+
+*Consequence:* what this tier can do is **open** the panel and photograph
+it, which is the Appearance Manager question. Pressing its buttons is out
+of reach.
+*Where:* `tools/qemu/panel.py`, `mac/mm_cdev.c`.
+
+### Mac OS 9 will not mount a disk Drive Setup has not initialised
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+An IDE disk carrying an ordinary Apple Partition Map — driver descriptor
+record, a map partition, one `Apple_HFS` partition, all of which `file`
+parses and `hfsutils` mounts — is **seen** and not mounted. Drive Setup
+1.9.2 lists it as `<not mounted>`, type ATA, bus 0 ID 0 LUN 0. Tried on
+both IDE buses, as master and as slave, at 4 MB and at 64 MB.
+
+What a real Mac disk has that this one does not is what Drive Setup
+writes: driver partitions. Pressing Initialize would write them, and
+pressing anything is what this machine cannot do.
+
+*What does mount:* a second **CD-ROM** holding a bare HFS volume, with no
+partition map at all — the CD driver takes both. It is read-only, so it
+cannot carry decision 35's lock, and the capture refuses it.
+
+*Where:* `tools/qemu/disk.py` builds the map; `tools/qemu/probe.py` has
+what this costs the tier.
+
+### OpenBIOS boots the FIRST CD-ROM, so ours has to be first
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+`-boot d` resolves to `cd:`, which is the first CD-ROM device on the IDE
+buses — not the first bootable one. Put a payload disc in front of the
+system disc and the machine stops at an `0 >` prompt having reported
+`Trying cd:,\\:tbxi...` and found nothing.
+
+*Where:* `tools/qemu/mac99.py` (`__enter__`), where the boot disc is
+attached before anything else and the comment says why.
+
+### QEMU makes four windows called "QEMU" and only one is the screen
+
+*Found on:* QEMU 10, SDL front end, no window manager.
+
+`xdotool search --name QEMU` returns four ids. `tools/vmac/run.py` takes
+the last one, which is right for Mini vMac — it makes one window — and
+here selects something `import` cannot photograph. The failure is a
+screenshot that is silently never written.
+
+*Where:* `tools/qemu/mac99.py` (`_window`), which picks the window whose
+geometry is the emulated screen and stops if there is not one.
+
+### Basilisk II does not die on SIGTERM, and its window has no name
+
+*Found on:* Mac OS 8.1, Basilisk II 1.1, Quadra 650 ROM.
+
+Two harness facts, both of which look like the emulator never started.
+
+- Inside the 68k emulator loop it ignores SIGTERM, so `timeout` leaves it
+  running at 100% CPU and the next run fights it for the CPU. The
+  teardown has to escalate to SIGKILL.
+- Its SDL window carries no name `xdotool` can search for, so there is
+  nothing to photograph by name. The display is sized to the emulated
+  screen instead and the **root** is what gets photographed.
+
+*Where:* `tools/bii/quadra.py` (`stop`), `tools/vmac/run.py`
+(`Display.screenshot_root`).
+
+### Mac OS 8.1 ships the ISO 9660 stack; System 6 and 7 do not
+
+*Found on:* Mac OS 8.1, Basilisk II.
+
+Foreign File Access and both File Access modules are in Mac OS 8.1's own
+Extensions folder, dated December 1997. On the Plus they have to be
+scavenged out of Apple's CD-ROM drive software and installed
+(`tools/vmac/setup.sh --extfs`); here there is nothing to install.
+
+What still has to be done is tell MMProbe to keep its measuring stub out
+of `ToExtFS`, because that stub declines every volume and would decline
+this one. That is what `tools/bii/probe.py --extfs` means on this tier —
+a marker file and no installation.
 
 ### Other things that only bite once
 

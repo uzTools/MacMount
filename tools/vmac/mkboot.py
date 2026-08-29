@@ -161,7 +161,12 @@ def main():
                     help="leave the stock System Folder alone")
     args = ap.parse_args()
 
-    shutil.copyfile(args.stock, args.out)
+    # Same path means the caller has already made the copy, which is what
+    # a two-gigabyte Mac OS 8 volume wants: tools/bii/probe.py copies it
+    # with cp --sparse=always, and shutil would write out the 1.8 GB of
+    # zeros that copy exists to avoid.  Anything else is copied here.
+    if os.path.abspath(args.stock) != os.path.abspath(args.out):
+        shutil.copyfile(args.stock, args.out)
 
     hfs("hmount", args.out)
     try:

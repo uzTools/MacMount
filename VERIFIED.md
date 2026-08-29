@@ -21,11 +21,26 @@ Nothing may be marked run here that has not been run.
 | **Plus 4M** | System 6.0.8, Macintosh Plus, 4 MB, Mini vMac | anything involving the real OS |
 | **Plus 1M** | the same at 1 MB — the floor target `CLAUDE.md` names | running out of memory |
 | **Sys 7** | System 7.0.1, the same Macintosh Plus, 4 MB, Mini vMac | anything the operating system decides rather than the machine |
+| **Sys 7.5** | System 7.5.3, the same Macintosh Plus again, 4 MB, Mini vMac | the top of what this machine will run, with the machine held still |
+| **OS 8.1** | Mac OS 8.1, an emulated **Quadra 650** (68040), 64 MB, Basilisk II | anything that is the machine rather than the system — and two major versions of drift at once |
+| **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, and the Appearance Manager |
 | **panel** | either System, the same Macintosh Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
 
-`ci.sh` runs host, qemu and link. The Mac tiers are `make macprobe` and
-`make maccdev`, and are **not** in `ci.sh`: they need an emulator, a ROM
-and a System image, none of which can be committed.
+`ci.sh` runs host, qemu and link. The Mac tiers are `make macprobe`,
+`make maccdev`, `make macos8` and `make macos9`, and are **not** in
+`ci.sh`: they need an emulator, a ROM and a System image, none of which
+can be committed.
+
+**Three emulators, and the split is not arbitrary.** Mini vMac is a
+Macintosh Plus and stops at System 7.5.5, so everything at and above
+Mac OS 8 needs another machine as well as another system; Mac OS 9.2.2 is
+PowerPC and needs a third. What that costs is that the tiers above the
+Plus **cannot stand in for it**: a Quadra is a 68040 with an MMU, an FPU
+and no address error on a misaligned word, and the G4 is not a 68000 at
+all. Every claim about alignment and about the 1 MB floor comes from the
+Plus and only from the Plus. What the new tiers buy is the other axis —
+that nothing is selected by system version or by machine, which was a
+design claim and is now four systems and three machines.
 
 The panel tier is the only one with a Finder on the machine, and that is
 what it is for. Every other tier runs as the boot shell with no desktop,
@@ -34,11 +49,16 @@ for a control panel: what a panel is for is being clicked on, and what it
 has to produce is a volume on somebody's desktop. Everything in the table
 below that says "the Finder" was invisible until this tier existed.
 
-The Sys 7 tier is the same emulated Macintosh Plus as the others — same
-68000, same 128K ROM — with only the System changed, which is what makes a
-difference between the two columns mean something. It runs at 4 MB because
-System 7 will not boot in 1 MB; the floor target is unaffected and the
-System 6 runs still happen there.
+The Sys 7 and Sys 7.5 tiers are the same emulated Macintosh Plus as the
+others — same 68000, same 128K ROM — with only the System changed, which
+is what makes a difference between the columns mean something. They run at
+4 MB because System 7 will not boot in 1 MB; the floor target is
+unaffected and the System 6 runs still happen there.
+
+The 7.5 tier is **7.5.3**, not the 7.5.5 `OPEN_ITEMS.md` used to name.
+7.5.5 ships as an updater to be run on a booted machine; what
+`tools/vmac/setup.sh` pins is a disk that already boots. The difference is
+a patch level and the number is written as it is rather than rounded up.
 
 ## Code
 
@@ -156,6 +176,128 @@ hardware; and the external file system hook's return value is propagated
 by 7.0.1 and overridden by 6.0.8, which is why the ISO row says `-58` here
 and `-57` there. Both are in `MACOS-NOTES.md`. Neither changes what
 MacMount does, which is the point.
+
+### System 7.5.3, same machine
+
+The third System on one Macintosh Plus, and the last one it will run.
+`make macprobe75`.
+
+| image | runs | mounts | file read back |
+|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 1 | ✓ 4M | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2, fragmented | 7, 4 from the overflow tree | ✓ 4M | ✓ |
+| `mfs_400k.img` — MFS | 1 | ✓ 4M | ✓ |
+| `iso_basic.iso` — raw ISO 9660 | 1 | `-58` | — |
+| the same, with Foreign File Access installed | 1 | ✓ 4M | ✓ |
+
+Every one of those numbers is the System 7.0.1 row's number, which is the
+result: nothing moved. The fragmented case walks the extents overflow
+B-tree for four runs and all six of its seam blocks agree; the MFS case
+asks the file system for `2 0 2 2 2 3 4 5 ... 16`, which is an MDB, a
+block map, twelve directory blocks and then the file, and is what says the
+mount is really MFS rather than merely a mount. `-58` is `extFSErr`, the
+same value 7.0.1 gives and for the same reason — `MACOS-NOTES.md` has why
+6.0.8 says `-57` instead.
+
+The Deferred Task Manager is present here as it is under 7.0.1 and absent
+under 6.0.8, on identical hardware. That is the only difference any of
+these five runs found.
+
+### Mac OS 8.1, on a Quadra 650
+
+A different emulator and a different machine: Basilisk II, a 68040, 64 MB.
+`make macos8`. **This tier cannot say anything about alignment or about
+the floor** — see the note under Tiers.
+
+| image | runs | mounts | file read back |
+|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 1 | ✓ | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2, fragmented | 7, 4 from the overflow tree | ✓ | ✓ |
+| `iso_basic.iso` — raw ISO 9660 | 1 | ✓ | ✓ |
+| `cd_mode1_2352.bin` — Mode 1 CD track | 1 | ✓ | ✓ |
+| `cd_mixed_2352.cue` → the `.bin` it names | 1 | ✓ | ✓ |
+| `mfs_400k.img` — MFS | 1 | **`-58`** | — |
+
+The same `.MacMount` DRVR, the same composed map, the same capture, with
+no code selected by system or by machine — because there is none to
+select. 62/62 blocks agree on the HFS rows and 46/46 on the ISO ones, and
+the fragmented Disk Copy image agrees on all six of its seam blocks.
+
+**And the last row is the one worth the tier.** MFS mounts on all three
+Plus systems and does not mount here: `-58`, `extFSErr`, nothing will
+claim the volume. Apple took MFS out of the File Manager after System 7,
+and a machine running Mac OS 8.1 has no code that can read one.
+
+Nothing of ours is wrong with it and the probe says so in the same
+photograph: `blocks compared 62`, `map agrees with the disk`. The map is
+right, the driver serves it, and the system has nothing to read it with.
+Run twice to be sure which of the two it was — once with MMProbe's own
+measuring stub in `ToExtFS`, which declines every volume and could have
+been the refusal, and once with `--extfs`, which keeps the stub out and
+leaves Apple's Foreign File Access to answer. Same `-58` both times.
+
+This is the **first** thing any tier has found that MacMount does on one
+system and cannot do on another, and it is not a divergence to fix — it
+is a capability the platform removed. `CLAUDE.md` decision 12's line is
+that a feature absent on a platform is a code path that never needs
+testing there, and this is the shape of it.
+
+Two other things differ from the Plus and neither is ours. **ISO 9660
+needs nothing installed**: Mac OS 8.1 ships Foreign File Access and both
+File Access modules in its own Extensions folder, where the Plus has to
+have them scavenged out of Apple's CD-ROM drive software. And the host
+disk's driver reference number is `-63` rather than the `-2`/`-5` Mini
+vMac gives, which is reported and not reasoned from, exactly as it is
+there.
+
+The mixed-mode disc says "1 data, 2-3 audio, 0:02" and its volume is 92
+blocks where the file is 742 KB — it still ends where the audio begins.
+
+`fLock` behaves as decision 35 needs on every row: the bit is 0 before,
+`PBHSetFLock` returns 0 with our read path already open, and the bit is 1
+after.
+
+### Mac OS 9.2.2, on a Power Macintosh G4
+
+QEMU's `mac99`, 512 MB, booting Apple's Mac OS 9.2.2 install CD.
+`make macos9`. Two results and one wall, and the wall is the harness
+rather than MacMount.
+
+| | |
+|---|---|
+| the control panel opens and draws | ✓ |
+| MMProbe runs — 68K code, on PowerPC | ✓ |
+| an image mounted | — no volume it could mount from |
+| any button pressed | — this machine cannot place a pointer |
+
+**The panel.** `CLAUDE.md` has asked since before there was a cdev whether
+a period-style one behaves under 9.2.2's Appearance Manager. It does. The
+window comes up titled `MacMount` in Platinum chrome at the size the
+System 6 `DITL` gives it, with "Load Image…" enabled and carrying the
+default-button ring, "Unload", "Mount" and "Unmount" disabled, the
+"Read-only" checkbox disabled, `Volume: (none)`, and the diagnostic line
+decision 14 asks for — `Path: extents + Device Manager, 2K buffer, async`.
+One rectangle now serves System 6, System 7, System 7.5 and Mac OS 9.
+
+It is opened out of the boot CD's **Startup Items**, not clicked, because
+nothing on this machine can be clicked.
+
+**MMProbe.** It comes up under Mac OS 9's own 68K emulator and draws its
+report — the first time anything of MacMount's has executed on a PowerPC,
+and the only evidence for `CLAUDE.md`'s "a 68K DRVR runs everywhere,
+including under emulation on PPC" that is not reasoning. It reports
+`DTInstall trap 1` and then stops, because there is nowhere to put an
+image:
+
+- an IDE disk with an ordinary Apple Partition Map is **seen and not
+  mounted** — Drive Setup lists it `<not mounted>`, on either bus, as
+  master or slave, at 4 MB or 64 MB;
+- a second CD-ROM does mount, and MMProbe finds `MMTest` on it and then
+  refuses the capture with `capture st= 5`.
+
+`MACOS-NOTES.md` has both, and `OPEN_ITEMS.md` §2.5 has what would close
+them. Nothing here says anything is wrong with MacMount; nothing here says
+anything is right with it past the two ticks above either.
 
 ### On a Macintosh, fragmented
 
@@ -893,16 +1035,33 @@ corrected. An image made from a real disk already has one. See
 - **Writing.** No write has ever been issued to a mounted volume. The
   driver announces write protection and returns `wPrErr`, which is the
   read-only default, not a test of a write path — there is no write path.
-- **Mac OS 8 or 9.** System 7.0.1 has now been booted and is a tier above;
-  8 and 9 need a different emulator, and a period-style cdev under 9.2.2's
-  Appearance Manager is still unverified — now that there is a cdev, that
-  is a thing that can be run rather than a thing that cannot.
-- **Real hardware.** Mini vMac only.
+- **Mac OS 8 or 9 — no longer this.** Both have been booted: Mac OS 8.1 on
+  an emulated Quadra 650 under Basilisk II, where six images mount and read
+  back, and Mac OS 9.2.2 on QEMU's `mac99`, where the control panel opens
+  under the Appearance Manager and MMProbe runs on a PowerPC. What is left
+  on 9.2.2 is above, and it is that nothing there can be clicked and no
+  volume it will mount can be built without clicking.
+- **Anything above Mac OS 9.2.2**, which is nothing: 9.2.2 is the last
+  classic Mac OS and this project's stated ceiling.
+- **System 7.5.5.** 7.5.3 is run, on the same Plus. 7.5.5 ships as an
+  updater to be run on a booted machine rather than as a disk, and the
+  gap is a patch level.
+- **A 68000 above System 7.5.3.** Every tier above it is a 68040 or a
+  PowerPC, so "no code is selected by system version" is now shown across
+  four systems and "none by machine" across three machines — but never
+  both at once past 7.5.3. Mac OS 8.1 will not run on a Macintosh Plus,
+  so nothing can close this and nothing needs to.
+- **Real hardware.** Three emulators, no metal.
 - **A completion arriving from a real interrupt.** The deferred branch
   has run (see "On a Macintosh" above), but the completion was delivered
   from application context: on this machine nothing can deliver one from
   an interrupt reliably. The logic is proved, the interrupt-level
   behaviour is not. `OPEN_ITEMS.md` §2.1.
+
+  **Basilisk II was the named hope for this and it is not one.** Mac OS
+  8.1 on the Quadra reports `paths inline 11, deferred 0` — its disk
+  emulation completes inside the call exactly as Mini vMac's does, which
+  was the possibility §2.1 allowed for. That leaves real hardware.
 - **An image in more than 64 runs, or one whose runs exceed the map.**
   Refused by name.
 - **A fragmented image mounted from a multi-level extents tree.** The test
@@ -946,6 +1105,17 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
+- **A button pressed on Mac OS 9.2.2.** The panel opens there and is
+  photographed; nothing has clicked it. QEMU's `mac99` has no absolute
+  pointer, its relative one cannot be aimed, ADB will not boot 9.2.2, and
+  a cdev has no keyboard — four measurements, all in `MACOS-NOTES.md`.
+- **An image mounted on Mac OS 9.2.2.** Not for want of a driver: for want
+  of a volume to put the image on. See the table above.
+- **The Finder tested on Mac OS 8.1.** The Quadra tier runs MMProbe as the
+  boot shell with no desktop, like every probe tier. What a Mac OS 8
+  Finder does with our drive queue entry — the icon, the Trash gesture,
+  Put Away — is unrun, and unlike the 9.2.2 case there is nothing stopping
+  it: Basilisk II has a working pointer.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under

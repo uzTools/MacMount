@@ -46,7 +46,7 @@ signal.signal(signal.SIGINT, _die_cleanly)
 class Display:
     """A private Xvfb, so concurrent runs cannot photograph each other."""
 
-    def __init__(self):
+    def __init__(self, size="800x600x24"):
         self._win = None
         # Depth 24, not 8: Mini vMac's X11 glue picks a visual it can
         # XPutImage into, and on an 8-bit server the first PutImage dies
@@ -54,7 +54,7 @@ class Display:
         # it.  The failure looks like "the emulator never started".
         r, w = os.pipe()
         self.proc = subprocess.Popen(
-            ["Xvfb", "-displayfd", str(w), "-screen", "0", "800x600x24",
+            ["Xvfb", "-displayfd", str(w), "-screen", "0", size,
              "-nolisten", "tcp"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(w,))
         os.close(w)
@@ -107,6 +107,17 @@ class Display:
         if not win:
             return False
         r = subprocess.run(["import", "-display", self.name, "-window", win,
+                            "-silent", path], capture_output=True)
+        return r.returncode == 0 and os.path.exists(path)
+
+    def screenshot_root(self, path):
+        """The whole screen, for an emulator whose window has no name.
+
+        Mini vMac names its window and run.py finds it; Basilisk II's SDL
+        window carries no name xdotool can search for, so tools/bii/ sizes
+        the display to the emulated screen and photographs the root.
+        """
+        r = subprocess.run(["import", "-display", self.name, "-window", "root",
                             "-silent", path], capture_output=True)
         return r.returncode == 0 and os.path.exists(path)
 

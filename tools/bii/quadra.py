@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""quadra.py — run a MacMount build on an emulated Quadra 650, under Basilisk II.
+
+The same job tools/vmac/run.py does for the Macintosh Plus, for the machine
+that can run Mac OS 8.
+
+    tools/bii/quadra.py boot.dsk --seconds 60 -o shot.png
+    tools/bii/quadra.py boot.dsk --disk mmtest.hfv -o shot.png
+
+Not called run.py, though that is what it is: tools/vmac/run.py is on the
+import path here, and two modules of one name means whichever directory
+was inserted last wins.  That is a bug waiting for the day somebody
+reorders two lines.
+
+Two things are borrowed from tools/vmac/run.py rather than written again:
+the private Xvfb, and the rule that everything happens inside one process
+so the emulator and its X server outlive exactly this script.  What differs
+is genuinely the emulator and nothing else.
+
+    - Basilisk II is configured from a prefs FILE, not a command line, so
+      every run writes one.  The stock ~/.config/BasiliskII/prefs is never
+      read: --config points it at ours.
+    - Its SDL window carries no name xdotool can search for, so the
+      display is sized to the emulated screen and the ROOT is what gets
+      photographed.  That is why --screen here is not a free choice.
+    - It does not die on SIGTERM while the 68k emulator is spinning, so
+      the teardown escalates to SIGKILL without waiting long.
+
+WALL CLOCK IS NOT QUADRA TIME, for the same reason it is not Macintosh
+Plus time next door: this runs as fast as the host allows.  No timing
+claim may come from it.
+"""
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
+
+from run import Display                                   # noqa: E402
+
+# bii/ in the repository, gitignored, holding Apple's ROM and Apple's
+# Mac OS 8.1 — the same rule vmac/ follows and for the same reason.
+BII_HOME = os.environ.get("MM_BII_HOME", os.path.join(REPO, "bii"))
+
+SCREEN_W, SCREEN_H = 640, 480
+
+# Gestalt model ID minus 6.  14 is the Quadra 900, which is what Basilisk
+# II is conventionally told to be with a Quadra ROM; the ROM decides what
+# actually works and this only has to be a machine that ROM believes in.
+MODEL_ID = 14
+CPU_68040 = 4
+
+
+def write_prefs(path, rom, disks, ramsize):
+    """Basilisk II's prefs file, one key per line.
+
+    Written per run rather than kept: a run that inherited a prefs file
+    from the last one would boot a different machine than it reported,
+    which is the harness lying about what it measured.
+    """
+    lines = ["disk %s" % d for d in disks]
+    lines += [
+        "rom %s" % rom,
+        "screen win/%d/%d" % (SCREEN_W, SCREEN_H),
+        "ramsize %d" % ramsize,
+        "modelid %d" % MODEL_ID,
+        "cpu %d" % CPU_68040,
+        "fpu true",
+        # No sound device exists here, and without this Basilisk II walks
+        # all 32 ALSA card nodes on the way up.
+        "nosound true",
+        # No CD-ROM: the default is /dev/cdrom, which on this host is
+        # either absent or somebody else's.
+        "nocdrom true",
+        # The GTK prefs editor would open a window and wait for a click
+        # that is never coming.
+        "nogui true",
+        "frameskip 0",
+    ]
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def stop(proc):
+    """Basilisk II ignores SIGTERM inside the emulator loop."""
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+class Machine:
+    """A booted Quadra, photographable and clickable.
+
+    A context manager because the emulator must not survive the script,
+    and because a run that raises still has to take the machine down —
+    two of them competing for two cores is the next run timing out.
+    """
+
+    def __init__(self, disks, ram_mb=64, work=None):
+        self.rom = os.path.join(BII_HOME, "Quadra650.ROM")
+        if not os.path.exists(self.rom):
+            raise SystemExit("quadra: no %s — run tools/bii/setup.sh" % self.rom)
+        for d in disks:
+            if not os.path.exists(d):
+                raise SystemExit("quadra: no such disk %s" % d)
+        work = work or os.path.join(REPO, "build", "bii")
+        os.makedirs(work, exist_ok=True)
+        self.cfg = os.path.join(work, "prefs")
+        write_prefs(self.cfg, self.rom, [os.path.abspath(d) for d in disks],
+                    ram_mb * 1024 * 1024)
+        self.log = os.path.join(work, "BasiliskII.log")
+        self.dpy = None
+        self.proc = None
+
+    def __enter__(self):
+        self.dpy = Display("%dx%dx24" % (SCREEN_W, SCREEN_H))
+        self.proc = subprocess.Popen(
+            ["BasiliskII", "--config", self.cfg],
+            env=self.dpy.env(), stdout=open(self.log, "w"),
+            stderr=subprocess.STDOUT, start_new_session=True)
+        self.started = time.time()
+        return self
+
+    def __exit__(self, *exc):
+        stop(self.proc)
+        if self.dpy:
+            self.dpy.close()
+        return False
+
+    def wait(self, seconds):
+        target = self.started + seconds
+        while time.time() < target:
+            if self.proc.poll() is not None:
+                raise SystemExit("quadra: emulator exited early (rc=%s); see %s"
+                                 % (self.proc.returncode, self.log))
+            time.sleep(0.2)
+
+    def shot(self, path):
+        if not self.dpy.screenshot_root(path):
+            raise SystemExit("quadra: could not photograph the screen")
+        return path
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("boot")
+    ap.add_argument("--disk", action="append", default=[])
+    ap.add_argument("--ram", type=int, default=64, help="megabytes")
+    ap.add_argument("--seconds", type=float, default=60.0)
+    ap.add_argument("-o", "--out", default="shot.png")
+    ap.add_argument("--shots", type=int, default=1)
+    args = ap.parse_args()
+
+    with Machine([args.boot] + args.disk, ram_mb=args.ram) as mac:
+        shots = max(1, args.shots)
+        for i in range(shots):
+            mac.wait(args.seconds * (i + 1) / shots)
+            path = args.out if shots == 1 else "%s-%d%s" % (
+                os.path.splitext(args.out)[0], i + 1,
+                os.path.splitext(args.out)[1])
+            mac.shot(path)
+            print("quadra: %s at %.1fs" % (path, time.time() - mac.started))
+
+
+if __name__ == "__main__":
+    main()

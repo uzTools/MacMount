@@ -55,7 +55,8 @@ EXTFS_FILES = ["Foreign File Access",
 # that is not the same on the two systems: System 6 has no Extensions
 # folder and loads INITs straight out of the System Folder.
 EXTFS_FOLDER = {"6": "System Folder",
-                "7": "System Folder:Extensions"}
+                "7": "System Folder:Extensions",
+                "7.5": "System Folder:Extensions"}
 
 # The stock system images setup.sh fetches.  Same emulated Macintosh Plus,
 # same 68000, same ROM for both — so anything that differs between them is
@@ -64,6 +65,12 @@ EXTFS_FOLDER = {"6": "System Folder",
 SYSTEMS = {
     "6": ("System6.hfv", "1M"),
     "7": ("System7.hfv", "4M"),   # System 7 will not boot in 1 MB
+    # System 7.5.3, the last line a Macintosh Plus will run.  Same 68000,
+    # same 128K ROM again — so this is the third System on one machine and
+    # nothing else has changed.  It is 7.5.3 and not the 7.5.5 OPEN_ITEMS
+    # 2.5 names: 7.5.5 ships as an updater to be run on a booted machine,
+    # and what is pinned here is a disk that already boots.
+    "7.5": ("System75.hfv", "4M"),
 }
 
 

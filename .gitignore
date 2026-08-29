@@ -11,6 +11,19 @@ build/
 # be force-added, and a new one added the ordinary way was silently not
 # committed at all.
 /vmac/
+
+# What tools/bii/setup.sh downloads into bii/: a Quadra ROM and Mac OS 8.1,
+# both Apple's, and a two-gigabyte system volume.  And what
+# tools/qemu/setup.sh downloads into qemu/: a Mac OS 9.2.2 install CD,
+# also Apple's.  Same rule and same reason as vmac/ above — fetched by URL
+# and checked by SHA-256, never committed.
+#
+# Anchored, and read the note above before writing either of these
+# without the leading slash: "bii/" and "qemu/" unanchored would match
+# tools/bii/ and tools/qemu/, which are the harness scripts and are the
+# whole point of the commit.
+/bii/
+/qemu/
 build-mac/
 
 # panel.py imports run.py rather than shelling out to it, so Python leaves

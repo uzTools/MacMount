@@ -1797,6 +1797,122 @@ has to reproduce.
 
 ---
 
+## M29 — three more machines, and the oldest open question answered
+
+Every tier before this was one emulated Macintosh Plus. Four milestones
+of "no code is selected by system version" rested on two systems on one
+machine, which is a claim about systems with the machine held still —
+half of what `CLAUDE.md` says.
+
+Now: **System 6.0.8, 7.0.1 and 7.5.3 on the Plus; Mac OS 8.1 on a Quadra
+650; Mac OS 9.2.2 on a Power Macintosh G4.** Four systems, three
+machines, two CPU families. Nothing was written to make any of it work —
+which is the third time that sentence has been the result of a milestone,
+after ISO 9660 and MFS.
+
+### What each tier bought
+
+**System 7.5.3** (`make macprobe75`) cost one entry in `SYSTEMS` and one
+pinned disk image, exactly as `OPEN_ITEMS.md` §2.5 predicted. Five images
+and every number is the 7.0.1 number. It is 7.5.3 and not the 7.5.5 that
+item named: 7.5.5 ships as an updater to be run on a booted machine, and
+what gets pinned here is a disk that already boots. The number is written
+as it is rather than rounded up.
+
+**Mac OS 8.1** (`tools/bii/`, `make macos8`) is a different emulator and
+a different machine: Basilisk II, a Quadra 650, a 68040 with 64 MB. Five
+images mount and read back — raw HFS, a fragmented Disk Copy image out of
+the extents overflow B-tree, ISO 9660, a 2352-byte CD track, and a
+mixed-mode disc through its cue sheet, which still says "1 data, 2-3
+audio, 0:02" and whose volume still ends where the audio begins.
+
+**The sixth is MFS, and it does not mount: `-58`.** Apple took MFS out of
+the File Manager after System 7, so a Mac OS 8.1 machine has nothing that
+can read one. The probe says `blocks compared 62` and `map agrees with
+the disk` in the same photograph, which is what separates "the platform
+dropped it" from "our map is wrong", and it was run twice — once with
+MMProbe's measuring stub in `ToExtFS`, which declines every volume and
+could have been the refusal, and once with `--extfs`, which leaves
+Apple's Foreign File Access to answer. Same `-58`.
+
+That row was very nearly wrong in this document. It was written as a
+tick, from the run having exited 0, before the photograph was looked at —
+which is the one thing `VERIFIED.md` exists to stop. Six probe runs, five
+photographs read.
+
+**Mac OS 9.2.2** (`tools/qemu/`, `make macos9`) is QEMU's `mac99`, and it
+answers the two things only it can:
+
+- **A period-style cdev behaves under the Appearance Manager.**
+  `CLAUDE.md` has asked this since before there was a cdev. The panel
+  opens in Platinum chrome at the size the System 6 `DITL` gives it, with
+  "Load Image…" enabled and carrying the default-button ring and
+  everything else correctly disabled. One rectangle now serves System 6,
+  7, 7.5 and 9.2.2.
+- **Our 68K code runs on a PowerPC.** MMProbe comes up under Mac OS 9's
+  own 68K emulator and draws its report. That clause of `CLAUDE.md`'s
+  virtual-volume row was reasoning until this ran.
+
+### What the new tiers cannot say, which is most of what matters
+
+A Quadra is a 68040: MMU, FPU, and no address error on a misaligned word.
+A G4 is not a 68000 at all. Both have orders of magnitude more memory
+than the floor. **So every claim about alignment and about 1 MB still
+comes from the Plus and only from the Plus**, and the tier table in
+`VERIFIED.md` says so where somebody reading a green row would otherwise
+assume the opposite.
+
+There is also one thing no tier can close: a 68000 above System 7.5.3.
+Mac OS 8.1 will not run on a Macintosh Plus. So "nothing is selected by
+system" is shown across four systems and "nothing by machine" across
+three machines, and never both at once past 7.5.3.
+
+### Where Mac OS 9.2.2 stops, and why it is the harness
+
+Nothing on that machine can be clicked, and it took four measurements to
+be sure rather than one guess — all in `MACOS-NOTES.md`. A `usb-tablet`
+enumerates and Mac OS 9 ignores it. The relative USB mouse moves the
+pointer and not by what it is told: the same request landed 400 pixels
+apart on two runs and did not move on a third. ADB is the pointer Mac OS
+was designed around and 9.2.2 will not boot on the QEMU machine variants
+that have it. And a cdev has no keyboard, so Return does not press even
+the default button.
+
+`Machine.point` in `tools/qemu/mac99.py` therefore **raises** instead of
+returning. A harness that clicks at the last place the pointer happened
+to be produces a photograph, and a photograph is a result.
+
+What both programs are started by instead is the boot CD's Startup Items,
+where the Finder opens them for us. That is why the panel run works at
+all with no pointer.
+
+The consequence is that no image is mounted on 9.2.2 — for want of a
+volume, not of a driver. An IDE disk carrying an ordinary Apple Partition
+Map is *seen and not mounted*: Drive Setup lists it `<not mounted>`, on
+either bus, as master or slave, at 4 MB and at 64 MB. The disk that would
+mount is one Drive Setup has initialised, and initialising it means
+pressing a button. A second CD-ROM does mount, and being read-only it
+could not carry decision 35's lock even if the capture took it.
+
+### What checked it
+
+Photographs, as every Macintosh tier here is checked: `VERIFIED.md` has
+the tables. Two harness rules were carried over rather than reinvented —
+the private Xvfb and the one-process lifetime come from
+`tools/vmac/run.py`, and `hfsvol.py` and `mkboot.py` are called rather
+than copied, because a second implementation of the test volume is a
+second thing to keep working.
+
+Three things had to be genuinely different, and each is a platform fact
+rather than a preference: Basilisk II ignores SIGTERM inside its emulator
+loop and its window has no name, so the teardown escalates to SIGKILL and
+the root is photographed; QEMU makes four windows called "QEMU" and only
+one is the screen, so it is chosen by geometry; and OpenBIOS boots the
+*first* CD-ROM rather than the first bootable one, so the system disc is
+attached before anything else.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

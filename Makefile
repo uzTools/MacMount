@@ -427,6 +427,7 @@ macprobe: macapp
 	    -o build/vmac/probe-mixed-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
+	$(MAKE) macprobe75
 	$(MAKE) macmfs
 
 # The same capture on a volume whose free space is deliberately in pieces,
@@ -461,6 +462,103 @@ macprobe7: macapp
 	    -o build/vmac/probe-sys7-frag-dc42.png
 	python3 tools/vmac/probe.py --system 7 --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-sys7-iso.png
+
+# And the top of what a Macintosh Plus will run.  Third System, one
+# machine: 6.0.8, 7.0.1 and 7.5.3, same 68000 and same 128K ROM, so the
+# axis this walks is the operating system with everything else held
+# still.  Five images rather than three, because by now there are three
+# file systems to cover and not one.
+#
+# 7.5.3 and not the 7.5.5 OPEN_ITEMS 2.5 asked for.  7.5.5 ships as an
+# updater to be run on a booted machine; what tools/vmac/setup.sh pins is
+# a disk that already boots, and the gap between the two is a patch
+# level.  Say 7.5.3 everywhere rather than round it up.
+macprobe75: macapp
+	python3 tools/vmac/probe.py --system 7.5 -o build/vmac/probe-sys75.png
+	python3 tools/vmac/probe.py --system 7.5 --fragment \
+	    --image fixtures/dc42_800k.image \
+	    -o build/vmac/probe-sys75-frag-dc42.png
+	python3 tools/vmac/probe.py --system 7.5 --image fixtures/iso_basic.iso \
+	    -o build/vmac/probe-sys75-iso.png
+	python3 tools/vmac/probe.py --system 7.5 --image fixtures/mfs_400k.img \
+	    -o build/vmac/probe-sys75-mfs.png
+	python3 tools/vmac/probe.py --system 7.5 --extfs \
+	    --image fixtures/iso_basic.iso \
+	    -o build/vmac/iso-extfs-sys75.png
+
+# Mac OS 8.1, on an emulated Quadra 650 under Basilisk II.
+#
+# NOT part of `macprobe`, and that is the point rather than an oversight:
+# this is a different emulator with its own setup script, its own ROM and
+# its own two-gigabyte system volume, and a machine that has only ever run
+# tools/vmac/setup.sh has none of it.  `make macos8` says so by failing on
+# a missing file rather than by timing out on a machine that never boots.
+#
+# What it cannot say is anything about the floor.  A Quadra is a 68040
+# with an MMU, an FPU and no address error on a misaligned word, and it
+# has 64 MB.  Every claim about 1 MB and about alignment still comes from
+# the Plus next door.  What it CAN say is the one thing the Plus cannot:
+# that the same DRVR, the same map and the same capture work two major
+# versions up, with nothing selected by system or by machine.
+#
+# No --extfs installation step, unlike the Plus: Mac OS 8.1 ships Foreign
+# File Access and both File Access modules in its own Extensions folder.
+# The flag survives because MMProbe still has to be told to keep its
+# measuring stub out of ToExtFS.
+macos8: macapp
+	python3 tools/bii/probe.py -o build/bii/probe81.png
+	python3 tools/bii/probe.py --fragment \
+	    --image fixtures/dc42_800k.image \
+	    -o build/bii/probe81-frag-dc42.png
+	python3 tools/bii/probe.py --extfs --image fixtures/iso_basic.iso \
+	    -o build/bii/probe81-iso.png
+	python3 tools/bii/probe.py --extfs \
+	    --image fixtures/cd_mode1_2352.bin \
+	    -o build/bii/probe81-cd2352.png
+	# MFS, and this one is expected to FAIL with -58.  Apple took MFS
+	# out of the File Manager after System 7, so a Mac OS 8.1 machine
+	# has nothing that can read one; the probe says `map agrees with
+	# the disk` over 62 blocks in the same photograph, which is what
+	# separates "the platform dropped it" from "our map is wrong".
+	#
+	# --extfs is what makes that reading unambiguous: without it,
+	# MMProbe's own measuring stub is in ToExtFS declining every
+	# volume, and it would be the refusal rather than the system.
+	python3 tools/bii/probe.py --extfs --image fixtures/mfs_400k.img \
+	    -o build/bii/probe81-mfs.png
+	python3 tools/bii/probe.py --extfs \
+	    --image fixtures/cd_mixed_2352.cue \
+	    --companion fixtures/cd_mixed_2352.bin \
+	    -o build/bii/probe81-mixed.png
+
+# Mac OS 9.2.2, on QEMU's `mac99` — a Power Macintosh G4.
+#
+# The only tier that is not a 68000-family Macintosh at all, and the only
+# one that can settle two things:
+#
+#   - the panel run answers `CLAUDE.md`'s oldest open question, that a
+#     period-style cdev behaves under 9.2.2's Appearance Manager;
+#   - the probe run is the first time anything of MacMount's has executed
+#     on a PowerPC, under Mac OS 9's own 68K emulator.
+#
+# Neither is clicked, and that is not laziness: this machine has no way to
+# place a pointer at all — `tools/qemu/mac99.py` has the four measurements
+# that say so.  Both programs are opened by the Finder out of the boot
+# CD's Startup Items instead.
+#
+# So the probe run stops early: it says MMProbe is running and then that
+# there is no MMTest volume, because Mac OS 9 will not mount a disk Drive
+# Setup has not initialised and initialising one means pressing a button.
+# --payload carries it one step further, onto a second CD-ROM, where the
+# capture refuses.  Both are photographed; `OPEN_ITEMS.md` has what would
+# close it.
+#
+# Not part of `macprobe` — a third emulator with its own setup script.
+macos9: macapp cdev
+	python3 tools/qemu/panel.py -o build/qemu/panel-macos9.png
+	python3 tools/qemu/probe.py -o build/qemu/probe-macos9.png
+	python3 tools/qemu/probe.py --payload \
+	    -o build/qemu/probe-macos9-payload.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #
@@ -599,4 +697,5 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test fixtures m68k m68ktest cdev macapp macprobe \
+	macprobe75 macos8 macos9 \
         macprobefrag macprobe7 macextfs maccdev check clean
