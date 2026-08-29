@@ -851,6 +851,21 @@ static void do_load(MMPanel *pan)
  */
 static void do_unload(MMPanel *pan)
 {
+    /*
+     * Never while a volume is mounted on it, and never while a drive
+     * queue entry is left over.
+     *
+     * The button is greyed in both states, so nothing can arrive here —
+     * which is exactly why the check is worth having, the same way
+     * do_mount and do_unmount have theirs.  What it guards is not a
+     * cosmetic mistake: the open image file is what stops the image being
+     * deleted out from under a mounted volume, and the composed map names
+     * where that file's bytes are.  Closing it early is decision 19's
+     * failure arriving from inside the panel.
+     */
+    if (pan->driveNum != 0 || pan->volRef != 0)
+        return;
+
     forget_image(pan);
     pan->chose      = false;
     pan->lastErr    = noErr;
