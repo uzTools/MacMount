@@ -61,6 +61,22 @@
  * one.  Making them a caller's struct is the same rule the core already
  * follows, arriving here for the same reason.
  */
+/*
+ * A refusal that is about the machine rather than about the image.
+ *
+ * Kept apart from MMStatus deliberately: a status is what happened, and
+ * these are all one status — kMMErrUnsupported — differing only in what
+ * the user should be told.  A new status would have to mean something to
+ * the core, which is portable and has never heard of a File Manager.
+ */
+typedef enum {
+    kMMHostOk = 0,
+    kMMHostNoDriver,   /* an external file system owns the volume: no
+                          disk driver to read at composed offsets       */
+    kMMHostFCBs        /* the File Manager's file control blocks are not
+                          the shape mm_mac.c knows how to read          */
+} MMHostRefusal;
+
 typedef struct {
     uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
     uint8_t     node[MM_BT_NODE_MAX];       /* one extents-overflow node    */
@@ -169,6 +185,21 @@ typedef struct {
     MMExtentMap      composed;         /* volume bytes -> device offsets  */
 
     OSErr            osErr;            /* the OS error behind kMMErrIO    */
+
+    /*
+     * Why a capture refused when the reason is the HOST rather than the
+     * image, which the status alone cannot say: both arrive as
+     * kMMErrUnsupported, and that reads as "this image is a format we do
+     * not do".  On Mac OS 9.2.2 it said exactly that about an ordinary
+     * raw HFS image, because what is unsupported there is the File
+     * Manager — `FSFCBLen` is 4 where every system below says 94, so
+     * `fcb_at` declines rather than reading a structure whose shape it
+     * no longer recognises.
+     *
+     * Blaming the image for the system is worse than saying nothing: the
+     * user goes and finds another image.
+     */
+    MMHostRefusal    hostRefusal;
 } MMCapture;
 
 /*

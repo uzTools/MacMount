@@ -753,6 +753,25 @@ static void run(void)
         say2("capture st=     ", (long)st);
         say2("  OS err=       ", (long)cap.osErr);
         say2("  disk drvr err=", (long)cap.disk.lastErr);
+        /*
+         * The two things a capture refuses on that the numbers above do
+         * not distinguish, because both come back as kMMErrUnsupported
+         * and one of them arrives with a stale osErr.
+         *
+         * FSFCBLen is 94 on a File Manager whose FCBs are the shape
+         * mm_mac.c reads; anything else and fcb_at declines rather than
+         * reading a structure it does not understand.  vcbFSID is zero
+         * for a volume the File Manager owns and non-zero for one an
+         * external file system claimed, which has no disk driver behind
+         * it to read at composed offsets.
+         *
+         * Added when Mac OS 9.2.2 refused a capture that Mac OS 8.1
+         * performs, with an osErr that matched neither refusal.  A probe
+         * whose failure line cannot tell two causes apart is a probe
+         * that needs another run to say anything.
+         */
+        say2("  FSFCBLen=     ", (long)LMGetFSFCBLen());
+        say2("  host vcbFSID= ", (long)imgVcb->vcbFSID);
         return;
     }
 

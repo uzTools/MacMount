@@ -2012,6 +2012,102 @@ clicked.
 
 ---
 
+## M31 — Mac OS 9 turns out to be clickable, and MacMount turns out not to run on it
+
+M30 left 9.2.2 as the one tier that could be photographed and not driven.
+Six routes to a pointer had been tried and written down as impossible.
+One of them had never actually been tried.
+
+**`via=cuda` boots Mac OS 9.2.2 perfectly well.** It was written off on
+the strength of a neighbour — `via=pmu-adb` boots to a grey screen — and
+on everything written about running Mac OS 9 under QEMU, all of which says
+`via=pmu`. On `pmu` the pointer genuinely is unreachable: no absolute
+device, a USB mouse that cannot be aimed, and an SDL front end that
+delivers no host motion to this guest focused or not. On `cuda` there is
+ADB, and `-device adb-mouse` moves the cursor.
+
+**It is not absolute, and that turned out not to matter.** Mac OS scales
+what the mouse reports — 8 units is about 6.75 pixels, and the ratio
+differs between runs — but it is *repeatable within a run*: the same
+request twice, at rates five times apart, landed a pixel from itself. So
+`Machine.point` pins the pointer against the corner the guest clamps at,
+steps out with an event size calibrated on the spot, looks at where it
+went and corrects. `Machine._look` finds the cursor by diffing against a
+photograph taken with the pointer at the corner, which needs no idea what
+shape the cursor is.
+
+### And then a hard disk, which was the other thing said to be impossible
+
+Mac OS 9 would not mount the Apple Partition Map `tools/qemu/disk.py`
+built — Drive Setup listed it `<not mounted>` on either bus, as master or
+slave, at two sizes, on both machine variants. With a pointer, Drive Setup
+could be asked to do it instead, and what it writes that we did not is
+**drivers**: `Apple_Driver_ATA` twice, `Apple_FWDriver`,
+`Apple_Driver_IOKit`, a patch partition. Then it mounts.
+
+`tools/qemu/mkdisk.py` drives that once and produces a template;
+`tools/qemu/disk.py` reformats *that partition* with `hformat`, leaving
+Apple's map and drivers alone. None of it is committed — it is made from
+the pinned install CD on whatever machine runs the harness, the same shape
+as unpacking Foreign File Access in `tools/vmac/setup.sh`. Mac OS Standard
+is chosen in Custom Setup on purpose; the capture reads HFS and
+`CLAUDE.md` says not to add HFS+.
+
+### What all of that bought: a clean refusal
+
+With a pointer and a disk, the panel goes: Load Image, out to the desktop,
+into the volume, `Test.img` chosen, Open. And the panel says it cannot.
+
+**`FSFCBLen` is 4 on Mac OS 9.2.2.** It is 94 on System 6.0.8, 7.0.1,
+7.5.3 and Mac OS 8.1. `fcb_at` reads the File Manager's file control block
+array to find a file's first three extents — what every disk mounter of
+the period did — and refuses unless that global says 94, because a File
+Manager whose FCBs are a different size is one whose FCBs it would be
+reading blind. `host vcbFSID= 0` in the same report rules out the other
+reason a capture refuses.
+
+So **MacMount does not work on Mac OS 9**, and the way it does not work is
+the point: it stops, by name, instead of composing a map out of a
+structure it had guessed at. The guard was written for safety and turned
+out to be load-bearing on a system that did not exist when it was
+written — decision 19 holding somewhere nobody had tried it.
+
+`mac/mm_probe.c` now prints `FSFCBLen` and `host vcbFSID` when a capture
+fails, because this run needed both and the failure line could not tell
+the two causes apart.
+
+### One defect, and it is the message
+
+The panel said **"Format recognised but not supported"** about an ordinary
+raw HFS image. That is `mm_status_text(kMMErrUnsupported)`, and it is
+false in the way that matters: it blames the image, so the user goes and
+finds another image, and no image would have worked.
+
+`MMCapture` now carries an `MMHostRefusal` saying whether a refusal was
+about the machine — the FCB array, or a volume claimed by an external file
+system with no disk driver behind it — and the panel says "MacMount does
+not support this system." A new `MMStatus` was deliberately not added:
+these are all one status, differing only in what the user should be told,
+and the core is portable and has never heard of a File Manager.
+
+### What was checked
+
+`make macos9` — the panel sequence and the probe, with the volume on a
+hard disk and again on a CD-ROM, which refuses identically and so says the
+refusal is about the File Manager rather than about how the volume
+arrived. Then `make maccdev` on System 6 at the 1 MB floor and System 7,
+because `mac/mm_mac.c` is the capture every tier runs and it changed.
+
+### What this does not do
+
+It does not support Mac OS 9, and nothing here is a step towards it beyond
+knowing exactly where it stops. `OPEN_ITEMS.md` §2.5 has what that would
+take: something other than the FCB array to say where a file's extents
+are, found on the machine the way the FCB array itself was, and inheriting
+decision 19's obligation to refuse rather than truncate.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

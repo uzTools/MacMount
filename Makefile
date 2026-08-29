@@ -558,31 +558,34 @@ macos8panel: cdev
 # Mac OS 9.2.2, on QEMU's `mac99` — a Power Macintosh G4.
 #
 # The only tier that is not a 68000-family Macintosh at all, and the only
-# one that can settle two things:
+# one that can settle three things:
 #
 #   - the panel run answers `CLAUDE.md`'s oldest open question, that a
 #     period-style cdev behaves under 9.2.2's Appearance Manager;
 #   - the probe run is the first time anything of MacMount's has executed
-#     on a PowerPC, under Mac OS 9's own 68K emulator.
+#     on a PowerPC, under Mac OS 9's own 68K emulator;
+#   - and both of them then stop in the same place, which is the answer:
+#     `FSFCBLen` is 4 on Mac OS 9.2.2 and 94 on every system below, so
+#     the capture refuses by name rather than reading a file control
+#     block array whose shape it does not recognise.
 #
-# Neither is clicked, and that is not laziness: this machine has no way to
-# place a pointer at all — `tools/qemu/mac99.py` has the four measurements
-# that say so.  Both programs are opened by the Finder out of the boot
-# CD's Startup Items instead.
-#
-# So the probe run stops early: it says MMProbe is running and then that
-# there is no MMTest volume, because Mac OS 9 will not mount a disk Drive
-# Setup has not initialised and initialising one means pressing a button.
-# --payload carries it one step further, onto a second CD-ROM, where the
-# capture refuses.  Both are photographed; `OPEN_ITEMS.md` has what would
-# close it.
+# NEEDS `python3 tools/qemu/mkdisk.py` FIRST, once.  Mac OS 9 will not
+# mount a partition map built by hand — it wants Apple's driver
+# partitions — so Drive Setup writes a template and this fills copies of
+# it.  Apple's drivers are not committed and never could be; they are
+# produced from the pinned install CD on the machine that runs this, the
+# same way tools/vmac/setup.sh unpacks Foreign File Access.
 #
 # Not part of `macprobe` — a third emulator with its own setup script.
 macos9: macapp cdev
 	python3 tools/qemu/panel.py -o build/qemu/panel-macos9.png
 	python3 tools/qemu/probe.py -o build/qemu/probe-macos9.png
-	python3 tools/qemu/probe.py --payload \
-	    -o build/qemu/probe-macos9-payload.png
+	# The same refusal with the volume arriving as a CD-ROM instead of a
+	# hard disk, which needs neither a partition map nor drivers.  Same
+	# numbers, which is what says the refusal is about the File Manager
+	# rather than about how the volume got there.
+	python3 tools/qemu/probe.py --on-cd \
+	    -o build/qemu/probe-macos9-oncd.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

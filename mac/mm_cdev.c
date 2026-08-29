@@ -363,7 +363,19 @@ static void describe_image(MMPanel *pan, unsigned char *out)
          * to System 7's stranded drive.
          */
         if (pan->chose && pan->lastStatus != kMMOk) {
-            if (info->refused != kMMFormatUnknown)
+            /*
+             * The host first, because a refusal that is about the machine
+             * must not be reported as one about the image.  Both arrive
+             * as kMMErrUnsupported, whose text is "Format recognised but
+             * not supported" — which Mac OS 9.2.2 said about an ordinary
+             * raw HFS image, and which sends the user to look for another
+             * image when no image would work.
+             */
+            if (pan->cap.hostRefusal == kMMHostFCBs)
+                pcat(out, "MacMount does not support this system.");
+            else if (pan->cap.hostRefusal == kMMHostNoDriver)
+                pcat(out, "That volume has no disk driver.");
+            else if (info->refused != kMMFormatUnknown)
                 pcat(out, mm_format_text(info->refused));
             else
                 pcat(out, mm_status_text(pan->lastStatus));

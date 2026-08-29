@@ -1,58 +1,33 @@
 #!/usr/bin/env python3
-"""disk.py — a partitioned hard disk for Mac OS 9, WHICH IT DOES NOT MOUNT.
+"""disk.py — the hard disk Mac OS 9 mounts everything of ours off.
 
-**Read this before using it.** This builds an IDE disk with an ordinary
-Apple Partition Map — driver descriptor record, a map partition, one
-`Apple_HFS` partition.  `file` parses it, `hfsutils` mounts it, and
-Mac OS 9.2.2 under QEMU sees it and will not mount it: Drive Setup 1.9.2
-lists it as `<not mounted>`, on either IDE bus, as master or as slave, at
-4 MB and at 64 MB.  `MACOS-NOTES.md` has the run.
+A copy of the template `tools/qemu/mkdisk.py` made, with its one volume
+reformatted and filled.  `hformat` takes a partition number, so the volume
+is replaced in place and Apple's partition map and driver partitions are
+left exactly as Drive Setup wrote them.
 
-So nothing that produces a result calls this today, and it is kept for
-one reason: it is where the fix goes.  What a Mac OS 9 disk has that this
-one has not is what Drive Setup writes — driver partitions — and the way
-to get those without guessing is to let the machine write them once and
-read the map back off the image, which needs a pointer this machine has
-not got.  `OPEN_ITEMS.md` §2.5.
+**This file used to build the map itself, and it did not work.**  A driver
+descriptor record, a map partition and one `Apple_HFS` — which `file`
+parses and `hfsutils` mounts quite happily — is a disk Mac OS 9 SEES and
+will not mount: Drive Setup lists it as `<not mounted>`, on either IDE
+bus, as master or as slave, at 4 MB and at 64 MB.  What it has not got is
+drivers, and drivers are Apple's code.  So the machine writes them, once,
+and this fills what it made.  `MACOS-NOTES.md` has the run.
 
-Why it was written this way in the first place, which still holds:
-
-  - The other two tiers hand the emulator a bare HFS volume and it
-    appears on the desktop.  `mac99` presents a disk through the ATA
-    Manager, which reads a partition map before it reads anything else,
-    so a volume with boot blocks where the map should be is not even a
-    candidate.
-  - The map is the one tools/make_fixtures.py already writes — `ddr` and
-    `pm_entry`, imported rather than written again, because a second
-    partition-map writer in this tree would be a second thing to get
-    wrong.  Same bytes, used for a host disk instead of for a fixture.
-  - What goes ON the volume differs from tools/vmac/hfsvol.py: there,
-    everything is a disk image and `hcopy -r` is right, because a data
-    fork is all an image is.  Here the volume also carries an application
-    and a control panel, and both of those ARE resource forks — a
-    data-fork copy of either is an empty file the Finder will not launch.
+The other two tiers hand their emulator a bare HFS volume and it appears
+on the desktop.  Only this one needs a partition map at all, because only
+this one presents a disk through the ATA Manager.
 """
 import os
 import shutil
 import subprocess
-import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, os.path.join(REPO, "tools"))
 
-from make_fixtures import ddr, pm_entry                    # noqa: E402
-
-BLOCK_SIZE = 512
-
-# Where the HFS partition starts, in blocks.  64 is what
-# tools/make_fixtures.py's apm_hfs.img uses and what a real Apple disk
-# uses: block 0 is the driver descriptor, the entries follow it, and the
-# rest of the first 32 KB is where a disk with drivers on it would keep
-# them.
-PART_START = 64
-MAP_BLOCKS = 2
+# hfsutils takes a partition number, and Drive Setup makes exactly one HFS
+# partition — everything else on the disk is drivers and the map itself.
+PARTITION = "1"
 
 
 def run(*args):
@@ -64,38 +39,38 @@ def run(*args):
     return r.stdout
 
 
-def make_disk(out, kb, label, data_files=(), resource_files=()):
-    """A partitioned disk with one HFS volume on it.
+def template_path(work=None):
+    work = work or os.path.join(REPO, "build", "qemu")
+    return os.path.join(work, "template.dsk")
+
+
+def make_disk(out, label, data_files=(), resource_files=(), work=None):
+    """Fill a copy of the template.
 
     data_files and resource_files are both (host path, name on the volume)
     pairs.  The split is the fork that matters: a disk image is a data
-    fork and copies with `hcopy -r`, an application or a cdev is resources
+    fork and copies with `hcopy -r`; an application or a cdev is resources
     and needs `hcopy -m` and a MacBinary file to come from.
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        part = os.path.join(tmp, "part.hfs")
-        with open(part, "wb") as f:
-            f.truncate(kb * 1024)
-        run("hformat", "-l", label, part)
-        run("hmount", part)
-        try:
-            for path, name in data_files:
-                run("hcopy", "-r", path, ":" + name)
-            for path, name in resource_files:
-                run("hcopy", "-m", path, ":" + name)
-        finally:
-            subprocess.run(["humount", part], capture_output=True)
+    template = template_path(work)
+    if not os.path.exists(template):
+        raise SystemExit(
+            "disk: no %s — run `python3 tools/qemu/mkdisk.py` once.  It "
+            "boots Mac OS 9 and has Drive Setup write a disk, because a "
+            "partition map built here is one Mac OS 9 will not mount."
+            % template)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    shutil.copyfile(template, out)
 
-        body = bytearray()
-        blocks = (kb * 1024) // BLOCK_SIZE
-        body += ddr(BLOCK_SIZE, PART_START + blocks)
-        body += pm_entry(BLOCK_SIZE, MAP_BLOCKS, 1, MAP_BLOCKS,
-                         "Apple", "Apple_partition_map")
-        body += pm_entry(BLOCK_SIZE, MAP_BLOCKS, PART_START, blocks,
-                         label, "Apple_HFS")
-        body += b"\x00" * ((PART_START - 1 - MAP_BLOCKS) * BLOCK_SIZE)
-        with open(out, "wb") as f:
-            f.write(bytes(body))
-            with open(part, "rb") as src:
-                shutil.copyfileobj(src, f)
+    # Reformats the VOLUME, not the disk: the map and the drivers in front
+    # of it are untouched, which is the whole point of the template.
+    run("hformat", "-l", label, out, PARTITION)
+    run("hmount", out, PARTITION)
+    try:
+        for path, name in data_files:
+            run("hcopy", "-r", os.path.abspath(path), ":" + name)
+        for path, name in resource_files:
+            run("hcopy", "-m", os.path.abspath(path), ":" + name)
+    finally:
+        subprocess.run(["humount", out], capture_output=True)
     return out

@@ -23,7 +23,7 @@ Nothing may be marked run here that has not been run.
 | **Sys 7** | System 7.0.1, the same Macintosh Plus, 4 MB, Mini vMac | anything the operating system decides rather than the machine |
 | **Sys 7.5** | System 7.5.3, the same Macintosh Plus again, 4 MB, Mini vMac | the top of what this machine will run, with the machine held still |
 | **OS 8.1** | Mac OS 8.1, an emulated **Quadra 650** (68040), 64 MB, Basilisk II | anything that is the machine rather than the system — and two major versions of drift at once |
-| **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, and the Appearance Manager |
+| **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, the Appearance Manager, and the File Manager MacMount stops at |
 | **panel** | either System, the same Macintosh Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
 | **panel 8.1** | Mac OS 8.1 on the Quadra, with the Finder, driven by the mouse | the same, two major versions up — and it is the only tier above the Plus that can press a button |
 
@@ -314,46 +314,56 @@ well.
 
 ### Mac OS 9.2.2, on a Power Macintosh G4
 
-QEMU's `mac99`, 512 MB, booting Apple's Mac OS 9.2.2 install CD.
-`make macos9`. Two results and one wall, and the wall is the harness
-rather than MacMount.
+QEMU's `mac99`, 512 MB, booting Apple's Mac OS 9.2.2 install CD, `via=cuda`
+with an ADB mouse. `make macos9`.
 
 | | |
 |---|---|
 | the control panel opens and draws | ✓ |
 | MMProbe runs — 68K code, on PowerPC | ✓ |
-| an image mounted | — no volume it could mount from |
-| any button pressed | — this machine cannot place a pointer |
+| the panel driven by the mouse: Load Image, Standard File, an image chosen | ✓ |
+| a hard disk Mac OS 9 mounts | ✓ — after Drive Setup writes it |
+| an image mounted | **no**, and the reason is below |
 
 **The panel.** `CLAUDE.md` has asked since before there was a cdev whether
 a period-style one behaves under 9.2.2's Appearance Manager. It does. The
 window comes up titled `MacMount` in Platinum chrome at the size the
-System 6 `DITL` gives it, with "Load Image…" enabled and carrying the
-default-button ring, "Unload", "Mount" and "Unmount" disabled, the
-"Read-only" checkbox disabled, `Volume: (none)`, and the diagnostic line
-decision 14 asks for — `Path: extents + Device Manager, 2K buffer, async`.
-One rectangle now serves System 6, System 7, System 7.5 and Mac OS 9.
+System 6 `DITL` gives it, with the right controls enabled and disabled and
+the diagnostic line decision 14 asks for. **One rectangle now serves
+System 6, 7, 7.5, 8.1 and 9.2.2** — four origins, every one measured off a
+screen.
 
-It is opened out of the boot CD's **Startup Items**, not clicked, because
-nothing on this machine can be clicked.
+**MMProbe** comes up under Mac OS 9's own 68K emulator and draws its
+report: the first time anything of MacMount's has executed on that
+processor, and the only evidence for `CLAUDE.md`'s "a 68K DRVR runs
+everywhere, including under emulation on PPC" that is not reasoning.
 
-**MMProbe.** It comes up under Mac OS 9's own 68K emulator and draws its
-report — the first time anything of MacMount's has executed on a PowerPC,
-and the only evidence for `CLAUDE.md`'s "a 68K DRVR runs everywhere,
-including under emulation on PPC" that is not reasoning. It reports
-`DTInstall trap 1` and then stops, because there is nowhere to put an
-image:
+**And then it stops, which is the result.** The capture refuses with
+`capture st= 5`, and the probe now says why in the same photograph:
 
-- an IDE disk with an ordinary Apple Partition Map is **seen and not
-  mounted** — Drive Setup lists it `<not mounted>`, on either bus, as
-  master or slave, at 4 MB or 64 MB;
-- a second CD-ROM does mount, and MMProbe finds `MMTest` on it and then
-  refuses the capture with `capture st= 5`.
+    FSFCBLen=      4
+    host vcbFSID=  0
 
-`MACOS-NOTES.md` has both, and `OPEN_ITEMS.md` §2.5 has what would close
-them. Nothing here says anything is wrong with MacMount; nothing here says
-anything is right with it past the two ticks above either.
+`FSFCBLen` is 94 on System 6.0.8, 7.0.1, 7.5.3 and Mac OS 8.1. On Mac OS
+9.2.2 it is 4, so `fcb_at` declines to read a file control block array
+whose shape it no longer recognises, and `vcbFSID = 0` rules out the other
+reason a capture refuses. **MacMount does not work on Mac OS 9, and it
+says so instead of composing a map out of a structure it had guessed at**
+— decision 19 holding on a system that did not exist when it was written.
 
+The same refusal, through the panel, used to read "Format recognised but
+not supported" about an ordinary raw HFS image. It now reads **"MacMount
+does not support this system."** `PROGRESS.md` M31.
+
+**Two harness facts were wrong before this tier was driven properly**, and
+both are in `MACOS-NOTES.md`. Mac OS 9.2.2 was recorded as impossible to
+click; it is not — `via=pmu`, which every guide recommends, has no pointer
+this harness can aim, and `via=cuda` boots 9.2.2 just as well and has ADB.
+And a hand-built Apple Partition Map was recorded as enough for a hard
+disk; it is not — Mac OS 9 wants Apple's driver partitions, which Drive
+Setup writes and `tools/qemu/mkdisk.py` now has it write.
+
+### On a Macintosh, fragmented
 ### On a Macintosh, fragmented
 
 | image | runs | blocks agree | seam blocks | deepest skew | mounts | file read back |
@@ -1160,12 +1170,20 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- **A button pressed on Mac OS 9.2.2.** The panel opens there and is
-  photographed; nothing has clicked it. QEMU's `mac99` has no absolute
-  pointer, its relative one cannot be aimed, ADB will not boot 9.2.2, and
-  a cdev has no keyboard — four measurements, all in `MACOS-NOTES.md`.
-- **An image mounted on Mac OS 9.2.2.** Not for want of a driver: for want
-  of a volume to put the image on. See the table above.
+- ~~**A button pressed on Mac OS 9.2.2.**~~ Closed, and the reason it
+  looked closed-off was a wrong machine: `via=pmu`, which every guide
+  recommends, has no pointer this harness can aim, and `via=cuda` boots
+  9.2.2 just as well and has ADB. The panel's Load Image is clicked,
+  Standard File is navigated and an image is chosen.
+- **An image MOUNTED on Mac OS 9.2.2**, and this one is not the harness.
+  `FSFCBLen` is 4 there where every system below says 94, so the capture
+  refuses by name and the panel says "MacMount does not support this
+  system." Supporting Mac OS 9 means finding a file's extents some other
+  way; `OPEN_ITEMS.md` §2.5.
+- **Anything on Mac OS 9 past the capture** — the driver opening, a drive
+  queue entry being accepted, a volume appearing, the Finder reading one.
+  All of it sits behind that refusal, so none of it has been exercised
+  there.
 - ~~**The control panel, on Mac OS 8.1.**~~ Closed: `make macos8panel`
   runs the whole sequence by the mouse, twice, and the table above has it.
   What it left behind is two fixed defects rather than a filled-in cell.

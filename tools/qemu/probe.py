@@ -8,30 +8,36 @@ What it settles, and it is the only tier that can: `CLAUDE.md` says a 68K
 ran, nothing of MacMount's had ever executed on a PowerPC.  MMProbe is 68K
 code; it comes up under Mac OS 9's 68K emulator and draws its report.
 
-MMProbe is launched out of the boot CD's Startup Items, because nothing on
-this tier can be clicked — tools/qemu/mac99.py has why.
+MMProbe is launched out of the boot CD's Startup Items — not because the
+machine cannot be clicked, which it now can, but because a program that
+draws its own report needs no Finder in front of it and Startup Items is
+one fewer thing to aim at.
 
-WHAT IT CANNOT DO YET, said here rather than left to be read off a
-photograph.  MMProbe wants its image on a volume called `MMTest`, and on
-this machine there are only two kinds of volume to put one on:
+WHAT IT REACHES, AND WHERE IT STOPS.  The image goes on a real hard disk
+— `tools/qemu/disk.py`, filling a template Drive Setup itself wrote,
+because a partition map built by hand is one Mac OS 9 will not mount.
+That volume appears, MMProbe finds `MMTest` on it, and then **the capture
+refuses**, by name, with `capture st= 5` — `kMMErrUnsupported`.
 
-  - **An IDE hard disk.**  Mac OS 9 SEES it — Drive Setup lists it as
-    `<not mounted>`, ATA, bus 0 — and does not mount it, whichever bus and
-    unit it is on, at 4 MB or at 64 MB, with the partition map
-    tools/qemu/disk.py writes.  A disk Mac OS 9 will mount is one Drive
-    Setup has initialised, and initialising it means pressing a button.
-  - **A second CD-ROM.**  This mounts, and MMProbe finds `MMTest` on it and
-    then refuses the capture.  A CD is also read-only, so decision 35's
-    lock could not be set on it even if the capture worked.
+That refusal is the result, and it is a real one.  `FSFCBLen` is **4** on
+Mac OS 9.2.2 where it is 94 on every system below, so `fcb_at` in
+`mac/mm_mac.c` declines to read a file control block array whose shape it
+no longer recognises, and the capture stops rather than composing a map
+out of whatever was there.  `host vcbFSID= 0` in the same report rules out
+the other reason a capture refuses.  The probe prints both, and it prints
+them because this run needed them and could not tell the two apart.
 
-So the useful half of this run today is the first three lines of the
-report: that MMProbe is running at all, on this processor, under this
-system.  `OPEN_ITEMS.md` has what would close the rest.
+So what this tier says today is: MacMount runs on a PowerPC, under Mac OS
+9's own 68K emulator, and **stops safely** on a File Manager it was not
+written for.  That is decision 19's rule — refuse rather than truncate —
+holding on a system that did not exist when it was written.
+`OPEN_ITEMS.md` §2.5 has what supporting Mac OS 9 would take.
 
---payload attaches the second CD-ROM anyway, for the session that wants to
-carry the refusal further.  It is off by default because a run that stops
-on a known failure is a run whose photograph has to be explained every
-time somebody looks at it.
+--on-cd puts the volume on a CD-ROM instead, which needs neither a
+partition map nor drivers and so runs without the template.  The capture
+refuses there too, for the same reason and with the same numbers, which is
+what says the refusal is about the File Manager rather than about how the
+volume arrived.
 """
 import argparse
 import os
@@ -43,6 +49,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 
 from bootcd import build                                   # noqa: E402
+from disk import make_disk                                 # noqa: E402
 from hfsvol import make_volume                             # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
@@ -58,10 +65,12 @@ def main():
                                                     "hfs_800k.img"))
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMProbe.bin"))
-    ap.add_argument("--payload", action="store_true",
-                    help="attach the MMTest volume as a second CD-ROM.  It "
-                         "mounts and the capture then refuses it; see the "
-                         "note at the top of this file")
+    ap.add_argument("--on-cd", action="store_true",
+                    help="put the MMTest volume on a second CD-ROM rather "
+                         "than on a hard disk.  A CD needs no partition "
+                         "map and no drivers, so this works without the "
+                         "template — and it is read-only, so decision 35's "
+                         "lock cannot be set on it either way")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
     ap.add_argument("--seconds", type=float, default=110.0)
     ap.add_argument("-o", "--out", default=None)
@@ -78,20 +87,23 @@ def main():
     cd = build(os.path.join(work, "probe922.iso"),
                startup=[(args.app, "MMProbe")])
 
-    payload = []
-    if args.payload:
+    disks, cds = [], []
+    if args.on_cd:
         vol = os.path.join(work, "mmtest.hfv")
         make_volume(vol, max(2048, os.path.getsize(args.image) // 1024 * 2),
                     VOLUME_NAME, [(args.image, IMAGE_NAME)])
-        payload = [vol]
+        cds = [vol]
+    else:
+        disks = [make_disk(os.path.join(work, "mmtest.dsk"), VOLUME_NAME,
+                           data_files=[(args.image, IMAGE_NAME)], work=work)]
 
-    with Machine([], ram_mb=args.ram, work=work, cd=cd,
-                 extra_cds=payload) as mac:
+    with Machine(disks, ram_mb=args.ram, work=work, cd=cd,
+                 extra_cds=cds) as mac:
         mac.wait(args.seconds)
         mac.shot(out, park=False)
-    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s)"
-          % (out, args.ram,
-             "MMTest on a second CD" if args.payload else "no MMTest volume"))
+    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, MMTest on a %s)"
+          % (out, args.ram, os.path.basename(args.image),
+             "CD" if args.on_cd else "hard disk"))
 
 
 if __name__ == "__main__":

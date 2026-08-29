@@ -577,6 +577,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
        would be a wrong answer rather than a missing one. */
     cap->cueState      = kMMCueAbsent;
     cap->tracks[0]     = '\0';
+    cap->hostRefusal   = kMMHostOk;
     *wasSheet          = 0;
     cap->vRefNum       = vRefNum;
     cap->dirID         = dirID;
@@ -640,8 +641,10 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * system, has a non-zero vcbFSID and no such driver — and would give
      * a map naming blocks on a disk that is not there.  Refuse by name.
      */
-    if (vcb->vcbFSID != 0)
+    if (vcb->vcbFSID != 0) {
+        cap->hostRefusal = kMMHostNoDriver;
         return capture_fail(cap, extFSErr, kMMErrUnsupported);
+    }
 
     /*
      * The host disk's driver, set up before the extents rather than after
@@ -654,8 +657,17 @@ static MMStatus capture_image(short vRefNum, long dirID,
     mm_mac_device(cap, &dev);
 
     extRec = fcb_at(cap->file.refNum);
-    if (extRec == 0)
+    if (extRec == 0) {
+        /*
+         * Measured on Mac OS 9.2.2, where FSFCBLen is 4 and every system
+         * from 6.0.8 to 8.1 says 94.  The guard was written so that a
+         * File Manager we did not recognise could not be misread; it
+         * turned out to be load-bearing on a system that did not exist
+         * when it was written.
+         */
+        cap->hostRefusal = kMMHostFCBs;
         return capture_fail(cap, (OSErr)LMGetFSFCBLen(), kMMErrUnsupported);
+    }
 
     st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
                                     work->ext);

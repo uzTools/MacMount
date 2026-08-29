@@ -763,40 +763,62 @@ was selected by system or by machine because there is nothing to select.
 ISO 9660 needed no installation there: Mac OS 8.1 ships Foreign File
 Access and both File Access modules itself.
 
-**Mac OS 9.2.2 is booted**, on QEMU's `mac99` — a Power Macintosh G4,
-`tools/qemu/`, `make macos9`. Two results:
+**Mac OS 9.2.2 is driven**, on QEMU's `mac99` — a Power Macintosh G4,
+`tools/qemu/`, `make macos9`. Three results:
 
 - **The Appearance Manager question is answered.** A period-style cdev
   behaves: the panel opens, in Platinum chrome, at the size the System 6
-  `DITL` gives it, with the right controls enabled and disabled and the
-  diagnostic line present. One rectangle serves System 6, 7, 7.5 and 9.
+  `DITL` gives it. One rectangle now serves System 6, 7, 7.5, 8.1 and
+  9.2.2 — four origins, every one measured off a screen.
 - **MMProbe runs on a PowerPC**, under Mac OS 9's own 68K emulator. That
   is the first time anything of MacMount's has executed on that
   processor, and the only evidence for `CLAUDE.md`'s "a 68K DRVR runs
   everywhere, including under emulation on PPC" that is not reasoning.
+- **And the panel is clicked**: Load Image, Standard File out to the
+  desktop and into the volume, an image chosen. Two harness problems had
+  to be solved first and both were solved by finding out that a
+  confident-sounding assumption was wrong — `MACOS-NOTES.md` has them.
+  `via=pmu`, which every guide recommends for Mac OS 9 under QEMU, has no
+  pointer that can be aimed; `via=cuda` boots 9.2.2 just as well and has
+  ADB. And a hand-built partition map is not a disk Mac OS 9 will mount;
+  it wants Apple's driver partitions, so `tools/qemu/mkdisk.py` has Drive
+  Setup write them once.
 
-**What is left on 9.2.2, and it is the harness rather than MacMount.**
+**And then MacMount stops, which is the real result of this tier.**
 
-- **Nothing on that machine can be clicked.** Four things were tried and
-  `MACOS-NOTES.md` has all four: `usb-tablet` enumerates and Mac OS 9
-  ignores it; the relative USB mouse moves the pointer but not by what it
-  is told, so a coordinate cannot be reached; ADB would work and 9.2.2
-  will not boot on the QEMU machine variants that have it; a cdev has no
-  keyboard, so Return does not press even the default button. Both
-  programs are opened out of the boot CD's Startup Items instead.
-- **And so no image is mounted there**, because there is no volume to put
-  one on. An IDE disk with an ordinary Apple Partition Map is seen and
-  not mounted — Drive Setup says `<not mounted>` — and the disk that
-  would mount is one Drive Setup has initialised, which means pressing a
-  button. A second CD-ROM mounts and is read-only, and the capture
-  refuses it.
+`FSFCBLen` is **4** on Mac OS 9.2.2 where it is 94 on System 6.0.8,
+7.0.1, 7.5.3 and Mac OS 8.1. `fcb_at` in `mac/mm_mac.c` reads the File
+Manager's file control block array to find a file's first three extents —
+what every disk mounter of the period did, and what `MACOS-NOTES.md`'s "a
+file's extents are available from no documented call" is about — and it
+refuses unless that global says 94, because a File Manager whose FCBs are
+a different size is one whose FCBs it would be reading blind.
 
-  **What would close it:** a pointer. Either a QEMU build or machine
-  variant whose absolute pointer Mac OS 9 accepts, or one successful
-  Drive Setup run whose partition map is then read off the image and used
-  as the template in `tools/qemu/disk.py` — which is the shape this
-  project prefers, since it makes the machine the oracle for the map
-  rather than the documentation.
+So **MacMount does not work on Mac OS 9**, and it says so: the capture
+returns `kMMErrUnsupported` and the panel now reads "MacMount does not
+support this system." rather than blaming the image. The guard was
+written for safety and turned out to be load-bearing on a system that did
+not exist when it was written — decision 19 holding somewhere nobody had
+tried it.
+
+**What supporting Mac OS 9 would take**, which is a port question and not
+a bug:
+
+- Something other than the FCB array has to say where a file's extents
+  are. The File Manager that ships with Mac OS 8.1 and later is the
+  HFS+ one, and `FSFCBLen` being neither 94 nor the documented -1 says
+  the low-memory global is simply not maintained there rather than
+  repurposed. What replaces it has to be found out on the machine, the
+  way the FCB array itself was.
+- Whatever replaces it must satisfy decision 19: a capture that cannot
+  be complete refuses rather than truncating. The present refusal is the
+  correct behaviour and any replacement inherits the obligation.
+- And it would want its own answer to HFS+ host volumes, which
+  `CLAUDE.md` currently puts out of scope. Drive Setup defaults to Mac OS
+  Extended; the template `tools/qemu/mkdisk.py` builds chooses Mac OS
+  Standard on purpose, and a user's real Mac OS 9 disk will not be.
+
+None of that is started and none of it is needed for the floor target.
 
 **What is left above that:** nothing. 9.2.2 is the last classic Mac OS and
 this project's stated ceiling. What no tier can close is a 68000 above

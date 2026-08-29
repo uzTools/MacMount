@@ -42,31 +42,43 @@ double-clicking it in the Finder.
     a CD, and would not be wanted here anyway: what the panel needs is a
     Finder.
 
-INPUT: THE KEYBOARD ONLY, AND THAT IS WHY NOTHING HERE IS CLICKED.
-Measured, all of it, because every one of these failures photographs as a
-harness whose clicks missed rather than as a harness that cannot click:
+  Startup Items is kept now that the pointer works, because it is still
+  the shorter route to a panel on screen and it is one fewer thing to
+  aim at.
 
-  - `usb-tablet` enumerates and `mouse_set` accepts it, and Mac OS 9
-    ignores every report it sends.  There is no absolute pointer.
-  - The relative USB mouse the machine brings up by itself does move the
-    pointer, and not by what it is told: events sent in a burst are
-    partly dropped, the same burst twice moves a different distance, and
-    sometimes it does not move at all.  A coordinate cannot be reached.
-  - ADB is the other pointer Mac OS has, and Mac OS 9.2.2 will not boot
-    on `via=pmu-adb` at all — a grey screen, measured.
-  - `sendkey` DOES work: Command-Q reached the guest and quit SimpleText.
+INPUT.  It CAN be clicked, and getting there took being wrong first.
 
-So this tier is driven by what needs no pointer.  The panel is opened by
-putting the cdev in the boot CD's **Startup Items**, where the Finder
-opens it for us, and MMProbe is launched the same way; `tools/qemu/panel.py`
-and `tools/qemu/probe.py` do exactly that.  What is out of reach is
-pressing the panel's own buttons — a cdev of this period has no keyboard
-handling, so Return does not press even the default one, which was tried.
-`MACOS-NOTES.md` has all of it.
+The machine is `via=cuda` with an `adb-mouse` on it.  Everything written
+about Mac OS 9 under QEMU — including, for a while, this file — says
+`via=pmu`, and on `pmu` the pointer is genuinely unreachable: no absolute
+device (`usb-tablet` enumerates and the guest ignores it), a USB mouse
+whose motion cannot be aimed, and QEMU's SDL front end delivering no host
+pointer motion to this guest at all, focused or not.  Five routes, all
+measured, all dead.
+
+`cuda` was written off on the strength of one neighbouring failure —
+`via=pmu-adb` boots to a grey screen — and never actually tried.  It boots
+Mac OS 9.2.2 perfectly well, and it brings ADB, and the ADB mouse works.
+
+What it is not is absolute.  Mac OS scales what the mouse reports, so an
+event worth 8 units moves about 6.75 pixels and one worth 1 moves a
+quarter of one.  What makes that usable is that the scaling is
+**repeatable** — the same request twice, at rates five times apart, landed
+a pixel from itself — so the pointer is placed by measuring rather than by
+arithmetic: pin it against the corner the guest clamps at, step out with a
+calibrated event size, then look at where it went and correct.
+`Machine.point` does it and `Machine._look` is the eye.
+
+`sendkey` works too, and is still how a dialog's default button gets
+pressed where that is simpler.  What remains out of reach is nothing.
+`MACOS-NOTES.md` has the five dead routes, kept because each one
+photographs as a harness whose clicks missed rather than as one that
+cannot click.
 """
 import argparse
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -130,6 +142,9 @@ class Machine:
         self.proc = None
         self.qmp = None
         self.win = None
+        self._ref = None
+        self.px_coarse = None
+        self.px_fine = None
 
     # ------------------------------------------------------------ QMP
 
@@ -177,8 +192,15 @@ class Machine:
                                  % (path, media, i),
                        "-device", "%s,drive=d%d,bus=%s,unit=%d"
                                   % (kind, i, bus, unit)]
-        cmd = ["qemu-system-ppc", "-M", "mac99,via=pmu",
-               "-m", str(self.ram_mb)] + drives + [
+        # via=cuda, and an ADB mouse on it.  Not `via=pmu`, which is what
+        # everyone reaches for with Mac OS 9 and what this file used
+        # until the alternative was actually booted: `pmu` has USB and no
+        # ADB, and Mac OS 9 ignores QEMU's USB tablet and cannot be aimed
+        # through its USB mouse.  `cuda` boots 9.2.2 perfectly well and
+        # brings the bus the pointer works on.  Measured both ways.
+        cmd = ["qemu-system-ppc", "-M", "mac99,via=cuda",
+               "-m", str(self.ram_mb),
+               "-device", "adb-mouse", "-device", "adb-keyboard"] + drives + [
             "-boot", "d",
             "-g", "%dx%dx32" % (SCREEN_W, SCREEN_H),
             "-display", "sdl",
@@ -239,18 +261,44 @@ class Machine:
 
     # ---------------------------------------------------------- pointer
     #
-    # Kept, unexported and unused by anything in tools/qemu/, because the
-    # measurement above is worth more than the code: somebody will try
-    # this again, and finding `home` and `_rel` here with that note on
-    # them is faster than rediscovering that they do not work.  Nothing
-    # that produces a result may call them.
+    # Relative, scaled, and repeatable — which is the whole story.
+    #
+    # There is no absolute pointer: QEMU's `usb-tablet` enumerates and
+    # Mac OS 9 ignores every report it sends.  What there IS, once the
+    # machine is `via=cuda`, is an ADB mouse, and Mac OS moves the cursor
+    # by its own scaling of what that reports: 8 units per event comes
+    # out as about 6.75 pixels, 2 units as about 1.3, and 1 as a quarter
+    # of a pixel.  None of those is a round number and none of them has
+    # to be, because the scaling is REPEATABLE — asking for the same
+    # movement twice, at rates five times apart, landed one pixel from
+    # itself.
+    #
+    # So the pointer is placed by measuring rather than by arithmetic:
+    # pin it against the corner, which the guest clamps, step out with a
+    # calibrated event size, then look at where it actually went and
+    # correct.  `_look` is the eye; it finds the cursor by diffing
+    # against a photograph taken with the pointer at the corner.
+    #
+    # Why any of this rather than `xdotool`, which is what the other two
+    # tiers use: QEMU's SDL front end does not deliver host pointer
+    # motion to this guest at all, with or without X input focus.  Both
+    # were tried.  `MACOS-NOTES.md` has the whole list.
 
-    def _rel(self, dx, dy, times=1, pause=0.0):
+    HOME_STEP = 60          # per event, enough to cross the screen fast
+    HOME_TIMES = 20         # and enough to be sure of the clamp
+    COARSE = 8              # the event size the calibration measures
+    FINE = 2                # ~1.3 px a step, which is the aiming limit
+
+    def _rel(self, dx, dy, times=1, pause=0.01):
+        if times <= 0:
+            return
         events = []
         if dx:
             events.append({"type": "rel", "data": {"axis": "x", "value": dx}})
         if dy:
             events.append({"type": "rel", "data": {"axis": "y", "value": dy}})
+        if not events:
+            return
         for _ in range(times):
             self._qmp("input-send-event", events=events)
             if pause:
@@ -259,31 +307,181 @@ class Machine:
     def home(self):
         """Pin the pointer to the top left corner.
 
-        Which is the whole trick: a relative device cannot be told where
-        to go, but the screen edge is a coordinate the guest enforces for
-        us.  Enough big negative steps and the pointer is at (0, 0)
-        whatever it was doing before, and acceleration cannot overshoot
-        past a clamp.
+        The one absolute coordinate this machine has: a relative device
+        cannot be told where to go, but the screen edge is a position the
+        guest enforces.  Enough big negative steps and the pointer is at
+        (0, 0) whatever it was doing, and no amount of scaling can
+        overshoot a clamp.
         """
-        self._rel(-HOME_STEP, -HOME_STEP, HOME_TIMES)
-        time.sleep(0.2)
+        self._rel(-self.HOME_STEP, -self.HOME_STEP, self.HOME_TIMES)
+        time.sleep(0.8)
 
-    def point(self, x, y):
-        """DOES NOT WORK.  Left here as the record of what was tried.
+    def _reference(self):
+        """Photograph the screen with the pointer parked at the corner.
 
-        Absolute placement on a relative mouse: home against the corner,
-        then step.  The arithmetic is right and the guest does not follow
-        it — see the note at the top of this file.  Measured: the same
-        request landed 400 pixels apart on two runs, and on a third the
-        pointer did not move.
-
-        Anything that needs a coordinate needs an absolute pointer, and
-        this machine has not got one.  Do not build on this.
+        Everything `_look` knows comes from diffing against this, so it
+        has to be retaken whenever the screen changes — which in practice
+        means after every click.  `point` does that itself.
         """
-        raise SystemExit(
-            "mac99: there is no way to place the pointer on this machine — "
-            "see the note at the top of tools/qemu/mac99.py.  Drive it "
-            "with key() and Startup Items instead.")
+        self.home()
+        self._ref = os.path.join(self.work, "pointer-ref.png")
+        self.shot(self._ref, settle=0.4, park=False, quiet=True)
+
+    def _look(self):
+        """Where the pointer is, or None.
+
+        The cursor is the thing that moved since the reference, so it is
+        found by difference rather than by recognising it — which matters
+        because its shape is not ours to predict: an arrow over a dialog,
+        an I-beam over text, a watch while the machine thinks.
+
+        Two things are discarded.  The pointer at the corner, which is in
+        the reference and so appears in every diff; and the menu bar
+        clock, which changes on its own once a minute and would otherwise
+        be mistaken for a cursor that had teleported into the menu bar.
+
+        The bounding box's top left is taken as the position, which is
+        exact for the arrow — the shape everything here is clicked with —
+        and out by a few pixels for the others.  A few pixels is inside
+        the tolerance `point` aims for anyway.
+        """
+        cur = os.path.join(self.work, "pointer-now.png")
+        dif = os.path.join(self.work, "pointer-diff.png")
+        self.shot(cur, settle=0.3, park=False, quiet=True)
+        subprocess.run(["compare", "-metric", "AE", "-fuzz", "10%",
+                        self._ref, cur, dif], capture_output=True)
+        out = subprocess.run(
+            ["convert", dif, "-threshold", "50%", "-define",
+             "connected-components:verbose=true",
+             "-connected-components", "8", "null:"],
+            capture_output=True, text=True).stdout
+        best = None
+        for line in out.splitlines()[1:]:
+            m = re.match(r"\s*\d+:\s+(\d+)x(\d+)\+(\d+)\+(\d+)", line)
+            if not m:
+                continue
+            w, h, x, y = (int(v) for v in m.groups())
+            if w >= 200 or h >= 200:        # the background
+                continue
+            if x < 20 and y < 20:           # the pointer, in the reference
+                continue
+            if y < 22 and x > 560:          # the menu bar clock
+                continue
+            if best is None or w * h > best[2] * best[3]:
+                best = (x, y, w, h)
+        return best
+
+    def calibrate(self):
+        """How far one event of each size actually moves the pointer.
+
+        Measured on the machine at the start of a run rather than written
+        down here, because it is the guest's scaling and the guest is
+        entitled to change it — a different System, a different Mouse
+        control panel setting, a different build of QEMU.  A harness that
+        carried the numbers as constants would aim confidently at the
+        wrong place the day one of those changed.
+        """
+        self._reference()
+        self._rel(self.COARSE, self.COARSE, 20)
+        time.sleep(0.8)
+        got = self._look()
+        if not got:
+            raise SystemExit("mac99: the pointer did not move — see the "
+                             "note above Machine.point")
+        self.px_coarse = max(1.0, got[0] / 20.0)
+
+        self.home()
+        self._rel(self.FINE, self.FINE, 20)
+        time.sleep(0.8)
+        got = self._look()
+        self.px_fine = max(0.3, (got[0] / 20.0) if got else 1.3)
+        print("mac99: %.2f px per %d-step, %.2f per %d-step"
+              % (self.px_coarse, self.COARSE, self.px_fine, self.FINE))
+
+    def point(self, x, y, tolerance=3, tries=4):
+        """Put the pointer at a Macintosh screen coordinate, and check.
+
+        Home, step out open-loop with the calibrated event size, then
+        look and correct.  It converges in two or three passes; the
+        tolerance is three pixels because the fine step is worth about
+        one and a third and nothing here is smaller than a close box.
+        """
+        if self.px_coarse is None:
+            self.calibrate()
+        self._reference()
+        self._rel(self.COARSE, 0, int(x / self.px_coarse))
+        self._rel(0, self.COARSE, int(y / self.px_coarse))
+        time.sleep(0.6)
+        for _ in range(tries):
+            got = self._look()
+            if not got:
+                break
+            ex, ey = x - got[0], y - got[1]
+            if abs(ex) <= tolerance and abs(ey) <= tolerance:
+                return (got[0], got[1])
+            for axis, err in ((0, ex), (1, ey)):
+                if not err:
+                    continue
+                step = self.COARSE if abs(err) > 4 * self.px_coarse \
+                    else self.FINE
+                per = self.px_coarse if step == self.COARSE else self.px_fine
+                n = max(1, int(round(abs(err) / per)))
+                sign = 1 if err > 0 else -1
+                if axis == 0:
+                    self._rel(sign * step, 0, n)
+                else:
+                    self._rel(0, sign * step, n)
+            time.sleep(0.5)
+        return self._look()
+
+    def _button(self, down):
+        self._qmp("input-send-event", events=[
+            {"type": "btn", "data": {"down": down, "button": "left"}}])
+
+    def click(self, x, y, count=1):
+        self.point(x, y)
+        for i in range(count):
+            if i:
+                time.sleep(0.12)
+            self._button(True)
+            time.sleep(0.12)
+            self._button(False)
+        time.sleep(0.6)
+
+    def press(self, x, y):
+        """Press and hold — a Macintosh menu opens on the press."""
+        self.point(x, y)
+        self._button(True)
+        time.sleep(0.4)
+
+    def release(self, x=None, y=None):
+        if x is not None:
+            self.point(x, y)
+        self._button(False)
+        time.sleep(0.4)
+
+    def drag(self, x1, y1, x2, y2, steps=8):
+        """Press on one thing and let go over another.
+
+        The intermediate steps are open-loop and deliberately so: the
+        Finder only has to see the pointer travelling, and measuring
+        each one would mean a screenshot per step of a drag the screen is
+        changing underneath.  Only the two ends are aimed.
+        """
+        self.press(x1, y1)
+        got = self._look() or (x1, y1)
+        cx, cy = got[0], got[1]
+        for i in range(1, steps + 1):
+            tx = cx + (x2 - cx) * i // steps
+            ty = cy + (y2 - cy) * i // steps
+            self._rel(self.COARSE if tx > cx else -self.COARSE, 0,
+                      int(abs(tx - cx) / self.px_coarse))
+            self._rel(0, self.COARSE if ty > cy else -self.COARSE,
+                      int(abs(ty - cy) / self.px_coarse))
+            cx, cy = tx, ty
+            time.sleep(0.1)
+        self._button(False)
+        time.sleep(0.5)
 
     def key(self, *keys):
         """HMP sendkey, for the keystrokes a dialog needs."""
@@ -294,12 +492,12 @@ class Machine:
     # ------------------------------------------------------------ eyes
 
     def park(self):
-        """Out of the way before photographing — as far as it will go.
+        """Out of the way before photographing.
 
         The guest draws its own cursor into the framebuffer, so a pointer
-        left on a control is a hole in the evidence, which is why
-        tools/vmac/panel.py parks.  Here the pointer cannot be placed, but
-        it CAN be pinned against a corner, and a corner is out of the way.
+        left on a control is a hole in the evidence — the same reason
+        tools/vmac/panel.py parks.  The corner is where the pointer can be
+        put with no measuring at all, so that is where it goes.
         """
         self.home()
 
@@ -335,8 +533,15 @@ class Machine:
         raise SystemExit("mac99: no %dx%d QEMU window among %s"
                          % (SCREEN_W, SCREEN_H, ids or "none"))
 
-    def shot(self, path, settle=1.0, park=True):
-        time.sleep(settle)
+    def shot(self, path, settle=1.0, park=True, quiet=False):
+        """Photograph the screen.
+
+        `quiet` is for the frames the pointer machinery takes of itself,
+        which are working notes rather than evidence and would otherwise
+        bury the run's actual photographs in the log.
+        """
+        if settle:
+            time.sleep(settle)
         if park:
             self.park()
         r = subprocess.run(["import", "-display", self.dpy.name,
@@ -345,7 +550,8 @@ class Machine:
         if r.returncode != 0 or not os.path.exists(path):
             raise SystemExit("mac99: could not photograph the screen: %s"
                              % r.stderr.strip())
-        print("mac99: %s" % path)
+        if not quiet:
+            print("mac99: %s" % path)
         return path
 
 

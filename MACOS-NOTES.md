@@ -775,78 +775,122 @@ out — `OPEN_ITEMS.md` §2.9.
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.
 
-### Mac OS 9.2.2 under QEMU has no way to place a pointer
+### Mac OS 9.2.2 wants `via=cuda`, and that is what makes it clickable
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.
 
-**Six routes tried, one works, and it is the keyboard.** Every one of the
-five failures photographs as *a harness whose clicks all missed* rather
-than as a harness that cannot click, which is why they are written down
-rather than left to be retried. Basilisk II next door places the pointer
-absolutely and the whole panel sequence runs there, so this is a property
-of this emulator and this guest, not of emulation.
+Everything written about running Mac OS 9 under QEMU says `-M
+mac99,via=pmu`, and on `via=pmu` **the pointer cannot be placed at all**.
+Five routes were tried and each photographs as a harness whose clicks
+missed rather than as one that cannot click, which is why they are written
+down:
 
 - **`usb-tablet`.** It enumerates, `query-mice` reports it as absolute,
   `mouse_set` makes it current, and Mac OS 9 ignores every report it
-  sends. The pointer does not move at all.
-- **The relative USB mouse** the machine brings up by itself. This does
-  move the pointer, and not by what it is told: a burst of events is
-  partly dropped, the same burst twice moves a different distance — 400
-  pixels apart on two runs — and on a third the pointer did not move.
-  Pausing between events does not fix it. A coordinate cannot be reached,
-  so a click cannot be aimed.
-- **ADB**, which is the pointer Mac OS was designed around. QEMU only
-  builds the ADB bus on `via=cuda` or `via=pmu-adb`, and Mac OS 9.2.2
-  will not boot on either: a grey screen. It needs `via=pmu`, which has
-  USB and no ADB.
-- **The SDL front end's own pointer**, driven by `xdotool mousemove
-  --window` — which is exactly how `tools/vmac/panel.py` and
-  `tools/bii/panel.py` both work. No effect: the guest cursor does not
-  move. Tried again after `xdotool windowactivate --sync` and
-  `windowfocus --sync`, with `getwindowfocus` confirming the QEMU window
-  had focus, in case SDL was seeing no motion for an unfocused window.
+  sends. The pointer does not move.
+- **The relative USB mouse** the machine brings up by itself. It moves the
+  pointer and not by what it is told: the same request landed 400 pixels
+  apart on two runs and did not move on a third.
+- **`via=pmu-adb`**, which has the bus a Mac OS pointer wants. Mac OS
+  9.2.2 will not boot on it: a grey screen.
+- **QEMU's SDL front end**, driven by `xdotool mousemove --window` — the
+  mechanism both other tiers use. No effect on the guest cursor.
+- **The same with X input focus forced** onto the window
+  (`windowactivate --sync`, `windowfocus --sync`, `getwindowfocus`
+  confirming), in case SDL was seeing no motion for an unfocused window.
   Still no effect.
-- **`sendkey` works.** Command-Q reached the guest and quit SimpleText.
 
-*Where:* `tools/qemu/mac99.py` — `point()` raises rather than returning,
-so nothing can quietly click at the last place the pointer happened to be.
+**`via=cuda` was written off on the strength of the third of those and
+never actually booted.** It boots Mac OS 9.2.2 perfectly well, it brings
+ADB, and `-device adb-mouse` on it moves the cursor.
 
-### Mac OS 8 asks before it puts a volume away
+*It is not absolute.* Mac OS scales what the mouse reports: an event worth
+8 units moves about 6.75 pixels, one worth 2 about 1.3, one worth 1 about
+a quarter. None of those is a round number and the ratio differs between
+runs — 6.75 on one, 10.8 and 11.25 on others. What makes it usable is that
+it is **repeatable within a run**: the same request twice, at rates five
+times apart, landed one pixel from itself.
 
-*Found on:* Mac OS 8.1, Basilisk II, Quadra 650.
+So the pointer is placed by measuring rather than by arithmetic — pin it
+against the corner the guest clamps at, step out with an event size
+calibrated on the spot, look at where it went, correct. The ratio is
+measured at the start of every run for the same reason it is not written
+here: it is the guest's scaling, and the guest is entitled to change it.
 
-Dragging a mounted volume to the Trash does not put it away on the drag.
-The Finder puts up an alert first — "Do you really want to remove the disk
-"Test Volume" from the desktop? It will reappear on the desktop when the
-computer is restarted." — and nothing happens until OK is pressed.
+*Where:* `tools/qemu/mac99.py` — `Machine.point`, `_look`, `calibrate`.
 
-Neither System 6 nor System 7 asks, so `tools/vmac/panel.py` has no step
-for it in either column. A harness that dragged and photographed on Mac OS
-8 would record a volume that never went away and read it as a failure of
-ours.
-
-The second sentence is also untrue of a virtual volume: there is no disk
-to reappear. It is the Finder's sentence rather than ours and there is
-nothing to fix, but it is what a user of MacMount on Mac OS 8 will read.
-
-*Where:* `tools/bii/panel.py` (`TRASH_CONFIRM`).
-
-### A cdev has no keyboard, so the default button cannot be pressed either
+### A cdev has no keyboard, so Return does not press its default button
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.
 
-With the keyboard as the only input, the obvious next move is Return: the
-panel's "Load Image…" is drawn with the default-button ring under the
-Appearance Manager, so it looks like Return would press it. It does not,
-and neither does anything else — a cdev of this period is called with
-`initDev`, `hitDev`, `nulDev` and so on, and ours does not handle
-`keyEvtDev`. There is nothing to fix here unless the panel is given
-keyboard handling it has never needed.
+Worth keeping even though the pointer now works, because it is a fact
+about the panel rather than about the emulator. The panel's "Load Image…"
+is drawn with the default-button ring under the Appearance Manager, so it
+looks as though Return would press it. It does not: a cdev of this period
+is called with `initDev`, `hitDev`, `nulDev` and so on, and ours does not
+handle `keyEvtDev`. There is nothing to fix unless the panel is given
+keyboard handling it has never needed — but a harness that assumed the
+ring meant what it means in a dialog would wait for a screen that never
+came.
 
-*Consequence:* what this tier can do is **open** the panel and photograph
-it, which is the Appearance Manager question. Pressing its buttons is out
-of reach.
-*Where:* `tools/qemu/panel.py`, `mac/mm_cdev.c`.
+*Where:* `mac/mm_cdev.c`.
+
+### Mac OS 9 will not mount a disk without Apple's drivers on it
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+An IDE disk carrying an ordinary Apple Partition Map — driver descriptor
+record, a map partition, one `Apple_HFS` — is **seen and not mounted**.
+`file` parses it, `hfsutils` mounts it, and Drive Setup 1.9.2 lists it as
+`<not mounted>`, type ATA. Tried on both IDE buses, as master and as
+slave, at 4 MB and at 64 MB, and on `via=pmu` and `via=cuda` alike.
+
+What a disk Mac OS 9 mounts has that a hand-built one has not is
+**drivers**. Letting Drive Setup initialise the same file writes, in front
+of the volume: `Apple_partition_map`, `Apple_Driver_ATA` twice,
+`Apple_FWDriver`, `Apple_Driver_IOKit` and a patch partition — and then it
+mounts.
+
+Those are Apple's code, so they are not written down here and not
+committed. `tools/qemu/mkdisk.py` drives Drive Setup once to produce a
+template, and `tools/qemu/disk.py` reformats *that partition* with
+`hformat`, which leaves the map and the drivers alone. Choose **Mac OS
+Standard** in Custom Setup, not the Extended it defaults to: the capture
+reads HFS and `CLAUDE.md` says not to add HFS+.
+
+*One ordering trap:* choosing a partitioning scheme resets the volume type
+back to Mac OS Extended, so the scheme has to be chosen **first** and the
+type second.
+
+### `FSFCBLen` is 4 on Mac OS 9.2.2, and 94 everywhere below
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`. This one is not a harness fact —
+it is why MacMount does not work there.
+
+`mac/mm_mac.c`'s `fcb_at` reads the File Manager's file control block
+array to find a file's first three extents, which is what every disk
+mounter of the period did and what "a file's extents are available from no
+documented call" above is about. It refuses unless `FSFCBLen` is 94,
+because a File Manager whose FCBs are a different size is one whose FCBs
+it would be reading blind.
+
+On System 6.0.8, 7.0.1, 7.5.3 and Mac OS 8.1 that low-memory global is 94.
+On Mac OS 9.2.2 it is **4**. So the capture stops, by name, with
+`kMMErrUnsupported` — and `host vcbFSID= 0` in the same report rules out
+the other reason a capture refuses.
+
+**The guard was written for safety and turned out to be load-bearing on a
+system that did not exist when it was written.** That is decision 19 — a
+capture that cannot be complete must refuse by name, never truncate —
+holding somewhere nobody had tried it.
+
+*What it does not tell you* is how to support Mac OS 9, which is a port
+question and not a bug: something other than the FCB array has to say
+where a file's extents are. `OPEN_ITEMS.md` §2.5.
+
+*Where:* `mac/mm_mac.c` (`fcb_at`), `mac/mm_probe.c`, which prints
+`FSFCBLen` and `host vcbFSID` on a capture failure because this run needed
+them and could not tell the two causes apart.
 
 ### Mac OS 9 will not mount a disk Drive Setup has not initialised
 

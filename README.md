@@ -206,8 +206,9 @@ already builds. Neither is needed for `make test`.
 | `tools/vmac/hfsvol.py` | the test volume, contiguous or deliberately in holes |
 | `tools/bii/probe.py` | the same probe on Mac OS 8.1, on a Quadra 650 under Basilisk II |
 | `tools/bii/panel.py` | and the panel there, by the mouse — the only tier above the Plus that can press a button |
-| `tools/qemu/panel.py` | opens the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |
-| `tools/qemu/probe.py` | and runs MMProbe there — 68K code, on a PowerPC |
+| `tools/qemu/panel.py` | the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |
+| `tools/qemu/probe.py` | and MMProbe there — 68K code, on a PowerPC |
+| `tools/qemu/mkdisk.py` | has Drive Setup write the one kind of hard disk Mac OS 9 will mount; run once |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |
@@ -409,13 +410,18 @@ and its own gitignored directory of things that may not be committed:
 | Basilisk II | Quadra 650, 68040 | Mac OS 8.1 | `tools/bii/setup.sh` | `make macos8`, `make macos8panel` |
 | QEMU `mac99` | Power Macintosh G4 | Mac OS 9.2.2 | `tools/qemu/setup.sh` | `make macos9` |
 
-**Two of the three can be clicked.** Mini vMac and Basilisk II both place
-the Mac's cursor from the host pointer's absolute position, so a
-coordinate read off a screenshot is a coordinate a click reaches, and the
-panel sequences work. QEMU's Mac OS 9.2.2 has no absolute pointer by any
-route — six were tried, `MACOS-NOTES.md` has them — so there the panel is
-opened out of the boot CD's Startup Items and photographed, and nothing is
-clicked.
+**All three can be clicked, and the third took some finding.** Mini vMac
+and Basilisk II place the Mac's cursor from the host pointer's absolute
+position, so a coordinate read off a screenshot is a coordinate a click
+reaches. QEMU's Mac OS 9 has no absolute pointer at all: it wants
+`via=cuda` and an ADB mouse, whose movement Mac OS scales, so the pointer
+is placed by measuring — step, look, correct. `MACOS-NOTES.md` has that
+and the five routes that do not work, including `via=pmu`, which is what
+every guide recommends.
+
+**MacMount itself stops on Mac OS 9**, and that tier exists to say so
+precisely: `FSFCBLen` is 4 there and 94 on every system below, so the
+capture refuses by name. See `OPEN_ITEMS.md` §2.5.
 
 **The floor target is the first row and nothing else can stand in for it.**
 A 68040 has an MMU and does not raise an address error on a misaligned
