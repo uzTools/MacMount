@@ -1591,12 +1591,20 @@ says why. `OPEN_ITEMS.md` §2.4.
 
 **What this does not do is keep the changes.** Merging is decision 6's
 deliberate, named action; the state machine exists and is tested as pure
-logic, and there is nothing to drive it because driving it needs the
-shadow to survive an unmount — a header, the presence bitmap written into
-it, and somewhere in the panel to say "merge". So the shadow is deleted
-when the volume is unmounted, and the panel says so in the status line
-*before* the user writes anything into it, which is decision 3 applied to
-data rather than to a checkbox. `OPEN_ITEMS.md` §2.4.
+logic, and nothing drives it. So the shadow is deleted when the volume is
+unmounted, and the panel says so in the status line *before* the user
+writes anything into it, which is decision 3 applied to data rather than
+to a checkbox.
+
+This was first written down as needing the shadow to survive an unmount —
+a header, the fingerprint, the presence bitmap on disk. That is the cost
+of merging in a **later session** and it was quoted for merging **at
+unmount**, which is the case a user wants and which needs none of it: the
+bitmap can be read out of `dCtlStorage` while the volume is still
+mounted, and both sides of the copy are then ordinary File Manager calls.
+Recorded because the mistake was in the estimate rather than in the code,
+and an estimate nobody rechecks is how a cheap thing stays unbuilt.
+`OPEN_ITEMS.md` §2.4 has both costs, apart.
 
 ---
 

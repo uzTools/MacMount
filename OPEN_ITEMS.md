@@ -534,19 +534,61 @@ What is left, in the order it matters:
 - **Merging is not built, so changes are discarded at unmount.** The
   state machine exists and is tested as pure logic (`src/mm_merge.c`,
   `tests/unit_write.c`); what does not exist is anything to drive it.
-  Driving it needs the shadow to *survive* an unmount, and that needs
-  three things this milestone deliberately did not build: a header on the
-  shadow carrying the base's fingerprint (decision 10), the presence
-  bitmap written into that header at unmount — it is the only record of
-  which clusters mean anything — and somewhere in the panel to say
-  "merge" and show it happening. The panel says so in the status line
-  meanwhile, before the user writes anything, which is decision 3 applied
-  to data rather than to a checkbox.
+  The panel says so in the status line meanwhile, before the user writes
+  anything, which is decision 3 applied to data rather than to a
+  checkbox.
+
+  **Two costs, and they are not the same size.** This item said, when it
+  was written, that driving a merge needs the shadow to *survive* an
+  unmount — a header carrying the base's fingerprint (decision 10), the
+  presence bitmap written into it, somewhere in the panel to say "merge".
+  That is true of merging in a **later session** and not of merging **at
+  unmount**, which is the case a user actually wants and which needs none
+  of it:
+
+  - the presence bitmap can be read straight out of `dCtlStorage` while
+    the volume is still mounted, which is application context and a block
+    that never moves — the same route `mm_mac_log_read` already takes
+    when the driver is too busy to answer a Status call;
+  - the shadow is open and so is the image, so both `MMBlockIO`s are File
+    Manager calls with no driver in them at all;
+  - `mm_merge_step` moves one cluster per call, which is what lets the
+    panel show it happening rather than freezing.
+
+  So merge-at-unmount is a panel feature and a place to put a button, and
+  merge-in-a-later-session is the one that needs the header. Do not read
+  the second cost onto the first.
 
   Note that the shadow being volume-indexed makes merge-to-a-copy produce
   a **raw image**, whatever the base's container was. Merging back into a
-  Disk Copy 4.2 file means writing through `cap.virt` as well, which is
-  application-context arithmetic and not the driver's problem.
+  Disk Copy 4.2 file means writing through the container's own map — not
+  kept in `MMCapture` any more, rebuilt with `mm_build_map` — and
+  rewriting the checksum in its header, which is stale the moment any
+  payload byte changes. Both are application-context arithmetic and not
+  the driver's problem.
+
+- **Writing straight to the image is possible and is deliberately not
+  done.** Asked and answered rather than never considered, because the
+  code makes it look free: `shadow_io` in the driver is already generic
+  over which map it is handed, so a direct write is `drvr_base_read` with
+  `src` instead of `dst`, and it would need no shadow file, no presence
+  bitmap, no second extent map — the eight kilobytes `CLAUDE.md` decision
+  34 had to find, handed back.
+
+  What stops it is decision 6, and decision 1's reasoning under it: a
+  read/write mount dirties the image **even when the user touches
+  nothing**, because HFS rewrites the master directory block and the
+  Finder writes window positions. The shadow is what makes a mount you
+  did not mean cost nothing.
+
+  If it is ever revisited, the container split is already known and is
+  smaller than it looks. Raw images and MacBinary-wrapped ones are clean
+  — MacBinary's CRC covers its 124-byte header, not the payload. Disk
+  Copy 4.2 needs the payload checksum in its header rewritten, or the
+  image stops satisfying Disk Copy itself; we would still mount it,
+  because `mm_dc42_checksum` is used for fingerprinting and detection
+  does not enforce it. Everything else — 2352, 2448, 524, ISO 9660, High
+  Sierra — is refused by `write_denial` in either mode.
 
 - **Writes take the synchronous path**, and so do the reads of a shadowed
   mount. A write is a read-modify-write at the device with a promotion
