@@ -779,10 +779,12 @@ behaves this way. Two runs, one machine, one emulator.
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.
 
-Four things were tried and the last one is the only one that works. Every
-one of the first three photographs as *a harness whose clicks all missed*
-rather than as a harness that cannot click, which is why they are written
-down rather than left to be retried.
+**Six routes tried, one works, and it is the keyboard.** Every one of the
+five failures photographs as *a harness whose clicks all missed* rather
+than as a harness that cannot click, which is why they are written down
+rather than left to be retried. Basilisk II next door places the pointer
+absolutely and the whole panel sequence runs there, so this is a property
+of this emulator and this guest, not of emulation.
 
 - **`usb-tablet`.** It enumerates, `query-mice` reports it as absolute,
   `mouse_set` makes it current, and Mac OS 9 ignores every report it
@@ -797,10 +799,37 @@ down rather than left to be retried.
   builds the ADB bus on `via=cuda` or `via=pmu-adb`, and Mac OS 9.2.2
   will not boot on either: a grey screen. It needs `via=pmu`, which has
   USB and no ADB.
+- **The SDL front end's own pointer**, driven by `xdotool mousemove
+  --window` — which is exactly how `tools/vmac/panel.py` and
+  `tools/bii/panel.py` both work. No effect: the guest cursor does not
+  move. Tried again after `xdotool windowactivate --sync` and
+  `windowfocus --sync`, with `getwindowfocus` confirming the QEMU window
+  had focus, in case SDL was seeing no motion for an unfocused window.
+  Still no effect.
 - **`sendkey` works.** Command-Q reached the guest and quit SimpleText.
 
 *Where:* `tools/qemu/mac99.py` — `point()` raises rather than returning,
 so nothing can quietly click at the last place the pointer happened to be.
+
+### Mac OS 8 asks before it puts a volume away
+
+*Found on:* Mac OS 8.1, Basilisk II, Quadra 650.
+
+Dragging a mounted volume to the Trash does not put it away on the drag.
+The Finder puts up an alert first — "Do you really want to remove the disk
+"Test Volume" from the desktop? It will reappear on the desktop when the
+computer is restarted." — and nothing happens until OK is pressed.
+
+Neither System 6 nor System 7 asks, so `tools/vmac/panel.py` has no step
+for it in either column. A harness that dragged and photographed on Mac OS
+8 would record a volume that never went away and read it as a failure of
+ours.
+
+The second sentence is also untrue of a virtual volume: there is no disk
+to reappear. It is the Finder's sentence rather than ours and there is
+nothing to fix, but it is what a user of MacMount on Mac OS 8 will read.
+
+*Where:* `tools/bii/panel.py` (`TRASH_CONFIRM`).
 
 ### A cdev has no keyboard, so the default button cannot be pressed either
 

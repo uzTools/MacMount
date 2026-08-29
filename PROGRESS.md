@@ -1913,6 +1913,105 @@ attached before anything else.
 
 ---
 
+## M30 — the panel, clicked two versions up, and two defects fall out
+
+M29 reached three machines and left one hole in the middle of the product
+thesis: everything above System 7.5.3 had run as a boot shell with no
+desktop. "One file, one identical interface everywhere" was checked on the
+Plus and nowhere else, and the two tiers above it proved opposite halves —
+the engine on Mac OS 8.1, the panel's appearance on Mac OS 9.2.2, neither
+both.
+
+`tools/bii/panel.py` closes it. Mac OS 8.1, the Finder in memory, the cdev
+in the Control Panels folder, and the whole sequence driven by the mouse:
+Load Image, Standard File out to the desktop and into the test volume, the
+image chosen, Mount, the volume opened in the Finder, and out again — once
+by dragging to the Trash and once by the panel's own Unmount button,
+because those are two different callers asking for the same teardown
+(decision 33). Twice over, on a raw HFS image and on an ISO 9660 one.
+
+**Every click is a coordinate confirmed**, which is worth more than the
+photographs: one `DITL` now lands correctly at a third origin, so the
+rectangle written for System 6 serves 6, 7, 7.5 and 8.1 with the numbers
+coming off the screen each time rather than out of arithmetic.
+
+### What it found
+
+Two defects, both in the panel, both invisible on the Plus.
+
+**"OK" where an image description belongs.** `describe_image` showed
+`mm_status_text(lastStatus)` whenever an image had been chosen and none
+was loaded — which is right for a refusal and wrong for a success that
+has since been let go. After the Finder puts the volume away, the panel
+drops the image on its next activation, leaving `chose` true and
+`lastStatus` at `kMMOk`, and the panel said **"OK"**: a status string
+standing where a description belongs, telling the user nothing. It now
+says "No image loaded.", which is what that state is.
+
+**A ticked Read-only box with no image.** The reason line beside the box
+was already guarded on `haveImage`; the box itself drew from `fileLocked`
+alone. `reread_lock` clears that, and only on `activDev` — so pressing
+Unmount let the image go and redrew without the panel ever being
+reactivated, and the box kept a tick about a file the panel was no longer
+holding. `forget_image` now clears `fileLocked`, which is the one place
+`haveImage` is cleared, so "no image, no tick" holds by construction
+instead of by remembering to.
+
+### Why the Plus never showed either, which is the useful part
+
+The first guess — that the state is unreachable on System 6 — was wrong,
+and checking it was worth the run. `panel-sys6-13-panel-after-trash.png`
+photographs exactly this state on the floor target and has for
+milestones. So the old build was put back, rebuilt, and pointed at
+System 6 again: it says **"No image loaded."** there too. The defect was
+on the Plus, in a frame the harness takes every run, and invisible.
+
+The reason is `decision 28`, cutting the other way. The System 6 sequence
+**closes the Control Panel and opens it again** from the Apple menu — its
+own comment calls that "a panel created after everything it is being
+asked about had already happened, decision 28 at its strongest". A cdev
+is thrown away between visits, so that panel is a fresh instance with
+`chose` false, and a fresh instance takes the "No image loaded." branch
+whatever `lastStatus` holds. The panel forgetting everything is what hid
+the bug.
+
+`tools/bii/panel.py` clicks the panel's **title bar** instead — the same
+instance, reactivated, `chose` still true — because that is the shorter
+gesture and nothing said it mattered. It mattered.
+
+**The lesson is about the harness rather than the panel.** Reopening
+tests the panel that remembers nothing, which is the one decision 28
+promises; reactivating tests the panel that has been through something,
+which is the one a user has in front of them. The Plus sequence only ever
+did the first. A new tier found this by doing the second for an unrelated
+reason, and the second defect fell out of the same run because the two
+routes out of a mount then disagreed with each other about the checkbox.
+Disagreeing with itself is how it was noticed at all.
+
+System 7 hides it for a second, independent reason: it leaves a
+**stranded drive** behind after the Trash, so the panel lands in its
+"Drive 7 is left over" state instead and never reaches the branch.
+
+### And a Finder that asks
+
+Mac OS 8 does not put a volume away on the drag alone. It asks: "Do you
+really want to remove the disk ... from the desktop? It will reappear on
+the desktop when the computer is restarted." Neither System 6 nor
+System 7 asks. The second sentence is untrue of a virtual volume and it
+is the Finder's sentence rather than ours, so there is nothing to fix —
+but a harness that clicked and photographed would have recorded a volume
+that never went away.
+
+### What was checked
+
+`make macos8panel`, both sequences, and then `make maccdev` on System 6
+at the 1 MB floor and System 7, because a change to the cdev has to be
+re-run on the floor target before it is believed. `MACOS-NOTES.md` has
+the Mac OS 8 confirmation dialog and the six ways Mac OS 9.2.2 cannot be
+clicked.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

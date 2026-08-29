@@ -566,6 +566,17 @@ request queue.
 
 What is left, in the order it matters:
 
+- **The Plus sequence reopens the panel where it could reactivate it.**
+  Not a defect, a coverage gap, and it hid two of them until Mac OS 8.1
+  found them (`PROGRESS.md` M30). Closing the Control Panel and opening
+  it again tests the panel decision 28 promises — a fresh cdev that
+  remembers nothing. Reactivating the one already on screen tests the
+  panel a user actually has in front of them, which has been through a
+  load and a mount and a teardown. `tools/vmac/panel.py` only ever does
+  the first; `tools/bii/panel.py` does the second, and that is the whole
+  reason it found anything. A `--reactivate` variant of the System 6 and
+  System 7 runs would close it cheaply.
+
 - **On System 7, a writable image that already has a `Desktop` file
   stops the machine.** That Finder converts an old-style desktop file to
   a desktop database when a *writable* volume appears, and the conversion

@@ -147,7 +147,89 @@ class Machine:
                                  % (self.proc.returncode, self.log))
             time.sleep(0.2)
 
-    def shot(self, path):
+    # ---------------------------------------------------------- pointer
+    #
+    # Basilisk II places the Mac's cursor from the host pointer's ABSOLUTE
+    # position, exactly as Mini vMac does, so a coordinate read off a
+    # screenshot is a coordinate a click reaches.  That is not a given —
+    # the Mac OS 9 tier next door has no absolute pointer at all and can
+    # click nothing (`tools/qemu/mac99.py`) — so it was checked before any
+    # of this was built on: the pointer was moved to the middle of the
+    # screen and photographed there.
+    #
+    # The display is sized to the emulated screen, so root coordinates and
+    # Macintosh screen coordinates are the same thing and there is no
+    # window offset to carry.
+
+    def move(self, x, y):
+        subprocess.run(["xdotool", "mousemove", str(x), str(y)],
+                       env=self.dpy.env(), capture_output=True)
+
+    def click(self, x, y, count=1):
+        self.move(x, y)
+        time.sleep(0.3)
+        for i in range(count):
+            if i:
+                time.sleep(0.12)
+            subprocess.run(["xdotool", "mousedown", "1"],
+                           env=self.dpy.env(), capture_output=True)
+            time.sleep(0.12)
+            subprocess.run(["xdotool", "mouseup", "1"],
+                           env=self.dpy.env(), capture_output=True)
+        time.sleep(0.4)
+
+    def press(self, x, y):
+        """Press and hold — a Macintosh menu opens on the press."""
+        self.move(x, y)
+        time.sleep(0.2)
+        subprocess.run(["xdotool", "mousedown", "1"],
+                       env=self.dpy.env(), capture_output=True)
+        time.sleep(0.3)
+
+    def release(self, x=None, y=None):
+        if x is not None:
+            self.move(x, y)
+            time.sleep(0.3)
+        subprocess.run(["xdotool", "mouseup", "1"],
+                       env=self.dpy.env(), capture_output=True)
+        time.sleep(0.3)
+
+    def drag(self, x1, y1, x2, y2, steps=8):
+        """Press on one thing and let go over another.
+
+        In steps rather than one jump, for the reason tools/vmac/panel.py
+        gives: the Finder decides what is underneath from where the mouse
+        actually goes, and a pointer that teleports can arrive before it
+        has noticed the button is down.
+        """
+        self.press(x1, y1)
+        for i in range(1, steps + 1):
+            self.move(x1 + (x2 - x1) * i // steps,
+                      y1 + (y2 - y1) * i // steps)
+            time.sleep(0.08)
+        self.release()
+
+    def key(self, *keys):
+        for k in keys:
+            subprocess.run(["xdotool", "key", k],
+                           env=self.dpy.env(), capture_output=True)
+            time.sleep(0.3)
+
+    def park(self):
+        """Out of the way before photographing.
+
+        The emulator draws the Mac cursor over the framebuffer, so a
+        pointer left on a control is a hole in the evidence — the same
+        reason tools/vmac/panel.py parks.
+        """
+        self.move(SCREEN_W - 24, SCREEN_H - 8)
+        time.sleep(0.4)
+
+    def shot(self, path, settle=0.0, park=False):
+        if settle:
+            time.sleep(settle)
+        if park:
+            self.park()
         if not self.dpy.screenshot_root(path):
             raise SystemExit("quadra: could not photograph the screen")
         return path

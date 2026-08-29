@@ -530,6 +530,30 @@ macos8: macapp
 	    --image fixtures/cd_mixed_2352.cue \
 	    --companion fixtures/cd_mixed_2352.bin \
 	    -o build/bii/probe81-mixed.png
+	$(MAKE) macos8panel
+
+# And the panel, on the same Quadra, with the Finder in memory.
+#
+# The only tier above the Plus that can press a button.  Mac OS 9.2.2 has
+# no way to place a pointer at all, so the panel is opened there and
+# photographed and nothing is clicked; here the pointer is absolute, the
+# same way Mini vMac's is, and the whole sequence runs.
+#
+# Two routes out of a mount, because they are two different callers
+# asking for the same teardown (decision 33) and the driver's eject has
+# to find no volume either way:
+#
+#   the Trash    the Finder asking — and Mac OS 8 asks the user first,
+#                which neither System 6 nor System 7 does
+#   Unmount      the panel asking, in application context
+#
+# And two file systems, because ISO 9660 needs no installation here:
+# Mac OS 8.1 ships Foreign File Access itself, so a disc image mounts by
+# clicking with nothing added to the System Folder.
+macos8panel: cdev
+	python3 tools/bii/panel.py
+	python3 tools/bii/panel.py --unmount --tag=-unmount \
+	    --image fixtures/iso_basic.iso
 
 # Mac OS 9.2.2, on QEMU's `mac99` — a Power Macintosh G4.
 #
@@ -697,5 +721,5 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test fixtures m68k m68ktest cdev macapp macprobe \
-	macprobe75 macos8 macos9 \
+	macprobe75 macos8 macos8panel macos9 \
         macprobefrag macprobe7 macextfs maccdev check clean

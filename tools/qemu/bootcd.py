@@ -69,6 +69,10 @@ def build(out, startup=(), root=()):
     stock = os.path.join(QEMU_HOME, INSTALL_CD)
     if not os.path.exists(stock):
         raise SystemExit("bootcd: no %s — run tools/qemu/setup.sh" % stock)
+    # The output directory may not be there: `ci.sh` runs `make clean`,
+    # which removes build/ whole, and a caller that only wanted a CD
+    # should not have to know that.
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     if os.path.exists(out):
         os.unlink(out)
     shutil.copyfile(stock, out)

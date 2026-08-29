@@ -489,6 +489,12 @@ beside it — it chooses an image with Standard File, mounts it, the volume
 appears on the desktop and opens in the Finder, and dragging it to the
 Trash puts it away. One layout serves both.
 
+**And the same sequence runs on Mac OS 8.1**, by the mouse, on the Quadra:
+both ways out of a mount, on a raw HFS image and on an ISO 9660 one. One
+`DITL` at a third origin, so the rectangle written for System 6 serves 6,
+7, 7.5 and 8.1 — and it opens and draws correctly on 9.2.2 too, where
+nothing can be clicked at all. `PROGRESS.md` M30.
+
 **And MFS mounts too**, which fills in the file system axis: HFS, MFS,
 ISO 9660 and High Sierra, all on the same drive queue entry with no code
 selected by file system — through System 7.5.3. MFS needed nothing built

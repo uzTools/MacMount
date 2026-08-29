@@ -339,14 +339,30 @@ static void describe_image(MMPanel *pan, unsigned char *out)
 
     pset(out, "");
     if (!pan->haveImage) {
-        if (pan->chose) {
-            /*
-             * A refusal by name, which is the whole point of having names
-             * for them.  Detection names the format when it recognised
-             * one in order to refuse it — a DART archive, a .dmg — and
-             * that is worth more here than the status, which for every
-             * one of them is the same sentence.
-             */
+        /*
+         * A refusal by name, which is the whole point of having names
+         * for them.  Detection names the format when it recognised
+         * one in order to refuse it — a DART archive, a .dmg — and
+         * that is worth more here than the status, which for every
+         * one of them is the same sentence.
+         *
+         * `lastStatus` is checked as well as `chose`, and that is not
+         * belt and braces.  An image can be chosen, loaded and then let
+         * go of with nothing having gone wrong: the Finder puts the
+         * volume away, and on its next activation the panel finds the
+         * volume gone and drops the image — `forget_image` clears
+         * `haveImage` and leaves `chose` alone, because only the Unload
+         * button means the user is done choosing.  That state has
+         * nothing to report, and without this the panel reported it as
+         * "OK", which is a status string standing where a description of
+         * an image belongs and tells the user nothing.
+         *
+         * Found on Mac OS 8.1, which is where the state is reachable by
+         * the mouse: its Trash gesture removes the drive as well as the
+         * volume, so the panel comes back to having nothing rather than
+         * to System 7's stranded drive.
+         */
+        if (pan->chose && pan->lastStatus != kMMOk) {
             if (info->refused != kMMFormatUnknown)
                 pcat(out, mm_format_text(info->refused));
             else
@@ -691,6 +707,24 @@ static void forget_image(MMPanel *pan)
         mm_mac_capture_close(&pan->cap);
         pan->haveImage = false;
     }
+    /*
+     * And the lock goes with it, so that "no image" and "no tick" cannot
+     * come apart.  The reason line beside the box is already guarded on
+     * haveImage; the box itself draws from fileLocked alone, so without
+     * this the panel can show a ticked Read-only with no image and no
+     * reason — a claim about a file it is no longer holding.
+     *
+     * `reread_lock` says the same thing and only runs on activDev, which
+     * is why the state was reachable at all: pressing Unmount lets the
+     * image go and redraws without the panel ever being reactivated.
+     * Found on Mac OS 8.1, where the Trash route and the Unmount button
+     * reach the same state and disagreed about the box.
+     *
+     * Here rather than in each caller, because this is the one place
+     * haveImage is cleared and an invariant kept by construction is one
+     * nobody has to remember.
+     */
+    pan->fileLocked = 0;
 }
 
 /*
@@ -838,12 +872,11 @@ static void do_unload(MMPanel *pan)
     if (pan->driveNum != 0 || pan->volRef != 0)
         return;
 
-    forget_image(pan);
+    forget_image(pan);          /* which clears fileLocked too */
     pan->chose      = false;
     pan->lastErr    = noErr;
     pan->lastStatus = kMMOk;
     pan->lockErr    = noErr;
-    pan->fileLocked = 0;
 }
 
 static void do_mount(MMPanel *pan)

@@ -25,6 +25,7 @@ Nothing may be marked run here that has not been run.
 | **OS 8.1** | Mac OS 8.1, an emulated **Quadra 650** (68040), 64 MB, Basilisk II | anything that is the machine rather than the system — and two major versions of drift at once |
 | **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, and the Appearance Manager |
 | **panel** | either System, the same Macintosh Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
+| **panel 8.1** | Mac OS 8.1 on the Quadra, with the Finder, driven by the mouse | the same, two major versions up — and it is the only tier above the Plus that can press a button |
 
 `ci.sh` runs host, qemu and link. The Mac tiers are `make macprobe`,
 `make maccdev`, `make macos8` and `make macos9`, and are **not** in
@@ -267,6 +268,49 @@ blocks where the file is 742 KB — it still ends where the audio begins.
 `fLock` behaves as decision 35 needs on every row: the bit is 0 before,
 `PBHSetFLock` returns 0 with our read path already open, and the bit is 1
 after.
+
+### The control panel on Mac OS 8.1, by the mouse
+
+`make macos8panel`.  The Quadra with the Finder in memory, the cdev in the
+System Folder's Control Panels folder and a copy in Startup Items so the
+Finder opens it. Every row below is a click landing where the DITL
+rectangle says it should, which is stronger evidence about the layout than
+a photograph: a click that hits is a coordinate confirmed.
+
+| step | what the screen showed |
+|---|---|
+| the panel opens | Platinum chrome, one `DITL` at a third origin, Mount and Unmount disabled |
+| Load Image… | Standard File, in the System Folder the cdev was launched from |
+| Desktop, then MMTest | the test volume, listing `Test.img` |
+| the image chosen | `Test.img`, `Raw image, HFS, 800K` |
+| read-only | **ticked and disabled**, "Locked. Change it in the Finder's Get Info." |
+| Mount | "Mounted read-only on drive 6.", `Test Volume` on the desktop |
+| the volume opened | `1 item, 785K available`, `Read Me`, the padlock in the header |
+| dragged to the Trash | Mac OS 8 **asks first** — see below — and then the volume goes |
+| the panel, reactivated | back to `No image loaded.`, `Volume: (none)`, nothing enabled but Load |
+
+And the same sequence with `iso_basic.iso` and the panel's own **Unmount**
+button instead of the Trash: the volume comes up as `MACMOUNT TEST`, the
+Finder lists `DATA.BIN` and `README.TXT`, and Unmount puts it away. ISO
+9660 by clicking, on a stock Mac OS 8.1 with nothing installed — the Plus
+needs Apple's translators scavenged out of CD-ROM drive software and this
+machine ships them.
+
+**Mac OS 8 asks before it puts a volume away.** "Do you really want to
+remove the disk "Test Volume" from the desktop? It will reappear on the
+desktop when the computer is restarted." Neither System 6 nor System 7
+asks, so there is no equivalent of this in the Plus columns at all. The
+second sentence is untrue of a virtual volume — there is no disk to
+reappear — and it is the Finder's sentence, not ours.
+
+**Two defects were found here and both are fixed**, which is what the tier
+was for; `PROGRESS.md` M30 has them and why the Plus never showed either.
+The short version is that it is not a platform difference: the state is on
+the floor target too, in a frame the harness photographs every run, and
+the System 6 sequence hides it by closing and reopening the panel — a
+fresh cdev has nothing to be wrong about. Checked by rebuilding the old
+panel and pointing it at System 6, which says "No image loaded." there as
+well.
 
 ### Mac OS 9.2.2, on a Power Macintosh G4
 
@@ -1122,23 +1166,14 @@ corrected. An image made from a real disk already has one. See
   a cdev has no keyboard — four measurements, all in `MACOS-NOTES.md`.
 - **An image mounted on Mac OS 9.2.2.** Not for want of a driver: for want
   of a volume to put the image on. See the table above.
-- **The control panel, on Mac OS 8.1 — it has never been opened there.**
-  Not a failure; an untested case. The Quadra tier runs MMProbe as the
-  boot shell with no desktop, like every probe tier, so the cdev is not
-  even on the volume. Everything *behind* the panel is proven there —
-  `mac/mm_mac.c` is the capture and mount, and MMProbe and the panel call
-  the same code by design — but no cdev message, no `DITL`, no Standard
-  File and no Finder reaction has run above System 7.5.3.
+- ~~**The control panel, on Mac OS 8.1.**~~ Closed: `make macos8panel`
+  runs the whole sequence by the mouse, twice, and the table above has it.
+  What it left behind is two fixed defects rather than a filled-in cell.
 
-  **The two tiers above the Plus prove opposite halves and neither proves
-  both.** On 8.1 the engine is proven and the panel is unrun; on 9.2.2 the
-  panel is proven to open and draw and the engine has no volume to run
-  against. Nothing yet has done the whole thing on either.
-
-- **What a Mac OS 8 Finder does with our drive queue entry** — the icon,
-  the Trash gesture, Put Away, decision 27's `diskInPlace` byte. Unrun for
-  the same reason, and unlike the 9.2.2 case there is nothing stopping it:
-  Basilisk II has a working pointer.
+  **On Mac OS 9.2.2 the panel is still half-tested**, and that half is
+  fixed by the machine rather than by us: it opens and draws, and nothing
+  can press a button. So 8.1 is the only tier above the Plus where the
+  engine and the panel have both run.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under
