@@ -1160,8 +1160,13 @@ a sample VFS plug-in giving read-only access to MFS. It is for Mac OS X
 is being a second reading of the on-disk structures that is not ours,
 which is the check `tools/make_fixtures.py`'s MFS builder never had.
 
-**So what is left here is a refusal, not a mount**, and it is the
-smallest of the three things that could be done:
+**This is a recorded limitation and nothing is queued against it.**
+Decided rather than deferred by inattention: MFS on Mac OS 8 and 9 costs
+the floor target nothing, no period module exists to install, and the
+alternative is the largest subsystem this project could take on. It may be
+returned to. What follows is what the three routes would cost, written
+down now while the measurements are fresh, so that returning to it is a
+decision and not a re-investigation.
 
 - **Refuse by name.** `mm_detect` already says the volume is MFS before
   anything is mounted, and `MMFormatId` / `mm_format_text` already exist
@@ -1174,8 +1179,9 @@ smallest of the three things that could be done:
   The capability has to be **probed, not version-tested** (decision 13),
   and no Gestalt bit for MFS is known here — so the probe is the mount
   itself: `extFSErr` on a volume we detected as MFS is the answer, and
-  the panel says it in words instead of showing `-58`. That is one
-  branch and one string, and it is what should be built.
+  the panel says it in words instead of showing `-58`. One branch and one
+  string, and the cheapest of the three by a wide margin — but not built,
+  because nothing here is.
 
 - **Write an MFS external file system.** The only route that actually
   mounts. The hook machinery exists — `mac/mm_extfs.S` sits in `ToExtFS`
