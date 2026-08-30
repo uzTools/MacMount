@@ -365,11 +365,12 @@ Setup writes and `tools/qemu/mkdisk.py` now has it write.
 
 ### On a Macintosh, fragmented
 
-| image | runs | blocks agree | seam blocks | deepest skew | mounts | file read back |
-|---|---|---|---|---|---|---|
-| `hfs_800k.img` — raw HFS | 7 | 62/62, 4M and 1M | 0 | 0 | ✓ 4M, 1M | ✓ |
-| `dc42_800k.image` — Disk Copy 4.2 | 7 | 62/62, 1M | 6/6 | 0 | ✓ 1M | ✓ |
-| `cd_mode1_2352.bin` — Mode 1 CD track | 5 | 46/46, 1M | 2/2 | 1568 | `-57` | — |
+| image | runs | tree depth | blocks agree | seam blocks | deepest skew | mounts | file read back |
+|---|---|---|---|---|---|---|---|
+| `hfs_800k.img` — raw HFS | 7 | 1 | 62/62, 4M and 1M | 0 | 0 | ✓ 4M, 1M | ✓ |
+| `dc42_800k.image` — Disk Copy 4.2 | 7 | 1 | 62/62, 1M | 6/6 | 0 | ✓ 1M | ✓ |
+| `cd_mode1_2352.bin` — Mode 1 CD track | 5 | 1 | 46/46, 1M | 2/2 | 1568 | `-57` | — |
+| `dc42_800k.image`, **deep tree** | 26, 23 from the tree | **2** | 62/62, 1M | 25/25 | 0 | ✓ 1M | ✓ |
 
 Three shapes of seam, and they fail in three different places.
 
@@ -391,6 +392,16 @@ only once in 147 allocation blocks, so this is the normal case for a
 fragmented track and not the exotic one. "deepest skew 1568" is the proof
 the run reached it — a seam in the ECC field would have needed no skew and
 reported zero, which is what the first attempt did.
+
+**The deep-tree row is the same Disk Copy image and a different question**
+— not about seams, about how its runs were *found*. The other three rows
+have `depth 1`: the extents overflow tree is a single leaf, which is what
+a volume with one fragmented image on it always gives, so the descent
+through index nodes in `mm_btree.c` had never run anywhere but the host.
+`--deep-tree` puts five more fragmented files on the volume purely to
+fill that leaf, and the tree grows a root index node above it. `depth 2`
+on the screen is what says the descent happened; 23 runs out of the tree
+and 25 agreeing seam blocks are what say it descended to the right leaf.
 
 Its `-57` is `noMacDskErr` and says nothing about the map: the 46-block
 comparison is what verifies the map. **Every `-57` and `-58` in the three
@@ -880,6 +891,8 @@ container.
 |---|---|---|---|
 | contiguous | `hfs_800k.img`, raw HFS, 1 piece | `dc42_800k.image`, Disk Copy 4.2, 1 piece | `panel-sys6-*` |
 | fragmented | the same, **7 pieces** | the same, **7 pieces** | `panel-sys6-frag-*` |
+| fragmented, deep tree | the same, **25 pieces** | the same, **26 pieces** | `panel-sys6-frag-deep-*` |
+| too fragmented to mount | `hfs_800k.img` in **80 pieces** — "Image file is too fragmented to mount" | — | `panel-sys6-frag-toomany-*` |
 | a CD track | `cd_mode1_2352.bin` — identified, refused `-57` | — | `panel-sys6-cdmode12352-*` |
 | a 1.4 MB floppy | `hfs_1440k.img`, raw HFS | — | `panel-sys6-hfs1440k-*` |
 | a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
@@ -951,6 +964,24 @@ Panel beside them. The Disk Copy image in seven pieces is the hardest of
 these — six of its volume blocks are assembled from two places on the disk
 each, and its payload starts 84 bytes into the file so every block goes
 through the bounce buffer — and the Finder reads a file back out of it.
+
+**The deep-tree row is 25 and 26 pieces out of a two-level tree**, and
+the depth is the point rather than the piece count: the ordinary
+fragmented volume's extents overflow tree is one leaf, so its root *is*
+that leaf and the descent through index nodes never runs. Five more
+fragmented files on the volume fill the leaf and force an index node
+above it. Both images mount by clicking, the Finder opens the second and
+lists `Read Me` in it, at the 1 MB floor.
+
+**And the row under it is the same number from the other side.** Eleven-
+kilobyte holes put the 800K image in 80 runs, `MM_MAX_EXTENTS` is 64, and
+what the panel does is say "Image file is too fragmented to mount" with
+Mount disabled and `Volume: (none)`. That refusal is decision 19 — a
+capture that cannot be complete refuses by name rather than mounting a
+short volume — and until this run it had never happened anywhere but the
+host. `panel.py --too-fragmented` reads the constant out of
+`include/macmount.h` and checks the image really exceeded it, so the run
+cannot quietly become a mount when the constant next moves.
 
 **The CD track is identified and refused, and both halves are the point.**
 The file is called `A Test.img` on the volume and the panel calls it a
@@ -1133,11 +1164,6 @@ corrected. An image made from a real disk already has one. See
   8.1 on the Quadra reports `paths inline 11, deferred 0` — its disk
   emulation completes inside the call exactly as Mini vMac's does, which
   was the possibility §2.1 allowed for. That leaves real hardware.
-- **An image in more than 64 runs, or one whose runs exceed the map.**
-  Refused by name.
-- **A fragmented image mounted from a multi-level extents tree.** The test
-  volume's tree is one leaf deep; the index-node descent is covered on the
-  host only.
 - **A real High Sierra disc, mounted.** Ours is a fixture, and the
   layout in it was read off a real one (The PC-SIG Library, Ninth
   Edition, 1990) through range requests rather than by downloading 530 MB

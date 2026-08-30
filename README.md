@@ -62,6 +62,13 @@ two places on the disk, mounted and read back on the 1 MB machine — and a
 2352-byte CD track in five runs, split 1568 bytes into a sector's
 payload, reads back correctly as well.
 
+Which runs a file is in is itself read off the disk, and the tree that
+holds the answer can be more than one leaf deep, so finding them means
+descending through index nodes — a 26-run image out of a two-level tree
+mounts and reads back on the same 1 MB machine. Past `MM_MAX_EXTENTS`
+runs, the image is refused *by name* — "Image file is too fragmented to
+mount" — rather than mounted as a volume that is quietly short.
+
 **ISO 9660 means CD images work.** Give the Macintosh Apple's Foreign
 File Access — the extension every Mac that ever had a CD-ROM drive has —
 and an ISO image and a 2352-byte Mode 1 CD track both appear on the
@@ -131,6 +138,7 @@ tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1,
                       #       and Apple's Foreign File Access
 make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
+                      #       — including out of a two-level extents tree
 make macprobe7        # the same again on System 7.0.1, same emulated machine
 make macextfs         # ISO 9660, with Apple's translators installed
 make maccdev          # drive the control panel with the mouse, seven runs

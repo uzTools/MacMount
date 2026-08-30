@@ -299,7 +299,7 @@ static const uint8_t *fcb_at(short refNum)
 static MMStatus overflow_extents(const VCB *vcb, const MMHfsGeometry *geom,
                                  const MMDevice *dev, uint32_t fileID,
                                  uint16_t covered, MMMacWork *work,
-                                 uint32_t *extCount)
+                                 uint32_t *extCount, uint16_t *depth)
 {
     const uint8_t   *xfcb = fcb_at(vcb->vcbXTRef);
     MMHfsExtent      xtExt[MM_HFS_EXTENTS_PER_RECORD];
@@ -351,6 +351,10 @@ static MMStatus overflow_extents(const VCB *vcb, const MMHfsGeometry *geom,
     }
     if (st != kMMOk)
         return st;
+
+    /* Reported before the walk rather than after it, so that a walk that
+       fails still says what shape of tree it failed in. */
+    *depth = (uint16_t)hdr.depth;
 
     st = mm_hfs_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
                                  covered, work->node, sizeof(work->node),
@@ -571,6 +575,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
     cap->file.refNum   = 0;
     cap->disk.lastErr  = noErr;
     cap->overflowRuns  = 0;
+    cap->overflowDepth = 0;
     cap->osErr         = noErr;
     cap->denial        = kMMWriteDeniedUnknownFS;
     /* Like info above: a track list carried over from the last image
@@ -699,7 +704,8 @@ static MMStatus capture_image(short vRefNum, long dirID,
             covered = (uint16_t)(covered + work->ext[k].blockCount);
 
         st = overflow_extents(vcb, &geom, &dev, (uint32_t)fcb.ioFCBFlNm,
-                              covered, work, &extCount);
+                              covered, work, &extCount,
+                              &cap->overflowDepth);
         if (st != kMMOk)
             return capture_fail(cap, cap->disk.lastErr, st);
         cap->overflowRuns = extCount - MM_HFS_EXTENTS_PER_RECORD;

@@ -11,6 +11,7 @@ installs MacMount in the System Folder, and works the mouse.
     tools/vmac/panel.py --until load           # stop part-way
     tools/vmac/panel.py --system 7
     tools/vmac/panel.py --fragment             # images the volume broke up
+    tools/vmac/panel.py --deep-tree            # ...out of a two-level tree
     tools/vmac/panel.py --image fixtures/cd_mode1_2352.bin --no-prime \
                         --until mount          # a format that will not mount
 
@@ -51,7 +52,8 @@ sys.path.insert(0, HERE)
 
 from run import Display                                    # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
-                    fragment_geometry, list_files, file_flags)
+                    fragment_geometry, list_files, file_flags,
+                    extents_overflow, file_runs)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from make_fixtures import dc42_checksum                    # noqa: E402
@@ -347,6 +349,22 @@ def rom_floppy(image, mem, work, system, tag="romfloppy"):
 # photographs; the two systems do not put the Trash in the same place.
 PRIMED_DISK = (470, 108)
 TRASH = {"6": (478, 312), "7": (463, 300)}
+
+
+def max_extents():
+    """MM_MAX_EXTENTS, read out of the header rather than repeated here.
+
+    It is the number this tier exists to stand either side of, and it has
+    moved twice already — 64 to 48 to pay for the write path, and back
+    when the shadow was parked (decisions 34 and 36).  A copy of it here
+    would go on saying 64 and the refusal run would quietly become a
+    mount.
+    """
+    header = os.path.join(REPO, "include", "macmount.h")
+    for line in open(header):
+        if line.startswith("#define MM_MAX_EXTENTS"):
+            return int(line.split()[2])
+    raise SystemExit("panel: no MM_MAX_EXTENTS in %s" % header)
 
 
 def emulator(mem):
@@ -1248,6 +1266,10 @@ def photo_tag(args):
         tag += "-sheet"
     if args.fragment:
         tag += "-frag"
+    if args.deep_tree:
+        tag += "-deep"
+    if args.too_fragmented:
+        tag += "-toomany"
     if args.extfs:
         tag += "-extfs"
     if args.keep_extras:
@@ -1322,6 +1344,18 @@ def main():
                          "pieces, so the capture must walk the extents "
                          "overflow B-tree — with the Finder in memory beside "
                          "the panel, which the probe tier cannot do")
+    ap.add_argument("--too-fragmented", action="store_true",
+                    help="break the volume up so far that the image needs "
+                         "more runs than MM_MAX_EXTENTS, and the capture "
+                         "must refuse it BY NAME rather than mount a short "
+                         "volume — decision 19.  Implies --fragment, and "
+                         "there is nothing to click past the refusal")
+    ap.add_argument("--deep-tree", action="store_true",
+                    help="the same, and with enough other fragmented files "
+                         "on the volume that the extents overflow B-tree is "
+                         "more than one leaf, so the capture descends "
+                         "through an index node to find the runs.  Implies "
+                         "--fragment")
     ap.add_argument("--extfs", action="store_true",
                     help="install Apple's Foreign File Access and its two "
                          "File Access modules, so that an ISO 9660 volume "
@@ -1335,6 +1369,9 @@ def main():
                     help="leave the stock System Folder alone, so MacMount "
                          "sits in the Control Panel list beside Apple's own")
     args = ap.parse_args()
+
+    if args.deep_tree or args.too_fragmented:
+        args.fragment = True
 
     # The write sequence ticks a checkbox that is no longer a control:
     # item 4 shows the image file's own locked bit and the code keeps it
@@ -1447,10 +1484,37 @@ def main():
         extra_kb = os.path.getsize(args.companion) // 1024
     sizes_kb = [os.path.getsize(p) // 1024 for p in images]
     if args.fragment:
-        chunk_kb, vol_kb = fragment_geometry(max(sizes_kb + [extra_kb]),
-                                            sum(sizes_kb) + extra_kb)
+        limit = max_extents()
+        chunk_kb, vol_kb = fragment_geometry(
+            max(sizes_kb + [extra_kb]), sum(sizes_kb) + extra_kb,
+            deep=args.deep_tree,
+            min_runs=(limit + 1) if args.too_fragmented else 0)
         make_fragmented_volume(imgvol, vol_kb, IMAGE_VOLUME, on_volume,
-                               chunk_kb)
+                               chunk_kb, deep=args.deep_tree)
+
+        # Read back off the finished volume, before the emulator starts.
+        # hfsutils decides where the bytes actually went, so the shape
+        # this run needs is a result and not an intention — and a deep
+        # run that got an ordinary one-leaf tree would draw exactly the
+        # screen the ordinary fragmented run draws.
+        depth, records = extents_overflow(imgvol)
+        runs = [file_runs(imgvol, n) for n in names]
+        print("panel: %s in %s runs; extents tree depth %d, %d records"
+              % (", ".join(names), ", ".join(str(r) for r in runs),
+                 depth, records))
+        if min(runs) <= 3:
+            raise SystemExit("panel: an image came out in %d runs — an FCB "
+                             "holds three, so nothing would touch the "
+                             "overflow tree" % min(runs))
+        if args.too_fragmented and min(runs) <= limit:
+            raise SystemExit("panel: an image came out in %d runs and "
+                             "MM_MAX_EXTENTS is %d, so it would MOUNT — "
+                             "which is not what this run is for"
+                             % (min(runs), limit))
+        if args.deep_tree and depth < 2:
+            raise SystemExit("panel: the extents tree is %d level deep, so "
+                             "the root is the leaf and no index node would "
+                             "be descended through" % depth)
     else:
         make_volume(imgvol, max(2048, (sum(sizes_kb) + extra_kb) * 2),
                     IMAGE_VOLUME, on_volume)

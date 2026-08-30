@@ -19,12 +19,19 @@ The image goes on its OWN volume, freshly formatted, so that the file is
 contiguous and the question is only about the map.
 
     tools/vmac/probe.py --fragment         # and the opposite question
+    tools/vmac/probe.py --deep-tree        # ...out of a two-level tree
 
 --fragment builds that volume with its free space deliberately in pieces,
 so the file lands in more runs than an FCB can hold and the capture has to
 go through the extents overflow B-tree to find the rest. That is the
 ordinary case on a real machine, not the exotic one: a file copied onto
 the stock System 6 volume lands in four runs and an FCB holds three.
+
+--deep-tree goes one further and puts enough other fragmented files on
+that volume to fill a B-tree leaf, so the tree grows a root index node
+above it and the capture has to descend rather than read the one leaf it
+starts at. One fragmented image gives a tree exactly one leaf deep, so
+that branch is otherwise covered on the host only.
 """
 import argparse
 import os
@@ -36,7 +43,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
-                    fragment_geometry)
+                    fragment_geometry, extents_overflow, file_runs)
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
@@ -127,6 +134,12 @@ def main():
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
                          "overflow B-tree")
+    ap.add_argument("--deep-tree", action="store_true",
+                    help="the same, and with enough other fragmented files "
+                         "on the volume that the extents overflow B-tree is "
+                         "more than one leaf — so finding the image's runs "
+                         "means descending through an index node, which "
+                         "--fragment alone never does.  Implies --fragment")
     args = ap.parse_args()
 
     # Refused before a volume is built or a machine is booted.  MMProbe's
@@ -140,6 +153,9 @@ def main():
             "probe: --write is gone with the shadow (OPEN_ITEMS 2.4).  "
             "MMProbe has no write mode, and this run would report a "
             "read-only mount as though it had measured a write.")
+
+    if args.deep_tree:
+        args.fragment = True
 
     if not os.path.exists(args.app):
         raise SystemExit("probe: no %s — build it with `make macapp`" % args.app)
@@ -191,9 +207,29 @@ def main():
     elif args.fragment:
         # Half the volume ends up free, in one-chunk holes, and the image
         # has to fit in what is left.
-        chunk_kb, vol_kb = fragment_geometry(image_kb)
+        chunk_kb, vol_kb = fragment_geometry(image_kb, deep=args.deep_tree)
         make_fragmented_volume(imgvol, vol_kb, VOLUME_NAME, on_volume,
-                               chunk_kb)
+                               chunk_kb, deep=args.deep_tree)
+
+        # And now read back what was actually built, before a Macintosh is
+        # booted to look at it.  hfsutils decides where the bytes went, so
+        # "the image is in more runs than an FCB holds" and "the tree is
+        # deeper than one leaf" are results rather than intentions — and a
+        # deep run that quietly got a one-leaf tree would draw the same
+        # screen as the ordinary fragmented run and prove the same thing
+        # twice.
+        depth, records = extents_overflow(imgvol)
+        runs = file_runs(imgvol, IMAGE_NAME)
+        print("probe: %s is in %d runs; extents tree depth %d, %d records"
+              % (IMAGE_NAME, runs, depth, records))
+        if runs <= 3:
+            raise SystemExit("probe: %s came out in %d runs — an FCB holds "
+                             "three, so nothing would touch the overflow "
+                             "tree" % (IMAGE_NAME, runs))
+        if args.deep_tree and depth < 2:
+            raise SystemExit("probe: the extents tree is %d level deep, so "
+                             "the root is the leaf and no index node would "
+                             "be descended through" % depth)
     else:
         make_volume(imgvol, max(2048, image_kb * 2), VOLUME_NAME, on_volume)
 
@@ -224,7 +260,8 @@ def main():
                    check=True)
     print("probe: %s (System %s, %s, %s%s%s)"
           % (args.out, args.system, args.mem, os.path.basename(args.image),
-             ", fragmented" if args.fragment else "",
+             (", fragmented" if args.fragment else "")
+             + (", deep extents tree" if args.deep_tree else ""),
              (", floppy-sized host" if args.floppy else "")
              + (", deferring host" if args.defer else "")
              + (", Foreign File Access" if args.extfs else "")

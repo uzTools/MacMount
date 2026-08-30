@@ -179,17 +179,35 @@ carried in `VERIFIED.md` under what has never run anywhere, beside real
 hardware itself.
 
 
-### 2.2 Fragmented images
+### 2.2 Fragmented images — **closed**
 
-Both limits are **closed**. What is left is a residue and a tunable.
+Every limit is closed and so is the residue. What is left is a tunable.
 
 - ~~**More than three extents.**~~ Closed by `src/mm_btree.c`: the extents
   overflow B-tree is walked at capture time, and a seven-run 800K image
   mounts on a Macintosh Plus. The cap is now `MM_MAX_EXTENTS`.
 
-  What has *not* run on a Macintosh is the descent through index nodes:
-  the test volume's tree is one leaf deep. A volume fragmented enough to
-  grow a second level would exercise it, and the host tests already do.
+- ~~**The descent through index nodes.**~~ The residue, and closed on the
+  machine. It could not be reached by fragmenting the image harder: one
+  fragmented image puts two records in the extents overflow tree, a
+  512-byte leaf node holds twenty-two, so the tree of a volume with an
+  image on it is *always* exactly one leaf deep and the root is that
+  leaf. The tree is the volume's, not the file's, which is the way in —
+  `hfsvol.py`'s `--deep-tree` filler is five more fragmented files whose
+  only purpose is to fill the leaf and force a root index node above it.
+
+  Then a 26-run Disk Copy 4.2 image out of a depth-2 tree, on a Macintosh
+  Plus under System 6.0.8 at the 1 MB floor: 23 runs from the tree, all 25
+  of its seam blocks agreeing, mounted and read. And the same volume
+  through the panel with the Finder resident, 25 and 26 pieces, both
+  mounted by clicking. `VERIFIED.md`.
+
+  The probe says `xt tree depth` for exactly this reason — `depth 1` and
+  `depth 2` are different code in `descend`, and without the number a run
+  cannot say which of them it exercised. It is checked twice: on the host
+  before the emulator starts, off the finished volume, because hfsutils
+  decides where the bytes go and a deep run that quietly got a one-leaf
+  tree would draw the same screen as the ordinary fragmented run.
 
 - ~~**Sector alignment.**~~ Closed by addressing the volume in bytes. An
   extent may end part-way through a 512-byte block, so a fragmented Disk
@@ -218,11 +236,21 @@ Both limits are **closed**. What is left is a residue and a tunable.
   path's system heap (decision 34) and came back when the shadow was
   parked (decision 36), which is the half of that trade a user can feel:
   it decides whether a fragmented image is refused. That is generous for
-  a floppy image — the fragmented cases here are five and seven runs —
-  and possibly not for a 650 MB CD image on a well-used volume. Raising
-  it is a constant, at 20 bytes per extent; nothing else changes, on a
-  machine with the memory for it. Reconnecting the write path spends it
-  again (§2.4).
+  a floppy image — the ordinary fragmented cases here are five and seven
+  runs — and possibly not for a 650 MB CD image on a well-used volume.
+  Raising it is a constant, at 20 bytes per extent; nothing else changes,
+  on a machine with the memory for it. Reconnecting the write path spends
+  it again (§2.4).
+
+  **What it does when it runs out has now run too**, which is the half
+  that matters more than the number: `panel.py --too-fragmented` breaks
+  the volume into 11 KB holes, the 800K image needs 80 runs, and the
+  panel says "Image file is too fragmented to mount" with Mount disabled
+  and nothing mounted. A short volume that mounted would be decision 19's
+  failure, so the refusal is the result. The harness reads
+  `MM_MAX_EXTENTS` out of `include/macmount.h` and checks the image
+  really came out over it, so the run cannot silently become a mount when
+  the constant next moves.
 
 ### 2.2a Make a contiguous copy
 

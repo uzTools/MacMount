@@ -1623,6 +1623,77 @@ That is real hardware. Everything else in the item is done.
 
 ---
 
+## M33 — the leaf a fragmented image cannot fill, and the number from both sides
+
+`OPEN_ITEMS.md` §2.2 had said "closed, but for a residue" since M8: the
+extents overflow B-tree is walked, but the *descent through index nodes*
+had run on the host only, because "the test volume's tree is one leaf
+deep".
+
+**Why fragmenting the image harder could never have closed it.** The tree
+belongs to the volume, not to the file. One fragmented image contributes
+two records to it, and a 512-byte leaf node holds twenty-two — so a
+volume with an image on it, however badly broken up that image is, has a
+tree of exactly one leaf and a root that *is* that leaf. `descend` reads
+node 0, finds `MM_BT_NODE_LEAF`, and returns. Two years of `--fragment`
+runs could not have reached the other branch.
+
+What reaches it is other files. `hfsvol.py --deep-tree` leaves five more
+fragmented files on the volume whose only purpose is to fill the leaf, at
+about five records each; the tree splits and grows a root index node
+above them. Measured on the built volume: depth 2, 33 records.
+
+**And the machine has to say which branch it took**, or a green run
+proves the thing it always proved (decision 24). `MMCapture` gained
+`overflowDepth` — two bytes — set from the B-tree header before the walk,
+and `MMProbe` prints `xt tree depth`. On a Macintosh Plus, System 6.0.8,
+1 MB, a Disk Copy 4.2 image:
+
+    host runs 26  overflow runs 23  xt tree depth 2
+    composed extents 26  blocks compared 62  seam blocks 25
+    map agrees with the disk  →  mounted and read
+
+Then the same volume through the control panel with the Finder resident:
+"Raw image, HFS, 800K, 25 pieces" and "Disk Copy 4.2, HFS, 800K, 26
+pieces", both mounted by clicking, the second opened in the Finder.
+
+### The other side of the same number
+
+`MM_MAX_EXTENTS` decides whether a fragmented image is refused, and what
+happens when it is had also never run on a machine. `panel.py
+--too-fragmented` breaks the volume into 11 KB holes: the 800K image needs
+80 runs, the walk returns `kMMErrFragmented`, and the panel says **"Image
+file is too fragmented to mount"** with Mount disabled and
+`Volume: (none)`. That is decision 19 — refuse by name rather than mount a
+short volume — seen through the interface at the 1 MB floor.
+
+The harness reads `MM_MAX_EXTENTS` out of `include/macmount.h` rather than
+repeating it. The constant has already moved twice (decisions 34 and 36),
+and a copy would have gone on saying 64 while the refusal run quietly
+became a mount.
+
+### What was checked
+
+Both new volume shapes are read back off the finished disk image *before*
+an emulator starts — `extents_overflow` and `file_runs` in `hfsvol.py`,
+which count runs by scanning leaf records rather than by descending, so
+the guard does not share the descent's assumptions. hfsutils decides where
+the bytes actually land, so "the tree came out deeper than one leaf" and
+"the image came out over the limit" are results and not intentions. A deep
+run that got a one-leaf tree would otherwise draw exactly the screen the
+ordinary fragmented run draws.
+
+Both are in the suite: `probe.py --deep-tree` in `macprobefrag`, and the
+two panel runs in `maccdev`.
+
+### What this does not do
+
+Nothing here raises `MM_MAX_EXTENTS` or makes a 65-run image mountable.
+The tunable is unchanged and §2.2 keeps it, now with a measurement of what
+the limit does rather than only what it is.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

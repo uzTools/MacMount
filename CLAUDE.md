@@ -455,7 +455,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M32 is done. **Do not re-plan or re-do any
+Everything through milestone M33 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.
@@ -480,7 +480,8 @@ record is the table below, and `VERIFIED.md` is what to believe.
   Mode 1/2352, Mode 1/2448, 524-byte tagged floppy dumps, and mixed-mode
   discs through a cue sheet the user picks. Fragmented images mount,
   including seams that fall inside a volume block and inside a sector's
-  payload. A format that cannot be mounted is refused *by name*.
+  payload, and including runs found by descending an extents overflow
+  tree more than one leaf deep. A format that cannot be mounted is refused *by name*.
 - **There is a control panel**, and it has been driven by the mouse on
   System 6.0.8 at the 1 MB floor, on 7.0.1 and on Mac OS 8.1: it picks an
   image with Standard File, mounts it, the volume appears on the desktop

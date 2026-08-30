@@ -31,6 +31,21 @@ import tempfile
 # legible, but it was still a whole run that proved nothing.
 FILLER_NAME = "zzFill%03d"
 
+# The extra filler that a deep run leaves behind, and what it is for.
+#
+# One fragmented file puts a handful of records in the extents overflow
+# B-tree, and a 512-byte leaf node holds twenty-two of them, so a volume
+# with one fragmented image on it has a tree exactly one leaf deep and the
+# descent through index nodes never runs.  These are files that exist only
+# to fill that leaf: each one is DEEP_CHUNKS holes long, so each one costs
+# the tree about five records, and DEEP_FILLERS of them push it past a
+# single leaf and force a root index node above them.
+#
+# Named to sort after everything for the same reason FILLER_NAME is.
+DEEP_NAME = "zzDeep%03d"
+DEEP_FILLERS = 5
+DEEP_CHUNKS = 16
+
 
 def run(*args, **kw):
     r = subprocess.run(args, capture_output=True, text=True,
@@ -64,7 +79,7 @@ def make_volume(out, kb, label, files):
         subprocess.run(["humount", out], capture_output=True)
 
 
-def fragment_geometry(largest_kb, total_kb=None):
+def fragment_geometry(largest_kb, total_kb=None, deep=False, min_runs=0):
     """Chunk and volume size for a volume whose free space is in holes.
 
     The chunk has to be small enough that the image needs several holes.
@@ -77,6 +92,26 @@ def fragment_geometry(largest_kb, total_kb=None):
     has to fit in half of it.
     """
     total_kb = largest_kb if total_kb is None else total_kb
+    if min_runs:
+        # Holes small enough that the largest file needs at least
+        # `min_runs` of them — which is how a volume is built that
+        # MacMount has to REFUSE, MM_MAX_EXTENTS being finite.  A few
+        # spare, because hfsutils rounds a file up to whole allocation
+        # blocks and the caller checks the answer anyway.
+        chunk_kb = max(4, largest_kb // (min_runs + 4))
+        return chunk_kb, max(800, chunk_kb * 32, total_kb * 4)
+    if deep:
+        # Smaller holes and a bigger volume, because a deep tree needs
+        # DEEP_FILLERS files of DEEP_CHUNKS holes each on the volume
+        # beside whatever is being tested, and half of a volume filled
+        # and half-emptied this way is what is free.  The chunk is
+        # smaller as well as the volume larger: records in the tree come
+        # from runs, so a hole half the size is twice the tree for the
+        # same bytes.
+        chunk_kb = 32
+        need = DEEP_FILLERS * DEEP_CHUNKS * chunk_kb + total_kb
+        return chunk_kb, max(800, chunk_kb * 32, (need * 5 // 2 + 1023)
+                             // 1024 * 1024)
     chunk_kb = 128 if largest_kb >= 512 else max(4, largest_kb // 4)
     # hformat refuses anything under 800K, so that is the floor whatever
     # the arithmetic says.
@@ -134,6 +169,11 @@ def file_flags(volume, name):
     its directory ID passed in.
     """
     data = open(volume, "rb").read()
+    return data[_catalog_file_record(data, name, volume) + 2]
+
+
+def _catalog_file_record(data, name, volume):
+    """Offset of a file's catalog record in `data`, found by its key."""
     want = bytes([len(name)]) + name.encode("mac-roman")
     at = data.find(want)
     while at >= 0:
@@ -146,13 +186,13 @@ def file_flags(volume, name):
                 rec += 1
             if (klen >= 6 + len(name) and parent == 2
                     and rec + 3 <= len(data) and data[rec] == 2):
-                return data[rec + 2]
+                return rec
         at = data.find(want, at + 1)
     raise SystemExit("hfsvol: no catalog record for %r in %s"
                      % (name, volume))
 
 
-def make_fragmented_volume(out, kb, label, files, chunk_kb=128):
+def make_fragmented_volume(out, kb, label, files, chunk_kb=128, deep=False):
     """A volume whose free space is in pieces, so the files have to be too.
 
     Fill it completely with equal chunks, then delete every other one. What
@@ -162,6 +202,14 @@ def make_fragmented_volume(out, kb, label, files, chunk_kb=128):
 
     That is the shape a real volume acquires by being used, reproduced on
     purpose: the point is a file in more than the three runs an FCB holds.
+
+    `deep` adds one more property, which the shape above does not give on
+    its own: the extents overflow B-tree is more than a single leaf, so
+    finding the image's runs means descending through an index node.  One
+    fragmented image puts two records in that tree and a leaf holds
+    twenty-two, so it takes filler written for the purpose — see
+    DEEP_NAME.  Ask for it with fragment_geometry(..., deep=True), which
+    sizes the volume and the holes to leave room for both.
     """
     _format(out, kb, label)
     run("hmount", out)
@@ -188,7 +236,133 @@ def make_fragmented_volume(out, kb, label, files, chunk_kb=128):
             for name in names[::2]:
                 run("hdel", ":" + name)
 
+            if deep:
+                big = os.path.join(tmp, "deep")
+                with open(big, "wb") as f:
+                    f.write(b"\x5A" * (DEEP_CHUNKS * chunk_kb * 1024))
+                for i in range(DEEP_FILLERS):
+                    run("hcopy", "-r", big, ":" + (DEEP_NAME % i))
+
             for path, name in files:
                 run("hcopy", "-r", path, ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)
+
+
+# ------------------------------------------------------------------
+# Reading the volume back, to check it is the volume that was asked for
+# ------------------------------------------------------------------
+#
+# A fragmented run is only worth booting a Macintosh for if the volume
+# really came out fragmented, and a deep run only if the tree really came
+# out deeper than one leaf.  hfsutils decides both, and it decides them
+# out of how much free space happened to be where — so they are read back
+# off the finished volume rather than assumed from the geometry that was
+# asked for.  A run that quietly measured the ordinary case again would
+# look exactly like a run that closed OPEN_ITEMS 2.2.
+
+
+def _mdb(data):
+    """(allocation block size, first allocation block, extents fork's
+    three extent descriptors) — the parts of the master directory block a
+    B-tree read needs."""
+    m = data[1024:1024 + 162]
+    if m[:2] != b"BD":
+        raise SystemExit("hfsvol: no HFS master directory block")
+    return (int.from_bytes(m[20:24], "big"),    # drAlBlkSiz
+            int.from_bytes(m[28:30], "big"),    # drAlBlSt, in 512s
+            m[134:146])                         # drXTExtRec
+
+
+def _fork_read(data, extrec, alBlkSiz, alBlSt, offset, length):
+    """`length` bytes at `offset` in a fork described by three extent
+    descriptors — the same composition the driver does, in Python."""
+    out = b""
+    while length > 0:
+        blk, rem = divmod(offset, alBlkSiz)
+        seen = 0
+        for i in range(3):
+            start = int.from_bytes(extrec[i * 4:i * 4 + 2], "big")
+            count = int.from_bytes(extrec[i * 4 + 2:i * 4 + 4], "big")
+            if count and blk < seen + count:
+                at = (alBlSt + start + (blk - seen)) * 512 + rem
+                take = min(length, alBlkSiz - rem)
+                out += data[at:at + take]
+                offset += take
+                length -= take
+                break
+            seen += count
+        else:
+            raise SystemExit("hfsvol: read past the extents fork")
+    return out
+
+
+def _tree_nodes(data):
+    """The extents overflow B-tree: its header fields and every node."""
+    alBlkSiz, alBlSt, extrec = _mdb(data)
+    head = _fork_read(data, extrec, alBlkSiz, alBlSt, 0, 512)
+    nodeSize = int.from_bytes(head[14 + 18:14 + 20], "big")
+    depth = int.from_bytes(head[14 + 0:14 + 2], "big")
+    records = int.from_bytes(head[14 + 6:14 + 10], "big")
+    count = int.from_bytes(head[14 + 22:14 + 26], "big")
+    nodes = [_fork_read(data, extrec, alBlkSiz, alBlSt, n * nodeSize,
+                        nodeSize) for n in range(count)]
+    return alBlkSiz, depth, records, nodes
+
+
+def extents_overflow(volume):
+    """(depth, record count) of the volume's extents overflow B-tree.
+
+    Depth 1 is a single leaf and is what an ordinary fragmented volume
+    gives; 2 or more means the root is an index node and a walk has to
+    descend through it.
+    """
+    _, depth, records, _ = _tree_nodes(open(volume, "rb").read())
+    return depth, records
+
+
+def file_runs(volume, name):
+    """How many runs a file is in, counted off the volume.
+
+    The first three come out of the catalog record, exactly as they would
+    out of an FCB on the machine; the rest are leaf records in the extents
+    overflow tree, which are scanned for rather than descended to — this
+    is the answer the descent is checked against, so it must not share the
+    descent's assumptions.
+    """
+    data = open(volume, "rb").read()
+    rec = _catalog_file_record(data, name, volume)
+    fileID = int.from_bytes(data[rec + 20:rec + 24], "big")
+    length = int.from_bytes(data[rec + 26:rec + 30], "big")
+    extrec = data[rec + 74:rec + 86]
+
+    alBlkSiz, _, _, nodes = _tree_nodes(data)
+    runs, blocks = [], 0
+    for i in range(3):
+        count = int.from_bytes(extrec[i * 4 + 2:i * 4 + 4], "big")
+        if count:
+            runs.append(count)
+            blocks += count
+
+    for node in nodes:
+        if node[8] != 0xFF:                       # leaf nodes only
+            continue
+        nrecs = int.from_bytes(node[10:12], "big")
+        for i in range(nrecs):
+            off = int.from_bytes(node[len(node) - (i + 1) * 2:
+                                      len(node) - i * 2], "big")
+            if node[off] != 7 or node[off + 1] != 0:   # key length, data fork
+                continue
+            if int.from_bytes(node[off + 2:off + 6], "big") != fileID:
+                continue
+            for j in range(3):
+                at = off + 8 + j * 4
+                count = int.from_bytes(node[at + 2:at + 4], "big")
+                if count:
+                    runs.append(count)
+                    blocks += count
+
+    if blocks * alBlkSiz < length:
+        raise SystemExit("hfsvol: %s: found %d bytes of runs for a %d byte "
+                         "file" % (name, blocks * alBlkSiz, length))
+    return len(runs)

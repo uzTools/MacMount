@@ -316,6 +316,23 @@ maccdev: cdev macapp
 	# clicking a dead control and failing eight steps later.  What
 	# those runs proved is in VERIFIED.md, marked as no longer offered.
 	python3 tools/vmac/panel.py --system 6 --fragment
+	# The same volume broken up two ways it is not broken up above, and
+	# both are about the extents overflow B-tree rather than the panel.
+	#
+	# --deep-tree puts enough other fragmented files on the volume that
+	# the tree is more than one leaf, so the capture descends through an
+	# index node to find the image's runs — a branch that had run on the
+	# host only, because one fragmented image gives a tree exactly one
+	# leaf deep (OPEN_ITEMS 2.2).
+	#
+	# --too-fragmented goes past MM_MAX_EXTENTS, which is the other side
+	# of the same number: what the panel has to do then is say "Image
+	# file is too fragmented to mount" and stay where it is.  A short
+	# volume that mounted would be decision 19's failure, so the refusal
+	# is the result.
+	python3 tools/vmac/panel.py --system 6 --deep-tree
+	python3 tools/vmac/panel.py --system 6 --too-fragmented \
+		--no-prime --until file
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/cd_mode1_2352.bin
 	# The rest of the fixtures, through the interface rather than
@@ -626,6 +643,17 @@ macprobefrag: macapp
 	python3 tools/vmac/probe.py --mem 1M --fragment \
 	    --image fixtures/cd_mode1_2352.bin \
 	    -o build/vmac/probe-frag-cd-1M.png
+	# And one out of a two-level extents tree, which the three above
+	# cannot be: one fragmented image puts two records in that tree and
+	# a leaf node holds twenty-two, so the descent through an index node
+	# never runs on a volume with a single image on it.  --deep-tree
+	# fills the leaf with filler written for the purpose.  The Disk Copy
+	# image because it is the richest of the three — its seams fall
+	# inside volume blocks — so one run covers the descent and the seams
+	# together (OPEN_ITEMS 2.2).
+	python3 tools/vmac/probe.py --mem 1M --deep-tree \
+	    --image fixtures/dc42_800k.image \
+	    -o build/vmac/probe-deeptree-dc42-1M.png
 
 # ISO 9660, with the file system that mounts it.
 #

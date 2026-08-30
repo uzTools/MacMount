@@ -73,7 +73,7 @@ a machine stops with nothing on the screen.
 | core parsing, detection, refusals | M0, M2, M6, M20, M22 |
 | the driver and the read path | M1, M3, M9, M16, M32 |
 | mounting on a Macintosh at all | M4, M5, M11 |
-| fragmentation, seams, `sectorSkew` | M7, M8 |
+| fragmentation, seams, `sectorSkew` | M7, M8, M33 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24 |
 | MFS | M25 |
 | the control panel | M12, M13, M14, M18, M27, M30 |

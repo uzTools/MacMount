@@ -838,8 +838,18 @@ static void run(void)
 
     say2("file bytes      ", (long)cap.fileBytes);
     say2("host runs       ", (long)cap.host.count);
-    if (cap.overflowRuns != 0)
+    if (cap.overflowRuns != 0) {
         say2("overflow runs   ", (long)cap.overflowRuns);
+        /*
+         * And how deep the tree they came out of was.  1 is a root that
+         * is also the only leaf, which is what a volume with one
+         * fragmented image on it gives; 2 or more means the walk
+         * descended through an index node to reach the records, which is
+         * a different branch of mm_btree.c and the one OPEN_ITEMS 2.2
+         * had never run on a machine.
+         */
+        say2("xt tree depth   ", (long)cap.overflowDepth);
+    }
     say2("composed extents", (long)cap.composed.count);
     say2("volume blocks   ", (long)(cap.composed.totalBytes / 512));
     /*
