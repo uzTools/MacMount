@@ -516,7 +516,7 @@ needs, and how to read that section without reading the file.
 | `START-HERE.md` | where everything is, and nothing else | first, and instead of the four below |
 | `VERIFIED.md` | **what has actually been run, and where** — a table, with the gaps as empty cells | **before believing any claim**, whatever the task |
 | `MACOS-NOTES.md` | platform facts that cost hours and whose failure mode is a machine that stops | before touching the driver or anything on the Mac — grep the headings, they *are* the facts |
-| `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each | the item for the area you are working in |
+| `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each — and **nothing that is closed**, which is a rule stated in its own header | the item for the area you are working in |
 | `PROGRESS.md` | what each milestone delivered and what checked it | the milestone that built the thing you are changing |
 | `README.md` | how to build and run, including the three emulators | for the build, the harnesses, or the contract in prose |
 

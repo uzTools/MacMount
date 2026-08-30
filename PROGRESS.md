@@ -1699,6 +1699,20 @@ by the constant's own comment in `include/macmount.h`. What is left of
 that area is the contiguous copy, which is not built and is now §2.2 in
 its own right.
 
+That then became the file's rule rather than one deletion, and every
+other section was swept the same way: `OPEN_ITEMS.md`'s header now says
+that nothing closed stays in part 2, what to check before deleting a
+section — evidence to `VERIFIED.md`, history to `PROGRESS.md`, a platform
+fact to `MACOS-NOTES.md`, a property of the code to a comment at that
+code — and that the pointers have to be repaired afterwards, since
+`check_docs.py` verifies that a cited section exists and not that it
+still means what the citation claims. Part 2 went from 683 lines to 410.
+Everything removed was checked against its own home first; the four
+"load-bearing and easy to undo" properties it carried — the orphan Status
+call clearing what it returns, MMLog carrying no `DRVR`, reading not
+clearing the ring, `MMCueSheet.beyond` — were already written at the code
+they describe, which is why they were safe to drop here.
+
 ### What this does not do
 
 Nothing here raises `MM_MAX_EXTENTS` or makes a 65-run image mountable.

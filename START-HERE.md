@@ -50,10 +50,15 @@ container or a feature; several entries exist because the thing was
 proposed and refused for a reason that is not obvious.
 
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` —
-every open item, each with what would close it. §2.1 asynchronous
-completion, §2.2 a contiguous copy, §2.3 ISO 9660 and High Sierra, §2.4
-writing (parked), §2.5 systems above 6.0.8, §2.6 the control panel, §2.7
-the log reader, §2.8 image formats, §2.9 MFS.
+every open item, each with what would close it, **and nothing that is
+closed**: the file's own header has that rule and what to check before
+deleting a section. §2.1 asynchronous completion at interrupt level, §2.2
+a contiguous copy, §2.3 ISO 9660 and High Sierra, §2.4 writing (parked),
+§2.5 Mac OS 9, §2.6 the control panel, §2.7 the log reader, §2.8 image
+formats, §2.9 MFS on Mac OS 8 and 9.
+
+So a section here is work to do. What has been *done* is in `VERIFIED.md`
+and `PROGRESS.md`, and looking for it in this file will not find it.
 
 `README.md` § `The central contract` — the extent map and the address
 formula, if you need them in prose rather than from `include/macmount.h`.

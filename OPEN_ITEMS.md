@@ -8,6 +8,34 @@ it. `PROGRESS.md` has what each milestone delivered. `CLAUDE.md` has the
 constraints and the decisions that are settled and must not be
 relitigated.
 
+## The rule for part 2: nothing closed stays in it
+
+**When an item is done, delete it.** Not struck through, not retitled
+"closed", not left with its history under a "done" heading. A part 2
+section says what is missing and what would close it; anything else in
+there is a fifth document to keep true, and the reader who came for the
+open work has to read the closed work to find out it is closed. A
+crossed-out limit still reads as a limit, and a section headed "done, on
+the machine" still costs a page to skip.
+
+**Before deleting, check the section is not the only copy.** Evidence of
+a run goes in `VERIFIED.md`, how it was reached goes in `PROGRESS.md` as
+a milestone, a platform fact that cost hours goes in `MACOS-NOTES.md`, a
+property of the code that is easy to undo goes in a comment *at* that
+code, and a settled decision goes in `CLAUDE.md`. If the fact is already
+in its own home — and it usually is, because that is where it was
+supposed to go — the section here was a duplicate and deleting it loses
+nothing. If it is not, move it there first.
+
+**Then repair the pointers.** A section number that still resolves but
+now means something else is worse than a dangling one, and
+`tools/check_docs.py` cannot see it: it checks that a routed section
+exists, not that it is still the one being cited. Grep the number.
+
+This is `CLAUDE.md` decision 29's reasoning — a stale comment gets
+ignored, a stale instruction sheet gets *obeyed* — applied to the file
+that exists so that `CLAUDE.md` does not have to track state.
+
 ---
 
 ## 1. Out of scope, on purpose
@@ -151,50 +179,31 @@ relitigated.
 
 ## 2. Missing, in the order that unblocks the most
 
-### 2.1 Asynchronous completion — closed but for interrupt level
+### 2.1 Asynchronous completion, at interrupt level
 
-**Closed.** The transfer engine is one cursor and one step
-(`mm_transfer_begin`, `mm_transfer_next`, `mm_transfer_finish`);
-`mm_transfer_read` is a loop over it and the driver's completion routine
-is the other thing driving it. Both branches run on a Macintosh Plus at
-1 MB — the asynchronous one and the *deferred* one, where Prime returns
-`MM_DRVR_IN_PROGRESS`, the host answers later, and `mm_drvr_complete`
-finishes the transfer and completes the caller through `IODone`. A volume
-mounts through the deferring host and the File Manager reads a file out of
-it. `PROGRESS.md` M16 and M32 have how that was reached, including the one
-real driver bug it found — `PBReadAsync` returns **1**, not `noErr`, when
-the host will finish later — and `probe.py --defer` is part of
-`make macprobe`, so the branch is exercised by the routine suite rather
-than by somebody remembering it.
+The *logic* of the deferred path is proved — Prime returns
+`MM_DRVR_IN_PROGRESS`, the host answers later, `mm_drvr_complete`
+finishes the transfer and completes the caller through `IODone`, and a
+volume mounts through a deferring host. The path **at interrupt level**
+is not, because the answer was delivered from application context.
 
-**What is left needs metal, not a decision and not code.** The *logic* of
-the deferred path is proved; the path **at interrupt level** is not,
-because the answer was delivered from application context. No host device
-on either emulator can defer — Mini vMac's `SONYEMDV.c` always completes
-inside `Sony_Prime`, and Basilisk II under Mac OS 8.1 reports the same
-`deferred 0` on a different emulator, CPU and System — which is why
-`testdrvr/mm_defer.c` exists at all. Closing it takes a real `.Sony` or a
-real SCSI driver that genuinely completes from an actual interrupt. It is
-carried in `VERIFIED.md` under what has never run anywhere, beside real
-hardware itself.
-
+No host device on either emulator can defer — Mini vMac's `SONYEMDV.c`
+always completes inside `Sony_Prime`, and Basilisk II under Mac OS 8.1
+reports the same `deferred 0` on a different emulator, CPU and System —
+which is why `testdrvr/mm_defer.c` exists at all. Closing it takes a real
+`.Sony` or a real SCSI driver that genuinely completes from an actual
+interrupt. It needs metal, not a decision and not code, and it is carried
+in `VERIFIED.md` under what has never run anywhere, beside real hardware
+itself.
 
 ### 2.2 Make a contiguous copy
 
-Fragmentation itself is no longer an item. Images in 7, 25, 26 and 80
-runs have been in front of a Macintosh Plus; the first three mount, out
-of a one-leaf extents tree and out of a two-level one, and the fourth is
-refused by name because `MM_MAX_EXTENTS` is 64. `VERIFIED.md` has the
-runs and `PROGRESS.md` M7, M8 and M33 have how each was reached. What
-follows is the only thing left in the area, and it is a convenience
-rather than a limit.
-
-Not built, and no longer an escape hatch for anything — nothing is
-refused on alignment grounds now. It is still worth having as an ordinary
-convenience, and as the answer for that fourth image: `PBAllocContig` a
-file of the exact size, copy the image into it, and mount that. It either
-gets contiguity or fails, which makes it a clean go/no-go rather than
-something that half-works.
+Not built, and not an escape hatch for anything — nothing is refused on
+alignment grounds. It is worth having as an ordinary convenience, and as
+the answer for an image in more than `MM_MAX_EXTENTS` runs, which is the
+one thing still refused: `PBAllocContig` a file of the exact size, copy
+the image into it, and mount that. It either gets contiguity or fails,
+which makes it a clean go/no-go rather than something that half-works.
 
 It shares its machinery with the shadow file (decision 7), so it is cheap
 once that exists. Its limitation is real and should be shown to the user
@@ -202,47 +211,10 @@ rather than discovered: it needs a contiguous free run the size of the
 whole image, and the volume that fragmented the file is often the volume
 that has no such run.
 
-### 2.3 ISO 9660 and High Sierra — mounted, and read
+### 2.3 ISO 9660 and High Sierra
 
-**Done, on the machine.** With Apple's Foreign File Access and its two
-File Access modules in the System Folder, an ISO 9660 volume mounts on
-`.MacMount`'s drive queue entry, the Finder lists what is inside it, and
-the File Manager reads a file out of it — on a Macintosh Plus under
-System 6.0.8 at the 1 MB floor target, and under 7.0.1. High Sierra
-mounts and reads through the third module on the same drive queue entry,
-and is identified and named apart from ISO 9660, because the two need
-different extensions installed and naming it wrong sends the user after
-the wrong file. `VERIFIED.md` has the runs, including a 2352-byte Mode 1
-CD track and a fragmented one; `PROGRESS.md` M19 and M24 have how each was
-reached.
-
-Nothing in MacMount changed to make that happen. The driver presents
-512-byte blocks, exactly as it did for HFS; the map is the same map; no
-code is selected by file system. That was the whole bet of this item and
-it is paid.
-
-**The sourcing problem is solved and pinned.** The translators never
-shipped as a standalone artefact — they are inside Apple's CD-ROM drive
-software, and one such distribution is an 800K floppy image on the
-Internet Archive. `tools/vmac/setup.sh` fetches it by URL and checks a
-SHA-256 like everything else there; `probe.py --extfs` and `panel.py
---extfs` install them, loose in the System Folder on System 6 and in
-Extensions on System 7, which is the one thing about installing an
-extension that is not the same on the two systems.
-
-**Both times this item moved, it was a fixture rather than the code**, and
-both times the failure was decision 19's shape — a volume that mounts and
-looks like it works. `iso_basic.iso` was written with `path table size 0`
-and Apple's translator finds directories through the path table, so the
-root came up empty; `hs_basic.iso` had a High Sierra path table record
-written the ISO 9660 way round. `tools/make_fixtures.py` writes both
-tables now, and the High Sierra layout was settled against a real disc —
-The PC-SIG Library on CD ROM, Ninth Edition (1990) — read over HTTP range
-requests. `MACOS-NOTES.md` has the record layout. Our own parser never
-needed path tables and still does not read them; a fixture that only
-satisfies the reader that wrote it is not a fixture.
-
-What is left, none of it architectural:
+Both mount and read, through Apple's Foreign File Access; nothing of ours
+is selected by file system. What is left, none of it architectural:
 
 - **The extensions are a dependency the user must supply.** MacMount
   cannot ship Apple's translators, so an ISO image mounts only on a
@@ -252,40 +224,23 @@ What is left, none of it architectural:
   System 6, `-58` on System 7), which is accurate and does not tell the
   user what to install. That is a string, and it belongs with §2.6.
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
-- **A hybrid disc** — `hybrid_apm_iso.img` — still exposes its HFS
-  partition by preference (decision 4 and `src/mm_detect.c`). Now that
-  both file systems demonstrably mount, which one a hybrid should offer
-  is a question with two working answers rather than one, and the panel
-  has nowhere to ask it. Not urgent; worth knowing it is now a choice.
+- **A hybrid disc** — `hybrid_apm_iso.img` — exposes its HFS partition by
+  preference (decision 4 and `src/mm_detect.c`). Now that both file
+  systems demonstrably mount, which one a hybrid should offer is a
+  question with two working answers rather than one, and the panel has
+  nowhere to ask it. Not urgent; worth knowing it is now a choice.
 
-### 2.4 Writing — built and measured, and **not offered by this build**
+### 2.4 Writing — parked, and what bringing it back costs
 
-**Read this first.** A writable mount worked, on the machine: on a
-Macintosh Plus under System 6.0.8 at the 1 MB floor and under 7.0.1, a
-block written straight at `.MacMount` read back, the base image's own
-bytes were unchanged, the shadow file held the change, and the File
-Manager created a file on the mounted volume, wrote it, flushed the volume
-and read it back out — the same on a fragmented Disk Copy 4.2 image whose
-shadow was itself in seven pieces. `PROGRESS.md` M26 has what it took and
-`VERIFIED.md` has the runs, marked as a record of what did run rather than
-a claim about what runs now.
-
-**It is parked** — `CLAUDE.md` decision 36 — so everything below describes
-a thing that is not in the running program, kept because it is what comes
-back.
+Writing is **parked**, `CLAUDE.md` decision 36, so everything here
+describes a thing that is not in the running program. It is an item
+because it is meant to come back, and decisions 6 through 11, 17 and 32
+are what it does when it does.
 
 *What is still here, untouched and still passing:* `src/mm_shadow.c`,
 `src/mm_merge.c` and their tests — `shadow`, `shadowvol`, `merge` and
 `write` in `make check`. That is the logic, and it is the expensive half
-to rebuild.
-
-*What went:* the wiring. Out of `MMDriver` — a second `MMExtentMap`, the
-presence bitmap, the promotion buffer, the shadow status call. Out of
-`mac/mm_mac.c` — `MMShadowFile` and the two functions over it, and the
-two write denials that were conditions of the shadow rather than of
-writing. Out of the panel and out of MMProbe. It bought 3280 bytes of
-System 6 system heap; `PROGRESS.md` M28 has the measurement and where
-1344 of it went straight back out on capability.
+to rebuild. What went is the wiring.
 
 *To reconnect it:* give `MMMountSpec` its shadow map, geometry and
 reference number back; give `MMDriver` the second map, the bitmap and the
@@ -294,27 +249,10 @@ in front of `mm_shadow_read` / `mm_shadow_write`; point
 `drvr_setup_device` at `drvr_write_blocks` again; restore
 `mm_mac_shadow_create` / `_discard`; and set `MM_WRITE_IMPLEMENTED` to 1.
 The git history has all of it — the commit that parked it is the archive.
-It spends `MM_MAX_EXTENTS` and `MM_DRVR_BOUNCE_BYTES` again — both
-constants carry the whole trade in `include/macmount.h` — and
-**it needs a run at the 1 MB floor before it is believed**, because
-failing there is what it did the first time.
-
-*Two harnesses refuse rather than mislead.* `tools/vmac/panel.py --write`
-clicked a checkbox that is now inactive; `tools/vmac/probe.py --write` put
-a marker file on the test volume that MMProbe no longer reads. Each would
-have built a volume, booted a Macintosh, mounted read-only and reported it
-as a write. Both now stop before anything is built or booted.
-
-Read-only is still the default and still announced both ways —
-`writeProt` in `DrvSts` *and* `wPrErr` from Prime — because the
-announcement is what makes the File Manager mark the VCB read-only and
-skip rewriting the master directory block. And two things the machine
-changed are `CLAUDE.md` decisions 32 and 33: the shadow is the size of the
-volume rather than of the image file and is preallocated rather than
-necessarily contiguous, and the unmount happens in application context
-rather than inside the driver's eject, because a driver calling
-`PBUnmountVol` on its own writable volume deadlocks against its own
-request queue.
+It spends `MM_MAX_EXTENTS` and `MM_DRVR_BOUNCE_BYTES` again, both of
+which carry the whole trade in `include/macmount.h`, and **it needs a run
+at the 1 MB floor before it is believed**, because failing there is what
+it did the first time.
 
 What is left, in the order it matters:
 
@@ -325,35 +263,27 @@ What is left, in the order it matters:
   clicked. The same image read-only on System 7 is fine, the same image
   writable on System 6 is fine, the same image writable on System 7 with
   no `Desktop` file on it is fine, and `MMProbe --write` on System 7 —
-  the same driver with no Finder — is green on every check. So the
+  the same driver with no Finder — was green on every check. So the
   driver's I/O is not what is wrong, and nothing narrower than "the
   conversion" has been established.
 
-  It is not worked around. Writing on System 7 is not disabled, because
+  It was not worked around. Writing on System 7 was not disabled, because
   disabling it would mean testing a system version, which decision 13
   forbids and which would be wrong anyway — the conversion is what
   fails, not the system. What would close it is a debugger on the machine
   at the moment it bombs, which means answering the one open question
   this project still has: which debugger runs on a 68000.
 
-  The panel tier runs the System 7 writable sequence with `--no-prime`
-  so that there is no desktop file to convert, and `VERIFIED.md` says so
-  rather than letting a green run imply the case is covered.
-
 - **Merging is not built, so changes are discarded at unmount.** The
   state machine exists and is tested as pure logic (`src/mm_merge.c`,
   `tests/unit_write.c`); what does not exist is anything to drive it.
-  The panel says so in the status line meanwhile, before the user writes
-  anything, which is decision 3 applied to data rather than to a
-  checkbox.
 
-  **Two costs, and they are not the same size.** This item said, when it
-  was written, that driving a merge needs the shadow to *survive* an
-  unmount — a header carrying the base's fingerprint (decision 10), the
-  presence bitmap written into it, somewhere in the panel to say "merge".
-  That is true of merging in a **later session** and not of merging **at
-  unmount**, which is the case a user actually wants and which needs none
-  of it:
+  **Two costs, and they are not the same size.** Driving a merge needs
+  the shadow to *survive* an unmount — a header carrying the base's
+  fingerprint (decision 10), the presence bitmap written into it,
+  somewhere in the panel to say "merge" — only for merging in a **later
+  session**. Merging **at unmount**, which is the case a user actually
+  wants, needs none of it:
 
   - the presence bitmap can be read straight out of `dCtlStorage` while
     the volume is still mounted, which is application context and a block
@@ -371,18 +301,18 @@ What is left, in the order it matters:
   Note that the shadow being volume-indexed makes merge-to-a-copy produce
   a **raw image**, whatever the base's container was. Merging back into a
   Disk Copy 4.2 file means writing through the container's own map — not
-  kept in `MMCapture` any more, rebuilt with `mm_build_map` — and
-  rewriting the checksum in its header, which is stale the moment any
-  payload byte changes. Both are application-context arithmetic and not
-  the driver's problem.
+  kept in `MMCapture`, rebuilt with `mm_build_map` — and rewriting the
+  checksum in its header, which is stale the moment any payload byte
+  changes. Both are application-context arithmetic and not the driver's
+  problem.
 
 - **Writing straight to the image is possible and is deliberately not
   done.** Asked and answered rather than never considered, because the
-  code makes it look free: `shadow_io` in the driver is already generic
-  over which map it is handed, so a direct write is `drvr_base_read` with
+  code makes it look free: `shadow_io` in the driver is generic over
+  which map it is handed, so a direct write is `drvr_base_read` with
   `src` instead of `dst`, and it would need no shadow file, no presence
-  bitmap, no second extent map — the eight kilobytes `CLAUDE.md` decision
-  34 had to find, handed back.
+  bitmap, no second extent map — the kilobytes `CLAUDE.md` decision 34
+  had to find, handed back.
 
   What stops it is decision 6, and decision 1's reasoning under it: a
   read/write mount dirties the image **even when the user touches
@@ -406,32 +336,27 @@ What is left, in the order it matters:
   per mount. Reads go the same way because a written block has to read
   back as what was written, and only the presence bitmap knows which
   those are. Decision 14 keeps the synchronous path canonical everywhere
-  in any case; the counters behind the driver's kMMShadowCode status call
-  said which ran rather
-  than leaving it to be inferred. Making it asynchronous is a state
-  machine with several stages and nobody waiting on it: a floppy image is
-  the case that matters (decision 17) and it is already fast.
+  in any case. Making it asynchronous is a state machine with several
+  stages and nobody waiting on it: a floppy image is the case that
+  matters (decision 17) and it is already fast.
 
-- **The bitmap ceiling was 128 MB.** MM_DRVR_PRESENCE_BYTES was 256 —
-  2048 clusters, which is 1 MB at the 512-byte cluster a Plus picks for a
-  floppy image and 128 MB at the largest. It was 512 until decision 34
-  spent it on the write path fitting in a System 6 system heap at all,
-  and this line said so for a day after it stopped being true, which is
-  what `CLAUDE.md` decision 29 is about happening to a file allowed to
-  track state. The constant is gone now, with the bitmap (decision 36),
-  and the ceiling comes back with them. Past that,
-  `kMMWriteDeniedTooBigToShadow` next to the checkbox. Raising it is one
-  constant and a byte of system heap per eight clusters; it has not been
-  raised because a 650 MB image also needs 650 MB free beside it, which
-  is the other refusal and the one a user meets first.
+- **The bitmap ceiling was 128 MB**, and comes back with the bitmap.
+  The presence bitmap was 256 bytes — 2048 clusters, which is 1 MB at the
+  512-byte cluster a Plus picks for a floppy image and 128 MB at the
+  largest — and its constant went with the wiring, so whoever reconnects
+  it chooses the number again. Past the ceiling,
+  `kMMWriteDeniedTooBigToShadow` next to the checkbox. Raising it costs a
+  byte of system heap per eight clusters and is not worth doing, because
+  a 650 MB image also needs 650 MB free beside it, which is the other
+  refusal and the one a user meets first.
 
 - **Contiguity is not knowable in advance.** The checkbox can say whether
   there is enough free space, because the VCB counts free allocation
   blocks; it cannot say whether any of it is in one run, and HFS offers
   no call that does. A shadow that ends up in pieces is therefore
-  discovered rather than predicted — which now costs nothing, since
-  pieces are fine. What is still discovered rather than predicted is
-  running out of space between the check and the allocation.
+  discovered rather than predicted — which costs nothing, since pieces
+  are fine (decision 32). What is still discovered rather than predicted
+  is running out of space between the check and the allocation.
 
 - **One writable mount at a time**, like one mount at a time.
   `MM_DRVR_MAX_MOUNTS` is 1 and the presence bitmap is a field of the
@@ -451,48 +376,23 @@ What is left, in the order it matters:
   application context, and there is nowhere to hand it to when the Finder
   is what asked.
 
-- **The write path cost about eight kilobytes of System 6 system heap**,
-  and three constants were reduced to fit it at the 1 MB floor —
-  `CLAUDE.md` decision 34. What is not built is any way to raise them
-  again on a machine that has room: they are compile-time constants, and
-  decision 12's "additions gated by capability" would want them chosen at
-  Open time from `FreeMem`. That is a real item and it is cheap; nothing
-  depends on it yet because the floor is what has to work.
+- **Nothing chooses the constants at Open time.** `MM_MAX_EXTENTS`,
+  `MM_DRVR_BOUNCE_BYTES` and the presence bitmap are compile-time
+  numbers, and decision 34's trade against the 1 MB floor is paid by
+  every machine including the ones with room. Decision 12's "additions
+  gated by capability" would want them chosen from `FreeMem` when the
+  driver opens. Cheap, and nothing depends on it, because the floor is
+  what has to work.
 
+### 2.5 Mac OS 9
 
-### 2.5 Systems above 6.0.8 — 7.0.1, 7.5.3, 8.1 and 9.2.2 all run
-
-**Closed except for Mac OS 9, and that is a port question rather than a
-bug.** System 7.0.1 and 7.5.3 run on the same emulated Macintosh Plus —
-same 68000, same 128K ROM, only the System changed — and Mac OS 8.1 runs
-on an emulated Quadra 650, which is a different machine as well as a
-different System. Images mount and read back on all of them, including
-fragmented ones out of the extents overflow B-tree, and nothing is
-selected by system version or by machine because there is nothing to
-select. That converts `CLAUDE.md`'s "the virtual-volume layer is identical
-from System 6 to 9.2.2" from a design claim into a result.
-`PROGRESS.md` M11, M29 and M30 have the runs; `VERIFIED.md` has the
-numbers.
-
-On Mac OS 9.2.2, on QEMU's `mac99`, the panel opens in Platinum chrome at
-the size the System 6 `DITL` gives it and can be clicked, and MMProbe —
-the same 68K code — runs under Mac OS 9's own 68K emulator, which is the
-only evidence for "a 68K `DRVR` runs everywhere, including under emulation
-on PPC" that is not reasoning. `PROGRESS.md` M31.
-
-**And then MacMount stops, which is the real result of that tier.**
-
-`FSFCBLen` is **4** on Mac OS 9.2.2 where it is 94 on System 6.0.8,
-7.0.1, 7.5.3 and Mac OS 8.1. `fcb_at` in `mac/mm_mac.c` reads the File
-Manager's file control block array to find a file's first three extents —
-what every disk mounter of the period did, and what `MACOS-NOTES.md`'s "a
-file's extents are available from no documented call" is about — and it
-refuses unless that global says 94, because a File Manager whose FCBs are
-a different size is one whose FCBs it would be reading blind. The capture
-returns `kMMErrUnsupported` and the panel reads "MacMount does not support
-this system." rather than blaming the image. The guard was written for
-safety and turned out to be load-bearing on a system that did not exist
-when it was written — decision 19 holding somewhere nobody had tried it.
+MacMount does not run on Mac OS 9.2.2, and the refusal is correct rather
+than a bug: `FSFCBLen` is 4 there where every system below says 94, so
+`fcb_at` in `mac/mm_mac.c` declines to read a file control block array
+whose shape it does not know, the capture returns `kMMErrUnsupported`,
+and the panel says "MacMount does not support this system." That is
+decision 19 holding on a system that did not exist when it was written.
+`MACOS-NOTES.md` has the measurement.
 
 **What supporting Mac OS 9 would take:**
 
@@ -511,36 +411,13 @@ when it was written — decision 19 holding somewhere nobody had tried it.
   Standard on purpose, and a user's real Mac OS 9 disk will not be.
 
 None of that is started and none of it is needed for the floor target.
+Nothing is above it: 9.2.2 is the last classic Mac OS and this project's
+stated ceiling.
 
-**What is left above that:** nothing. 9.2.2 is the last classic Mac OS and
-this project's stated ceiling. What no tier can close is a 68000 above
-System 7.5.3 — Mac OS 8.1 will not run on a Macintosh Plus — so "no code
-is selected by system version" is shown across four systems and "none by
-machine" across three machines, and never both at once past 7.5.3.
+### 2.6 The control panel
 
-### 2.6 The control panel — built, and what it does not do yet
-
-`mac/mm_cdev.c`, `mac/mm_cdev.r`. It chooses an image, mounts it, unmounts
-it and says what the state is, on System 6.0.8, System 7.0.1 and Mac OS
-8.1, and `VERIFIED.md` has the row-by-row. The capture behind it is
+`mac/mm_cdev.c`, `mac/mm_cdev.r`. The capture behind it is
 `mac/mm_mac.c`, which `MMProbe` calls too; do not write a second one.
-
-Three items that used to be here are closed: the image file is no longer
-held open with only the panel able to close it, every image a user could
-plausibly point the panel at has been mounted by clicking, and the Trash
-gesture is exercised on System 7 as well as System 6. `PROGRESS.md` M18
-and M30 have what closing them found — including that this document,
-`MACOS-NOTES.md` and a comment in `driver/mm_drvr.c` all had the System 6
-teardown backwards for as long as only one system reached that row.
-
-One property from the first of those is load-bearing and easy to undo:
-**the `kMMOrphanRefCode` Status call clears what it returns**, so the
-orphaned file reference number is handed out exactly once. A reference
-number closed twice names whatever opened next by the second time. What
-was measured is the driver half; that the panel then closes the file is
-three lines of application C that no run observes, because nothing
-displays it and proving it from the outside means deleting the image in
-the Finder and seeing it go. Worth doing if it is ever suspected again.
 
 What is left, in the order it matters:
 
@@ -582,25 +459,10 @@ in its own head. A preferences file in the System Folder is the period
 answer. Note that decision 5 stands whatever happens here: the *write*
 choice is never remembered, only which file to mount.
 
-### 2.7 Companion log reader — built, and one path unexercised
+### 2.7 Companion log reader
 
-**Done.** `kMMLogReadCode` is implemented in `driver/mm_drvr.c`,
-`mm_mac_log_read` is the client in `mac/mm_mac.c`, and `mac/mm_logapp.c`
-is MMLog: it finds an already-installed `.MacMount`, shows the newest
-lines of its ring, and saves them to a TEXT file. `PROGRESS.md` M17 has
-what it delivered and `VERIFIED.md` has where it has run.
-
-Two properties are load-bearing and easy to undo by accident:
-
-- **It must never install the driver.** It carries no `DRVR` resource for
-  that reason. Opening `.MacMount` allocates fresh storage and
-  initialises an empty ring, so an app that opened it would show a
-  one-line log — destroying the evidence in exactly the case where the
-  question is why nothing is installed.
-- **Reading does not clear the ring**, so asking twice gives the same
-  answer plus whatever happened in between.
-
-What is left:
+MMLog is `mac/mm_logapp.c`; the driver end is `kMMLogReadCode` and
+`mm_mac_log_read`. What is left:
 
 - **A wrapped ring has never been displayed on a Macintosh.** The longest
   log a run has produced is 224 bytes of 2048, so neither the dropped
@@ -617,78 +479,11 @@ What is left:
   and `mm_mac_log_read` is where it would come from. Not built: the
   panel's window is full, and §2.6 has better uses for the space.
 
-The busy path — a Status call arriving while the driver has a request
-outstanding, which a queued call can never answer — used to be here and is
-closed. The check and the fallback read out of `dCtlStorage` live in
-`mm_mac_log_read` rather than in the app, and `probe.py --defer` asks for
-the log at exactly that moment. What made it reachable was moving the
-code, not writing more of it.
-
-### 2.8 Image formats — the container axis is built
+### 2.8 Image formats
 
 Three axes, and this is the container one. The file system axis is §2.3
 (ISO 9660 and High Sierra) and §2.9 (MFS). Part 1 above has what is
-refused on purpose.
-
-**Nothing is left on this axis.** MacBinary wrappers, multi-track discs
-through a cue sheet, 2448-byte tracks and 524-byte tagged floppy dumps in
-both tag orders are all built, and all four have mounted on a Macintosh
-Plus under System 6.0.8 at the 1 MB floor. `PROGRESS.md` M20, M21 and M23
-have what each took; `VERIFIED.md` has the runs. Mode 2 / XA — including
-2336-byte sectors — and multi-session discs are refused on purpose, and
-part 1 has why.
-
-**What every one of them turned on was recognition rather than
-mechanism**, and it is the same hazard each time: a container accepted
-wrongly shifts every block of the volume, which mounts and looks like it
-worked. So none of them guesses.
-
-- A MacBinary I header has no signature at all, so `src/mm_macbinary.c`
-  tests the shape *and* the arithmetic — the padded fork lengths have to
-  account for the whole file, within the 127 bytes a writer may leave off
-  the end — and a file declaring a MacBinary II/III header CRC has to
-  pass it. Every other fixture in the tree is run through
-  `mm_macbinary_parse` and must be rejected (`test_detect_false_positives`),
-  because a container recognised by shape can only be trusted if it
-  refuses everything else.
-- Nothing in a sector says whether 96 bytes of subchannel follow it, so
-  `cd_sector_size` asks where the *next* sync pattern falls; only a
-  one-sector file falls back on which size divides it.
-- The 524-byte tag order is not guessed either: `detect_524` builds the
-  map each way and keeps the one with a master directory block at byte
-  1024, so a wrong offset fails rather than shifting the volume.
-- A cue sheet is a *hint*. `mm_detect_cue` detects inside the window the
-  sheet implies and keeps the answer only if the sector form, the file
-  system and the volume's own size all agree with the bytes.
-
-And what proves the sector layouts is not the geometry but the bytes:
-`test_detect_geometry` reads the whole volume through the composed map and
-compares it with the image the fixture was made from, block by block. A
-96-byte or 12-byte drift is invisible in the first sector and certain by
-the fourth, and a check of `sectorSize` alone would not see it. Both were
-mutation-tested — forcing 2352, and swapping the tag order — and both
-turned that test red.
-
-**The track limit is 99**, which is Red Book's own, so no disc that exists
-can reach it. The truncation machinery stays and is now unreachable by any
-legal disc, which is where it belongs. One piece of it is load-bearing and
-not obvious: `MMCueSheet.beyond` keeps the first track that did *not* fit,
-because without it the last track that did fit would be the last of its
-file, `mm_cue_close_file` would give it everything to the end, and a data
-track in that position would present the dropped tracks as part of its
-volume — decision 19, arriving from the other direction.
-
-**A refusal names the format.** `MMFormatId` and `mm_format_text`, set by
-`name_refusal` in `src/mm_detect.c` and displayed by the panel in place of
-the status line: DART, UDIF/`.dmg` (the `koly` trailer), StuffIt, BinHex,
-Zip and gzip, and Mode 2 / XA. It runs **only when nothing mounted**,
-which is what makes it safe to be generous — the answer was going to be a
-refusal either way, so being wrong about which unsupported format this is
-costs a word in a sentence rather than a mount. Anything it does not
-recognise still gets "Not a recognised disk image", and `garbage.bin` is
-the test that says so.
-
-What is left, and neither is architectural:
+refused on purpose. Nothing is left on the container axis but these two:
 
 - **No real DART archive has been through it**, which is the format a
   user of these machines is most likely to be holding. Nothing reachable
@@ -703,80 +498,40 @@ What is left, and neither is architectural:
   time, which is what the exercise was for: a shape test that only ever
   sees files this repository wrote proves it agrees with itself.
 - **The truncated-sheet case has not run on a Macintosh**, since no disc
-  has more than ninety-nine tracks and no fixture pretends to. The
-  sentence it produces is held to the panel's width by
-  `tests/unit_text.c` instead.
+  has more than ninety-nine tracks — Red Book's own limit — and no
+  fixture pretends to. The sentence it produces is held to the panel's
+  width by `tests/unit_text.c` instead.
 
-### 2.9 MFS — mounted, and read, and it stops at System 7
+### 2.9 MFS on Mac OS 8 and 9
 
-**Done, on the machine.** `mfs_400k.img` mounts on a Macintosh Plus under
-System 6.0.8 at the 1 MB floor and under System 7.0.1, the root lists
-`Read Me`, and the File Manager reads its 27 bytes back. The control panel
-mounts it by clicking, with the Finder resident at the floor, and the
-Finder opens the volume. `make macmfs` is the three runs behind that and
-`VERIFIED.md` has them.
+MFS mounts and reads on every System a Macintosh Plus can run. It does
+**not** mount on Mac OS 8.1: Apple took MFS out of the File Manager, so
+`-58`, `extFSErr`, and there is no code path of ours to disable.
 
-**Nothing in MacMount changed**, which is the second time that has been
-the result: MFS is in ROM beside HFS on every target machine, so unlike
-ISO 9660 it needs no translator installed and unlike High Sierra it needed
-no second reading of a structure. What was wrong was the fixture — a
-master directory block with 400 KB of zeros behind it — which is the third
-time *that* has been the result, after `iso_basic.iso` and the High Sierra
-path table records. `PROGRESS.md` M25 has what `build_mfs` writes now, why
-the fixture is checked by the ROM's own File Manager before MacMount sees
-it, and how `say_asked_blocks` says *which* file system mounted rather
-than only that something did.
-
-**And it stops at System 7.** MFS does *not* mount on Mac OS 8.1 — `-58`,
-`extFSErr`, run twice on the Quadra tier to separate the system's answer
-from MMProbe's own measuring stub. Apple took MFS out of the File Manager
-after System 7 and a Mac OS 8 machine has nothing that can read one. The
-map is right in the same photograph — 62 blocks compared, all agreeing —
-so this is a capability the platform removed rather than anything to fix,
-and there is no code path of ours to disable: `CLAUDE.md` decision 12's
-"a feature absent on a platform is a code path that never needs testing
-there", arriving for the first time.
-
-**And Mac OS 8 does not decline it politely.** With none of MacMount
-involved — the fixture handed to Basilisk II as an ordinary disk — the
-Mac OS 8.1 Finder bombed, "error type 41", where the same boot with an
-HFS image in its place mounted it on the desktop. `MACOS-NOTES.md` has
-the pair.
-
-**The window is narrower than "after System 7", and it is worth having
-exactly.** Apple removed MFS *writing* in Mac OS 7.6.1 — because writes to
-an MFS volume "often resulted in errors or system hangs", which is the
-same direction of travel as the bomb above — and removed MFS altogether in
-Mac OS 8.0. So: **7.5.5 and earlier read and write, 7.6 and 7.6.1 read
-only, 8.0 and later nothing.**
-
-**Which means MFS never stops working on the target machine.** Mac OS 7.6
-needs a 68030; a Macintosh Plus tops out at 7.5.5. So every System the
-floor target can run is inside the read/write window, and the loss appears
-only on machines that by definition are not the floor target. That is the
-whole of what this costs the product.
+**The window is worth having exactly.** Apple removed MFS *writing* in
+Mac OS 7.6.1 — because writes to an MFS volume "often resulted in errors
+or system hangs" — and removed MFS altogether in Mac OS 8.0. So: **7.5.5
+and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and later
+nothing.** Mac OS 7.6 needs a 68030 and a Macintosh Plus tops out at
+7.5.5, so every System the floor target can run is inside the read/write
+window, and the loss appears only on machines that by definition are not
+the floor target.
 
 **And no period software closes it.** Nothing was found that lets Mac OS 8
 or 9 mount an MFS volume — the preservation community's own summary of
 reading old Mac disks is "OS 9 ain't gonna cut it. Nor is OS 8", and names
 no utility. **That is the asymmetry that makes §2.3's precedent not
-apply here**: ISO 9660 was cancelled as our work because Apple's Foreign
-File Access already existed and could simply be installed. For MFS on
-Mac OS 8 there is nobody's module to install, so the choice really is
-between writing one and refusing by name.
-
-If one is ever written, the format reference is Apple's own **MFSLives**,
-a sample VFS plug-in giving read-only access to MFS. It is for Mac OS X
-10.4 and later, so none of its code is usable here — what it is good for
-is being a second reading of the on-disk structures that is not ours,
-which is the check `tools/make_fixtures.py`'s MFS builder never had.
+apply**: ISO 9660 was cancelled as our work because Apple's Foreign File
+Access already existed and could simply be installed. For MFS on Mac OS 8
+there is nobody's module to install, so the choice really is between
+writing one and refusing by name.
 
 **This is a recorded limitation and nothing is queued against it.**
 Decided rather than deferred by inattention: MFS on Mac OS 8 and 9 costs
 the floor target nothing, no period module exists to install, and the
 alternative is the largest subsystem this project could take on. It may be
 returned to. What follows is what the three routes would cost, written
-down now while the measurements are fresh, so that returning to it is a
+down while the measurements were fresh, so that returning to it is a
 decision and not a re-investigation.
 
 - **Refuse by name.** `mm_detect` already says the volume is MFS before
@@ -784,15 +539,15 @@ decision and not a re-investigation.
   to turn a refusal into a sentence — that is what makes the panel say
   "DART: compressed, cannot be mounted" instead of a number. The same
   shape here: on a system that cannot read MFS, say so and do not offer
-  the mount. Given the bomb above, that is protective rather than merely
-  tidier.
+  the mount. Given that a Mac OS 8.1 Finder *bombs* on an MFS disk with
+  none of MacMount involved — `MACOS-NOTES.md` has the pair — that is
+  protective rather than merely tidier.
 
   The capability has to be **probed, not version-tested** (decision 13),
   and no Gestalt bit for MFS is known here — so the probe is the mount
   itself: `extFSErr` on a volume we detected as MFS is the answer, and
   the panel says it in words instead of showing `-58`. One branch and one
-  string, and the cheapest of the three by a wide margin — but not built,
-  because nothing here is.
+  string, and the cheapest of the three by a wide margin.
 
 - **Write an MFS external file system.** The only route that actually
   mounts. The hook machinery exists — `mac/mm_extfs.S` sits in `ToExtFS`
@@ -802,11 +557,15 @@ decision and not a re-investigation.
   it may not call the File Manager; its reads go through our own driver
   at composed device offsets, which is the path everything here already
   uses. It would be an addition gated by capability so it never loads on
-  a Plus (decision 12). Note that §2.3 cancelled exactly this shape of
-  work for ISO 9660 because Apple's module existed; here nobody's does.
-  It is the largest single piece of work this project could take on, and
-  it buys one file system on the two systems least likely to be holding
-  one.
+  a Plus (decision 12). It is the largest single piece of work this
+  project could take on, and it buys one file system on the two systems
+  least likely to be holding one.
+
+  If it is ever written, the format reference is Apple's own **MFSLives**,
+  a sample VFS plug-in giving read-only access to MFS. It is for Mac OS X
+  10.4 and later, so none of its code is usable here — what it is good for
+  is being a second reading of the on-disk structures that is not ours,
+  which is the check `tools/make_fixtures.py`'s MFS builder never had.
 
 - **Convert instead of mount** — write an HFS copy of the image, which
   then mounts anywhere. Application context, no driver work, and it
@@ -814,7 +573,7 @@ decision and not a re-investigation.
   writing is parked (decisions 35 and 36), and it is arguably
   MacExtract's job rather than a mounter's.
 
-What is left, none of it architectural:
+And two smaller things, neither architectural:
 
 - **Only one MFS volume has ever been mounted**, and this repository
   wrote it. A real MFS floppy image — there are many on the Internet
@@ -828,7 +587,3 @@ What is left, none of it architectural:
   the seam cases are already covered by three other formats including one
   whose seams fall inside a sector payload. Cheap to run if it is ever
   doubted.
-- **Writing to an MFS volume** is §2.4 like everything else, and is
-  further away here than for HFS: MFS has no allocation bitmap in the HFS
-  sense, and the parked shadow's presence bitmap does not care, but
-  nothing has been thought through and nothing should be assumed.
