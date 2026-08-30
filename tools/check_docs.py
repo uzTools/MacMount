@@ -16,6 +16,10 @@ So this checks the claims that can be checked mechanically:
   4. the documents a new session is told to read are all present
   5. every Markdown file is named by CLAUDE.md, so a new document cannot
      be added and then go unmentioned to the session that needs it
+  6. every section START-HERE.md routes to actually exists, under that
+     heading, in the file it names — a routing file that points at a
+     renamed section sends a session to nothing and costs more than
+     having no router at all
 
 It cannot check that the prose is right. It can check that nothing it
 points at has been deleted, which is the failure that actually happens.
@@ -44,6 +48,15 @@ PATH_RE = re.compile(r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+)`")
 MAKE_RE = re.compile(r"`make ([a-z0-9_]+)`")
 # Our own identifiers.
 IDENT_RE = re.compile(r"`(mm_[a-z0-9_]+|kMM[A-Za-z0-9_]+|MM_[A-Z0-9_]+)`")
+
+# The routing file, and how it names a section of another document:
+#     `VERIFIED.md` § `Tiers`
+# The heading it points at may carry backticks of its own, so both sides
+# are compared with backticks stripped.
+ROUTER = "START-HERE.md"
+ROUTE_RE = re.compile(r"`([A-Za-z0-9_.-]+\.md)` § `([^`]+)`")
+# A milestone named in the routing table, e.g. M21.
+MILESTONE_RE = re.compile(r"\bM([0-9]+)\b")
 
 # Named in the documents but deliberately not in the tree: emulator
 # artefacts setup.sh fetches, and directories that only exist after a build.
@@ -110,6 +123,43 @@ def main():
                 problems.append("%s names %s, which is defined nowhere in "
                                 "the tree" % (doc, ident))
 
+    # 6. The routing file's section references have to resolve.
+    router_path = os.path.join(REPO, ROUTER)
+    if os.path.exists(router_path):
+        router = open(router_path, encoding="utf-8").read()
+        headings = {}
+        for doc in markdown_files():
+            body = open(os.path.join(REPO, doc), encoding="utf-8").read()
+            headings[doc] = set(
+                h.replace("`", "").replace("*", "").strip()
+                for h in re.findall(r"^#+ (.+)$", body, re.M))
+        for doc, section in ROUTE_RE.findall(router):
+            want = section.replace("`", "").replace("*", "").strip()
+            if doc not in headings:
+                problems.append("%s routes to %s, which does not exist"
+                                % (ROUTER, doc))
+            elif not any(h == want or h.startswith(want)
+                         for h in headings[doc]):
+                problems.append("%s routes to \"%s\" in %s, which has no "
+                                "such heading" % (ROUTER, want, doc))
+        # The milestone index must not name a milestone that is not there.
+        # The check is per table cell rather than by one regex over the
+        # line: a pattern that has to span "M0, M2, M6" is easy to write
+        # so that it silently matches only the one-milestone rows, which
+        # is what the first version of this did.
+        prog = open(os.path.join(REPO, "PROGRESS.md"), encoding="utf-8").read()
+        have = set(re.findall(r"^## (M[0-9]+) ", prog, re.M))
+        for line in router.splitlines():
+            if not line.startswith("|"):
+                continue
+            cell = [c.strip() for c in line.strip().strip("|").split("|")][-1]
+            if not re.fullmatch(r"M[0-9]+(\s*,\s*M[0-9]+)*", cell):
+                continue
+            for m in MILESTONE_RE.findall(cell):
+                if "M" + m not in have:
+                    problems.append("%s names milestone M%s, which "
+                                    "PROGRESS.md does not have" % (ROUTER, m))
+
     index = open(os.path.join(REPO, INDEX), encoding="utf-8").read()
     for doc in markdown_files():
         if doc != INDEX and ("`%s`" % doc) not in index:
@@ -122,8 +172,8 @@ def main():
         print("check_docs: %d problem(s)" % len(problems), file=sys.stderr)
         sys.exit(1)
 
-    print("check_docs: %d documents, every path, target and identifier "
-          "they name exists" % len(list(markdown_files())))
+    print("check_docs: %d documents, every path, target, identifier and "
+          "routed section they name exists" % len(list(markdown_files())))
 
 
 if __name__ == "__main__":

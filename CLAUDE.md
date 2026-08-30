@@ -502,15 +502,28 @@ Plus.
 
 
 This file holds the constraints and the settled decisions. It does not
-track state. The authoritative status is:
+track state. The rest is in five files, and **you are not meant to read
+them all** — together they are about 70,000 tokens, and almost none of it
+bears on any one task.
+
+**Read `START-HERE.md` first.** It is a routing file, about 1,500 tokens,
+holding no facts of its own: it says which section of which file a task
+needs, and how to read that section without reading the file.
 
 | file | holds | read it |
 |---|---|---|
-| `VERIFIED.md` | **what has actually been run, and where** — a table, with the gaps as empty cells | at session start, and before believing any claim |
-| `PROGRESS.md` | what each milestone delivered and what checked it | at session start |
-| `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each | at session start |
-| `MACOS-NOTES.md` | platform facts that cost hours and whose failure mode is a machine that stops | before touching the driver or anything on the Mac |
-| `README.md` | how to build and run, including the three emulators | first |
+| `START-HERE.md` | where everything is, and nothing else | first, and instead of the four below |
+| `VERIFIED.md` | **what has actually been run, and where** — a table, with the gaps as empty cells | **before believing any claim**, whatever the task |
+| `MACOS-NOTES.md` | platform facts that cost hours and whose failure mode is a machine that stops | before touching the driver or anything on the Mac — grep the headings, they *are* the facts |
+| `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each | the item for the area you are working in |
+| `PROGRESS.md` | what each milestone delivered and what checked it | the milestone that built the thing you are changing |
+| `README.md` | how to build and run, including the three emulators | for the build, the harnesses, or the contract in prose |
+
+Two of those are not task-scoped and must not be treated as though they
+were: check `VERIFIED.md` before claiming anything runs, and grep
+`MACOS-NOTES.md` before touching the driver or the Mac. Both are cheap —
+a heading list and one entry — and both exist because the failure they
+prevent is expensive.
 
 ## Coding rules
 
