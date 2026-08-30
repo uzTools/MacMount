@@ -913,7 +913,7 @@ container are two facts and are shown as two, because they are.
 
 The tagged one is `--no-prime`, so its Finder meets a read-only volume
 with no desktop file and says "please unlock the disk and try again":
-that is the System 6 behaviour §2.6 describes and not a fault of the
+that is the System 6 behaviour `README.md` describes and not a fault of the
 mount, which had already happened — "Mounted read-only on drive 7" is on
 the panel behind the alert. Priming it would mean handing Mini vMac a
 floppy whose sectors are 524 bytes, which is not a floppy it will take.
@@ -1133,7 +1133,7 @@ it to the emulator as an ordinary writable floppy for a single boot. Mini
 vMac will only take a raw image that way, so a Disk Copy 4.2 image has its
 payload cut out, primed, and put back with the header's data checksum
 corrected. An image made from a real disk already has one. See
-`OPEN_ITEMS.md` §2.6.
+`README.md`, "A hand-made image, and the desktop file it has not got".
 
 ## Never run anywhere
 

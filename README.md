@@ -353,6 +353,27 @@ place produces a plausible screen rather than an error. System 6 runs at
 1 MB there — a Finder, a Control Panel desk accessory and the panel in a
 Macintosh Plus, which is what one of those actually is.
 
+### A hand-made image, and the desktop file it has not got
+
+Point the panel at a disk image no Macintosh has ever written to, mount it
+on System 6, and the Finder alerts — "please unlock the disk and try
+again" — and puts the volume away again. The mount had already succeeded:
+"Mounted read-only on drive 7" is on the panel behind the alert.
+
+Nothing is wrong, and it is not MacMount's to fix. Every mount this build
+makes is read-only; that Finder wants to create a desktop file on any
+volume it shows; it cannot create one on a locked disk. It does exactly
+the same thing with a real locked floppy.
+
+An image made from a real disk already carries a desktop file and is
+fine. An image written by a tool on Linux does not. The way to give it one
+is to let a Finder write it once, with the image somewhere writable — a
+real Macintosh, or an emulator holding it as an ordinary floppy.
+`tools/vmac/panel.py` primes the fixtures exactly that way before a panel
+run, and Mini vMac will only take a raw image, so a Disk Copy 4.2 image
+has its payload cut out, primed, and put back with the header's checksum
+corrected.
+
 ## On a real Macintosh
 
 The one question the Linux tests cannot answer is where the image file

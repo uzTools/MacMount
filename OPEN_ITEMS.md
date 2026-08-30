@@ -224,11 +224,6 @@ is selected by file system. What is left, none of it architectural:
   System 6, `-58` on System 7), which is accurate and does not tell the
   user what to install. That is a string, and it belongs with §2.6.
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
-- **A hybrid disc** — `hybrid_apm_iso.img` — exposes its HFS partition by
-  preference (decision 4 and `src/mm_detect.c`). Now that both file
-  systems demonstrably mount, which one a hybrid should offer is a
-  question with two working answers rather than one, and the panel has
-  nowhere to ask it. Not urgent; worth knowing it is now a choice.
 
 ### 2.4 Writing — parked, and what bringing it back costs
 
@@ -428,27 +423,29 @@ What is left, in the order it matters:
   reports the number the system gave it (`-57` on System 6, `-58` on
   System 7), which is accurate and does not tell the user that Foreign
   File Access is what is missing. That is a string. §2.3.
-- **The Plus sequence reopens the panel where it could reactivate it.**
+- **No Plus run reactivates a panel that has been through a mount.**
   Not a defect, a coverage gap, and it hid two of them until Mac OS 8.1
   found them (`PROGRESS.md` M30). Closing the Control Panel and opening
   it again tests the panel decision 28 promises — a fresh cdev that
   remembers nothing. Reactivating the one already on screen tests the
-  panel a user actually has in front of them, which has been through a
-  load and a mount and a teardown. `tools/vmac/panel.py` only ever does
-  the first; `tools/bii/panel.py` does the second, and that is the whole
-  reason it found anything. A `--reactivate` variant of the System 6 and
-  System 7 runs would close it cheaply.
+  panel a user actually has in front of them.
 
-And one thing that is not MacMount's to fix, but which anybody using it
-will meet: **a System 6 Finder cannot create a desktop file on a read-only
-volume.** It alerts — "please unlock the disk and try again" — and puts
-the volume away again, exactly as it does with a real locked floppy. An
-image made from a real disk already has a desktop file; one written by a
-tool does not. `tools/vmac/panel.py` gives the fixtures one by handing the
-image to the emulator as an ordinary writable floppy for a single boot
-first. There is nothing to build here, but it is the first thing a user
-with a hand-made image will hit and it should be said somewhere they will
-read.
+  **Half of it is closed and the half that is left is the one that
+  matters.** `panel.py --getinfo` reactivates the panel on both Systems,
+  which is what says `activDev` reaches a cdev at all (`VERIFIED.md`).
+  What that run has not done by then is mount anything, so what gets
+  redrawn is a loaded image — not a panel that has been through a mount
+  and a teardown, which is the state Mac OS 8.1 found the two defects in.
+  A `--reactivate` variant of the System 6 and System 7 mount runs would
+  close the rest cheaply: `reactivate_panel` and `CP_TITLE` are already in
+  `tools/vmac/panel.py` and are what `--getinfo` uses.
+
+- **Nothing shows the image file being closed.** The driver's half is
+  measured — it hands its reference number back exactly once and the
+  second ask gives 0, on two Systems (`VERIFIED.md`) — but that is the
+  number and not the file. Seeing the file itself let go means unmounting
+  and then deleting the image in the Finder and watching it go, which no
+  run does. A step at the end of a panel run would close it.
 
 ### 2.6a Auto-mount at startup
 
