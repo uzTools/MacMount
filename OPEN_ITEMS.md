@@ -239,14 +239,34 @@ panel will install it — both run on System 6.0.8 at the 1 MB floor
   System, so there is nothing to install and the button has nothing to
   do.
 - **The list of disk labels has one label in it.** The box that asks for
-  the disk names it — "Macintosh CD-ROM Setup", measured off the image
-  `tools/vmac/setup.sh` fetches — and Apple shipped this software on
-  several disks over several years, so a user holding a different one is
-  told a name that is not on the disk in their hand. Adding a label is a
-  line in `mm_extfs_disk_name` in `src/mm_text.c` and nothing else: the
-  box lists whatever that returns, and `tests/unit_text.c` holds the
-  assembled list to the buffer it goes in, dropping a name whole rather
-  than cutting one in half.
+  the disk names it, and Apple shipped these files on several disks over
+  several years — so a user holding a different one is being told a name
+  that is not on the disk in their hand.
+
+  **The list lives in `mm_extfs_disk_name` in `src/mm_text.c`**, one
+  `case` per label, and that is the only copy. The table below is the
+  worklist: a row is filled in here, checked, and then added there.
+
+  | label, as the volume is named | what it came on | how it was established | in the code |
+  |---|---|---|---|
+  | `Macintosh CD-ROM Setup` | Apple CD-ROM software 5.0.1, December 1993, 800K floppy | volume name read off the image `tools/vmac/setup.sh` fetches | ✓ |
+  | | | | |
+
+  **What a row needs to be true.** The first column is the volume's own
+  name — what the Finder writes under the icon — and not the name of the
+  installer, the folder inside it or the product on the box; those differ
+  from it and only the volume name is what a user can read off a mounted
+  disk. The best establishment is the one above: mount an image of the
+  disk and read the name. A manual or a photograph of a label is weaker
+  and should say so in the third column rather than be written as though
+  it were measured.
+
+  Adding one costs a line and nothing else: the box lists whatever the
+  function returns, both of its text items already have spare lines for
+  the list to grow into, and `tests/unit_text.c` holds the assembled list
+  to the buffer it goes in — dropping a name **whole** rather than
+  cutting one in half, because a truncated name sends the user looking
+  for a disk that does not exist.
 
   **What it must not become is a table keyed on the system version.**
   The disk a user has is a fact about which CD-ROM drive kit they bought,
