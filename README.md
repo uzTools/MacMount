@@ -33,10 +33,49 @@ and CD images, Disk Copy 4.2, MacBinary wrappers, Mode 1/2352, Mode
 mount is refused *by name* — "DART: compressed, cannot be mounted", never
 "not a recognised disk image".
 
-The one gap in that is MFS above System 7: Apple took it out of the File
-Manager after 7.5.5, so an MFS volume is refused on Mac OS 8 and 9 by the
-system rather than by us. Every System a Macintosh Plus can run is inside
-the window.
+Two axes, so two tables. Nothing in MacMount is selected by file system
+or by system version, so a row is the same code everywhere along it —
+which is why the cells that are empty are *runs* that have not happened
+rather than work that has not been done. **✓** is run on that system,
+**·** is not run there, and **no** is a refusal with a reason under the
+table.
+`VERIFIED.md` is where each ✓ comes from.
+
+**File systems**
+
+| | 6.0.8 | 7.0.1 | 7.5.3 | 8.1 | 9.2.2 |
+|---|---|---|---|---|---|
+| HFS | ✓ | ✓ | ✓ | ✓ | no |
+| MFS | ✓ | ✓ | ✓ | removed by Apple | removed by Apple |
+| ISO 9660 * | ✓ | ✓ | ✓ | ✓ | no |
+| High Sierra * | ✓ | · | · | · | no |
+
+**Containers**
+
+| | 6.0.8 | 7.0.1 | 7.5.3 | 8.1 | 9.2.2 |
+|---|---|---|---|---|---|
+| raw image, floppy or CD | ✓ | ✓ | ✓ | ✓ | no |
+| Disk Copy 4.2 | ✓ | ✓ | ✓ | ✓ | no |
+| MacBinary wrapper | ✓ | · | · | · | no |
+| Apple Partition Map | ✓ | · | · | · | no |
+| Mode 1/2352 | ✓ | ✓ | · | ✓ | no |
+| Mode 1/2448 | ✓ | · | · | · | no |
+| 524-byte tagged sectors | ✓ | · | · | · | no |
+| cue sheet, mixed-mode disc | ✓ | ✓ | · | ✓ | no |
+
+\* **ISO 9660 and High Sierra need Apple's Foreign File Access**, which
+Mac OS 8.1 and later ship and System 6 and 7 do not — the panel's
+Install… button is for exactly that, and the section on it is below.
+
+**MFS above System 7.5.5 is Apple's removal, not ours.** MFS writing went
+in Mac OS 7.6.1 and MFS went altogether in 8.0, so an MFS volume is
+refused on Mac OS 8 and 9 by the system. A Macintosh Plus tops out at
+7.5.5, so every System the primary target can run is inside the window.
+
+**And Mac OS 9.2.2 is one refusal for the whole column**, not a gap per
+row: the panel opens and draws correctly, and then the capture stops
+because `FSFCBLen` is 4 there and 94 on every system below. The paragraph
+further down has it.
 
 Every byte goes File Manager -> `.MacMount` -> the host disk's own driver,
 and the File Manager never learns that the volume is a file on another
