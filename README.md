@@ -304,7 +304,7 @@ is the plain addition it always was.
 **There is no alignment reason left to refuse an image.** The only
 remaining refusal is a file in more runs than `MM_MAX_EXTENTS`, which is
 64. The remedy for that is a contiguous copy, which is not built —
-`OPEN_ITEMS.md` §2.2a.
+`OPEN_ITEMS.md` §2.2.
 
 ## The control panel
 

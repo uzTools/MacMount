@@ -845,8 +845,8 @@ static void run(void)
          * is also the only leaf, which is what a volume with one
          * fragmented image on it gives; 2 or more means the walk
          * descended through an index node to reach the records, which is
-         * a different branch of mm_btree.c and the one OPEN_ITEMS 2.2
-         * had never run on a machine.
+         * a different branch of mm_btree.c and the one that had never
+         * run on a machine until PROGRESS.md M33.
          */
         say2("xt tree depth   ", (long)cap.overflowDepth);
     }

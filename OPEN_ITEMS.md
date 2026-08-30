@@ -179,87 +179,22 @@ carried in `VERIFIED.md` under what has never run anywhere, beside real
 hardware itself.
 
 
-### 2.2 Fragmented images — **closed**
+### 2.2 Make a contiguous copy
 
-Every limit is closed and so is the residue. What is left is a tunable.
+Fragmentation itself is no longer an item. Images in 7, 25, 26 and 80
+runs have been in front of a Macintosh Plus; the first three mount, out
+of a one-leaf extents tree and out of a two-level one, and the fourth is
+refused by name because `MM_MAX_EXTENTS` is 64. `VERIFIED.md` has the
+runs and `PROGRESS.md` M7, M8 and M33 have how each was reached. What
+follows is the only thing left in the area, and it is a convenience
+rather than a limit.
 
-- ~~**More than three extents.**~~ Closed by `src/mm_btree.c`: the extents
-  overflow B-tree is walked at capture time, and a seven-run 800K image
-  mounts on a Macintosh Plus. The cap is now `MM_MAX_EXTENTS`.
-
-- ~~**The descent through index nodes.**~~ The residue, and closed on the
-  machine. It could not be reached by fragmenting the image harder: one
-  fragmented image puts two records in the extents overflow tree, a
-  512-byte leaf node holds twenty-two, so the tree of a volume with an
-  image on it is *always* exactly one leaf deep and the root is that
-  leaf. The tree is the volume's, not the file's, which is the way in —
-  `hfsvol.py`'s `--deep-tree` filler is five more fragmented files whose
-  only purpose is to fill the leaf and force a root index node above it.
-
-  Then a 26-run Disk Copy 4.2 image out of a depth-2 tree, on a Macintosh
-  Plus under System 6.0.8 at the 1 MB floor: 23 runs from the tree, all 25
-  of its seam blocks agreeing, mounted and read. And the same volume
-  through the panel with the Finder resident, 25 and 26 pieces, both
-  mounted by clicking. `VERIFIED.md`.
-
-  The probe says `xt tree depth` for exactly this reason — `depth 1` and
-  `depth 2` are different code in `descend`, and without the number a run
-  cannot say which of them it exercised. It is checked twice: on the host
-  before the emulator starts, off the finished volume, because hfsutils
-  decides where the bytes go and a deep run that quietly got a one-leaf
-  tree would draw the same screen as the ordinary fragmented run.
-
-- ~~**Sector alignment.**~~ Closed by addressing the volume in bytes. An
-  extent may end part-way through a 512-byte block, so a fragmented Disk
-  Copy 4.2 image mounts and reads back on a Macintosh Plus with six of its
-  blocks assembled from two places on the disk each.
-
-- ~~**Sectors split mid-payload.**~~ Closed by `sectorSkew`, a seventh
-  field in `VExtent` that says how far into its payload an extent begins.
-  A 2352-byte Mode 1 track in five runs, with a payload split across two
-  places on the disk, composes and reads correctly on a Macintosh Plus.
-
-  This was first written down as low priority, on the reasoning that a
-  fragmented CD image is rarer than a fragmented floppy image. That was
-  backwards on every count — fragmentation scales with file size, and a
-  run boundary aligns with a 2352-byte sector only once in 147 allocation
-  blocks, so a fragmented track was refused essentially always. Recorded
-  because the mistake was in how the question was framed, not in the
-  arithmetic: it compared how common two *formats* are, when what mattered
-  was the probability of fragmentation *given* the file.
-
-  The field cost nothing: `VExtent` was 18 bytes padded to 20, so it fits
-  in the padding and `MMExtentMap` did not change size at all.
-
-- **`MM_MAX_EXTENTS` is 64**, which is 1288 bytes of `MMExtentMap`, and
-  the driver holds one of them. It went down to 48 to pay for the write
-  path's system heap (decision 34) and came back when the shadow was
-  parked (decision 36), which is the half of that trade a user can feel:
-  it decides whether a fragmented image is refused. That is generous for
-  a floppy image — the ordinary fragmented cases here are five and seven
-  runs — and possibly not for a 650 MB CD image on a well-used volume.
-  Raising it is a constant, at 20 bytes per extent; nothing else changes,
-  on a machine with the memory for it. Reconnecting the write path spends
-  it again (§2.4).
-
-  **What it does when it runs out has now run too**, which is the half
-  that matters more than the number: `panel.py --too-fragmented` breaks
-  the volume into 11 KB holes, the 800K image needs 80 runs, and the
-  panel says "Image file is too fragmented to mount" with Mount disabled
-  and nothing mounted. A short volume that mounted would be decision 19's
-  failure, so the refusal is the result. The harness reads
-  `MM_MAX_EXTENTS` out of `include/macmount.h` and checks the image
-  really came out over it, so the run cannot silently become a mount when
-  the constant next moves.
-
-### 2.2a Make a contiguous copy
-
-Not built, and no longer an escape hatch for anything — nothing is refused
-on alignment grounds now. It is still worth having as an ordinary
-convenience, and as the answer when an image is in more than
-`MM_MAX_EXTENTS` runs: `PBAllocContig` a file of the exact size, copy the
-image into it, and mount that. It either gets contiguity or fails, which
-makes it a clean go/no-go rather than something that half-works.
+Not built, and no longer an escape hatch for anything — nothing is
+refused on alignment grounds now. It is still worth having as an ordinary
+convenience, and as the answer for that fourth image: `PBAllocContig` a
+file of the exact size, copy the image into it, and mount that. It either
+gets contiguity or fails, which makes it a clean go/no-go rather than
+something that half-works.
 
 It shares its machinery with the shadow file (decision 7), so it is cheap
 once that exists. Its limitation is real and should be shown to the user
@@ -359,7 +294,8 @@ in front of `mm_shadow_read` / `mm_shadow_write`; point
 `drvr_setup_device` at `drvr_write_blocks` again; restore
 `mm_mac_shadow_create` / `_discard`; and set `MM_WRITE_IMPLEMENTED` to 1.
 The git history has all of it — the commit that parked it is the archive.
-It spends `MM_MAX_EXTENTS` and `MM_DRVR_BOUNCE_BYTES` again (§2.2), and
+It spends `MM_MAX_EXTENTS` and `MM_DRVR_BOUNCE_BYTES` again — both
+constants carry the whole trade in `include/macmount.h` — and
 **it needs a run at the 1 MB floor before it is believed**, because
 failing there is what it did the first time.
 

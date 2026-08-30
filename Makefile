@@ -323,7 +323,7 @@ maccdev: cdev macapp
 	# the tree is more than one leaf, so the capture descends through an
 	# index node to find the image's runs — a branch that had run on the
 	# host only, because one fragmented image gives a tree exactly one
-	# leaf deep (OPEN_ITEMS 2.2).
+	# leaf deep (PROGRESS.md M33).
 	#
 	# --too-fragmented goes past MM_MAX_EXTENTS, which is the other side
 	# of the same number: what the panel has to do then is say "Image
@@ -650,7 +650,7 @@ macprobefrag: macapp
 	# fills the leaf with filler written for the purpose.  The Disk Copy
 	# image because it is the richest of the three — its seams fall
 	# inside volume blocks — so one run covers the descent and the seams
-	# together (OPEN_ITEMS 2.2).
+	# together (PROGRESS.md M33).
 	python3 tools/vmac/probe.py --mem 1M --deep-tree \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-deeptree-dc42-1M.png

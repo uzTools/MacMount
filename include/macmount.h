@@ -82,11 +82,14 @@ const char *mm_status_text(MMStatus st);
  * the driver never installed at all.  The shadow is parked now and the
  * second map with it, so this is back where it started.
  *
- * Either number is far more runs than any floppy image has had here — the
- * fragmented cases in VERIFIED.md are five and seven — and a file in more
- * pieces than this is refused by name rather than truncated.  Whichever
- * way it moves, it moves as one constant and gets a run at the floor
- * before it is believed (decision 34).
+ * A file in more pieces than this is refused by name rather than
+ * truncated, and that refusal has been seen on a Macintosh Plus: an 800K
+ * image in 80 runs, and the panel saying so instead of mounting a volume
+ * that is quietly short.  The fragmented cases that MOUNT run from five
+ * runs to twenty-six, so 64 is generous for a floppy image and may not be
+ * for a 650 MB CD image on a well-used volume.  Whichever way it moves,
+ * it moves as one constant and gets a run at the floor before it is
+ * believed (decision 34).
  */
 #define MM_MAX_EXTENTS      64
 

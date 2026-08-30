@@ -259,7 +259,7 @@ def make_fragmented_volume(out, kb, label, files, chunk_kb=128, deep=False):
 # out of how much free space happened to be where — so they are read back
 # off the finished volume rather than assumed from the geometry that was
 # asked for.  A run that quietly measured the ordinary case again would
-# look exactly like a run that closed OPEN_ITEMS 2.2.
+# look exactly like the run that closed it — PROGRESS.md M33.
 
 
 def _mdb(data):

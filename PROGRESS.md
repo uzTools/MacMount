@@ -140,7 +140,8 @@ four from the tree, every sampled block still agrees with what the File
 Manager reads out of the file, and it mounts and reads back.
 
 The same run on a Disk Copy 4.2 image refuses, by name, and that is the
-other half of §2.2 in `OPEN_ITEMS.md`: its payload starts 84 bytes into
+other half of the fragmentation item then in `OPEN_ITEMS.md`: its
+payload starts 84 bytes into
 the file, so a run boundary always falls inside one of its blocks and no
 extent map can describe it. Capture now gets all seven runs; composition
 is what says no.
@@ -1625,7 +1626,8 @@ That is real hardware. Everything else in the item is done.
 
 ## M33 — the leaf a fragmented image cannot fill, and the number from both sides
 
-`OPEN_ITEMS.md` §2.2 had said "closed, but for a residue" since M8: the
+`OPEN_ITEMS.md`'s fragmentation item had said "closed, but for a
+residue" since M8: the
 extents overflow B-tree is walked, but the *descent through index nodes*
 had run on the host only, because "the test volume's tree is one leaf
 deep".
@@ -1686,11 +1688,22 @@ ordinary fragmented run draws.
 Both are in the suite: `probe.py --deep-tree` in `macprobefrag`, and the
 two panel runs in `maccdev`.
 
+### And the item comes out
+
+`OPEN_ITEMS.md` is what is missing; an item marked "closed" and left in
+it is a fifth thing to keep true, and the next reader has to read it to
+find out it says nothing. So the fragmentation item is **gone** rather
+than struck through. Its evidence is in `VERIFIED.md`, its history is in
+M7, M8 and here, and the `MM_MAX_EXTENTS` trade was already carried whole
+by the constant's own comment in `include/macmount.h`. What is left of
+that area is the contiguous copy, which is not built and is now §2.2 in
+its own right.
+
 ### What this does not do
 
 Nothing here raises `MM_MAX_EXTENTS` or makes a 65-run image mountable.
-The tunable is unchanged and §2.2 keeps it, now with a measurement of what
-the limit does rather than only what it is.
+The constant is unchanged; what is new is a measurement of what it does
+when it runs out, rather than only a statement of what it is.
 
 ---
 

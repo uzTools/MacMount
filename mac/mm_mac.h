@@ -131,7 +131,7 @@ typedef struct {
      * they are different code (mm_btree.c's descend loop takes an index
      * record or it does not).  A run on a machine cannot otherwise say
      * which of them it exercised, and a volume with one fragmented image
-     * on it always gives 1 — OPEN_ITEMS 2.2.
+     * on it always gives 1 — PROGRESS.md M33.
      */
     uint16_t         overflowDepth;
 
