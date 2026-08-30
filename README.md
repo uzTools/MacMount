@@ -459,10 +459,11 @@ They came with Apple's CD-ROM drive software — `tools/vmac/setup.sh`
 takes them out of version 5.0.1 of it, which is where the test machines
 get theirs — and **with the System from 7.5 on, but not before**. That
 was checked rather than assumed, and both halves of it were: every disk
-of the 6.0.8 distribution was mounted and listed, the 800K four-disk set
-and the 1.44 MB two-disk one, and none of them carries any of the three;
-the 7.5.3 image these tests boot has all three in its Extensions folder
-and mounts an ISO with nothing added. So a Macintosh running 7.5 or
+of the 6.0.8 distribution was mounted, listed and then searched byte by
+byte — the 800K four-disk set and the 1.44 MB two-disk one — and across
+all of it the string "CD-ROM" does not occur once, where Apple's CD-ROM
+Setup disk has it 154 times; the 7.5.3 image these tests boot has all
+three in its Extensions folder and mounts an ISO with nothing added. So a Macintosh running 7.5 or
 later, or one that ever had a CD-ROM drive, has them already. One that
 has neither has to be given them, and they install at startup, so the
 machine needs restarting once.

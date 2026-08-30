@@ -248,8 +248,9 @@ panel will install it — both run on System 6.0.8 at the 1 MB floor
   the short of it is that 6.0.8 and 7.0.1 ship none of the stack and
   **7.5.3 ships all of it**, in Extensions, so a 7.5 machine mounts an
   ISO with nothing added. For 6.0.8 that is as strong as it gets: every
-  disk of both of Apple's distributions was mounted and listed and
-  nothing CD-related is on any of them.
+  disk of both of Apple's distributions was mounted, listed, and then
+  searched byte by byte in case an installer archive was hiding one —
+  and `CD-ROM` does not occur anywhere on any of them.
 
   So the button is for System 6 and 7.0.1, and the list below is the
   disks *those* users have to be pointed at.

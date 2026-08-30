@@ -969,10 +969,23 @@ Two harness facts, both of which look like the emulator never started.
 | Mac OS 8.1 | **yes**, in its own Extensions folder, dated December 1997 | yes |
 
 So "the user has to install them" is true of 6.0.8 and 7.0.1 and false
-from 7.5 on. The 6.0.8 half is the strongest of these: every disk of both
-of Apple's distributions was mounted and listed — the 800K set (`System
-Tools`, `Utilities 1`, `Utilities 2`, `Printing Tools`) and the 1.44 MB
-two-disk set — and nothing CD-related is on any of them.
+from 7.5 on.
+
+**The 6.0.8 half is the strongest of these, and it had to be**, because a
+listing only shows what is loose on a disk and a System 7 floppy set
+keeps everything inside installer archives — `Installation Tome` and
+`*.image` files, which is what the 7.5.3 CD carries. So 6.0.8 was checked
+twice. Every disk of both of Apple's distributions was mounted and listed
+— the 800K set (`System Tools`, `Utilities 1`, `Utilities 2`, `Printing
+Tools`) and the 1.44 MB two-disk set — and every one of them was then
+searched **byte by byte**, which finds a name inside an archive as well
+as in the catalog. Across 5.6 MB the string `CD-ROM` occurs **zero**
+times, and so do `File Access`, `ISO 9660` and `High Sierra`. On Apple's
+CD-ROM Setup disk the same search finds `CD-ROM` 154 times, which is what
+says the search can fail.
+
+Those disks carry their files loose, in other words: there is no archive
+to look inside, and the Installer copies what is on them.
 
 **The trap this hid.** MMProbe installs a measuring stub in `ToExtFS`
 that declines every volume, so a probe run on a System that *does* ship
