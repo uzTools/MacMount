@@ -1182,7 +1182,8 @@ corrected. An image made from a real disk already has one. See
   and nothing has been in front of a second session's volume descriptor.
 - **The sentence that names the missing extension.** A refused ISO now
   reads "The system refused: error -57. Install Apple's Foreign File
-  Access." on the panel, and no photograph of it exists: every ISO
+  Access and its modules." on the panel, and no photograph of it exists:
+  every ISO
   refusal recorded above is from a build that printed the number alone.
   Item 11 has two lines for it and `tests/unit_text.c` holds it to 88
   characters, which is a count standing in for Geneva 9 rather than a

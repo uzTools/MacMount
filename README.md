@@ -374,6 +374,36 @@ run, and Mini vMac will only take a raw image, so a Disk Copy 4.2 image
 has its payload cut out, primed, and put back with the header's checksum
 corrected.
 
+### A CD image needs three files MacMount cannot ship
+
+Mount an ISO 9660 or High Sierra image on System 6 or 7 and the panel is
+likely to say "The system refused: error -57. Install Apple's Foreign
+File Access and its modules." Nothing is wrong with the image or with the
+mount: the driver presented the volume correctly and the File Manager
+found nothing on the machine that could read what is on it.
+
+What reads it is Apple's, in three parts, and all three go in the System
+Folder:
+
+    Foreign File Access        the extension that claims a drive the
+                               File Manager cannot make sense of
+    ISO 9660 File Access       one module per on-disc format; these are
+    High Sierra File Access    what actually read the volume
+
+They came with Apple's CD-ROM drive software rather than with the System
+— `tools/vmac/setup.sh` takes them out of version 5.0.1 of it, which is
+where the test machines get theirs. So a Macintosh that ever had a
+CD-ROM drive has them already, and one that never did has to be given
+them. They install at startup, so the machine needs restarting once.
+
+**Mac OS 8.1 and later ship all three**, in the System's own Extensions
+folder, which is why the same image mounts there with nothing installed.
+
+MacMount cannot include them: they are Apple's software, and this project
+distributes none of it — the same rule that keeps a Macintosh ROM and a
+System disk out of this repository. HFS and MFS images need none of this,
+because HFS and MFS are in ROM.
+
 ## On a real Macintosh
 
 The one question the Linux tests cannot answer is where the image file

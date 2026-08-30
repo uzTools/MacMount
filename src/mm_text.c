@@ -159,7 +159,7 @@ const char *mm_extfs_hint_text(MMFilesystem fs)
     switch (fs) {
     case kMMFSISO9660:
     case kMMFSHighSierra:
-        return "Install Apple's Foreign File Access.";
+        return "Install Apple's Foreign File Access and its modules.";
     default:
         return "";
     }

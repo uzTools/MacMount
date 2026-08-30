@@ -225,7 +225,8 @@ is selected by file system. What is left, none of it architectural:
 
 - **The extensions are a dependency the user must supply**, and the
   panel now says so — "The system refused: error -57. Install Apple's
-  Foreign File Access." The number stays because it is the diagnostic;
+  Foreign File Access and its modules." The number stays because it is
+  the diagnostic;
   what follows it is the thing to do. It is `mm_extfs_hint_text` in
   `src/mm_text.c`, and both halves gate it: this error (`noMacDskErr` or
   `extFSErr`) on this file system (ISO 9660 or High Sierra), so an MFS
@@ -240,6 +241,62 @@ is selected by file system. What is left, none of it architectural:
   and it is the one whose photographs `VERIFIED.md` records as "refused
   `-57`".
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
+
+### 2.3a Installing Apple's File Access modules for the user
+
+Not built, not started, and written down because the idea is sound and
+the cost is bigger than it looks — so that it is picked up as a decision
+rather than as an afternoon.
+
+**The idea.** §2.3 ends with the panel telling the user to install three
+files. The next step a user would want is a button: point MacMount at the
+disk they already have — Apple's CD-ROM drive software — and let it put
+the three files in the System Folder.
+
+**It is legitimate, and that is not the same as the thing above it.**
+MacMount still ships none of Apple's software; the user supplies their
+own copy and we copy it for them, which is what every period installer
+that said "insert Disk 2" was doing. The rule being kept is
+*distributes nothing of Apple's*, and this keeps it.
+
+**What it costs, which is the reason it is here rather than done:**
+
+- **Three files, by name.** `Foreign File Access`, `ISO 9660 File Access`
+  and `High Sierra File Access`. Either three trips through Standard File
+  or one pick and a scan of the folder for those names.
+- **The code is in the resource fork.** They are `NCOD` resources
+  (`MACOS-NOTES.md`), so this is a two-fork copy preserving type and
+  creator, not a byte copy of a data fork. Get it wrong and the extension
+  is silently inert at the next boot, which is the worst shape of failure
+  this project knows: something that looks installed.
+- **Finding the System Folder on System 6 is a spike.** `FindFolder` is
+  System 7. System 6 wants `SysEnvirons`' `sysVRefNum`, and *nothing in
+  `MACOS-NOTES.md` records that having been tried here* — so it is
+  measured on the machine before it is believed, and it is probed rather
+  than version-tested (decision 13): use `FindFolder` where it answers,
+  fall back to the canonical path.
+- **It ends in "now restart."** Extensions install at startup, so the
+  panel cannot make an ISO mount in the session where the user installs
+  them — which is the session they wanted it in. The button has to say
+  so, or it reports success and the next mount fails identically.
+- **It is a cdev writing into the boot System Folder**, at the 1 MB
+  floor, from a code resource with no globals and no libc, in a panel
+  that has already been seen to meet `memFullErr` once in the tightest
+  configuration this project has (`VERIFIED.md`). Decision 34's rule
+  applies: it gets a run at the floor before it is believed.
+
+**What it buys** is one Finder gesture. A user with the disk can drag
+three files into the System Folder themselves, and that is the period
+gesture they already know. What they do not know is *which* three and
+*that they need them at all* — and that part is the sentence, which
+exists now. So the sentence comes first and this is only worth building
+if the sentence turns out not to be enough.
+
+**One thing is unusually cheap here if it is built.** `vmac/extfs/` holds
+the real three files already and `tools/vmac/panel.py` knows how to put
+them in a System Folder — so a run can hand them to the machine as an
+ordinary floppy and click the button, which is more evidence than most
+features here start with.
 
 ### 2.4 Writing — parked, and what bringing it back costs
 

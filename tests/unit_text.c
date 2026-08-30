@@ -139,28 +139,33 @@ void test_text(void)
     CHECK(strlen(mm_extfs_hint_text(kMMFSISO9660)) > 0);
     CHECK_STR(mm_extfs_hint_text(kMMFSHighSierra),
               mm_extfs_hint_text(kMMFSISO9660));
-    for (i = 0; i <= (int)kMMFSHighSierra + 2; i++)
-        fits("extfs hint", mm_extfs_hint_text((MMFilesystem)i));
-
     /*
-     * And the line the panel actually builds out of it, which is the
-     * number the system gave plus what to do about it.  Item 11 in
-     * mac/mm_cdev.r is two lines of the same 229 pixels, so the whole
-     * sentence is held to 88 the way the format line is — the number is
-     * the diagnostic and stays whatever the sentence costs.
+     * It is measured in composition and never on its own, which is why
+     * there is no fits() call here.  The hint never reaches the panel by
+     * itself: it is appended to the number the system gave, on item 11 of
+     * mac/mm_cdev.r, which is two lines deep — so the 44-character
+     * one-line cap the rest of these strings obey is the wrong ruler for
+     * it, and 88 is the right one.  Every value goes through, not just
+     * the two that have text, because a file system added later with a
+     * long sentence would overflow the same line.
      */
     {
         char line[256];
         size_t n;
 
-        strcpy(line, "The system refused: error -32768. ");
-        strcat(line, mm_extfs_hint_text(kMMFSISO9660));
-        n = strlen(line);
-        if (n > 88) {
-            mm_test_fail(__FILE__, __LINE__,
-                         "refusal line is %zu characters: \"%s\"", n, line);
-        } else {
-            mm_test_checks++;
+        for (i = 0; i <= (int)kMMFSHighSierra + 2; i++) {
+            /* The widest the number can be, so the check does not pass
+               on -57 and fail on somebody's -32768. */
+            strcpy(line, "The system refused: error -32768. ");
+            strcat(line, mm_extfs_hint_text((MMFilesystem)i));
+            n = strlen(line);
+            if (n > 88) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "refusal line is %zu characters: \"%s\"",
+                             n, line);
+            } else {
+                mm_test_checks++;
+            }
         }
     }
 
