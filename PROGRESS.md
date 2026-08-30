@@ -1471,7 +1471,12 @@ close that, and `tools/get_real_samples.py` is where it would go.
 
 ## M26 — writing, into a shadow
 
-`MM_WRITE_IMPLEMENTED` is 1. A Macintosh Plus running System 6.0.8 in
+> **Superseded by M27 and M28.** Writing is not offered by this build and
+> its wiring is out of the driver — `CLAUDE.md` decisions 35 and 36. What
+> follows is the record of what ran, which is what it does when it comes
+> back; `OPEN_ITEMS.md` §2.4 has what to reconnect.
+
+`MM_WRITE_IMPLEMENTED` was 1. A Macintosh Plus running System 6.0.8 in
 1 MB creates a file on a mounted disk image, writes it, and reads it back
 — and the image file it came from does not change by a single byte.
 

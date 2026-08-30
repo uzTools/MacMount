@@ -455,110 +455,51 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-**The first session's scope is done, and so are seven milestones past it.**
+Everything through milestone M32 is done. **Do not re-plan or re-do any
+of it.** This file does not track state, so what follows is only enough
+orientation to stop a cold session rebuilding something; the authoritative
+record is the table below, and `VERIFIED.md` is what to believe.
 
-An 800K HFS image and a Disk Copy 4.2 image mount on System 6.0.8 on a
-Macintosh Plus at the 1 MB floor target, and the Mac's own File Manager
-reads a file back out of one. Fragmented images mount there too —
-including a Disk Copy image in seven runs, six of whose volume blocks are
-assembled from two places on the disk each, and a 2352-byte CD track in
-five runs with a payload split across two places. The same is true on
-System 7.0.1 on the same machine, with no code selected by version.
+- **It mounts, on four systems, with no code selected by version.**
+  System 6.0.8, 7.0.1 and 7.5.3 on a Macintosh Plus at the 1 MB floor, and
+  Mac OS 8.1 on a Quadra 650. Mac OS 9.2.2 on a G4 is the exception and a
+  measured one: the panel opens, draws correctly under the Appearance
+  Manager and can be clicked, and the capture then refuses by name,
+  because `FSFCBLen` is 4 there and 94 on every system below. That is
+  decision 19 holding on a system that did not exist when it was written,
+  and supporting Mac OS 9 is a port question rather than a bug —
+  `OPEN_ITEMS.md` §2.5.
+- **Four file systems, on the same drive queue entry, with no code
+  selected by file system:** HFS, MFS, ISO 9660 and High Sierra. ISO 9660
+  and High Sierra go through Apple's Foreign File Access, which does
+  attach to our synthetic drive; MFS needed nothing built, being in ROM
+  beside HFS. MFS is the one thing that does not survive the climb — Mac
+  OS 8.1 refuses it with `extFSErr`, which is Apple's removal and not a
+  code path of ours (§2.9).
+- **The container axis is filled in:** raw, Disk Copy 4.2, MacBinary,
+  Mode 1/2352, Mode 1/2448, 524-byte tagged floppy dumps, and mixed-mode
+  discs through a cue sheet the user picks. Fragmented images mount,
+  including seams that fall inside a volume block and inside a sector's
+  payload. A format that cannot be mounted is refused *by name*.
+- **There is a control panel**, and it has been driven by the mouse on
+  System 6.0.8 at the 1 MB floor, on 7.0.1 and on Mac OS 8.1: it picks an
+  image with Standard File, mounts it, the volume appears on the desktop
+  and opens in the Finder, and dragging it to the Trash puts it away. One
+  layout serves 6, 7, 7.5, 8.1 and 9.2.2.
+- **Every mount is read-only**, and what protects an image is the image
+  file's own locked bit, which loading sets (decision 35). Writing into a
+  shadow file was built and measured on a Macintosh Plus and is now
+  **parked**: the wiring is out of the driver and the panel, and the
+  logic — `src/mm_shadow.c`, `src/mm_merge.c` and their tests — is
+  untouched and still passes (decision 36). `OPEN_ITEMS.md` §2.4 has what
+  to reconnect.
 
-**And it runs on every system it is meant to but one.** System 6.0.8,
-7.0.1 and 7.5.3 on a Macintosh Plus, and Mac OS 8.1 on a Quadra 650 under
-Basilisk II: images mount and read back on all four, with no code selected
-by system version or by machine, because there is none to select.
+**What the tiers above the Plus cannot say**, which matters when reading
+any result from them: a 68040 has an MMU and does not fault on a
+misaligned word, and a G4 is not a 68000 at all. Every claim about
+alignment or about the 1 MB floor comes from the Plus and only from the
+Plus.
 
-**Mac OS 9.2.2 is the exception, and it is now a measured one.** On a
-Power Macintosh G4 under QEMU the panel opens, draws correctly under the
-Appearance Manager and can be clicked, and MMProbe — the same 68K code —
-runs under Mac OS 9's own emulator. Then the capture **refuses**:
-`FSFCBLen` is 4 there and 94 on every system below, so `fcb_at` will not
-read a file control block array whose shape it no longer recognises. The
-panel says "MacMount does not support this system." That is decision 19
-holding on a system that did not exist when it was written, and supporting
-Mac OS 9 is a port question rather than a bug — `OPEN_ITEMS.md` §2.5.
-
-What the tiers above the Plus **cannot** say is anything about alignment
-or about the 1 MB floor — a 68040 has an MMU and does not fault on a
-misaligned word, and a G4 is not a 68000 at all. Those claims still come
-from the Plus and only from the Plus.
-
-**And ISO 9660 mounts.** Apple's Foreign File Access and its ISO 9660
-File Access module claim the volume on our drive queue entry: a raw ISO
-and a 2352-byte Mode 1 CD track — including a fragmented one whose payload
-splits inside a sector — both appear on the desktop of a Macintosh Plus
-running System 6.0.8 at the 1 MB floor, and the Finder lists and reads
-what is inside them. `tools/vmac/setup.sh` fetches the extensions;
-`--extfs` installs them.
-
-**And there is a control panel.** On both systems — System 6.0.8 at the
-1 MB floor, with the Finder and the Control Panel desk accessory in memory
-beside it — it chooses an image with Standard File, mounts it, the volume
-appears on the desktop and opens in the Finder, and dragging it to the
-Trash puts it away. One layout serves both.
-
-**And the same sequence runs on Mac OS 8.1**, by the mouse, on the Quadra:
-both ways out of a mount, on a raw HFS image and on an ISO 9660 one. One
-`DITL` at a third origin, so the rectangle written for System 6 serves 6,
-7, 7.5 and 8.1 — and it opens and draws correctly on 9.2.2 too, where
-nothing can be clicked at all. `PROGRESS.md` M30.
-
-**And MFS mounts too**, which fills in the file system axis: HFS, MFS,
-ISO 9660 and High Sierra, all on the same drive queue entry with no code
-selected by file system — through System 7.5.3. MFS needed nothing built
-— it is in ROM beside HFS — and what had been standing in its way for
-four milestones was our own fixture, which was a volume header with
-nothing behind it.
-
-**MFS, and only MFS, stops above that.** Apple took it out of the File
-Manager after System 7, so on Mac OS 8.1 the volume is refused with
-`extFSErr` while the map is still right — 62 blocks compared, all
-agreeing, in the same photograph. There is no code path of ours to
-disable. `OPEN_ITEMS.md` §2.9.
-
-**And the container axis is filled in.** A MacBinary wrapper, a
-2448-byte CD track and a 524-byte tagged floppy dump all mount on that
-same machine, and a format that cannot be mounted is refused by name
-rather than as "not a recognised disk image".
-
-**It wrote, and that is parked.** A writable mount put every write into
-a shadow file beside the image and never touched the image at all —
-measured on a Macintosh Plus under System 6.0.8 at the 1 MB floor and
-under System 7.0.1 (with one System 7 failure recorded in `VERIFIED.md`:
-that Finder bombs converting an existing `Desktop` file on a writable
-volume): a block written straight at the driver read back, the base
-image's own bytes were unchanged, the shadow held the change, and the
-File Manager created a file on the mounted volume, wrote it, flushed the
-volume and read it back out. The same on a fragmented Disk Copy image
-whose shadow was itself in seven pieces.
-
-**None of that is in the running program.** Decision 35 turned writing
-off at the panel and decision 36 took the machinery out of the driver,
-because a shadow nothing could ask for was still costing a System 6
-system heap the fields it needs. Every mount is read-only, and what
-protects an image is its own locked bit, which loading sets. The logic —
-`src/mm_shadow.c`, `src/mm_merge.c`, their tests — is untouched and still
-passes; the wiring is what went. `OPEN_ITEMS.md` §2.4 has what to
-reconnect.
-
-**Read-only is the image file's own locked bit.** Loading an image locks
-it, in the file system, where the Finder's Get Info shows it; the panel
-displays that bit and never changes it back. Measured on both systems,
-including the sequence the panel recommends: unlock in Get Info, come
-back, and the tick is gone. Decision 35.
-
-**Including mixed-mode discs, when the user picks the cue sheet.** The
-sheet names its image, MacMount opens that, and everything the sheet
-claims is checked against the bytes — so a disc's volume ends where its
-audio begins, a disc whose *first* track is audio mounts at all, and the
-panel says what else is on it: "Tracks: 1 data, 2-3 audio, 0:02". A lone
-`.bin` still mounts as its first track and says the track list is
-unknown; nothing hunts for a sheet beside it (decision 30). The audio
-tracks are described and never presented. `OPEN_ITEMS.md` §1 and §2.8.
-
-Do not re-plan or re-do any of that.
 
 This file holds the constraints and the settled decisions. It does not
 track state. The authoritative status is:

@@ -364,7 +364,6 @@ disk; it is not — Mac OS 9 wants Apple's driver partitions, which Drive
 Setup writes and `tools/qemu/mkdisk.py` now has it write.
 
 ### On a Macintosh, fragmented
-### On a Macintosh, fragmented
 
 | image | runs | blocks agree | seam blocks | deepest skew | mounts | file read back |
 |---|---|---|---|---|---|---|
@@ -849,13 +848,15 @@ corrected; `PROGRESS.md` M18 has the whole of it.
 
 Three of the remaining rows are results rather than features.
 
-**One `nrct` rectangle serves both systems**, and it is the System 6 one.
+**One `nrct` rectangle serves every system**, and it is the System 6 one.
 System 6 draws a cdev's items at their `DITL` coordinates inside the
 Control Panel's own window, so they must start at x=87 to clear the icon
 list; System 7 gives the panel a window of its own sized from the `nrct`
 and translates the items by it, so the same 87 becomes the window's left
-edge. Both measured. `CLAUDE.md`'s "design for the System 6 panel
-rectangle, never the reverse" is now a result rather than an intention.
+edge. Four origins measured — 6, 7, 7.5 and 8.1 — and the panel draws
+correctly on 9.2.2 as well (see above). `CLAUDE.md`'s "design for the
+System 6 panel rectangle, never the reverse" is now a result rather than
+an intention.
 
 **Unmount from the panel is refused whenever the Finder is running**, and
 that is not a defect in the button. The Finder holds a mounted volume's
@@ -1105,15 +1106,11 @@ corrected. An image made from a real disk already has one. See
 
 ## Never run anywhere
 
-- **Writing.** No write has ever been issued to a mounted volume. The
-  driver announces write protection and returns `wPrErr`, which is the
-  read-only default, not a test of a write path — there is no write path.
-- **Mac OS 8 or 9 — no longer this.** Both have been booted: Mac OS 8.1 on
-  an emulated Quadra 650 under Basilisk II, where six images mount and read
-  back, and Mac OS 9.2.2 on QEMU's `mac99`, where the control panel opens
-  under the Appearance Manager and MMProbe runs on a PowerPC. What is left
-  on 9.2.2 is above, and it is that nothing there can be clicked and no
-  volume it will mount can be built without clicking.
+- **Writing, in this build.** There is no write path in the driver: it
+  announces write protection and returns `wPrErr` to everything. Writes
+  *have* run — the parked section above is the record of them — but
+  nothing in the program as it stands can issue one, so no result about
+  writing describes this build.
 - **Anything above Mac OS 9.2.2**, which is nothing: 9.2.2 is the last
   classic Mac OS and this project's stated ceiling.
 - **System 7.5.5.** 7.5.3 is run, on the same Plus. 7.5.5 ships as an
@@ -1179,11 +1176,6 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- ~~**A button pressed on Mac OS 9.2.2.**~~ Closed, and the reason it
-  looked closed-off was a wrong machine: `via=pmu`, which every guide
-  recommends, has no pointer this harness can aim, and `via=cuda` boots
-  9.2.2 just as well and has ADB. The panel's Load Image is clicked,
-  Standard File is navigated and an image is chosen.
 - **An image MOUNTED on Mac OS 9.2.2**, and this one is not the harness.
   `FSFCBLen` is 4 there where every system below says 94, so the capture
   refuses by name and the panel says "MacMount does not support this
@@ -1193,22 +1185,19 @@ corrected. An image made from a real disk already has one. See
   queue entry being accepted, a volume appearing, the Finder reading one.
   All of it sits behind that refusal, so none of it has been exercised
   there.
-- ~~**The control panel, on Mac OS 8.1.**~~ Closed: `make macos8panel`
-  runs the whole sequence by the mouse, twice, and the table above has it.
-  What it left behind is two fixed defects rather than a filled-in cell.
-
-  **On Mac OS 9.2.2 the panel is still half-tested**, and that half is
-  fixed by the machine rather than by us: it opens and draws, and nothing
-  can press a button. So 8.1 is the only tier above the Plus where the
-  engine and the panel have both run.
+- **The panel on Mac OS 9.2.2, past choosing an image.** Load Image is
+  clicked and Standard File is navigated there, so the tier is not
+  click-blind; everything after that sits behind the capture's refusal.
+  Mac OS 8.1 is the only tier above the Plus where the engine and the
+  panel have both run all the way through.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under
   qemu, and never seen on a machine.
-- **A cue sheet with more tracks than fit, on a Macintosh.** A
-  seventeenth track is kept only for the length it gives the sixteenth,
-  and the panel's "and more" has been measured against the panel's width
-  but never photographed on one.
+- **A cue sheet with more tracks than fit, on a Macintosh**, and nothing
+  can produce one: the limit is 99, which is Red Book's own. The panel's
+  "and more" is measured against the panel's width by `tests/unit_text.c`
+  and has never been photographed on a machine.
 
 - **Two volumes mounted at once.** One at a time is all
   `MM_DRVR_MAX_MOUNTS` allows, and mounting a second *after* the first is

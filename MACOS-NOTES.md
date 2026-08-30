@@ -601,8 +601,10 @@ fragmentation as much as exhaustion — the same build mounted at 21:47 and
 did not at 22:20.  Anything that grows a resident structure needs a run at
 the floor before it is believed.
 
-*Where:* `driver/mm_drvr.h` — `MM_DRVR_BOUNCE_BYTES`,
-`MM_DRVR_PRESENCE_BYTES; `include/macmount.h` — `MM_MAX_EXTENTS`.
+*Where:* `driver/mm_drvr.h` — `MM_DRVR_BOUNCE_BYTES`;
+`include/macmount.h` — `MM_MAX_EXTENTS`.  The write path's own presence
+bitmap constant went with the shadow when it was parked (decision 36),
+and both of the constants above were given back what it had cost them.
 
 ### `PBUnmountVol` from a driver's own Control routine deadlocks a writable volume
 

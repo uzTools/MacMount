@@ -15,24 +15,32 @@ platforms; the two are meant to read as one family.
 ## Status
 
 **There is a control panel, and it puts a disk image on the desktop.**
-On a Macintosh Plus under System 6.0.8 at the 1 MB floor target, and again
-under System 7.0.1: open the Control Panel, pick MacMount, load an image
-with Standard File, press Mount, and the volume appears — you can open it in the Finder, read
+Open the Control Panel, pick MacMount, load an image with Standard File,
+press Mount, and the volume appears — you can open it in the Finder, read
 what is inside it, and drag it to the Trash to put it away. Unload lets go
-of the image again. One layout serves both systems, and no code in it is
-selected by system version.
+of the image again.
 
-**Every mount is read-only, and loading an image locks it.** Loading sets
-the file's own locked bit — the one the Finder's Get Info shows — so the
-image is protected against everything on the machine, not only against
-MacMount. The checkbox beside the file name is that bit, read off the file
-rather than remembered, and it is never changed from here: Get Info is
-where it changes back, and the panel says so. Writing into a shadow file
-is built and measured, and this version does not offer it.
+That has been done by the mouse on a Macintosh Plus under System 6.0.8 at
+the 1 MB floor target, on the same machine under 7.0.1, and on a Quadra
+650 under Mac OS 8.1. No code in MacMount is selected by system version,
+by machine or by file system, because there is none to select: one `DITL`
+serves System 6, 7, 7.5, 8.1 and 9.2.2.
 
-**It mounts.** On System 6.0.8, Macintosh Plus, 1 MB — the floor target —
-an 800K HFS image and a Disk Copy 4.2 image both appear as volumes, and
-the Mac's own File Manager reads a file out of one:
+**What mounts.** Four file systems on one drive queue entry — HFS, MFS,
+ISO 9660 and High Sierra — and the containers they arrive in: raw floppy
+and CD images, Disk Copy 4.2, MacBinary wrappers, Mode 1/2352, Mode
+1/2448, and 524-byte tagged floppy dumps. Anything MacMount will not
+mount is refused *by name* — "DART: compressed, cannot be mounted", never
+"not a recognised disk image".
+
+The one gap in that is MFS above System 7: Apple took it out of the File
+Manager after 7.5.5, so an MFS volume is refused on Mac OS 8 and 9 by the
+system rather than by us. Every System a Macintosh Plus can run is inside
+the window.
+
+Every byte goes File Manager -> `.MacMount` -> the host disk's own driver,
+and the File Manager never learns that the volume is a file on another
+volume:
 
 ```
 volume name     Test Volume
@@ -42,114 +50,72 @@ MacMount 800K HFS fixture.
 RESULT: mounted and read
 ```
 
-Every byte of that goes File Manager -> .MacMount -> the host disk's own
-driver, and the File Manager never learns that the volume is a file on
-another volume. The Disk Copy case is the harder one: its payload starts
-84 bytes into the file, so no block of that volume is device-aligned and
-every one goes through the bounce buffer.
+**Fragmented images mount too**, which is the hard case and took most of
+the work. A file in more than three runs was refused, because three is
+all a file control block holds and a stock System 6 volume splits an 800K
+image into four; the extents overflow B-tree now gets walked at capture
+time. And a Disk Copy payload starts 84 bytes into the file, so a run
+boundary always falls *inside* a 512-byte volume block; the map is
+addressed in bytes, so an extent can end there and the read path
+assembles the block from both runs. Seven runs, six blocks split across
+two places on the disk, mounted and read back on the 1 MB machine — and a
+2352-byte CD track in five runs, split 1568 bytes into a sector's
+payload, reads back correctly as well.
 
-It also mounts a **fragmented** image — including a fragmented Disk Copy
-4.2 image, which is the hard case. Two things were in the way. A file in
-more than three runs was refused, because three is all a file control block
-holds and a stock System 6 volume splits an 800K image into four; the
-extents overflow B-tree now gets walked at capture time. And a Disk Copy
-payload starts 84 bytes in, so a run boundary always falls *inside* a
-512-byte volume block; the map is now addressed in bytes, so an extent can
-end there and the read path assembles the block from both runs.
-
-Seven runs, six blocks split across two places on the disk, mounted and
-read back on the same 1 MB machine. A 2352-byte CD track in five runs,
-split 1568 bytes into a sector's payload, reads back correctly too.
-
-Reads go to the host disk asynchronously, through one transfer engine
-driven either by a loop or by the driver's completion routine. On Mini
-vMac the host driver always completes before the call returns, so the
-branch that finishes from an interrupt later is written but has never run
-— see `VERIFIED.md`, which keeps that distinction rather than rounding it
-up.
-
-**ISO 9660 mounts too, which means CD images work.** Give the Macintosh
-Apple's Foreign File Access — the extension every Mac that ever had a
-CD-ROM drive has — and an ISO image and a 2352-byte Mode 1 CD track both
-appear on the desktop under System 6.0.8 at the 1 MB floor, and the Finder
-lists and opens what is inside them. Including a fragmented track, whose
-five runs come partly out of the extents overflow B-tree and whose seams
-fall inside a sector's payload: the whole machine, at once.
-
-**And mixed-mode discs are read as discs — pick the `.cue` file.** A CD
-with a data track and a soundtrack after it — a great many Macintosh
-CD-ROMs — mounts as a data track that runs to the end of the file, with
-the music inside the volume and nothing saying so, because that is all a
-bare `.bin` can tell anybody. Pick the cue sheet instead and it names its
-image: MacMount opens that, the volume ends where the audio begins, a
-disc whose *first* track is audio mounts at all, and the panel says what
-else is on the disc — "Tracks: 1 data, 2-3 audio, 0:02". The sheet is a
-hint, never an instruction: everything it claims is checked against the
-bytes. Nothing goes looking for a sheet you did not pick, so a lone
-`.bin` says "Tracks: unknown (choose the .cue file)". The audio tracks
-are described and not presented; nothing plays or extracts them.
-
-A sheet may describe up to ninety-nine tracks, which is every track a CD
-can carry, and may be of any length — a forty-track soundtrack with a
-title on each is six kilobytes of text and is read through a two-kilobyte
-buffer a piece at a time.
-
-Nothing in MacMount is selected by file system. The driver presents
+**ISO 9660 means CD images work.** Give the Macintosh Apple's Foreign
+File Access — the extension every Mac that ever had a CD-ROM drive has —
+and an ISO image and a 2352-byte Mode 1 CD track both appear on the
+desktop under System 6.0.8 at the 1 MB floor, including a fragmented
+track whose seams fall inside a sector's payload. The driver presents
 512-byte blocks for an ISO 9660 volume exactly as it does for HFS, and
 Apple's translator asks for four of them at a time. `tools/vmac/setup.sh`
 fetches the extensions for the test machine; `make macextfs` runs it.
 
-**It wrote, without touching your image — and that is parked.** The
-machinery is out of the driver and the panel: a shadow nothing could ask
-for was still costing a Macintosh Plus the system heap it needs at the
-1 MB floor, so it went, and `MM_MAX_EXTENTS` went back to 64 with it —
+**Mixed-mode discs are read as discs — pick the `.cue` file.** The sheet
+names its image: MacMount opens that, the volume ends where the audio
+begins, a disc whose *first* track is audio mounts at all, and the panel
+says what else is on the disc — "Tracks: 1 data, 2-3 audio, 0:02". The
+sheet is a hint, never an instruction; everything it claims is checked
+against the bytes. A lone `.bin` mounts as its first track, and if there
+is no sheet beside it that names it, says "Tracks: unknown (choose the
+.cue file)". The audio tracks are described and not presented; nothing
+plays or extracts them.
+
+**Every mount is read-only, and loading an image locks it.** Loading sets
+the file's own locked bit — the one the Finder's Get Info shows — so the
+image is protected against everything on the machine, not only against
+MacMount. The checkbox beside the file name is that bit, read off the
+file rather than remembered, and MacMount never clears it: Get Info is
+where it changes back, and the panel says so.
+
+Writing into a shadow file beside the image was built and measured on
+real hardware, and is **parked**. It never touched the base image, but a
+shadow nothing could ask for was still costing a Macintosh Plus the
+system heap it needs at the 1 MB floor, so the wiring came out of the
+driver and the panel — and `MM_MAX_EXTENTS` went back to 64 with it,
 which is how many pieces a fragmented image may be in before MacMount
-refuses it. What follows ran on System 6.0.8, the primary target, on the
-build of 2026-08-28; see the note below about System 7. The pure logic is
-still here and still tested. `OPEN_ITEMS.md` §2.4 has what to reconnect.
+refuses it. The logic is still here and still tested. `OPEN_ITEMS.md`
+§2.4 has what to reconnect and `PROGRESS.md` M26–M28 has what it did.
 
-Tick the write checkbox and MacMount makes a shadow file beside the image,
-preallocated to the size of the volume, and puts every write into that. A
-block is copied out of the image the first time something writes to it and
-never again. The image is opened read-only for the whole session, which is
-not a promise about the code so much as a property of it: the driver has
-no way to write to the base at all.
+**Mac OS 9.2.2 is the one system that does not work**, and it is a
+measured refusal rather than a crash: the panel opens and draws correctly
+under the Appearance Manager, and then the capture stops, because
+`FSFCBLen` is 4 there and 94 on every system below. The panel says
+"MacMount does not support this system." `OPEN_ITEMS.md` §2.5.
 
-On a Macintosh Plus at the 1 MB floor, under 6.0.8 and under 7.0.1: the
-Finder creates a file on the mounted volume, the File Manager writes it,
-the volume is flushed, and the file reads back — while a checksum of the
-image's own first 96 blocks, taken through the map at device offsets
-before and after, is identical. Those 96 blocks are the master directory
-block, the allocation bitmap and the start of the catalog, which is what
-HFS rewrites. The same holds for a fragmented Disk Copy image whose
-shadow is itself in seven pieces.
-
-**The changes are discarded when you unmount**, and the panel says so
-before you write anything. Merging them back into the image is a
-deliberate, named action and is not built yet.
-
-One thing does not work: on System 7, mounting a writable image that
-already carries an old-style `Desktop` file crashes the Finder while it
-converts that file to a desktop database. The same image is fine
-read-only, fine writable on System 6, and fine writable on System 7 when
-there is no desktop file to convert. `VERIFIED.md` has the four runs that
-bound it and `OPEN_ITEMS.md` §2.4 has what would close it.
-
-Writing cost about eight kilobytes of a System 6 machine's system heap,
-which is fixed at boot and shared with the control panel, so three
-constants were reduced to keep the 1 MB floor working: the extent cap is
-48 rather than 64, the read-ahead buffer is 1 KB rather than 2, and the
-shadow's presence bitmap is 256 bytes. `OPEN_ITEMS.md` §2.4 has what that
-costs and what it would take to make them follow the machine instead.
+`VERIFIED.md` is the authoritative record of what has actually been run
+and where, with the gaps left as empty cells; this section is a summary
+of it.
 
 ```
 $ make check
 ...
-405322 checks, 0 failures
+405337 checks, 0 failures
 check_driver: no A5-addressed data
 check_driver: DRVR header at offset 0, flags 0x0F00, name .MacMount
-check_driver: 8234 bytes
+check_driver: 5436 bytes
 ```
+
 
 ## Building
 
@@ -328,9 +294,9 @@ is the plain addition it always was.
 | 2352-byte tracks | fine — seams fall inside payloads and `sectorSkew` says how far in |
 
 **There is no alignment reason left to refuse an image.** The only
-remaining refusal is a file in more runs than `MM_MAX_EXTENTS`, and the
-remedy for that is a contiguous copy — the same `PBAllocContig` the shadow
-file already uses.
+remaining refusal is a file in more runs than `MM_MAX_EXTENTS`, which is
+64. The remedy for that is a contiguous copy, which is not built —
+`OPEN_ITEMS.md` §2.2a.
 
 ## The control panel
 
@@ -354,24 +320,24 @@ the drive queue and the VCB queue — which also means it is right when the
 state changes without it, as it does when you drag the volume to the
 Trash.
 
-Four of the settled decisions are things the panel has to *show*, and they
-are why several of its lines exist: the reason the read-only box cannot be
-changed here, next to the box, always; the path being used, because it is
-both the user's diagnostic and our bug-report channel; the full volume
-name beside the truncated one; and read-only unless someone explicitly
-says otherwise, every time, with no memory of what they said last.
+Three of the settled decisions are things the panel has to *show*, and
+they are why several of its lines exist: the reason the read-only box
+cannot be changed here, next to the box, always; the path being used,
+because it is both the user's diagnostic and our bug-report channel; and
+the full volume name beside the truncated one.
 
 The read-only box is the one that asks the machine hardest. It is not a
 setting: it is the image file's locked bit, re-read whenever the panel
 might have missed a change — on load, and whenever the panel is brought to
 the front, which is when you have come back from Get Info.
 
-One `nrct` rectangle serves both systems, and it is the System 6 one.
+One `nrct` rectangle serves every system, and it is the System 6 one.
 System 6 draws a cdev's items at their `DITL` coordinates inside the
 Control Panel's own window, so they have to start at x=87 to clear the
 scrolling icon list; System 7 gives the panel a window of its own sized
 from the `nrct` and translates the items by it, so the same 87 becomes the
-window's left edge. Both were measured on the machine.
+window's left edge. Four origins have been measured on the machine — 6,
+7, 7.5 and 8.1 — and the panel opens and draws correctly on 9.2.2 too.
 
 `make maccdev` boots with the Finder and works the mouse, photographing
 every step into `build/vmac/`, because a click that lands in the wrong
@@ -536,7 +502,7 @@ Most of what seems fussy here is a hardware constraint:
 
 ## Testing
 
-`make test` runs 322,000 checks over 20 committed fixtures. The five
+`make test` runs 405,000 checks over 40 committed fixtures. The five
 that carry the most weight:
 
 - **The truncation sweep.** Every fixture, cut off at every prefix length,
@@ -571,19 +537,17 @@ tool will produce.
 
 ## Open questions
 
-Two of the three this file used to list are answered, and the answers are
-in `MACOS-NOTES.md`: Foreign File Access *would* attach to a synthetic
-drive queue entry — measured first, and since then it has actually mounted
-one — so ISO 9660 is a reuse of Apple's stack and not a project of its
-own; and the Deferred Task Manager is **not** on the
-Plus under System 6.0.8, though it is under 7.0.1 on the same hardware,
-which is why nothing here reasons from the ROM.
+**One is left.** Which debugger actually runs on a 68000 — TMON, an old
+MacsBug — is still open, and marked `TODO(spike)` in the code.
 
-Still open, and marked `TODO(spike)` in the code:
-
-- Does a period-style cdev behave under Mac OS 9.2.2's Appearance Manager?
-  There is a cdev now, so this is a thing that can be run.
-- Which debugger actually runs on a 68000?
-
-And one more is answered since: an ISO volume wants **512-byte** logical
-blocks from us, which was the reasoned expectation and is now a mount.
+The rest have been answered by the machine, and the answers are in
+`MACOS-NOTES.md`. Foreign File Access *would* attach to a synthetic drive
+queue entry, and has since mounted one, so ISO 9660 is a reuse of Apple's
+stack rather than a project of its own. An ISO volume wants **512-byte**
+logical blocks from us, which was the reasoned expectation and is now a
+mount. The Deferred Task Manager is **not** on the Plus under System
+6.0.8, though it is under 7.0.1 on the same hardware, which is why
+nothing here reasons from the ROM. And a period-style cdev does behave
+under Mac OS 9.2.2's Appearance Manager: it opens in Platinum chrome at
+the size the System 6 `DITL` gives it, with the right controls enabled
+and disabled, and its buttons can be clicked.
