@@ -161,7 +161,7 @@ relitigated.
 
 ## 2. Missing, in the order that unblocks the most
 
-### 2.1 Asynchronous completion — run, and proved but for interrupt level
+### 2.1 Asynchronous completion — done, but for interrupt level
 
 `drvr_read_blocks` used to issue a **synchronous** `PBRead`, which is
 correct while the File Manager calls the driver from application context
@@ -184,114 +184,14 @@ by subtracting the offset of the host parameter block, because a driver
 has no globals. `asyncReads` in `MMMountSpec` keeps the synchronous path
 live per decision 14.
 
-**What is proved, on a Macintosh Plus at 1 MB:** the asynchronous path is
-the one that runs — `paths sync 0` — and it delivers correct bytes, six
-requests through `PBReadAsync`, `mm_drvr_complete` and the assembly
-trampoline, with the volume still mounting and reading afterwards.
-
-**What is not:** the *deferred* branch. Mini vMac's disk driver completes
-inside `PBReadAsync` every time (`paths inline 6, deferred 0`), so the
-case where Prime returns `MM_DRVR_IN_PROGRESS`, the stub returns with RTS,
-and a completion fires later from an interrupt **has never executed**.
-That is the branch with the sharpest failure mode: an `IODone` that never
-comes is a hung machine.
-
-Closing it needs a host device that genuinely defers. **The first
-candidate is now tried, and it is void.**
-
-"An emulated floppy rather than the hard disk" assumed Mini vMac has two
-kinds of disk. It has one disk emulation, `SONYEMDV.c`, and a
-floppy-sized 1440 KB test volume behaves exactly like the ordinary 2 MB
-one: `inline 6, deferred 0` in both. There was never a hard-disk driver
-to differ from.
-
-The probe now also reports which driver serves the host volume. That
-number turned out **not** to be stable between runs — `-2` twice and `-5`
-in a later one, with nothing changed that should affect it — so it is
-reported and not reasoned from, and the argument above rests on the
-emulator's source and on `deferred 0` instead. Why it moves is unknown
-and worth knowing before anything depends on it.
-
-And it cannot defer, which is a property of the emulator rather than of
-this test: `Sony_Prime` in `SONYEMDV.c` performs the transfer and returns
-a result code. Nothing leaves a request outstanding; the only delay in
-that file is `DelayUntilNextInsert`, which is about inserting disks. So
-**no host device on Mini vMac can exercise this branch**, and no
-arrangement of images will change that.
-
-**The shim is built, and the branch does not work.**
-
-`testdrvr/mm_defer.c` is the test-only `.MMDefer` driver: its Prime
-forwards the read to the real driver asynchronously, returns in progress,
-and completes the caller's request from a VBL task a tick later. It needs
-no RAM disk and no volume — the bytes still come off the real disk, only
-the timing changes. `mac/mm_probe.c` points `.MacMount` at it by setting
-`cap.disk.drvrRefNum` before mounting, asked for with `probe.py --defer`.
-
-**The shim works.** One ordinary synchronous read issued straight at it
-returns `err 0, 512 bytes` on a Macintosh Plus at 1 MB. That number is
-only reachable if the deferral happened and the tick arrived: the Device
-Manager spins on `ioResult`, and nothing but the VBL task calls `IODone`.
-
-**Mounting through it works.** The shim starts *unarmed*, forwarding
-every read and answering at once, which is what the real driver does —
-and that matters, because mounting is the File Manager reading
-synchronously and a deferral it never gets back from is a machine that
-stops with nothing left to read the reason out of. So the volume mounts
-through the shim and the File Manager reads a file out of it, and only
-then is the shim armed and one read driven by the probe itself with a
-timeout it controls. A failure is a number on the screen instead of a
-hang.
-
-**Armed, the read does not finish.** `ioResult` stays 1 and `ioActCount`
-0 after 400,000 spins. So the branch is not merely unrun: it is broken,
-which is what this item always suspected and the reason it was worth
-reaching.
-
-**One fault found and fixed.** `PBReadAsync` returns **1**, not
-`noErr`, when the host has taken the request and will finish it later —
-and `drvr_pump` treated everything that was not `noErr` as a failure. It
-settled its own request with 1 as the result, and 1 is what a caller
-spinning on `ioResult` reads as "not finished yet". The driver believed
-it had done its job: `busy` back to 0, `nDeferred` still 0. Now only a
-negative result is an error. The counters moved — `inline` 6 to 5 — so
-the fix reaches the case.
-
-**It still does not finish, and the remaining fault is in the shim.**
-The state after the timeout, read straight out of `dCtlStorage`:
-
-    .MacMount  steps 6  sync 0  inline 5  deferred 0
-               comps 5  notbusy 0  inissue 5  settles 5  busy 1
-    .MMDefer   magic 'MMDf'  armed 0  answered 0  ticks 173058
-               late 1  at once 5  busy 1
-
-`.MacMount` is behaving correctly here: it holds the request outstanding,
-`busy 1`, waiting for a completion that never comes. The shim is not.
-
-- **`answered 0`.** The forwarded read's completion routine was never
-  entered at all — not even for the deferral that appeared to work.
-  (It has since been removed; see below.)
-- **`ticks 173058`.** The VBL task is being called constantly, though
-  `vblCount` is only ever set by that same completion. So the task runs
-  unarmed.
-- Which means the one deferral recorded as `late` completed **on a tick,
-  not on an answer** — it returned the right 512 bytes only because the
-  emulated disk had already filled the buffer inline. The shim was never
-  deferring in the sense that matters; it was completing blind.
-
-**The branch has now executed, and it works.** Getting there took two
-harness designs that died of platform facts (both in `MACOS-NOTES.md`:
-the original Time Manager passes nothing to its task, and a queued call
-can never finish a pending request on its own driver), one build trap
-that twice put a stale shim inside the probe, and one real bug in
-`.MacMount` — `PBReadAsync` returns 1, not `noErr`, when the host will
-finish later, and that was being treated as an error.
-
-The design that works: the shim's Prime fetches the bytes synchronously,
-**holds the answer**, and returns in progress; the probe — application
-context, single thread of control — is the "later", reading the held
-request out of the shim's `dCtlStorage` and calling `IODone` by hand.
-Measured, System 6.0.8 at 1 MB:
+**Both branches run, on a Macintosh Plus at 1 MB.** The asynchronous
+path is the one that runs — `paths sync 0` — and it delivers correct
+bytes: six requests through `PBReadAsync`, `mm_drvr_complete` and the
+assembly trampoline, with the volume still mounting and reading
+afterwards. And the *deferred* branch, the one with the sharp failure
+mode, executes too: Prime returns `MM_DRVR_IN_PROGRESS`, the stub RTSes,
+`mm_drvr_complete` takes the not-inIssue branch, finishes the transfer,
+settles, and completes the caller through `IODone`.
 
     straight at the shim   held 1 → finished 1 → result 0, 512 bytes
     through .MacMount      ioResult 1 → finishes 1 → ioResult 0, 512
@@ -299,34 +199,82 @@ Measured, System 6.0.8 at 1 MB:
     bytes                  identical to the plain-path read
     afterwards             the driver's own Status call answers
 
-So the deferred path — Prime returns `MM_DRVR_IN_PROGRESS`, the stub
-RTSes, `mm_drvr_complete` takes the not-inIssue branch, finishes the
-transfer, settles, and completes the caller through IODone — has run,
-completed a real request with correct bytes, and left nothing
-outstanding. A volume also mounts through the shim and the File Manager
+A volume also mounts through the deferring host and the File Manager
 reads a file out of it.
 
-**What this does and does not prove.** It proves the *logic* of the
-deferred path: the state machine from "outstanding" through "completed
-later" is right, including `DrvrIOComplete` calling IODone rather than
-jumping to it (a completion routine is called *by* IODone; jumping
-re-enters it from inside its own dispatch). It does **not** prove the
-path at interrupt level — the answer was delivered from application
-context, because on this machine nothing can deliver one from an
-interrupt reliably. What interrupt-level proof still needs:
+**No host device on either emulator can defer**, which is why there is a
+shim at all. Mini vMac has one disk emulation, `SONYEMDV.c`, whose
+`Sony_Prime` performs the transfer and returns a result code — nothing is
+ever left outstanding — and a floppy-sized 1440 KB test volume behaves
+exactly like the ordinary 2 MB one, `inline 6, deferred 0` in both.
+Basilisk II was the named hope for the real thing and is not one: Mac OS
+8.1 on the Quadra 650 reports `paths inline 11, deferred 0`, the same
+answer on a different emulator, a different CPU and a different System.
 
-- **Real hardware**, where a real `.Sony` genuinely defers and the
-  completion arrives from an actual interrupt.
-- ~~**Basilisk II**, a different machine (68020 and up) and so a
-  different tier — and its disk emulation may well complete inline
-  too.~~ **Tried, and it does.** Mac OS 8.1 on the Quadra 650 reports
-  `paths inline 11, deferred 0`, which is Mini vMac's answer on a
-  different emulator, a different CPU and a different System. The
-  possibility this line allowed for is the one that happened, so the
-  second candidate is void and real hardware is the only one left.
+**So the deferring host is ours.** `testdrvr/mm_defer.c` is the test-only
+`.MMDefer` driver: its Prime fetches the bytes synchronously, **holds the
+answer**, and returns in progress; the probe — application context,
+single thread of control — is the "later", reading the held request out
+of the shim's `dCtlStorage` and calling `IODone` by hand. It needs no RAM
+disk and no volume; only the timing changes. It starts **unarmed**,
+forwarding every read and answering at once, because mounting is the File
+Manager reading synchronously and a deferral it never gets back from is a
+machine that stops with nothing left to read the reason out of. So the
+volume mounts through the shim first, and only then is one read deferred,
+with a timeout the probe controls: a failure is a number on the screen
+instead of a hang. `mac/mm_probe.c` points `.MacMount` at it by setting
+`cap.disk.drvrRefNum` before mounting, asked for with `probe.py --defer`.
 
-`make macprobe` runs without the shim; `probe.py --defer` is the run
-that goes through it.
+Getting there took two harness designs that died of platform facts (both
+in `MACOS-NOTES.md`: the original Time Manager passes nothing to its
+task, and a queued call can never finish a pending request on its own
+driver), one build trap that twice put a stale shim inside the probe, and
+**one real bug in `.MacMount`** — `PBReadAsync` returns **1**, not
+`noErr`, when the host has taken the request and will finish it later,
+and `drvr_pump` treated everything that was not `noErr` as a failure. It
+settled its own request with 1 as the result, and 1 is what a caller
+spinning on `ioResult` reads as "not finished yet". Only a negative
+result is an error now. That bug was reachable only through this branch,
+which is the whole argument for having reached it.
+
+**And the number that moved is explained.** The probe reports which
+driver serves the host volume, and that number was `-2` in two runs and
+`-5` in a later one with nothing changed that should affect it — recorded
+here as unknown, and worth knowing before anything depended on it.
+Nothing can: it is Mini vMac. `SONYEMDV.c` writes the drive queue entry's
+`dQRefNum` from two places — `Sony_Mount`'s non-floppy branch says -2,
+`Sony_OpenB` and the eject say -5 — and then makes **unit 1 an alias of
+unit 4**, `put_vm_long(UTableBase + 4*1, get_vm_long(UTableBase + 4*4))`,
+commented "use same drive for hard disk as used for sony floppies". Two
+numbers, one device control entry, one driver.
+
+Measured rather than left at that, because the emulator's source is not
+the machine: `say_drvr` in `mac/mm_probe.c` now prints the driver's
+**name** beside its number, the identity rather than the index, and the
+machine says `host disk drvr  -2 .Sony`. Unit 1 holding the Sony driver
+*is* the alias. It also means the next run that says -5 answers the
+question itself, and a real machine will name whatever actually serves
+its disk.
+
+**What is proved, and what is not.** The *logic* of the deferred path is
+proved: the state machine from "outstanding" through "completed later" is
+right, including `DrvrIOComplete` calling `IODone` rather than jumping to
+it (a completion routine is called *by* `IODone`; jumping re-enters it
+from inside its own dispatch). What is **not** proved is the path at
+interrupt level — the answer was delivered from application context,
+because on this machine nothing can deliver one from an interrupt
+reliably, and both emulators complete inline.
+
+**That is the whole of what is left, and it needs metal**, not a
+decision and not code: a real `.Sony`, or a real SCSI driver, that
+genuinely defers and completes from an actual interrupt. Both emulator
+candidates are void and no arrangement of images will change either. It
+is carried in `VERIFIED.md` under what has never run anywhere, beside
+real hardware itself, and this item is otherwise **closed**.
+
+`probe.py --defer` is the run that goes through the shim, and it is part
+of `make macprobe`: the branch that took nine commits to reach is
+exercised by the routine suite rather than by somebody remembering it.
 
 ### 2.2 Fragmented images
 

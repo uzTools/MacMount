@@ -2108,6 +2108,76 @@ decision 19's obligation to refuse rather than truncate.
 
 ---
 
+## M32 — the deferred branch joins the suite, and the number that moved is explained
+
+`OPEN_ITEMS.md` §2.1 had been "run, and proved but for interrupt level"
+since M16: the deferred path — Prime returns `MM_DRVR_IN_PROGRESS`, the
+stub RTSes, a completion arrives later and finishes the transfer — had
+executed once, through the `.MMDefer` shim, with the "later" delivered by
+the probe itself. Two things kept it from being closed, and neither was
+the interrupt-level gap it names.
+
+**It was not in the suite.** `make macprobe` ran without the shim and
+`probe.py --defer` was a run somebody had to remember. Nothing else
+enters that branch — no emulator's disk defers, which is the whole reason
+the shim exists — so the most expensive branch here, nine commits to
+reach and a stopped machine when it goes wrong, was the one branch
+nothing exercised. It is a line in `macprobe` now.
+
+Re-run first, on the current tree rather than on M16's, because
+`mac/mm_probe.c` has changed under it eight times since — the shadow
+came out of it, the cue path went in. System 6.0.8 at the 1 MB floor:
+
+    defer held 1  finished 1  result 0  got 512
+    PBReadAsync 1 → ioResult 1 → finishes 1 → ioResult 0, 512 bytes
+    late: steps 6  sync 0  inline 5  deferred 1  comps 6  settles 6  busy 0
+
+and the volume mounted through the shim, `Read Me` read back off it,
+`blocks compared 62`, map agrees with the disk.
+
+**And the number that moved.** §2.1 recorded that the probe's report of
+which driver serves the host volume was `-2` twice and `-5` in a later
+run, "with nothing changed that should affect it", and said so rather
+than reasoning from it — correctly, since a driver reference number is
+what every composed read is issued at.
+
+It is Mini vMac, and its own source says so. `SONYEMDV.c` writes the
+drive queue entry's `dQRefNum` from two places — `Sony_Mount`'s
+non-floppy branch says -2, `Sony_OpenB` and the eject say -5 — and then
+makes **unit 1 an alias of unit 4**:
+
+    put_vm_long(UTableBase + 4 * 1, get_vm_long(UTableBase + 4 * 4));
+        /* use same drive for hard disk as used for sony floppies */
+
+Two numbers, one device control entry, one driver. Nothing could have
+depended on it.
+
+That is a reading of an emulator, though, and the machine is the oracle
+here. `say_drvr` in `mac/mm_probe.c` prints the driver's **name** beside
+its number — the identity rather than the index — and the machine says
+`host disk drvr  -2 .Sony`: unit 1 holding the Sony driver *is* the
+alias, measured. It costs no line on a screen that has none to spare,
+and it generalises in the direction this project is going: the next run
+that says -5 answers the question itself, and a real machine will name
+whatever actually serves its disk.
+
+### What was checked
+
+`probe.py --defer --mem 1M` and `probe.py --mem 1M`, both on System 6.0.8
+on the Macintosh Plus, the second because `say_drvr` is on the ordinary
+path too and a report that draws wrong is evidence lost.
+
+### What this does not do
+
+It does not close §2.1's last line, and cannot. The completion was
+delivered from application context; interrupt-level delivery needs a host
+device that genuinely defers, and both emulators complete inline — Mini
+vMac by construction, Basilisk II measured at `inline 11, deferred 0`.
+That is real hardware, and `VERIFIED.md` carries it beside real hardware
+itself. Everything else in the item is done.
+
+---
+
 ## What has NOT been run
 
 `VERIFIED.md` carries this, as a table rather than a list — including the

@@ -157,6 +157,59 @@ static void say_if(const char *label, long value)
         say2(label, value);
 }
 
+/*
+ * A driver reference number, and the name of the driver it names.
+ *
+ * The number on its own is a unit table index and says less than it
+ * looks: Mini vMac hands the host volume -2 in some runs and -5 in
+ * others.  Both come out of SONYEMDV.c, which writes the drive queue
+ * entry's refNum from two places — Sony_Mount's non-floppy branch says
+ * -2, Sony_OpenB and eject say -5 — and then makes unit 1 an alias of
+ * unit 4 ("use same drive for hard disk as used for sony floppies").
+ * So the two numbers are one driver, and the name is what says so.
+ * OPEN_ITEMS 2.1.
+ *
+ * dCtlDriver is a handle for a RAM-based driver and a pointer for a
+ * ROM-based one, and the host's disk driver here is the ROM's.
+ */
+#define MM_DCTL_RAM_BASED    0x0040
+#define MM_DRVR_NAME_OFFSET  18
+
+static void say_drvr(const char *label, short refNum)
+{
+    unsigned char        num[32];
+    unsigned char        p[256];
+    const unsigned char *name = 0;
+    DCtlPtr              dce  = mm_mac_dce_for(refNum);
+    short                n    = 0, i;
+
+    if (dce != 0 && dce->dCtlDriver != 0) {
+        if ((dce->dCtlFlags & MM_DCTL_RAM_BASED) != 0)
+            name = *(const unsigned char **)dce->dCtlDriver;
+        else
+            name = (const unsigned char *)dce->dCtlDriver;
+        name += MM_DRVR_NAME_OFFSET;
+    }
+
+    while (label[n] != '\0' && n < 200) {
+        p[n + 1] = (unsigned char)label[n];
+        n++;
+    }
+    NumToString((long)refNum, num);
+    for (i = 1; i <= num[0] && n < 255; i++)
+        p[++n] = num[i];
+    if (name != 0 && name[0] != 0 && name[0] < 40) {
+        if (n < 255)
+            p[++n] = ' ';
+        for (i = 1; i <= name[0] && n < 255; i++)
+            p[++n] = name[i];
+    }
+    p[0] = (unsigned char)n;
+
+    next_line();
+    DrawString(p);
+}
+
 /* ------------------------------------------------------------------ */
 /* Injected I/O, backed by the real machine                            */
 /* ------------------------------------------------------------------ */
@@ -929,9 +982,11 @@ static void run(void)
          * Which driver actually serves the reads.  Ours goes to this one
          * at absolute block addresses, so it is the thing that decides
          * whether a read can complete later rather than inline — the
-         * question OPEN_ITEMS 2.1 turns on.
+         * question OPEN_ITEMS 2.1 turns on.  By name as well as by
+         * number, because the number moves between runs and the name is
+         * what says the two numbers are one driver: see say_drvr.
          */
-        say2("host disk drvr  ", (long)cap.disk.drvrRefNum);
+        say_drvr("host disk drvr  ", cap.disk.drvrRefNum);
 
         /* Is the driver reachable at all? */
         cpb.ioCompletion = 0;

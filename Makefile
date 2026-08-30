@@ -425,6 +425,15 @@ macprobe: macapp
 	python3 tools/vmac/probe.py --mem 1M --image fixtures/cd_mixed_2352.cue \
 	    --companion fixtures/cd_mixed_2352.bin \
 	    -o build/vmac/probe-mixed-1M.png
+	# The deferred branch: .MMDefer between .MacMount and the disk, so
+	# that a host read is still outstanding when Prime returns.  No
+	# emulator's disk will do that on its own -- both complete inline --
+	# so without this run the branch is never entered at all, and it is
+	# the one whose failure mode is a machine that stops.  It took nine
+	# commits to reach; leaving it out of the suite is how it rots.
+	# OPEN_ITEMS 2.1.
+	python3 tools/vmac/probe.py --defer --mem 1M \
+	    -o build/vmac/probe-defer-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
 	$(MAKE) macprobe75

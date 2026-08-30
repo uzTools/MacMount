@@ -457,6 +457,14 @@ and one correction on documented grounds, `DrvrIOComplete` calling
 IODone rather than jumping to it. What is *not* proved is interrupt
 level; see "Never run anywhere".
 
+That run is now part of `make macprobe` — `probe.py --defer` — rather
+than something to remember, because no emulator's disk defers on its own
+and the branch is otherwise never entered. It also reports which driver
+serves the host volume **by name** and not only by reference number:
+`host disk drvr  -2 .Sony`. The number moves between runs (-2 and -5) and
+the name is what says the two are one driver, Mini vMac having made unit
+1 an alias of unit 4. `OPEN_ITEMS.md` §2.1.
+
 **MFS mounts, and what changed was the fixture.** `mfs_400k.img` used to
 report `-60`, `badMDBErr`, and this document used to explain that the
 number said nothing about MFS: the fixture was a master directory block
@@ -1121,7 +1129,8 @@ corrected. An image made from a real disk already has one. See
   has run (see "On a Macintosh" above), but the completion was delivered
   from application context: on this machine nothing can deliver one from
   an interrupt reliably. The logic is proved, the interrupt-level
-  behaviour is not. `OPEN_ITEMS.md` §2.1.
+  behaviour is not, and this is the only part of `OPEN_ITEMS.md` §2.1
+  still open — it needs metal rather than a decision or any code.
 
   **Basilisk II was the named hope for this and it is not one.** Mac OS
   8.1 on the Quadra reports `paths inline 11, deferred 0` — its disk
