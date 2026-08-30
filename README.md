@@ -26,56 +26,71 @@ the 1 MB floor target, on the same machine under 7.0.1, and on a Quadra
 by machine or by file system, because there is none to select: one `DITL`
 serves System 6, 7, 7.5, 8.1 and 9.2.2.
 
-**What mounts.** Four file systems on one drive queue entry — HFS, MFS,
-ISO 9660 and High Sierra — and the containers they arrive in: raw floppy
-and CD images, Disk Copy 4.2, MacBinary wrappers, Mode 1/2352, Mode
-1/2448, and 524-byte tagged floppy dumps. Anything MacMount will not
-mount is refused *by name* — "DART: compressed, cannot be mounted", never
-"not a recognised disk image".
+**What mounts.** Four file systems, on one drive queue entry, and the
+containers they arrive in — with no code anywhere selected by either.
+Anything MacMount will not mount is refused *by name*: "DART: compressed,
+cannot be mounted", never "not a recognised disk image".
 
-Two axes, so two tables. Nothing in MacMount is selected by file system
-or by system version, so a row is the same code everywhere along it —
-which is why the cells that are empty are *runs* that have not happened
-rather than work that has not been done. **✓** is run on that system,
-**·** is not run there, and **no** is a refusal with a reason under the
-table.
-`VERIFIED.md` is where each ✓ comes from.
+Two axes, so two tables — what is inside the image, and what the image
+is. Rows are in the order the formats appeared, with the year where it is
+certain.
+
+| | meaning |
+|---|---|
+| ✅ | mounts as it stands, nothing to install |
+| 🟠 | mounts once Apple's File Access modules are there, which these systems do not ship — the panel's Install… button is for exactly this |
+| ❌ | does not mount, for the reason under the table |
 
 **File systems**
 
 | | 6.0.8 | 7.0.1 | 7.5.3 | 8.1 | 9.2.2 |
 |---|---|---|---|---|---|
-| HFS | ✓ | ✓ | ✓ | ✓ | no |
-| MFS | ✓ | ✓ | ✓ | removed by Apple | removed by Apple |
-| ISO 9660 * | ✓ | ✓ | ✓ | ✓ | no |
-| High Sierra * | ✓ | · | · | · | no |
+| MFS (1984) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| HFS (1985) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| High Sierra (1986) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| ISO 9660 (1988) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
 
 **Containers**
 
+A container's colour follows the file system it carries, which is why the
+CD ones are orange: the bytes are unwrapped by MacMount and the volume
+inside them is then somebody else's to read.
+
 | | 6.0.8 | 7.0.1 | 7.5.3 | 8.1 | 9.2.2 |
 |---|---|---|---|---|---|
-| raw image, floppy or CD | ✓ | ✓ | ✓ | ✓ | no |
-| Disk Copy 4.2 | ✓ | ✓ | ✓ | ✓ | no |
-| MacBinary wrapper | ✓ | · | · | · | no |
-| Apple Partition Map | ✓ | · | · | · | no |
-| Mode 1/2352 | ✓ | ✓ | · | ✓ | no |
-| Mode 1/2448 | ✓ | · | · | · | no |
-| 524-byte tagged sectors | ✓ | · | · | · | no |
-| cue sheet, mixed-mode disc | ✓ | ✓ | · | ✓ | no |
+| raw floppy image (1984) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| 524-byte tagged sectors (1984) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| MacBinary wrapper (1985) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Apple Partition Map (1986) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| raw CD image (1988) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| Mode 1/2352, whole CD sectors | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| Disk Copy 4.2 (1993) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
 
-\* **ISO 9660 and High Sierra need Apple's Foreign File Access**, which
-Mac OS 8.1 and later ship and System 6 and 7 do not — the panel's
-Install… button is for exactly that, and the section on it is below.
+**The orange is not MacMount's to fix.** ISO 9660 and High Sierra volumes
+are read by Apple's Foreign File Access and its two File Access modules,
+which Mac OS 8.1 and later ship and System 6 and 7 do not — and which
+MacMount cannot include, because they are Apple's. What it can do is
+install your own copy for you, which is the Install… button and the
+section below. On a Macintosh that ever had a CD-ROM drive they are
+already there, and every orange cell above is green.
 
-**MFS above System 7.5.5 is Apple's removal, not ours.** MFS writing went
-in Mac OS 7.6.1 and MFS went altogether in 8.0, so an MFS volume is
-refused on Mac OS 8 and 9 by the system. A Macintosh Plus tops out at
-7.5.5, so every System the primary target can run is inside the window.
+**MFS on Mac OS 8 and 9 is Apple's removal, not ours.** MFS writing went
+in Mac OS 7.6.1 and MFS itself in 8.0, so those systems have nothing that
+can read one. A Macintosh Plus tops out at 7.5.5, so every System the
+primary target can run is inside the window.
 
-**And Mac OS 9.2.2 is one refusal for the whole column**, not a gap per
-row: the panel opens and draws correctly, and then the capture stops
-because `FSFCBLen` is 4 there and 94 on every system below. The paragraph
-further down has it.
+**And the 9.2.2 column is one refusal rather than a gap per row.** The
+panel opens and draws correctly there, and then the capture stops,
+because `FSFCBLen` is 4 on Mac OS 9 and 94 on every system below it. The
+paragraph further down has it.
+
+**These say what happens, not where it has been run.** `VERIFIED.md` is
+the record of the runs, cell by cell and tier by tier, and several of
+these columns are thinner there than here — a row is the same code all
+the way along, since nothing in MacMount is selected by file system or by
+system version, but "the same code" is an argument and a run is not.
 
 Every byte goes File Manager -> `.MacMount` -> the host disk's own driver,
 and the File Manager never learns that the volume is a file on another
