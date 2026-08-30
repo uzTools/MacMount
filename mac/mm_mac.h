@@ -411,4 +411,28 @@ short mm_mac_our_drive(short drvrRef);
 /* The volume reference number mounted on a drive, or 0 if none is. */
 short mm_mac_volume_on_drive(short driveNum);
 
+/*
+ * Copy Apple's three File Access files out of a disk the user picked and
+ * into the System Folder.
+ *
+ * MacMount ships none of Apple's software and this does not change that:
+ * the user supplies their own copy — Apple's CD-ROM drive software — and
+ * this carries it the last few inches, which is what every period
+ * installer that said "insert Disk 2" was doing.  README.md has why
+ * bundling them is a different act: they are Apple's, and this project
+ * distributes none of it.
+ *
+ * vRefNum and dirID are any file's parent, as Standard File hands them
+ * back: the user picks a file on the disk and the three are looked for
+ * beside it.  A name that is already in the System Folder is left alone
+ * rather than overwritten — a working extension is not something to
+ * replace on a guess, and the outcome says which case it was.
+ *
+ * errOut is the first error that was not "this file is not on that
+ * disk", which is not an error but an answer.  The copy takes the
+ * caller's scratch and allocates nothing.
+ */
+MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
+                                      MMMacWork *work, OSErr *errOut);
+
 #endif /* MM_MAC_H */

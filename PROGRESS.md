@@ -1729,3 +1729,105 @@ things that have never run anywhere at all.
 
 It is the part of the documentation most worth keeping honest: everything
 above is only worth something if that is.
+
+## M34 — the panel installs what it has been telling the user to go and get
+
+A refused ISO said "The system refused: error -57", which is accurate and
+tells the user nothing to do. It now says what to install, and then
+installs it.
+
+### The sentence
+
+`mm_extfs_hint_text` in `src/mm_text.c`, appended to the number the
+system gave: **"Install Apple's Foreign File Access and its modules."**
+The number stays, because it is the diagnostic decision 14 wants on the
+screen. Both halves gate the sentence — this error (`noMacDskErr` or
+`extFSErr`) on this file system (ISO 9660 or High Sierra) — and neither
+alone would do: Mac OS 8 refuses an MFS volume with the same number and
+there is nothing to install for it (`OPEN_ITEMS.md` §2.9), and an ISO
+that failed for want of memory must not be answered with an extension.
+
+It is in the core rather than in the cdev so that a test can reach it.
+Item 11 in `mac/mm_cdev.r` is two lines deep, and the assembled line —
+number and sentence together, at the widest number — is held to 88
+characters by `tests/unit_text.c`. Writing that check is what caught the
+first version, which obeyed the 44-character one-line cap that is the
+wrong ruler for an item with two lines.
+
+Photographed on System 6.0.8 at the 1 MB floor, wrapped across both
+lines.
+
+### The button
+
+MacMount cannot ship Apple's three files — they are Apple's, and this
+project distributes none of it. What it can do is what every period
+installer that said "insert Disk 2" did: the user points at a disk they
+already own, and MacMount carries it the last few inches.
+
+`Install…` is item 14, in the action row beside Mount and Unmount, which
+cost Unmount twenty pixels of its right edge. The panel is 253 pixels
+tall on System 6 and there was nothing spare below. Every harness
+computes its click points from the rectangles in `mac/mm_cdev.r`, so the
+one coordinate that moved moved the clicks with it.
+
+`mm_mac_install_extfs` in `mac/mm_mac.c` does the work, in application
+context, allocating nothing: the copy goes through the caller's
+`MMMacWork` scratch. Standard File asks for a *file* and the three are
+looked for beside it — System 6's Standard File cannot ask for a folder,
+and this way the user may point at any of the three, or at anything else
+on the disk, and be right.
+
+Four things in it are decisions rather than code:
+
+- **Both forks, by bytes, with no Resource Manager.** A resource fork
+  opened with `PBHOpenRF` is an ordinary access path. An extension *is*
+  its resource fork; a data-fork copy produces a file the Finder draws
+  and the system loads nothing out of.
+- **Where it goes is asked, not assumed.** System 7 keeps extensions in
+  the Extensions folder and `FindFolder` finds it; System 6 has neither
+  and `SysEnvirons`' `sysVRefNum` is the answer. Choosing by system
+  version is what decision 13 forbids, so `extfs_destination` compares
+  `_FindFolder`'s trap address against `_Unimplemented` — the test
+  `mac/mm_probe.c` already uses for `_DTInstall`.
+- **A file already there is left alone.** A working extension is not
+  something to replace on a guess, and nothing here can tell which copy
+  is newer. The outcome says which case it was.
+- **A half-copied file is deleted.** It would sit in the System Folder
+  looking installed and do nothing at startup, which is decision 19's
+  failure one layer up: refuse visibly rather than leave something that
+  looks like it worked.
+
+And the panel says **"Installed. Restart to use them."** — the restart is
+not optional and not obvious, since the session in which a user installs
+an extension is the one session in which it cannot help them.
+
+### What the run proves, which is more than three files existing
+
+`panel.py --install` puts Apple's three files on the other volume instead
+of disk images and clicks the button, on System 6.0.8 at 1 MB. Afterwards
+the boot disk image is read with `hdir` — none of MacMount in it — and
+each file is compared **against the source volume**: same type, same
+creator, same resource fork length, data fork empty.
+
+Then `panel.py --reuse-boot` starts the machine again on that disk and
+mounts `iso_basic.iso` through the panel: `MACMOUNT TEST` on the desktop,
+`README.TXT` and `DATA.BIN` in the Finder's window. **The same image, on
+the same machine, that had answered `-57` two runs earlier.**
+
+Two launches rather than a Restart inside one, and that is the run's own
+finding: Mini vMac ejects its images when the emulated Mac restarts, and
+the machine comes back to a blinking floppy with every later step
+clicking at a dead screen. `MACOS-NOTES.md` has it, beside the smaller
+one that cost the same run — a menu title has to be pressed and dragged,
+not clicked.
+
+### And UDF, refused by name
+
+Unrelated except that it is the same file: `is_udf` in `src/mm_detect.c`
+reads sector 16, where ISO 9660 keeps its primary volume descriptor and
+where UDF puts its volume recognition sequence, and names the format
+instead of saying "not a recognised disk image". It reads through the
+extent map, so a UDF disc ripped as 2352-byte sectors names itself too.
+A bridge disc never reaches it — refusals only run when nothing mounted —
+so it costs the discs that do carry something we can present exactly
+nothing.

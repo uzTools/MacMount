@@ -119,6 +119,18 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * pixels tall on System 6 and that is measured, not chosen.
      */
     /*
+     * Item 14 is Install, and it is why item 7 lost twenty pixels: the
+     * action row now holds three buttons where it held two, and the
+     * panel is 253 pixels tall on System 6 with nothing spare below.
+     * Unmount keeps its left edge, so the only coordinate that moved is
+     * a right edge — the harnesses compute their click points from these
+     * rectangles rather than holding pixels of their own.
+     *
+     * It is the one control here that is not about an image.  What it
+     * installs is Apple's, out of a disk the user supplies; MacMount
+     * ships none of it.  OPEN_ITEMS 2.3, and README.md.
+     */
+    /*
      * Item 13 is Unload, and it sits at the TOP beside item 1 for the
      * same reason: an item's number is the order the Control Panel
      * appends it in, not where it is drawn.  It pairs with Load the way
@@ -132,13 +144,14 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     /*  4 */ { 92,  89, 108, 249}, CheckBox  { enabled,  "Read-only" },
     /*  5 */ {110, 103, 124, 318}, StaticText{ disabled, "" },
     /*  6 */ {130,  89, 150, 169}, Button    { enabled,  "Mount" },
-    /*  7 */ {130, 177, 150, 267}, Button    { enabled,  "Unmount" },
+    /*  7 */ {130, 177, 150, 247}, Button    { enabled,  "Unmount" },
     /*  8 */ {158,  89, 172, 318}, StaticText{ disabled, "" },
     /*  9 */ {173,  89, 201, 318}, StaticText{ disabled, "" },
     /* 10 */ {202,  89, 216, 318}, StaticText{ disabled, "" },
     /* 11 */ {219,  89, 249, 318}, StaticText{ disabled, "" },
     /* 12 */ { 74,  89,  88, 318}, StaticText{ disabled, "" },
-    /* 13 */ {  6, 207,  26, 297}, Button    { enabled,  "Unload" }
+    /* 13 */ {  6, 207,  26, 297}, Button    { enabled,  "Unload" },
+    /* 14 */ {130, 255, 150, 318}, Button    { enabled,  "Install\0xC9" }
     }
 };
 

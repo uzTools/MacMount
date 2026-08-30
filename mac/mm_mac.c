@@ -1524,3 +1524,332 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
         *sizeOut = (long)mm_be32(c + 16);
     return (long)mm_be32(c + 8);
 }
+
+/* ------------------------------------------------------------------ */
+/* Installing Apple's File Access modules                              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * All of this is application context, where the File Manager is legal,
+ * and none of it allocates: the copy goes through the caller's scratch,
+ * which is idle whenever a capture is not running.
+ *
+ * The Resource Manager is not involved either.  A resource fork opened
+ * with PBHOpenRF is an ordinary access path, so both forks are copied
+ * the same way, by bytes — which is what a code resource with no A5
+ * world can afford to do and what every file-copy utility of the period
+ * did.
+ */
+
+#define MM_EXTFS_COUNT  3
+
+/*
+ * By name, and the names are Apple's own.
+ *
+ * This is the one place MacMount opens a file because of what it is
+ * called, and it is not the thing decision 30 forbids: nothing is being
+ * detected.  The user has said which disk, and these three names are
+ * what the thing they asked for is called.  A file of the right name
+ * that is not Apple's extension installs an inert file and no more —
+ * the failure is the user's copy, not a volume mounted out of the wrong
+ * bytes.
+ */
+static ConstStr255Param extfs_name(short i)
+{
+    switch (i) {
+    case 0:  return (ConstStr255Param)"\pForeign File Access";
+    case 1:  return (ConstStr255Param)"\pISO 9660 File Access";
+    default: return (ConstStr255Param)"\pHigh Sierra File Access";
+    }
+}
+
+/* Does this file exist, and what are its type and creator? */
+static OSErr extfs_finfo(short vRefNum, long dirID, ConstStr255Param name,
+                         FInfo *out)
+{
+    HParamBlockRec hpb;
+    OSErr          err;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)name;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    hpb.fileParam.ioFDirIndex  = 0;              /* by name, not by index */
+    err = PBHGetFInfoSync(&hpb);
+    if (err == noErr && out != 0)
+        *out = hpb.fileParam.ioFlFndrInfo;
+    return err;
+}
+
+static OSErr extfs_open(short vRefNum, long dirID, ConstStr255Param name,
+                        SignedByte perm, Boolean resFork, short *refOut)
+{
+    HParamBlockRec hpb;
+    OSErr          err;
+
+    hpb.ioParam.ioCompletion = 0;
+    hpb.ioParam.ioNamePtr    = (StringPtr)name;
+    hpb.ioParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID    = dirID;
+    hpb.ioParam.ioPermssn    = perm;
+    hpb.ioParam.ioMisc       = 0;
+    err = resFork ? PBHOpenRFSync(&hpb) : PBHOpenSync(&hpb);
+    if (err == noErr)
+        *refOut = hpb.ioParam.ioRefNum;
+    return err;
+}
+
+/*
+ * One fork, from the mark to the end.
+ *
+ * A short read is the end of the fork whether or not the File Manager
+ * said eofErr with it, and both have to be treated as the end: eofErr
+ * arrives WITH the last bytes rather than instead of them, so returning
+ * on the error before writing what came with it would drop the tail of
+ * every file whose length is not a multiple of the buffer.
+ */
+static OSErr copy_fork(short src, short dst, uint8_t *buf, long bufLen)
+{
+    for (;;) {
+        ParamBlockRec pb;
+        long          got;
+        OSErr         err;
+
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = src;
+        pb.ioParam.ioBuffer     = (Ptr)buf;
+        pb.ioParam.ioReqCount   = bufLen;
+        pb.ioParam.ioPosMode    = fsAtMark;
+        pb.ioParam.ioPosOffset  = 0;
+        err = PBReadSync(&pb);
+        got = pb.ioParam.ioActCount;
+        if (err != noErr && err != eofErr)
+            return err;
+
+        if (got > 0) {
+            ParamBlockRec wb;
+            OSErr         werr;
+
+            wb.ioParam.ioCompletion = 0;
+            wb.ioParam.ioRefNum     = dst;
+            wb.ioParam.ioBuffer     = (Ptr)buf;
+            wb.ioParam.ioReqCount   = got;
+            wb.ioParam.ioPosMode    = fsAtMark;
+            wb.ioParam.ioPosOffset  = 0;
+            werr = PBWriteSync(&wb);
+            if (werr != noErr)
+                return werr;
+            if (wb.ioParam.ioActCount != got)
+                return ioErr;            /* the disk filled up mid-file */
+        }
+
+        if (err == eofErr || got < bufLen)
+            return noErr;
+    }
+}
+
+static OSErr extfs_delete(short vRefNum, long dirID, ConstStr255Param name)
+{
+    HParamBlockRec hpb;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)name;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    return PBHDeleteSync(&hpb);
+}
+
+/*
+ * One file, both forks, with its type and creator.
+ *
+ * A half-copied extension is the worst outcome available here: it is in
+ * the System Folder, the Finder draws it, and at the next startup it
+ * does nothing — which is indistinguishable from MacMount having lied
+ * about installing it.  So the destination is deleted on any failure,
+ * and the caller is told.  Decision 19's shape, one layer up: refuse
+ * visibly rather than leave something that looks like it worked.
+ */
+static OSErr copy_extfs_file(short srcVRef, long srcDirID,
+                             ConstStr255Param name,
+                             short dstVRef, long dstDir,
+                             uint8_t *buf, long bufLen)
+{
+    HParamBlockRec hpb;
+    FInfo          fi;
+    short          src = 0, dst = 0;
+    OSErr          err;
+
+    err = extfs_finfo(srcVRef, srcDirID, name, &fi);
+    if (err != noErr)
+        return err;                      /* fnfErr: not on that disk */
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)name;
+    hpb.fileParam.ioVRefNum    = dstVRef;
+    hpb.fileParam.ioDirID      = dstDir;
+    err = PBHCreateSync(&hpb);
+    if (err != noErr)
+        return err;
+
+    err = extfs_open(srcVRef, srcDirID, name, fsRdPerm, false, &src);
+    if (err == noErr) {
+        err = extfs_open(dstVRef, dstDir, name, fsRdWrPerm, false, &dst);
+        if (err == noErr) {
+            err = copy_fork(src, dst, buf, bufLen);
+            (void)mac_close(dst);
+        }
+        (void)mac_close(src);
+    }
+
+    if (err == noErr) {
+        err = extfs_open(srcVRef, srcDirID, name, fsRdPerm, true, &src);
+        if (err == noErr) {
+            err = extfs_open(dstVRef, dstDir, name, fsRdWrPerm, true, &dst);
+            if (err == noErr) {
+                err = copy_fork(src, dst, buf, bufLen);
+                (void)mac_close(dst);
+            }
+            (void)mac_close(src);
+        }
+    }
+
+    /*
+     * And the type and creator, which is what makes the System Folder
+     * treat the copy as an extension rather than as a document.  Read
+     * back rather than assembled: PBHSetFInfo wants the whole Finder
+     * info, and ioDirID has to be put back afterwards because the Get
+     * call returns the file's own number in it.
+     */
+    if (err == noErr) {
+        hpb.fileParam.ioCompletion = 0;
+        hpb.fileParam.ioNamePtr    = (StringPtr)name;
+        hpb.fileParam.ioVRefNum    = dstVRef;
+        hpb.fileParam.ioDirID      = dstDir;
+        hpb.fileParam.ioFDirIndex  = 0;
+        err = PBHGetFInfoSync(&hpb);
+        if (err == noErr) {
+            hpb.fileParam.ioFlFndrInfo.fdType    = fi.fdType;
+            hpb.fileParam.ioFlFndrInfo.fdCreator = fi.fdCreator;
+            hpb.fileParam.ioFlFndrInfo.fdFlags   = 0;
+            hpb.fileParam.ioNamePtr = (StringPtr)name;
+            hpb.fileParam.ioVRefNum = dstVRef;
+            hpb.fileParam.ioDirID   = dstDir;
+            err = PBHSetFInfoSync(&hpb);
+        }
+    }
+
+    if (err != noErr)
+        (void)extfs_delete(dstVRef, dstDir, name);
+    return err;
+}
+
+/*
+ * Where an extension goes, asked rather than assumed.
+ *
+ * The two systems keep them in different places: System 7 and later have
+ * an Extensions folder and `FindFolder` is how anything finds it, and
+ * System 6 has neither — extensions live loose in the System Folder, and
+ * `SysEnvirons` is what says where that is.
+ *
+ * So this is decision 13's shape and not a version test: ask whether the
+ * call is *there*, by comparing its trap's address against
+ * _Unimplemented — the same test `mac/mm_probe.c` uses for _DTInstall —
+ * and take the canonical path when it is not.  Nothing here looks at a
+ * system version, and a patched or emulated system that lies about its
+ * version still gets the right answer, because the question asked is
+ * about the trap table rather than about a number.
+ *
+ * SysEnvirons' answer is a WORKING DIRECTORY reference number, which
+ * stands for a volume and a directory together and is used with ioDirID
+ * zero — the same pair Standard File hands back under System 6.
+ */
+#define kTrapUnimplemented  0x9Fu   /* _Unimplemented, a Toolbox trap    */
+#define kTrapFindFolder     0x23u   /* _FindFolder = $A823, ditto        */
+#define kMMOnSystemDisk     (-32768) /* 0x8000: the boot volume          */
+
+static OSErr extfs_destination(short *vRefOut, long *dirOut)
+{
+    SysEnvRec env;
+
+    if (GetToolTrapAddress(kTrapFindFolder)
+        != GetToolTrapAddress(kTrapUnimplemented)) {
+        short vRef = 0;
+        long  dir  = 0;
+
+        if (FindFolder((short)kMMOnSystemDisk, kExtensionFolderType,
+                       false, &vRef, &dir) == noErr) {
+            *vRefOut = vRef;
+            *dirOut  = dir;
+            return noErr;
+        }
+        /* A system with the call and no Extensions folder — it was asked
+           not to create one — is a system where the System Folder is
+           still the right answer, so fall through rather than fail. */
+    }
+
+    env.sysVRefNum = 0;
+    (void)SysEnvirons(1, &env);
+    if (env.sysVRefNum == 0)
+        return nsvErr;
+    *vRefOut = env.sysVRefNum;
+    *dirOut  = 0;
+    return noErr;
+}
+
+MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
+                                      MMMacWork *work, OSErr *errOut)
+{
+    short dstVRef = 0;
+    long  dstDir   = 0;
+    short i, present = 0, copied = 0;
+    OSErr firstErr = noErr;
+
+    if (errOut != 0)
+        *errOut = noErr;
+    if (work == 0) {
+        if (errOut != 0)
+            *errOut = paramErr;
+        return kMMInstallFailed;
+    }
+
+    firstErr = extfs_destination(&dstVRef, &dstDir);
+    if (firstErr != noErr) {
+        if (errOut != 0)
+            *errOut = firstErr;
+        return kMMInstallFailed;
+    }
+
+    for (i = 0; i < MM_EXTFS_COUNT; i++) {
+        ConstStr255Param name = extfs_name(i);
+        OSErr            err;
+
+        /* Already there: left exactly as it is.  A newer copy on the
+           user's disk is not a reason to replace a working extension
+           without being asked, and nothing here can tell which is
+           newer. */
+        if (extfs_finfo(dstVRef, dstDir, name, 0) == noErr) {
+            present++;
+            continue;
+        }
+
+        err = copy_extfs_file(vRefNum, dirID, name, dstVRef, dstDir,
+                              work->scratch, (long)sizeof work->scratch);
+        if (err == noErr) {
+            present++;
+            copied++;
+        } else if (err != fnfErr && firstErr == noErr) {
+            /* fnfErr is an answer and not a failure: this file is not on
+               the disk the user picked, which the outcome reports. */
+            firstErr = err;
+        }
+    }
+
+    if (firstErr != noErr) {
+        if (errOut != 0)
+            *errOut = firstErr;
+        return kMMInstallFailed;
+    }
+    if (present == MM_EXTFS_COUNT)
+        return (copied > 0) ? kMMInstallDone : kMMInstallPresent;
+    return (present == 0) ? kMMInstallNotFound : kMMInstallPartial;
+}

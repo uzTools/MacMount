@@ -104,6 +104,15 @@
 /* Unload, appended after it and drawn at the top beside Load, for the
    same reason. */
 #define kUnloadBtn     13
+/*
+ * Install, in the action row beside Mount and Unmount.  It is the only
+ * control here that is not about an image: it copies Apple's three File
+ * Access files out of a disk the user picked into the System Folder, so
+ * that an ISO 9660 image has something on the machine that can read it.
+ * OPEN_ITEMS 2.3; the sentence that sends the user to it is the one
+ * mm_extfs_hint_text writes after a refused mount.
+ */
+#define kInstallBtn    14
 
 /*
  * Whether this build will mount an image for writing.  It will not.
@@ -148,6 +157,16 @@ typedef struct {
     OSErr       lockErr;         /* what setting it said, at load time */
     MMStatus    lastStatus;      /* what capture said                  */
     OSErr       lastErr;         /* what the last mount or unmount said */
+    /*
+     * What the last Install did, for as long as this visit lasts.  Not a
+     * preference and not remembered between visits (decision 28): it is
+     * the report of an action, exactly as lastErr is, and any other
+     * action clears it — a panel that still said "Installed." after a
+     * mount would be answering a question nobody had just asked.
+     */
+    Boolean          installTried;
+    MMInstallOutcome install;
+    OSErr            installErr;
     Boolean     chose;           /* an image has been chosen this visit */
     MMCapture   cap;
     MMMacWork   work;
@@ -650,7 +669,19 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     /* ---- and what just happened ---- */
 
     pset(s, "");
-    if (pan->lastErr != noErr) {
+    if (pan->installTried) {
+        /*
+         * First, because it is what the user just did.  The mount state
+         * has not changed and the lines above still say what it is; this
+         * line is the only place the click has to report itself.
+         */
+        if (pan->install == kMMInstallFailed) {
+            pcat(s, "Could not install: error ");
+            pcatnum(s, (long)pan->installErr);
+        } else {
+            pcat(s, mm_install_text(pan->install));
+        }
+    } else if (pan->lastErr != noErr) {
         if (pan->lastErr == fBsyErr) {
             /*
              * The Finder holds a mounted volume's desktop file open for
@@ -913,6 +944,52 @@ static void do_unload(MMPanel *pan)
     pan->lockErr    = noErr;
 }
 
+/*
+ * Copy Apple's three File Access files out of a disk of the user's into
+ * the System Folder.  OPEN_ITEMS 2.3 has why this is legitimate where
+ * bundling them is not: nothing of Apple's is shipped, the user supplies
+ * their own copy, and this carries it the last few inches.
+ *
+ * Standard File asks for a FILE and the three are looked for beside it,
+ * which is a folder chosen by pointing at something in it — System 6's
+ * Standard File cannot ask for a folder, and this way the user may pick
+ * any of the three, or anything else on the disk, and be right.
+ *
+ * No type list, for the same reason do_load has none: these files have
+ * Apple's types and a user's copy may have lost them in transit, and a
+ * filter that hid the file the user came to point at would be the one
+ * failure this button cannot explain.
+ */
+static void do_install(MMPanel *pan)
+{
+    SFReply    reply;
+    SFTypeList types;
+    Point      where;
+    GrafPtr    save;
+
+    where.h = 60;
+    where.v = 80;
+
+    GetPort(&save);
+    SFGetFile(where, (ConstStr255Param)"\p", (FileFilterUPP)0, -1, types,
+              (DlgHookUPP)0, &reply);
+    SetPort(save);
+
+    if (!reply.good)
+        return;
+
+    /*
+     * Standard File hands back a working directory reference number under
+     * System 6, which stands for a volume and a directory together and is
+     * used with ioDirID zero — the same pair do_load passes to the
+     * capture.
+     */
+    pan->lastErr     = noErr;
+    pan->installTried = true;
+    pan->install     = mm_mac_install_extfs(reply.vRefNum, 0L, &pan->work,
+                                            &pan->installErr);
+}
+
 static void do_mount(MMPanel *pan)
 {
     Boolean writable;
@@ -1079,6 +1156,14 @@ pascal long mm_cdev_main(short message, short item, short numItems,
 
     switch (message) {
     case hitDev:
+        /*
+         * Any click retires the last Install report, and do_install
+         * writes a new one immediately after.  Here rather than in each
+         * handler because it is a property of clicking, not of any one
+         * button: a panel still saying "Installed." after a mount would
+         * be answering a question nobody had just asked.
+         */
+        pan->installTried = false;
         switch (item - numItems) {
         case kLoadBtn:
             do_load(pan);
@@ -1091,6 +1176,9 @@ pascal long mm_cdev_main(short message, short item, short numItems,
             break;
         case kUnmountBtn:
             do_unmount(pan);
+            break;
+        case kInstallBtn:
+            do_install(pan);
             break;
         default:
             return cdevValue;

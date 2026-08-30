@@ -140,6 +140,41 @@ void test_text(void)
     CHECK_STR(mm_extfs_hint_text(kMMFSHighSierra),
               mm_extfs_hint_text(kMMFSISO9660));
     /*
+     * Installing Apple's File Access modules, which lands on the same
+     * item 11 and so obeys the same two lines.  kMMInstallFailed is
+     * deliberately empty: the panel writes "Could not install: error N"
+     * for it, and a sentence in front of a number that already reads as
+     * one would push the line past its room.  That composed form is
+     * measured here too, at the widest number.
+     */
+    CHECK_STR(mm_install_text(kMMInstallFailed), "");
+    for (i = 0; i <= (int)kMMInstallFailed + 2; i++) {
+        const char *s = mm_install_text((MMInstallOutcome)i);
+
+        if (i != (int)kMMInstallFailed && i <= (int)kMMInstallNotFound)
+            CHECK(strlen(s) > 0);
+        if (strlen(s) > 88) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "install line is %zu characters: \"%s\"",
+                         strlen(s), s);
+        } else {
+            mm_test_checks++;
+        }
+    }
+    {
+        char line[256];
+
+        strcpy(line, "Could not install: error -32768");
+        if (strlen(line) > 88) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "install failure line is %zu characters",
+                         strlen(line));
+        } else {
+            mm_test_checks++;
+        }
+    }
+
+    /*
      * It is measured in composition and never on its own, which is why
      * there is no fits() call here.  The hint never reaches the panel by
      * itself: it is appended to the number the system gave, on item 11 of

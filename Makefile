@@ -295,6 +295,19 @@ maccdev: cdev macapp
 	# image file, unloading does NOT unlock it, and the box says so
 	# both times, because the bit belongs to the file rather than to
 	# the visit.
+	# The Install button, which is not about an image at all: Apple's
+	# three File Access files are on the other volume instead of disk
+	# images, the panel copies them into the System Folder, and what
+	# the run checks afterwards is the boot disk itself — same type,
+	# same creator, same resource fork as the source.
+	#
+	# Then the same machine started again on the disk that run wrote,
+	# which is what a restart is here (Mini vMac ejects its images on
+	# a Restart), mounting the ISO that answered -57 before it.
+	python3 tools/vmac/panel.py --install --system 6 \
+	    --image fixtures/iso_basic.iso
+	python3 tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso \
+	    --reuse-boot --no-prime --until open
 	python3 tools/vmac/panel.py --system 6 --no-prime --unload
 	python3 tools/vmac/panel.py --system 7 --no-prime --unload
 	# And the sequence decision 35 tells the user to perform, end to

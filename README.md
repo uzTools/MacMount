@@ -404,6 +404,18 @@ distributes none of it — the same rule that keeps a Macintosh ROM and a
 System disk out of this repository. HFS and MFS images need none of this,
 because HFS and MFS are in ROM.
 
+**What the panel can do is carry your own copy the last few inches.**
+Press **Install…**, point Standard File at any file on the disk the three
+are on — your CD-ROM software disk — and MacMount copies them where they
+go: the System Folder on System 6, the Extensions folder on System 7 and
+later, which it works out by asking whether `FindFolder` is there rather
+than by looking at a system version. Both forks, with the type and
+creator intact. Then restart, which is the only thing that makes an
+extension load, and the panel says so.
+
+A file already in place is left alone rather than replaced, and a copy
+that fails part way is deleted rather than left looking installed.
+
 ## On a real Macintosh
 
 The one question the Linux tests cannot answer is where the image file

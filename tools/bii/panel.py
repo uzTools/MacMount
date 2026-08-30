@@ -70,7 +70,8 @@ def item_centre(top, left, bottom, right):
 LOAD_BTN = item_centre(6, 89, 26, 199)
 UNLOAD_BTN = item_centre(6, 207, 26, 297)
 MOUNT_BTN = item_centre(130, 89, 150, 169)
-UNMOUNT_BTN = item_centre(130, 177, 150, 267)
+UNMOUNT_BTN = item_centre(130, 177, 150, 247)
+INSTALL_BTN = item_centre(130, 255, 150, 318)
 # Permanently inactive — it shows the image file's own locked bit and the
 # place to change that is Get Info (decision 35). Nothing clicks it; the
 # coordinate is here so the photographs can be checked against it.

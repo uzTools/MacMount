@@ -221,82 +221,24 @@ that has no such run.
 ### 2.3 ISO 9660 and High Sierra
 
 Both mount and read, through Apple's Foreign File Access; nothing of ours
-is selected by file system. What is left, none of it architectural:
+is selected by file system. The dependency is named by the panel and the
+panel will install it — both run on System 6.0.8 at the 1 MB floor
+(`VERIFIED.md`, `PROGRESS.md` M34). What is left is one run:
 
-- **The extensions are a dependency the user must supply**, and the
-  panel now says so — "The system refused: error -57. Install Apple's
-  Foreign File Access and its modules." The number stays because it is
-  the diagnostic;
-  what follows it is the thing to do. It is `mm_extfs_hint_text` in
-  `src/mm_text.c`, and both halves gate it: this error (`noMacDskErr` or
-  `extFSErr`) on this file system (ISO 9660 or High Sierra), so an MFS
-  volume refused by Mac OS 8 with the same number is not sent after an
-  extension that does not exist for it (§2.9).
+- **Installing them has only run on System 6**, where extensions go loose
+  in the System Folder and `SysEnvirons` says where that is. On System 7
+  and later they go in the **Extensions** folder and `FindFolder` is what
+  finds it — `extfs_destination` in `mac/mm_mac.c` asks whether the trap
+  is there rather than what the system version is, so there is one code
+  path and no version test, but the branch it takes on System 7 has never
+  executed. `panel.py --install --system 7` is the run, and the check at
+  the end of it already looks in the Extensions folder there, because
+  `EXTFS_FOLDER` has always known the difference.
 
-  **What is left is a run.** The sentence has never been on a screen: its
-  length is held to the panel's two lines by `tests/unit_text.c`, which
-  is a character count standing in for a proportional font. A System 6
-  panel run against `iso_basic.iso` with no translators installed is the
-  photograph that closes this section — `panel.py` already has that run,
-  and it is the one whose photographs `VERIFIED.md` records as "refused
-  `-57`".
+  Above that it stops mattering: Mac OS 8.1 and 9 ship all three in the
+  System, so there is nothing to install and the button has nothing to
+  do.
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
-
-### 2.3a Installing Apple's File Access modules for the user
-
-Not built, not started, and written down because the idea is sound and
-the cost is bigger than it looks — so that it is picked up as a decision
-rather than as an afternoon.
-
-**The idea.** §2.3 ends with the panel telling the user to install three
-files. The next step a user would want is a button: point MacMount at the
-disk they already have — Apple's CD-ROM drive software — and let it put
-the three files in the System Folder.
-
-**It is legitimate, and that is not the same as the thing above it.**
-MacMount still ships none of Apple's software; the user supplies their
-own copy and we copy it for them, which is what every period installer
-that said "insert Disk 2" was doing. The rule being kept is
-*distributes nothing of Apple's*, and this keeps it.
-
-**What it costs, which is the reason it is here rather than done:**
-
-- **Three files, by name.** `Foreign File Access`, `ISO 9660 File Access`
-  and `High Sierra File Access`. Either three trips through Standard File
-  or one pick and a scan of the folder for those names.
-- **The code is in the resource fork.** They are `NCOD` resources
-  (`MACOS-NOTES.md`), so this is a two-fork copy preserving type and
-  creator, not a byte copy of a data fork. Get it wrong and the extension
-  is silently inert at the next boot, which is the worst shape of failure
-  this project knows: something that looks installed.
-- **Finding the System Folder on System 6 is a spike.** `FindFolder` is
-  System 7. System 6 wants `SysEnvirons`' `sysVRefNum`, and *nothing in
-  `MACOS-NOTES.md` records that having been tried here* — so it is
-  measured on the machine before it is believed, and it is probed rather
-  than version-tested (decision 13): use `FindFolder` where it answers,
-  fall back to the canonical path.
-- **It ends in "now restart."** Extensions install at startup, so the
-  panel cannot make an ISO mount in the session where the user installs
-  them — which is the session they wanted it in. The button has to say
-  so, or it reports success and the next mount fails identically.
-- **It is a cdev writing into the boot System Folder**, at the 1 MB
-  floor, from a code resource with no globals and no libc, in a panel
-  that has already been seen to meet `memFullErr` once in the tightest
-  configuration this project has (`VERIFIED.md`). Decision 34's rule
-  applies: it gets a run at the floor before it is believed.
-
-**What it buys** is one Finder gesture. A user with the disk can drag
-three files into the System Folder themselves, and that is the period
-gesture they already know. What they do not know is *which* three and
-*that they need them at all* — and that part is the sentence, which
-exists now. So the sentence comes first and this is only worth building
-if the sentence turns out not to be enough.
-
-**One thing is unusually cheap here if it is built.** `vmac/extfs/` holds
-the real three files already and `tools/vmac/panel.py` knows how to put
-them in a System Folder — so a run can hand them to the machine as an
-ordinary floppy and click the button, which is more evidence than most
-features here start with.
 
 ### 2.4 Writing — parked, and what bringing it back costs
 
@@ -492,12 +434,6 @@ What is left, in the order it matters:
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled
   and the reason beside it is that there is no write path. That is §2.4;
   the panel is ready for it and is one constant away.
-- **The Foreign File Access sentence has never been on a screen.** The
-  panel now names the missing extension beside the number the system gave
-  it, and item 11 in `mac/mm_cdev.r` is two lines deep, so it has the
-  room — but the only measurement behind that is a character count in
-  `tests/unit_text.c` standing in for Geneva 9. A panel run against an
-  ISO with no translators installed is what says it fits. §2.3.
 - **No Plus run reactivates a panel that has been through a mount.**
   Not a defect, a coverage gap, and it hid two of them until Mac OS 8.1
   found them (`PROGRESS.md` M30). Closing the Control Panel and opening

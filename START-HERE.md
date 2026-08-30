@@ -81,7 +81,7 @@ a machine stops with nothing on the screen.
 | fragmentation, seams, `sectorSkew` | M7, M8, M33 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24 |
 | MFS | M25 |
-| the control panel | M12, M13, M14, M18, M27, M30 |
+| the control panel | M12, M13, M14, M18, M27, M30, M34 |
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17 |
 | writing and the shadow (parked) | M26, M27, M28 |

@@ -53,7 +53,8 @@ sys.path.insert(0, HERE)
 from run import Display                                    # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry, list_files, file_flags,
-                    extents_overflow, file_runs)
+                    extents_overflow, file_runs, folder_listing,
+                    add_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from make_fixtures import dc42_checksum                    # noqa: E402
@@ -515,7 +516,7 @@ def await_shutdown(dpy, work, timeout=180):
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
 def sequence(mac, system, rows, write=False, unload_only=False,
-             getinfo_only=False):
+             getinfo_only=False, install_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -605,6 +606,24 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # checkbox this run exists to photograph.
         mac.click(*IMAGE_VOL_CLOSE[system])
         mac.shot("volume-window-closed", settle=2.0)
+
+    def install():
+        """The one button that is not about an image.
+
+        It copies Apple's three File Access files out of a disk the user
+        picked into the System Folder — MacMount ships none of them, the
+        user supplies their own copy.  Standard File opens where Load
+        Image opens, so the same two steps reach the other volume.
+        """
+        mac.click(*INSTALL_BTN[system])
+        mac.shot("install-standard-file", settle=3.0)
+
+    def installed():
+        # The frame the run exists for: the panel's own report of what it
+        # did.  Photographed on its own rather than trusted from the
+        # "chosen" frame, because Standard File takes a moment to go and
+        # the copy happens after it does.
+        mac.shot("installed", settle=3.0)
 
     def reactivate_panel():
         """Bring the panel back to the front, and nothing else.
@@ -947,6 +966,28 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
         return steps + [("log", log_app)]
 
+    if install_only:
+        # Install, and nothing else: the disk holding Apple's three files
+        # is the only other volume, so pick_drive reaches it and the
+        # first row is the first of the three.  Nothing is mounted here
+        # and nothing needs to be — what is being tested is a copy.
+        #
+        # The Shut Down is not tidying up.  It flushes the boot volume,
+        # and the three files landing in the System Folder ON DISK is the
+        # one thing a photograph of our own panel cannot say.
+        # It ends at the Shut Down, and the half that says the copy
+        # produced WORKING extensions is a second run: `--reuse-boot`
+        # starts the machine again on the disk this one wrote, and mounts
+        # the ISO that answered -57 on it before.  Two launches rather
+        # than a Restart inside one, because Mini vMac ejects its images
+        # when the machine restarts and the Mac comes back to a blinking
+        # floppy — MACOS-NOTES.md has it.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("install", install),
+                ("drive", pick_drive), ("file", pick_file),
+                ("installed", installed), ("close", close_panel),
+                ("shutdown", shut_down)]
+
     if getinfo_only:
         # Load an image — which locks it — then unlock it in the Finder's
         # Get Info and come back to the panel.  What the last photograph
@@ -1044,7 +1085,12 @@ def item_centre(system, top, left, bottom, right):
 LOAD_BTN = {s: item_centre(s, 6, 89, 26, 199) for s in CP_ORIGIN}
 UNLOAD_BTN = {s: item_centre(s, 6, 207, 26, 297) for s in CP_ORIGIN}
 MOUNT_BTN = {s: item_centre(s, 130, 89, 150, 169) for s in CP_ORIGIN}
-UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 267) for s in CP_ORIGIN}
+UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 247) for s in CP_ORIGIN}
+# Item 14, the third button in the action row.  Unmount gave it twenty
+# pixels off its right edge; every one of these is computed from the
+# rectangle in mac/mm_cdev.r rather than read off a screenshot, so a
+# layout change moves the clicks with it.
+INSTALL_BTN = {s: item_centre(s, 130, 255, 150, 318) for s in CP_ORIGIN}
 # And the read-only checkbox, from the same table.  It is permanently
 # inactive — what it shows is the image file's own locked bit and the place
 # to change that is the Finder's Get Info — so nothing clicks it; the
@@ -1173,6 +1219,10 @@ NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
 # The Finder's Special menu, and Shut Down in it.  Both read off
 # panel-*-special-menu.
 SPECIAL_MENU = {"6": (180, 10), "7": (230, 10)}
+# Restart sits one item above Shut Down.  Read off
+# panel-sys6-install-09-special-menu.png rather than counted: the items
+# above it are the Finder's and vary by system.
+RESTART = {"6": (180, 107), "7": (230, 121)}
 SHUT_DOWN = {"6": (180, 123), "7": (230, 137)}
 
 # The file MMLog writes, on the boot volume, and where it is copied to on
@@ -1270,6 +1320,13 @@ def photo_tag(args):
         tag += "-deep"
     if args.too_fragmented:
         tag += "-toomany"
+    if args.install:
+        tag += "-install"
+    if args.reuse_boot:
+        # A different question from the same image: this is the machine
+        # AFTER the extensions were installed by clicking, so it must not
+        # overwrite the photographs of the machine before.
+        tag += "-afterinstall"
     if args.extfs:
         tag += "-extfs"
     if args.keep_extras:
@@ -1316,6 +1373,21 @@ def main():
                          "whether the panel comes all the way back to "
                          "having no image, which every other run reaches "
                          "only by closing the Control Panel")
+    ap.add_argument("--reuse-boot", action="store_true",
+                    help="boot the disk the last run left in build/vmac "
+                         "instead of building a fresh one from the stock "
+                         "System.  What it is for is the run after "
+                         "--install: the same machine, started again, "
+                         "with the three files that run put in its System "
+                         "Folder — which is the restart, and is the only "
+                         "thing that makes an extension load.")
+    ap.add_argument("--install", action="store_true",
+                    help="drive the panel's Install button: the other "
+                         "volume holds Apple's three File Access files "
+                         "instead of disk images, and what the run checks "
+                         "is that they end up in the System Folder with "
+                         "their resource forks and their type and creator "
+                         "intact.  Nothing is mounted.")
     ap.add_argument("--getinfo", action="store_true",
                     help="load an image, unlock it in the Finder's Get "
                          "Info, and come back to the panel.  The run that "
@@ -1433,6 +1505,20 @@ def main():
         shutil.copyfile(src, dst)
         images.append(dst)
 
+    # The machine the last run left, started again.  That is what a
+    # restart IS here: Mini vMac ejects its images when the emulated Mac
+    # restarts, so the way to boot a System Folder something has just
+    # been copied into is to launch the emulator on it again.
+    #
+    # Nothing is rebuilt, on purpose.  A boot disk made fresh from the
+    # stock System would have none of what the run before it installed,
+    # which is the whole of what this is for.
+    if args.reuse_boot:
+        if not os.path.exists(boot):
+            raise SystemExit("panel: --reuse-boot and no %s — run the "
+                             "install first" % boot)
+        print("panel: booting %s as the last run left it" % boot)
+
     # Where a control panel lives.  System 6 keeps them loose in the
     # System Folder; System 7 moved them into a Control Panels folder, and
     # a cdev outside it is one the Apple menu will not offer.
@@ -1457,14 +1543,18 @@ def main():
                                  % host)
             mkboot.append("--resource")
             mkboot.append("%s:%s:%s" % (host, folder, name))
-    run(*mkboot)
+    if not args.reuse_boot:
+        run(*mkboot)
 
     for path in (emulator(args.mem), rom()):
         if not os.path.exists(path):
             raise SystemExit("panel: missing %s — run tools/vmac/setup.sh"
                              % path)
 
-    if args.prime:
+    # Priming gives an image a desktop file so that a System 6 Finder
+    # will show a read-only volume.  The install run mounts nothing, so
+    # there is nothing to prime and it would cost two extra boots.
+    if args.prime and not args.install:
         for n, image in enumerate(images):
             prime_desktop_file(boot, image, args.mem, work, args.system,
                                "prime%d" % (n + 1))
@@ -1515,6 +1605,27 @@ def main():
             raise SystemExit("panel: the extents tree is %d level deep, so "
                              "the root is the leaf and no index node would "
                              "be descended through" % depth)
+    elif args.install:
+        # Apple's three files, on a volume of their own — the disk the
+        # user is being asked for — as MacBinary so that both forks
+        # arrive: an extension IS its resource fork, and a raw copy would
+        # put a file on the disk that installs nothing.
+        #
+        # And the image beside them, which is the second half of the run:
+        # after the restart it is mounted, and it is the mount that
+        # answered -57 on this machine before the copy.
+        extfs = []
+        for name in EXTFS_FILES:
+            host = os.path.join(VMAC_HOME, "extfs", name + ".bin")
+            if not os.path.exists(host):
+                raise SystemExit("panel: no %s — run tools/vmac/setup.sh"
+                                 % host)
+            extfs.append((host, name))
+        make_volume(imgvol, 2048, IMAGE_VOLUME, extfs, macbinary=True)
+        # The image goes on raw and under a name that sorts above
+        # everything else on the disk, including the invisible Desktop
+        # file the Finder writes to it.
+        add_file(imgvol, images[0], IMAGE_NAMES[0])
     else:
         make_volume(imgvol, max(2048, (sum(sizes_kb) + extra_kb) * 2),
                     IMAGE_VOLUME, on_volume)
@@ -1524,9 +1635,28 @@ def main():
     # row does not produce an error, it produces a plausible screen and
     # fifteen more steps aimed at coordinates nothing is at any more, so
     # this is the last point at which it can be caught cheaply.
-    rows = image_rows(imgvol, names)
+    if args.install:
+        # Two rows: one of Apple's files for the install, and the image
+        # for the mount after the restart.
+        #
+        # The Finder writes an invisible "Desktop" file to this volume
+        # when it first sees it, and Standard File asked for every type
+        # lists invisible files — so the row Apple's file is on moves down
+        # by one between the listing taken here and the screen.  The image
+        # is named to sort above all of it and does not move.
+        #
+        # A wrong row here is not the usual disaster: Install takes the
+        # FOLDER the picked file is in, so picking the Desktop file would
+        # still install correctly.  It is fixed anyway, because a run that
+        # clicks the wrong thing and passes teaches nothing.
+        listing = sorted(list_files(imgvol) + ["Desktop"], key=lambda s: s.lower())
+        rows = [listing.index(EXTFS_FILES[0]), listing.index(IMAGE_NAMES[0])]
+    else:
+        rows = image_rows(imgvol, names)
     print("panel: %s on rows %s"
-          % (", ".join(names), ", ".join(str(r) for r in rows)))
+          % (", ".join([EXTFS_FILES[0], IMAGE_NAMES[0]]
+                       if args.install else names),
+             ", ".join(str(r) for r in rows)))
 
     dpy = Display()
     proc = None
@@ -1539,7 +1669,8 @@ def main():
                                 start_new_session=True)
         mac = Mac(dpy, work, photo_tag(args))
         for name, step in sequence(mac, args.system, rows, args.write,
-                                   args.unload, args.getinfo):
+                                   args.unload, args.getinfo,
+                                   args.install):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -1583,7 +1714,44 @@ def main():
     #
     # Only after a shutdown, which is what flushes the catalog — the
     # unload sequence ends with one for exactly this reason.
-    if "shutdown" in ran:
+    # What the panel's own photograph cannot say: whether the three files
+    # reached the System Folder ON DISK, with the forks and the type and
+    # creator that make them extensions rather than documents.  Read off
+    # the boot image after the shutdown that flushed it, with none of
+    # MacMount in it — and compared against the source volume rather than
+    # against a number written down here, so a file that arrived truncated
+    # or data-fork-only fails rather than passes at some other size.
+    if args.install and "shutdown" in ran:
+        folder = EXTFS_FOLDER[args.system]
+        want = {}
+        for line in folder_listing(imgvol, ""):
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0] == "f":
+                want[f[7]] = (f[1], f[2], f[3])
+        got = {}
+        print("panel: %s on the boot volume now holds:" % folder)
+        for line in folder_listing(boot, folder):
+            print("   ", line)
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0] == "f":
+                got[f[7]] = (f[1], f[2], f[3])
+        for name in EXTFS_FILES:
+            if name not in got:
+                raise SystemExit(
+                    "panel: %s is not in the %s afterwards — the panel "
+                    "said it installed something that is not there"
+                    % (name, folder))
+            if got[name] != want[name]:
+                raise SystemExit(
+                    "panel: %s arrived as %s where the source disk has %s "
+                    "(type/creator, resource bytes, data bytes).  A copy "
+                    "that loses the resource fork or the type installs a "
+                    "file the system loads nothing out of."
+                    % (name, got[name], want[name]))
+        print("panel: all three copied with their forks, types and "
+              "creators intact")
+
+    if "shutdown" in ran and not args.install:
         flags = file_flags(imgvol, names[0])
         print("panel: %s filFlags 0x%02X, locked bit %d"
               % (names[0], flags, flags & 1))

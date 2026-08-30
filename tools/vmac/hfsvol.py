@@ -62,19 +62,24 @@ def _format(out, kb, label):
     run("hformat", "-l", label, out)
 
 
-def make_volume(out, kb, label, files):
+def make_volume(out, kb, label, files, macbinary=False):
     """A fresh volume holding only `files`, so each one is contiguous.
 
     `files` is a list of (host path, name on the volume) pairs, copied in
     the order given — which is the order they end up on the disk, and the
     order Standard File will list them in only by accident, so a caller
     that clicks on a row should name them so the sort is unambiguous.
+
+    macbinary unpacks each source as MacBinary rather than copying its
+    bytes: a disk image is a data fork and nothing else, but an extension
+    is its RESOURCE fork, and a raw copy of one produces a file the
+    system will load nothing out of.
     """
     _format(out, kb, label)
     run("hmount", out)
     try:
         for path, name in files:
-            run("hcopy", "-r", path, ":" + name)
+            run("hcopy", "-m" if macbinary else "-r", path, ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)
 
@@ -139,6 +144,37 @@ def list_files(volume):
     names = [line.split(None, 7)[7]
              for line in out.splitlines() if line.strip()]
     return sorted(names, key=lambda s: s.lower())
+
+
+def add_file(volume, path, name, macbinary=False):
+    """One more file on a volume that already exists.
+
+    Separate from make_volume because the caller wants two kinds on one
+    disk: Apple's extensions, which are their resource forks and arrive
+    as MacBinary, and a disk image, which is a data fork and arrives raw.
+    """
+    run("hmount", volume)
+    try:
+        run("hcopy", "-m" if macbinary else "-r", path, ":" + name)
+    finally:
+        subprocess.run(["humount", volume], capture_output=True)
+
+
+def folder_listing(volume, folder):
+    """One folder's contents, as hdir prints them, off the disk image.
+
+    For reading back what the machine did to a volume after it has shut
+    down — the same shape as file_flags, and for the same reason: it has
+    none of MacMount in it and none of the emulator either.  Lines rather
+    than names, because the type and creator in them are half of what
+    makes a copied extension a working one.
+    """
+    run("hmount", volume)
+    try:
+        out = run("hdir", "-a", (":%s:" % folder) if folder else ":")
+    finally:
+        subprocess.run(["humount", volume], capture_output=True)
+    return [line.rstrip() for line in out.splitlines() if line.strip()]
 
 
 def file_flags(volume, name):

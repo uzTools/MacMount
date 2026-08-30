@@ -165,6 +165,36 @@ const char *mm_extfs_hint_text(MMFilesystem fs)
     }
 }
 
+/*
+ * What happened when the panel copied Apple's three files into the
+ * System Folder for the user.
+ *
+ * "Restart" is in two of these because it is not optional and not
+ * obvious: an extension installs at startup, so the session in which the
+ * user installs it is the one session in which it cannot help them.  A
+ * message that said "installed" and stopped would be followed by a mount
+ * that fails in exactly the way it failed before.
+ *
+ * kMMInstallFailed says nothing here.  The panel puts the error number
+ * next to it, and a sentence in front of a number that already reads as
+ * a sentence would push the line past its two lines.
+ */
+const char *mm_install_text(MMInstallOutcome o)
+{
+    switch (o) {
+    case kMMInstallDone:
+        return "Installed. Restart to use them.";
+    case kMMInstallPresent:
+        return "All three are in the System Folder already.";
+    case kMMInstallPartial:
+        return "Only some were there. Restart, then find the rest.";
+    case kMMInstallNotFound:
+        return "Those three files are not on the disk you picked.";
+    default:
+        return "";
+    }
+}
+
 const char *mm_filesystem_text(MMFilesystem fs)
 {
     switch (fs) {

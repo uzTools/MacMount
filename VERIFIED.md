@@ -110,6 +110,8 @@ a patch level and the number is written as it is rather than rounded up.
 | the image file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the shadow file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
+| Apple's File Access modules, installed by the panel | — | — | ✓ | ✓ |
+| Apple's File Access modules, installed by the panel | — | — | ✓ | ✓ |
 | the log ring, written | ✓ | ✓ | ✓ | ✓ |
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
@@ -767,6 +769,44 @@ that is the path that deletes the shadow file.
 | MMLog saves the log, and the file comes off the disk image | ✓ 18 lines | ✓ 17 lines |
 | MMLog's Quit gives the Finder back | ✓ | ✓ |
 
+And **Install**, which mounts nothing either and is not about an image at
+all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor**. The
+other volume holds Apple's three File Access files instead of disk
+images — the disk a user would be holding — and the panel copies them
+into the System Folder.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| Standard File opens on the disk the three files are on | ✓ |
+| the panel says **"Installed. Restart to use them."** | ✓ |
+| all three are in the System Folder afterwards | ✓ |
+| each with the type, creator and resource fork the source had | ✓ |
+
+The last two rows are read off the boot disk image with `hdir` after the
+Shut Down that flushed it, and compared against the *source* volume
+rather than against numbers written down here: type INIT, creator ufox
+and 34692 bytes of resource fork for Foreign File Access, type thng and
+17699 and 18089 for the two modules, data forks empty. A copy that lost the resource fork or the type would leave three
+files the Finder draws and the system loads nothing out of — the failure
+this checks for, and not one a photograph can show.
+
+**And then the run that says they work.** `panel.py --reuse-boot` starts
+the machine again on the disk the install wrote — which is the restart,
+Mini vMac having ejected its images on a Restart inside a run
+(`MACOS-NOTES.md`) — and mounts `iso_basic.iso` from the panel:
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| the image is identified: "Raw image, ISO 9660, 46K" | ✓ |
+| Mount puts `MACMOUNT TEST` on the desktop | ✓ |
+| the Finder opens it: 2 items, `README.TXT`, `DATA.BIN`, 46K in disk | ✓ |
+
+**That is the same image, on the same machine, that answered `-57` two
+runs earlier**, and what changed in between is three files copied by
+clicking a button in the panel. Nothing of Apple's is in this
+repository: the run supplies them out of `vmac/extfs/`, which
+`tools/vmac/setup.sh` fetched, exactly as a user supplies their own disk.
+
 And Load and Unload, which mount nothing — `panel.py --unload`, a run of
 its own because the frame worth having is the one no other run reaches
 without closing the Control Panel.
@@ -896,7 +936,7 @@ container.
 | a CD track | `cd_mode1_2352.bin` — identified, refused `-57` | — | `panel-sys6-cdmode12352-*` |
 | a 1.4 MB floppy | `hfs_1440k.img`, raw HFS | — | `panel-sys6-hfs1440k-*` |
 | a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
-| an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57` | — | `panel-sys6-isobasic-*` |
+| an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57`, and **"Install Apple's Foreign File Access and its modules."** | — | `panel-sys6-isobasiciso-*` |
 | an MFS volume | `mfs_400k.img`, and the Finder opened it | — | `panel-sys6-mfs400k-*` |
 | a MacBinary wrapper | `macbin_hfs_800k.bin`, and the Finder opened it | — | `panel-sys6-macbinhfs800k-*` |
 | tagged sectors | `tag524_800k.img`, mounted read-only on drive 7 | — | `panel-sys6-tag524800k-*` |
@@ -1180,14 +1220,11 @@ corrected. An image made from a real disk already has one. See
   is not here". No fixture does this.
 - **Multi-session discs.** A cue sheet describes tracks and not sessions,
   and nothing has been in front of a second session's volume descriptor.
-- **The sentence that names the missing extension.** A refused ISO now
-  reads "The system refused: error -57. Install Apple's Foreign File
-  Access and its modules." on the panel, and no photograph of it exists:
-  every ISO
-  refusal recorded above is from a build that printed the number alone.
-  Item 11 has two lines for it and `tests/unit_text.c` holds it to 88
-  characters, which is a count standing in for Geneva 9 rather than a
-  measurement of it. `OPEN_ITEMS.md` §2.3.
+- **Installing the modules on System 7 or above.** The panel's Install
+  button has run on System 6.0.8 only, where extensions go loose in the
+  System Folder. On System 7 they belong in the Extensions folder and
+  `extfs_destination` takes its other branch — `FindFolder` rather than
+  `SysEnvirons` — which has never executed. `OPEN_ITEMS.md` §2.3.
 - **A UDF disc, refused by name on a machine.** `udf_disc.img` is
   recognised on the host and under qemu; nothing has put it in front of
   the panel, and no real UDF disc has been in front of anything here.

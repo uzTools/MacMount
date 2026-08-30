@@ -969,6 +969,46 @@ of `ToExtFS`, because that stub declines every volume and would decline
 this one. That is what `tools/bii/probe.py --extfs` means on this tier —
 a marker file and no installation.
 
+### An extension goes in a different folder on 6 and on 7, and the trap says which
+
+*Found on:* System 6.0.8, Mini vMac; the System 7 half is reasoned and
+**not run**.
+
+System 7 and later keep extensions in the Extensions folder and
+`FindFolder` is how anything finds it. System 6 has neither: extensions
+live loose in the System Folder, and what says where that is, is
+`SysEnvirons`' `sysVRefNum` — a **working directory** reference number,
+used with `ioDirID` zero, the same pair Standard File hands back there.
+
+Choosing between them by system version is what decision 13 forbids, and
+it is not necessary: ask whether `FindFolder` is *there*, by comparing
+its trap's address against `_Unimplemented`, exactly as `mac/mm_probe.c`
+does for `_DTInstall`. `_FindFolder` is `$A823`, a Toolbox trap, so the
+number is `0x23` and `GetToolTrapAddress` is the accessor.
+
+Measured on System 6.0.8: the three files land in the System Folder, read
+back off the disk image afterwards with `hdir`.
+
+### Mini vMac ejects its disk images when the emulated Mac restarts
+
+*Found on:* System 6.0.8, Mini vMac.
+
+Special > Restart works, and the machine comes back to a **blinking
+floppy**: the images that were on the command line at launch are gone,
+and there is no startup disk. Every step after that clicks at a dead
+screen, which photographs as a plausible nothing.
+
+So a run that needs a restart — installing an extension is the case, since
+nothing loads one until startup — is **two launches of the emulator on
+the same disk image**, not a Restart inside one.
+`tools/vmac/panel.py --reuse-boot` is that: it skips building a fresh boot
+disk and starts the machine on the one the previous run left.
+
+And the smaller thing beside it: a menu title has to be **pressed and
+dragged**, not clicked. `mac.click` on the Special menu photographs a
+closed menu and nothing happens; `press`, `move`, `release` is what
+`shut_down` has always done.
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —

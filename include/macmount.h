@@ -313,6 +313,29 @@ typedef enum {
  */
 const char *mm_extfs_hint_text(MMFilesystem fs);
 
+/*
+ * And what came of installing them, when the user asks the panel to do
+ * it from a disk of their own.
+ *
+ * The core does no installing — that is File Manager work and lives in
+ * mac/mm_mac.c — but the sentence belongs here beside the hint that sent
+ * the user after the files, where a host test can measure it against the
+ * panel's line.  Same reasoning as MMWriteDenial: an enumerator the
+ * platform layer fills in and the core names.
+ */
+typedef enum {
+    kMMInstallDone = 0,   /* all three are in the System Folder, and we
+                             put at least one of them there            */
+    kMMInstallPresent,    /* all three were already there              */
+    kMMInstallPartial,    /* some are there; the rest were not on that
+                             disk                                      */
+    kMMInstallNotFound,   /* none of the three on the disk picked      */
+    kMMInstallFailed      /* the copy itself failed; the caller shows
+                             the error number beside this              */
+} MMInstallOutcome;
+
+const char *mm_install_text(MMInstallOutcome o);
+
 #define MM_FSBIT_HFS         0x01u
 #define MM_FSBIT_MFS         0x02u
 #define MM_FSBIT_ISO9660     0x04u
