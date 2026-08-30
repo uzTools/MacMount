@@ -243,6 +243,22 @@ panel will install it — both run on System 6.0.8 at the 1 MB floor
   several years — so a user holding a different one is being told a name
   that is not on the disk in their hand.
 
+  **They are not in the System install set, and that was checked rather
+  than assumed.** Every disk of Apple's System 6.0.8 distribution was
+  mounted and listed in full — the 800K set (`System Tools`,
+  `Utilities 1`, `Utilities 2`, `Printing Tools`) and the two-disk 1.44 MB
+  set (`System Startup`, `System Additions`), both from the Internet
+  Archive. Neither `Foreign File Access` nor either File Access module is
+  on any of them, and nothing CD-related is: the closest thing to it in
+  the whole set is Apple File Exchange. So the disk to name really is a
+  separate one, which is what makes the list below necessary rather than
+  a substitute for saying "it is already on your System disks".
+
+  What that check does *not* cover is System 7: the evidence there is
+  that the 7.0.1 and 7.5.3 images these tests boot refuse an ISO with
+  `-58` until the modules are installed (`VERIFIED.md`), which is a fact
+  about those images and not about Apple's 7.x install sets.
+
   **The list lives in `mm_extfs_disk_name` in `src/mm_text.c`**, one
   `case` per label, and that is the only copy. The table below is the
   worklist: a row is filled in here, checked, and then added there.

@@ -431,9 +431,12 @@ Folder:
 
 They came with Apple's CD-ROM drive software rather than with the System
 — `tools/vmac/setup.sh` takes them out of version 5.0.1 of it, which is
-where the test machines get theirs. So a Macintosh that ever had a
-CD-ROM drive has them already, and one that never did has to be given
-them. They install at startup, so the machine needs restarting once.
+where the test machines get theirs. **Not with the System**, checked
+rather than assumed: every disk of the 6.0.8 distribution was mounted and
+listed, the 800K four-disk set and the 1.44 MB two-disk one, and none of
+them carries any of the three. So a Macintosh that ever had a CD-ROM
+drive has them already, and one that never did has to be given them. They
+install at startup, so the machine needs restarting once.
 
 **Mac OS 8.1 and later ship all three**, in the System's own Extensions
 folder, which is why the same image mounts there with nothing installed.
