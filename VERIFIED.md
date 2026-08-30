@@ -1120,9 +1120,10 @@ again rather than edited. `PROGRESS.md` M23.
 
 **Every fixture a user could plausibly point the panel at has now been
 clicked on.** What is left unclicked is `hybrid_apm_iso.img`, which the
-probe tiers cover, `cd_mode2_2352.bin`, which is recognised and refused by
-name and has no fixture story past that, and the deliberately malformed
-ones, which are host tests and have nothing to show on a screen.
+probe tiers cover, `cd_mode2_2352.bin` and `udf_disc.img`, which are
+recognised and refused by name and have no fixture story past that, and
+the deliberately malformed ones, which are host tests and have nothing to
+show on a screen.
 
 **What the panel needs from the image, and does not supply.** A System 6
 Finder cannot create a desktop file on a read-only volume: it alerts and
@@ -1179,6 +1180,16 @@ corrected. An image made from a real disk already has one. See
   is not here". No fixture does this.
 - **Multi-session discs.** A cue sheet describes tracks and not sessions,
   and nothing has been in front of a second session's volume descriptor.
+- **The sentence that names the missing extension.** A refused ISO now
+  reads "The system refused: error -57. Install Apple's Foreign File
+  Access." on the panel, and no photograph of it exists: every ISO
+  refusal recorded above is from a build that printed the number alone.
+  Item 11 has two lines for it and `tests/unit_text.c` holds it to 88
+  characters, which is a count standing in for Geneva 9 rather than a
+  measurement of it. `OPEN_ITEMS.md` §2.3.
+- **A UDF disc, refused by name on a machine.** `udf_disc.img` is
+  recognised on the host and under qemu; nothing has put it in front of
+  the panel, and no real UDF disc has been in front of anything here.
 - **A real DART archive**, which is the one a user of these machines is
   most likely to be holding. `tools/get_real_samples.py` fetches three
   files nobody here wrote — a MacBinary wrapper made by DiskDup+ in 1995

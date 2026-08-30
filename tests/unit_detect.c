@@ -321,6 +321,13 @@ void test_detect(void)
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatUDIF);
 
+    /* UDF is named from the sector ISO 9660 keeps its descriptor in, so
+       this also says the refusal pass reads through the map and not just
+       at the head of the file. */
+    CHECK_EQ(detect_fixture("udf_disc.img", &info, NULL), kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatUDF);
+    CHECK_EQ(info.fs, kMMFSUnknown);
+
     CHECK_EQ(detect_fixture("stuffit.sit", &info, NULL), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatStuffIt);
 

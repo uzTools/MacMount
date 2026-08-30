@@ -666,8 +666,30 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
                     "volume to the Trash unmounts it.");
         }
         else {
+            /*
+             * The number stays, always: it is the diagnostic, and
+             * decision 14 wants what the machine said on the screen where
+             * a bug report can copy it.  What follows it is what to do
+             * about it, and only for the one refusal that has an answer.
+             *
+             * Both halves are needed to know this is that refusal.  The
+             * error alone is not enough — Mac OS 8 refuses an MFS volume
+             * with the same extFSErr and there is nothing to install for
+             * it (OPEN_ITEMS 2.9) — and the file system alone is not
+             * either, since an ISO image that failed for want of memory
+             * would then be answered with an extension.  So: this error,
+             * on this file system, is Foreign File Access missing.
+             */
+            const char *hint =
+                (pan->lastErr == noMacDskErr || pan->lastErr == extFSErr)
+                ? mm_extfs_hint_text(pan->cap.info.fs) : "";
+
             pcat(s, "The system refused: error ");
             pcatnum(s, (long)pan->lastErr);
+            if (hint[0] != '\0') {
+                pcat(s, ". ");
+                pcat(s, hint);
+            }
         }
     } else if (mounted) {
         if (volLocked) {

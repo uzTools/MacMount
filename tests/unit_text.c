@@ -124,6 +124,46 @@ void test_text(void)
         fits("filesystem", s);
     }
 
+    /*
+     * What to install when the system refuses a volume we mounted
+     * correctly.  Unlike every other string here it is deliberately empty
+     * for most values: HFS and MFS need nothing installed, and a sentence
+     * naming an extension for them would send the user after a file that
+     * would not help.  MFS on Mac OS 8 is the case that makes this matter
+     * — it is refused with the same error number as an ISO on a machine
+     * with no translator, and there is no module for anybody to install.
+     */
+    CHECK_STR(mm_extfs_hint_text(kMMFSUnknown), "");
+    CHECK_STR(mm_extfs_hint_text(kMMFSHFS), "");
+    CHECK_STR(mm_extfs_hint_text(kMMFSMFS), "");
+    CHECK(strlen(mm_extfs_hint_text(kMMFSISO9660)) > 0);
+    CHECK_STR(mm_extfs_hint_text(kMMFSHighSierra),
+              mm_extfs_hint_text(kMMFSISO9660));
+    for (i = 0; i <= (int)kMMFSHighSierra + 2; i++)
+        fits("extfs hint", mm_extfs_hint_text((MMFilesystem)i));
+
+    /*
+     * And the line the panel actually builds out of it, which is the
+     * number the system gave plus what to do about it.  Item 11 in
+     * mac/mm_cdev.r is two lines of the same 229 pixels, so the whole
+     * sentence is held to 88 the way the format line is — the number is
+     * the diagnostic and stays whatever the sentence costs.
+     */
+    {
+        char line[256];
+        size_t n;
+
+        strcpy(line, "The system refused: error -32768. ");
+        strcat(line, mm_extfs_hint_text(kMMFSISO9660));
+        n = strlen(line);
+        if (n > 88) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "refusal line is %zu characters: \"%s\"", n, line);
+        } else {
+            mm_test_checks++;
+        }
+    }
+
     CHECK_STR(mm_container_text(kMMContainerDiskCopy42), "Disk Copy 4.2");
     CHECK_STR(mm_container_text(kMMContainerRaw2352), "2352-byte CD track");
     CHECK_STR(mm_filesystem_text(kMMFSISO9660), "ISO 9660");

@@ -85,6 +85,14 @@ const char *mm_format_text(MMFormatId id)
     case kMMFormatMode2XA:
         return "Mode 2 / XA CD track, not supported";
     /*
+     * "This Macintosh cannot" rather than "MacMount cannot": nothing on a
+     * System 6 machine reads UDF and nothing below Mac OS 8.5 does
+     * either, so a user who went looking for an extension would not find
+     * one.  Saying which of the two it is stops the search.
+     */
+    case kMMFormatUDF:
+        return "UDF disc: no Mac OS here can read it";
+    /*
      * A cue sheet is the right file to pick, so none of these is "you
      * picked the wrong thing".  Each says what stopped, and the three are
      * separate because a user can act on the first, cannot act on the
@@ -130,6 +138,30 @@ const char *mm_cue_state_text(MMCueState state)
         return "cue sheet is not this disc";
     default:
         return "unknown";
+    }
+}
+
+/*
+ * The second half of a refusal that is not ours.  ISO 9660 and High
+ * Sierra both go through the same package — Foreign File Access and its
+ * File Access modules — so there is one sentence and not two, and the
+ * panel puts it after the number the system gave, which stays: the
+ * number is the diagnostic and this is the thing to do about it.
+ *
+ * Empty for HFS and MFS, which need nothing installed anywhere.  An MFS
+ * volume on Mac OS 8 is refused with the same error number and has no
+ * such answer — there is no module for anybody to install (OPEN_ITEMS
+ * 2.9) — so a sentence for it here would send the user looking for
+ * something that does not exist.
+ */
+const char *mm_extfs_hint_text(MMFilesystem fs)
+{
+    switch (fs) {
+    case kMMFSISO9660:
+    case kMMFSHighSierra:
+        return "Install Apple's Foreign File Access.";
+    default:
+        return "";
     }
 }
 

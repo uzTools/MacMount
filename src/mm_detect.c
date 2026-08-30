@@ -401,13 +401,48 @@ static int is_cue_text(const MMReader *r, uint32_t base, uint32_t avail,
 }
 
 /*
+ * UDF, in the sector ISO 9660 keeps its primary volume descriptor in.
+ *
+ * A UDF volume opens with a volume recognition sequence: 2048-byte
+ * descriptors, each a structure type, a five-byte identifier and a
+ * version — and the identifier occupies exactly the bytes "CD001" sits
+ * in.  So this is the read probe_filesystems has already made, asked a
+ * different question, which is the whole reason UDF is named here rather
+ * than left as "not a recognised disk image".
+ *
+ * Read through the map and not at a file offset, so that a disc ripped
+ * as 2352-byte sectors names itself as readily as a raw one.
+ *
+ * A UDF/ISO bridge disc never arrives here: a refusal only runs when
+ * nothing mounted, and a bridge disc mounts through its ISO 9660 view.
+ * That is the composition worth having — naming UDF costs nothing to the
+ * discs that also carry something we can present.
+ */
+static int is_udf(const MMReader *r, const MMExtentMap *map, uint8_t *scratch)
+{
+    const uint8_t *id = scratch + 1;
+
+    if (map->totalBytes < VOL_OFF_PVD + 2048u)
+        return 0;
+    if (read_logical(r, map, VOL_OFF_PVD, scratch, 2048u) != kMMOk)
+        return 0;
+
+    /* Spelled out rather than looped over a table of pointers: a static
+       array of string pointers is relocatable data, and this file is
+       linked into a DRVR and a code resource that may not have any. */
+    return mm_eq(id, "BEA01", 5) || mm_eq(id, "NSR02", 5)
+        || mm_eq(id, "NSR03", 5) || mm_eq(id, "TEA01", 5);
+}
+
+/*
  * Called only when nothing mounted, so it can afford to be generous: the
  * alternative answer is already "not a recognised disk image", and being
  * wrong about which unsupported format this is costs a word in a sentence
  * that was going to be a refusal either way.  It runs at base, so a DART
  * archive inside a MacBinary wrapper is named as a DART archive.
  */
-static MMStatus name_refusal(const MMReader *r, uint32_t base, uint32_t avail,
+static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
+                             uint32_t base, uint32_t avail,
                              uint8_t *scratch, MMImageInfo *info)
 {
     uint32_t head = (avail < 64u) ? avail : 64u;
@@ -440,6 +475,13 @@ static MMStatus name_refusal(const MMReader *r, uint32_t base, uint32_t avail,
     }
     if (is_dart(scratch, head)) {
         info->refused = kMMFormatDART;
+        return kMMErrUnsupported;
+    }
+
+    /* Past this point scratch is the sector at VOL_OFF_PVD rather than
+       the head of the file; everything below re-reads what it needs. */
+    if (is_udf(r, map, scratch)) {
+        info->refused = kMMFormatUDF;
         return kMMErrUnsupported;
     }
 
@@ -746,7 +788,7 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
      * of noise is told what they were always told.
      */
     if (info->fs == kMMFSUnknown)
-        return name_refusal(r, base, avail, buf, info);
+        return name_refusal(r, &map, base, avail, buf, info);
 
     return kMMOk;
 }

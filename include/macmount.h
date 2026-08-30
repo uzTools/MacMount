@@ -250,6 +250,16 @@ typedef enum {
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
     kMMFormatMode2XA,       /* Mode 2 / XA CD sectors                       */
     /*
+     * UDF, which is what a packet-written CD-RW carries and what a DVD
+     * carries.  Named rather than mounted: it is a different file system
+     * with no support anywhere below Mac OS 8.5 and none at all on the
+     * primary target, so there is nothing to mount it with.  Its volume
+     * recognition sequence sits in the same sector ISO 9660 puts its
+     * primary volume descriptor in, so recognising it costs the read
+     * detection has already done.
+     */
+    kMMFormatUDF,           /* UDF: a file system we cannot present         */
+    /*
      * A cue sheet, and the three ways one the user picked does not lead
      * to a volume.  Separate values rather than one, because they need
      * different things done about them: nothing, find the image, accept
@@ -286,6 +296,22 @@ typedef enum {
     kMMFSISO9660,
     kMMFSHighSierra
 } MMFilesystem;
+
+/*
+ * What to install when the system refuses a file system we mounted
+ * correctly.  ISO 9660 and High Sierra reach the volume through Apple's
+ * Foreign File Access, which MacMount cannot ship and which every Mac
+ * that ever had a CD-ROM drive has; without it the mount comes back as a
+ * number — noMacDskErr on System 6, extFSErr on System 7 — that is
+ * accurate and tells the user nothing they can act on.
+ *
+ * It is here beside the file system rather than in the cdev because it
+ * is decided by which file system was found, and decision 3's reasoning
+ * applies past the write checkbox: the text belongs next to the code
+ * that decides it.  Empty for a file system that needs nothing, so the
+ * caller can always append it.
+ */
+const char *mm_extfs_hint_text(MMFilesystem fs);
 
 #define MM_FSBIT_HFS         0x01u
 #define MM_FSBIT_MFS         0x02u

@@ -127,15 +127,22 @@ that exists so that `CLAUDE.md` does not have to track state.
   with no support anywhere below Mac OS 8.5 and none at all on the
   primary target.
 
-  Out of scope as a file system, then. But it should be a **named
-  refusal** and is not one yet: UDF's volume recognition sequence sits at
-  sector 16 — the same read `probe_filesystems` already does at
-  `VOL_OFF_PVD` — and puts `BEA01`, `NSR02`/`NSR03` and `TEA01` in the
-  byte slot `CD001` occupies. That is a signature check in `name_refusal`,
-  which already does five of them, and it composes for free: refusals only
-  run when nothing mounted, so a UDF/ISO bridge disc would still mount its
-  ISO 9660 view. Worth adding the next time that file is open; not worth
-  its own piece of work.
+  Out of scope as a file system, and a **named refusal** since the panel
+  says so: "UDF disc: no Mac OS here can read it". The recognition
+  sequence sits at sector 16 — the same read `probe_filesystems` already
+  makes at `VOL_OFF_PVD` — and puts `BEA01`, `NSR02`/`NSR03` and `TEA01`
+  in the byte slot `CD001` occupies, so `is_udf` in `src/mm_detect.c` is
+  a signature check on a sector already being read. It reads through the
+  extent map rather than at a file offset, so a UDF disc ripped as
+  2352-byte sectors names itself as readily as a raw one.
+
+  It composes for free, which was the reason to do it this way: a refusal
+  only runs when nothing mounted, so a UDF/ISO bridge disc never reaches
+  it and still mounts its ISO 9660 view.
+
+  The sentence says *no Mac OS here* rather than *not MacMount*, because
+  a user who read the second would go looking for an extension. There is
+  none to find below Mac OS 8.5, and none at all on the primary target.
 
   Packet-written discs also tend to use Mode 2 Form 1 sectors, which is
   the Mode 2 / XA entry above and needs nothing new.
@@ -216,13 +223,22 @@ that has no such run.
 Both mount and read, through Apple's Foreign File Access; nothing of ours
 is selected by file system. What is left, none of it architectural:
 
-- **The extensions are a dependency the user must supply.** MacMount
-  cannot ship Apple's translators, so an ISO image mounts only on a
-  machine that has Foreign File Access installed — which every Mac that
-  ever had a CD-ROM drive does. The panel should say so when it refuses
-  an ISO: right now it reports the number the system gave it (`-57` on
-  System 6, `-58` on System 7), which is accurate and does not tell the
-  user what to install. That is a string, and it belongs with §2.6.
+- **The extensions are a dependency the user must supply**, and the
+  panel now says so — "The system refused: error -57. Install Apple's
+  Foreign File Access." The number stays because it is the diagnostic;
+  what follows it is the thing to do. It is `mm_extfs_hint_text` in
+  `src/mm_text.c`, and both halves gate it: this error (`noMacDskErr` or
+  `extFSErr`) on this file system (ISO 9660 or High Sierra), so an MFS
+  volume refused by Mac OS 8 with the same number is not sent after an
+  extension that does not exist for it (§2.9).
+
+  **What is left is a run.** The sentence has never been on a screen: its
+  length is held to the panel's two lines by `tests/unit_text.c`, which
+  is a character count standing in for a proportional font. A System 6
+  panel run against `iso_basic.iso` with no translators installed is the
+  photograph that closes this section — `panel.py` already has that run,
+  and it is the one whose photographs `VERIFIED.md` records as "refused
+  `-57`".
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
 
 ### 2.4 Writing — parked, and what bringing it back costs
@@ -419,10 +435,12 @@ What is left, in the order it matters:
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled
   and the reason beside it is that there is no write path. That is §2.4;
   the panel is ready for it and is one constant away.
-- **Nothing says what to install when an ISO is refused.** The panel
-  reports the number the system gave it (`-57` on System 6, `-58` on
-  System 7), which is accurate and does not tell the user that Foreign
-  File Access is what is missing. That is a string. §2.3.
+- **The Foreign File Access sentence has never been on a screen.** The
+  panel now names the missing extension beside the number the system gave
+  it, and item 11 in `mac/mm_cdev.r` is two lines deep, so it has the
+  room — but the only measurement behind that is a character count in
+  `tests/unit_text.c` standing in for Geneva 9. A panel run against an
+  ISO with no translators installed is what says it fits. §2.3.
 - **No Plus run reactivates a panel that has been through a mount.**
   Not a defect, a coverage gap, and it hid two of them until Mac OS 8.1
   found them (`PROGRESS.md` M30). Closing the Control Panel and opening

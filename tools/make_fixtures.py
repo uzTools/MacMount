@@ -583,6 +583,31 @@ def build_udif(payload_kb=8):
     return body + bytes(trailer)
 
 
+def build_udf(kb=64):
+    """A UDF volume recognition sequence, and nothing else that is real.
+
+    UDF is out of scope as a file system — there is no support for it
+    below Mac OS 8.5 and none at all on the primary target — so what the
+    fixture has to exercise is the refusal being by name, and the
+    recognition sequence is the whole of the evidence.  It sits at sector
+    16, where ISO 9660 keeps its primary volume descriptor, and each
+    descriptor is a structure type, a five-byte identifier and a version:
+    the identifier lands in the bytes "CD001" occupies.
+
+    Nothing follows it, because nothing reads it.  A real UDF disc has an
+    anchor volume descriptor pointer at sector 256 and its structures
+    behind that; a fixture carrying them would be describing a volume
+    MacMount will never present."""
+    img = bytearray(kb * 1024)
+    assert len(img) >= 32768 + 3 * 2048
+    for i, ident in enumerate((b"BEA01", b"NSR02", b"TEA01")):
+        off = 32768 + i * 2048
+        img[off] = 0                              # structure type
+        img[off + 1:off + 6] = ident
+        img[off + 6] = 1                          # version
+    return bytes(img)
+
+
 # ------------------------------------------------------------------ #
 # Apple Partition Map                                                 #
 # ------------------------------------------------------------------ #
@@ -1111,6 +1136,7 @@ def main():
     # named, not that anything can be done with them.
     write(out_dir, "dart_800k.dart", build_dart(kb=800))
     write(out_dir, "udif_trailer.dmg", build_udif())
+    write(out_dir, "udf_disc.img", build_udf())
     write(out_dir, "stuffit.sit",
           b"SIT!rLau" + bytes((i * 17 + 5) & 0xFF for i in range(2048)))
     write(out_dir, "binhex.hqx",
