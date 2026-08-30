@@ -1347,8 +1347,10 @@ MFS.
 ### What each tier bought
 
 **System 7.5.3** (`make macprobe75`) cost one entry in `SYSTEMS` and one
-pinned disk image, exactly as `OPEN_ITEMS.md` §2.5 predicted: five images,
-every number the 7.0.1 number. It is 7.5.3 and not 7.5.5, which ships as
+disk image, exactly as `OPEN_ITEMS.md` §2.5 predicted: five images, every
+number the 7.0.1 number. (The image was called "pinned" here and is not:
+`setup.sh` does not fetch it — `OPEN_ITEMS.md` §2.10. And one of those
+five numbers turned out to mean something else; M35 has it.) It is 7.5.3 and not 7.5.5, which ships as
 an updater rather than as a disk that boots; the number is written as it
 is rather than rounded up.
 
@@ -1868,3 +1870,65 @@ extent map, so a UDF disc ripped as 2352-byte sectors names itself too.
 A bridge disc never reaches it — refusals only run when nothing mounted —
 so it costs the discs that do carry something we can present exactly
 nothing.
+
+## M35 — which Systems already have Apple's CD-ROM stack, asked properly
+
+The panel had started telling users to go and install three files. The
+obvious question back is "aren't those on my System disks?", and this
+project's answer was a claim nobody had checked.
+
+### What was actually true
+
+`tools/hfs_peek.py` is new and is why this was cheap: it reads a disk
+image's master directory block over HTTP range requests, follows the
+catalog file's extents and searches the catalog's bytes for Pascal names
+— about a hundred kilobytes instead of a few hundred megabytes, which is
+the trick `MACOS-NOTES.md` records for the PC-SIG High Sierra disc, made
+reusable. It was checked both ways before it was believed: all three
+modules on Apple's CD-ROM Setup disk, none on `System Tools`.
+
+| | Apple's CD-ROM stack | an ISO mounts with nothing added |
+|---|---|---|
+| System 6.0.8 | no, on any of Apple's four install disks | no, `-57` |
+| System 7.0.1 | no | no, `-58` |
+| System 7.5.3 | **yes**, five files in Extensions, 1995-96 | **yes** |
+| Mac OS 7.6.1 | yes, on the install CD | not run |
+| Mac OS 8.1 | yes | yes |
+
+The 6.0.8 row is the strongest: both of Apple's distributions — the 800K
+four-disk set and the 1.44 MB two-disk one — were mounted and listed in
+full, and nothing CD-related is on any of them.
+
+### The result that had been read backwards for four milestones
+
+`VERIFIED.md` recorded 7.5.3 refusing `iso_basic.iso` with `-58` and
+mounting it "with Foreign File Access installed", and read that as a
+System with nothing that could claim the volume. **It was MMProbe's own
+measuring stub in `ToExtFS`**, which declines every volume, in front of a
+System that ships the whole stack.
+
+`probe.py --stock-extfs` is what tells the two apart: keep the stub out,
+install nothing, and ask what the System itself does. On 7.5.3 the ISO
+mounts, lists and reads back with nothing of Apple's added by us. **The
+same flag on 7.0.1 answers `-58`**, which is what makes the first result
+a result rather than a flag that always passes — decision 24's rule, and
+the reason the control was run before the finding was written down.
+
+`--extfs` could never have found this: it installs the modules, so it
+reports a mount on a System that shipped them and on one that did not,
+identically.
+
+### What changed because of it
+
+The README's table had one orange column too many — 7.5.3's CD rows are
+green — and the sentence under it now names which Systems ship the stack
+instead of saying "System 6 and 7 do not". `MACOS-NOTES.md`'s entry is a
+table per release rather than one line about Mac OS 8.1. `OPEN_ITEMS.md`
+2.3 says the Install button is for System 6 and 7.0.1, which is who
+actually needs it.
+
+And one thing found on the way, in `OPEN_ITEMS.md` 2.10: `System75.hfv`
+is not fetched by `setup.sh` and nothing records where it came from, so
+the 7.5.3 tier is the one a clean checkout cannot reproduce. Two
+documents said setup.sh pinned it. Both are corrected.
+

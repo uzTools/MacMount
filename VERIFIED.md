@@ -57,9 +57,14 @@ is what makes a difference between the columns mean something. They run at
 unaffected and the System 6 runs still happen there.
 
 The 7.5 tier is **7.5.3**, not the 7.5.5 `OPEN_ITEMS.md` used to name.
-7.5.5 ships as an updater to be run on a booted machine; what
-`tools/vmac/setup.sh` pins is a disk that already boots. The difference is
-a patch level and the number is written as it is rather than rounded up.
+7.5.5 ships as an updater to be run on a booted machine; what this tier
+wants is a disk that already boots. The difference is a patch level and
+the number is written as it is rather than rounded up.
+
+**Its image is not fetched by `tools/vmac/setup.sh`**, which this
+document used to say it was: `System75.hfv` is in `vmac/` and nothing
+records where it came from, so this is the one tier a clean checkout
+cannot reproduce. `OPEN_ITEMS.md` §2.10.
 
 ## Code
 
@@ -190,17 +195,36 @@ The third System on one Macintosh Plus, and the last one it will run.
 | `hfs_800k.img` — raw HFS | 1 | ✓ 4M | ✓ |
 | `dc42_800k.image` — Disk Copy 4.2, fragmented | 7, 4 from the overflow tree | ✓ 4M | ✓ |
 | `mfs_400k.img` — MFS | 1 | ✓ 4M | ✓ |
-| `iso_basic.iso` — raw ISO 9660 | 1 | `-58` | — |
+| `iso_basic.iso` — raw ISO 9660, MMProbe's stub in `ToExtFS` | 1 | `-58` | — |
+| the same, **with nothing installed and the stub kept out** | 1 | **✓ 4M** | ✓ |
 | the same, with Foreign File Access installed | 1 | ✓ 4M | ✓ |
 
-Every one of those numbers is the System 7.0.1 row's number, which is the
-result: nothing moved. The fragmented case walks the extents overflow
-B-tree for four runs and all six of its seam blocks agree; the MFS case
-asks the file system for `2 0 2 2 2 3 4 5 ... 16`, which is an MDB, a
-block map, twelve directory blocks and then the file, and is what says the
-mount is really MFS rather than merely a mount. `-58` is `extFSErr`, the
-same value 7.0.1 gives and for the same reason — `MACOS-NOTES.md` has why
-6.0.8 says `-57` instead.
+Every one of the first three numbers is the System 7.0.1 row's number,
+which is the result: nothing moved. The fragmented case walks the extents
+overflow B-tree for four runs and all six of its seam blocks agree; the
+MFS case asks the file system for `2 0 2 2 2 3 4 5 ... 16`, which is an
+MDB, a block map, twelve directory blocks and then the file, and is what
+says the mount is really MFS rather than merely a mount.
+
+**The middle row is a correction, and it is the interesting one.** This
+document used to have only the first and the third, and read them as
+"stock 7.5.3 has nothing that can claim an ISO 9660 volume". That is not
+what they said. This System image **already carries Apple's whole CD-ROM
+stack** — `Apple CD-ROM`, `Audio CD Access`, `Foreign File Access`,
+`High Sierra File Access` and `ISO 9660 File Access`, in
+`System Folder:Extensions`, dated 1995 and 1996 — so the `-58` was
+**MMProbe's own measuring stub in `ToExtFS`**, which declines every
+volume, and not a missing extension.
+
+`probe.py --stock-extfs` is what separates them: it keeps the stub out
+and installs nothing, so the question becomes what the System already
+has. On 7.5.3 the ISO mounts, is listed and is read back with nothing of
+Apple's added by us. **And the same flag on 7.0.1 answers `-58`**, which
+is what makes the 7.5.3 result mean something rather than being a flag
+that always passes — that image has no such extensions, checked in its
+catalog as well as on the screen.
+
+`-58` is `extFSErr`; `MACOS-NOTES.md` has why 6.0.8 says `-57` instead.
 
 The Deferred Task Manager is present here as it is under 7.0.1 and absent
 under 6.0.8, on identical hardware. That is the only difference any of
@@ -407,9 +431,12 @@ and 25 agreeing seam blocks are what say it descended to the right leaf.
 
 Its `-57` is `noMacDskErr` and says nothing about the map: the 46-block
 comparison is what verifies the map. **Every `-57` and `-58` in the three
-tables above is a stock system with nothing installed that could claim an
-ISO 9660 volume.** Give the same machine Apple's translators and the same
-images mount; that is the section below.
+tables above is a machine with nothing that would claim an ISO 9660
+volume at that moment** — which on 6.0.8 and 7.0.1 is a System that does
+not ship the modules, and on 7.5.3 is MMProbe's own stub sitting in
+`ToExtFS` in front of a System that does (see the 7.5.3 section). Give
+the machine Apple's translators, or on 7.5.3 merely keep the stub out,
+and the same images mount.
 
 **"seam blocks 6/6" means all six were read and compared, not sampled.**
 The probe finds them from the composed map and checks each one explicitly,

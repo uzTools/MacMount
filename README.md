@@ -47,8 +47,8 @@ certain.
 |---|---|---|---|---|---|
 | MFS (1984) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | HFS (1985) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| High Sierra (1986) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
-| ISO 9660 (1988) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| High Sierra (1986) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
+| ISO 9660 (1988) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
 
 **Containers**
 
@@ -62,19 +62,30 @@ inside them is then somebody else's to read.
 | 524-byte tagged sectors (1984) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | MacBinary wrapper (1985) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Apple Partition Map (1986) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| raw CD image (1988) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
-| Mode 1/2352, whole CD sectors | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| raw CD image (1988) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
+| Mode 1/2352, whole CD sectors | 🟠 | 🟠 | ✅ | ✅ | ❌ |
 | Disk Copy 4.2 (1993) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
-| Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | 🟠 | ✅ | ❌ |
+| cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
+| Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ❌ |
 
-**The orange is not MacMount's to fix.** ISO 9660 and High Sierra volumes
-are read by Apple's Foreign File Access and its two File Access modules,
-which Mac OS 8.1 and later ship and System 6 and 7 do not — and which
-MacMount cannot include, because they are Apple's. What it can do is
-install your own copy for you, which is the Install… button and the
-section below. On a Macintosh that ever had a CD-ROM drive they are
-already there, and every orange cell above is green.
+**The orange is not MacMount's to fix, and it stops at System 7.5.**
+ISO 9660 and High Sierra volumes are read by Apple's Foreign File Access
+and its two File Access modules, which MacMount cannot include because
+they are Apple's. Which Systems ship them was checked one at a time
+rather than assumed:
+
+| | ships Apple's CD-ROM stack |
+|---|---|
+| System 6.0.8 | no — none of Apple's four install disks has it |
+| System 7.0.1 | no |
+| System 7.5.3 | **yes**, in Extensions — an ISO mounts with nothing added |
+| Mac OS 7.6.1 | yes, on the install CD |
+| Mac OS 8.1 | yes |
+
+So the orange cells are System 6 and 7.0.1, and what turns them green is
+either a Macintosh that ever had a CD-ROM drive — the software came with
+the drive — or the panel's Install… button, which copies your own copy
+into place. The section on it is below.
 
 **MFS on Mac OS 8 and 9 is Apple's removal, not ours.** MFS writing went
 in Mac OS 7.6.1 and MFS itself in 8.0, so those systems have nothing that
@@ -444,14 +455,17 @@ Folder:
     ISO 9660 File Access       one module per on-disc format; these are
     High Sierra File Access    what actually read the volume
 
-They came with Apple's CD-ROM drive software rather than with the System
-— `tools/vmac/setup.sh` takes them out of version 5.0.1 of it, which is
-where the test machines get theirs. **Not with the System**, checked
-rather than assumed: every disk of the 6.0.8 distribution was mounted and
-listed, the 800K four-disk set and the 1.44 MB two-disk one, and none of
-them carries any of the three. So a Macintosh that ever had a CD-ROM
-drive has them already, and one that never did has to be given them. They
-install at startup, so the machine needs restarting once.
+They came with Apple's CD-ROM drive software — `tools/vmac/setup.sh`
+takes them out of version 5.0.1 of it, which is where the test machines
+get theirs — and **with the System from 7.5 on, but not before**. That
+was checked rather than assumed, and both halves of it were: every disk
+of the 6.0.8 distribution was mounted and listed, the 800K four-disk set
+and the 1.44 MB two-disk one, and none of them carries any of the three;
+the 7.5.3 image these tests boot has all three in its Extensions folder
+and mounts an ISO with nothing added. So a Macintosh running 7.5 or
+later, or one that ever had a CD-ROM drive, has them already. One that
+has neither has to be given them, and they install at startup, so the
+machine needs restarting once.
 
 **Mac OS 8.1 and later ship all three**, in the System's own Extensions
 folder, which is why the same image mounts there with nothing installed.

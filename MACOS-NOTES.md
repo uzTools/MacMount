@@ -955,14 +955,31 @@ Two harness facts, both of which look like the emulator never started.
 *Where:* `tools/bii/quadra.py` (`stop`), `tools/vmac/run.py`
 (`Display.screenshot_root`).
 
-### Mac OS 8.1 ships the ISO 9660 stack; System 6 and 7 do not
+### Which Systems ship the ISO 9660 stack, checked one at a time
 
-*Found on:* Mac OS 8.1, Basilisk II.
+*Found on:* the install media and the disk images themselves, read with
+`tools/hfs_peek.py`; the two mounts by running them.
 
-Foreign File Access and both File Access modules are in Mac OS 8.1's own
-Extensions folder, dated December 1997. On the Plus they have to be
-scavenged out of Apple's CD-ROM drive software and installed
-(`tools/vmac/setup.sh --extfs`); here there is nothing to install.
+| | Apple CD-ROM stack present | an ISO mounts with nothing added |
+|---|---|---|
+| System 6.0.8 | **no** — none of Apple's four install disks has it | no, `-57` |
+| System 7.0.1 | **no** — not on this project's image nor on the Internet Archive's 7.0.1 hard disk | no, `-58` |
+| System 7.5.3 | **yes** — `Apple CD-ROM`, `Audio CD Access`, `Foreign File Access`, `High Sierra File Access`, `ISO 9660 File Access` in Extensions, dated 1995-96 | **yes** |
+| Mac OS 7.6.1 | **yes** on the install CD — `Foreign File Access`, `High Sierra File Access`, `Apple CD-ROM`, `Apple Photo Access`, and no separate ISO 9660 module | not run |
+| Mac OS 8.1 | **yes**, in its own Extensions folder, dated December 1997 | yes |
+
+So "the user has to install them" is true of 6.0.8 and 7.0.1 and false
+from 7.5 on. The 6.0.8 half is the strongest of these: every disk of both
+of Apple's distributions was mounted and listed — the 800K set (`System
+Tools`, `Utilities 1`, `Utilities 2`, `Printing Tools`) and the 1.44 MB
+two-disk set — and nothing CD-related is on any of them.
+
+**The trap this hid.** MMProbe installs a measuring stub in `ToExtFS`
+that declines every volume, so a probe run on a System that *does* ship
+the stack still reports `-58` — which read for four milestones as "this
+System cannot claim an ISO". `probe.py --stock-extfs` keeps the stub out
+and installs nothing, which is the only combination that asks what the
+System itself has.
 
 What still has to be done is tell MMProbe to keep its measuring stub out
 of `ToExtFS`, because that stub declines every volume and would decline

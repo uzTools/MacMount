@@ -243,21 +243,16 @@ panel will install it — both run on System 6.0.8 at the 1 MB floor
   several years — so a user holding a different one is being told a name
   that is not on the disk in their hand.
 
-  **They are not in the System install set, and that was checked rather
-  than assumed.** Every disk of Apple's System 6.0.8 distribution was
-  mounted and listed in full — the 800K set (`System Tools`,
-  `Utilities 1`, `Utilities 2`, `Printing Tools`) and the two-disk 1.44 MB
-  set (`System Startup`, `System Additions`), both from the Internet
-  Archive. Neither `Foreign File Access` nor either File Access module is
-  on any of them, and nothing CD-related is: the closest thing to it in
-  the whole set is Apple File Exchange. So the disk to name really is a
-  separate one, which is what makes the list below necessary rather than
-  a substitute for saying "it is already on your System disks".
+  **Which Systems need it was checked, one at a time, and the answer is
+  not the one this file used to give.** `MACOS-NOTES.md` has the table;
+  the short of it is that 6.0.8 and 7.0.1 ship none of the stack and
+  **7.5.3 ships all of it**, in Extensions, so a 7.5 machine mounts an
+  ISO with nothing added. For 6.0.8 that is as strong as it gets: every
+  disk of both of Apple's distributions was mounted and listed and
+  nothing CD-related is on any of them.
 
-  What that check does *not* cover is System 7: the evidence there is
-  that the 7.0.1 and 7.5.3 images these tests boot refuse an ISO with
-  `-58` until the modules are installed (`VERIFIED.md`), which is a fact
-  about those images and not about Apple's 7.x install sets.
+  So the button is for System 6 and 7.0.1, and the list below is the
+  disks *those* users have to be pointed at.
 
   **The list lives in `mm_extfs_disk_name` in `src/mm_text.c`**, one
   `case` per label, and that is the only copy. The table below is the
@@ -648,3 +643,20 @@ And two smaller things, neither architectural:
   the seam cases are already covered by three other formats including one
   whose seams fall inside a sector payload. Cheap to run if it is ever
   doubted.
+
+### 2.10 The 7.5.3 tier's System image is not fetched by anything
+
+`tools/vmac/probe.py` names `System75.hfv` and `make macprobe75` runs
+against it, but `tools/vmac/setup.sh` does not fetch it and nothing
+records where it came from — so the tier `VERIFIED.md` has a whole
+section for cannot be reproduced from a clean checkout. Both
+`VERIFIED.md` and `PROGRESS.md` M29 said setup.sh pins it; they are
+corrected, and this is what is left.
+
+What closes it is a URL and a SHA-256 in `setup.sh` beside the two that
+are there, and the file it names has to be *a* 7.5.3 that boots rather
+than the exact bytes now in `vmac/` — which is worth saying, because the
+one now in `vmac/` is the reason the ISO 9660 results on that tier read
+the way they do: it carries Apple's CD-ROM stack in its Extensions
+folder. A different 7.5.3 image might not, and the run that would then
+disagree is `probe.py --stock-extfs`.

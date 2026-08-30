@@ -124,6 +124,13 @@ def main():
                          "OPEN_ITEMS 2.3.  Also tells MMProbe to leave "
                          "ToExtFS alone, since its measuring stub declines "
                          "every volume and would decline this one")
+    ap.add_argument("--stock-extfs", action="store_true",
+                    help="tell MMProbe to leave ToExtFS alone, and install "
+                         "NOTHING — so the question becomes what the System "
+                         "image already has. --extfs cannot answer that: it "
+                         "installs the modules, so it would report a mount "
+                         "on a system that shipped them and on one that did "
+                         "not, identically")
     ap.add_argument("--write", action="store_true",
                     help="REFUSED.  Mounted the image for writing into a "
                          "shadow file beside it and checked what a write "
@@ -191,7 +198,7 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "Defer"))
-    if args.extfs:
+    if args.extfs or args.stock_extfs:
         # Asked for the same way --defer is: MMProbe is a boot shell with
         # no command line, so a file on the test volume is how it is told
         # anything at all.
@@ -265,6 +272,8 @@ def main():
              (", floppy-sized host" if args.floppy else "")
              + (", deferring host" if args.defer else "")
              + (", Foreign File Access" if args.extfs else "")
+             + (", whatever the System already has" if args.stock_extfs
+                else "")
              ))
 
 
