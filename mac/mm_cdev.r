@@ -156,6 +156,73 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
 };
 
 /* ------------------------------------------------------------------ */
+/* The disk to insert                                                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * What Install puts up before Standard File: which files it wants and
+ * which disk they come on.  Standard File cannot say either — it asks
+ * for a file and shows a list — so without this the user is looking at a
+ * file picker with nothing to tell them what to pick.
+ *
+ * The rectangle is in GLOBAL coordinates, which is how an ALRT works,
+ * and it is placed on a 512 by 342 screen: that is the Macintosh Plus,
+ * which is the machine to design for.  A bigger screen leaves it up and
+ * to the left of centre, which is where a Macintosh of the period put
+ * its dialogs anyway.
+ *
+ * The two variable parts arrive by ParamText — ^0 the file names, ^1 the
+ * disk labels — and are built by mm_extfs_file_list and
+ * mm_extfs_disk_list in the core, where a test can measure them.  The
+ * fixed words are here because that is where dialog text belongs, and
+ * because these are the words that cannot grow: the lists can.
+ *
+ * ID 4064 rather than -4064: the negative one is the Control Panel's own
+ * convention for the five resources it looks for by that number, and
+ * putting an unrelated ALRT there would be inviting the wrong lookup.
+ *
+ * noAutoCenter, deliberately.  The positioning constants are a System 7
+ * extension that System 6 ignores, so anything else here would put the
+ * box in one place on one system and another place on the other — and
+ * the rectangle above is the one both draw.  Same reasoning as the
+ * panel's own nrct: design for the System 6 screen and let the rest
+ * follow.
+ */
+resource 'ALRT' (4064, "MacMount install", purgeable) {
+    {86, 76, 276, 436},
+    4064,
+    {
+        OK, visible, silent,
+        OK, visible, silent,
+        OK, visible, silent,
+        OK, visible, silent
+    },
+    noAutoCenter
+};
+
+resource 'DITL' (4064, "MacMount install", purgeable) {
+    {
+    /*
+     * Both text items are given more lines than the text needs today,
+     * because the thing that grows is inside them: ^1 is a LIST of disk
+     * labels and gains a line every few entries.  The first version of
+     * this box was two lines tall and ended "then find any file", with
+     * "on it." on a line that was never drawn — the same failure item 3
+     * of the panel's own DITL is two lines deep to avoid, met again by
+     * the same route.
+     */
+    /*  1 */ {153, 268,  173, 338}, Button    { enabled, "Install" },
+    /*  2 */ {153, 178,  173, 248}, Button    { enabled, "Cancel" },
+    /*  3 */ { 10,  20,   72, 340}, StaticText{ disabled,
+                 "MacMount needs three files that come with Apple's "
+                 "CD-ROM software:  ^0" },
+    /*  4 */ { 76,  20,  145, 340}, StaticText{ disabled,
+                 "Insert the disk they are on \0xD0 Apple\0xD5s is "
+                 "labelled \0xD2^1\0xD3 \0xD0 then find any file on it." }
+    }
+};
+
+/* ------------------------------------------------------------------ */
 /* Icons                                                               */
 /* ------------------------------------------------------------------ */
 

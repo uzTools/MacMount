@@ -1541,8 +1541,6 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  * did.
  */
 
-#define MM_EXTFS_COUNT  3
-
 /*
  * By name, and the names are Apple's own.
  *
@@ -1553,14 +1551,21 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  * that is not Apple's extension installs an inert file and no more —
  * the failure is the user's copy, not a volume mounted out of the wrong
  * bytes.
+ *
+ * The names come from the core, where the panel's prompt gets them too.
+ * Two lists would be one list and a way for the prompt to send the user
+ * after a file this code is not looking for.
  */
-static ConstStr255Param extfs_name(short i)
+static void extfs_name(short i, Str255 out)
 {
-    switch (i) {
-    case 0:  return (ConstStr255Param)"\pForeign File Access";
-    case 1:  return (ConstStr255Param)"\pISO 9660 File Access";
-    default: return (ConstStr255Param)"\pHigh Sierra File Access";
-    }
+    const char *c = mm_extfs_file_name((uint16_t)i);
+    unsigned char n = 0;
+
+    while (c[n] != '\0' && n < 63)
+        n++;
+    out[0] = n;
+    for (n = 0; n < out[0]; n++)
+        out[n + 1] = (unsigned char)c[n];
 }
 
 /* Does this file exist, and what are its type and creator? */
@@ -1801,7 +1806,7 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
 {
     short dstVRef = 0;
     long  dstDir   = 0;
-    short i, present = 0, copied = 0;
+    short i, wanted = 0, present = 0, copied = 0;
     OSErr firstErr = noErr;
 
     if (errOut != 0)
@@ -1819,9 +1824,15 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
         return kMMInstallFailed;
     }
 
-    for (i = 0; i < MM_EXTFS_COUNT; i++) {
-        ConstStr255Param name = extfs_name(i);
-        OSErr            err;
+    /* Walked to its end rather than counted against a constant: the list
+       is the core's, and a constant here would be a second statement of
+       how long it is. */
+    for (i = 0; mm_extfs_file_name((uint16_t)i)[0] != '\0'; i++) {
+        Str255 name;
+        OSErr  err;
+
+        wanted++;
+        extfs_name(i, name);
 
         /* Already there: left exactly as it is.  A newer copy on the
            user's disk is not a reason to replace a working extension
@@ -1849,7 +1860,7 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
             *errOut = firstErr;
         return kMMInstallFailed;
     }
-    if (present == MM_EXTFS_COUNT)
+    if (present == wanted)
         return (copied > 0) ? kMMInstallDone : kMMInstallPresent;
     return (present == 0) ? kMMInstallNotFound : kMMInstallPartial;
 }

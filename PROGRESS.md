@@ -1801,6 +1801,43 @@ And the panel says **"Installed. Restart to use them."** — the restart is
 not optional and not obvious, since the session in which a user installs
 an extension is the one session in which it cannot help them.
 
+### And the box that says which disk
+
+Standard File can ask for a file. It cannot say *which* file, so the
+first version of the button opened a file picker on a machine where the
+user had no way of knowing what they were being asked for.
+
+`Install…` now puts up an alert first — `ALRT` and `DITL` 4064 in
+`mac/mm_cdev.r` — naming the three files and the disk they come on, with
+Cancel for the user who pressed the button to find out what it did. The
+two variable parts arrive by `ParamText` from `mm_extfs_file_list` and
+`mm_extfs_disk_list` in the core, where a test can measure them; the
+fixed words are in the DITL, where dialog text belongs.
+
+**The file names moved into the core with them**, and that is the point
+of doing it that way: `mac/mm_mac.c` reads the same list, so the box
+cannot send the user after a file the copy is not going to look for.
+
+**The disk labels are a list, not a table keyed on the system version.**
+Which disk a user has is a fact about which CD-ROM drive kit they
+bought, not about which System they are running — the same "Macintosh
+CD-ROM Setup" disk serves 6.0.8 and 7.5, and two 7.5 machines can hold
+different ones. There is nothing to key on. One label is in it, and it
+is measured rather than remembered: the volume name of the 800K image
+`tools/vmac/setup.sh` fetches. Adding more is a line each in
+`mm_extfs_disk_name`.
+
+Two things the box had to be told, both of which are in
+`MACOS-NOTES.md`: an ALRT's positioning constants are a System 7
+extension that System 6 ignores, so it is `noAutoCenter` and the
+rectangle is the one both systems draw — which is also what lets the
+harness compute the button's screen position exactly. And its first
+version was two lines tall and ended "then find any file", with "on it."
+on a line that was never drawn: the same failure the panel's own item 3
+is two lines deep to avoid, met again by the same route. Both text items
+now have more lines than the text needs, because the list inside them is
+the thing that grows.
+
 ### What the run proves, which is more than three files existing
 
 `panel.py --install` puts Apple's three files on the other volume instead

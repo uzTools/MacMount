@@ -115,6 +115,16 @@
 #define kInstallBtn    14
 
 /*
+ * The alert Install puts up before Standard File, in mac/mm_cdev.r, and
+ * the item number of its default button.  ID 4064 rather than -4064:
+ * the negative number is the Control Panel's own convention for the five
+ * resources it looks up by it, and an unrelated ALRT there would be
+ * inviting the wrong lookup.
+ */
+#define kInstallAlert    4064
+#define kInstallAlertOK  1
+
+/*
  * Whether this build will mount an image for writing.  It will not.
  *
  * The machinery exists and has run — a shadow file beside the image, with
@@ -950,10 +960,16 @@ static void do_unload(MMPanel *pan)
  * bundling them is not: nothing of Apple's is shipped, the user supplies
  * their own copy, and this carries it the last few inches.
  *
- * Standard File asks for a FILE and the three are looked for beside it,
- * which is a folder chosen by pointing at something in it — System 6's
- * Standard File cannot ask for a folder, and this way the user may pick
- * any of the three, or anything else on the disk, and be right.
+ * An alert first, because Standard File cannot say what to look for: it
+ * asks for a file and shows a list of whatever disk it opened on.  The
+ * box names the three files and the disk they come on, and its Cancel
+ * is the way out for a user who pressed the button to find out what it
+ * did — which is most of them, the first time.
+ *
+ * Standard File then asks for a FILE and the three are looked for beside
+ * it, which is a folder chosen by pointing at something in it: System
+ * 6's Standard File cannot ask for a folder, and this way the user may
+ * pick any of the three, or anything else on the disk, and be right.
  *
  * No type list, for the same reason do_load has none: these files have
  * Apple's types and a user's copy may have lost them in transit, and a
@@ -966,6 +982,27 @@ static void do_install(MMPanel *pan)
     SFTypeList types;
     Point      where;
     GrafPtr    save;
+    Str255     files, disks;
+    char       text[MM_EXTFS_TEXT_MIN];
+
+    /*
+     * Both lists come from the core, which is also where mm_mac.c gets
+     * the names it will look for — so the box cannot send the user after
+     * a file the copy is not going to want.
+     */
+    mm_extfs_file_list(text, (uint32_t)sizeof text);
+    pset(files, text);
+    mm_extfs_disk_list(text, (uint32_t)sizeof text);
+    pset(disks, text);
+
+    GetPort(&save);
+    ParamText(files, disks, (ConstStr255Param)"\p",
+              (ConstStr255Param)"\p");
+    if (Alert(kInstallAlert, (ModalFilterUPP)0) != kInstallAlertOK) {
+        SetPort(save);
+        return;
+    }
+    SetPort(save);
 
     where.h = 60;
     where.v = 80;

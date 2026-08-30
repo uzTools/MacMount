@@ -616,6 +616,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         Image opens, so the same two steps reach the other volume.
         """
         mac.click(*INSTALL_BTN[system])
+        # The box that says what to go and find, which is the whole
+        # reason it exists: Standard File can ask for a file and cannot
+        # say which one.
+        mac.shot("install-asks-for-the-disk", settle=2.5)
+        mac.click(*INSTALL_ALERT_OK)
         mac.shot("install-standard-file", settle=3.0)
 
     def installed():
@@ -1091,6 +1096,13 @@ UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 247) for s in CP_ORIGIN}
 # rectangle in mac/mm_cdev.r rather than read off a screenshot, so a
 # layout change moves the clicks with it.
 INSTALL_BTN = {s: item_centre(s, 130, 255, 150, 318) for s in CP_ORIGIN}
+# The alert Install puts up before Standard File.  Not a dict and not
+# derived from CP_ORIGIN: an ALRT's rectangle is in GLOBAL coordinates and
+# this one is noAutoCenter, so the box lands in the same place on both
+# systems whatever the Control Panel's window is doing.  ALRT {86, 76} +
+# the DITL's buttons at {153, 268, 173, 338} and {153, 178, 173, 248}.
+INSTALL_ALERT_OK = (76 + (268 + 338) // 2, 86 + (153 + 173) // 2)
+INSTALL_ALERT_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # And the read-only checkbox, from the same table.  It is permanently
 # inactive — what it shows is the image file's own locked bit and the place
 # to change that is the Finder's Get Info — so nothing clicks it; the

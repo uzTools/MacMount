@@ -238,6 +238,23 @@ panel will install it — both run on System 6.0.8 at the 1 MB floor
   Above that it stops mattering: Mac OS 8.1 and 9 ship all three in the
   System, so there is nothing to install and the button has nothing to
   do.
+- **The list of disk labels has one label in it.** The box that asks for
+  the disk names it — "Macintosh CD-ROM Setup", measured off the image
+  `tools/vmac/setup.sh` fetches — and Apple shipped this software on
+  several disks over several years, so a user holding a different one is
+  told a name that is not on the disk in their hand. Adding a label is a
+  line in `mm_extfs_disk_name` in `src/mm_text.c` and nothing else: the
+  box lists whatever that returns, and `tests/unit_text.c` holds the
+  assembled list to the buffer it goes in, dropping a name whole rather
+  than cutting one in half.
+
+  **What it must not become is a table keyed on the system version.**
+  The disk a user has is a fact about which CD-ROM drive kit they bought,
+  not about which System they are running — the same "Macintosh CD-ROM
+  Setup" disk serves 6.0.8 and 7.5, and two 7.5 machines can have
+  different ones. There is nothing to key on, and keying on it anyway
+  would be decision 13's mistake with a version number that happens to
+  be readable.
 - **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
 
 ### 2.4 Writing — parked, and what bringing it back costs

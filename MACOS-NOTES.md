@@ -1059,6 +1059,13 @@ closed menu and nothing happens; `press`, `move`, `release` is what
   other register trap. **Without the pragma it compiles, links and runs**,
   reading whatever happened to be in A0 — which is how it came back
   `kMMErrNoSpace` with no OS error behind it. (`mac/mm_mac.c`)
+- **An `ALRT`'s positioning constants are System 7 and later.** System 6
+  ignores them and uses the rectangle in the resource, so anything but
+  `noAutoCenter` puts the box in one place on one system and another
+  place on the other. With `noAutoCenter` the rectangle is global
+  coordinates on both, which is also what lets a harness compute a
+  button's screen position from the resource instead of a screenshot.
+  (`mac/mm_cdev.r`, `tools/vmac/panel.py`)
 - **Mounting a volume does not put an icon on the desktop.** The Finder
   learns about disks from a disk-inserted event and from nothing else, so
   a volume mounted with `PBMountVol` alone is completely usable through

@@ -777,10 +777,19 @@ into the System Folder.
 
 | | System 6.0.8, 1 MB |
 |---|---|
+| the box names the three files and the disk they come on | ✓ |
 | Standard File opens on the disk the three files are on | ✓ |
 | the panel says **"Installed. Restart to use them."** | ✓ |
 | all three are in the System Folder afterwards | ✓ |
 | each with the type, creator and resource fork the source had | ✓ |
+
+The first row is the alert, photographed whole: three files named, the
+disk named — "Macintosh CD-ROM Setup", which is the volume label of the
+image `tools/vmac/setup.sh` fetches, read off it — and Install as the
+default button with Cancel beside it. Its first version was two lines
+short and ended "then find any file", with "on it." on a line that was
+never drawn, which is why both of its text items now have more lines
+than the text needs: the disk labels are a list and the list grows.
 
 The last two rows are read off the boot disk image with `hdir` after the
 Shut Down that flushed it, and compared against the *source* volume

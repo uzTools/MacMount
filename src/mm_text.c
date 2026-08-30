@@ -195,6 +195,93 @@ const char *mm_install_text(MMInstallOutcome o)
     }
 }
 
+/*
+ * The three files, in the order the panel names them and the order the
+ * copy tries them.  One list, read by mac/mm_mac.c as well, so that what
+ * the user is told to go and find is what will actually be looked for.
+ */
+const char *mm_extfs_file_name(uint16_t index)
+{
+    switch (index) {
+    case 0:  return "Foreign File Access";
+    case 1:  return "ISO 9660 File Access";
+    case 2:  return "High Sierra File Access";
+    default: return "";
+    }
+}
+
+/*
+ * The disks those three are known to arrive on, by the label written on
+ * them — which is the thing a user can look at while holding one.
+ *
+ * ADD ENTRIES HERE, one case each, and nothing else changes: the panel
+ * lists whatever this returns.
+ *
+ * The first is measured rather than remembered: it is the volume name of
+ * the 800K image `tools/vmac/setup.sh` fetches, read off the disk —
+ * Apple's CD-ROM software 5.0.1, December 1993, with the three files in
+ * a folder called "CD-ROM Software" on it.
+ *
+ * There is deliberately no system version anywhere near this.  See the
+ * comment in include/macmount.h: the disk a user has is a fact about
+ * which CD-ROM drive kit they bought, not about which System they are
+ * running, so there is nothing to key on and a list is the honest shape.
+ */
+const char *mm_extfs_disk_name(uint16_t index)
+{
+    switch (index) {
+    case 0:  return "Macintosh CD-ROM Setup";
+    default: return "";
+    }
+}
+
+/*
+ * One list, comma-separated, with "and" before the last — and a name
+ * that will not fit left out WHOLE rather than cut in half.  A truncated
+ * file name in a prompt is worse than a shorter list: the user goes
+ * looking for a file that does not exist.
+ */
+static void join_names(char *buf, uint32_t bufLen,
+                       const char *(*name)(uint16_t))
+{
+    uint32_t used = 0;
+    uint16_t i;
+
+    if (!buf || bufLen == 0)
+        return;
+    buf[0] = '\0';
+
+    for (i = 0; name(i)[0] != '\0'; i++) {
+        const char *s   = name(i);
+        const char *sep = (i == 0) ? "" : ", ";
+        uint32_t    n   = 0, k;
+
+        while (s[n] != '\0')
+            n++;
+        k = 0;
+        while (sep[k] != '\0')
+            k++;
+        /* The separator, the name, and room for the terminator. */
+        if (used + k + n + 1u > bufLen)
+            return;
+        for (k = 0; sep[k] != '\0'; k++)
+            buf[used++] = sep[k];
+        for (k = 0; k < n; k++)
+            buf[used++] = s[k];
+        buf[used] = '\0';
+    }
+}
+
+void mm_extfs_file_list(char *buf, uint32_t bufLen)
+{
+    join_names(buf, bufLen, mm_extfs_file_name);
+}
+
+void mm_extfs_disk_list(char *buf, uint32_t bufLen)
+{
+    join_names(buf, bufLen, mm_extfs_disk_name);
+}
+
 const char *mm_filesystem_text(MMFilesystem fs)
 {
     switch (fs) {

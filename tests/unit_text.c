@@ -175,6 +175,54 @@ void test_text(void)
     }
 
     /*
+     * The three files and the disks they come on, and the two lists the
+     * panel's alert is assembled from.
+     *
+     * The disk list is the one that will grow — labels get added as they
+     * are confirmed — so what is checked is the property that has to
+     * survive that: a name is either in the sentence whole or not in it
+     * at all.  A file name cut in half sends the user looking for a file
+     * that does not exist, which is worse than a shorter list.
+     */
+    {
+        char buf[MM_EXTFS_TEXT_MIN];
+        char small[24];
+        int  n;
+
+        for (n = 0; mm_extfs_file_name((uint16_t)n)[0] != '\0'; n++)
+            fits("extfs file name", mm_extfs_file_name((uint16_t)n));
+        CHECK_EQ(n, 3);
+        CHECK_STR(mm_extfs_file_name(0), "Foreign File Access");
+
+        for (n = 0; mm_extfs_disk_name((uint16_t)n)[0] != '\0'; n++)
+            fits("extfs disk name", mm_extfs_disk_name((uint16_t)n));
+        CHECK(n >= 1);
+        CHECK_STR(mm_extfs_disk_name(0), "Macintosh CD-ROM Setup");
+
+        /* Both lists fit the buffer the panel gives them, whole. */
+        mm_extfs_file_list(buf, (uint32_t)sizeof buf);
+        CHECK(strstr(buf, "Foreign File Access") != NULL);
+        CHECK(strstr(buf, "High Sierra File Access") != NULL);
+        CHECK(strlen(buf) < sizeof buf);
+
+        mm_extfs_disk_list(buf, (uint32_t)sizeof buf);
+        CHECK(strstr(buf, "Macintosh CD-ROM Setup") != NULL);
+        CHECK(strlen(buf) < sizeof buf);
+
+        /*
+         * And a buffer too small for the second name keeps the first
+         * whole rather than half of the second.  This is the case that
+         * arrives the day somebody adds a fourth disk label.
+         */
+        mm_extfs_file_list(small, (uint32_t)sizeof small);
+        CHECK_STR(small, "Foreign File Access");
+
+        /* Too small even for the first: empty, not a fragment. */
+        mm_extfs_file_list(small, 8u);
+        CHECK_STR(small, "");
+    }
+
+    /*
      * It is measured in composition and never on its own, which is why
      * there is no fits() call here.  The hint never reaches the panel by
      * itself: it is appended to the number the system gave, on item 11 of
