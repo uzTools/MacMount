@@ -191,17 +191,49 @@ that exists so that `CLAUDE.md` does not have to track state.
 The *logic* of the deferred path is proved — Prime returns
 `MM_DRVR_IN_PROGRESS`, the host answers later, `mm_drvr_complete`
 finishes the transfer and completes the caller through `IODone`, and a
-volume mounts through a deferring host. The path **at interrupt level**
-is not, because the answer was delivered from application context.
+volume mounts through a deferring host.
 
-No host device on either emulator can defer — Mini vMac's `SONYEMDV.c`
-always completes inside `Sony_Prime`, and Basilisk II under Mac OS 8.1
-reports the same `deferred 0` on a different emulator, CPU and System —
-which is why `testdrvr/mm_defer.c` exists at all. Closing it takes a real
-`.Sony` or a real SCSI driver that genuinely completes from an actual
-interrupt. It needs metal, not a decision and not code, and it is carried
-in `VERIFIED.md` under what has never run anywhere, beside real hardware
-itself.
+**And one claim this item rested on is now wrong.** It said no host
+device on either emulator can defer, which was true of the two it knew
+about: Mini vMac's `SONYEMDV.c` always completes inside `Sony_Prime`, and
+Basilisk II under Mac OS 8.1 reports `deferred 0`. Mac OS 9.2.2 does not
+behave that way. Apple's own `.ATADisk` and `.AppleCD` take a read and
+answer it later, and `.MacMount`'s counters say so with no test shim
+anywhere near the machine:
+
+| run | inline | deferred | steps |
+|---|---|---|---|
+| `hfs_800k.img`, hard disk | 11 | **1** | 12 |
+| the same, on a CD-ROM | 10 | **2** | 12 |
+| `iso_basic.iso`, through Foreign File Access | 16 | **6** | 22 |
+
+`nDeferred` moves in one place only — `mm_drvr_complete` reached with
+`inIssue` clear, meaning the completion was entered from outside the call
+that issued the read. So on that tier the branch is taken by a real
+driver rather than by `testdrvr/mm_defer.c`, and the volume mounts and
+reads back correctly through it.
+
+**What is left is narrower than it was, and it is the same word:
+*interrupt*.** That the answer came from outside `PBReadAsync` is
+measured. That it came from a hardware interrupt is an inference — a
+strong one, since the application was in a busy loop with no event loop
+to yield through, so nothing else could have delivered it. Making it a
+measurement means showing the probe's own asynchronous read completing
+while the application does nothing but spin, and reporting how long it
+waited.
+
+That report was wrong on this tier and is now fixed: the wait was a spin
+COUNT, 400000 turns of an empty loop, which is a real duration on a
+Macintosh Plus and microseconds on a G4 — so the budget expired before
+the read landed and the run compared a buffer that had not arrived.
+`mac/mm_probe.c` waits on `TickCount` now and prints `waited ticks`
+beside `spins waiting`. **The re-run has not happened**, because the tier
+would not boot: another project's emulator had both of this host's cores
+(`MACOS-NOTES.md`). It needs no code and no decision.
+
+Real hardware is still real hardware, and `VERIFIED.md` carries it beside
+metal itself.
+
 
 ### 2.2 Make a contiguous copy
 

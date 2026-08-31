@@ -1338,7 +1338,7 @@ static void run(void)
             ParamBlockRec  apb;
             static uint8_t asyncBuf[512];
             static uint8_t syncBuf[512];
-            long           spins = 0;
+            long           spins = 0, waited = 0;
             OSErr          ae;
             short          k, differ = 0;
 
@@ -1426,9 +1426,35 @@ static void run(void)
                 say2("disarm err      ", (long)probe_arm_defer(gDeferRef, false));
             }
 
-            while (apb.ioParam.ioResult > 0 && spins < 400000L)
-                spins++;
+            /*
+             * Wait for it by the CLOCK, not by a spin count.
+             *
+             * 400000 turns of an empty loop is a duration on a Macintosh
+             * Plus and very nearly nothing on a G4.  The same budget that
+             * covers a floppy read at 8 MHz expires before an emulated
+             * ATA disk has begun — and the run then reported `ioResult
+             * after 1` and went on to compare a buffer that had not
+             * arrived, which is a green result that could not have gone
+             * red.  A count measures the machine; a tick measures the
+             * wait.
+             *
+             * Two seconds is far longer than any read here and short
+             * enough that a request which never lands is a report rather
+             * than a stopped machine.  The spin count stays beside it
+             * because it is what says the wait was BUSY: nothing here
+             * runs an event loop, so an answer that arrives arrives from
+             * an interrupt and not because we let the system run.
+             */
+            {
+                unsigned long started = TickCount();
 
+                while (apb.ioParam.ioResult > 0
+                       && (long)(TickCount() - started) < 120L)
+                    spins++;
+                waited = (long)(TickCount() - started);
+            }
+
+            say2("waited ticks    ", waited);
             say2("spins waiting   ", spins);
             say2("ioResult after  ", (long)apb.ioParam.ioResult);
             say2("ioActCount      ", (long)apb.ioParam.ioActCount);

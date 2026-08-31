@@ -777,6 +777,32 @@ out — `OPEN_ITEMS.md` §2.9.
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.
 
+### The Mac OS 9 tier needs a core, and says so as a boot that never ends
+
+*Found on:* QEMU `mac99`, on a two-core host shared with another
+project's emulator.
+
+QEMU emulating a PowerPC is not free. With both cores busy — two Mini
+vMac processes belonging to MacExtract, in this instance — Mac OS 9 stops
+after OpenBIOS has handed over:
+
+    Trying cd:,\\:tbxi...
+    MacOS: unable to find a usable NVRAM partition - using offset 0x1400.
+
+and never takes the screen. Six minutes was not enough; the same image
+had booted fifteen times in a row in twenty seconds each an hour earlier.
+`Machine.booted` resets the machine and tries once more, which clears the
+occasional stall and does nothing at all for a host that has no CPU to
+give.
+
+**The reason this is written down is that it does not look like load.**
+It looks like a hung guest, and the first three of them were diagnosed as
+a flaky boot and answered with a retry. `ps` is the diagnostic:
+`ps -eo pid,pcpu,etime,args --sort=-pcpu | head` and look for anything
+else emulating a Macintosh.
+
+*Where:* `tools/qemu/mac99.py` (`booted`).
+
 ### Mac OS 9.2.2 wants `via=cuda`, and that is what makes it clickable
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.
@@ -1006,6 +1032,11 @@ cannot carry decision 35's lock, and the capture refuses it.
 
 *Where:* `tools/qemu/disk.py` builds the map; `tools/qemu/probe.py` has
 what this costs the tier.
+
+*And it lives in `qemu/`, beside the install CD, not in `build/`.* Ten
+minutes of driving Drive Setup through a GUI is not a build product, and
+`ci.sh` runs `make clean`: the templates were in `build/qemu/` until a CI
+run deleted both of them between one Mac OS 9 run and the next.
 
 ### Drive Setup's Mac OS Extended is HFS+ inside an HFS wrapper
 

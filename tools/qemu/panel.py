@@ -45,6 +45,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from bootcd import build                                   # noqa: E402
+from disk import template_path                             # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
 # Where an item's DITL rectangle lands on screen, measured off the
@@ -196,14 +197,16 @@ def main():
                                                    "MacMount.bin"))
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
-    ap.add_argument("--host-disk", default=None,
+    ap.add_argument("--host-disk", nargs="?", const=template_path(extended=True),
+                    default=None,
                     help="attach this disk, have the FINDER copy the image "
                          "onto its volume, and load it from there rather "
                          "than from the boot CD.  For the one question the "
                          "CD cannot answer: what the panel says when the "
                          "volume the image sits on is Mac OS Extended, "
                          "which is what Drive Setup makes by default and "
-                         "therefore what a real Mac OS 9 disk is")
+                         "therefore what a real Mac OS 9 disk is.  With no "
+                         "value, the one `mkdisk.py --extended` writes")
     ap.add_argument("--host-volume", default="untitled",
                     help="what Drive Setup called that disk's volume")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
@@ -234,8 +237,8 @@ def main():
     disks = []
     if args.host_disk:
         if not os.path.exists(args.host_disk):
-            raise SystemExit("panel: no %s — `tools/qemu/mkdisk.py "
-                             "--extended` makes one" % args.host_disk)
+            raise SystemExit("panel: no %s — `python3 tools/qemu/mkdisk.py "
+                             "--extended` makes one, once" % args.host_disk)
         # A fresh copy every run, and it is not tidiness.  A Macintosh
         # writes more to a volume than the file you asked it to copy: it
         # remembers which windows were open on it and where, and it

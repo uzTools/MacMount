@@ -423,16 +423,23 @@ a hard disk and from a CD; and an ISO 9660 image, through Apple's Foreign
 File Access, which Mac OS 9 ships in its own Extensions folder. The other
 containers are the same code and have not been run on this tier.
 
-**And one thing only this tier has produced.** Apple's `.ATADisk` returns
-a read **asynchronously** — `paths deferred 6` on the ISO run — where
-every host driver below it completes inline, which is why
-`OPEN_ITEMS.md` §2.1's deferred branch has needed a test shim everywhere
-else. What that run does NOT say is anything about the asynchronous
-comparison at the end of the report: the probe's wait is a spin COUNT,
-400000 iterations, and on a G4 that expires in microseconds, so
-`ioResult after 1` there means the request was still running and not that
-anything went wrong. On the Quadra the same loop takes long enough for
-the read to land.
+**And one thing only this tier has produced.** Apple's host drivers
+return a read **asynchronously** — `paths deferred 1` on the hard disk,
+`2` on the CD, `6` on the ISO run — where every host driver below
+completes inline, which is why `OPEN_ITEMS.md` §2.1's deferred branch has
+needed a test shim everywhere else. The volume mounts and reads back
+through it.
+
+What those runs do NOT say is anything about the asynchronous comparison
+at the end of the report, and that was the harness rather than the
+machine: the probe's wait was a spin COUNT of 400000, which is a real
+duration on a Macintosh Plus and microseconds on a G4, so it expired
+before the read landed and the run compared a buffer that had not
+arrived — `ioResult after 1` with `async mismatches 0` beside it, which
+is a green result that could not have gone red. It waits on `TickCount`
+now and prints `waited ticks`. **That version has not been re-run here**:
+the tier would not boot with another project's emulator holding both of
+this host's cores.
 
 **Two harness facts were wrong before this tier was driven properly**,
 and both are in `MACOS-NOTES.md`. Mac OS 9.2.2 was recorded as impossible
@@ -591,8 +598,9 @@ IODone rather than jumping to it. What is *not* proved is interrupt
 level; see "Never run anywhere".
 
 That run is now part of `make macprobe` — `probe.py --defer` — rather
-than something to remember, because no emulator's disk defers on its own
-and the branch is otherwise never entered. It also reports which driver
+than something to remember, because no disk on *these* two emulators
+defers on its own and the branch is otherwise never entered on them.
+Mac OS 9.2.2's does; see "Never run anywhere". It also reports which driver
 serves the host volume **by name** and not only by reference number:
 `host disk drvr  -2 .Sony`. The number moves between runs (-2 and -5) and
 the name is what says the two are one driver, Mini vMac having made unit
@@ -1324,17 +1332,25 @@ corrected. An image made from a real disk already has one. See
   both at once past 7.5.3. Mac OS 8.1 will not run on a Macintosh Plus,
   so nothing can close this and nothing needs to.
 - **Real hardware.** Three emulators, no metal.
-- **A completion arriving from a real interrupt.** The deferred branch
-  has run (see "On a Macintosh" above), but the completion was delivered
-  from application context: on this machine nothing can deliver one from
-  an interrupt reliably. The logic is proved, the interrupt-level
-  behaviour is not, and this is the only part of `OPEN_ITEMS.md` §2.1
-  still open — it needs metal rather than a decision or any code.
+- **A completion arriving from a real interrupt, MEASURED as such.**
+  Narrower than it was. On Mini vMac and on Basilisk II the deferred
+  branch has only ever been reached through `testdrvr/mm_defer.c`, with
+  the probe delivering the answer itself from application context —
+  `paths inline 11, deferred 0` on the Quadra, its disk emulation
+  completing inside the call exactly as Mini vMac's does.
 
-  **Basilisk II was the named hope for this and it is not one.** Mac OS
-  8.1 on the Quadra reports `paths inline 11, deferred 0` — its disk
-  emulation completes inside the call exactly as Mini vMac's does, which
-  was the possibility §2.1 allowed for. That leaves real hardware.
+  **Mac OS 9.2.2 is different and that half is done.** Apple's `.ATADisk`
+  and `.AppleCD` defer on their own: `deferred 1` on a hard disk,
+  `2` on a CD, `6` on the ISO run, with no shim installed, and
+  `nDeferred` moves only when the completion is entered from outside the
+  call that issued the read. So the branch runs against a real driver.
+
+  What is *not* measured is that the answer arrives at hardware interrupt
+  level rather than by some other route out of the call. It is a strong
+  inference — the application was busy-waiting with no event loop — and
+  making it a measurement means the probe's own asynchronous read
+  completing while it spins, which needs the clock-based wait that is now
+  in `mac/mm_probe.c` and has not been re-run. `OPEN_ITEMS.md` §2.1.
 - **A real High Sierra disc, mounted.** Ours is a fixture, and the
   layout in it was read off a real one (The PC-SIG Library, Ninth
   Edition, 1990) through range requests rather than by downloading 530 MB

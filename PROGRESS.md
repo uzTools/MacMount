@@ -2138,3 +2138,72 @@ Its capture-failure report prints `FSFCBLen` and `host vcbFSID` because
 one run needed to tell two refusals apart. There are five now, so it
 prints `host refusal=` as well. The panel says them in words; the probe
 has eight characters and a long.
+
+## M38 — a real driver defers, and the harness stops measuring the wrong things
+
+Two findings, one of which retires a claim `OPEN_ITEMS.md` §2.1 had
+carried since it was written, and neither of which needed any change to
+MacMount itself.
+
+### Apple's own drivers defer
+
+§2.1 said no host device on either emulator can defer, so the driver's
+deferred branch could only ever be reached through `testdrvr/mm_defer.c`
+with the probe delivering the answer by hand. That was true of the two
+emulators it knew about. **Mac OS 9.2.2 is not one of them.** With no
+shim anywhere near the machine, `.MacMount`'s own counters say:
+
+| run | inline | deferred | steps |
+|---|---|---|---|
+| `hfs_800k.img`, hard disk | 11 | **1** | 12 |
+| the same, on a CD-ROM | 10 | **2** | 12 |
+| `iso_basic.iso`, Foreign File Access | 16 | **6** | 22 |
+
+`nDeferred` moves in exactly one place: `mm_drvr_complete` reached with
+`inIssue` clear, which means the completion was entered from outside the
+call that issued the read. So Apple's `.ATADisk` and `.AppleCD` take a
+read and answer it later, the branch runs against a real driver rather
+than a written-for-the-purpose one, and the volume mounts and reads back
+correctly through it.
+
+What is left of §2.1 is one word narrower than it was: *interrupt*. That
+the answer came from outside `PBReadAsync` is measured. That it came from
+a hardware interrupt is an inference — a strong one, since the
+application was in a busy loop with nothing to yield through.
+
+### The probe was measuring the machine, not the wait
+
+Making that inference a measurement means watching the probe's own
+asynchronous read land while the application does nothing but spin. That
+report was broken on this tier, and broken in the way decision 24 names.
+
+The wait was a spin **count**: 400000 turns of an empty loop. On a
+Macintosh Plus that is a duration; on a G4 it is microseconds. So the
+budget expired before an emulated ATA read had begun, the run printed
+`ioResult after 1` — still running — and then compared a buffer that had
+not arrived and reported `async mismatches 0`. A green result that could
+not have gone red.
+
+It waits on `TickCount` now, up to two seconds, and prints `waited ticks`
+beside `spins waiting`. The spin count stays because it is what says the
+wait was BUSY: nothing there runs an event loop, so an answer that
+arrives arrives on its own.
+
+**The re-run has not happened.** The tier would not boot: another
+project's emulator had both of this host's cores, and QEMU emulating a
+PowerPC needs one. Six minutes, twice, for a machine that had booted
+fifteen times in twenty seconds each an hour before. It needs no code and
+no decision.
+
+### Two harness fixes that came out of it
+
+- **The templates moved out of `build/`.** `ci.sh` runs `make clean`, and
+  a CI run deleted both of the disks Drive Setup had been driven through
+  a GUI to write — ten minutes each. They live in `qemu/` now, beside the
+  install CD they were made from: produced once on the machine that runs
+  this, never committed, and not a build product.
+- **`Machine.booted` resets and tries once more.** OpenBIOS sometimes
+  stops after `Trying cd:,\:tbxi...` and never hands over. A reset clears
+  it. What it does *not* clear is a host with no CPU to give, which looks
+  identical from here — `MACOS-NOTES.md` has how to tell them apart,
+  because the first three were diagnosed as the wrong one.

@@ -21,9 +21,13 @@ this one presents a disk through the ATA Manager.
 import os
 import shutil
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from mac99 import QEMU_HOME                                 # noqa: E402
 
 # hfsutils takes a partition number, and Drive Setup makes exactly one HFS
 # partition — everything else on the disk is drivers and the map itself.
@@ -39,9 +43,39 @@ def run(*args):
     return r.stdout
 
 
-def template_path(work=None):
-    work = work or os.path.join(REPO, "build", "qemu")
-    return os.path.join(work, "template.dsk")
+def template_path(work=None, extended=False):
+    """Where the disk Drive Setup wrote lives.
+
+    Beside the install CD in `qemu/`, and NOT in `build/` — which is the
+    directory `make clean` empties, and `ci.sh` runs `make clean`.  Ten
+    minutes of driving Drive Setup through a GUI is not a build product;
+    it is an artefact of the same kind as the install CD it was made
+    from, produced once on the machine that runs this and never
+    committed.  It was in `build/qemu/` until a CI run deleted both
+    templates between one Mac OS 9 run and the next.
+
+    `work` still overrides it, for a caller that wants a scratch one.
+    """
+    name = "template-extended.dsk" if extended else "template.dsk"
+    return os.path.join(work or QEMU_HOME, name)
+
+
+# What has to be in a template for it to be a disk Mac OS 9 will mount,
+# and the same string mkdisk.py checks for after writing one.
+WANT = b"Apple_Driver_ATA"
+
+
+def has_drivers(path):
+    """Is this a template Drive Setup finished writing?
+
+    Existing is not enough.  mkdisk.py creates the file blank and then
+    boots a Macintosh to fill it, so a run that failed anywhere in that
+    GUI leaves a 64 MB file of zeros sitting exactly where a good one
+    goes.  Checking only for the path turned that into a disk built on
+    nothing, three steps further along.
+    """
+    with open(path, "rb") as f:
+        return WANT in f.read(64 * 1024)
 
 
 def make_disk(out, label, data_files=(), resource_files=(), work=None):
@@ -53,10 +87,10 @@ def make_disk(out, label, data_files=(), resource_files=(), work=None):
     and needs `hcopy -m` and a MacBinary file to come from.
     """
     template = template_path(work)
-    if not os.path.exists(template):
+    if not os.path.exists(template) or not has_drivers(template):
         raise SystemExit(
-            "disk: no %s — run `python3 tools/qemu/mkdisk.py` once.  It "
-            "boots Mac OS 9 and has Drive Setup write a disk, because a "
+            "disk: no usable %s — run `python3 tools/qemu/mkdisk.py` once.  "
+            "It boots Mac OS 9 and has Drive Setup write a disk, because a "
             "partition map built here is one Mac OS 9 will not mount."
             % template)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)

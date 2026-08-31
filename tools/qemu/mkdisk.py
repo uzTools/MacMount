@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """mkdisk.py — have Mac OS 9 write the hard disk this tier needs.
 
-    tools/qemu/mkdisk.py            # once; produces build/qemu/template.dsk
+    tools/qemu/mkdisk.py            # once; produces qemu/template.dsk
+    tools/qemu/mkdisk.py --extended # and the Mac OS Extended one
 
 **Why the machine has to do it.** `tools/qemu/disk.py` used to build an
 Apple Partition Map by hand — driver descriptor, a map partition, one
@@ -42,6 +43,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from mac99 import Machine, QEMU_HOME, INSTALL_CD           # noqa: E402
+from disk import WANT, template_path                        # noqa: E402
 
 # Drive Setup 1.9.2, on an 800x600 screen, as the stock CD autostarts it.
 DRIVE_ROW1 = (80, 118)          # the second row: the ATA disk
@@ -54,8 +56,6 @@ TYPE_POPUP = (342, 195)         # Custom Setup: Type
 TYPE_RISE = -16                 # up to "Mac OS Standard"
 CUSTOM_OK = (453, 354)
 
-# What has to be in the result for it to be a disk Mac OS 9 will mount.
-WANT = b"Apple_Driver_ATA"
 
 
 def main():
@@ -74,8 +74,7 @@ def main():
 
     work = args.work or os.path.join(REPO, "build", "qemu")
     os.makedirs(work, exist_ok=True)
-    out = args.out or os.path.join(
-        work, "template-extended.dsk" if args.extended else "template.dsk")
+    out = args.out or template_path(extended=args.extended)
 
     cd = os.path.join(QEMU_HOME, INSTALL_CD)
     if not os.path.exists(cd):

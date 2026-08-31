@@ -643,7 +643,7 @@ macos9: macapp cdev
 	# HFS+, and the panel then says so by name.  NEEDS
 	# `python3 tools/qemu/mkdisk.py --extended` first, once, beside the
 	# HFS template.
-	python3 tools/qemu/panel.py --host-disk build/qemu/template-extended.dsk \
+	python3 tools/qemu/panel.py --host-disk \
 	    -o build/qemu/panel-macos9-extended.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.

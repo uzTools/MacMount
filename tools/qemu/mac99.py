@@ -280,7 +280,6 @@ class Machine:
         that has no picture of its own, so it stays a number.
         """
         probe = os.path.join(self.work, "boot-probe.png")
-        target = time.time() + timeout
 
         def strip(*args):
             r = subprocess.run(
@@ -289,19 +288,32 @@ class Machine:
                 capture_output=True, text=True)
             return float(r.stdout.strip() or 1.0)
 
-        while time.time() < target:
-            self.wait(poll)
-            self.shot(probe, settle=0, park=False, quiet=True)
-            sat = strip("-colorspace", "HSL", "-channel", "G", "-separate")
-            lum = strip()
-            if sat < 0.25 and lum > 0.75:
-                print("mac99: menu bar after %ds, settling %ds"
-                      % (int(timeout + poll - (target - time.time())),
-                         int(settle)))
-                self.wait(settle)
-                return
-        raise SystemExit("mac99: no menu bar after %ds — %s is the last "
-                         "thing it drew" % (int(timeout), probe))
+        # Twice, with a machine reset between.  OpenBIOS sometimes stops
+        # after "Trying cd:,\\:tbxi..." and never hands over — three
+        # times in about fifteen boots here, with nothing to distinguish
+        # it beforehand — and a reset clears it.  Retrying the BOOT is
+        # honest in a way that retrying a measurement would not be:
+        # nothing has been observed yet.
+        for attempt in (1, 2):
+            started = time.time()
+            while time.time() - started < timeout:
+                self.wait(poll)
+                self.shot(probe, settle=0, park=False, quiet=True)
+                sat = strip("-colorspace", "HSL", "-channel", "G", "-separate")
+                lum = strip()
+                if sat < 0.25 and lum > 0.75:
+                    print("mac99: menu bar after %ds%s, settling %ds"
+                          % (int(time.time() - started),
+                             "" if attempt == 1 else " (after a reset)",
+                             int(settle)))
+                    self.wait(settle)
+                    return
+            if attempt == 1:
+                print("mac99: no menu bar after %ds — resetting and trying "
+                      "once more" % int(timeout))
+                self._hmp("system_reset")
+        raise SystemExit("mac99: no menu bar after two boots of %ds — %s is "
+                         "the last thing it drew" % (int(timeout), probe))
 
     # ----------------------------------------------------------- input
 
