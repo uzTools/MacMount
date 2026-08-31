@@ -49,6 +49,13 @@
  * FSFCBLen must be 94, which is the HFS FCB.  A wrong offset here does not
  * produce a wrong number — it produces two reads that disagree, which is
  * what MMProbe is for.
+ *
+ * A File Manager that says anything else is not read at all, and that is
+ * no longer the end of the mount: the same three descriptors are in the
+ * host volume's catalog, and mm_hfs_catalog_find goes and gets them.
+ * FSFCBLen is 94 on System 6.0.8 through Mac OS 8.1 and 4 on Mac OS 9.2.2,
+ * so the check decides which route is taken and nothing else does —
+ * decision 13, a capability probed rather than a version tested.
  */
 #define MM_FCB_EXTREC_OFFSET  38
 #define MM_FCB_HFS_LENGTH     94
@@ -73,9 +80,27 @@ typedef enum {
     kMMHostOk = 0,
     kMMHostNoDriver,   /* an external file system owns the volume: no
                           disk driver to read at composed offsets       */
-    kMMHostFCBs        /* the File Manager's file control blocks are not
-                          the shape mm_mac.c knows how to read          */
+    kMMHostHFSPlus,    /* the host volume is Mac OS Extended, whose
+                          extents this does not know how to read        */
+    kMMHostVolume,     /* block 2 of the host disk is not this volume's
+                          master directory block                        */
+    kMMHostCatalog     /* the host volume's catalog does not describe
+                          the image file the File Manager just opened   */
 } MMHostRefusal;
+
+/*
+ * Which of the two routes said where the image file's bytes are.
+ *
+ * Not a version and not a preference: fcb_at declines when the File
+ * Manager's control blocks are not a shape it recognises, and the catalog
+ * answers instead.  Kept because a run that cannot say which route it
+ * took cannot say which one it proved — MMProbe reports it, and asks the
+ * other one for the same answer to compare.
+ */
+typedef enum {
+    kMMExtentsFCB = 0,
+    kMMExtentsCatalog
+} MMExtentSource;
 
 typedef struct {
     uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
@@ -120,6 +145,13 @@ typedef struct {
     MMMacDisk        disk;
 
     uint32_t         fileBytes;
+    /*
+     * The image file's catalog node ID, from PBGetFCBInfo.  It is what
+     * the catalog is searched by, and it is unique on the volume, which
+     * is what makes searching by it safe where searching by name would
+     * mean reproducing HFS's own case folding.
+     */
+    uint32_t         fileID;
     uint32_t         hostBlockCount;   /* the host disk's size, in blocks */
     uint32_t         overflowRuns;     /* runs that came from the B-tree  */
     /*
@@ -212,6 +244,9 @@ typedef struct {
      * user goes and finds another image.
      */
     MMHostRefusal    hostRefusal;
+
+    /* Which route found the file's first three extents. */
+    MMExtentSource   extentSource;
 } MMCapture;
 
 /*
@@ -244,6 +279,24 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
 
 /* Close the image file.  Safe on a capture that never opened one. */
 void mm_mac_capture_close(MMCapture *cap);
+
+/*
+ * The image file's first three extent descriptors, read out of the host
+ * volume's catalog rather than out of a file control block.
+ *
+ * This is what the capture falls back to when the File Manager's control
+ * blocks are not a shape fcb_at recognises, which is every mount on Mac
+ * OS 9.  It is exposed for one further caller: MMProbe asks for the
+ * answer this route gives even on a machine whose FCBs were fine, and
+ * compares it with the one the capture used.  A route that is only ever
+ * taken where nothing else works is a route nothing checks.
+ *
+ * Takes the capture after mm_mac_capture has opened the file — it needs
+ * cap->fileID, cap->fileBytes and the host disk — and writes three
+ * descriptors to out.  The work buffer is used and not retained.
+ */
+MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
+                                MMHfsExtent *out);
 
 /*
  * The image file's own locked bit — the one Get Info shows — as 1, 0, or

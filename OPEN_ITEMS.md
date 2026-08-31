@@ -443,35 +443,43 @@ What is left, in the order it matters:
   driver opens. Cheap, and nothing depends on it, because the floor is
   what has to work.
 
-### 2.5 Mac OS 9
+### 2.5 Mac OS 9: a Mac OS Extended host volume
 
-MacMount does not run on Mac OS 9.2.2, and the refusal is correct rather
-than a bug: `FSFCBLen` is 4 there where every system below says 94, so
-`fcb_at` in `mac/mm_mac.c` declines to read a file control block array
-whose shape it does not know, the capture returns `kMMErrUnsupported`,
-and the panel says "MacMount does not support this system." That is
-decision 19 holding on a system that did not exist when it was written.
-`MACOS-NOTES.md` has the measurement.
+MacMount runs on Mac OS 9.2.2 — the panel picks an image and mounts it,
+the volume appears on the desktop, and the map agrees with the disk. What
+it will not do there is read an image off a **Mac OS Extended** disk, and
+that is the whole of what is left of this item.
 
-**What supporting Mac OS 9 would take:**
+It matters more than it sounds, because Drive Setup defaults to Extended.
+A user's real Mac OS 9 disk is HFS+ and MacMount will say so and stop:
+`kMMHostHFSPlus`, from the signature in block 2, and the panel says "That
+disk is Mac OS Extended." The image itself is irrelevant — what cannot be
+read is the disk it is sitting on.
 
-- Something other than the FCB array has to say where a file's extents
-  are. The File Manager that ships with Mac OS 8.1 and later is the HFS+
-  one, and `FSFCBLen` being neither 94 nor the documented -1 says the
-  low-memory global is simply not maintained there rather than
-  repurposed. What replaces it has to be found out on the machine, the
-  way the FCB array itself was.
-- Whatever replaces it must satisfy decision 19: a capture that cannot be
-  complete refuses rather than truncating. The present refusal is correct
-  behaviour and any replacement inherits the obligation.
-- And it would want its own answer to HFS+ host volumes, which
-  `CLAUDE.md` currently puts out of scope. Drive Setup defaults to Mac OS
-  Extended; the template `tools/qemu/mkdisk.py` builds chooses Mac OS
-  Standard on purpose, and a user's real Mac OS 9 disk will not be.
+**The refusal is not a placeholder for the support.** Without it, the
+capture would read the HFS-shaped VCB the HFS+ File Manager keeps, whose
+values are not the volume's, and compose a map naming somebody else's
+blocks. That is decision 19's failure, and the refusal is what prevents
+it whether or not HFS+ is ever supported.
 
-None of that is started and none of it is needed for the floor target.
-Nothing is above it: 9.2.2 is the last classic Mac OS and this project's
-stated ceiling.
+What supporting it would take:
+
+- An HFS+ catalog and extents-overflow walk beside the HFS one. The
+  records differ — 32-bit block numbers, eight extent descriptors, a
+  different key — so it is a second walk and not a parameter, which is
+  why `CLAUDE.md` puts HFS+ out of scope.
+- A decision about the wrapper. A Drive Setup Extended volume is HFS+
+  inside an HFS wrapper, so block 2 parses as an MDB and only
+  `drEmbedSigWord` says otherwise. Both shapes are recognised already.
+
+**The refusal itself has never run on a machine**, and that gap is
+`VERIFIED.md`'s rather than this file's: nothing on Linux writes HFS+, so
+putting an image on an Extended volume means the Macintosh copying it
+there — a Finder drag, which no harness here does. A `--extended` variant
+of `tools/qemu/mkdisk.py` is the first half of closing it and is about
+four lines: skip the Type popup, since Extended is what Drive Setup
+chooses when left alone.
+
 
 ### 2.6 The control panel
 

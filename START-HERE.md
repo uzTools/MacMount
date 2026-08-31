@@ -6,7 +6,7 @@ belongs in the file that owns it — and a routing file that starts
 carrying content is a fifth thing to keep true. `CLAUDE.md` decision 29 is
 why.
 
-`CLAUDE.md` is already in your context: it has the constraints, the 36
+`CLAUDE.md` is already in your context: it has the constraints, the 37
 settled decisions, and a short statement of where the project stands. That
 is everything you need in order to *not break something*. This file is for
 finding the rest without reading 70,000 tokens of it.
@@ -30,7 +30,7 @@ rule is not task-scoped and never was.
     grep -n '^#' MACOS-NOTES.md      # every heading, with its line number
     sed -n '584,606p' MACOS-NOTES.md  # the one entry, at the numbers that gave
 
-`MACOS-NOTES.md` needs no index of its own: it is 44 entries whose
+`MACOS-NOTES.md` needs no index of its own: it is 50 entries whose
 *headings are the facts*, so grepping the headings tells you whether the
 thing you are about to do has already cost somebody an afternoon. Do that
 before touching driver or Mac code, every time. It costs about 400 tokens.
@@ -54,9 +54,9 @@ every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
 deleting a section. §2.1 asynchronous completion at interrupt level, §2.2
 a contiguous copy, §2.3 ISO 9660 and High Sierra, §2.4 writing (parked),
-§2.5 Mac OS 9, §2.6 the control panel, §2.7 the log reader, §2.8 image
-formats, §2.9 MFS on Mac OS 8 and 9, §2.10 the 7.5.3 tier's System
-image.
+§2.5 a Mac OS Extended host volume, §2.6 the control panel, §2.7 the log
+reader, §2.8 image formats, §2.9 MFS on Mac OS 8 and 9, §2.10 the 7.5.3
+tier's System image.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in this file will not find it.
@@ -86,7 +86,7 @@ a machine stops with nothing on the screen.
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17 |
 | writing and the shadow (parked) | M26, M27, M28 |
-| systems and machines above the Plus | M11, M29, M30, M31 |
+| systems and machines above the Plus | M11, M29, M30, M31, M36 |
 
 The recent ones carry the most that is still true: M26 onward is where the
 program as it stands was decided.

@@ -41,7 +41,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. **And a period-style cdev does behave under 9.2.2's Appearance Manager** — run, on QEMU's `mac99`: the panel opens in Platinum chrome at the size the System 6 `DITL` gives it, with the right controls enabled and disabled, and its buttons can be clicked. One rectangle serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins. `OPEN_ITEMS.md` §2.5. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
 | File system | yes | HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under 7.0.1 and 7.5.3, with no code of ours added for it. MFS is also the one thing that does *not* survive the climb: Mac OS 8.1 refuses it with `extFSErr`, because Apple took it out of the File Manager after System 7. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC — and that last clause is no longer only a design claim: MMProbe, which is the same 68K code, runs on a Power Macintosh G4 under Mac OS 9.2.2's own 68K emulator. No native PPC driver — mounting is I/O-bound. |
-| Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
+| Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume must be HFS: Mac OS Extended is refused by name. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
 
 ### The central contract
@@ -445,6 +445,59 @@ relitigate — and what tells you when a new situation is the same shape.
     too. Not because it might fail — because the room it gives back is
     the whole reason for doing it, and an unmeasured saving is a guess.
 
+37. **When the structure you were reading stops existing, the disk still
+    has it — and when the lookup needs a comparison you cannot reproduce,
+    look it up by something exact instead.** Two halves, and the second
+    is the one worth writing down.
+
+    *The first half is decision 21 again.* A file's first three extent
+    descriptors came out of the File Manager's file control block array,
+    which is what every disk mounter of the period did. `FSFCBLen` is 4
+    on Mac OS 9.2.2 and 94 on System 6.0.8 through Mac OS 8.1, so on Mac
+    OS 9 there is nothing in memory left to ask — and the capture refused
+    by name, correctly, for two milestones. What it was refusing for want
+    of is on the disk: the catalog record the FCB was copied *from*. So
+    it is read through the host disk's own driver at composed device
+    offsets, exactly as the extents overflow tree already was, and the
+    route is chosen by asking the machine rather than by testing a
+    version (decision 13). `FSFCBLen` says which, and nothing else does.
+
+    *The second half is how the record is found.* A catalog key is a
+    parent directory ID and a name, ordered by a case-folding table, and
+    a descent that reproduces that table imperfectly lands in a plausible
+    wrong subtree and returns another file's extents — decision 22's
+    failure arriving through the other B-tree. It is avoidable entirely:
+    the file's CNID is already in hand from `PBGetFCBInfo`, it is unique
+    on the volume, and the leaves are a linked list. So the walk compares
+    numbers and never a key. **A comparison that cannot be got wrong
+    beats a faster one that can**, and the cost is a read per leaf rather
+    than one per level, once, at mount time, in application context.
+
+    *And the record is checked against what the File Manager said.* Its
+    CNID and its data-fork length both come from `PBGetFCBInfo`, so the
+    disk and the File Manager have to agree about the file before
+    anything is composed out of either. A record found with the wrong
+    length is `kMMErrCorrupt`, never a map.
+
+    *One thing came free and is worth naming, because it closes a hole
+    that had been open since the first mount.* The catalog is found
+    through the host volume's master directory block, which nothing here
+    read before — and that block is also what says `volStartBlock = 0` is
+    true. It was an assumption: a comment reading "a partitioned disk
+    would add the partition's first block", never checked. Now block 2 of
+    the drive is read and required to be *this volume's* MDB, agreeing
+    with the VCB about allocation block size, start and count. It cannot
+    agree if the two block zeros are different places. Measured on Mac OS
+    9.2.2, where the disk really is partitioned and Apple's ATA driver
+    really does offset per partition.
+
+    *What it does not do is HFS+.* A Mac OS Extended host volume is
+    refused by name — the panel says so — and that refusal is part of
+    this and not a follow-up: without it, lifting the FCB guard would
+    read an HFS-shaped VCB the HFS+ File Manager fakes and compose a map
+    naming somebody else's blocks. The guard that stopped Mac OS 9 was
+    also, accidentally, the guard that stopped that.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -455,20 +508,23 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M33 is done. **Do not re-plan or re-do any
+Everything through milestone M36 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.
 
-- **It mounts, on four systems, with no code selected by version.**
-  System 6.0.8, 7.0.1 and 7.5.3 on a Macintosh Plus at the 1 MB floor, and
-  Mac OS 8.1 on a Quadra 650. Mac OS 9.2.2 on a G4 is the exception and a
-  measured one: the panel opens, draws correctly under the Appearance
-  Manager and can be clicked, and the capture then refuses by name,
-  because `FSFCBLen` is 4 there and 94 on every system below. That is
-  decision 19 holding on a system that did not exist when it was written,
-  and supporting Mac OS 9 is a port question rather than a bug —
-  `OPEN_ITEMS.md` §2.5.
+- **It mounts, on five systems, with no code selected by version.**
+  System 6.0.8, 7.0.1 and 7.5.3 on a Macintosh Plus at the 1 MB floor,
+  Mac OS 8.1 on a Quadra 650, and **Mac OS 9.2.2 on a Power Macintosh
+  G4** — the panel picks an image and mounts it, the volume appears on
+  the desktop, and MMProbe's map agrees with the disk there as
+  everywhere else. Mac OS 9 needed one thing and it is decision 37: its
+  file control blocks cannot be read, so the file's extents come out of
+  the host volume's catalog instead. Which route is taken is decided by
+  `FSFCBLen` and by nothing else, and the other route is exercised on
+  every tier — MMProbe asks for both answers and prints whether they
+  agree. What Mac OS 9 still refuses is a **Mac OS Extended** host
+  volume, by name; `OPEN_ITEMS.md` §2.5.
 - **Four file systems, on the same drive queue entry, with no code
   selected by file system:** HFS, MFS, ISO 9660 and High Sierra. ISO 9660
   and High Sierra go through Apple's Foreign File Access, which does
@@ -483,10 +539,10 @@ record is the table below, and `VERIFIED.md` is what to believe.
   payload, and including runs found by descending an extents overflow
   tree more than one leaf deep. A format that cannot be mounted is refused *by name*.
 - **There is a control panel**, and it has been driven by the mouse on
-  System 6.0.8 at the 1 MB floor, on 7.0.1 and on Mac OS 8.1: it picks an
-  image with Standard File, mounts it, the volume appears on the desktop
-  and opens in the Finder, and dragging it to the Trash puts it away. One
-  layout serves 6, 7, 7.5, 8.1 and 9.2.2.
+  System 6.0.8 at the 1 MB floor, on 7.0.1, on Mac OS 8.1 and on Mac OS
+  9.2.2: it picks an image with Standard File, mounts it, the volume
+  appears on the desktop and opens in the Finder, and dragging it to the
+  Trash puts it away. One layout serves 6, 7, 7.5, 8.1 and 9.2.2.
 - **Every mount is read-only**, and what protects an image is the image
   file's own locked bit, which loading sets (decision 35). Writing into a
   shadow file was built and measured on a Macintosh Plus and is now
@@ -546,7 +602,7 @@ prevent is expensive.
   show an empty log in the one case where the question is why nothing is
   there.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator claiming. These are deferred ergonomics, deliberately. Auto-mount-at-startup was worth revisiting once mounting worked, and now is; it was never blocked by System 6.
-- Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early.
+- Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early. **Refusing one by name is not the same thing and is already done** — `kMMHostHFSPlus`, from the signature in block 2 — and it is load-bearing rather than a courtesy: the VCB the HFS+ File Manager keeps has HFS-shaped fields whose values are not the volume's, and reading them would compose a map naming somebody else's blocks.
 - Do not implement compressed image formats.
 - Do not present a disc's audio tracks as anything. They are read out of
   the cue sheet, counted and displayed, and that is the whole of it —

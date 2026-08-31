@@ -23,7 +23,7 @@ Nothing may be marked run here that has not been run.
 | **Sys 7** | System 7.0.1, the same Macintosh Plus, 4 MB, Mini vMac | anything the operating system decides rather than the machine |
 | **Sys 7.5** | System 7.5.3, the same Macintosh Plus again, 4 MB, Mini vMac | the top of what this machine will run, with the machine held still |
 | **OS 8.1** | Mac OS 8.1, an emulated **Quadra 650** (68040), 64 MB, Basilisk II | anything that is the machine rather than the system — and two major versions of drift at once |
-| **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, the Appearance Manager, and the File Manager MacMount stops at |
+| **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, the Appearance Manager, a File Manager with no readable file control blocks, a partitioned disk, and a host driver that really does return asynchronously |
 | **panel** | either System, the same Macintosh Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
 | **panel 8.1** | Mac OS 8.1 on the Quadra, with the Finder, driven by the mouse | the same, two major versions up — and it is the only tier above the Plus that can press a button |
 
@@ -349,45 +349,123 @@ with an ADB mouse. `make macos9`.
 | MMProbe runs — 68K code, on PowerPC | ✓ |
 | the panel driven by the mouse: Load Image, Standard File, an image chosen | ✓ |
 | a hard disk Mac OS 9 mounts | ✓ — after Drive Setup writes it |
-| an image mounted | **no**, and the reason is below |
+| **an image mounted, from a hard disk** | **✓** |
+| **an image mounted, from a CD-ROM** | **✓** |
+| **the panel mounts one by being clicked** | **✓** |
+| the map agrees with the disk, 62 blocks each way | ✓ both |
+| a file read back through the mounted volume | ✓ both |
+| the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
+| an image on a **Mac OS Extended** host volume | refused by name, and **not run** — see below |
 
-**The panel.** `CLAUDE.md` has asked since before there was a cdev whether
-a period-style one behaves under 9.2.2's Appearance Manager. It does. The
-window comes up titled `MacMount` in Platinum chrome at the size the
-System 6 `DITL` gives it, with the right controls enabled and disabled and
-the diagnostic line decision 14 asks for. **One rectangle now serves
-System 6, 7, 7.5, 8.1 and 9.2.2** — four origins, every one measured off a
-screen.
+**It mounts on Mac OS 9**, and what it took was one thing. `FSFCBLen` is
+4 there and 94 on every system below, so the file control block array
+cannot be read — and the three descriptors it would have given were
+copied out of the file's catalog record in the first place. The catalog
+is read through the host disk's own driver, at offsets composed from the
+master directory block, exactly as the extents overflow tree already was.
+Decision 37; `PROGRESS.md` M36.
 
-**MMProbe** comes up under Mac OS 9's own 68K emulator and draws its
-report: the first time anything of MacMount's has executed on that
-processor, and the only evidence for `CLAUDE.md`'s "a 68K DRVR runs
-everywhere, including under emulation on PPC" that is not reasoning.
+    extents from    1        (0 is the FCB array, 1 is the catalog)
+    catalog is the source
+    map agrees with the disk
+    blocks compared 62
+    RESULT: mounted and read
 
-**And then it stops, which is the result.** The capture refuses with
-`capture st= 5`, and the probe now says why in the same photograph:
+**Both ways the volume can arrive.** On a hard disk it is Apple's
+`.ATADisk` serving a real Apple Partition Map that Drive Setup wrote; on
+a CD-ROM it is `.AppleCD` and there is no partition map at all. Same
+report from both, which is what says the mount is about the File Manager
+and the map rather than about how the volume got there.
 
-    FSFCBLen=      4
-    host vcbFSID=  0
+**The panel.** `CLAUDE.md` has asked since before there was a cdev
+whether a period-style one behaves under 9.2.2's Appearance Manager. It
+does, and it now does something as well as drawing: the window comes up
+titled `MacMount` in Platinum chrome at the size the System 6 `DITL`
+gives it, Load Image opens Standard File, the image is chosen, Mount
+mounts it, `Test Volume` appears on the desktop and the panel says
+**"Mounted read-only on drive 5."** **One rectangle serves System 6, 7,
+7.5, 8.1 and 9.2.2** — four measured origins.
 
-`FSFCBLen` is 94 on System 6.0.8, 7.0.1, 7.5.3 and Mac OS 8.1. On Mac OS
-9.2.2 it is 4, so `fcb_at` declines to read a file control block array
-whose shape it no longer recognises, and `vcbFSID = 0` rules out the other
-reason a capture refuses. **MacMount does not work on Mac OS 9, and it
-says so instead of composing a map out of a structure it had guessed at**
-— decision 19 holding on a system that did not exist when it was written.
+**MMProbe** comes up under Mac OS 9's own 68K emulator: the only evidence
+for `CLAUDE.md`'s "a 68K DRVR runs everywhere, including under emulation
+on PPC" that is not reasoning.
 
-The same refusal, through the panel, used to read "Format recognised but
-not supported" about an ordinary raw HFS image. It now reads **"MacMount
-does not support this system."** `PROGRESS.md` M31.
+**What is refused here, and has not been run.** Drive Setup defaults to
+**Mac OS Extended**, so a real Mac OS 9 disk is HFS+ and MacMount will
+not read an image off one: `kMMHostHFSPlus`, from the signature in block
+2, and the panel says "That disk is Mac OS Extended." The refusal is
+required rather than polite — the VCB the HFS+ File Manager keeps has
+HFS-shaped fields whose values are not the volume's — but **no run has
+produced it**. The signature detection is covered on the host (`make
+test`, both the bare `H+` and the HFS wrapper); the three lines in
+`mac/mm_mac.c` that turn it into a refusal are not. Nothing on Linux
+writes HFS+, so closing it means the Macintosh copying an image onto an
+Extended volume itself. `OPEN_ITEMS.md` §2.5.
 
-**Two harness facts were wrong before this tier was driven properly**, and
-both are in `MACOS-NOTES.md`. Mac OS 9.2.2 was recorded as impossible to
-click; it is not — `via=pmu`, which every guide recommends, has no pointer
-this harness can aim, and `via=cuda` boots 9.2.2 just as well and has ADB.
-And a hand-built Apple Partition Map was recorded as enough for a hard
-disk; it is not — Mac OS 9 wants Apple's driver partitions, which Drive
-Setup writes and `tools/qemu/mkdisk.py` now has it write.
+**What has actually been through it here**: a raw HFS floppy image, from
+a hard disk and from a CD; and an ISO 9660 image, through Apple's Foreign
+File Access, which Mac OS 9 ships in its own Extensions folder. The other
+containers are the same code and have not been run on this tier.
+
+**And one thing only this tier has produced.** Apple's `.ATADisk` returns
+a read **asynchronously** — `paths deferred 6` on the ISO run — where
+every host driver below it completes inline, which is why
+`OPEN_ITEMS.md` §2.1's deferred branch has needed a test shim everywhere
+else. What that run does NOT say is anything about the asynchronous
+comparison at the end of the report: the probe's wait is a spin COUNT,
+400000 iterations, and on a G4 that expires in microseconds, so
+`ioResult after 1` there means the request was still running and not that
+anything went wrong. On the Quadra the same loop takes long enough for
+the read to land.
+
+**Two harness facts were wrong before this tier was driven properly**,
+and both are in `MACOS-NOTES.md`. Mac OS 9.2.2 was recorded as impossible
+to click; it is not — `via=pmu`, which every guide recommends, has no
+pointer this harness can aim, and `via=cuda` boots 9.2.2 just as well and
+has ADB. And a hand-built Apple Partition Map was recorded as enough for
+a hard disk; it is not — Mac OS 9 wants Apple's driver partitions, which
+Drive Setup writes and `tools/qemu/mkdisk.py` now has it write.
+
+**And two more, from driving it to a mount.** Standard File is navigated
+from the keyboard here, because a mouse that misses inside a modal dialog
+still produces a photograph — one run aimed with a calibration that had
+measured a redrawing window instead of the pointer, and photographed a
+panel that had been handed the cdev's own empty data fork. The
+calibration now rejects its own implausible answers, and the boot is
+waited for rather than counted out.
+
+
+### The two routes to a file's extents, on every tier
+
+`FSFCBLen` decides which route the capture takes and nothing else does:
+the File Manager's file control block array where it is 94 bytes, the
+host volume's catalog where it is not. Only Mac OS 9 takes the second
+one — so left alone it would be a route proved on the one tier that
+cannot speak for the others.
+
+So MMProbe asks for the catalog's answer **on every tier**, whichever
+route the capture used, and compares the three descriptors. It reads the
+control blocks itself to do it, rather than calling the capture's reader,
+because an answer compared with itself is decision 24's green result that
+could not have gone red.
+
+| tier | `extents from` | catalog agrees |
+|---|---|---|
+| Plus 1M, System 6.0.8 | FCB array | ✓ |
+| the same, fragmented — 7 runs | FCB array | ✓ |
+| the same, 26 runs through a two-level tree | FCB array | ✓ |
+| Sys 7.0.1 | FCB array | ✓ |
+| Sys 7.5.3 | FCB array | ✓ |
+| OS 8.1, Quadra 650 — a 2 GB host volume | FCB array | ✓ |
+| OS 9.2.2, hard disk | catalog | it is the source |
+| OS 9.2.2, CD-ROM | catalog | it is the source |
+| OS 9.2.2, ISO 9660 image | catalog | it is the source |
+
+The host volume's master directory block is read on every one of those
+too, and required to agree with the VCB about allocation block size,
+start and count — which is what turned `volStartBlock = 0` from an
+assumption into a check. `MACOS-NOTES.md` has why a partitioned disk
+does not break it.
 
 ### On a Macintosh, fragmented
 
@@ -1287,20 +1365,22 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- **An image MOUNTED on Mac OS 9.2.2**, and this one is not the harness.
-  `FSFCBLen` is 4 there where every system below says 94, so the capture
-  refuses by name and the panel says "MacMount does not support this
-  system." Supporting Mac OS 9 means finding a file's extents some other
-  way; `OPEN_ITEMS.md` §2.5.
-- **Anything on Mac OS 9 past the capture** — the driver opening, a drive
-  queue entry being accepted, a volume appearing, the Finder reading one.
-  All of it sits behind that refusal, so none of it has been exercised
-  there.
-- **The panel on Mac OS 9.2.2, past choosing an image.** Load Image is
-  clicked and Standard File is navigated there, so the tier is not
-  click-blind; everything after that sits behind the capture's refusal.
-  Mac OS 8.1 is the only tier above the Plus where the engine and the
-  panel have both run all the way through.
+- **An image on a Mac OS EXTENDED host volume, on Mac OS 9.2.2.** It is
+  refused by name — `kMMHostHFSPlus`, and the panel says "That disk is
+  Mac OS Extended" — and the refusal has never been produced on a
+  machine. The signature detection behind it is covered on the host, in
+  both shapes: a bare `H+` in block 2, and the HFS wrapper Drive Setup
+  actually writes. What is unrun is the three lines in `mac/mm_mac.c`
+  that turn that into a refusal, and the reason is that nothing on Linux
+  writes HFS+ — an image gets onto an Extended volume only if the
+  Macintosh puts it there. `OPEN_ITEMS.md` §2.5.
+- **The catalog route TAKEN on any system below Mac OS 9.** It is
+  cross-checked everywhere — MMProbe asks for the catalog's answer on
+  every tier and prints `catalog agrees 1` — but the capture only uses
+  it where the file control blocks cannot be read, which is Mac OS 9 and
+  nowhere else. So on the Plus the walk is proved and the composing that
+  follows it is not, and on Mac OS 9 both are. There is no run in which
+  a map composed from catalog extents is read back on a 68000.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under

@@ -111,6 +111,7 @@ void test_log_tail(void);
 void test_runtime(void);
 void test_hfs_extents(void);
 void test_btree(void);
+void test_catalog(void);
 void test_compose(void);
 void test_compose_fixtures(void);
 void test_transfer(void);

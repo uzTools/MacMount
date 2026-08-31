@@ -867,32 +867,124 @@ type second.
 ### `FSFCBLen` is 4 on Mac OS 9.2.2, and 94 everywhere below
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`. This one is not a harness fact —
-it is why MacMount does not work there.
+it is the whole difference between Mac OS 9 and every system below it.
 
 `mac/mm_mac.c`'s `fcb_at` reads the File Manager's file control block
 array to find a file's first three extents, which is what every disk
 mounter of the period did and what "a file's extents are available from no
-documented call" above is about. It refuses unless `FSFCBLen` is 94,
+documented call" above is about. It declines unless `FSFCBLen` is 94,
 because a File Manager whose FCBs are a different size is one whose FCBs
 it would be reading blind.
 
 On System 6.0.8, 7.0.1, 7.5.3 and Mac OS 8.1 that low-memory global is 94.
-On Mac OS 9.2.2 it is **4**. So the capture stops, by name, with
-`kMMErrUnsupported` — and `host vcbFSID= 0` in the same report rules out
-the other reason a capture refuses.
+On Mac OS 9.2.2 it is **4**.
 
-**The guard was written for safety and turned out to be load-bearing on a
-system that did not exist when it was written.** That is decision 19 — a
-capture that cannot be complete must refuse by name, never truncate —
-holding somewhere nobody had tried it.
+For two milestones that was the end of the mount, and it was the right
+end: decision 19 says a capture that cannot be complete refuses by name
+rather than truncating, and this was that rule holding on a system that
+did not exist when it was written. **What changed is not the guard but
+what happens after it.** The three descriptors an FCB carries were copied
+out of the file's catalog record, the catalog is on the disk, and the
+disk is already being read at composed offsets through its own driver.
+So `fcb_at` returning zero now selects the other route instead of ending
+the run — decision 37 — and Mac OS 9 mounts.
 
-*What it does not tell you* is how to support Mac OS 9, which is a port
-question and not a bug: something other than the FCB array has to say
-where a file's extents are. `OPEN_ITEMS.md` §2.5.
+**The value is still the only thing that decides**, and that is decision
+13 rather than a convenience: no version number is tested anywhere, so a
+patched or emulated system that keeps a 94-byte FCB array gets the fast
+route whatever it calls itself, and one that does not gets the catalog.
 
-*Where:* `mac/mm_mac.c` (`fcb_at`), `mac/mm_probe.c`, which prints
-`FSFCBLen` and `host vcbFSID` on a capture failure because this run needed
-them and could not tell the two causes apart.
+*Where:* `mac/mm_mac.c` (`fcb_at`, `catalog_extents`), `src/mm_catalog.c`,
+and `mac/mm_probe.c`, which prints `extents from` — 0 for the array, 1 for
+the catalog — and, on the tiers that have both, whether they agree.
+
+
+### A disk driver hands out one drive per partition, and offsets for it
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99` — the first partitioned host disk
+this project has read.
+
+The capture composes device offsets as if the host volume began at block
+zero of the drive it is on. Every machine below Mac OS 9 here has an
+unpartitioned disk, so that was true by construction and the code said so
+in a comment: "a partitioned one would add the partition's first block".
+
+It does not. Apple's `.ATADisk` creates a drive queue entry per mountable
+partition, and block 2 of that DRIVE is block 2 of that VOLUME — the
+driver does the offsetting, which is how a Mac with three partitions
+shows three icons and always did.
+
+**The reason this is a note and not a comment is that it is now
+CHECKED rather than assumed.** `host_volume` in `mac/mm_mac.c` reads
+block 2 through the driver and requires it to be this volume's master
+directory block: same allocation block size, same start, same count as
+the VCB. Those cannot agree if the two block zeros are different places.
+So a driver that does not offset — if one exists — refuses the capture
+by name instead of composing a map into somebody else's partition.
+
+*Where:* `mac/mm_mac.c` (`host_volume`), and `tools/qemu/mkdisk.py` for
+the disk that has a real Apple Partition Map on it.
+
+### The catalog on the disk can be older than the File Manager's answer
+
+*Found on:* reasoned from the cache, and guarded rather than measured —
+the same cache that makes `tools/vmac/panel.py --unload` shut the machine
+down before reading a volume's catalog back.
+
+Anything read through a disk's own driver bypasses the File Manager's
+cache, which is the whole point of reading that way and is also a trap:
+a file created or extended a moment ago may be on the disk with the
+length it had before. The capture then finds the right catalog record
+with the wrong length, and refuses — decision 22 doing exactly what it
+should, to a question that should not have been asked that way.
+
+`PBFlushVolSync` on the host volume, before the master directory block is
+read, is the whole fix. Its result is ignored: a write-protected volume
+returns an error and cannot be stale either.
+
+*Where:* `mac/mm_mac.c`, at the top of the host-volume read.
+
+### Standard File is driven from the keyboard, not the mouse
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, and it cost a run that looked
+like a result.
+
+The pointer on this machine is relative and the guest scales what it
+reports, so `mac99.Machine.point` measures and corrects. That is good
+enough for a button in a panel that stays still. It was not good enough
+inside a modal Standard File: one run calibrated at 9.95 pixels per event
+where the same machine had given 6.75 the day before, the Desktop click
+landed somewhere that was not the Desktop button, and the sequence
+carried on and photographed a panel that had been handed the cdev's own
+empty data fork. **A miss that still produces a photograph is the worst
+kind**, because it reads as a result about MacMount.
+
+Command-D is the Desktop, Return is the default button, and typing
+selects by name. All three are the Standard File Package's own, they work
+on every System here, and none of them can land in the wrong place.
+
+*Where:* `tools/qemu/panel.py`.
+
+### A pointer calibration that is not checked will measure the screen
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+`Machine.calibrate` moves the pointer a known number of events and looks
+at how far it went, by diffing against a photograph taken first. Anything
+else that changed between the two photographs is indistinguishable from
+the pointer having moved there — a window still redrawing, an icon
+arriving — and one run measured a 2-unit event at **39.90 pixels**, six
+times what an 8-unit event gave in the same breath.
+
+Nothing failed. The run aimed every subsequent click with that number,
+missed, and photographed what happened.
+
+Two things stop it now, both in `tools/qemu/mac99.py`: the cursor-finder
+discards any changed region larger than 48 pixels square, because a
+cursor is not; and the calibration rejects a fine step that is not
+smaller than the coarse one and measures again.
+
+*Where:* `tools/qemu/mac99.py` (`_look`, `_measure`, `calibrate`).
 
 ### Mac OS 9 will not mount a disk Drive Setup has not initialised
 

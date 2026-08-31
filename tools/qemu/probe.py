@@ -71,8 +71,17 @@ def main():
                          "map and no drivers, so this works without the "
                          "template — and it is read-only, so decision 35's "
                          "lock cannot be set on it either way")
+    ap.add_argument("--extfs", action="store_true",
+                    help="keep MMProbe's measuring stub out of ToExtFS, so "
+                         "that Apple's Foreign File Access — which Mac OS 9 "
+                         "ships in its own Extensions folder — is what meets "
+                         "the volume.  Wanted for an ISO 9660 or High Sierra "
+                         "image and for nothing else")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
-    ap.add_argument("--seconds", type=float, default=110.0)
+    ap.add_argument("--seconds", type=float, default=35.0,
+                    help="host seconds to wait AFTER the menu bar appears; "
+                         "the boot itself is waited for rather than "
+                         "counted, see mac99.Machine.booted")
     ap.add_argument("-o", "--out", default=None)
     ap.add_argument("--work", default=None)
     args = ap.parse_args()
@@ -87,23 +96,34 @@ def main():
     cd = build(os.path.join(work, "probe922.iso"),
                startup=[(args.app, "MMProbe")])
 
+    on_volume = [(args.image, IMAGE_NAME)]
+    if args.extfs:
+        # A file on the test volume, because MMProbe is launched out of
+        # Startup Items and has no command line — the same way the other
+        # two tiers ask.
+        marker = os.path.join(work, "ExtFS")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "ExtFS"))
+
     disks, cds = [], []
     if args.on_cd:
         vol = os.path.join(work, "mmtest.hfv")
         make_volume(vol, max(2048, os.path.getsize(args.image) // 1024 * 2),
-                    VOLUME_NAME, [(args.image, IMAGE_NAME)])
+                    VOLUME_NAME, on_volume)
         cds = [vol]
     else:
         disks = [make_disk(os.path.join(work, "mmtest.dsk"), VOLUME_NAME,
-                           data_files=[(args.image, IMAGE_NAME)], work=work)]
+                           data_files=on_volume, work=work)]
 
     with Machine(disks, ram_mb=args.ram, work=work, cd=cd,
                  extra_cds=cds) as mac:
-        mac.wait(args.seconds)
+        mac.booted(settle=args.seconds)
         mac.shot(out, park=False)
-    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, MMTest on a %s)"
+    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, MMTest on a %s%s)"
           % (out, args.ram, os.path.basename(args.image),
-             "CD" if args.on_cd else "hard disk"))
+             "CD" if args.on_cd else "hard disk",
+             ", Foreign File Access" if args.extfs else ""))
 
 
 if __name__ == "__main__":

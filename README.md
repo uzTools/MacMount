@@ -46,9 +46,9 @@ certain.
 | | 6.0.8 | 7.0.1 | 7.5.3 | 8.1 | 9.2.2 |
 |---|---|---|---|---|---|
 | MFS (1984) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| HFS (1985) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| High Sierra (1986) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
-| ISO 9660 (1988) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
+| HFS (1985) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| High Sierra (1986) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+| ISO 9660 (1988) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 
 **Containers**
 
@@ -58,15 +58,15 @@ inside them is then somebody else's to read.
 
 | | 6.0.8 | 7.0.1 | 7.5.3 | 8.1 | 9.2.2 |
 |---|---|---|---|---|---|
-| raw floppy image (1984) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| 524-byte tagged sectors (1984) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| MacBinary wrapper (1985) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Apple Partition Map (1986) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| raw CD image (1988) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
-| Mode 1/2352, whole CD sectors | 🟠 | 🟠 | ✅ | ✅ | ❌ |
-| Disk Copy 4.2 (1993) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ❌ |
-| Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ❌ |
+| raw floppy image (1984) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 524-byte tagged sectors (1984) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| MacBinary wrapper (1985) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Apple Partition Map (1986) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| raw CD image (1988) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+| Mode 1/2352, whole CD sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+| Disk Copy 4.2 (1993) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+| Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 
 **The orange is not MacMount's to fix, and it stops at System 7.5.**
 ISO 9660 and High Sierra volumes are read by Apple's Foreign File Access
@@ -92,10 +92,15 @@ in Mac OS 7.6.1 and MFS itself in 8.0, so those systems have nothing that
 can read one. A Macintosh Plus tops out at 7.5.5, so every System the
 primary target can run is inside the window.
 
-**And the 9.2.2 column is one refusal rather than a gap per row.** The
-panel opens and draws correctly there, and then the capture stops,
-because `FSFCBLen` is 4 on Mac OS 9 and 94 on every system below it. The
-paragraph further down has it.
+**The 9.2.2 column has one condition, and it is about the disk the image
+is on rather than about the image.** MacMount reads a file's extents out
+of the File Manager's control blocks where it can and out of the host
+volume's catalog where it cannot, which is Mac OS 9 — `FSFCBLen` is 4
+there and 94 on every system below. What the catalog route needs is an
+**HFS** host volume. Drive Setup defaults to Mac OS Extended, so a real
+Mac OS 9 disk is HFS+, and MacMount says so and stops: "That disk is Mac
+OS Extended." Keep your images on a Mac OS Standard volume there, or on
+a CD.
 
 **These say what happens, not where it has been run.** `VERIFIED.md` is
 the record of the runs, cell by cell and tier by tier, and several of
@@ -169,11 +174,16 @@ which is how many pieces a fragmented image may be in before MacMount
 refuses it. The logic is still here and still tested. `OPEN_ITEMS.md`
 §2.4 has what to reconnect and `PROGRESS.md` M26–M28 has what it did.
 
-**Mac OS 9.2.2 is the one system that does not work**, and it is a
-measured refusal rather than a crash: the panel opens and draws correctly
-under the Appearance Manager, and then the capture stops, because
-`FSFCBLen` is 4 there and 94 on every system below. The panel says
-"MacMount does not support this system." `OPEN_ITEMS.md` §2.5.
+**Mac OS 9.2.2 works, and it took one thing.** Its File Manager keeps no
+file control block array anything else can read — `FSFCBLen` is 4 there
+and 94 on every system below — so the three extent descriptors a mount
+needs come out of the host volume's catalog instead, read through the
+host disk's own driver at composed offsets, exactly as the extents
+overflow tree already was. Which route is taken is decided by the
+machine and never by a version number, and MMProbe asks for the other
+one on every tier and prints whether the two agree. The condition is
+that the host volume be HFS: Mac OS Extended is refused by name.
+`OPEN_ITEMS.md` §2.5.
 
 `VERIFIED.md` is the authoritative record of what has actually been run
 and where, with the gaps left as empty cells; this section is a summary
@@ -537,9 +547,12 @@ is placed by measuring — step, look, correct. `MACOS-NOTES.md` has that
 and the five routes that do not work, including `via=pmu`, which is what
 every guide recommends.
 
-**MacMount itself stops on Mac OS 9**, and that tier exists to say so
-precisely: `FSFCBLen` is 4 there and 94 on every system below, so the
-capture refuses by name. See `OPEN_ITEMS.md` §2.5.
+**MacMount mounts on Mac OS 9**, by the one route that is left there: the
+host volume's catalog rather than the File Manager's file control blocks.
+That tier is also the only place a real host driver has ever returned a
+read asynchronously rather than completing it inline — Apple's `.ATADisk`
+does, and everything below completes inline. See `OPEN_ITEMS.md` §2.5 for
+what it still refuses.
 
 **The floor target is the first row and nothing else can stand in for it.**
 A 68040 has an MMU and does not raise an address error on a misaligned

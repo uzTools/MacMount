@@ -1,11 +1,20 @@
 /*
  * mm_hfs.c — HFS and MFS master directory blocks.
  *
- * We read the MDB for two things only: proof that the volume is what the
- * signature claims, and the volume name.  HFS itself is in ROM on every
- * target machine, so the File Manager does the rest once the drive queue
- * entry exists — that is what "HFS is free" means in the architecture
- * table, and it is why this file is 150 lines rather than a B-tree walker.
+ * For an IMAGE we read the MDB for two things: proof that the volume is
+ * what the signature claims, and the volume name.  HFS itself is in ROM
+ * on every target machine, so the File Manager does the rest once the
+ * drive queue entry exists — that is what "HFS is free" means in the
+ * architecture table.
+ *
+ * For the HOST volume — the disk the image file is sitting on — the same
+ * block answers three more questions, and it answers them off the disk
+ * rather than out of the File Manager's own memory: where allocation
+ * block zero is, and where the extents overflow and catalog trees are.
+ * That matters because there are File Managers that will not say.  On Mac
+ * OS 9 the file control block array is not the shape any system below
+ * writes, so the catalog is the only thing left that knows where a file's
+ * bytes are, and this block is how it is found.  CLAUDE.md decision 21.
  */
 
 #include "macmount.h"
@@ -21,7 +30,15 @@
 #define MDB_OFF_NMALBLKS      18
 #define MDB_OFF_ALBLKSIZ      20
 #define MDB_OFF_VOLNAME       36
-#define MDB_MIN_BYTES        162   /* through drVN and the fields we read */
+#define MDB_OFF_ALBLST        28
+#define MDB_OFF_XTFLSIZE     130
+#define MDB_OFF_XTEXTREC     134
+#define MDB_OFF_CTFLSIZE     146
+#define MDB_OFF_CTEXTREC     150
+#define MDB_MIN_BYTES        162   /* the whole block: through drCTExtRec */
+
+/* An extent record is three descriptors, in the MDB as in an FCB. */
+#define XT_REC_BYTES          12
 
 #define MFS_OFF_DIRST         14
 #define MFS_OFF_BLLEN         16
@@ -64,11 +81,22 @@ MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
 
     mm_zero(out, (uint32_t)sizeof(*out));
 
-    if (mm_be16(buf + MDB_OFF_SIG) != HFS_SIG)
+    if (mm_be16(buf + MDB_OFF_SIG) != HFS_SIG) {
+        /*
+         * Which non-HFS volume this is, for the one caller that has to
+         * say so out loud.  A Mac OS Extended disk is the ordinary case
+         * on Mac OS 9 — Drive Setup defaults to it — and a user told
+         * "cannot read that disk" would have nothing to act on, where a
+         * user told the format has something to check.
+         */
+        if (mm_be16(buf + MDB_OFF_SIG) == HFSPLUS_SIG)
+            out->sigIsHFSPlus = 1;
         return kMMErrNotFound;
+    }
 
     out->allocBlockCount = mm_be16(buf + MDB_OFF_NMALBLKS);
     out->allocBlockSize  = mm_be32(buf + MDB_OFF_ALBLKSIZ);
+    out->allocBlockStart = mm_be16(buf + MDB_OFF_ALBLST);
 
     /* An allocation block is a whole number of 512-byte blocks, always.
        Zero would divide by zero downstream; anything else is not HFS. */
@@ -79,6 +107,24 @@ MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
         return kMMErrCorrupt;
 
     st = mdb_copy_name(buf, len, out->volName, &out->volNameLen);
+    if (st != kMMOk)
+        return st;
+
+    /*
+     * Where the volume's own two B-trees are.  Parsed unconditionally
+     * rather than on request: they are twelve bytes each, they are in the
+     * block already read, and a second entry point that returned "the
+     * rest of the MDB" would be a second thing to keep in step with this
+     * one.  A caller that only wanted the name ignores them.
+     */
+    out->extentsFileBytes = mm_be32(buf + MDB_OFF_XTFLSIZE);
+    out->catalogFileBytes = mm_be32(buf + MDB_OFF_CTFLSIZE);
+    st = mm_hfs_parse_extent_record(buf + MDB_OFF_XTEXTREC, XT_REC_BYTES,
+                                    out->extentsFile);
+    if (st != kMMOk)
+        return st;
+    st = mm_hfs_parse_extent_record(buf + MDB_OFF_CTEXTREC, XT_REC_BYTES,
+                                    out->catalogFile);
     if (st != kMMOk)
         return st;
 

@@ -737,6 +737,30 @@ static void say_flock_spike(MMCapture *cap)
     say2("  bit after reset", (long)bitRst);
 }
 
+/*
+ * The file control block array, read here rather than borrowed from
+ * mm_mac.c — deliberately, and this is the one place in the project where
+ * writing the same three lines twice is right.
+ *
+ * The capture's own reader is what is being checked.  A cross-check that
+ * called it would compare an answer with itself, which is the failure
+ * decision 24 names: a green result that could not have gone red.  So
+ * this reads the low-memory globals independently, and the two answers
+ * are compared where they can disagree.
+ *
+ * Returns 0 on a File Manager whose blocks are not the shape this knows,
+ * which is Mac OS 9's and is exactly when the capture used the catalog
+ * instead and there is nothing here to compare against.
+ */
+static const uint8_t *fcb_extents(short refNum)
+{
+    Ptr array = LMGetFCBSPtr();
+
+    if (array == 0 || LMGetFSFCBLen() != MM_FCB_HFS_LENGTH)
+        return (const uint8_t *)0;
+    return (const uint8_t *)(array + refNum) + MM_FCB_EXTREC_OFFSET;
+}
+
 static void run(void)
 {
     static MMMacWork work;
@@ -838,6 +862,49 @@ static void run(void)
 
     say2("file bytes      ", (long)cap.fileBytes);
     say2("host runs       ", (long)cap.host.count);
+
+    /*
+     * Which route said where the file's first three runs are, and then
+     * the other route asked for the same answer.
+     *
+     * 0 is the file control block array, which is what every system from
+     * 6.0.8 to Mac OS 8.1 gives; 1 is the host volume's catalog, which is
+     * what Mac OS 9 leaves.  The catalog walk is asked for either way,
+     * because a route taken only where nothing else works is a route
+     * nothing checks — the same reason this program reads every block
+     * twice.  Three descriptors, compared: `catalog agrees` is 1 when the
+     * structure on the disk and the structure in memory say the same
+     * thing about this file, and that is the whole point of the line.
+     */
+    say2("extents from    ", (long)cap.extentSource);
+    {
+        MMHfsExtent  fromCat[MM_HFS_EXTENTS_PER_RECORD];
+        MMStatus     cst = mm_mac_catalog_extents(&cap, &work, fromCat);
+
+        if (cst != kMMOk) {
+            say2("catalog st=     ", (long)cst);
+        } else if (cap.extentSource == kMMExtentsCatalog) {
+            /* It IS the capture's answer; comparing it with itself would
+               be a check that could not fail. */
+            say("catalog is the source");
+        } else {
+            const uint8_t *fcbRec = fcb_extents(cap.file.refNum);
+            MMHfsExtent    fromFcb[MM_HFS_EXTENTS_PER_RECORD];
+            int            agree = 0;
+
+            if (fcbRec != 0
+                && mm_hfs_parse_extent_record(fcbRec, 12, fromFcb) == kMMOk) {
+                int k;
+
+                agree = 1;
+                for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
+                    if (fromFcb[k].startBlock != fromCat[k].startBlock
+                        || fromFcb[k].blockCount != fromCat[k].blockCount)
+                        agree = 0;
+            }
+            say2("catalog agrees  ", (long)agree);
+        }
+    }
     if (cap.overflowRuns != 0) {
         say2("overflow runs   ", (long)cap.overflowRuns);
         /*

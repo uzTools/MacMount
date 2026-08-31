@@ -399,9 +399,25 @@ static void describe_image(MMPanel *pan, unsigned char *out)
              * not supported" — which Mac OS 9.2.2 said about an ordinary
              * raw HFS image, and which sends the user to look for another
              * image when no image would work.
+             *
+             * "MacMount does not support this system" used to stand where
+             * the first three now do, and it is gone because it is no
+             * longer true of any system: a File Manager whose control
+             * blocks cannot be read is a route change and not a refusal.
+             * What is left is about the DISK the image sits on — Mac OS
+             * Extended, which is what Drive Setup makes by default and
+             * whose extents this does not read; a disk whose directory
+             * block is not where it must be; and a directory that does
+             * not list the file the File Manager just opened.  The first
+             * has an action behind it, which is why it names the format
+             * rather than shrugging.
              */
-            if (pan->cap.hostRefusal == kMMHostFCBs)
-                pcat(out, "MacMount does not support this system.");
+            if (pan->cap.hostRefusal == kMMHostHFSPlus)
+                pcat(out, "That disk is Mac OS Extended.");
+            else if (pan->cap.hostRefusal == kMMHostVolume)
+                pcat(out, "Cannot read that disk's directory.");
+            else if (pan->cap.hostRefusal == kMMHostCatalog)
+                pcat(out, "That disk does not list the image file.");
             else if (pan->cap.hostRefusal == kMMHostNoDriver)
                 pcat(out, "That volume has no disk driver.");
             else if (info->refused != kMMFormatUnknown)

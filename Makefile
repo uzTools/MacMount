@@ -597,16 +597,19 @@ macos8panel: cdev
 # Mac OS 9.2.2, on QEMU's `mac99` — a Power Macintosh G4.
 #
 # The only tier that is not a 68000-family Macintosh at all, and the only
-# one that can settle three things:
+# one that can settle four things:
 #
 #   - the panel run answers `CLAUDE.md`'s oldest open question, that a
-#     period-style cdev behaves under 9.2.2's Appearance Manager;
+#     period-style cdev behaves under 9.2.2's Appearance Manager — and it
+#     now goes on to mount an image by being clicked;
 #   - the probe run is the first time anything of MacMount's has executed
 #     on a PowerPC, under Mac OS 9's own 68K emulator;
-#   - and both of them then stop in the same place, which is the answer:
-#     `FSFCBLen` is 4 on Mac OS 9.2.2 and 94 on every system below, so
-#     the capture refuses by name rather than reading a file control
-#     block array whose shape it does not recognise.
+#   - it is the only system whose file control blocks cannot be read
+#     (`FSFCBLen` is 4 here and 94 everywhere below), so it is the only
+#     place the catalog route is TAKEN rather than merely cross-checked —
+#     `extents from 1` in the probe's report, decision 37;
+#   - and it is the only tier with a partitioned host disk and a host
+#     driver that returns asynchronously rather than completing inline.
 #
 # NEEDS `python3 tools/qemu/mkdisk.py` FIRST, once.  Mac OS 9 will not
 # mount a partition map built by hand — it wants Apple's driver
@@ -619,12 +622,20 @@ macos8panel: cdev
 macos9: macapp cdev
 	python3 tools/qemu/panel.py -o build/qemu/panel-macos9.png
 	python3 tools/qemu/probe.py -o build/qemu/probe-macos9.png
-	# The same refusal with the volume arriving as a CD-ROM instead of a
-	# hard disk, which needs neither a partition map nor drivers.  Same
-	# numbers, which is what says the refusal is about the File Manager
+	# The same mount with the volume arriving as a CD-ROM instead of a
+	# hard disk, which needs neither a partition map nor drivers -- and
+	# needs no template, so it is the one step of this target that runs
+	# on a machine mkdisk.py has never been driven on.  Same report,
+	# which is what says the mount is about the File Manager and the map
 	# rather than about how the volume got there.
 	python3 tools/qemu/probe.py --on-cd \
 	    -o build/qemu/probe-macos9-oncd.png
+	# ISO 9660, through the Foreign File Access Mac OS 9 ships itself --
+	# no installation step, as on the Quadra.  --extfs keeps MMProbe's
+	# own measuring stub out of ToExtFS, which would otherwise be the
+	# thing declining the volume.
+	python3 tools/qemu/probe.py --extfs --image fixtures/iso_basic.iso \
+	    -o build/qemu/probe-macos9-iso.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

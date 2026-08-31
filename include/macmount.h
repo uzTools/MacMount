@@ -932,6 +932,46 @@ MMStatus mm_fork_read_node(void *ctx, uint32_t nodeNumber, uint8_t *buf,
                            uint32_t nodeSize);
 
 /* ------------------------------------------------------------------ */
+/* The HFS catalog                                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * One file's entry in the host volume's catalog: the same three extent
+ * descriptors a file control block carries, plus the two lengths.
+ */
+typedef struct {
+    uint32_t    fileID;
+    uint32_t    dataLogicalBytes;
+    uint32_t    dataPhysicalBytes;
+    MMHfsExtent dataExtents[MM_HFS_EXTENTS_PER_RECORD];
+} MMHfsCatalogFile;
+
+/*
+ * Find a file's catalog record BY FILE NUMBER, by walking the leaf chain.
+ *
+ * This is the answer to "where are this file's first three extents" on a
+ * File Manager that will not say — Mac OS 9's, whose file control blocks
+ * are not the shape any system below writes.  It is not a keyed descent:
+ * a catalog key is a parent ID and a name compared through a case-folding
+ * table, and reproducing that table wrongly lands in a plausible wrong
+ * subtree, which is decision 22's failure by a new route.  A CNID is
+ * unique on the volume and the caller already has one, so nothing here
+ * compares a key and nothing here assumes an ordering.
+ *
+ * dataBytes is what the File Manager said the data fork's length is, and
+ * a record that disagrees returns kMMErrCorrupt rather than a result: two
+ * sources for one file, and neither is believed on its own.
+ *
+ * nodeBuf must hold hdr->nodeSize bytes.  kMMErrNotFound means the walk
+ * completed and the volume's catalog has no such file.
+ */
+MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
+                             const MMBTreeHeader *hdr,
+                             uint32_t fileID, uint32_t dataBytes,
+                             uint8_t *nodeBuf, uint32_t nodeBufLen,
+                             MMHfsCatalogFile *out);
+
+/* ------------------------------------------------------------------ */
 /* ISO 9660                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1002,9 +1042,36 @@ MMStatus mm_iso_next_dirent(const uint8_t *buf, uint32_t len,
 typedef struct {
     uint16_t allocBlockCount;
     uint32_t allocBlockSize;
+    /*
+     * drAlBlSt: how many 512-byte blocks sit in front of allocation block
+     * zero.  On an image this is a curiosity; on the HOST volume it is
+     * half of MMHfsGeometry, and reading it here rather than out of the
+     * VCB is what lets one source answer every question about a volume.
+     */
+    uint16_t allocBlockStart;
     char     volName[MM_HFS_VOLNAME_MAX + 1];
     uint8_t  volNameLen;
     uint8_t  embeddedHFSPlus;
+    /*
+     * The signature said 'H+' rather than 'BD'.  The parse still fails —
+     * this is not an HFS volume and nothing below may treat it as one —
+     * but the caller can say WHICH thing it is not, which is the
+     * difference between "that disk is Mac OS Extended" and a shrug.
+     */
+    uint8_t  sigIsHFSPlus;
+
+    /*
+     * The two files the volume keeps its own structure in, from the MDB
+     * rather than from a file control block: the extents overflow tree
+     * and the catalog tree.  Both are given as an extent record and a
+     * length, and both records are three descriptors — which is not a
+     * simplification but an HFS invariant, and the reason walking either
+     * one terminates without needing a tree to find the tree.
+     */
+    uint32_t    extentsFileBytes;   /* drXTFlSize */
+    MMHfsExtent extentsFile[MM_HFS_EXTENTS_PER_RECORD];
+    uint32_t    catalogFileBytes;   /* drCTFlSize */
+    MMHfsExtent catalogFile[MM_HFS_EXTENTS_PER_RECORD];
 } MMHfsVolume;
 
 /* Parse a master directory block.  buf points at the MDB itself — that is

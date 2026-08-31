@@ -236,6 +236,29 @@ void test_hfs(void)
             CHECK_EQ(hfs.allocBlockSize % 512, 0);
             CHECK(hfs.allocBlockCount > 0);
             CHECK_EQ(hfs.embeddedHFSPlus, 0);
+            CHECK_EQ(hfs.sigIsHFSPlus, 0);
+
+            /*
+             * The rest of the block, which is read for a HOST volume and
+             * ignored for an image: where allocation block zero is, and
+             * where the volume's own two B-trees are.  Both trees have to
+             * exist and to start inside the volume — a catalog at block
+             * zero, or past the end, is a volume nothing could be found
+             * on, and it is where a wrong offset in this parser would
+             * show up first.
+             */
+            CHECK(hfs.allocBlockStart >= 3);
+            CHECK(hfs.catalogFileBytes > 0);
+            CHECK(hfs.extentsFileBytes > 0);
+            CHECK(hfs.catalogFile[0].blockCount > 0);
+            CHECK(hfs.extentsFile[0].blockCount > 0);
+            CHECK(hfs.catalogFile[0].startBlock < hfs.allocBlockCount);
+            CHECK(hfs.extentsFile[0].startBlock < hfs.allocBlockCount);
+            /* The two are different files and cannot begin in the same
+               place, which is the cheapest check that the two offsets
+               twelve bytes apart were not read as one. */
+            CHECK(hfs.catalogFile[0].startBlock
+                  != hfs.extentsFile[0].startBlock);
             free(img);
         }
     }
@@ -270,6 +293,21 @@ void test_hfs(void)
         memset(buf, 0, sizeof(buf));
         CHECK_EQ(mm_hfs_parse_mdb(buf, sizeof(buf), &hfs), kMMErrNotFound);
         CHECK_EQ(mm_hfs_parse_mdb(buf, 8, &hfs), kMMErrTruncated);
+        CHECK_EQ(hfs.sigIsHFSPlus, 0);
+
+        /*
+         * A Mac OS Extended volume, which is what Drive Setup makes by
+         * default and therefore what a real Mac OS 9 disk is.  It is not
+         * HFS and the parse fails — but WHICH thing it is not is the
+         * whole value of the answer, because a user told "that disk is
+         * Mac OS Extended" has something to check and a user told
+         * "cannot read that disk" has not.
+         */
+        buf[0] = 'H'; buf[1] = '+';
+        CHECK_EQ(mm_hfs_parse_mdb(buf, sizeof(buf), &hfs), kMMErrNotFound);
+        CHECK_EQ(hfs.sigIsHFSPlus, 1);
+        CHECK_EQ(hfs.embeddedHFSPlus, 0);
+        memset(buf, 0, sizeof(buf));
 
         /* Signature right, allocation block size zero: a divide by zero
            waiting to happen downstream. */
@@ -286,12 +324,20 @@ void test_hfs(void)
         buf[36] = 200;
         CHECK_EQ(mm_hfs_parse_mdb(buf, sizeof(buf), &hfs), kMMErrCorrupt);
 
-        /* An HFS wrapper around HFS+ is flagged, not claimed. */
+        /*
+         * An HFS wrapper around HFS+ is flagged, not claimed — and this
+         * is the shape a Mac OS Extended disk of Drive Setup's actually
+         * has, because the wrapper is what lets it still boot.  Block 2
+         * parses: it really is an HFS master directory block, and nothing
+         * but drEmbedSigWord says the volume the File Manager mounted is
+         * not the one described here.
+         */
         buf[36] = 4;
         memcpy(buf + 37, "Wrap", 4);
         buf[124] = 'H'; buf[125] = '+';
         CHECK_EQ(mm_hfs_parse_mdb(buf, sizeof(buf), &hfs), kMMOk);
         CHECK_EQ(hfs.embeddedHFSPlus, 1);
+        CHECK_EQ(hfs.sigIsHFSPlus, 0);
     }
 }
 

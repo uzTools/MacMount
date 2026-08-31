@@ -18,14 +18,13 @@ measuring — `tools/qemu/mac99.py` has the whole story, including the five
 routes that do not work and why `via=pmu`, which everything written about
 Mac OS 9 under QEMU recommends, is one of them.
 
-**Where the sequence stops is MacMount rather than the harness.**  Load
-Image opens Standard File, the image is chosen, and the panel refuses it:
-`FSFCBLen` is 4 on Mac OS 9.2.2 where it is 94 on every system below, so
-the capture will not read a file control block array whose shape it no
-longer recognises.  `tools/qemu/probe.py` has the numbers.  So the last
-photograph here is a panel saying it cannot, which is the honest end of
-this tier and not a failure of it — the alternative was composing a map
-out of a structure we had guessed at.
+**It goes all the way to a mounted volume**, which it did not use to.
+Load Image opens Standard File, the image is chosen, and Mount mounts it.
+Until the host volume's catalog started answering it, the capture refused
+here — `FSFCBLen` is 4 on Mac OS 9.2.2 where it is 94 on every system
+below, so the file control block array cannot be read — and the last
+photograph was a panel saying it could not.  `tools/qemu/probe.py` has the
+numbers; the route is `extents from 1` in its report.
 
 The cdev goes in the boot CD's Startup Items, where the Finder opens it for
 us.  A cdev does not have to live in the Control Panels folder to open, and
@@ -66,9 +65,22 @@ MOUNT_BTN = item_centre(130, 89, 150, 169)
 # Standard File on Mac OS 9.2.2, all measured.  The buttons are where
 # System 7 and Mac OS 8 put them and the rows are the same 18 apart; it is
 # the classic dialog with Appearance drawing it.
-SF_DESKTOP_BTN = (352, 150)
-SF_OPEN_BTN = (352, 225)
-SF_ROW0 = (150, 118)
+# Standard File is driven from the KEYBOARD, and that is not a
+# convenience.  The pointer here is relative and the guest scales what it
+# reports; `Machine.point` measures and corrects, and it is reliable
+# enough for a button in a panel that stays still.  Inside a modal dialog
+# it was not: a run that had calibrated at 9.95 pixels per event — half as
+# far again as the 6.75 the same machine gave the day before — put the
+# Desktop click somewhere that was not the Desktop button, and the
+# sequence carried on and photographed a panel that had been handed the
+# cdev's own empty data fork.  A miss that still produces a photograph is
+# the worst kind.
+#
+# Command-D is the Desktop, Return is the default button, and typing
+# selects by name — all three are the Standard File Package's own, on
+# every System this project runs on.  None of them can land in the wrong
+# place.
+VOLUME_TYPE_AHEAD = ("m", "a", "c", "o", "s")
 IMAGE_TYPE_AHEAD = ("t", "e", "s", "t")
 
 
@@ -79,9 +91,11 @@ def main():
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
-    ap.add_argument("--seconds", type=float, default=110.0,
-                    help="host seconds to wait before photographing; the "
-                         "Finder opens Startup Items late in the boot")
+    ap.add_argument("--seconds", type=float, default=35.0,
+                    help="host seconds to wait AFTER the menu bar appears; "
+                         "the Finder opens Startup Items late in the boot, "
+                         "and the boot itself is waited for rather than "
+                         "counted (mac99.Machine.booted)")
     ap.add_argument("-o", "--out", default=None)
     ap.add_argument("--work", default=None)
     ap.add_argument("--open-only", action="store_true",
@@ -103,7 +117,7 @@ def main():
 
     stem = os.path.splitext(out)[0]
     with Machine([], ram_mb=args.ram, work=work, cd=cd) as mac:
-        mac.wait(args.seconds)
+        mac.booted(settle=args.seconds)
         mac.shot(out, park=False)
         if args.open_only:
             print("panel: %s (Mac OS 9.2.2, mac99, %d MB)" % (out, args.ram))
@@ -117,9 +131,10 @@ def main():
         # Out to the desktop and back into the volume is the same route
         # the Quadra tier takes, and it needs no guess about how deep the
         # dialog started.
-        mac.click(*SF_DESKTOP_BTN)
+        mac.key("meta_l-d")
         mac.shot(stem + "-3-desktop-level.png", settle=2.0)
-        mac.click(*SF_ROW0, count=2)
+        mac.key(*VOLUME_TYPE_AHEAD)
+        mac.key("ret")
         mac.shot(stem + "-4-volume.png", settle=2.5)
         # Typed rather than clicked on a row, for the reason
         # tools/bii/panel.py gives: the row an image sits on depends on
@@ -127,8 +142,17 @@ def main():
         # System Folder's worth of things on it.
         mac.key(*IMAGE_TYPE_AHEAD)
         mac.shot(stem + "-5-chosen.png", settle=1.5)
-        mac.click(*SF_OPEN_BTN)
-        mac.shot(stem + "-6-refused.png", settle=4.0)
+        mac.key("ret")
+        mac.shot(stem + "-6-loaded.png", settle=4.0)
+        # And then Mount, which is where this run used to stop having
+        # anything to click: the capture refused on this system until the
+        # host volume's catalog started answering the question the file
+        # control block array will not answer here.  The image is on the
+        # boot CD, so decision 35's lock cannot be set on it and the panel
+        # says so — a read-only mount of a read-only image, which is every
+        # mount this build makes anyway.
+        mac.click(*MOUNT_BTN)
+        mac.shot(stem + "-7-mounted.png", settle=6.0)
     print("panel: %s and the sequence after it (Mac OS 9.2.2, mac99, %d MB)"
           % (out, args.ram))
 

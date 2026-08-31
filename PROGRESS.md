@@ -1932,3 +1932,137 @@ is not fetched by `setup.sh` and nothing records where it came from, so
 the 7.5.3 tier is the one a clean checkout cannot reproduce. Two
 documents said setup.sh pinned it. Both are corrected.
 
+
+## M36 — Mac OS 9 mounts, by the one route the system leaves
+
+`FSFCBLen` is 4 on Mac OS 9.2.2 and 94 on System 6.0.8 through Mac OS
+8.1. For two milestones that was the end of the mount there: `fcb_at`
+declined to read a file control block array whose shape it did not
+recognise, the capture returned `kMMErrUnsupported`, and the panel said
+"MacMount does not support this system." That was decision 19 holding on
+a system that did not exist when it was written, and it was right.
+
+What it was refusing for want of is on the disk. **The three extent
+descriptors an FCB carries were copied out of the file's catalog
+record**, and the catalog is reachable exactly the way the extents
+overflow tree already was: through the host disk's own driver, at offsets
+composed from an extent record in the master directory block. Decision
+21, arriving somewhere new; the rule it produced is decision 37.
+
+### What was built
+
+`src/mm_catalog.c` — `mm_hfs_catalog_find`, which walks the catalog's
+leaf chain and returns a file's record. It reuses `mm_btree.c`'s header
+parse, record locator and `mm_fork_read_node` unchanged; what is new is
+one leaf-record parser.
+
+**It searches by file number, not by key, and that is the design rather
+than a shortcut.** A catalog key is a parent directory ID and a name
+ordered through a case-folding table, and a descent that reproduces that
+table imperfectly lands in a plausible wrong subtree and returns another
+file's extents — decision 22's failure through the other B-tree. The
+CNID is already in hand from `PBGetFCBInfo`, it is unique on the volume,
+and the leaves are a linked list, so nothing here compares a key and
+nothing assumes an ordering. It costs a read per leaf instead of one per
+level, once, at mount time, in application context.
+
+The record is then checked against what the File Manager said: same
+CNID, same data-fork length. A record found with the wrong length is
+`kMMErrCorrupt` and never a map.
+
+`mac/mm_mac.c` — `host_volume` reads the host volume's master directory
+block and everything below comes out of it: the geometry, the extents
+overflow tree (which used to come from the FCB the VCB's `vcbXTRef`
+names, one more structure Mac OS 9 does not hand over), and the catalog.
+`fcb_at` returning zero now selects the catalog route instead of ending
+the capture.
+
+### Two things that came free, and one of them was a hole
+
+**The geometry stopped being an assumption.** `volStartBlock = 0` was
+never checked; the comment beside it said "a partitioned one would add
+the partition's first block", and every host disk this project had ever
+read was unpartitioned. Now block 2 of the drive is read and required to
+be *this volume's* MDB — same allocation block size, same start, same
+count as the VCB — which it cannot be if the two block zeros are
+different places. Mac OS 9's disk is genuinely partitioned, Apple's
+`.ATADisk` genuinely offsets per partition, and the check passes: the
+first evidence either way.
+
+**Mac OS Extended is refused by name**, `kMMHostHFSPlus`, and it went in
+before the FCB guard came out rather than after. Without it, lifting the
+guard would read the HFS-shaped VCB the HFS+ File Manager fakes and
+compose a map naming somebody else's blocks — decision 19's failure
+arriving through the fix for decision 19. The guard that stopped Mac OS 9
+was also, accidentally, the guard that stopped that.
+
+And `PBFlushVolSync` before the read, because a structure read through
+the driver bypasses the File Manager's cache: an image copied a moment
+ago would otherwise be found with the length it had before, and the
+length check would refuse it. Right answer, wrong question.
+
+### What it was checked with
+
+**The catalog route is exercised on every tier, not only where it is
+used.** MMProbe asks for the catalog's answer whatever route the capture
+took and prints whether the two agree — reading the file control blocks
+itself to do it, because an answer compared with itself is decision 24's
+result that could not have gone red. `catalog agrees 1` on System 6.0.8
+at the 1 MB floor, on a 7-run fragmented image, on a 26-run image through
+a two-level extents tree, on 7.0.1, on 7.5.3 and on Mac OS 8.1's 2 GB
+volume.
+
+On the host, `tests/unit_catalog.c`: fifteen shapes, of which two are the
+ones that fail by producing an answer rather than an error. **A name of
+even length and a name of odd length**, because the record's data begins
+at the next even offset after the key and a reader that forgot the
+rounding reads plausible records for half the files on a volume — the
+test was mutated to confirm one goes red and the other does not.  And a
+record with the right file number and the wrong length.
+
+### What it says on Mac OS 9
+
+    extents from    1
+    catalog is the source
+    map agrees with the disk
+    blocks compared 62
+    RESULT: mounted and read
+
+From a hard disk with Apple's partition map and drivers on it, and from
+a CD-ROM with no partition map at all — same report, which is what says
+the mount is about the File Manager and the map rather than about how
+the volume arrived. An ISO 9660 image mounts there too, through the
+Foreign File Access that Mac OS 9 ships itself.
+
+**And the panel mounts one by being clicked.** Load Image, Standard File,
+Mount: `Test Volume` on the desktop and "Mounted read-only on drive 5."
+`CLAUDE.md` has asked since before there was a cdev whether a
+period-style panel behaves under the Appearance Manager; it now does
+something as well as drawing.
+
+### What the harness needed, which was more than expected
+
+Three failures, all of them harness rather than MacMount, and all three
+photographed a result:
+
+- **A fixed boot wait is a guess about the host.** 95 seconds reached a
+  desktop one afternoon and OpenBIOS the next; what failed was the
+  pointer calibration a minute later, with nothing to move against.
+  `Machine.booted` waits for the menu bar — saturation in the top strip,
+  because OpenBIOS draws pale yellow and Mac OS draws white.
+- **A calibration that is not checked will measure the screen.** A window
+  still redrawing is a change like any other, and one run measured a
+  2-unit mouse event at 39.90 pixels — six times what an 8-unit event
+  gave in the same breath — then aimed every click with it. The cursor
+  finder now discards regions larger than 48 pixels square, and the
+  calibration rejects a fine step that is not smaller than the coarse
+  one and measures again.
+- **Standard File is driven from the keyboard now.** A click that misses
+  inside a modal dialog still produces a photograph: one run handed the
+  panel the cdev's own empty data fork and photographed the refusal.
+  Command-D, Return and type-ahead are the Standard File Package's own
+  and cannot land in the wrong place.
+
+`OPEN_ITEMS.md` §2.5 is down to one thing: an image on a Mac OS Extended
+host volume, whose refusal is correct and has never been produced on a
+machine, because nothing on Linux writes HFS+.

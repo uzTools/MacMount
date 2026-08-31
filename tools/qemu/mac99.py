@@ -257,6 +257,52 @@ class Machine:
                                  % (self.proc.returncode, self.log))
             time.sleep(0.2)
 
+    def booted(self, timeout=360.0, poll=5.0, settle=25.0):
+        """Wait until Mac OS has the screen, rather than for a fixed time.
+
+        A fixed wait is a guess about the host, and this host is shared:
+        the same 95 seconds that reached a desktop one afternoon reached
+        OpenBIOS the next, and what failed was not the wait — it was the
+        pointer calibration a minute later, which had nothing to move
+        against.  A run that waits for the machine it actually has cannot
+        fail that way.
+
+        The signal is SATURATION, in the top strip of the screen.
+        OpenBIOS draws pale yellow, which is fully saturated in HSL;
+        Mac OS draws a white menu bar, which is not saturated at all.
+        Brightness alone would not separate them — #FFFFCC and white are
+        both bright — and brightness is what tells the menu bar from the
+        grey splash screen that comes between them, so both are asked.
+
+        `settle` is what the caller still has to wait for AFTER the menu
+        bar appears: the Finder opens Startup Items late, and the CD
+        autostarts a Read Me over everything.  It is a wait for something
+        that has no picture of its own, so it stays a number.
+        """
+        probe = os.path.join(self.work, "boot-probe.png")
+        target = time.time() + timeout
+
+        def strip(*args):
+            r = subprocess.run(
+                ["convert", probe, "-crop", "9999x18+0+0", "+repage"]
+                + list(args) + ["-format", "%[fx:mean]", "info:"],
+                capture_output=True, text=True)
+            return float(r.stdout.strip() or 1.0)
+
+        while time.time() < target:
+            self.wait(poll)
+            self.shot(probe, settle=0, park=False, quiet=True)
+            sat = strip("-colorspace", "HSL", "-channel", "G", "-separate")
+            lum = strip()
+            if sat < 0.25 and lum > 0.75:
+                print("mac99: menu bar after %ds, settling %ds"
+                      % (int(timeout + poll - (target - time.time())),
+                         int(settle)))
+                self.wait(settle)
+                return
+        raise SystemExit("mac99: no menu bar after %ds — %s is the last "
+                         "thing it drew" % (int(timeout), probe))
+
     # ----------------------------------------------------------- input
 
     # ---------------------------------------------------------- pointer
@@ -361,7 +407,12 @@ class Machine:
             if not m:
                 continue
             w, h, x, y = (int(v) for v in m.groups())
-            if w >= 200 or h >= 200:        # the background
+            # A cursor is at most about 32 pixels square.  Anything
+            # larger is the screen having changed under us — a window
+            # redrawing, an icon appearing — and taking it for the
+            # pointer is how a calibration once measured a 2-unit event
+            # as moving 40 pixels and then aimed every click with it.
+            if w >= 48 or h >= 48:
                 continue
             if x < 20 and y < 20:           # the pointer, in the reference
                 continue
@@ -371,7 +422,21 @@ class Machine:
                 best = (x, y, w, h)
         return best
 
-    def calibrate(self):
+    def _measure(self, step, times=20):
+        """How far `times` events of size `step` move the pointer, or None.
+
+        Home, photograph, move, look.  The reference is retaken every
+        time: it is what "moved" is measured against, and a reference
+        taken before the screen finished settling makes the settling look
+        like a pointer.
+        """
+        self._reference()
+        self._rel(step, step, times)
+        time.sleep(0.8)
+        got = self._look()
+        return (got[0] / float(times)) if got else None
+
+    def calibrate(self, tries=3):
         """How far one event of each size actually moves the pointer.
 
         Measured on the machine at the start of a run rather than written
@@ -380,23 +445,42 @@ class Machine:
         control panel setting, a different build of QEMU.  A harness that
         carried the numbers as constants would aim confidently at the
         wrong place the day one of those changed.
-        """
-        self._reference()
-        self._rel(self.COARSE, self.COARSE, 20)
-        time.sleep(0.8)
-        got = self._look()
-        if not got:
-            raise SystemExit("mac99: the pointer did not move — see the "
-                             "note above Machine.point")
-        self.px_coarse = max(1.0, got[0] / 20.0)
 
-        self.home()
-        self._rel(self.FINE, self.FINE, 20)
-        time.sleep(0.8)
-        got = self._look()
-        self.px_fine = max(0.3, (got[0] / 20.0) if got else 1.3)
-        print("mac99: %.2f px per %d-step, %.2f per %d-step"
-              % (self.px_coarse, self.COARSE, self.px_fine, self.FINE))
+        AND THE MEASUREMENT IS CHECKED, because it is measured off a
+        screen that belongs to somebody else.  A window still redrawing
+        behind the pointer is a change like any other, and a run that took
+        one for the cursor measured a 2-unit event at 39.90 pixels — six
+        times what an 8-unit event gave in the same breath — and then
+        clicked confidently into empty desktop and photographed what
+        happened next.  A fine step that is not smaller than a coarse one
+        is not a measurement, so it is taken again.
+        """
+        coarse = fine = None
+
+        for _ in range(tries):
+            coarse = self._measure(self.COARSE)
+            if coarse is not None and 2.0 <= coarse <= 40.0:
+                break
+            coarse = None
+        if coarse is None:
+            raise SystemExit("mac99: the pointer did not move, or moved an "
+                             "implausible distance — see the note above "
+                             "Machine.point, and %s"
+                             % os.path.join(self.work, "pointer-diff.png"))
+        self.px_coarse = max(1.0, coarse)
+
+        for _ in range(tries):
+            fine = self._measure(self.FINE)
+            if fine is not None and 0.3 <= fine < self.px_coarse:
+                break
+            fine = None
+        # A fine step that will not measure is not fatal: it is the
+        # aiming limit rather than the aim, so the documented 1.3 is a
+        # usable fallback where a wrong coarse step is not.
+        self.px_fine = fine if fine is not None else 1.3
+        print("mac99: %.2f px per %d-step, %.2f per %d-step%s"
+              % (self.px_coarse, self.COARSE, self.px_fine, self.FINE,
+                 "" if fine is not None else "  (fine: fallback)"))
 
     def point(self, x, y, tolerance=3, tries=4):
         """Put the pointer at a Macintosh screen coordinate, and check.

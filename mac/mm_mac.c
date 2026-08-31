@@ -268,9 +268,16 @@ short mm_mac_volume_on_drive(short driveNum)
 /* The extents overflow file                                           */
 /* ------------------------------------------------------------------ */
 
-/* A file control block, by reference number: the refNum is a byte offset
-   into the array, which is why the FCB length is checked before any of
-   this is believed. */
+/*
+ * A file control block, by reference number: the refNum is a byte offset
+ * into the array, which is why the FCB length is checked before any of
+ * this is believed.
+ *
+ * Zero is not a failure.  It means this File Manager's control blocks are
+ * not a shape we can read, and the caller goes to the host volume's
+ * catalog for the same three descriptors instead — which is what Mac OS 9
+ * needs and what nothing below it does.
+ */
 static const uint8_t *fcb_at(short refNum)
 {
     Ptr fcbArray = LMGetFCBSPtr();
@@ -278,6 +285,94 @@ static const uint8_t *fcb_at(short refNum)
     if (fcbArray == 0 || LMGetFSFCBLen() != MM_FCB_HFS_LENGTH)
         return (const uint8_t *)0;
     return (const uint8_t *)(fcbArray + refNum);
+}
+
+/*
+ * A fork's length rounded up to whole allocation blocks, which is what
+ * its extent descriptors actually cover.  The MDB gives the two trees'
+ * lengths in bytes and mm_hfs_file_extents wants the covered figure.
+ */
+static uint32_t whole_blocks(uint32_t bytes, uint32_t blockSize)
+{
+    uint32_t blocks = bytes / blockSize;
+
+    if ((bytes % blockSize) != 0)
+        blocks++;
+    return blocks * blockSize;
+}
+
+/*
+ * The host volume's master directory block, read off the disk through the
+ * same driver every other read here goes through.
+ *
+ * Three things come out of it and each one used to come from somewhere
+ * else, or from nowhere:
+ *
+ *   - Where allocation block zero is, and how big one is.  The VCB says
+ *     so too, and the two are required to agree.  That is not belt and
+ *     braces: it is the only check there is that block 2 of this DRIVE is
+ *     block 2 of this VOLUME, which is what the whole capture assumes
+ *     when it sets volStartBlock to zero.
+ *   - Where the extents overflow tree is, which used to be read out of
+ *     the FCB the VCB's vcbXTRef names.
+ *   - Where the catalog is, which nothing here could find at all before,
+ *     and which is the only thing on a Mac OS 9 machine that knows where
+ *     a file's bytes are.
+ *
+ * A volume that is not HFS is refused by name and refused HERE, before
+ * any of the arithmetic that assumes it.  Mac OS Extended is the case
+ * that matters — Drive Setup defaults to it, so it is what a real Mac OS
+ * 9 disk is — and the VCB the File Manager keeps for one has HFS-shaped
+ * fields with values that are not this volume's.  Reading them would
+ * compose a map naming blocks that belong to something else, which is
+ * decision 19's failure reached by trusting a structure instead of
+ * checking it.
+ */
+/* The master directory block is block 2 of a volume, past the two boot
+   blocks — the same 1024 bytes in that detection skips over. */
+#define MM_HFS_MDB_BLOCK  2u
+
+static MMStatus host_volume(MMCapture *cap, const MMDevice *dev,
+                            const VCB *vcb, uint8_t *buf, uint32_t bufLen,
+                            MMHfsVolume *out)
+{
+    MMStatus st;
+
+    if (bufLen < MM_VBLOCK_BYTES)
+        return kMMErrNoSpace;
+
+    st = dev->readBlocks(dev->ctx, MM_HFS_MDB_BLOCK, 1, buf);
+    if (st != kMMOk) {
+        cap->hostRefusal = kMMHostVolume;
+        return st;
+    }
+
+    st = mm_hfs_parse_mdb(buf, MM_VBLOCK_BYTES, out);
+    if (st != kMMOk) {
+        cap->hostRefusal = out->sigIsHFSPlus ? kMMHostHFSPlus : kMMHostVolume;
+        return kMMErrUnsupported;
+    }
+    if (out->embeddedHFSPlus) {
+        cap->hostRefusal = kMMHostHFSPlus;
+        return kMMErrUnsupported;
+    }
+
+    /*
+     * The block we read has to describe the volume the File Manager
+     * named, and these three numbers are what say so.  They disagree when
+     * the drive's block zero is not the volume's — a partitioned disk
+     * whose driver does not offset for us — and that is precisely the
+     * case where every offset composed below would be wrong by a constant
+     * and every read would land in somebody else's partition.
+     */
+    if (out->allocBlockSize != (uint32_t)vcb->vcbAlBlkSiz
+        || out->allocBlockStart != (uint16_t)vcb->vcbAlBlSt
+        || out->allocBlockCount != (uint16_t)vcb->vcbNmAlBlks) {
+        cap->hostRefusal = kMMHostVolume;
+        return kMMErrUnsupported;
+    }
+
+    return kMMOk;
 }
 
 /*
@@ -296,59 +391,117 @@ static const uint8_t *fcb_at(short refNum)
  * The driver never sees a B-tree; this runs at capture time like
  * everything else on this side of the mount.
  */
-static MMStatus overflow_extents(const VCB *vcb, const MMHfsGeometry *geom,
-                                 const MMDevice *dev, uint32_t fileID,
-                                 uint16_t covered, MMMacWork *work,
-                                 uint32_t *extCount, uint16_t *depth)
+/*
+ * Open one of the host volume's B-trees: turn its extent record into
+ * device byte ranges, and read its header node.
+ *
+ * Shared by the two trees because it is the same question asked twice,
+ * and because node zero says how big a node is — which cannot be known
+ * before reading it.  Every HFS B-tree uses 512 bytes, so read that much
+ * and only go back for more if the header disagrees, rather than assuming
+ * either answer.
+ *
+ * fork must outlive the source: fs points at it.
+ */
+static MMStatus open_tree(const MMHfsGeometry *geom, const MMDevice *dev,
+                          const MMHfsExtent *ext, uint32_t fileBytes,
+                          MMFileExtentList *fork, MMForkSource *fs,
+                          MMBTreeSource *src, uint8_t *node, uint32_t nodeLen,
+                          MMBTreeHeader *hdr)
 {
-    const uint8_t   *xfcb = fcb_at(vcb->vcbXTRef);
-    MMHfsExtent      xtExt[MM_HFS_EXTENTS_PER_RECORD];
+    uint32_t bytes = whole_blocks(fileBytes, geom->allocBlockSize);
+    MMStatus st;
+
+    if (bytes == 0)
+        return kMMErrNotFound;
+    if (nodeLen < MM_BT_NODE_MAX)
+        return kMMErrNoSpace;
+
+    st = mm_hfs_file_extents(geom, ext, MM_HFS_EXTENTS_PER_RECORD, bytes,
+                             fork);
+    if (st != kMMOk)
+        return st;
+
+    fs->dev       = dev;
+    fs->fork      = fork;
+    src->ctx      = fs;
+    src->readNode = mm_fork_read_node;
+
+    st = mm_fork_read_node(fs, 0, node, 512);
+    if (st != kMMOk)
+        return st;
+    st = mm_btree_parse_header(node, 512, hdr);
+    if (st == kMMErrTruncated) {
+        st = mm_fork_read_node(fs, 0, node, MM_BT_NODE_MAX);
+        if (st != kMMOk)
+            return st;
+        st = mm_btree_parse_header(node, MM_BT_NODE_MAX, hdr);
+    }
+    return st;
+}
+
+/*
+ * The image file's own first three extent descriptors, out of the host
+ * volume's catalog.
+ *
+ * The route for a File Manager that will not hand over a file control
+ * block, which is Mac OS 9's.  Everything about why it searches by file
+ * number rather than by name is in src/mm_catalog.c; what belongs here is
+ * that the two facts it is checked against — the file's number and its
+ * length — both came from PBGetFCBInfo, so this and the File Manager have
+ * to agree about the file before anything is composed out of either.
+ */
+static MMStatus catalog_extents(const MMHfsVolume *hv,
+                                const MMHfsGeometry *geom,
+                                const MMDevice *dev, uint32_t fileID,
+                                uint32_t fileBytes, MMMacWork *work,
+                                MMHfsExtent *out)
+{
     MMFileExtentList fork;
     MMForkSource     fs;
     MMBTreeSource    src;
     MMBTreeHeader    hdr;
-    uint32_t         xtBytes, n = 0;
+    MMHfsCatalogFile cf;
+    uint32_t         i;
     MMStatus         st;
 
-    if (xfcb == 0)
-        return kMMErrIO;
-
-    /* The tree's own length, from the VCB rather than from its FCB: whole
-       allocation blocks is exactly what a node walk addresses. */
-    xtBytes = (uint32_t)vcb->vcbXTAlBlks * (uint32_t)vcb->vcbAlBlkSiz;
-    if (xtBytes == 0)
-        return kMMErrNotFound;
-
-    st = mm_hfs_parse_extent_record(xfcb + MM_FCB_EXTREC_OFFSET, 12, xtExt);
+    st = open_tree(geom, dev, hv->catalogFile, hv->catalogFileBytes,
+                   &fork, &fs, &src, work->node, sizeof(work->node), &hdr);
     if (st != kMMOk)
         return st;
 
-    st = mm_hfs_file_extents(geom, xtExt, MM_HFS_EXTENTS_PER_RECORD,
-                             xtBytes, &fork);
+    st = mm_hfs_catalog_find(&src, &hdr, fileID, fileBytes, work->node,
+                             sizeof(work->node), &cf);
     if (st != kMMOk)
         return st;
 
-    fs.dev       = dev;
-    fs.fork      = &fork;
-    src.ctx      = &fs;
-    src.readNode = mm_fork_read_node;
+    for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++)
+        out[i] = cf.dataExtents[i];
+    return kMMOk;
+}
+
+static MMStatus overflow_extents(const MMHfsVolume *hv,
+                                 const MMHfsGeometry *geom,
+                                 const MMDevice *dev, uint32_t fileID,
+                                 uint16_t covered, MMMacWork *work,
+                                 uint32_t *extCount, uint16_t *depth)
+{
+    MMFileExtentList fork;
+    MMForkSource     fs;
+    MMBTreeSource    src;
+    MMBTreeHeader    hdr;
+    uint32_t         n = 0;
+    MMStatus         st;
 
     /*
-     * Node zero says how big a node is, which cannot be known before
-     * reading it.  Every HFS B-tree uses 512 bytes, so read that much and
-     * only go back for more if the header disagrees — rather than
-     * assuming either answer.
+     * Where the tree is, and how long it is, from the master directory
+     * block.  It used to come from the file control block the VCB's
+     * vcbXTRef names, which was one more thing that stopped existing on
+     * Mac OS 9 — and one fewer structure to be handed by two different
+     * File Managers is worth having anyway.
      */
-    st = mm_fork_read_node(&fs, 0, work->node, 512);
-    if (st != kMMOk)
-        return st;
-    st = mm_btree_parse_header(work->node, 512, &hdr);
-    if (st == kMMErrTruncated) {
-        st = mm_fork_read_node(&fs, 0, work->node, MM_BT_NODE_MAX);
-        if (st != kMMOk)
-            return st;
-        st = mm_btree_parse_header(work->node, MM_BT_NODE_MAX, &hdr);
-    }
+    st = open_tree(geom, dev, hv->extentsFile, hv->extentsFileBytes,
+                   &fork, &fs, &src, work->node, sizeof(work->node), &hdr);
     if (st != kMMOk)
         return st;
 
@@ -556,6 +709,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
     FCBPBRec       fcb;
     VCB           *vcb;
     const uint8_t *extRec;
+    MMHfsVolume    hv;
     MMHfsGeometry  geom;
     MMReader       reader;
     MMDevice       dev;
@@ -583,6 +737,8 @@ static MMStatus capture_image(short vRefNum, long dirID,
     cap->cueState      = kMMCueAbsent;
     cap->tracks[0]     = '\0';
     cap->hostRefusal   = kMMHostOk;
+    cap->extentSource  = kMMExtentsFCB;
+    cap->fileID        = 0;
     *wasSheet          = 0;
     cap->vRefNum       = vRefNum;
     cap->dirID         = dirID;
@@ -612,6 +768,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
         return capture_fail(cap, fcb.ioResult, kMMErrIO);
 
     cap->fileBytes   = (uint32_t)fcb.ioFCBEOF;
+    cap->fileID      = (uint32_t)fcb.ioFCBFlNm;
 
     /*
      * Is this a cue sheet rather than an image?  Asked of the file the
@@ -661,32 +818,80 @@ static MMStatus capture_image(short vRefNum, long dirID,
     cap->hostBlockCount  = drive_blocks(vcb->vcbDrvNum);
     mm_mac_device(cap, &dev);
 
-    extRec = fcb_at(cap->file.refNum);
-    if (extRec == 0) {
-        /*
-         * Measured on Mac OS 9.2.2, where FSFCBLen is 4 and every system
-         * from 6.0.8 to 8.1 says 94.  The guard was written so that a
-         * File Manager we did not recognise could not be misread; it
-         * turned out to be load-bearing on a system that did not exist
-         * when it was written.
-         */
-        cap->hostRefusal = kMMHostFCBs;
-        return capture_fail(cap, (OSErr)LMGetFSFCBLen(), kMMErrUnsupported);
+    /*
+     * The host volume's own directory block, read off the disk.
+     *
+     * Everything below it — the geometry, the extents overflow tree, and
+     * the catalog if it comes to that — comes out of this one read, and
+     * the read is also what CHECKS the assumption the geometry rests on.
+     * See host_volume.
+     *
+     * The volume is flushed first.  These structures are read through the
+     * disk's driver, which knows nothing of the File Manager's cache, so
+     * an image copied in the Finder a moment ago could otherwise be found
+     * with the length it had before — and that disagreement is a refusal
+     * (decision 22), which would be the right answer to the wrong
+     * question.  Best effort: a write-protected volume cannot be stale.
+     */
+    {
+        ParamBlockRec flush;
+
+        flush.ioParam.ioCompletion = 0;
+        flush.ioParam.ioNamePtr    = 0;
+        flush.ioParam.ioVRefNum    = cap->hostVRefNum;
+        (void)PBFlushVolSync(&flush);
     }
 
-    st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
-                                    work->ext);
+    st = host_volume(cap, &dev, vcb, work->node, sizeof(work->node), &hv);
     if (st != kMMOk)
-        return st;
+        return capture_fail(cap, cap->disk.lastErr, st);
 
     /*
-     * The volume starts at block zero of the device for a whole-disk HFS
-     * volume, which is what an unpartitioned disk gives.  A partitioned
-     * one would add the partition's first block.
+     * The volume starts at block zero of the device.  That is what an
+     * unpartitioned disk gives, and it is what a partitioned one gives
+     * too when its driver offsets for us, which is the ordinary case: a
+     * disk driver hands out one drive queue entry per mountable
+     * partition.  It is no longer an assumption — host_volume has just
+     * read this volume's own master directory block at block 2 of this
+     * drive and required it to agree with the VCB, which it cannot do if
+     * the two block zeros are different places.
      */
     geom.volStartBlock   = 0;
-    geom.allocBlockStart = (uint16_t)vcb->vcbAlBlSt;
-    geom.allocBlockSize  = (uint32_t)vcb->vcbAlBlkSiz;
+    geom.allocBlockStart = hv.allocBlockStart;
+    geom.allocBlockSize  = hv.allocBlockSize;
+
+    /*
+     * Where the image file's first three runs are.  Two routes to one
+     * answer, and which one is taken is decided by the machine rather
+     * than by a version number (decision 13).
+     *
+     * The file control block array is the fast one and the one every
+     * system from 6.0.8 to 8.1 gives: three descriptors already in
+     * memory, no reads at all.  When FSFCBLen says the array is not that
+     * shape — it is 4 on Mac OS 9.2.2 and 94 on every system below — the
+     * same three descriptors are read out of the volume's catalog, which
+     * is the structure the FCB was copied FROM and is therefore not a
+     * second opinion but the original one.
+     *
+     * This used to be where the capture stopped, and stopping was correct
+     * at the time: reading a structure whose shape we did not recognise
+     * is exactly what decision 19 forbids.  What changed is that there is
+     * now somewhere else to look, not that the guard was wrong.
+     */
+    extRec = fcb_at(cap->file.refNum);
+    if (extRec != 0) {
+        cap->extentSource = kMMExtentsFCB;
+        st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
+                                        work->ext);
+    } else {
+        cap->extentSource = kMMExtentsCatalog;
+        st = catalog_extents(&hv, &geom, &dev, cap->fileID, cap->fileBytes,
+                             work, work->ext);
+        if (st != kMMOk)
+            cap->hostRefusal = kMMHostCatalog;
+    }
+    if (st != kMMOk)
+        return capture_fail(cap, cap->disk.lastErr, st);
 
     st = mm_hfs_file_extents(&geom, work->ext, extCount, cap->fileBytes,
                              &cap->host);
@@ -703,7 +908,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
         for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
             covered = (uint16_t)(covered + work->ext[k].blockCount);
 
-        st = overflow_extents(vcb, &geom, &dev, (uint32_t)fcb.ioFCBFlNm,
+        st = overflow_extents(&hv, &geom, &dev, cap->fileID,
                               covered, work, &extCount,
                               &cap->overflowDepth);
         if (st != kMMOk)
@@ -989,6 +1194,54 @@ void mm_mac_capture_close(MMCapture *cap)
         (void)mac_close(cap->file.refNum);
         cap->file.refNum = 0;
     }
+}
+
+/*
+ * The catalog route, asked for on its own.
+ *
+ * The capture takes it only when the file control blocks are unreadable,
+ * which on every machine below Mac OS 9 is never — so left to itself it
+ * would be code that runs on one tier and is proved on none of the four
+ * that can be trusted about anything else.  MMProbe calls this after a
+ * successful capture and compares the three descriptors with the ones the
+ * capture used, which is the same method that pinned MM_FCB_EXTREC_OFFSET:
+ * a wrong answer here does not produce a wrong number, it produces two
+ * reads that disagree.
+ *
+ * It repeats the master directory block read rather than being handed
+ * one, so that it is a whole answer to a whole question and not half of
+ * the capture's working state.  That costs one 512-byte read, once.
+ */
+MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
+                                MMHfsExtent *out)
+{
+    const VCB    *vcb;
+    MMHfsVolume   hv;
+    MMHfsGeometry geom;
+    MMDevice      dev;
+    MMStatus      st;
+
+    if (!cap || !work || !out)
+        return kMMErrParam;
+    if (cap->fileID == 0)
+        return kMMErrParam;
+
+    vcb = vcb_for_vrefnum(cap->hostVRefNum);
+    if (vcb == 0)
+        return kMMErrIO;
+
+    mm_mac_device(cap, &dev);
+
+    st = host_volume(cap, &dev, vcb, work->node, sizeof(work->node), &hv);
+    if (st != kMMOk)
+        return st;
+
+    geom.volStartBlock   = 0;
+    geom.allocBlockStart = hv.allocBlockStart;
+    geom.allocBlockSize  = hv.allocBlockSize;
+
+    return catalog_extents(&hv, &geom, &dev, cap->fileID, cap->fileBytes,
+                           work, out);
 }
 
 /* ------------------------------------------------------------------ */

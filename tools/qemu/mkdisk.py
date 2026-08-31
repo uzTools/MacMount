@@ -98,7 +98,11 @@ def main():
         time.sleep(1.5)
 
     with Machine([out], ram_mb=args.ram, work=work, cd=cd) as mac:
-        mac.wait(95)
+        # Waited for rather than counted out: on a loaded host the boot
+        # runs long, and what fails then is not the wait but the pointer
+        # calibration a minute later, with OpenBIOS still on the screen
+        # and nothing for it to move against.  mac99.Machine.booted.
+        mac.booted(settle=30)
         # The CD autostarts a Read Me over everything and Drive Setup
         # behind it.  Command-Q is the whole of getting to Drive Setup.
         mac.key("meta_l-q")
