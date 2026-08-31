@@ -75,7 +75,7 @@ a machine stops with nothing on the screen.
 
 | area | milestones |
 |---|---|
-| core parsing, detection, refusals | M0, M2, M6, M20, M22 |
+| core parsing, detection, refusals | M0, M2, M6, M20, M22, M40 |
 | the driver and the read path | M1, M3, M9, M16, M32, M38 |
 | mounting on a Macintosh at all | M4, M5, M11 |
 | fragmentation, seams, `sectorSkew` | M7, M8, M33 |

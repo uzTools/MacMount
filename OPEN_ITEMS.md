@@ -583,11 +583,22 @@ Three axes, and this is the container one. The file system axis is §2.3
 refused on purpose. Nothing is left on the container axis but these two:
 
 - **No real DART archive has been through it**, which is the format a
-  user of these machines is most likely to be holding. Nothing reachable
-  on the Internet Archive carries one as a plain file — they are inside
-  collection archives — so that refusal is still checked against a header
-  `make_fixtures.py` writes. Whoever has one should point the panel at
-  it. Three other real files written by other people's software do go
+  user of these machines is most likely to be holding, so that refusal is
+  still checked against a header `make_fixtures.py` writes.
+
+  **There is now something that looks, and where it has looked.** You
+  cannot search for one: archive.org does not index filenames, DART is
+  commonly named `.image` — the same extension Disk Copy 4.2 uses — and
+  the format has no magic number. What it has is a four-byte header and
+  archive.org serves range requests, so `tools/find_dart.py` asks each
+  candidate file for its first four bytes and applies the same three-field
+  test `src/mm_detect.c` applies. A thousand files is a thousand four-byte
+  reads.
+
+  Looked through, nothing found: `all-mac-os-system-6-disk-images` (49
+  candidates, all of them) and `ClassicMacImages` (300 of 863). Add the
+  next item to this list rather than searching the same ones again.
+  Whoever simply *has* one should point the panel at it. Three other real files written by other people's software do go
   through it: `tools/get_real_samples.py` fetches a 1995 DiskDup+
   MacBinary wrapper, a real StuffIt 5 archive and a real UDIF `.dmg` by
   URL and SHA-256 into `fixtures/real/`, uncommitted, and the tests that

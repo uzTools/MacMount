@@ -2241,3 +2241,37 @@ Folder.
 
 §2.10 is deleted rather than marked closed, which is what that file's
 header asks for.
+
+## M40 — something that looks for the one format nobody has
+
+`OPEN_ITEMS.md` §2.8's DART gap has stood since the refusal was written:
+MacMount refuses DART **by name** — it is the format a user of these
+machines is most likely to be holding — and that refusal has only ever
+met a header `tools/make_fixtures.py` writes. A shape test that only ever
+sees files this repository wrote proves it agrees with itself, which is
+the whole reason `tools/get_real_samples.py` exists for the other three.
+
+The item said nobody had found one. What it did not say is how to look,
+and looking is the hard part: **archive.org does not index filenames, a
+DART archive is commonly named `.image` — the same extension Disk Copy
+4.2 uses — and the format has no magic number to grep for.**
+
+What it does have is a four-byte header, and archive.org serves HTTP
+range requests. `tools/find_dart.py` asks each candidate file for its
+first four bytes and applies the same three-field test `is_dart` in
+`src/mm_detect.c` applies: compression byte, source-device byte, size in
+kilobytes, all agreeing at once. A thousand files is a thousand four-byte
+reads and no downloads.
+
+**It has found nothing yet**, and that is now recorded as *where* rather
+than as a shrug: all 49 candidates in `all-mac-os-system-6-disk-images`,
+and 300 of 863 in `ClassicMacImages`. §2.8 says to add the next item to
+that list rather than searching the same ones again.
+
+The test is duplicated in Python rather than shared with the core, which
+is worth a sentence: this is a search heuristic outside the C build, and
+wiring the core into it would be a build dependency for a script that may
+never find anything. Three fields, and the C is authoritative if they
+ever drift.
+
+No emulator was run for this either.
