@@ -544,26 +544,87 @@ class Machine:
         self._button(False)
         time.sleep(0.4)
 
-    def drag(self, x1, y1, x2, y2, steps=8):
+    def drag(self, x1, y1, x2, y2, before_release=None):
         """Press on one thing and let go over another.
 
-        The intermediate steps are open-loop and deliberately so: the
-        Finder only has to see the pointer travelling, and measuring
-        each one would mean a screenshot per step of a drag the screen is
-        changing underneath.  Only the two ends are aimed.
+        **The movement is one burst per axis, at the pacing the
+        calibration used**, and that is the whole of what makes it land.
+        It used to travel in eight chunks with a pause between them, and
+        it arrived a hundred pixels short of a target four hundred away —
+        not rounding, and not drift: Mac OS accelerates a stream of mouse
+        events by how fast they arrive, so twenty events sent together
+        move further than twenty sent five at a time.  `calibrate`
+        measures one burst of twenty.  Anything that wants to use that
+        number has to move the same way, or it is using a number it did
+        not measure.
+
+        **And then it corrects itself, from the dragged item's own
+        displacement.**  One burst still arrives short — about fifty
+        pixels in four hundred, and holding the button appears to be the
+        difference — so the pacing was necessary and not sufficient.
+        What closes it is that the thing under the pointer moves WITH the
+        pointer: look just after the press, look again after the move,
+        and the difference between where the dragged item was and where
+        it is, is how far the pointer went.  Whatever constant offset
+        there is between a pointer and the item it is carrying cancels,
+        so there is nothing here to measure again on another machine.
+
+        `before_release` photographs the drag still held, which is how
+        the shortfall was found in the first place.
         """
         self.press(x1, y1)
-        got = self._look() or (x1, y1)
-        cx, cy = got[0], got[1]
-        for i in range(1, steps + 1):
-            tx = cx + (x2 - cx) * i // steps
-            ty = cy + (y2 - cy) * i // steps
-            self._rel(self.COARSE if tx > cx else -self.COARSE, 0,
-                      int(abs(tx - cx) / self.px_coarse))
-            self._rel(0, self.COARSE if ty > cy else -self.COARSE,
-                      int(abs(ty - cy) / self.px_coarse))
-            cx, cy = tx, ty
-            time.sleep(0.1)
+        # Not asked for the POINTER's position: pressing on an icon
+        # highlights it, and a highlighted icon is a changed region of
+        # exactly the size a cursor is, so the answer comes back as the
+        # icon's top left.  That is useless as a position and perfect as
+        # an anchor — it is the dragged item where it started.
+        g0 = self._look()
+        dx, dy = x2 - x1, y2 - y1
+        if dx:
+            self._rel(self.COARSE if dx > 0 else -self.COARSE, 0,
+                      int(round(abs(dx) / self.px_coarse)))
+        if dy:
+            self._rel(0, self.COARSE if dy > 0 else -self.COARSE,
+                      int(round(abs(dy) / self.px_coarse)))
+        time.sleep(0.5)
+
+        # Close the loop.  g0 is the item where it was picked up, g1 is
+        # the item where it is now, both found the same way; the
+        # difference is the pointer's own travel.  A drag that cannot see
+        # either one keeps what the open loop gave it.
+        for _ in range(3):
+            if not g0:
+                print("mac99: drag is open-loop — the item was not visible "
+                      "where it was picked up")
+                break
+            g1 = self._look()
+            if not g1:
+                print("mac99: drag is open-loop — the item was not visible "
+                      "in flight")
+                break
+            ex = x2 - (x1 + (g1[0] - g0[0]))
+            ey = y2 - (y1 + (g1[1] - g0[1]))
+            if abs(ex) <= 5 and abs(ey) <= 5:
+                break
+            if abs(ex) > 2:
+                self._rel(self.COARSE if ex > 0 else -self.COARSE, 0,
+                          max(1, int(round(abs(ex) / self.px_coarse))))
+            if abs(ey) > 2:
+                self._rel(0, self.COARSE if ey > 0 else -self.COARSE,
+                          max(1, int(round(abs(ey) / self.px_coarse))))
+            time.sleep(0.4)
+
+        # Long enough for the Finder to notice what is under the pointer
+        # and highlight it, which is what makes the drop land in it
+        # rather than beside it.
+        time.sleep(0.8)
+        # A drag is the one gesture whose aim cannot be checked after the
+        # fact: the screen it lands on is the answer, and if it lands
+        # somewhere else the answer is about somewhere else.  So a caller
+        # may photograph it still held, with the dragged item under the
+        # pointer saying where the pointer actually is.
+        if before_release is not None:
+            before_release()
         self._button(False)
         time.sleep(0.5)
 

@@ -2066,3 +2066,75 @@ photographed a result:
 `OPEN_ITEMS.md` §2.5 is down to one thing: an image on a Mac OS Extended
 host volume, whose refusal is correct and has never been produced on a
 machine, because nothing on Linux writes HFS+.
+
+## M37 — the refusal that had never been produced
+
+`OPEN_ITEMS.md` §2.5 came out of M36 with one thing left in it: MacMount
+refuses to read an image off a **Mac OS Extended** host volume, and no
+run had ever made it do so. The gap mattered because Drive Setup defaults
+to Extended, so that refusal is what a user with a real Mac OS 9 disk
+meets first — and because the three lines behind it are what stand
+between lifting the file control block guard and composing a map out of
+the HFS-shaped VCB the HFS+ File Manager fakes.
+
+Nothing on Linux writes HFS+, which is why it had not been run. So the
+Macintosh does both halves: Drive Setup initialises the disk the way it
+does when nobody stops it, and the **Finder** copies `Test.img` onto it.
+
+    That disk is Mac OS Extended.
+
+Mount disabled, no volume, on Mac OS 9.2.2. `tools/qemu/mkdisk.py
+--extended` and `tools/qemu/panel.py --host-disk`, both in `make macos9`.
+
+### What the disk turned out to be
+
+**Mac OS Extended is HFS+ inside an HFS wrapper**, and that is not a
+detail: block 2 of that partition is a genuine HFS master directory
+block, named `untitled`, with `drEmbedSigWord` = `'H+'` at offset 124.
+Read off the disk image on Linux afterwards, so it is bytes rather than
+inference.
+
+So the refusal arrives through `embeddedHFSPlus` and not through the bare
+`H+` signature — through a block that parsed perfectly well as HFS. A
+reader that checked only the signature would have taken the wrapper's
+geometry and composed a map from it. The bare-signature branch stays
+covered on the host and by nothing else, which `VERIFIED.md` now says.
+
+### What it cost, which was all harness
+
+Nine runs, and not one of the failures was MacMount. Every one of them
+photographed something that looked like a result:
+
+- **A relative pointer moves further when the events arrive faster.** The
+  calibration measures one burst of twenty; a drag that sent the same
+  events in eight chunks arrived a hundred pixels short of a target four
+  hundred away. One burst per axis halved it, and the rest went when the
+  drag started measuring instead of computing — the item being dragged
+  moves with the pointer, so photographing it before and during gives the
+  travel, and the offset between a pointer and the icon it carries
+  cancels.
+- **The Mac OS 9 Finder does not copy files with Command-C**, and
+  **Command-W does not close a window on this machine** though Command-O
+  and Command-D work. So the copy is a drag, and windows are placed
+  rather than closed.
+- **A disk keeps the last run's screen.** The template inherited an open
+  window and a copy of `Test.img` from a failed attempt, and the next run
+  met a modal "replace?" alert that swallowed every click after it. The
+  harness now copies the disk before every run, and the template was
+  rebuilt.
+- **"Empty desktop" is only empty until you move a window onto it.** The
+  click that brings the Finder forward landed inside the window that had
+  just been moved there, so a type-ahead went to that window and
+  Command-O opened the image instead of the volume.
+
+The rule underneath the first one is this project's oldest, arriving
+somewhere new: a number measured under one set of conditions is evidence
+about those conditions. A drag is not a calibration and a held button is
+not a free one.
+
+### One line added to MMProbe
+
+Its capture-failure report prints `FSFCBLen` and `host vcbFSID` because
+one run needed to tell two refusals apart. There are five now, so it
+prints `host refusal=` as well. The panel says them in words; the probe
+has eight characters and a long.

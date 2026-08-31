@@ -443,42 +443,39 @@ What is left, in the order it matters:
   driver opens. Cheap, and nothing depends on it, because the floor is
   what has to work.
 
-### 2.5 Mac OS 9: a Mac OS Extended host volume
+### 2.5 A Mac OS Extended host volume
 
-MacMount runs on Mac OS 9.2.2 — the panel picks an image and mounts it,
-the volume appears on the desktop, and the map agrees with the disk. What
-it will not do there is read an image off a **Mac OS Extended** disk, and
-that is the whole of what is left of this item.
+MacMount runs on Mac OS 9.2.2 and will not read an image off a **Mac OS
+Extended** disk. Both halves are measured, and the second matters more
+than it sounds: Drive Setup defaults to Extended, so a user's real Mac OS
+9 disk is HFS+ and the panel will say
 
-It matters more than it sounds, because Drive Setup defaults to Extended.
-A user's real Mac OS 9 disk is HFS+ and MacMount will say so and stop:
-`kMMHostHFSPlus`, from the signature in block 2, and the panel says "That
-disk is Mac OS Extended." The image itself is irrelevant — what cannot be
-read is the disk it is sitting on.
+    That disk is Mac OS Extended.
+
+The image itself is irrelevant — what cannot be read is the disk it is
+sitting on. `VERIFIED.md` has the run, including that what Drive Setup
+writes is HFS+ inside an HFS *wrapper*, so the refusal comes from
+`drEmbedSigWord` rather than from a bare `H+` signature.
 
 **The refusal is not a placeholder for the support.** Without it, the
 capture would read the HFS-shaped VCB the HFS+ File Manager keeps, whose
 values are not the volume's, and compose a map naming somebody else's
-blocks. That is decision 19's failure, and the refusal is what prevents
-it whether or not HFS+ is ever supported.
+blocks. That is decision 19's failure, and the refusal prevents it
+whether or not HFS+ is ever supported.
 
 What supporting it would take:
 
 - An HFS+ catalog and extents-overflow walk beside the HFS one. The
   records differ — 32-bit block numbers, eight extent descriptors, a
-  different key — so it is a second walk and not a parameter, which is
-  why `CLAUDE.md` puts HFS+ out of scope.
-- A decision about the wrapper. A Drive Setup Extended volume is HFS+
-  inside an HFS wrapper, so block 2 parses as an MDB and only
-  `drEmbedSigWord` says otherwise. Both shapes are recognised already.
+  different key, and a case-folding table that is Unicode rather than
+  MacRoman — so it is a second walk and not a parameter, which is why
+  `CLAUDE.md` puts HFS+ out of scope.
+- The wrapper is not a way round it. It is a small HFS volume whose only
+  real content is the embedded volume as one file, so there is nothing in
+  it to mount an image from.
 
-**The refusal itself has never run on a machine**, and that gap is
-`VERIFIED.md`'s rather than this file's: nothing on Linux writes HFS+, so
-putting an image on an Extended volume means the Macintosh copying it
-there — a Finder drag, which no harness here does. A `--extended` variant
-of `tools/qemu/mkdisk.py` is the first half of closing it and is about
-four lines: skip the Type popup, since Extended is what Drive Setup
-chooses when left alone.
+Until then the answer for a user is the one the panel gives: keep images
+on a Mac OS Standard volume, or on a CD.
 
 
 ### 2.6 The control panel

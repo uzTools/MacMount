@@ -61,6 +61,12 @@ WANT = b"Apple_Driver_ATA"
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--size-mb", type=int, default=64)
+    ap.add_argument("--extended", action="store_true",
+                    help="leave the volume Mac OS EXTENDED, which is what "
+                         "Drive Setup chooses when nobody stops it, and "
+                         "therefore what a real Mac OS 9 disk is.  The "
+                         "capture reads HFS and refuses this by name; the "
+                         "point of making one is to see it do that")
     ap.add_argument("-o", "--out", default=None)
     ap.add_argument("--work", default=None)
     ap.add_argument("--ram", type=int, default=512)
@@ -68,7 +74,8 @@ def main():
 
     work = args.work or os.path.join(REPO, "build", "qemu")
     os.makedirs(work, exist_ok=True)
-    out = args.out or os.path.join(work, "template.dsk")
+    out = args.out or os.path.join(
+        work, "template-extended.dsk" if args.extended else "template.dsk")
 
     cd = os.path.join(QEMU_HOME, INSTALL_CD)
     if not os.path.exists(cd):
@@ -116,10 +123,24 @@ def main():
         popup(mac, SCHEME_POPUP, SCHEME_DROP)
         # Choosing a scheme resets the type to Mac OS Extended, so the
         # type is chosen second and not first.  Measured the hard way.
-        popup(mac, TYPE_POPUP, TYPE_RISE)
+        #
+        # --extended is that step not happening: what Drive Setup does
+        # when left alone is exactly the disk we want to be refused.
+        if not args.extended:
+            popup(mac, TYPE_POPUP, TYPE_RISE)
         shot(mac, "2-custom-setup")
         hit(mac, CUSTOM_OK, settle=2.0)
-        hit(mac, INIT_CONFIRM, settle=8.0)
+        hit(mac, INIT_CONFIRM, settle=2.5)
+        if args.extended:
+            # One more alert, and only on this path: "The selected disk
+            # can be used as the startup disk only for PowerPC
+            # computers."  An HFS volume boots a 68K Macintosh as well,
+            # so Drive Setup says nothing about it and there is nothing
+            # here to answer.  Return, because Initialize is the default
+            # button and a coordinate would be one more thing to measure.
+            shot(mac, "3a-powerpc-only")
+            mac.key("ret")
+        mac.wait(8)
         shot(mac, "3-initialised")
 
     head = open(out, "rb").read(64 * 1024)
@@ -127,8 +148,9 @@ def main():
         raise SystemExit(
             "mkdisk: Drive Setup did not write drivers to %s — the "
             "photographs in %s say how far it got" % (out, work))
-    print("mkdisk: %s (%d MB, Apple's map and drivers, one HFS volume)"
-          % (out, args.size_mb))
+    print("mkdisk: %s (%d MB, Apple's map and drivers, one %s volume)"
+          % (out, args.size_mb,
+             "Mac OS Extended" if args.extended else "HFS"))
 
 
 if __name__ == "__main__":

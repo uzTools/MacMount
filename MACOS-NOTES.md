@@ -1007,6 +1007,87 @@ cannot carry decision 35's lock, and the capture refuses it.
 *Where:* `tools/qemu/disk.py` builds the map; `tools/qemu/probe.py` has
 what this costs the tier.
 
+### Drive Setup's Mac OS Extended is HFS+ inside an HFS wrapper
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, read off the disk image
+afterwards on Linux.
+
+Initialising a disk and leaving the type alone gives Mac OS Extended,
+which is what a real Mac OS 9 disk is. What that partition contains is
+**not** a volume beginning with `H+`: block 2 is a genuine HFS master
+directory block, named `untitled`, with `drEmbedSigWord` = `'H+'` at
+offset 124 and the HFS+ volume inside it as one extent. The wrapper is
+what lets the disk still boot a machine whose ROM only knows HFS.
+
+So `host_volume` refuses it through `embeddedHFSPlus` and not through the
+bare-signature branch, and the sentence the user gets — "That disk is Mac
+OS Extended" — comes from a block that parsed perfectly well as HFS. A
+reader that only checked the signature would have read the wrapper's
+geometry and composed a map out of it.
+
+*One more alert on that path:* initialising as Extended asks "The
+selected disk can be used as the startup disk only for PowerPC
+computers", which the HFS path never shows. Initialize is its default
+button, so Return answers it.
+
+*Where:* `tools/qemu/mkdisk.py --extended`, `mac/mm_mac.c`
+(`host_volume`), `src/mm_hfs.c`.
+
+### The Mac OS 9 Finder does not copy files with Command-C, and Command-W does not arrive
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`. Two separate facts that cost two
+runs each, both about driving the Finder rather than about MacMount.
+
+**Command-C and Command-V do not copy a FILE.** Selecting an icon and
+pressing them leaves the destination window reading "0 items". Copying a
+file into a volume is a drag, and there is no keyboard equivalent. That
+matters here because nothing on Linux writes HFS+, so the only way an
+image reaches a Mac OS Extended volume is the Macintosh dragging it
+there.
+
+**Command-W does not close a Finder window on this machine**, while
+Command-O and Command-D both work — so it is that key rather than the
+modifier or the harness. Windows are therefore *placed* rather than
+closed: the boot CD's window is moved off the panel by its title bar as
+soon as it opens, and the destination volume's window is moved too. Both
+are four-hundred-pixel targets where being twenty pixels out costs
+nothing.
+
+Two things went wrong before that was understood, and both photographed
+as results. A leftover window from the previous run put a modal "replace
+Test.img?" alert over everything, which swallowed every click after it —
+the disk keeps its own window positions, so a harness that reuses a disk
+image inherits the last run's screen. And a window left on top of the
+panel took the panel's clicks, one of which landed on a file name and
+renamed the image.
+
+*Where:* `tools/qemu/panel.py`, which copies the disk before every run
+for the first reason and places every window for the second.
+
+### A relative pointer moves further when the events arrive faster
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, and it is why a drag lands.
+
+`Machine.calibrate` measures one burst of twenty events and gets about
+10.4 pixels each. A drag that sent the same events in eight chunks with a
+pause between them arrived **a hundred pixels short of a target four
+hundred away** — Mac OS scales a stream of mouse reports by how fast they
+arrive, so a number measured one way is not usable the other way.
+
+Sending the drag as one burst per axis, the same shape the calibration
+measured, halved it. The remaining fifty pixels went when the drag
+started measuring instead of computing: the item being dragged moves with
+the pointer, so photographing it just after the press and again after the
+move gives the pointer's own travel, with whatever offset there is
+between a pointer and the icon it is carrying cancelling out.
+
+The general rule, which is this file's oldest one arriving somewhere new:
+**a number measured under one set of conditions is evidence about those
+conditions.** A drag is not a calibration and a held button is not a free
+one.
+
+*Where:* `tools/qemu/mac99.py` (`drag`, `calibrate`).
+
 ### OpenBIOS boots the FIRST CD-ROM, so ours has to be first
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.

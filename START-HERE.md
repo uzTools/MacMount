@@ -30,7 +30,7 @@ rule is not task-scoped and never was.
     grep -n '^#' MACOS-NOTES.md      # every heading, with its line number
     sed -n '584,606p' MACOS-NOTES.md  # the one entry, at the numbers that gave
 
-`MACOS-NOTES.md` needs no index of its own: it is 50 entries whose
+`MACOS-NOTES.md` needs no index of its own: it is 53 entries whose
 *headings are the facts*, so grepping the headings tells you whether the
 thing you are about to do has already cost somebody an afternoon. Do that
 before touching driver or Mac code, every time. It costs about 400 tokens.
@@ -86,7 +86,7 @@ a machine stops with nothing on the screen.
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17 |
 | writing and the shadow (parked) | M26, M27, M28 |
-| systems and machines above the Plus | M11, M29, M30, M31, M36 |
+| systems and machines above the Plus | M11, M29, M30, M31, M36, M37 |
 
 The recent ones carry the most that is still true: M26 onward is where the
 program as it stands was decided.

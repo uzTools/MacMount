@@ -355,7 +355,7 @@ with an ADB mouse. `make macos9`.
 | the map agrees with the disk, 62 blocks each way | ✓ both |
 | a file read back through the mounted volume | ✓ both |
 | the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
-| an image on a **Mac OS Extended** host volume | refused by name, and **not run** — see below |
+| an image on a **Mac OS Extended** host volume | refused by name: "That disk is Mac OS Extended." |
 
 **It mounts on Mac OS 9**, and what it took was one thing. `FSFCBLen` is
 4 there and 94 on every system below, so the file control block array
@@ -390,17 +390,33 @@ mounts it, `Test Volume` appears on the desktop and the panel says
 for `CLAUDE.md`'s "a 68K DRVR runs everywhere, including under emulation
 on PPC" that is not reasoning.
 
-**What is refused here, and has not been run.** Drive Setup defaults to
-**Mac OS Extended**, so a real Mac OS 9 disk is HFS+ and MacMount will
-not read an image off one: `kMMHostHFSPlus`, from the signature in block
-2, and the panel says "That disk is Mac OS Extended." The refusal is
-required rather than polite — the VCB the HFS+ File Manager keeps has
-HFS-shaped fields whose values are not the volume's — but **no run has
-produced it**. The signature detection is covered on the host (`make
-test`, both the bare `H+` and the HFS wrapper); the three lines in
-`mac/mm_mac.c` that turn it into a refusal are not. Nothing on Linux
-writes HFS+, so closing it means the Macintosh copying an image onto an
-Extended volume itself. `OPEN_ITEMS.md` §2.5.
+**What is refused here, and the run that produced it.** Drive Setup
+defaults to **Mac OS Extended**, so a real Mac OS 9 disk is HFS+ and
+MacMount will not read an image off one. That is now measured rather than
+asserted: `tools/qemu/mkdisk.py --extended` has Drive Setup initialise a
+disk the way it does when nobody stops it, `tools/qemu/panel.py
+--host-disk` has the **Finder** copy `Test.img` onto it — nothing on
+Linux writes HFS+, so the Macintosh has to put it there — and the panel
+says
+
+    That disk is Mac OS Extended.
+
+with Mount disabled and no volume. `make macos9`.
+
+**What Drive Setup actually writes is an HFS WRAPPER**, which is why the
+refusal comes from `embeddedHFSPlus` and not from the bare `H+`
+signature: block 2 of that partition is a real HFS master directory
+block, named `untitled`, with `drEmbedSigWord` = `'H+'` at offset 124.
+Read off the disk image on Linux, so it is the bytes and not an
+inference. The bare-signature branch is covered on the host (`make
+test`) and no disk here produces it.
+
+The refusal is required rather than polite: the VCB the HFS+ File Manager
+keeps has HFS-shaped fields whose values are not the volume's, so without
+it the capture would compose a map naming somebody else's blocks. Both
+guards would catch this one — the wrapper check first, the VCB
+cross-check behind it — and the first is checked first because it is the
+one that can say *which* format it is.
 
 **What has actually been through it here**: a raw HFS floppy image, from
 a hard disk and from a CD; and an ISO 9660 image, through Apple's Foreign
@@ -1365,15 +1381,17 @@ corrected. An image made from a real disk already has one. See
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
   What the panel displays there is "this version cannot write to images",
   which is the reason that applies.
-- **An image on a Mac OS EXTENDED host volume, on Mac OS 9.2.2.** It is
-  refused by name — `kMMHostHFSPlus`, and the panel says "That disk is
-  Mac OS Extended" — and the refusal has never been produced on a
-  machine. The signature detection behind it is covered on the host, in
-  both shapes: a bare `H+` in block 2, and the HFS wrapper Drive Setup
-  actually writes. What is unrun is the three lines in `mac/mm_mac.c`
-  that turn that into a refusal, and the reason is that nothing on Linux
-  writes HFS+ — an image gets onto an Extended volume only if the
-  Macintosh puts it there. `OPEN_ITEMS.md` §2.5.
+- **A host volume whose block 2 is not its master directory block.**
+  `kMMHostVolume`, which is what a disk driver that did NOT offset per
+  partition would produce. Nothing here has one — Apple's `.ATADisk`
+  offsets, and every other host disk in these tiers is unpartitioned — so
+  the check has only ever passed. It is the guard on an assumption rather
+  than a case anybody has met.
+- **A BARE `H+` signature in block 2, on a machine.** Drive Setup writes
+  HFS+ inside an HFS wrapper, so what a Mac OS 9 disk actually presents
+  is `drEmbedSigWord`, and that is the branch the run above took. A
+  volume with `H+` at offset 0 is covered on the host and by nothing
+  else.
 - **The catalog route TAKEN on any system below Mac OS 9.** It is
   cross-checked everywhere — MMProbe asks for the catalog's answer on
   every tier and prints `catalog agrees 1` — but the capture only uses

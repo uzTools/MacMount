@@ -849,6 +849,15 @@ static void run(void)
          */
         say2("  FSFCBLen=     ", (long)LMGetFSFCBLen());
         say2("  host vcbFSID= ", (long)imgVcb->vcbFSID);
+        /*
+         * And which of the refusals it was, since there are now more of
+         * them than the two numbers above can tell apart: 0 none, 1 no
+         * disk driver, 2 the host volume is Mac OS Extended, 3 block 2
+         * is not its master directory block, 4 its catalog does not
+         * describe the file.  The panel says these in words; this is
+         * eight characters and a long.
+         */
+        say2("  host refusal= ", (long)cap.hostRefusal);
         return;
     }
 

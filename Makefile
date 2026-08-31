@@ -608,8 +608,9 @@ macos8panel: cdev
 #     (`FSFCBLen` is 4 here and 94 everywhere below), so it is the only
 #     place the catalog route is TAKEN rather than merely cross-checked —
 #     `extents from 1` in the probe's report, decision 37;
-#   - and it is the only tier with a partitioned host disk and a host
-#     driver that returns asynchronously rather than completing inline.
+#   - and it is the only tier with a partitioned host disk, a host driver
+#     that returns asynchronously rather than completing inline, and a
+#     Mac OS Extended volume to be refused by name.
 #
 # NEEDS `python3 tools/qemu/mkdisk.py` FIRST, once.  Mac OS 9 will not
 # mount a partition map built by hand — it wants Apple's driver
@@ -636,6 +637,14 @@ macos9: macapp cdev
 	# thing declining the volume.
 	python3 tools/qemu/probe.py --extfs --image fixtures/iso_basic.iso \
 	    -o build/qemu/probe-macos9-iso.png
+	# And the one disk MacMount will not read an image off, which is the
+	# one Drive Setup makes when nobody stops it: Mac OS Extended.  The
+	# Finder copies the image onto it, because nothing on Linux writes
+	# HFS+, and the panel then says so by name.  NEEDS
+	# `python3 tools/qemu/mkdisk.py --extended` first, once, beside the
+	# HFS template.
+	python3 tools/qemu/panel.py --host-disk build/qemu/template-extended.dsk \
+	    -o build/qemu/panel-macos9-extended.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

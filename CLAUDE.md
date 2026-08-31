@@ -492,11 +492,15 @@ relitigate — and what tells you when a new situation is the same shape.
     really does offset per partition.
 
     *What it does not do is HFS+.* A Mac OS Extended host volume is
-    refused by name — the panel says so — and that refusal is part of
-    this and not a follow-up: without it, lifting the FCB guard would
-    read an HFS-shaped VCB the HFS+ File Manager fakes and compose a map
-    naming somebody else's blocks. The guard that stopped Mac OS 9 was
-    also, accidentally, the guard that stopped that.
+    refused by name — the panel says "That disk is Mac OS Extended" —
+    and that refusal is part of this and not a follow-up: without it,
+    lifting the FCB guard would read an HFS-shaped VCB the HFS+ File
+    Manager fakes and compose a map naming somebody else's blocks. The
+    guard that stopped Mac OS 9 was also, accidentally, the guard that
+    stopped that. Measured on a disk Drive Setup initialised the way it
+    does when nobody stops it — which turns out to be HFS+ inside an HFS
+    *wrapper*, so the refusal comes from `drEmbedSigWord` and not from a
+    signature. `OPEN_ITEMS.md` §2.5.
 
 ## Open questions — flag, do not guess
 
@@ -508,7 +512,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M36 is done. **Do not re-plan or re-do any
+Everything through milestone M37 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.
@@ -523,8 +527,9 @@ record is the table below, and `VERIFIED.md` is what to believe.
   the host volume's catalog instead. Which route is taken is decided by
   `FSFCBLen` and by nothing else, and the other route is exercised on
   every tier — MMProbe asks for both answers and prints whether they
-  agree. What Mac OS 9 still refuses is a **Mac OS Extended** host
-  volume, by name; `OPEN_ITEMS.md` §2.5.
+  agree. What Mac OS 9 refuses, by name and on the machine, is a **Mac
+  OS Extended** host volume, which is what Drive Setup makes by default;
+  `OPEN_ITEMS.md` §2.5.
 - **Four file systems, on the same drive queue entry, with no code
   selected by file system:** HFS, MFS, ISO 9660 and High Sierra. ISO 9660
   and High Sierra go through Apple's Foreign File Access, which does
