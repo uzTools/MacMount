@@ -612,12 +612,19 @@ macos8panel: cdev
 #     that returns asynchronously rather than completing inline, and a
 #     Mac OS Extended volume to be refused by name.
 #
-# NEEDS `python3 tools/qemu/mkdisk.py` FIRST, once.  Mac OS 9 will not
-# mount a partition map built by hand — it wants Apple's driver
-# partitions — so Drive Setup writes a template and this fills copies of
-# it.  Apple's drivers are not committed and never could be; they are
+# NEEDS TWO TEMPLATES FIRST, once each:
+#
+#     python3 tools/qemu/mkdisk.py              # Mac OS Standard
+#     python3 tools/qemu/mkdisk.py --extended   # Mac OS Extended
+#
+# Mac OS 9 will not mount a partition map built by hand — it wants
+# Apple's driver partitions — so Drive Setup writes them and this fills
+# copies.  The first is the disk MacMount reads; the second is the one it
+# refuses by name, and it is the type Drive Setup chooses when left
+# alone.  Apple's drivers are not committed and never could be; they are
 # produced from the pinned install CD on the machine that runs this, the
-# same way tools/vmac/setup.sh unpacks Foreign File Access.
+# same way tools/vmac/setup.sh unpacks Foreign File Access.  They go in
+# `qemu/` beside that CD, not in `build/`, which `make clean` empties.
 #
 # Not part of `macprobe` — a third emulator with its own setup script.
 macos9: macapp cdev

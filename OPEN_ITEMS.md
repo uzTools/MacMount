@@ -227,9 +227,12 @@ COUNT, 400000 turns of an empty loop, which is a real duration on a
 Macintosh Plus and microseconds on a G4 — so the budget expired before
 the read landed and the run compared a buffer that had not arrived.
 `mac/mm_probe.c` waits on `TickCount` now and prints `waited ticks`
-beside `spins waiting`. **The re-run has not happened**, because the tier
-would not boot: another project's emulator had both of this host's cores
-(`MACOS-NOTES.md`). It needs no code and no decision.
+beside `spins waiting`. That version is exercised on the Plus, plain and
+through the deferring shim, and reports `waited ticks 0` in both — which
+is correct there and is the control. **The run that matters has not
+happened**, because the tier would not boot: another project's emulator
+had both of this host's cores (`MACOS-NOTES.md`). It needs no code and no
+decision, only a quiet machine.
 
 Real hardware is still real hardware, and `VERIFIED.md` carries it beside
 metal itself.

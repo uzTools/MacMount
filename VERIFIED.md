@@ -437,9 +437,16 @@ duration on a Macintosh Plus and microseconds on a G4, so it expired
 before the read landed and the run compared a buffer that had not
 arrived — `ioResult after 1` with `async mismatches 0` beside it, which
 is a green result that could not have gone red. It waits on `TickCount`
-now and prints `waited ticks`. **That version has not been re-run here**:
-the tier would not boot with another project's emulator holding both of
-this host's cores.
+now and prints `waited ticks`.
+
+**That version has run on the Plus and not here.** On System 6.0.8 at the
+1 MB floor it reports `waited ticks 0` — the right answer where the host
+completes inside the call, and the control that says a non-zero reading
+would mean something — and `waited ticks 0` again through the deferring
+shim, where the request really is outstanding and the probe delivers the
+answer itself before the wait. What has not run is this tier, which would
+not boot with another project's emulator holding both of the host's
+cores.
 
 **Two harness facts were wrong before this tier was driven properly**,
 and both are in `MACOS-NOTES.md`. Mac OS 9.2.2 was recorded as impossible

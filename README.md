@@ -257,7 +257,7 @@ already builds. Neither is needed for `make test`.
 | `tools/bii/panel.py` | and the panel there, by the mouse — the only tier above the Plus that can press a button |
 | `tools/qemu/panel.py` | the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |
 | `tools/qemu/probe.py` | and MMProbe there — 68K code, on a PowerPC |
-| `tools/qemu/mkdisk.py` | has Drive Setup write the one kind of hard disk Mac OS 9 will mount; run once |
+| `tools/qemu/mkdisk.py` | has Drive Setup write the one kind of hard disk Mac OS 9 will mount; run once, and once more with `--extended` for the kind MacMount refuses |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |
