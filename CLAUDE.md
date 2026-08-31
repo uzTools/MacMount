@@ -512,7 +512,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M40 is done. **Do not re-plan or re-do any
+Everything through milestone M41 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.

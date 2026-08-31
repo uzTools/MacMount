@@ -432,11 +432,11 @@ File Access, which Mac OS 9 ships in its own Extensions folder. The other
 containers are the same code and have not been run on this tier.
 
 **And one thing only this tier has produced.** Apple's host drivers
-return a read **asynchronously** — `paths deferred 1` on the hard disk,
-`2` on the CD, `6` on the ISO run — where every host driver below
-completes inline, which is why `OPEN_ITEMS.md` §2.1's deferred branch has
-needed a test shim everywhere else. The volume mounts and reads back
-through it.
+return a read **asynchronously**, where every host driver below completes
+inline — which is why `OPEN_ITEMS.md` §2.1's deferred branch has needed a
+test shim everywhere else. The volume mounts and reads back through it.
+It is intermittent, and the run-by-run numbers are under "Never run
+anywhere": three later runs of the same commands deferred nothing at all.
 
 What those runs do NOT say is anything about the asynchronous comparison
 at the end of the report, and that was the harness rather than the
@@ -1354,18 +1354,33 @@ corrected. An image made from a real disk already has one. See
   `paths inline 11, deferred 0` on the Quadra, its disk emulation
   completing inside the call exactly as Mini vMac's does.
 
-  **Mac OS 9.2.2 is different and that half is done.** Apple's `.ATADisk`
-  and `.AppleCD` defer on their own: `deferred 1` on a hard disk,
-  `2` on a CD, `6` on the ISO run, with no shim installed, and
-  `nDeferred` moves only when the completion is entered from outside the
-  call that issued the read. So the branch runs against a real driver.
+  **Mac OS 9.2.2 is different, and INTERMITTENTLY so.** Apple's
+  `.ATADisk` and `.AppleCD` defer on their own — with no shim installed,
+  seven runs gave:
 
-  What is *not* measured is that the answer arrives at hardware interrupt
-  level rather than by some other route out of the call. It is a strong
-  inference — the application was busy-waiting with no event loop — and
-  making it a measurement means the probe's own asynchronous read
-  completing while it spins, which needs the clock-based wait that is now
-  in `mac/mm_probe.c` and has not been re-run. `OPEN_ITEMS.md` §2.1.
+  | run | inline | deferred |
+  |---|---|---|
+  | `hfs_800k.img`, hard disk | 11 | 1 |
+  | the same, CD-ROM | 10 | 2 |
+  | `iso_basic.iso` | 16 | 6 |
+  | `iso_basic.iso`, later | 19 | 3 |
+  | the same again | 27 | **0** |
+  | `hfs_800k.img`, CD-ROM, later | 12 | **0** |
+
+  `nDeferred` moves only when the completion is entered from outside the
+  call that issued the read, so where it moves at all the branch has run
+  against a real driver. But it is **not on demand**: the later runs of
+  the same command deferred nothing, which is consistent with the host's
+  own cache being warm by then. A run showing `deferred 0` there has not
+  disproved anything, and one showing 3 cannot be promised.
+
+  What is still *not* measured is an answer arriving while the
+  application does nothing but spin — the thing that would make
+  "interrupt" a measurement rather than an inference. The probe now hunts
+  for it rather than hoping: it walks up to six blocks spread across the
+  volume and keeps the first that comes back in progress (`async block`,
+  `async tries`). On the run where it tried all six, the run as a whole
+  had deferred zero times. `OPEN_ITEMS.md` §2.1.
 - **A real High Sierra disc, mounted.** Ours is a fixture, and the
   layout in it was read off a real one (The PC-SIG Library, Ninth
   Edition, 1990) through range requests rather than by downloading 530 MB

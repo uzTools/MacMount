@@ -114,7 +114,7 @@ def main():
         cds = [vol]
     else:
         disks = [make_disk(os.path.join(work, "mmtest.dsk"), VOLUME_NAME,
-                           data_files=on_volume, work=work)]
+                           data_files=on_volume)]
 
     with Machine(disks, ram_mb=args.ram, work=work, cd=cd,
                  extra_cds=cds) as mac:

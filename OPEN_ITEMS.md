@@ -201,17 +201,26 @@ behave that way. Apple's own `.ATADisk` and `.AppleCD` take a read and
 answer it later, and `.MacMount`'s counters say so with no test shim
 anywhere near the machine:
 
-| run | inline | deferred | steps |
-|---|---|---|---|
-| `hfs_800k.img`, hard disk | 11 | **1** | 12 |
-| the same, on a CD-ROM | 10 | **2** | 12 |
-| `iso_basic.iso`, through Foreign File Access | 16 | **6** | 22 |
+| run | inline | deferred |
+|---|---|---|
+| `hfs_800k.img`, hard disk | 11 | **1** |
+| the same, on a CD-ROM | 10 | **2** |
+| `iso_basic.iso`, through Foreign File Access | 16 | **6** |
+| `iso_basic.iso`, later | 19 | **3** |
+| the same again | 27 | 0 |
+| `hfs_800k.img`, CD-ROM, later | 12 | 0 |
 
 `nDeferred` moves in one place only — `mm_drvr_complete` reached with
 `inIssue` clear, meaning the completion was entered from outside the call
-that issued the read. So on that tier the branch is taken by a real
-driver rather than by `testdrvr/mm_defer.c`, and the volume mounts and
-reads back correctly through it.
+that issued the read. So where it moves at all, the branch is taken by a
+real driver rather than by `testdrvr/mm_defer.c`, and the volume mounts
+and reads back correctly through it.
+
+**It is intermittent, and that matters more than the maximum.** The last
+three rows are the same two commands run again, deferring nothing —
+consistent with the host's own cache being warm by then, and a reminder
+that this tier offers the branch rather than guarantees it. A run showing
+`deferred 0` has disproved nothing.
 
 **What is left is narrower than it was, and it is the same word:
 *interrupt*.** That the answer came from outside `PBReadAsync` is
@@ -222,17 +231,28 @@ measurement means showing the probe's own asynchronous read completing
 while the application does nothing but spin, and reporting how long it
 waited.
 
-That report was wrong on this tier and is now fixed: the wait was a spin
-COUNT, 400000 turns of an empty loop, which is a real duration on a
-Macintosh Plus and microseconds on a G4 — so the budget expired before
-the read landed and the run compared a buffer that had not arrived.
-`mac/mm_probe.c` waits on `TickCount` now and prints `waited ticks`
-beside `spins waiting`. That version is exercised on the Plus, plain and
-through the deferring shim, and reports `waited ticks 0` in both — which
-is correct there and is the control. **The run that matters has not
-happened**, because the tier would not boot: another project's emulator
-had both of this host's cores (`MACOS-NOTES.md`). It needs no code and no
-decision, only a quiet machine.
+Two things were wrong about that report and both are fixed.
+
+**The wait was a spin COUNT** — 400000 turns of an empty loop, a real
+duration on a Macintosh Plus and microseconds on a G4 — so the budget
+expired before the read landed and the run compared a buffer that had not
+arrived. It waits on `TickCount` now and prints `waited ticks`.
+
+**And it asked for block zero**, which is the most-read block on the
+volume and the likeliest to be in the host driver's own cache: three Mac
+OS 9 runs got their answer at once from a driver whose counters said in
+the same photograph that it had deferred other reads. So the probe now
+walks up to six blocks spread across the volume and keeps the first that
+comes back in progress, reporting `async block` and `async tries`.
+Decision 24, applied to a section that was quietly measuring the easy
+case.
+
+Both are exercised: on the Plus plain (`async tries 7`, all inline, which
+is correct on an emulator that never defers) and through the deferring
+shim (`async tries 1`, the first attempt outstanding). **What has not
+happened is catching one on Mac OS 9**, and the run that tried all six
+blocks was a run in which the driver deferred nothing at all. It needs no
+code and no decision — only a run on a day the host's cache is cold.
 
 Real hardware is still real hardware, and `VERIFIED.md` carries it beside
 metal itself.

@@ -1339,6 +1339,8 @@ static void run(void)
             static uint8_t asyncBuf[512];
             static uint8_t syncBuf[512];
             long           spins = 0, waited = 0;
+            uint32_t       asyncBlock = 0;
+            short          attempt = 0;
             OSErr          ae;
             short          k, differ = 0;
 
@@ -1362,9 +1364,48 @@ static void run(void)
             }
 
             say("--- asynchronous read ---");
-            ae = PBReadAsync(&apb);
-            if (ae != noErr)
-                say2("PBReadAsync err ", (long)ae);
+
+            /*
+             * Not block zero, or not only block zero.
+             *
+             * Block zero is the most-read block on the volume and the
+             * likeliest to be sitting in the host driver's own cache, so
+             * asking for it is asking for the answer that comes back at
+             * once — which is what three Mac OS 9 runs got, on a tier
+             * whose counters said in the same photograph that the driver
+             * had deferred other reads three times.  What this section
+             * exists to catch is an answer arriving while nothing but a
+             * spin loop is running, so it walks a few blocks spread
+             * across the volume and keeps the FIRST that comes back in
+             * progress.  Decision 24: derive the input that exercises it
+             * from the data rather than hoping the common one does.
+             *
+             * With the deferring shim armed the first attempt defers by
+             * construction and the loop ends there.  On a host that
+             * completes inline every attempt returns 0, the last one is
+             * measured exactly as before, and `async tries` says so.
+             */
+            {
+                uint32_t volBlks = cap.composed.totalBytes / 512u;
+                uint32_t step    = (volBlks > 8u) ? (volBlks / 8u) : 0u;
+
+                for (attempt = 0; attempt < 6; attempt++) {
+                    asyncBlock = (uint32_t)attempt * step;
+
+                    apb.ioParam.ioResult    = 1;
+                    apb.ioParam.ioPosOffset = (long)(asyncBlock * 512u);
+                    ae = PBReadAsync(&apb);
+                    if (ae != noErr) {
+                        say2("PBReadAsync err ", (long)ae);
+                        break;
+                    }
+                    if (apb.ioParam.ioResult > 0)
+                        break;                  /* genuinely outstanding */
+                }
+            }
+
+            say2("async block     ", (long)asyncBlock);
+            say2("async tries     ", (long)(attempt + 1));
             say2("ioResult at once", (long)apb.ioParam.ioResult);
 
             /*
@@ -1525,10 +1566,11 @@ static void run(void)
                 }
             }
 
-            /* The same block the ordinary way, to compare against. */
-            if (mm_transfer_read(&cap.composed, &dev, 0, 1, syncBuf, bounce,
-                                 sizeof(bounce)) != kMMOk) {
-                say("could not read block 0 for comparison");
+            /* The same block the ordinary way, to compare against —
+               the one the loop above settled on, not block zero. */
+            if (mm_transfer_read(&cap.composed, &dev, asyncBlock, 1, syncBuf,
+                                 bounce, sizeof(bounce)) != kMMOk) {
+                say("could not read the async block for comparison");
             } else {
                 for (k = 0; k < 512; k++) {
                     if (asyncBuf[k] != syncBuf[k]) {

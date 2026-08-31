@@ -2275,3 +2275,53 @@ never find anything. Three fields, and the C is authoritative if they
 ever drift.
 
 No emulator was run for this either.
+
+## M41 — the machine takes half of M38 back
+
+M38 reported that Apple's own drivers defer on Mac OS 9, with counters
+from three runs: `deferred` 1, 2 and 6. Running them again on a quiet
+host gave **0, 3 and 0**.
+
+Nothing changed but the order the runs happened in, which points at the
+host's own cache — a warm QEMU backing file answers instantly and the
+emulated drive completes inside the call. So the finding survives, and
+its shape does not: **this tier offers the deferred branch rather than
+guaranteeing it**, and a run showing `deferred 0` has disproved nothing.
+Both `VERIFIED.md` and `OPEN_ITEMS.md` §2.1 carry all seven runs now
+rather than the three that agreed with each other.
+
+That is worth more than the original claim, because it is the difference
+between a fact and a test somebody would later write: a suite demanding
+`deferred > 0` here would fail on a warm host for reasons unconnected to
+the code.
+
+### And the probe was asking the easy question
+
+Chasing the one measurement §2.1 still wants — an answer arriving while
+the application does nothing but spin — turned up a second thing wrong
+with the same section. **It read block 0**, which is the most-read block
+on any volume and the likeliest to be sitting in the host driver's cache.
+Three Mac OS 9 runs got their answer at once from a driver whose counters
+said, in the same photograph, that it had deferred other reads.
+
+So it walks up to six blocks spread across the volume and keeps the first
+that comes back in progress, reporting `async block` and `async tries`,
+and the comparison at the end follows the block it settled on rather than
+block 0. Decision 24 applied to a section that had been quietly measuring
+the easy case for six milestones.
+
+Exercised on both Plus paths: `async tries 7` plain — all six inline,
+correct on an emulator that never defers — and `async tries 1` through
+the deferring shim, first attempt outstanding, `late: deferred 1`
+unchanged.
+
+Still not caught on Mac OS 9: the run that tried all six blocks was a run
+in which the driver deferred nothing at all.
+
+### One bug in the move that preceded it
+
+`template_path` took the caller's `work` directory, and `probe.py` passes
+its own scratch path — so the templates M38 had just moved out of
+`build/` were looked for in `build/` again by the one harness that fills
+them. The location is not the caller's business; it takes an explicit
+`where` now, and nothing passes one.

@@ -43,7 +43,7 @@ def run(*args):
     return r.stdout
 
 
-def template_path(work=None, extended=False):
+def template_path(extended=False, where=None):
     """Where the disk Drive Setup wrote lives.
 
     Beside the install CD in `qemu/`, and NOT in `build/` — which is the
@@ -54,10 +54,14 @@ def template_path(work=None, extended=False):
     committed.  It was in `build/qemu/` until a CI run deleted both
     templates between one Mac OS 9 run and the next.
 
-    `work` still overrides it, for a caller that wants a scratch one.
+    `where` overrides it, for a caller that wants a scratch one — and it
+    is deliberately NOT the caller's `work` directory.  Wiring the two
+    together put the template back under `build/` the moment a harness
+    passed its own scratch path, which is the exact thing moving it was
+    meant to prevent.
     """
     name = "template-extended.dsk" if extended else "template.dsk"
-    return os.path.join(work or QEMU_HOME, name)
+    return os.path.join(where or QEMU_HOME, name)
 
 
 # What has to be in a template for it to be a disk Mac OS 9 will mount,
@@ -78,7 +82,7 @@ def has_drivers(path):
         return WANT in f.read(64 * 1024)
 
 
-def make_disk(out, label, data_files=(), resource_files=(), work=None):
+def make_disk(out, label, data_files=(), resource_files=()):
     """Fill a copy of the template.
 
     data_files and resource_files are both (host path, name on the volume)
@@ -86,7 +90,7 @@ def make_disk(out, label, data_files=(), resource_files=(), work=None):
     fork and copies with `hcopy -r`; an application or a cdev is resources
     and needs `hcopy -m` and a MacBinary file to come from.
     """
-    template = template_path(work)
+    template = template_path()
     if not os.path.exists(template) or not has_drivers(template):
         raise SystemExit(
             "disk: no usable %s — run `python3 tools/qemu/mkdisk.py` once.  "

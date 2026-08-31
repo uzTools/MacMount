@@ -777,6 +777,36 @@ out — `OPEN_ITEMS.md` §2.9.
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.
 
+### Mac OS 9's disk drivers defer sometimes, and a run showing 0 proves nothing
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, over seven runs.
+
+Apple's `.ATADisk` and `.AppleCD` take a read and answer it later —
+something no host device on Mini vMac or Basilisk II does, and the reason
+`OPEN_ITEMS.md` §2.1's deferred branch had needed a written-for-the-purpose
+shim everywhere else. `.MacMount`'s counters have reported `deferred` 1,
+2, 3 and 6 on that tier with no shim installed.
+
+**And 0, twice, on later runs of the same commands.** Nothing changed but
+the order they were run in, which points at the host's own cache: a warm
+QEMU backing file answers instantly and the emulated drive completes
+inside the call. So this tier *offers* the deferred branch; it does not
+guarantee it, and a green run showing `deferred 0` has disproved nothing.
+
+Two consequences worth having:
+
+- **Do not write a test that requires it.** A regression suite that
+  demanded `deferred > 0` here would fail on a warm host for reasons that
+  have nothing to do with the code.
+- **Ask for a block nobody has read.** MMProbe's asynchronous section
+  used to read block 0, which is the most-read block on any volume;
+  three runs got their answer at once from a driver that had deferred
+  other reads in the same photograph. It walks up to six blocks spread
+  across the volume now and keeps the first that comes back in progress.
+
+*Where:* `mac/mm_probe.c` (`async block`, `async tries`),
+`driver/mm_drvr.c` (`nDeferred`).
+
 ### The Mac OS 9 tier needs a core, and says so as a boot that never ends
 
 *Found on:* QEMU `mac99`, on a two-core host shared with another
