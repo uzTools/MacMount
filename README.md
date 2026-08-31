@@ -209,8 +209,8 @@ make cdev     # the control panel, as a Control Panel document
 make check    # all three
 ./ci.sh       # everything, plus sanitizers and a 32-bit build
 
-tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8 and 7.0.1,
-                      #       and Apple's Foreign File Access
+tools/vmac/setup.sh   # once: Mini vMac, a Mac Plus ROM, System 6.0.8, 7.0.1
+                      #       and 7.5.3, and Apple's Foreign File Access
 make macprobe         # run the probe on an emulated Mac Plus (everything below)
 make macprobefrag     # the same, with the image file deliberately in pieces
                       #       — including out of a two-level extents tree
@@ -221,9 +221,9 @@ make macapp           # the Mac applications: MMProbe, and MMLog below
 ```
 
 `setup.sh` fetches into `vmac/`, verifying every file by SHA-256, and
-`.gitignore` covers it: a Macintosh Plus ROM, System 6.0.8 and the CD-ROM
-software Foreign File Access comes in are Apple's and must never be
-committed. It is deliberately not under `build/`, which
+`.gitignore` covers it: a Macintosh Plus ROM, the three Systems and the
+CD-ROM software Foreign File Access comes in are Apple's and must never
+be committed. It is deliberately not under `build/`, which
 `make clean` removes — re-downloading 80 MB because someone cleaned a
 build is not a reasonable thing to do to anybody. If the sibling
 MacExtract project's cache is already populated it copies from there

@@ -61,10 +61,18 @@ The 7.5 tier is **7.5.3**, not the 7.5.5 `OPEN_ITEMS.md` used to name.
 wants is a disk that already boots. The difference is a patch level and
 the number is written as it is rather than rounded up.
 
-**Its image is not fetched by `tools/vmac/setup.sh`**, which this
-document used to say it was: `System75.hfv` is in `vmac/` and nothing
-records where it came from, so this is the one tier a clean checkout
-cannot reproduce. `OPEN_ITEMS.md` §2.10.
+**Its image is fetched by `tools/vmac/setup.sh` like everything else**,
+by URL and SHA-256, and it is the same bytes every 7.5.3 result here was
+measured on — found by their checksum rather than by looking for
+something plausible. For a while it was not: the file sat in `vmac/` with
+nothing recording where it came from, and this was the one tier a clean
+checkout could not reproduce.
+
+What matters about *which* 7.5.3 it is: this one carries Apple's CD-ROM
+stack in its Extensions folder — Apple CD-ROM, Foreign File Access, High
+Sierra File Access, ISO 9660 File Access — which is why `--stock-extfs`
+mounts an ISO here and answers `-58` on 7.0.1. A different 7.5.3 might
+not, and that run is the one that would say so.
 
 ## Code
 

@@ -13,6 +13,7 @@
 #     vMac.ROM          128 KB Macintosh Plus ROM (checksum 4D1F8172)
 #     System6.hfv       System 6.0.8 hard-disk image
 #     System7.hfv       System 7.0.1 hard-disk image (4 MB builds only)
+#     System75.hfv      System 7.5.3 hard-disk image (4 MB builds only)
 #     mv-4M/minivmac    4 MB Mac Plus, all out
 #     mv-1M/minivmac    1 MB Mac Plus, all out — the floor target
 #     mv-4M-1x, mv-1M-1x  the same at authentic 7 MHz
@@ -54,6 +55,26 @@ SYS_SHA=6be139b315cb61f0b482f0ef1deb35ff35a5ae2a35e04d407f5bd1d4b333d749
 # System 6 runs still happen at 1 MB.
 SYS7_URL=https://archive.org/download/AppleMacintoshSystem701/System7_0_1.img
 SYS7_SHA=068cdf59dd8254546f94231cbb591cd522826083a039b4545670458017925543
+
+# System 7.5.3, the last System a Macintosh Plus will run, and the top of
+# what this machine can say anything about.
+#
+# **Its Extensions folder is why this tier reads the way it does.** It
+# carries Apple's CD-ROM stack — Apple CD-ROM, Foreign File Access, High
+# Sierra File Access and ISO 9660 File Access, all dated 1995-96 — which
+# is what makes `probe.py --stock-extfs` mount an ISO 9660 volume there
+# with nothing of Apple's added by us, where 7.0.1 answers -58. A
+# different 7.5.3 image might not carry them, and the run that would say
+# so is that one. `VERIFIED.md` has both.
+#
+# These exact bytes are what every 7.5.3 result in this repository was
+# measured on: an HFS volume named "System 7.5" built on 2017-05-04,
+# 21411840 bytes, running Macintosh System 7.5.3. The item is somebody's
+# in-browser Mini vMac demonstration, which is a fragile sort of home for
+# it; the archive.org item hd1_20220715 holds a second copy of the
+# identical file if this one goes.
+SYS75_URL=https://archive.org/download/apple_macintosh_plus_7.5/hd1.img
+SYS75_SHA=78b24e3d19aa6186b61eb2fdd7325f1b2ba2ed4f25dd7fc20a6eb41b6291eac4
 
 check() { echo "$2  $1" | sha256sum -c - >/dev/null 2>&1; }
 
@@ -105,6 +126,7 @@ CDSW_SHA=5ecd806ed3d116fe53933c4e202ae289dbeab2d5b1b7cd2f9c4b4a0faba714fd
 fetch "$MV_URL" minivmac.src.tgz "$MV_SHA"
 fetch "$SYS_URL"  System6.hfv    "$SYS_SHA"
 fetch "$SYS7_URL" System7.hfv    "$SYS7_SHA"
+fetch "$SYS75_URL" System75.hfv  "$SYS75_SHA"
 
 if [ -e vMac.ROM ] && check vMac.ROM "$ROM_SHA"; then
     echo "have vMac.ROM"

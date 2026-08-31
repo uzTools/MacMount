@@ -2207,3 +2207,37 @@ no decision.
   it. What it does *not* clear is a host with no CPU to give, which looks
   identical from here — `MACOS-NOTES.md` has how to tell them apart,
   because the first three were diagnosed as the wrong one.
+
+## M39 — the 7.5.3 image, found by its own checksum
+
+`OPEN_ITEMS.md` §2.10 was the last thing standing between a clean
+checkout and every tier this project claims: `System75.hfv` sat in
+`vmac/`, `tools/vmac/setup.sh` did not fetch it, and nothing recorded
+where it had come from. The 7.5.3 section of `VERIFIED.md` was therefore
+a set of results nobody else could reproduce.
+
+**It was found by looking for the bytes rather than for something
+plausible.** Archive.org publishes a SHA-1 per file in its item metadata,
+so the search was three requests and no downloads: compute the hash of
+the file we have, ask the metadata API about candidate items, compare.
+archive.org's `apple_macintosh_plus_7.5`, file `hd1.img`, matches exactly — 21411840 bytes,
+SHA-1 `edc1d3d3…`, and the download is byte-identical to the image every
+7.5.3 result here was measured on. the item `hd1_20220715` holds a second
+copy of the same file, noted in `setup.sh` because the primary item is
+somebody's in-browser demonstration and that is a fragile sort of home.
+
+That distinction is the point of doing it this way. A 7.5.3 image that
+merely boots would not have done: **this one carries Apple's CD-ROM stack
+in its Extensions folder** — Apple CD-ROM, Foreign File Access, High
+Sierra File Access and ISO 9660 File Access, dated 1995-96 — which is why
+`probe.py --stock-extfs` mounts an ISO 9660 volume there with nothing of
+Apple's added by us, where 7.0.1 answers `-58`. Pinning a *different*
+7.5.3 would have quietly changed what that result means.
+
+What it is, recorded so the next person can tell: an HFS volume named
+"System 7.5" built on 2017-05-04, running Macintosh System 7.5.3, with
+the System 7.5 Update and System 7.5.2 Update files still in its System
+Folder.
+
+§2.10 is deleted rather than marked closed, which is what that file's
+header asks for.

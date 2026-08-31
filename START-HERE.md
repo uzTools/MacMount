@@ -55,8 +55,7 @@ closed**: the file's own header has that rule and what to check before
 deleting a section. §2.1 asynchronous completion at interrupt level, §2.2
 a contiguous copy, §2.3 ISO 9660 and High Sierra, §2.4 writing (parked),
 §2.5 a Mac OS Extended host volume, §2.6 the control panel, §2.7 the log
-reader, §2.8 image formats, §2.9 MFS on Mac OS 8 and 9, §2.10 the 7.5.3
-tier's System image.
+reader, §2.8 image formats, §2.9 MFS on Mac OS 8 and 9.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in this file will not find it.

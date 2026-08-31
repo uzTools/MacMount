@@ -684,20 +684,3 @@ And two smaller things, neither architectural:
   the seam cases are already covered by three other formats including one
   whose seams fall inside a sector payload. Cheap to run if it is ever
   doubted.
-
-### 2.10 The 7.5.3 tier's System image is not fetched by anything
-
-`tools/vmac/probe.py` names `System75.hfv` and `make macprobe75` runs
-against it, but `tools/vmac/setup.sh` does not fetch it and nothing
-records where it came from — so the tier `VERIFIED.md` has a whole
-section for cannot be reproduced from a clean checkout. Both
-`VERIFIED.md` and `PROGRESS.md` M29 said setup.sh pins it; they are
-corrected, and this is what is left.
-
-What closes it is a URL and a SHA-256 in `setup.sh` beside the two that
-are there, and the file it names has to be *a* 7.5.3 that boots rather
-than the exact bytes now in `vmac/` — which is worth saying, because the
-one now in `vmac/` is the reason the ISO 9660 results on that tier read
-the way they do: it carries Apple's CD-ROM stack in its Extensions
-folder. A different 7.5.3 image might not, and the run that would then
-disagree is `probe.py --stock-extfs`.
