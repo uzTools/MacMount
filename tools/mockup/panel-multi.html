@@ -51,7 +51,6 @@
   .box  { border:1px solid #000; background:#fff; }
   .row  { border-bottom:1px solid #000; }
   .row.last { border-bottom:0; }
-  .row.sel  { outline:1px solid #000; outline-offset:-2px; }
   .cb   { width:12px; height:12px; border:1px solid #000; }
   .cb.off { border-color:#999; }
   .cbx  { left:0; top:0; right:0; bottom:0; text-align:center; font-size:11px;
@@ -79,6 +78,12 @@ x=87. Shown at 2&times;. Coordinates in the captions are <code>DITL</code> coord
 </p>
 
 <h2>1 &mdash; three images loaded, one mounted (System 6.0.8, in the Control Panel's window)</h2>
+<p class="note">
+Every control acts on the row it is in, so there is no selection and the panel keeps no index.
+Row one is mounted, so its <b>Unload</b> is grey: unmount it first. The two lines at the bottom
+report the last action, which is what the panel does today with <code>lastStatus</code> and
+<code>lastErr</code>.
+</p>
 <div class="slot" id="slot6"></div>
 
 <h2>2 &mdash; the same panel, System 7 and later (its own window)</h2>
@@ -89,8 +94,10 @@ x=87. Shown at 2&times;. Coordinates in the captions are <code>DITL</code> coord
 <div class="slot" id="slotEmpty"></div>
 
 <h2>4 &mdash; five images loaded: the scroll bar comes alive</h2>
-<p class="note">Three rows fit. Row 4 here is a format refused by name (decision: refuse by name,
-never "not recognised"), and its button is dead.</p>
+<p class="note">Three rows fit; the fourth image brings the bar to life. Row three here is a format
+refused by name &mdash; its <b>Mount</b> is dead and its <b>Unload</b> is not, because getting it
+back out of the list is the one thing left to do with it. Row four shows a 33-character name cut to
+28 with an ellipsis by us, before the Dialog Manager can lose the end of it.</p>
 <div class="slot" id="slotScroll"></div>
 
 <script>
@@ -100,8 +107,7 @@ never "not recognised"), and its button is dead.</p>
 const L = {
   expl:    [  4,  89,  32, 318],   /* two lines, and it needs both      */
   rule:    [ 35,  89,  36, 318],
-  load:    [ 39,  89,  59, 183],
-  unload:  [ 39, 187,  59, 251],   /* dead until a row is selected      */
+  load:    [ 39,  89,  59, 199],   /* alone: Unload lives in the rows   */
   install: [ 39, 255,  59, 318],   /* 63 wide: what ships today         */
   list:    [ 64,  89, 216, 318],   /* interior 150 tall = 3 rows of 50  */
   det1:    [220,  89, 234, 318],
@@ -119,26 +125,40 @@ function el(cls, r, html) {                    /* r = [top,left,bottom,right] */
 }
 
 /*
- * One row, 50 pixels and three lines: the name, what it is, then the
- * tick box and the one button.  DITL x 90..301, the 16 to its right
- * belonging to the scroll bar.
+ * One row, 50 pixels and three lines.  Two stacked buttons down the
+ * right, and which line each sits on is the point: Unload is beside the
+ * NAME, because unloading is about the image, and Mount is beside the
+ * TICK BOX, because mounting is about the volume.  That is the pairing
+ * the panel already has at the top level, repeated in miniature — and it
+ * puts the width of the row between the destructive button and the one
+ * that gets pressed all the time.
  *
- * The rectangles inside are relative to the row, so the DITL numbers
- * they came from are in the comments: add 90 to x, and the row's own top
- * to y, to get back to panel coordinates.
+ * Unload is grey while the image is mounted.  Unmount first.
+ *
+ * DITL x 90..301, the 16 to its right belonging to the scroll bar.  The
+ * rectangles are relative to the row: add 90 to x, and the row's own
+ * top to y, to get back to panel coordinates.
+ *
+ * 142 pixels of text column is about 28 characters of Geneva 9, and an
+ * HFS name runs to 31, so the name is shortened by US with an ellipsis
+ * before it is set.  Not by the Dialog Manager: a one-line box wraps at
+ * a space and then draws nothing after the wrap, which loses the tail of
+ * the name silently (MACOS-NOTES.md, "A StaticText item wraps").
  */
 function rowNode(img, top, isLast) {
-  const n = el('row'+(isLast?' last':'')+(img.sel?' sel':''), [top, 90, top+ROW_H, 301]);
-  n.appendChild(el('txt',  [ 4,   4, 18, 207], img.name));   /* x  94..297 */
-  n.appendChild(el('txt',  [18,   4, 32, 207], img.type));
+  const n = el('row'+(isLast?' last':''), [top, 90, top+ROW_H, 301]);
+  n.appendChild(el('txt', [ 3,   4, 15, 146], img.name));   /* x  94..236 */
+  n.appendChild(el('txt', [16,   4, 28, 146], img.type));
 
   const cbOff = true;             /* MM_WRITE_IMPLEMENTED is 0: decision 35 */
-  const cb = el('cb'+(cbOff?' off':''), [33, 4, 45, 16]);     /* x  94..106 */
-  if (img.locked) cb.appendChild(el('cbx' + (cbOff?' dim':''), [0,0,10,10], '&#10005;'));
+  const cb = el('cb'+(cbOff?' off':''), [32, 4, 44, 16]);    /* x  94..106 */
+  if (img.locked) cb.appendChild(el('cbx'+(cbOff?' dim':''), [0,0,10,10], '&#10005;'));
   n.appendChild(cb);
-  n.appendChild(el('lbl txt'+(cbOff?' dim':''), [35, 21, 47, 110], 'Read-only'));
+  n.appendChild(el('lbl txt'+(cbOff?' dim':''), [33, 21, 45, 110], 'Read-only'));
 
-  n.appendChild(el('btn'+(img.dead?' off':''), [28, 137, 48, 207],  /* x 227..297 */
+  /* mounted: Unload is grey.  Nothing to press until it is unmounted. */
+  n.appendChild(el('btn'+(img.mounted?' off':''), [ 3, 152, 21, 207], 'Unload'));
+  n.appendChild(el('btn'+(img.dead   ?' off':''), [26, 152, 44, 207],
                    img.mounted ? 'Unmount' : 'Mount'));
   return n;
 }
@@ -152,7 +172,6 @@ function panel(state) {
     'Load a disk image and it appears below.<br>Mount it to put its volume on the desktop.'));
   p.appendChild(el('rule', L.rule));
   p.appendChild(el('btn', L.load, 'Load Image&#8230;'));
-  p.appendChild(el('btn'+(state.sel<0?' off':''), L.unload, 'Unload'));
   p.appendChild(el('btn', L.install, 'Install&#8230;'));
 
   /* the list */
@@ -163,8 +182,8 @@ function panel(state) {
   const inner = document.createElement('div');
   inner.style.cssText='position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden';
   for (let i = 0; i < Math.min(ROWS_VISIBLE, imgs.length - first); i++) {
-    const img = Object.assign({}, imgs[first+i], {sel: (first+i)===state.sel});
-    inner.appendChild(rowNode(img, i*ROW_H, i === ROWS_VISIBLE-1 || first+i === imgs.length-1));
+    inner.appendChild(rowNode(imgs[first+i], i*ROW_H,
+                              i === ROWS_VISIBLE-1 || first+i === imgs.length-1));
   }
   /* coordinates inside the box are relative to its interior */
   const shift = document.createElement('div');
@@ -236,33 +255,36 @@ function mount(slotId, state, sixOh) {
 const three = [
   {name:'Disk Tools 7.0.1.image', type:'Disk Copy 4.2 · HFS · 1.4 MB',
    mounted:true,  locked:true},
-  {name:'Sound Library.iso',      type:'ISO 9660 · 2048-byte · 650.2 MB',
+  {name:'Sound Library.iso',      type:'ISO 9660 · 650.2 MB',
    mounted:false, locked:true},
   {name:'System 6.0.8.dsk',       type:'Raw floppy · MFS · 800 KB',
    mounted:false, locked:true}
 ];
 const five = three.concat([
-  {name:'Utilities.dart', type:'DART: compressed, cannot be mounted',
-   mounted:false, locked:false, dead:true},
-  {name:'MacGames.bin',   type:'Mode 1/2352 · HFS · 1 data, 8 audio',
+  {name:'Utilities.dart', type:'DART: compressed',
+   mounted:false, locked:true, dead:true},
+  /* 'Apple Macintosh CD Setup Disk.img' is 33 characters; the panel
+     shortens it to 28 itself rather than letting the box eat the end. */
+  {name:'Apple Macintosh CD Setup D…', type:'Mode 1/2352 · HFS · 8 audio',
    mounted:false, locked:true}
 ]);
 
-/* the bottom two lines describe the SELECTED row, and they are full
-   width on purpose: a 32-character volume name is one unbreakable word,
-   and a narrow box loses it whole (MACOS-NOTES.md, "A StaticText item
-   wraps").  That is what decides where the Install button went. */
+/* The bottom two lines report the LAST ACTION — there is no selection to
+   be the subject of anything, and the panel keeps no index (decision 28).
+   They are full width on purpose: a 32-character volume name is one
+   unbreakable word, and a narrow box loses it whole (MACOS-NOTES.md, "A
+   StaticText item wraps").  That is what decides where Install went. */
 const mountedDet = {
   det1:'Disk Tools 7.0.1 \u2014 read-only on drive 9.',
   det2:'Path: extents + Device Manager, 2K buffer'
 };
 
-mount('slot6',      Object.assign({images:three, sel:0}, mountedDet), true);
-mount('slot7',      Object.assign({images:three, sel:0}, mountedDet), false);
-mount('slotEmpty',  {images:[], sel:-1,
+mount('slot6',      Object.assign({images:three}, mountedDet), true);
+mount('slot7',      Object.assign({images:three}, mountedDet), false);
+mount('slotEmpty',  {images:[],
                      det1:'No image loaded.',
                      det2:'Click Load Image… to choose one.'}, false);
-mount('slotScroll', {images:five, sel:3, first:1,
+mount('slotScroll', {images:five, first:2,
                      det1:'Utilities.dart \u2014 DART is compressed.',
                      det2:'MacMount cannot mount it.'}, false);
 </script>
