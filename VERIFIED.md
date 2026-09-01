@@ -365,7 +365,7 @@ with an ADB mouse. `make macos9`.
 | the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
 | an image on a **Mac OS Extended** host volume | **✓ mounted** — "Mounted read-only on drive 9" |
 | **the panel's Unmount button puts the volume away** | **✓** |
-| the Trash gesture puts it away | not run — see below |
+| **the Finder puts it away, and the panel notices** | **✓** — Put Away, not the Trash; see below |
 
 **It mounts on Mac OS 9**, and what it took was one thing. `FSFCBLen` is
 4 there and 94 on every system below, so the file control block array
@@ -444,6 +444,28 @@ Mac OS 9 behaves as System 7 does here, not as System 6 does: the Finder
 holds a mounted volume's desktop file open on 6.0.8, so the button is
 refused with `fBsyErr` there and the Trash is the gesture that works.
 `MACOS-NOTES.md` has that, and this tier now extends it upward.
+
+**And the other caller.** `--put-away` has the FINDER do it — decision
+16's other gesture, Command-Y on the selected volume. Mac OS 9 asks
+first, in the wording it uses for a disk that is not ejectable: "really
+want to remove the disk … from the desktop? It will not appear on the
+desktop when the computer is restarted." That is decision 27's
+`diskInPlace = 8` being read back to us. OK, and the volume goes.
+
+The panel then reports **"No image loaded"** — not merely "no volume".
+It was not asked to unmount anything and had no way of knowing; being
+brought to the front is when it looks, and what it found was the volume
+gone (decision 28). That is the case `mac/mm_cdev.c` describes as "the
+user drags the volume to the Trash and the Finder unmounts it without
+telling anybody", reached on this tier for the first time.
+
+*What is NOT run here is the drag itself.* Two attempts put the drop
+about twenty-five pixels wide of the Trash, which the Finder reads as
+"leave the icon here" — so the volume was merely moved and the panel went
+on reporting it mounted. The mid-drag photograph is what said so, and it
+is why this tier uses Put Away: the same request to the Finder, made by a
+gesture that cannot miss. The drag is exercised on the Plus and on the
+Quadra.
 
 *And the mounted volume opens in the Finder*, which is what every tier
 below shows and what says the File Manager walked the image's own catalog
@@ -1524,12 +1546,14 @@ corrected. An image made from a real disk already has one. See
   stands in its place is `unit_hfsplus_real.c`, which compares all six
   megabytes rather than sixty-two blocks, but on the host rather than on
   the machine.
-- **The Trash gesture on Mac OS 9.** The panel's Unmount button is run
-  there now; dragging the volume to the Trash is not. It is implemented
-  in the harness (`tools/qemu/panel.py --trash`) and two attempts died at
-  OpenBIOS on a host whose other core was busy. Both routes are run on
-  the Plus and on the Quadra, and decision 33's teardown is the same code
-  either way.
+- **The Trash DRAG on Mac OS 9**, as opposed to Put Away. Both teardown
+  callers are run there — the panel's button and the Finder's — but the
+  Finder's is asked for with Command-Y, because two attempts at the drag
+  landed about twenty-five pixels wide of the Trash and the Finder read
+  that as moving the icon. It is the same request and the same teardown;
+  what is unexercised is this tier's pointer over a small target, which
+  is a fact about the harness rather than about MacMount. The drag itself
+  is run on the Plus and on the Quadra.
 - **The catalog route TAKEN on any system below Mac OS 9.** It is
   cross-checked everywhere — MMProbe asks for the catalog's answer on
   every tier and prints `catalog agrees 1` — but the capture only uses

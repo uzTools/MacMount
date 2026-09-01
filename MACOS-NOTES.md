@@ -864,6 +864,37 @@ for another emulator on the host before looking at anything else. The
 entry above has the `ps` line. Waiting is the fix; there is nothing to
 change here.
 
+### Mac OS 9 asks before putting a non-ejectable volume away, and says why
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+Command-Y on a mounted MacMount volume — decision 16's "Put Away", the
+Finder's own route to the same teardown — brings up
+
+    Do you really want to remove the disk "Test Volume" from the
+    desktop?  It will not appear on the desktop when the computer is
+    restarted.
+
+which is the wording the Finder uses for a disk it cannot eject.  That is
+**decision 27 being read back**: our drive queue entry says
+`diskInPlace = 8`, non-ejectable, because that is the byte that makes the
+System 6 Finder's Trash gesture work at all.  The alert is the cost of
+it, one system up, and OK is the default button.
+
+The volume then goes, and the panel — which is a cdev and remembers
+nothing — reports **"No image loaded"** on its next activation rather
+than "no volume".  It was not asked to unmount anything and had no way of
+knowing; looking is what it does when it comes to the front.
+
+*And the drag does not work on this tier's pointer.*  Two attempts put
+the drop about twenty-five pixels wide of the Trash, which the Finder
+reads as "leave the icon here": the volume is moved, not put away, and a
+run that did not look at the mid-drag photograph would have reported a
+volume that was still mounted.  Put Away is the same request by a gesture
+that cannot miss.
+
+*Where:* `tools/qemu/panel.py --put-away`, `--unmount`.
+
 ### The Mac OS 9 tier needs a core, and says so as a boot that never ends
 
 *Found on:* QEMU `mac99`, on a two-core host shared with another

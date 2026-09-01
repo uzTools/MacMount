@@ -30,7 +30,7 @@ rule is not task-scoped and never was.
     grep -n '^#' MACOS-NOTES.md      # every heading, with its line number
     sed -n '584,606p' MACOS-NOTES.md  # the one entry, at the numbers that gave
 
-`MACOS-NOTES.md` needs no index of its own: it is 58 entries whose
+`MACOS-NOTES.md` needs no index of its own: it is 59 entries whose
 *headings are the facts*, so grepping the headings tells you whether the
 thing you are about to do has already cost somebody an afternoon. Do that
 before touching driver or Mac code, every time. It costs about 400 tokens.

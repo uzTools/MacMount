@@ -2613,6 +2613,28 @@ the gesture that works, while System 7 lets the button through. 9.2.2
 lets it through too, so the `fBsyErr` branch is a 6.0.8 path and nothing
 above it has ever taken one.
 
-`--trash` is implemented beside it and has not run: two attempts died at
-OpenBIOS with the host's other core busy. `VERIFIED.md` carries it as a
-gap rather than as done.
+### And the other caller
+
+`--put-away` has the **Finder** do it instead — decision 16's other
+gesture, Command-Y on the selected volume. Mac OS 9 asks first, in the
+wording it keeps for a disk it cannot eject: "It will not appear on the
+desktop when the computer is restarted." That is decision 27's
+`diskInPlace = 8` being read back to us, one system above the Finder it
+was chosen for.
+
+The volume goes, and the panel then says **"No image loaded"** — not
+merely "no volume". It was never asked to unmount anything and had no way
+of knowing; being brought to the front is when it looks. That is the case
+`mac/mm_cdev.c` describes as "the user drags the volume to the Trash and
+the Finder unmounts it without telling anybody", reached here for the
+first time.
+
+**The drag itself does not survive this tier's pointer**, and finding
+that out was the useful part. Two attempts put the drop about twenty-five
+pixels wide of the Trash, which the Finder reads as "leave the icon
+here" — so the volume was merely moved and the panel went on reporting it
+mounted. The run photographs the drag while it is still held, and that
+frame is what said so; without it this would have been a third run
+puzzling over a panel that looked wrong. Put Away is the same request to
+the Finder by a gesture that cannot miss, and the drag stays exercised on
+the Plus and on the Quadra.

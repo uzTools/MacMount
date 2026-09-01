@@ -658,8 +658,8 @@ macos9: macapp cdev
 	# application context; the Trash is the Finder asking.
 	python3 tools/qemu/panel.py --unmount \
 	    -o build/qemu/panel-macos9-unmount.png
-	python3 tools/qemu/panel.py --trash \
-	    -o build/qemu/panel-macos9-trash.png
+	python3 tools/qemu/panel.py --put-away \
+	    -o build/qemu/panel-macos9-putaway.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

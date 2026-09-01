@@ -71,7 +71,6 @@ UNMOUNT_BTN = item_centre(130, 177, 150, 247)
 # route out.
 VOLUME_WINDOW_CLOSE = (18, 35)
 VOLUME_ICON = (753, 180)
-TRASH = (753, 548)
 
 # Standard File on Mac OS 9.2.2, all measured.  The buttons are where
 # System 7 and Mac OS 8 put them and the rows are the same 18 apart; it is
@@ -391,10 +390,13 @@ def main():
                     help="after mounting, put the volume away with the "
                          "panel's Unmount button — the caller asking, in "
                          "application context (decision 33)")
-    ap.add_argument("--trash", action="store_true",
-                    help="after mounting, put the volume away by dragging "
-                         "it to the Trash — the Finder asking, which is "
-                         "the route a user actually takes (decision 16)")
+    ap.add_argument("--put-away", action="store_true",
+                    help="after mounting, have the FINDER put the volume "
+                         "away — decision 16's other gesture, Command-Y on "
+                         "the selected volume.  The same request as "
+                         "dragging it to the Trash, which is what the Plus "
+                         "and the Quadra do; this tier's pointer cannot "
+                         "hit the Trash reliably")
     ap.add_argument("--fragment-host", action="store_true",
                     help="before copying the image, fill the host volume "
                          "with filler and throw away every second file, so "
@@ -516,16 +518,34 @@ def main():
             mac.click(*PANEL_TITLE)
             mac.click(*UNMOUNT_BTN)
             mac.shot(stem + "-9-unmounted.png", settle=5.0)
-        elif args.trash:
-            # The Finder asking, which is decision 16: dragging the
-            # volume to the Trash puts it away.  A different path to the
-            # same teardown, and the one a user actually reaches for.
+        elif args.put_away:
+            # The Finder asking, which is decision 16 — and by the OTHER
+            # gesture that decision names.
+            #
+            # Dragging to the Trash is what the Plus and the Quadra do,
+            # and it does not survive this tier's pointer: two runs put
+            # the drop twenty-five pixels wide of the can, which the
+            # Finder reads as "leave the icon here", so the volume was
+            # merely moved and the panel went on reporting it mounted.
+            # The mid-drag photograph is what said so.
+            #
+            # Put Away is Command-Y, it acts on the selection, and a
+            # selection made by typing a name cannot land in the wrong
+            # place.  It is the same request to the Finder and therefore
+            # the same teardown; what it does not exercise is the drag,
+            # which two other tiers do.
             mac.click(*VOLUME_WINDOW_CLOSE)
-            mac.drag(VOLUME_ICON[0], VOLUME_ICON[1], TRASH[0], TRASH[1])
-            mac.shot(stem + "-9-trash.png", settle=3.0)
-            # Mac OS 8 asks before putting a volume away and 9 may too;
-            # Return takes the default button, and does nothing if there
-            # is no alert to take it on.
+            select_on_desktop(mac, VOLUME_NAME)
+            mac.shot(stem + "-9-selected.png", settle=1.5)
+            mac.key("meta_l-y")
+            # Mac OS 9 asks first, as Mac OS 8 does: "…really want to
+            # remove the disk … from the desktop?  It will [not
+            # appe]ar on the desktop when the [compu]ter is restarted."
+            # That wording is the Finder talking about a NON-ejectable
+            # disk, which is what decision 27 makes our drive queue entry
+            # — the byte that produces the behaviour decision 16 asks
+            # for.  OK is the default button.
+            mac.shot(stem + "-9b-confirm.png", settle=2.0)
             mac.key("ret")
             mac.shot(stem + "-10-put-away.png", settle=5.0)
             # And then the panel, which is the only thing that can say
