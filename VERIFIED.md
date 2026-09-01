@@ -363,7 +363,7 @@ with an ADB mouse. `make macos9`.
 | the map agrees with the disk, 62 blocks each way | ✓ both |
 | a file read back through the mounted volume | ✓ both |
 | the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
-| an image on a **Mac OS Extended** host volume | **built, and unrun here** — see below |
+| an image on a **Mac OS Extended** host volume | **✓ mounted** — "Mounted read-only on drive 9" |
 
 **It mounts on Mac OS 9**, and what it took was one thing. `FSFCBLen` is
 4 there and 94 on every system below, so the file control block array
@@ -413,11 +413,31 @@ fixture, not a sample of it. Two mutations of the record offsets were
 confirmed to turn it red. The disk is in `qemu/`, uncommitted; the test
 skips without it.
 
-*The Mac-side half is compiled and unrun.* `host_volume`'s wrapper
-arithmetic, the panel's lazy four-kilobyte buffer and its retry have
-never executed on a Macintosh: two attempts died with the X server going
-out from under them while another project drove its own emulators on this
-host. `OPEN_ITEMS.md` §2.5 has the two commands that close it.
+*And the Mac-side half has now run.* `tools/qemu/panel.py --host-disk`,
+on a disk `mkdisk.py --extended` had Drive Setup initialise: the Finder
+copies `Test.img` onto the Extended volume, Load Image picks it off
+**that** volume, and Mount gives
+
+    Test.img
+    Raw image, HFS, 800K
+    Read-only  ☑  Locked. Change it in the Finder's Get Info.
+    Volume: Test Volume
+    Mounted read-only on drive 9.
+
+So the wrapper arithmetic, the HFS+ volume header, the 4096-byte catalog
+walk and the panel's lazy four-kilobyte buffer all ran on a Macintosh,
+and decision 35's lock bit was set on an HFS+ volume too. "Volume: Test
+Volume" is the name the File Manager read out of the image **through the
+composed map**, so the map is right at least as far as the volume it
+presents.
+
+*What that run does not show is the mounted volume being OPENED*, which
+every tier below does show. A step for it is in `tools/qemu/panel.py`
+(`-8-volume-open`) and **has never produced a frame**: the runs after it
+was added either stalled at OpenBIOS or missed the Finder drag, on a host
+whose other core was busy. It is two actions after the evidence above is
+already photographed, so it costs nothing to leave in place, and it is
+listed under "Never run anywhere" until it does.
 
 *Incidentally measured off that disk:* its catalog uses 4096-byte nodes
 and its extents overflow tree uses 1024 — which is how the first mutation
@@ -1463,12 +1483,19 @@ corrected. An image made from a real disk already has one. See
   is `drEmbedSigWord`. A volume with `H+` at offset 0 — one formatted by
   something other than Drive Setup — is covered on the host and by
   nothing else.
-- **An image MOUNTED off an HFS+ volume, on a Macintosh.** The parsers
-  are checked against a real Drive Setup disk on the host and the
-  Mac-side wiring is compiled and unrun. `OPEN_ITEMS.md` §2.5.
+- **The mounted volume opened in the Finder on Mac OS 9.** Shown on
+  every tier below; the step exists here and has not yet run — see the
+  Mac OS 9 section. What HAS run there is the mount itself and the
+  panel reading the volume's name through the composed map.
 - **A file on an HFS+ volume in more than eight extents.** Refused by
   name — the HFS+ extents overflow walker is not written — and no run has
   produced the refusal.
+- **A fragmented image on an HFS+ volume at all.** Every HFS+ run so far
+  is one the Finder copied onto a freshly initialised volume, which is
+  the least fragmented case there is. The HFS side has `--fragment` and
+  `--deep-tree` for exactly this; the HFS+ side has nothing equivalent,
+  because nothing on Linux writes HFS+ and the fragmenting would have to
+  be done by the Macintosh.
 - **The catalog route TAKEN on any system below Mac OS 9.** It is
   cross-checked everywhere — MMProbe asks for the catalog's answer on
   every tier and prints `catalog agrees 1` — but the capture only uses

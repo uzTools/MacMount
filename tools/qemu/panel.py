@@ -137,7 +137,49 @@ def type_ahead(name):
     return tuple(c.lower() for c in name[:5] if c.isalnum())
 
 
-def copy_image(mac, stem, volume):
+# The volume inside the image, which is what a successful mount puts on
+# the desktop.  Matches the fixture every tier uses.
+VOLUME_NAME = "Test Volume"
+
+
+def select_on_desktop(mac, name):
+    """Bring the Finder forward and select a desktop icon by name.
+
+    The only pointing is a click on empty desktop, which cannot miss
+    anything that matters; the rest is type-ahead.
+    """
+    mac.click(*DESKTOP)
+    mac.key(*type_ahead(name))
+
+
+def check_copied(disk, image_path):
+    """Did the Finder's drag actually land?
+
+    **Without this the run reports success for having done nothing.** A
+    drag that misses puts the file on the desktop of a locked CD, or
+    nowhere, and every step after it goes on photographing a Finder — one
+    such run produced a "mounted" frame and a "volume open" frame that
+    were both just windows, and exited 0.
+
+    Checked by CONTENT rather than by the catalog: the first four
+    kilobytes of the image have to appear somewhere in the disk, which
+    says the data was written and not merely that a name was.  Reading
+    the file while QEMU has it open is safe — the host page cache is what
+    both are looking at.
+    """
+    with open(image_path, "rb") as f:
+        want = f.read(4096)
+    with open(disk, "rb") as f:
+        blob = f.read()
+    if want not in blob:
+        raise SystemExit(
+            "panel: the Finder did not copy the image onto the host "
+            "volume — the drag missed.  %s is the last thing it drew"
+            % os.path.join(os.path.dirname(disk), "panel-macos9-extended"
+                                                  "-d0-mid-drag.png"))
+
+
+def copy_image(mac, stem, volume, disk, image_path):
     """Have the Finder put Test.img on the host disk.
 
     Nothing on Linux writes HFS+, so an image reaches a Mac OS Extended
@@ -156,11 +198,7 @@ def copy_image(mac, stem, volume):
     it — a drag from the wrong place would otherwise copy nothing and
     look like a Finder that had refused.
     """
-    def select_on_desktop(name):
-        mac.click(*DESKTOP)
-        mac.key(*type_ahead(name))
-
-    select_on_desktop(BOOT_VOLUME)
+    select_on_desktop(mac, BOOT_VOLUME)
     mac.key("meta_l-o")
     mac.shot(stem + "-a-boot-volume.png", settle=3.0)
 
@@ -170,7 +208,7 @@ def copy_image(mac, stem, volume):
              CD_TITLE_MOVED[1] + IMAGE_IN_WINDOW[1])
 
     # The destination, open, before anything is dragged at it.
-    select_on_desktop(volume)
+    select_on_desktop(mac, volume)
     mac.key("meta_l-o")
     mac.drag(HOST_TITLE[0], HOST_TITLE[1],
              HOST_TITLE_MOVED[0], HOST_TITLE_MOVED[1])
@@ -186,6 +224,7 @@ def copy_image(mac, stem, volume):
              before_release=lambda: mac.shot(stem + "-d0-mid-drag.png",
                                              settle=0.4, park=False))
     mac.shot(stem + "-d-image-copied.png", settle=10.0)
+    check_copied(disk, image_path)
 
     mac.click(*PANEL_TITLE)
     mac.shot(stem + "-e-panel-again.png", settle=2.0)
@@ -262,7 +301,7 @@ def main():
 
         volume = BOOT_VOLUME
         if args.host_disk:
-            copy_image(mac, stem, args.host_volume)
+            copy_image(mac, stem, args.host_volume, host, args.image)
             volume = args.host_volume
 
         mac.click(*LOAD_BTN)
@@ -294,6 +333,17 @@ def main():
         # mount this build makes anyway.
         mac.click(*MOUNT_BTN)
         mac.shot(stem + "-7-mounted.png", settle=6.0)
+
+        # And open it, which is the difference between a volume appearing
+        # and a volume READING.  The panel saying "Volume: Test Volume"
+        # already means the File Manager read block 2 of the image
+        # through our map; a window listing what is inside means it
+        # walked the catalog as well.  Every tier below shows this; on
+        # this one it is the only evidence available, because the probe
+        # cannot build an HFS+ test disk — nothing on Linux writes one.
+        select_on_desktop(mac, VOLUME_NAME)
+        mac.key("meta_l-o")
+        mac.shot(stem + "-8-volume-open.png", settle=4.0)
     print("panel: %s and the sequence after it (Mac OS 9.2.2, mac99, %d MB)"
           % (out, args.ram))
 

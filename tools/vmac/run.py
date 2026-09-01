@@ -52,32 +52,50 @@ class Display:
         # XPutImage into, and on an 8-bit server the first PutImage dies
         # with BadMatch a few seconds after boot, taking the emulator with
         # it.  The failure looks like "the emulator never started".
-        r, w = os.pipe()
-        self.proc = subprocess.Popen(
-            ["Xvfb", "-displayfd", str(w), "-screen", "0", size,
-             "-nolisten", "tcp"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(w,))
-        os.close(w)
-        got = b""
-        with os.fdopen(r, "rb") as pipe:
+        # A HIGH display number, chosen here rather than by Xvfb.
+        #
+        # `-displayfd` picks the lowest free one, which is `:0` on a host
+        # where nothing else is running — and `:0` is the number every
+        # convention points at.  An X client started without DISPLAY set
+        # goes there; so does anything tidying up "the" X server.  Two
+        # runs of this harness died mid-sequence with
+        #
+        #     X connection to :0 broken (explicit kill or server shutdown)
+        #
+        # taking QEMU down with them, while a sibling project drove its
+        # own emulators on the same host.  Whatever killed it, `:0` is the
+        # number to be somewhere else from.
+        #
+        # Spread by process id as well, so two runs of this harness cannot
+        # pick the same one, and stepped upward past any that is taken.
+        base = 40 + (os.getpid() % 40)
+        self.num = None
+        for num in range(base, base + 24):
+            if os.path.exists("/tmp/.X%d-lock" % num):
+                continue
+            # Xvfb's own stderr, kept rather than discarded.  Three
+            # runs have died with the server going away mid-sequence and
+            # nothing to say why, because this was DEVNULL: the harness
+            # reported an ImageMagick error several steps later and the
+            # cause was already gone.  A server that dies should leave a
+            # note.
+            self._log = open("/tmp/mm-xvfb-%d.log" % num, "wb")
+            self.proc = subprocess.Popen(
+                ["Xvfb", ":%d" % num, "-screen", "0", size, "-nolisten", "tcp"],
+                stdout=subprocess.DEVNULL, stderr=self._log)
+            self.num = num
             for _ in range(200):
-                chunk = pipe.read()
-                if chunk:
-                    got += chunk
+                if self.proc.poll() is not None:
                     break
+                if subprocess.run(["xdotool", "getdisplaygeometry"],
+                                  env=self.env(),
+                                  capture_output=True).returncode == 0:
+                    return
                 time.sleep(0.05)
-        if not got.strip().isdigit():
             self.close()
-            raise SystemExit("run: Xvfb did not report a display number")
-        self.num = int(got.strip())
-
-        for _ in range(200):
-            if subprocess.run(["xdotool", "getdisplaygeometry"],
-                              env=self.env(), capture_output=True).returncode == 0:
-                return
-            time.sleep(0.05)
-        self.close()
-        raise SystemExit("run: Xvfb never accepted clients")
+            self.num = None
+        raise SystemExit("run: no free X display between :%d and :%d"
+                         % (base, base + 23))
 
     @property
     def name(self):

@@ -807,6 +807,34 @@ Two consequences worth having:
 *Where:* `mac/mm_probe.c` (`async block`, `async tries`),
 `driver/mm_drvr.c` (`nDeferred`).
 
+### Pinning the run to one core moves the pointer, and the drag misses
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, run under `taskset -c 2` to leave
+the host's other core to a sibling project.
+
+The pointer here is relative and Mac OS scales what the ADB mouse
+reports **by how fast the reports arrive** — the entry above on
+calibration is about that. Pinning QEMU to a single core changes how fast
+they arrive, so a calibration measured in one scheduling regime is being
+spent in another, and the aim drifts by a hundred pixels or so.
+
+Unpinned, the Finder drag that copies an image onto the host volume
+landed every time. Pinned, it picked up the icon **two along** from the
+one it had selected, and the run went on to photograph a Finder and exit
+0 — because nothing checked.
+
+*What is done about it:* `tools/qemu/panel.py` now verifies the copy by
+CONTENT before going any further — the first four kilobytes of the image
+have to appear somewhere in the disk — and stops by name if it did not
+land. The aiming itself is not fixed; a run that needs the Finder drag
+wants the whole machine, and one that does not (`panel.py` with no
+`--host-disk`) is unaffected because the panel's own buttons are large
+and its clicks are closed-loop.
+
+*What this does NOT affect:* anything that does not aim at a small
+moving target. The mount itself, the probe, and the panel's own buttons
+are all fine on one core.
+
 ### A shared host means a shared X server, and yours can vanish mid-run
 
 *Found on:* this host, twice, with another project driving Mini vMac

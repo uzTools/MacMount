@@ -2409,3 +2409,66 @@ is six bytes plus a name in UTF-16, so its length is always even and the
 rounding never fires on a real volume. Both the source and the test now
 say so, and say what those two cases actually pin — the offset itself,
 which twenty checks catch if it moves by one.
+
+## M43 — the Mac OS Extended mount, on the machine
+
+M42 built HFS+ host-volume reading and left one thing outstanding: the
+Macintosh half was compiled and unrun. It has run.
+
+    Test.img
+    Raw image, HFS, 800K
+    Read-only  ☑  Locked. Change it in the Finder's Get Info.
+    Volume: Test Volume
+    Mounted read-only on drive 9.
+
+On Mac OS 9.2.2, with the image on a volume **Drive Setup initialised as
+Mac OS Extended** and the Finder copied onto it — the disk a real Mac OS
+9 machine has. So the wrapper arithmetic, the HFS+ volume header, the
+4096-byte catalog walk and the panel's lazy four-kilobyte buffer all ran
+on a Macintosh, and decision 35's lock bit was set on an HFS+ volume too.
+"Volume: Test Volume" is the image's own volume name, read by the File
+Manager through the composed map.
+
+The whole run was pinned to one core (`taskset -c 2`), leaving the host's
+other one to a sibling project.
+
+### Three harness findings, and one of them is the important kind
+
+**Pinning moves the pointer.** Mac OS scales what the ADB mouse reports
+by how fast the reports arrive, so a calibration measured in one
+scheduling regime is spent in another: unpinned, the Finder drag that
+copies the image landed every time; pinned, it picked up the icon **two
+along** from the one it had selected. `MACOS-NOTES.md` has it. The
+panel's own buttons are unaffected — they are large and the clicks are
+closed-loop — so only the run that needs the Finder is fragile on one
+core.
+
+**And that run reported success for having done nothing.** The drag
+missed, `untitled` stayed at "0 items", and the sequence went on to
+photograph a Finder and exit 0 — producing a "mounted" frame and a
+"volume open" frame that were both just windows. This is the failure this
+project keeps meeting and it had reached the newest harness within a day
+of it being written.
+
+So `panel.py` now checks the copy **by content**: the first four
+kilobytes of the image have to appear somewhere in the disk before
+anything after it runs, which says the data was written and not merely
+that a name was. The next run failed by name, at the right step, with the
+mid-drag photograph named in the message.
+
+**And Xvfb's stderr is kept rather than discarded.** Three runs died with
+the X server going away mid-sequence and nothing to say why, because it
+was `DEVNULL` — the harness reported an ImageMagick error several steps
+later and the cause was already gone. A server that dies leaves a note
+now. The displays also moved off `:0`, which was a guess that turned out
+not to be the cause; the note stays because taking the conventional
+display number on a shared host is still a bad idea.
+
+### What is left, which is one photograph
+
+The mounted volume has not been **opened** in the Finder on this tier,
+which every tier below shows. The step is in the harness and has not come
+out of a run: the attempts after it was added stalled at OpenBIOS twice
+or missed the drag, on a host whose other core was busy. It runs after
+the evidence above is already photographed, so it costs nothing to leave
+in place, and `VERIFIED.md` carries it as a gap rather than as done.

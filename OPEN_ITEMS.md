@@ -504,19 +504,17 @@ Reading a Mac OS Extended host volume is **built** — decision 38, because
 Drive Setup makes one by default and a real Mac OS 9 machine's images are
 therefore on one. What is left is two things, and neither is design.
 
-**The Mac-side wiring has not run on a Macintosh.** The parsers are
-verified against a disk Drive Setup wrote and the Finder copied a file
-onto (`tests/unit_hfsplus_real.c`, which reads all 800K back through the
-extents it found), and `mac/mm_mac.c`'s half — the wrapper arithmetic in
-`host_volume`, the panel's lazy four-kilobyte buffer, the retry — is
-compiled and unrun. Closing it is one command on a quiet host:
+**Both halves have run.** The parsers against a disk Drive Setup wrote
+and the Finder copied a file onto (`tests/unit_hfsplus_real.c`, all 800K
+read back through the extents it found), and the Mac side on the machine:
+`tools/qemu/panel.py --host-disk` mounts an image off a Mac OS Extended
+volume and reports "Mounted read-only on drive 9".
 
-    python3 tools/qemu/mkdisk.py --extended     # once
-    python3 tools/qemu/panel.py  --host-disk
-
-Two attempts died with the X server going out from under them while
-another project drove its own emulators on the same host; `MACOS-NOTES.md`
-has that.
+What is left of it is one photograph. The mounted volume has not been
+**opened** in the Finder on this tier, which every tier below shows; the
+step is in the harness and has not yet come out of a run, because the
+runs after it was added stalled at OpenBIOS or missed the Finder drag on
+a contended host. `VERIFIED.md` carries it as a gap.
 
 **A file in more than eight extents is refused by name.** An HFS+ catalog
 record holds eight descriptors, and the extents overflow tree that holds

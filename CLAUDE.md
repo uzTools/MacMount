@@ -563,7 +563,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M42 is done. **Do not re-plan or re-do any
+Everything through milestone M43 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.
@@ -579,9 +579,10 @@ record is the table below, and `VERIFIED.md` is what to believe.
   `FSFCBLen` and by nothing else, and the other route is exercised on
   every tier — MMProbe asks for both answers and prints whether they
   agree. **A Mac OS Extended host volume is read rather than refused**
-  since decision 38, which is what a real Mac OS 9 disk is; the parsers
-  are checked against a disk Drive Setup wrote, and the Mac-side wiring
-  has not yet had a machine run. `VERIFIED.md`.
+  since decision 38, which is what a real Mac OS 9 disk is — measured
+  both ways: the parsers against a disk Drive Setup wrote, and the
+  mount itself on the machine, "Mounted read-only on drive 9".
+  `VERIFIED.md`.
 - **Four file systems, on the same drive queue entry, with no code
   selected by file system:** HFS, MFS, ISO 9660 and High Sierra. ISO 9660
   and High Sierra go through Apple's Foreign File Access, which does
