@@ -82,7 +82,8 @@ x=87. Shown at 2&times;. Coordinates in the captions are <code>DITL</code> coord
 Every control acts on the row it is in, so there is no selection and the panel keeps no index.
 Row one is mounted, so its <b>Unload</b> is grey: unmount it first. The two lines at the bottom
 report the last action, which is what the panel does today with <code>lastStatus</code> and
-<code>lastErr</code>.
+<code>lastErr</code>. The first of the two says what the image is, in full &mdash; the sector
+size the row had to drop is here; the second says what the mount is, and by which path.
 </p>
 <div class="slot" id="slot6"></div>
 
@@ -269,14 +270,29 @@ const five = three.concat([
    mounted:false, locked:true}
 ]);
 
-/* The bottom two lines report the LAST ACTION — there is no selection to
-   be the subject of anything, and the panel keeps no index (decision 28).
-   They are full width on purpose: a 32-character volume name is one
-   unbreakable word, and a narrow box loses it whole (MACOS-NOTES.md, "A
-   StaticText item wraps").  That is what decides where Install went. */
+/*
+ * The bottom two lines report the LAST ACTION — there is no selection to
+ * be the subject of anything, and the panel keeps no index (decision 28).
+ *
+ * One line each, and the split is what gives the sector form somewhere to
+ * live: line 1 is THE IMAGE, in full, which is what the row's 28-character
+ * type line had to abbreviate — 'ISO 9660 · 650.2 MB' up there is
+ * 'ISO 9660 · 2048-byte sectors · 650.2 MB' down here.  Line 2 is THE
+ * MOUNT: the volume's full name (decision 15), where it landed, and the
+ * path taken to it (decision 14).
+ *
+ * Both are full width on purpose.  A 32-character volume identifier is one
+ * unbreakable word, and a narrow box loses it whole (MACOS-NOTES.md, "A
+ * StaticText item wraps") — which is what decides where Install went.
+ *
+ * The strain to watch is on line 2, where those two decisions share 44
+ * characters: a volume called something 32 characters long leaves no room
+ * for the path.  Rows at 45 pixels instead of 50 would buy a third line
+ * and settle it.
+ */
 const mountedDet = {
-  det1:'Disk Tools 7.0.1 \u2014 read-only on drive 9.',
-  det2:'Path: extents + Device Manager, 2K buffer'
+  det1:'Disk Copy 4.2 · HFS · 512-byte · 1.4 MB',
+  det2:'Disk Tools 7.0.1 on drive 9 · extents, 2K'
 };
 
 mount('slot6',      Object.assign({images:three}, mountedDet), true);
@@ -285,8 +301,8 @@ mount('slotEmpty',  {images:[],
                      det1:'No image loaded.',
                      det2:'Click Load Image… to choose one.'}, false);
 mount('slotScroll', {images:five, first:2,
-                     det1:'Utilities.dart \u2014 DART is compressed.',
-                     det2:'MacMount cannot mount it.'}, false);
+                     det1:'DART: compressed, cannot be mounted.',
+                     det2:'Utilities.dart is loaded but not mounted.'}, false);
 </script>
 </body>
 </html>
