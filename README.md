@@ -20,6 +20,13 @@ press Mount, and the volume appears — you can open it in the Finder, read
 what is inside it, and drag it to the Trash to put it away. Unload lets go
 of the image again.
 
+The panel is a **list**: every image you load gets a row of its own, with
+its own Mount and its own Unload, and a scroll bar arrives when there are
+more than three. How many of them can be mounted *at the same time* is
+what the machine can afford rather than a number we chose — two at once
+run on System 7, while a Macintosh Plus at the 1 MB floor has system-heap
+room for one and the panel says so instead of finding out.
+
 That has been done by the mouse on a Macintosh Plus under System 6.0.8 at
 the 1 MB floor target, on the same machine under 7.0.1, on a Quadra 650
 under Mac OS 8.1, and on a Power Macintosh G4 under Mac OS 9.2.2 — where

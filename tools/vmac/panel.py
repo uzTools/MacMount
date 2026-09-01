@@ -517,7 +517,7 @@ def await_shutdown(dpy, work, timeout=180):
 # and every stopping point still leaves a photograph behind.
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
-             delete_only=False, by_hand=False):
+             delete_only=False, by_hand=False, both_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1041,6 +1041,28 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*MOUNTED_DISK[system], count=2)
         mac.shot("volume-2-window", settle=4.0)
 
+    def mount_second_row():
+        """Mount the second image, from ITS OWN row.
+
+        The one click this whole tier exists for now.  The first image is
+        still mounted and still in row 0, so the second image's Mount is
+        the one in row 1 — a different button, belonging to a different
+        image, and pressing row 0's would have mounted nothing and looked
+        identical from outside.
+        """
+        mac.click(*row_btn(system, 1, "mount"))
+        mac.shot("mounted-both", settle=3.0)
+
+    def both_on_desktop():
+        """Close the panel and photograph the desktop.
+
+        Two volumes at once is the claim, and this is the frame that can
+        show it: the panel's own rows are our code reporting on itself,
+        while the desktop is the Finder's answer to the same question.
+        """
+        mac.click(*CLOSE_BOX[system])
+        mac.shot("both-on-desktop", settle=4.0)
+
     def log_app():
         """Read the driver's log back with MMLog, and save it to a file.
 
@@ -1243,6 +1265,24 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                         ("after", reactivate_after_teardown),
                         ("close", close_panel), ("log", log_app)]
 
+    if both_only:
+        # Two images mounted AT ONCE, which is the thing the list exists
+        # for and the one claim no earlier run could make: every sequence
+        # before this one mounted, unmounted, and only then mounted again.
+        #
+        # What it targets, rather than what it happens to pass through
+        # (decision 24): the second Mount is pressed in ROW 1 while row 0
+        # still holds a mounted volume, so a panel that had one mount slot,
+        # or rows that all drove the same image, fails here and nowhere
+        # else.  The driver's log is the third witness — two `mount`
+        # events, two drive numbers, neither one torn down.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("mount", mount),
+                ("load2", choose_second), ("mount2", mount_second_row),
+                ("desktop", both_on_desktop), ("log", log_app)]
+
     if unload_only:
         # Load an image and let it go again, which is the whole of what
         # Unload does and needs nothing mounted to show it.  Short because
@@ -1315,19 +1355,36 @@ def item_centre(system, top, left, bottom, right):
     return (ox + (left + right) // 2, oy + (top + bottom) // 2)
 
 
-# The three buttons, from the rectangles in mm_cdev.r.  They moved down
-# ten pixels when the track line was added above them; a stale copy of a
-# rectangle here is a click on nothing, followed by fifteen steps aimed at
-# a screen that never appeared.
-LOAD_BTN = {s: item_centre(s, 6, 89, 26, 199) for s in CP_ORIGIN}
-UNLOAD_BTN = {s: item_centre(s, 6, 207, 26, 297) for s in CP_ORIGIN}
-MOUNT_BTN = {s: item_centre(s, 130, 89, 150, 169) for s in CP_ORIGIN}
-UNMOUNT_BTN = {s: item_centre(s, 130, 177, 150, 247) for s in CP_ORIGIN}
-# Item 14, the third button in the action row.  Unmount gave it twenty
-# pixels off its right edge; every one of these is computed from the
-# rectangle in mac/mm_cdev.r rather than read off a screenshot, so a
-# layout change moves the clicks with it.
-INSTALL_BTN = {s: item_centre(s, 130, 255, 150, 318) for s in CP_ORIGIN}
+# The two buttons at the top, from the rectangles in mm_cdev.r.  Every
+# one of these is computed from that file rather than read off a
+# screenshot, so a layout change moves the clicks with it — a stale copy
+# of a rectangle here is a click on nothing, followed by fifteen steps
+# aimed at a screen that never appeared.
+LOAD_BTN = {s: item_centre(s, 36, 89, 56, 199) for s in CP_ORIGIN}
+INSTALL_BTN = {s: item_centre(s, 36, 255, 56, 318) for s in CP_ORIGIN}
+
+# The list, which is where everything about an image now happens: three
+# rows of 44 pixels starting at y=59, each with its own Unload and its own
+# Mount — and Mount is the same button as Unmount, retitled.  Row 0 is
+# what every sequence here uses, because a sequence that loads one image
+# is looking at row 0; the function is what a multi-image run needs.
+ROW_TOP, ROW_HEIGHT = 59, 44
+
+
+def row_btn(system, slot, which):
+    """Unload or Mount, in row `slot`.  Rectangles from mac/mm_cdev.r."""
+    top = ROW_TOP + slot * ROW_HEIGHT
+    if which == "unload":
+        return item_centre(system, top + 1, 227, top + 21, 297)
+    return item_centre(system, top + 23, 227, top + 43, 297)
+
+
+UNLOAD_BTN = {s: row_btn(s, 0, "unload") for s in CP_ORIGIN}
+MOUNT_BTN = {s: row_btn(s, 0, "mount") for s in CP_ORIGIN}
+# Unmount is not a second button any more.  It is the same one with a
+# different title, which is why these two are the same point — and why a
+# run that presses Mount and then Unmount presses the same pixel twice.
+UNMOUNT_BTN = MOUNT_BTN
 # The box Install puts up when it has NOT found the files, and its
 # Choose... button.  Not a dict and not derived from CP_ORIGIN: the DLOG's
 # rectangle is in GLOBAL coordinates and it is noAutoCenter, so the box
@@ -1336,12 +1393,13 @@ INSTALL_BTN = {s: item_centre(s, 130, 255, 150, 318) for s in CP_ORIGIN}
 # {153, 268, 173, 338} and {153, 178, 173, 248}.
 INSTALL_CHOOSE = (76 + (268 + 338) // 2, 86 + (153 + 173) // 2)
 INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
-# And the read-only checkbox, from the same table.  It is permanently
+# And the read-only checkbox, which is now one per row.  It is permanently
 # inactive — what it shows is the image file's own locked bit and the place
 # to change that is the Finder's Get Info — so nothing clicks it; the
 # coordinates are here because the write sequence below still names them
 # and will need them again if writing comes back.
-WRITE_CHECK = {s: item_centre(s, 92, 89, 108, 249) for s in CP_ORIGIN}
+WRITE_CHECK = {s: item_centre(s, ROW_TOP + 29, 94, ROW_TOP + 44, 219)
+               for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.
@@ -1562,6 +1620,8 @@ def photo_tag(args):
     this tier is that the evidence is a picture somebody looked at.
     """
     tag = "sys" + args.system
+    if getattr(args, "both", False):
+        tag += "-both"
     # The whole name, extension and all.  A .bin and the .cue beside it
     # share a stem, and a run of each is a run of two different things —
     # one mounts and one is refused by name — so a tag made from the stem
@@ -1649,6 +1709,8 @@ def main():
                     help="default: the floor for the system chosen — 1 MB "
                          "for System 6, 4 MB for System 7, which will not "
                          "boot in less")
+    ap.add_argument("--both", action="store_true",
+                    help="load two images and mount BOTH, at the same time")
     ap.add_argument("--unload", action="store_true",
                     help="load an image and let it go again, and stop "
                          "there.  Nothing is mounted: what this asks is "
@@ -1986,7 +2048,8 @@ def main():
         for name, step in sequence(mac, args.system, rows, args.write,
                                    args.unload, args.getinfo,
                                    args.install, args.reactivate,
-                                   args.delete_image, args.by_hand):
+                                   args.delete_image, args.by_hand,
+                                   args.both):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

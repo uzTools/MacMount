@@ -481,6 +481,22 @@ DCtlPtr mm_mac_dce_for(short drvrRef);
  */
 short mm_mac_our_drive(short drvrRef);
 
+/*
+ * Every drive queue entry .MacMount is serving, in queue order, up to
+ * `max` of them, and how many there were.
+ *
+ * The same question as mm_mac_our_drive and the same one walk, asked once
+ * now that there can be more than one volume up at a time: the panel
+ * reconciles its rows against this on every null event, so a volume that
+ * went away without telling anybody — the Finder's Trash, which is the
+ * ordinary way out — is noticed wherever it was in the list.
+ *
+ * Order is the drive queue's, which is not the order the panel mounted
+ * them in and is not relied on for anything; the drive number is the
+ * identity.
+ */
+short mm_mac_our_drives(short drvrRef, short *drives, short max);
+
 /* The volume reference number mounted on a drive, or 0 if none is. */
 short mm_mac_volume_on_drive(short driveNum);
 

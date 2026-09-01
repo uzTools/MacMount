@@ -38,7 +38,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 
 | Layer | Varies? | Notes |
 |---|---|---|
-| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. **And a period-style cdev does behave under 9.2.2's Appearance Manager** — run, on QEMU's `mac99`: the panel opens in Platinum chrome at the size the System 6 `DITL` gives it, with the right controls enabled and disabled, and its buttons can be clicked. One rectangle serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, and `VERIFIED.md` has them. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
+| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. **And a period-style cdev does behave under 9.2.2's Appearance Manager** — run, on QEMU's `mac99`: the panel opens in Platinum chrome at the size the System 6 `DITL` gives it, with the right controls enabled and disabled, and its buttons can be clicked. One rectangle serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, and `VERIFIED.md` has them. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of the images that are loaded, one row each, with Unload and Mount on the row itself, and what the state actually is. How many of them may be mounted at once is the machine's answer rather than ours — decision 40. |
 | File system | yes | The volume INSIDE an image. (The volume the image FILE sits on is the Image-file-access row, and may be HFS or HFS+ — decision 38.) HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under 7.0.1 and 7.5.3, with no code of ours added for it. MFS is also the one thing that does *not* survive the climb: Mac OS 8.1 refuses it with `extFSErr`, because Apple took it out of the File Manager after System 7. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `VERIFIED.md` § `With Apple's external file system installed`. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. Same section of `VERIFIED.md`. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC — and that last clause is no longer only a design claim: MMProbe, which is the same 68K code, runs on a Power Macintosh G4 under Mac OS 9.2.2's own 68K emulator. No native PPC driver — mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38): on Mac OS 9 it is normally Mac OS Extended, which Drive Setup writes as HFS+ inside an HFS wrapper. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
@@ -593,6 +593,58 @@ relitigate — and what tells you when a new situation is the same shape.
     run is at the 1 MB floor (decision 34's rule, which is not only for
     resident structures — a cdev's code is loaded into that heap too).
 
+40. **The panel is a list, and how many of its images may be mounted at
+    once is the machine's answer rather than ours.**
+
+    *The list.* One row per loaded image: the name, what the image is,
+    the read-only tick box, and two buttons — Unload beside the name,
+    Mount beside the box, which is the panel's old top-to-bottom pairing
+    repeated inside the row. Both act on the row they are in, so there is
+    no selection and the panel keeps no index of one (decision 28), and
+    the destructive button cannot be aimed at the wrong image. Three rows
+    are visible; the fourth image brings the scroll bar to life. Unload is
+    grey while that row's volume is up, because the open image file is
+    what stops the image being deleted out from under a mounted volume.
+
+    *A row is not a capture, and that is what makes six of them
+    affordable.* An `MMCapture` carries a whole `MMExtentMap` and is the
+    better part of two kilobytes; six would be six kilobytes of System 6
+    system heap held for the length of a visit, which is decision 34's
+    failure exactly. So a row keeps only where the file is — about 150
+    bytes — and **Mount captures again**. That is cheaper and it is also
+    righter: the file may have moved, been replaced or been made
+    unreadable since it was loaded, and asking the machine at the moment
+    of use is decision 28 arriving in the one place the panel was not
+    obeying it.
+
+    *The capacity is asked for, at both ends, and never assumed.* A
+    mounted volume costs the **System 6 system heap** far more than the
+    driver's own slot: the File Manager's control blocks and buffers come
+    out of the same fixed heap, and it does not check every allocation it
+    makes. So there are two gates and both ask rather than reason.
+    `.MacMount` takes a mount slot at Open only if the heap still holds
+    `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for and given
+    straight back, which is decision 13 in its plainest form. And the
+    panel refuses a mount when the largest free block is under
+    `MM_MOUNT_HEADROOM`, **by name, with the number in the sentence**.
+
+    *Measured, because the failure it prevents is a machine that stops.*
+    On a Macintosh Plus at the 1 MB floor with one volume mounted the
+    system heap had 4482 bytes free and a largest block of 3196, and a
+    second `PBMountVol` filled the screen with stripes: no error, no log,
+    nothing to report. **More RAM does not help** — the same run at 4 MB
+    died identically, because that heap is sized at boot — while System
+    7.0.1, whose heap grows, mounts both volumes on the same machine and
+    the same build. So the floor gets one mount and a sentence saying
+    why, and it gets 1.5 KB back as well, because a slot the machine
+    cannot afford is not taken. `MACOS-NOTES.md` has the numbers.
+
+    *This is decision 12 with a number in it.* Simultaneous mounts were
+    always going to be an addition gated by capability rather than a
+    second code path, and the gate turned out to be measurable at
+    runtime — which is better than a version test and better than a
+    constant, because it is also right on the machine nobody has tried.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -636,11 +688,16 @@ record is the table below, and `VERIFIED.md` is what to believe.
   including seams that fall inside a volume block and inside a sector's
   payload, and including runs found by descending an extents overflow
   tree more than one leaf deep. A format that cannot be mounted is refused *by name*.
-- **There is a control panel**, and it has been driven by the mouse on
+- **There is a control panel, and it is a list**: one row per loaded
+  image, each with its own Unload and its own Mount, and a scroll bar
+  when there are more than three. It has been driven by the mouse on
   System 6.0.8 at the 1 MB floor, on 7.0.1, on Mac OS 8.1 and on Mac OS
   9.2.2: it picks an image with Standard File, mounts it, the volume
   appears on the desktop and opens in the Finder, and dragging it to the
   Trash puts it away. One layout serves 6, 7, 7.5, 8.1 and 9.2.2.
+  **Two volumes at once run on System 7.0.1 and are refused by name on a
+  Macintosh Plus at the floor**, where the system heap has room for one —
+  decision 40, and the panel says so rather than finding out.
 - **Every mount is read-only**, and what protects an image is the image
   file's own locked bit, which loading sets (decision 35). Writing into a
   shadow file was built and measured on a Macintosh Plus and is now

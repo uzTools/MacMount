@@ -160,11 +160,63 @@ static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
 {
     int i;
 
-    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+    for (i = 0; i < st->maxMounts; i++) {
         if (st->mount[i].inUse && st->mount[i].driveNumber == drive)
             return &st->mount[i];
     }
     return (MMMount *)0;
+}
+
+/*
+ * Park the image file of a mount that has just been torn down, for
+ * somebody who may call the File Manager to close.
+ *
+ * One slot per mount, because with more than one volume up there can be
+ * more than one teardown before anybody comes to collect: the Finder
+ * puts both away, no control panel is running, and a single field would
+ * have kept the second reference number and lost the first — a file open
+ * until the machine is restarted, which is what this whole mechanism
+ * exists to prevent.
+ *
+ * A number that will not fit is dropped rather than allowed to overwrite
+ * one already waiting.  It cannot happen — there are as many slots as
+ * mounts and a mount must be torn down to fill one — and if it ever does,
+ * leaking a reference number beats closing somebody else's file.
+ */
+static void drvr_park_orphan(MMDriver *st, int16_t refNum)
+{
+    int i;
+
+    if (refNum == 0)
+        return;
+    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+        if (st->orphanRefNum[i] == 0) {
+            st->orphanRefNum[i] = refNum;
+            return;
+        }
+    }
+    mm_log_event(&st->log, "orphanfull", refNum, 0);
+}
+
+/*
+ * Hand one back and forget it, which is the only way it is ever read: a
+ * reference number given out twice is one that gets closed twice, and by
+ * the second time it names somebody else's file.  The caller asks again
+ * until this returns 0.
+ */
+static int16_t drvr_take_orphan(MMDriver *st)
+{
+    int i;
+
+    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+        if (st->orphanRefNum[i] != 0) {
+            int16_t ref = st->orphanRefNum[i];
+
+            st->orphanRefNum[i] = 0;
+            return ref;
+        }
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -180,6 +232,7 @@ static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
 short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
 {
     MMDriver *st;
+    int       slots;
 
     (void)pb;
 
@@ -193,14 +246,62 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
                                          an error, and must not allocate a
                                          second block */
 
-    st = (MMDriver *)NewPtrSysClear((Size)sizeof(MMDriver));
-    if (st == (MMDriver *)0)
-        return (short)memFullErr;
+    /*
+     * How many mounts this machine gets, decided by asking it.
+     *
+     * Every slot is a whole composed extent map, so four of them are
+     * about four kilobytes of System 6 system heap that is spent at Open
+     * whether or not anybody mounts anything (decision 34: an unreachable
+     * field is not free, because the block is made once and never grown).
+     * A Macintosh Plus at the 1 MB floor shares that heap with the Finder
+     * and the control panel and may not have it.
+     *
+     * So the count is not a constant and not a version test and not
+     * FreeMem, which reports the zone it feels like rather than the one
+     * NewPtrSysClear will use: the block is simply asked for, and if the
+     * heap says no the request comes down by one and is asked again.  That
+     * is decision 13 in its plainest form — the machine answers, and a
+     * machine with room for one mount gets exactly what shipped before
+     * this.
+     *
+     * It also survives the failure that is not exhaustion: the system heap
+     * fragments, so a smaller block can succeed where a larger one failed
+     * with the same free total (MACOS-NOTES.md).
+     */
+    slots = MM_DRVR_MAX_MOUNTS;
+    for (;;) {
+        st = (MMDriver *)NewPtrSysClear(MM_DRVR_BYTES(slots));
+        if (st != (MMDriver *)0) {
+            Ptr spare;
 
-    st->magic  = MM_DRVR_MAGIC;
-    st->refNum = dce->dCtlRefNum;
+            /*
+             * Room for the slots is not the question.  The question is
+             * whether taking them leaves the File Manager enough to mount
+             * a volume in, and the way to ask is to ask FOR it: one
+             * allocation of the reserve, given straight back.  NewPtrSys
+             * rather than FreeMem or MaxBlock, because those report a
+             * zone and this reports the answer.
+             */
+            if (slots == 1)
+                break;
+            spare = NewPtrSys(MM_DRVR_HEAP_RESERVE);
+            if (spare != (Ptr)0) {
+                DisposePtr(spare);
+                break;
+            }
+            DisposePtr((Ptr)st);
+            st = (MMDriver *)0;
+        }
+        if (slots == 1)
+            return (short)memFullErr;
+        slots--;
+    }
+
+    st->magic     = MM_DRVR_MAGIC;
+    st->refNum    = dce->dCtlRefNum;
+    st->maxMounts = (int16_t)slots;
     mm_log_init(&st->log, st->logBuf, MM_DRVR_LOG_BYTES);
-    mm_log_event(&st->log, "open", st->refNum, 0);
+    mm_log_event(&st->log, "open", st->refNum, slots);
 
     dce->dCtlStorage = (Handle)st;
     drvr_mark(8);                 /* and succeeded */
@@ -224,7 +325,7 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
      * holding a reference to a unit table slot that no longer exists,
      * which is not a recoverable state for the user.
      */
-    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+    for (i = 0; i < st->maxMounts; i++) {
         if (st->mount[i].inUse) {
             mm_log_event(&st->log, "closebusy", st->mount[i].driveNumber, 0);
             return (short)fBsyErr;
@@ -662,7 +763,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
         return (short)paramErr;
 
     mnt = (MMMount *)0;
-    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+    for (i = 0; i < st->maxMounts; i++) {
         if (!st->mount[i].inUse) {
             mnt = &st->mount[i];
             break;
@@ -770,7 +871,7 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      * volume when the user drags it to the Trash, with no control panel
      * anywhere.
      */
-    st->orphanRefNum    = mnt->imageRefNum;
+    drvr_park_orphan(st, mnt->imageRefNum);
     mnt->imageRefNum    = 0;
 
     mnt->inUse = 0;
@@ -998,6 +1099,11 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
      * a reference number handed out twice is one that gets closed twice,
      * and by then it names somebody else's file.
      *
+     * ONE PER CALL, and 0 when there are no more.  With several volumes
+     * up there can be several waiting — the Finder can put them all away
+     * with nobody running to notice — so the caller asks again until it
+     * gets 0 rather than once and stopping.
+     *
      * No mount is looked up first, deliberately — the drive this
      * belonged to is gone, which is the whole reason there is anything
      * to collect.
@@ -1010,9 +1116,8 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
            shadow file of a writable mount and is now always 0 — kept in
            the reply so a caller written against either version reads the
            same two longs and closes the same one file. */
-        mm_put_be32(p + 0, (uint32_t)(int32_t)st->orphanRefNum);
+        mm_put_be32(p + 0, (uint32_t)(int32_t)drvr_take_orphan(st));
         mm_put_be32(p + 4, 0);
-        st->orphanRefNum    = 0;
         return (short)noErr;
     }
 

@@ -84,74 +84,150 @@ data 'mach' (-4064, "MacMount", purgeable) {
 };
 
 /*
+ * The scroll bar down the right of the list.
+ *
+ * A real Control Manager scroll bar rather than two little buttons,
+ * because the Dialog Manager tracks a control in a dialog item for us:
+ * the thumb is dragged, the value is set, and the panel is told which
+ * item was hit.  Its rectangle is here AND in the DITL below, identical,
+ * because a Control item takes its bounds from the CNTL and the DITL
+ * rectangle is what everything else measures from.
+ *
+ * Maximum 0 to begin with, which is a scroll bar with nothing to scroll:
+ * the panel sets it to the number of images past the three that fit, and
+ * makes it inactive when that is none.  Inactive rather than absent,
+ * because the bar is where a user looks to find out whether there is
+ * more, and an empty one says no.
+ */
+/*
+ * Written as bytes rather than through a template, because Retro68's
+ * RIncludes has no 'CNTL' one — the same reason 'nrct' and 'mach' above
+ * are bytes.  The layout is Inside Macintosh's: the rectangle, the
+ * value, visible, the maximum, the minimum, the procID, the refCon, and
+ * a Pascal string for the title.
+ */
+data 'CNTL' (4064, "MacMount list", purgeable) {
+    $"003A 012E 00C0 013E"      /* {58, 302, 192, 318}                 */
+    $"0000"                     /* value: the top of the list          */
+    $"0100"                     /* visible, and the fill byte after it */
+    $"0000"                     /* maximum, set from the image count   */
+    $"0000"                     /* minimum                             */
+    $"0010"                     /* scrollBarProc                       */
+    $"0000 0000"                /* refCon                              */
+    $"00"                       /* no title                            */
+};
+
+/*
  * The items, appended to a dialog that already has some of its own.  The
- * numbers here are what mm_cdev.c calls kChooseBtn and the rest, and the
+ * numbers here are what mm_cdev.c calls kLoadBtn and the rest, and the
  * Control Panel adds its own item count to every one of them.
  *
- * Static text is disabled so that clicking it reports nothing.  Only the
- * four buttons are things to press: item 4 is a checkbox the code keeps
- * permanently inactive, because what it shows is the image file's own
- * locked bit and the place to change that is the Finder's Get Info.
+ * ---- the shape ----
  *
- * Four lines of state at the bottom, and they are not decoration:
- * decision 3 puts the reason beside the disabled checkbox, decision 14
- * puts the selected path on screen, and decision 15 puts the full volume
- * name beside the truncated one.
+ * Two lines of explanation, the button that loads an image, and then a
+ * list: one row per loaded image, three rows of it visible, and a scroll
+ * bar when there are more.  A row is 44 pixels and three lines — the
+ * name, what the image is, and then the read-only tick box with the one
+ * button that says Mount or Unmount.
+ *
+ * The rows are VIEWPORTS and not images.  There are three of them
+ * whatever happens; which image each shows is pan->first plus its slot,
+ * and an unoccupied row is hidden rather than blanked, because a hidden
+ * control cannot be clicked and a blank one can.
+ *
+ * ---- why the numbers are what they are ----
+ *
+ * The panel is 253 pixels tall on System 6 and that is measured, not
+ * chosen, so everything below is subtraction.  Three lines of report at
+ * the bottom take 56 of them, because the middle one is two lines deep:
+ * an ISO 9660 volume identifier is 32 characters, decisions 14 and 15
+ * both want a line, and a sentence that does not fit does not overflow —
+ * it wraps into a box too short to show it and the second half is never
+ * drawn (MACOS-NOTES.md, "A StaticText item wraps").
+ *
+ * A row's two columns never overlap: text runs from x=94 to x=219 and
+ * the buttons from x=227 to x=297.  That is what let the row shrink from
+ * 50 pixels to 44 to pay for the third report line without anything
+ * inside it colliding.
+ *
+ * The buttons are 20 pixels tall and 70 wide because a control's title
+ * is drawn in the SYSTEM font, not the panel's Geneva 9: "Unmount" in
+ * Chicago 12 is about 61 pixels, which is what sets the width of the
+ * button column and therefore of the text column beside it.
+ *
+ * Item 1 is the only static text here with words in it.  Everything else
+ * is written by the panel, but this sentence never changes, and a
+ * sentence that never changes belongs where dialog text belongs.
  */
 resource 'DITL' (-4064, "MacMount", purgeable) {
     {
+    /*  1 */ {  2,  89,  30, 318}, StaticText{ disabled,
+                 "Load a disk image and it appears below. Mount it to "
+                 "put its volume on the desktop." },
+    /*  2 */ { 36,  89,  56, 199}, Button    { enabled,  "Load Image\0xC9" },
     /*
-     * Items 3 and 11 are two lines deep, and that is the fix for the only
-     * way this layout can fail: a string longer than its box is not an
-     * error, it is a sentence that stops.  Both of them assemble text
-     * from parts — a container name, a file system, a size and a count of
-     * pieces; an error and what to do about it — so their length is not a
-     * constant anybody can look at and check.  Giving them room to wrap
-     * is cheaper than trimming words until the worst case fits, and
-     * tests/unit_text.c holds them to what fits in two lines.
+     * Install, which is not about an image at all: it copies Apple's
+     * three File Access files out of a disk the user supplies into the
+     * System Folder.  MacMount ships none of it.  OPEN_ITEMS 2.3, and
+     * README.md.
      */
+    /*  3 */ { 36, 255,  56, 318}, Button    { enabled,  "Install\0xC9" },
     /*
-     * Item 12 is the track line, and it sits under item 3 rather than at
-     * the bottom where its number would suggest: the numbers are the
-     * order the Control Panel appends them in and have nothing to do with
-     * where they are drawn.  Everything below it moved up by a few pixels
-     * to make room, which is all the room there was — the panel is 253
-     * pixels tall on System 6 and that is measured, not chosen.
+     * The frame around the list and the divider under the buttons, drawn
+     * by draw_list in mac/mm_cdev.c.  Its rectangle covers both marks so
+     * that both are inside the region the Dialog Manager invalidates for
+     * it, and it is a user item so that the frame is drawn as part of
+     * drawing the dialog rather than by guessing where in an update to
+     * do it.
      */
+    /*  4 */ { 58, 302, 192, 318}, Control   { enabled,  4064 },
+
+    /* ---- row 0, at y=59 ---- */
+    /*  5 */ { 60,  94,  74, 219}, StaticText{ disabled, "" },
+    /*  6 */ { 74,  94,  88, 219}, StaticText{ disabled, "" },
+    /*  7 */ { 88,  94, 103, 219}, CheckBox  { enabled,  "Read-only" },
+    /*  8 */ { 60, 227,  80, 297}, Button    { enabled,  "Unload" },
+    /*  9 */ { 82, 227, 102, 297}, Button    { enabled,  "Mount" },
+
+    /* ---- row 1, at y=103 ---- */
+    /* 10 */ {104,  94, 118, 219}, StaticText{ disabled, "" },
+    /* 11 */ {118,  94, 132, 219}, StaticText{ disabled, "" },
+    /* 12 */ {132,  94, 147, 219}, CheckBox  { enabled,  "Read-only" },
+    /* 13 */ {104, 227, 124, 297}, Button    { enabled,  "Unload" },
+    /* 14 */ {126, 227, 146, 297}, Button    { enabled,  "Mount" },
+
+    /* ---- row 2, at y=147 ---- */
+    /* 15 */ {148,  94, 162, 219}, StaticText{ disabled, "" },
+    /* 16 */ {162,  94, 176, 219}, StaticText{ disabled, "" },
+    /* 17 */ {176,  94, 191, 219}, CheckBox  { enabled,  "Read-only" },
+    /* 18 */ {148, 227, 168, 297}, Button    { enabled,  "Unload" },
+    /* 19 */ {170, 227, 190, 297}, Button    { enabled,  "Mount" },
+
     /*
-     * Item 14 is Install, and it is why item 7 lost twenty pixels: the
-     * action row now holds three buttons where it held two, and the
-     * panel is 253 pixels tall on System 6 with nothing spare below.
-     * Unmount keeps its left edge, so the only coordinate that moved is
-     * a right edge — the harnesses compute their click points from these
-     * rectangles rather than holding pixels of their own.
+     * The report, three lines, one subject each: what the image is, what
+     * the mount is, and which path was used.  The middle one is two
+     * lines deep and the other two are one, which is decision 15's full
+     * volume name and the long refusals having somewhere to go.
+     */
+    /* 20 */ {195,  89, 209, 318}, StaticText{ disabled, "" },
+    /* 21 */ {210,  89, 238, 318}, StaticText{ disabled, "" },
+    /* 22 */ {239,  89, 253, 318}, StaticText{ disabled, "" },
+
+    /*
+     * The frame around the list and the divider under the buttons, drawn
+     * by draw_list in mac/mm_cdev.c.  Its rectangle covers both marks, so
+     * that both are inside the region the Dialog Manager invalidates for
+     * it.
      *
-     * It is the one control here that is not about an image.  What it
-     * installs is Apple's, out of a disk the user supplies; MacMount
-     * ships none of it.  OPEN_ITEMS 2.3, and README.md.
+     * LAST in the list, and that is load-bearing: the rectangle also
+     * contains every row and both buttons above them, and the Dialog
+     * Manager hit-tests in ITEM ORDER and stops at the first rectangle
+     * that contains the click — a disabled item that matches reports
+     * nothing rather than falling through to the item underneath.  At
+     * item 4 this panel drew perfectly and could not be clicked below
+     * the Load button.
      */
-    /*
-     * Item 13 is Unload, and it sits at the TOP beside item 1 for the
-     * same reason: an item's number is the order the Control Panel
-     * appends it in, not where it is drawn.  It pairs with Load the way
-     * Mount and Unmount pair below, and the two rows are deliberately the
-     * same shape — the row that names the image, then the row that
-     * mounts it.
-     */
-    /*  1 */ {  6,  89,  26, 199}, Button    { enabled,  "Load Image\0xC9" },
-    /*  2 */ { 30,  89,  44, 318}, StaticText{ disabled, "" },
-    /*  3 */ { 45,  89,  73, 318}, StaticText{ disabled, "" },
-    /*  4 */ { 92,  89, 108, 249}, CheckBox  { enabled,  "Read-only" },
-    /*  5 */ {110, 103, 124, 318}, StaticText{ disabled, "" },
-    /*  6 */ {130,  89, 150, 169}, Button    { enabled,  "Mount" },
-    /*  7 */ {130, 177, 150, 247}, Button    { enabled,  "Unmount" },
-    /*  8 */ {158,  89, 172, 318}, StaticText{ disabled, "" },
-    /*  9 */ {173,  89, 201, 318}, StaticText{ disabled, "" },
-    /* 10 */ {202,  89, 216, 318}, StaticText{ disabled, "" },
-    /* 11 */ {219,  89, 249, 318}, StaticText{ disabled, "" },
-    /* 12 */ { 74,  89,  88, 318}, StaticText{ disabled, "" },
-    /* 13 */ {  6, 207,  26, 297}, Button    { enabled,  "Unload" },
-    /* 14 */ {130, 255, 150, 318}, Button    { enabled,  "Install\0xC9" }
+    /* 23 */ { 32,  89, 192, 318}, UserItem  { disabled }
     }
 };
 

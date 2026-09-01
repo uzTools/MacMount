@@ -2948,3 +2948,74 @@ which is what makes the box appear. That last run is the only one that
 photographs the box, the only one that exercises Choose… and Standard
 File, and the only one that reaches "Only some were there. Restart, then
 find the rest."
+
+## M52 — the panel becomes a list, and mounts what the machine can afford
+
+One image at a time was a property of the panel, not of the design: the
+driver's mount lookup had been a search over an array since M1 and the
+array had one element. What this milestone did was make the interface a
+list — and then find out, on the machine, what a second mount actually
+costs.
+
+### The list
+
+Three rows of five items in the `DITL`, and a row is a **viewport**
+rather than an image: which image it shows is `pan->first` plus its slot,
+so scrolling moves images past slots and never creates an item. An
+unoccupied row is *hidden* rather than blanked, because a hidden control
+cannot be clicked and a blank one can.
+
+Each row carries both of its own buttons — Unload beside the name, Mount
+beside the read-only tick box — so no control acts on a row other than
+the one it sits in and the panel keeps no selection index (decision 28).
+Unload is grey while that row's volume is up. The frame around the list
+and the divider above it are one user item, drawn by `draw_list`, and the
+scroll bar is a real Control Manager one out of a `CNTL` resource: the
+Dialog Manager tracks the thumb for us and what is left is the arrows and
+the page regions.
+
+The three lines at the bottom are the report of an action, one subject
+each — the image in full, the volume with its whole name, and the path —
+because decisions 14 and 15 had been sharing one line and an ISO 9660
+identifier can be 32 characters on its own.
+
+### A row is not a capture
+
+An `MMCapture` is the better part of two kilobytes and the panel keeps
+**one**, as scratch. A row holds where the file is and nothing else, so
+Mount runs the capture again — which is decision 28 arriving in the one
+place the panel was not obeying it, and which is why a loaded row holds
+no open file at all now.
+
+### Three things the machine had to say
+
+**A disabled dialog item swallows the click.** The list frame's rectangle
+covers every row, and at item 4 the panel drew perfectly and could not be
+clicked below the Load button — the Dialog Manager stops at the first
+rectangle containing the point and reports nothing if that item is
+disabled. The frame is the last item now.
+
+**A code resource may be bigger than 32K; nothing in it may be 32K from
+what it calls.** The cdev reached the 68000's signed 16-bit displacement
+at about 32 KB — `relocation truncated to fit: R_68K_PC16`. `cdev.ld`
+now orders the objects by who calls whom and puts the constants in the
+middle, which leaves nothing more than about 27 KB from its callee.
+
+**The System 6 system heap has room for one mounted volume, not two.**
+With one volume mounted at the 1 MB floor the heap had 4482 bytes free
+and a largest block of 3196; the second `PBMountVol` filled the screen
+with stripes. Four megabytes died identically — that heap is fixed at
+boot — and System 7.0.1 mounted both. So `.MacMount` takes a mount slot
+at Open only if a reserve survives it (the floor now takes one and hands
+back 1.5 KB: `open -32 1`, free 4482 → 5980), and the panel refuses a
+mount whose memory is not there, by name and with the number.
+
+### What ran
+
+`panel.py --both` is the new sequence and it exists for exactly one
+click: the second image's Mount, pressed in **row 1** while row 0 still
+holds a mounted volume. Two volumes on the desktop together on System
+7.0.1; on System 6.0.8 at the floor, "Not enough system memory to mount
+another volume. 2118 bytes free in the system heap." — and a machine that
+is still running. `VERIFIED.md` has the table.
+

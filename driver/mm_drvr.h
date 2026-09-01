@@ -59,10 +59,24 @@
 #define MM_DRVR_SCREEN_MARKS  0
 #endif
 
-/* Only one volume for now.  Simultaneous mounts are an addition gated by
-   capability, not a second code path — decision 12 — so this becomes an
-   array when a machine is known to support it, and nothing else changes. */
-#define MM_DRVR_MAX_MOUNTS 1
+/*
+ * The most volumes this will ever ask to have mounted at once.  NOT what
+ * it gets: mount[] is allocated at Open and the number of slots in it is
+ * st->maxMounts, which is whatever the system heap would give — see
+ * mm_drvr_open.  Every loop here is over maxMounts and never over this.
+ *
+ * Simultaneous mounts are an addition gated by capability and not a
+ * second code path (decision 12), and the whole of the addition is this
+ * number and the allocation: the lookups were already searches over an
+ * array, because the array was always going to arrive.
+ *
+ * Four because each slot is a whole MMExtentMap — about 1.4 KB — and the
+ * floor target is a Macintosh Plus with a 1 MB system heap it shares with
+ * the Finder and the control panel (decision 34).  A machine that cannot
+ * spare four gets fewer, and one that cannot spare two gets one, which is
+ * exactly what shipped before this.
+ */
+#define MM_DRVR_MAX_MOUNTS 4
 
 /*
  * What the control panel hands the driver to set a mount up.
@@ -247,12 +261,55 @@ typedef struct MMDriver {
      * by the control panel, so no second teardown can happen without a
      * panel visit in between to drain this one.
      */
-    int16_t  orphanRefNum;
-    MMMount  mount[MM_DRVR_MAX_MOUNTS];
+    /*
+     * One per slot rather than one field, and the difference is a file
+     * that stays open until the machine is restarted.  The comment above
+     * used to say a second teardown could not happen without a panel
+     * visit in between to drain the first — true while there was one
+     * mount, and false the moment there are two: the Finder can put both
+     * volumes away with no panel running at all, and a single field would
+     * keep the second reference number and lose the first.
+     */
+    int16_t  orphanRefNum[MM_DRVR_MAX_MOUNTS];
+    /*
+     * How many slots mount[] actually has.  Fixed at Open and never
+     * changed; every loop in the driver is over this and never over
+     * MM_DRVR_MAX_MOUNTS, which is only what Open starts by asking for.
+     */
+    int16_t  maxMounts;
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];
+    /*
+     * Last, and a flexible array member, because the count is decided at
+     * Open by asking the heap rather than by this file: a machine at the
+     * floor gets a smaller block, not a failed one.  Nothing else in the
+     * driver may move to the end of this struct without moving this.
+     */
+    MMMount  mount[];
 } MMDriver;
+
+/* What Open asks NewPtrSysClear for, with n slots. */
+#define MM_DRVR_BYTES(n)  ((Size)sizeof(MMDriver) + (Size)(n) * (Size)sizeof(MMMount))
+
+/*
+ * What Open leaves behind in the system heap after taking its slots.
+ *
+ * Taking a slot is not free to anybody else: a System 6 system heap is
+ * fixed at boot and every volume the File Manager mounts is allocated out
+ * of the same one — and it does not check every allocation it makes, so
+ * running it out is a machine that stops rather than an error anybody
+ * reports.  Measured on a Macintosh Plus at the 1 MB floor: with one
+ * volume mounted the heap had 4482 bytes free and a largest block of
+ * 3196, and a second mount took the machine down.
+ *
+ * So Open asks for slots it can afford rather than slots it can get: it
+ * takes a slot only if the heap still holds this much afterwards, which
+ * on the floor means one slot and about a kilobyte and a half handed
+ * back.  Decision 34, run in the direction it is usually not — the thing
+ * being measured is what is LEFT.
+ */
+#define MM_DRVR_HEAP_RESERVE  ((Size)12288)
 
 #define MM_DRVR_MAGIC  0x4D4D6E74UL   /* 'MMnt' */
 

@@ -252,6 +252,24 @@ short mm_mac_our_drive(short drvrRef)
     return 0;
 }
 
+short mm_mac_our_drives(short drvrRef, short *drives, short max)
+{
+    QHdrPtr q = &LMGetDrvQHdr();
+    DrvQEl *d;
+    short   n = 0;
+
+    if (drvrRef == 0 || drives == 0 || max <= 0)
+        return 0;
+    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
+        if (d->dQRefNum != drvrRef)
+            continue;
+        if (n >= max)
+            break;
+        drives[n++] = d->dQDrive;
+    }
+    return n;
+}
+
 short mm_mac_volume_on_drive(short driveNum)
 {
     QHdrPtr q = &LMGetVCBQHdr();

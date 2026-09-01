@@ -84,35 +84,98 @@
  * that wrong addresses the Control Panel's own items, which is not an
  * error — it is the machine quietly rewriting somebody else's window.
  */
-#define kLoadBtn        1
-#define kFileText       2
-#define kFormatText     3
-#define kLockCheck      4
-#define kReasonText     5
-#define kMountBtn       6
-#define kUnmountBtn     7
-#define kVolumeText     8
-#define kFullNameText   9
-#define kPathText      10
-#define kStatusText    11
 /*
- * The track line, added last and drawn third: an item's number is the
- * order the Control Panel appends it in, not where it sits.  See the
- * rectangles in mac/mm_cdev.r.
+ * Item 1 is the sentence at the top and never changes, so its text is in
+ * the DITL rather than here.
  */
-#define kTracksText    12
-/* Unload, appended after it and drawn at the top beside Load, for the
-   same reason. */
-#define kUnloadBtn     13
+#define kExplText       1
+#define kLoadBtn        2
 /*
- * Install, in the action row beside Mount and Unmount.  It is the only
- * control here that is not about an image: it copies Apple's three File
- * Access files out of a disk the user picked into the System Folder, so
- * that an ISO 9660 image has something on the machine that can read it.
- * The sentence that sends the user to it is the one mm_extfs_hint_text
- * writes after a refused mount.
+ * Install, and the only control here that is not about an image: it
+ * copies Apple's three File Access files out of a disk the user supplies
+ * into the System Folder, so that an ISO 9660 image has something on the
+ * machine that can read it.  The sentence that sends the user to it is
+ * the one mm_extfs_hint_text writes after a refused mount.
  */
-#define kInstallBtn    14
+#define kInstallBtn     3
+/*
+ * The scroll bar down the right of the list.  A real Control Manager
+ * scroll bar out of a CNTL resource, because the Dialog Manager tracks a
+ * control in a dialog item for us: by the time hitDev arrives the thumb
+ * has already been dragged and its value is the new position.  What is
+ * left for us is the arrows and the page regions, which a nil action
+ * procedure does not move — see scroll_hit.
+ */
+#define kScrollBar      4
+
+/*
+ * Three rows of five items, and a row is a VIEWPORT rather than an image:
+ * slot 0 shows whatever image is at the top of the list right now, which
+ * is pan->first plus nothing.  Scrolling moves the images past the slots
+ * and never creates an item.
+ *
+ * Five items because the read-only tick box is one item and carries its
+ * own title, and because the row has two buttons: Unload beside the name,
+ * Mount beside the tick box.  Which line each sits on is not decoration —
+ * it puts the width of the row between the destructive button and the one
+ * that gets pressed all the time.
+ */
+#define kRowBase        5
+#define kRowItems       5
+#define kRowsVisible    3
+
+#define kRowName        0
+#define kRowType        1
+#define kRowLock        2
+#define kRowUnload      3
+#define kRowMount       4
+
+#define kRowItem(slot, which)  ((short)(kRowBase + (slot) * kRowItems + (which)))
+
+/*
+ * The three lines at the bottom, one subject each, and that division is
+ * what makes them fit.
+ *
+ *   kImageText   what the image IS, in full: the container, the file
+ *                system, the size, how many pieces the file is in.  The
+ *                row above had 142 pixels for it and this has 229.
+ *   kVolumeText  what the MOUNT is: where it landed, whether it is
+ *                read-only, and the volume's whole name when the name it
+ *                will display under is a truncation of it (decision 15).
+ *                Two lines deep, because it is also where a refusal
+ *                explains itself and those sentences are long.
+ *   kPathText    which path is being used (decision 14).  The odd one of
+ *                the three: it describes the machine rather than any
+ *                image, so it stands with nothing loaded at all.
+ *
+ * Decisions 14 and 15 shared one line before there was a list, and an
+ * ISO 9660 volume identifier may be 32 characters on its own — long
+ * enough to push the path off the line whose whole purpose is to be
+ * quoted in a bug report.
+ */
+#define kImageText      (kRowBase + kRowItems * kRowsVisible)
+#define kVolumeText     (kImageText + 1)
+#define kPathText       (kImageText + 2)
+
+/*
+ * The frame around the list, and the divider under the Load button: a
+ * user item, which is a rectangle plus a procedure of ours that the
+ * Dialog Manager calls whenever that rectangle has to be drawn — so the
+ * frame arrives in the same update as the items inside it, in the right
+ * order, with no guess about whether updateDev comes before or after the
+ * Dialog Manager has drawn.
+ *
+ * LAST, and that is not tidiness.  Its rectangle contains every row and
+ * both buttons above them, and the Dialog Manager hit-tests items in
+ * ITEM ORDER, stopping at the first rectangle that contains the click; a
+ * DISABLED item that matches reports nothing at all rather than falling
+ * through to the item underneath.  At item 4 this panel drew perfectly
+ * and could not be clicked anywhere below the Load button — every row
+ * button and the scroll bar were dead, and the panel looked like one
+ * that had ignored the mouse.  Anything whose rectangle overlaps another
+ * item's belongs after it.
+ */
+#define kListFrame      (kImageText + 3)
 
 /*
  * The box Install puts up when it has NOT found the files, in
@@ -159,18 +222,59 @@
 #define MM_WRITE_IMPLEMENTED  0
 
 /*
- * Everything the panel remembers, in the one handle cdevValue carries.
+ * How many images may be loaded at once.
  *
- * The capture is in here rather than rebuilt on demand because it holds
- * the open image file: the composed map is a snapshot of where that
- * file's bytes are, and an open file is one nobody can delete out from
- * under a mounted volume.
+ * Not the same number as the driver's mount capacity and deliberately
+ * larger: loading is cheap here — a row costs about 150 bytes and holds
+ * no open file — while a mount costs the driver a whole composed extent
+ * map out of the System 6 system heap.  A user may line six images up and
+ * mount them one at a time; what stops the seventh is this, and what
+ * stops the fifth MOUNT is the driver saying so.
+ */
+#define MM_PANEL_MAX_IMAGES  6
+
+/*
+ * One loaded image.
+ *
+ * What is NOT here is the capture.  An MMCapture carries a whole
+ * MMExtentMap and is the better part of two kilobytes, and six of them
+ * would be six kilobytes of system heap held for the life of a visit to
+ * a control panel — decision 34's failure exactly, and it is the same
+ * discovery that decision made: two structures the panel was keeping
+ * turned out to be scratch.  So there is ONE capture in MMPanel, used by
+ * whichever action is running, and a row keeps only what it takes to run
+ * that capture again: where the file is.
+ *
+ * Which means Mount re-captures rather than remembering, and that is
+ * better than the thing it replaces.  The file may have moved, been
+ * replaced, or been made unreadable since it was loaded, and asking the
+ * machine at the moment of use is decision 28 arriving in the one place
+ * it was not being obeyed.
  */
 typedef struct {
-    short       drvrRef;         /* .MacMount, or 0 if not installed   */
-    short       driveNum;        /* the drive we mounted, or 0         */
-    short       volRef;          /* the volume on it, or 0             */
-    Boolean     haveImage;
+    /* Where the file is, which is all it takes to capture it again.
+       Under System 6 vRefNum is a WORKING DIRECTORY reference number
+       from Standard File, used with dirID zero, and that pair is what
+       mm_mac_capture wants. */
+    short       vRefNum;
+    long        dirID;
+    Str63       fileName;
+
+    /* What the row shows on its second line, already cut to the width
+       the row has — the full version goes to kImageText when this row is
+       what the user last acted on. */
+    Str63       typeText;
+
+    short       driveNum;        /* the drive it is mounted on, or 0    */
+    short       volRef;          /* the volume on it, or 0              */
+    /*
+     * The image file, open for exactly as long as the volume is mounted
+     * on it and never otherwise: the composed map names where that file's
+     * bytes are, and an open file cannot be deleted out from under a
+     * mounted volume.  A row that is merely loaded holds nothing open,
+     * which is why six of them cost nothing but their own bytes.
+     */
+    short       imageRefNum;
     /*
      * The image file's own locked bit — 1, 0, or -1 when the File Manager
      * would not say.  Not a preference of ours and not remembered: it is
@@ -180,20 +284,29 @@ typedef struct {
      * panel tells the user to take.
      */
     short       fileLocked;
-    OSErr       lockErr;         /* what setting it said, at load time */
-    MMStatus    lastStatus;      /* what capture said                  */
-    OSErr       lastErr;         /* what the last mount or unmount said */
+    OSErr       lockErr;         /* what setting it said, at load time  */
     /*
-     * What the last Install did, for as long as this visit lasts.  Not a
-     * preference and not remembered between visits (decision 28): it is
-     * the report of an action, exactly as lastErr is, and any other
-     * action clears it — a panel that still said "Installed." after a
-     * mount would be answering a question nobody had just asked.
+     * True for a volume that was already up when the panel opened — a
+     * previous visit, MMProbe, anything.  There is no image file behind
+     * it and no capture that could be run again, so it offers Unmount
+     * and nothing else, and it disappears when it is unmounted rather
+     * than falling back to a loaded row that could not be mounted.
      */
-    Boolean          installTried;
-    MMInstallOutcome install;
-    OSErr            installErr;
-    Boolean     chose;           /* an image has been chosen this visit */
+    Boolean     adopted;
+} MMRow;
+
+typedef struct {
+    short       drvrRef;         /* .MacMount, or 0 if not installed   */
+
+    short       nRows;
+    short       first;           /* the image showing in slot 0        */
+    MMRow       row[MM_PANEL_MAX_IMAGES];
+
+    /*
+     * The scratch, and the reason a row is 150 bytes rather than two
+     * kilobytes: one capture at a time, belonging to whichever action is
+     * running and to nothing afterwards.
+     */
     MMCapture   cap;
     MMMacWork   work;
     MMMountSpec spec;
@@ -239,6 +352,30 @@ static void pcatp(unsigned char *p, const unsigned char *q)
     for (i = 1; i <= q[0] && n < 254; i++)
         p[++n] = q[i];
     p[0] = n;
+}
+
+/*
+ * Copy into a fixed buffer, and stop.
+ *
+ * pset and pcat guard at 254 because they are for Str255s.  A row's
+ * fields are Str63 — six of them per row, and the difference is a
+ * kilobyte of System 6 system heap — so anything that goes into one goes
+ * through here, where the limit is the buffer's own rather than the
+ * Pascal string type's.  Nothing that reaches it today is anywhere near:
+ * an HFS file name is 31 characters and the type line is cut to the
+ * width of the column first.  It exists because the next thing to be put
+ * in a row will not know that.
+ */
+static void pcopy(unsigned char *dst, const unsigned char *src,
+                  unsigned char max)
+{
+    unsigned char n = src[0], i;
+
+    if (n > max)
+        n = max;
+    dst[0] = n;
+    for (i = 1; i <= n; i++)
+        dst[i] = src[i];
 }
 
 static void pcatnum(unsigned char *p, long v)
@@ -306,14 +443,6 @@ static void set_text(DialogPtr dlg, short base, short which,
     InvalRect(&box);
 }
 
-static void set_ctext(DialogPtr dlg, short base, short which, const char *text)
-{
-    Str255 p;
-
-    pset(p, text);
-    set_text(dlg, base, which, p);
-}
-
 /*
  * Enable or disable a button or checkbox.  255 is the Control Manager's
  * "inactive", and it both greys the control and makes it stop responding,
@@ -378,71 +507,80 @@ static MMWriteDenial panel_denial(const MMPanel *pan)
     return pan->cap.denial;
 }
 
-static void describe_image(MMPanel *pan, unsigned char *out)
+/*
+ * Cut a string to a width, with an ellipsis, using the font that will
+ * actually draw it.
+ *
+ * This is the whole defence against the failure MACOS-NOTES.md calls "A
+ * StaticText item wraps": the Dialog Manager wraps at a SPACE and then
+ * draws as many lines as the box is tall, so one character too many in a
+ * one-line box does not overflow — it loses everything after the last
+ * space, and a 32-character volume name after a label disappears
+ * completely.  A row's name column is 142 pixels and an HFS file name may
+ * be 31 characters, so this is not a corner case, it is Tuesday.
+ *
+ * StringWidth rather than a character count because the count is a proxy:
+ * the font is proportional, the panel's is Geneva 9 (use_panel_font), and
+ * the exact answer is a trap call away.  What comes back can therefore be
+ * trusted to fit, which is the only property that matters — a string that
+ * fits cannot wrap, and one that cannot wrap cannot vanish.
+ *
+ * The ellipsis is 0xC9, which is what the Macintosh character set puts
+ * there and what every period application used.
+ */
+static void fit_line(unsigned char *s, short width)
+{
+    if (StringWidth(s) <= width)
+        return;
+    while (s[0] > 1) {
+        s[0]--;
+        s[s[0]] = 0xC9;
+        if (StringWidth(s) <= width)
+            return;
+        s[0]--;                      /* drop the ellipsis and one more */
+    }
+}
+
+/*
+ * What the image IS, from the capture that is in hand.
+ *
+ * Both callers have just run a capture into pan->cap, which is the only
+ * time this can be answered at all: a row does not keep one (see MMRow),
+ * so this text is built at the moment of the action and then held as
+ * pan->imageLine until the next one.
+ */
+static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 {
     const MMImageInfo *info = &pan->cap.info;
 
     pset(out, "");
-    if (!pan->haveImage) {
+    if (status != kMMOk) {
         /*
          * A refusal by name, which is the whole point of having names
-         * for them.  Detection names the format when it recognised
-         * one in order to refuse it — a DART archive, a .dmg — and
-         * that is worth more here than the status, which for every
-         * one of them is the same sentence.
+         * for them.  Detection names the format when it recognised one
+         * in order to refuse it — a DART archive, a .dmg — and that is
+         * worth more here than the status, which for every one of them
+         * is the same sentence.
          *
-         * `lastStatus` is checked as well as `chose`, and that is not
-         * belt and braces.  An image can be chosen, loaded and then let
-         * go of with nothing having gone wrong: the Finder puts the
-         * volume away, and on its next activation the panel finds the
-         * volume gone and drops the image — `forget_image` clears
-         * `haveImage` and leaves `chose` alone, because only the Unload
-         * button means the user is done choosing.  That state has
-         * nothing to report, and without this the panel reported it as
-         * "OK", which is a status string standing where a description of
-         * an image belongs and tells the user nothing.
-         *
-         * Found on Mac OS 8.1, which is where the state is reachable by
-         * the mouse: its Trash gesture removes the drive as well as the
-         * volume, so the panel comes back to having nothing rather than
-         * to System 7's stranded drive.
+         * The host first, because a refusal that is about the machine
+         * must not be reported as one about the image.  Both arrive as
+         * kMMErrUnsupported, whose text is "Format recognised but not
+         * supported" — which Mac OS 9.2.2 said about an ordinary raw HFS
+         * image, and which sends the user to look for another image when
+         * no image would work.
          */
-        if (pan->chose && pan->lastStatus != kMMOk) {
-            /*
-             * The host first, because a refusal that is about the machine
-             * must not be reported as one about the image.  Both arrive
-             * as kMMErrUnsupported, whose text is "Format recognised but
-             * not supported" — which Mac OS 9.2.2 said about an ordinary
-             * raw HFS image, and which sends the user to look for another
-             * image when no image would work.
-             *
-             * "MacMount does not support this system" used to stand where
-             * the first three now do, and it is gone because it is no
-             * longer true of any system: a File Manager whose control
-             * blocks cannot be read is a route change and not a refusal.
-             * What is left is about the DISK the image sits on — Mac OS
-             * Extended, which is what Drive Setup makes by default and
-             * whose extents this does not read; a disk whose directory
-             * block is not where it must be; and a directory that does
-             * not list the file the File Manager just opened.  The first
-             * has an action behind it, which is why it names the format
-             * rather than shrugging.
-             */
-            if (pan->cap.hostRefusal == kMMHostHFSPlus)
-                pcat(out, "Not enough memory for that disk's catalog.");
-            else if (pan->cap.hostRefusal == kMMHostVolume)
-                pcat(out, "Cannot read that disk's directory.");
-            else if (pan->cap.hostRefusal == kMMHostCatalog)
-                pcat(out, "That disk does not list the image file.");
-            else if (pan->cap.hostRefusal == kMMHostNoDriver)
-                pcat(out, "That volume has no disk driver.");
-            else if (info->refused != kMMFormatUnknown)
-                pcat(out, mm_format_text(info->refused));
-            else
-                pcat(out, mm_status_text(pan->lastStatus));
-        } else {
-            pcat(out, "No image loaded.");
-        }
+        if (pan->cap.hostRefusal == kMMHostHFSPlus)
+            pcat(out, "Not enough memory for that disk's catalog.");
+        else if (pan->cap.hostRefusal == kMMHostVolume)
+            pcat(out, "Cannot read that disk's directory.");
+        else if (pan->cap.hostRefusal == kMMHostCatalog)
+            pcat(out, "That disk does not list the image file.");
+        else if (pan->cap.hostRefusal == kMMHostNoDriver)
+            pcat(out, "That volume has no disk driver.");
+        else if (info->refused != kMMFormatUnknown)
+            pcat(out, mm_format_text(info->refused));
+        else
+            pcat(out, mm_status_text(status));
         return;
     }
 
@@ -471,6 +609,7 @@ static void describe_image(MMPanel *pan, unsigned char *out)
         pcat(out, ", partition ");
         pcatnum(out, (long)info->partIndex + 1);
         pcat(out, " of ");
+        pcat(out, "");
         pcatnum(out, (long)info->partCount);
     }
 }
@@ -481,11 +620,12 @@ static void describe_image(MMPanel *pan, unsigned char *out)
  * A mixed-mode disc — a data track and the soundtrack after it, which is
  * a great many Macintosh CD-ROMs — mounts from a bare .bin looking
  * exactly like a single-track disc, and a panel that says nothing about
- * the audio is telling the user there is none.  So the line is shown
- * whenever the image is a CD track, and when no sheet was picked it says
- * so, with what to pick instead: nothing goes looking for one, and this
- * line is where the user finds that out.
+ * the audio is telling the user there is none.  So the sentence is
+ * produced whenever the image is a CD track, and when no sheet was found
+ * it says so, with what to pick instead.
  *
+ * It goes on the VOLUME line rather than beside the description, and
+ * only when that line has room for a second sentence — see report_load.
  * Nothing here is a decision: capture settled all of it, once, and this
  * is the sentence it wrote.
  */
@@ -494,8 +634,6 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
     const MMImageInfo *info = &pan->cap.info;
 
     pset(out, "");
-    if (!pan->haveImage)
-        return;
     /* A floppy image has no tracks to describe, and a line about them
        would be a line about nothing. */
     if (pan->cap.cueState == kMMCueAbsent
@@ -510,50 +648,270 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
         pcat(out, mm_cue_state_text(pan->cap.cueState));
 }
 
+/* ------------------------------------------------------------------ */
+/* The three lines at the bottom                                       */
+/* ------------------------------------------------------------------ */
+
 /*
- * Redraw everything from the state.  One function, called after every
- * action, so that "what the panel says" and "what is true" cannot drift:
- * there is no path that changes one without the other.
+ * How much of the SYSTEM heap is left, and the biggest block in it.
+ *
+ * Not a curiosity.  A System 6 system heap is fixed at boot and does not
+ * grow with RAM (MACOS-NOTES.md), and everything a mount needs comes out
+ * of it: the driver's state, the File Manager's control block and volume
+ * buffers for the new volume, and this panel's own storage.  A machine
+ * that has run out has no way to say so — the File Manager's allocations
+ * are not all checked — so the only safe thing is to ask before mounting
+ * rather than to find out afterwards.
+ *
+ * FreeMem is the total and MaxBlock the largest run; the second is the
+ * one that decides whether an allocation succeeds, because a heap this
+ * small fragments (decision 34).
  */
-static void refresh(MMPanel *pan, DialogPtr dlg, short base)
+static void sys_heap(long *freeOut, long *biggestOut)
 {
-    /*
-     * Mounted means there is a VOLUME, not that there is a drive.  The two
-     * come apart: a drive queue entry with nothing mounted on it is what is
-     * left when something unmounts the volume without telling us, and a
-     * panel that read the drive queue alone would report a mount that is
-     * not there — which is the one thing these four lines must never do.
-     */
-    Boolean mounted   = (pan->volRef != 0);
-    Boolean stranded  = (pan->driveNum != 0 && pan->volRef == 0);
-    Boolean volLocked = false;
-    Str255  s;
+    THz save = GetZone();
 
-    /* ---- the image ---- */
+    SetZone(LMGetSysZone());   /* the low-memory global, not the glue */
+    *freeOut    = FreeMem();
+    *biggestOut = MaxBlock();
+    SetZone(save);
+}
 
-    if (pan->haveImage)
-        set_text(dlg, base, kFileText, pan->cap.name);
-    else
-        set_ctext(dlg, base, kFileText, "");
+/*
+ * How much system heap a mount needs before it is safe to ask for one.
+ *
+ * Measured, and the measurement is the whole reason this exists: with one
+ * volume mounted on a Macintosh Plus at the 1 MB floor the System 6
+ * system heap has 4482 bytes free and a largest block of 3196, and the
+ * second PBMountVol takes the machine down — screen full of stripes, no
+ * error, nothing to report.  The System 6 File Manager does not check
+ * every allocation it makes, so running that heap out is not an error
+ * path, it is a crash.
+ *
+ * 4096 rather than the 3196 that failed: the number that matters is the
+ * largest block, the mount's own appetite is not a constant we control,
+ * and the cost of being wrong in one direction is a refusal the user can
+ * read while the other is a machine that stops.
+ *
+ * This is decision 12 with a number in it — simultaneous mounts are an
+ * addition gated by capability — and the gate is measured on the machine
+ * rather than by asking which system this is (decision 13).  A System 7
+ * heap grows, so it passes and mounts both; a Plus at the floor does not,
+ * so it says so.
+ */
+#define MM_MOUNT_HEADROOM  4096L
 
-    describe_image(pan, s);
-    set_text(dlg, base, kFormatText, s);
+/*
+ * The report of an action, written where it is displayed.
+ *
+ * There is no selection in this panel and nothing is the "current" image:
+ * the bottom describes what the user just DID, exactly as the old
+ * single-image panel's status line did, and the next action replaces it.
+ * So it is set at the moment of the action and left alone afterwards —
+ * the Dialog Manager keeps the text, refresh never touches it, and a
+ * redraw caused by something else cannot make it say something else.
+ *
+ * A null pointer means "leave that line as it is", which is how an action
+ * that has nothing new to say about the image keeps what the last one
+ * found out.
+ */
+static void report(DialogPtr dlg, short base, const unsigned char *image,
+                   const unsigned char *volume)
+{
+    if (image != 0)
+        set_text(dlg, base, kImageText, image);
+    if (volume != 0)
+        set_text(dlg, base, kVolumeText, volume);
+}
 
-    describe_tracks(pan, s);
-    set_text(dlg, base, kTracksText, s);
+static void report_c(DialogPtr dlg, short base, const char *image,
+                     const char *volume)
+{
+    Str255 a, b;
 
-    /*
-     * Loading is disabled while a volume is mounted, and the status line
-     * says why.  One mount at a time is the driver's limit already; what
-     * this prevents is losing hold of the open image file the mounted
-     * volume is made of.  Unloading is the same rule from the other side:
-     * the open file is what stops the image being deleted from under the
-     * volume, so it may only go once the volume has.
-     */
-    set_enabled(dlg, base, kLoadBtn,
-                (Boolean)(!mounted && !stranded));
-    set_enabled(dlg, base, kUnloadBtn,
-                (Boolean)(pan->haveImage && !mounted && !stranded));
+    if (image != 0)
+        pset(a, image);
+    if (volume != 0)
+        pset(b, volume);
+    report(dlg, base, image != 0 ? a : 0, volume != 0 ? b : 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Rows                                                                */
+/* ------------------------------------------------------------------ */
+
+static Boolean row_mounted(const MMRow *r)
+{
+    return (Boolean)(r->volRef != 0);
+}
+
+/* A drive queue entry with no volume on it: what the Finder leaves when
+   it puts a volume away without telling the driver.  Unmount is the only
+   thing that takes it back out. */
+static Boolean row_stranded(const MMRow *r)
+{
+    return (Boolean)(r->driveNum != 0 && r->volRef == 0);
+}
+
+static MMRow *row_for_drive(MMPanel *pan, short drive)
+{
+    short i;
+
+    if (drive == 0)
+        return 0;
+    for (i = 0; i < pan->nRows; i++) {
+        if (pan->row[i].driveNum == drive)
+            return &pan->row[i];
+    }
+    return 0;
+}
+
+/* Take a row out of the list and close the gap, so that the rows the
+   three slots show are always the first three of a dense list. */
+static void row_remove(MMPanel *pan, short index)
+{
+    short i;
+
+    if (index < 0 || index >= pan->nRows)
+        return;
+    for (i = index; i < (short)(pan->nRows - 1); i++)
+        pan->row[i] = pan->row[i + 1];
+    pan->nRows--;
+    for (i = 0; i < (short)sizeof(MMRow); i++)
+        ((char *)&pan->row[pan->nRows])[i] = 0;
+}
+
+static MMRow *row_add(MMPanel *pan)
+{
+    MMRow *r;
+    short  i;
+
+    if (pan->nRows >= MM_PANEL_MAX_IMAGES)
+        return 0;
+    r = &pan->row[pan->nRows++];
+    for (i = 0; i < (short)sizeof(MMRow); i++)
+        ((char *)r)[i] = 0;
+    return r;
+}
+
+/* ------------------------------------------------------------------ */
+/* Drawing                                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The frame, and the divider above it.
+ *
+ * A user item's procedure, so the Dialog Manager calls it as part of
+ * drawing the dialog rather than us guessing where in the update to do
+ * it.  It is handed the item's own ABSOLUTE number, which is what makes
+ * the rest reachable: the Control Panel appends our items to a dialog
+ * that already has some, so nothing here knows the offset except by
+ * subtracting kListFrame from what it was given.
+ *
+ * A separator is drawn under every occupied slot but the last, and
+ * occupancy is asked of the items themselves — a hidden item's rectangle
+ * has been moved 16384 pixels to the right, which is how HideDialogItem
+ * hides things and is a fact about the Dialog Manager rather than a flag
+ * of ours to keep true.  So an empty list is a frame with nothing in it,
+ * which is what it should look like: no rules ruled across nothing.
+ */
+static pascal void draw_list(WindowPtr wp, short item)
+{
+    DialogPtr dlg  = (DialogPtr)wp;
+    short     base = (short)(item - kListFrame);
+    Rect      frame, box;
+    short     slot;
+
+    if (item_handle(dlg, base, kListFrame, &frame) == 0 && frame.right == 0)
+        return;
+    (void)item_handle(dlg, base, kListFrame, &frame);
+
+    PenNormal();
+    /* The divider under the Load button, at the top of this item's own
+       rectangle, so it is inside the region the Dialog Manager will
+       invalidate for us. */
+    MoveTo(frame.left, frame.top);
+    LineTo((short)(frame.right - 1), frame.top);
+
+    (void)item_handle(dlg, base, kScrollBar, &box);
+    box.left = frame.left;
+    box.right = frame.right;
+    FrameRect(&box);
+
+    for (slot = 0; slot < kRowsVisible - 1; slot++) {
+        Rect here, next;
+
+        (void)item_handle(dlg, base, kRowItem(slot, kRowName), &here);
+        (void)item_handle(dlg, base, kRowItem(slot + 1, kRowName), &next);
+        if (here.left > 8192 || next.left > 8192)
+            break;                    /* nothing below: no rule to draw */
+        MoveTo((short)(box.left + 1), (short)(next.top - 2));
+        LineTo((short)(box.right - 2), (short)(next.top - 2));
+    }
+}
+
+/*
+ * One slot, showing one image — or nothing, in which case every item in
+ * it is hidden rather than blanked.  A hidden control is not merely
+ * empty: it cannot be clicked, which is what stops a Mount button
+ * belonging to no image from being pressed.
+ */
+static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
+{
+    short  index = (short)(pan->first + slot);
+    MMRow *r;
+    Rect   box;
+    Str255 s;
+    short  i;
+
+    if (index >= pan->nRows) {
+        for (i = 0; i < kRowItems; i++)
+            HideDialogItem(dlg, (short)(base + kRowItem(slot, i)));
+        return;
+    }
+    r = &pan->row[index];
+
+    for (i = 0; i < kRowItems; i++) {
+        /* The tick box goes with the file it is about.  An adopted row
+           has no file, so a box saying "not locked" would be a claim
+           about something the panel is not holding. */
+        if (i == kRowLock && r->adopted)
+            HideDialogItem(dlg, (short)(base + kRowItem(slot, i)));
+        else
+            ShowDialogItem(dlg, (short)(base + kRowItem(slot, i)));
+    }
+
+    /* ---- the name ---- */
+
+    if (r->adopted) {
+        Str255 volName;
+
+        pset(s, "");
+        if (r->volRef != 0) {
+            HParamBlockRec hp;
+
+            hp.volumeParam.ioCompletion = 0;
+            hp.volumeParam.ioNamePtr    = volName;
+            hp.volumeParam.ioVRefNum    = r->volRef;
+            hp.volumeParam.ioVolIndex   = 0;
+            if (PBHGetVInfoSync(&hp) == noErr)
+                pcatp(s, volName);
+        }
+        if (s[0] == 0)
+            pcat(s, "(volume)");
+    } else {
+        pset(s, "");
+        pcatp(s, r->fileName);
+    }
+    (void)item_handle(dlg, base, kRowItem(slot, kRowName), &box);
+    fit_line(s, (short)(box.right - box.left));
+    set_text(dlg, base, kRowItem(slot, kRowName), s);
+
+    /* ---- what it is ---- */
+
+    pset(s, "");
+    pcatp(s, r->typeText);
+    set_text(dlg, base, kRowItem(slot, kRowType), s);
 
     /* ---- the image file's locked bit ---- */
 
@@ -561,40 +919,212 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * Not a preference and not a control: this is bit 0 of the file's
      * ioFlAttrib, the one Get Info shows, read off the file rather than
      * remembered.  Loading sets it; the Finder is where it is changed
-     * back.  So it is permanently inactive, and the line beside it says
+     * back.  So it is permanently inactive, and the volume line says
      * where the control actually is — which is decision 3 asking its
      * usual question of a control that is disabled for one reason
      * always.
      *
-     * -1 means the File Manager would not say, and it draws unticked with
-     * the reason line carrying the difference: an unticked box that means
-     * "not locked" and one that means "could not ask" must not look the
-     * same when the whole point of the box is to be believed.
+     * -1 means the File Manager would not say, and it draws unticked:
+     * the difference between that and "not locked" is in the report at
+     * the bottom, because a box that means "could not ask" and one that
+     * means "not locked" must not look the same when the whole point of
+     * the box is to be believed.
      */
-    set_check(dlg, base, kLockCheck, (Boolean)(pan->fileLocked == 1));
-    set_enabled(dlg, base, kLockCheck, false);
+    if (!r->adopted) {
+        set_check(dlg, base, kRowItem(slot, kRowLock),
+                  (Boolean)(r->fileLocked == 1));
+        set_enabled(dlg, base, kRowItem(slot, kRowLock), false);
+    }
+
+    /* ---- the two buttons ---- */
+
     /*
-     * Item 5 in mac/mm_cdev.r is one line tall and 215 pixels wide, so
-     * every sentence here obeys the same 44-character limit
-     * tests/unit_text.c holds the denials to — a longer one does not
-     * overflow, it wraps into a box that cannot show the second line, and
-     * the user reads half of it.
+     * Unload is grey while the volume is up, and that is the rule rather
+     * than a nicety: the open image file is what stops the image being
+     * deleted out from under a mounted volume, and the composed map in
+     * the driver names where that file's bytes are.  Unmount first.
      */
-    if (!pan->haveImage)
-        set_ctext(dlg, base, kReasonText, "");
-    else if (pan->fileLocked == 1)
-        set_ctext(dlg, base, kReasonText,
-                  "Locked. Change it in the Finder's Get Info.");
-    else if (pan->fileLocked < 0)
-        set_ctext(dlg, base, kReasonText,
-                  "The system would not say if it is locked.");
-    else if (pan->lockErr != noErr) {
+    set_enabled(dlg, base, kRowItem(slot, kRowUnload),
+                (Boolean)(!row_mounted(r) && !row_stranded(r) && !r->adopted));
+
+    (void)item_handle(dlg, base, kRowItem(slot, kRowMount), &box);
+    {
+        Handle h = item_handle(dlg, base, kRowItem(slot, kRowMount), &box);
+
+        if (h != 0) {
+            pset(s, (row_mounted(r) || row_stranded(r)) ? "Unmount" : "Mount");
+            SetControlTitle((ControlHandle)h, s);
+        }
+    }
+    /* A stranded drive is exactly what Unmount is for: it is the only way
+       to take the queue entry back out.  An adopted row can only be
+       unmounted, which is the state it is in. */
+    set_enabled(dlg, base, kRowItem(slot, kRowMount), true);
+}
+
+/*
+ * Redraw everything from the state.  One function, called after every
+ * action, so that "what the panel says" and "what is true" cannot drift:
+ * there is no path that changes one without the other.
+ */
+static void refresh(MMPanel *pan, DialogPtr dlg, short base)
+{
+    Rect   box;
+    Handle h;
+    short  slot;
+    short  most = (short)(pan->nRows - kRowsVisible);
+
+    if (most < 0)
+        most = 0;
+    if (pan->first > most)
+        pan->first = most;
+    if (pan->first < 0)
+        pan->first = 0;
+
+    /* ---- the scroll bar ---- */
+
+    h = item_handle(dlg, base, kScrollBar, &box);
+    if (h != 0) {
+        SetControlMinimum((ControlHandle)h, 0);
+        SetControlMaximum((ControlHandle)h, most);
+        SetControlValue((ControlHandle)h, pan->first);
+        /* Inactive rather than absent when everything fits, which is what
+           a Macintosh list does: the bar is where the user looks to find
+           out whether there is more, and an empty one says no. */
+        HiliteControl((ControlHandle)h, (short)(most > 0 ? 0 : 255));
+    }
+
+    /* ---- the rows ---- */
+
+    for (slot = 0; slot < kRowsVisible; slot++)
+        draw_row(pan, dlg, base, slot);
+
+    /* The frame draws a rule under each occupied slot, so it has to be
+       redrawn whenever the number of them changes. */
+    if (item_handle(dlg, base, kListFrame, &box) != 0 || box.right != 0)
+        InvalRect(&box);
+
+    /* ---- Load, which is the only thing at the top that can be off ---- */
+
+    /*
+     * Full is full, and it says so on the button rather than in a
+     * sentence nobody asked for.  Six is MM_PANEL_MAX_IMAGES, and a user
+     * who wants a seventh unloads one.
+     */
+    set_enabled(dlg, base, kLoadBtn,
+                (Boolean)(pan->nRows < MM_PANEL_MAX_IMAGES));
+
+    /*
+     * And not the three lines at the bottom, which are the report of an
+     * action and belong to whoever performed it — see report().
+     */
+}
+
+/* ------------------------------------------------------------------ */
+/* Actions                                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Close the image files of mounts that have gone, if the driver is
+ * holding any.
+ *
+ * The panel keeps a row's image open for as long as a volume is mounted
+ * on it, because the composed map names where that file's bytes are and
+ * an open file cannot be deleted out from under a mounted volume.  But
+ * the panel is usually not what unmounts: the user drags the volume to
+ * the Trash and the Finder does it, and if the panel was closed at the
+ * time there is nobody left holding the file at all.  It used to stay
+ * open until the machine restarted.
+ *
+ * So the driver parks the reference number when it tears a mount down,
+ * and this collects them.  A LOOP rather than one, because with several
+ * volumes up there can be several waiting: the Finder can put them all
+ * away between one panel visit and the next.
+ *
+ * The one thing it must not do is close a file twice.  The driver hands
+ * each number out once — the Status call clears the slot — and the row
+ * that was holding it gives it up here, so nothing else will close it
+ * afterwards.
+ */
+static void collect_orphans(MMPanel *pan)
+{
+    short ref;
+    short i;
+
+    while ((ref = mm_mac_take_orphan(pan->drvrRef)) != 0) {
+        for (i = 0; i < pan->nRows; i++) {
+            if (pan->row[i].imageRefNum == ref)
+                pan->row[i].imageRefNum = 0;
+        }
+        (void)mm_mac_close_file(ref);
+    }
+}
+
+/*
+ * Read one row's locked bit back off the file.
+ *
+ * Every place the panel could have missed a change calls this: after a
+ * load, and when the panel is activated, which is when the user has come
+ * back from the Finder's Get Info.  Not on every null event — that runs
+ * several times a second and this is a File Manager call, where the null
+ * handler's queue walk is not.
+ *
+ * It asks by NAME rather than through an open file, because a loaded row
+ * holds nothing open: the bit belongs to the file, and the file is where
+ * it is read from.
+ */
+static short row_locked(const MMRow *r)
+{
+    CInfoPBRec ci;
+    Str63      name;
+    short      i;
+
+    if (r->adopted)
+        return 0;
+    for (i = 0; i <= r->fileName[0]; i++)
+        name[i] = r->fileName[i];
+
+    ci.hFileInfo.ioCompletion = 0;
+    ci.hFileInfo.ioNamePtr    = name;
+    ci.hFileInfo.ioVRefNum    = r->vRefNum;
+    ci.hFileInfo.ioDirID      = r->dirID;
+    ci.hFileInfo.ioFDirIndex  = 0;
+    if (PBGetCatInfoSync(&ci) != noErr)
+        return -1;
+    return (short)((ci.hFileInfo.ioFlAttrib & 0x01) != 0 ? 1 : 0);
+}
+
+static void reread_locks(MMPanel *pan)
+{
+    short i;
+
+    for (i = 0; i < pan->nRows; i++)
+        pan->row[i].fileLocked = row_locked(&pan->row[i]);
+}
+
+/*
+ * The sentence a loaded row puts on the volume line, which is also where
+ * the tick box's reason lives (decision 3) — there is no room beside a
+ * tick box that is one of five items in a 44-pixel-tall row, and the
+ * reason a control is disabled is worth more than the pixels it would
+ * cost to repeat it three times.
+ */
+static void report_ready(MMPanel *pan, DialogPtr dlg, short base,
+                         const MMRow *r)
+{
+    Str255 s, extra;
+
+    pset(s, "Ready to mount, read-only. ");
+    if (r->fileLocked == 1)
+        pcat(s, "Locked; unlock in Get Info.");
+    else if (r->fileLocked < 0)
+        pcat(s, "The system would not say if it is locked.");
+    else if (r->lockErr != noErr) {
         /* Loading tried and the file system refused: a locked disk, a
            server with no write access.  The number is what the user can
            act on, and it is the OS's rather than ours. */
-        pset(s, "Could not lock it: error ");
-        pcatnum(s, (long)pan->lockErr);
-        set_text(dlg, base, kReasonText, s);
+        pcat(s, "Could not lock it: error ");
+        pcatnum(s, (long)r->lockErr);
     }
     else {
         /*
@@ -604,292 +1134,41 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
          * would be the panel calling its own advice a failure, and it is
          * reachable by exactly the sequence the panel recommends.
          */
-        set_ctext(dlg, base, kReasonText,
-                  "Not locked. Change it in Get Info.");
-    }
-
-    /* ---- the buttons ---- */
-
-    set_enabled(dlg, base, kMountBtn,
-                (Boolean)(pan->haveImage && !mounted && !stranded));
-    /* A stranded drive is exactly what Unmount is for: it is the only way
-       to take the queue entry back out. */
-    set_enabled(dlg, base, kUnmountBtn, (Boolean)(mounted || stranded));
-
-    /* ---- the volume ---- */
-
-    pset(s, "Volume: ");
-    if (mounted && pan->volRef != 0) {
-        HParamBlockRec hp;
-        Str255         volName;
-
-        hp.volumeParam.ioCompletion = 0;
-        hp.volumeParam.ioNamePtr    = volName;
-        hp.volumeParam.ioVRefNum    = pan->volRef;
-        hp.volumeParam.ioVolIndex   = 0;
-        if (PBHGetVInfoSync(&hp) == noErr) {
-            pcatp(s, volName);
-            /*
-             * Decision 28, in the place it is easiest to get wrong: ask
-             * the machine, do not remember.  Whether the volume is
-             * read-only used to be read out of the panel's own copy of
-             * the mount request, which is zero in a panel that has just
-             * been opened on somebody else's mount — so a reopened panel
-             * called a read-only volume "mounted for writing", which is
-             * the exact failure decision 3 exists to prevent.
-             *
-             * The File Manager knows, because announcing write protection
-             * is what decision 2 is for: it marks the VCB locked at mount
-             * time.  Bit 7 is hardware-locked, bit 15 software-locked,
-             * and either one means the same thing to a user.
-             */
-            volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
-        }
-        else
-            pcat(s, "(mounted)");
-    } else if (pan->haveImage && pan->cap.info.dispNameLen != 0) {
-        pcat(s, pan->cap.info.dispName);
-    } else {
-        pcat(s, "(none)");
-    }
-    set_text(dlg, base, kVolumeText, s);
-
-    /*
-     * Decision 15: the name the volume displays under may be a truncation
-     * — an ISO 9660 identifier is 32 bytes and an HFS volume name is 27
-     * characters — and two different images can end up displaying the
-     * same one.  So the full name is shown beside it, and neither is ever
-     * treated as an identifier.
-     */
-    if (pan->haveImage && pan->cap.info.nameTruncated) {
-        /*
-         * Decision 15: the name the volume will display under may be a
-         * truncation — an ISO 9660 identifier is 32 bytes and an HFS
-         * volume name is 27 characters — and two different images can
-         * end up displaying the same one.  So the full name is shown
-         * beside it, and neither is ever treated as an identifier.
-         *
-         * The room this needs is in mac/mm_cdev.r, not here.  A 32-byte
-         * identifier makes this the longest line the panel can produce,
-         * and a StaticText item WRAPS: with a one-line box, "Full name:"
-         * fitted and the name — one unbreakable 32-character word after
-         * the only space — wrapped onto a second line the box was too
-         * short to show.  So the label drew and the name vanished
-         * entirely, which is worse than the truncation decision 15 is
-         * about, and it is what every photograph since M12 has shown.
-         * The item is two lines deep now, like items 3 and 11 and for
-         * the same reason.
-         */
-        pset(s, "Full name: ");
-        pcat(s, pan->cap.info.volName);
-        set_text(dlg, base, kFullNameText, s);
-    } else {
-        set_ctext(dlg, base, kFullNameText, "");
+        pcat(s, "Not locked. Change it in Get Info.");
     }
 
     /*
-     * Decision 14: say which path is being used.  It is the user's
-     * diagnostic and it is our bug-report channel, and it costs one line.
+     * And what else is on the disc, when there is room for it.  A second
+     * sentence is safe in this box and a third is not: it is two lines
+     * deep, every sentence the panel produces is held to one line by
+     * tests/unit_text.c, and two of them therefore fit however they
+     * wrap.  The tracks note is the one that can be dropped, because the
+     * lock reason is decision 3 and this is a detail — and it is only
+     * ever there for a CD image.
      */
-    /*
-     * One sentence now.  There used to be two — a shadowed mount served
-     * both directions synchronously through the shadow whatever
-     * asyncReads said, so reporting the request rather than the path
-     * would have been worth nothing in a bug report — and with the shadow
-     * parked there is one path again.
-     *
-     * Item 10 in mac/mm_cdev.r is one line tall, which is why this is
-     * counted rather than estimated: a word too many does not overflow,
-     * it wraps into the part of the box that cannot be seen.
-     */
-    pset(s, "Path: extents + Device Manager, ");
-    pcatnum(s, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
-    pcat(s, "K buffer, ");
-    pcat(s, pan->spec.asyncReads ? "async" : "sync");
-    set_text(dlg, base, kPathText, s);
-
-    /* ---- and what just happened ---- */
-
-    pset(s, "");
-    if (pan->installTried) {
-        /*
-         * First, because it is what the user just did.  The mount state
-         * has not changed and the lines above still say what it is; this
-         * line is the only place the click has to report itself.
-         */
-        if (pan->install == kMMInstallFailed) {
-            pcat(s, "Could not install: error ");
-            pcatnum(s, (long)pan->installErr);
-        } else {
-            pcat(s, mm_install_text(pan->install));
-        }
-    } else if (pan->lastErr != noErr) {
-        if (pan->lastErr == fBsyErr) {
-            /*
-             * The Finder holds a mounted volume's desktop file open for
-             * as long as it is showing the volume, so this is what the
-             * button gets whenever the Finder is running — closing the
-             * volume's windows does not release it.  Dragging the volume
-             * to the Trash does: the Finder lets go of its own file and
-             * then calls the driver's eject, which is decision 16 and
-             * decision 18 meeting.  Saying so is the difference between
-             * a refusal and a dead end.
-             */
-            pcat(s, "A file on the volume is still open. Dragging the "
-                    "volume to the Trash unmounts it.");
-        }
-        else {
-            /*
-             * The number stays, always: it is the diagnostic, and
-             * decision 14 wants what the machine said on the screen where
-             * a bug report can copy it.  What follows it is what to do
-             * about it, and only for the one refusal that has an answer.
-             *
-             * Both halves are needed to know this is that refusal.  The
-             * error alone is not enough — Mac OS 8 refuses an MFS volume
-             * with the same extFSErr and there is nothing to install for
-             * it (OPEN_ITEMS 2.9) — and the file system alone is not
-             * either, since an ISO image that failed for want of memory
-             * would then be answered with an extension.  So: this error,
-             * on this file system, is Foreign File Access missing.
-             */
-            const char *hint =
-                (pan->lastErr == noMacDskErr || pan->lastErr == extFSErr)
-                ? mm_extfs_hint_text(pan->cap.info.fs) : "";
-
-            pcat(s, "The system refused: error ");
-            pcatnum(s, (long)pan->lastErr);
-            if (hint[0] != '\0') {
-                pcat(s, ". ");
-                pcat(s, hint);
-            }
-        }
-    } else if (mounted) {
-        if (volLocked) {
-            pcat(s, "Mounted read-only on drive ");
-            pcatnum(s, (long)pan->driveNum);
-            pcat(s, ".");
-        } else {
-            /*
-             * Not reachable: nothing this build mounts is writable, and
-             * the File Manager is asked rather than told — volLocked is
-             * read off the VCB (decision 28), so this is what the panel
-             * says if the VCB ever disagrees with what we asked for.
-             * Reporting that plainly beats reporting it as read-only.
-             */
-            pcat(s, "Mounted WRITABLE on drive ");
-            pcatnum(s, (long)pan->driveNum);
-            pcat(s, ", which this version never asks for.");
-        }
-    } else if (stranded) {
-        pcat(s, "Drive ");
-        pcatnum(s, (long)pan->driveNum);
-        pcat(s, " is left over with no volume. Unmount it.");
-    } else if (pan->haveImage) {
-        /*
-         * "read-only" here rather than only after the fact.  This version
-         * mounts nothing for writing, and a user who found that out from
-         * the line that appears AFTER the mount would have met decision
-         * 3's failure one step along.
-         */
-        pcat(s, "Ready to mount, read-only.");
-    } else {
-        pcat(s, "Load a disk image to mount it.");
+    describe_tracks(pan, extra);
+    if (extra[0] != 0 && s[0] < 45) {
+        pcat(s, " ");
+        pcatp(s, extra);
     }
-    set_text(dlg, base, kStatusText, s);
+    report(dlg, base, 0, s);
 }
 
-/* ------------------------------------------------------------------ */
-/* Actions                                                             */
-/* ------------------------------------------------------------------ */
-
-/*
- * Let go of the image file.  Only ever called when nothing is mounted on
- * it: while a volume is mounted the open file is what stops the image
- * being deleted from under it.
- */
-static void forget_image(MMPanel *pan)
-{
-    if (pan->haveImage) {
-        mm_mac_capture_close(&pan->cap);
-        pan->haveImage = false;
-    }
-    /*
-     * And the lock goes with it, so that "no image" and "no tick" cannot
-     * come apart.  The reason line beside the box is already guarded on
-     * haveImage; the box itself draws from fileLocked alone, so without
-     * this the panel can show a ticked Read-only with no image and no
-     * reason — a claim about a file it is no longer holding.
-     *
-     * `reread_lock` says the same thing and only runs on activDev, which
-     * is why the state was reachable at all: pressing Unmount lets the
-     * image go and redraws without the panel ever being reactivated.
-     * Found on Mac OS 8.1, where the Trash route and the Unmount button
-     * reach the same state and disagreed about the box.
-     *
-     * Here rather than in each caller, because this is the one place
-     * haveImage is cleared and an invariant kept by construction is one
-     * nobody has to remember.
-     */
-    pan->fileLocked = 0;
-}
-
-/*
- * Close the image file of a mount that has gone, if the driver is
- * holding one.
- *
- * The panel keeps the image open for as long as a volume is mounted on
- * it, because the composed map names where that file's bytes are and an
- * open file cannot be deleted out from under a mounted volume.  But the
- * panel is usually not what unmounts: the user drags the volume to the
- * Trash and the Finder does it, and if the panel was closed at the time
- * there is nobody left holding the file at all.  It used to stay open
- * until the machine restarted.
- *
- * So the driver carries the reference number and parks it when it tears
- * a mount down, and this collects it.  Called wherever the panel can
- * find out that something changed: when it opens, and after anything
- * that unmounts.
- *
- * The one thing it must not do is close a file twice.  The driver hands
- * the number out once — the Status call clears it — and this refuses the
- * one case that could still double up: our own image, which this panel
- * will close itself through forget_image.
- */
-static void collect_orphan(MMPanel *pan)
-{
-    short ref = mm_mac_take_orphan(pan->drvrRef);
-
-    if (ref == 0)
-        return;
-    if (pan->haveImage && ref == pan->cap.file.refNum)
-        return;                          /* ours; forget_image has it */
-    (void)mm_mac_close_file(ref);
-}
-
-/*
- * Read the image file's locked bit back off the file.
- *
- * Every place the panel could have missed a change calls this: after a
- * load, and when the panel is activated, which is when the user has come
- * back from the Finder's Get Info.  Not on every null event — that runs
- * several times a second and this is a File Manager call, where the null
- * handler's two queue walks are not.
- */
-static void reread_lock(MMPanel *pan)
-{
-    if (pan->haveImage)
-        pan->fileLocked = mm_mac_image_locked(&pan->cap);
-    else
-        pan->fileLocked = 0;
-}
-
-static void do_load(MMPanel *pan)
+static void do_load(MMPanel *pan, DialogPtr dlg, short base)
 {
     SFReply  reply;
     SFTypeList types;
     Point    where;
     GrafPtr  save;
+    MMStatus status;
+    MMRow   *r;
+    Str255   image;
+    Rect     unused;
+
+    (void)unused;
+
+    if (pan->nRows >= MM_PANEL_MAX_IMAGES)
+        return;
 
     /*
      * numTypes -1: every file, filtered by nothing.
@@ -911,19 +1190,13 @@ static void do_load(MMPanel *pan)
     if (!reply.good)
         return;
 
-    forget_image(pan);
-    pan->chose      = true;
-    pan->lastErr    = noErr;
-    pan->lockErr    = noErr;
-    pan->fileLocked = 0;
-
     /*
      * Standard File hands back a WORKING DIRECTORY reference number under
      * System 6, which is not a volume reference number: it stands for a
      * volume and a directory together, and is used with ioDirID zero.
      */
-    pan->lastStatus = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
-                                     &pan->work, &pan->cap);
+    status = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
+                            &pan->work, &pan->cap);
 
     /*
      * Once more, with four kilobytes, if the disk turned out to be Mac OS
@@ -936,33 +1209,61 @@ static void do_load(MMPanel *pan)
      * is a machine whose File Manager cannot mount an HFS+ volume in the
      * first place.  So it is asked for only once such a volume has
      * actually turned up, and freed as soon as the capture is over.
-     *
-     * A refusal on the second attempt is the ordinary kind and is
-     * reported the ordinary way; a NewPtr that fails leaves the first
-     * refusal standing, which already says what the disk is.
      */
-    if (pan->lastStatus != kMMOk
+    if (status != kMMOk
         && pan->cap.hostRefusal == kMMHostHFSPlus
         && pan->work.bigNode == 0) {
         mm_mac_capture_close(&pan->cap);
         pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
         if (pan->work.bigNode != 0) {
             pan->work.bigNodeLen = MM_BT_NODE_MAX;
-            pan->lastStatus = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
-                                             &pan->work, &pan->cap);
+            status = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
+                                    &pan->work, &pan->cap);
             DisposePtr((Ptr)pan->work.bigNode);
             pan->work.bigNode    = 0;
             pan->work.bigNodeLen = 0;
         }
     }
 
-    if (pan->lastStatus != kMMOk) {
+    describe_image(pan, status, image);
+
+    if (status != kMMOk) {
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */
         mm_mac_capture_close(&pan->cap);
+        report(dlg, base, image, 0);
+        report_c(dlg, base, 0, "Nothing was loaded.");
         return;
     }
-    pan->haveImage = true;
+
+    r = row_add(pan);
+    if (r == 0) {                       /* the button is off; belt and braces */
+        mm_mac_capture_close(&pan->cap);
+        report_c(dlg, base, 0, "No room for another image.");
+        return;
+    }
+
+    r->vRefNum = reply.vRefNum;
+    r->dirID   = 0L;
+    pcopy(r->fileName, reply.fName, (unsigned char)(sizeof r->fileName - 1));
+
+    /*
+     * The row's own line, cut to the row's width here rather than every
+     * time it is drawn: the description is built from the capture and the
+     * capture is scratch, so this is the only moment it exists.
+     */
+    report(dlg, base, image, 0);
+    {
+        Str255 t;
+
+        pset(t, "");
+        pcatp(t, image);
+        /* 142 pixels is the name and type column; the DITL in
+           mac/mm_cdev.r is where that number lives. */
+        fit_line(t, 142);
+        pset(r->typeText, "");
+        pcatp(r->typeText, t);
+    }
 
     /*
      * And lock it, which is what "loaded" means here: the image the panel
@@ -972,50 +1273,59 @@ static void do_load(MMPanel *pan)
      * Allowed to fail without failing the load.  A locked host disk or a
      * file server with no write access refuses the change, and refusing
      * to load the image over it would turn a display problem into a dead
-     * end — the checkbox then shows the file as it actually is, which is
-     * the whole contract, and the line beside it says why it could not be
+     * end — the tick box then shows the file as it actually is, which is
+     * the whole contract, and the volume line says why it could not be
      * changed.
      *
      * Never undone.  The bit belongs to the file rather than to this
      * visit; Get Info is the way back.
      */
-    pan->lockErr = mm_mac_lock_image(&pan->cap);
-    reread_lock(pan);
+    r->lockErr = mm_mac_lock_image(&pan->cap);
+
+    /*
+     * And the file goes.  A loaded row holds nothing open, because it
+     * holds no capture either: Mount runs the capture again from the
+     * three things above, which is what makes six rows affordable and
+     * what makes a row that has been sitting there for ten minutes tell
+     * the truth when it is finally used.
+     */
+    mm_mac_capture_close(&pan->cap);
+    r->fileLocked = row_locked(r);
+    report_ready(pan, dlg, base, r);
 }
 
 /*
- * Let the image go without touching anything else.
+ * Let one image go.
  *
- * The counterpart to Load, and the reason it exists as a button: closing
- * the Control Panel already does this (see closeDev), so without it the
- * only way to release an image was to load a different one or to leave.
+ * Never while a volume is mounted on it, and never while a drive queue
+ * entry is left over.  The button is greyed in both states, so nothing
+ * can arrive here — which is exactly why the check is worth having, the
+ * same way do_mount and do_unmount have theirs.  What it guards is not a
+ * cosmetic mistake: the open image file is what stops the image being
+ * deleted out from under a mounted volume, and the composed map names
+ * where that file's bytes are.  Closing it early is decision 19's
+ * failure arriving from inside the panel.
  *
  * It does not unlock the file.  Loading marked the image read-only in the
  * file system and that is a property of the file now, not of this panel
  * having it open.
  */
-static void do_unload(MMPanel *pan)
+static void do_unload(MMPanel *pan, DialogPtr dlg, short base, short index)
 {
-    /*
-     * Never while a volume is mounted on it, and never while a drive
-     * queue entry is left over.
-     *
-     * The button is greyed in both states, so nothing can arrive here —
-     * which is exactly why the check is worth having, the same way
-     * do_mount and do_unmount have theirs.  What it guards is not a
-     * cosmetic mistake: the open image file is what stops the image being
-     * deleted out from under a mounted volume, and the composed map names
-     * where that file's bytes are.  Closing it early is decision 19's
-     * failure arriving from inside the panel.
-     */
-    if (pan->driveNum != 0 || pan->volRef != 0)
+    MMRow *r;
+
+    if (index < 0 || index >= pan->nRows)
+        return;
+    r = &pan->row[index];
+    if (row_mounted(r) || row_stranded(r) || r->adopted)
         return;
 
-    forget_image(pan);          /* which clears fileLocked too */
-    pan->chose      = false;
-    pan->lastErr    = noErr;
-    pan->lastStatus = kMMOk;
-    pan->lockErr    = noErr;
+    if (r->imageRefNum != 0) {          /* cannot happen; see above */
+        (void)mm_mac_close_file(r->imageRefNum);
+        r->imageRefNum = 0;
+    }
+    row_remove(pan, index);
+    report_c(dlg, base, "", "Unloaded. The file is still locked.");
 }
 
 /*
@@ -1120,18 +1430,42 @@ static pascal Boolean install_filter(DialogPtr dlg, EventRecord *ev,
     return true;
 }
 
-static void install_from(MMPanel *pan, short vRefNum, long dirID)
+/*
+ * What Install did, said in the volume line: the mount state has not
+ * changed and the rows above still say what it is, so this is the only
+ * place the click has to report itself.  Any other action overwrites it,
+ * which is right — a panel still saying "Installed." after a mount would
+ * be answering a question nobody had just asked.
+ */
+static void install_report(DialogPtr dlg, short base,
+                           MMInstallOutcome how, OSErr err)
 {
-    pan->lastErr      = noErr;
-    pan->installTried = true;
-    pan->install      = mm_mac_install_extfs(vRefNum, dirID, &pan->work,
-                                             &pan->installErr);
+    Str255 s;
+
+    pset(s, "");
+    if (how == kMMInstallFailed) {
+        pcat(s, "Could not install: error ");
+        pcatnum(s, (long)err);
+    } else {
+        pcat(s, mm_install_text(how));
+    }
+    report(dlg, base, 0, s);
 }
 
-static void do_install(MMPanel *pan)
+static void install_from(MMPanel *pan, DialogPtr dlg, short base,
+                         short vRefNum, long dirID)
+{
+    OSErr            err = noErr;
+    MMInstallOutcome how = mm_mac_install_extfs(vRefNum, dirID, &pan->work,
+                                                &err);
+
+    install_report(dlg, base, how, err);
+}
+
+static void do_install(MMPanel *pan, DialogPtr dlg, short base)
 {
     MMInstallScan scan;
-    DialogPtr     dlg;
+    DialogPtr     box;          /* the modal box, not the panel */
     SFReply       reply;
     SFTypeList    types;
     Point         where;
@@ -1148,10 +1482,7 @@ static void do_install(MMPanel *pan)
      * that should not have appeared.
      */
     if (mm_mac_extfs_installed()) {
-        pan->lastErr      = noErr;
-        pan->installTried = true;
-        pan->install      = kMMInstallPresent;
-        pan->installErr   = noErr;
+        install_report(dlg, base, kMMInstallPresent, noErr);
         return;
     }
 
@@ -1162,7 +1493,7 @@ static void do_install(MMPanel *pan)
     /* Everything already mounted, before the box: the disk is usually in
        the machine by the time anybody presses this. */
     if (scan_new_volumes(&scan)) {
-        install_from(pan, scan.foundVRef, scan.foundDir);
+        install_from(pan, dlg, base, scan.foundVRef, scan.foundDir);
         return;
     }
 
@@ -1177,13 +1508,13 @@ static void do_install(MMPanel *pan)
 
     GetPort(&save);
     ParamText(files, disk, (ConstStr255Param)"\p", (ConstStr255Param)"\p");
-    dlg = GetNewDialog(kInstallDlog, (Ptr)0, (WindowPtr)-1L);
-    if (dlg == 0) {
+    box = GetNewDialog(kInstallDlog, (Ptr)0, (WindowPtr)-1L);
+    if (box == 0) {
         SetPort(save);
         return;
     }
-    SetWRefCon((WindowPtr)dlg, (long)&scan);
-    ShowWindow((WindowPtr)dlg);
+    SetWRefCon((WindowPtr)box, (long)&scan);
+    ShowWindow((WindowPtr)box);
 
     for (;;) {
         ModalDialog((ModalFilterUPP)install_filter, &item);
@@ -1196,11 +1527,11 @@ static void do_install(MMPanel *pan)
         if (item == kInstallCancelBtn)
             break;
     }
-    DisposeDialog(dlg);
+    DisposeDialog(box);
     SetPort(save);
 
     if (scan.foundVRef != 0) {
-        install_from(pan, scan.foundVRef, scan.foundDir);
+        install_from(pan, dlg, base, scan.foundVRef, scan.foundDir);
         return;
     }
     if (!byHand)
@@ -1235,22 +1566,85 @@ static void do_install(MMPanel *pan)
      * used with ioDirID zero — the same pair do_load passes to the
      * capture.
      */
-    install_from(pan, reply.vRefNum, 0L);
+    install_from(pan, dlg, base, reply.vRefNum, 0L);
 }
 
-static void do_mount(MMPanel *pan)
+static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
 {
-    Boolean writable;
-    OSErr   err;
+    MMRow   *r;
+    MMStatus status;
+    Boolean  writable;
+    OSErr    err;
+    Str255   image, s;
+    short    drive = 0, vol = 0;
 
-    pan->lastErr    = noErr;
-    pan->lastStatus = kMMOk;
-    if (!pan->haveImage || pan->driveNum != 0)
+    if (index < 0 || index >= pan->nRows)
         return;
+    r = &pan->row[index];
+    if (r->adopted || row_mounted(r) || row_stranded(r))
+        return;
+
+    /*
+     * Before anything: is there room to mount a volume at all?
+     *
+     * Asked of the machine rather than worked out from which system this
+     * is, and asked HERE rather than after the capture, because the
+     * capture opens a file and reads a disk and this refusal is not about
+     * the image.
+     */
+    {
+        long freeBytes, biggest;
+
+        sys_heap(&freeBytes, &biggest);
+        if (biggest < MM_MOUNT_HEADROOM) {
+            pset(s, "Not enough system memory to mount another volume. ");
+            pcatnum(s, biggest);
+            pcat(s, " bytes free in the system heap.");
+            report(dlg, base, 0, s);
+            return;
+        }
+    }
 
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
-        pan->lastErr = err;
+        pset(s, "The driver would not open: error ");
+        pcatnum(s, (long)err);
+        report(dlg, base, 0, s);
+        return;
+    }
+
+    /*
+     * The capture, run now rather than remembered from the load.
+     *
+     * A row keeps where the file is and nothing else, so this is not an
+     * optimisation being paid for — it is the only way the mount can
+     * happen, and it is the better way round: the file may have moved,
+     * been replaced or been made unreadable in between, and the answer
+     * that matters is the one the machine gives at the moment of use.
+     */
+    status = mm_mac_capture(r->vRefNum, r->dirID, r->fileName,
+                            &pan->work, &pan->cap);
+    if (status != kMMOk
+        && pan->cap.hostRefusal == kMMHostHFSPlus
+        && pan->work.bigNode == 0) {
+        mm_mac_capture_close(&pan->cap);
+        pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
+        if (pan->work.bigNode != 0) {
+            pan->work.bigNodeLen = MM_BT_NODE_MAX;
+            status = mm_mac_capture(r->vRefNum, r->dirID, r->fileName,
+                                    &pan->work, &pan->cap);
+            DisposePtr((Ptr)pan->work.bigNode);
+            pan->work.bigNode    = 0;
+            pan->work.bigNodeLen = 0;
+        }
+    }
+
+    describe_image(pan, status, image);
+    report(dlg, base, image, 0);
+
+    if (status != kMMOk) {
+        mm_mac_capture_close(&pan->cap);
+        report_c(dlg, base, 0, "That image cannot be mounted now.");
         return;
     }
 
@@ -1265,47 +1659,178 @@ static void do_mount(MMPanel *pan)
      * this is never true.  The line is written the way it will stay,
      * rather than hard-coded to false and rewritten later.
      */
-    writable = (Boolean)(pan->fileLocked == 0 &&
+    writable = (Boolean)(r->fileLocked == 0 &&
                          panel_denial(pan) == kMMWriteOk);
 
     err = mm_mac_mount(&pan->cap, pan->drvrRef, writable,
-                       &pan->spec, &pan->driveNum, &pan->volRef);
+                       &pan->spec, &drive, &vol);
     if (err != noErr) {
-        pan->lastErr  = err;
-        pan->driveNum = 0;
-        pan->volRef   = 0;
+        mm_mac_capture_close(&pan->cap);
+        /*
+         * The number stays, always: it is the diagnostic, and decision 14
+         * wants what the machine said on the screen where a bug report
+         * can copy it.  What follows it is what to do about it, and only
+         * for the refusals that have an answer.
+         *
+         * fBsyErr here is the driver having no room: every slot it was
+         * given at Open is in use.  How many it was given is not a
+         * constant — it is what the system heap would part with — so the
+         * sentence says what to do rather than what the number is.
+         *
+         * Both halves are needed to know a refusal is Foreign File Access
+         * missing.  The error alone is not enough — Mac OS 8 refuses an
+         * MFS volume with the same extFSErr and there is nothing to
+         * install for it (OPEN_ITEMS 2.9) — and the file system alone is
+         * not either, since an ISO image that failed for want of memory
+         * would then be answered with an extension.
+         */
+        if (err == fBsyErr) {
+            pset(s, "No room for another mount. Unmount one first.");
+        } else {
+            const char *hint =
+                (err == noMacDskErr || err == extFSErr)
+                ? mm_extfs_hint_text(pan->cap.info.fs) : "";
+
+            pset(s, "The system refused: error ");
+            pcatnum(s, (long)err);
+            if (hint[0] != '\0') {
+                pcat(s, ". ");
+                pcat(s, hint);
+            }
+        }
+        report(dlg, base, 0, s);
+        return;
     }
+
+    r->driveNum = drive;
+    r->volRef   = vol;
+    /*
+     * The open file moves from the scratch capture to the row, which now
+     * owns it: it stays open for exactly as long as the volume is up.
+     * Zeroing it in the capture is what stops the next capture_close from
+     * closing a file a mounted volume is made of.
+     */
+    r->imageRefNum      = pan->cap.file.refNum;
+    pan->cap.file.refNum = 0;
+
+    /* ---- and say what happened, which is decisions 15 and 2 ---- */
+
+    pset(s, "");
+    {
+        HParamBlockRec hp;
+        Str255         volName;
+        Boolean        volLocked = false;
+
+        hp.volumeParam.ioCompletion = 0;
+        hp.volumeParam.ioNamePtr    = volName;
+        hp.volumeParam.ioVRefNum    = vol;
+        hp.volumeParam.ioVolIndex   = 0;
+        if (PBHGetVInfoSync(&hp) == noErr) {
+            pcatp(s, volName);
+            /*
+             * Decision 28, in the place it is easiest to get wrong: ask
+             * the machine, do not remember.  Whether the volume is
+             * read-only is read off the VCB rather than out of the mount
+             * request, because announcing write protection is what
+             * decision 2 is for — the File Manager marks the VCB locked
+             * at mount time, bit 7 hardware and bit 15 software, and
+             * either one means the same thing to a user.
+             */
+            volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
+        }
+        else
+            pcat(s, "The volume");
+        pcat(s, volLocked ? " on drive " : " WRITABLE on drive ");
+        pcatnum(s, (long)drive);
+        pcat(s, volLocked ? ", read-only." : ", which this version never asks for.");
+
+        /*
+         * Decision 15: the name the volume displays under may be a
+         * truncation — an ISO 9660 identifier is 32 bytes and an HFS
+         * volume name is 27 characters — and two different images can end
+         * up displaying the same one.  So the full name goes beside it,
+         * and neither is ever treated as an identifier.
+         *
+         * This is the second sentence in a two-line box and the reason
+         * the box is two lines: the full name is one unbreakable
+         * 32-character word, and in a one-line box the label drew and the
+         * name vanished entirely (MACOS-NOTES.md).
+         */
+        if (pan->cap.info.nameTruncated) {
+            pcat(s, " Full name: ");
+            pcat(s, pan->cap.info.volName);
+        }
+    }
+    report(dlg, base, 0, s);
 }
 
-static void do_unmount(MMPanel *pan)
+/*
+ * Unmount one row's volume.
+ *
+ * The teardown is the driver's and the unmount that precedes it is the
+ * caller's (decision 33), which is what mm_mac_unmount does in that
+ * order.  fBsyErr means a file on the volume is still open and NOTHING
+ * has been torn down: report it rather than half-unmounting and
+ * stranding the user (decision 18).
+ */
+static void do_unmount(MMPanel *pan, DialogPtr dlg, short base, short index)
 {
-    OSErr err;
+    MMRow *r;
+    OSErr  err;
+    Str255 s;
 
-    pan->lastErr = noErr;
-    if (pan->driveNum == 0)
+    if (index < 0 || index >= pan->nRows)
+        return;
+    r = &pan->row[index];
+    if (r->driveNum == 0)
         return;
 
-    err = mm_mac_unmount(pan->drvrRef, pan->driveNum);
+    err = mm_mac_unmount(pan->drvrRef, r->driveNum);
     if (err != noErr) {
-        /* fBsyErr means a file on the volume is still open, and nothing
-           has been torn down.  Decision 18: report it rather than
-           half-unmounting and stranding the user. */
-        pan->lastErr = err;
+        if (err == fBsyErr) {
+            /*
+             * The Finder holds a mounted volume's desktop file open for
+             * as long as it is showing the volume, so this is what the
+             * button gets whenever the Finder is running — closing the
+             * volume's windows does not release it.  Dragging the volume
+             * to the Trash does: the Finder lets go of its own file and
+             * then calls the driver's eject, which is decision 16 and
+             * decision 18 meeting.  Saying so is the difference between
+             * a refusal and a dead end.
+             */
+            pset(s, "A file on the volume is still open. Dragging the "
+                    "volume to the Trash unmounts it.");
+        } else {
+            pset(s, "The system refused: error ");
+            pcatnum(s, (long)err);
+        }
+        report(dlg, base, 0, s);
         return;
     }
-    pan->driveNum = 0;
-    pan->volRef   = 0;
+
+    r->driveNum = 0;
+    r->volRef   = 0;
 
     /*
-     * The driver parked our image file's reference number on the way out.
+     * The driver parked the image file's reference number on the way out.
      * Take it back before closing anything, so it cannot be handed to a
      * later visit and closed a second time.
      */
-    collect_orphan(pan);
+    collect_orphans(pan);
+    if (r->imageRefNum != 0) {          /* parked by nobody: close it here */
+        (void)mm_mac_close_file(r->imageRefNum);
+        r->imageRefNum = 0;
+    }
 
-    /* Now that no volume depends on where the file's bytes are, let it
-       go.  A second image can be chosen after this and not before. */
-    forget_image(pan);
+    if (r->adopted) {
+        /* Nothing behind it: it was a volume this panel found, not an
+           image this panel loaded, and there is nothing left to show. */
+        row_remove(pan, index);
+        report_c(dlg, base, "", "Unmounted.");
+        return;
+    }
+    r->fileLocked = row_locked(r);
+    report_c(dlg, base, 0, "Unmounted. The image is still loaded.");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1313,31 +1838,189 @@ static void do_unmount(MMPanel *pan)
 /* ------------------------------------------------------------------ */
 
 /*
- * What is already true when the panel opens.
+ * What is already true, asked of the machine rather than remembered.
  *
- * A cdev is thrown away between visits, so it cannot remember what it
- * mounted; it asks the machine instead.  That gives the same answer
- * however the volume got there — a previous visit, or MMProbe — and it
- * installs nothing to find out.
+ * A cdev is thrown away between visits, so it cannot know what it
+ * mounted; and with more than one volume possible it cannot know what
+ * went away either.  So the drive queue is walked and the rows are
+ * reconciled against it — which gives the same answer however a volume
+ * got there or left: a previous visit, MMProbe, or the user dragging it
+ * to the Trash while no panel was running at all.
+ *
+ * Returns true if anything changed, because the null handler calls this
+ * several times a second and a redraw that changes nothing is a flicker.
  */
-static void adopt_existing_mount(MMPanel *pan)
+static Boolean reconcile(MMPanel *pan)
 {
-    pan->drvrRef = mm_mac_installed_driver();
+    short   drives[MM_PANEL_MAX_IMAGES];
+    short   n, i, d;
+    Boolean changed = false;
+
     if (pan->drvrRef == 0)
+        pan->drvrRef = mm_mac_installed_driver();
+
+    n = mm_mac_our_drives(pan->drvrRef, drives, MM_PANEL_MAX_IMAGES);
+
+    /* ---- rows that think they are mounted ---- */
+
+    for (i = 0; i < pan->nRows; ) {
+        MMRow  *r = &pan->row[i];
+        Boolean here = false;
+        short   vol;
+
+        if (r->driveNum == 0) {
+            i++;
+            continue;
+        }
+        for (d = 0; d < n; d++) {
+            if (drives[d] == r->driveNum)
+                here = true;
+        }
+        if (here) {
+            vol = mm_mac_volume_on_drive(r->driveNum);
+            if (vol == r->volRef) {
+                i++;
+                continue;
+            }
+            /*
+             * A drive with no volume on it is what the Finder leaves
+             * behind when the user drags the volume to the Trash: it
+             * unmounts the volume itself and never tells the driver, so
+             * the drive queue entry survives.  Take it out here rather
+             * than making the user press a button for it — a leftover
+             * entry is a mount slot the driver cannot give to anybody
+             * else.
+             */
+            if (vol != 0) {
+                r->volRef = vol;
+                changed = true;
+                i++;
+                continue;
+            }
+            (void)mm_mac_unmount(pan->drvrRef, r->driveNum);
+        }
+        r->driveNum = 0;
+        r->volRef   = 0;
+        changed = true;
+
+        /*
+         * And an ADOPTED row goes with its volume, because there is
+         * nothing behind it: no image file, no capture that could be run
+         * again, nothing the row could ever do next.  A loaded row stays,
+         * because its image is still loaded and Mount will work again.
+         *
+         * Without this the panel kept a row reading "(volume)" and
+         * "Mounted before this visit." after the user had dragged that
+         * volume to the Trash — a row about a thing that no longer
+         * existed, offering a button that would do nothing.  Seen on
+         * System 6.0.8, where the Trash is the ordinary way out.
+         */
+        if (r->adopted)
+            row_remove(pan, i);
+        else
+            i++;
+    }
+
+    /* ---- drives no row claims ---- */
+
+    for (d = 0; d < n; d++) {
+        MMRow *r;
+        short  vol;
+
+        if (row_for_drive(pan, drives[d]) != 0)
+            continue;
+
+        vol = mm_mac_volume_on_drive(drives[d]);
+        if (vol == 0) {
+            /* Ours, and empty: nobody's row, no volume, nothing it can
+               ever be used for until it is removed. */
+            if (mm_mac_unmount(pan->drvrRef, drives[d]) == noErr)
+                changed = true;
+            continue;
+        }
+        r = row_add(pan);
+        if (r == 0)
+            continue;                   /* full: it is still on the desktop */
+        r->adopted  = true;
+        r->driveNum = drives[d];
+        r->volRef   = vol;
+        {
+            Str255 t;
+
+            pset(t, "Mounted before this visit.");
+            pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
+        }
+        changed = true;
+    }
+
+    /* ---- and whatever the driver is holding for us ---- */
+
+    if (changed)
+        collect_orphans(pan);
+    return changed;
+}
+
+/*
+ * The scroll bar.
+ *
+ * By the time this is reached the Dialog Manager has already tracked the
+ * click — that is what it does with a control in a dialog item — so a
+ * drag of the thumb has already moved it and its value is the answer.
+ * What tracking with a nil action procedure does NOT do is move the value
+ * for a click in an arrow or a page region, and that is the whole of what
+ * is left to do here.
+ *
+ * TestControl rather than remembering where the click was: the event is
+ * still in hand, and asking the control which of its parts that point is
+ * in is one call and cannot disagree with the control's own idea of where
+ * its parts are.
+ */
+static void scroll_hit(MMPanel *pan, DialogPtr dlg, short base,
+                       EventRecord *event)
+{
+    Rect          box;
+    Handle        h = item_handle(dlg, base, kScrollBar, &box);
+    ControlHandle ctl = (ControlHandle)h;
+    Point         pt;
+    short         part, value;
+
+    if (h == 0)
         return;
+    value = GetControlValue(ctl);
 
-    pan->driveNum = mm_mac_our_drive(pan->drvrRef);
-    if (pan->driveNum != 0)
-        pan->volRef = mm_mac_volume_on_drive(pan->driveNum);
+    if (event != 0) {
+        GrafPtr save;
 
-    /* Whatever went away while there was no panel to notice. */
-    collect_orphan(pan);
+        GetPort(&save);
+        SetPort(dlg);
+        pt = event->where;
+        GlobalToLocal(&pt);
+        SetPort(save);
+
+        part = TestControl(ctl, pt);
+        if (part == inUpButton)
+            value--;
+        else if (part == inDownButton)
+            value++;
+        else if (part == inPageUp)
+            value = (short)(value - kRowsVisible);
+        else if (part == inPageDown)
+            value = (short)(value + kRowsVisible);
+    }
+
+    /* SetControlValue clamps to the minimum and maximum itself, so the
+       ends need no arithmetic of ours. */
+    SetControlValue(ctl, value);
+    pan->first = GetControlValue(ctl);
 }
 
 static long panel_init(DialogPtr dlg, short base)
 {
     MMPanelHandle h = (MMPanelHandle)NewHandleClear((Size)sizeof(MMPanel));
     MMPanel      *pan;
+    Rect          box;
+    short         kind;
+    Handle        item;
 
     if (h == 0)
         return cdevMemErr;
@@ -1352,7 +2035,47 @@ static long panel_init(DialogPtr dlg, short base)
     pan = *h;
 
     pan->spec.asyncReads = 1;           /* what mm_mac_mount will ask for */
-    adopt_existing_mount(pan);
+
+    /*
+     * The frame's drawing procedure, which is the one address this code
+     * resource takes of itself.  Legal for the same reason the modal
+     * filter above is: -mpcrel makes it a program-counter-relative
+     * reference, and the whole cdev is linked twice at different
+     * addresses and compared to prove there is no other kind.
+     */
+    /*
+     * The cast goes through a union because a function pointer is not an
+     * object pointer and -pedantic is right to say so: SetDialogItem
+     * takes a Handle, and what a user item wants in that slot is the
+     * address of the procedure.  The union is the one construction that
+     * says exactly that without asking the compiler to pretend code is
+     * data.
+     */
+    {
+        union { UserItemProcPtr proc; Handle h; } u;
+
+        u.proc = draw_list;
+        GetDialogItem(dlg, (short)(base + kListFrame), &kind, &item, &box);
+        SetDialogItem(dlg, (short)(base + kListFrame), kind, u.h, &box);
+    }
+
+    /*
+     * Which path is being used (decision 14): the user's diagnostic and
+     * our bug-report channel, and the one line of the three that is
+     * about the machine rather than about an image — so it is written
+     * here, once, and nothing ever changes it.
+     */
+    {
+        Str255 s;
+
+        pset(s, "Path: extents + Device Manager, ");
+        pcatnum(s, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
+        pcat(s, "K buffer, ");
+        pcat(s, pan->spec.asyncReads ? "async" : "sync");
+        set_text(dlg, base, kPathText, s);
+    }
+    report_c(dlg, base, "", "Load a disk image to mount it.");
+    (void)reconcile(pan);
     refresh(pan, dlg, base);
     return (long)h;
 }
@@ -1369,7 +2092,6 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     MMPanel      *pan;
 
     (void)privateValue;
-    (void)event;
 
     /*
      * macDev is asked before anything else and decides whether this panel
@@ -1404,114 +2126,100 @@ pascal long mm_cdev_main(short message, short item, short numItems,
 
     switch (message) {
     case hitDev:
-        /*
-         * Any click retires the last Install report, and do_install
-         * writes a new one immediately after.  Here rather than in each
-         * handler because it is a property of clicking, not of any one
-         * button: a panel still saying "Installed." after a mount would
-         * be answering a question nobody had just asked.
-         */
-        pan->installTried = false;
-        switch (item - numItems) {
-        case kLoadBtn:
-            do_load(pan);
-            break;
-        case kUnloadBtn:
-            do_unload(pan);
-            break;
-        case kMountBtn:
-            do_mount(pan);
-            break;
-        case kUnmountBtn:
-            do_unmount(pan);
-            break;
-        case kInstallBtn:
-            do_install(pan);
-            break;
-        default:
-            return cdevValue;
+        {
+            short which = (short)(item - numItems);
+
+            /*
+             * Any click retires the last Install report, and do_install
+             * writes a new one immediately after.  Here rather than in
+             * each handler because it is a property of clicking, not of
+             * any one button: a panel still saying "Installed." after a
+             * mount would be answering a question nobody had just asked.
+             */
+            if (which == kLoadBtn)
+                do_load(pan, dlg, numItems);
+            else if (which == kInstallBtn)
+                do_install(pan, dlg, numItems);
+            else if (which == kScrollBar)
+                scroll_hit(pan, dlg, numItems, event);
+            else if (which >= kRowBase
+                     && which < (short)(kRowBase + kRowItems * kRowsVisible)) {
+                /*
+                 * A row's items are a slot and a part, in that order, and
+                 * the image they are about is whatever is showing in that
+                 * slot right now.  The name and the type are disabled
+                 * static text and the tick box is inactive, so the only
+                 * two that arrive here are the buttons.
+                 */
+                short off   = (short)(which - kRowBase);
+                short slot  = (short)(off / kRowItems);
+                short part  = (short)(off % kRowItems);
+                short index = (short)(pan->first + slot);
+
+                if (part == kRowUnload)
+                    do_unload(pan, dlg, numItems, index);
+                else if (part == kRowMount) {
+                    if (index >= 0 && index < pan->nRows
+                        && (row_mounted(&pan->row[index])
+                            || row_stranded(&pan->row[index])))
+                        do_unmount(pan, dlg, numItems, index);
+                    else
+                        do_mount(pan, dlg, numItems, index);
+                }
+            }
+            else
+                return cdevValue;
         }
         refresh(pan, dlg, numItems);
         break;
 
     case updateDev:
-        /* The Dialog Manager has drawn the items; this is only here so
-           that the font is set before it does. */
+        /* The Dialog Manager draws the items, including the frame, which
+           is a user item of ours; this is only here so that the font is
+           set first. */
         break;
 
     case nulDev:
     case activDev:
         /*
-         * The volume can go away without the panel being touched.
-         * Dragging it to the Trash is the gesture decision 16 asks for
-         * and the one that works while the Finder is running, so it is
-         * not an edge case — it is the ordinary way out.  A panel that
-         * only changed when clicked would sit there offering to unmount
-         * a volume the user had already thrown away.
+         * A volume can go away without the panel being touched.  Dragging
+         * it to the Trash is the gesture decision 16 asks for and the one
+         * that works while the Finder is running, so it is not an edge
+         * case — it is the ordinary way out.  A panel that only changed
+         * when clicked would sit there offering to unmount a volume the
+         * user had already thrown away.
          *
-         * Two queue walks on a null event, over queues with a handful of
-         * entries each.  Cheaper than being wrong.
+         * One queue walk on a null event, over a queue with a handful of
+         * entries.  Cheaper than being wrong.
          */
-        {
-            short drive = mm_mac_our_drive(pan->drvrRef);
-            short vol   = (drive != 0) ? mm_mac_volume_on_drive(drive) : 0;
-
-            if (drive != pan->driveNum || vol != pan->volRef) {
-                pan->driveNum = drive;
-                pan->volRef   = vol;
-                pan->lastErr  = noErr;
-
-                /*
-                 * A drive with no volume on it is what the Finder leaves
-                 * behind when the user drags the volume to the Trash: it
-                 * unmounts the volume itself and never tells the driver,
-                 * so the drive queue entry survives.  Take it out here
-                 * rather than making the user press a button for it.
-                 *
-                 * This is not tidiness.  The driver has one mount slot,
-                 * so a leftover entry is the difference between being
-                 * able to mount a second image and not.
-                 */
-                if (drive != 0 && vol == 0) {
-                    if (mm_mac_unmount(pan->drvrRef, drive) == noErr) {
-                        pan->driveNum = 0;
-                        drive = 0;
-                    }
-                }
-
-                /* With no volume left, nothing depends on where the image
-                   file's bytes are, so stop holding it open — and take
-                   back the reference number the driver parked when it
-                   tore the mount down, which for a volume this panel
-                   mounted is the same file forget_image is about to
-                   close. */
-                if (drive == 0 && pan->volRef == 0) {
-                    collect_orphan(pan);
-                    forget_image(pan);
-                }
-                use_panel_font(dlg);
-                refresh(pan, dlg, numItems);
-            }
+        if (reconcile(pan)) {
+            use_panel_font(dlg);
+            refresh(pan, dlg, numItems);
         }
         /*
-         * And on activation, the image file's locked bit, read off the
-         * file again.
+         * And on activation, the image files' locked bits, read off the
+         * files again.
          *
          * Being brought to the front is when the user has come back from
-         * the Finder's Get Info, which is the one place that bit can be
+         * the Finder's Get Info, which is the one place those bits can be
          * changed — so a panel that kept what it saw at load time would
          * show a stale tick after exactly the action it told them to
          * take.  Decision 28 arriving somewhere new: ask the machine.
          *
          * Here rather than in the null handler above, which runs several
-         * times a second: this is a File Manager call and those are two
-         * queue walks.
+         * times a second: these are File Manager calls and the queue walk
+         * is not.
          */
         if (message == activDev) {
-            short was = pan->fileLocked;
+            short i;
+            short was = 0, now = 0;
 
-            reread_lock(pan);
-            if (was != pan->fileLocked) {
+            for (i = 0; i < pan->nRows; i++)
+                was = (short)(was + pan->row[i].fileLocked);
+            reread_locks(pan);
+            for (i = 0; i < pan->nRows; i++)
+                now = (short)(now + pan->row[i].fileLocked);
+            if (was != now) {
                 use_panel_font(dlg);
                 refresh(pan, dlg, numItems);
             }
@@ -1520,22 +2228,23 @@ pascal long mm_cdev_main(short message, short item, short numItems,
 
     case closeDev:
         /*
-         * The volume stays mounted.  Closing the panel is not unmounting,
-         * and a control panel that tore down the user's volume because
+         * The volumes stay mounted.  Closing the panel is not unmounting,
+         * and a control panel that tore down the user's volumes because
          * they looked at a different one would be unusable.
          *
-         * The image file stays open with it, for the same reason it was
-         * opened: the composed map names where that file's bytes are, and
-         * an open file cannot be deleted out from under a mounted volume.
+         * Their image files stay open with them, for the same reason they
+         * were opened: the composed map names where those files' bytes
+         * are, and an open file cannot be deleted out from under a
+         * mounted volume.  What closes them afterwards is the next panel
+         * to open — the driver parks each reference number when the mount
+         * is torn down, whoever tore it down, and collect_orphans picks
+         * them up.  That is the whole of why the numbers are carried
+         * through the driver at all: the Finder unmounts these volumes
+         * with no control panel running.
          *
-         * What closes it afterwards is the next panel to open: the
-         * driver parks the reference number when the mount is torn down,
-         * whoever tore it down, and collect_orphan picks it up.  That is
-         * the whole of why the number is carried through the driver at
-         * all — the Finder unmounts this volume with no panel running.
+         * A row that is merely loaded holds nothing open, so there is
+         * nothing to let go of.
          */
-        if (pan->driveNum == 0)
-            forget_image(pan);
         HUnlock((Handle)h);
         DisposeHandle((Handle)h);
         return cdevUnset;

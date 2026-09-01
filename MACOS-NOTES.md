@@ -375,6 +375,28 @@ puts the drawing in the update, which is where the font is set anyway.
 *Symptom:* a panel that is half right, and right about the wrong half.
 *Where:* `mac/mm_cdev.c`, `set_text`.
 
+### A disabled dialog item swallows the click rather than passing it on
+
+The Dialog Manager hit-tests items in **item order** and stops at the
+first rectangle that contains the point.  If that item is disabled it
+reports nothing — it does **not** carry on looking for an enabled item
+underneath.
+
+So an item whose rectangle covers other items must come *after* them in
+the `DITL`, and a background item that covers the whole panel must come
+last.  MacMount's list frame is a user item drawn behind three rows of
+controls: at item 4 the panel drew perfectly and could not be clicked
+anywhere below the Load button — every row's Mount, every row's Unload
+and the scroll bar were dead, while Load itself worked because it comes
+before the frame in the list.
+
+*Symptom:* a panel that draws correctly and ignores the mouse in one
+region, with no error anywhere.  It looks like a cdev that is not being
+called at all.
+
+*Where:* `mac/mm_cdev.r`, the `DITL` — the frame is item 23, last;
+`mac/mm_cdev.c`, `kListFrame`.
+
 ### Dragging the volume to the Trash needs `diskInPlace` to say NON-ejectable
 
 `diskInPlace` in the drive queue entry's flags, and in the `DrvSts` a
@@ -611,6 +633,77 @@ the floor before it is believed.
 `include/macmount.h` — `MM_MAX_EXTENTS`.  The write path's own presence
 bitmap constant went with the shadow when it was parked (decision 36),
 and both of the constants above were given back what it had cost them.
+
+### The System 6 system heap has room for one mounted volume, not two
+
+The same heap as the entry above, measured from the other end: what is
+LEFT after MacMount has taken what it needs.  On a Macintosh Plus at the
+1 MB floor, with the Finder resident and one image mounted:
+
+```
+                                   free   largest block
+one volume mounted                 4482       3196
+...and a second image loaded       2118       2118
+```
+
+Those are the numbers from the build that crashed, which took two mount
+slots at Open.  Handing back the slot it could not afford moves them to
+5980 / 3170 and 2732, and 2732 is the number the panel now prints in its
+refusal — which is still nowhere near enough, and is the point.
+
+A second `PBMountVol` then takes the machine down — screen full of
+stripes, no error, nothing in the log, because the System 6 File Manager
+does not check every allocation it makes.  It is not the panel's memory
+or the driver's that runs out: it is the memory the File Manager needs
+for a second VCB and its buffers, in the same fixed heap.
+
+**More RAM does not help.** The same run at 4 MB dies in the same place,
+because the System 6 system heap is sized at boot.  System 7's grows, and
+mounts both volumes on the same machine and the same build.
+
+So the number of volumes MacMount can have mounted at once is a property
+of the machine, and both halves of it are asked rather than assumed:
+`.MacMount` takes a mount slot at Open only if the heap still holds
+`MM_DRVR_HEAP_RESERVE` afterwards, and the panel refuses a mount when the
+largest free block is under `MM_MOUNT_HEADROOM` — by name, with the
+number in the sentence.
+
+*Symptom:* a machine that dies on the SECOND mount, having done the first
+one perfectly, and dies identically with four times the RAM.
+
+*Where:* `driver/mm_drvr.c`, `mm_drvr_open`; `mac/mm_cdev.c`,
+`do_mount` and `sys_heap`.
+
+### A code resource may be bigger than 32K; nothing in it may be 32K from what it calls
+
+`-mpcrel` is what makes a code resource position-independent, and on a
+68000 every reference it produces — `bsr.w` for a call, `(d16,PC)` for a
+constant — carries a **signed 16-bit** displacement.  `(d32,PC)` is a
+68020 addressing mode and is not available.
+
+So the limit is not the size of the resource.  It is the distance from
+any instruction to the thing it names, and the linker says so:
+
+```
+relocation truncated to fit: R_68K_PC16 against `mm_format_text'
+```
+
+The MacMount cdev reached it at about 32 KB.  What fixed it was layout,
+not deletion: `mac/cdev.ld` orders the objects by who calls whom — the
+panel, then the text it uses, then the constants, then the mac layer,
+then the core parsers — so nothing is more than about 27 KB from its
+callee, and the resource is free to be 35 KB.
+
+Two things make this safe to rely on.  It fails at LINK time, loudly, and
+names both ends; and `EXCLUDE_FILE` in a linker script binds to the
+pattern that follows it rather than to the whole list, so an exclusion
+written once covers `.text` alone and silently misses the `.text.*`
+sections that `-ffunction-sections` actually produces.
+
+*Symptom:* a build that fails after an ordinary-looking addition, naming
+two functions that have nothing to do with each other.
+
+*Where:* `mac/cdev.ld`.
 
 ### `PBUnmountVol` from a driver's own Control routine deadlocks a writable volume
 

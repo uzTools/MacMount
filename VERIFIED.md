@@ -1047,6 +1047,34 @@ that is the path that deletes the shadow file.
 | MMLog saves the log, and the file comes off the disk image | ✓ 18 lines | ✓ 17 lines |
 | MMLog's Quit gives the Finder back | ✓ | ✓ |
 
+### The list, and more than one image at once
+
+`panel.py --both`, which exists for one click: the second image's Mount,
+pressed in **row 1** while row 0 still holds a mounted volume. A run that
+pressed row 0's would have mounted nothing and looked identical from
+outside, which is why the sequence names the row rather than the button
+(decision 24).
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| a row per loaded image, with its own Unload and Mount | ✓ | ✓ |
+| a second image is loaded while the first stays mounted | ✓ | ✓ |
+| Unload is grey while that row's volume is up | ✓ | ✓ |
+| the row's one button says Mount, then Unmount | ✓ | ✓ |
+| **both volumes mounted at the same time** | refused, by name | **✓** |
+| both volumes on the desktop together | — | ✓ |
+| mount slots `.MacMount` took at Open | **1** | 4 asked, ≥2 used |
+| system heap after one mount, free / largest block | 5980 / 3170 | not measured |
+| the machine is still running afterwards | ✓ | ✓ |
+
+The refused cell is the measurement, not a gap: the System 6 system heap
+is fixed at boot and has room for one mounted volume, so the panel says
+**"Not enough system memory to mount another volume. 2732 bytes free in
+the system heap."** and stays up. Before the two gates existed, that click
+filled the screen with stripes — at 1 MB and, identically, at 4 MB.
+`MACOS-NOTES.md`, "The System 6 system heap has room for one mounted
+volume, not two".
+
 And **Install**, which mounts nothing either and is not about an image at
 all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor** and on
 **System 7.0.1 at 4 MB**. The other volume holds Apple's three File
