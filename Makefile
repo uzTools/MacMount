@@ -652,6 +652,14 @@ macos9: macapp cdev
 	# HFS template.
 	python3 tools/qemu/panel.py --host-disk \
 	    -o build/qemu/panel-macos9-extended.png
+	# And out again, both ways, because they are two callers asking for
+	# the same teardown (decision 33) and the driver's eject has to find
+	# no volume either way.  The button is the panel asking, in
+	# application context; the Trash is the Finder asking.
+	python3 tools/qemu/panel.py --unmount \
+	    -o build/qemu/panel-macos9-unmount.png
+	python3 tools/qemu/panel.py --trash \
+	    -o build/qemu/panel-macos9-trash.png
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

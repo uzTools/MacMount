@@ -364,6 +364,8 @@ with an ADB mouse. `make macos9`.
 | a file read back through the mounted volume | ✓ both |
 | the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
 | an image on a **Mac OS Extended** host volume | **✓ mounted** — "Mounted read-only on drive 9" |
+| **the panel's Unmount button puts the volume away** | **✓** |
+| the Trash gesture puts it away | not run — see below |
 
 **It mounts on Mac OS 9**, and what it took was one thing. `FSFCBLen` is
 4 there and 94 on every system below, so the file control block array
@@ -430,6 +432,18 @@ and decision 35's lock bit was set on an HFS+ volume too. "Volume: Test
 Volume" is the name the File Manager read out of the image **through the
 composed map**, so the map is right at least as far as the volume it
 presents.
+
+**And it unmounts.** `tools/qemu/panel.py --unmount` mounts, opens the
+volume in the Finder, closes that window, and clicks Unmount: the volume
+leaves the desktop and the panel comes back to "No image loaded", Volume:
+(none), with Mount and Unmount both disabled. That is the whole round
+trip on this tier, and it is decision 33 — the caller unmounts in
+application context and the driver's eject then finds no volume.
+
+Mac OS 9 behaves as System 7 does here, not as System 6 does: the Finder
+holds a mounted volume's desktop file open on 6.0.8, so the button is
+refused with `fBsyErr` there and the Trash is the gesture that works.
+`MACOS-NOTES.md` has that, and this tier now extends it upward.
 
 *And the mounted volume opens in the Finder*, which is what every tier
 below shows and what says the File Manager walked the image's own catalog
@@ -1510,11 +1524,12 @@ corrected. An image made from a real disk already has one. See
   stands in its place is `unit_hfsplus_real.c`, which compares all six
   megabytes rather than sixty-two blocks, but on the host rather than on
   the machine.
-- **Unmounting on Mac OS 9.** Nothing there has ever put a volume away:
-  the panel's Unmount button is never clicked and the Trash gesture is
-  never made. Both are run on the Plus and on the Quadra, and decision
-  33's teardown is the same code, but this tier stops at a mounted
-  volume.
+- **The Trash gesture on Mac OS 9.** The panel's Unmount button is run
+  there now; dragging the volume to the Trash is not. It is implemented
+  in the harness (`tools/qemu/panel.py --trash`) and two attempts died at
+  OpenBIOS on a host whose other core was busy. Both routes are run on
+  the Plus and on the Quadra, and decision 33's teardown is the same code
+  either way.
 - **The catalog route TAKEN on any system below Mac OS 9.** It is
   cross-checked everywhere — MMProbe asks for the catalog's answer on
   every tier and prints `catalog agrees 1` — but the capture only uses

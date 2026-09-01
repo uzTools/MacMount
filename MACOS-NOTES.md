@@ -453,6 +453,12 @@ on — not because MacMount differs, but because the Finder does.
 Both were measured on the same emulated Macintosh Plus with only the
 System changed, which is the whole reason the Sys 7 tier exists.
 
+**Mac OS 9.2.2 is on System 7's side of it**, measured: with the volume's
+window closed, the panel's Unmount succeeds while the Finder is running,
+the volume leaves the desktop and the panel comes back to having no
+image. So the `fBsyErr` branch is a 6.0.8 path and nothing above it has
+ever taken one.
+
 *Where:* `mac/mm_cdev.c`, the `fBsyErr` branch of `refresh`;
 `tools/vmac/panel.py`, `trash`.
 

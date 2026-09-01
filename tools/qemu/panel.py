@@ -63,6 +63,15 @@ def item_centre(top, left, bottom, right):
 
 LOAD_BTN = item_centre(6, 89, 26, 199)
 MOUNT_BTN = item_centre(130, 89, 150, 169)
+UNMOUNT_BTN = item_centre(130, 177, 150, 247)
+
+# The mounted volume's window, and its close box: the volume has to be
+# let go of before the panel can be clicked, because its window opens on
+# top of the panel.  And the desktop icon and the Trash, for the other
+# route out.
+VOLUME_WINDOW_CLOSE = (18, 35)
+VOLUME_ICON = (753, 180)
+TRASH = (753, 548)
 
 # Standard File on Mac OS 9.2.2, all measured.  The buttons are where
 # System 7 and Mac OS 8 put them and the rows are the same 18 apart; it is
@@ -378,6 +387,14 @@ def main():
                          "which is what Drive Setup makes by default and "
                          "therefore what a real Mac OS 9 disk is.  With no "
                          "value, the one `mkdisk.py --extended` writes")
+    ap.add_argument("--unmount", action="store_true",
+                    help="after mounting, put the volume away with the "
+                         "panel's Unmount button — the caller asking, in "
+                         "application context (decision 33)")
+    ap.add_argument("--trash", action="store_true",
+                    help="after mounting, put the volume away by dragging "
+                         "it to the Trash — the Finder asking, which is "
+                         "the route a user actually takes (decision 16)")
     ap.add_argument("--fragment-host", action="store_true",
                     help="before copying the image, fill the host volume "
                          "with filler and throw away every second file, so "
@@ -488,6 +505,35 @@ def main():
         select_on_desktop(mac, VOLUME_NAME)
         mac.key("meta_l-o")
         mac.shot(stem + "-8-volume-open.png", settle=4.0)
+
+        if args.unmount:
+            # The panel asking, in application context — decision 33: the
+            # caller unmounts and the driver's eject then finds no volume.
+            # The volume's window is closed first because it opens on top
+            # of the panel, and because the Finder holds a mounted
+            # volume's desktop file open for as long as it is showing it.
+            mac.click(*VOLUME_WINDOW_CLOSE)
+            mac.click(*PANEL_TITLE)
+            mac.click(*UNMOUNT_BTN)
+            mac.shot(stem + "-9-unmounted.png", settle=5.0)
+        elif args.trash:
+            # The Finder asking, which is decision 16: dragging the
+            # volume to the Trash puts it away.  A different path to the
+            # same teardown, and the one a user actually reaches for.
+            mac.click(*VOLUME_WINDOW_CLOSE)
+            mac.drag(VOLUME_ICON[0], VOLUME_ICON[1], TRASH[0], TRASH[1])
+            mac.shot(stem + "-9-trash.png", settle=3.0)
+            # Mac OS 8 asks before putting a volume away and 9 may too;
+            # Return takes the default button, and does nothing if there
+            # is no alert to take it on.
+            mac.key("ret")
+            mac.shot(stem + "-10-put-away.png", settle=5.0)
+            # And then the panel, which is the only thing that can say
+            # what the Finder left behind.  It is a cdev and remembers
+            # nothing (decision 28), so clicking its title is what makes
+            # it look again.
+            mac.click(*PANEL_TITLE)
+            mac.shot(stem + "-11-panel-after.png", settle=3.0)
     print("panel: %s and the sequence after it (Mac OS 9.2.2, mac99, %d MB)"
           % (out, args.ram))
 

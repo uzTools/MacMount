@@ -2585,3 +2585,34 @@ the ordinary run uses was wrong for this one. Every one of them was found
 by a photograph the step before it takes, and the copy check written in
 M43 is what stopped the run before it could report success for a volume
 it had not filled.
+
+## M46 — and out again
+
+Mac OS 9 could mount and had never let go: the panel's Unmount button was
+never clicked there and the Trash gesture was never made. It is the same
+teardown code the Plus and the Quadra run, but a tier that only ever
+mounts is showing half a round trip.
+
+`tools/qemu/panel.py --unmount` now mounts, opens the volume in the
+Finder, closes that window and presses Unmount. The volume leaves the
+desktop and the panel comes back to "No image loaded", Volume: (none),
+Mount and Unmount both disabled — the state it was in before any of it.
+Decision 33: the caller unmounts in application context, and the driver's
+eject then finds no volume.
+
+**Both frames matter and one alone would not.** A panel reading "No image
+loaded" is also exactly what a run that never loaded anything produces,
+so the frame before it — `Test Volume` open in the Finder with "Mounted
+read-only on drive 5" behind it — is what makes the second frame mean
+something.
+
+Mac OS 9 turns out to be on System 7's side of a difference this project
+already knew about: a System 6 Finder holds a mounted volume's desktop
+file open, so Unmount is refused there with `fBsyErr` and the Trash is
+the gesture that works, while System 7 lets the button through. 9.2.2
+lets it through too, so the `fBsyErr` branch is a 6.0.8 path and nothing
+above it has ever taken one.
+
+`--trash` is implemented beside it and has not run: two attempts died at
+OpenBIOS with the host's other core busy. `VERIFIED.md` carries it as a
+gap rather than as done.
