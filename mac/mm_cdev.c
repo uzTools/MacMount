@@ -887,7 +887,17 @@ static pascal void draw_list(WindowPtr wp, short item)
 
         row_extent(dlg, base, slot, &extent);
         UnionRect(&extent, &icon, &extent);
-        InsetRect(&extent, -1, -1);
+        /*
+         * TWO, for a gap of ONE.
+         *
+         * InsetRect by -1 puts the frame's line on the coordinate just
+         * outside the content, which draws the two touching: the box's
+         * left edge landed at x=93 with the floppy's at x=94, and they
+         * read as one thick line rather than as a box around something.
+         * -2 leaves a blank pixel all the way round, which is what a
+         * pixel of clearance means when you look at it.
+         */
+        InsetRect(&extent, -2, -2);
         FrameRect(&extent);
     }
 }

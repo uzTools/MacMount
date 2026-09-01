@@ -3052,10 +3052,17 @@ mixed-mode disc's track count, which is where the audio tracks are
 counted and displayed. Four cramped rows would have left it 21
 characters, which does not hold "Disk Copy 4.2, HFS, 800K".
 
-**Each image is boxed rather than ruled off.** One thin rectangle a pixel
-outside everything the row is showing, computed from the items themselves
-by `row_extent` — no coordinate repeated out of the DITL. An empty list
-is a frame with nothing in it.
+**Each image is boxed rather than ruled off.** One thin rectangle with a
+blank pixel between it and everything the row is showing, computed from
+the items themselves by `row_extent` — no coordinate repeated out of the
+DITL. An empty list is a frame with nothing in it.
+
+The gap took two goes. `InsetRect` by -1 puts the frame's line on the
+coordinate immediately outside the content, which draws them *touching*:
+the box's left edge landed at x=93 with the floppy's at x=94 and the two
+read as one thick line. -2 is what leaves a pixel of white, and the way
+that was settled was to read the pixels out of the screenshot rather than
+to look at it again.
 
 **And a small floppy in front of the name**, drawn rather than plotted
 from a resource: `CopyBits` from an icon needs the destination port's
