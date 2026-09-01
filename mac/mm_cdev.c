@@ -413,7 +413,7 @@ static void describe_image(MMPanel *pan, unsigned char *out)
              * rather than shrugging.
              */
             if (pan->cap.hostRefusal == kMMHostHFSPlus)
-                pcat(out, "That disk is Mac OS Extended.");
+                pcat(out, "Not enough memory for that disk's catalog.");
             else if (pan->cap.hostRefusal == kMMHostVolume)
                 pcat(out, "Cannot read that disk's directory.");
             else if (pan->cap.hostRefusal == kMMHostCatalog)
@@ -908,6 +908,38 @@ static void do_load(MMPanel *pan)
      */
     pan->lastStatus = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
                                      &pan->work, &pan->cap);
+
+    /*
+     * Once more, with four kilobytes, if the disk turned out to be Mac OS
+     * Extended.
+     *
+     * An HFS+ catalog uses four-kilobyte nodes where every HFS tree uses
+     * 512, and that buffer is not something to keep in this panel's
+     * storage for the life of a visit: it is System 6 system heap on a
+     * Macintosh Plus, which is the machine decision 34 is about, and it
+     * is a machine whose File Manager cannot mount an HFS+ volume in the
+     * first place.  So it is asked for only once such a volume has
+     * actually turned up, and freed as soon as the capture is over.
+     *
+     * A refusal on the second attempt is the ordinary kind and is
+     * reported the ordinary way; a NewPtr that fails leaves the first
+     * refusal standing, which already says what the disk is.
+     */
+    if (pan->lastStatus != kMMOk
+        && pan->cap.hostRefusal == kMMHostHFSPlus
+        && pan->work.bigNode == 0) {
+        mm_mac_capture_close(&pan->cap);
+        pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
+        if (pan->work.bigNode != 0) {
+            pan->work.bigNodeLen = MM_BT_NODE_MAX;
+            pan->lastStatus = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
+                                             &pan->work, &pan->cap);
+            DisposePtr((Ptr)pan->work.bigNode);
+            pan->work.bigNode    = 0;
+            pan->work.bigNodeLen = 0;
+        }
+    }
+
     if (pan->lastStatus != kMMOk) {
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */

@@ -498,39 +498,36 @@ What is left, in the order it matters:
   driver opens. Cheap, and nothing depends on it, because the floor is
   what has to work.
 
-### 2.5 A Mac OS Extended host volume
+### 2.5 An HFS+ host volume, on the machine
 
-MacMount runs on Mac OS 9.2.2 and will not read an image off a **Mac OS
-Extended** disk. Both halves are measured, and the second matters more
-than it sounds: Drive Setup defaults to Extended, so a user's real Mac OS
-9 disk is HFS+ and the panel will say
+Reading a Mac OS Extended host volume is **built** — decision 38, because
+Drive Setup makes one by default and a real Mac OS 9 machine's images are
+therefore on one. What is left is two things, and neither is design.
 
-    That disk is Mac OS Extended.
+**The Mac-side wiring has not run on a Macintosh.** The parsers are
+verified against a disk Drive Setup wrote and the Finder copied a file
+onto (`tests/unit_hfsplus_real.c`, which reads all 800K back through the
+extents it found), and `mac/mm_mac.c`'s half — the wrapper arithmetic in
+`host_volume`, the panel's lazy four-kilobyte buffer, the retry — is
+compiled and unrun. Closing it is one command on a quiet host:
 
-The image itself is irrelevant — what cannot be read is the disk it is
-sitting on. `VERIFIED.md` has the run, including that what Drive Setup
-writes is HFS+ inside an HFS *wrapper*, so the refusal comes from
-`drEmbedSigWord` rather than from a bare `H+` signature.
+    python3 tools/qemu/mkdisk.py --extended     # once
+    python3 tools/qemu/panel.py  --host-disk
 
-**The refusal is not a placeholder for the support.** Without it, the
-capture would read the HFS-shaped VCB the HFS+ File Manager keeps, whose
-values are not the volume's, and compose a map naming somebody else's
-blocks. That is decision 19's failure, and the refusal prevents it
-whether or not HFS+ is ever supported.
+Two attempts died with the X server going out from under them while
+another project drove its own emulators on the same host; `MACOS-NOTES.md`
+has that.
 
-What supporting it would take:
+**A file in more than eight extents is refused by name.** An HFS+ catalog
+record holds eight descriptors, and the extents overflow tree that holds
+the rest keys on a 32-bit file number and start block in a ten-byte key —
+a second walker, not a parameter. It is not written, so such a file is
+`kMMErrFragmented` rather than a short volume (decision 19). Eight 32-bit
+descriptors reach much further than HFS's three, so this is rarer than
+the HFS case that made `mm_btree.c` necessary; it is the obvious next
+piece if anybody meets it.
 
-- An HFS+ catalog and extents-overflow walk beside the HFS one. The
-  records differ — 32-bit block numbers, eight extent descriptors, a
-  different key, and a case-folding table that is Unicode rather than
-  MacRoman — so it is a second walk and not a parameter, which is why
-  `CLAUDE.md` puts HFS+ out of scope.
-- The wrapper is not a way round it. It is a small HFS volume whose only
-  real content is the embedded volume as one file, so there is nothing in
-  it to mount an image from.
-
-Until then the answer for a user is the one the panel gives: keep images
-on a Mac OS Standard volume, or on a CD.
+What is **not** in scope and has not moved: HFS+ *inside* an image.
 
 
 ### 2.6 The control panel

@@ -2325,3 +2325,87 @@ its own scratch path — so the templates M38 had just moved out of
 `build/` were looked for in `build/` again by the one harness that fills
 them. The location is not the caller's business; it takes an explicit
 `where` now, and nothing passes one.
+
+## M42 — Mac OS Extended, which is what a Mac OS 9 disk actually is
+
+MacMount ran on Mac OS 9.2.2 from M36 and refused every disk a Mac OS 9
+user actually has. Drive Setup initialises as **Mac OS Extended** when
+nobody stops it, so the images are on HFS+, and the panel said so and
+stopped. Correct, and not a mount. `CLAUDE.md` decision 38 reverses "do
+not add HFS+ support" — narrowly: the volume the image FILE sits on may
+be HFS+; the volume INSIDE an image still may not.
+
+### It cost far less than the standing rule assumed
+
+That rule was written when the fear was a second catalog ordered by a
+Unicode case-folding table. **Decision 37 had already removed that**: a
+record is found by FILE NUMBER along the leaf chain, so nothing compares
+a name and nothing needs Unicode. What was actually left:
+
+- a volume header instead of a master directory block, at the same 1024
+  bytes in, with allocation block zero at the start of the volume rather
+  than some way into it;
+- eight extent descriptors per record instead of three, 32-bit instead of
+  16 — so `MMHfsExtent` was widened rather than duplicated, which left
+  `mm_hfs_file_extents` untouched because it already read both fields
+  into `uint32_t` locals;
+- a two-byte key length, flagged by `kBTBigKeysMask` and checked rather
+  than assumed;
+- and the wrapper: Drive Setup writes HFS+ *inside* an HFS volume so the
+  disk still boots, so block 2 is a real MDB and `drEmbedExtent` says
+  where the real volume starts. That offset goes into
+  `MMHfsGeometry.volStartBlock`, a field that already existed.
+
+`mm_btree_record` and `mm_fork_read_node` are used unchanged. Both file
+systems reduce to the same three facts — geometry, catalog fork, extents
+fork — so `host_volume` fills one struct and everything below it is
+written once.
+
+### The four kilobytes, and where they are not
+
+An HFS+ catalog uses 4096-byte nodes where every HFS tree here uses 512.
+That buffer is **not** in the panel's storage. It is System 6 system heap
+on a Macintosh Plus, and decision 34 is about exactly that — on a machine
+whose File Manager cannot mount an HFS+ volume at all. So `MMMacWork`
+keeps its 1024-byte node and takes an optional bigger one from the
+caller; the capture refuses by name without it; and the panel calls
+`NewPtr` **only after that refusal has actually happened**, retries once,
+and frees it. MMProbe, being an application, simply has one.
+
+Measured: cdev code 28438 → 30560 bytes, resident state +270 (the widened
+extent array, mostly). The floor was run: System 6.0.8 at 1 MB with the
+Finder resident mounts read-only on drive 7, unchanged.
+
+### What proves it, and what does not
+
+`tests/unit_hfsplus.c` builds volume headers and catalog nodes — which
+proves the parser agrees with this repository, the exact failure
+`get_real_samples.py` exists to prevent elsewhere.
+
+So `tests/unit_hfsplus_real.c` runs the same C over **a disk Drive Setup
+1.9.2 wrote on Mac OS 9.2.2, with `Test.img` copied onto it by the
+Finder**. Every byte of that disk is Apple's. The whole chain runs on the
+host — partition map, wrapper, embedded offset, volume header, 4096-byte
+catalog nodes with big keys, a file record, its extents — and then all
+800K at those extents is compared against the fixture, not sampled.
+Mutating two record offsets in the production code was confirmed to turn
+it red, and one of the mutations announced itself by reporting a
+1024-byte node size, which is that volume's *extents* tree: a fact off
+the disk rather than out of a document.
+
+**What has not run is the Macintosh half.** `host_volume`'s wrapper
+arithmetic and the panel's lazy buffer are compiled and unrun: two
+attempts died with the X server going out from under them while another
+project drove its own emulators on this host. `OPEN_ITEMS.md` §2.5 has
+the two commands.
+
+### One correction the tests made to their own comments
+
+The HFS catalog has a parity trap — a key is six bytes plus a name in
+BYTES, so where a record's data begins alternates, and a reader that
+forgets to round reads plausible rubbish for half the files on a volume.
+The HFS+ comments claimed the same trap. **They were wrong**: an HFS+ key
+is six bytes plus a name in UTF-16, so its length is always even and the
+rounding never fires on a real volume. Both the source and the test now
+say so, and say what those two cases actually pin — the offset itself,
+which twenty checks catch if it moves by one.

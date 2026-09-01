@@ -193,17 +193,31 @@ static void hdr_cases(void)
     CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMErrCorrupt);
     t.node[0][8] = MM_BT_NODE_HEADER;
 
-    /* Node sizes that are not sizes.  1024 is legal by the cap and 2048
-       is not, which is the boundary worth pinning: the caller's buffer is
-       MM_BT_NODE_MAX and nothing may read past it. */
+    /*
+     * Node sizes that are not sizes.  4096 is legal by the cap and 8192
+     * is not — the cap is what an HFS+ catalog uses, where every HFS tree
+     * here uses 512.
+     *
+     * The property being pinned is not the number, it is that **nothing
+     * reads past the caller's buffer**, and the cap alone no longer
+     * guarantees that: a node bigger than the buffer handed in has to
+     * come back kMMErrTruncated, which is the case below the boundary
+     * cases and the one that matters.
+     */
     put16(t.node[0] + 14 + 18, 0);
     CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMErrCorrupt);
     put16(t.node[0] + 14 + 18, 300);
     CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMErrCorrupt);
-    put16(t.node[0] + 14 + 18, 2048);
+    put16(t.node[0] + 14 + 18, 8192);
     CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMErrCorrupt);
     put16(t.node[0] + 14 + 18, 640);      /* not a multiple of 512 */
     CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMErrCorrupt);
+
+    /* Legal by the cap, and larger than what was handed in.  A caller
+       with a 512-byte buffer meeting a 4096-byte tree is exactly what
+       open_tree does before it goes back for more. */
+    put16(t.node[0] + 14 + 18, 4096);
+    CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMErrTruncated);
     put16(t.node[0] + 14 + 18, 512);
 
     /* A root outside the tree. */
@@ -252,7 +266,7 @@ static void record_cases(void)
     CHECK_EQ(mm_btree_record(t.node[1], NODESZ, 2, &off, &len), kMMErrNotFound);
     CHECK_EQ(mm_btree_record(NULL, NODESZ, 0, &off, &len), kMMErrParam);
     CHECK_EQ(mm_btree_record(t.node[1], 8, 0, &off, &len), kMMErrParam);
-    CHECK_EQ(mm_btree_record(t.node[1], 4096, 0, &off, &len), kMMErrParam);
+    CHECK_EQ(mm_btree_record(t.node[1], 8192, 0, &off, &len), kMMErrParam);
 
     /* A record count big enough that its own offset array would overlap
        the node descriptor.  Believing it reads in front of the buffer. */

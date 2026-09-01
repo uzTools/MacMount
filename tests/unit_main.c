@@ -176,6 +176,8 @@ static const struct TestCase kTests[] = {
     { "hfsextents", test_hfs_extents },
     { "btree",      test_btree      },
     { "catalog",    test_catalog    },
+    { "hfsplus",    test_hfsplus    },
+    { "hfsplusreal", test_hfsplus_real },
     { "compose",    test_compose    },
     { "composefix", test_compose_fixtures },
     { "transfer",   test_transfer   },

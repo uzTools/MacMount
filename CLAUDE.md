@@ -39,9 +39,9 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. **And a period-style cdev does behave under 9.2.2's Appearance Manager** — run, on QEMU's `mac99`: the panel opens in Platinum chrome at the size the System 6 `DITL` gives it, with the right controls enabled and disabled, and its buttons can be clicked. One rectangle serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins. `OPEN_ITEMS.md` §2.5. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
-| File system | yes | HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under 7.0.1 and 7.5.3, with no code of ours added for it. MFS is also the one thing that does *not* survive the climb: Mac OS 8.1 refuses it with `extFSErr`, because Apple took it out of the File Manager after System 7. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
+| File system | yes | The volume INSIDE an image. (The volume the image FILE sits on is the Image-file-access row, and may be HFS or HFS+ — decision 38.) HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under 7.0.1 and 7.5.3, with no code of ours added for it. MFS is also the one thing that does *not* survive the climb: Mac OS 8.1 refuses it with `extFSErr`, because Apple took it out of the File Manager after System 7. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC — and that last clause is no longer only a design claim: MMProbe, which is the same 68K code, runs on a Power Macintosh G4 under Mac OS 9.2.2's own 68K emulator. No native PPC driver — mounting is I/O-bound. |
-| Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume must be HFS: Mac OS Extended is refused by name. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
+| Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38): on Mac OS 9 it is normally Mac OS Extended, which Drive Setup writes as HFS+ inside an HFS wrapper. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
 
 ### The central contract
@@ -502,6 +502,57 @@ relitigate — and what tells you when a new situation is the same shape.
     *wrapper*, so the refusal comes from `drEmbedSigWord` and not from a
     signature. `OPEN_ITEMS.md` §2.5.
 
+38. **HFS+ is in scope as a HOST volume, and nowhere else.** This
+    reverses "do not add HFS+ support", which stood from the first
+    commit, and the reversal is narrow enough to state in one line: the
+    volume the image FILE sits on may be Mac OS Extended; the volume
+    INSIDE an image may not.
+
+    *What forced it is where Mac OS 9 keeps things.* Drive Setup
+    initialises a disk as Mac OS Extended when nobody stops it, so a real
+    Mac OS 9 machine's images are on HFS+ and MacMount refused every one
+    of them by name. The refusal was correct and it was not a mount. The
+    alternative on offer — tell the user to keep a Mac OS Standard
+    partition for images — is not using MacMount, it is working around
+    it.
+
+    *Why it cost far less than the old rule assumed.* The rule was
+    written when the fear was a second catalog ordered by a Unicode
+    case-folding table nobody wants to reproduce. Decision 37 had already
+    removed that: a catalog record is found **by file number** along the
+    leaf chain, so nothing compares a name and nothing needs Unicode.
+    What was left is a volume header, a record layout, eight descriptors
+    instead of three, and a two-byte key length — and the node walk,
+    `mm_btree_record` and `mm_fork_read_node` are used unchanged. Both
+    file systems reduce to the same three facts (geometry, catalog fork,
+    extents fork), so the capture is written once and only the record
+    parser differs.
+
+    *The one place it costs.* An HFS+ catalog uses four-kilobyte nodes
+    where every HFS tree here uses 512. That buffer is not kept in the
+    panel's storage: it is System 6 system heap on a Macintosh Plus,
+    which is a machine whose File Manager cannot mount an HFS+ volume at
+    all. The panel asks for it with `NewPtr` **only after meeting such a
+    volume** and frees it when the capture is over, so the floor pays
+    nothing. Decision 34, obeyed by making the cost conditional rather
+    than by refusing the feature.
+
+    *What is still refused, by name.* A file needing more than the eight
+    extent descriptors its catalog record holds: the HFS+ extents
+    overflow tree keys differently and its walker is not written, so that
+    is `kMMErrFragmented` and not a short volume (decision 19). Eight
+    32-bit descriptors reach a great deal further than HFS's three, so
+    the case is correspondingly rarer.
+
+    *And the limit that keeps the old rule's point alive.* An HFS+ path
+    can never run on the floor target — the Plus cannot mount one — so it
+    is the first thing here that the primary machine cannot check. What
+    stands in for it is a disk **Drive Setup wrote and the Finder copied
+    a file onto**, walked on the host by the same C functions:
+    `tests/unit_hfsplus_real.c`, which reads all 800K back through the
+    extents it found and compares it. Synthetic nodes prove the parser
+    agrees with us; that disk is what says we agree with Apple.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -512,7 +563,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M41 is done. **Do not re-plan or re-do any
+Everything through milestone M42 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.
@@ -527,9 +578,10 @@ record is the table below, and `VERIFIED.md` is what to believe.
   the host volume's catalog instead. Which route is taken is decided by
   `FSFCBLen` and by nothing else, and the other route is exercised on
   every tier — MMProbe asks for both answers and prints whether they
-  agree. What Mac OS 9 refuses, by name and on the machine, is a **Mac
-  OS Extended** host volume, which is what Drive Setup makes by default;
-  `OPEN_ITEMS.md` §2.5.
+  agree. **A Mac OS Extended host volume is read rather than refused**
+  since decision 38, which is what a real Mac OS 9 disk is; the parsers
+  are checked against a disk Drive Setup wrote, and the Mac-side wiring
+  has not yet had a machine run. `VERIFIED.md`.
 - **Four file systems, on the same drive queue entry, with no code
   selected by file system:** HFS, MFS, ISO 9660 and High Sierra. ISO 9660
   and High Sierra go through Apple's Foreign File Access, which does
@@ -607,7 +659,7 @@ prevent is expensive.
   show an empty log in the one case where the question is why nothing is
   there.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator claiming. These are deferred ergonomics, deliberately. Auto-mount-at-startup was worth revisiting once mounting worked, and now is; it was never blocked by System 6.
-- Do not add HFS+ support. HFS+ extent descriptors and the overflow B-tree differ from HFS, so an image sitting on an HFS+ host volume costs a second extent walk. It belongs in a later phase and pollutes the core if imported early. **Refusing one by name is not the same thing and is already done** — `kMMHostHFSPlus`, from the signature in block 2 — and it is load-bearing rather than a courtesy: the VCB the HFS+ File Manager keeps has HFS-shaped fields whose values are not the volume's, and reading them would compose a map naming somebody else's blocks.
+- Do not add HFS+ support **inside an image**. An image's own file system is HFS, MFS, ISO 9660 or High Sierra; an HFS+ volume inside one is still out of scope and adding it would be a second file system in the layer that presents volumes. **The HOST volume is a different question and is now answered** — decision 38 — because Drive Setup makes Mac OS Extended by default and a Mac OS 9 machine's images are therefore on one. `src/mm_hfsplus.c` reads it to find where a file's bytes are, and nothing more.
 - Do not implement compressed image formats.
 - Do not present a disc's audio tracks as anything. They are read out of
   the cue sheet, counted and displayed, and that is the whole of it —

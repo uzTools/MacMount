@@ -104,7 +104,21 @@ typedef enum {
 
 typedef struct {
     uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
-    uint8_t     node[MM_BT_NODE_MAX];       /* one extents-overflow node    */
+    uint8_t     node[MM_BT_NODE_HFS];       /* one HFS B-tree node          */
+    /*
+     * A bigger node buffer, or null — supplied by the caller, and only
+     * needed for an HFS+ host volume, whose catalog nodes are four
+     * kilobytes where HFS uses 512.
+     *
+     * Null is not a failure: the capture refuses an HFS+ volume by name,
+     * exactly as it did before any of this existed, and says which
+     * refusal it was.  That is what lets the panel allocate one ONLY
+     * after it has met such a volume, rather than spending four
+     * kilobytes of a Macintosh Plus's system heap on every visit for a
+     * file system that machine cannot mount.  Decision 34.
+     */
+    uint8_t    *bigNode;
+    uint32_t    bigNodeLen;
     MMHfsExtent ext[MM_MAX_EXTENTS];        /* descriptors, before merging  */
     /*
      * The cue sheet the user picked, while it is being used.
@@ -245,8 +259,14 @@ typedef struct {
      */
     MMHostRefusal    hostRefusal;
 
-    /* Which route found the file's first three extents. */
+    /* Which route found the file's first extents. */
     MMExtentSource   extentSource;
+
+    /* The host volume was HFS+ rather than HFS.  Kept because it decides
+       which catalog was walked and how many descriptors a record holds,
+       and because a run that cannot say which file system it read cannot
+       say which one it proved. */
+    uint8_t          hostPlus;
 } MMCapture;
 
 /*
@@ -296,7 +316,7 @@ void mm_mac_capture_close(MMCapture *cap);
  * descriptors to out.  The work buffer is used and not retained.
  */
 MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
-                                MMHfsExtent *out);
+                                MMHfsExtent *out, uint32_t *outCount);
 
 /*
  * The image file's own locked bit — the one Get Info shows — as 1, 0, or

@@ -766,6 +766,13 @@ static void run(void)
     static MMMacWork work;
     static MMCapture cap;
     /*
+     * The big node buffer an HFS+ catalog needs — four kilobytes, where
+     * every HFS tree here uses 512.  MMProbe is an application and can
+     * simply have one; the control panel cannot, and allocates one only
+     * after meeting such a volume.  mm_mac.h has why.
+     */
+    static uint8_t   bigNode[MM_BT_NODE_MAX];
+    /*
      * The container's own map, rebuilt here rather than kept in the
      * capture: this is the only caller that wants it, and a copy carried
      * for the life of every mount was a kilobyte of a Macintosh Plus's
@@ -818,6 +825,9 @@ static void run(void)
             say("--- Foreign File Access installed ---");
 
     }
+
+    work.bigNode    = bigNode;
+    work.bigNodeLen = (uint32_t)sizeof(bigNode);
 
     /*
      * Everything from here to the composed map is mm_mac_capture, which
@@ -886,9 +896,12 @@ static void run(void)
      * thing about this file, and that is the whole point of the line.
      */
     say2("extents from    ", (long)cap.extentSource);
+    say2("host is HFS+    ", (long)cap.hostPlus);
     {
-        MMHfsExtent  fromCat[MM_HFS_EXTENTS_PER_RECORD];
-        MMStatus     cst = mm_mac_catalog_extents(&cap, &work, fromCat);
+        MMHfsExtent  fromCat[MM_HFSPLUS_EXTENTS_PER_RECORD];
+        uint32_t     nCat = 0;
+        MMStatus     cst  = mm_mac_catalog_extents(&cap, &work, fromCat,
+                                                   &nCat);
 
         if (cst != kMMOk) {
             say2("catalog st=     ", (long)cst);

@@ -329,17 +329,144 @@ static uint32_t whole_blocks(uint32_t bytes, uint32_t blockSize)
  * checking it.
  */
 /* The master directory block is block 2 of a volume, past the two boot
-   blocks — the same 1024 bytes in that detection skips over. */
+   blocks — the same 1024 bytes in that detection skips over.  An HFS+
+   volume header is at the same place in its own volume. */
 #define MM_HFS_MDB_BLOCK  2u
 
+/*
+ * What the capture needs to know about the host volume, whichever file
+ * system it is.
+ *
+ * Both reduce to the same three facts — where allocation blocks are, and
+ * where the volume keeps its catalog and its extents overflow tree — so
+ * everything below this struct is written once.  What differs is only
+ * how the struct gets filled, and which record parser walks the trees
+ * afterwards.
+ */
+typedef struct {
+    int           isPlus;
+    MMHfsGeometry geom;
+
+    MMHfsExtent   catalog[MM_HFSPLUS_EXTENTS_PER_RECORD];
+    uint32_t      catalogCount;
+    uint32_t      catalogBytes;
+
+    MMHfsExtent   extents[MM_HFSPLUS_EXTENTS_PER_RECORD];
+    uint32_t      extentsCount;
+    uint32_t      extentsBytes;
+
+    /* What the File Manager thinks, kept for the report rather than for
+       the arithmetic: on an HFS volume these are required to agree with
+       the disk, and on HFS+ they are printed so that a machine can say
+       whether they could be. */
+    uint32_t      vcbAllocSize;
+    uint32_t      vcbAllocStart;
+} MMHostVol;
+
+/*
+ * The HFS+ half: read the volume header and fill the common description.
+ *
+ * `volStart` is where the volume begins on the drive, in 512-byte
+ * blocks.  It is 0 for a volume that is HFS+ all the way down, and the
+ * embedded extent's offset for the ordinary Mac OS 9 case — Drive Setup
+ * writes HFS+ inside an HFS wrapper so the disk still boots, and the
+ * wrapper's own MDB is what says where the real volume starts.
+ *
+ * Allocation block zero of an HFS+ volume IS the start of the volume,
+ * which is the one place this is simpler than HFS: `allocBlockStart` is
+ * always 0 and `volStartBlock` carries everything.
+ */
+static MMStatus host_volume_plus(MMCapture *cap, const MMDevice *dev,
+                                 uint32_t volStart, uint8_t *buf,
+                                 MMHostVol *out)
+{
+    MMHfsPlusVolume vol;
+    uint32_t        i;
+    MMStatus        st;
+
+    st = dev->readBlocks(dev->ctx, volStart + MM_HFS_MDB_BLOCK, 1, buf);
+    if (st != kMMOk) {
+        cap->hostRefusal = kMMHostVolume;
+        return st;
+    }
+
+    st = mm_hfsplus_parse_header(buf, MM_VBLOCK_BYTES, &vol);
+    if (st != kMMOk) {
+        cap->hostRefusal = kMMHostVolume;
+        return st;
+    }
+
+    out->isPlus              = 1;
+    out->geom.volStartBlock  = volStart;
+    out->geom.allocBlockStart = 0;
+    out->geom.allocBlockSize = vol.allocBlockSize;
+
+    out->catalogBytes = vol.catalogFileBytes;
+    out->extentsBytes = vol.extentsFileBytes;
+    out->catalogCount = MM_HFSPLUS_EXTENTS_PER_RECORD;
+    out->extentsCount = MM_HFSPLUS_EXTENTS_PER_RECORD;
+    for (i = 0; i < MM_HFSPLUS_EXTENTS_PER_RECORD; i++) {
+        out->catalog[i] = vol.catalogFile[i];
+        out->extents[i] = vol.extentsFile[i];
+    }
+
+    /*
+     * A bound rather than an identity check, and the difference is worth
+     * naming.  On an HFS volume the MDB is required to agree with the VCB
+     * about three numbers, which is what says block 2 of the DRIVE is
+     * block 2 of this VOLUME.  There is no equally cheap equivalent here:
+     * an HFS+ volume's name lives in its catalog as Unicode, and the
+     * whole point of this path is that it never touches Unicode.
+     *
+     * What is checked is that the volume fits on the drive it claims to
+     * be on.  What says it is the right volume is the wrapper: block 2 of
+     * this drive was an HFS master directory block naming this embedded
+     * extent, and a partition holds one volume.  MMProbe prints the VCB's
+     * own numbers beside these so that a machine can say whether a
+     * stronger check is available; nothing here assumes one.
+     */
+    if (out->geom.allocBlockSize == 0)
+        return kMMErrCorrupt;
+    if (cap->hostBlockCount != 0) {
+        uint32_t need = vol.allocBlockCount
+                        * (out->geom.allocBlockSize / MM_VBLOCK_BYTES);
+
+        if (need / (out->geom.allocBlockSize / MM_VBLOCK_BYTES)
+            != vol.allocBlockCount
+            || volStart > cap->hostBlockCount
+            || need > cap->hostBlockCount - volStart) {
+            cap->hostRefusal = kMMHostVolume;
+            return kMMErrUnsupported;
+        }
+    }
+
+    return kMMOk;
+}
+
+/*
+ * The host volume's own directory, read off the disk through the same
+ * driver every other read here goes through — whichever file system it
+ * turns out to be.
+ *
+ * Three things come out of it and each one used to come from somewhere
+ * else, or from nowhere: where allocation block zero is, where the
+ * extents overflow tree is, and where the catalog is.  On Mac OS 9 the
+ * catalog is the only thing that knows where a file's bytes are.
+ */
 static MMStatus host_volume(MMCapture *cap, const MMDevice *dev,
                             const VCB *vcb, uint8_t *buf, uint32_t bufLen,
-                            MMHfsVolume *out)
+                            MMHostVol *out)
 {
-    MMStatus st;
+    MMHfsVolume mdb;
+    uint32_t    i;
+    MMStatus    st;
 
     if (bufLen < MM_VBLOCK_BYTES)
         return kMMErrNoSpace;
+
+    mm_zero(out, (uint32_t)sizeof(*out));
+    out->vcbAllocSize  = (uint32_t)vcb->vcbAlBlkSiz;
+    out->vcbAllocStart = (uint32_t)(uint16_t)vcb->vcbAlBlSt;
 
     st = dev->readBlocks(dev->ctx, MM_HFS_MDB_BLOCK, 1, buf);
     if (st != kMMOk) {
@@ -347,14 +474,37 @@ static MMStatus host_volume(MMCapture *cap, const MMDevice *dev,
         return st;
     }
 
-    st = mm_hfs_parse_mdb(buf, MM_VBLOCK_BYTES, out);
+    st = mm_hfs_parse_mdb(buf, MM_VBLOCK_BYTES, &mdb);
     if (st != kMMOk) {
-        cap->hostRefusal = out->sigIsHFSPlus ? kMMHostHFSPlus : kMMHostVolume;
+        /*
+         * Not an HFS master directory block.  If block 2 is an HFS+
+         * volume header instead, the volume is HFS+ all the way down —
+         * no wrapper — which is what a disk formatted by something other
+         * than Drive Setup can be.
+         */
+        if (mdb.sigIsHFSPlus)
+            return host_volume_plus(cap, dev, 0, buf, out);
+        cap->hostRefusal = kMMHostVolume;
         return kMMErrUnsupported;
     }
-    if (out->embeddedHFSPlus) {
-        cap->hostRefusal = kMMHostHFSPlus;
-        return kMMErrUnsupported;
+
+    if (mdb.embeddedHFSPlus) {
+        /*
+         * The ordinary Mac OS 9 disk.  The embedded volume begins
+         * drEmbedExtent.startBlock allocation blocks past allocation
+         * block zero of the wrapper, and an allocation block is a whole
+         * number of 512-byte blocks.
+         */
+        uint32_t perBlock = mdb.allocBlockSize / MM_VBLOCK_BYTES;
+        uint32_t start    = (uint32_t)mdb.allocBlockStart
+                          + (uint32_t)mdb.embedStartBlock * perBlock;
+
+        if (perBlock == 0
+            || (uint32_t)mdb.embedStartBlock > 0xFFFFFFFFu / perBlock) {
+            cap->hostRefusal = kMMHostVolume;
+            return kMMErrCorrupt;
+        }
+        return host_volume_plus(cap, dev, start, buf, out);
     }
 
     /*
@@ -365,11 +515,25 @@ static MMStatus host_volume(MMCapture *cap, const MMDevice *dev,
      * case where every offset composed below would be wrong by a constant
      * and every read would land in somebody else's partition.
      */
-    if (out->allocBlockSize != (uint32_t)vcb->vcbAlBlkSiz
-        || out->allocBlockStart != (uint16_t)vcb->vcbAlBlSt
-        || out->allocBlockCount != (uint16_t)vcb->vcbNmAlBlks) {
+    if (mdb.allocBlockSize != (uint32_t)vcb->vcbAlBlkSiz
+        || mdb.allocBlockStart != (uint16_t)vcb->vcbAlBlSt
+        || mdb.allocBlockCount != (uint16_t)vcb->vcbNmAlBlks) {
         cap->hostRefusal = kMMHostVolume;
         return kMMErrUnsupported;
+    }
+
+    out->isPlus               = 0;
+    out->geom.volStartBlock   = 0;
+    out->geom.allocBlockStart = mdb.allocBlockStart;
+    out->geom.allocBlockSize  = mdb.allocBlockSize;
+
+    out->catalogBytes = mdb.catalogFileBytes;
+    out->extentsBytes = mdb.extentsFileBytes;
+    out->catalogCount = MM_HFS_EXTENTS_PER_RECORD;
+    out->extentsCount = MM_HFS_EXTENTS_PER_RECORD;
+    for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++) {
+        out->catalog[i] = mdb.catalogFile[i];
+        out->extents[i] = mdb.extentsFile[i];
     }
 
     return kMMOk;
@@ -404,7 +568,8 @@ static MMStatus host_volume(MMCapture *cap, const MMDevice *dev,
  * fork must outlive the source: fs points at it.
  */
 static MMStatus open_tree(const MMHfsGeometry *geom, const MMDevice *dev,
-                          const MMHfsExtent *ext, uint32_t fileBytes,
+                          const MMHfsExtent *ext, uint32_t extCount,
+                          uint32_t fileBytes,
                           MMFileExtentList *fork, MMForkSource *fs,
                           MMBTreeSource *src, uint8_t *node, uint32_t nodeLen,
                           MMBTreeHeader *hdr)
@@ -414,11 +579,10 @@ static MMStatus open_tree(const MMHfsGeometry *geom, const MMDevice *dev,
 
     if (bytes == 0)
         return kMMErrNotFound;
-    if (nodeLen < MM_BT_NODE_MAX)
+    if (nodeLen < MM_BT_NODE_HFS)
         return kMMErrNoSpace;
 
-    st = mm_hfs_file_extents(geom, ext, MM_HFS_EXTENTS_PER_RECORD, bytes,
-                             fork);
+    st = mm_hfs_file_extents(geom, ext, extCount, bytes, fork);
     if (st != kMMOk)
         return st;
 
@@ -432,10 +596,10 @@ static MMStatus open_tree(const MMHfsGeometry *geom, const MMDevice *dev,
         return st;
     st = mm_btree_parse_header(node, 512, hdr);
     if (st == kMMErrTruncated) {
-        st = mm_fork_read_node(fs, 0, node, MM_BT_NODE_MAX);
+        st = mm_fork_read_node(fs, 0, node, nodeLen);
         if (st != kMMOk)
             return st;
-        st = mm_btree_parse_header(node, MM_BT_NODE_MAX, hdr);
+        st = mm_btree_parse_header(node, nodeLen, hdr);
     }
     return st;
 }
@@ -451,37 +615,72 @@ static MMStatus open_tree(const MMHfsGeometry *geom, const MMDevice *dev,
  * length — both came from PBGetFCBInfo, so this and the File Manager have
  * to agree about the file before anything is composed out of either.
  */
-static MMStatus catalog_extents(const MMHfsVolume *hv,
-                                const MMHfsGeometry *geom,
-                                const MMDevice *dev, uint32_t fileID,
-                                uint32_t fileBytes, MMMacWork *work,
-                                MMHfsExtent *out)
+static MMStatus catalog_extents(const MMHostVol *hv, const MMDevice *dev,
+                                uint32_t fileID, uint32_t fileBytes,
+                                MMMacWork *work, MMHfsExtent *out,
+                                uint32_t *outCount)
 {
     MMFileExtentList fork;
     MMForkSource     fs;
     MMBTreeSource    src;
     MMBTreeHeader    hdr;
-    MMHfsCatalogFile cf;
+    uint8_t         *node    = work->node;
+    uint32_t         nodeLen = (uint32_t)sizeof(work->node);
     uint32_t         i;
     MMStatus         st;
 
-    st = open_tree(geom, dev, hv->catalogFile, hv->catalogFileBytes,
-                   &fork, &fs, &src, work->node, sizeof(work->node), &hdr);
+    /*
+     * An HFS+ catalog uses four-kilobyte nodes where every HFS tree here
+     * uses 512, and four kilobytes is not something to keep in the
+     * panel's storage for the life of a visit on a machine that cannot
+     * mount one.  So the caller supplies it, and only after meeting such
+     * a volume.  Without it this refuses by name, which is what the
+     * program did about HFS+ altogether until now.
+     */
+    if (hv->isPlus) {
+        if (work->bigNode == 0 || work->bigNodeLen < MM_BT_NODE_MAX)
+            return kMMErrNoSpace;
+        node    = work->bigNode;
+        nodeLen = work->bigNodeLen;
+    }
+
+    st = open_tree(&hv->geom, dev, hv->catalog, hv->catalogCount,
+                   hv->catalogBytes, &fork, &fs, &src, node, nodeLen, &hdr);
     if (st != kMMOk)
         return st;
 
-    st = mm_hfs_catalog_find(&src, &hdr, fileID, fileBytes, work->node,
-                             sizeof(work->node), &cf);
-    if (st != kMMOk)
-        return st;
+    if (hv->isPlus) {
+        MMHfsPlusFile pf;
 
-    for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++)
-        out[i] = cf.dataExtents[i];
+        /* The tree has to say its keys are the shape this reads them as,
+           before a single record is believed. */
+        st = mm_hfsplus_big_keys(node, hdr.nodeSize);
+        if (st != kMMOk)
+            return st;
+
+        st = mm_hfsplus_catalog_find(&src, &hdr, fileID, fileBytes, node,
+                                     nodeLen, &pf);
+        if (st != kMMOk)
+            return st;
+        for (i = 0; i < MM_HFSPLUS_EXTENTS_PER_RECORD; i++)
+            out[i] = pf.dataExtents[i];
+        *outCount = MM_HFSPLUS_EXTENTS_PER_RECORD;
+    } else {
+        MMHfsCatalogFile cf;
+
+        st = mm_hfs_catalog_find(&src, &hdr, fileID, fileBytes, node,
+                                 nodeLen, &cf);
+        if (st != kMMOk)
+            return st;
+        for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++)
+            out[i] = cf.dataExtents[i];
+        *outCount = MM_HFS_EXTENTS_PER_RECORD;
+    }
+
     return kMMOk;
 }
 
-static MMStatus overflow_extents(const MMHfsVolume *hv,
-                                 const MMHfsGeometry *geom,
+static MMStatus overflow_extents(const MMHostVol *hv,
                                  const MMDevice *dev, uint32_t fileID,
                                  uint16_t covered, MMMacWork *work,
                                  uint32_t *extCount, uint16_t *depth)
@@ -500,7 +699,23 @@ static MMStatus overflow_extents(const MMHfsVolume *hv,
      * Mac OS 9 — and one fewer structure to be handed by two different
      * File Managers is worth having anyway.
      */
-    st = open_tree(geom, dev, hv->extentsFile, hv->extentsFileBytes,
+    /*
+     * HFS only, and this is a real limit rather than an oversight.
+     *
+     * An HFS+ extents overflow tree keys on a 32-bit file number and a
+     * 32-bit start block in a ten-byte key, and its records hold eight
+     * descriptors rather than three — a second walker, not a parameter.
+     * It is not written, so a file on an HFS+ volume that needs more than
+     * the eight descriptors its catalog record holds is REFUSED by name
+     * (kMMErrFragmented) rather than mounted short.  Decision 19; and
+     * eight 32-bit descriptors is a good deal more reach than the three
+     * an HFS record has, so the case is correspondingly rarer.
+     */
+    if (hv->isPlus)
+        return kMMErrFragmented;
+
+    st = open_tree(&hv->geom, dev, hv->extents, hv->extentsCount,
+                   hv->extentsBytes,
                    &fork, &fs, &src, work->node, sizeof(work->node), &hdr);
     if (st != kMMOk)
         return st;
@@ -709,7 +924,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
     FCBPBRec       fcb;
     VCB           *vcb;
     const uint8_t *extRec;
-    MMHfsVolume    hv;
+    MMHostVol      hv;
     MMHfsGeometry  geom;
     MMReader       reader;
     MMDevice       dev;
@@ -845,20 +1060,19 @@ static MMStatus capture_image(short vRefNum, long dirID,
     st = host_volume(cap, &dev, vcb, work->node, sizeof(work->node), &hv);
     if (st != kMMOk)
         return capture_fail(cap, cap->disk.lastErr, st);
+    cap->hostPlus = (uint8_t)(hv.isPlus ? 1 : 0);
 
     /*
-     * The volume starts at block zero of the device.  That is what an
-     * unpartitioned disk gives, and it is what a partitioned one gives
-     * too when its driver offsets for us, which is the ordinary case: a
-     * disk driver hands out one drive queue entry per mountable
-     * partition.  It is no longer an assumption — host_volume has just
-     * read this volume's own master directory block at block 2 of this
-     * drive and required it to agree with the VCB, which it cannot do if
-     * the two block zeros are different places.
+     * The geometry, from the volume's own header rather than from the
+     * VCB.  For HFS the volume starts at block zero of the device — what
+     * an unpartitioned disk gives, and what a partitioned one gives too
+     * when its driver offsets for us, which host_volume has just checked
+     * by requiring block 2 of this DRIVE to be the master directory
+     * block of this VOLUME.  For HFS+ the volume may start part-way in,
+     * because Drive Setup embeds it in an HFS wrapper, and that offset
+     * is what volStartBlock carries.
      */
-    geom.volStartBlock   = 0;
-    geom.allocBlockStart = hv.allocBlockStart;
-    geom.allocBlockSize  = hv.allocBlockSize;
+    geom = hv.geom;
 
     /*
      * Where the image file's first three runs are.  Two routes to one
@@ -878,16 +1092,24 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * is exactly what decision 19 forbids.  What changed is that there is
      * now somewhere else to look, not that the guard was wrong.
      */
-    extRec = fcb_at(cap->file.refNum);
+    extRec = hv.isPlus ? (const uint8_t *)0 : fcb_at(cap->file.refNum);
     if (extRec != 0) {
         cap->extentSource = kMMExtentsFCB;
         st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
                                         work->ext);
     } else {
+        /*
+         * The catalog, either because the File Manager's control blocks
+         * cannot be read — Mac OS 9 — or because the volume is HFS+, in
+         * which case an FCB's three 16-bit descriptors could not describe
+         * it whatever shape the array were in.
+         */
         cap->extentSource = kMMExtentsCatalog;
-        st = catalog_extents(&hv, &geom, &dev, cap->fileID, cap->fileBytes,
-                             work, work->ext);
-        if (st != kMMOk)
+        st = catalog_extents(&hv, &dev, cap->fileID, cap->fileBytes,
+                             work, work->ext, &extCount);
+        if (st == kMMErrNoSpace)
+            cap->hostRefusal = kMMHostHFSPlus;   /* no big node buffer */
+        else if (st != kMMOk)
             cap->hostRefusal = kMMHostCatalog;
     }
     if (st != kMMOk)
@@ -905,15 +1127,16 @@ static MMStatus capture_image(short vRefNum, long dirID,
     if (st == kMMErrFragmented) {
         uint32_t k;
 
-        for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
+        for (k = 0; k < extCount; k++)
             covered = (uint16_t)(covered + work->ext[k].blockCount);
 
-        st = overflow_extents(&hv, &geom, &dev, cap->fileID,
+        st = overflow_extents(&hv, &dev, cap->fileID,
                               covered, work, &extCount,
                               &cap->overflowDepth);
         if (st != kMMOk)
             return capture_fail(cap, cap->disk.lastErr, st);
         cap->overflowRuns = extCount - MM_HFS_EXTENTS_PER_RECORD;
+
 
         st = mm_hfs_file_extents(&geom, work->ext, extCount, cap->fileBytes,
                                  &cap->host);
@@ -1213,15 +1436,14 @@ void mm_mac_capture_close(MMCapture *cap)
  * the capture's working state.  That costs one 512-byte read, once.
  */
 MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
-                                MMHfsExtent *out)
+                                MMHfsExtent *out, uint32_t *outCount)
 {
-    const VCB    *vcb;
-    MMHfsVolume   hv;
-    MMHfsGeometry geom;
-    MMDevice      dev;
-    MMStatus      st;
+    const VCB *vcb;
+    MMHostVol  hv;
+    MMDevice   dev;
+    MMStatus   st;
 
-    if (!cap || !work || !out)
+    if (!cap || !work || !out || !outCount)
         return kMMErrParam;
     if (cap->fileID == 0)
         return kMMErrParam;
@@ -1236,12 +1458,8 @@ MMStatus mm_mac_catalog_extents(MMCapture *cap, MMMacWork *work,
     if (st != kMMOk)
         return st;
 
-    geom.volStartBlock   = 0;
-    geom.allocBlockStart = hv.allocBlockStart;
-    geom.allocBlockSize  = hv.allocBlockSize;
-
-    return catalog_extents(&hv, &geom, &dev, cap->fileID, cap->fileBytes,
-                           work, out);
+    return catalog_extents(&hv, &dev, cap->fileID, cap->fileBytes,
+                           work, out, outCount);
 }
 
 /* ------------------------------------------------------------------ */

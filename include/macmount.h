@@ -589,12 +589,25 @@ typedef struct {
     MMFileExtent extent[MM_MAX_EXTENTS];
 } MMFileExtentList;
 
-/* One HFS extent descriptor: a start block and a length, both in
-   allocation blocks, both 16-bit — which is why an HFS volume stops at
-   65535 allocation blocks and therefore at 2 GB. */
+/*
+ * One extent descriptor: a start block and a length, both in allocation
+ * blocks.
+ *
+ * **32-bit, and HFS's own are 16.** An HFS descriptor holds two 16-bit
+ * fields — which is why an HFS volume stops at 65535 allocation blocks
+ * and therefore at 2 GB — and HFS+ holds two 32-bit ones. They are
+ * carried in the same type, zero-extended, because everything downstream
+ * already computes in 32 bits: `mm_hfs_file_extents` reads both fields
+ * into `uint32_t` locals before it does anything with them.
+ *
+ * The alternative was a second descriptor type and a second copy of that
+ * function, and the copy would have been sixty lines of range-checking
+ * and run-merging — which is where a bug would live, and which decision
+ * 23 says not to fork. One function asking one question about its input.
+ */
 typedef struct {
-    uint16_t startBlock;
-    uint16_t blockCount;
+    uint32_t startBlock;
+    uint32_t blockCount;
 } MMHfsExtent;
 
 /*
@@ -858,7 +871,20 @@ MMStatus mm_transfer_finish(MMTransfer *t);
  * caller supplies one buffer of this size, and a tree claiming more is
  * refused rather than read into somebody's stack.
  */
-#define MM_BT_NODE_MAX      1024u
+#define MM_BT_NODE_MAX      4096u
+
+/*
+ * What an HFS tree uses, and what a buffer sized for one costs.
+ *
+ * Every HFS B-tree here has 512-byte nodes and the format's own maximum
+ * is 1024.  An HFS+ catalog uses 4096, which is why MM_BT_NODE_MAX is
+ * what it is — but a buffer of that size is four kilobytes of a System 6
+ * system heap, and decision 34 is about exactly that.  So the resident
+ * buffer stays HFS-sized and the caller supplies a bigger one only where
+ * HFS+ can actually occur, which is never on the floor target: the File
+ * Manager there cannot mount one.
+ */
+#define MM_BT_NODE_HFS      1024u
 
 typedef struct {
     uint16_t nodeSize;
@@ -972,6 +998,83 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
                              MMHfsCatalogFile *out);
 
 /* ------------------------------------------------------------------ */
+/* HFS+, as a HOST volume                                              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Where the image FILE lives, and nothing more.  HFS+ inside an image is
+ * out of scope and stays there; what this is for is that Drive Setup
+ * makes Mac OS Extended by default, so a real Mac OS 9 machine keeps its
+ * images on one.  `src/mm_hfsplus.c` has the scope note.
+ */
+
+#define MM_HFSPLUS_SIG                0x482Bu   /* 'H+'                */
+#define MM_HFSX_SIG                   0x4858u   /* 'HX', case-sensitive */
+#define MM_HFSPLUS_EXTENTS_PER_RECORD 8
+
+/* An HFS+ volume header: the same 1024 bytes into the volume that an HFS
+   master directory block sits at, and a different structure. */
+typedef struct {
+    uint32_t    allocBlockSize;
+    uint32_t    allocBlockCount;
+    uint8_t     caseSensitive;      /* the volume said 'HX' rather than 'H+' */
+
+    uint32_t    extentsFileBytes;
+    MMHfsExtent extentsFile[MM_HFSPLUS_EXTENTS_PER_RECORD];
+    uint32_t    catalogFileBytes;
+    MMHfsExtent catalogFile[MM_HFSPLUS_EXTENTS_PER_RECORD];
+} MMHfsPlusVolume;
+
+/*
+ * Parse one.  buf points at the volume header — 1024 bytes past the start
+ * of the volume, which for a Mac OS Extended disk of Drive Setup's is
+ * 1024 bytes past the EMBEDDED volume rather than past the wrapper.
+ *
+ * kMMErrNotFound when the signature is neither 'H+' nor 'HX'.
+ * kMMErrRange when a fork is longer than 32 bits will hold, which is
+ * refused by name rather than truncated into something plausible.
+ */
+MMStatus mm_hfsplus_parse_header(const uint8_t *buf, uint32_t len,
+                                 MMHfsPlusVolume *out);
+
+/* One file's data fork, from the catalog. */
+typedef struct {
+    uint32_t    fileID;
+    uint32_t    dataLogicalBytes;
+    MMHfsExtent dataExtents[MM_HFSPLUS_EXTENTS_PER_RECORD];
+} MMHfsPlusFile;
+
+/*
+ * Does this tree carry two-byte key lengths?  HFS+ always does and says
+ * so in its header node's attributes; it is asked rather than assumed,
+ * because a tree that did not would be read at the wrong offset from its
+ * first record on.  headerNode is node zero, as read for
+ * mm_btree_parse_header.
+ */
+MMStatus mm_hfsplus_big_keys(const uint8_t *headerNode, uint32_t nodeSize);
+
+/*
+ * Find a file's catalog record BY FILE NUMBER, along the leaf chain.
+ *
+ * The same shape as mm_hfs_catalog_find and for a reason that is stronger
+ * here: an HFS+ catalog is ordered by a UNICODE comparison, and a descent
+ * that reproduced that imperfectly would land in a plausible wrong
+ * subtree and return another file's extents.  Nothing here compares a
+ * name, so nothing here needs Unicode.
+ *
+ * dataBytes is what the File Manager said the fork's length is; a record
+ * that disagrees returns kMMErrCorrupt rather than a result.
+ *
+ * nodeBuf must hold hdr->nodeSize bytes — four kilobytes for a typical
+ * HFS+ catalog, where HFS uses 512.
+ */
+MMStatus mm_hfsplus_catalog_find(const MMBTreeSource *src,
+                                 const MMBTreeHeader *hdr,
+                                 uint32_t fileID, uint32_t dataBytes,
+                                 uint8_t *nodeBuf, uint32_t nodeBufLen,
+                                 MMHfsPlusFile *out);
+
+/* ------------------------------------------------------------------ */
 /* ISO 9660                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1072,6 +1175,16 @@ typedef struct {
     MMHfsExtent extentsFile[MM_HFS_EXTENTS_PER_RECORD];
     uint32_t    catalogFileBytes;   /* drCTFlSize */
     MMHfsExtent catalogFile[MM_HFS_EXTENTS_PER_RECORD];
+
+    /*
+     * Where the embedded HFS+ volume is, when `embeddedHFSPlus` is set:
+     * drEmbedExtent, in this volume's allocation blocks.  It is the only
+     * way in to a Mac OS Extended disk — Drive Setup writes HFS+ inside
+     * an HFS wrapper so the disk still boots, and block 2 is a real MDB
+     * whose only sign of what it contains is drEmbedSigWord.
+     */
+    uint16_t    embedStartBlock;
+    uint16_t    embedBlockCount;
 } MMHfsVolume;
 
 /* Parse a master directory block.  buf points at the MDB itself — that is

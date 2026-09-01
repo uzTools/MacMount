@@ -6,7 +6,7 @@ belongs in the file that owns it — and a routing file that starts
 carrying content is a fifth thing to keep true. `CLAUDE.md` decision 29 is
 why.
 
-`CLAUDE.md` is already in your context: it has the constraints, the 37
+`CLAUDE.md` is already in your context: it has the constraints, the 38
 settled decisions, and a short statement of where the project stands. That
 is everything you need in order to *not break something*. This file is for
 finding the rest without reading 70,000 tokens of it.
@@ -30,7 +30,7 @@ rule is not task-scoped and never was.
     grep -n '^#' MACOS-NOTES.md      # every heading, with its line number
     sed -n '584,606p' MACOS-NOTES.md  # the one entry, at the numbers that gave
 
-`MACOS-NOTES.md` needs no index of its own: it is 55 entries whose
+`MACOS-NOTES.md` needs no index of its own: it is 56 entries whose
 *headings are the facts*, so grepping the headings tells you whether the
 thing you are about to do has already cost somebody an afternoon. Do that
 before touching driver or Mac code, every time. It costs about 400 tokens.

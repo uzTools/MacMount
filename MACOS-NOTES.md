@@ -807,6 +807,29 @@ Two consequences worth having:
 *Where:* `mac/mm_probe.c` (`async block`, `async tries`),
 `driver/mm_drvr.c` (`nDeferred`).
 
+### A shared host means a shared X server, and yours can vanish mid-run
+
+*Found on:* this host, twice, with another project driving Mini vMac
+beside these runs.
+
+`tools/vmac/run.py`'s `Display` starts a private Xvfb so concurrent runs
+cannot photograph each other. What it cannot defend against is the server
+going away: two runs died with
+
+    import: unable to open X server `:0'
+
+partway through — one at a Mac OS 9 panel step, one at a Mini vMac
+shutdown step — with QEMU and the emulator taken down with it. Nothing in
+either run had anything to do with MacMount, and both had produced
+photographs up to that point, which is what makes it worth naming: **the
+failure arrives as a harness error several steps after the thing that
+caused it.**
+
+*What to do:* if a run dies on the display rather than on a result, look
+for another emulator on the host before looking at anything else. The
+entry above has the `ps` line. Waiting is the fix; there is nothing to
+change here.
+
 ### The Mac OS 9 tier needs a core, and says so as a boot that never ends
 
 *Found on:* QEMU `mac99`, on a two-core host shared with another

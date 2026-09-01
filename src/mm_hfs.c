@@ -44,6 +44,8 @@
 #define MFS_OFF_BLLEN         16
 
 #define HFS_OFF_EMBEDSIG     124
+#define HFS_OFF_EMBEDSTART   126
+#define HFS_OFF_EMBEDCOUNT   128
 
 /*
  * The name is a Str27: a length byte followed by up to 27 characters.  A
@@ -134,8 +136,16 @@ MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
      * flag it: HFS+ is deliberately out of scope, and a caller that
      * presented this as an HFS+ volume would be wrong.
      */
-    if (mm_be16(buf + HFS_OFF_EMBEDSIG) == HFSPLUS_SIG)
+    if (mm_be16(buf + HFS_OFF_EMBEDSIG) == HFSPLUS_SIG) {
         out->embeddedHFSPlus = 1;
+        out->embedStartBlock = mm_be16(buf + HFS_OFF_EMBEDSTART);
+        out->embedBlockCount = mm_be16(buf + HFS_OFF_EMBEDCOUNT);
+        /* An embedded volume of no blocks is not one, and the arithmetic
+           that follows it would put the volume header inside the
+           wrapper's own directory. */
+        if (out->embedBlockCount == 0)
+            return kMMErrCorrupt;
+    }
 
     return kMMOk;
 }

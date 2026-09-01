@@ -363,7 +363,7 @@ with an ADB mouse. `make macos9`.
 | the map agrees with the disk, 62 blocks each way | ✓ both |
 | a file read back through the mounted volume | ✓ both |
 | the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
-| an image on a **Mac OS Extended** host volume | refused by name: "That disk is Mac OS Extended." |
+| an image on a **Mac OS Extended** host volume | **built, and unrun here** — see below |
 
 **It mounts on Mac OS 9**, and what it took was one thing. `FSFCBLen` is
 4 there and 94 on every system below, so the file control block array
@@ -398,7 +398,32 @@ mounts it, `Test Volume` appears on the desktop and the panel says
 for `CLAUDE.md`'s "a 68K DRVR runs everywhere, including under emulation
 on PPC" that is not reasoning.
 
-**What is refused here, and the run that produced it.** Drive Setup
+**Mac OS Extended host volumes are read rather than refused**, since
+decision 38, and the two halves of that have very different standing.
+
+*The parsers are checked against Apple's own bytes.* `make test` runs
+`tests/unit_hfsplus_real.c` over a 64 MB disk **Drive Setup 1.9.2
+initialised on Mac OS 9.2.2** — Apple's partition map, Apple's drivers,
+the volume left Extended the way Drive Setup leaves it — with `Test.img`
+copied onto it **by the Finder**. The whole chain runs on the host:
+partition map, HFS wrapper, embedded-volume offset, HFS+ volume header,
+a catalog with 4096-byte nodes and two-byte keys, a file record, its
+extents — and then all 800K at those extents is compared against the
+fixture, not a sample of it. Two mutations of the record offsets were
+confirmed to turn it red. The disk is in `qemu/`, uncommitted; the test
+skips without it.
+
+*The Mac-side half is compiled and unrun.* `host_volume`'s wrapper
+arithmetic, the panel's lazy four-kilobyte buffer and its retry have
+never executed on a Macintosh: two attempts died with the X server going
+out from under them while another project drove its own emulators on this
+host. `OPEN_ITEMS.md` §2.5 has the two commands that close it.
+
+*Incidentally measured off that disk:* its catalog uses 4096-byte nodes
+and its extents overflow tree uses 1024 — which is how the first mutation
+announced itself.
+
+**What the refusal was, before that, and the run that produced it.** Drive Setup
 defaults to **Mac OS Extended**, so a real Mac OS 9 disk is HFS+ and
 MacMount will not read an image off one. That is now measured rather than
 asserted: `tools/qemu/mkdisk.py --extended` has Drive Setup initialise a
@@ -1435,9 +1460,15 @@ corrected. An image made from a real disk already has one. See
   than a case anybody has met.
 - **A BARE `H+` signature in block 2, on a machine.** Drive Setup writes
   HFS+ inside an HFS wrapper, so what a Mac OS 9 disk actually presents
-  is `drEmbedSigWord`, and that is the branch the run above took. A
-  volume with `H+` at offset 0 is covered on the host and by nothing
-  else.
+  is `drEmbedSigWord`. A volume with `H+` at offset 0 — one formatted by
+  something other than Drive Setup — is covered on the host and by
+  nothing else.
+- **An image MOUNTED off an HFS+ volume, on a Macintosh.** The parsers
+  are checked against a real Drive Setup disk on the host and the
+  Mac-side wiring is compiled and unrun. `OPEN_ITEMS.md` §2.5.
+- **A file on an HFS+ volume in more than eight extents.** Refused by
+  name — the HFS+ extents overflow walker is not written — and no run has
+  produced the refusal.
 - **The catalog route TAKEN on any system below Mac OS 9.** It is
   cross-checked everywhere — MMProbe asks for the catalog's answer on
   every tier and prints `catalog agrees 1` — but the capture only uses

@@ -335,9 +335,23 @@ void test_hfs(void)
         buf[36] = 4;
         memcpy(buf + 37, "Wrap", 4);
         buf[124] = 'H'; buf[125] = '+';
+
+        /*
+         * A wrapper that says HFS+ and gives the embedded volume no
+         * blocks is damage: the arithmetic that follows drEmbedExtent
+         * would put the embedded volume header inside the wrapper's own
+         * directory.  Checked before the good case, so the good case is
+         * the one with an extent in it rather than the one with zeroes.
+         */
+        CHECK_EQ(mm_hfs_parse_mdb(buf, sizeof(buf), &hfs), kMMErrCorrupt);
+
+        buf[126] = 0; buf[127] = 3;              /* drEmbedExtent start */
+        buf[128] = 0; buf[129] = 6;              /* and how many blocks */
         CHECK_EQ(mm_hfs_parse_mdb(buf, sizeof(buf), &hfs), kMMOk);
         CHECK_EQ(hfs.embeddedHFSPlus, 1);
         CHECK_EQ(hfs.sigIsHFSPlus, 0);
+        CHECK_EQ(hfs.embedStartBlock, 3);
+        CHECK_EQ(hfs.embedBlockCount, 6);
     }
 }
 
