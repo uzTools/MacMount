@@ -3076,3 +3076,41 @@ draws in the SYSTEM font, not the panel's Geneva 9, so "Path: extents +
 Device Manager, 2K buffer, async" was 340 pixels in a 280-pixel box and
 the first version of the box said "...2K" and stopped.
 
+## M52b — the list becomes selectable, and the rows get their width back
+
+Buttons in the rows were the M52 answer and this is the other one, built
+to be looked at beside it. A row is now a small floppy and two lines of
+text; the controls live under the list and act on whichever row is
+selected.
+
+What it buys is the row. Two buttons cost 70 pixels of width and 40 of
+height, and without them a name has 183 pixels where it had 105 and there
+are **five rows visible instead of three**.
+
+Three mechanisms, none of them obvious:
+
+**A click on a row reports nothing** — a row is static text, static text
+is disabled, and a disabled item reports nothing rather than falling
+through. So the list has an enabled user item of its own, FIRST inside
+the list, which catches every click in it; which row is arithmetic on the
+mouse out of the event record. By counting rather than dividing: a 32-bit
+divide is a call to `__divsi3` and there is no libgcc in this link.
+
+**The highlight is drawn by the item that comes LAST**, because items are
+drawn in item order and inverting has to happen after the Dialog Manager
+has drawn the row's text. Inverting first gives black text on a black
+field.
+
+**And that item learns the selection from the scroll bar's refCon.** A
+drawing procedure is handed a window and an item number and nothing else,
+and a code resource has no globals; the refCon of a control we made
+ourselves is the one field in the Control Panel's dialog that is ours.
+
+Two things the screen corrected. The floppy is left out of the highlight:
+it is line art on white, and inverting it leaves a black square with the
+shutter and label showing through as white marks — a Finder icon survives
+inversion because it has a mask and this one does not. And the rows' text
+lines came down from 14 pixels to 13, because a row's box and the next
+row's box were overlapping by one pixel and reading as a single thick
+rule.
+

@@ -1031,7 +1031,8 @@ that is the path that deletes the shadow file.
 | Standard File chooses an image on another volume | ✓ | ✓ |
 | the image is identified and described | ✓ | ✓ |
 | a row per image, boxed, with a small floppy before the name | ✓ | ✓ |
-| the read-only box is ticked and inactive in every row | ✓ | ✓ |
+| a row is selected by clicking it, and shows inverted | ✓ | ✓ |
+| Unload, Mount and the tick box act on the selection | ✓ | ✓ |
 | the selected path is displayed, in the box a refusal puts up | ✓ | ✓ |
 | Mount puts the volume on the desktop | ✓ | ✓ |
 | the Finder opens the volume and lists what is inside | ✓ | ✓ |

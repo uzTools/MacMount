@@ -596,15 +596,41 @@ relitigate — and what tells you when a new situation is the same shape.
 40. **The panel is a list, and how many of its images may be mounted at
     once is the machine's answer rather than ours.**
 
-    *The list.* One row per loaded image: the name, what the image is,
-    the read-only tick box, and two buttons — Unload beside the name,
-    Mount beside the box, which is the panel's old top-to-bottom pairing
-    repeated inside the row. Both act on the row they are in, so there is
-    no selection and the panel keeps no index of one (decision 28), and
-    the destructive button cannot be aimed at the wrong image. Three rows
-    are visible; the fourth image brings the scroll bar to life. Unload is
-    grey while that row's volume is up, because the open image file is
-    what stops the image being deleted out from under a mounted volume.
+    *The list.* One row per loaded image — a small floppy, the name, and
+    what the image is — and the controls under the list act on whichever
+    row is **selected**: Unload, Mount (retitled Unmount), and the tick
+    box showing that image's locked bit. Five rows are visible; the sixth
+    image brings the scroll bar to life. Unload is grey while the selected
+    image's volume is up, because the open image file is what stops the
+    image being deleted out from under a mounted volume, and grey with
+    nothing selected.
+
+    *Buttons in the rows were built first, and selection replaced them.*
+    Per-row buttons need no index and cannot be aimed at the wrong image,
+    which is why they were chosen; what they cost is the row — 70 pixels
+    of width and 40 of height — and with them gone a row is two lines of
+    36 characters and there are five of them instead of three. The one
+    failure selection has that a button in a row has not is a click aimed
+    at something the user cannot see, and that is answered rather than
+    accepted: `refresh` scrolls the selection into view before it draws,
+    so the selection is never off the list.
+
+    *The index is not the state decision 28 is about.* Which row a user
+    clicked is not a fact about the machine that could be asked for
+    again — it is this visit's own, like the scroll position beside it —
+    and it is validated against the list on every refresh, because a
+    volume dragged to the Trash takes its row with it.
+
+    *And the mechanism, because it is not obvious.* A click on a row's
+    text reports nothing: static text is disabled and a disabled item
+    reports nothing. So the list has an item of its own, enabled and
+    FIRST inside it, which catches every click in the list; the row is
+    arithmetic on the mouse. The highlight is drawn by a second user item
+    placed LAST, because items are drawn in item order and inverting has
+    to happen after the Dialog Manager has drawn the text. That item
+    learns which row is selected from the scroll bar's refCon, which is
+    the one field in somebody else's dialog that is ours — a code resource
+    has no globals to tell it through.
 
     *A row is not a capture, and that is what makes six of them
     affordable.* An `MMCapture` carries a whole `MMExtentMap` and is the

@@ -1075,7 +1075,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         image, and pressing row 0's would have mounted nothing and looked
         identical from outside.
         """
-        mac.click(*row_btn(system, 1, "mount"))
+        # The row, and then the button: loading already selected this
+        # image, so the click on the row is the one that proves selection
+        # rather than the one that makes the mount work.
+        mac.click(*row_click(system, 1))
+        mac.shot("row-1-selected", settle=1.5)
+        mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-both", settle=3.0)
         # On the floor this is where the panel says the machine has room
         # for one volume at a time, and that is a box to put away: the
@@ -1396,21 +1401,31 @@ def item_centre(system, top, left, bottom, right):
 LOAD_BTN = {s: item_centre(s, 36, 89, 56, 199) for s in CP_ORIGIN}
 INSTALL_BTN = {s: item_centre(s, 36, 255, 56, 318) for s in CP_ORIGIN}
 
-# The list, which is where everything about an image now happens: three
-# rows of 64 pixels starting at y=59, each with its own Unload and its own
-# Mount — and Mount is the same button as Unmount, retitled.  Row 0 is
-# what every sequence here uses, because a sequence that loads one image
-# is looking at row 0; the function is what a multi-image run needs.
-ROW_TOP, ROW_HEIGHT = 59, 64
+# The list and the controls under it.
+#
+# The panel is a selectable list now: a click in the list picks a row, and
+# the three controls below it act on whatever is picked.  So a sequence
+# clicks a row and then a button, and every one of these is computed from
+# the rectangles in mac/mm_cdev.r rather than read off a screenshot — a
+# stale copy of a rectangle here is a click on nothing, followed by
+# fifteen steps aimed at a screen that never appeared.
+ROW_TOP, ROW_HEIGHT = 61, 31
 
 
-def row_btn(system, slot, which):
-    """Unload or Mount, in row `slot`.  Rectangles from mac/mm_cdev.r."""
+def row_click(system, slot):
+    """The middle of row `slot`, which is how a row is chosen."""
     top = ROW_TOP + slot * ROW_HEIGHT
-    if which == "unload":
-        return item_centre(system, top + 4, 227, top + 24, 297)
-    return item_centre(system, top + 42, 227, top + 62, 297)
+    return item_centre(system, top, 90, top + ROW_HEIGHT, 301)
 
+
+LOAD_BTN = {s: item_centre(s, 36, 89, 56, 199) for s in CP_ORIGIN}
+INSTALL_BTN = {s: item_centre(s, 36, 255, 56, 318) for s in CP_ORIGIN}
+UNLOAD_BTN = {s: item_centre(s, 221, 89, 241, 157) for s in CP_ORIGIN}
+MOUNT_BTN = {s: item_centre(s, 221, 165, 241, 233) for s in CP_ORIGIN}
+# Unmount is not a second button.  It is the same one with a different
+# title, which is why these two are the same point — and why a run that
+# mounts and then unmounts presses the same pixel twice.
+UNMOUNT_BTN = MOUNT_BTN
 
 # OK in the box the panel puts up when something fails.
 #
@@ -1426,12 +1441,6 @@ def row_btn(system, slot, which):
 ALERT_OK = (96 + (240 + 300) // 2, 100 + (100 + 120) // 2)
 
 
-UNLOAD_BTN = {s: row_btn(s, 0, "unload") for s in CP_ORIGIN}
-MOUNT_BTN = {s: row_btn(s, 0, "mount") for s in CP_ORIGIN}
-# Unmount is not a second button any more.  It is the same one with a
-# different title, which is why these two are the same point — and why a
-# run that presses Mount and then Unmount presses the same pixel twice.
-UNMOUNT_BTN = MOUNT_BTN
 # The box Install puts up when it has NOT found the files, and its
 # Choose... button.  Not a dict and not derived from CP_ORIGIN: the DLOG's
 # rectangle is in GLOBAL coordinates and it is noAutoCenter, so the box
@@ -1445,8 +1454,7 @@ INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # to change that is the Finder's Get Info — so nothing clicks it; the
 # coordinates are here because the write sequence below still names them
 # and will need them again if writing comes back.
-WRITE_CHECK = {s: item_centre(s, ROW_TOP + 44, 94, ROW_TOP + 60, 219)
-               for s in CP_ORIGIN}
+WRITE_CHECK = {s: item_centre(s, 223, 241, 239, 318) for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.

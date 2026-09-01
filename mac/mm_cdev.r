@@ -107,7 +107,7 @@ data 'mach' (-4064, "MacMount", purgeable) {
  * a Pascal string for the title.
  */
 data 'CNTL' (4064, "MacMount list", purgeable) {
-    $"003A 012E 00FC 013E"      /* {58, 302, 252, 318}                 */
+    $"003C 012E 00D9 013E"      /* {60, 302, 217, 318}                 */
     $"0000"                     /* value: the top of the list          */
     $"0100"                     /* visible, and the fill byte after it */
     $"0000"                     /* maximum, set from the image count   */
@@ -171,86 +171,90 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     {
     /*
      * The one static text here with words in it, and it carries two
-     * things the rows cannot.
-     *
-     * That every mount is read-only, which is why the tick box in every
-     * row is inactive — decision 3 wants the reason for a disabled
-     * control displayed, and this is a reason that is the same for all of
-     * them and never changes, so it belongs here and not three times over
-     * in the list.
-     *
-     * And where the lock is changed.  Loading an image sets the file's
-     * own locked bit and nothing here ever clears it (decision 35), so
-     * the Finder's Get Info is the way back and the panel has to say so
-     * rather than leave the user to find it.
-     *
-     * Two lines, and the budget is about 44 characters of Geneva 9 each.
+     * things the rows cannot: that every mount is read-only, which is
+     * why the tick box is inactive (decision 3 wants the reason for a
+     * disabled control displayed, and this reason is the same for every
+     * image), and where the lock is changed, since loading sets the
+     * file's locked bit and nothing here ever clears it (decision 35).
      */
     /*  1 */ {  2,  89,  30, 318}, StaticText{ disabled,
                  "Load an image and mount it: its volume appears, "
                  "read-only. Get Info unlocks it." },
     /*  2 */ { 36,  89,  56, 199}, Button    { enabled,  "Load Image\0xC9" },
-    /*
-     * Install, which is not about an image at all: it copies Apple's
-     * three File Access files out of a disk the user supplies into the
-     * System Folder.  MacMount ships none of it.  OPEN_ITEMS 2.3, and
-     * README.md.
-     */
     /*  3 */ { 36, 255,  56, 318}, Button    { enabled,  "Install\0xC9" },
-    /*  4 */ { 58, 302, 252, 318}, Control   { enabled,  4064 },
 
     /*
-     * A row, three of them, 64 pixels each:
+     * The list's own item, and the whole of how a row is chosen.
      *
-     *   a small floppy and the name        Unload
-     *   what the image is, full width
-     *   the read-only tick box             Mount
+     * ENABLED, and FIRST of everything inside the list, which is the
+     * opposite of what the frame below needs and for the same reason:
+     * the Dialog Manager hit-tests in item order and stops at the first
+     * rectangle containing the click.  Coming first, it catches every
+     * click in the list — including the ones that land on a row's text,
+     * which is disabled and would otherwise report nothing at all.  Which
+     * row was clicked is arithmetic on the mouse, which arrives in the
+     * event record hitDev is called with.
      *
-     * The middle line is the point of the height.  It runs the whole
-     * width of the row because nothing is beside it — the buttons are
-     * above and below it, not next to it — so it has 203 pixels where the
-     * name has 105, which is what lets it hold the container, the file
-     * system, the size and the track count of a mixed-mode disc in one
-     * line.  Everything the panel knows about an image that is worth
-     * saying in a list is on that line.
+     * It covers the rows and not the scroll bar, because the bar is an
+     * item of its own and a rectangle that swallowed its clicks would
+     * make it dead.
      */
-
-    /* ---- row 0, at y=59 ---- */
-    /*  5 */ { 64, 114,  78, 219}, StaticText{ disabled, "" },
-    /*  6 */ { 86,  94, 100, 297}, StaticText{ disabled, "" },
-    /*  7 */ {103,  94, 119, 219}, CheckBox  { enabled,  "Read-only" },
-    /*  8 */ { 63, 227,  83, 297}, Button    { enabled,  "Unload" },
-    /*  9 */ {101, 227, 121, 297}, Button    { enabled,  "Mount" },
-
-    /* ---- row 1, at y=123 ---- */
-    /* 10 */ {128, 114, 142, 219}, StaticText{ disabled, "" },
-    /* 11 */ {150,  94, 164, 297}, StaticText{ disabled, "" },
-    /* 12 */ {167,  94, 183, 219}, CheckBox  { enabled,  "Read-only" },
-    /* 13 */ {127, 227, 147, 297}, Button    { enabled,  "Unload" },
-    /* 14 */ {165, 227, 185, 297}, Button    { enabled,  "Mount" },
-
-    /* ---- row 2, at y=187 ---- */
-    /* 15 */ {192, 114, 206, 219}, StaticText{ disabled, "" },
-    /* 16 */ {214,  94, 228, 297}, StaticText{ disabled, "" },
-    /* 17 */ {231,  94, 247, 219}, CheckBox  { enabled,  "Read-only" },
-    /* 18 */ {191, 227, 211, 297}, Button    { enabled,  "Unload" },
-    /* 19 */ {229, 227, 249, 297}, Button    { enabled,  "Mount" },
+    /*  4 */ { 61,  90, 216, 301}, UserItem  { enabled },
 
     /*
-     * The frame around the list, the divider under the buttons, a box
-     * around each occupied row and the small floppy in it — all drawn by
-     * draw_list in mac/mm_cdev.c.  Its rectangle covers all of them, so
-     * they are inside the region the Dialog Manager invalidates for it.
-     *
-     * LAST in the list, and that is load-bearing: the rectangle also
-     * contains every row and both buttons above them, and the Dialog
-     * Manager hit-tests in ITEM ORDER and stops at the first rectangle
-     * that contains the click — a disabled item that matches reports
-     * nothing rather than falling through to the item underneath.  At
-     * item 4 this panel drew perfectly and could not be clicked below
-     * the Load button.
+     * Five rows of two lines.  No buttons and no tick box in them: they
+     * are text, and the controls below the list act on whichever row is
+     * selected — which is what buys the width and the count.  A name has
+     * 183 pixels here where it had 105, and there are five rows where
+     * there were three.
      */
-    /* 20 */ { 32,  89, 252, 318}, UserItem  { disabled }
+    /* ---- row 0, at y=61 ---- */
+    /*  5 */ { 64, 114,  77, 297}, StaticText{ disabled, "" },
+    /*  6 */ { 77, 114,  90, 297}, StaticText{ disabled, "" },
+    /* ---- row 1, at y=92 ---- */
+    /*  7 */ { 95, 114, 108, 297}, StaticText{ disabled, "" },
+    /*  8 */ {108, 114, 121, 297}, StaticText{ disabled, "" },
+    /* ---- row 2, at y=123 ---- */
+    /*  9 */ {126, 114, 139, 297}, StaticText{ disabled, "" },
+    /* 10 */ {139, 114, 152, 297}, StaticText{ disabled, "" },
+    /* ---- row 3, at y=154 ---- */
+    /* 11 */ {157, 114, 170, 297}, StaticText{ disabled, "" },
+    /* 12 */ {170, 114, 183, 297}, StaticText{ disabled, "" },
+    /* ---- row 4, at y=185 ---- */
+    /* 13 */ {188, 114, 201, 297}, StaticText{ disabled, "" },
+    /* 14 */ {201, 114, 214, 297}, StaticText{ disabled, "" },
+
+    /* 15 */ { 60, 302, 217, 318}, Control   { enabled,  4064 },
+
+    /*
+     * The controls, under the list and acting on the selection.  Mount is
+     * retitled Unmount when the selected image has a volume up, and both
+     * are inactive with nothing selected — which is what stops the one
+     * failure a selectable list has that a button in a row does not: a
+     * button aimed at nothing, or at something the user cannot see.
+     */
+    /* 16 */ {221,  89, 241, 157}, Button    { enabled,  "Unload" },
+    /* 17 */ {221, 165, 241, 233}, Button    { enabled,  "Mount" },
+    /*
+     * "Locked" rather than "Read-only", because the space left beside two
+     * buttons is 77 pixels and because it is the more accurate word: what
+     * the box shows is bit 0 of the file's ioFlAttrib, which is the bit
+     * the Finder's Get Info calls Locked.
+     */
+    /* 18 */ {223, 241, 239, 318}, CheckBox  { enabled,  "Locked" },
+
+    /*
+     * The frame, the divider, the small floppies, a box around each
+     * occupied row and the inversion of the selected one — all drawn by
+     * draw_list in mac/mm_cdev.c.
+     *
+     * LAST, which is what lets it invert.  Items are DRAWN in item order
+     * too, so this runs after the Dialog Manager has drawn the rows'
+     * text: inverting here gives white on black, and inverting before
+     * would give black text on a black field.  Disabled, so that it
+     * catches none of the clicks item 4 exists to catch.
+     */
+    /* 19 */ { 32,  89, 217, 318}, UserItem  { disabled }
     }
 };
 

@@ -99,72 +99,62 @@
  */
 #define kInstallBtn     3
 /*
- * The scroll bar down the right of the list.  A real Control Manager
- * scroll bar out of a CNTL resource, because the Dialog Manager tracks a
- * control in a dialog item for us: by the time hitDev arrives the thumb
- * has already been dragged and its value is the new position.  What is
- * left for us is the arrows and the page regions, which a nil action
- * procedure does not move — see scroll_hit.
+ * The list's own item: enabled, first inside the list, and the whole of
+ * how a row is chosen.  The Dialog Manager hit-tests in item order and
+ * stops at the first rectangle containing the click, so coming first it
+ * catches every click in the list — including the ones that land on a
+ * row's text, which is disabled and would report nothing.  Which row is
+ * arithmetic on the mouse, which arrives in the event record.
  */
-#define kScrollBar      4
+#define kListHit        4
 
 /*
- * Three rows of five items, and a row is a VIEWPORT rather than an image:
- * slot 0 shows whatever image is at the top of the list right now, which
- * is pan->first plus nothing.  Scrolling moves the images past the slots
- * and never creates an item.
- *
- * Five items because the read-only tick box is one item and carries its
- * own title, and because the row has two buttons: Unload beside the name,
- * Mount beside the tick box.  Which line each sits on is not decoration —
- * it puts the width of the row between the destructive button and the one
- * that gets pressed all the time.
+ * Five rows of two text items: the name, and what the image is.  No
+ * controls in a row at all — the buttons under the list act on whichever
+ * row is selected, and that is what buys both the width and the count.
  */
 #define kRowBase        5
-#define kRowItems       5
-#define kRowsVisible    3
+#define kRowItems       2
+#define kRowsVisible    5
+
+/*
+ * How far apart the rows are, which the click arithmetic needs and the
+ * DITL decides: rows start at y=61 and the next one starts 31 below.
+ */
+#define kRowHeight      31
 
 #define kRowName        0
 #define kRowType        1
-#define kRowLock        2
-#define kRowUnload      3
-#define kRowMount       4
 
 #define kRowItem(slot, which)  ((short)(kRowBase + (slot) * kRowItems + (which)))
 
 /*
- * The frame around the list, the divider under the buttons, a box around
- * each occupied row and the small floppy in it: a user item, which is a
- * rectangle plus a procedure of ours that the Dialog Manager calls
- * whenever that rectangle has to be drawn — so all of it arrives in the
- * same update as the items inside it, in the right order, with no guess
- * about whether updateDev comes before or after the Dialog Manager has
- * drawn.
+ * The scroll bar.  A real Control Manager one out of a CNTL resource,
+ * because the Dialog Manager tracks a control in a dialog item for us: by
+ * the time hitDev arrives the thumb has already been dragged and its
+ * value is the new position.  What is left is the arrows and the page
+ * regions, which a nil action procedure does not move — see scroll_hit.
  *
- * LAST, and that is not tidiness.  Its rectangle contains every row and
- * both buttons above them, and the Dialog Manager hit-tests items in
- * ITEM ORDER, stopping at the first rectangle that contains the click; a
- * DISABLED item that matches reports nothing at all rather than falling
- * through to the item underneath.  At item 4 this panel drew perfectly
- * and could not be clicked anywhere below the Load button — every row
- * button and the scroll bar were dead, and the panel looked like one
- * that had ignored the mouse.  Anything whose rectangle overlaps another
- * item's belongs after it.
+ * Its refCon carries which SLOT is selected, and that is not a
+ * convenience: the frame's drawing procedure has to know, and a code
+ * resource has no globals to tell it through.  The refCon of a control we
+ * made ourselves is the one field in the dialog that is ours.
  */
-#define kListFrame      (kRowBase + kRowItems * kRowsVisible)
+#define kScrollBar      (kRowBase + kRowItems * kRowsVisible)
+
+#define kUnloadBtn      (kScrollBar + 1)
+#define kMountBtn       (kScrollBar + 2)
+#define kLockCheck      (kScrollBar + 3)
 
 /*
- * The box that says what went wrong, in mac/mm_cdev.r.
- *
- * There were three lines of report across the bottom of the panel and
- * they are gone: they repeated what the row above them already said, and
- * with no selection in this panel they could only ever describe the last
- * image touched.  What they carried that a row cannot — a sentence that
- * is eighty characters and actionable, a truncated volume's full name
- * (decision 15), and the path (decision 14) — is here instead, and only
- * when there is something to say.  Success stays wordless: the button
- * says Unmount and the volume is on the desktop.
+ * The frame, the divider, the floppies, the box round each row and the
+ * inversion of the selected one.  LAST, which is what lets it invert:
+ * items are drawn in item order, so this runs after the rows' text and
+ * inverting gives white on black.  Disabled, so it catches none of the
+ * clicks kListHit exists to catch.
  */
+#define kListFrame      (kScrollBar + 4)
+
 #define kMMSayAlert     4065
 
 /*
@@ -290,6 +280,16 @@ typedef struct {
 
     short       nRows;
     short       first;           /* the image showing in slot 0        */
+    /*
+     * Which image is selected, or -1.  The one thing this panel
+     * remembers, and it is not the kind decision 28 is about: which row
+     * the user clicked is not a fact about the machine that could be
+     * asked for again, it is this visit's own state, like the scroll
+     * position beside it.  It is validated against nRows on every
+     * refresh, because the list can change underneath it — a volume
+     * dragged to the Trash takes its row with it.
+     */
+    short       sel;
     MMRow       row[MM_PANEL_MAX_IMAGES];
 
     /*
@@ -840,6 +840,7 @@ static pascal void draw_list(WindowPtr wp, short item)
     short     base = (short)(item - kListFrame);
     Rect      frame, bar, box;
     short     slot;
+    short     chosen = -1;
 
     /*
      * The list's rectangle is this item's left and right and the scroll
@@ -874,6 +875,21 @@ static pascal void draw_list(WindowPtr wp, short item)
      * is showing, which is measured from the items themselves: nothing
      * here repeats a coordinate that lives in the DITL.
      */
+    /*
+     * Which slot is selected, out of the scroll bar's refCon, plus one so
+     * that zero means none.  refresh put it there; a drawing procedure
+     * has no other way to be told anything, because a code resource has
+     * no globals and the Dialog Manager hands this one a window and an
+     * item number and nothing else.
+     */
+    {
+        Rect   refBox;
+        Handle ctl = item_handle(dlg, base, kScrollBar, &refBox);
+
+        if (ctl != 0)
+            chosen = (short)(GetControlReference((ControlHandle)ctl) - 1);
+    }
+
     for (slot = 0; slot < kRowsVisible; slot++) {
         Rect name, icon, extent;
 
@@ -881,8 +897,8 @@ static pascal void draw_list(WindowPtr wp, short item)
         if (name.left > 8192)
             continue;                   /* an empty row draws nothing */
 
-        SetRect(&icon, (short)(name.left - 20), (short)(name.top + 1),
-                       (short)(name.left - 4),  (short)(name.top + 17));
+        SetRect(&icon, (short)(name.left - 20), (short)(name.top + 5),
+                       (short)(name.left - 4),  (short)(name.top + 21));
         draw_floppy(&icon);
 
         row_extent(dlg, base, slot, &extent);
@@ -899,14 +915,42 @@ static pascal void draw_list(WindowPtr wp, short item)
          */
         InsetRect(&extent, -2, -2);
         FrameRect(&extent);
+
+        /*
+         * And the selected row, inverted.
+         *
+         * Here rather than anywhere else because this item is the LAST in
+         * the list and items are drawn in item order: the Dialog Manager
+         * has already drawn the rows' text, so inverting now gives white
+         * on black.  Inverting before it drew would have given black text
+         * on a black field, which is what "draw the highlight first"
+         * looks like on a Macintosh.
+         *
+         * Inside the box rather than over it, so the box stays a box.
+         */
+        if (slot == chosen) {
+            /*
+             * From the text, not from the left edge: the floppy is line
+             * art on white, and inverting it leaves a black square with
+             * the shutter and the label showing through as white marks —
+             * a fragment rather than a disk.  A Finder icon survives
+             * being inverted because it has a mask; this one does not, so
+             * the highlight starts where the text does and the icon is
+             * left alone.
+             */
+            extent.left = (short)(icon.right + 2);
+            InsetRect(&extent, 0, 1);
+            extent.right = (short)(extent.right - 1);
+            InvertRect(&extent);
+        }
     }
 }
 
 /*
- * One slot, showing one image — or nothing, in which case every item in
- * it is hidden rather than blanked.  A hidden control is not merely
- * empty: it cannot be clicked, which is what stops a Mount button
- * belonging to no image from being pressed.
+ * One slot, showing one image — or nothing, in which case both of its
+ * items are hidden rather than blanked.  A hidden item is out of the way
+ * of the frame's drawing too: it is how draw_list tells an occupied row
+ * from an empty one.
  */
 static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
 {
@@ -922,16 +966,8 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
         return;
     }
     r = &pan->row[index];
-
-    for (i = 0; i < kRowItems; i++) {
-        /* The tick box goes with the file it is about.  An adopted row
-           has no file, so a box saying "not locked" would be a claim
-           about something the panel is not holding. */
-        if (i == kRowLock && r->adopted)
-            HideDialogItem(dlg, (short)(base + kRowItem(slot, i)));
-        else
-            ShowDialogItem(dlg, (short)(base + kRowItem(slot, i)));
-    }
+    for (i = 0; i < kRowItems; i++)
+        ShowDialogItem(dlg, (short)(base + kRowItem(slot, i)));
 
     /* ---- the name ---- */
 
@@ -959,59 +995,11 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     fit_line(s, (short)(box.right - box.left));
     set_text(dlg, base, kRowItem(slot, kRowName), s);
 
-    /* ---- what it is ---- */
+    /* ---- and what it is ---- */
 
     pset(s, "");
     pcatp(s, r->typeText);
     set_text(dlg, base, kRowItem(slot, kRowType), s);
-
-    /* ---- the image file's locked bit ---- */
-
-    /*
-     * Not a preference and not a control: this is bit 0 of the file's
-     * ioFlAttrib, the one Get Info shows, read off the file rather than
-     * remembered.  Loading sets it; the Finder is where it is changed
-     * back.  So it is permanently inactive, and the volume line says
-     * where the control actually is — which is decision 3 asking its
-     * usual question of a control that is disabled for one reason
-     * always.
-     *
-     * -1 means the File Manager would not say, and it draws unticked:
-     * the difference between that and "not locked" is in the report at
-     * the bottom, because a box that means "could not ask" and one that
-     * means "not locked" must not look the same when the whole point of
-     * the box is to be believed.
-     */
-    if (!r->adopted) {
-        set_check(dlg, base, kRowItem(slot, kRowLock),
-                  (Boolean)(r->fileLocked == 1));
-        set_enabled(dlg, base, kRowItem(slot, kRowLock), false);
-    }
-
-    /* ---- the two buttons ---- */
-
-    /*
-     * Unload is grey while the volume is up, and that is the rule rather
-     * than a nicety: the open image file is what stops the image being
-     * deleted out from under a mounted volume, and the composed map in
-     * the driver names where that file's bytes are.  Unmount first.
-     */
-    set_enabled(dlg, base, kRowItem(slot, kRowUnload),
-                (Boolean)(!row_mounted(r) && !row_stranded(r) && !r->adopted));
-
-    (void)item_handle(dlg, base, kRowItem(slot, kRowMount), &box);
-    {
-        Handle h = item_handle(dlg, base, kRowItem(slot, kRowMount), &box);
-
-        if (h != 0) {
-            pset(s, (row_mounted(r) || row_stranded(r)) ? "Unmount" : "Mount");
-            SetControlTitle((ControlHandle)h, s);
-        }
-    }
-    /* A stranded drive is exactly what Unmount is for: it is the only way
-       to take the queue entry back out.  An adopted row can only be
-       unmounted, which is the state it is in. */
-    set_enabled(dlg, base, kRowItem(slot, kRowMount), true);
 }
 
 /*
@@ -1021,19 +1009,48 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
  */
 static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 {
-    Rect   box;
-    Handle h;
-    short  slot;
-    short  most = (short)(pan->nRows - kRowsVisible);
+    Rect    box;
+    Handle  h;
+    short   slot;
+    short   most = (short)(pan->nRows - kRowsVisible);
+    MMRow  *sel  = 0;
+    Boolean mounted = false, stranded = false;
 
     if (most < 0)
         most = 0;
+
+    /*
+     * The selection, checked against a list that can have changed
+     * underneath it: a volume dragged to the Trash takes its row with it,
+     * and an index left pointing past the end would aim the buttons at
+     * nothing.
+     */
+    if (pan->sel >= pan->nRows)
+        pan->sel = (short)(pan->nRows - 1);
+    if (pan->sel < 0)
+        pan->sel = (pan->nRows > 0) ? 0 : -1;
+
+    /*
+     * And scrolled to where it can be seen.  The one failure a selectable
+     * list has that a button in a row has not is a button aimed at
+     * something off the top of the list, and this is what prevents it:
+     * the selection is never out of sight, so Unload is never a surprise.
+     */
+    if (pan->sel >= 0) {
+        if (pan->sel < pan->first)
+            pan->first = pan->sel;
+        else if (pan->sel >= (short)(pan->first + kRowsVisible))
+            pan->first = (short)(pan->sel - kRowsVisible + 1);
+        sel = &pan->row[pan->sel];
+        mounted  = row_mounted(sel);
+        stranded = row_stranded(sel);
+    }
     if (pan->first > most)
         pan->first = most;
     if (pan->first < 0)
         pan->first = 0;
 
-    /* ---- the scroll bar ---- */
+    /* ---- the scroll bar, which also carries the selection ---- */
 
     h = item_handle(dlg, base, kScrollBar, &box);
     if (h != 0) {
@@ -1044,6 +1061,15 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
            a Macintosh list does: the bar is where the user looks to find
            out whether there is more, and an empty one says no. */
         HiliteControl((ControlHandle)h, (short)(most > 0 ? 0 : 255));
+        /*
+         * Which SLOT is selected, plus one so that zero means none.  The
+         * frame's drawing procedure needs it and a code resource has no
+         * globals to tell it through; the refCon of a control we made
+         * ourselves is the one field in this dialog that is ours to use.
+         */
+        SetControlReference((ControlHandle)h,
+                            (pan->sel >= 0)
+                              ? (long)(pan->sel - pan->first + 1) : 0L);
     }
 
     /* ---- the rows ---- */
@@ -1051,12 +1077,12 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     for (slot = 0; slot < kRowsVisible; slot++)
         draw_row(pan, dlg, base, slot);
 
-    /* The frame draws a rule under each occupied slot, so it has to be
-       redrawn whenever the number of them changes. */
+    /* The frame draws the boxes, the floppies and the selection, so it
+       has to be redrawn whenever any of the three could have changed. */
     if (item_handle(dlg, base, kListFrame, &box) != 0 || box.right != 0)
         InvalRect(&box);
 
-    /* ---- Load, which is the only thing at the top that can be off ---- */
+    /* ---- and the controls, which all act on the selection ---- */
 
     /*
      * Full is full, and it says so on the button rather than in a
@@ -1067,9 +1093,39 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
                 (Boolean)(pan->nRows < MM_PANEL_MAX_IMAGES));
 
     /*
-     * And not the three lines at the bottom, which are the report of an
-     * action and belong to whoever performed it — see report().
+     * Unload is grey while the selected image's volume is up — the open
+     * image file is what stops the image being deleted out from under a
+     * mounted volume — and grey with nothing selected, which is what a
+     * button that acts on a selection has to be.
      */
+    set_enabled(dlg, base, kUnloadBtn,
+                (Boolean)(sel != 0 && !mounted && !stranded && !sel->adopted));
+    set_enabled(dlg, base, kMountBtn, (Boolean)(sel != 0));
+
+    h = item_handle(dlg, base, kMountBtn, &box);
+    if (h != 0) {
+        Str255 title;
+
+        pset(title, (mounted || stranded) ? "Unmount" : "Mount");
+        SetControlTitle((ControlHandle)h, title);
+    }
+
+    /*
+     * The tick box is bit 0 of the selected image's ioFlAttrib, the one
+     * Get Info calls Locked, read off the file rather than remembered
+     * (decision 35).  It is permanently inactive: loading sets it, the
+     * Finder is where it is changed back, and the sentence at the top of
+     * the panel says so.
+     *
+     * -1 means the File Manager would not say, and it draws unticked;
+     * the difference between that and "not locked" is in the box the
+     * panel puts up when it happens, because a tick box that means
+     * "could not ask" and one that means "not locked" must not look the
+     * same when the whole point of it is to be believed.
+     */
+    set_check(dlg, base, kLockCheck,
+              (Boolean)(sel != 0 && sel->fileLocked == 1));
+    set_enabled(dlg, base, kLockCheck, false);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1327,6 +1383,12 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
      */
     mm_mac_capture_close(&pan->cap);
     r->fileLocked = row_locked(r);
+    /*
+     * And it is the selected one, because it is the one the user just
+     * asked for: a load that left the selection on some other image would
+     * mean the next click on Mount mounted something else.
+     */
+    pan->sel = (short)(pan->nRows - 1);
     report_lock(pan, r);
 }
 
@@ -2163,30 +2225,64 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                 do_install(pan);
             else if (which == kScrollBar)
                 scroll_hit(pan, dlg, numItems, event);
-            else if (which >= kRowBase
-                     && which < (short)(kRowBase + kRowItems * kRowsVisible)) {
+            else if (which == kListHit) {
                 /*
-                 * A row's items are a slot and a part, in that order, and
-                 * the image they are about is whatever is showing in that
-                 * slot right now.  The name and the type are disabled
-                 * static text and the tick box is inactive, so the only
-                 * two that arrive here are the buttons.
+                 * A click in the list picks a row, and which row is
+                 * arithmetic on the mouse: the item's own rectangle says
+                 * where the list starts and how tall a row is, so nothing
+                 * here repeats a number that lives in the DITL.
+                 *
+                 * Past the last image it selects nothing rather than the
+                 * nearest thing, because a click on white space is not a
+                 * click on an image.
                  */
-                short off   = (short)(which - kRowBase);
-                short slot  = (short)(off / kRowItems);
-                short part  = (short)(off % kRowItems);
-                short index = (short)(pan->first + slot);
+                Rect  box;
+                Point pt;
+                short slot = -1;
 
-                if (part == kRowUnload)
-                    do_unload(pan, index);
-                else if (part == kRowMount) {
-                    if (index >= 0 && index < pan->nRows
-                        && (row_mounted(&pan->row[index])
-                            || row_stranded(&pan->row[index])))
-                        do_unmount(pan, index);
-                    else
-                        do_mount(pan, index);
+                (void)item_handle(dlg, numItems, kListHit, &box);
+                if (event != 0) {
+                    GrafPtr save;
+
+                    GetPort(&save);
+                    SetPort(dlg);
+                    pt = event->where;
+                    GlobalToLocal(&pt);
+                    SetPort(save);
+
+                    /*
+                     * Which row, by counting rather than dividing: a
+                     * 32-bit divide is a call to __divsi3 and there is no
+                     * libgcc in this link — the whole cdev is freestanding
+                     * and links against nothing.  Five comparisons cost
+                     * less than the routine would anyway.
+                     */
+                    {
+                        short y    = (short)(pt.v - box.top);
+                        short edge = kRowHeight;
+
+                        for (slot = 0; slot < kRowsVisible; slot++) {
+                            if (y < edge)
+                                break;
+                            edge = (short)(edge + kRowHeight);
+                        }
+                        if (slot >= kRowsVisible)
+                            slot = -1;
+                    }
                 }
+                if (slot >= 0 && slot < kRowsVisible
+                    && (short)(pan->first + slot) < pan->nRows)
+                    pan->sel = (short)(pan->first + slot);
+            }
+            else if (which == kUnloadBtn)
+                do_unload(pan, pan->sel);
+            else if (which == kMountBtn) {
+                if (pan->sel >= 0 && pan->sel < pan->nRows
+                    && (row_mounted(&pan->row[pan->sel])
+                        || row_stranded(&pan->row[pan->sel])))
+                    do_unmount(pan, pan->sel);
+                else
+                    do_mount(pan, pan->sel);
             }
             else
                 return cdevValue;
