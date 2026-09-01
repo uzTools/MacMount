@@ -1501,12 +1501,20 @@ corrected. An image made from a real disk already has one. See
   is `drEmbedSigWord`. A volume with `H+` at offset 0 — one formatted by
   something other than Drive Setup — is covered on the host and by
   nothing else.
-- **A fragmented image on an HFS+ volume at all.** Every HFS+ run so far
-  is one the Finder copied onto a freshly initialised volume, which is
-  the least fragmented case there is. The HFS side has `--fragment` and
-  `--deep-tree` for exactly this; the HFS+ side has nothing equivalent,
-  because nothing on Linux writes HFS+ and the fragmenting would have to
-  be done by the Macintosh.
+- **MMProbe against an HFS+ host volume.** Every HFS+ result comes from
+  the panel and from the host-side test; the probe has never seen one,
+  because `tools/qemu/disk.py` builds its test volume with `hformat` and
+  that writes HFS. So the two-way check — read every sampled block
+  through the File Manager and through the disk driver and compare, 62
+  blocks — has been done for HFS hosts and not for HFS+ ones. What
+  stands in its place is `unit_hfsplus_real.c`, which compares all six
+  megabytes rather than sixty-two blocks, but on the host rather than on
+  the machine.
+- **Unmounting on Mac OS 9.** Nothing there has ever put a volume away:
+  the panel's Unmount button is never clicked and the Trash gesture is
+  never made. Both are run on the Plus and on the Quadra, and decision
+  33's teardown is the same code, but this tier stops at a mounted
+  volume.
 - **The catalog route TAKEN on any system below Mac OS 9.** It is
   cross-checked everywhere — MMProbe asks for the catalog's answer on
   every tier and prints `catalog agrees 1` — but the capture only uses
