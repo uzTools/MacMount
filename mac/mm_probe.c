@@ -58,7 +58,7 @@
 
 /*
  * A file of this name on the test volume asks for the deferring test
- * driver to be put between .MacMount and the disk (OPEN_ITEMS 2.1).
+ * driver to be put between .MacMount and the disk (testdrvr/mm_defer.h).
  *
  * A file rather than a switch because MMProbe is a boot shell with no
  * command line and nowhere to be given one.  tools/vmac/probe.py puts it
@@ -167,7 +167,7 @@ static void say_if(const char *label, long value)
  * -2, Sony_OpenB and eject say -5 — and then makes unit 1 an alias of
  * unit 4 ("use same drive for hard disk as used for sony floppies").
  * So the two numbers are one driver, and the name is what says so.
- * OPEN_ITEMS 2.1.
+ * VERIFIED.md, the deferred branch.
  *
  * dCtlDriver is a handle for a RAM-based driver and a pointer for a
  * ROM-based one, and the host's disk driver here is the ROM's.
@@ -375,7 +375,9 @@ void mm_extfs_seen(void *pb, long selector)
 /*
  * Is the Deferred Task Manager there?
  *
- * This is the open question in OPEN_ITEMS 2.1.  The driver's read is
+ * Asked because the answer decides what a completion arriving at
+ * interrupt time is allowed to do -- MACOS-NOTES, "The Deferred Task
+ * Manager depends on the System, not on the machine".  The driver's read is
  * synchronous, which is correct while the File Manager calls us from
  * application context and wrong the moment we are entered at interrupt
  * time; the asynchronous form needs somewhere to finish the work, and a
@@ -494,6 +496,35 @@ static int probe_defer_finish(short deferRef)
     ds->nDeferred++;
     probe_iodone(ds->doneDCE, (long)ds->doneResult);
     return 1;
+}
+
+/*
+ * Wait for an asynchronous request by the CLOCK, not by a spin count,
+ * and count the turns.
+ *
+ * 400000 turns of an empty loop is a duration on a Macintosh Plus and
+ * very nearly nothing on a G4.  The same budget that covers a floppy
+ * read at 8 MHz expires before an emulated ATA disk has begun — and the
+ * run then reported `ioResult after 1` and went on to compare a buffer
+ * that had not arrived, which is a green result that could not have gone
+ * red.  A count measures the machine; a tick measures the wait.
+ *
+ * Two seconds is far longer than any read here and short enough that a
+ * request which never lands is a report rather than a stopped machine.
+ * The spin count stays beside it because it is what says the wait was
+ * BUSY: nothing here runs an event loop, so an answer that arrives
+ * arrives from an interrupt and not because we let the system run.
+ *
+ * Returns the ticks waited and adds the turns to *spins.
+ */
+static long probe_spin_until_done(ParamBlockRec *pb, long *spins)
+{
+    unsigned long started = TickCount();
+
+    while (pb->ioParam.ioResult > 0
+           && (long)(TickCount() - started) < 120L)
+        (*spins)++;
+    return (long)(TickCount() - started);
 }
 
 static OSErr probe_arm_defer(short deferRef, Boolean on)
@@ -1080,8 +1111,9 @@ static void run(void)
         /*
          * Which driver actually serves the reads.  Ours goes to this one
          * at absolute block addresses, so it is the thing that decides
-         * whether a read can complete later rather than inline — the
-         * question OPEN_ITEMS 2.1 turns on.  By name as well as by
+         * whether a read can complete later rather than inline, which
+         * Apple's do and no emulated disk below them does — MACOS-NOTES,
+         * "Mac OS 9's disk drivers defer".  By name as well as by
          * number, because the number moves between runs and the name is
          * what says the two numbers are one driver: see say_drvr.
          */
@@ -1109,7 +1141,7 @@ static void run(void)
          * the shared path would be a second thing to keep working.
          */
         /*
-         * OPEN_ITEMS 2.1: put the deferring test driver between .MacMount
+         * Put the deferring test driver between .MacMount
          * and the real disk, so that a host read is still outstanding when
          * Prime returns.
          *
@@ -1353,7 +1385,7 @@ static void run(void)
             static uint8_t syncBuf[512];
             long           spins = 0, waited = 0;
             uint32_t       asyncBlock = 0;
-            short          attempt = 0;
+            short          attempt = 0, atOnce = 0;
             OSErr          ae;
             short          k, differ = 0;
 
@@ -1408,18 +1440,56 @@ static void run(void)
                     apb.ioParam.ioResult    = 1;
                     apb.ioParam.ioPosOffset = (long)(asyncBlock * 512u);
                     ae = PBReadAsync(&apb);
-                    if (ae != noErr) {
+                    if (ae < noErr) {
                         say2("PBReadAsync err ", (long)ae);
                         break;
                     }
-                    if (apb.ioParam.ioResult > 0)
+                    /*
+                     * A POSITIVE return is `in progress`, not an error:
+                     * the Device Manager says 1 on System 6 and noErr
+                     * for the same state on Mac OS 9.  Breaking out on
+                     * it, as this did, left `ioResult at once` unset and
+                     * reported 0 for a request that was outstanding.
+                     *
+                     * And the value is KEPT rather than read again for
+                     * the report.  A deferred answer lands on its own,
+                     * so a re-reading two drawn lines later says 0 for a
+                     * request that WAS outstanding when this loop chose
+                     * it — a Mac OS 9 run said `async tries 3` and
+                     * `ioResult at once 0` in one photograph, which
+                     * cannot both be true and cost a run to interpret.
+                     * The report prints what the decision was made on.
+                     */
+                    atOnce = apb.ioParam.ioResult;
+                    if (atOnce > 0)
                         break;                  /* genuinely outstanding */
                 }
             }
 
+            /*
+             * And wait for it HERE, where no shim is armed.
+             *
+             * Nothing in this program answers the request in that case:
+             * the host does, from outside, which is the whole claim.
+             * Drawing the three lines below takes long enough that the
+             * answer often lands while they are being drawn, and the
+             * wait then reports `spins waiting 0` — losing the one thing
+             * this section exists to say, on a run that had caught
+             * exactly what it was hunting for.  So the spin comes first
+             * where the answer can only come from the outside, and the
+             * count is turns of an empty loop taken with the request
+             * still outstanding.
+             *
+             * With the shim armed the answer cannot arrive until the
+             * probe delivers it, so the wait there stays below the
+             * finishes, where it was.
+             */
+            if (gDeferRef == 0)
+                waited = probe_spin_until_done(&apb, &spins);
+
             say2("async block     ", (long)asyncBlock);
             say2("async tries     ", (long)(attempt + 1));
-            say2("ioResult at once", (long)apb.ioParam.ioResult);
+            say2("ioResult at once", (long)atOnce);
 
             /*
              * ---- the log, read out of a driver that cannot answer ----
@@ -1481,32 +1551,12 @@ static void run(void)
             }
 
             /*
-             * Wait for it by the CLOCK, not by a spin count.
-             *
-             * 400000 turns of an empty loop is a duration on a Macintosh
-             * Plus and very nearly nothing on a G4.  The same budget that
-             * covers a floppy read at 8 MHz expires before an emulated
-             * ATA disk has begun — and the run then reported `ioResult
-             * after 1` and went on to compare a buffer that had not
-             * arrived, which is a green result that could not have gone
-             * red.  A count measures the machine; a tick measures the
-             * wait.
-             *
-             * Two seconds is far longer than any read here and short
-             * enough that a request which never lands is a report rather
-             * than a stopped machine.  The spin count stays beside it
-             * because it is what says the wait was BUSY: nothing here
-             * runs an event loop, so an answer that arrives arrives from
-             * an interrupt and not because we let the system run.
+             * And the shim's wait, after its answers have been
+             * delivered.  Where no shim is armed this already ran, up
+             * above, before anything was drawn.
              */
-            {
-                unsigned long started = TickCount();
-
-                while (apb.ioParam.ioResult > 0
-                       && (long)(TickCount() - started) < 120L)
-                    spins++;
-                waited = (long)(TickCount() - started);
-            }
+            if (gDeferRef != 0)
+                waited = probe_spin_until_done(&apb, &spins);
 
             say2("waited ticks    ", waited);
             say2("spins waiting   ", spins);

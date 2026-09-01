@@ -52,9 +52,8 @@ proposed and refused for a reason that is not obvious.
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` —
 every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
-deleting a section. §2.1 asynchronous completion at interrupt level, §2.2
-a contiguous copy, §2.3 ISO 9660 and High Sierra, §2.4 writing (parked),
-§2.6 the control panel, §2.7 the log
+deleting a section. §2.2 a contiguous copy, §2.3 ISO 9660 and High
+Sierra, §2.4 writing (parked), §2.6 the control panel, §2.7 the log
 reader, §2.8 image formats, §2.9 MFS on Mac OS 8 and 9.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`

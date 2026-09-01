@@ -532,28 +532,52 @@ containers are the same code and have not been run on this tier.
 
 **And one thing only this tier has produced.** Apple's host drivers
 return a read **asynchronously**, where every host driver below completes
-inline — which is why `OPEN_ITEMS.md` §2.1's deferred branch has needed a
-test shim everywhere else. The volume mounts and reads back through it.
-It is intermittent, and the run-by-run numbers are under "Never run
-anywhere": three later runs of the same commands deferred nothing at all.
+inline — which is why the deferred branch has needed a test shim
+everywhere else. The volume mounts and reads back through it.
 
-What those runs do NOT say is anything about the asynchronous comparison
-at the end of the report, and that was the harness rather than the
-machine: the probe's wait was a spin COUNT of 400000, which is a real
-duration on a Macintosh Plus and microseconds on a G4, so it expired
-before the read landed and the run compared a buffer that had not
-arrived — `ioResult after 1` with `async mismatches 0` beside it, which
-is a green result that could not have gone red. It waits on `TickCount`
-now and prints `waited ticks`.
+**A completion arriving from outside the call, with the application doing
+nothing but spin — run, and on Apple's own driver.** `probe.py --on-cd
+--cold`, Mac OS 9.2.2, `.AppleCD`, `testdrvr/mm_defer.c` nowhere near the
+machine:
 
-**That version has run on the Plus and not here.** On System 6.0.8 at the
-1 MB floor it reports `waited ticks 0` — the right answer where the host
-completes inside the call, and the control that says a non-zero reading
-would mean something — and `waited ticks 0` again through the deferring
-shim, where the request really is outstanding and the probe delivers the
-answer itself before the wait. What has not run is this tier, which would
-not boot with another project's emulator holding both of the host's
-cores.
+    async block        0      ioResult at once  1
+    async tries        1      waited ticks      2
+    spins waiting  11093      ioResult after    0
+    ioActCount       512      async mismatches  0
+    paths sync         0      paths inline      1
+    paths deferred    11      paths steps      12
+
+`PBReadAsync` came back with the request outstanding, MMProbe then turned
+an empty loop 11,093 times over two ticks with no event loop and no
+Toolbox call in it, and the answer landed anyway — and the 512 bytes it
+landed are the same 512 the plain path reads. Nothing in the program
+delivered it, so what did is the interrupt. `paths deferred 11` of 12
+says the branch was the ordinary path on that run rather than the lucky
+one.
+
+**What makes it repeatable is the LINUX host's page cache, not the
+Macintosh's.** Warm, the same command deferred 1, 2 or 3 steps of about
+fifteen, and the hunt caught an outstanding read on two of the four
+CD-ROM runs and on neither hard-disk one. `--cold` is `cache=none`
+(O_DIRECT) on the drive the image is on, and the emulated drive then
+takes a real disk's time to answer. Nothing in the guest changes.
+`MACOS-NOTES.md` has it, and `make macos9` runs it.
+
+**Cold and on the hard disk it is not caught, and that is the same
+finding.** `.ATADisk` deferred 13 of 17 steps and all six attempts still
+read `ioResult` 0: that drive answers before the instruction that looks.
+Deferring and being caught deferring are two different things and the
+second needs the slower device.
+
+The wait behind those numbers used to be a spin COUNT of 400000, which is
+a real duration on a Macintosh Plus and microseconds on a G4, so it
+expired before the read landed and the run compared a buffer that had not
+arrived — `ioResult after 1` with `async mismatches 0` beside it, a green
+result that could not have gone red. It waits on `TickCount` now. On
+System 6.0.8 at the 1 MB floor it reports `waited ticks 0` — the right
+answer where the host completes inside the call — and `waited ticks 0`
+again through the deferring shim, where the request really is outstanding
+and the probe delivers the answer itself before the wait.
 
 **Two harness facts were wrong before this tier was driven properly**,
 and both are in `MACOS-NOTES.md`. Mac OS 9.2.2 was recorded as impossible
@@ -708,8 +732,18 @@ plain-path read, and a volume mounted through the deferring shim reads
 back through the File Manager. Reaching it found one real bug —
 `PBReadAsync` returns 1, not `noErr`, when the host will finish later —
 and one correction on documented grounds, `DrvrIOComplete` calling
-IODone rather than jumping to it. What is *not* proved is interrupt
-level; see "Never run anywhere".
+IODone rather than jumping to it. What this run does *not* prove is
+interrupt level on a 68000 — the probe delivers the answer itself, from
+application context. A host driver doing it unasked is Mac OS 9 and
+Apple's own, above.
+
+**And it reported one number wrongly until this was re-run.** The
+asynchronous hunt treated `PBReadAsync`'s positive return as an error,
+broke out of the loop before recording anything, and printed `ioResult at
+once 0` for the request it had just found outstanding — the one tier
+where the Device Manager answers 1 rather than `noErr` for "in progress"
+being the one tier the defect could show on. It reads `1` now, beside the
+`finishes 1` that completes it.
 
 That run is now part of `make macprobe` — `probe.py --defer` — rather
 than something to remember, because no disk on *these* two emulators
@@ -718,7 +752,7 @@ Mac OS 9.2.2's does; see "Never run anywhere". It also reports which driver
 serves the host volume **by name** and not only by reference number:
 `host disk drvr  -2 .Sony`. The number moves between runs (-2 and -5) and
 the name is what says the two are one driver, Mini vMac having made unit
-1 an alias of unit 4. `OPEN_ITEMS.md` §2.1.
+1 an alias of unit 4.
 
 **MFS mounts, and what changed was the fixture.** `mfs_400k.img` used to
 report `-60`, `badMDBErr`, and this document used to explain that the
@@ -1536,16 +1570,23 @@ corrected. An image made from a real disk already has one. See
   both at once past 7.5.3. Mac OS 8.1 will not run on a Macintosh Plus,
   so nothing can close this and nothing needs to.
 - **Real hardware.** Three emulators, no metal.
-- **A completion arriving from a real interrupt, MEASURED as such.**
-  Narrower than it was. On Mini vMac and on Basilisk II the deferred
-  branch has only ever been reached through `testdrvr/mm_defer.c`, with
-  the probe delivering the answer itself from application context —
-  `paths inline 11, deferred 0` on the Quadra, its disk emulation
-  completing inside the call exactly as Mini vMac's does.
+- **A completion arriving from a real interrupt on a 68000.** The
+  interrupt half is measured, on Mac OS 9.2.2 and Apple's `.AppleCD`:
+  the request outstanding when `PBReadAsync` returned, 11,093 turns of an
+  empty loop, and the answer landing with nothing else running. That is
+  in the Mac OS 9 section above, with the run that produced it.
 
-  **Mac OS 9.2.2 is different, and INTERMITTENTLY so.** Apple's
-  `.ATADisk` and `.AppleCD` defer on their own — with no shim installed,
-  seven runs gave:
+  What no tier can show is that happening on the floor target. Mini vMac
+  and Basilisk II complete every host read inside the call — `paths
+  inline 11, deferred 0` on the Quadra, its disk emulation behaving
+  exactly as Mini vMac's does — so on a 68000 the branch is still reached
+  only through `testdrvr/mm_defer.c`, with the probe delivering the
+  answer itself from application context. A device that defers on a
+  Macintosh Plus is what would close it, and that is metal.
+
+  **How often Mac OS 9 defers is the host's page cache**, and the
+  run-by-run numbers are worth keeping because a suite could be written
+  against them by mistake. With no shim installed:
 
   | run | inline | deferred |
   |---|---|---|
@@ -1555,21 +1596,13 @@ corrected. An image made from a real disk already has one. See
   | `iso_basic.iso`, later | 19 | 3 |
   | the same again | 27 | **0** |
   | `hfs_800k.img`, CD-ROM, later | 12 | **0** |
+  | `hfs_800k.img`, hard disk | 14 | 3 |
+  | `hfs_800k.img`, CD-ROM, three runs | 10, 15, 16 | 3, 2, 1 |
+  | the same, CD-ROM, **`--cold`** | 1 | **11** |
+  | the same, hard disk, **`--cold`** | 4 | **13** |
 
-  `nDeferred` moves only when the completion is entered from outside the
-  call that issued the read, so where it moves at all the branch has run
-  against a real driver. But it is **not on demand**: the later runs of
-  the same command deferred nothing, which is consistent with the host's
-  own cache being warm by then. A run showing `deferred 0` there has not
-  disproved anything, and one showing 3 cannot be promised.
-
-  What is still *not* measured is an answer arriving while the
-  application does nothing but spin — the thing that would make
-  "interrupt" a measurement rather than an inference. The probe now hunts
-  for it rather than hoping: it walks up to six blocks spread across the
-  volume and keeps the first that comes back in progress (`async block`,
-  `async tries`). On the run where it tried all six, the run as a whole
-  had deferred zero times. `OPEN_ITEMS.md` §2.1.
+  Warm, a run showing `deferred 0` has disproved nothing and one showing
+  3 cannot be promised. Cold, it is the ordinary path.
 - **A real High Sierra disc, mounted.** Ours is a fixture, and the
   layout in it was read off a real one (The PC-SIG Library, Ninth
   Edition, 1990) through range requests rather than by downloading 530 MB

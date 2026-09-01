@@ -13,31 +13,30 @@ machine cannot be clicked, which it now can, but because a program that
 draws its own report needs no Finder in front of it and Startup Items is
 one fewer thing to aim at.
 
-WHAT IT REACHES, AND WHERE IT STOPS.  The image goes on a real hard disk
-— `tools/qemu/disk.py`, filling a template Drive Setup itself wrote,
-because a partition map built by hand is one Mac OS 9 will not mount.
-That volume appears, MMProbe finds `MMTest` on it, and then **the capture
-refuses**, by name, with `capture st= 5` — `kMMErrUnsupported`.
+WHAT IT REACHES.  The image goes on a real hard disk —
+`tools/qemu/disk.py`, filling a template Drive Setup itself wrote, because
+a partition map built by hand is one Mac OS 9 will not mount.  That volume
+appears, MMProbe finds `MMTest` on it, captures the file's extents,
+mounts, and reads the volume back.
 
-That refusal is the result, and it is a real one.  `FSFCBLen` is **4** on
-Mac OS 9.2.2 where it is 94 on every system below, so `fcb_at` in
-`mac/mm_mac.c` declines to read a file control block array whose shape it
-no longer recognises, and the capture stops rather than composing a map
-out of whatever was there.  `host vcbFSID= 0` in the same report rules out
-the other reason a capture refuses.  The probe prints both, and it prints
-them because this run needed them and could not tell the two apart.
-
-So what this tier says today is: MacMount runs on a PowerPC, under Mac OS
-9's own 68K emulator, and **stops safely** on a File Manager it was not
-written for.  That is decision 19's rule — refuse rather than truncate —
-holding on a system that did not exist when it was written.
-`OPEN_ITEMS.md` §2.5 has what supporting Mac OS 9 would take.
+Getting there took decision 37.  `FSFCBLen` is **4** on Mac OS 9.2.2 where
+it is 94 on every system below, so there is no file control block array
+left to read here and the capture refused by name for two milestones.  It
+takes the file's extents out of the host volume's own catalog instead,
+read through the host disk's driver at composed device offsets — and which
+route runs is decided by `FSFCBLen` and nothing else.  The report prints
+`catalog is the source` and `host is HFS+` so that a run says which.
 
 --on-cd puts the volume on a CD-ROM instead, which needs neither a
-partition map nor drivers and so runs without the template.  The capture
-refuses there too, for the same reason and with the same numbers, which is
-what says the refusal is about the File Manager rather than about how the
-volume arrived.
+partition map nor drivers and so runs without the template.  Same report,
+which is what says the mount is about the File Manager and the map rather
+than about how the volume arrived.
+
+--cold takes the *Linux* host's page cache away from that drive, so the
+emulated one answers at a real disk's speed and Apple's driver has a
+reason to defer.  It is the only way anywhere to reach `.MacMount`'s
+deferred branch reliably without a test shim, and the run that catches
+MMProbe's own asynchronous read still outstanding.
 """
 import argparse
 import os
@@ -77,6 +76,14 @@ def main():
                          "ships in its own Extensions folder — is what meets "
                          "the volume.  Wanted for an ISO 9660 or High Sierra "
                          "image and for nothing else")
+    ap.add_argument("--cold", action="store_true",
+                    help="keep the host's page cache out of the drive the "
+                         "image is on (O_DIRECT), so every read the guest "
+                         "asks for reaches a real disk.  Apple's drivers "
+                         "answer a read later rather than inline when there "
+                         "is a reason to wait, and a warm QEMU backing file "
+                         "is no reason at all — this is how the deferred "
+                         "branch is asked for rather than waited for")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
     ap.add_argument("--seconds", type=float, default=35.0,
                     help="host seconds to wait AFTER the menu bar appears; "
@@ -117,13 +124,14 @@ def main():
                            data_files=on_volume)]
 
     with Machine(disks, ram_mb=args.ram, work=work, cd=cd,
-                 extra_cds=cds) as mac:
+                 extra_cds=cds, cold=args.cold) as mac:
         mac.booted(settle=args.seconds)
         mac.shot(out, park=False)
-    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, MMTest on a %s%s)"
+    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, MMTest on a %s%s%s)"
           % (out, args.ram, os.path.basename(args.image),
              "CD" if args.on_cd else "hard disk",
-             ", Foreign File Access" if args.extfs else ""))
+             ", Foreign File Access" if args.extfs else "",
+             ", O_DIRECT" if args.cold else ""))
 
 
 if __name__ == "__main__":

@@ -120,7 +120,8 @@ class Machine:
     the X root is this class's business and nobody else's.
     """
 
-    def __init__(self, disks, ram_mb=512, work=None, cd=None, extra_cds=()):
+    def __init__(self, disks, ram_mb=512, work=None, cd=None, extra_cds=(),
+                 cold=False):
         self.cd = cd or os.path.join(QEMU_HOME, INSTALL_CD)
         if not os.path.exists(self.cd):
             raise SystemExit("mac99: no %s — run tools/qemu/setup.sh"
@@ -134,6 +135,7 @@ class Machine:
                 raise SystemExit("mac99: no such disc %s" % d)
         self.extra_cds = [os.path.abspath(d) for d in extra_cds]
         self.ram_mb = ram_mb
+        self.cold = cold
         self.work = work or os.path.join(REPO, "build", "qemu")
         os.makedirs(self.work, exist_ok=True)
         self.sock_path = os.path.join(self.work, "qmp.sock")
@@ -186,10 +188,16 @@ class Machine:
         if len(attached) > len(slots):
             raise SystemExit("mac99: %d devices and only %d IDE slots"
                              % (len(attached) + 1, len(slots) + 1))
+        # `cache=none` is O_DIRECT: the host's page cache is kept out of
+        # it, so every read the guest asks for reaches the real disk.
+        # Only the data devices, never the boot CD — this is here to slow
+        # the drive MacMount reads through, and slowing the boot would
+        # buy nothing.  `probe.py --cold` has what it is for.
+        cold = ",cache=none" if self.cold else ""
         for i, ((kind, path), (bus, unit)) in enumerate(zip(attached, slots)):
             media = "disk" if kind == "ide-hd" else "cdrom"
-            drives += ["-drive", "file=%s,format=raw,media=%s,if=none,id=d%d"
-                                 % (path, media, i),
+            drives += ["-drive", "file=%s,format=raw,media=%s,if=none,id=d%d%s"
+                                 % (path, media, i, cold),
                        "-device", "%s,drive=d%d,bus=%s,unit=%d"
                                   % (kind, i, bus, unit)]
         # via=cuda, and an ADB mouse on it.  Not `via=pmu`, which is what

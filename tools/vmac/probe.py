@@ -109,14 +109,15 @@ def main():
     ap.add_argument("--work", default=None)
     ap.add_argument("--defer", action="store_true",
                     help="mount through the .MMDefer test driver, so a host "
-                         "read is still outstanding when Prime returns — "
-                         "OPEN_ITEMS 2.1.  Asked for with a marker file on "
+                         "read is still outstanding when Prime returns, "
+                         "which no disk on this emulator does on its own.  "
+                         "Asked for with a marker file on "
                          "the test volume, because MMProbe is a boot shell "
                          "with no command line")
     ap.add_argument("--floppy", action="store_true",
                     help="put the image on a floppy-sized volume (1440 KB) "
                          "rather than the usual one, to see whether the "
-                         "host driver differs — OPEN_ITEMS 2.1")
+                         "host driver differs")
     ap.add_argument("--extfs", action="store_true",
                     help="install Apple's Foreign File Access and its two "
                          "File Access modules in the System Folder, so that "

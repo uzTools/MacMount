@@ -5,7 +5,7 @@
  * part of mounting anything.  It exists to execute one branch of
  * .MacMount that the emulator cannot otherwise reach.
  *
- * OPEN_ITEMS 2.1: .MacMount services a read by issuing PBReadAsync to the
+ * .MacMount services a read by issuing PBReadAsync to the
  * host disk's driver.  If that driver finishes before PBReadAsync returns
  * — which Mini vMac's emulated .Sony always does, because Sony_Prime
  * performs the transfer and returns — the completion runs inline and the

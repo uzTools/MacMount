@@ -479,7 +479,8 @@ macprobe: macapp
 	# so without this run the branch is never entered at all, and it is
 	# the one whose failure mode is a machine that stops.  It took nine
 	# commits to reach; leaving it out of the suite is how it rots.
-	# OPEN_ITEMS 2.1.
+	# Apple's own drivers do defer, on Mac OS 9 and nowhere below --
+	# MACOS-NOTES, "Mac OS 9's disk drivers defer".
 	python3 tools/vmac/probe.py --defer --mem 1M \
 	    -o build/vmac/probe-defer-1M.png
 	$(MAKE) macprobefrag
@@ -656,6 +657,16 @@ macos9: macapp cdev
 	# rather than about how the volume got there.
 	python3 tools/qemu/probe.py --on-cd \
 	    -o build/qemu/probe-macos9-oncd.png
+	# And once more with the host's page cache kept out of the drive, so
+	# that Apple's own driver has a reason to answer later rather than
+	# inline.  It is the run that reaches the deferred branch reliably
+	# with no shim in it -- and the one that catches the probe's own
+	# asynchronous read outstanding, which is what says the completion
+	# arrives from an interrupt.  Warm, that happens on some runs and
+	# not others; cold, it is the ordinary case.  MACOS-NOTES,
+	# "Mac OS 9's disk drivers defer".
+	python3 tools/qemu/probe.py --on-cd --cold \
+	    -o build/qemu/probe-macos9-cold.png
 	# ISO 9660, through the Foreign File Access Mac OS 9 ships itself --
 	# no installation step, as on the Quadra.  --extfs keeps MMProbe's
 	# own measuring stub out of ToExtFS, which would otherwise be the

@@ -2761,3 +2761,78 @@ Shut Down, each ending with the image file absent from the catalog of the
 volume it was on. Both are in `make maccdev`. Nothing outside
 `build/vmac/` is touched: the volume is built per run and the images on
 it are copies of the committed fixtures.
+
+## M49 — the answer that arrives while nothing is running
+
+`OPEN_ITEMS.md` §2.1 has been open since M3 and had been narrowed, twice,
+to one word: *interrupt*. That the deferred branch works was proved
+through `testdrvr/mm_defer.c`; that Apple's own drivers take a read and
+answer it later was measured on Mac OS 9.2.2 in M38 and qualified in M41.
+What was left was the probe's own asynchronous read seen outstanding, and
+then landing while the application did nothing but spin — the difference
+between an inference and a measurement.
+
+It is measured. `probe.py --on-cd --cold`, Mac OS 9.2.2, `.AppleCD`, no
+shim anywhere near the machine:
+
+    async block        0      ioResult at once  1
+    async tries        1      waited ticks      2
+    spins waiting  11093      ioResult after    0
+    ioActCount       512      async mismatches  0
+    paths deferred    11      paths steps      12
+
+`PBReadAsync` returned with the request outstanding, MMProbe turned an
+empty loop 11,093 times over two ticks with no event loop and no Toolbox
+call in it, and the answer landed anyway — with the same 512 bytes the
+plain path reads. Nothing in the program delivered it. §2.1 is deleted,
+which is what that file's own header asks for; the run is in
+`VERIFIED.md` and the two platform facts are in `MACOS-NOTES.md`.
+
+### What made it repeatable was the LINUX host's cache
+
+Five warm runs first: the hard disk caught nothing, and two of four
+CD-ROM runs caught an outstanding read by luck. M41 had already guessed
+at the reason — a warm QEMU backing file answers instantly, so the
+emulated drive has no reason to defer — and it turns out to be a flag.
+`--cold` is `cache=none`, O_DIRECT, on the drive the image is on and not
+on the boot CD, so every read the guest asks for reaches a real disk.
+Cold, `.AppleCD` deferred 11 steps of 12 where warm runs deferred 1, 2 or
+3 of about fifteen.
+
+Nothing in the guest changes: it is Apple's driver deciding, on a drive
+that now takes a real disk's time to answer. Which is the point — the
+branch is *asked for* rather than waited for, and `make macos9` runs it.
+
+**Cold on the hard disk it still is not caught, and that is the same
+finding rather than a contradiction.** `.ATADisk` deferred 13 of 17 steps
+and all six attempts read back `ioResult` 0: that drive answers before
+the instruction that looks. Deferring and being caught deferring are two
+different things, and the second one needs the slower device.
+
+### Two things the report was getting wrong
+
+**It printed a value it had read again**, two lines of drawn text after
+the decision it described. A warm CD run said `async tries 3` and
+`ioResult at once 0` in the same photograph, which cannot both be true:
+the loop had broken because the request was outstanding, and the answer
+landed while the report was being drawn. The hunt keeps the value it
+decided on now, and where no shim is armed the spin comes *first*, before
+anything is drawn — otherwise the wait being measured is spent inside
+QuickDraw and `spins waiting` reads 0 on the very run that caught what it
+was hunting for.
+
+**And it called 1 an error.** `PBReadAsync` returns 1 for "in progress"
+on System 6 and `noErr` for the same state on Mac OS 9 — `MACOS-NOTES.md`
+has had that since M16 — but the hunt broke out on any non-zero return
+and left `ioResult at once` unset, so the Plus's deferring-shim run
+reported 0 for a request that was outstanding and whose completion the
+same report then counted. Only the report was wrong, on the tier that had
+the shim; it is the mirror image of the first defect and was found by
+re-running the Plus after fixing it.
+
+### What was checked
+
+Seven runs on Mac OS 9.2.2 — hard disk and CD-ROM, warm and cold — and
+the Plus's two, plain and through the shim, re-run after the change.
+`VERIFIED.md` has the numbers and the gap that is left, which is a
+68000 with a device that defers, and that is metal.

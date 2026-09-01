@@ -783,15 +783,15 @@ out — `OPEN_ITEMS.md` §2.9.
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.
 
-### Mac OS 9's disk drivers defer sometimes, and a run showing 0 proves nothing
+### Mac OS 9's disk drivers defer, and how often is the HOST's page cache
 
-*Found on:* Mac OS 9.2.2, QEMU `mac99`, over seven runs.
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, over a dozen runs.
 
 Apple's `.ATADisk` and `.AppleCD` take a read and answer it later —
 something no host device on Mini vMac or Basilisk II does, and the reason
-`OPEN_ITEMS.md` §2.1's deferred branch had needed a written-for-the-purpose
-shim everywhere else. `.MacMount`'s counters have reported `deferred` 1,
-2, 3 and 6 on that tier with no shim installed.
+the deferred branch had needed a written-for-the-purpose shim everywhere
+else (`testdrvr/mm_defer.h`). `.MacMount`'s counters have reported
+`deferred` 1, 2, 3 and 6 on that tier with no shim installed.
 
 **And 0, twice, on later runs of the same commands.** Nothing changed but
 the order they were run in, which points at the host's own cache: a warm
@@ -799,19 +799,57 @@ QEMU backing file answers instantly and the emulated drive completes
 inside the call. So this tier *offers* the deferred branch; it does not
 guarantee it, and a green run showing `deferred 0` has disproved nothing.
 
-Two consequences worth having:
+**And the cache it turns on is the LINUX host's, not the Macintosh's**,
+which is what makes it something to ask for rather than wait for. QEMU
+reads its backing file through the host's page cache by default, so a
+block that is already in it comes back with no wait worth deferring for.
+Take that cache away — `cache=none`, which is O_DIRECT, on the drive the
+image is on and not on the boot CD — and the same run deferred **11 of
+12** steps where warm runs of it deferred 1, 2 or 3 of about fifteen.
+That is `tools/qemu/probe.py --cold`, and it is one flag on one `-drive`.
 
-- **Do not write a test that requires it.** A regression suite that
-  demanded `deferred > 0` here would fail on a warm host for reasons that
-  have nothing to do with the code.
+Nothing in the guest changes: it is Apple's `.AppleCD` and `.ATADisk`
+deciding, on a drive that now takes a real disk's time to answer, which
+is what a drive did in 1999.
+
+- **Do not write a test that requires it WARM.** A regression suite that
+  demanded `deferred > 0` without `--cold` would fail on a warm host for
+  reasons that have nothing to do with the code. With `--cold` it is the
+  ordinary path, and that run is in `make macos9`.
 - **Ask for a block nobody has read.** MMProbe's asynchronous section
   used to read block 0, which is the most-read block on any volume;
   three runs got their answer at once from a driver that had deferred
   other reads in the same photograph. It walks up to six blocks spread
   across the volume now and keeps the first that comes back in progress.
+  Cold, the first attempt is enough — block 0 defers too.
+- **And ask a CD-ROM, if what you want is to SEE it outstanding.** Cold,
+  `.ATADisk` deferred 13 of 17 steps and the probe's own asynchronous
+  read still read back `ioResult` 0 on all six attempts: the answer beat
+  the instruction that looked. `.AppleCD`, cold, deferred 11 of 12 and
+  the first attempt was visibly in progress for about two ticks.
+  Deferring and being *caught* deferring are two different things, and
+  the second one needs a slow enough device.
 
-*Where:* `mac/mm_probe.c` (`async block`, `async tries`),
-`driver/mm_drvr.c` (`nDeferred`).
+### A deferred answer lands in less time than it takes to draw two lines
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, `.AppleCD`, warm.
+
+MMProbe hunted for an asynchronous read that came back in progress, found
+one on its third attempt, and then printed `ioResult at once 0` in the
+same photograph — because the value was read again for the report after
+two lines of text had been drawn, and the answer had landed in between.
+The two numbers cannot both be true and the run cost a rerun to
+interpret.
+
+Two rules, and they are the same rule twice: **report the value the
+decision was made on**, not a fresh reading of it; and where the answer
+can only come from outside, **spin before you draw anything**, or the
+wait being measured is spent inside QuickDraw. Cold, that interval is
+about two ticks and 11,000 turns of an empty loop — comfortably longer
+than a `say2`, which is why it was invisible until a run caught one.
+
+*Where:* `mac/mm_probe.c` (`atOnce`, `probe_spin_until_done`),
+`tools/qemu/mac99.py` (`cold`), `driver/mm_drvr.c` (`nDeferred`).
 
 ### Pinning the run to one core moves the pointer, and the drag misses
 

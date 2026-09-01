@@ -255,7 +255,7 @@ already builds. Neither is needed for `make test`.
 | `tools/bii/probe.py` | the same probe on Mac OS 8.1, on a Quadra 650 under Basilisk II |
 | `tools/bii/panel.py` | and the panel there, by the mouse — the only tier above the Plus that can press a button |
 | `tools/qemu/panel.py` | the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |
-| `tools/qemu/probe.py` | and MMProbe there — 68K code, on a PowerPC |
+| `tools/qemu/probe.py` | and MMProbe there — 68K code, on a PowerPC; `--cold` keeps the host's page cache out of the drive, which is what makes Apple's own driver answer a read later rather than inline |
 | `tools/qemu/mkdisk.py` | has Drive Setup write the one kind of hard disk Mac OS 9 will mount; run once, and once more with `--extended` for the kind MacMount refuses |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
@@ -550,7 +550,13 @@ every guide recommends.
 host volume's catalog rather than the File Manager's file control blocks.
 That tier is also the only place a real host driver has ever returned a
 read asynchronously rather than completing it inline — Apple's `.ATADisk`
-does, and everything below completes inline.
+and `.AppleCD` do, and everything below completes inline. How often they
+do it is the *Linux* host's page cache, and `probe.py --cold` takes that
+cache away: cold, the driver deferred 11 of 12 steps, MMProbe's own
+asynchronous read came back in progress, and the answer landed while the
+application turned an empty loop 11,093 times with nothing else running.
+That is what says a completion arrives from an interrupt rather than from
+anything of ours.
 
 **The floor target is the first row and nothing else can stand in for it.**
 A 68040 has an MMU and does not raise an address error on a misaligned

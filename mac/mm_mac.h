@@ -454,7 +454,7 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  * first, then the resource chain.
  *
  * Exposed because MMProbe opens a driver this file knows nothing about —
- * the deferring test shim of OPEN_ITEMS 2.1 — and the alternative was to
+ * the deferring test shim of testdrvr/mm_defer.h — and the alternative was to
  * put the name of a test-only driver in the layer the control panel
  * links.
  */
