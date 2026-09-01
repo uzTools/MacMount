@@ -124,7 +124,6 @@ not, and that run is the one that would say so.
 | the shadow file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
 | Apple's File Access modules, installed by the panel | — | — | ✓ | ✓ |
-| Apple's File Access modules, installed by the panel | — | — | ✓ | ✓ |
 | the log ring, written | ✓ | ✓ | ✓ | ✓ |
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
@@ -705,10 +704,12 @@ and our own drive number, while mounting an HFS image never calls it at
 all. So the drive queue entry we invent is offered to an external file
 system exactly like a real one.
 
-What is **not** here, and cannot be until Foreign File Access is on the
-test volume, is an ISO 9660 volume actually mounting. That it should is
-Apple's documentation composed with the measurement above, which is a
-sound argument and not a result. `OPEN_ITEMS.md` §2.3.
+What is **not** in this configuration is an ISO 9660 volume actually
+mounting: the test volume here carries none of Apple's modules, which is
+what the `-57` rows above are. When these runs were made, that it should
+mount with them was Apple's documentation composed with the measurement
+above — a sound argument and not a result. It is a result now, at the
+1 MB floor: **With Apple's external file system installed**, below.
 
 **The image file the driver carries comes back exactly once.** Measured
 on System 6.0.8 at 1 MB and on System 7.0.1, on a fragmented Disk Copy
@@ -717,10 +718,10 @@ returned 0, the first ask gave back 566 and the second gave 0. The second
 number is the one worth having — a reference number handed out twice is a
 file closed twice, and by then it names whatever opened in between.
 
-What that does **not** show is the file being closed. Nothing displays
-it, and observing it from outside means deleting the image in the Finder
-and watching it go. The driver half is measured; what the panel does with
-the number afterwards is not. `OPEN_ITEMS.md` §2.6.
+What that does **not** show is the file being closed — a reference number
+is a number. Observing it from outside means deleting the image in the
+Finder and watching it go, which is `panel.py --delete-image` and is run
+on both systems: **The control panel**, below.
 
 **A host read still outstanding when Prime returns — run, and it
 works.** The `.MMDefer` test driver holds the answer to a read and

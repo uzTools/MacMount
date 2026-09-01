@@ -9,7 +9,7 @@ why.
 `CLAUDE.md` is already in your context: it has the constraints, the 38
 settled decisions, and a short statement of where the project stands. That
 is everything you need in order to *not break something*. This file is for
-finding the rest without reading 70,000 tokens of it.
+finding the rest without reading 95,000 tokens of it.
 
 ## Read what your task needs, not everything
 
@@ -30,7 +30,7 @@ rule is not task-scoped and never was.
     grep -n '^#' MACOS-NOTES.md      # every heading, with its line number
     sed -n '584,606p' MACOS-NOTES.md  # the one entry, at the numbers that gave
 
-`MACOS-NOTES.md` needs no index of its own: it is 59 entries whose
+`MACOS-NOTES.md` needs no index of its own: it is 60 entries whose
 *headings are the facts*, so grepping the headings tells you whether the
 thing you are about to do has already cost somebody an afternoon. Do that
 before touching driver or Mac code, every time. It costs about 400 tokens.
@@ -53,7 +53,7 @@ proposed and refused for a reason that is not obvious.
 every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
 deleting a section. §2.2 a contiguous copy, §2.3 ISO 9660 and High
-Sierra, §2.4 writing (parked), §2.6 the control panel, §2.7 the log
+Sierra, §2.4 writing (parked), §2.6a auto-mount at startup, §2.7 the log
 reader, §2.8 image formats, §2.9 MFS on Mac OS 8 and 9.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
@@ -75,27 +75,29 @@ a machine stops with nothing on the screen.
 | area | milestones |
 |---|---|
 | core parsing, detection, refusals | M0, M2, M6, M20, M22, M40 |
-| the driver and the read path | M1, M3, M9, M16, M32, M38 |
+| the driver and the read path | M1, M3, M9, M16, M32, M38, M41, M49 |
 | mounting on a Macintosh at all | M4, M5, M11 |
 | fragmentation, seams, `sectorSkew` | M7, M8, M33 |
+| the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35 |
 | MFS | M25 |
-| the control panel | M12, M13, M14, M18, M27, M30, M34 |
+| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48 |
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17 |
 | writing and the shadow (parked) | M26, M27, M28 |
-| systems and machines above the Plus | M11, M29, M30, M31, M36, M37 |
+| systems and machines above the Plus | M11, M29, M30, M31, M36, M37, M46 |
 
 The recent ones carry the most that is still true: M26 onward is where the
 program as it stands was decided.
 
 ## What this costs
 
-`CLAUDE.md` is loaded for you whatever happens, and is about 12,000
-tokens. This file is about 1,200, and a targeted section runs from 300
+`CLAUDE.md` is loaded for you whatever happens, and is about 14,000
+tokens. This file is about 1,300, and a targeted section runs from 300
 (one `MACOS-NOTES.md` entry) to about 1,200 (an `OPEN_ITEMS.md` item). So
-an ordinary session starts at roughly 15,000 tokens rather than the 70,000
-that reading the four state files in full at session start costs.
+an ordinary session starts at roughly 16,000 tokens rather than the 95,000
+that reading the four state files and the README in full at session start
+costs.
 
 That trade is only safe because the things you must not get wrong — the
 constraints and the settled decisions — are in `CLAUDE.md` and are already

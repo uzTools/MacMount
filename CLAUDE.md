@@ -38,7 +38,7 @@ Five layers. Only three vary by OS; the middle one is identical from System 6 to
 
 | Layer | Varies? | Notes |
 |---|---|---|
-| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. **And a period-style cdev does behave under 9.2.2's Appearance Manager** — run, on QEMU's `mac99`: the panel opens in Platinum chrome at the size the System 6 `DITL` gives it, with the right controls enabled and disabled, and its buttons can be clicked. One rectangle serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins. `OPEN_ITEMS.md` §2.6. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
+| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. A `cdev` is the only viable form under System 6 without MultiFinder, since launching an application quits the current one. From System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward — measured on both, see `MACOS-NOTES.md`: System 6 draws the items at their `DITL` coordinates inside the Control Panel's window and System 7 translates them by the `nrct`, so one rectangle starting at x=87 serves both. **And a period-style cdev does behave under 9.2.2's Appearance Manager** — run, on QEMU's `mac99`: the panel opens in Platinum chrome at the size the System 6 `DITL` gives it, with the right controls enabled and disabled, and its buttons can be clicked. One rectangle serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, and `VERIFIED.md` has them. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: pick an image, mount, unmount, show state. |
 | File system | yes | The volume INSIDE an image. (The volume the image FILE sits on is the Image-file-access row, and may be HFS or HFS+ — decision 38.) HFS is free (in ROM), and so is **MFS** — mounted and read on a Macintosh Plus under System 6.0.8 at the 1 MB floor and under 7.0.1 and 7.5.3, with no code of ours added for it. MFS is also the one thing that does *not* survive the climb: Mac OS 8.1 refuses it with `extFSErr`, because Apple took it out of the File Manager after System 7. `OPEN_ITEMS.md` §2.9. ISO 9660 goes through Apple's Foreign File Access stack — **settled, and now run**: with Apple's Foreign File Access and ISO 9660 File Access in the System Folder, an ISO 9660 volume mounts on our drive queue entry on a Macintosh Plus under System 6.0.8 at the 1 MB floor, and the Finder lists what is inside it. `OPEN_ITEMS.md` §2.3. The "write our own external file system" fallback is cancelled; do not start it. **High Sierra** — the format ISO 9660 was standardised from — is recognised and named apart, and mounts and reads through the third module in the same package, on the same drive queue entry and with no code selected by file system. `OPEN_ITEMS.md` §2.3. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under emulation on PPC — and that last clause is no longer only a design claim: MMProbe, which is the same 68K code, runs on a Power Macintosh G4 under Mac OS 9.2.2's own 68K emulator. No native PPC driver — mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38): on Mac OS 9 it is normally Mac OS Extended, which Drive Setup writes as HFS+ inside an HFS wrapper. Writes go through the same map — synchronously — and never to the image. The shadow file they went to is **parked**: decision 36. |
@@ -563,7 +563,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M46 is done. **Do not re-plan or re-do any
+Everything through milestone M49 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.
@@ -618,10 +618,10 @@ Plus.
 
 This file holds the constraints and the settled decisions. It does not
 track state. The rest is in five files, and **you are not meant to read
-them all** — together they are about 70,000 tokens, and almost none of it
+them all** — together they are about 95,000 tokens, and almost none of it
 bears on any one task.
 
-**Read `START-HERE.md` first.** It is a routing file, about 1,500 tokens,
+**Read `START-HERE.md` first.** It is a routing file, about 1,300 tokens,
 holding no facts of its own: it says which section of which file a task
 needs, and how to read that section without reading the file.
 

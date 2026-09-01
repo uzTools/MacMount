@@ -1158,7 +1158,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if delete_only:
         # The image file being let go, which is the one thing the driver
-        # handing its reference number back cannot say — OPEN_ITEMS 2.6.
+        # handing its reference number back cannot say — PROGRESS.md M48.
         #
         # It has to come after a real mount and a real teardown, because
         # that is the path that opens the file and the path that is meant
@@ -1656,7 +1656,7 @@ def main():
     ap.add_argument("--reactivate", action="store_true",
                     help="mount, let the Finder take the front, tear the "
                          "mount down and then bring the SAME panel back — "
-                         "OPEN_ITEMS 2.6.  Every other run reaches the "
+                         "PROGRESS.md M47.  Every other run reaches the "
                          "desktop by closing the Control Panel, so the "
                          "panel it photographs afterwards is a fresh cdev "
                          "that remembers nothing; this one is the panel a "
@@ -1664,7 +1664,7 @@ def main():
                          "the two defects in PROGRESS.md M30 lived in")
     ap.add_argument("--delete-image", action="store_true",
                     help="mount, tear the mount down, and then have the "
-                         "Finder DELETE the image file — OPEN_ITEMS 2.6.  "
+                         "Finder DELETE the image file — PROGRESS.md M48.  "
                          "Classic Mac OS will not delete an open file, so "
                          "this is what says MacMount let the file go and "
                          "not merely that the driver handed its reference "

@@ -205,7 +205,7 @@ DrvrIOComplete:
 	 *
 	 * Only reachable on the deferred path, which is why it survived
 	 * until a host that answers late existed to reach it
-	 * (testdrvr/mm_defer.c, OPEN_ITEMS 2.1).  The inline path returns
+	 * (testdrvr/mm_defer.c, PROGRESS.md M49).  The inline path returns
 	 * zero above and RTSes.
 	 *
 	 * A completion routine may use A0, A1 and D0-D2 freely and must

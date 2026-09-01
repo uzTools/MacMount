@@ -21,8 +21,10 @@ what is inside it, and drag it to the Trash to put it away. Unload lets go
 of the image again.
 
 That has been done by the mouse on a Macintosh Plus under System 6.0.8 at
-the 1 MB floor target, on the same machine under 7.0.1, and on a Quadra
-650 under Mac OS 8.1. No code in MacMount is selected by system version,
+the 1 MB floor target, on the same machine under 7.0.1, on a Quadra 650
+under Mac OS 8.1, and on a Power Macintosh G4 under Mac OS 9.2.2 — where
+the put-away is asked for with Command-Y rather than by the drag, because
+that harness's pointer is a relative one and the Trash is a small target. No code in MacMount is selected by system version,
 by machine or by file system, because there is none to select: one `DITL`
 serves System 6, 7, 7.5, 8.1 and 9.2.2.
 
@@ -533,7 +535,7 @@ and its own gitignored directory of things that may not be committed:
 
 | what | machine | system | setup | run |
 |---|---|---|---|---|
-| Mini vMac | Macintosh Plus, 68000 | 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make maccdev`, `make macprobe75` |
+| Mini vMac | Macintosh Plus, 68000 | 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make macprobe7`, `make macprobe75`, `make maccdev` |
 | Basilisk II | Quadra 650, 68040 | Mac OS 8.1 | `tools/bii/setup.sh` | `make macos8`, `make macos8panel` |
 | QEMU `mac99` | Power Macintosh G4 | Mac OS 9.2.2 | `tools/qemu/setup.sh` | `make macos9` |
 

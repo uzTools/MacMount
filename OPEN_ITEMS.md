@@ -160,20 +160,6 @@ that exists so that `CLAUDE.md` does not have to track state.
   mounting works; it was never blocked by System 6.
 - **Mode 2 / XA CD sectors.** Recognised and refused by name. One constant
   from working, and not claimed until there is a fixture and a real disc.
-- ~~**Finding a cue sheet beside an image the user picked.**~~ **No
-  longer out of scope: built, and it mounts** — `CLAUDE.md` decision 30a
-  and `sibling_sheet` in `mac/mm_mac.c`. It is kept here only because
-  this entry used to argue the opposite, and the distinction that changed
-  it is worth having in one line: deriving a name finds a *candidate* and
-  decides nothing. The sibling must open, read as cue text by content,
-  parse, have a data track, and name back the very file the user picked,
-  and everything it then claims goes through `mm_detect_cue` against the
-  bytes — so a wrong guess costs nothing and the capture falls back to
-  the image detected as itself.
-
-  The direction still matters where no check is available: a `.ccd` has
-  no filename field, so nothing derives one for it — and nothing needs
-  to, for the reason the entry above it gives.
 - **Audio tracks, as audio.** A mixed-mode disc's audio tracks are read
   out of its cue sheet, counted, timed and displayed — and that is all
   they are. Nothing plays one, extracts one to AIFF, or presents one as a
@@ -292,7 +278,9 @@ reference number back; give `MMDriver` the second map, the bitmap and the
 promotion buffer; put `shadow_io` and the two `MMBlockIO` callbacks back
 in front of `mm_shadow_read` / `mm_shadow_write`; point
 `drvr_setup_device` at `drvr_write_blocks` again; restore
-`mm_mac_shadow_create` / `_discard`; and set `MM_WRITE_IMPLEMENTED` to 1.
+`mm_mac_shadow_create` / `_discard`; and set `MM_WRITE_IMPLEMENTED` to 1,
+which is the whole of what the panel needs — its checkbox and the reason
+beside it are already written for the day that constant is 1.
 The git history has all of it — the commit that parked it is the archive.
 It spends `MM_MAX_EXTENTS` and `MM_DRVR_BOUNCE_BYTES` again, both of
 which carry the whole trade in `include/macmount.h`, and **it needs a run
@@ -429,17 +417,6 @@ What is left, in the order it matters:
   driver opens. Cheap, and nothing depends on it, because the floor is
   what has to work.
 
-### 2.6 The control panel
-
-`mac/mm_cdev.c`, `mac/mm_cdev.r`. The capture behind it is
-`mac/mm_mac.c`, which `MMProbe` calls too; do not write a second one.
-
-What is left, in the order it matters:
-
-- **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled
-  and the reason beside it is that there is no write path. That is §2.4;
-  the panel is ready for it and is one constant away.
-
 ### 2.6a Auto-mount at startup
 
 Worth revisiting now, and it was never blocked by System 6 — `CLAUDE.md`
@@ -467,7 +444,8 @@ MMLog is `mac/mm_logapp.c`; the driver end is `kMMLogReadCode` and
 - **Nothing reads the log from the control panel.** A panel that showed
   the last few lines after a refused mount is the obvious next caller,
   and `mm_mac_log_read` is where it would come from. Not built: the
-  panel's window is full, and §2.6 has better uses for the space.
+  panel's window is full, and the space it has is spoken for by the write
+  checkbox when §2.4 comes back.
 
 ### 2.8 Image formats
 
