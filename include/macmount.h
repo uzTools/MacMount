@@ -337,41 +337,46 @@ typedef enum {
 const char *mm_install_text(MMInstallOutcome o);
 
 /*
- * The three files, by name, and the disks they are known to arrive on.
+ * The three files, by name, and the disk they are known to arrive on.
  *
- * Both are lists rather than tables keyed on anything, and the disk one
- * is a list on purpose: **which disk a user has does not follow from the
- * system they are running.** Foreign File Access came with Apple's
- * CD-ROM *drive* software — versions 3.x through 5.x over the years —
- * and not with the System, so a 6.0.8 machine and a 7.5 machine can hold
- * the same disk and two 7.5 machines can hold different ones. A version
- * test would encode a correspondence that does not exist, which is
- * decision 13's reasoning arriving somewhere it was not written for.
+ * The files are a list and return "" past the end, so a caller walks
+ * until it gets one.  They are here rather than in mac/mm_mac.c so that
+ * the panel's prompt and the files the copy looks for cannot drift
+ * apart: one list, read by both.
  *
- * The file names are here rather than in mac/mm_mac.c so that the
- * panel's prompt and the files the copy looks for cannot drift apart:
- * one list, read by both.
+ * **The disk is one name and not a list**, and that is a retraction.
+ * There was a list here, with a worklist behind it for filling in every
+ * disk Apple ever shipped these files on — and it was answering a
+ * question nobody has any more.  The panel does not ask the user to
+ * identify a disk: it looks for the three files itself, on every volume
+ * that is mounted and on anything inserted while its box is up.  The
+ * name is a hint about which disk to go and find, one example of the
+ * thing being looked for, and nothing is keyed on it.  A catalogue of
+ * the rest would be unbounded, unverifiable, and read by nothing.
  *
- * Both return "" past the end, so a caller walks until it gets one.
+ * What has not changed is that it must never become a table keyed on the
+ * system version: Foreign File Access came with Apple's CD-ROM *drive*
+ * software and not with the System, so which disk a user has does not
+ * follow from what they are running.  That is decision 13's reasoning,
+ * and it is why the panel asks the disks rather than the version.
  */
 const char *mm_extfs_file_name(uint16_t index);
-const char *mm_extfs_disk_name(uint16_t index);
+const char *mm_extfs_disk_name(void);
 
 /*
- * The two halves of the prompt the panel shows before it asks for a
- * disk: the files it wants, and the disks they come on.  Assembled here
- * rather than in the cdev because a sentence built out of a list is a
- * thing that can overflow, and this is where a test can reach it — the
- * panel hands them to ParamText and the fixed words live in the DITL.
+ * The list of file names, as one string, for the box the panel puts up
+ * when it has not found them anywhere.  Assembled here rather than in
+ * the cdev because a sentence built out of a list is a thing that can
+ * overflow, and this is where a test can reach it — the panel hands it
+ * to ParamText and the fixed words live in the DITL.
  *
- * Neither ever truncates mid-name: a name that will not fit is left out
+ * It never truncates mid-name: a name that will not fit is left out
  * whole.  MM_EXTFS_TEXT_MIN is the buffer size at which that never
- * happens for the lists as they stand.
+ * happens for the list as it stands.
  */
 #define MM_EXTFS_TEXT_MIN  200u
 
 void mm_extfs_file_list(char *buf, uint32_t bufLen);
-void mm_extfs_disk_list(char *buf, uint32_t bufLen);
 
 #define MM_FSBIT_HFS         0x01u
 #define MM_FSBIT_MFS         0x02u

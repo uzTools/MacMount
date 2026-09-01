@@ -297,9 +297,9 @@ maccdev: cdev macapp
 	# the visit.
 	# The Install button, which is not about an image at all: Apple's
 	# three File Access files are on the other volume instead of disk
-	# images, the panel copies them into the System Folder, and what
-	# the run checks afterwards is the boot disk itself — same type,
-	# same creator, same resource fork as the source.
+	# images, the panel FINDS them there — no box, no Standard File,
+	# one click — and what the run checks afterwards is the boot disk
+	# itself: same type, same creator, same resource fork as the source.
 	#
 	# Then the same machine started again on the disk that run wrote,
 	# which is what a restart is here (Mini vMac ejects its images on
@@ -308,6 +308,13 @@ maccdev: cdev macapp
 	    --image fixtures/iso_basic.iso
 	python3 tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso \
 	    --reuse-boot --no-prime --until open
+	# And the disk the scan has to REFUSE: two of the three files on it,
+	# which is not the set, so the box appears and Choose... takes the
+	# old route through Standard File.  It is the only run that
+	# photographs the box, and the only one that reaches the partial
+	# outcome.
+	python3 tools/vmac/panel.py --install --by-hand --system 6 \
+	    --image fixtures/iso_basic.iso
 	# And the same pair on System 7, which is the other branch of
 	# extfs_destination: System 6 falls through to SysEnvirons and the
 	# files land loose in the System Folder, System 7 gets an Extensions

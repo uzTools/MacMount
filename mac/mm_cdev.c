@@ -115,14 +115,30 @@
 #define kInstallBtn    14
 
 /*
- * The alert Install puts up before Standard File, in mac/mm_cdev.r, and
- * the item number of its default button.  ID 4064 rather than -4064:
- * the negative number is the Control Panel's own convention for the five
- * resources it looks up by it, and an unrelated ALRT there would be
- * inviting the wrong lookup.
+ * The box Install puts up when it has NOT found the files, in
+ * mac/mm_cdev.r.  ID 4064 rather than -4064: the negative number is the
+ * Control Panel's own convention for the five resources it looks up by
+ * it, and an unrelated dialog there would be inviting the wrong lookup.
+ *
+ * A DLOG and not an ALRT any more, and the reason is the whole change:
+ * an alert is a thing that is displayed and waited on, and this box has
+ * to keep working while it is up — it watches for a disk being put in.
+ * ModalDialog with a filter is how a modal box gets a null event, and
+ * Alert cannot give the filter anywhere to keep what it has seen.
  */
-#define kInstallAlert    4064
-#define kInstallAlertOK  1
+#define kInstallDlog      4064
+#define kInstallChooseBtn 1
+#define kInstallCancelBtn 2
+
+/*
+ * How many mounted volumes the scan remembers having looked at.  Past
+ * this many it stops looking at new ones rather than looking at all of
+ * them again every null event: the box is modal, and a user watching it
+ * think for a second per tick would be worse served than one who presses
+ * Choose…  Nothing here has ever met a Macintosh with twelve volumes
+ * mounted, and the button is the way out if one exists.
+ */
+#define kInstallSeenVols  12
 
 /*
  * Whether this build will mount an image for writing.  It will not.
@@ -1008,50 +1024,200 @@ static void do_unload(MMPanel *pan)
  * not: nothing of Apple's is shipped, the user supplies their own copy,
  * and this carries it the last few inches.
  *
- * An alert first, because Standard File cannot say what to look for: it
- * asks for a file and shows a list of whatever disk it opened on.  The
- * box names the three files and the disk they come on, and its Cancel
- * is the way out for a user who pressed the button to find out what it
- * did — which is most of them, the first time.
+ * WHAT THE USER DOES IS INSERT A DISK.  That is the whole of it, and
+ * usually not even that.  The panel knows the three names exactly, so
+ * asking a user to go and find them — in somebody else's folder
+ * structure, through Standard File, for files they have never heard of —
+ * was work handed over for no reason.  So:
  *
- * Standard File then asks for a FILE and the three are looked for beside
- * it, which is a folder chosen by pointing at something in it: System
- * 6's Standard File cannot ask for a folder, and this way the user may
- * pick any of the three, or anything else on the disk, and be right.
+ *   already in place        nothing happens but the report; no box
+ *   on something mounted    found and copied; no box
+ *   on nothing mounted      the box, and it keeps looking while it is up
  *
- * No type list, for the same reason do_load has none: these files have
- * Apple's types and a user's copy may have lost them in transit, and a
- * filter that hid the file the user came to point at would be the one
- * failure this button cannot explain.
+ * The box names the three files and one disk they came on, because a
+ * user who has to go and fetch one needs to know what they are fetching.
+ * Cancel is the way out for whoever pressed the button to find out what
+ * it did, and Choose… is the old route kept whole: Standard File, any
+ * file on the disk, and the three looked for beside it.  It is what
+ * answers a copy buried deeper than the scan will go, or on a volume
+ * past the twelfth.
+ *
+ * A scan can be wrong in one direction only.  It accepts a folder that
+ * holds ALL THREE names and nothing less (mm_mac_find_extfs), so what it
+ * can do is miss — and missing lands the user exactly where the old
+ * button left them, in front of the box, with Choose… under the pointer.
  */
+typedef struct {
+    short seen[kInstallSeenVols];    /* volumes already looked at        */
+    short nSeen;
+    short foundVRef;                 /* 0 until the set is found         */
+    long  foundDir;
+} MMInstallScan;
+
+/*
+ * Every volume that has appeared since the last call, looked at once.
+ *
+ * Once is what the `seen` table buys: a volume that has been walked is
+ * not walked again, so the cost of holding the box open is nothing until
+ * a disk goes in, and a disk going in is a reference number that was not
+ * there before.
+ */
+static Boolean scan_new_volumes(MMInstallScan *scan)
+{
+    short index;
+    short vRef = 0;
+
+    for (index = 1; mm_mac_volume_index(index, &vRef); index++) {
+        Boolean known = false;
+        short   i;
+
+        for (i = 0; i < scan->nSeen; i++) {
+            if (scan->seen[i] == vRef) {
+                known = true;
+                break;
+            }
+        }
+        if (known)
+            continue;
+        if (scan->nSeen >= kInstallSeenVols)
+            continue;
+        scan->seen[scan->nSeen++] = vRef;
+
+        if (mm_mac_find_extfs(vRef, &scan->foundDir)) {
+            scan->foundVRef = vRef;
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * The box's own moment of thought.  ModalDialog hands the filter every
+ * event including the null one, which is the only way a modal box gets
+ * to do anything at all, and the state it works on comes out of the
+ * dialog's refCon — a cdev has no globals to keep it in (decision 28's
+ * neighbour: no A5 world, so nothing static), and the window is the one
+ * thing both this and its caller can see.
+ *
+ * It reports "found" by leaving foundVRef set rather than by the item
+ * number it returns, so no pseudo-item has to be invented and the caller
+ * cannot confuse a disk arriving with a button being pressed.
+ */
+static pascal Boolean install_filter(DialogPtr dlg, EventRecord *ev,
+                                     short *item)
+{
+    MMInstallScan *scan;
+
+    if (ev == 0 || ev->what != nullEvent)
+        return false;
+    scan = (MMInstallScan *)GetWRefCon((WindowPtr)dlg);
+    if (scan == 0 || scan->foundVRef != 0)
+        return false;
+    if (!scan_new_volumes(scan))
+        return false;
+
+    *item = kInstallCancelBtn;      /* any item: foundVRef is the answer */
+    return true;
+}
+
+static void install_from(MMPanel *pan, short vRefNum, long dirID)
+{
+    pan->lastErr      = noErr;
+    pan->installTried = true;
+    pan->install      = mm_mac_install_extfs(vRefNum, dirID, &pan->work,
+                                             &pan->installErr);
+}
+
 static void do_install(MMPanel *pan)
 {
-    SFReply    reply;
-    SFTypeList types;
-    Point      where;
-    GrafPtr    save;
-    Str255     files, disks;
-    char       text[MM_EXTFS_TEXT_MIN];
+    MMInstallScan scan;
+    DialogPtr     dlg;
+    SFReply       reply;
+    SFTypeList    types;
+    Point         where;
+    GrafPtr       save;
+    Str255        files, disk;
+    char          text[MM_EXTFS_TEXT_MIN];
+    short         item = 0;
+    Boolean       byHand = false;
 
     /*
-     * Both lists come from the core, which is also where mm_mac.c gets
-     * the names it will look for — so the box cannot send the user after
-     * a file the copy is not going to want.
+     * Already where they would be copied to.  Asked before anything is
+     * drawn, because the answer to "install these?" is sometimes "they
+     * are installed", and a box that appears in order to say so is a box
+     * that should not have appeared.
+     */
+    if (mm_mac_extfs_installed()) {
+        pan->lastErr      = noErr;
+        pan->installTried = true;
+        pan->install      = kMMInstallPresent;
+        pan->installErr   = noErr;
+        return;
+    }
+
+    scan.nSeen     = 0;
+    scan.foundVRef = 0;
+    scan.foundDir  = 0;
+
+    /* Everything already mounted, before the box: the disk is usually in
+       the machine by the time anybody presses this. */
+    if (scan_new_volumes(&scan)) {
+        install_from(pan, scan.foundVRef, scan.foundDir);
+        return;
+    }
+
+    /*
+     * Both halves of the prompt come from the core, which is also where
+     * mm_mac.c gets the names it looks for — so the box cannot name a
+     * file the search is not going to want.
      */
     mm_extfs_file_list(text, (uint32_t)sizeof text);
     pset(files, text);
-    mm_extfs_disk_list(text, (uint32_t)sizeof text);
-    pset(disks, text);
+    pset(disk, mm_extfs_disk_name());
 
     GetPort(&save);
-    ParamText(files, disks, (ConstStr255Param)"\p",
-              (ConstStr255Param)"\p");
-    if (Alert(kInstallAlert, (ModalFilterUPP)0) != kInstallAlertOK) {
+    ParamText(files, disk, (ConstStr255Param)"\p", (ConstStr255Param)"\p");
+    dlg = GetNewDialog(kInstallDlog, (Ptr)0, (WindowPtr)-1L);
+    if (dlg == 0) {
         SetPort(save);
         return;
     }
+    SetWRefCon((WindowPtr)dlg, (long)&scan);
+    ShowWindow((WindowPtr)dlg);
+
+    for (;;) {
+        ModalDialog((ModalFilterUPP)install_filter, &item);
+        if (scan.foundVRef != 0)
+            break;
+        if (item == kInstallChooseBtn) {
+            byHand = true;
+            break;
+        }
+        if (item == kInstallCancelBtn)
+            break;
+    }
+    DisposeDialog(dlg);
     SetPort(save);
 
+    if (scan.foundVRef != 0) {
+        install_from(pan, scan.foundVRef, scan.foundDir);
+        return;
+    }
+    if (!byHand)
+        return;                     /* cancelled: nothing to report */
+
+    /*
+     * Standard File asks for a FILE and the three are looked for beside
+     * it, which is a folder chosen by pointing at something in it:
+     * System 6's Standard File cannot ask for a folder, and this way the
+     * user may pick any of the three, or anything else on the disk, and
+     * be right.
+     *
+     * No type list, for the same reason do_load has none: these files
+     * have Apple's types and a user's copy may have lost them in
+     * transit, and a filter that hid the file the user came to point at
+     * would be the one failure this button cannot explain.
+     */
     where.h = 60;
     where.v = 80;
 
@@ -1069,10 +1235,7 @@ static void do_install(MMPanel *pan)
      * used with ioDirID zero — the same pair do_load passes to the
      * capture.
      */
-    pan->lastErr     = noErr;
-    pan->installTried = true;
-    pan->install     = mm_mac_install_extfs(reply.vRefNum, 0L, &pan->work,
-                                            &pan->installErr);
+    install_from(pan, reply.vRefNum, 0L);
 }
 
 static void do_mount(MMPanel *pan)

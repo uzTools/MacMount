@@ -2352,3 +2352,137 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
         return (copied > 0) ? kMMInstallDone : kMMInstallPresent;
     return (present == 0) ? kMMInstallNotFound : kMMInstallPartial;
 }
+
+/* ------------------------------------------------------------------ */
+/* Finding the three files, rather than asking the user where they are  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Are all three here?  Asked by name, in one directory, and nothing is
+ * enumerated: a directory either holds the set or it is not the folder
+ * being looked for.
+ *
+ * ALL THREE, and that is what makes looking safe rather than a guess.
+ * "Foreign File Access" on its own could be anything — a copy somebody
+ * left on a disk, a fragment of an installer, a file that happens to
+ * share the name.  Requiring the set is a check the wrong folder cannot
+ * pass, which is the shape decision 30a settled for the cue sheet: a
+ * candidate is found by looking, and then it has to survive a test that
+ * has nothing to do with how it was found.
+ */
+static Boolean extfs_set_here(short vRefNum, long dirID)
+{
+    short i;
+
+    for (i = 0; mm_extfs_file_name((uint16_t)i)[0] != '\0'; i++) {
+        Str255 name;
+
+        extfs_name(i, name);
+        if (extfs_finfo(vRefNum, dirID, name, 0) != noErr)
+            return false;
+    }
+    return true;
+}
+
+Boolean mm_mac_extfs_installed(void)
+{
+    short vRef = 0;
+    long  dir  = 0;
+
+    if (extfs_destination(&vRef, &dir) != noErr)
+        return false;
+    return extfs_set_here(vRef, dir);
+}
+
+Boolean mm_mac_volume_index(short index, short *vRefOut)
+{
+    HParamBlockRec hpb;
+    Str255         name;
+
+    if (vRefOut == 0)
+        return false;
+    hpb.volumeParam.ioCompletion = 0;
+    hpb.volumeParam.ioNamePtr    = name;
+    hpb.volumeParam.ioVRefNum    = 0;
+    hpb.volumeParam.ioVolIndex   = index;
+    if (PBHGetVInfoSync(&hpb) != noErr)
+        return false;
+    *vRefOut = hpb.volumeParam.ioVRefNum;
+    return true;
+}
+
+/*
+ * One volume, walked for a directory holding all three.
+ *
+ * Depth-first with an explicit stack, because recursion here would be
+ * recursion on somebody else's stack: a control panel under System 6 is
+ * a desk accessory and runs on the application's.  The stack is four
+ * levels and the walk is capped at kExtfsScanDirs directories, so the
+ * cost of pointing this at a full hard disk is bounded and known rather
+ * than discovered by a user watching a frozen box.
+ *
+ * Four levels reaches everything this is for: Apple's own disk keeps
+ * them in "CD-ROM Software" at the root, and a System Folder that
+ * already has them keeps them in Extensions, which is two.  A copy
+ * buried deeper than four is what the box's Choose… button is for, and
+ * that is the reason it stays.
+ *
+ * Only directories are enumerated.  Every one that comes back is asked
+ * for the three by name, which is three File Manager calls against a
+ * directory rather than a scan of everything in it.
+ */
+#define kExtfsScanDepth  4
+#define kExtfsScanDirs   512
+#define kExtfsRootDirID  2L      /* fsRtDirID: the root of an HFS volume */
+#define kExtfsDirBit     0x10    /* ioFlAttrib bit 4: this entry is one  */
+
+Boolean mm_mac_find_extfs(short vRefNum, long *dirOut)
+{
+    long  dir[kExtfsScanDepth];
+    short idx[kExtfsScanDepth];
+    short top   = 0;
+    short walked = 0;
+
+    if (dirOut == 0)
+        return false;
+
+    dir[0] = kExtfsRootDirID;
+    idx[0] = 1;
+    if (extfs_set_here(vRefNum, dir[0])) {
+        *dirOut = dir[0];
+        return true;
+    }
+
+    while (top >= 0) {
+        CInfoPBRec cpb;
+        Str255     name;
+
+        cpb.dirInfo.ioCompletion = 0;
+        cpb.dirInfo.ioNamePtr    = name;
+        cpb.dirInfo.ioVRefNum    = vRefNum;
+        cpb.dirInfo.ioDrDirID    = dir[top];
+        cpb.dirInfo.ioFDirIndex  = idx[top];
+        idx[top]++;
+        /* The end of a directory, an MFS volume with no catalog at all,
+           or a disk that went away mid-walk: all of them mean there is
+           nothing more at this level. */
+        if (PBGetCatInfoSync(&cpb) != noErr) {
+            top--;
+            continue;
+        }
+        if ((cpb.dirInfo.ioFlAttrib & kExtfsDirBit) == 0)
+            continue;                   /* a file; only folders are walked */
+        if (++walked > kExtfsScanDirs)
+            return false;
+        if (extfs_set_here(vRefNum, cpb.dirInfo.ioDrDirID)) {
+            *dirOut = cpb.dirInfo.ioDrDirID;
+            return true;
+        }
+        if (top + 1 < kExtfsScanDepth) {
+            top++;
+            dir[top] = cpb.dirInfo.ioDrDirID;
+            idx[top] = 1;
+        }
+    }
+    return false;
+}

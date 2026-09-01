@@ -1051,15 +1051,22 @@ And **Install**, which mounts nothing either and is not about an image at
 all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor** and on
 **System 7.0.1 at 4 MB**. The other volume holds Apple's three File
 Access files instead of disk images — the disk a user would be holding —
-and the panel copies them into where that system keeps extensions.
+and the panel finds them there and copies them into where that system
+keeps extensions.
 
 | | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
 |---|---|---|
-| the box names the three files and the disk they come on | ✓ | ✓ |
-| Standard File opens on the disk the three files are on | ✓ | ✓ |
+| **one click, and no box and no Standard File** | ✓ | ✓ |
 | the panel says **"Installed. Restart to use them."** | ✓ | ✓ |
 | all three are where that system keeps them afterwards | ✓ System Folder | ✓ Extensions |
 | each with the type, creator and resource fork the source had | ✓ | ✓ |
+
+**The first row is the run.** The three files are on a mounted volume, so
+the panel walks the volumes, finds the folder that holds all three, and
+copies them — the photograph after the click is the panel already saying
+"Installed. Restart to use them.", with nothing in between. What the
+button used to do was put up a box naming three files and hand the user
+to Standard File to go and find them.
 
 **The second system is what made the fourth row two answers rather than
 one.** Where the files go is `extfs_destination` in `mac/mm_mac.c`, and
@@ -1070,13 +1077,30 @@ they land in it, beside AppleShare and Speech Manager. One code path and
 no version test — but until this run only one of its two branches had
 ever executed, and a branch nothing has run is not a branch that works.
 
-The first row is the alert, photographed whole: three files named, the
-disk named — "Macintosh CD-ROM Setup", which is the volume label of the
-image `tools/vmac/setup.sh` fetches, read off it — and Install as the
-default button with Cancel beside it. Its first version was two lines
-short and ended "then find any file", with "on it." on a line that was
-never drawn, which is why both of its text items now have more lines
-than the text needs: the disk labels are a list and the list grows.
+**And the disk the scan has to refuse**, which is the only run that sees
+the box at all: `panel.py --install --by-hand` on System 6.0.8 at 1 MB
+puts **two** of the three files on the volume. Two is not the set, so the
+folder is refused, and being refused is what puts the box on the screen.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| the box appears at all, the scan having found nothing | ✓ |
+| it names the three files and the disk they come on | ✓ |
+| Cancel and **Choose…**, and Choose… opens Standard File | ✓ |
+| the panel says **"Only some were there. Restart, then find the rest."** | ✓ |
+| both files are in the System Folder afterwards, with their forks | ✓ |
+
+The box is photographed whole: three files named, the disk named —
+"Macintosh CD-ROM Setup", which is the volume label of the image
+`tools/vmac/setup.sh` fetches, read off it — and the sentence that says
+MacMount will find them. Its first version was two lines short and ended
+"then find any file", with "on it." on a line that was never drawn, which
+is why both of its text items have more lines than the text needs.
+
+That run is also the only one that reaches the partial outcome, and the
+check at the end of it holds the copy to **what was on the source disk**
+rather than to three, so a run that lost a file some other way fails
+rather than passes.
 
 The last two rows are read off the boot disk image with `hdir` after the
 Shut Down that flushed it — `System Folder` on System 6, `System

@@ -508,4 +508,33 @@ short mm_mac_volume_on_drive(short driveNum);
 MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
                                       MMMacWork *work, OSErr *errOut);
 
+/*
+ * And the half that means the user does not have to point at anything.
+ *
+ * The panel used to open a box, name three files and a disk, and hand
+ * the user to Standard File to go and find them.  That is a hunt through
+ * somebody else's folder structure for files they have never heard of,
+ * to satisfy a program that knows exactly what it is looking for.  So it
+ * looks: every mounted volume, and anything the user inserts while the
+ * box is up.
+ *
+ * mm_mac_extfs_installed asks the question first — are they already
+ * where they would be copied to? — so that the common case answers
+ * without a box at all.
+ *
+ * mm_mac_volume_index walks the mounted volumes, 1 upwards, and returns
+ * false when there is no such volume, which is how a caller knows it has
+ * seen them all.  A disk inserted later gets a reference number that was
+ * not there before, which is how a caller notices it.
+ *
+ * mm_mac_find_extfs searches ONE volume for a directory holding all
+ * three, and all three is the point: a folder with one of the names in
+ * it is not evidence of anything.  It allocates nothing, bounds both its
+ * depth and the number of directories it will look at, and takes no
+ * scratch — the names are asked for by name, three calls per directory.
+ */
+Boolean mm_mac_extfs_installed(void);
+Boolean mm_mac_volume_index(short index, short *vRefOut);
+Boolean mm_mac_find_extfs(short vRefNum, long *dirOut);
+
 #endif /* MM_MAC_H */

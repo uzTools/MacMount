@@ -1812,9 +1812,11 @@ user had no way of knowing what they were being asked for.
 `Install…` now puts up an alert first — `ALRT` and `DITL` 4064 in
 `mac/mm_cdev.r` — naming the three files and the disk they come on, with
 Cancel for the user who pressed the button to find out what it did. The
-two variable parts arrive by `ParamText` from `mm_extfs_file_list` and
-`mm_extfs_disk_list` in the core, where a test can measure them; the
-fixed words are in the DITL, where dialog text belongs.
+two variable parts arrive by `ParamText` from `mm_extfs_file_list` and,
+at the time, a companion beside it that joined the disk labels the same
+way — M51 retired that one when the labels stopped being a list — and
+both are in the core, where a test can measure them; the fixed words are
+in the DITL, where dialog text belongs.
 
 **The file names moved into the core with them**, and that is the point
 of doing it that way: `mac/mm_mac.c` reads the same list, so the box
@@ -2880,3 +2882,69 @@ milestone: it is an entry per disk somebody establishes, the function is
 of now lives in the comment above it, which is where the work is done. A
 worklist of unbounded length is not a thing that can close, and leaving
 it in part 2 would have kept a section that says "missing" for ever.
+
+
+## M51 — the button that goes and looks
+
+Install used to open a box, name three files and a disk, and hand the
+user to Standard File. The panel knows the three names exactly — they are
+`mm_extfs_file_name` in the core, and the copy reads the same list — so
+what that box was really doing was asking somebody to go and find
+something the program could recognise on sight, in a folder structure it
+could walk itself.
+
+Now it walks it. `mm_mac_find_extfs` searches one mounted volume for a
+directory holding the set, `mm_mac_volume_index` walks the volumes, and
+`mm_mac_extfs_installed` asks the question that comes first: are they
+already where they would be copied to? So the button behaves three ways
+and only the last of them has a box in it — already in place, on
+something mounted, on nothing mounted.
+
+**The check is the whole design.** A folder is taken only if it holds
+**all three** names. "Foreign File Access" on its own is not evidence of
+anything: it could be a leftover, a fragment of an installer, a file that
+happens to share a name. Requiring the set is a test the wrong folder
+cannot pass, which is decision 30a's shape — a candidate is found by
+looking and then has to survive something that has nothing to do with how
+it was found. It means the search can *miss*, and missing puts the user
+in front of the box with **Choose…** under the pointer, which is exactly
+where the old button left them. It cannot install out of the wrong
+folder.
+
+The box also had to stop being an alert. `Alert` displays and waits;
+this box watches for a disk going in while it is up, and the only clock a
+modal box has is ModalDialog handing the null event to a filter. The
+filter's state lives on `do_install`'s stack and is reached through the
+dialog's refCon, because a cdev has no globals to keep it in — and it
+reports what it found in its own field rather than in the item number, so
+nothing has to invent a pseudo-item and a disk arriving cannot be
+confused with a button being pressed. `MACOS-NOTES.md` has it.
+
+### The disk labels, retracted
+
+There was a list of disk names, and a worklist for filling in every disk
+Apple ever shipped these files on. It was answering "which disk should we
+tell the user to hunt for", and nothing hunts any more. `mm_extfs_disk_name`
+returns one name, the function that joined the list into a sentence is
+gone, and what the name is for
+now is the user who has *no* copy mounted and has to fetch one out of a
+drawer: one example of the thing being looked for, keyed on nothing.
+
+### What it cost, and where that was measured
+
+The cdev grew 1008 bytes, 31122 to 32130. `.MacMount` did not move at
+all — 5436 bytes, the same driver — so `MMDriver` and the `DRVR` are
+untouched and this is entirely the panel's own code resource. That still
+lands in the System 6 system heap while the panel is open, so decision
+34's rule applies and the run is `panel.py --install --system 6`, at the
+**1 MB floor**: one click, no box, all three files in the System Folder
+afterwards with their forks, types and creators.
+
+Four runs, all photographed: automatic on 6 and on 7, the mount that says
+the copies work on each (`--reuse-boot`, `MACMOUNT TEST` on the desktop
+and its two files in the Finder's window), and `--install --by-hand` on
+System 6 — a disk holding two of the three, which the scan has to refuse,
+which is what makes the box appear. That last run is the only one that
+photographs the box, the only one that exercises Choose… and Standard
+File, and the only one that reaches "Only some were there. Restart, then
+find the rest."

@@ -553,6 +553,46 @@ relitigate — and what tells you when a new situation is the same shape.
     extents it found and compares it. Synthetic nodes prove the parser
     agrees with us; that disk is what says we agree with Apple.
 
+39. **When the program knows exactly what it is looking for, it looks —
+    and what makes that safe is a check the wrong thing cannot pass.**
+    The Install button used to name three files and a disk, and hand the
+    user to Standard File to go and find them: a hunt through somebody
+    else's folder structure, for files they have never heard of, to
+    satisfy a program holding the exact names. So it walks the mounted
+    volumes itself, and anything inserted while its box is up.
+
+    *The check is the decision, not the walking.* A folder is taken only
+    if it holds **all three** names. One of them alone is not evidence —
+    a leftover, a fragment of an installer, a file that shares a name —
+    and requiring the set is something the wrong folder cannot pass.
+    That is decision 30a's shape arriving somewhere new: a candidate is
+    found by looking, and then has to survive a test that has nothing to
+    do with how it was found. The consequence is the good one: the search
+    can *miss*, and missing lands the user in front of the box with
+    **Choose…** under the pointer, exactly where the old button left
+    them. It cannot install out of the wrong folder.
+
+    *So the manual route stays, and is not a vestige.* It is what answers
+    a copy deeper than the walk goes or on a volume past the twelfth, and
+    it is the only path that reaches Standard File, so it is run on the
+    machine rather than left to rot: a disk holding two of the three,
+    which the scan has to refuse.
+
+    *And the disk-name list is retracted with it.* There was a list of
+    labels and a worklist for filling in every disk Apple shipped these
+    files on. It existed to tell a user what to hunt for, nothing hunts
+    any more, and a catalogue keyed on nothing is a document to keep true
+    for no reader. One name stays as an example for the user who has no
+    copy mounted at all — and the old rule about it still stands, because
+    it is decision 13's: it must never become a table keyed on the system
+    version, since which disk somebody has does not follow from what they
+    are running.
+
+    *Measured, because it is a code resource in the System 6 system
+    heap:* the cdev grew 1008 bytes and `.MacMount` did not move, and the
+    run is at the 1 MB floor (decision 34's rule, which is not only for
+    resident structures — a cdev's code is loaded into that heap too).
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -563,7 +603,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M50 is done. **Do not re-plan or re-do any
+Everything through milestone M51 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.

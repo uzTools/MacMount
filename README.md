@@ -488,22 +488,28 @@ System disk out of this repository. HFS and MFS images need none of this,
 because HFS and MFS are in ROM.
 
 **What the panel can do is carry your own copy the last few inches.**
-Press **Install…** and it says which three files it wants and which disk
-they come on — Apple's is labelled "Macintosh CD-ROM Setup" — because
-Standard File can ask for a file and cannot say which one. Point it at
-any file on that disk and MacMount copies the three where they go: the
-System Folder on System 6, the Extensions folder on System 7 and later,
-which it works out by asking whether `FindFolder` is there rather than by
-looking at a system version. Both forks, with the type and creator
-intact. Then restart, which is the only thing that makes an extension
-load, and the panel says so.
+Put the disk in and press **Install…**. MacMount knows the three names
+exactly, so it looks for them itself — every volume that is mounted, and
+anything you insert while its box is up — and copies them where they go:
+the System Folder on System 6, the Extensions folder on System 7 and
+later, which it works out by asking whether `FindFolder` is there rather
+than by looking at a system version. Both forks, with the type and
+creator intact. Then restart, which is the only thing that makes an
+extension load, and the panel says so.
 
-The disk labels are a **list**, in `mm_extfs_disk_name` in
-`src/mm_text.c`, and adding one is a line there and nothing else. It is a
-list rather than a table keyed on the system version because the disk you
-have does not follow from the system you are running: Foreign File Access
-came with Apple's CD-ROM *drive* software, in versions spanning years,
-not with the System.
+Usually there is no box at all: if the files are already installed, or
+are on a disk that is already mounted, pressing the button does the work
+and reports it. The box appears when MacMount has looked and not found
+them — it names the three files and one disk they came on, Apple's
+"Macintosh CD-ROM Setup", so you know what to go and fetch, and it keeps
+looking while it is up. **Choose…** is there for the copy it cannot
+find: Standard File, any file in the folder the three are in, and the
+rest looked for beside it.
+
+A folder is accepted only if it holds **all three** names. One of them on
+its own is not evidence of anything, so the search can miss — and missing
+leaves you in front of the box with Choose… under the pointer — but it
+cannot install out of the wrong folder.
 
 A file already in place is left alone rather than replaced, and a copy
 that fails part way is deleted rather than left looking installed.

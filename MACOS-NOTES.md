@@ -1019,6 +1019,39 @@ came.
 
 *Where:* `mac/mm_cdev.c`.
 
+### A modal box that has to keep looking needs ModalDialog's filter, and a cdev keeps the filter's state in the window
+
+*Found on:* System 6.0.8 at the 1 MB floor and System 7.0.1, Mini vMac.
+
+`Alert` puts a box up and waits. That is all it does, so a box that has
+to *do* something while it is up — here, notice a disk being inserted —
+cannot be an alert. `GetNewDialog` plus `ModalDialog` can: ModalDialog
+hands every event to the filter proc first, **including the null event**,
+and the null event is the only clock a modal box has.
+
+Then the filter needs somewhere to keep what it has already looked at,
+and a cdev has nowhere. It is a code resource in somebody else's A5
+world, so a static is not available and the build rejects one anyway. The
+dialog's **refCon** is the one thing the caller and the filter can both
+reach: `SetWRefCon` on the way in, `GetWRefCon` in the filter, and the
+state itself lives on the caller's stack, where it costs no system heap.
+
+Two smaller things that were not obvious:
+
+- Taking the address of one of our own functions **is** legal in a code
+  resource here. `-mpcrel` makes it PC-relative, and the thing that says
+  so is the build: `MacMount.cdev` is linked at two addresses and the
+  bytes compared, so a filter proc that had been given an absolute
+  address would fail the build rather than the machine.
+- Report the result **out of the state, not out of the item number**.
+  A filter that returns true makes ModalDialog return whatever `*item`
+  says, so a caller that read the item number would have to invent a
+  pseudo-item and could not tell a disk arriving from a button being
+  pressed. The scan sets its own field and the loop reads that.
+
+*Where:* `mac/mm_cdev.c` (`install_filter`, `do_install`);
+`mac/mm_cdev.r` (`DLOG` 4064, which was an `ALRT`).
+
 ### Mac OS 9 will not mount a disk without Apple's drivers on it
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`.
@@ -1388,8 +1421,8 @@ a marker file and no installation.
 
 ### An extension goes in a different folder on 6 and on 7, and the trap says which
 
-*Found on:* System 6.0.8, Mini vMac; the System 7 half is reasoned and
-**not run**.
+*Found on:* System 6.0.8 and System 7.0.1, Mini vMac — both halves run,
+which is M50.
 
 System 7 and later keep extensions in the Extensions folder and
 `FindFolder` is how anything finds it. System 6 has neither: extensions
@@ -1403,8 +1436,9 @@ its trap's address against `_Unimplemented`, exactly as `mac/mm_probe.c`
 does for `_DTInstall`. `_FindFolder` is `$A823`, a Toolbox trap, so the
 number is `0x23` and `GetToolTrapAddress` is the accessor.
 
-Measured on System 6.0.8: the three files land in the System Folder, read
-back off the disk image afterwards with `hdir`.
+Measured on both: the three files land in the System Folder on 6.0.8 and
+in `System Folder:Extensions` on 7.0.1, read back off the disk image
+afterwards with `hdir`.
 
 ### Mini vMac ejects its disk images when the emulated Mac restarts
 

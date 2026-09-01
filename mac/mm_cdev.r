@@ -160,65 +160,63 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
 /* ------------------------------------------------------------------ */
 
 /*
- * What Install puts up before Standard File: which files it wants and
- * which disk they come on.  Standard File cannot say either — it asks
- * for a file and shows a list — so without this the user is looking at a
- * file picker with nothing to tell them what to pick.
+ * What Install puts up when it has NOT found the files anywhere: which
+ * files it wants, and one disk they came on, so that a user who has to
+ * go and fetch one knows what they are fetching.
  *
- * The rectangle is in GLOBAL coordinates, which is how an ALRT works,
- * and it is placed on a 512 by 342 screen: that is the Macintosh Plus,
- * which is the machine to design for.  A bigger screen leaves it up and
- * to the left of centre, which is where a Macintosh of the period put
- * its dialogs anyway.
+ * It appears only in that case.  If the files are already installed, or
+ * are on any volume that is mounted, the button does the work and this
+ * box is never drawn — which is why its text asks for a disk to be put
+ * in rather than for a file to be pointed at.
+ *
+ * A DLOG and not an ALRT, and that is the change.  An alert is displayed
+ * and waited on; this box keeps looking while it is up, and the way a
+ * modal box does anything at all is ModalDialog handing null events to a
+ * filter.  Alert has nowhere to put the filter's state.
+ *
+ * The rectangle is in GLOBAL coordinates and it is placed on a 512 by
+ * 342 screen: that is the Macintosh Plus, which is the machine to design
+ * for.  A bigger screen leaves it up and to the left of centre, which is
+ * where a Macintosh of the period put its dialogs anyway.
  *
  * The two variable parts arrive by ParamText — ^0 the file names, ^1 the
- * disk labels — and are built by mm_extfs_file_list and
- * mm_extfs_disk_list in the core, where a test can measure them.  The
- * fixed words are here because that is where dialog text belongs, and
- * because these are the words that cannot grow: the lists can.
+ * disk — and ^0 is built by mm_extfs_file_list in the core, where a test
+ * can measure it.  The fixed words are here because that is where dialog
+ * text belongs.
  *
  * ID 4064 rather than -4064: the negative one is the Control Panel's own
  * convention for the five resources it looks for by that number, and
- * putting an unrelated ALRT there would be inviting the wrong lookup.
+ * putting an unrelated dialog there would be inviting the wrong lookup.
  *
- * noAutoCenter, deliberately.  The positioning constants are a System 7
- * extension that System 6 ignores, so anything else here would put the
- * box in one place on one system and another place on the other — and
- * the rectangle above is the one both draw.  Same reasoning as the
- * panel's own nrct: design for the System 6 screen and let the rest
- * follow.
+ * No default-button ring is drawn, and nothing is lost by it: a cdev is
+ * called with initDev, hitDev and nulDev and never sees a keystroke, so
+ * a ring here would promise a Return key that does not arrive
+ * (MACOS-NOTES.md, "A cdev has no keyboard").
  */
-resource 'ALRT' (4064, "MacMount install", purgeable) {
+resource 'DLOG' (4064, "MacMount install", purgeable) {
     {86, 76, 276, 436},
-    4064,
-    {
-        OK, visible, silent,
-        OK, visible, silent,
-        OK, visible, silent,
-        OK, visible, silent
-    },
-    noAutoCenter
+    dBoxProc, visible, noGoAway, 0x0, 4064, "", noAutoCenter
 };
 
 resource 'DITL' (4064, "MacMount install", purgeable) {
     {
     /*
-     * Both text items are given more lines than the text needs today,
-     * because the thing that grows is inside them: ^1 is a LIST of disk
-     * labels and gains a line every few entries.  The first version of
-     * this box was two lines tall and ended "then find any file", with
-     * "on it." on a line that was never drawn — the same failure item 3
-     * of the panel's own DITL is two lines deep to avoid, met again by
-     * the same route.
+     * Both text items are given more lines than the text needs, because
+     * the thing that grows is inside them: ^0 is a list of three file
+     * names.  The first version of this box was two lines tall and ended
+     * "then find any file", with "on it." on a line that was never drawn
+     * — the same failure item 3 of the panel's own DITL is two lines
+     * deep to avoid, met again by the same route.
      */
-    /*  1 */ {153, 268,  173, 338}, Button    { enabled, "Install" },
+    /*  1 */ {153, 268,  173, 338}, Button    { enabled, "Choose\0xC9" },
     /*  2 */ {153, 178,  173, 248}, Button    { enabled, "Cancel" },
     /*  3 */ { 10,  20,   72, 340}, StaticText{ disabled,
                  "MacMount needs three files that come with Apple's "
                  "CD-ROM software:  ^0" },
     /*  4 */ { 76,  20,  145, 340}, StaticText{ disabled,
                  "Insert the disk they are on \0xD0 Apple\0xD5s is "
-                 "labelled \0xD2^1\0xD3 \0xD0 then find any file on it." }
+                 "labelled \0xD2^1\0xD3 \0xD0 and MacMount will find "
+                 "them. Or click Choose\0xC9 to point at them yourself." }
     }
 };
 

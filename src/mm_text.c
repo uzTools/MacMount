@@ -185,11 +185,11 @@ const char *mm_install_text(MMInstallOutcome o)
     case kMMInstallDone:
         return "Installed. Restart to use them.";
     case kMMInstallPresent:
-        return "All three are in the System Folder already.";
+        return "All three are installed already.";
     case kMMInstallPartial:
         return "Only some were there. Restart, then find the rest.";
     case kMMInstallNotFound:
-        return "Those three files are not on the disk you picked.";
+        return "Those three files are not on that disk.";
     default:
         return "";
     }
@@ -211,46 +211,37 @@ const char *mm_extfs_file_name(uint16_t index)
 }
 
 /*
- * The disks those three are known to arrive on, by the label written on
- * them — which is the thing a user can look at while holding one.
+ * The disk those three are known to arrive on, by the label written on
+ * it — which is the thing a user can look at while holding one.
  *
- * ADD ENTRIES HERE, one case each, and nothing else changes: the panel
- * lists whatever this returns.
+ * ONE NAME, and there is no list behind it any more.  There was, with a
+ * worklist for filling in every disk Apple ever shipped these files on,
+ * and it was retracted: the panel finds the files itself now, on every
+ * mounted volume and on anything inserted while its box is up, so
+ * nothing is keyed on this name and nothing is decided by it.  It is one
+ * example of the disk to go and find, for the user who has none of them
+ * mounted and has to fetch one out of a drawer.  Naming every other disk
+ * would be an unbounded list nothing reads.
  *
- * The first is measured rather than remembered: it is the volume name of
- * the 800K image `tools/vmac/setup.sh` fetches, read off the disk —
- * Apple's CD-ROM software 5.0.1, December 1993, with the three files in
- * a folder called "CD-ROM Software" on it.
- *
- * WHAT AN ENTRY HAS TO BE, because a wrong one sends a user looking for
- * a disk that does not exist: the VOLUME's own name — what the Finder
- * writes under the icon — and not the name of the installer, of the
- * folder inside it, or of the product on the box.  Those three differ
- * from it, and the volume name is the only one a user can read off a
- * disk they have mounted.  The way to establish one is the way the first
- * was established: mount an image of the disk and read the name off it.
- * A manual or a photograph of a paper label is weaker evidence, and an
- * entry resting on one should say so where it is added rather than be
- * written as though it had been measured.
- *
- * There is deliberately no system version anywhere near this.  See the
- * comment in include/macmount.h: the disk a user has is a fact about
- * which CD-ROM drive kit they bought, not about which System they are
- * running, so there is nothing to key on and a list is the honest shape.
+ * Measured rather than remembered: it is the volume name of the 800K
+ * image `tools/vmac/setup.sh` fetches, read off the disk — Apple's
+ * CD-ROM software 5.0.1, December 1993, with the three files in a folder
+ * called "CD-ROM Software" on it.  If it is ever replaced, replace it
+ * with a volume name read off a disk the same way and not with the name
+ * of an installer, of a folder inside one, or of the product on the box:
+ * those three differ from it, and the volume name is the only one a user
+ * can read off a disk they have mounted.
  */
-const char *mm_extfs_disk_name(uint16_t index)
+const char *mm_extfs_disk_name(void)
 {
-    switch (index) {
-    case 0:  return "Macintosh CD-ROM Setup";
-    default: return "";
-    }
+    return "Macintosh CD-ROM Setup";
 }
 
 /*
- * One list, comma-separated, with "and" before the last — and a name
- * that will not fit left out WHOLE rather than cut in half.  A truncated
- * file name in a prompt is worse than a shorter list: the user goes
- * looking for a file that does not exist.
+ * The list, comma-separated — and a name that will not fit left out
+ * WHOLE rather than cut in half.  A truncated file name in a prompt is
+ * worse than a shorter list: the user goes looking for a file that does
+ * not exist.
  */
 static void join_names(char *buf, uint32_t bufLen,
                        const char *(*name)(uint16_t))
@@ -286,11 +277,6 @@ static void join_names(char *buf, uint32_t bufLen,
 void mm_extfs_file_list(char *buf, uint32_t bufLen)
 {
     join_names(buf, bufLen, mm_extfs_file_name);
-}
-
-void mm_extfs_disk_list(char *buf, uint32_t bufLen)
-{
-    join_names(buf, bufLen, mm_extfs_disk_name);
 }
 
 const char *mm_filesystem_text(MMFilesystem fs)
