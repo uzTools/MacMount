@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>MacMount — multi-image control panel mockup</title>
+<style>
+  body { background:#c8c8c8; font:13px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;
+         color:#111; margin:24px 32px 64px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:14px; margin:32px 0 6px; }
+  p.note { max-width:760px; margin:4px 0 12px; color:#333; }
+  code { background:#dcdcdc; padding:0 3px; }
+
+  /* ---- the Macintosh, at 2x ------------------------------------- */
+  .zoom { transform:scale(2); transform-origin:top left; }
+  .slot { position:relative; }             /* reserves the 2x space  */
+
+  /* the panel draws in Geneva 9 (mac/mm_cdev.c, use_panel_font): about
+     44 characters across the 229 usable pixels, which is what makes the
+     lines below fit at all.  Only the window title is Chicago 12. */
+  .mac { position:relative; background:#fff; color:#000;
+         font-family:"Geneva",Verdana,"DejaVu Sans",sans-serif;
+         font-size:9px; line-height:11px; -webkit-font-smoothing:none; }
+  .mac div { position:absolute; box-sizing:border-box; }
+
+  /* window chrome */
+  .win   { border:1px solid #000; background:#fff; }
+  .title { border-bottom:1px solid #000; text-align:center; height:19px;
+           padding-top:3px; font-family:"Chicago","Charcoal",Geneva,sans-serif;
+           font-size:12px; background:
+             repeating-linear-gradient(to bottom,#000 0 1px,#fff 1px 2px); }
+  .title span { background:#fff; padding:0 8px; }
+  .close { left:8px; top:4px; width:11px; height:11px; border:1px solid #000;
+           background:#fff; }
+
+  /* the Control Panel's own icon list, System 6 — not ours */
+  .cplist { left:0; top:0; width:87px; bottom:0; border-right:1px solid #000;
+            background:#fff; }
+  .cpicon { left:12px; width:32px; height:32px; border:1px solid #888; color:#888;
+            font-size:9px; text-align:center; padding-top:11px; }
+  .cpbar  { right:0; top:0; width:15px; bottom:0; border-left:1px solid #000;
+            background:repeating-conic-gradient(#000 0% 25%,#fff 0% 50%) 0 0/2px 2px; }
+
+  /* our items */
+  .txt  { font-size:9px; line-height:11px; }
+  .dim  { color:#888; }
+  .rule { border-top:1px solid #000; height:0; }
+  .btn  { border:1px solid #000; border-radius:6px; background:#fff;
+          text-align:center; padding-top:5px; }
+  .btn.off { color:#999; border-color:#999; }
+  .box  { border:1px solid #000; background:#fff; }
+  .row  { border-bottom:1px solid #000; }
+  .row.last { border-bottom:0; }
+  .row.sel  { outline:1px solid #000; outline-offset:-2px; }
+  .cb   { width:12px; height:12px; border:1px solid #000; }
+  .cb.off { border-color:#999; }
+  .cbx  { left:0; top:0; right:0; bottom:0; text-align:center; font-size:11px;
+          line-height:10px; }
+  .lbl  { line-height:12px; }
+
+  /* scroll bar, System 6 */
+  .sbar  { width:16px; border-left:1px solid #000;
+           background:repeating-conic-gradient(#000 0% 25%,#fff 0% 50%) 0 0/2px 2px; }
+  .sbar.off { background:#fff; }
+  .arw   { left:0; width:15px; height:16px; border-bottom:1px solid #000;
+           background:#fff; text-align:center; font-size:9px; padding-top:3px; }
+  .arw.b { border-bottom:0; border-top:1px solid #000; }
+  .thumb { left:0; width:15px; background:#fff; border-top:1px solid #000;
+           border-bottom:1px solid #000; }
+</style>
+</head>
+<body>
+
+<h1>MacMount — control panel with more than one image</h1>
+<p class="note">
+Drawn at the real size: the panel rectangle is <code>{0, 87, 253, 321}</code> from
+<code>mac/mm_cdev.r</code>, so everything below lives in 234 &times; 253 pixels and starts at
+x=87. Shown at 2&times;. Coordinates in the captions are <code>DITL</code> coordinates, ready to paste.
+</p>
+
+<h2>1 &mdash; three images loaded, one mounted (System 6.0.8, in the Control Panel's window)</h2>
+<div class="slot" id="slot6"></div>
+
+<h2>2 &mdash; the same panel, System 7 and later (its own window)</h2>
+<div class="slot" id="slot7"></div>
+
+<h2>3 &mdash; nothing loaded yet</h2>
+<p class="note">The list frame is drawn and is empty. No blank rows, as asked.</p>
+<div class="slot" id="slotEmpty"></div>
+
+<h2>4 &mdash; five images loaded: the scroll bar comes alive</h2>
+<p class="note">Three rows fit. Row 4 here is a format refused by name (decision: refuse by name,
+never "not recognised"), and its button is dead.</p>
+<div class="slot" id="slotScroll"></div>
+
+<script>
+/* ---------------------------------------------------------------- *
+ * Every number here is a DITL coordinate.  x runs 87..321, y 0..253.
+ * ---------------------------------------------------------------- */
+const L = {
+  expl:    [  4,  89,  32, 318],   /* two lines, and it needs both      */
+  rule:    [ 35,  89,  36, 318],
+  load:    [ 39,  89,  59, 183],
+  unload:  [ 39, 187,  59, 251],   /* dead until a row is selected      */
+  install: [ 39, 255,  59, 318],   /* 63 wide: what ships today         */
+  list:    [ 64,  89, 216, 318],   /* interior 150 tall = 3 rows of 50  */
+  det1:    [220,  89, 234, 318],
+  det2:    [235,  89, 249, 318]
+};
+const ROW_H = 50, ROWS_VISIBLE = 3;
+
+function el(cls, r, html) {                    /* r = [top,left,bottom,right] */
+  const d = document.createElement('div');
+  d.className = cls;
+  d.style.top = r[0]+'px'; d.style.left = r[1]+'px';
+  d.style.height = (r[2]-r[0])+'px'; d.style.width = (r[3]-r[1])+'px';
+  if (html !== undefined) d.innerHTML = html;
+  return d;
+}
+
+/*
+ * One row, 50 pixels and three lines: the name, what it is, then the
+ * tick box and the one button.  DITL x 90..301, the 16 to its right
+ * belonging to the scroll bar.
+ *
+ * The rectangles inside are relative to the row, so the DITL numbers
+ * they came from are in the comments: add 90 to x, and the row's own top
+ * to y, to get back to panel coordinates.
+ */
+function rowNode(img, top, isLast) {
+  const n = el('row'+(isLast?' last':'')+(img.sel?' sel':''), [top, 90, top+ROW_H, 301]);
+  n.appendChild(el('txt',  [ 4,   4, 18, 207], img.name));   /* x  94..297 */
+  n.appendChild(el('txt',  [18,   4, 32, 207], img.type));
+
+  const cbOff = true;             /* MM_WRITE_IMPLEMENTED is 0: decision 35 */
+  const cb = el('cb'+(cbOff?' off':''), [33, 4, 45, 16]);     /* x  94..106 */
+  if (img.locked) cb.appendChild(el('cbx' + (cbOff?' dim':''), [0,0,10,10], '&#10005;'));
+  n.appendChild(cb);
+  n.appendChild(el('lbl txt'+(cbOff?' dim':''), [35, 21, 47, 110], 'Read-only'));
+
+  n.appendChild(el('btn'+(img.dead?' off':''), [28, 137, 48, 207],  /* x 227..297 */
+                   img.mounted ? 'Unmount' : 'Mount'));
+  return n;
+}
+
+function panel(state) {
+  const p = document.createElement('div');
+  p.style.position='absolute'; p.style.left='0'; p.style.top='0';
+  p.style.right='0'; p.style.bottom='0';
+
+  p.appendChild(el('txt', L.expl,
+    'Load a disk image and it appears below.<br>Mount it to put its volume on the desktop.'));
+  p.appendChild(el('rule', L.rule));
+  p.appendChild(el('btn', L.load, 'Load Image&#8230;'));
+  p.appendChild(el('btn'+(state.sel<0?' off':''), L.unload, 'Unload'));
+  p.appendChild(el('btn', L.install, 'Install&#8230;'));
+
+  /* the list */
+  const box = el('box', L.list);
+  const imgs = state.images;
+  const scroll = imgs.length > ROWS_VISIBLE;
+  const first = state.first || 0;
+  const inner = document.createElement('div');
+  inner.style.cssText='position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden';
+  for (let i = 0; i < Math.min(ROWS_VISIBLE, imgs.length - first); i++) {
+    const img = Object.assign({}, imgs[first+i], {sel: (first+i)===state.sel});
+    inner.appendChild(rowNode(img, i*ROW_H, i === ROWS_VISIBLE-1 || first+i === imgs.length-1));
+  }
+  /* coordinates inside the box are relative to its interior */
+  const shift = document.createElement('div');
+  shift.style.cssText='position:absolute;left:-90px;top:0;right:0;bottom:0';
+  shift.appendChild(inner);
+  box.appendChild(shift);
+
+  /* interior of the list box is 227 wide (DITL 90..317); the bar is the
+     last 16 of it, so rows have DITL 90..301 to themselves */
+  const sb = el('sbar'+(scroll?'':' off'), [0, 211, 150, 227]);
+  sb.appendChild(el('arw',    [0,0,16,15], '&#9650;'));
+  sb.appendChild(el('arw b',  [134,0,150,15], '&#9660;'));
+  if (scroll) {                        /* track is 118 tall: 150 less two arrows */
+    const h = Math.max(16, Math.round(118 * ROWS_VISIBLE / imgs.length));
+    const t = 16 + Math.round((118-h) * first / (imgs.length-ROWS_VISIBLE));
+    sb.appendChild(el('thumb', [t,0,t+h,15]));
+  }
+  box.appendChild(sb);
+  p.appendChild(box);
+
+  p.appendChild(el('txt', L.det1, state.det1 || ''));
+  p.appendChild(el('txt', L.det2, state.det2 || ''));
+  return p;
+}
+
+/* the System 6 Control Panel window around it, and the System 7 window */
+function mount(slotId, state, sixOh) {
+  const slot = document.getElementById(slotId);
+  const W = sixOh ? 321 : 234, H = 253;
+  slot.style.width = (W*2)+'px'; slot.style.height = ((H+21)*2)+'px';
+
+  const zoom = document.createElement('div');
+  zoom.className = 'zoom';
+  const win = document.createElement('div');
+  win.className = 'mac win';
+  win.style.cssText += 'position:relative;width:'+W+'px;height:'+(H+21)+'px';
+
+  const t = el('title', [0,0,20,W], '<span>'+(sixOh?'Control Panel':'MacMount')+'</span>');
+  t.style.width = W+'px';
+  t.appendChild(el('close',[4,8,15,19]));
+  win.appendChild(t);
+
+  const content = document.createElement('div');
+  content.style.cssText = 'position:absolute;left:0;top:20px;width:'+W+'px;height:'+H+'px';
+
+  if (sixOh) {
+    const list = el('cplist', [0,0,H,87]);
+    ['General','Keyboard','MacMount','Mouse'].forEach((nm,i) => {
+      const ic = el('cpicon', [10+i*54, 12, 42+i*54, 44], nm==='MacMount'?'&#9632;':'&#9633;');
+      if (nm==='MacMount') { ic.style.borderColor='#000'; ic.style.color='#000'; }
+      list.appendChild(ic);
+      const lb = el('txt'+(nm==='MacMount'?'':' dim'), [44+i*54, 4, 56+i*54, 68], nm);
+      lb.style.textAlign='center'; lb.style.fontSize='9px';
+      list.appendChild(lb);
+    });
+    list.appendChild(el('cpbar',[0,72,H,87]));
+    content.appendChild(list);
+  }
+
+  const p = panel(state);
+  /* DITL x starts at 87; System 7 slides the whole thing left by that much */
+  p.style.left = sixOh ? '0' : '-87px';
+  content.appendChild(p);
+  win.appendChild(content);
+  zoom.appendChild(win);
+  slot.appendChild(zoom);
+}
+
+const three = [
+  {name:'Disk Tools 7.0.1.image', type:'Disk Copy 4.2 · HFS · 1.4 MB',
+   mounted:true,  locked:true},
+  {name:'Sound Library.iso',      type:'ISO 9660 · 2048-byte · 650.2 MB',
+   mounted:false, locked:true},
+  {name:'System 6.0.8.dsk',       type:'Raw floppy · MFS · 800 KB',
+   mounted:false, locked:true}
+];
+const five = three.concat([
+  {name:'Utilities.dart', type:'DART: compressed, cannot be mounted',
+   mounted:false, locked:false, dead:true},
+  {name:'MacGames.bin',   type:'Mode 1/2352 · HFS · 1 data, 8 audio',
+   mounted:false, locked:true}
+]);
+
+/* the bottom two lines describe the SELECTED row, and they are full
+   width on purpose: a 32-character volume name is one unbreakable word,
+   and a narrow box loses it whole (MACOS-NOTES.md, "A StaticText item
+   wraps").  That is what decides where the Install button went. */
+const mountedDet = {
+  det1:'Disk Tools 7.0.1 \u2014 read-only on drive 9.',
+  det2:'Path: extents + Device Manager, 2K buffer'
+};
+
+mount('slot6',      Object.assign({images:three, sel:0}, mountedDet), true);
+mount('slot7',      Object.assign({images:three, sel:0}, mountedDet), false);
+mount('slotEmpty',  {images:[], sel:-1,
+                     det1:'No image loaded.',
+                     det2:'Click Load Image… to choose one.'}, false);
+mount('slotScroll', {images:five, sel:3, first:1,
+                     det1:'Utilities.dart \u2014 DART is compressed.',
+                     det2:'MacMount cannot mount it.'}, false);
+</script>
+</body>
+</html>
