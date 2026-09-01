@@ -2638,3 +2638,70 @@ frame is what said so; without it this would have been a third run
 puzzling over a panel that looked wrong. Put Away is the same request to
 the Finder by a gesture that cannot miss, and the drag stays exercised on
 the Plus and on the Quadra.
+
+---
+
+## M47 — the panel a user has in front of them
+
+Every run on the Plus reached the desktop by **closing** the Control
+Panel, so the panel each one photographed afterwards was a fresh cdev
+that remembers nothing. That is the panel decision 28 promises, and it is
+not the panel anybody uses: a user brings the one already on screen back
+to the front. Both defects in M30 lived in the second one, and both were
+found on Mac OS 8.1 — where `tools/bii/panel.py` happens to click the
+title bar — while being on the Plus the whole time.
+
+`panel.py --reactivate` is that sequence, on System 6.0.8 at the 1 MB
+floor and on System 7.0.1. One instance, all the way through: choose an
+image, mount it, let the Finder's window over the volume take the front,
+bring the panel back with the mount still live, tear the mount down, put
+a window over it again, and bring it back with the volume gone. What
+takes the volume away is what each Finder allows — the Trash on System 6,
+whose Finder holds the volume, and the panel's own Unmount on System 7,
+whose Finder does not — so the teardown differs and the question does
+not.
+
+Both frames are right on both systems: "No image loaded." rather than
+"OK", the Read-only box unticked beside it, `Volume: (none)`, and Load
+Image the only enabled control. `VERIFIED.md` has the table.
+
+### What it found, which is all about the harness
+
+**The panel does not need activating to notice.** It was frontmost when
+the volume went, so the queues are walked on a null event and the frame
+taken straight after the Trash already says "No image loaded." — the
+`nulDev`/`activDev` pair in `mac/mm_cdev.c` doing it in the cheap half.
+The activation frame after it agrees, which is what makes the claim about
+activation a claim rather than an assumption.
+
+**A click on the empty desktop deactivates nothing**, on either system.
+System 6's Control Panel desk accessory keeps the front; System 7's panel
+window belongs to the Finder, so the desktop is already its own layer.
+The first version of the run used such a click and photographed a
+"reactivated" panel that had never been deactivated — indistinguishable,
+frame for frame, from the real thing. What deactivates it is a Finder
+window over it, which is what `--getinfo` had been using all along.
+
+**`VOLUME_CLOSE` was wrong for System 7**, and had been for as long as
+there has been a System 7 run: (37, 72) is where System 6 opens that
+window and System 7 opens it thirty-six pixels higher, so those clicks
+landed in the list area and closed nothing. Harmless everywhere it had
+run, because the volume's icon on the desktop is clear of the window
+either way and the drag to the Trash went over the top of a window that
+should not have been there. Not harmless here, where the window covers
+the panel's title bar and the panel has to be reachable. Measured off the
+run's own photograph, corrected to (21, 36), and the System 7 mount run
+re-run on it.
+
+That is the same shape as the close-box error in M13 and worth naming
+once: a coordinate that misses can be invisible for milestones, because
+the Macintosh does nothing and a photograph of nothing having happened
+looks like a photograph of the state not having changed.
+
+### What was checked
+
+`panel.py --reactivate` on System 6 at 1 MB and System 7, both to the
+Shut Down, with the log read back by MMLog: `mount 7 1600`, the Finder's
+reads, `eject 7 0`, `unmount 7 0`. And `panel.py --system 7`, the
+ordinary mount run, re-run because the close box moved under it. Both
+runs are in `make maccdev`.

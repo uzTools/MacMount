@@ -511,23 +511,6 @@ What is left, in the order it matters:
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled
   and the reason beside it is that there is no write path. That is §2.4;
   the panel is ready for it and is one constant away.
-- **No Plus run reactivates a panel that has been through a mount.**
-  Not a defect, a coverage gap, and it hid two of them until Mac OS 8.1
-  found them (`PROGRESS.md` M30). Closing the Control Panel and opening
-  it again tests the panel decision 28 promises — a fresh cdev that
-  remembers nothing. Reactivating the one already on screen tests the
-  panel a user actually has in front of them.
-
-  **Half of it is closed and the half that is left is the one that
-  matters.** `panel.py --getinfo` reactivates the panel on both Systems,
-  which is what says `activDev` reaches a cdev at all (`VERIFIED.md`).
-  What that run has not done by then is mount anything, so what gets
-  redrawn is a loaded image — not a panel that has been through a mount
-  and a teardown, which is the state Mac OS 8.1 found the two defects in.
-  A `--reactivate` variant of the System 6 and System 7 mount runs would
-  close the rest cheaply: `reactivate_panel` and `CP_TITLE` are already in
-  `tools/vmac/panel.py` and are what `--getinfo` uses.
-
 - **Nothing shows the image file being closed.** The driver's half is
   measured — it hands its reference number back exactly once and the
   second ask gives 0, on two Systems (`VERIFIED.md`) — but that is the

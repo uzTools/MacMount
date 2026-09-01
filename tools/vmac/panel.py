@@ -516,7 +516,7 @@ def await_shutdown(dpy, work, timeout=180):
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
 def sequence(mac, system, rows, write=False, unload_only=False,
-             getinfo_only=False, install_only=False):
+             getinfo_only=False, install_only=False, reactivate_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -637,6 +637,88 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         being tested is the activation itself, and a click that also
         pressed something would not say which of the two redrew the box.
         """
+        mac.click(*CP_TITLE[system])
+        mac.shot("panel-reactivated", settle=3.0)
+
+    def volume_behind_panel():
+        """Open the mounted volume with the panel still open behind it.
+
+        Every other sequence reaches the desktop by CLOSING the Control
+        Panel, and the panel opened afterwards is then a fresh cdev that
+        remembers nothing — decision 28, and the reason the Plus showed
+        neither of the two defects Mac OS 8.1 found (PROGRESS.md M30).
+        This run keeps ONE instance for the whole of a mount and a
+        teardown, so nothing in it may close the panel: the Finder takes
+        the front instead, which deactivates it.
+
+        One click before the double.  The first click on the desktop is
+        spent activating the Finder, and a double click whose first half
+        goes on that opens nothing — which photographs as a desktop with
+        the volume still sitting on it, exactly like a mount that worked
+        and an icon nobody asked to open.
+        """
+        mac.click(*MOUNTED_DISK[system])
+        mac.shot("volume-selected", settle=2.0)
+        mac.click(*MOUNTED_DISK[system], count=2)
+        mac.shot("volume-window", settle=4.0)
+
+    def reactivate_mounted():
+        """The panel brought back while its volume is still mounted.
+
+        The first of the two frames this run is for, and the cheaper one:
+        the instance that pressed Mount, deactivated and activated again,
+        with everything it describes still true.  What it has to show is
+        the mount — the drive, the volume, Unmount enabled — rather than a
+        panel that lost track of it while the Finder was in front.
+
+        The Finder's window goes first because on System 7 it covers the
+        panel's title bar completely, so there is nothing to click on
+        until it does.  Closing it is also what hands the front back —
+        measured on System 6, where the panel is already active in the
+        photograph after — so the title bar click below confirms the
+        activation rather than being the only thing that could cause it.
+        """
+        mac.click(*VOLUME_CLOSE[system])
+        mac.shot("volume-window-closed", settle=2.0)
+        mac.click(*CP_TITLE[system])
+        mac.shot("reactivated-mounted", settle=3.0)
+
+    def unmount_in_place():
+        """Unmount from the panel, and photograph what it redraws to.
+
+        System 7 only, because only there does the panel's own Unmount
+        succeed with the Finder running.  It is the frame the second Mac
+        OS 8.1 defect lived in: pressing Unmount lets the image go and
+        redraws WITHOUT any activation, so a checkbox that was cleared
+        only on activDev showed a ticked Read-only beside no image at all.
+        """
+        mac.click(*UNMOUNT_BTN[system])
+        mac.shot("unmounted-in-place", settle=3.0)
+
+    def reactivate_after_teardown():
+        """The frame this run exists for.
+
+        The same cdev that chose the image, loaded it and mounted it,
+        deactivated and brought back with the volume gone.  `chose` is
+        still true and the image has been let go, which is the state that
+        said "OK" where a description of an image belongs, and drew a
+        ticked Read-only box beside no image at all, until Mac OS 8.1
+        found both (PROGRESS.md M30).  Reachable there because its Trash
+        takes the drive away with the volume; reachable here for the
+        first time on the floor target.
+
+        The panel is deactivated by the step before this one — the
+        Finder's window over the image volume, which is what --getinfo
+        uses for the same purpose — because neither system deactivates it
+        by anything cheaper.  A click on the empty desktop was tried and
+        photographed: on System 6 the Control Panel keeps the front, and
+        on System 7 the panel's window IS a Finder window, so the desktop
+        was already the same layer.  Nothing was deactivated and the
+        photograph after looked exactly like a reactivation, which is the
+        failure this tier is most prone to.
+        """
+        mac.click(*IMAGE_VOL_CLOSE[system])
+        mac.shot("image-volume-closed", settle=2.0)
         mac.click(*CP_TITLE[system])
         mac.shot("panel-reactivated", settle=3.0)
 
@@ -1011,6 +1093,43 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("reactivate", reactivate_panel),
                 ("close", close_panel), ("shutdown", shut_down)]
 
+    if reactivate_only:
+        # One cdev instance, all the way through a mount and a teardown,
+        # and brought back to the front at the end of it.
+        #
+        # The long sequence cannot ask this and never could: it closes the
+        # Control Panel to look at the desktop and opens it again
+        # afterwards, so the panel it photographs after the Trash is a
+        # fresh instance that remembers nothing.  That is the panel
+        # decision 28 promises; this is the panel a user has in front of
+        # them, and it is where both of the defects in PROGRESS.md M30
+        # lived — on the Plus as well, invisible because nothing here
+        # reached the state.
+        #
+        # What takes the volume away differs by system for the reason it
+        # always does: System 6's Finder holds the volume, so the Trash is
+        # the way; System 7's does not, so the panel's own Unmount
+        # succeeds, and that is the frame the second defect lived in —
+        # the panel redrawing itself with no activation anywhere near it.
+        #
+        # The panel is frontmost for both teardowns and does not have to
+        # be activated to notice either: it walks the two queues on a null
+        # event, so the photograph straight after the Trash already says
+        # "No image loaded."  The activation is the step after that, with
+        # a Finder window put over the panel first, and it has to agree.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("mount", mount), ("open", volume_behind_panel),
+                 ("reactivated", reactivate_mounted)]
+        if system == "6":
+            steps += [("trash", trash)]
+        else:
+            steps += [("unmount", unmount_in_place)]
+        return steps + [("volwindow", open_image_volume),
+                        ("after", reactivate_after_teardown),
+                        ("close", close_panel), ("log", log_app)]
+
     if unload_only:
         # Load an image and let it go again, which is the whole of what
         # Unload does and needs nothing mounted to show it.  Short because
@@ -1196,7 +1315,17 @@ IMAGE_VOL_CLOSE = {"6": (30, 52), "7": (20, 36)}
 # The volume MacMount mounts, as the third disk down the right-hand edge,
 # and the close box of the window the Finder opens on it.
 MOUNTED_DISK = {"6": (470, 172), "7": (470, 175)}
-VOLUME_CLOSE = {"6": (37, 72), "7": (37, 72)}
+# The two systems open that window in different places, and this said
+# (37, 72) for both until a run needed the window actually gone: System
+# 7 puts it thirty-six pixels higher, so the System 7 clicks were landing
+# in the list area and closing nothing.  Harmless everywhere it had run —
+# the volume's icon on the desktop is clear of the window either way, so
+# the drag to the Trash went ahead over the top of a window that should
+# not have been there — and not harmless in --reactivate, where that
+# window covers the panel's title bar and the panel has to be reachable.
+# Measured off panel-sys7-reactivate-11-volume-window.png: the box is
+# x 17..26, y 32..41.
+VOLUME_CLOSE = {"6": (37, 72), "7": (21, 36)}
 
 # The MacMount icon inside System 7's Control Panels folder window.
 CDEV_ICON = {"7": (365, 95), "6": (0, 0)}
@@ -1334,6 +1463,11 @@ def photo_tag(args):
         tag += "-toomany"
     if args.install:
         tag += "-install"
+    if args.reactivate:
+        # The same image, the same machine and most of the same clicks as
+        # the ordinary mount run: without this it would photograph over
+        # the top of it, and the two answer different questions.
+        tag += "-reactivate"
     if args.reuse_boot:
         # A different question from the same image: this is the machine
         # AFTER the extensions were installed by clicking, so it must not
@@ -1407,6 +1541,15 @@ def main():
                          "activation rather than keeping what it saw at "
                          "load time — and the sequence decision 35 tells "
                          "the user to perform")
+    ap.add_argument("--reactivate", action="store_true",
+                    help="mount, let the Finder take the front, tear the "
+                         "mount down and then bring the SAME panel back — "
+                         "OPEN_ITEMS 2.6.  Every other run reaches the "
+                         "desktop by closing the Control Panel, so the "
+                         "panel it photographs afterwards is a fresh cdev "
+                         "that remembers nothing; this one is the panel a "
+                         "user has in front of them, and it is the state "
+                         "the two defects in PROGRESS.md M30 lived in")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)
@@ -1682,7 +1825,7 @@ def main():
         mac = Mac(dpy, work, photo_tag(args))
         for name, step in sequence(mac, args.system, rows, args.write,
                                    args.unload, args.getinfo,
-                                   args.install):
+                                   args.install, args.reactivate):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

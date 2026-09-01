@@ -1112,6 +1112,55 @@ coordinate in the final step of a sequence has nothing behind it to fail,
 which is worth remembering the next time a sequence grows: the new step
 tests the old ones.
 
+And the panel a user actually has in front of them — `panel.py
+--reactivate`, on **System 6.0.8 at the 1 MB floor** and System 7.0.1.
+One cdev instance goes through the whole of a mount and a teardown and is
+brought back to the front at each end of it. Every run above reaches the
+desktop by *closing* the Control Panel, so the panel it photographs
+afterwards is a fresh cdev that remembers nothing — the one decision 28
+promises, and not the one both defects in `PROGRESS.md` M30 lived in.
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the Finder's window over the volume deactivates the panel | ✓ | ✓ |
+| the same instance, reactivated, still describes its mount | ✓ | ✓ |
+| what takes the volume away | the Trash | the panel's Unmount |
+| the panel notices without being touched | ✓ | ✓ |
+| **reactivated afterwards: "No image loaded."** | ✓ | ✓ |
+| **and the Read-only box unticked, with no image beside it** | ✓ | ✓ |
+| Volume: (none), Mount and Unmount greyed, Load enabled | ✓ | ✓ |
+| the saved log has `eject 7 0`, `unmount 7 0` | ✓ | ✓ |
+
+The two bold rows are the two defects of M30, which were found on Mac OS
+8.1 and were on the Plus all along — invisible because nothing here had
+ever kept one instance across a mount. `chose` is still true in that
+frame and the image has been let go, which is the state that drew "OK"
+where a description of an image belongs, and a ticked Read-only box
+beside no image at all.
+
+**The panel does not need to be activated to notice**, which the run
+photographed rather than assumed. It was frontmost when the volume went,
+so the drive and volume queues are walked on a null event and the frame
+taken straight after the Trash already says "No image loaded." — the
+`nulDev`/`activDev` pair in `mac/mm_cdev.c`, with the cheap half doing
+the work. The activation frame is the one after it, and it agrees.
+
+**Two harness facts came out of it, and both are the kind that photograph
+as a pass.** A click on the empty desktop deactivates the panel on
+neither system: under System 6 the Control Panel desk accessory keeps the
+front, and under System 7 the panel's window is a Finder window, so the
+desktop is already the same layer. The photograph after such a click is
+indistinguishable from a reactivation — so what deactivates it here is a
+Finder window *over* it, which is what `--getinfo` was already using. And
+`VOLUME_CLOSE` said (37, 72) for both systems: System 7 opens that window
+thirty-six pixels higher, so every System 7 run had been clicking in the
+list area and closing nothing. Harmless where it had run — the volume's
+icon on the desktop is clear of the window either way, so the drag to the
+Trash went over the top of a window that should not have been there — and
+not harmless here, where that window covers the panel's title bar.
+Measured off `panel-sys7-reactivate-11-volume-window.png`, corrected, and
+the System 7 mount run re-run on it.
+
 **Unmount is not the same on the two systems, and that is the Finder.**
 A System 6 Finder holds a mounted volume's desktop file open, so
 `PBUnmountVol` is `fBsyErr` and the Trash is the gesture that works. A

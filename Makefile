@@ -321,6 +321,16 @@ maccdev: cdev macapp
 	# that says MacMount locked the file WITHOUT asking MacMount.
 	python3 tools/vmac/panel.py --system 6 --no-prime --getinfo
 	python3 tools/vmac/panel.py --system 7 --no-prime --getinfo
+	# And the panel a user actually has in front of them: one cdev
+	# instance, through a mount and a teardown, brought back to the
+	# front at the end of it.  The runs above all reach the desktop by
+	# closing the Control Panel, so what they photograph afterwards is
+	# a fresh cdev that remembers nothing — the panel decision 28
+	# promises, and not the one both defects in PROGRESS.md M30 lived
+	# in.  Those were found on Mac OS 8.1 for want of this, and they
+	# were on the Plus all along.
+	python3 tools/vmac/panel.py --system 6 --reactivate
+	python3 tools/vmac/panel.py --system 7 --reactivate
 	# Writing by clicking used to run here, on both systems, and it is
 	# gone rather than broken: this build does not offer a writable
 	# mount at all — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c — so the
