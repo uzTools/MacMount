@@ -516,7 +516,8 @@ def await_shutdown(dpy, work, timeout=180):
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
 def sequence(mac, system, rows, write=False, unload_only=False,
-             getinfo_only=False, install_only=False, reactivate_only=False):
+             getinfo_only=False, install_only=False, reactivate_only=False,
+             delete_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -721,6 +722,68 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("image-volume-closed", settle=2.0)
         mac.click(*CP_TITLE[system])
         mac.shot("panel-reactivated", settle=3.0)
+
+    def unlock_and_stay():
+        """Untick Locked in the Finder's Get Info, and leave the window.
+
+        Nothing in this run is about the lock.  It is in the way: loading
+        the image set the file's locked bit (decision 35), and a locked
+        file cannot be put in the Trash and emptied — so without this the
+        Finder would refuse for a reason that has nothing to do with
+        whether MacMount let the file go, which is a run that photographs
+        a failure and proves nothing.
+
+        `unlock_in_get_info` is the same three clicks and closes the
+        volume's window afterwards, which the step after this one needs
+        open to drag out of.
+        """
+        mac.click(*GET_INFO_LOCKED[system])
+        mac.shot("unlocked-in-get-info", settle=2.0)
+        mac.click(*GET_INFO_CLOSE[system])
+        mac.shot("get-info-closed", settle=2.0)
+
+    def trash_image():
+        """Put the image FILE in the Trash — the file, not the volume.
+
+        Every other run here drags the mounted volume; this drags the disk
+        image the volume was made of, which is a document on somebody
+        else's disk and is the thing MacMount holds open for the length of
+        a mount.
+
+        On its own this proves nothing at all: the Trash is a folder, and
+        moving an open file into it is allowed.  The delete is the empty,
+        which is the step after.
+        """
+        mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
+                 TRASH[system][0], TRASH[system][1])
+        mac.shot("image-in-the-trash", settle=3.0)
+
+    def empty_trash():
+        """And delete it, which is the question.
+
+        The panel keeps the image file open for as long as a volume is
+        mounted on it — deliberately, because the composed map names where
+        that file's bytes are and an open file cannot be deleted out from
+        under a mounted volume.  What was never checked is the other end:
+        that the file is let go again afterwards.  The driver's half is
+        measured and is a NUMBER — it hands its reference number back once
+        and gives 0 on the second ask — and a number is not a file.
+
+        Classic Mac OS refuses to delete an open file, so this is the only
+        gesture that can tell the two apart: it goes through, or the
+        Finder says the file is in use and that is the bug.
+        """
+        mac.press(*SPECIAL_MENU[system])
+        mac.move(SPECIAL_MENU[system][0], SPECIAL_MENU[system][1] + 20)
+        mac.shot("special-menu", settle=1.0, park=False)
+        mac.release(*EMPTY_TRASH[system])
+        mac.shot("emptying", settle=3.0)
+        if system != "6":
+            # System 7's item carries an ellipsis and asks first; System
+            # 6's does not and does not.  Read off the menus both runs
+            # photograph, rather than assumed from one of them.
+            mac.click(*EMPTY_CONFIRM[system])
+            mac.shot("emptied", settle=3.0)
 
     def pick_drive():
         # Standard File opens somewhere else; the image is on a volume of
@@ -1093,6 +1156,37 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("reactivate", reactivate_panel),
                 ("close", close_panel), ("shutdown", shut_down)]
 
+    if delete_only:
+        # The image file being let go, which is the one thing the driver
+        # handing its reference number back cannot say — OPEN_ITEMS 2.6.
+        #
+        # It has to come after a real mount and a real teardown, because
+        # that is the path that opens the file and the path that is meant
+        # to close it: the panel holds the image open for the length of a
+        # mount, the driver parks the reference number when the mount goes
+        # down whoever took it down, and the panel collects it and closes
+        # the file the next time it looks.  So the first half of this is
+        # the reactivate run, teardown and all.
+        #
+        # Then the Finder is asked to delete the file, which it will not
+        # do while anything has it open.  The panel is left OPEN behind
+        # all of it on purpose: closing it would also close the image, and
+        # then the run would be asking a different and much weaker
+        # question.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("mount", mount), ("open", volume_behind_panel),
+                 ("reactivated", reactivate_mounted)]
+        steps += [("trash", trash)] if system == "6" \
+            else [("unmount", unmount_in_place)]
+        return steps + [("volwindow", open_image_volume),
+                        ("select", select_image), ("info", get_info),
+                        ("unlock", unlock_and_stay),
+                        ("trashimage", trash_image),
+                        ("empty", empty_trash),
+                        ("shutdown", shut_down)]
+
     if reactivate_only:
         # One cdev instance, all the way through a mount and a teardown,
         # and brought back to the front at the end of it.
@@ -1365,6 +1459,20 @@ SPECIAL_MENU = {"6": (180, 10), "7": (230, 10)}
 # above it are the Finder's and vary by system.
 RESTART = {"6": (180, 107), "7": (230, 121)}
 SHUT_DOWN = {"6": (180, 123), "7": (230, 137)}
+# Empty Trash, the second item in the same menu on both systems — measured
+# off panel-sys6-reactivate-21-special-menu.png and the System 7 one
+# beside it, where the items are sixteen pixels apart and Restart and
+# Shut Down above agree with what is already written down here.
+EMPTY_TRASH = {"6": (180, 43), "7": (230, 43)}
+# And the OK button of System 7's warning before it empties: "The Trash
+# contains 1 item.  It uses 800K of disk space."  System 6 does not ask —
+# the ellipsis on System 7's menu item is what says which does — and the
+# 800K in that sentence is the image, which is a second way of saying the
+# right file is in there.  Read off panel-sys7-delete-23-emptying.png:
+# the button is x 370..430, y 135..157.  The first guess was eleven
+# pixels low and the photograph after it shows the dialog still standing,
+# which is the failure mode this tier can actually see.
+EMPTY_CONFIRM = {"7": (400, 146), "6": (0, 0)}
 
 # The file MMLog writes, on the boot volume, and where it is copied to on
 # the host afterwards.  The whole point of the Save button is that this
@@ -1468,6 +1576,10 @@ def photo_tag(args):
         # the ordinary mount run: without this it would photograph over
         # the top of it, and the two answer different questions.
         tag += "-reactivate"
+    if args.delete_image:
+        # Most of the reactivate run's clicks again, and a different
+        # question at the end of them.
+        tag += "-delete"
     if args.reuse_boot:
         # A different question from the same image: this is the machine
         # AFTER the extensions were installed by clicking, so it must not
@@ -1550,6 +1662,14 @@ def main():
                          "that remembers nothing; this one is the panel a "
                          "user has in front of them, and it is the state "
                          "the two defects in PROGRESS.md M30 lived in")
+    ap.add_argument("--delete-image", action="store_true",
+                    help="mount, tear the mount down, and then have the "
+                         "Finder DELETE the image file — OPEN_ITEMS 2.6.  "
+                         "Classic Mac OS will not delete an open file, so "
+                         "this is what says MacMount let the file go and "
+                         "not merely that the driver handed its reference "
+                         "number back.  The file it deletes is the "
+                         "harness's own copy on a volume it builds")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)
@@ -1825,7 +1945,8 @@ def main():
         mac = Mac(dpy, work, photo_tag(args))
         for name, step in sequence(mac, args.system, rows, args.write,
                                    args.unload, args.getinfo,
-                                   args.install, args.reactivate):
+                                   args.install, args.reactivate,
+                                   args.delete_image):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -1906,7 +2027,42 @@ def main():
         print("panel: all three copied with their forks, types and "
               "creators intact")
 
-    if "shutdown" in ran and not args.install:
+    # What the photographs cannot settle: whether the file is gone from
+    # the volume, rather than gone from a window.  Read off the host's
+    # copy of the disk after the Shut Down that flushed it, with none of
+    # MacMount in it.
+    #
+    # The Finder refuses to delete a file anything still has open, and it
+    # says so in a dialog — but a dialog nobody clicked is also a
+    # photograph of a Trash that did not empty, and the two look similar
+    # enough at 512 by 342.  This does not.
+    #
+    # The raw listing rather than list_files, which splits every line into
+    # eight fields and is right about files: a System 7 Finder leaves two
+    # DIRECTORIES on a volume it has emptied the Trash on — "Trash" itself
+    # and "Desktop Folder" — and hdir prints those with six.  list_files
+    # is what works out which row of Standard File to click, and it only
+    # ever runs on a volume this program has just built, so it is left
+    # alone rather than taught to skip things it would then be wrong to
+    # skip.
+    if args.delete_image and "shutdown" in ran:
+        listing = []
+        print("panel: %s now holds:" % IMAGE_VOLUME)
+        for line in folder_listing(imgvol, ""):
+            print("   ", line)
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0].startswith("f"):
+                listing.append(f[7])
+        if names[0] in listing:
+            raise SystemExit(
+                "panel: %s is still on %s.  The Finder was asked to delete "
+                "it after the volume was unmounted, so either the panel "
+                "still had the image file open — which is the thing this "
+                "run exists to catch — or the Trash never emptied."
+                % (names[0], IMAGE_VOLUME))
+        print("panel: the image file is gone, so nothing had it open")
+
+    if "shutdown" in ran and not args.install and not args.delete_image:
         flags = file_flags(imgvol, names[0])
         print("panel: %s filFlags 0x%02X, locked bit %d"
               % (names[0], flags, flags & 1))

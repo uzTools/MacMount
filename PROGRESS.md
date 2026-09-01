@@ -2705,3 +2705,59 @@ Shut Down, with the log read back by MMLog: `mount 7 1600`, the Finder's
 reads, `eject 7 0`, `unmount 7 0`. And `panel.py --system 7`, the
 ordinary mount run, re-run because the close box moved under it. Both
 runs are in `make maccdev`.
+
+---
+
+## M48 — the file, not the reference number
+
+The panel keeps the image file open for as long as a volume is mounted on
+it, deliberately: the composed map names where that file's bytes are, and
+an open file cannot be deleted out from under a mounted volume. The other
+end of that was never checked. What had been measured was the driver
+handing its reference number back exactly once and giving 0 on the second
+ask — which is a number, and a number is not a file.
+
+`panel.py --delete-image` asks the Finder instead. It is the reactivate
+run as far as the teardown, and then: unlock the image in Get Info,
+because loading it locked it (decision 35) and a locked file cannot be
+emptied out of the Trash; drag the image file — the file, not the volume —
+out of its window; and Empty Trash. Classic Mac OS refuses to delete a
+file anything has open, so the delete going through is the only gesture
+that says the handle was really closed, and one coming back "in use"
+would have been the bug.
+
+It goes through, on System 6.0.8 at the 1 MB floor and on System 7.0.1.
+The volume's free space grows by the image's 800K in the Finder's own
+window, and the file is gone from the volume's catalog read off the host
+afterwards — which is the row that cannot be confused with a dialog
+nobody clicked.
+
+The panel is left open behind all of it on purpose. Closing it also
+closes the image, so a run that closed it first would be asking a much
+weaker question; what this checks is the panel letting go when the
+*mount* goes, which is `collect_orphan` and `forget_image` on the null
+event.
+
+### The harness, again
+
+**System 6 empties the Trash without asking and System 7 asks**, and the
+ellipsis on the menu item is what says which. The first coordinate for
+that dialog's OK was eleven pixels low, and the photograph after it shows
+the dialog still standing — a miss this tier can see, unlike the two in
+M47.
+
+**A System 7 Finder leaves two directories on a volume it has emptied the
+Trash on**, "Trash" and "Desktop Folder", and `hdir` prints a directory
+with six fields where `list_files` splits eight. The check reads the raw
+listing instead. `list_files` decides which row of Standard File to
+click and only ever runs on a volume the harness has just built, so it is
+left alone rather than taught to skip entries it would then be wrong to
+skip somewhere else.
+
+### What was checked
+
+`panel.py --delete-image` on System 6 at 1 MB and System 7, both to the
+Shut Down, each ending with the image file absent from the catalog of the
+volume it was on. Both are in `make maccdev`. Nothing outside
+`build/vmac/` is touched: the volume is built per run and the images on
+it are copies of the committed fixtures.

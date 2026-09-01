@@ -331,6 +331,14 @@ maccdev: cdev macapp
 	# were on the Plus all along.
 	python3 tools/vmac/panel.py --system 6 --reactivate
 	python3 tools/vmac/panel.py --system 7 --reactivate
+	# And the image FILE being let go afterwards, which the driver
+	# handing its reference number back cannot say: the number is not
+	# the file.  Classic Mac OS will not delete a file anything has
+	# open, so the Finder deleting it is the only gesture that can tell
+	# the two apart — and what it deletes is this program's own copy on
+	# a volume it built two minutes earlier.
+	python3 tools/vmac/panel.py --system 6 --delete-image
+	python3 tools/vmac/panel.py --system 7 --delete-image
 	# Writing by clicking used to run here, on both systems, and it is
 	# gone rather than broken: this build does not offer a writable
 	# mount at all — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c — so the

@@ -511,12 +511,6 @@ What is left, in the order it matters:
 - **Writing.** `MM_WRITE_IMPLEMENTED` is 0, so the checkbox is disabled
   and the reason beside it is that there is no write path. That is §2.4;
   the panel is ready for it and is one constant away.
-- **Nothing shows the image file being closed.** The driver's half is
-  measured — it hands its reference number back exactly once and the
-  second ask gives 0, on two Systems (`VERIFIED.md`) — but that is the
-  number and not the file. Seeing the file itself let go means unmounting
-  and then deleting the image in the Finder and watching it go, which no
-  run does. A step at the end of a panel run would close it.
 
 ### 2.6a Auto-mount at startup
 

@@ -1161,6 +1161,47 @@ not harmless here, where that window covers the panel's title bar.
 Measured off `panel-sys7-reactivate-11-volume-window.png`, corrected, and
 the System 7 mount run re-run on it.
 
+And the image **file** being let go — `panel.py --delete-image`, on
+System 6.0.8 at the 1 MB floor and System 7.0.1. The same mount and
+teardown as above, and then the Finder is asked to delete the image file
+itself. Classic Mac OS refuses to delete a file anything still has open,
+so this is the only gesture that separates "the driver gave the reference
+number back" — which is a number, and was all that had been measured —
+from "the file is closed".
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the panel is left open behind all of it | ✓ | ✓ |
+| Get Info unticks the Locked bit the load set | ✓ | ✓ |
+| the image file drags out of its window into the Trash | ✓ | ✓ |
+| Empty Trash asks first | no | yes — "800K of disk space" |
+| **the Finder deletes it, so nothing had it open** | ✓ | ✓ |
+| the volume's free space grows by the image's 800K | 1,532K → 2,332K | 1.4 MB → 2.2 MB |
+| **and the file is gone from the volume's catalog on the host** | ✓ | ✓ |
+
+The last row is the one with none of MacMount in it, and it is not the
+one above by another route: a Finder that refused would leave a dialog on
+the screen, and a dialog nobody clicked photographs much like a Trash
+that emptied. The catalog is read off the host's copy of the disk after
+the Shut Down that flushed it.
+
+The panel is deliberately still open when the file is deleted. Closing it
+also closes the image (`closeDev` with nothing mounted), and a run that
+closed the panel first would be asking a much weaker question — what is
+being checked is that the panel lets the file go when the *mount* goes,
+which is `collect_orphan` and `forget_image` on the null event.
+
+Two things about the harness came out of this one as well. System 6's
+Finder empties the Trash without asking and System 7's asks — the
+ellipsis on the menu item is what says which — and the first coordinate
+for that dialog's OK button was eleven pixels low, which photographed as
+the dialog still standing rather than as nothing at all. And a System 7
+Finder leaves two *directories* behind on a volume it has emptied the
+Trash on, "Trash" and "Desktop Folder", which `hdir` prints with six
+fields where `list_files` splits eight; the check reads the raw listing
+instead, and `list_files` is left alone because it only ever runs on a
+volume the harness has just built.
+
 **Unmount is not the same on the two systems, and that is the Finder.**
 A System 6 Finder holds a mounted volume's desktop file open, so
 `PBUnmountVol` is `fBsyErr` and the Trash is the gesture that works. A
