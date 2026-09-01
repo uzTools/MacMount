@@ -222,6 +222,17 @@ const char *mm_extfs_file_name(uint16_t index)
  * Apple's CD-ROM software 5.0.1, December 1993, with the three files in
  * a folder called "CD-ROM Software" on it.
  *
+ * WHAT AN ENTRY HAS TO BE, because a wrong one sends a user looking for
+ * a disk that does not exist: the VOLUME's own name — what the Finder
+ * writes under the icon — and not the name of the installer, of the
+ * folder inside it, or of the product on the box.  Those three differ
+ * from it, and the volume name is the only one a user can read off a
+ * disk they have mounted.  The way to establish one is the way the first
+ * was established: mount an image of the disk and read the name off it.
+ * A manual or a photograph of a paper label is weaker evidence, and an
+ * entry resting on one should say so where it is added rather than be
+ * written as though it had been measured.
+ *
  * There is deliberately no system version anywhere near this.  See the
  * comment in include/macmount.h: the disk a user has is a fact about
  * which CD-ROM drive kit they bought, not about which System they are

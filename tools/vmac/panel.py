@@ -81,8 +81,8 @@ SYSTEMS = {
 }
 
 # Apple's external file system, unpacked by setup.sh, and where an
-# extension lives on each system.  Same list and same rule as probe.py;
-# see OPEN_ITEMS 2.3.
+# extension lives on each system.  Same list and same rule as probe.py,
+# and the list itself is mm_extfs_file_name in src/mm_text.c.
 EXTFS_FILES = ["Foreign File Access",
                "High Sierra File Access",
                "ISO 9660 File Access"]
@@ -1706,7 +1706,7 @@ def main():
     ap.add_argument("--extfs", action="store_true",
                     help="install Apple's Foreign File Access and its two "
                          "File Access modules, so that an ISO 9660 volume "
-                         "has something to claim it — OPEN_ITEMS 2.3")
+                         "has something to claim it")
     ap.add_argument("--as-floppy", action="store_true",
                     help="do not run the panel at all: hand the image to the "
                          "Macintosh as an ordinary floppy and open what "

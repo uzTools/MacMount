@@ -70,7 +70,7 @@
 /*
  * The other marker file the harness may leave on the test volume.  It
  * means Apple's Foreign File Access and its File Access modules are in
- * the System Folder of the boot volume — OPEN_ITEMS 2.3 — and so the
+ * the System Folder of the boot volume, and so the
  * measuring stub below must stay out of ToExtFS: it declines every
  * volume it is offered, which is the right answer when nothing else is
  * listening and the wrong one when something is.

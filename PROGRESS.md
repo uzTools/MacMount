@@ -2836,3 +2836,47 @@ Seven runs on Mac OS 9.2.2 — hard disk and CD-ROM, warm and cold — and
 the Plus's two, plain and through the shim, re-run after the change.
 `VERIFIED.md` has the numbers and the gap that is left, which is a
 68000 with a device that defers, and that is metal.
+
+
+## M50 — the branch that had never been taken
+
+The Install button copies Apple's three File Access files off a disk the
+user picked into wherever that system keeps extensions. Where that is,
+`extfs_destination` in `mac/mm_mac.c` decides by asking whether
+`_FindFolder` is there rather than by reading a version number, which is
+decision 13 — and only one of its two answers had ever been executed. For
+four milestones the run was System 6.0.8, where the trap is missing, the
+function falls through to `SysEnvirons`, and the files go loose in the
+System Folder. The `FindFolder` half was code nobody had ever seen run.
+
+`panel.py --install --system 7` is that run, and then
+`panel.py --system 7 --reuse-boot` is the one that says the files work.
+Both pass. The three arrive in `System Folder:Extensions` — read off the
+boot disk with `hdir` after the Shut Down that flushed it, listed there
+beside AppleShare and Speech Manager, and compared against the source
+volume rather than against numbers written down anywhere: type `INIT`,
+creator `ufox`, 34692 bytes of resource fork for Foreign File Access,
+`thng` and 17699 and 18089 for the two modules, data forks empty. Then
+the machine is started again on the disk that run wrote, and
+`iso_basic.iso` mounts from the panel: `MACMOUNT TEST` on the desktop on
+drive 7, and the Finder opening it on `README.TXT` and `DATA.BIN`, 46K in
+disk.
+
+That is the same image, on the same machine, that answers `-58` with
+nothing installed — the number the System 7.0.1 section of `VERIFIED.md`
+has had since M11 — and what changed in between is three files copied by
+clicking a button.
+
+**Nothing was fixed, which is the whole result.** The alert draws whole
+in the System 7 window too, the destination is right, the forks survive
+the copy. A branch that has never run is not a branch that works, and the
+only way to turn one into the other is to run it; `make maccdev` now does
+both systems' pairs rather than System 6's, so it stays that way.
+
+`OPEN_ITEMS.md` §2.3 is deleted. Its other half — the list of disk labels
+the Install alert names, which has one entry in it — was never a
+milestone: it is an entry per disk somebody establishes, the function is
+`mm_extfs_disk_name` in `src/mm_text.c`, and what an entry has to be true
+of now lives in the comment above it, which is where the work is done. A
+worklist of unbounded length is not a thing that can close, and leaving
+it in part 2 would have kept a section that says "missing" for ever.

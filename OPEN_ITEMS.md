@@ -190,77 +190,6 @@ rather than discovered: it needs a contiguous free run the size of the
 whole image, and the volume that fragmented the file is often the volume
 that has no such run.
 
-### 2.3 ISO 9660 and High Sierra
-
-Both mount and read, through Apple's Foreign File Access; nothing of ours
-is selected by file system. The dependency is named by the panel and the
-panel will install it — both run on System 6.0.8 at the 1 MB floor
-(`VERIFIED.md`, `PROGRESS.md` M34). What is left is one run:
-
-- **Installing them has only run on System 6**, where extensions go loose
-  in the System Folder and `SysEnvirons` says where that is. On System 7
-  and later they go in the **Extensions** folder and `FindFolder` is what
-  finds it — `extfs_destination` in `mac/mm_mac.c` asks whether the trap
-  is there rather than what the system version is, so there is one code
-  path and no version test, but the branch it takes on System 7 has never
-  executed. `panel.py --install --system 7` is the run, and the check at
-  the end of it already looks in the Extensions folder there, because
-  `EXTFS_FOLDER` has always known the difference.
-
-  Above that it stops mattering: Mac OS 8.1 and 9 ship all three in the
-  System, so there is nothing to install and the button has nothing to
-  do.
-- **The list of disk labels has one label in it.** The box that asks for
-  the disk names it, and Apple shipped these files on several disks over
-  several years — so a user holding a different one is being told a name
-  that is not on the disk in their hand.
-
-  **Which Systems need it was checked, one at a time, and the answer is
-  not the one this file used to give.** `MACOS-NOTES.md` has the table;
-  the short of it is that 6.0.8 and 7.0.1 ship none of the stack and
-  **7.5.3 ships all of it**, in Extensions, so a 7.5 machine mounts an
-  ISO with nothing added. For 6.0.8 that is as strong as it gets: every
-  disk of both of Apple's distributions was mounted, listed, and then
-  searched byte by byte in case an installer archive was hiding one —
-  and `CD-ROM` does not occur anywhere on any of them.
-
-  So the button is for System 6 and 7.0.1, and the list below is the
-  disks *those* users have to be pointed at.
-
-  **The list lives in `mm_extfs_disk_name` in `src/mm_text.c`**, one
-  `case` per label, and that is the only copy. The table below is the
-  worklist: a row is filled in here, checked, and then added there.
-
-  | label, as the volume is named | what it came on | how it was established | in the code |
-  |---|---|---|---|
-  | `Macintosh CD-ROM Setup` | Apple CD-ROM software 5.0.1, December 1993, 800K floppy | volume name read off the image `tools/vmac/setup.sh` fetches | ✓ |
-  | | | | |
-
-  **What a row needs to be true.** The first column is the volume's own
-  name — what the Finder writes under the icon — and not the name of the
-  installer, the folder inside it or the product on the box; those differ
-  from it and only the volume name is what a user can read off a mounted
-  disk. The best establishment is the one above: mount an image of the
-  disk and read the name. A manual or a photograph of a label is weaker
-  and should say so in the third column rather than be written as though
-  it were measured.
-
-  Adding one costs a line and nothing else: the box lists whatever the
-  function returns, both of its text items already have spare lines for
-  the list to grow into, and `tests/unit_text.c` holds the assembled list
-  to the buffer it goes in — dropping a name **whole** rather than
-  cutting one in half, because a truncated name sends the user looking
-  for a disk that does not exist.
-
-  **What it must not become is a table keyed on the system version.**
-  The disk a user has is a fact about which CD-ROM drive kit they bought,
-  not about which System they are running — the same "Macintosh CD-ROM
-  Setup" disk serves 6.0.8 and 7.5, and two 7.5 machines can have
-  different ones. There is nothing to key on, and keying on it anyway
-  would be decision 13's mistake with a version number that happens to
-  be readable.
-- **Mode 2 / XA sectors** stay out of scope (part 1), unchanged by this.
-
 ### 2.4 Writing — parked, and what bringing it back costs
 
 Writing is **parked**, `CLAUDE.md` decision 36, so everything here
@@ -449,8 +378,8 @@ MMLog is `mac/mm_logapp.c`; the driver end is `kMMLogReadCode` and
 
 ### 2.8 Image formats
 
-Three axes, and this is the container one. The file system axis is §2.3
-(ISO 9660 and High Sierra) and §2.9 (MFS). Part 1 above has what is
+Three axes, and this is the container one. Nothing is open on the file
+system axis but §2.9 (MFS on Mac OS 8 and 9). Part 1 above has what is
 refused on purpose. Nothing is left on the container axis but these two:
 
 - **No real DART archive has been through it**, which is the format a
@@ -499,9 +428,10 @@ the floor target.
 **And no period software closes it.** Nothing was found that lets Mac OS 8
 or 9 mount an MFS volume — the preservation community's own summary of
 reading old Mac disks is "OS 9 ain't gonna cut it. Nor is OS 8", and names
-no utility. **That is the asymmetry that makes §2.3's precedent not
-apply**: ISO 9660 was cancelled as our work because Apple's Foreign File
-Access already existed and could simply be installed. For MFS on Mac OS 8
+no utility. **That is the asymmetry that makes ISO 9660's precedent
+not apply**: writing our own ISO 9660 file system was cancelled because
+Apple's Foreign File Access already existed and the panel could simply
+install it. For MFS on Mac OS 8
 there is nobody's module to install, so the choice really is between
 writing one and refusing by name.
 

@@ -52,9 +52,9 @@ proposed and refused for a reason that is not obvious.
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` —
 every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
-deleting a section. §2.2 a contiguous copy, §2.3 ISO 9660 and High
-Sierra, §2.4 writing (parked), §2.6a auto-mount at startup, §2.7 the log
-reader, §2.8 image formats, §2.9 MFS on Mac OS 8 and 9.
+deleting a section. §2.2 a contiguous copy, §2.4 writing
+(parked), §2.6a auto-mount at startup, §2.7 the log reader, §2.8 image
+formats, §2.9 MFS on Mac OS 8 and 9.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in this file will not find it.
@@ -79,9 +79,9 @@ a machine stops with nothing on the screen.
 | mounting on a Macintosh at all | M4, M5, M11 |
 | fragmentation, seams, `sectorSkew` | M7, M8, M33 |
 | the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45 |
-| ISO 9660 and High Sierra | M10, M19, M22, M24, M35 |
+| ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50 |
 | MFS | M25 |
-| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48 |
+| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M50 |
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17 |
 | writing and the shadow (parked) | M26, M27, M28 |

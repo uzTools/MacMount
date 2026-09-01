@@ -947,8 +947,8 @@ one run.
 
 **Nothing in MacMount changed to make any of it happen.** The driver
 presents 512-byte blocks exactly as it does for HFS, the map is the same
-map, and no code anywhere is selected by file system. That was the bet
-`OPEN_ITEMS.md` §2.3 made and it is the result.
+map, and no code anywhere is selected by file system. That was the bet the
+file-system layer was designed on, and it is the result.
 
 **`root listed` is a measurement and not decoration.** The first run
 mounted the volume, reported `MACMOUNT TEST` and 23 blocks — and had an
@@ -1048,18 +1048,27 @@ that is the path that deletes the shadow file.
 | MMLog's Quit gives the Finder back | ✓ | ✓ |
 
 And **Install**, which mounts nothing either and is not about an image at
-all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor**. The
-other volume holds Apple's three File Access files instead of disk
-images — the disk a user would be holding — and the panel copies them
-into the System Folder.
+all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor** and on
+**System 7.0.1 at 4 MB**. The other volume holds Apple's three File
+Access files instead of disk images — the disk a user would be holding —
+and the panel copies them into where that system keeps extensions.
 
-| | System 6.0.8, 1 MB |
-|---|---|
-| the box names the three files and the disk they come on | ✓ |
-| Standard File opens on the disk the three files are on | ✓ |
-| the panel says **"Installed. Restart to use them."** | ✓ |
-| all three are in the System Folder afterwards | ✓ |
-| each with the type, creator and resource fork the source had | ✓ |
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the box names the three files and the disk they come on | ✓ | ✓ |
+| Standard File opens on the disk the three files are on | ✓ | ✓ |
+| the panel says **"Installed. Restart to use them."** | ✓ | ✓ |
+| all three are where that system keeps them afterwards | ✓ System Folder | ✓ Extensions |
+| each with the type, creator and resource fork the source had | ✓ | ✓ |
+
+**The second system is what made the fourth row two answers rather than
+one.** Where the files go is `extfs_destination` in `mac/mm_mac.c`, and
+it asks whether `_FindFolder` is there rather than what the system
+version is: System 6 falls through to `SysEnvirons` and the files land
+loose in the System Folder, System 7 gets an Extensions folder back and
+they land in it, beside AppleShare and Speech Manager. One code path and
+no version test — but until this run only one of its two branches had
+ever executed, and a branch nothing has run is not a branch that works.
 
 The first row is the alert, photographed whole: three files named, the
 disk named — "Macintosh CD-ROM Setup", which is the volume label of the
@@ -1070,7 +1079,8 @@ never drawn, which is why both of its text items now have more lines
 than the text needs: the disk labels are a list and the list grows.
 
 The last two rows are read off the boot disk image with `hdir` after the
-Shut Down that flushed it, and compared against the *source* volume
+Shut Down that flushed it — `System Folder` on System 6, `System
+Folder:Extensions` on System 7, both listed whole in the run's output — and compared against the *source* volume
 rather than against numbers written down here: type INIT, creator ufox
 and 34692 bytes of resource fork for Foreign File Access, type thng and
 17699 and 18089 for the two modules, data forks empty. A copy that lost the resource fork or the type would leave three
@@ -1082,14 +1092,16 @@ the machine again on the disk the install wrote — which is the restart,
 Mini vMac having ejected its images on a Restart inside a run
 (`MACOS-NOTES.md`) — and mounts `iso_basic.iso` from the panel:
 
-| | System 6.0.8, 1 MB |
-|---|---|
-| the image is identified: "Raw image, ISO 9660, 46K" | ✓ |
-| Mount puts `MACMOUNT TEST` on the desktop | ✓ |
-| the Finder opens it: 2 items, `README.TXT`, `DATA.BIN`, 46K in disk | ✓ |
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the image is identified: "Raw image, ISO 9660, 46K" | ✓ | ✓ |
+| Mount puts `MACMOUNT TEST` on the desktop | ✓ | ✓ drive 7 |
+| the Finder opens it: 2 items, `README.TXT`, `DATA.BIN`, 46K in disk | ✓ | ✓ |
 
-**That is the same image, on the same machine, that answered `-57` two
-runs earlier**, and what changed in between is three files copied by
+**That is the same image, on the same machine, that the machine refused
+two runs earlier** — `-57` on System 6.0.8 and `-58` on System 7.0.1,
+which are the two numbers the sections above have for a system with no
+translator — and what changed in between is three files copied by
 clicking a button in the panel. Nothing of Apple's is in this
 repository: the run supplies them out of `vmac/extfs/`, which
 `tools/vmac/setup.sh` fetched, exactly as a user supplies their own disk.
@@ -1405,8 +1417,9 @@ The file is called `A Test.img` on the volume and the panel calls it a
 "2352-byte CD track, ISO 9660, 42K" with the volume name `MACMOUNT TEST`
 read out of the image, which is detection by content demonstrated through
 the interface rather than in the core. Then Mount says "The system
-refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3
-describes, reported by number instead of nothing happening.
+refused: error -57" — `noMacDskErr`, which is what a machine with no
+translator installed says, reported by number instead of nothing
+happening.
 
 **A 1.4 MB image mounts, and it had never run anywhere before.** Not on a
 Macintosh and not in the probe tiers either — `hfs_1440k.img` was the one
@@ -1433,8 +1446,9 @@ a format name. It mounts as `Test Volume` and the Finder lists the
 **A refusal by number, after the image was identified.**
 `iso_basic.iso` is described as "Raw image, ISO 9660, 42K" with the volume
 name `MACMOUNT TEST` out of the image, and Mount reports "The system
-refused: error -57" — `noMacDskErr`, the state `OPEN_ITEMS.md` §2.3 is
-about on a machine with no translator installed. Naming the image and
+refused: error -57" — `noMacDskErr`, which is what a machine with no
+translator installed says; **With Apple's external file system
+installed**, below, is the same image after one. Naming the image and
 then the error is what makes a refusal actionable; the alternative is a
 button that appears not to work.
 
@@ -1619,11 +1633,12 @@ corrected. An image made from a real disk already has one. See
   is not here". No fixture does this.
 - **Multi-session discs.** A cue sheet describes tracks and not sessions,
   and nothing has been in front of a second session's volume descriptor.
-- **Installing the modules on System 7 or above.** The panel's Install
-  button has run on System 6.0.8 only, where extensions go loose in the
-  System Folder. On System 7 they belong in the Extensions folder and
-  `extfs_destination` takes its other branch — `FindFolder` rather than
-  `SysEnvirons` — which has never executed. `OPEN_ITEMS.md` §2.3.
+- **Installing the modules on Mac OS 8 or 9.** Both branches of
+  `extfs_destination` have now run — System 6.0.8 into the System Folder
+  and System 7.0.1 into Extensions — and above those there is nothing to
+  install, because Mac OS 8.1 and 9 ship all three in the System. So the
+  button has never been pressed there, and what it would do is find them
+  already present and say so.
 - **A UDF disc, refused by name on a machine.** `udf_disc.img` is
   recognised on the host and under qemu; nothing has put it in front of
   the panel, and no real UDF disc has been in front of anything here.

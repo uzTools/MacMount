@@ -121,8 +121,8 @@ def main():
     ap.add_argument("--extfs", action="store_true",
                     help="install Apple's Foreign File Access and its two "
                          "File Access modules in the System Folder, so that "
-                         "an ISO 9660 volume has something to claim it — "
-                         "OPEN_ITEMS 2.3.  Also tells MMProbe to leave "
+                         "an ISO 9660 volume has something to claim it.  "
+                         "Also tells MMProbe to leave "
                          "ToExtFS alone, since its measuring stub declines "
                          "every volume and would decline this one")
     ap.add_argument("--stock-extfs", action="store_true",

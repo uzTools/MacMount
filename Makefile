@@ -308,6 +308,15 @@ maccdev: cdev macapp
 	    --image fixtures/iso_basic.iso
 	python3 tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso \
 	    --reuse-boot --no-prime --until open
+	# And the same pair on System 7, which is the other branch of
+	# extfs_destination: System 6 falls through to SysEnvirons and the
+	# files land loose in the System Folder, System 7 gets an Extensions
+	# folder out of FindFolder and they land in that.  One code path, two
+	# destinations, and neither of them a version test.
+	python3 tools/vmac/panel.py --install --system 7 \
+	    --image fixtures/iso_basic.iso
+	python3 tools/vmac/panel.py --system 7 --image fixtures/iso_basic.iso \
+	    --reuse-boot --no-prime --until open
 	python3 tools/vmac/panel.py --system 6 --no-prime --unload
 	python3 tools/vmac/panel.py --system 7 --no-prime --unload
 	# And the sequence decision 35 tells the user to perform, end to

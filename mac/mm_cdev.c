@@ -109,8 +109,8 @@
  * control here that is not about an image: it copies Apple's three File
  * Access files out of a disk the user picked into the System Folder, so
  * that an ISO 9660 image has something on the machine that can read it.
- * OPEN_ITEMS 2.3; the sentence that sends the user to it is the one
- * mm_extfs_hint_text writes after a refused mount.
+ * The sentence that sends the user to it is the one mm_extfs_hint_text
+ * writes after a refused mount.
  */
 #define kInstallBtn    14
 
@@ -1004,9 +1004,9 @@ static void do_unload(MMPanel *pan)
 
 /*
  * Copy Apple's three File Access files out of a disk of the user's into
- * the System Folder.  OPEN_ITEMS 2.3 has why this is legitimate where
- * bundling them is not: nothing of Apple's is shipped, the user supplies
- * their own copy, and this carries it the last few inches.
+ * the System Folder.  Why this is legitimate where bundling them is
+ * not: nothing of Apple's is shipped, the user supplies their own copy,
+ * and this carries it the last few inches.
  *
  * An alert first, because Standard File cannot say what to look for: it
  * asks for a file and shows a list of whatever disk it opened on.  The
