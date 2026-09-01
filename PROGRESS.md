@@ -3006,9 +3006,17 @@ With one volume mounted at the 1 MB floor the heap had 4482 bytes free
 and a largest block of 3196; the second `PBMountVol` filled the screen
 with stripes. Four megabytes died identically — that heap is fixed at
 boot — and System 7.0.1 mounted both. So `.MacMount` takes a mount slot
-at Open only if a reserve survives it (the floor now takes one and hands
-back 1.5 KB: `open -32 1`, free 4482 → 5980), and the panel refuses a
-mount whose memory is not there, by name and with the number.
+at Open only if a reserve survives it: the floor takes one, hands back
+1.5 KB (`open -32 1`, free 4482 → 5980), and refuses the second mount
+with `fBsyErr`.
+
+A free-space threshold in the panel was tried first and taken back out,
+which is the part worth keeping. The mount that crashed had 2118 bytes
+free; the mount that worked, with the first volume already unmounted,
+had 2732 — a few hundred bytes apart and opposite in meaning, because
+what decides it is whether a VCB-sized hole was just freed. It refused a
+mount that would have succeeded, in the standard sequence, on the first
+run after it went in.
 
 ### What ran
 
@@ -3018,4 +3026,46 @@ holds a mounted volume. Two volumes on the desktop together on System
 7.0.1; on System 6.0.8 at the floor, "Not enough system memory to mount
 another volume. 2118 bytes free in the system heap." — and a machine that
 is still running. `VERIFIED.md` has the table.
+
+## M52a — the bottom comes off, and the rows become objects
+
+Four changes asked for after M52 was on the screen, and the first is the
+one that moved the rest.
+
+**The three lines of report are gone.** They repeated the row above them,
+and with no selection in the panel they could only ever describe the last
+image touched — a sentence under three rows is about none of them. What
+they carried that a row cannot — a refusal that needs eighty characters
+and an action, a truncated volume's full name (decision 15), the path
+(decision 14) — is now an **alert**, which appears when something fails
+and not otherwise. A mount that works says nothing: the button says
+Unmount and the volume is on the desktop. The one thing that was a
+constant rather than a report — that every mount is read-only, which is
+decision 3's reason for an inactive control — moved into the sentence at
+the top of the panel.
+
+**The 56 pixels went into the rows, not into a fourth row.** A row is 64
+pixels now and its middle line runs the full width of the row, 203
+pixels, because nothing is beside it: the buttons are above and below.
+That line holds the container, the file system, the size and a
+mixed-mode disc's track count, which is where the audio tracks are
+counted and displayed. Four cramped rows would have left it 21
+characters, which does not hold "Disk Copy 4.2, HFS, 800K".
+
+**Each image is boxed rather than ruled off.** One thin rectangle a pixel
+outside everything the row is showing, computed from the items themselves
+by `row_extent` — no coordinate repeated out of the DITL. An empty list
+is a frame with nothing in it.
+
+**And a small floppy in front of the name**, drawn rather than plotted
+from a resource: `CopyBits` from an icon needs the destination port's
+BitMap, and a port is a `GrafPort` on System 6 and a `CGrafPort` from
+System 7 on, where `portBits` is a PixMap handle wearing a BitMap's
+clothes. A dozen QuickDraw calls have none of that in them and look the
+same everywhere.
+
+The alert taught the same lesson the panel had already learned twice: it
+draws in the SYSTEM font, not the panel's Geneva 9, so "Path: extents +
+Device Manager, 2K buffer, async" was 340 pixels in a 280-pixel box and
+the first version of the box said "...2K" and stopped.
 

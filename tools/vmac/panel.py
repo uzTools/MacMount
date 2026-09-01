@@ -608,6 +608,24 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*IMAGE_VOL_CLOSE[system])
         mac.shot("volume-window-closed", settle=2.0)
 
+    def dismiss(tag=None):
+        """Put MacMount's message box away.
+
+        Everything the panel has to SAY is in a modal box now — the three
+        lines across its bottom are gone, because they repeated the row
+        above them and, with nothing selected, could only ever describe
+        the last image touched. A box is modal: until it goes, no click
+        of ours lands anywhere, on the panel or in the Finder.
+
+        So every step that provokes a refusal ends here, and the steps
+        that do not provoke one must NOT call this — the OK point is over
+        the panel, and a click there with no box up presses a row's
+        button.
+        """
+        mac.click(*ALERT_OK)
+        if tag:
+            mac.shot(tag, settle=2.0)
+
     def install():
         """The one button that is not about an image.
 
@@ -639,11 +657,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("install-standard-file", settle=3.0)
 
     def installed():
-        # The frame the run exists for: the panel's own report of what it
-        # did.  Photographed on its own rather than trusted from the
-        # "chosen" frame, because Standard File takes a moment to go and
-        # the copy happens after it does.
+        # The frame the run exists for: the panel's report of what it did,
+        # which is a box now — Install changes nothing else on the screen,
+        # so a report is the whole of what the click produces.
+        # Photographed on its own rather than trusted from the "chosen"
+        # frame, because Standard File takes a moment to go and the copy
+        # happens after it does.
         mac.shot("installed", settle=3.0)
+        dismiss()
 
     def reactivate_panel():
         """Bring the panel back to the front, and nothing else.
@@ -928,7 +949,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         volume is still there afterwards, which is the whole difference.
         """
         mac.click(*UNMOUNT_BTN[system])
+        # The refusal, and what to do about it, in the box: "A file on the
+        # volume is still open. Dragging the volume to the Trash unmounts
+        # it." It has to go before the Trash drag can be delivered.
         mac.shot("unmount-busy", settle=3.0)
+        dismiss()
 
     def trash():
         """Unmount the way decision 16 says the volume should be unmounted.
@@ -1052,6 +1077,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """
         mac.click(*row_btn(system, 1, "mount"))
         mac.shot("mounted-both", settle=3.0)
+        # On the floor this is where the panel says the machine has room
+        # for one volume at a time, and that is a box to put away: the
+        # driver was given ONE mount slot at Open, because taking a second
+        # would have left the File Manager without the system heap to
+        # mount a volume in.  System 7's heap grows, so it took four and
+        # this mounts and says nothing.
+        if system == "6":
+            dismiss("second-mount-refused")
 
     def both_on_desktop():
         """Close the panel and photograph the desktop.
@@ -1364,19 +1397,33 @@ LOAD_BTN = {s: item_centre(s, 36, 89, 56, 199) for s in CP_ORIGIN}
 INSTALL_BTN = {s: item_centre(s, 36, 255, 56, 318) for s in CP_ORIGIN}
 
 # The list, which is where everything about an image now happens: three
-# rows of 44 pixels starting at y=59, each with its own Unload and its own
+# rows of 64 pixels starting at y=59, each with its own Unload and its own
 # Mount — and Mount is the same button as Unmount, retitled.  Row 0 is
 # what every sequence here uses, because a sequence that loads one image
 # is looking at row 0; the function is what a multi-image run needs.
-ROW_TOP, ROW_HEIGHT = 59, 44
+ROW_TOP, ROW_HEIGHT = 59, 64
 
 
 def row_btn(system, slot, which):
     """Unload or Mount, in row `slot`.  Rectangles from mac/mm_cdev.r."""
     top = ROW_TOP + slot * ROW_HEIGHT
     if which == "unload":
-        return item_centre(system, top + 1, 227, top + 21, 297)
-    return item_centre(system, top + 23, 227, top + 43, 297)
+        return item_centre(system, top + 4, 227, top + 24, 297)
+    return item_centre(system, top + 42, 227, top + 62, 297)
+
+
+# OK in the box the panel puts up when something fails.
+#
+# The panel has no lines of text across its bottom any more — they
+# repeated the row above them and, with nothing selected, could only ever
+# describe the last image touched — so everything it has to SAY is in this
+# box, and a step that provokes a refusal has to put the box away before
+# the next click can land anywhere at all.
+#
+# Global coordinates, like the Install box and for the same reason: the
+# ALRT is noAutoCenter, so it lands in the same place on both systems.
+# ALRT {100, 96} + the DITL's OK at {100, 240, 120, 300}.
+ALERT_OK = (96 + (240 + 300) // 2, 100 + (100 + 120) // 2)
 
 
 UNLOAD_BTN = {s: row_btn(s, 0, "unload") for s in CP_ORIGIN}
@@ -1398,7 +1445,7 @@ INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # to change that is the Finder's Get Info — so nothing clicks it; the
 # coordinates are here because the write sequence below still names them
 # and will need them again if writing comes back.
-WRITE_CHECK = {s: item_centre(s, ROW_TOP + 29, 94, ROW_TOP + 44, 219)
+WRITE_CHECK = {s: item_centre(s, ROW_TOP + 44, 94, ROW_TOP + 60, 219)
                for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —

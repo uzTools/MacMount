@@ -662,11 +662,22 @@ because the System 6 system heap is sized at boot.  System 7's grows, and
 mounts both volumes on the same machine and the same build.
 
 So the number of volumes MacMount can have mounted at once is a property
-of the machine, and both halves of it are asked rather than assumed:
-`.MacMount` takes a mount slot at Open only if the heap still holds
-`MM_DRVR_HEAP_RESERVE` afterwards, and the panel refuses a mount when the
-largest free block is under `MM_MOUNT_HEADROOM` — by name, with the
-number in the sentence.
+of the machine, and it is asked for rather than assumed: `.MacMount`
+takes a mount slot at Open only if the system heap will still give up
+`MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for and handed
+straight back. At the floor that means **one slot**, and the second
+mount is then refused by the driver with `fBsyErr`, which the panel
+turns into "This machine has room for one volume at a time."
+
+A threshold in the panel was tried first — refuse a mount when the
+largest free block is under 4 KB — and it is instructive that it did not
+work. The mount that crashed the machine had 2118 bytes; the mount that
+succeeded, with the first volume already unmounted, had 2732. The two
+cases are a few hundred bytes apart and mean opposite things, because
+what decides it is not how much is free but whether a VCB-sized hole was
+just freed. **The free-space number cannot answer the question; the slot
+count can**, because it is decided once, at Open, when there is
+something to compare against.
 
 *Symptom:* a machine that dies on the SECOND mount, having done the first
 one perfectly, and dies identically with four times the RAM.

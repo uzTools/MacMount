@@ -133,37 +133,13 @@
 #define kRowItem(slot, which)  ((short)(kRowBase + (slot) * kRowItems + (which)))
 
 /*
- * The three lines at the bottom, one subject each, and that division is
- * what makes them fit.
- *
- *   kImageText   what the image IS, in full: the container, the file
- *                system, the size, how many pieces the file is in.  The
- *                row above had 142 pixels for it and this has 229.
- *   kVolumeText  what the MOUNT is: where it landed, whether it is
- *                read-only, and the volume's whole name when the name it
- *                will display under is a truncation of it (decision 15).
- *                Two lines deep, because it is also where a refusal
- *                explains itself and those sentences are long.
- *   kPathText    which path is being used (decision 14).  The odd one of
- *                the three: it describes the machine rather than any
- *                image, so it stands with nothing loaded at all.
- *
- * Decisions 14 and 15 shared one line before there was a list, and an
- * ISO 9660 volume identifier may be 32 characters on its own — long
- * enough to push the path off the line whose whole purpose is to be
- * quoted in a bug report.
- */
-#define kImageText      (kRowBase + kRowItems * kRowsVisible)
-#define kVolumeText     (kImageText + 1)
-#define kPathText       (kImageText + 2)
-
-/*
- * The frame around the list, and the divider under the Load button: a
- * user item, which is a rectangle plus a procedure of ours that the
- * Dialog Manager calls whenever that rectangle has to be drawn — so the
- * frame arrives in the same update as the items inside it, in the right
- * order, with no guess about whether updateDev comes before or after the
- * Dialog Manager has drawn.
+ * The frame around the list, the divider under the buttons, a box around
+ * each occupied row and the small floppy in it: a user item, which is a
+ * rectangle plus a procedure of ours that the Dialog Manager calls
+ * whenever that rectangle has to be drawn — so all of it arrives in the
+ * same update as the items inside it, in the right order, with no guess
+ * about whether updateDev comes before or after the Dialog Manager has
+ * drawn.
  *
  * LAST, and that is not tidiness.  Its rectangle contains every row and
  * both buttons above them, and the Dialog Manager hit-tests items in
@@ -175,7 +151,21 @@
  * that had ignored the mouse.  Anything whose rectangle overlaps another
  * item's belongs after it.
  */
-#define kListFrame      (kImageText + 3)
+#define kListFrame      (kRowBase + kRowItems * kRowsVisible)
+
+/*
+ * The box that says what went wrong, in mac/mm_cdev.r.
+ *
+ * There were three lines of report across the bottom of the panel and
+ * they are gone: they repeated what the row above them already said, and
+ * with no selection in this panel they could only ever describe the last
+ * image touched.  What they carried that a row cannot — a sentence that
+ * is eighty characters and actionable, a truncated volume's full name
+ * (decision 15), and the path (decision 14) — is here instead, and only
+ * when there is something to say.  Success stays wordless: the button
+ * says Unmount and the volume is on the desktop.
+ */
+#define kMMSayAlert     4065
 
 /*
  * The box Install puts up when it has NOT found the files, in
@@ -261,8 +251,8 @@ typedef struct {
     Str63       fileName;
 
     /* What the row shows on its second line, already cut to the width
-       the row has — the full version goes to kImageText when this row is
-       what the user last acted on. */
+       the row has: it is 203 pixels wide and holds the container, the
+       file system, the size and a mixed-mode disc's track count. */
     Str63       typeText;
 
     short       driveNum;        /* the drive it is mounted on, or 0    */
@@ -542,12 +532,50 @@ static void fit_line(unsigned char *s, short width)
 }
 
 /*
+ * What else is on the disc, which for a CD image is not a detail.
+ *
+ * A mixed-mode disc — a data track and the soundtrack after it, which is
+ * a great many Macintosh CD-ROMs — mounts from a bare .bin looking
+ * exactly like a single-track disc, and a panel that says nothing about
+ * the audio is telling the user there is none.  So the sentence is
+ * produced whenever the image is a CD track, and when no sheet was found
+ * it says so, with what to pick instead.
+ *
+ * It goes on the VOLUME line rather than beside the description, and
+ * only when that line has room for a second sentence — see report_load.
+ * Nothing here is a decision: capture settled all of it, once, and this
+ * is the sentence it wrote.
+ */
+static void describe_tracks(MMPanel *pan, unsigned char *out)
+{
+    const MMImageInfo *info = &pan->cap.info;
+
+    pset(out, "");
+    /* A floppy image has no tracks to describe, and a line about them
+       would be a line about nothing. */
+    if (pan->cap.cueState == kMMCueAbsent
+        && info->container != kMMContainerRaw2352
+        && info->container != kMMContainerRaw2448)
+        return;
+
+    pcat(out, "Tracks: ");
+    if (pan->cap.cueState == kMMCueUsed)
+        pcat(out, pan->cap.tracks);
+    else
+        pcat(out, mm_cue_state_text(pan->cap.cueState));
+}
+
+/* ------------------------------------------------------------------ */
+/* The three lines at the bottom                                       */
+/* ------------------------------------------------------------------ */
+
+/*
  * What the image IS, from the capture that is in hand.
  *
  * Both callers have just run a capture into pan->cap, which is the only
  * time this can be answered at all: a row does not keep one (see MMRow),
- * so this text is built at the moment of the action and then held as
- * pan->imageLine until the next one.
+ * so this text is built at the moment of the action and cut to the row's
+ * middle line, which is 203 pixels and holds all of it.
  */
 static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 {
@@ -609,131 +637,60 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
         pcat(out, ", partition ");
         pcatnum(out, (long)info->partIndex + 1);
         pcat(out, " of ");
-        pcat(out, "");
         pcatnum(out, (long)info->partCount);
+    }
+
+    /*
+     * And what else is on the disc, on the same line, because that line
+     * is 203 pixels wide and it is the only place a list can say it.
+     * CLAUDE.md asks for a disc's audio tracks to be counted and
+     * displayed; this is where they are displayed.
+     */
+    {
+        Str255 tracks;
+
+        describe_tracks(pan, tracks);
+        if (tracks[0] != 0) {
+            pcat(out, ", ");
+            pcatp(out, tracks);
+        }
     }
 }
 
 /*
- * What else is on the disc, which for a CD image is not a detail.
+ * Say something, and wait until it has been read.
  *
- * A mixed-mode disc — a data track and the soundtrack after it, which is
- * a great many Macintosh CD-ROMs — mounts from a bare .bin looking
- * exactly like a single-track disc, and a panel that says nothing about
- * the audio is telling the user there is none.  So the sentence is
- * produced whenever the image is a CD track, and when no sheet was found
- * it says so, with what to pick instead.
+ * Everything this panel has to say in words now arrives here, because a
+ * list has no line that belongs to one image: a sentence under four rows
+ * is about none of them.  So a failure interrupts — which is what a
+ * Macintosh does with a failure — and success says nothing at all.
  *
- * It goes on the VOLUME line rather than beside the description, and
- * only when that line has room for a second sentence — see report_load.
- * Nothing here is a decision: capture settled all of it, once, and this
- * is the sentence it wrote.
+ * The path goes in every one of them (decision 14).  It is the user's
+ * diagnostic and our bug-report channel, and this is the moment somebody
+ * is about to write one.
  */
-static void describe_tracks(MMPanel *pan, unsigned char *out)
+static void say(MMPanel *pan, const unsigned char *message)
 {
-    const MMImageInfo *info = &pan->cap.info;
+    Str255  path;
+    GrafPtr save;
 
-    pset(out, "");
-    /* A floppy image has no tracks to describe, and a line about them
-       would be a line about nothing. */
-    if (pan->cap.cueState == kMMCueAbsent
-        && info->container != kMMContainerRaw2352
-        && info->container != kMMContainerRaw2448)
-        return;
+    pset(path, "Path: extents + Device Manager, ");
+    pcatnum(path, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
+    pcat(path, "K buffer, ");
+    pcat(path, pan->spec.asyncReads ? "async" : "sync");
 
-    pcat(out, "Tracks: ");
-    if (pan->cap.cueState == kMMCueUsed)
-        pcat(out, pan->cap.tracks);
-    else
-        pcat(out, mm_cue_state_text(pan->cap.cueState));
+    GetPort(&save);
+    ParamText(message, path, (ConstStr255Param)"\p", (ConstStr255Param)"\p");
+    (void)Alert(kMMSayAlert, (ModalFilterUPP)0);
+    SetPort(save);
 }
 
-/* ------------------------------------------------------------------ */
-/* The three lines at the bottom                                       */
-/* ------------------------------------------------------------------ */
-
-/*
- * How much of the SYSTEM heap is left, and the biggest block in it.
- *
- * Not a curiosity.  A System 6 system heap is fixed at boot and does not
- * grow with RAM (MACOS-NOTES.md), and everything a mount needs comes out
- * of it: the driver's state, the File Manager's control block and volume
- * buffers for the new volume, and this panel's own storage.  A machine
- * that has run out has no way to say so — the File Manager's allocations
- * are not all checked — so the only safe thing is to ask before mounting
- * rather than to find out afterwards.
- *
- * FreeMem is the total and MaxBlock the largest run; the second is the
- * one that decides whether an allocation succeeds, because a heap this
- * small fragments (decision 34).
- */
-static void sys_heap(long *freeOut, long *biggestOut)
+static void say_c(MMPanel *pan, const char *message)
 {
-    THz save = GetZone();
+    Str255 s;
 
-    SetZone(LMGetSysZone());   /* the low-memory global, not the glue */
-    *freeOut    = FreeMem();
-    *biggestOut = MaxBlock();
-    SetZone(save);
-}
-
-/*
- * How much system heap a mount needs before it is safe to ask for one.
- *
- * Measured, and the measurement is the whole reason this exists: with one
- * volume mounted on a Macintosh Plus at the 1 MB floor the System 6
- * system heap has 4482 bytes free and a largest block of 3196, and the
- * second PBMountVol takes the machine down — screen full of stripes, no
- * error, nothing to report.  The System 6 File Manager does not check
- * every allocation it makes, so running that heap out is not an error
- * path, it is a crash.
- *
- * 4096 rather than the 3196 that failed: the number that matters is the
- * largest block, the mount's own appetite is not a constant we control,
- * and the cost of being wrong in one direction is a refusal the user can
- * read while the other is a machine that stops.
- *
- * This is decision 12 with a number in it — simultaneous mounts are an
- * addition gated by capability — and the gate is measured on the machine
- * rather than by asking which system this is (decision 13).  A System 7
- * heap grows, so it passes and mounts both; a Plus at the floor does not,
- * so it says so.
- */
-#define MM_MOUNT_HEADROOM  4096L
-
-/*
- * The report of an action, written where it is displayed.
- *
- * There is no selection in this panel and nothing is the "current" image:
- * the bottom describes what the user just DID, exactly as the old
- * single-image panel's status line did, and the next action replaces it.
- * So it is set at the moment of the action and left alone afterwards —
- * the Dialog Manager keeps the text, refresh never touches it, and a
- * redraw caused by something else cannot make it say something else.
- *
- * A null pointer means "leave that line as it is", which is how an action
- * that has nothing new to say about the image keeps what the last one
- * found out.
- */
-static void report(DialogPtr dlg, short base, const unsigned char *image,
-                   const unsigned char *volume)
-{
-    if (image != 0)
-        set_text(dlg, base, kImageText, image);
-    if (volume != 0)
-        set_text(dlg, base, kVolumeText, volume);
-}
-
-static void report_c(DialogPtr dlg, short base, const char *image,
-                     const char *volume)
-{
-    Str255 a, b;
-
-    if (image != 0)
-        pset(a, image);
-    if (volume != 0)
-        pset(b, volume);
-    report(dlg, base, image != 0 ? a : 0, volume != 0 ? b : 0);
+    pset(s, message);
+    say(pan, s);
 }
 
 /* ------------------------------------------------------------------ */
@@ -815,38 +772,123 @@ static MMRow *row_add(MMPanel *pan)
  * of ours to keep true.  So an empty list is a frame with nothing in it,
  * which is what it should look like: no rules ruled across nothing.
  */
+/*
+ * A small floppy disk, drawn rather than plotted from a resource.
+ *
+ * Drawn because CopyBits from an icon needs the destination port's
+ * BitMap, and a port is a GrafPort on System 6 and a CGrafPort from
+ * System 7 on — `portBits` on the second is a PixMap handle wearing a
+ * BitMap's clothes, and reading it as one is the classic way to draw
+ * garbage on a colour machine.  Sixteen pixels of diskette is a dozen
+ * QuickDraw calls with none of that in them, and it looks the same on
+ * every system this runs on.
+ *
+ * The shape is the one the Finder shows in a small icon: the body, the
+ * shutter with its slot at the top, and the label across the bottom.
+ */
+static void draw_floppy(const Rect *where)
+{
+    Rect body = *where, part;
+
+    PenNormal();
+    FrameRect(&body);
+
+    /* the shutter, with the slot cut out of it */
+    SetRect(&part, (short)(body.left + 4), (short)(body.top + 1),
+                   (short)(body.right - 4), (short)(body.top + 6));
+    PaintRect(&part);
+    SetRect(&part, (short)(body.left + 5), (short)(body.top + 2),
+                   (short)(body.left + 7), (short)(body.top + 6));
+    EraseRect(&part);
+
+    /* the label, with two lines written on it */
+    SetRect(&part, (short)(body.left + 3), (short)(body.bottom - 7),
+                   (short)(body.right - 3), (short)(body.bottom - 1));
+    EraseRect(&part);
+    FrameRect(&part);
+    MoveTo((short)(part.left + 2), (short)(part.top + 2));
+    LineTo((short)(part.right - 3), (short)(part.top + 2));
+    MoveTo((short)(part.left + 2), (short)(part.top + 4));
+    LineTo((short)(part.right - 3), (short)(part.top + 4));
+}
+
+/* Everything in a row, as one rectangle: the union of the items that are
+   showing.  A hidden item's rectangle has been moved 16384 pixels to the
+   right by HideDialogItem, so it is left out rather than swallowing the
+   answer. */
+static void row_extent(DialogPtr dlg, short base, short slot, Rect *out)
+{
+    short which;
+
+    SetRect(out, 0, 0, 0, 0);
+    for (which = 0; which < kRowItems; which++) {
+        Rect box;
+
+        (void)item_handle(dlg, base, kRowItem(slot, which), &box);
+        if (box.left > 8192)
+            continue;
+        if (out->right == 0)
+            *out = box;
+        else
+            UnionRect(out, &box, out);
+    }
+}
+
 static pascal void draw_list(WindowPtr wp, short item)
 {
     DialogPtr dlg  = (DialogPtr)wp;
     short     base = (short)(item - kListFrame);
-    Rect      frame, box;
+    Rect      frame, bar, box;
     short     slot;
 
-    if (item_handle(dlg, base, kListFrame, &frame) == 0 && frame.right == 0)
-        return;
+    /*
+     * The list's rectangle is this item's left and right and the scroll
+     * bar's top and bottom: the bar runs the full height of the list, so
+     * asking it is asking the DITL rather than repeating a number that
+     * lives there.
+     */
     (void)item_handle(dlg, base, kListFrame, &frame);
+    (void)item_handle(dlg, base, kScrollBar, &bar);
 
     PenNormal();
+
     /* The divider under the Load button, at the top of this item's own
        rectangle, so it is inside the region the Dialog Manager will
        invalidate for us. */
     MoveTo(frame.left, frame.top);
     LineTo((short)(frame.right - 1), frame.top);
 
-    (void)item_handle(dlg, base, kScrollBar, &box);
-    box.left = frame.left;
+    box = bar;
+    box.left  = frame.left;
     box.right = frame.right;
     FrameRect(&box);
 
-    for (slot = 0; slot < kRowsVisible - 1; slot++) {
-        Rect here, next;
+    /*
+     * Then each occupied row: its own box, and the floppy in front of its
+     * name.
+     *
+     * A box around each image rather than rules between them, because
+     * what the list holds is objects and not lines of text — and an empty
+     * list is then a frame with nothing in it rather than a frame ruled
+     * into empty slots.  The box is one pixel outside everything the row
+     * is showing, which is measured from the items themselves: nothing
+     * here repeats a coordinate that lives in the DITL.
+     */
+    for (slot = 0; slot < kRowsVisible; slot++) {
+        Rect name, icon, extent;
 
-        (void)item_handle(dlg, base, kRowItem(slot, kRowName), &here);
-        (void)item_handle(dlg, base, kRowItem(slot + 1, kRowName), &next);
-        if (here.left > 8192 || next.left > 8192)
-            break;                    /* nothing below: no rule to draw */
-        MoveTo((short)(box.left + 1), (short)(next.top - 2));
-        LineTo((short)(box.right - 2), (short)(next.top - 2));
+        (void)item_handle(dlg, base, kRowItem(slot, kRowName), &name);
+        if (name.left > 8192)
+            continue;                   /* an empty row draws nothing */
+
+        SetRect(&icon, (short)(name.left - 20), (short)(name.top + 1),
+                       (short)(name.left - 4),  (short)(name.top + 17));
+        draw_floppy(&icon);
+
+        row_extent(dlg, base, slot, &extent);
+        UnionRect(&extent, &icon, &extent);
+        InsetRect(&extent, -1, -1);
+        FrameRect(&extent);
     }
 }
 
@@ -1103,55 +1145,33 @@ static void reread_locks(MMPanel *pan)
 }
 
 /*
- * The sentence a loaded row puts on the volume line, which is also where
- * the tick box's reason lives (decision 3) — there is no room beside a
- * tick box that is one of five items in a 44-pixel-tall row, and the
- * reason a control is disabled is worth more than the pixels it would
- * cost to repeat it three times.
+ * Loading marks the image read-only in the file system, and when that
+ * fails the user has to be told: the tick box then shows the file as it
+ * actually is — not locked — and without this nothing says why.  A
+ * locked host disk and a file server with no write access are the two
+ * ordinary reasons, and neither is ours to fix.
+ *
+ * A load that works says nothing at all.  The row is the report.
  */
-static void report_ready(MMPanel *pan, DialogPtr dlg, short base,
-                         const MMRow *r)
+static void report_lock(MMPanel *pan, const MMRow *r)
 {
-    Str255 s, extra;
+    Str255 s;
 
-    pset(s, "Ready to mount, read-only. ");
     if (r->fileLocked == 1)
-        pcat(s, "Locked; unlock in Get Info.");
-    else if (r->fileLocked < 0)
-        pcat(s, "The system would not say if it is locked.");
-    else if (r->lockErr != noErr) {
-        /* Loading tried and the file system refused: a locked disk, a
-           server with no write access.  The number is what the user can
-           act on, and it is the OS's rather than ours. */
-        pcat(s, "Could not lock it: error ");
-        pcatnum(s, (long)r->lockErr);
-    }
-    else {
-        /*
-         * Loading locked it and it is not locked now, which means the
-         * user unlocked it — in Get Info, which is what the line above
-         * told them to do.  Saying "could not lock it: error 0" here
-         * would be the panel calling its own advice a failure, and it is
-         * reachable by exactly the sequence the panel recommends.
-         */
-        pcat(s, "Not locked. Change it in Get Info.");
-    }
+        return;                         /* locked, which is what loading is */
 
-    /*
-     * And what else is on the disc, when there is room for it.  A second
-     * sentence is safe in this box and a third is not: it is two lines
-     * deep, every sentence the panel produces is held to one line by
-     * tests/unit_text.c, and two of them therefore fit however they
-     * wrap.  The tracks note is the one that can be dropped, because the
-     * lock reason is decision 3 and this is a detail — and it is only
-     * ever there for a CD image.
-     */
-    describe_tracks(pan, extra);
-    if (extra[0] != 0 && s[0] < 45) {
-        pcat(s, " ");
-        pcatp(s, extra);
+    if (r->fileLocked < 0) {
+        say_c(pan, "The image is loaded, but the system would not say "
+                   "whether the file is locked.");
+        return;
     }
-    report(dlg, base, 0, s);
+    if (r->lockErr != noErr) {
+        pset(s, "The image is loaded, but the file could not be locked: "
+                "error ");
+        pcatnum(s, (long)r->lockErr);
+        pcat(s, ". Lock it yourself in the Finder's Get Info.");
+        say(pan, s);
+    }
 }
 
 static void do_load(MMPanel *pan, DialogPtr dlg, short base)
@@ -1231,15 +1251,20 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */
         mm_mac_capture_close(&pan->cap);
-        report(dlg, base, image, 0);
-        report_c(dlg, base, 0, "Nothing was loaded.");
+        /*
+         * Refused BY NAME, which is the whole point of having names for
+         * them, and said out loud: nothing appears in the list, so
+         * without this the click did nothing for no reason.
+         */
+        pcat(image, " Nothing was loaded.");
+        say(pan, image);
         return;
     }
 
     r = row_add(pan);
     if (r == 0) {                       /* the button is off; belt and braces */
         mm_mac_capture_close(&pan->cap);
-        report_c(dlg, base, 0, "No room for another image.");
+        say_c(pan, "No room for another image. Unload one first.");
         return;
     }
 
@@ -1252,17 +1277,18 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
      * time it is drawn: the description is built from the capture and the
      * capture is scratch, so this is the only moment it exists.
      */
-    report(dlg, base, image, 0);
     {
         Str255 t;
+        Rect   box;
 
-        pset(t, "");
-        pcatp(t, image);
-        /* 142 pixels is the name and type column; the DITL in
-           mac/mm_cdev.r is where that number lives. */
-        fit_line(t, 142);
-        pset(r->typeText, "");
-        pcatp(r->typeText, t);
+        pcopy(t, image, (unsigned char)(sizeof t - 1));
+        /* Cut to the width of the line it will be drawn on, taken from
+           the item rather than repeated here: the DITL in mac/mm_cdev.r
+           is where that number lives, and a copy of it here would go on
+           being the old one after a layout change. */
+        (void)item_handle(dlg, base, kRowItem(0, kRowType), &box);
+        fit_line(t, (short)(box.right - box.left));
+        pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
     }
 
     /*
@@ -1291,7 +1317,7 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
      */
     mm_mac_capture_close(&pan->cap);
     r->fileLocked = row_locked(r);
-    report_ready(pan, dlg, base, r);
+    report_lock(pan, r);
 }
 
 /*
@@ -1310,7 +1336,7 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
  * file system and that is a property of the file now, not of this panel
  * having it open.
  */
-static void do_unload(MMPanel *pan, DialogPtr dlg, short base, short index)
+static void do_unload(MMPanel *pan, short index)
 {
     MMRow *r;
 
@@ -1324,8 +1350,7 @@ static void do_unload(MMPanel *pan, DialogPtr dlg, short base, short index)
         (void)mm_mac_close_file(r->imageRefNum);
         r->imageRefNum = 0;
     }
-    row_remove(pan, index);
-    report_c(dlg, base, "", "Unloaded. The file is still locked.");
+    row_remove(pan, index);        /* and the row going is the report */
 }
 
 /*
@@ -1437,8 +1462,7 @@ static pascal Boolean install_filter(DialogPtr dlg, EventRecord *ev,
  * which is right — a panel still saying "Installed." after a mount would
  * be answering a question nobody had just asked.
  */
-static void install_report(DialogPtr dlg, short base,
-                           MMInstallOutcome how, OSErr err)
+static void install_report(MMPanel *pan, MMInstallOutcome how, OSErr err)
 {
     Str255 s;
 
@@ -1449,20 +1473,19 @@ static void install_report(DialogPtr dlg, short base,
     } else {
         pcat(s, mm_install_text(how));
     }
-    report(dlg, base, 0, s);
+    say(pan, s);
 }
 
-static void install_from(MMPanel *pan, DialogPtr dlg, short base,
-                         short vRefNum, long dirID)
+static void install_from(MMPanel *pan, short vRefNum, long dirID)
 {
     OSErr            err = noErr;
     MMInstallOutcome how = mm_mac_install_extfs(vRefNum, dirID, &pan->work,
                                                 &err);
 
-    install_report(dlg, base, how, err);
+    install_report(pan, how, err);
 }
 
-static void do_install(MMPanel *pan, DialogPtr dlg, short base)
+static void do_install(MMPanel *pan)
 {
     MMInstallScan scan;
     DialogPtr     box;          /* the modal box, not the panel */
@@ -1482,7 +1505,7 @@ static void do_install(MMPanel *pan, DialogPtr dlg, short base)
      * that should not have appeared.
      */
     if (mm_mac_extfs_installed()) {
-        install_report(dlg, base, kMMInstallPresent, noErr);
+        install_report(pan, kMMInstallPresent, noErr);
         return;
     }
 
@@ -1493,7 +1516,7 @@ static void do_install(MMPanel *pan, DialogPtr dlg, short base)
     /* Everything already mounted, before the box: the disk is usually in
        the machine by the time anybody presses this. */
     if (scan_new_volumes(&scan)) {
-        install_from(pan, dlg, base, scan.foundVRef, scan.foundDir);
+        install_from(pan, scan.foundVRef, scan.foundDir);
         return;
     }
 
@@ -1531,7 +1554,7 @@ static void do_install(MMPanel *pan, DialogPtr dlg, short base)
     SetPort(save);
 
     if (scan.foundVRef != 0) {
-        install_from(pan, dlg, base, scan.foundVRef, scan.foundDir);
+        install_from(pan, scan.foundVRef, scan.foundDir);
         return;
     }
     if (!byHand)
@@ -1566,10 +1589,10 @@ static void do_install(MMPanel *pan, DialogPtr dlg, short base)
      * used with ioDirID zero — the same pair do_load passes to the
      * capture.
      */
-    install_from(pan, dlg, base, reply.vRefNum, 0L);
+    install_from(pan, reply.vRefNum, 0L);
 }
 
-static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
+static void do_mount(MMPanel *pan, short index)
 {
     MMRow   *r;
     MMStatus status;
@@ -1584,32 +1607,11 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
     if (r->adopted || row_mounted(r) || row_stranded(r))
         return;
 
-    /*
-     * Before anything: is there room to mount a volume at all?
-     *
-     * Asked of the machine rather than worked out from which system this
-     * is, and asked HERE rather than after the capture, because the
-     * capture opens a file and reads a disk and this refusal is not about
-     * the image.
-     */
-    {
-        long freeBytes, biggest;
-
-        sys_heap(&freeBytes, &biggest);
-        if (biggest < MM_MOUNT_HEADROOM) {
-            pset(s, "Not enough system memory to mount another volume. ");
-            pcatnum(s, biggest);
-            pcat(s, " bytes free in the system heap.");
-            report(dlg, base, 0, s);
-            return;
-        }
-    }
-
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
         pset(s, "The driver would not open: error ");
         pcatnum(s, (long)err);
-        report(dlg, base, 0, s);
+        say(pan, s);
         return;
     }
 
@@ -1639,12 +1641,17 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
         }
     }
 
-    describe_image(pan, status, image);
-    report(dlg, base, image, 0);
-
     if (status != kMMOk) {
+        describe_image(pan, status, image);
         mm_mac_capture_close(&pan->cap);
-        report_c(dlg, base, 0, "That image cannot be mounted now.");
+        /*
+         * The image was loaded and now will not capture, which is a
+         * different thing from a refusal at load time: the file has
+         * moved, or been replaced, or the disk it is on has gone.  The
+         * row stays; what changed is outside the panel.
+         */
+        pcat(image, " The image cannot be mounted now.");
+        say(pan, image);
         return;
     }
 
@@ -1685,7 +1692,21 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
          * would then be answered with an extension.
          */
         if (err == fBsyErr) {
-            pset(s, "No room for another mount. Unmount one first.");
+            /*
+             * Every mount slot the driver was given at Open is in use,
+             * and how many it was given is what the machine could afford
+             * rather than a number anybody chose: a Macintosh Plus at the
+             * 1 MB floor gets one, because taking a second would leave
+             * the File Manager without the system heap to mount a volume
+             * in — and the System 6 File Manager does not check its
+             * allocations, so that is a machine that stops rather than an
+             * error (MACOS-NOTES.md).
+             *
+             * So the sentence is about the machine and not about the
+             * driver's array, because that is what is true.
+             */
+            pset(s, "This machine has room for one volume at a time. "
+                    "Unmount the other one first.");
         } else {
             const char *hint =
                 (err == noMacDskErr || err == extFSErr)
@@ -1698,7 +1719,7 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
                 pcat(s, hint);
             }
         }
-        report(dlg, base, 0, s);
+        say(pan, s);
         return;
     }
 
@@ -1713,9 +1734,29 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
     r->imageRefNum      = pan->cap.file.refNum;
     pan->cap.file.refNum = 0;
 
-    /* ---- and say what happened, which is decisions 15 and 2 ---- */
+    /* ---- and the one thing a mount still has to say ---- */
 
-    pset(s, "");
+    /*
+     * A mount that worked says nothing.  The row's button now says
+     * Unmount and the volume is on the desktop, which is the report — a
+     * box telling the user what they can see would be a box to dismiss
+     * every time.
+     *
+     * Two things are not visible, and both interrupt:
+     *
+     * Decision 15.  The name the volume displays under may be a
+     * truncation — an ISO 9660 identifier is 32 bytes and an HFS volume
+     * name is 27 characters — and two different images can end up
+     * displaying the same one.  The full name is not anywhere on the
+     * desktop and is not in the row, so it is said once, here, when it
+     * differs.
+     *
+     * And a volume that came back WRITABLE, which nothing this build asks
+     * for.  volLocked is read off the VCB rather than out of the request
+     * (decision 28), so this is what the panel says if the File Manager
+     * ever disagrees with what it was told — which is worth a box of its
+     * own rather than a line nobody reads.
+     */
     {
         HParamBlockRec hp;
         Str255         volName;
@@ -1725,43 +1766,29 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
         hp.volumeParam.ioNamePtr    = volName;
         hp.volumeParam.ioVRefNum    = vol;
         hp.volumeParam.ioVolIndex   = 0;
-        if (PBHGetVInfoSync(&hp) == noErr) {
-            pcatp(s, volName);
-            /*
-             * Decision 28, in the place it is easiest to get wrong: ask
-             * the machine, do not remember.  Whether the volume is
-             * read-only is read off the VCB rather than out of the mount
-             * request, because announcing write protection is what
-             * decision 2 is for — the File Manager marks the VCB locked
-             * at mount time, bit 7 hardware and bit 15 software, and
-             * either one means the same thing to a user.
-             */
+        if (PBHGetVInfoSync(&hp) == noErr)
             volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
-        }
         else
-            pcat(s, "The volume");
-        pcat(s, volLocked ? " on drive " : " WRITABLE on drive ");
-        pcatnum(s, (long)drive);
-        pcat(s, volLocked ? ", read-only." : ", which this version never asks for.");
+            pset(volName, "The volume");
 
-        /*
-         * Decision 15: the name the volume displays under may be a
-         * truncation — an ISO 9660 identifier is 32 bytes and an HFS
-         * volume name is 27 characters — and two different images can end
-         * up displaying the same one.  So the full name goes beside it,
-         * and neither is ever treated as an identifier.
-         *
-         * This is the second sentence in a two-line box and the reason
-         * the box is two lines: the full name is one unbreakable
-         * 32-character word, and in a one-line box the label drew and the
-         * name vanished entirely (MACOS-NOTES.md).
-         */
-        if (pan->cap.info.nameTruncated) {
-            pcat(s, " Full name: ");
+        if (!volLocked) {
+            pset(s, "");
+            pcatp(s, volName);
+            pcat(s, " mounted on drive ");
+            pcatnum(s, (long)drive);
+            pcat(s, " WRITABLE, which this version never asks for.");
+            say(pan, s);
+        }
+        else if (pan->cap.info.nameTruncated) {
+            pset(s, "The volume is on the desktop as \""); 
+            pcatp(s, volName);
+            pcat(s, "\". Its full name is \"");
             pcat(s, pan->cap.info.volName);
+            pcat(s, "\" \0xD0 too long for a volume name, so two images "
+                    "can show the same one.");
+            say(pan, s);
         }
     }
-    report(dlg, base, 0, s);
 }
 
 /*
@@ -1773,7 +1800,7 @@ static void do_mount(MMPanel *pan, DialogPtr dlg, short base, short index)
  * has been torn down: report it rather than half-unmounting and
  * stranding the user (decision 18).
  */
-static void do_unmount(MMPanel *pan, DialogPtr dlg, short base, short index)
+static void do_unmount(MMPanel *pan, short index)
 {
     MMRow *r;
     OSErr  err;
@@ -1804,7 +1831,7 @@ static void do_unmount(MMPanel *pan, DialogPtr dlg, short base, short index)
             pset(s, "The system refused: error ");
             pcatnum(s, (long)err);
         }
-        report(dlg, base, 0, s);
+        say(pan, s);
         return;
     }
 
@@ -1826,11 +1853,11 @@ static void do_unmount(MMPanel *pan, DialogPtr dlg, short base, short index)
         /* Nothing behind it: it was a volume this panel found, not an
            image this panel loaded, and there is nothing left to show. */
         row_remove(pan, index);
-        report_c(dlg, base, "", "Unmounted.");
         return;
     }
+    /* The row stays, loaded, with its button back to Mount — which is
+       the whole of what has to be said. */
     r->fileLocked = row_locked(r);
-    report_c(dlg, base, 0, "Unmounted. The image is still loaded.");
 }
 
 /* ------------------------------------------------------------------ */
@@ -2059,22 +2086,6 @@ static long panel_init(DialogPtr dlg, short base)
         SetDialogItem(dlg, (short)(base + kListFrame), kind, u.h, &box);
     }
 
-    /*
-     * Which path is being used (decision 14): the user's diagnostic and
-     * our bug-report channel, and the one line of the three that is
-     * about the machine rather than about an image — so it is written
-     * here, once, and nothing ever changes it.
-     */
-    {
-        Str255 s;
-
-        pset(s, "Path: extents + Device Manager, ");
-        pcatnum(s, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
-        pcat(s, "K buffer, ");
-        pcat(s, pan->spec.asyncReads ? "async" : "sync");
-        set_text(dlg, base, kPathText, s);
-    }
-    report_c(dlg, base, "", "Load a disk image to mount it.");
     (void)reconcile(pan);
     refresh(pan, dlg, base);
     return (long)h;
@@ -2139,7 +2150,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
             if (which == kLoadBtn)
                 do_load(pan, dlg, numItems);
             else if (which == kInstallBtn)
-                do_install(pan, dlg, numItems);
+                do_install(pan);
             else if (which == kScrollBar)
                 scroll_hit(pan, dlg, numItems, event);
             else if (which >= kRowBase
@@ -2157,14 +2168,14 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                 short index = (short)(pan->first + slot);
 
                 if (part == kRowUnload)
-                    do_unload(pan, dlg, numItems, index);
+                    do_unload(pan, index);
                 else if (part == kRowMount) {
                     if (index >= 0 && index < pan->nRows
                         && (row_mounted(&pan->row[index])
                             || row_stranded(&pan->row[index])))
-                        do_unmount(pan, dlg, numItems, index);
+                        do_unmount(pan, index);
                     else
-                        do_mount(pan, dlg, numItems, index);
+                        do_mount(pan, index);
                 }
             }
             else

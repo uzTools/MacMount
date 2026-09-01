@@ -107,7 +107,7 @@ data 'mach' (-4064, "MacMount", purgeable) {
  * a Pascal string for the title.
  */
 data 'CNTL' (4064, "MacMount list", purgeable) {
-    $"003A 012E 00C0 013E"      /* {58, 302, 192, 318}                 */
+    $"003A 012E 00FC 013E"      /* {58, 302, 252, 318}                 */
     $"0000"                     /* value: the top of the list          */
     $"0100"                     /* visible, and the fill byte after it */
     $"0000"                     /* maximum, set from the image count   */
@@ -124,46 +124,71 @@ data 'CNTL' (4064, "MacMount list", purgeable) {
  *
  * ---- the shape ----
  *
- * Two lines of explanation, the button that loads an image, and then a
- * list: one row per loaded image, three rows of it visible, and a scroll
- * bar when there are more.  A row is 44 pixels and three lines — the
- * name, what the image is, and then the read-only tick box with the one
- * button that says Mount or Unmount.
+ * Two lines of explanation, the button that loads an image, and then the
+ * list, which is the rest of the panel: one row per loaded image, three
+ * rows of it visible, and a scroll bar when there are more.  A row is 64
+ * pixels and three lines: a small floppy and the name, then what the
+ * image is across the full width, then the read-only tick box with the
+ * one button that says Mount or Unmount.
  *
- * The rows are VIEWPORTS and not images.  There are three of them
+ * The rows are VIEWPORTS and not images.  There are four of them
  * whatever happens; which image each shows is pan->first plus its slot,
  * and an unoccupied row is hidden rather than blanked, because a hidden
  * control cannot be clicked and a blank one can.
  *
+ * ---- what is NOT here ----
+ *
+ * There were three lines of report across the bottom, and they are gone:
+ * they repeated what the row above them already said, and with no
+ * selection in this panel they could only ever describe the last image
+ * touched.  What they also carried — the path (decision 14), a truncated
+ * volume's full name (decision 15) and the sentences that explain a
+ * refusal — is now in the box at 4065, which appears when something
+ * fails and not otherwise.  The one thing that was a constant rather
+ * than a report, that every mount is read-only (decision 3), is in the
+ * sentence at the top.
+ *
+ * The 56 pixels that freed went into the rows rather than into a fourth
+ * one: 44 pixels to 64, which is what buys the full-width middle line.
+ * Four cramped rows would have left that line 21 characters, which does
+ * not hold "Disk Copy 4.2, HFS, 800K".
+ *
  * ---- why the numbers are what they are ----
  *
- * The panel is 253 pixels tall on System 6 and that is measured, not
- * chosen, so everything below is subtraction.  Three lines of report at
- * the bottom take 56 of them, because the middle one is two lines deep:
- * an ISO 9660 volume identifier is 32 characters, decisions 14 and 15
- * both want a line, and a sentence that does not fit does not overflow —
- * it wraps into a box too short to show it and the second half is never
- * drawn (MACOS-NOTES.md, "A StaticText item wraps").
+ * A row's columns never overlap: the icon and the name run from x=94 to
+ * x=219 and the buttons from x=227 to x=297, while the middle line has
+ * the row to itself and runs 94 to 297.  The buttons are 20 pixels
+ * tall and 70 wide because a control's title is drawn in the SYSTEM
+ * font, not the panel's Geneva 9: "Unmount" in Chicago 12 is about 61
+ * pixels, which is what sets the width of the button column and
+ * therefore of the text column beside it.
  *
- * A row's two columns never overlap: text runs from x=94 to x=219 and
- * the buttons from x=227 to x=297.  That is what let the row shrink from
- * 50 pixels to 44 to pay for the third report line without anything
- * inside it colliding.
- *
- * The buttons are 20 pixels tall and 70 wide because a control's title
- * is drawn in the SYSTEM font, not the panel's Geneva 9: "Unmount" in
- * Chicago 12 is about 61 pixels, which is what sets the width of the
- * button column and therefore of the text column beside it.
- *
- * Item 1 is the only static text here with words in it.  Everything else
- * is written by the panel, but this sentence never changes, and a
- * sentence that never changes belongs where dialog text belongs.
+ * The icon is drawn rather than being an item — draw_floppy in
+ * mac/mm_cdev.c — so its 16 pixels are taken out of the text column
+ * here and nowhere else.
  */
 resource 'DITL' (-4064, "MacMount", purgeable) {
     {
+    /*
+     * The one static text here with words in it, and it carries two
+     * things the rows cannot.
+     *
+     * That every mount is read-only, which is why the tick box in every
+     * row is inactive — decision 3 wants the reason for a disabled
+     * control displayed, and this is a reason that is the same for all of
+     * them and never changes, so it belongs here and not three times over
+     * in the list.
+     *
+     * And where the lock is changed.  Loading an image sets the file's
+     * own locked bit and nothing here ever clears it (decision 35), so
+     * the Finder's Get Info is the way back and the panel has to say so
+     * rather than leave the user to find it.
+     *
+     * Two lines, and the budget is about 44 characters of Geneva 9 each.
+     */
     /*  1 */ {  2,  89,  30, 318}, StaticText{ disabled,
-                 "Load a disk image and it appears below. Mount it to "
-                 "put its volume on the desktop." },
+                 "Load an image and mount it: its volume appears, "
+                 "read-only. Get Info unlocks it." },
     /*  2 */ { 36,  89,  56, 199}, Button    { enabled,  "Load Image\0xC9" },
     /*
      * Install, which is not about an image at all: it copies Apple's
@@ -172,52 +197,50 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * README.md.
      */
     /*  3 */ { 36, 255,  56, 318}, Button    { enabled,  "Install\0xC9" },
+    /*  4 */ { 58, 302, 252, 318}, Control   { enabled,  4064 },
+
     /*
-     * The frame around the list and the divider under the buttons, drawn
-     * by draw_list in mac/mm_cdev.c.  Its rectangle covers both marks so
-     * that both are inside the region the Dialog Manager invalidates for
-     * it, and it is a user item so that the frame is drawn as part of
-     * drawing the dialog rather than by guessing where in an update to
-     * do it.
+     * A row, three of them, 64 pixels each:
+     *
+     *   a small floppy and the name        Unload
+     *   what the image is, full width
+     *   the read-only tick box             Mount
+     *
+     * The middle line is the point of the height.  It runs the whole
+     * width of the row because nothing is beside it — the buttons are
+     * above and below it, not next to it — so it has 203 pixels where the
+     * name has 105, which is what lets it hold the container, the file
+     * system, the size and the track count of a mixed-mode disc in one
+     * line.  Everything the panel knows about an image that is worth
+     * saying in a list is on that line.
      */
-    /*  4 */ { 58, 302, 192, 318}, Control   { enabled,  4064 },
 
     /* ---- row 0, at y=59 ---- */
-    /*  5 */ { 60,  94,  74, 219}, StaticText{ disabled, "" },
-    /*  6 */ { 74,  94,  88, 219}, StaticText{ disabled, "" },
-    /*  7 */ { 88,  94, 103, 219}, CheckBox  { enabled,  "Read-only" },
-    /*  8 */ { 60, 227,  80, 297}, Button    { enabled,  "Unload" },
-    /*  9 */ { 82, 227, 102, 297}, Button    { enabled,  "Mount" },
+    /*  5 */ { 64, 114,  78, 219}, StaticText{ disabled, "" },
+    /*  6 */ { 86,  94, 100, 297}, StaticText{ disabled, "" },
+    /*  7 */ {103,  94, 119, 219}, CheckBox  { enabled,  "Read-only" },
+    /*  8 */ { 63, 227,  83, 297}, Button    { enabled,  "Unload" },
+    /*  9 */ {101, 227, 121, 297}, Button    { enabled,  "Mount" },
 
-    /* ---- row 1, at y=103 ---- */
-    /* 10 */ {104,  94, 118, 219}, StaticText{ disabled, "" },
-    /* 11 */ {118,  94, 132, 219}, StaticText{ disabled, "" },
-    /* 12 */ {132,  94, 147, 219}, CheckBox  { enabled,  "Read-only" },
-    /* 13 */ {104, 227, 124, 297}, Button    { enabled,  "Unload" },
-    /* 14 */ {126, 227, 146, 297}, Button    { enabled,  "Mount" },
+    /* ---- row 1, at y=123 ---- */
+    /* 10 */ {128, 114, 142, 219}, StaticText{ disabled, "" },
+    /* 11 */ {150,  94, 164, 297}, StaticText{ disabled, "" },
+    /* 12 */ {167,  94, 183, 219}, CheckBox  { enabled,  "Read-only" },
+    /* 13 */ {127, 227, 147, 297}, Button    { enabled,  "Unload" },
+    /* 14 */ {165, 227, 185, 297}, Button    { enabled,  "Mount" },
 
-    /* ---- row 2, at y=147 ---- */
-    /* 15 */ {148,  94, 162, 219}, StaticText{ disabled, "" },
-    /* 16 */ {162,  94, 176, 219}, StaticText{ disabled, "" },
-    /* 17 */ {176,  94, 191, 219}, CheckBox  { enabled,  "Read-only" },
-    /* 18 */ {148, 227, 168, 297}, Button    { enabled,  "Unload" },
-    /* 19 */ {170, 227, 190, 297}, Button    { enabled,  "Mount" },
-
-    /*
-     * The report, three lines, one subject each: what the image is, what
-     * the mount is, and which path was used.  The middle one is two
-     * lines deep and the other two are one, which is decision 15's full
-     * volume name and the long refusals having somewhere to go.
-     */
-    /* 20 */ {195,  89, 209, 318}, StaticText{ disabled, "" },
-    /* 21 */ {210,  89, 238, 318}, StaticText{ disabled, "" },
-    /* 22 */ {239,  89, 253, 318}, StaticText{ disabled, "" },
+    /* ---- row 2, at y=187 ---- */
+    /* 15 */ {192, 114, 206, 219}, StaticText{ disabled, "" },
+    /* 16 */ {214,  94, 228, 297}, StaticText{ disabled, "" },
+    /* 17 */ {231,  94, 247, 219}, CheckBox  { enabled,  "Read-only" },
+    /* 18 */ {191, 227, 211, 297}, Button    { enabled,  "Unload" },
+    /* 19 */ {229, 227, 249, 297}, Button    { enabled,  "Mount" },
 
     /*
-     * The frame around the list and the divider under the buttons, drawn
-     * by draw_list in mac/mm_cdev.c.  Its rectangle covers both marks, so
-     * that both are inside the region the Dialog Manager invalidates for
-     * it.
+     * The frame around the list, the divider under the buttons, a box
+     * around each occupied row and the small floppy in it — all drawn by
+     * draw_list in mac/mm_cdev.c.  Its rectangle covers all of them, so
+     * they are inside the region the Dialog Manager invalidates for it.
      *
      * LAST in the list, and that is load-bearing: the rectangle also
      * contains every row and both buttons above them, and the Dialog
@@ -227,7 +250,69 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * item 4 this panel drew perfectly and could not be clicked below
      * the Load button.
      */
-    /* 23 */ { 32,  89, 192, 318}, UserItem  { disabled }
+    /* 20 */ { 32,  89, 252, 318}, UserItem  { disabled }
+    }
+};
+
+/* ------------------------------------------------------------------ */
+/* What a refusal says                                                 */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The box that appears when something fails, and only then.
+ *
+ * It replaced three lines across the bottom of the panel that were
+ * reporting the last action, because a list has no "last action" a user
+ * can point at: every row speaks for itself, and a sentence about one of
+ * them sitting under all of them belongs to none of them.
+ *
+ * So a failure interrupts, which is what a Macintosh does with a failure,
+ * and it carries the two things a report needs and a row cannot hold: the
+ * sentence, which is often long and always actionable, and the path
+ * (decision 14) — the user's diagnostic and our bug-report channel, on
+ * screen at the moment somebody is about to write one.
+ *
+ * An ALRT and not a DLOG: this box waits, and unlike the Install box it
+ * has nothing to watch for while it is up.  No keystroke will dismiss it
+ * — a cdev never sees one (MACOS-NOTES.md) — so OK is clicked, and it is
+ * the only item that is.
+ */
+resource 'ALRT' (4065, "MacMount says", purgeable) {
+    {100, 96, 232, 416},
+    4065,
+    { OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent },
+    /*
+     * noAutoCenter, and the rectangle above is in GLOBAL coordinates on a
+     * 512 by 342 screen — the Macintosh Plus, which is the machine to
+     * place for.  A bigger screen leaves it up and to the left of centre,
+     * which is where a Macintosh of the period put its dialogs anyway,
+     * and it is where the Install box lands too.
+     */
+    noAutoCenter
+};
+
+resource 'DITL' (4065, "MacMount says", purgeable) {
+    {
+    /*  1 */ {100, 240, 120, 300}, Button    { enabled,  "OK" },
+    /*
+     * Four lines for the sentence, because the longest of them is eighty
+     * characters and a StaticText box that is too short does not truncate
+     * — it wraps and draws nothing after the wrap (MACOS-NOTES.md).
+     */
+    /*  2 */ { 10,  20,  62, 300}, StaticText{ disabled, "^0" },
+    /*
+     * Two lines for the path, and that is not spare room.  A dialog draws
+     * in the SYSTEM font — Chicago 12, not the panel's Geneva 9 — so
+     * "Path: extents + Device Manager, 2K buffer, async" is about 340
+     * pixels in a 280-pixel box.  In one line it wrapped and the tail was
+     * never drawn: the box said "...2K" and stopped, which is the failure
+     * MACOS-NOTES.md describes, met again inside the box that exists to
+     * report failures.
+     */
+    /*  3 */ { 64,  20,  92, 300}, StaticText{ disabled, "^1" }
     }
 };
 

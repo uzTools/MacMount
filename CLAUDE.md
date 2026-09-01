@@ -617,16 +617,25 @@ relitigate — and what tells you when a new situation is the same shape.
     of use is decision 28 arriving in the one place the panel was not
     obeying it.
 
-    *The capacity is asked for, at both ends, and never assumed.* A
-    mounted volume costs the **System 6 system heap** far more than the
-    driver's own slot: the File Manager's control blocks and buffers come
-    out of the same fixed heap, and it does not check every allocation it
-    makes. So there are two gates and both ask rather than reason.
-    `.MacMount` takes a mount slot at Open only if the heap still holds
-    `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for and given
-    straight back, which is decision 13 in its plainest form. And the
-    panel refuses a mount when the largest free block is under
-    `MM_MOUNT_HEADROOM`, **by name, with the number in the sentence**.
+    *The capacity is asked for, once, and never assumed.* A mounted
+    volume costs the **System 6 system heap** far more than the driver's
+    own slot: the File Manager's control blocks and buffers come out of
+    the same fixed heap, and it does not check every allocation it makes.
+    So `.MacMount` takes a mount slot at Open only if the heap will still
+    give up `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for
+    and handed straight back, which is decision 13 in its plainest form —
+    and a mount past what it took is refused with `fBsyErr`, which the
+    panel says as "This machine has room for one volume at a time."
+
+    *A free-space threshold was tried instead and was wrong, which is
+    worth keeping.* Refusing a mount when the largest free block was
+    under 4 KB looked like the same idea and is not: the mount that
+    crashed the machine had 2118 bytes free and the mount that
+    succeeded — the same machine, with the first volume already
+    unmounted — had 2732. A few hundred bytes apart, opposite meanings,
+    because what decides it is whether a VCB-sized hole was just freed
+    rather than how much is free. The capacity has to be decided when
+    there is something to compare against, which is Open.
 
     *Measured, because the failure it prevents is a machine that stops.*
     On a Macintosh Plus at the 1 MB floor with one volume mounted the
@@ -697,7 +706,8 @@ record is the table below, and `VERIFIED.md` is what to believe.
   Trash puts it away. One layout serves 6, 7, 7.5, 8.1 and 9.2.2.
   **Two volumes at once run on System 7.0.1 and are refused by name on a
   Macintosh Plus at the floor**, where the system heap has room for one —
-  decision 40, and the panel says so rather than finding out.
+  decision 40, and the panel says so rather than finding out. What the
+  panel has to say it says in a box; the rows are the state.
 - **Every mount is read-only**, and what protects an image is the image
   file's own locked bit, which loading sets (decision 35). Writing into a
   shadow file was built and measured on a Macintosh Plus and is now

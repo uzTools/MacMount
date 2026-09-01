@@ -1030,8 +1030,9 @@ that is the path that deletes the shadow file.
 | items land inside the panel's area | ✓ | ✓ |
 | Standard File chooses an image on another volume | ✓ | ✓ |
 | the image is identified and described | ✓ | ✓ |
-| the read-only box is ticked and inactive, with Get Info beside it | ✓ | ✓ |
-| the selected path is displayed | ✓ | ✓ |
+| a row per image, boxed, with a small floppy before the name | ✓ | ✓ |
+| the read-only box is ticked and inactive in every row | ✓ | ✓ |
+| the selected path is displayed, in the box a refusal puts up | ✓ | ✓ |
 | Mount puts the volume on the desktop | ✓ | ✓ |
 | the Finder opens the volume and lists what is inside | ✓ | ✓ |
 | the volume survives the panel being closed | ✓ | ✓ |
@@ -1042,7 +1043,7 @@ that is the path that deletes the shadow file.
 | what the Trash leaves in the drive queue | nothing | drive 7, no volume |
 | the panel reports a leftover drive, and Unmount clears it | not reached | ✓ |
 | a second image is chosen and mounted after the first is gone | ✓ | ✓ |
-| a truncated volume name is shown with the full name beside it | ✓ | ✓ |
+| a truncated volume name is said in full when it is mounted | ✓ | ✓ |
 | MMLog finds the installed driver and shows its log | ✓ | ✓ |
 | MMLog saves the log, and the file comes off the disk image | ✓ 18 lines | ✓ 17 lines |
 | MMLog's Quit gives the Finder back | ✓ | ✓ |
@@ -1068,12 +1069,12 @@ outside, which is why the sequence names the row rather than the button
 | the machine is still running afterwards | ✓ | ✓ |
 
 The refused cell is the measurement, not a gap: the System 6 system heap
-is fixed at boot and has room for one mounted volume, so the panel says
-**"Not enough system memory to mount another volume. 2732 bytes free in
-the system heap."** and stays up. Before the two gates existed, that click
-filled the screen with stripes — at 1 MB and, identically, at 4 MB.
-`MACOS-NOTES.md`, "The System 6 system heap has room for one mounted
-volume, not two".
+is fixed at boot and has room for one mounted volume, so `.MacMount` took
+**one mount slot** at Open and the panel says **"This machine has room
+for one volume at a time. Unmount the other one first."** and stays up.
+Before that gate existed, the same click filled the screen with stripes —
+at 1 MB and, identically, at 4 MB. `MACOS-NOTES.md`, "The System 6 system
+heap has room for one mounted volume, not two".
 
 And **Install**, which mounts nothing either and is not about an image at
 all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor** and on
