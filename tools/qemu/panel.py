@@ -111,6 +111,30 @@ CD_TITLE_MOVED = (560, 320)
 IMAGE_IN_WINDOW = (110, 51)      # Test.img, relative to the title bar
 PANEL_TITLE = (215, 88)
 
+# The Special menu, and how far down "Empty Trash" is.  Measured off the
+# photograph the step before it takes, like every other coordinate here.
+# The Special menu, and how far down "Empty Trash" is — the second item.
+# Measured off `-f5a-menu.png`, which this run photographs while holding
+# the menu open, because a menu that is pulled down blind is a menu that
+# picks whatever is where you guessed.
+SPECIAL_MENU = (225, 9)
+EMPTY_TRASH_DROP = 35
+FILL_FOLDER = "Filler"
+
+# The filler folder's window, which opens where the Finder decides and is
+# then put somewhere this file knows.  The opened position is measured off
+# `-f1-filler-opened.png`; the icon is the first one in it, which is all
+# the drag needs because Command-A has selected the rest.
+FILLER_TITLE = (215, 35)
+FILLER_TITLE_MOVED = (215, 400)
+FILLER_ICON = (40, 455)
+
+# Where Test.img sits in the boot CD's window once the Filler folder is
+# on the disc as well.  A seventh item pushes it out of the top row, so
+# the position the ordinary run uses is wrong for this one — measured off
+# `-f5-emptied.png` rather than reasoned about.
+IMAGE_ICON_FRAG = (541, 440)
+
 # And the image is dropped into the destination volume's WINDOW rather
 # than onto its icon.  The icon is thirty-two pixels square and three
 # separate runs put the drop next to it instead of on it — which the
@@ -152,7 +176,111 @@ def select_on_desktop(mac, name):
     mac.key(*type_ahead(name))
 
 
-def check_copied(disk, image_path):
+# Fragmenting the host volume, which takes a Macintosh.
+#
+# Nothing on Linux writes HFS+, so a file in more than the eight extents a
+# catalog record holds — the only thing that exercises the HFS+ extents
+# overflow tree against real bytes — has to be made by the Finder.
+#
+# The shape of it: fill the volume with filler files, throw away every
+# second one, and copy the image into what is left.  The holes have to be
+# smaller than the image or it will sit in one of them, and the space at
+# the END has to be smaller than the image too, or it will sit there
+# instead and be contiguous.
+#
+# Names are two characters and a number so that type-ahead can select any
+# of them exactly, which is what makes the deleting keyboard-only: aiming
+# fifty drags is not a thing this tier can do.
+# The arithmetic, because getting it wrong produces a contiguous file and
+# a run that proves nothing:
+#
+#   the holes must each be SMALLER than the image, or it sits in one;
+#   the space left at the END must be smaller too, or it sits there;
+#   and the holes together must be bigger than the image, or it will not
+#   fit at all.
+#
+# The volume is 33 MB and cannot be smaller: **Drive Setup will not make a
+# Mac OS Extended volume under 32 MB** — asked for 13 it made 65536 blocks
+# and a partition map that ran off the end of the disk.  So:
+#
+#   48 files of 600K            28.1 MB, leaving about 4 MB at the end
+#   throw away 24 of them       24 holes of 600K, 14.4 MB in all
+#   copy a 6 MB image           needs ten holes, so ten extents
+#
+# A catalog record holds eight, so the last two are the first thing this
+# project has ever put in an HFS+ extents overflow tree.
+FILL_COUNT = 48
+FILL_BYTES = 600 * 1024
+
+
+def filler_files(work):
+    """Write the filler, and return (host path, name) pairs.
+
+    The content does not matter and is not read by anything; what matters
+    is the size, and that each file has a name type-ahead can reach.
+    """
+    out = []
+    blob = b"MacMount filler. " * 4096
+    for i in range(FILL_COUNT):
+        name = "ff%02d" % i
+        path = os.path.join(work, name)
+        with open(path, "wb") as f:
+            while f.tell() < FILL_BYTES:
+                f.write(blob[:min(len(blob), FILL_BYTES - f.tell())])
+        out.append((path, name))
+    return out
+
+
+def make_holes(mac, stem):
+    """Fill the host volume, then throw away every second file.
+
+    Called with both windows already open and placed — the host volume at
+    the top right and the boot CD at the bottom right — so all this adds
+    is a third window for the filler and puts it back where it found
+    things.
+
+    One drag for the copy: Command-A selects the whole source window and
+    the Finder takes the selection as a group, which is the difference
+    between one gesture and thirty.  The deleting is Command-Delete on a
+    name typed at, which needs no aiming at all.
+    """
+    # The boot CD's window first: the host volume was opened and moved
+    # after it, so that is what is frontmost and typing would go there.
+    mac.click(*CD_TITLE_MOVED)
+    mac.key(*type_ahead(FILL_FOLDER))
+    mac.key("meta_l-o")
+    mac.shot(stem + "-f1-filler-opened.png", settle=3.0)
+    mac.drag(FILLER_TITLE[0], FILLER_TITLE[1],
+             FILLER_TITLE_MOVED[0], FILLER_TITLE_MOVED[1])
+    mac.shot(stem + "-f2-filler-moved.png", settle=1.5)
+
+    mac.key("meta_l-a")
+    mac.drag(FILLER_ICON[0], FILLER_ICON[1],
+             HOST_WINDOW_OPEN[0], HOST_WINDOW_OPEN[1])
+    # A dozen megabytes through an emulated ATA disk.  Generous, because
+    # the next step is destructive and a copy still running would have it
+    # deleting things that had only just arrived.
+    mac.shot(stem + "-f3-filled.png", settle=240.0)
+
+    # Every second one, by name, with the destination window frontmost.
+    mac.click(*HOST_WINDOW_OPEN)
+    for i in range(0, FILL_COUNT, 2):
+        mac.key(*type_ahead("ff%02d" % i))
+        mac.key("meta_l-backspace")
+    mac.shot(stem + "-f4-trashed.png", settle=5.0)
+
+    # And out of the Trash, or the space is not free.  Empty Trash has no
+    # keyboard equivalent on Mac OS 9, so this is the one menu this file
+    # pulls down.
+    mac.press(*SPECIAL_MENU)
+    mac.shot(stem + "-f5a-menu.png", settle=0.6, park=False)
+    mac._rel(0, mac.COARSE, int(EMPTY_TRASH_DROP / mac.px_coarse))
+    mac.release()
+    mac.key("ret")                      # the "are you sure" alert
+    mac.shot(stem + "-f5-emptied.png", settle=25.0)
+
+
+def check_copied(disk, image_path, stem):
     """Did the Finder's drag actually land?
 
     **Without this the run reports success for having done nothing.** A
@@ -174,12 +302,11 @@ def check_copied(disk, image_path):
     if want not in blob:
         raise SystemExit(
             "panel: the Finder did not copy the image onto the host "
-            "volume — the drag missed.  %s is the last thing it drew"
-            % os.path.join(os.path.dirname(disk), "panel-macos9-extended"
-                                                  "-d0-mid-drag.png"))
+            "volume — the drag missed.  %s-d0-mid-drag.png is where the "
+            "pointer actually was" % stem)
 
 
-def copy_image(mac, stem, volume, disk, image_path):
+def copy_image(mac, stem, volume, disk, image_path, fragment=False):
     """Have the Finder put Test.img on the host disk.
 
     Nothing on Linux writes HFS+, so an image reaches a Mac OS Extended
@@ -204,15 +331,20 @@ def copy_image(mac, stem, volume, disk, image_path):
 
     # Off the panel before anything else happens.
     mac.drag(CD_TITLE[0], CD_TITLE[1], CD_TITLE_MOVED[0], CD_TITLE_MOVED[1])
-    image = (CD_TITLE_MOVED[0] + IMAGE_IN_WINDOW[0],
-             CD_TITLE_MOVED[1] + IMAGE_IN_WINDOW[1])
+    image = IMAGE_ICON_FRAG if fragment else (
+        CD_TITLE_MOVED[0] + IMAGE_IN_WINDOW[0],
+        CD_TITLE_MOVED[1] + IMAGE_IN_WINDOW[1])
 
-    # The destination, open, before anything is dragged at it.
+    # The destination, open and out of the panel's way, before anything is
+    # dragged at it.
     select_on_desktop(mac, volume)
     mac.key("meta_l-o")
     mac.drag(HOST_TITLE[0], HOST_TITLE[1],
              HOST_TITLE_MOVED[0], HOST_TITLE_MOVED[1])
     mac.shot(stem + "-b-host-volume.png", settle=2.0)
+
+    if fragment:
+        make_holes(mac, stem)
 
     # Back to the CD window — its title bar, which is where it was left.
     mac.click(*CD_TITLE_MOVED)
@@ -224,7 +356,7 @@ def copy_image(mac, stem, volume, disk, image_path):
              before_release=lambda: mac.shot(stem + "-d0-mid-drag.png",
                                              settle=0.4, park=False))
     mac.shot(stem + "-d-image-copied.png", settle=10.0)
-    check_copied(disk, image_path)
+    check_copied(disk, image_path, stem)
 
     mac.click(*PANEL_TITLE)
     mac.shot(stem + "-e-panel-again.png", settle=2.0)
@@ -246,6 +378,13 @@ def main():
                          "which is what Drive Setup makes by default and "
                          "therefore what a real Mac OS 9 disk is.  With no "
                          "value, the one `mkdisk.py --extended` writes")
+    ap.add_argument("--fragment-host", action="store_true",
+                    help="before copying the image, fill the host volume "
+                         "with filler and throw away every second file, so "
+                         "the image lands in the holes and needs more "
+                         "extents than a catalog record holds.  Only the "
+                         "Macintosh can do this: nothing on Linux writes "
+                         "HFS+")
     ap.add_argument("--host-volume", default="untitled",
                     help="what Drive Setup called that disk's volume")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
@@ -269,9 +408,13 @@ def main():
     os.makedirs(work, exist_ok=True)
     out = args.out or os.path.join(work, "panel-macos9.png")
 
+    folder = None
+    if args.fragment_host:
+        folder = (FILL_FOLDER, filler_files(work))
     cd = build(os.path.join(work, "panel922.iso"),
                startup=[(args.cdev, "MacMount")],
-               root=[(args.image, "Test.img")])
+               root=[(args.image, "Test.img")],
+               folder=folder)
 
     disks = []
     if args.host_disk:
@@ -301,7 +444,8 @@ def main():
 
         volume = BOOT_VOLUME
         if args.host_disk:
-            copy_image(mac, stem, args.host_volume, host, args.image)
+            copy_image(mac, stem, args.host_volume, host, args.image,
+                       fragment=args.fragment_host)
             volume = args.host_volume
 
         mac.click(*LOAD_BTN)

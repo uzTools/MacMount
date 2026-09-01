@@ -58,13 +58,21 @@ def hfs(*args, check=True):
     return r.stdout
 
 
-def build(out, startup=(), root=()):
+def build(out, startup=(), root=(), folder=None):
     """A boot CD that opens `startup` at boot.
 
     `startup` and `root` are both (host MacBinary or data file, name) pairs;
     startup items go in the Startup Items folder and are opened, root items
     go at the volume root and are not.  Both are copied with their resource
     forks, because an application or a cdev is nothing but resources.
+
+    `folder` is (name, [(path, name), ...]) and makes one folder at the
+    root with those files in it.  It exists for one job: carrying enough
+    filler to fragment a volume's free space, so that a file copied onto
+    it afterwards needs more extents than a catalog record holds.  One
+    folder, because the Finder can select a whole window with Command-A
+    and copy it in a single drag — and a drag is the gesture on this tier
+    that is worth doing once rather than fifty times.
     """
     stock = os.path.join(QEMU_HOME, INSTALL_CD)
     if not os.path.exists(stock):
@@ -84,6 +92,12 @@ def build(out, startup=(), root=()):
             hfs("hdel", item)
         for path, name in startup:
             hfs("hcopy", "-m", os.path.abspath(path), "%s:%s" % (STARTUP, name))
+        if folder:
+            fname, files = folder
+            hfs("hmkdir", ":" + fname)
+            for path, name in files:
+                hfs("hcopy", "-r", os.path.abspath(path),
+                    ":%s:%s" % (fname, name))
         for path, name in root:
             # -m for anything with resources, -r for a plain data fork.
             # A disk image is a data fork and nothing else; giving it the

@@ -2526,3 +2526,62 @@ catalog, mounted, and read back by the File Manager.
 
 The whole of this milestone ran pinned to one core, leaving the host's
 other to a sibling project.
+
+## M45 — a file the Finder tore into ten pieces
+
+M44 shared the extents overflow walk between HFS and HFS+ and left one
+gap: no volume here had ever produced a file needing it. Eight 32-bit
+descriptors is a great deal of reach, so a catalog record holds almost
+any file whole — and every HFS+ run so far copied a single file onto a
+freshly initialised disk, which is the least fragmented case there is.
+
+**Nothing on Linux writes HFS+, so the Macintosh had to do the tearing.**
+`tools/qemu/panel.py --fragment-host`, on a 33 MB Mac OS Extended volume:
+
+    48 files of 600K            28.1 MB copied in ONE drag, Command-A
+    throw away every second     24 holes of 600K, by name and Command-Delete
+    empty the Trash             the one menu this harness pulls down
+    copy a 6 MB image           into ten of the holes
+
+Ten extents. A catalog record holds eight, so the last two are the first
+thing this project has put in an HFS+ extents overflow tree — and
+`tests/unit_hfsplus_real.c` walks that disk, **refuses to pass if the
+file turns out to be in eight extents or fewer**, and compares all 6 MB
+against the image that was copied. Mutating the key's start-block offset
+makes it fail at the overflow walk, which is what says the walk is what
+ran rather than something else that happened to agree.
+
+### The arithmetic is the design, and getting it wrong proves nothing
+
+Three constraints, all of which have to hold at once: each hole smaller
+than the image, or it sits in one; the space left at the **end** smaller
+than the image, or it sits there; and the holes together bigger than the
+image, or it does not fit. The numbers above satisfy all three with the
+tail at 4.2 MB against a 6 MB image — measured in the photograph, not
+assumed.
+
+### Two things the machine insisted on
+
+**Drive Setup will not make a Mac OS Extended volume under 32 MB.** Asked
+for 13 MB on a 14 MB disk it wrote a map claiming exactly 65536 blocks,
+eighteen megabytes past the end of the file, and said nothing: the
+Custom Setup dialog showed "Total Capacity: 14 MB" and "Size: 13 MB" in
+the same frame. The volume is then simply not there. `mkdisk.py` checks
+the map against the file now and refuses by name, because a template
+whose partition runs off the end looks exactly like a good one until a
+volume header reads as zeroes three steps later.
+
+**And Drive Setup does not scale the Size field to the disk** — it offers
+whatever it last had, which was 51 MB on a 14 MB disk. It is typed
+explicitly now.
+
+### Four harness misses, each caught rather than photographed
+
+The window the type-ahead went to was the wrong one; the filler folder's
+window position was a guess; the Special menu's coordinate was a guess
+and "Empty Trash" is the second item rather than the fifth; and a seventh
+item on the boot CD pushed `Test.img` out of the top row, so the position
+the ordinary run uses was wrong for this one. Every one of them was found
+by a photograph the step before it takes, and the copy check written in
+M43 is what stopped the run before it could report success for a volume
+it had not filled.

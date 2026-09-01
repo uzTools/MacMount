@@ -38,12 +38,20 @@
  * made one is picked up without copying it anywhere.
  */
 static const char *const kDisks[] = {
+    "qemu/host-extended-frag.dsk",
     "qemu/host-extended.dsk",
     "build/qemu/host-disk.dsk"
 };
 
-/* The image the Finder copied, and the fixture it was copied from. */
-#define IMAGE_BYTES  (800u * 1024u)
+/*
+ * What the Finder copied onto the volume, and what to compare it with.
+ *
+ * The plain disk carries `fixtures/hfs_800k.img`; the fragmented one
+ * carries a larger image made for the purpose, saved beside the disk with
+ * the same stem and a `.img` extension.  Whichever is found decides both
+ * the expected content and the length, so nothing here has a size baked
+ * into it.
+ */
 #define IMAGE_FIXTURE "hfs_800k.img"
 
 /* Wide enough for a CNID search on a freshly initialised volume: Drive
@@ -68,6 +76,41 @@ static MMStatus disk_read(void *ctx, uint32_t firstBlock, uint32_t count,
 }
 
 /* The Apple_HFS partition's first block, or 0 if there is not one. */
+/*
+ * The image saved beside a disk: same path, `.img` instead of `.dsk`.
+ * The fragmented disk carries one because it is not a committed fixture —
+ * it is made for the run, and the run is what decides how big it is.
+ */
+static uint8_t *image_beside(const char *disk, uint32_t *lenOut)
+{
+    char     path[512];
+    size_t   n = strlen(disk);
+    FILE    *f;
+    long     size;
+    uint8_t *buf;
+
+    if (n < 4 || n + 1 >= sizeof(path))
+        return NULL;
+    memcpy(path, disk, n + 1);
+    memcpy(path + n - 4, ".img", 5);
+
+    f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    size = ftell(f);
+    if (size <= 0) { fclose(f); return NULL; }
+    rewind(f);
+    buf = (uint8_t *)malloc((size_t)size);
+    if (!buf) { fclose(f); return NULL; }
+    if (fread(buf, 1, (size_t)size, f) != (size_t)size) {
+        free(buf); fclose(f); return NULL;
+    }
+    fclose(f);
+    *lenOut = (uint32_t)size;
+    return buf;
+}
+
 static uint32_t hfs_partition(FILE *f)
 {
     uint8_t b[512];
@@ -103,22 +146,39 @@ void test_hfsplus_real(void)
     MMBTreeHeader    hdr;
     MMHfsPlusFile    found;
     static uint8_t   node[MM_BT_NODE_MAX];
+    MMHfsExtent      ext[MM_MAX_EXTENTS];
+    uint32_t         nExt = 0;
+    uint32_t         imageBytes = 0;
+    const char      *beside = NULL;
     uint32_t         part, embedStart, perBlock, cnid, got = 0;
     uint8_t         *image, *expect;
     uint32_t         expectLen, done;
 
     f = path ? fopen(path, "rb") : NULL;
+    if (f && path)
+        beside = path;
     if (!f) {
         size_t i;
 
         for (i = 0; i < sizeof(kDisks) / sizeof(kDisks[0]); i++) {
             f = fopen(kDisks[i], "rb");
-            if (f)
+            if (f) {
+                beside = kDisks[i];
                 break;
+            }
         }
     }
     if (!f)
         return;                    /* skipped: no such disk here */
+
+    /* The image that went onto it: beside the disk if there is one, and
+       the plain fixture otherwise. */
+    expect = image_beside(beside, &expectLen);
+    if (!expect) {
+        expect = fixture_load(IMAGE_FIXTURE, &expectLen);
+        if (!expect) { fclose(f); return; }
+    }
+    imageBytes = expectLen;
 
     df.f          = f;
     dev.ctx       = &df;
@@ -187,7 +247,7 @@ void test_hfsplus_real(void)
      * the input, and `mm_hfsplus_catalog_find` is what is being tested.
      */
     for (cnid = 1; cnid < CNID_SEARCH_MAX; cnid++) {
-        if (mm_hfsplus_catalog_find(&src, &hdr, cnid, IMAGE_BYTES, node,
+        if (mm_hfsplus_catalog_find(&src, &hdr, cnid, imageBytes, node,
                                     sizeof(node), &found) == kMMOk) {
             got = cnid;
             break;
@@ -196,30 +256,91 @@ void test_hfsplus_real(void)
     CHECK(got != 0);
     if (got == 0) { fclose(f); return; }
 
-    CHECK_EQ(found.dataLogicalBytes, IMAGE_BYTES);
+    CHECK_EQ(found.dataLogicalBytes, imageBytes);
     CHECK(found.dataExtents[0].blockCount > 0);
+
+    for (nExt = 0; nExt < MM_HFSPLUS_EXTENTS_PER_RECORD; nExt++) {
+        if (found.dataExtents[nExt].blockCount == 0)
+            break;
+        ext[nExt] = found.dataExtents[nExt];
+    }
+
+    /*
+     * ---- and the rest, if a catalog record could not hold them ----
+     *
+     * Eight descriptors is a great deal of reach with 32-bit block
+     * numbers, so most files never need this.  A file that does is the
+     * only thing that exercises the HFS+ extents overflow tree against
+     * real bytes, and making one takes a Macintosh: nothing on Linux
+     * writes HFS+, so the fragmenting is done by the Finder.
+     * `tools/qemu/panel.py --fragment-host` is what makes such a disk.
+     */
+    if (mm_hfs_file_extents(&geom, ext, nExt, imageBytes, &fileFork)
+        == kMMErrFragmented) {
+        MMFileExtentList xtFork;
+        MMForkSource     xfs;
+        MMBTreeSource    xsrc;
+        MMBTreeHeader    xhdr;
+        uint32_t         covered = 0, extra = 0, k;
+
+        for (k = 0; k < nExt; k++)
+            covered += ext[k].blockCount;
+
+        CHECK_EQ(mm_hfs_file_extents(&geom, vol.extentsFile,
+                                     MM_HFSPLUS_EXTENTS_PER_RECORD,
+                                     vol.extentsFileBytes, &xtFork), kMMOk);
+        xfs.dev  = &dev;
+        xfs.fork = &xtFork;
+        xsrc.ctx = &xfs;
+        xsrc.readNode = mm_fork_read_node;
+
+        CHECK_EQ(mm_fork_read_node(&xfs, 0, node, 512), kMMOk);
+        if (mm_btree_parse_header(node, 512, &xhdr) == kMMErrTruncated) {
+            CHECK_EQ(mm_fork_read_node(&xfs, 0, node, MM_BT_NODE_MAX), kMMOk);
+            CHECK_EQ(mm_btree_parse_header(node, MM_BT_NODE_MAX, &xhdr),
+                     kMMOk);
+        }
+        CHECK_EQ(mm_hfsplus_overflow_extents(&xsrc, &xhdr, got,
+                                             MM_HFS_FORK_DATA, covered,
+                                             node, MM_BT_NODE_MAX,
+                                             ext + nExt,
+                                             (uint32_t)(MM_MAX_EXTENTS - nExt),
+                                             &extra), kMMOk);
+        CHECK(extra > 0);
+        nExt += extra;
+    }
+
+    /*
+     * A disk made to be fragmented has to BE fragmented, or the run that
+     * made it proved nothing.  This is the only artefact here that
+     * exercises the HFS+ extents overflow tree, and a test that passed
+     * whether or not it did would be the green result that could not have
+     * gone red — the thing this project keeps catching itself at.
+     */
+    if (strstr(beside, "frag") != NULL) {
+        CHECK(nExt > MM_HFSPLUS_EXTENTS_PER_RECORD);
+        if (nExt <= MM_HFSPLUS_EXTENTS_PER_RECORD)
+            mm_test_fail(__FILE__, __LINE__,
+                         "%s holds the image in %u extents, so the "
+                         "overflow tree was never walked", beside, nExt);
+    }
 
     /* ---- and the bytes at those extents are the image ---- */
 
-    CHECK_EQ(mm_hfs_file_extents(&geom, found.dataExtents,
-                                 MM_HFSPLUS_EXTENTS_PER_RECORD,
-                                 IMAGE_BYTES, &fileFork), kMMOk);
-    CHECK_EQ(fileFork.totalBytes, IMAGE_BYTES);
+    CHECK_EQ(mm_hfs_file_extents(&geom, ext, nExt, imageBytes, &fileFork),
+             kMMOk);
+    CHECK_EQ(fileFork.totalBytes, imageBytes);
 
-    expect = fixture_load(IMAGE_FIXTURE, &expectLen);
-    if (!expect) { fclose(f); return; }
-    CHECK_EQ(expectLen, IMAGE_BYTES);
-
-    image = (uint8_t *)malloc(IMAGE_BYTES);
+    image = (uint8_t *)malloc(imageBytes);
     CHECK(image != NULL);
     if (!image) { free(expect); fclose(f); return; }
 
     done = 0;
-    while (done < IMAGE_BYTES) {
+    while (done < imageBytes) {
         uint32_t devOff = 0, run = 0, take;
 
         CHECK_EQ(mm_extents_locate(&fileFork, done, &devOff, &run), kMMOk);
-        take = (run < IMAGE_BYTES - done) ? run : IMAGE_BYTES - done;
+        take = (run < imageBytes - done) ? run : imageBytes - done;
         CHECK_EQ(devOff % 512u, 0);
         CHECK_EQ(disk_read(&df, devOff / 512u, (take + 511u) / 512u,
                            image + done), kMMOk);
@@ -232,7 +353,7 @@ void test_hfsplus_real(void)
      * walk exists to prevent, and sampling is how it would be missed —
      * CLAUDE.md decision 24.
      */
-    CHECK_EQ(memcmp(image, expect, IMAGE_BYTES), 0);
+    CHECK_EQ(memcmp(image, expect, imageBytes), 0);
 
     free(image);
     free(expect);

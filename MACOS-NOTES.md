@@ -1119,6 +1119,33 @@ minutes of driving Drive Setup through a GUI is not a build product, and
 `ci.sh` runs `make clean`: the templates were in `build/qemu/` until a CI
 run deleted both of them between one Mac OS 9 run and the next.
 
+### Drive Setup will not make a Mac OS Extended volume under 32 MB
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`, wanting a small volume to
+fragment cheaply.
+
+Asked for a 13 MB volume on a 14 MB disk, Drive Setup wrote a partition
+map claiming **65536 blocks — exactly 32 MB** — which runs eighteen
+megabytes past the end of the disk. The volume is then not there at all:
+the embedded volume header reads as zeroes.
+
+**It does not complain**, and the Custom Setup dialog shows the right
+number while it is open: "Total Capacity: 14 MB" and "Size: 13 MB" in the
+same photograph. What comes out is 32 MB regardless.
+
+Two things follow. Size the disk so that 32 MB is a legal answer — 34 MB
+is the smallest that has worked here. And **check the map against the
+file afterwards**: `mkdisk.py` does, and refuses by name, because a
+template with a partition running off the end of it otherwise looks
+exactly like a good one and fails three steps later as a volume header
+full of zeroes.
+
+*One more thing that has to be typed:* Drive Setup does not scale the
+Size field to the disk. It offers whatever it last had — 51 MB, on a
+14 MB disk — so the field is set explicitly.
+
+*Where:* `tools/qemu/mkdisk.py` (`SIZE_FIELD`, `check_fits`).
+
 ### Drive Setup's Mac OS Extended is HFS+ inside an HFS wrapper
 
 *Found on:* Mac OS 9.2.2, QEMU `mac99`, read off the disk image

@@ -55,7 +55,45 @@ SCHEME_DROP = 18                # down to "1 Partition"
 TYPE_POPUP = (342, 195)         # Custom Setup: Type
 TYPE_RISE = -16                 # up to "Mac OS Standard"
 CUSTOM_OK = (453, 354)
+# The volume's Size field, clicked at its right-hand end so the caret
+# lands after the digits.  It has to be set: Drive Setup does NOT scale it
+# to the disk, and a 14 MB disk was offered a 51 MB volume — which it made,
+# giving a partition map that runs off the end of the file and a volume
+# that is not there at all.  The photograph said "Total Capacity: 14 MB"
+# and "Size: 51 MB" in the same frame.
+SIZE_FIELD = (292, 219)
 
+
+
+def check_fits(out, work):
+    """Does the map describe a volume that is actually on the disk?
+
+    Drive Setup will happily make a volume larger than the disk if the
+    Size field says so, and the result looks like a template: it has
+    Apple's drivers, it has a partition map, and the HFS partition in it
+    runs off the end of the file.  Nothing downstream notices until a
+    volume header reads as zeroes.
+    """
+    size = os.path.getsize(out)
+    with open(out, "rb") as f:
+        blob = f.read(24 * 512)
+    for i in range(1, 24):
+        b = blob[i * 512:(i + 1) * 512]
+        if b[:2] != b"PM" or not b[48:80].startswith(b"Apple_HFS"):
+            continue
+        start = int.from_bytes(b[8:12], "big")
+        count = int.from_bytes(b[12:16], "big")
+        if (start + count) * 512 > size:
+            raise SystemExit(
+                "mkdisk: the map says the volume is %d blocks at %d, which "
+                "runs %.1f MB past the end of a %.1f MB disk — Drive Setup "
+                "was given a Size larger than the disk.  %s says what was "
+                "on screen"
+                % (count, start, ((start + count) * 512 - size) / 1048576.0,
+                   size / 1048576.0,
+                   os.path.join(work, "mkdisk-2-custom-setup.png")))
+        return
+    raise SystemExit("mkdisk: no Apple_HFS partition in %s" % out)
 
 
 def main():
@@ -120,6 +158,13 @@ def main():
         hit(mac, INITIALIZE_BTN, settle=2.5)
         hit(mac, CUSTOM_BTN, settle=2.5)
         popup(mac, SCHEME_POPUP, SCHEME_DROP)
+        # The size, before the type: choosing either popup resets fields
+        # around it, and this is the one nothing else sets.
+        hit(mac, SIZE_FIELD)
+        for _ in range(6):
+            mac.key("backspace")
+        for ch in str(max(1, args.size_mb - 1)):
+            mac.key(ch)
         # Choosing a scheme resets the type to Mac OS Extended, so the
         # type is chosen second and not first.  Measured the hard way.
         #
@@ -147,6 +192,7 @@ def main():
         raise SystemExit(
             "mkdisk: Drive Setup did not write drivers to %s — the "
             "photographs in %s say how far it got" % (out, work))
+    check_fits(out, work)
     print("mkdisk: %s (%d MB, Apple's map and drivers, one %s volume)"
           % (out, args.size_mb,
              "Mac OS Extended" if args.extended else "HFS"))

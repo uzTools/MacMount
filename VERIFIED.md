@@ -449,6 +449,18 @@ the File Manager through the composed map.
 and its extents overflow tree uses 1024 — which is how the first mutation
 announced itself.
 
+**And a second disk, deliberately fragmented, exercises the HFS+ extents
+overflow tree.** A catalog record holds eight descriptors and most files
+never need more, so one had to be made: `tools/qemu/panel.py
+--fragment-host` fills a 33 MB Mac OS Extended volume with 48 files of
+600K, has the Finder throw away every second one, empties the Trash, and
+copies a 6 MB image into what is left. It lands in ten holes, so two of
+its extents are in the overflow tree — the first thing this project has
+put there on HFS+. `unit_hfsplus_real.c` walks it, refuses to pass if the
+file turns out to be in eight extents or fewer, and compares all 6 MB.
+Mutating the key's start-block offset makes it fail at the overflow walk,
+which is what says the walk is what ran.
+
 **What the refusal was, before that, and the run that produced it.** Drive Setup
 defaults to **Mac OS Extended**, so a real Mac OS 9 disk is HFS+ and
 MacMount will not read an image off one. That is now measured rather than
@@ -1489,11 +1501,6 @@ corrected. An image made from a real disk already has one. See
   is `drEmbedSigWord`. A volume with `H+` at offset 0 — one formatted by
   something other than Drive Setup — is covered on the host and by
   nothing else.
-- **A file on an HFS+ volume needing the extents overflow tree.** The
-  walker is written and covered on the host — including that an HFS
-  layout pointed at an HFS+ tree refuses rather than misreads — but no
-  volume here has produced a file in more than eight extents, because
-  every HFS+ run so far copies one file onto a freshly initialised disk.
 - **A fragmented image on an HFS+ volume at all.** Every HFS+ run so far
   is one the Finder copied onto a freshly initialised volume, which is
   the least fragmented case there is. The HFS side has `--fragment` and

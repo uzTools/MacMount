@@ -518,12 +518,10 @@ key. That turned out to be five numbers rather than a second walker —
 the continuation check and the record loop, which are the parts where a
 mistake returns another file's extents.
 
-What is left is a run that produces one. Every HFS+ run so far copies a
-single file onto a freshly initialised disk, which is the least
-fragmented case there is; the HFS side has `--fragment` and `--deep-tree`
-for this and the HFS+ side has no equivalent, because nothing on Linux
-writes HFS+ and the fragmenting would have to be done by the Macintosh.
-`VERIFIED.md` carries it as a gap.
+And a run produces one: `tools/qemu/panel.py --fragment-host` has the
+**Finder** fragment the volume — fill it, throw away every second file,
+empty the Trash, copy the image into the holes — because nothing on Linux
+writes HFS+. `VERIFIED.md` has the arithmetic and the result.
 
 What is **not** in scope and has not moved: HFS+ *inside* an image.
 
