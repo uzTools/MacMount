@@ -431,13 +431,19 @@ Volume" is the name the File Manager read out of the image **through the
 composed map**, so the map is right at least as far as the volume it
 presents.
 
-*What that run does not show is the mounted volume being OPENED*, which
-every tier below does show. A step for it is in `tools/qemu/panel.py`
-(`-8-volume-open`) and **has never produced a frame**: the runs after it
-was added either stalled at OpenBIOS or missed the Finder drag, on a host
-whose other core was busy. It is two actions after the evidence above is
-already photographed, so it costs nothing to leave in place, and it is
-listed under "Never run anywhere" until it does.
+*And the mounted volume opens in the Finder*, which is what every tier
+below shows and what says the File Manager walked the image's own catalog
+through the composed map rather than merely reading its name:
+
+    Test Volume — 1 item, 785 K available
+    Read Me
+
+**And the same with the image on the Mac OS Extended disk**, which is the
+whole chain in one photograph: `untitled` holding `Test.img`, `Test
+Volume` open beside it listing `Read Me`, and the panel reporting
+"Mounted read-only on drive 9". So on Mac OS 9.2.2 an image on an HFS+
+volume is found through that volume's catalog, mounted, and then read by
+the File Manager through the composed map.
 
 *Incidentally measured off that disk:* its catalog uses 4096-byte nodes
 and its extents overflow tree uses 1024 — which is how the first mutation
@@ -1483,13 +1489,11 @@ corrected. An image made from a real disk already has one. See
   is `drEmbedSigWord`. A volume with `H+` at offset 0 — one formatted by
   something other than Drive Setup — is covered on the host and by
   nothing else.
-- **The mounted volume opened in the Finder on Mac OS 9.** Shown on
-  every tier below; the step exists here and has not yet run — see the
-  Mac OS 9 section. What HAS run there is the mount itself and the
-  panel reading the volume's name through the composed map.
-- **A file on an HFS+ volume in more than eight extents.** Refused by
-  name — the HFS+ extents overflow walker is not written — and no run has
-  produced the refusal.
+- **A file on an HFS+ volume needing the extents overflow tree.** The
+  walker is written and covered on the host — including that an HFS
+  layout pointed at an HFS+ tree refuses rather than misreads — but no
+  volume here has produced a file in more than eight extents, because
+  every HFS+ run so far copies one file onto a freshly initialised disk.
 - **A fragmented image on an HFS+ volume at all.** Every HFS+ run so far
   is one the Finder copied onto a freshly initialised volume, which is
   the least fragmented case there is. The HFS side has `--fragment` and

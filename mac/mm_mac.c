@@ -682,41 +682,46 @@ static MMStatus catalog_extents(const MMHostVol *hv, const MMDevice *dev,
 
 static MMStatus overflow_extents(const MMHostVol *hv,
                                  const MMDevice *dev, uint32_t fileID,
-                                 uint16_t covered, MMMacWork *work,
+                                 uint32_t covered, MMMacWork *work,
                                  uint32_t *extCount, uint16_t *depth)
 {
     MMFileExtentList fork;
     MMForkSource     fs;
     MMBTreeSource    src;
     MMBTreeHeader    hdr;
+    uint8_t         *node    = work->node;
+    uint32_t         nodeLen = (uint32_t)sizeof(work->node);
     uint32_t         n = 0;
     MMStatus         st;
 
     /*
-     * Where the tree is, and how long it is, from the master directory
-     * block.  It used to come from the file control block the VCB's
+     * Where the tree is, and how long it is, from the volume's own
+     * header.  It used to come from the file control block the VCB's
      * vcbXTRef names, which was one more thing that stopped existing on
      * Mac OS 9 — and one fewer structure to be handed by two different
      * File Managers is worth having anyway.
      */
     /*
-     * HFS only, and this is a real limit rather than an oversight.
+     * Either tree.  They differ in five numbers — a two-byte key length,
+     * a pad byte, 32-bit file and block numbers, eight descriptors rather
+     * than three — and `mm_btree.c` carries those as a constant so that
+     * the descent and the continuation check have one copy each.
      *
-     * An HFS+ extents overflow tree keys on a 32-bit file number and a
-     * 32-bit start block in a ten-byte key, and its records hold eight
-     * descriptors rather than three — a second walker, not a parameter.
-     * It is not written, so a file on an HFS+ volume that needs more than
-     * the eight descriptors its catalog record holds is REFUSED by name
-     * (kMMErrFragmented) rather than mounted short.  Decision 19; and
-     * eight 32-bit descriptors is a good deal more reach than the three
-     * an HFS record has, so the case is correspondingly rarer.
+     * The buffer is the HFS-sized one unless a bigger has been supplied.
+     * An HFS+ extents tree uses 1024-byte nodes where its catalog uses
+     * 4096 — measured off a disk Drive Setup wrote — so the ordinary
+     * buffer is enough for it; using the big one when it is there costs
+     * nothing and covers a volume that chose otherwise.
      */
-    if (hv->isPlus)
-        return kMMErrFragmented;
+    if (hv->isPlus && work->bigNode != 0
+        && work->bigNodeLen >= sizeof(work->node)) {
+        node    = work->bigNode;
+        nodeLen = work->bigNodeLen;
+    }
 
     st = open_tree(&hv->geom, dev, hv->extents, hv->extentsCount,
                    hv->extentsBytes,
-                   &fork, &fs, &src, work->node, sizeof(work->node), &hdr);
+                   &fork, &fs, &src, node, nodeLen, &hdr);
     if (st != kMMOk)
         return st;
 
@@ -724,10 +729,15 @@ static MMStatus overflow_extents(const MMHostVol *hv,
        fails still says what shape of tree it failed in. */
     *depth = (uint16_t)hdr.depth;
 
-    st = mm_hfs_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
-                                 covered, work->node, sizeof(work->node),
-                                 work->ext + *extCount,
-                                 MM_MAX_EXTENTS - *extCount, &n);
+    st = hv->isPlus
+         ? mm_hfsplus_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
+                                       covered, node, nodeLen,
+                                       work->ext + *extCount,
+                                       MM_MAX_EXTENTS - *extCount, &n)
+         : mm_hfs_overflow_extents(&src, &hdr, fileID, MM_HFS_FORK_DATA,
+                                   covered, node, nodeLen,
+                                   work->ext + *extCount,
+                                   MM_MAX_EXTENTS - *extCount, &n);
     if (st != kMMOk)
         return st;
 
@@ -929,7 +939,14 @@ static MMStatus capture_image(short vRefNum, long dirID,
     MMReader       reader;
     MMDevice       dev;
     uint32_t       extCount = MM_HFS_EXTENTS_PER_RECORD;
-    uint16_t       covered = 0;
+    /*
+     * How many allocation blocks the record's own descriptors covered,
+     * which is where the overflow tree has to continue from.  THIRTY-TWO
+     * bits: an HFS volume cannot have more than 65535 allocation blocks
+     * and an HFS+ one can, so a 16-bit accumulator was right for one file
+     * system and silently wrong for the other.
+     */
+    uint32_t       covered = 0;
     MMStatus       st;
 
     /*
@@ -1128,7 +1145,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
         uint32_t k;
 
         for (k = 0; k < extCount; k++)
-            covered = (uint16_t)(covered + work->ext[k].blockCount);
+            covered += work->ext[k].blockCount;
 
         st = overflow_extents(&hv, &dev, cap->fileID,
                               covered, work, &extCount,

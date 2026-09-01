@@ -1,5 +1,5 @@
 /*
- * mm_btree.c — the HFS extents overflow B*-tree.
+ * mm_btree.c — the extents overflow B*-tree, HFS and HFS+.
  *
  * This exists to answer one question the File Manager will not: where are
  * the fourth and later runs of a fragmented file?
@@ -10,6 +10,14 @@
  * the host volume.  A file in four runs is entirely ordinary — the stock
  * System 6.0.8 volume splits an 800K image into four — so without this
  * the utility refuses most of the files a user actually has.
+ *
+ * **Both file systems, one walk.**  An HFS+ record holds eight 32-bit
+ * descriptors behind a ten-byte key where HFS holds three 16-bit ones
+ * behind a seven-byte key, and that is the whole of the difference: it is
+ * five numbers in an `ExtLayout`, not a second walker.  What is shared is
+ * the descent, the continuation check and the record loop — which are
+ * exactly the parts where a mistake returns another file's extents, so
+ * there is one copy of each to get right.
  *
  * Two properties make this tractable inside the constraints:
  *
@@ -51,26 +59,46 @@
 #define BTH_SIZE        106
 
 /*
- * An extents B-tree key.  Note that the order the fields are stored in is
- * not the order they are compared in: the record is laid out fork type
- * first, but the tree is ordered by file number first.  Getting that
- * backwards produces a descent that lands in a plausible wrong place, so
- * it is worth naming rather than inlining.
+ * An extents B-tree key, in either of the two shapes.
+ *
+ * Note that the order the fields are stored in is not the order they are
+ * compared in: the record is laid out fork type first, but the tree is
+ * ordered by file number first.  Getting that backwards produces a
+ * descent that lands in a plausible wrong place, so it is worth naming
+ * rather than inlining.
+ *
+ * **HFS and HFS+ differ in five numbers and in nothing else**, which is
+ * why they are five numbers here rather than a second walker.  The
+ * descent, the continuation check and the record loop are the parts
+ * where a mistake returns another file's extents (decision 22), and
+ * there is one copy of each.  Decision 23: a property of the data may
+ * branch one function; it may not fork into two implementations.
+ *
+ *   HFS   1-byte length, no pad, 16-bit numbers, 3 descriptors
+ *   HFS+  2-byte length, a pad byte, 32-bit numbers, 8 descriptors
  */
-#define XK_OFF_KEYLEN     0
-#define XK_OFF_FORKTYPE   1
-#define XK_OFF_FILEID     2
-#define XK_OFF_STARTBLOCK 6
-#define XK_KEYLEN         7      /* the length byte's own value */
-#define XK_SIZE           8      /* length byte included, already even */
+typedef struct {
+    uint16_t keyLen;      /* what the length field must hold           */
+    uint16_t keyBytes;    /* length field + key: where the data begins */
+    uint8_t  bigKeys;     /* the length field is two bytes             */
+    uint8_t  offFork;
+    uint8_t  offFileID;
+    uint8_t  offStart;
+    uint8_t  perRecord;   /* extent descriptors in one record          */
+    uint8_t  wide;        /* descriptors are 32-bit, not 16            */
+} ExtLayout;
 
-/* An extent record is three descriptors, the same 12 bytes as an FCB's. */
-#define XT_DATA_SIZE     12
+static const ExtLayout kHfsExtents  = { 7,  8, 0, 1, 2, 6, 3, 0 };
+static const ExtLayout kPlusExtents = { 10, 12, 1, 2, 4, 8, 8, 1 };
+
+/* One descriptor, in bytes. */
+#define XT_DESC(l)      ((l)->wide ? 8u : 4u)
+#define XT_DATA_SIZE(l) ((uint32_t)(l)->perRecord * XT_DESC(l))
 
 typedef struct {
     uint8_t  forkType;
     uint32_t fileID;
-    uint16_t startBlock;
+    uint32_t startBlock;
 } ExtKey;
 
 /* ------------------------------------------------------------------ */
@@ -182,23 +210,28 @@ MMStatus mm_btree_record(const uint8_t *node, uint32_t nodeSize,
 /* Keys                                                                */
 /* ------------------------------------------------------------------ */
 
-static MMStatus key_parse(const uint8_t *rec, uint32_t len, ExtKey *out)
+static MMStatus key_parse(const uint8_t *rec, uint32_t len,
+                          const ExtLayout *l, ExtKey *out)
 {
-    if (len < XK_SIZE)
+    uint16_t klen;
+
+    if (len < l->keyBytes)
         return kMMErrCorrupt;
 
     /*
-     * A key length of zero marks a deleted or unused index record; HFS
-     * does not produce them, and treating one as a key would compare
-     * against uninitialised bytes.  Anything other than 7 is not an
-     * extents key at all.
+     * A key length of zero marks a deleted or unused index record;
+     * neither file system produces them, and treating one as a key would
+     * compare against uninitialised bytes.  Anything other than the
+     * layout's own length is not an extents key at all.
      */
-    if (rec[XK_OFF_KEYLEN] != XK_KEYLEN)
+    klen = l->bigKeys ? mm_be16(rec) : (uint16_t)rec[0];
+    if (klen != l->keyLen)
         return kMMErrCorrupt;
 
-    out->forkType   = rec[XK_OFF_FORKTYPE];
-    out->fileID     = mm_be32(rec + XK_OFF_FILEID);
-    out->startBlock = mm_be16(rec + XK_OFF_STARTBLOCK);
+    out->forkType   = rec[l->offFork];
+    out->fileID     = mm_be32(rec + l->offFileID);
+    out->startBlock = l->wide ? mm_be32(rec + l->offStart)
+                              : (uint32_t)mm_be16(rec + l->offStart);
     return kMMOk;
 }
 
@@ -234,7 +267,8 @@ static int key_cmp(const ExtKey *a, const ExtKey *b)
  * continue from — so it costs a refusal, never bad data.
  */
 static MMStatus descend(const MMBTreeSource *src, const MMBTreeHeader *hdr,
-                        const ExtKey *want, uint8_t *node, uint32_t *leafOut)
+                        const ExtLayout *l, const ExtKey *want,
+                        uint8_t *node, uint32_t *leafOut)
 {
     uint32_t nodeNum = hdr->rootNode;
     uint32_t guard;
@@ -275,15 +309,15 @@ static MMStatus descend(const MMBTreeSource *src, const MMBTreeHeader *hdr,
              * then a four-byte child node number.  The key length in the
              * node is fixed, so the pointer is at a fixed offset.
              */
-            if (len < XK_SIZE + 4u)
+            if (len < (uint32_t)l->keyBytes + 4u)
                 return kMMErrCorrupt;
-            st = key_parse(node + off, len, &key);
+            st = key_parse(node + off, len, l, &key);
             if (st != kMMOk)
                 return st;
 
             if (i > 0 && key_cmp(&key, want) > 0)
                 break;
-            chosen = mm_be32(node + off + XK_SIZE);
+            chosen = mm_be32(node + off + l->keyBytes);
         }
 
         if (chosen >= hdr->nodeCount || chosen == nodeNum)
@@ -295,13 +329,14 @@ static MMStatus descend(const MMBTreeSource *src, const MMBTreeHeader *hdr,
     return kMMErrCorrupt;
 }
 
-MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
-                                 const MMBTreeHeader *hdr,
-                                 uint32_t fileID, uint8_t forkType,
-                                 uint16_t firstBlock,
-                                 uint8_t *nodeBuf, uint32_t nodeBufLen,
-                                 MMHfsExtent *out, uint32_t outMax,
-                                 uint32_t *outCount)
+static MMStatus overflow_walk(const MMBTreeSource *src,
+                              const MMBTreeHeader *hdr,
+                              const ExtLayout *l,
+                              uint32_t fileID, uint8_t forkType,
+                              uint32_t firstBlock,
+                              uint8_t *nodeBuf, uint32_t nodeBufLen,
+                              MMHfsExtent *out, uint32_t outMax,
+                              uint32_t *outCount)
 {
     ExtKey   want;
     uint32_t nodeNum, index = 0, found = 0, guard = 0;
@@ -318,18 +353,22 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
         return kMMErrParam;
 
     /*
-     * Only the extents tree.  The catalog's keys are 37 bytes and its
-     * index records put the child pointer somewhere else entirely, so a
-     * caller that handed us the wrong tree would get plausible rubbish
-     * rather than an error.  One comparison prevents that.
+     * Only the extents tree, and only the one this layout describes.  A
+     * catalog's keys are 37 bytes (HFS) or up to 516 (HFS+) and its index
+     * records put the child pointer somewhere else entirely, so a caller
+     * that handed over the wrong tree would get plausible rubbish rather
+     * than an error.  One comparison prevents that — and it also catches
+     * an HFS layout pointed at an HFS+ tree, which is the new way to get
+     * it wrong.
      */
-    if (hdr->keyLength != XK_KEYLEN)
+    if (hdr->keyLength != l->keyLen)
         return kMMErrUnsupported;
 
     *outCount = 0;
 
-    /* An empty extents file: nothing on this volume is in more than three
-       runs, so the caller's three descriptors were all of them. */
+    /* An empty extents file: nothing on this volume needs more than the
+       descriptors its own catalog record holds, so the caller's were all
+       of them. */
     if (hdr->depth == 0 || hdr->recordCount == 0)
         return kMMErrNotFound;
 
@@ -337,7 +376,7 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
     want.forkType   = forkType;
     want.startBlock = firstBlock;
 
-    st = descend(src, hdr, &want, nodeBuf, &nodeNum);
+    st = descend(src, hdr, l, &want, nodeBuf, &nodeNum);
     if (st != kMMOk)
         return st;
 
@@ -367,9 +406,9 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
                                  &off, &len);
             if (st != kMMOk)
                 return st;
-            if (len < XK_SIZE + XT_DATA_SIZE)
+            if (len < (uint32_t)l->keyBytes + XT_DATA_SIZE(l))
                 return kMMErrCorrupt;
-            st = key_parse(nodeBuf + off, len, &key);
+            st = key_parse(nodeBuf + off, len, l, &key);
             if (st != kMMOk)
                 return st;
             index++;
@@ -392,10 +431,13 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
             if (key.startBlock != nextBlock)
                 return kMMErrCorrupt;
 
-            for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++) {
-                const uint8_t *d = nodeBuf + off + XK_SIZE + i * 4u;
-                uint16_t start = mm_be16(d);
-                uint16_t count = mm_be16(d + 2);
+            for (i = 0; i < l->perRecord; i++) {
+                const uint8_t *d = nodeBuf + off + l->keyBytes
+                                 + i * XT_DESC(l);
+                uint32_t start = l->wide ? mm_be32(d)
+                                         : (uint32_t)mm_be16(d);
+                uint32_t count = l->wide ? mm_be32(d + 4)
+                                         : (uint32_t)mm_be16(d + 2);
 
                 if (count == 0)
                     break;
@@ -406,7 +448,7 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
                 out[found].blockCount = count;
                 found++;
 
-                if (count > 0xFFFFu - nextBlock)
+                if (count > 0xFFFFFFFFu - nextBlock)
                     return kMMErrCorrupt;
                 nextBlock += count;
             }
@@ -430,6 +472,40 @@ MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
 done:
     *outCount = found;
     return (found == 0) ? kMMErrNotFound : kMMOk;
+}
+
+/*
+ * The two trees, as two constants.
+ *
+ * Everything above is shared, which is the point: the descent, the
+ * continuation check and the record loop are where a mistake returns
+ * another file's extents, and there is one copy of each to get right and
+ * one set of tests to get it wrong in.
+ */
+MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
+                                 const MMBTreeHeader *hdr,
+                                 uint32_t fileID, uint8_t forkType,
+                                 uint32_t firstBlock,
+                                 uint8_t *nodeBuf, uint32_t nodeBufLen,
+                                 MMHfsExtent *out, uint32_t outMax,
+                                 uint32_t *outCount)
+{
+    return overflow_walk(src, hdr, &kHfsExtents, fileID, forkType,
+                         firstBlock, nodeBuf, nodeBufLen, out, outMax,
+                         outCount);
+}
+
+MMStatus mm_hfsplus_overflow_extents(const MMBTreeSource *src,
+                                     const MMBTreeHeader *hdr,
+                                     uint32_t fileID, uint8_t forkType,
+                                     uint32_t firstBlock,
+                                     uint8_t *nodeBuf, uint32_t nodeBufLen,
+                                     MMHfsExtent *out, uint32_t outMax,
+                                     uint32_t *outCount)
+{
+    return overflow_walk(src, hdr, &kPlusExtents, fileID, forkType,
+                         firstBlock, nodeBuf, nodeBufLen, out, outMax,
+                         outCount);
 }
 
 /* ------------------------------------------------------------------ */

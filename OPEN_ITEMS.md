@@ -510,20 +510,20 @@ read back through the extents it found), and the Mac side on the machine:
 `tools/qemu/panel.py --host-disk` mounts an image off a Mac OS Extended
 volume and reports "Mounted read-only on drive 9".
 
-What is left of it is one photograph. The mounted volume has not been
-**opened** in the Finder on this tier, which every tier below shows; the
-step is in the harness and has not yet come out of a run, because the
-runs after it was added stalled at OpenBIOS or missed the Finder drag on
-a contended host. `VERIFIED.md` carries it as a gap.
+**A file in more than eight extents now works too.** An HFS+ catalog
+record holds eight descriptors and the rest are in the extents overflow
+tree, which keys on a 32-bit file number and start block in a ten-byte
+key. That turned out to be five numbers rather than a second walker —
+`mm_btree.c` carries both layouts as constants and shares the descent,
+the continuation check and the record loop, which are the parts where a
+mistake returns another file's extents.
 
-**A file in more than eight extents is refused by name.** An HFS+ catalog
-record holds eight descriptors, and the extents overflow tree that holds
-the rest keys on a 32-bit file number and start block in a ten-byte key —
-a second walker, not a parameter. It is not written, so such a file is
-`kMMErrFragmented` rather than a short volume (decision 19). Eight 32-bit
-descriptors reach much further than HFS's three, so this is rarer than
-the HFS case that made `mm_btree.c` necessary; it is the obvious next
-piece if anybody meets it.
+What is left is a run that produces one. Every HFS+ run so far copies a
+single file onto a freshly initialised disk, which is the least
+fragmented case there is; the HFS side has `--fragment` and `--deep-tree`
+for this and the HFS+ side has no equivalent, because nothing on Linux
+writes HFS+ and the fragmenting would have to be done by the Macintosh.
+`VERIFIED.md` carries it as a gap.
 
 What is **not** in scope and has not moved: HFS+ *inside* an image.
 

@@ -825,6 +825,169 @@ static void end_to_end(void)
     CHECK_EQ(list.extent[3].deviceOffset, 6u * 512u + 4000u * 1024u);
 }
 
+/* ------------------------------------------------------------------ */
+/* The same walk, over an HFS+ extents overflow tree                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The descent, the continuation check and the record loop are shared with
+ * the HFS cases above — `mm_btree.c` carries the difference as five
+ * numbers.  So what these check is that those five are right, and the
+ * shapes that matter are the ones where being wrong still yields a
+ * record:
+ *
+ *   - a TWO-byte key length and a pad byte, so every offset in the key
+ *     moves and a reader using the HFS layout would take the fork type
+ *     for half of the length;
+ *   - THIRTY-TWO bit block numbers, which HFS could not hold at all;
+ *   - EIGHT descriptors per record rather than three, so a walk that
+ *     stopped at three would return a fork that is short and looks whole.
+ */
+
+/* keyLength(2)=10, forkType, pad, fileID(4), startBlock(4). */
+static void put_key_plus(uint8_t *p, uint8_t fork, uint32_t fileID,
+                         uint32_t start)
+{
+    put16(p + 0, 10);
+    p[2] = fork;
+    p[3] = 0;
+    put32(p + 4, fileID);
+    put32(p + 8, start);
+}
+
+/* One leaf record: the key, then eight 32-bit descriptors. */
+static void leaf_add_plus(uint8_t *n, uint8_t fork, uint32_t fileID,
+                          uint32_t start, const uint32_t *s,
+                          const uint32_t *c, int count)
+{
+    uint8_t rec[12 + 64];
+    int     i;
+
+    memset(rec, 0, sizeof(rec));
+    put_key_plus(rec, fork, fileID, start);
+    for (i = 0; i < count && i < 8; i++) {
+        put32(rec + 12 + i * 8,     s[i]);
+        put32(rec + 12 + i * 8 + 4, c[i]);
+    }
+    node_add(n, rec, sizeof(rec));
+}
+
+static void index_add_plus(uint8_t *n, uint8_t fork, uint32_t fileID,
+                           uint32_t start, uint32_t child)
+{
+    uint8_t rec[16];
+
+    memset(rec, 0, sizeof(rec));
+    put_key_plus(rec, fork, fileID, start);
+    put32(rec + 12, child);
+    node_add(n, rec, sizeof(rec));
+}
+
+static void header_node_plus(TestTree *t, uint16_t depth, uint32_t root,
+                             uint32_t nrecs, uint32_t firstLeaf,
+                             uint32_t nodes)
+{
+    uint8_t *n = t->node[0];
+    uint8_t  hdr[106];
+    uint8_t  pad[128];
+
+    node_init(n, MM_BT_NODE_HEADER, 0, 0);
+    memset(hdr, 0, sizeof(hdr));
+    put16(hdr +  0, depth);
+    put32(hdr +  2, root);
+    put32(hdr +  6, nrecs);
+    put32(hdr + 10, firstLeaf);
+    put32(hdr + 14, firstLeaf);
+    put16(hdr + 18, (uint16_t)NODESZ);
+    put16(hdr + 20, 10);                 /* the HFS+ extents key length */
+    put32(hdr + 22, nodes);
+    node_add(n, hdr, sizeof(hdr));
+    memset(pad, 0, sizeof(pad));
+    node_add(n, pad, sizeof(pad));
+}
+
+static void plus_cases(void)
+{
+    static const uint32_t s0[8] = { 0x00100000u, 0x00100100u, 300, 400,
+                                    500, 600, 700, 800 };
+    static const uint32_t c0[8] = { 16, 32, 8, 8, 8, 8, 8, 8 };
+    static const uint32_t s1[2] = { 0x00200000u, 0x00200040u };
+    static const uint32_t c1[2] = { 4, 4 };
+    TestTree      t;
+    MMBTreeSource src;
+    MMBTreeHeader h;
+    MMHfsExtent   ext[MM_MAX_EXTENTS];
+    uint8_t       node[NODESZ];
+    uint32_t      n = 0;
+
+    memset(&t, 0, sizeof(t));
+    t.failOn = -1;
+    t.count  = 3;
+    header_node_plus(&t, 1, 1, 2, 1, 3);
+
+    node_init(t.node[1], MM_BT_NODE_LEAF, 1, 2);
+    leaf_add_plus(t.node[1], MM_HFS_FORK_DATA, 100, 8, s0, c0, 8);
+    node_init(t.node[2], MM_BT_NODE_LEAF, 1, 0);
+    /* 8 + 16 + 32 + 8*6 = 104: where the first record leaves off. */
+    leaf_add_plus(t.node[2], MM_HFS_FORK_DATA, 100, 104, s1, c1, 2);
+
+    tree_source(&t, &src);
+    CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMOk);
+    CHECK_EQ(h.keyLength, 10);
+
+    CHECK_EQ(mm_hfsplus_overflow_extents(&src, &h, 100, MM_HFS_FORK_DATA, 8,
+                                         node, sizeof(node), ext,
+                                         MM_MAX_EXTENTS, &n), kMMOk);
+    CHECK_EQ(n, 10);
+    /* Block numbers HFS could not have held at all. */
+    CHECK_EQ(ext[0].startBlock, 0x00100000u);
+    CHECK_EQ(ext[0].blockCount, 16);
+    CHECK_EQ(ext[1].startBlock, 0x00100100u);
+    CHECK_EQ(ext[7].startBlock, 800);
+    CHECK_EQ(ext[8].startBlock, 0x00200000u);
+    CHECK_EQ(ext[9].blockCount, 4);
+
+    /* A record that does not continue where the fork left off is a
+       refusal, not an extent — the same check the HFS walk makes, on the
+       layout that has more room to be wrong in. */
+    memset(&t, 0, sizeof(t)); t.failOn = -1; t.count = 2;
+    header_node_plus(&t, 1, 1, 1, 1, 2);
+    node_init(t.node[1], MM_BT_NODE_LEAF, 1, 0);
+    leaf_add_plus(t.node[1], MM_HFS_FORK_DATA, 100, 9, s1, c1, 2);
+    tree_source(&t, &src);
+    CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMOk);
+    CHECK_EQ(mm_hfsplus_overflow_extents(&src, &h, 100, MM_HFS_FORK_DATA, 8,
+                                         node, sizeof(node), ext,
+                                         MM_MAX_EXTENTS, &n), kMMErrCorrupt);
+
+    /*
+     * And the two layouts are not interchangeable: an HFS walk pointed at
+     * this tree has to refuse it rather than read ten-byte keys as
+     * seven-byte ones.  The tree's own key length is what says so.
+     */
+    CHECK_EQ(mm_hfs_overflow_extents(&src, &h, 100, MM_HFS_FORK_DATA, 8,
+                                     node, sizeof(node), ext,
+                                     MM_MAX_EXTENTS, &n), kMMErrUnsupported);
+
+    /* A descent through an index node, on the wider key. */
+    memset(&t, 0, sizeof(t)); t.failOn = -1; t.count = 4;
+    header_node_plus(&t, 2, 3, 2, 1, 4);
+    node_init(t.node[1], MM_BT_NODE_LEAF, 1, 2);
+    leaf_add_plus(t.node[1], MM_HFS_FORK_DATA, 50, 8, s1, c1, 2);
+    node_init(t.node[2], MM_BT_NODE_LEAF, 1, 0);
+    leaf_add_plus(t.node[2], MM_HFS_FORK_DATA, 100, 8, s0, c0, 8);
+    node_init(t.node[3], MM_BT_NODE_INDEX, 2, 0);
+    index_add_plus(t.node[3], MM_HFS_FORK_DATA, 50, 0, 1);
+    index_add_plus(t.node[3], MM_HFS_FORK_DATA, 100, 0, 2);
+    tree_source(&t, &src);
+    CHECK_EQ(mm_btree_parse_header(t.node[0], NODESZ, &h), kMMOk);
+    CHECK_EQ(mm_hfsplus_overflow_extents(&src, &h, 100, MM_HFS_FORK_DATA, 8,
+                                         node, sizeof(node), ext,
+                                         MM_MAX_EXTENTS, &n), kMMOk);
+    CHECK_EQ(n, 8);
+    CHECK_EQ(ext[0].startBlock, 0x00100000u);
+}
+
 void test_btree(void)
 {
     hdr_cases();
@@ -834,4 +997,5 @@ void test_btree(void)
     two_levels();
     fork_reader();
     end_to_end();
+    plus_cases();
 }

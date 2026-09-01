@@ -2472,3 +2472,57 @@ out of a run: the attempts after it was added stalled at OpenBIOS twice
 or missed the drag, on a host whose other core was busy. It runs after
 the evidence above is already photographed, so it costs nothing to leave
 in place, and `VERIFIED.md` carries it as a gap rather than as done.
+
+## M44 — the eighth extent, and the photograph that was missing
+
+Two things M43 left, both closed.
+
+### A file in more than eight extents on HFS+
+
+M42 refused one by name: an HFS+ catalog record holds eight descriptors,
+the rest live in the extents overflow tree, and that tree keys on a
+32-bit file number and start block inside a ten-byte key. It was written
+up as "a second walker, not a parameter".
+
+**It is a parameter.** The two trees differ in five numbers — a two-byte
+key length, a pad byte, 32-bit fields, eight descriptors instead of three
+— and `mm_btree.c` now carries both as an `ExtLayout` constant. What is
+shared is the descent, the continuation check and the record loop, which
+are precisely the parts where a mistake returns another file's extents
+(decision 22). One copy of each to get right, one set of tests to get it
+wrong in. Decision 23's own words: a property of the data may branch one
+function; it may not fork into two implementations.
+
+Every existing HFS test passes through the shared walk unchanged, which
+is the regression check. The new cases pin the five numbers: 32-bit block
+numbers HFS could not have held at all, a record that does not continue
+where the fork left off, a descent through an index node on the wider
+key, and **an HFS walk pointed at an HFS+ tree refusing rather than
+misreading it** — the tree's own key length is what says so. Two
+mutations of the layout constant were confirmed to turn it red.
+
+One bug found on the way: `covered`, the block count the overflow walk
+has to continue from, was a `uint16_t`. Right for HFS, whose volumes
+cannot exceed 65535 allocation blocks, and silently wrong for HFS+, whose
+can.
+
+### And the volume opens
+
+    Test Volume — 1 item, 785 K available
+    Read Me
+
+On Mac OS 9.2.2, with the panel behind it reporting "Mounted read-only on
+drive 5". Every tier below shows this and this one did not; it is what
+says the File Manager walked the image's own catalog through the composed
+map rather than merely reading its volume name. The step was added in M43
+and took until now to come out of a run, because the runs in between
+stalled at OpenBIOS or missed the Finder drag on a contended host.
+
+**And then the same with the image on the Mac OS Extended disk**, which
+is the whole chain in one photograph: `untitled` holding `Test.img`,
+`Test Volume` open beside it listing `Read Me`, and "Mounted read-only on
+drive 9". An image on an HFS+ volume, found through that volume's
+catalog, mounted, and read back by the File Manager.
+
+The whole of this milestone ran pinned to one core, leaving the host's
+other to a sibling project.

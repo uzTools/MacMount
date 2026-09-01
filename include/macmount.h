@@ -937,10 +937,26 @@ typedef struct MMBTreeSource {
 MMStatus mm_hfs_overflow_extents(const MMBTreeSource *src,
                                  const MMBTreeHeader *hdr,
                                  uint32_t fileID, uint8_t forkType,
-                                 uint16_t firstBlock,
+                                 uint32_t firstBlock,
                                  uint8_t *nodeBuf, uint32_t nodeBufLen,
                                  MMHfsExtent *out, uint32_t outMax,
                                  uint32_t *outCount);
+
+/*
+ * The same walk over an HFS+ extents overflow tree, which differs in five
+ * numbers: a two-byte key length, a pad byte, 32-bit file and block
+ * numbers, and eight descriptors per record rather than three.  Those
+ * five are a constant inside `mm_btree.c`; the descent, the continuation
+ * check and the record loop are shared, because those are where a
+ * mistake returns another file's extents.
+ */
+MMStatus mm_hfsplus_overflow_extents(const MMBTreeSource *src,
+                                     const MMBTreeHeader *hdr,
+                                     uint32_t fileID, uint8_t forkType,
+                                     uint32_t firstBlock,
+                                     uint8_t *nodeBuf, uint32_t nodeBufLen,
+                                     MMHfsExtent *out, uint32_t outMax,
+                                     uint32_t *outCount);
 
 /*
  * A node source over the host disk: where the extents overflow file's own
