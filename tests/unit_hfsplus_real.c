@@ -341,6 +341,25 @@ void test_hfsplus_real(void)
 
         CHECK_EQ(mm_extents_locate(&fileFork, done, &devOff, &run), kMMOk);
         take = (run < imageBytes - done) ? run : imageBytes - done;
+
+        /*
+         * A step that covers nothing would go round for ever, and a test
+         * that hangs is worse than one that fails: it produces no
+         * evidence and holds a core while it produces none.  This one did
+         * — twenty-five minutes of it, under a deliberately broken extent
+         * layout, which is exactly the condition a mutation run creates.
+         *
+         * The driver's own loop has had this guard all along:
+         * `mm_transfer_finish` refuses a zero-length step by name.  The
+         * test had borrowed the shape and not the check.
+         */
+        if (take == 0) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "no progress at byte %u of %u: the extent list "
+                         "covers nothing there", done, imageBytes);
+            break;
+        }
+
         CHECK_EQ(devOff % 512u, 0);
         CHECK_EQ(disk_read(&df, devOff / 512u, (take + 511u) / 512u,
                            image + done), kMMOk);
