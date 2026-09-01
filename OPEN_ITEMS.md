@@ -146,10 +146,13 @@ that exists so that `CLAUDE.md` does not have to track state.
 
   Packet-written discs also tend to use Mode 2 Form 1 sectors, which is
   the Mode 2 / XA entry above and needs nothing new.
-- **HFS+** as a mounted file system, and as a host volume. Its extent
-  descriptors and overflow B-tree differ from HFS, so an image sitting on
-  an HFS+ volume costs a second extent walk. An HFS wrapper around HFS+ is
-  *detected* and flagged, which is not the same as supported.
+- **HFS+ as a file system INSIDE an image.** The volume an image file
+  sits on may be HFS+ and is read — decision 38, because Drive Setup
+  makes Mac OS Extended by default and a Mac OS 9 machine's images are
+  therefore on one. The volume *inside* an image is a different question
+  and stays out: it would be a second file system in the layer that
+  presents volumes, where the host side is only ever asked where a file's
+  bytes are.
 - **A second image-access engine for modern systems.** The System 6 path
   is correct and sufficient on 9.2.2.
 - **Double-click to mount, drag-onto-icon, type/creator claiming.**
@@ -497,34 +500,6 @@ What is left, in the order it matters:
   gated by capability" would want them chosen from `FreeMem` when the
   driver opens. Cheap, and nothing depends on it, because the floor is
   what has to work.
-
-### 2.5 An HFS+ host volume, on the machine
-
-Reading a Mac OS Extended host volume is **built** — decision 38, because
-Drive Setup makes one by default and a real Mac OS 9 machine's images are
-therefore on one. What is left is two things, and neither is design.
-
-**Both halves have run.** The parsers against a disk Drive Setup wrote
-and the Finder copied a file onto (`tests/unit_hfsplus_real.c`, all 800K
-read back through the extents it found), and the Mac side on the machine:
-`tools/qemu/panel.py --host-disk` mounts an image off a Mac OS Extended
-volume and reports "Mounted read-only on drive 9".
-
-**A file in more than eight extents now works too.** An HFS+ catalog
-record holds eight descriptors and the rest are in the extents overflow
-tree, which keys on a 32-bit file number and start block in a ten-byte
-key. That turned out to be five numbers rather than a second walker —
-`mm_btree.c` carries both layouts as constants and shares the descent,
-the continuation check and the record loop, which are the parts where a
-mistake returns another file's extents.
-
-And a run produces one: `tools/qemu/panel.py --fragment-host` has the
-**Finder** fragment the volume — fill it, throw away every second file,
-empty the Trash, copy the image into the holes — because nothing on Linux
-writes HFS+. `VERIFIED.md` has the arithmetic and the result.
-
-What is **not** in scope and has not moved: HFS+ *inside* an image.
-
 
 ### 2.6 The control panel
 

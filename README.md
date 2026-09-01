@@ -92,15 +92,13 @@ in Mac OS 7.6.1 and MFS itself in 8.0, so those systems have nothing that
 can read one. A Macintosh Plus tops out at 7.5.5, so every System the
 primary target can run is inside the window.
 
-**The 9.2.2 column has one condition, and it is about the disk the image
-is on rather than about the image.** MacMount reads a file's extents out
-of the File Manager's control blocks where it can and out of the host
-volume's catalog where it cannot, which is Mac OS 9 — `FSFCBLen` is 4
-there and 94 on every system below. What the catalog route needs is an
-**HFS** host volume. Drive Setup defaults to Mac OS Extended, so a real
-Mac OS 9 disk is HFS+, and MacMount says so and stops: "That disk is Mac
-OS Extended." Keep your images on a Mac OS Standard volume there, or on
-a CD.
+**The 9.2.2 column needs no caveat, and getting there took two.**
+MacMount reads a file's extents out of the File Manager's control blocks
+where it can and out of the host volume's own catalog where it cannot,
+which is Mac OS 9 — `FSFCBLen` is 4 there and 94 on every system below.
+And that catalog may be an **HFS+** one: Drive Setup makes Mac OS
+Extended by default, so a real Mac OS 9 disk is HFS+, and an image on one
+mounts. Keep your images wherever you like.
 
 **These say what happens, not where it has been run.** `VERIFIED.md` is
 the record of the runs, cell by cell and tier by tier, and several of
@@ -182,8 +180,8 @@ host disk's own driver at composed offsets, exactly as the extents
 overflow tree already was. Which route is taken is decided by the
 machine and never by a version number, and MMProbe asks for the other
 one on every tier and prints whether the two agree. The condition is
-that the host volume be HFS: Mac OS Extended is refused by name.
-`OPEN_ITEMS.md` §2.5.
+that the host volume be HFS or HFS+, which covers what Drive Setup
+makes. `VERIFIED.md` has the runs.
 
 `VERIFIED.md` is the authoritative record of what has actually been run
 and where, with the gaps left as empty cells; this section is a summary
@@ -552,8 +550,7 @@ every guide recommends.
 host volume's catalog rather than the File Manager's file control blocks.
 That tier is also the only place a real host driver has ever returned a
 read asynchronously rather than completing it inline — Apple's `.ATADisk`
-does, and everything below completes inline. See `OPEN_ITEMS.md` §2.5 for
-what it still refuses.
+does, and everything below completes inline.
 
 **The floor target is the first row and nothing else can stand in for it.**
 A 68040 has an MMU and does not raise an address error on a misaligned
