@@ -3345,6 +3345,21 @@ enabled, Mount puts `Test Volume` on the desktop and retitles itself
 Unmount, and the Finder opens the volume — `1 item, 785 K available`,
 `Read Me`, padlocked. `VERIFIED.md` has the frame-by-frame.
 
+**And then the teardowns, which had not run against the list on either
+upper tier.** Four sequences, on an idle host: Mac OS 8.1 mounting and
+going out by the Trash, 8.1 mounting an ISO and going out by the panel's
+own Unmount, and Mac OS 9 doing both — its button, and the Finder's
+Command-Y. Decision 33's pair, on the two tiers that had only ever shown
+it with the pre-M52 panel.
+
+Three of the four end where `reconcile` says they should: the volume
+goes, the row stays loaded, Unload comes back and the button says Mount
+again. **The fourth does not** — after a Put Away on Mac OS 9 the panel
+comes back with no row at all, where the same panel after its own Unmount
+keeps it. That is not smoothed over: `OPEN_ITEMS.md` §2.11 has the three
+runs side by side, what the code says should happen, what the Unmount run
+rules out, and what would settle it.
+
 *It took six attempts to get two boots*, all of them stopping at OpenBIOS
 after `Trying cd:,\:tbxi...` while a sibling project had the host's other
 core; with the host idle it booted in about a minute and the sequence

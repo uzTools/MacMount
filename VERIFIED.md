@@ -336,11 +336,29 @@ a photograph: a click that hits is a coordinate confirmed.
 | dragged to the Trash | Mac OS 8 **asks first** — see below — and then the volume goes |
 | the panel, reactivated | back to `No image loaded.`, `Volume: (none)`, nothing enabled but Load |
 
-**Those rows are from before the panel became a list**, and the harness
+**Those rows were from before the panel became a list**, and the harness
 that produced them went stale with it: M52 moved every button in the
 `DITL` and only `tools/vmac/panel.py` was brought along, so this tier
 went on clicking the old coordinates. `tools/qemu/panel.py` had the same
-stale table and the same silence — see the Mac OS 9 section below. The click landed on the
+stale table and the same silence — see the Mac OS 9 section below.
+
+**The whole sequence has now run again against the list**, and both
+teardown callers with it — decision 33's pair, which had not been
+exercised here since M52:
+
+| | |
+|---|---|
+| the panel opens | Platinum, the list empty, Unload/Mount/Locked disabled |
+| Load Image…, the volume, the image | `Test.img`, `Raw image, HFS, 800K`, Locked **ticked** — the image is on the HFS test volume, so the lock takes |
+| Mount | `Test Volume` on the desktop, the button retitled **Unmount**, Unload greyed |
+| the volume opened | `1 item`, `Read Me` |
+| **dragged to the Trash** | Mac OS 8 asks first, then the volume goes — and the panel, reactivated, keeps the row: `Test.img` still loaded, Unload live again, the button back to **Mount** |
+| **the panel's own Unmount**, on `iso_basic.iso` | `Raw image, ISO 9660, 46K` mounted and then put away by the button; same end state, row kept |
+
+That last pair is the point of running both: the Finder unmounting behind
+the panel's back and the panel doing it itself end in the same place, and
+the row surviving is `reconcile` doing what its comment says — *a loaded
+row stays, because its image is still loaded and Mount will work again*. The click landed on the
 explanatory text — disabled, and a disabled item reports nothing — so
 every run since photographed a panel nobody had pressed and exited 0.
 Nothing failed, because on this tier nothing can: the photographs are
@@ -463,6 +481,28 @@ this harness never dismissed one, so the load step's box was still on the
 screen when the next step clicked Mount. `alert_ok()` reads that box's
 rectangle and its OK button out of `mac/mm_cdev.r`, so it cannot go stale
 either.
+
+**And both teardown callers run here too**, which is decision 33's pair on
+the tier that could not press a button until now:
+
+- `--unmount`, the panel's own button: the volume leaves the desktop and
+  the row comes back to `Test.img` / `Raw image, HFS, 800K` with **Mount**
+  and Unload live again. Same end state as Mac OS 8.1's.
+- `--put-away`, the Finder asked with Command-Y: Mac OS 9 asks first, in
+  the wording it uses for a disk that is not ejectable — decision 27's
+  `diskInPlace = 8` read back to us — and the volume goes.
+
+**The panel after the Put Away is the one result today that does not
+match the code**, and it is written here rather than smoothed over. It
+comes back **empty** — no row at all — where the same panel after its own
+Unmount keeps the row, and where Mac OS 8.1 keeps the row after the
+Trash. `reconcile` in `mac/mm_cdev.c` says a loaded row stays and only an
+adopted one goes with its volume, so one of three things is true and none
+is established: the row was adopted rather than loaded, the cdev's
+storage did not survive the trip through the Finder on this tier, or
+`reconcile` is taking a path the comment does not describe. The Unmount
+run rules out "every activation re-instantiates the cdev here", because
+that run's row survived a Finder activation. `OPEN_ITEMS.md` §2.11.
 
 *The boot is a coin toss on a loaded host and that is worth writing
 down*, because it decides how long this tier takes to answer anything:
