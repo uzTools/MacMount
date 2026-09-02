@@ -67,15 +67,27 @@ def item_centre(top, left, bottom, right):
 # The rectangles are mac/mm_cdev.r's, the same ones tools/vmac/panel.py
 # names.  A stale copy of one here is a click on nothing followed by a
 # sequence aimed at a screen that never appeared.
-LOAD_BTN = item_centre(6, 89, 26, 199)
-UNLOAD_BTN = item_centre(6, 207, 26, 297)
-MOUNT_BTN = item_centre(130, 89, 150, 169)
-UNMOUNT_BTN = item_centre(130, 177, 150, 247)
-INSTALL_BTN = item_centre(130, 255, 150, 318)
+#
+# WHICH IS EXACTLY WHAT HAPPENED, so the warning above is kept and this
+# is written under it.  M52 turned the panel into a list and moved every
+# one of these — Load came down 30 pixels, Mount and Unload went to the
+# bottom of the window — and only tools/vmac/panel.py was brought along.
+# This tier went on clicking the old coordinates: the click landed on the
+# explanatory text, which is disabled and reports nothing, so the run
+# photographed an empty panel and exited 0 through every step after it.
+# Nothing failed, because nothing here can fail — the shots are the only
+# check, and they were being taken of a panel nobody had pressed.
+LOAD_BTN = item_centre(36, 89, 56, 199)
+INSTALL_BTN = item_centre(36, 255, 56, 318)
+UNLOAD_BTN = item_centre(221, 89, 241, 157)
+MOUNT_BTN = item_centre(221, 165, 241, 233)
+# Unmount is not a second button: it is Mount with a different title, so
+# these are the same point, exactly as in tools/vmac/panel.py.
+UNMOUNT_BTN = MOUNT_BTN
 # Permanently inactive — it shows the image file's own locked bit and the
 # place to change that is Get Info (decision 35). Nothing clicks it; the
 # coordinate is here so the photographs can be checked against it.
-READ_ONLY_CHECK = item_centre(92, 89, 108, 249)
+READ_ONLY_CHECK = item_centre(223, 241, 239, 318)
 
 # The panel window and the Mac OS 8 desktop.  All measured off the
 # photographs the steps below leave behind.

@@ -95,7 +95,7 @@
  * copies Apple's three File Access files out of a disk the user supplies
  * into the System Folder, so that an ISO 9660 image has something on the
  * machine that can read it.  The sentence that sends the user to it is
- * the one mm_extfs_hint_text writes after a refused mount.
+ * the one mm_mount_hint_text writes after a refused mount.
  */
 #define kInstallBtn     3
 /*
@@ -333,6 +333,26 @@ static void pcat(unsigned char *p, const char *c)
         i++;
     }
     p[0] = n;
+}
+
+/*
+ * End a sentence, before another one is put after it.
+ *
+ * The refusal texts in src/mm_text.c are phrases and not sentences —
+ * "StuffIt archive, not a disk image" — because most of the places they
+ * appear show them on their own.  The two that put a second sentence
+ * after one have to supply the full stop, and only where the phrase has
+ * not got one already: the host refusals ARE sentences, and ".." in a box
+ * the user is meant to trust reads as a program that is not looking.
+ *
+ * Found by putting a real StuffIt archive in front of the panel on a
+ * Macintosh Plus, which is what the exercise was for: the fixtures this
+ * repository writes had all been mounting.
+ */
+static void pstop(unsigned char *p)
+{
+    if (p[0] != 0 && p[p[0]] != '.')
+        pcat(p, ".");
 }
 
 static void pcatp(unsigned char *p, const unsigned char *q)
@@ -1322,6 +1342,7 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
          * them, and said out loud: nothing appears in the list, so
          * without this the click did nothing for no reason.
          */
+        pstop(image);
         pcat(image, " Nothing was loaded.");
         say(pan, image);
         return;
@@ -1722,6 +1743,7 @@ static void do_mount(MMPanel *pan, short index)
          * moved, or been replaced, or the disk it is on has gone.  The
          * row stays; what changed is outside the panel.
          */
+        pstop(image);
         pcat(image, " The image cannot be mounted now.");
         say(pan, image);
         return;
@@ -1756,12 +1778,16 @@ static void do_mount(MMPanel *pan, short index)
          * constant — it is what the system heap would part with — so the
          * sentence says what to do rather than what the number is.
          *
-         * Both halves are needed to know a refusal is Foreign File Access
-         * missing.  The error alone is not enough — Mac OS 8 refuses an
-         * MFS volume with the same extFSErr and there is nothing to
-         * install for it (OPEN_ITEMS 2.9) — and the file system alone is
-         * not either, since an ISO image that failed for want of memory
-         * would then be answered with an extension.
+         * Both halves are needed to know WHICH refusal this is.  The
+         * error alone is not enough — Mac OS 8 refuses an MFS volume
+         * with the same extFSErr, and that one has no extension to
+         * install and never will (OPEN_ITEMS 2.9) — and the file system
+         * alone is not either, since an ISO image that failed for want
+         * of memory would then be answered with an extension.  So the
+         * pair chooses the sentence, and mm_mount_hint_text writes it:
+         * an ISO gets somewhere to go, an MFS image gets the reason and
+         * the system that would read it, and everything else gets the
+         * number on its own.
          */
         if (err == fBsyErr) {
             /*
@@ -1782,7 +1808,7 @@ static void do_mount(MMPanel *pan, short index)
         } else {
             const char *hint =
                 (err == noMacDskErr || err == extFSErr)
-                ? mm_extfs_hint_text(pan->cap.info.fs) : "";
+                ? mm_mount_hint_text(pan->cap.info.fs) : "";
 
             pset(s, "The system refused: error ");
             pcatnum(s, (long)err);

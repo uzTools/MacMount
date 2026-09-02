@@ -64,6 +64,22 @@ def template_path(extended=False, where=None):
     return os.path.join(where or QEMU_HOME, name)
 
 
+def host_disk_path(fragmented=False, where=None):
+    """Where the extended disk the FINDER filled lives.
+
+    `template_path(extended=True)` is the empty one Drive Setup wrote;
+    this is that disk after `panel.py --host-disk --keep-host-disk` has
+    had the Macintosh copy an image onto it, which is the only way an
+    image reaches a Mac OS Extended volume — nothing on Linux writes one.
+
+    Beside the templates rather than in `build/`, and for the same
+    reason: it costs a boot and a Finder drag, and `make clean` empties
+    build/.  `tests/unit_hfsplus_real.c` looks for these two names too.
+    """
+    name = "host-extended-frag.dsk" if fragmented else "host-extended.dsk"
+    return os.path.join(where or QEMU_HOME, name)
+
+
 # What has to be in a template for it to be a disk Mac OS 9 will mount,
 # and the same string mkdisk.py checks for after writing one.
 WANT = b"Apple_Driver_ATA"

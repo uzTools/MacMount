@@ -99,7 +99,10 @@ into place. The section on it is below.
 **MFS on Mac OS 8 and 9 is Apple's removal, not ours.** MFS writing went
 in Mac OS 7.6.1 and MFS itself in 8.0, so those systems have nothing that
 can read one. A Macintosh Plus tops out at 7.5.5, so every System the
-primary target can run is inside the window.
+primary target can run is inside the window. The panel says so rather
+than showing a number — "The system refused: error -58. Mac OS 8 removed
+MFS. System 7 or earlier reads it." — and it finds that out by trying,
+not by asking what system it is on.
 
 **The 9.2.2 column needs no caveat, and getting there took two.**
 MacMount reads a file's extents out of the File Manager's control blocks
@@ -264,8 +267,8 @@ already builds. Neither is needed for `make test`.
 | `tools/bii/probe.py` | the same probe on Mac OS 8.1, on a Quadra 650 under Basilisk II |
 | `tools/bii/panel.py` | and the panel there, by the mouse — the only tier above the Plus that can press a button |
 | `tools/qemu/panel.py` | the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |
-| `tools/qemu/probe.py` | and MMProbe there — 68K code, on a PowerPC; `--cold` keeps the host's page cache out of the drive, which is what makes Apple's own driver answer a read later rather than inline |
-| `tools/qemu/mkdisk.py` | has Drive Setup write the one kind of hard disk Mac OS 9 will mount; run once, and once more with `--extended` for the kind MacMount refuses |
+| `tools/qemu/probe.py` | and MMProbe there — 68K code, on a PowerPC; `--cold` keeps the host's page cache out of the drive, which is what makes Apple's own driver answer a read later rather than inline, and `--host-extended` takes the image off a **Mac OS Extended** volume, which is what a real Mac OS 9 disk is |
+| `tools/qemu/mkdisk.py` | has Drive Setup write the one kind of hard disk Mac OS 9 will mount; run once, and once more with `--extended` for the Mac OS Extended kind Drive Setup makes when nobody stops it |
 | `fixtures/` | committed test images |
 | `CLAUDE.md` | the constraints and the decisions already made |
 | `VERIFIED.md` | what has been run, and where |
@@ -386,8 +389,9 @@ is the plain addition it always was.
 
 **There is no alignment reason left to refuse an image.** The only
 remaining refusal is a file in more runs than `MM_MAX_EXTENTS`, which is
-64. The remedy for that is a contiguous copy, which is not built —
-`OPEN_ITEMS.md` §2.2.
+64. That one is refused by name, and the answer to it is the Finder's:
+copy the image to a volume with room and mount the copy. Making the copy
+ourselves is out of scope — `OPEN_ITEMS.md` part 1.
 
 ## The control panel
 

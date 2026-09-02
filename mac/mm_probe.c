@@ -223,6 +223,25 @@ static void say_drvr(const char *label, short refNum)
     DrawString(p);
 }
 
+/* A label and a Pascal string — a volume name, which the report needs
+   only when it is not the one this tier asked for. */
+static void say_pstr(const char *label, const unsigned char *str)
+{
+    unsigned char p[256];
+    short         n = 0, i;
+
+    while (label[n] != '\0' && n < 200) {
+        p[n + 1] = (unsigned char)label[n];
+        n++;
+    }
+    for (i = 1; i <= str[0] && n < 255; i++)
+        p[++n] = str[i];
+    p[0] = (unsigned char)n;
+
+    next_line();
+    DrawString(p);
+}
+
 /* ------------------------------------------------------------------ */
 /* Injected I/O, backed by the real machine                            */
 /* ------------------------------------------------------------------ */
@@ -286,6 +305,46 @@ static VCB *find_vcb_named(const unsigned char *name)
 }
 
 /*
+ * The volume that holds the image and is NOT called MMTest.
+ *
+ * Every other tier hands the machine a volume this repository wrote and
+ * named.  A Mac OS Extended one cannot be: nothing on Linux writes HFS+,
+ * so that disk is one Drive Setup initialised and the Finder copied the
+ * image onto, and Drive Setup calls its volumes "untitled".  Renaming it
+ * would mean one more Finder gesture in a run that already photographs
+ * three, for a name nothing reads but this line.
+ *
+ * So the volume is found by looking for the FILE instead, and what makes
+ * that safe is the check rather than the looking (decision 30a): a
+ * candidate has to hold the very file the capture is about to open, at
+ * the root, under the name the probe already holds.  A volume that has
+ * not got it is not a candidate, so the worst a wrong guess can do is
+ * nothing.  The shell's own volume is skipped because a panel run's boot
+ * CD carries a copy of the image as well, and that one is not the
+ * question being asked.
+ */
+static VCB *find_vcb_holding(const unsigned char *name, short skip)
+{
+    QHdrPtr q = &LMGetVCBQHdr();
+    VCB    *v;
+
+    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
+        HParamBlockRec fpb;
+
+        if (v->vcbVRefNum == skip)
+            continue;
+        fpb.fileParam.ioCompletion = 0;
+        fpb.fileParam.ioNamePtr    = (StringPtr)name;
+        fpb.fileParam.ioVRefNum    = v->vcbVRefNum;
+        fpb.fileParam.ioFDirIndex  = 0;
+        fpb.fileParam.ioDirID      = 2L;      /* fsRtDirID */
+        if (PBHGetFInfoSync(&fpb) == noErr)
+            return v;
+    }
+    return (VCB *)0;
+}
+
+/*
  * Mount every drive that is not mounted yet.
  *
  * With no Finder, nothing does this.  The ROM mounts the boot volume and
@@ -327,7 +386,8 @@ static void mount_all_drives(void)
  * Polling is also the honest behaviour for a utility: a disk can arrive at
  * any time, and nothing guarantees it has arrived by now.
  */
-static VCB *await_volume(const unsigned char *name, long ticks)
+static VCB *await_volume(const unsigned char *name, const unsigned char *file,
+                         short skip, long ticks)
 {
     long deadline = TickCount() + ticks;
 
@@ -336,6 +396,11 @@ static VCB *await_volume(const unsigned char *name, long ticks)
 
         mount_all_drives();
         v = find_vcb_named(name);
+        /* The named volume first, always: a run that has one is asking
+           about that one, and a second disk holding a file of the same
+           name cannot take its place. */
+        if (v == 0 && file != 0)
+            v = find_vcb_holding(file, skip);
         if (v != 0)
             return v;
         if (TickCount() > deadline)
@@ -844,11 +909,24 @@ static void run(void)
      * it was launched from, so a file at the volume root comes back
      * fnfErr.
      */
-    imgVcb = await_volume((const unsigned char *)IMAGE_VOLUME, 600L);
+    {
+        short bootVRef = 0;
+
+        /* The volume this shell was launched from, which find_vcb_holding
+           skips.  A boot CD may carry a copy of the image. */
+        (void)GetVol((StringPtr)0, &bootVRef);
+        imgVcb = await_volume((const unsigned char *)IMAGE_VOLUME,
+                              (const unsigned char *)IMAGE_NAME,
+                              bootVRef, 600L);
+    }
     if (imgVcb == 0) {
-        say("no volume named MMTest appeared");
+        say("no volume named MMTest, and none with Test.img on it");
         return;
     }
+    /* Which volume answered, when it was not the one this tier names.
+       On a Mac OS Extended disk it never is. */
+    if (!vcb_named(imgVcb, (const unsigned char *)IMAGE_VOLUME))
+        say_pstr("image volume    ", imgVcb->vcbVN);
 
     {
         HParamBlockRec fpb;

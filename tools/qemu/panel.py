@@ -404,6 +404,15 @@ def main():
                          "extents than a catalog record holds.  Only the "
                          "Macintosh can do this: nothing on Linux writes "
                          "HFS+")
+    ap.add_argument("--keep-host-disk", default=None,
+                    help="after the Finder has copied the image onto it, "
+                         "save the filled host disk here.  That disk is "
+                         "the only Mac OS Extended volume with an image on "
+                         "it anywhere in this project — nothing on Linux "
+                         "writes one — and `probe.py --host-extended` and "
+                         "`tests/unit_hfsplus_real.c` both read one rather "
+                         "than making it.  disk.host_disk_path() is where "
+                         "they look")
     ap.add_argument("--host-volume", default="untitled",
                     help="what Drive Setup called that disk's volume")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
@@ -554,6 +563,12 @@ def main():
             # it look again.
             mac.click(*PANEL_TITLE)
             mac.shot(stem + "-11-panel-after.png", settle=3.0)
+    if args.host_disk and args.keep_host_disk:
+        # After the machine has gone, and not inside the block: QEMU has
+        # the disk open, and what makes this artefact worth keeping is
+        # the Finder's copy having reached it rather than a page cache.
+        shutil.copyfile(host, args.keep_host_disk)
+        print("panel: kept the filled host disk as %s" % args.keep_host_disk)
     print("panel: %s and the sequence after it (Mac OS 9.2.2, mac99, %d MB)"
           % (out, args.ram))
 

@@ -298,12 +298,17 @@ typedef enum {
 } MMFilesystem;
 
 /*
- * What to install when the system refuses a file system we mounted
- * correctly.  ISO 9660 and High Sierra reach the volume through Apple's
+ * What a refusal by the SYSTEM means, for a file system we mounted
+ * correctly.  Two of them have something to say and they say opposite
+ * things.  ISO 9660 and High Sierra reach the volume through Apple's
  * Foreign File Access, which MacMount cannot ship and which every Mac
  * that ever had a CD-ROM drive has; without it the mount comes back as a
  * number — noMacDskErr on System 6, extFSErr on System 7 — that is
- * accurate and tells the user nothing they can act on.
+ * accurate and tells the user nothing they can act on.  MFS comes back
+ * with that same number on Mac OS 8, where Apple removed it from the
+ * File Manager, and there is nothing to install for it in any folder:
+ * the sentence says so, because "install an extension" would be a hunt
+ * for a file that does not exist.
  *
  * It is here beside the file system rather than in the cdev because it
  * is decided by which file system was found, and decision 3's reasoning
@@ -311,7 +316,7 @@ typedef enum {
  * that decides it.  Empty for a file system that needs nothing, so the
  * caller can always append it.
  */
-const char *mm_extfs_hint_text(MMFilesystem fs);
+const char *mm_mount_hint_text(MMFilesystem fs);
 
 /*
  * And what came of installing them, when the user asks the panel to do

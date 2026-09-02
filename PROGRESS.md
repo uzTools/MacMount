@@ -1740,7 +1740,9 @@ installs it.
 
 ### The sentence
 
-`mm_extfs_hint_text` in `src/mm_text.c`, appended to the number the
+`mm_mount_hint_text` in `src/mm_text.c` — written here under a name that
+said "extfs hint", and renamed by M54 when MFS got a sentence in the same
+function and that name stopped being true — appended to the number the
 system gave: **"Install Apple's Foreign File Access and its modules."**
 The number stays, because it is the diagnostic decision 14 wants on the
 screen. Both halves gate the sentence — this error (`noMacDskErr` or
@@ -3162,3 +3164,138 @@ it. `VERIFIED.md` has all three.
 The cdev grew **32 bytes** — measured, because it is a code resource in
 the System 6 system heap and decision 39's rule is not only for resident
 structures. `.MacMount` did not move; the driver was not touched.
+
+## M54 — the probe meets a Mac OS Extended disk, real files meet the panel, and MFS gets a sentence
+
+Three pieces of evidence and one piece of code, and what links them is
+that each closes a gap where the thing being checked was our own work.
+
+### The two-way check, on an HFS+ host
+
+Decision 38 let the image FILE sit on a Mac OS Extended volume, and every
+result about that came from one of two places: the panel mounting — which
+says the map is right as far as the volume it presents — or
+`tests/unit_hfsplus_real.c`, on Linux. The probe had never seen one,
+because `tools/qemu/disk.py` fills its volume with `hformat` and `hformat`
+writes HFS. So the check that could actually have gone red — every
+sampled block read through the File Manager AND through the disk driver
+at the offset the composed map gives, and compared — had run for HFS
+hosts and no others. Decision 24: a green result that could not have gone
+red is not a result.
+
+`probe.py --host-extended` attaches the disk a Macintosh filled instead of
+building one. Two runs on Mac OS 9.2.2:
+
+| | plain | fragmented |
+|---|---|---|
+| host runs | 1 | **11** |
+| out of the overflow tree | 0 | **8** |
+| composed extents | 1 | 11 |
+| blocks compared | 62 | 64 |
+| result | `map agrees with the disk`, mounted and read | the same |
+
+**The fragmented one is the run worth having.** Eight of its eleven runs
+came out of the HFS+ extents overflow tree, which M44 wrote and M45
+checked — on the host, against a disk the Finder had torn into ten
+pieces. Here the Macintosh does it: descends the tree, composes an
+eleven-extent map, mounts on it, and reads back through it. `Frag Volume`,
+12090 blocks, and 64 of 64 blocks agree.
+
+**MMProbe had to be able to find a volume it cannot name.** Every other
+tier hands the machine a volume this repository wrote and called `MMTest`.
+Nothing on Linux writes HFS+, so this disk is one Drive Setup initialised
+— and Drive Setup calls its volumes `untitled`. Renaming it would be one
+more Finder gesture in a run that already photographs three, so the volume
+is found by looking for the FILE: the named volume first, and failing
+that, any volume other than the shell's own whose root holds `Test.img`.
+Decision 30a's shape — the candidate is found by looking and then has to
+pass a test that has nothing to do with how it was found, which here is
+holding the very file the capture is about to open. The report prints
+which volume answered when it is not `MMTest`.
+
+`panel.py --keep-host-disk` came with it, because the disk this reads is
+an artefact a Macintosh has to produce and it was being copied out of
+`build/` by hand.
+
+### Three files nobody here wrote, in front of the panel
+
+`tools/get_real_samples.py` has fetched a 1995 DiskDup+ MacBinary wrapper,
+a real StuffIt 5 archive and a real UDIF `.dmg` since M40, and all three
+were host-side evidence about the parsers. None had been in front of the
+panel: every image any Macintosh here had ever been pointed at was one
+`make_fixtures.py` wrote, which proves the panel agrees with us about a
+format and not that we agree with 1995.
+
+All three, on a Macintosh Plus under System 6.0.8 at the 1 MB floor:
+
+- `Lineshare3.2.image.bin` — "MacBinary, Raw image, HFS, 800K", mounted,
+  and the Finder opened `LineShare 3.2`: 12 items, 534K in disk, 233K
+  available, padlocked. **`--no-prime`, so not one byte of it was
+  touched here** — the Desktop file a System 6 Finder needs was put on
+  that floppy in 1995.
+- `SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image."
+- `RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported."
+
+**And it found a defect, which is what the exercise was for.** The two
+refusals read "…not a disk image Nothing was loaded." — two sentences
+with no full stop between them, because the refusal texts in
+`src/mm_text.c` are phrases (most callers show them alone) and the panel
+appends a sentence to one. `pstop` in `mac/mm_cdev.c` supplies the stop,
+and only where there is not one already: the host refusals ARE sentences
+and `..` reads as a program that is not looking. Both runs were done
+again on the fixed build.
+
+### MFS, refused in words
+
+`OPEN_ITEMS.md` §2.9 listed three routes for MFS on Mac OS 8 and 9 and
+called this one the cheapest by a wide margin. It is one branch and one
+string: an MFS image on a system Apple removed MFS from comes back
+`extFSErr`, the same number an ISO gets on a machine with no translator,
+and the panel now says which. On Mac OS 8.1, by the mouse:
+
+    The system refused: error -58. Mac OS 8 removed MFS. System 7 or
+    earlier reads it.
+
+The number stays — decision 14 wants it on the screen — and the sentence
+after it is what a user can act on. **The capability is probed, not
+version-tested** (decision 13): no Gestalt bit for MFS is known here, so
+the mount attempt is the probe, and nothing asks what system it is on.
+That the sentence names Mac OS 8 is Apple's removal being reported, not a
+branch.
+
+The function became `mm_mount_hint_text` in the same change — it was
+named for the extfs hint it used to be, and with MFS in it that name was
+no longer true: it is not "what to
+install" any more, it is what a refusal by the system MEANS for the file
+system in the image, and for MFS the answer is that no such file exists on
+any disk. **+64 bytes of cdev**, measured, and `.MacMount` did not move.
+
+### And the Quadra harness had been photographing nothing
+
+The MFS run would not have run at all. `tools/bii/panel.py` carries a
+hand-copied set of `DITL` rectangles, and M52 — the panel becoming a
+list — moved every one of them; only `tools/vmac/panel.py` was brought
+along. So this tier had been clicking 30 pixels above Load Image, which
+lands on the explanatory text: disabled, and **a disabled item reports
+nothing**, so the click did nothing, the sequence carried on, and every
+step photographed a panel nobody had pressed. It exited 0 each time.
+
+That is the failure mode this tier is built to have — the photographs are
+the only check, and nobody was reading them against a click. The
+rectangles are copied out of `mac/mm_cdev.r` again, with the comment that
+warned about exactly this kept and the incident written under it. The MFS
+run above is the first thing pressed on Mac OS 8.1 since M52, and it is
+also the first photograph of the panel-as-a-list on that system.
+
+### Out of scope: making a contiguous copy
+
+`OPEN_ITEMS.md` §2.2 is gone from part 2 and is in part 1 with the
+reasoning. It writes a file, and writing is parked out of the driver and
+the panel altogether (decision 36); it shares its machinery with the
+shadow, which is what made it look cheap; and nothing is refused on
+alignment grounds any more, so what it answers is one refusal by name on
+an image in more than 64 runs — where the user's answer is to copy the
+image in the Finder, which is the same operation with the same
+precondition, performed by software already on the machine. Decision 25
+still names the copy as a fallback and that is untouched: a legitimate
+fallback is not queued work.

@@ -198,23 +198,42 @@ that exists so that `CLAUDE.md` does not have to track state.
   omission into a stated boundary. Presenting them as files would need an
   AIFF header synthesised in front of a track and byte-swapped samples
   behind it, which is a second kind of virtual volume and not this one.
+- **Making a contiguous copy of an image.** `PBAllocContig` a file the
+  size of the image, copy the image into it, mount that — offered as the
+  answer for a file in more runs than `MM_MAX_EXTENTS`, which is the one
+  thing a capture still refuses. It was in part 2 for six milestones and
+  it is not being built.
+
+  **What it would cost is the two things this project protects.** It
+  writes a file, and writing is parked to the point of being out of the
+  driver and the panel altogether (decision 36) — so the copy would bring
+  back the machinery whose absence bought 3280 bytes of System 6 system
+  heap, for a case a user meets rarely. And it shares that machinery with
+  the shadow (decision 7), which is the reason it looked cheap: cheap
+  *given* something that is not there.
+
+  **And what it buys is smaller than it was.** Nothing is refused on
+  alignment grounds any more — a seam may fall inside a block or inside a
+  sector's payload (decision 20) — so this is not an escape hatch for
+  anything structural. What is left is one refusal, by name, on an image
+  in more than 64 runs, and the user has answers that do not need us:
+  copy the image in the Finder, onto a volume with room, and mount the
+  copy. That is the same operation with the same precondition, performed
+  by software already on the machine.
+
+  **Decision 25 named it as a fallback and that still stands** — it is
+  the example that decision is drawn from, and the shape of the rule is
+  unchanged. A legitimate fallback is not the same as queued work: what
+  decision 25 forbids is treating the copy as the *fix* for
+  fragmentation, and the fix was built (the extents overflow walk, and
+  addressing the volume in bytes). The fallback it leaves room for is one
+  the Finder already performs.
+
+  The case to reopen it on is a user who meets `kMMErrFragmented` on an
+  image they cannot copy — and if that arrives, it arrives with the write
+  path, not before it.
 
 ## 2. Missing, in the order that unblocks the most
-
-### 2.2 Make a contiguous copy
-
-Not built, and not an escape hatch for anything — nothing is refused on
-alignment grounds. It is worth having as an ordinary convenience, and as
-the answer for an image in more than `MM_MAX_EXTENTS` runs, which is the
-one thing still refused: `PBAllocContig` a file of the exact size, copy
-the image into it, and mount that. It either gets contiguity or fails,
-which makes it a clean go/no-go rather than something that half-works.
-
-It shares its machinery with the shadow file (decision 7), so it is cheap
-once that exists. Its limitation is real and should be shown to the user
-rather than discovered: it needs a contiguous free run the size of the
-whole image, and the volume that fragmented the file is often the volume
-that has no such run.
 
 ### 2.4 Writing — parked, and what bringing it back costs
 
@@ -454,28 +473,22 @@ install it. For MFS on Mac OS 8
 there is nobody's module to install, so the choice really is between
 writing one and refusing by name.
 
-**This is a recorded limitation and nothing is queued against it.**
-Decided rather than deferred by inattention: MFS on Mac OS 8 and 9 costs
-the floor target nothing, no period module exists to install, and the
-alternative is the largest subsystem this project could take on. It may be
-returned to. What follows is what the three routes would cost, written
-down while the measurements were fresh, so that returning to it is a
-decision and not a re-investigation.
+**The refusal is now said in words**, which was the cheapest of the three
+routes and the only one that has been taken. A mount of an MFS image on a
+system that cannot read one comes back `extFSErr`, and the panel puts
+`mm_mount_hint_text`'s sentence after the number: "Mac OS 8 removed MFS.
+System 7 or earlier reads it." The capability is **probed, not
+version-tested** (decision 13) — no Gestalt bit for MFS is known here, so
+the probe is the mount itself, and nothing asks what system it is on.
+Measured on Mac OS 8.1 by the mouse; `VERIFIED.md`.
 
-- **Refuse by name.** `mm_detect` already says the volume is MFS before
-  anything is mounted, and `MMFormatId` / `mm_format_text` already exist
-  to turn a refusal into a sentence — that is what makes the panel say
-  "DART: compressed, cannot be mounted" instead of a number. The same
-  shape here: on a system that cannot read MFS, say so and do not offer
-  the mount. Given that a Mac OS 8.1 Finder *bombs* on an MFS disk with
-  none of MacMount involved — `MACOS-NOTES.md` has the pair — that is
-  protective rather than merely tidier.
-
-  The capability has to be **probed, not version-tested** (decision 13),
-  and no Gestalt bit for MFS is known here — so the probe is the mount
-  itself: `extFSErr` on a volume we detected as MFS is the answer, and
-  the panel says it in words instead of showing `-58`. One branch and one
-  string, and the cheapest of the three by a wide margin.
+**Mounting one is a recorded limitation and nothing is queued against
+it.** Decided rather than deferred by inattention: MFS on Mac OS 8 and 9
+costs the floor target nothing, no period module exists to install, and
+the alternative is the largest subsystem this project could take on. It
+may be returned to. What follows is what the two remaining routes would
+cost, written down while the measurements were fresh, so that returning
+to it is a decision and not a re-investigation.
 
 - **Write an MFS external file system.** The only route that actually
   mounts. The hook machinery exists — `mac/mm_extfs.S` sits in `ToExtFS`
@@ -515,3 +528,66 @@ And two smaller things, neither architectural:
   the seam cases are already covered by three other formats including one
   whose seams fall inside a sector payload. Cheap to run if it is ever
   doubted.
+
+### 2.10 Dropping an image file onto the panel
+
+Loading an image means clicking **Load** and finding the file in Standard
+File. On a system with a Drag Manager the user could drag it out of a
+Finder window and onto the panel instead. **In addition to the button and
+never instead of it** — see below.
+
+**It is not the drag-onto-icon that part 1 refuses.** That one needs
+`BNDL`/`FREF` type claiming and an `odoc` Apple Event, which puts us in
+the business of owning a file type. A drop into a window we already have
+a `WindowPtr` for needs neither, so part 1 does not already settle this
+and the entry is here rather than there.
+
+**The button cannot go, and that is a fact about the floor rather than a
+preference.** The Drag Manager is standard from System 7.5; on 7.0.1 it
+exists only if the user installed the extension, and on 6.0.8 it does not
+exist at all. Both of the systems the Macintosh Plus runs here are
+therefore without it. Whatever is built is a second way in, live on 7.5,
+8.1 and 9.2.2 and dead on the floor.
+
+**The work itself is small, because the payload is already the right
+shape.** A Finder drag carries `flavorTypeHFS`, an `HFSFlavor` holding an
+`FSSpec`. Decision 40 already reduced a panel row to where the file is,
+and `do_load` in `mac/mm_cdev.c` already feeds `mm_mac_capture` a
+vRefNum, a dirID and a name from a Standard File reply. A receive handler
+hands over the same three arguments, so this is a new front door onto the
+existing capture and not a second path. Detection stays by content: a
+dropped file is parsed and refused by name exactly as a picked one is.
+
+**What gates it is the floor, and it has to be measured rather than
+argued.** A cdev is a code resource loaded into the System 6 system heap,
+so this code is carried on every Plus boot and executed on none —
+decision 36's rule, that code for a capability nobody can reach is not
+free and the thing it costs is the floor. The precedent for the size of
+the bill is the Install scan, which was measured at 1008 bytes of cdev.
+Building this without a run at the 1 MB floor is the unmeasured saving
+decision 36 ends by warning about, pointed the other way.
+
+**Two implementation notes, because both are where it would bite:**
+
+- The handler must be removed on `closeDev` **and on every early exit
+  from `initDev`**, or the Drag Manager keeps a pointer into purged code.
+  Under System 6 the Control Panel's one window is then handed to
+  whichever cdev the user opens next, so a missed removal is somebody
+  else's crash.
+- The handler must not capture. It runs synchronously inside the drag
+  loop, and `mm_mac_capture` is File Manager I/O, sometimes a 4 KB
+  `NewPtr` for an HFS+ catalog node, sometimes `PBHSetFLock`. Stash the
+  `FSSpec`, do the work on the next `nulDev` — which the panel already
+  receives and already uses to reconcile.
+
+**And the verification is the expensive half.** The gesture has to run on
+7.5, 8.1 and 9.2.2, and `MACOS-NOTES.md` records the harness failing to
+aim a Finder drag on the `mac99` tier twice: twenty-five pixels wide of
+the Trash, and an icon two along from the one it had selected. Both times
+the answer was to stop using the drag — Put Away instead of the Trash
+drag, content-verification behind the copy drag. There is no substitute
+available here, because the drag *is* the feature.
+
+**What would close it:** the cdev's size before and after, measured at
+the 1 MB floor with the Finder resident, and the drop run on at least one
+tier by the mouse rather than reasoned about.

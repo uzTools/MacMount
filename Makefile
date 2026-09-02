@@ -644,6 +644,13 @@ macos8panel: cdev
 	python3 tools/bii/panel.py
 	python3 tools/bii/panel.py --unmount --tag=-unmount \
 	    --image fixtures/iso_basic.iso
+	# And an MFS image, which this system cannot read and says so.  The
+	# refusal is the point: `-58` is what an ISO gets on a machine with
+	# no translator as well, so the number alone does not say which
+	# happened, and the sentence after it does (OPEN_ITEMS 2.9).  There
+	# is nothing to click past it, so the run stops at the box.
+	python3 tools/bii/panel.py --image fixtures/mfs_400k.img \
+	    --until mounted --tag=-mfs
 
 # Mac OS 9.2.2, on QEMU's `mac99` — a Power Macintosh G4.
 #
@@ -712,7 +719,25 @@ macos9: macapp cdev
 	# `python3 tools/qemu/mkdisk.py --extended` first, once, beside the
 	# HFS template.
 	python3 tools/qemu/panel.py --host-disk \
+	    --keep-host-disk qemu/host-extended.dsk \
 	    -o build/qemu/panel-macos9-extended.png
+	# And the probe against that disk, which is the two-way check on a
+	# host file system it had never seen: the panel's mount says the map
+	# is right as far as the volume it presents, and this reads every
+	# sampled block through the File Manager and through the disk driver
+	# and compares them.  It uses the disk the step above just kept,
+	# because nothing on Linux writes HFS+.
+	python3 tools/qemu/probe.py --host-extended \
+	    -o build/qemu/probe-macos9-extended.png
+	# The same, on the volume M45 had the Finder tear holes in, where
+	# the image needs more runs than a catalog record's eight
+	# descriptors hold and the rest come out of the HFS+ extents
+	# overflow tree.  That walk is checked on the host by
+	# tests/unit_hfsplus_real.c; this is it composing a map and being
+	# read through, on the machine.  --fragment-host is what makes the
+	# disk, once.
+	python3 tools/qemu/probe.py --host-extended qemu/host-extended-frag.dsk \
+	    -o build/qemu/probe-macos9-extended-frag.png
 	# And out again, both ways, because they are two callers asking for
 	# the same teardown (decision 33) and the driver's eject has to find
 	# no volume either way.  The button is the panel asking, in
@@ -721,6 +746,28 @@ macos9: macapp cdev
 	    -o build/qemu/panel-macos9-unmount.png
 	python3 tools/qemu/panel.py --put-away \
 	    -o build/qemu/panel-macos9-putaway.png
+
+# The files nobody here wrote, in front of the panel, on the floor target.
+#
+# Every other panel run points MacMount at a fixture make_fixtures.py
+# built, which proves the panel agrees with this repository's idea of a
+# format.  These three were written by other people's software and are
+# fetched by SHA-256 rather than committed, so this target is separate:
+# a machine without them cannot run it.
+#
+#     python3 tools/get_real_samples.py
+#
+# One mounts and two are refused by name, which is the pair of answers
+# worth having from a real file.  The MacBinary one is --no-prime and it
+# matters: the 800K floppy inside it came with its own Desktop file in
+# 1995, so nothing here touches a byte of it.
+macreal: cdev macapp
+	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	    --image fixtures/real/Lineshare3.2.image.bin --until open
+	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	    --image fixtures/real/SerialNumbersV2.0.sit.bin --until file
+	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	    --image fixtures/real/RealZoomosx12.dmg --until file
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

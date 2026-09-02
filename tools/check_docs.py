@@ -58,9 +58,13 @@ ROUTE_RE = re.compile(r"`([A-Za-z0-9_.-]+\.md)` § `([^`]+)`")
 # A milestone named in the routing table, e.g. M21.
 MILESTONE_RE = re.compile(r"\bM([0-9]+)\b")
 
-# Named in the documents but deliberately not in the tree: emulator
-# artefacts setup.sh fetches, and directories that only exist after a build.
-NOT_TRACKED = ("vmac/", "build/", "build-mac/")
+# Named in the documents but deliberately not in the tree: directories
+# that only exist after a build, the emulator artefacts setup.sh and
+# mkdisk.py produce, and the real samples get_real_samples.py fetches by
+# SHA-256.  All of them are things a document may name and a clean
+# checkout has not got.
+NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
+               "fixtures/real/")
 
 
 def markdown_files():

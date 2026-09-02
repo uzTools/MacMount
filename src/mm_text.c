@@ -142,24 +142,38 @@ const char *mm_cue_state_text(MMCueState state)
 }
 
 /*
- * The second half of a refusal that is not ours.  ISO 9660 and High
- * Sierra both go through the same package — Foreign File Access and its
- * File Access modules — so there is one sentence and not two, and the
- * panel puts it after the number the system gave, which stays: the
- * number is the diagnostic and this is the thing to do about it.
+ * The second half of a refusal that is not ours: the File Manager would
+ * not take a volume we mounted correctly, and this says what that means
+ * for the file system that was in it.  The panel puts it after the
+ * number the system gave, which stays — the number is the diagnostic and
+ * this is what to do about it, or that there is nothing to do.
  *
- * Empty for HFS and MFS, which need nothing installed anywhere.  An MFS
- * volume on Mac OS 8 is refused with the same error number and has no
- * such answer — there is no module for anybody to install (OPEN_ITEMS
- * 2.9) — so a sentence for it here would send the user looking for
- * something that does not exist.
+ * TWO file systems answer, and they answer opposite things, which is why
+ * this is one function and not a list of extensions to install.  ISO 9660
+ * and High Sierra go through the same package — Foreign File Access and
+ * its File Access modules — so there is one sentence for the pair.  MFS
+ * has no module for anybody to install and never will: Apple took MFS
+ * out of the File Manager in Mac OS 8, and an MFS image is refused there
+ * with the same error number an ISO gets on a machine with no translator
+ * (OPEN_ITEMS 2.9).  Without a sentence of its own it read as the same
+ * failure, and the user was left with -58 and no way to tell which.
+ *
+ * It says which system reads one rather than only what happened, because
+ * that is the thing the user can act on — and it is Apple's removal being
+ * reported, not a version test of ours: nothing here asks what system it
+ * is on.  The mount attempt is the probe (decision 13), and this text is
+ * only ever reached because a real one came back refused.
+ *
+ * Empty for HFS, which needs nothing anywhere.
  */
-const char *mm_extfs_hint_text(MMFilesystem fs)
+const char *mm_mount_hint_text(MMFilesystem fs)
 {
     switch (fs) {
     case kMMFSISO9660:
     case kMMFSHighSierra:
         return "Install Apple's Foreign File Access and its modules.";
+    case kMMFSMFS:
+        return "Mac OS 8 removed MFS. System 7 or earlier reads it.";
     default:
         return "";
     }

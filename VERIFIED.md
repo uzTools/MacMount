@@ -273,6 +273,20 @@ measuring stub in `ToExtFS`, which declines every volume and could have
 been the refusal, and once with `--extfs`, which keeps the stub out and
 leaves Apple's Foreign File Access to answer. Same `-58` both times.
 
+**And the panel now says it in words.** `tools/bii/panel.py --image
+fixtures/mfs_400k.img`, by the mouse: the row reads `Test.img` /
+`Raw image, MFS, 400K` with the locked tick set, Mount is pressed, and the
+box says
+
+    The system refused: error -58. Mac OS 8 removed MFS. System 7 or
+    earlier reads it.
+
+The number stays, because it is the diagnostic decision 14 wants on the
+screen; what is new is the sentence after it, which is what tells this
+`-58` apart from the `-58` an ISO gets on a machine with no translator.
+`mm_mount_hint_text` writes both, and the pair — this error, this file
+system — is what chooses which. `OPEN_ITEMS.md` §2.9.
+
 **And it is worse than a refusal, measured with none of MacMount in it.**
 The fixture was handed to Basilisk II as an ordinary disk, no driver of
 ours installed: the Mac OS 8.1 Finder **bombed**, "error type 41". The
@@ -322,6 +336,23 @@ a photograph: a click that hits is a coordinate confirmed.
 | dragged to the Trash | Mac OS 8 **asks first** — see below — and then the volume goes |
 | the panel, reactivated | back to `No image loaded.`, `Volume: (none)`, nothing enabled but Load |
 
+**Those rows are from before the panel became a list**, and the harness
+that produced them went stale with it: M52 moved every button in the
+`DITL` and only `tools/vmac/panel.py` was brought along, so this tier
+went on clicking the old coordinates. The click landed on the
+explanatory text — disabled, and a disabled item reports nothing — so
+every run since photographed a panel nobody had pressed and exited 0.
+Nothing failed, because on this tier nothing can: the photographs are
+the only check. Found by pointing it at an MFS image and getting an
+empty panel where a refusal should have been; fixed by copying the
+rectangles out of `mac/mm_cdev.r` again, and the run above is the first
+on this tier since M52 that pressed anything.
+
+So **the list has now been driven on Mac OS 8.1**: one row per image with
+its type line under its name, the controls under the list acting on the
+selected row, and Unload enabled beside a loaded image that is not
+mounted.
+
 And the same sequence with `iso_basic.iso` and the panel's own **Unmount**
 button instead of the Trash: the volume comes up as `MACMOUNT TEST`, the
 Finder lists `DATA.BIN` and `README.TXT`, and Unmount puts it away. ISO
@@ -363,6 +394,7 @@ with an ADB mouse. `make macos9`.
 | a file read back through the mounted volume | ✓ both |
 | the image file's locked bit set (decision 35) | ✓ on the hard disk; `-44` on the CD, which is write-protected |
 | an image on a **Mac OS Extended** host volume | **✓ mounted** — "Mounted read-only on drive 9" |
+| **MMProbe against one**, both ways round | **✓** — mounted and read, `map agrees with the disk`, 62 blocks |
 | **the panel's Unmount button puts the volume away** | **✓** |
 | **the Finder puts it away, and the panel notices** | **✓** — Put Away, not the Trash; see below |
 
@@ -431,6 +463,67 @@ and decision 35's lock bit was set on an HFS+ volume too. "Volume: Test
 Volume" is the name the File Manager read out of the image **through the
 composed map**, so the map is right at least as far as the volume it
 presents.
+
+*And the probe has now seen one, which is the half that was missing.*
+Every HFS+ result above came either from the panel — a mount that
+succeeded, which says the map is right as far as the volume it presents —
+or from a host-side test. The two-way check had never run against one:
+`tools/qemu/disk.py` fills its test volume with `hformat`, and `hformat`
+writes HFS. `probe.py --host-extended` attaches the disk the Finder
+filled instead, and MMProbe reads every sampled block twice — once
+through the File Manager and once through the disk driver at the offset
+the composed map gives — and compares them:
+
+    image volume    untitled
+    file bytes      819200
+    host runs       1
+    extents from    1
+    host is HFS+    1
+    catalog is the source
+    composed extents1
+    blocks compared 62
+    map agrees with the disk
+    volume name     Test Volume
+    RESULT: mounted and read
+
+`paths deferred 4` in the same photograph, so Apple's `.ATADisk` answered
+four of the driver's reads later rather than inline, and the fLock
+sequence decision 35 needs ran on an HFS+ volume too: 0 before, `SetFLock`
+0, 1 after.
+
+*And once more with the host volume torn up*, which is the run that could
+have gone red: `probe.py --host-extended qemu/host-extended-frag.dsk`, the
+33 MB Mac OS Extended disk M45 had the Finder fill and punch holes in.
+
+    image volume    untitled
+    file bytes      6291456
+    host runs       11
+    overflow runs   8
+    xt tree depth   1
+    host is HFS+    1
+    catalog is the source
+    composed extents11
+    blocks compared 64
+    map agrees with the disk
+    volume name     Frag Volume
+    RESULT: mounted and read
+
+**Eight of the eleven runs came out of the HFS+ extents overflow tree**,
+which a catalog record's eight descriptors could not hold — and that walk
+had run on Linux (`tests/unit_hfsplus_real.c`) and never on a Macintosh.
+Here the Macintosh does it: descends the tree, composes an eleven-extent
+map out of what it finds, mounts on it, and the two-way check agrees on
+all 64 sampled blocks. `paths deferred 2` in the same photograph.
+
+**The volume is called `untitled`, and that is why MMProbe can now find
+its volume by the FILE.** Every other tier hands the machine a volume this
+repository wrote and named `MMTest`; nothing on Linux writes HFS+, so this
+disk is one Drive Setup initialised and Drive Setup names its volumes
+`untitled`. So the named volume is looked for first and, failing that, any
+volume other than the shell's own whose root holds `Test.img` — found by
+looking, then checked by holding the very file the capture is about to
+open, which is decision 30a's shape. The report prints which volume
+answered when it is not `MMTest`.
 
 **And it unmounts.** `tools/qemu/panel.py --unmount` mounts, opens the
 volume in the Finder, closes that window, and clicks Unmount: the volume
@@ -1420,10 +1513,34 @@ container.
 | the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone, `cd_mixed_2352.cue` in the folder — "46K" and "Tracks: 1 data, 2-3 audio, 0:02" | — | `panel-sys6-cdmixed2352bin-sheet-*` |
 | a disc ripped one file per track | `cd_split_data.cue`, which mounts `cd_split_data.bin` — "Tracks: 1 data, 2-3 audio elsewhere" | — | `panel-sys6-cdsplitdatacue-*` |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — | `panel-sys6-cdmixed2352cue-noimage-*` |
+| **a real 1995 floppy image** | `fixtures/real/Lineshare3.2.image.bin` — "MacBinary, Raw image, HFS, 800K", mounted, and the Finder opened `LineShare 3.2`: 12 items, 534K in disk, 233K available, padlocked | — | `panel-sys6-Lineshare32imagebin-*` |
+| **a real StuffIt archive** | `fixtures/real/SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image. Nothing was loaded." | — | `panel-sys6-SerialNumbersV20sitbin-*` |
+| **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported. Nothing was loaded." | — | `panel-sys6-RealZoomosx12dmg-*` |
 
 The panel calls the first of those two "MacBinary, Raw image, HFS, 800K"
 and the second "524-byte tagged sectors, HFS, 800K" — the wrapper and the
 container are two facts and are shown as two, because they are.
+
+**The last three rows are the first files in front of the panel that this
+repository did not write.** Everything above them is a fixture
+`tools/make_fixtures.py` builds, which proves the panel agrees with our
+own idea of a format; these are files other people's software produced —
+`tools/get_real_samples.py` fetches them by URL and SHA-256 into
+`fixtures/real/`, uncommitted, so a machine without them cannot run these
+three. All three behaved on the first run.
+
+The mount is the one worth stating in full: a **DiskDup+ MacBinary
+wrapper written in 1995** around a real 800K HFS distribution floppy,
+`--no-prime`, so **not one byte of it was touched by anything here** —
+the Desktop file its Finder needs was already on it, put there in 1995.
+The panel read the wrapper and the container as two facts, mounted it,
+and a System 6.0.8 Finder at the 1 MB floor listed what is inside.
+
+*And it found something.* The two refusals used to read "StuffIt archive,
+not a disk image Nothing was loaded." — two sentences with no full stop
+between them, because the refusal texts are phrases and the panel put a
+sentence after one. `pstop` in `mac/mm_cdev.c`; the photographs above are
+of the fixed build, and the first pair are what said so.
 
 The tagged one is `--no-prime`, so its Finder meets a read-only volume
 with no desktop file and says "please unlock the disk and try again":
@@ -1739,8 +1856,6 @@ corrected. An image made from a real disk already has one. See
   be mounted", with Mount disabled, on System 6.0.8 at 1 MB — but it was
   that fixture's header it read. `OPEN_ITEMS.md` §2.8.
 
-- **Any of the real files, on a Macintosh.** They are host-side evidence
-  about the parsers; none has been put in front of the panel.
 - **524-byte sectors with the tags after the data**, on a Macintosh. Both
   orders are covered on the host and under qemu; the run on the machine
   is the tag-first one, which is the order the drive delivers.
@@ -1761,15 +1876,12 @@ corrected. An image made from a real disk already has one. See
   is `drEmbedSigWord`. A volume with `H+` at offset 0 — one formatted by
   something other than Drive Setup — is covered on the host and by
   nothing else.
-- **MMProbe against an HFS+ host volume.** Every HFS+ result comes from
-  the panel and from the host-side test; the probe has never seen one,
-  because `tools/qemu/disk.py` builds its test volume with `hformat` and
-  that writes HFS. So the two-way check — read every sampled block
-  through the File Manager and through the disk driver and compare, 62
-  blocks — has been done for HFS hosts and not for HFS+ ones. What
-  stands in its place is `unit_hfsplus_real.c`, which compares all six
-  megabytes rather than sixty-two blocks, but on the host rather than on
-  the machine.
+- **An HFS+ host volume built here.** The two the probe and the tests
+  read are disks a Macintosh made: Drive Setup initialised them and the
+  Finder copied the image on, because nothing on Linux writes HFS+. So
+  every HFS+ run depends on an artefact that cannot be rebuilt on a
+  machine with no emulator on it, which is why `probe.py --host-extended`
+  stops with the two commands that make one rather than booting anything.
 - **The Trash DRAG on Mac OS 9**, as opposed to Put Away. Both teardown
   callers are run there — the panel's button and the Finder's — but the
   Finder's is asked for with Command-Y, because two attempts at the drag

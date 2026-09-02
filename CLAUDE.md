@@ -140,7 +140,7 @@ relitigate — and what tells you when a new situation is the same shape.
 22. **Every record taken from a structure we walk is checked against what it must continue.** A B-tree descent that lands in the wrong subtree returns another file's extents — the MountImage failure arriving by a new route. `mm_hfs_overflow_extents` requires each record to begin at the allocation block the fork left off at, so a mistaken descent yields `kMMErrCorrupt` and never a plausible map. Make wrong answers impossible rather than unlikely; that is what makes a result trustworthy without reading the file back to confirm it.
 23. **A property of the data may branch one function; it may not fork into two implementations.** Flat extents (the payload is the whole sector) and structured ones (sync, header and ECC between payloads) take different paths inside `mm_map_locate`, `mm_map_validate` and `mm_compose_map`. That is one function asking one question about its input, not the duplication decision 12 forbids. The test is whether a new format has to be written twice. It does not.
 24. **Verification must target the case, not the average.** The probe compared 62 blocks sampled across 1600 and reported success — while missing all six blocks that straddle a seam, which were the only blocks the work had changed. Sampling proves the common path and nothing else. When a capability is added, derive the inputs that exercise it *from the data* — the probe now finds seam blocks from the composed map — and check every one. A green result that could not have gone red is not a result.
-25. **A remedy whose failure mode correlates with the problem is a fallback, never the fix.** Copying a fragmented image into a contiguous file via `PBAllocContig` looks like it solves fragmentation. It needs a contiguous free run the size of the whole image, which the volume that fragmented the file often has not got. Build the thing that always works first; keep the copy as a named fallback whose precondition is shown to the user rather than discovered by them.
+25. **A remedy whose failure mode correlates with the problem is a fallback, never the fix.** Copying a fragmented image into a contiguous file via `PBAllocContig` looks like it solves fragmentation. It needs a contiguous free run the size of the whole image, which the volume that fragmented the file often has not got. Build the thing that always works first; keep the copy as a named fallback whose precondition is shown to the user rather than discovered by them. *The rule is what this decision is for, and it stands. The copy itself is out of scope — `OPEN_ITEMS.md` part 1 — because the thing that always works was built, and what is left for a fallback is an operation the Finder already performs.*
 27. **A decision names a behaviour; the byte that produces it may say the
     opposite, and only the machine knows which.** Decision 16 asks for the
     volume to be presented as ejectable, so that dragging it to the Trash
@@ -537,12 +537,17 @@ relitigate — and what tells you when a new situation is the same shape.
     nothing. Decision 34, obeyed by making the cost conditional rather
     than by refusing the feature.
 
-    *What is still refused, by name.* A file needing more than the eight
-    extent descriptors its catalog record holds: the HFS+ extents
-    overflow tree keys differently and its walker is not written, so that
-    is `kMMErrFragmented` and not a short volume (decision 19). Eight
-    32-bit descriptors reach a great deal further than HFS's three, so
-    the case is correspondingly rarer.
+    *And the ninth extent is not refused either, which is this decision
+    being written down before it was finished.* It said a file needing
+    more than the eight descriptors its catalog record holds would be
+    `kMMErrFragmented`, because the HFS+ extents overflow tree keys
+    differently and its walker was not written. M44 wrote it — and it is
+    a parameter rather than a second walker, which is decision 23:
+    `mm_btree.c` carries the five numbers the two trees differ in as one
+    layout constant, and the descent, the continuation check and the
+    record loop are shared. What is refused now is a file in more runs
+    than `MM_MAX_EXTENTS`, on either host file system, which is decision
+    19 and not an HFS+ limit at all.
 
     *And the limit that keeps the old rule's point alive.* An HFS+ path
     can never run on the floor target — the Plus cannot mount one — so it
@@ -690,7 +695,7 @@ These are unresolved. Where the code depends on them, write the canonical path, 
 
 ## Where things stand
 
-Everything through milestone M51 is done. **Do not re-plan or re-do any
+Everything through milestone M54 is done. **Do not re-plan or re-do any
 of it.** This file does not track state, so what follows is only enough
 orientation to stop a cold session rebuilding something; the authoritative
 record is the table below, and `VERIFIED.md` is what to believe.

@@ -40,6 +40,7 @@ MMProbe's own asynchronous read still outstanding.
 """
 import argparse
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +49,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 
 from bootcd import build                                   # noqa: E402
-from disk import make_disk                                 # noqa: E402
+from disk import host_disk_path, make_disk                # noqa: E402
 from hfsvol import make_volume                             # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
@@ -56,6 +57,35 @@ from mac99 import Machine                                  # noqa: E402
 # names the other two tiers use, because it is the same MMProbe.
 VOLUME_NAME = "MMTest"
 IMAGE_NAME = "Test.img"
+
+
+def check_extended(path):
+    """Is this a Mac OS Extended disk with the image already on it?
+
+    Stopping here costs a second; finding out on the machine costs a boot
+    and a photograph of a probe saying it found no volume.  Two things
+    are checked and they are different questions: `H+` in the wrapper's
+    master directory block says Drive Setup left the volume Extended, and
+    the file name in UTF-16 says the Finder's copy landed — an HFS+
+    catalog stores names in wide characters, so that is the catalog being
+    read the cheap way rather than a guess about content.
+    """
+    if not os.path.exists(path):
+        raise SystemExit(
+            "probe: no %s — it is a disk a Macintosh has to fill:\n"
+            "  python3 tools/qemu/mkdisk.py --extended     (once)\n"
+            "  python3 tools/qemu/panel.py --host-disk --keep-host-disk %s"
+            % (path, path))
+    with open(path, "rb") as f:
+        blob = f.read()
+    if b"H+" not in blob[:2 * 1024 * 1024]:
+        raise SystemExit("probe: %s has no HFS+ wrapper in it — that is "
+                         "an HFS disk, and make_disk builds those" % path)
+    if IMAGE_NAME.encode("utf-16-be") not in blob:
+        raise SystemExit(
+            "probe: %s has no %s on it.  `panel.py --host-disk` is what "
+            "puts one there, and its --keep-host-disk saves the result"
+            % (path, IMAGE_NAME))
 
 
 def main():
@@ -70,6 +100,20 @@ def main():
                          "map and no drivers, so this works without the "
                          "template — and it is read-only, so decision 35's "
                          "lock cannot be set on it either way")
+    ap.add_argument("--host-extended", nargs="?",
+                    const=host_disk_path(), default=None,
+                    help="take the image off a Mac OS EXTENDED host "
+                         "volume instead of building an HFS one.  That is "
+                         "what Drive Setup makes when nobody stops it, so "
+                         "it is what a real Mac OS 9 disk is (decision "
+                         "38), and the probe had never seen one: the "
+                         "two-way read, the seam blocks and the composed "
+                         "map were HFS-host results everywhere.  The disk "
+                         "cannot be built here — nothing on Linux writes "
+                         "HFS+ — so it is one a Macintosh filled: "
+                         "`panel.py --host-disk --keep-host-disk`.  With "
+                         "no value, the plain one; pass the frag disk's "
+                         "path for the fragmented case")
     ap.add_argument("--extfs", action="store_true",
                     help="keep MMProbe's measuring stub out of ToExtFS, so "
                          "that Apple's Foreign File Access — which Mac OS 9 "
@@ -96,6 +140,18 @@ def main():
     if not os.path.exists(args.app):
         raise SystemExit("probe: no %s — build it with `make macapp`" % args.app)
 
+    if args.host_extended:
+        if args.on_cd:
+            raise SystemExit("probe: --host-extended is a hard disk Drive "
+                             "Setup wrote; --on-cd builds its own volume")
+        if args.extfs:
+            # The marker is a file on the test volume, and this volume is
+            # one no tool here can write to.  Better to stop than to run
+            # and report a stub that was in ToExtFS after all.
+            raise SystemExit("probe: --extfs asks for a marker file on the "
+                             "test volume, and nothing here writes HFS+")
+        check_extended(args.host_extended)
+
     work = args.work or os.path.join(REPO, "build", "qemu")
     os.makedirs(work, exist_ok=True)
     out = args.out or os.path.join(work, "probe-macos9.png")
@@ -114,7 +170,15 @@ def main():
         on_volume.append((marker, "ExtFS"))
 
     disks, cds = [], []
-    if args.on_cd:
+    if args.host_extended:
+        # A fresh copy every run, for the reason panel.py gives: a
+        # Macintosh writes more to a volume than the file it was asked to
+        # copy, and the artefact is meant to stay the one the Finder
+        # filled.
+        host = os.path.join(work, "mmtest-extended.dsk")
+        shutil.copyfile(args.host_extended, host)
+        disks = [host]
+    elif args.on_cd:
         vol = os.path.join(work, "mmtest.hfv")
         make_volume(vol, max(2048, os.path.getsize(args.image) // 1024 * 2),
                     VOLUME_NAME, on_volume)
@@ -127,9 +191,11 @@ def main():
                  extra_cds=cds, cold=args.cold) as mac:
         mac.booted(settle=args.seconds)
         mac.shot(out, park=False)
-    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, MMTest on a %s%s%s)"
-          % (out, args.ram, os.path.basename(args.image),
-             "CD" if args.on_cd else "hard disk",
+    print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, image on a %s%s%s)"
+          % (out, args.ram,
+             os.path.basename(args.host_extended or args.image),
+             "Mac OS Extended hard disk" if args.host_extended else
+             ("CD" if args.on_cd else "hard disk"),
              ", Foreign File Access" if args.extfs else "",
              ", O_DIRECT" if args.cold else ""))
 

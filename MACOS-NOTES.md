@@ -880,9 +880,10 @@ one.
 is refused before a volume exists for the Finder to react to, and the probe
 says `map agrees with the disk` over 62 blocks in the same photograph. So
 this is not a bug of ours and there is no code path of ours to disable.
-What it argues for is refusing an MFS image **by name** on a system that
-cannot read one, rather than offering the mount and letting the user find
-out — `OPEN_ITEMS.md` §2.9.
+What it argued for was saying so **by name** rather than showing a number,
+and the panel now does: "The system refused: error -58. Mac OS 8 removed
+MFS. System 7 or earlier reads it." Nothing asks what system it is on —
+the mount attempt is the probe (decision 13). `OPEN_ITEMS.md` §2.9.
 
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.

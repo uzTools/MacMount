@@ -125,20 +125,29 @@ void test_text(void)
     }
 
     /*
-     * What to install when the system refuses a volume we mounted
-     * correctly.  Unlike every other string here it is deliberately empty
-     * for most values: HFS and MFS need nothing installed, and a sentence
-     * naming an extension for them would send the user after a file that
-     * would not help.  MFS on Mac OS 8 is the case that makes this matter
-     * — it is refused with the same error number as an ISO on a machine
-     * with no translator, and there is no module for anybody to install.
+     * What a refusal by the system means, per file system.  Unlike every
+     * other string here it is deliberately empty for some values: HFS
+     * needs nothing installed anywhere, and a sentence naming an
+     * extension for it would send the user after a file that would not
+     * help.
+     *
+     * MFS is the case that makes this matter, and it is the one checked
+     * for its content rather than only for its length: it is refused
+     * with the SAME error number as an ISO on a machine with no
+     * translator, and the two answers are opposite — one is a file to go
+     * and get, the other is that no such file exists on any disk.  So
+     * the MFS sentence must not name an extension, and it must not be
+     * the ISO one.
      */
-    CHECK_STR(mm_extfs_hint_text(kMMFSUnknown), "");
-    CHECK_STR(mm_extfs_hint_text(kMMFSHFS), "");
-    CHECK_STR(mm_extfs_hint_text(kMMFSMFS), "");
-    CHECK(strlen(mm_extfs_hint_text(kMMFSISO9660)) > 0);
-    CHECK_STR(mm_extfs_hint_text(kMMFSHighSierra),
-              mm_extfs_hint_text(kMMFSISO9660));
+    CHECK_STR(mm_mount_hint_text(kMMFSUnknown), "");
+    CHECK_STR(mm_mount_hint_text(kMMFSHFS), "");
+    CHECK(strlen(mm_mount_hint_text(kMMFSMFS)) > 0);
+    CHECK(strstr(mm_mount_hint_text(kMMFSMFS), "Install") == NULL);
+    CHECK(strcmp(mm_mount_hint_text(kMMFSMFS),
+                 mm_mount_hint_text(kMMFSISO9660)) != 0);
+    CHECK(strlen(mm_mount_hint_text(kMMFSISO9660)) > 0);
+    CHECK_STR(mm_mount_hint_text(kMMFSHighSierra),
+              mm_mount_hint_text(kMMFSISO9660));
     /*
      * Installing Apple's File Access modules, which lands on the same
      * item 11 and so obeys the same two lines.  kMMInstallFailed is
@@ -234,7 +243,7 @@ void test_text(void)
             /* The widest the number can be, so the check does not pass
                on -57 and fail on somebody's -32768. */
             strcpy(line, "The system refused: error -32768. ");
-            strcat(line, mm_extfs_hint_text((MMFilesystem)i));
+            strcat(line, mm_mount_hint_text((MMFilesystem)i));
             n = strlen(line);
             if (n > 88) {
                 mm_test_fail(__FILE__, __LINE__,
