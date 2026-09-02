@@ -490,19 +490,38 @@ the tier that could not press a button until now:
   and Unload live again. Same end state as Mac OS 8.1's.
 - `--put-away`, the Finder asked with Command-Y: Mac OS 9 asks first, in
   the wording it uses for a disk that is not ejectable — decision 27's
-  `diskInPlace = 8` read back to us — and the volume goes.
+  `diskInPlace = 8` read back to us — the volume goes, and **the row
+  stays**, loaded, with Unload live and the button back to Mount. Same
+  end state as the button's, and as Mac OS 8.1's after the Trash.
 
-**The panel after the Put Away is the one result today that does not
-match the code**, and it is written here rather than smoothed over. It
-comes back **empty** — no row at all — where the same panel after its own
-Unmount keeps the row, and where Mac OS 8.1 keeps the row after the
-Trash. `reconcile` in `mac/mm_cdev.c` says a loaded row stays and only an
-adopted one goes with its volume, so one of three things is true and none
-is established: the row was adopted rather than loaded, the cdev's
-storage did not survive the trip through the Finder on this tier, or
-`reconcile` is taking a path the comment does not describe. The Unmount
-run rules out "every activation re-instantiates the cdev here", because
-that run's row survived a Finder activation. `OPEN_ITEMS.md` §2.11.
+**That last line was recorded the other way round once**, and what
+settled it is three runs and one photograph nobody had taken. The M55
+run reported the panel coming back **empty** after the Put Away — no row
+at all — which is not what `reconcile` in `mac/mm_cdev.c` says happens,
+and it was written down as a disagreement rather than smoothed over.
+Repeating it three times on an idle host, on the same build and the same
+command, gives the row kept every time:
+
+| shot | what it shows |
+|---|---|
+| before the Command-Y | the row **loaded** — `Test.img` / `Raw image, HFS, 800K` — so it was never an adopted row, which was the first thing §2.11 asked |
+| between the Finder's confirmation and the reactivation | the volume off the desktop and the panel, **still in the background**, already reconciled: row kept, Unload live, button back to `Mount` |
+| after the click on the title bar | the same row, selected, `Mount` |
+
+The middle frame is the one that was missing, and it answers more than
+the question it was taken for: **the panel reconciles while it is not the
+front process**, so what the reactivation does here is bring forward a
+panel that is already right rather than make it look. On this tier the
+cdev is its own application — `MacMount` in the application menu — and it
+keeps getting null events behind the Finder. `MACOS-NOTES.md` has that as
+an entry, because it is what makes the reactivation not the interesting
+moment.
+
+**What the M55 run actually saw is not recoverable**: its photographs
+were in `build/`, which is not kept, so there is nothing left to
+re-read. Three runs agreeing with the code is what stands, and the
+single earlier reading is recorded here as having been wrong rather than
+explained.
 
 *The boot is a coin toss on a loaded host and that is worth writing
 down*, because it decides how long this tier takes to answer anything:
@@ -619,17 +638,28 @@ refused with `fBsyErr` there and the Trash is the gesture that works.
 
 **And the other caller.** `--put-away` has the FINDER do it — decision
 16's other gesture, Command-Y on the selected volume. Mac OS 9 asks
-first, in the wording it uses for a disk that is not ejectable: "really
-want to remove the disk … from the desktop? It will not appear on the
-desktop when the computer is restarted." That is decision 27's
-`diskInPlace = 8` being read back to us. OK, and the volume goes.
+first, in the wording it uses for a disk that is not ejectable:
 
-The panel then reports **"No image loaded"** — not merely "no volume".
-It was not asked to unmount anything and had no way of knowing; being
-brought to the front is when it looks, and what it found was the volume
-gone (decision 28). That is the case `mac/mm_cdev.c` describes as "the
-user drags the volume to the Trash and the Finder unmounts it without
-telling anybody", reached on this tier for the first time.
+    Do you really want to remove the disk "Test Volume" from the
+    desktop?  It will reappear on the desktop when the computer is
+    restarted.
+
+That is decision 27's `diskInPlace = 8` being read back to us. OK, and
+the volume goes. *(The quotation was "It will **not** appear" here until
+M56 photographed the alert again — the same sentence with the opposite
+sense. Nothing rests on which, since what makes it decision 27's is the
+Finder treating the volume as a disk it cannot eject either way, but a
+misquoted alert is exactly the kind of thing the next reader would
+believe.)*
+
+The panel of that era then reported **"No image loaded"** — not merely
+"no volume". It was not asked to unmount anything and had no way of
+knowing; what it found when it looked was the volume gone (decision 28).
+That is the case `mac/mm_cdev.c` describes as "the user drags the volume
+to the Trash and the Finder unmounts it without telling anybody", reached
+on this tier for the first time. *M56 found that the looking does not
+wait for the front: the cdev is its own process here and reconciles
+behind the Finder.*
 
 *What is NOT run here is the drag itself.* Two attempts put the drop
 about twenty-five pixels wide of the Trash, which the Finder reads as

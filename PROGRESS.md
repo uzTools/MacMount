@@ -3358,7 +3358,9 @@ again. **The fourth does not** — after a Put Away on Mac OS 9 the panel
 comes back with no row at all, where the same panel after its own Unmount
 keeps it. That is not smoothed over: `OPEN_ITEMS.md` §2.11 has the three
 runs side by side, what the code says should happen, what the Unmount run
-rules out, and what would settle it.
+rules out, and what would settle it. *(M56 ran it three more times and
+the row was kept every time; the reading recorded here was wrong, and
+§2.11 is gone.)*
 
 *It took six attempts to get two boots*, all of them stopping at OpenBIOS
 after `Trying cd:,\:tbxi...` while a sibling project had the host's other
@@ -3434,3 +3436,52 @@ the collection lists 400K files, and the first two bytes at offset 1024
 of each say whether it is MFS (`D2D7`), HFS (`BD`) or neither. One of the
 `.dsk` files there is a 400K **HFS** disk, which is why the check is the
 signature and not the size.
+
+## M56 — the Put Away, three more times, and the frame nobody had taken
+
+`OPEN_ITEMS.md` §2.11 held one result that disagreed with the code: after
+a Finder Put Away on Mac OS 9.2.2 the panel came back **empty**, where
+`reconcile` in `mac/mm_cdev.c` says a loaded row stays and only an
+adopted one goes with its volume. It named three candidates — an adopted
+row, a storage handle that did not survive the trip, or a path the
+comment does not describe — and two runs that would settle it, neither of
+which costs a build.
+
+**It does not reproduce.** `tools/qemu/panel.py --put-away`, three times
+on an idle host, on the same commit and the same cdev: the volume goes
+and the row stays, loaded, Unload live, the button back to `Mount`.
+
+**The frame that settles it is the middle one**, and it is the one §2.11
+asked for: photographed between the Finder's confirmation and any click
+on the panel. It shows the volume off the desktop and the panel — still
+in the background, never touched — already reconciled. So the first
+candidate is out (the row was `Test.img` / `Raw image, HFS, 800K` right
+up to the Command-Y, never an adopted `(volume)` row), and the second is
+out with it (there was no trip to survive: nothing was re-instantiated
+because nothing was activated).
+
+**And it turned into a platform fact worth more than the item was.** On
+this tier the cdev is its own process — `MacMount` in the application
+menu — and it goes on receiving `nulDev` behind the Finder. The obvious
+reading of decision 28 is that a panel looks when it is brought to the
+front; here the reactivation only brings forward a panel that is already
+right. A run that photographs after the click cannot tell the two apart,
+which is exactly the shape of mistake §2.11 recorded. `MACOS-NOTES.md`
+has it as an entry.
+
+**What the M55 run saw is not recoverable and is not explained away.**
+Its photographs were in `build/`, which is not kept. Three runs agreeing
+with the code is what stands; the earlier reading is recorded in
+`VERIFIED.md` as having been wrong, in the place where it was recorded as
+having been right.
+
+*One misquotation went with it.* `MACOS-NOTES.md` had the Finder's alert
+as "It will **not** appear on the desktop when the computer is
+restarted"; it says "It will **reappear**" — the same sentence with the
+opposite sense, off a screenshot where the box was partly covered.
+Nothing rested on it, since what makes the alert decision 27's evidence
+is the Finder treating our volume as a disk it cannot eject either way,
+but a quotable sentence gets quoted.
+
+*Cost: no code changed.* Three boots and three sequences, about ten
+minutes of an idle host.

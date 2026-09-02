@@ -1015,7 +1015,7 @@ Command-Y on a mounted MacMount volume — decision 16's "Put Away", the
 Finder's own route to the same teardown — brings up
 
     Do you really want to remove the disk "Test Volume" from the
-    desktop?  It will not appear on the desktop when the computer is
+    desktop?  It will reappear on the desktop when the computer is
     restarted.
 
 which is the wording the Finder uses for a disk it cannot eject.  That is
@@ -1024,10 +1024,16 @@ which is the wording the Finder uses for a disk it cannot eject.  That is
 System 6 Finder's Trash gesture work at all.  The alert is the cost of
 it, one system up, and OK is the default button.
 
+*This entry said "It will **not** appear" until M56 photographed the
+alert again* — the same sentence with the opposite sense, transcribed off
+a screenshot where the box was partly covered.  Neither reading changes
+what it is evidence for, and it is corrected rather than dropped because
+the wrong one is quotable and would be quoted.
+
 The volume then goes, and the panel — which is a cdev and remembers
-nothing — reports **"No image loaded"** on its next activation rather
-than "no volume".  It was not asked to unmount anything and had no way of
-knowing; looking is what it does when it comes to the front.
+nothing — has the row back to loaded, Unload live, the button back to
+`Mount`.  It was not asked to unmount anything and had no way of knowing;
+looking is what it does.
 
 *And the drag does not work on this tier's pointer.*  Two attempts put
 the drop about twenty-five pixels wide of the Trash, which the Finder
@@ -1037,6 +1043,35 @@ volume that was still mounted.  Put Away is the same request by a gesture
 that cannot miss.
 
 *Where:* `tools/qemu/panel.py --put-away`, `--unmount`.
+
+### On Mac OS 9 the control panel is its own process, and the cdev keeps getting null events behind the Finder
+
+*Found on:* Mac OS 9.2.2, QEMU `mac99`.
+
+The panel's window is titled `MacMount` and **`MacMount` is what the
+application menu says** while it is in front — a control panel here is
+launched as a process of its own, not run inside the Finder.  What
+follows is the part that matters to us: it goes on receiving `nulDev`
+while another application is frontmost.
+
+Photographed between the Finder's Command-Y confirmation and any click on
+the panel: the volume is off the desktop and the panel, still in the
+background and never touched, has **already** put its row back to loaded
+with the button reading `Mount`.  `reconcile` had run behind the Finder.
+
+*Why it is worth knowing:* the obvious reading of decision 28 is that a
+panel looks when it is brought to the front, and on this tier the
+reactivation is not the moment anything is discovered — it only brings
+forward a panel that is already right.  A run that photographs only after
+the click cannot tell those two apart, and one that reports a surprise
+there is reporting about the wrong instant.  Take the middle frame.
+
+Not established for the tiers below, and do not assume it: it was
+`activDev` that this project had evidence for, and the null handler was
+written for a panel in front.  Nothing depends on which, because
+`reconcile` is the same call from both.
+
+*Where:* `tools/qemu/panel.py --put-away`, its `-10-put-away.png`.
 
 ### The Mac OS 9 tier needs a core, and says so as a boot that never ends
 
