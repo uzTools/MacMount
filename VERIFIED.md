@@ -1763,9 +1763,6 @@ corrected. An image made from a real disk already has one. See
   "and more" is measured against the panel's width by `tests/unit_text.c`
   and has never been photographed on a machine.
 
-- **Two volumes mounted at once.** One at a time is all
-  `MM_DRVR_MAX_MOUNTS` allows, and mounting a second *after* the first is
-  gone is now run on a machine — but nothing has asked for two.
 - **An image chosen through the panel on a volume that is not the one
   Standard File opens on.** Both images in a run sit on `MMTest`, so the
   second choice never changes volume.

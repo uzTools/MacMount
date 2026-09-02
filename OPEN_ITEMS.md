@@ -320,9 +320,11 @@ What is left, in the order it matters:
   are fine (decision 32). What is still discovered rather than predicted
   is running out of space between the check and the allocation.
 
-- **One writable mount at a time**, like one mount at a time.
-  `MM_DRVR_MAX_MOUNTS` is 1 and the presence bitmap is a field of the
-  mount, so the array grows with it and nothing else changes.
+- **As many writable mounts as the machine gave mount slots**, which is
+  decision 40's answer and not a constant: the presence bitmap is a field
+  of the mount, so the array grows with the slots `.MacMount` took at
+  Open and nothing else changes. At the floor that is one, for the same
+  reason a read-only mount is.
 
 - **Dragging a writable volume to the Trash leaves the drive queue entry
   behind on System 6.** That Finder ejects *before* it unmounts, so the
