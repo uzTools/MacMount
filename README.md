@@ -258,9 +258,10 @@ already builds. Neither is needed for `make test`.
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
-| `tools/get_real_samples.py` | fetches a few files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |
+| `tools/get_real_samples.py` | fetches a few files other people's software wrote, by SHA-256 — including a 1986 MFS disk, which is the only MFS volume here that this project did not write; the tests that use them skip when they are absent |
 | `tools/find_dart.py` | looks for a real DART archive on the Internet Archive, by asking each file for its first four bytes — the one format with no real sample |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
+| `tools/ditl.py` | the panel's item rectangles, read out of `mac/mm_cdev.r` so that three harnesses cannot disagree with the panel or with each other |
 | `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac — a Macintosh Plus, System 6.0.8 to 7.5.3; `--catalog` takes the catalog route to the image's extents on a machine whose file control blocks are readable, which is the route Mac OS 9 has no choice about |
 | `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |
 | `tools/vmac/hfsvol.py` | the test volume, contiguous or deliberately in holes |

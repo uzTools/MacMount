@@ -1161,6 +1161,34 @@ void test_detect_real(void)
     }
 
     /*
+     * A real Disk Copy 4.2 file around a real MFS volume: a Boston
+     * Computer Society user-group disk from the middle eighties, 84-byte
+     * header, 409600 bytes of data and 9600 bytes of tags.
+     *
+     * Two things here have only ever been checked against our own
+     * handwriting.  The container: make_fixtures.py writes the tagged
+     * Disk Copy images, so the 12 bytes per sector are in the place we
+     * put them.  And the file system: nothing on Linux writes MFS at
+     * all, so mfs_400k.img is built from the format as documented and
+     * "MFS mounts" has meant "the MFS volume we can write mounts"
+     * (OPEN_ITEMS 2.9).  This is somebody else's answer to both.
+     */
+    if (fixture_exists("real/BCSUtilities3.image")) {
+        CHECK_EQ(detect_fixture("real/BCSUtilities3.image", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.container, kMMContainerDiskCopy42);
+        CHECK_EQ(info.fs, kMMFSMFS);
+        CHECK_EQ(info.payloadOffset, 84);
+        CHECK_EQ(info.payloadBytes, 409600);
+        CHECK_EQ(len, 419284);          /* the tags are past the payload */
+        /* MacRoman 0xA5 is the bullet the disk was named with, and it
+           survives being carried through as bytes rather than decoded. */
+        CHECK_STR(info.volName, "BCS\xA5Utilities 3");
+        CHECK_EQ(info.denial, kMMWriteOk);
+    }
+
+    /*
      * A real UDIF image, made by Apple's own tools: compressed, with a
      * genuine 'koly' trailer at the end of 300 KB of zlib.  Out of scope
      * by decision and named when refused — and until now the only thing

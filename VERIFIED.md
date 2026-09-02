@@ -1503,7 +1503,7 @@ container.
 | a CD track | `cd_mode1_2352.bin` — identified, refused `-57` | — | `panel-sys6-cdmode12352-*` |
 | a 1.4 MB floppy | `hfs_1440k.img`, raw HFS | — | `panel-sys6-hfs1440k-*` |
 | a partition map | `apm_hfs.img`, the HFS partition | — | `panel-sys6-apmhfs-*` |
-| an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57`, and **"Install Apple's Foreign File Access and its modules."** | — | `panel-sys6-isobasiciso-*` |
+| an ISO 9660 volume | `iso_basic.iso` — identified, refused `-57`, **"Install Apple's Foreign File Access and its modules."**, and the driver's log under it | — | `panel-sys6-isobasiciso-*` |
 | an MFS volume | `mfs_400k.img`, and the Finder opened it | — | `panel-sys6-mfs400k-*` |
 | a MacBinary wrapper | `macbin_hfs_800k.bin`, and the Finder opened it | — | `panel-sys6-macbinhfs800k-*` |
 | tagged sectors | `tag524_800k.img`, mounted read-only on drive 7 | — | `panel-sys6-tag524800k-*` |
@@ -1516,18 +1516,19 @@ container.
 | **a real 1995 floppy image** | `fixtures/real/Lineshare3.2.image.bin` — "MacBinary, Raw image, HFS, 800K", mounted, and the Finder opened `LineShare 3.2`: 12 items, 534K in disk, 233K available, padlocked | — | `panel-sys6-Lineshare32imagebin-*` |
 | **a real StuffIt archive** | `fixtures/real/SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image. Nothing was loaded." | — | `panel-sys6-SerialNumbersV20sitbin-*` |
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported. Nothing was loaded." | — | `panel-sys6-RealZoomosx12dmg-*` |
+| **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file, tags and all, round a real MFS volume: mounted, and the Finder opened `BCS•Utilities 3`, 11 items, 382K in disk, 9K available, padlocked | — | `panel-sys6-BCSUtilities3image-*` |
 
 The panel calls the first of those two "MacBinary, Raw image, HFS, 800K"
 and the second "524-byte tagged sectors, HFS, 800K" — the wrapper and the
 container are two facts and are shown as two, because they are.
 
-**The last three rows are the first files in front of the panel that this
+**The last four rows are the first files in front of the panel that this
 repository did not write.** Everything above them is a fixture
 `tools/make_fixtures.py` builds, which proves the panel agrees with our
 own idea of a format; these are files other people's software produced —
 `tools/get_real_samples.py` fetches them by URL and SHA-256 into
 `fixtures/real/`, uncommitted, so a machine without them cannot run these
-three. All three behaved on the first run.
+four. Every one of them behaved on the first run.
 
 The mount is the one worth stating in full: a **DiskDup+ MacBinary
 wrapper written in 1995** around a real 800K HFS distribution floppy,
@@ -1536,11 +1537,57 @@ the Desktop file its Finder needs was already on it, put there in 1995.
 The panel read the wrapper and the container as two facts, mounted it,
 and a System 6.0.8 Finder at the 1 MB floor listed what is inside.
 
+**And the fourth answers two questions at once.** `BCSUtilities3.image` is
+a Boston Computer Society user-group disk from the middle eighties, and
+both halves of it had only ever been checked against this repository's own
+handwriting: the container, because `make_fixtures.py` writes the tagged
+Disk Copy images and puts the 12 bytes per sector where we think they go,
+and the file system, because **nothing on Linux writes MFS at all** — so
+`mfs_400k.img` is built from the format as documented, and "MFS mounts"
+has meant "the MFS volume we can write mounts" (`OPEN_ITEMS.md` §2.9).
+
+It reads correctly on the host — 84-byte header, 409600 bytes of data,
+9600 of tags, volume `BCS\xA5Utilities 3`, `tests/unit_detect.c` — and it
+mounts on a Macintosh Plus at the 1 MB floor, `--no-prime`, with its own
+`DeskTop` file from about 1986 still on it. The Finder lists FEdit 3.21,
+DiskCat, File Converter and four folders, and the volume comes up under
+the custom icon somebody drew for it in 1986. The tag arithmetic and the
+MFS reader now agree with software that has never heard of this project.
+
 *And it found something.* The two refusals used to read "StuffIt archive,
 not a disk image Nothing was loaded." — two sentences with no full stop
 between them, because the refusal texts are phrases and the panel put a
 sentence after one. `pstop` in `mac/mm_cdev.c`; the photographs above are
 of the fixed build, and the first pair are what said so.
+
+**The panel reads the driver's log now, and the ISO row is where it
+shows.** A refused mount is the one failure `.MacMount` had a hand in, so
+the last few things it logged go in the box under the sentence and the
+path — `OPEN_ITEMS.md` §2.7, whose "nothing reads the log from the
+control panel" this closes. On a Macintosh Plus at the 1 MB floor:
+
+    The system refused: error -57. Install Apple's Foreign File Access
+    and its modules.
+    Path: extents + Device Manager, 2K buffer, async
+    Driver: mount 7 92; readnow 2 0; unmount 7 0
+
+**And those three events are an answer, not decoration.** The driver put
+a drive queue entry up (`mount 7`), the File Manager read **one block**
+through it — block 2, the master directory block — and refused the volume
+on what it found there, and the teardown followed. That is `-57`
+(`noMacDskErr`, "this is not a Macintosh disk") shown to be a decision
+about block 2's contents rather than a failure to read anything, and
+until now it took MMLog and a second launch to see it.
+
+It costs **938 bytes** of cdev — measured, because a cdev's code is loaded
+into the System 6 system heap and decision 39's rule covers code as well
+as resident structures — and the run above is at the 1 MB floor with the
+Finder resident, which is what that rule asks for. `.MacMount` did not
+move.
+
+The box it appears in is a second alert, taller by one field, and the
+panel picks between the two when it speaks: a box sized for a log is the
+wrong size for every message that has none, and most messages have none.
 
 The tagged one is `--no-prime`, so its Finder meets a read-only volume
 with no desktop file and says "please unlock the disk and try again":

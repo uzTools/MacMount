@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""ditl.py — the panel's item rectangles, read out of mac/mm_cdev.r.
+
+Three harnesses drive the same control panel on three emulators, and each
+one used to keep its own hand-copied table of these rectangles, under a
+comment warning that a stale copy is a click on nothing.
+
+**All three comments were right and two of the tables were stale.** M52
+turned the panel into a list and moved every rectangle in it; only
+`tools/vmac/panel.py` was brought along.  The other two went on clicking
+where Load Image used to be, which is now the explanatory text — and a
+disabled item reports nothing, so the click did nothing, the sequence
+carried on, and every run photographed a panel nobody had pressed and
+exited 0.  `PROGRESS.md` M54 has both.
+
+Nothing here can go stale, because there is nothing here to update: the
+rectangles are parsed from the resource file the panel is actually built
+from.  If that file changes, these change with it; if it stops being
+parseable, the harness stops rather than clicking a guess, which is the
+half that was missing.
+
+What is NOT here is where the panel's window lands on each system.  That
+is a measurement per system — (96, 52) on System 6, (16, 56) on System 7,
+(14, 62) on Mac OS 8.1, (11, 98) on Mac OS 9.2.2 — and it stays in the
+harness that measured it.  One layout, four placements, which is the
+claim; this file is the layout half.
+"""
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+SOURCE = os.path.join(REPO, "mac", "mm_cdev.r")
+
+# The panel's own DITL.  **Minus** 4064, which is not a number anybody
+# chose: it is where the Control Panel looks.  The sign matters here more
+# than anywhere else in the file — `DITL` 4064, positive, also exists and
+# is the Install box, so a lookup that drops the minus finds a real
+# resource with real rectangles in it and produces clicks on the wrong
+# dialog.  Which it did, once, while this was being written.
+PANEL_DITL = -4064
+
+# An item: its rectangle, its type, and the title a Button or a CheckBox
+# carries.  Rez escapes a non-ASCII character as \0xC9, so a title is cut
+# at the first backslash — "Load Image\0xC9" is the ellipsis and not part
+# of what identifies the button.
+_ITEM = re.compile(
+    r"\{\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\}\s*,\s*"
+    r"(\w+)\s*\{\s*\w+\s*(?:,\s*\"((?:[^\"\\]|\\.)*)\")?")
+
+# What a harness clicks.  Named here so that a rename in the resource file
+# fails loudly with the list of what IS there, rather than quietly
+# producing a click at (0, 0).
+WANTED = ("Load Image", "Install", "Unload", "Mount", "Locked")
+
+
+def _body(text, resource, ident):
+    """The one resource's braces, so item 1 of the alert is not item 1 here."""
+    start = text.find("resource '%s' (%d" % (resource, ident))
+    if start < 0:
+        raise SystemExit("ditl: no %s %d in %s" % (resource, ident, SOURCE))
+    end = text.find("\nresource ", start + 1)
+    return text[start:end if end > 0 else len(text)]
+
+
+def items(ident=PANEL_DITL):
+    """Every item of one DITL, in order, as (rect, type, title)."""
+    with open(SOURCE, encoding="utf-8") as f:
+        body = _body(f.read(), "DITL", ident)
+    out = []
+    for m in _ITEM.finditer(body):
+        rect = tuple(int(m.group(i)) for i in (1, 2, 3, 4))
+        title = (m.group(6) or "").split("\\")[0].strip()
+        out.append((rect, m.group(5), title))
+    return out
+
+
+def rects(ident=PANEL_DITL):
+    """The titled items, by title.
+
+    Checked against WANTED before it is handed back, because the failure
+    this file exists to prevent is a coordinate that is wrong rather than
+    missing — and a missing one is only useful if it stops the run.
+    """
+    found = {t: r for r, _, t in items(ident) if t}
+    missing = [w for w in WANTED if w not in found]
+    if missing:
+        raise SystemExit(
+            "ditl: %s has no %s — the panel's items were renamed and the "
+            "harnesses need to know.  It has: %s"
+            % (SOURCE, ", ".join(missing), ", ".join(sorted(found))))
+    return found
+
+
+def centre(origin, rect):
+    """Where to click, given where the panel's window put its items."""
+    ox, oy = origin
+    top, left, bottom, right = rect
+    return (ox + (left + right) // 2, oy + (top + bottom) // 2)
+
+
+def item_rect(index, ident=PANEL_DITL):
+    """One item by its number, for the two that carry no title: the list
+    (item 4) and the scroll bar beside it."""
+    got = items(ident)
+    if not 1 <= index <= len(got):
+        raise SystemExit("ditl: DITL %d has no item %d" % (ident, index))
+    return got[index - 1][0]
+
+
+if __name__ == "__main__":
+    for rect, kind, title in items():
+        print("%-10s %-16s %s" % (kind, title or "-", rect))

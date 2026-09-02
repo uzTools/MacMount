@@ -3299,3 +3299,101 @@ image in the Finder, which is the same operation with the same
 precondition, performed by software already on the machine. Decision 25
 still names the copy as a fallback and that is untouched: a legitimate
 fallback is not queued work.
+
+## M55 — the table three harnesses share, the log in the box, and a disk from 1986
+
+### The rectangles come out of the resource file now
+
+M54 found `tools/bii/panel.py` clicking where Load Image was before M52
+made the panel a list, and fixed it by copying the rectangles across
+again. `tools/qemu/panel.py` had the same stale table and the same
+comment warning about it, so the Mac OS 9 tier had been photographing an
+untouched panel too — for two milestones, exiting 0 every time.
+
+Copying them a third time would have been the same bet a third time. So
+`tools/ditl.py` parses `mac/mm_cdev.r` and all three harnesses ask it,
+each keeping only what is genuinely its own: where the panel's window
+lands, which is a measurement per system — (96, 52) on System 6, (16, 56)
+on System 7, (14, 62) on Mac OS 8.1, (11, 98) on Mac OS 9.2.2.
+
+**The check that it is the same table is that two of the three did not
+move.** Every click point was computed both ways before the change: the
+Plus and Quadra numbers are identical to the hand-written ones, and only
+Mac OS 9's move — Load Image down 30 pixels, Mount from (140, 238) to
+(210, 329). A refactor that changed a working harness's coordinates would
+have been indistinguishable from a bug.
+
+One thing the parse had to be told, and it is written where it will be
+read: the panel's items are `DITL` **-4064**, and `DITL` 4064 is the
+Install box. Dropping the minus finds a real resource full of real
+rectangles, which is a wrong answer rather than an error. It did exactly
+that once, in the first run of the parser.
+
+### The panel reads the driver's log
+
+`OPEN_ITEMS.md` §2.7 asked for the obvious second caller of
+`mm_mac_log_read`: the last few events, in the box, after a refused
+mount — the one failure `.MacMount` had a hand in, and the moment
+somebody is looking. On a Macintosh Plus at the 1 MB floor:
+
+    The system refused: error -57. Install Apple's Foreign File Access
+    and its modules.
+    Path: extents + Device Manager, 2K buffer, async
+    Driver: mount 7 92; readnow 2 0; unmount 7 0
+
+**The three events are an answer.** The driver put a drive queue entry
+up, the File Manager read exactly **one** block through it — block 2, the
+master directory block — refused the volume on what was in it, and the
+teardown followed. `-57` is `noMacDskErr`, "this is not a Macintosh
+disk", and this is that being a decision about block 2 rather than a
+failure to read: which took MMLog and a second launch to see before.
+
+Three details, each of which is the cheap half of something that could
+have been expensive:
+
+- **The buffer is 192 bytes and that is the request, not a saving.**
+  `mm_log_read` hands back the *tail* when the caller's buffer is smaller
+  than the ring, so asking small is how the newest events are asked for —
+  and it is 192 bytes of somebody else's stack rather than a kilobyte of
+  System 6 system heap taken at the moment a mount has just failed, which
+  may well have failed for want of it.
+- **The first line is dropped**, because a buffer smaller than the ring
+  begins mid-event and half an event with its tag cut off reads as a
+  different one. `mm_log_tail` does it, in the core, where a host test
+  reaches it.
+- **A second alert rather than a third field.** The box with a log in it
+  is taller; every message the panel has ever shown would have been drawn
+  in it, with an empty space where the log would go. The panel picks at
+  the moment of speaking, and falls back to the plain box when the ring
+  has nothing.
+
+**+938 bytes of cdev**, measured, `.MacMount` unmoved — and the run that
+shows it is at the 1 MB floor with the Finder resident, which is what
+decision 39's rule asks of a code resource.
+
+### A real MFS disk, and a real Disk Copy 4.2 file, in one file
+
+`fixtures/real/BCSUtilities3.image` — a Boston Computer Society
+user-group disk from the middle eighties, off the Internet Archive's
+`miscmfs`, pinned by SHA-256 in `tools/get_real_samples.py`.
+
+It answers two things that had only ever been checked against this
+project's own handwriting. **The container:** a real Disk Copy 4.2 file
+with tags — 84-byte header, 409600 bytes of data, 9600 bytes of tags —
+where `make_fixtures.py` writes the tagged images we test against, so the
+12 bytes per sector have been where we think they go and nowhere else.
+**The file system:** nothing on Linux writes MFS at all, so `mfs_400k.img`
+is built from the format as documented, and "MFS mounts" has meant "the
+MFS volume we can write mounts" (`OPEN_ITEMS.md` §2.9).
+
+Nine host checks pass on the first run, and it mounts on a Macintosh Plus
+under System 6.0.8 at the 1 MB floor with `--no-prime` — the disk brought
+its own `DeskTop` file in about 1986 — as `BCS•Utilities 3`, 11 items,
+382K in disk, 9K available, padlocked, under the custom icon somebody
+drew for it. The Finder lists FEdit 3.21, DiskCat and File Converter.
+
+Finding it was a range request, the same shape as `tools/find_dart.py`:
+the collection lists 400K files, and the first two bytes at offset 1024
+of each say whether it is MFS (`D2D7`), HFS (`BD`) or neither. One of the
+`.dsk` files there is a 400K **HFS** disk, which is why the check is the
+signature and not the size.

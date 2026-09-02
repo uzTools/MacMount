@@ -54,6 +54,24 @@ SAMPLES = [
         # This is the file a user downloads instead of the disk image.
     ),
     (
+        "BCSUtilities3.image",
+        "https://archive.org/download/miscmfs/BCSUtilities3.image",
+        "b1b80b7bcb60befd4ab03fc12744a8e28c0ebc3e2cab5225f460d99c1466ccb9",
+        # A Boston Computer Society user-group disk from the middle
+        # eighties, and two things this project had only ever had in its
+        # own handwriting: a REAL Disk Copy 4.2 file — 84-byte header,
+        # 409600 bytes of data and 9600 bytes of tags, written by Apple's
+        # own utility — around a REAL MFS volume.
+        #
+        # MFS is the reason to want it.  Nothing on Linux writes MFS, so
+        # tools/make_fixtures.py builds mfs_400k.img from the format as
+        # documented, and until this file arrived "MFS mounts" meant "the
+        # MFS volume we can write mounts", which is one claim short of the
+        # one worth making (OPEN_ITEMS 2.9).  The tags matter too: our own
+        # tagged fixture is one we wrote, and 12 bytes per sector in the
+        # wrong place is a volume that reads as noise.
+    ),
+    (
         "RealZoomosx12.dmg",
         "https://archive.org/download/tucows_336990_RealZoom/RealZoomosx12.dmg",
         "39295d025503e8bfdcfeebeace5879b8291d370d57019ae06674ddcf018735b8",

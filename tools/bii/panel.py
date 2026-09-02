@@ -40,8 +40,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tools"))
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 
+from ditl import centre, rects                             # noqa: E402
 from hfsvol import make_volume, list_files                 # noqa: E402
 from quadra import BII_HOME, Machine, SCREEN_W, SCREEN_H   # noqa: E402
 
@@ -59,35 +61,23 @@ IMAGE_NAME = "Test.img"
 CP_ORIGIN = (14, 62)
 
 
-def item_centre(top, left, bottom, right):
-    ox, oy = CP_ORIGIN
-    return (ox + (left + right) // 2, oy + (top + bottom) // 2)
-
-
-# The rectangles are mac/mm_cdev.r's, the same ones tools/vmac/panel.py
-# names.  A stale copy of one here is a click on nothing followed by a
-# sequence aimed at a screen that never appeared.
-#
-# WHICH IS EXACTLY WHAT HAPPENED, so the warning above is kept and this
-# is written under it.  M52 turned the panel into a list and moved every
-# one of these — Load came down 30 pixels, Mount and Unload went to the
-# bottom of the window — and only tools/vmac/panel.py was brought along.
-# This tier went on clicking the old coordinates: the click landed on the
-# explanatory text, which is disabled and reports nothing, so the run
-# photographed an empty panel and exited 0 through every step after it.
-# Nothing failed, because nothing here can fail — the shots are the only
-# check, and they were being taken of a panel nobody had pressed.
-LOAD_BTN = item_centre(36, 89, 56, 199)
-INSTALL_BTN = item_centre(36, 255, 56, 318)
-UNLOAD_BTN = item_centre(221, 89, 241, 157)
-MOUNT_BTN = item_centre(221, 165, 241, 233)
+# The rectangles are mac/mm_cdev.r's, read through tools/ditl.py rather
+# than copied here.  A copy here is a click on nothing followed by a
+# sequence aimed at a screen that never appeared — this file HAD one, it
+# was M52's, and every run since had been photographing a panel nobody
+# had pressed.  tools/ditl.py has the whole of it.
+_ITEM = rects()
+LOAD_BTN = centre(CP_ORIGIN, _ITEM["Load Image"])
+INSTALL_BTN = centre(CP_ORIGIN, _ITEM["Install"])
+UNLOAD_BTN = centre(CP_ORIGIN, _ITEM["Unload"])
+MOUNT_BTN = centre(CP_ORIGIN, _ITEM["Mount"])
 # Unmount is not a second button: it is Mount with a different title, so
 # these are the same point, exactly as in tools/vmac/panel.py.
 UNMOUNT_BTN = MOUNT_BTN
 # Permanently inactive — it shows the image file's own locked bit and the
 # place to change that is Get Info (decision 35). Nothing clicks it; the
 # coordinate is here so the photographs can be checked against it.
-READ_ONLY_CHECK = item_centre(223, 241, 239, 318)
+READ_ONLY_CHECK = centre(CP_ORIGIN, _ITEM["Locked"])
 
 # The panel window and the Mac OS 8 desktop.  All measured off the
 # photographs the steps below leave behind.

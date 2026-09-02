@@ -57,6 +57,7 @@ from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     add_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
+from ditl import centre, rects                             # noqa: E402
 from make_fixtures import dc42_checksum                    # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
@@ -1393,22 +1394,18 @@ def item_centre(system, top, left, bottom, right):
     return (ox + (left + right) // 2, oy + (top + bottom) // 2)
 
 
-# The two buttons at the top, from the rectangles in mm_cdev.r.  Every
-# one of these is computed from that file rather than read off a
-# screenshot, so a layout change moves the clicks with it — a stale copy
-# of a rectangle here is a click on nothing, followed by fifteen steps
-# aimed at a screen that never appeared.
-LOAD_BTN = {s: item_centre(s, 36, 89, 56, 199) for s in CP_ORIGIN}
-INSTALL_BTN = {s: item_centre(s, 36, 255, 56, 318) for s in CP_ORIGIN}
-
 # The list and the controls under it.
 #
-# The panel is a selectable list now: a click in the list picks a row, and
-# the three controls below it act on whatever is picked.  So a sequence
-# clicks a row and then a button, and every one of these is computed from
-# the rectangles in mac/mm_cdev.r rather than read off a screenshot — a
-# stale copy of a rectangle here is a click on nothing, followed by
-# fifteen steps aimed at a screen that never appeared.
+# The panel is a selectable list: a click in the list picks a row, and the
+# three controls below it act on whatever is picked.  So a sequence clicks
+# a row and then a button.
+#
+# The rectangles come out of mac/mm_cdev.r through tools/ditl.py rather
+# than being copied here.  This file's copy was the only one of three
+# that was kept up to date when M52 moved them all, and the other two
+# spent two milestones clicking a disabled item — which reports nothing,
+# so the runs photographed a panel nobody had pressed and exited 0.
+_ITEM = rects()
 ROW_TOP, ROW_HEIGHT = 61, 31
 
 
@@ -1418,10 +1415,10 @@ def row_click(system, slot):
     return item_centre(system, top, 90, top + ROW_HEIGHT, 301)
 
 
-LOAD_BTN = {s: item_centre(s, 36, 89, 56, 199) for s in CP_ORIGIN}
-INSTALL_BTN = {s: item_centre(s, 36, 255, 56, 318) for s in CP_ORIGIN}
-UNLOAD_BTN = {s: item_centre(s, 221, 89, 241, 157) for s in CP_ORIGIN}
-MOUNT_BTN = {s: item_centre(s, 221, 165, 241, 233) for s in CP_ORIGIN}
+LOAD_BTN = {s: centre(CP_ORIGIN[s], _ITEM["Load Image"]) for s in CP_ORIGIN}
+INSTALL_BTN = {s: centre(CP_ORIGIN[s], _ITEM["Install"]) for s in CP_ORIGIN}
+UNLOAD_BTN = {s: centre(CP_ORIGIN[s], _ITEM["Unload"]) for s in CP_ORIGIN}
+MOUNT_BTN = {s: centre(CP_ORIGIN[s], _ITEM["Mount"]) for s in CP_ORIGIN}
 # Unmount is not a second button.  It is the same one with a different
 # title, which is why these two are the same point — and why a run that
 # mounts and then unmounts presses the same pixel twice.
@@ -1454,7 +1451,7 @@ INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # to change that is the Finder's Get Info — so nothing clicks it; the
 # coordinates are here because the write sequence below still names them
 # and will need them again if writing comes back.
-WRITE_CHECK = {s: item_centre(s, 223, 241, 239, 318) for s in CP_ORIGIN}
+WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.

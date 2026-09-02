@@ -43,9 +43,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tools"))
 
 from bootcd import build                                   # noqa: E402
 from disk import template_path                             # noqa: E402
+from ditl import centre, rects                             # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
 # Where an item's DITL rectangle lands on screen, measured off the
@@ -56,14 +58,19 @@ from mac99 import Machine                                  # noqa: E402
 CP_ORIGIN = (11, 98)
 
 
-def item_centre(top, left, bottom, right):
-    ox, oy = CP_ORIGIN
-    return (ox + (left + right) // 2, oy + (top + bottom) // 2)
-
-
-LOAD_BTN = item_centre(6, 89, 26, 199)
-MOUNT_BTN = item_centre(130, 89, 150, 169)
-UNMOUNT_BTN = item_centre(130, 177, 150, 247)
+# The rectangles themselves come out of mac/mm_cdev.r, through
+# tools/ditl.py, and not from a copy kept here.  A copy kept here is
+# what this file had, and it was M52's — the panel became a list, every
+# rectangle moved, and these three did not.  The clicks landed on the
+# explanatory text, which is disabled and reports nothing, so the runs
+# went on photographing a panel nobody had pressed.  tools/ditl.py has
+# the whole of it.
+_ITEM = rects()
+LOAD_BTN = centre(CP_ORIGIN, _ITEM["Load Image"])
+MOUNT_BTN = centre(CP_ORIGIN, _ITEM["Mount"])
+# Unmount is not a second button: it is Mount with a different title.
+UNMOUNT_BTN = MOUNT_BTN
+UNLOAD_BTN = centre(CP_ORIGIN, _ITEM["Unload"])
 
 # The mounted volume's window, and its close box: the volume has to be
 # let go of before the panel can be clicked, because its window opens on

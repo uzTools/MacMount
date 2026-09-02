@@ -396,6 +396,11 @@ maccdev: cdev macapp
 		--image fixtures/hfs_1440k.img
 	python3 tools/vmac/panel.py --system 6 --until open \
 		--image fixtures/apm_hfs.img
+	# An ISO with no Foreign File Access installed: the mount is refused
+	# by the system, -57, and the panel says what to install.  It is
+	# also the run that photographs the LOG BOX — a refused mount is the
+	# one failure the driver had a hand in, so the last few things
+	# .MacMount logged go under the sentence (OPEN_ITEMS 2.7).
 	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/iso_basic.iso
 	# MFS.  It used to stop at the mount, because the fixture was a
@@ -768,6 +773,15 @@ macreal: cdev macapp
 	    --image fixtures/real/SerialNumbersV2.0.sit.bin --until file
 	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/RealZoomosx12.dmg --until file
+	# And a Boston Computer Society disk from the middle eighties: a real
+	# Disk Copy 4.2 file, tags and all, around a real MFS volume.  Both
+	# of those had only ever been checked against fixtures this
+	# repository writes — and nothing on Linux writes MFS at all, so
+	# until this file there was no other kind of MFS to have
+	# (OPEN_ITEMS 2.9).  --no-prime, like the MacBinary one: the disk
+	# came with its own DeskTop file in about 1986.
+	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	    --image fixtures/real/BCSUtilities3.image --until open
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

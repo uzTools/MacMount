@@ -320,6 +320,53 @@ resource 'DITL' (4065, "MacMount says", purgeable) {
     }
 };
 
+/*
+ * The same box, with what the driver logged under it.
+ *
+ * A refused mount is the one moment the driver has just done something
+ * and failed at it, and `.MacMount` has been writing a ring of events all
+ * along that only MMLog ever read.  So the last few of them go on screen
+ * beside the sentence, where the person who is about to write the bug
+ * report can see them (`OPEN_ITEMS.md` §2.7).
+ *
+ * WHY A SECOND ALERT rather than a third field in the first one.  This
+ * box is taller, and every message the panel has ever shown would have
+ * been drawn in it — a tall box with an empty space in it, for the
+ * ordinary case where there is nothing to report.  The panel picks: this
+ * one when the driver has lines, 4065 when it has not.  Two resources
+ * cost bytes in a file; a box that is the wrong size costs every message.
+ *
+ * The rectangle is 184 tall against 4065's 132, and it is placed the same
+ * way — global coordinates on a 512 by 342 screen, so the bottom edge
+ * lands at 284 on a Macintosh Plus with room to spare.
+ */
+resource 'ALRT' (4066, "MacMount says, with the log", purgeable) {
+    {100, 96, 284, 416},
+    4066,
+    { OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent },
+    noAutoCenter
+};
+
+resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
+    {
+    /*  1 */ {152, 240, 172, 300}, Button    { enabled,  "OK" },
+    /*  2 */ { 10,  20,  62, 300}, StaticText{ disabled, "^0" },
+    /*  3 */ { 64,  20,  92, 300}, StaticText{ disabled, "^1" },
+    /*
+     * The log, four lines of it, and the events are joined with "; "
+     * rather than broken by hand: a StaticText wraps on spaces by
+     * itself, and a box that is too short for what it is given draws
+     * nothing after the wrap (MACOS-NOTES.md).  Four lines is more room
+     * than three short events need, which is the margin that failure
+     * mode asks for.
+     */
+    /*  4 */ { 94,  20, 146, 300}, StaticText{ disabled, "^2" }
+    }
+};
+
 /* ------------------------------------------------------------------ */
 /* The disk to insert                                                  */
 /* ------------------------------------------------------------------ */

@@ -396,7 +396,9 @@ What is left, in the order it matters:
 ### 2.7 Companion log reader
 
 MMLog is `mac/mm_logapp.c`; the driver end is `kMMLogReadCode` and
-`mm_mac_log_read`. What is left:
+`mm_mac_log_read`, and the panel is a second reader of the same ring: a
+refused mount puts the last three events in the box, which is the case
+where somebody is looking. What is left:
 
 - **A wrapped ring has never been displayed on a Macintosh.** The longest
   log a run has produced is 224 bytes of 2048, so neither the dropped
@@ -408,11 +410,6 @@ MMLog is `mac/mm_logapp.c`; the driver end is `kMMLogReadCode` and
   at one line per Prime call: roughly a dozen mount-and-unmount cycles of
   clicking, for a branch a unit test already covers. Not worth a run yet;
   worth knowing the number.
-- **Nothing reads the log from the control panel.** A panel that showed
-  the last few lines after a refused mount is the obvious next caller,
-  and `mm_mac_log_read` is where it would come from. Not built: the
-  panel's window is full, and the space it has is spoken for by the write
-  checkbox when §2.4 comes back.
 
 ### 2.8 Image formats
 
@@ -514,14 +511,8 @@ to it is a decision and not a re-investigation.
   writing is parked (decisions 35 and 36), and it is arguably
   MacExtract's job rather than a mounter's.
 
-And two smaller things, neither architectural:
+And one smaller thing, not architectural:
 
-- **Only one MFS volume has ever been mounted**, and this repository
-  wrote it. A real MFS floppy image — there are many on the Internet
-  Archive — would be the same check `fixtures/real/` already applies to
-  the container formats, and `tools/get_real_samples.py` is where it
-  would go. Until then, "MFS mounts" means "the MFS volume we can write
-  mounts", which is one claim short of the one worth making.
 - **Fragmentation has not been run on an MFS image**, and there is a
   reason to think it does not need to be: a host file's runs are a
   property of the host volume and not of what is inside the image, and

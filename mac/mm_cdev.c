@@ -156,6 +156,26 @@
 #define kListFrame      (kScrollBar + 4)
 
 #define kMMSayAlert     4065
+/*
+ * The same box, one field taller, for a failure the driver had a hand in:
+ * the last few things `.MacMount` logged go under the sentence and the
+ * path.  Chosen at the moment of speaking rather than always, because a
+ * box sized for a log is the wrong size for every message that has none
+ * (OPEN_ITEMS 2.7).
+ */
+#define kMMSayLogAlert  4066
+
+/*
+ * How many logged events go in it.
+ *
+ * Three, and the number is the box rather than a preference: the field is
+ * four lines of Chicago 12 in 280 pixels, an event is "readerr 12 -36"
+ * and they are joined with "; ", so three of them wrap to about two
+ * lines.  The margin is deliberate — a StaticText that is handed more
+ * than it holds wraps and draws NOTHING after the wrap (MACOS-NOTES.md),
+ * which in this box would hide the newest event, the one that matters.
+ */
+#define MM_PANEL_LOG_EVENTS  3
 
 /*
  * The box Install puts up when it has NOT found the files, in
@@ -333,6 +353,13 @@ static void pcat(unsigned char *p, const char *c)
         i++;
     }
     p[0] = n;
+}
+
+/* One character, for a caller assembling text a byte at a time. */
+static void pchar(unsigned char *p, char c)
+{
+    if (p[0] < 254)
+        p[++p[0]] = (unsigned char)c;
 }
 
 /*
@@ -689,19 +716,109 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
  * diagnostic and our bug-report channel, and this is the moment somebody
  * is about to write one.
  */
+static void say_path(MMPanel *pan, unsigned char *path)
+{
+    pset(path, "Path: extents + Device Manager, ");
+    pcatnum(path, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
+    pcat(path, "K buffer, ");
+    pcat(path, pan->spec.asyncReads ? "async" : "sync");
+}
+
 static void say(MMPanel *pan, const unsigned char *message)
 {
     Str255  path;
     GrafPtr save;
 
-    pset(path, "Path: extents + Device Manager, ");
-    pcatnum(path, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
-    pcat(path, "K buffer, ");
-    pcat(path, pan->spec.asyncReads ? "async" : "sync");
+    say_path(pan, path);
 
     GetPort(&save);
     ParamText(message, path, (ConstStr255Param)"\p", (ConstStr255Param)"\p");
     (void)Alert(kMMSayAlert, (ModalFilterUPP)0);
+    SetPort(save);
+}
+
+/*
+ * The last few things the driver logged, on one line.
+ *
+ * `.MacMount` has been writing a ring of events since the first mount and
+ * only MMLog ever read it — a separate application, launched afterwards,
+ * on a driver that is still installed.  A refused mount is the moment
+ * those events explain something, and the moment somebody is looking, so
+ * they go in the box (OPEN_ITEMS 2.7).
+ *
+ * THE BUFFER IS SMALL ON PURPOSE and that is not a saving of bytes: it is
+ * how the newest events are asked for.  `mm_log_read` hands back the tail
+ * when the caller's buffer is smaller than the ring, so 192 bytes IS the
+ * request, and it is 192 bytes of somebody else's stack rather than a
+ * kilobyte of System 6 system heap taken at the moment a mount has just
+ * failed — which may well have failed for want of it.
+ *
+ * Fewer bytes than the ring holds also means the first line is half an
+ * event, and half an event with its tag cut off reads as a different one.
+ * `mm_log_tail` drops it, and the same call picks the newest events; that
+ * arithmetic is in the core because it decides what a person ends up
+ * reading, and there a host test can reach it.
+ *
+ * Joined with "; " rather than broken into lines by hand: a StaticText
+ * wraps on spaces itself, and inserting returns would be this panel
+ * guessing at a width the system font decides.
+ */
+static Boolean driver_log(MMPanel *pan, unsigned char *out)
+{
+    char     buf[192];
+    long     got, avail = 0;
+    uint32_t from, lines = 0, i;
+
+    pset(out, "");
+    if (pan->drvrRef == 0)
+        return false;
+
+    got = mm_mac_log_read(pan->drvrRef, buf, (long)sizeof buf, &avail,
+                          (long *)0, (int *)0);
+    if (got <= 0)
+        return false;
+
+    from = mm_log_tail(buf, (uint32_t)got, (got < avail),
+                       (uint32_t)MM_PANEL_LOG_EVENTS, &lines);
+    if (lines == 0)
+        return false;
+
+    pset(out, "Driver: ");
+    for (i = from; i < (uint32_t)got; i++) {
+        if (buf[i] == '\n') {
+            /* The last event ends with one too, and a trailing "; " would
+               read as an event the driver did not log. */
+            if (i + 1 < (uint32_t)got)
+                pcat(out, "; ");
+        } else {
+            pchar(out, buf[i]);
+        }
+    }
+    return true;
+}
+
+/*
+ * Say it, and say what the driver had been doing.
+ *
+ * Falls back to the plain box when there is nothing to show — no driver,
+ * an empty ring, a Status call that would not answer — because the taller
+ * box with an empty field in it says "there is something here" about
+ * nothing.
+ */
+static void say_logged(MMPanel *pan, const unsigned char *message)
+{
+    Str255  path, log;
+    GrafPtr save;
+
+    if (!driver_log(pan, log)) {
+        say(pan, message);
+        return;
+    }
+    say_path(pan, path);
+
+    GetPort(&save);
+    ParamText(message, path, log, (ConstStr255Param)"\p");
+    (void)Alert(kMMSayLogAlert, (ModalFilterUPP)0);
     SetPort(save);
 }
 
@@ -1817,7 +1934,13 @@ static void do_mount(MMPanel *pan, short index)
                 pcat(s, hint);
             }
         }
-        say(pan, s);
+        /*
+         * The one failure the driver had a hand in, so it is the one that
+         * shows what the driver was doing.  Everything else the panel
+         * says is about a file or about the File Manager, where the ring
+         * has nothing to add.
+         */
+        say_logged(pan, s);
         return;
     }
 
