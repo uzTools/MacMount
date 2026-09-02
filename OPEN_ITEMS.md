@@ -156,8 +156,34 @@ that exists so that `CLAUDE.md` does not have to track state.
 - **A second image-access engine for modern systems.** The System 6 path
   is correct and sufficient on 9.2.2.
 - **Double-click to mount, drag-onto-icon, type/creator claiming.**
-  Deferred ergonomics. Auto-mount at startup is worth revisiting now that
-  mounting works; it was never blocked by System 6.
+  Deferred ergonomics.
+- **Auto-mount at startup**, which is the fourth of them and was in part 2
+  for four milestones on the strength of one observation: System 6 never
+  blocked it. That is a feasibility note, and it had been standing in for
+  a value argument nobody had made.
+
+  **What it spends is the floor.** An `INIT` is resident code in the
+  System 6 system heap — the heap that, measured, has room for one
+  mounted volume and no more: 4482 bytes free and a largest block of 3196
+  with one volume up, and a second `PBMountVol` filling the screen with
+  stripes (decision 40). Auto-mount spends that heap, and one of the
+  mount slots `.MacMount` was so careful to take only if the machine
+  could afford it, so that the user need not click. It trades the thing
+  that was hard to get for the thing that was never hard.
+
+  **And it would be the first persistent state in the program.** Decision
+  28 is not a preference; it is why the panel cannot be wrong about what
+  is mounted. A preferences file holding a path can be wrong in every way
+  a path can — moved, renamed, deleted, on a volume that has not mounted
+  yet, on a volume that never will — and each of those has to be resolved
+  at boot with nobody in front of the machine. A failure there has no
+  channel either: silence, or a dialog during startup, which is worse
+  than the click it saved.
+
+  **The one thing it would buy that clicking does not** is a volume up
+  before the Finder draws the desktop: an alias into an image resolving,
+  an application finding its CD at launch. That is the case to reopen it
+  on, and nothing else is.
 - **Mode 2 / XA CD sectors.** Recognised and refused by name. One constant
   from working, and not claimed until there is a fixture and a real disc.
 - **Audio tracks, as audio.** A mixed-mode disc's audio tracks are read
@@ -347,15 +373,6 @@ What is left, in the order it matters:
   gated by capability" would want them chosen from `FreeMem` when the
   driver opens. Cheap, and nothing depends on it, because the floor is
   what has to work.
-
-### 2.6a Auto-mount at startup
-
-Worth revisiting now, and it was never blocked by System 6 — `CLAUDE.md`
-says so. What it needs that did not exist before: somewhere to remember
-which image, which is the one thing decision 28 says the panel must not do
-in its own head. A preferences file in the System Folder is the period
-answer. Note that decision 5 stands whatever happens here: the *write*
-choice is never remembered, only which file to mount.
 
 ### 2.7 Companion log reader
 

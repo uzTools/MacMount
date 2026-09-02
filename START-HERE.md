@@ -6,7 +6,7 @@ belongs in the file that owns it — and a routing file that starts
 carrying content is a fifth thing to keep true. `CLAUDE.md` decision 29 is
 why.
 
-`CLAUDE.md` is already in your context: it has the constraints, the 38
+`CLAUDE.md` is already in your context: it has the constraints, the
 settled decisions, and a short statement of where the project stands. That
 is everything you need in order to *not break something*. This file is for
 finding the rest without reading 95,000 tokens of it.
@@ -53,8 +53,8 @@ proposed and refused for a reason that is not obvious.
 every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
 deleting a section. §2.2 a contiguous copy, §2.4 writing
-(parked), §2.6a auto-mount at startup, §2.7 the log reader, §2.8 image
-formats, §2.9 MFS on Mac OS 8 and 9.
+(parked), §2.7 the log reader, §2.8 image formats, §2.9 MFS on Mac OS 8
+and 9.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in this file will not find it.
