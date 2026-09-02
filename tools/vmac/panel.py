@@ -57,7 +57,7 @@ from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     add_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from ditl import centre, rects                             # noqa: E402
+from ditl import alert_ok, centre, rects                   # noqa: E402
 from make_fixtures import dc42_checksum                    # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
@@ -1434,8 +1434,10 @@ UNMOUNT_BTN = MOUNT_BTN
 #
 # Global coordinates, like the Install box and for the same reason: the
 # ALRT is noAutoCenter, so it lands in the same place on both systems.
-# ALRT {100, 96} + the DITL's OK at {100, 240, 120, 300}.
-ALERT_OK = (96 + (240 + 300) // 2, 100 + (100 + 120) // 2)
+# Read out of mac/mm_cdev.r with everything else the panel draws, rather
+# than added up here — this file's copy was right, and the two harnesses
+# that kept their own copies of the BUTTONS were not.
+ALERT_OK = alert_ok()
 
 
 # The box Install puts up when it has NOT found the files, and its

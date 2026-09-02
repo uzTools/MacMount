@@ -47,7 +47,7 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 
 from bootcd import build                                   # noqa: E402
 from disk import template_path                             # noqa: E402
-from ditl import centre, rects                             # noqa: E402
+from ditl import alert_ok, centre, rects                   # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
 # Where an item's DITL rectangle lands on screen, measured off the
@@ -71,6 +71,13 @@ MOUNT_BTN = centre(CP_ORIGIN, _ITEM["Mount"])
 # Unmount is not a second button: it is Mount with a different title.
 UNMOUNT_BTN = MOUNT_BTN
 UNLOAD_BTN = centre(CP_ORIGIN, _ITEM["Unload"])
+# OK in the box the panel speaks through.  Since M52 everything it has to
+# SAY is in that box, including things that are not failures: loading an
+# image off the boot CD cannot lock it — a CD is write-protected — and the
+# panel says so.  A box is modal, so until it goes nothing else on the
+# screen can be clicked, and this tier spent three runs photographing its
+# mount step with the load step's box still up.
+ALERT_OK = alert_ok()
 
 # The mounted volume's window, and its close box: the volume has to be
 # let go of before the panel can be clicked, because its window opens on
@@ -503,6 +510,16 @@ def main():
         mac.shot(stem + "-5-chosen.png", settle=1.5)
         mac.key("ret")
         mac.shot(stem + "-6-loaded.png", settle=4.0)
+        # And out of the way.  What the box says here depends on where the
+        # image is: off the boot CD it is "could not be locked: error -44",
+        # which is decision 35 meeting a write-protected disc and not a
+        # failure of the load; off the host disk the lock succeeds and
+        # there is no box at all.  Clicking OK when there is nothing to
+        # dismiss would land on the desktop and bring the Finder forward,
+        # so this happens only where the box is certain.
+        if not args.host_disk:
+            mac.click(*ALERT_OK)
+            mac.shot(stem + "-6b-box-dismissed.png", settle=2.0)
         # And then Mount, which is where this run used to stop having
         # anything to click: the capture refused on this system until the
         # host volume's catalog started answering the question the file

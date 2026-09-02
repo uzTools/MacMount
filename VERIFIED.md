@@ -339,7 +339,8 @@ a photograph: a click that hits is a coordinate confirmed.
 **Those rows are from before the panel became a list**, and the harness
 that produced them went stale with it: M52 moved every button in the
 `DITL` and only `tools/vmac/panel.py` was brought along, so this tier
-went on clicking the old coordinates. The click landed on the
+went on clicking the old coordinates. `tools/qemu/panel.py` had the same
+stale table and the same silence — see the Mac OS 9 section below. The click landed on the
 explanatory text — disabled, and a disabled item reports nothing — so
 every run since photographed a panel nobody had pressed and exited 0.
 Nothing failed, because on this tier nothing can: the photographs are
@@ -430,6 +431,43 @@ mounts it, `Test Volume` appears on the desktop and the panel says
 **MMProbe** comes up under Mac OS 9's own 68K emulator: the only evidence
 for `CLAUDE.md`'s "a 68K DRVR runs everywhere, including under emulation
 on PPC" that is not reasoning.
+
+**And the panel rows above this one are older than they look.**
+`tools/qemu/panel.py` kept its own copy of the panel's `DITL`
+rectangles, M52 moved every one of them, and the copy was not updated —
+so from M52 until now this tier clicked 30 pixels above Load Image, onto
+the explanatory text, which is disabled and reports nothing. The
+sequence carried on and photographed a panel nobody had pressed, and
+exited 0 each time. The same defect, in the same shape, as the Quadra
+one M54 found; `tools/ditl.py` now reads the rectangles out of
+`mac/mm_cdev.r` for all three harnesses so that a fourth occurrence is
+not possible.
+
+**What has run since the fix**, and the qualifier matters because this
+tier's boot is unreliable on a loaded host — OpenBIOS stopped after
+`Trying cd:,\:tbxi...` on **five of the seven** runs attempted here, each
+of those five after the harness had already reset the machine and tried a
+second time. `MACOS-NOTES.md` records it as a known coin toss; a host
+with a sibling project on its other core is where it lands tails:
+
+- **The panel opens as a list on 9.2.2**, in Platinum: Load Image and
+  Install across the top, an empty list with its scroll bar, and Unload,
+  Mount and Locked disabled underneath. The M52 layout on the tier that
+  had never photographed it.
+- **Load Image was clicked and Standard File opened**, which is the
+  first click to land on this tier since M52 and is exactly what the
+  stale coordinate broke.
+- **The load step then stops the sequence, correctly.** The image is on
+  the boot CD, a CD is write-protected, so decision 35's lock fails with
+  `-44` and the panel says so — in a modal box, since M52 — and the box
+  is still up when the next step clicks Mount. That is the harness not
+  having learned M52 either, not a fault of the panel: `-44` on the CD is
+  already recorded in the table above. The dismissal is written and
+  `alert_ok()` comes from the same shared table, and **it has not yet
+  been through a boot**: the three attempts made after it was written all
+  stopped at OpenBIOS. What it does is one click on a coordinate this
+  file no longer keeps its own copy of, so the risk it carries is small —
+  but small is not measured, and this table says what ran.
 
 **Mac OS Extended host volumes are read rather than refused**, since
 decision 38, and the two halves of that have very different standing.

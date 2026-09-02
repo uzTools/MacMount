@@ -3329,6 +3329,20 @@ Install box. Dropping the minus finds a real resource full of real
 rectangles, which is a wrong answer rather than an error. It did exactly
 that once, in the first run of the parser.
 
+**What ran on Mac OS 9, and what did not.** The panel opens as a list in
+Platinum, Load Image is clicked and Standard File opens — the first click
+to land on that tier since M52, and exactly what the stale coordinate
+broke. The sequence then stops at the load step's modal box, which is the
+same staleness one layer along: since M52 the panel says everything in a
+box, including "could not be locked: error -44" for an image on a
+write-protected CD, and this harness never learned to dismiss one. That
+is written now — `alert_ok()` reads the alert's rectangle and its OK
+button out of `mac/mm_cdev.r`, so it cannot go stale either — and it has
+**not been through a boot**: the three attempts made after it was written
+all stopped at OpenBIOS, which `MACOS-NOTES.md` records as a coin toss —
+five of seven boots today, on a host with a sibling project on its other
+core.
+
 ### The panel reads the driver's log
 
 `OPEN_ITEMS.md` §2.7 asked for the obvious second caller of

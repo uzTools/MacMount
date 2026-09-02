@@ -92,6 +92,38 @@ def rects(ident=PANEL_DITL):
     return found
 
 
+# The box the panel speaks through, and the one it puts up when Install
+# has not found the files.  Both are noAutoCenter with rectangles in
+# GLOBAL coordinates, so they land in the same place on every system —
+# which is why a harness can click them without measuring anything.
+SAY_ALERT = 4065
+
+
+def alert_ok(ident=SAY_ALERT):
+    """Where OK is in an alert, on screen.
+
+    The alert's own rectangle says where the box lands and the DITL says
+    where the button is inside it, so this is the two added — and neither
+    number is copied into a harness, which is the point.  M52 moved every
+    report the panel makes INTO this box, and a harness that does not
+    dismiss it goes on clicking at a modal dialog: the Mac OS 9 run
+    photographed its mount step three times with the load step's box
+    still on the screen.
+    """
+    with open(SOURCE, encoding="utf-8") as f:
+        text = f.read()
+    body = _body(text, "ALRT", ident)
+    m = re.search(r"\{\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,"
+                  r"\s*(-?\d+)\s*\}", body)
+    if not m:
+        raise SystemExit("ditl: ALRT %d has no rectangle" % ident)
+    top, left = int(m.group(1)), int(m.group(2))
+    for rect, kind, title in items(ident):
+        if kind == "Button" and title == "OK":
+            return centre((left, top), rect)
+    raise SystemExit("ditl: DITL %d has no OK button" % ident)
+
+
 def centre(origin, rect):
     """Where to click, given where the panel's window put its items."""
     ox, oy = origin
