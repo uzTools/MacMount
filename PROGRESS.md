@@ -3329,19 +3329,27 @@ Install box. Dropping the minus finds a real resource full of real
 rectangles, which is a wrong answer rather than an error. It did exactly
 that once, in the first run of the parser.
 
-**What ran on Mac OS 9, and what did not.** The panel opens as a list in
-Platinum, Load Image is clicked and Standard File opens — the first click
-to land on that tier since M52, and exactly what the stale coordinate
-broke. The sequence then stops at the load step's modal box, which is the
-same staleness one layer along: since M52 the panel says everything in a
-box, including "could not be locked: error -44" for an image on a
-write-protected CD, and this harness never learned to dismiss one. That
-is written now — `alert_ok()` reads the alert's rectangle and its OK
-button out of `mac/mm_cdev.r`, so it cannot go stale either — and it has
-**not been through a boot**: the three attempts made after it was written
-all stopped at OpenBIOS, which `MACOS-NOTES.md` records as a coin toss —
-five of seven boots today, on a host with a sibling project on its other
-core.
+**And two things had to be brought up to M52, not one.** The rectangles
+were the first. The second turned up the moment the click landed: since
+M52 the panel says everything in a modal box, and this harness never
+dismissed one, so the load step's box — "could not be locked: error -44",
+which is decision 35 meeting a write-protected CD and is the recorded
+result for this tier — was still on the screen when the next step clicked
+Mount. `alert_ok()` reads that box's rectangle and its OK button out of
+`mac/mm_cdev.r` too.
+
+**The whole sequence runs on Mac OS 9 now**: the panel opens as a list in
+Platinum, Load Image opens Standard File, the image is chosen, the box is
+dismissed, the row reads `Test.img` / `Raw image, HFS, 800K` with Mount
+enabled, Mount puts `Test Volume` on the desktop and retitles itself
+Unmount, and the Finder opens the volume — `1 item, 785 K available`,
+`Read Me`, padlocked. `VERIFIED.md` has the frame-by-frame.
+
+*It took six attempts to get two boots*, all of them stopping at OpenBIOS
+after `Trying cd:,\:tbxi...` while a sibling project had the host's other
+core; with the host idle it booted in about a minute and the sequence
+took two. `MACOS-NOTES.md` already calls that boot a coin toss — this is
+what it costs when the coin is weighted.
 
 ### The panel reads the driver's log
 

@@ -443,31 +443,33 @@ one M54 found; `tools/ditl.py` now reads the rectangles out of
 `mac/mm_cdev.r` for all three harnesses so that a fourth occurrence is
 not possible.
 
-**What has run since the fix**, and the qualifier matters because this
-tier's boot is unreliable on a loaded host — OpenBIOS stopped after
-`Trying cd:,\:tbxi...` on **five of the seven** runs attempted here, each
-of those five after the harness had already reset the machine and tried a
-second time. `MACOS-NOTES.md` records it as a known coin toss; a host
-with a sibling project on its other core is where it lands tails:
+**What runs now**, end to end, and every frame of it is the M52 list on a
+tier that had never photographed it:
 
-- **The panel opens as a list on 9.2.2**, in Platinum: Load Image and
-  Install across the top, an empty list with its scroll bar, and Unload,
-  Mount and Locked disabled underneath. The M52 layout on the tier that
-  had never photographed it.
-- **Load Image was clicked and Standard File opened**, which is the
-  first click to land on this tier since M52 and is exactly what the
-  stale coordinate broke.
-- **The load step then stops the sequence, correctly.** The image is on
-  the boot CD, a CD is write-protected, so decision 35's lock fails with
-  `-44` and the panel says so — in a modal box, since M52 — and the box
-  is still up when the next step clicks Mount. That is the harness not
-  having learned M52 either, not a fault of the panel: `-44` on the CD is
-  already recorded in the table above. The dismissal is written and
-  `alert_ok()` comes from the same shared table, and **it has not yet
-  been through a boot**: the three attempts made after it was written all
-  stopped at OpenBIOS. What it does is one click on a coordinate this
-  file no longer keeps its own copy of, so the risk it carries is small —
-  but small is not measured, and this table says what ran.
+| step | what the screen showed |
+|---|---|
+| the panel opens | Platinum, one `DITL` at a fourth origin: Load Image and Install across the top, an empty list with its scroll bar, Unload, Mount and Locked disabled |
+| Load Image… | Standard File, in the Startup Items folder the cdev was launched from — **the first click to land on this tier since M52**, and exactly what the stale coordinate broke |
+| Desktop, then the volume | `MacOS9Lives`, listing `Test.img` |
+| the image chosen | the box: "The image is loaded, but the file could not be locked: error -44. Lock it yourself in the Finder's Get Info." — decision 35 meeting a write-protected CD, which is the recorded result for this tier |
+| the box dismissed | the row: `Test.img`, `Raw image, HFS, 800K`, selected, Unload and Mount enabled, Locked unticked and disabled |
+| Mount | `Test Volume` on the desktop, and the button retitled **Unmount** with Unload greyed — the list acting on the selected row |
+| the volume opened | `1 item, 785 K available`, `Read Me`, the padlock in the header |
+
+**Two things had to be brought up to M52, not one.** The rectangles were
+the first — the click landed 30 pixels high, on disabled text. The box
+was the second: since M52 the panel says everything in a modal box, and
+this harness never dismissed one, so the load step's box was still on the
+screen when the next step clicked Mount. `alert_ok()` reads that box's
+rectangle and its OK button out of `mac/mm_cdev.r`, so it cannot go stale
+either.
+
+*The boot is a coin toss on a loaded host and that is worth writing
+down*, because it decides how long this tier takes to answer anything:
+OpenBIOS stopped after `Trying cd:,\:tbxi...` on five of the seven runs
+attempted while a sibling project had the other core, each after the
+harness's own reset-and-retry. With the host idle it booted in about a
+minute and the whole sequence took two.
 
 **Mac OS Extended host volumes are read rather than refused**, since
 decision 38, and the two halves of that have very different standing.
