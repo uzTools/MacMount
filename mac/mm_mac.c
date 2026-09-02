@@ -942,11 +942,14 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
  * *wasSheet comes back 1 when the file turned out to be cue text.  The
  * capture is then over as far as this file goes — a sheet has no volume
  * in it — and the caller either follows it or reports why it could not.
+ *
+ * route is kMMRouteAsk everywhere but MMProbe; see mm_mac.h.
  */
 static MMStatus capture_image(short vRefNum, long dirID,
                               ConstStr255Param name, MMMacWork *work,
                               MMCapture *cap, MMCueSheet *sheet,
-                              uint16_t fileIndex, int *wasSheet)
+                              uint16_t fileIndex, MMCaptureRoute route,
+                              int *wasSheet)
 {
     HParamBlockRec hpb;
     FCBPBRec       fcb;
@@ -1127,7 +1130,8 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * is exactly what decision 19 forbids.  What changed is that there is
      * now somewhere else to look, not that the guard was wrong.
      */
-    extRec = hv.isPlus ? (const uint8_t *)0 : fcb_at(cap->file.refNum);
+    extRec = (hv.isPlus || route == kMMRouteCatalog)
+             ? (const uint8_t *)0 : fcb_at(cap->file.refNum);
     if (extRec != 0) {
         cap->extentSource = kMMExtentsFCB;
         st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
@@ -1137,7 +1141,11 @@ static MMStatus capture_image(short vRefNum, long dirID,
          * The catalog, either because the File Manager's control blocks
          * cannot be read — Mac OS 9 — or because the volume is HFS+, in
          * which case an FCB's three 16-bit descriptors could not describe
-         * it whatever shape the array were in.
+         * it whatever shape the array were in, or because the caller
+         * asked for this route on a machine where the array was fine.
+         * The third is MMProbe and only MMProbe: what it buys is this
+         * code composing a map and a volume being read through it
+         * somewhere other than the one tier that has no choice.
          */
         cap->extentSource = kMMExtentsCatalog;
         st = catalog_extents(&hv, &dev, cap->fileID, cap->fileBytes,
@@ -1325,7 +1333,11 @@ static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
     if (!sibling_cue_name(name, sheetName))
         return 0;
 
-    st = capture_image(vRefNum, dirID, sheetName, work, cap, 0, 0, &wasSheet);
+    /* kMMRouteAsk, and not the caller's route: a sheet is text, and the
+       capture returns as soon as it reads as text — before it goes
+       looking for any extents at all.  There is no route to take. */
+    st = capture_image(vRefNum, dirID, sheetName, work, cap, 0, 0,
+                       kMMRouteAsk, &wasSheet);
     mm_mac_capture_close(cap);
     if (!wasSheet || st != kMMOk)
         return 0;
@@ -1356,7 +1368,8 @@ static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
  * cue sheet is the failure this whole path exists to stop.
  */
 MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
-                        MMMacWork *work, MMCapture *cap)
+                        MMMacWork *work, MMCapture *cap,
+                        MMCaptureRoute route)
 {
     Str63    imageName;
     uint16_t track = 0, fileIndex = 0, i;
@@ -1371,7 +1384,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
      */
     if (sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex)) {
         st = capture_image(vRefNum, dirID, name, work, cap, &work->cue,
-                           fileIndex, &wasSheet);
+                           fileIndex, route, &wasSheet);
         if (!wasSheet && cap->cueState == kMMCueUsed)
             return st;
         /* The sheet parsed and named this file, and the bytes at the
@@ -1381,7 +1394,8 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
         mm_mac_capture_close(cap);
     }
 
-    st = capture_image(vRefNum, dirID, name, work, cap, 0, 0, &wasSheet);
+    st = capture_image(vRefNum, dirID, name, work, cap, 0, 0, route,
+                       &wasSheet);
     if (!wasSheet)
         return st;
 
@@ -1433,7 +1447,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     }
 
     st = capture_image(vRefNum, dirID, imageName, work, cap, &work->cue,
-                       fileIndex, &wasSheet);
+                       fileIndex, route, &wasSheet);
     if (st == kMMErrIO && cap->file.refNum == 0) {
         /*
          * The sheet names a file that would not open — moved, renamed, or

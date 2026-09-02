@@ -627,6 +627,37 @@ start and count — which is what turned `volStartBlock = 0` from an
 assumption into a check. `MACOS-NOTES.md` has why a partitioned disk
 does not break it.
 
+**And the route is now TAKEN on a 68000, not only compared on one.**
+Everything above compares three descriptors; what it could not say is
+that a map *composed* from them reads correctly anywhere but Mac OS 9,
+because Mac OS 9 was the only machine with no choice. `probe.py
+--catalog` leaves a marker file that asks for the catalog walk on a
+Macintosh Plus whose file control blocks are perfectly readable
+(`kMMRouteCatalog`, decision 14 — keep the other path live and
+selectable). The capture is the ordinary one in every other respect, so
+the two-way read that follows is the same question asked of a map the
+catalog built, and the FCB array is still there to be compared with.
+
+All three on a **Macintosh Plus under System 6.0.8 at the 1 MB floor**:
+
+| `probe.py --catalog …` | runs | tree | seams | composed | catalog agrees | blocks | map agrees | mounted |
+|---|---|---|---|---|---|---|---|---|
+| `hfs_800k.img`, contiguous | 1 | — | 0 | 1 | ✓ | 62 | ✓ | ✓, read back |
+| the same, `--fragment` | 7 | 1 deep, 2 records | 0 | 7 | ✓ | 62 | ✓ | ✓, read back |
+| `dc42_800k.image`, `--deep-tree` | 26 | 2 deep, 33 records | 25 | 26 | ✓ | 62 + every seam | ✓ | ✓, read back |
+
+The third is the one the suite keeps, because it is the hardest map to
+compose rather than the easiest: 26 runs, found by descending an index
+node, with every seam falling inside a 512-byte volume block. `Test
+Volume` mounted on drive queue entry -3, `Read Me` listed and read
+through the File Manager, and `MacMount 800K HFS fixture.` read back out
+of it.
+
+What is still true is that the *capture* chooses this route on Mac OS 9
+and nowhere else. The marker is MMProbe's and the panel has no such
+switch: `kMMRouteAsk` is what `mac/mm_cdev.c` passes, at all four of its
+call sites.
+
 ### On a Macintosh, fragmented
 
 | image | runs | tree depth | blocks agree | seam blocks | deepest skew | mounts | file read back |
@@ -1747,13 +1778,6 @@ corrected. An image made from a real disk already has one. See
   what is unexercised is this tier's pointer over a small target, which
   is a fact about the harness rather than about MacMount. The drag itself
   is run on the Plus and on the Quadra.
-- **The catalog route TAKEN on any system below Mac OS 9.** It is
-  cross-checked everywhere — MMProbe asks for the catalog's answer on
-  every tier and prints `catalog agrees 1` — but the capture only uses
-  it where the file control blocks cannot be read, which is Mac OS 9 and
-  nowhere else. So on the Plus the walk is proved and the composing that
-  follows it is not, and on Mac OS 9 both are. There is no run in which
-  a map composed from catalog extents is read back on a 68000.
 - **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
   the longest a run has produced. The display's dropped fragment and its
   newest-lines tail are `mm_log_tail`, tested on the host and under

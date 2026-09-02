@@ -1282,7 +1282,7 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
      * volume and a directory together, and is used with ioDirID zero.
      */
     status = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
-                            &pan->work, &pan->cap);
+                            &pan->work, &pan->cap, kMMRouteAsk);
 
     /*
      * Once more, with four kilobytes, if the disk turned out to be Mac OS
@@ -1304,7 +1304,7 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
         if (pan->work.bigNode != 0) {
             pan->work.bigNodeLen = MM_BT_NODE_MAX;
             status = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
-                                    &pan->work, &pan->cap);
+                                    &pan->work, &pan->cap, kMMRouteAsk);
             DisposePtr((Ptr)pan->work.bigNode);
             pan->work.bigNode    = 0;
             pan->work.bigNodeLen = 0;
@@ -1697,7 +1697,7 @@ static void do_mount(MMPanel *pan, short index)
      * that matters is the one the machine gives at the moment of use.
      */
     status = mm_mac_capture(r->vRefNum, r->dirID, r->fileName,
-                            &pan->work, &pan->cap);
+                            &pan->work, &pan->cap, kMMRouteAsk);
     if (status != kMMOk
         && pan->cap.hostRefusal == kMMHostHFSPlus
         && pan->work.bigNode == 0) {
@@ -1706,7 +1706,7 @@ static void do_mount(MMPanel *pan, short index)
         if (pan->work.bigNode != 0) {
             pan->work.bigNodeLen = MM_BT_NODE_MAX;
             status = mm_mac_capture(r->vRefNum, r->dirID, r->fileName,
-                                    &pan->work, &pan->cap);
+                                    &pan->work, &pan->cap, kMMRouteAsk);
             DisposePtr((Ptr)pan->work.bigNode);
             pan->work.bigNode    = 0;
             pan->work.bigNodeLen = 0;

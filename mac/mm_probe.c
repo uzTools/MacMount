@@ -77,6 +77,19 @@
  */
 #define EXTFS_MARKER  "\pExtFS"
 
+/*
+ * And the third marker: take the catalog route to the image file's
+ * extents even though this machine's file control blocks are readable.
+ *
+ * Mac OS 9 is the only tier that has no choice, so left alone the route
+ * it depends on is composed and read back on a PowerPC and nowhere else
+ * — the walk is cross-checked everywhere (see `catalog agrees` below),
+ * and what the walk feeds is not.  With this marker the capture is the
+ * ordinary one in every other respect, so the two-way read that follows
+ * asks the same question of a map the catalog built.
+ */
+#define CATALOG_MARKER "\pCatalog"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
@@ -817,6 +830,7 @@ static void run(void)
     MMDevice         dev;
     VCB             *imgVcb;
     MMStatus         st;
+    MMCaptureRoute   route = kMMRouteAsk;
     uint32_t         i, volBlocks, checked = 0, mismatches = 0;
 
     say("MacMount probe: host extent capture");
@@ -855,6 +869,14 @@ static void run(void)
         if (gExtFSInstalled)
             say("--- Foreign File Access installed ---");
 
+        fpb.fileParam.ioNamePtr   = (StringPtr)CATALOG_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        if (PBHGetFInfoSync(&fpb) == noErr) {
+            route = kMMRouteCatalog;
+            say("--- catalog route requested ---");
+        }
+
     }
 
     work.bigNode    = bigNode;
@@ -866,7 +888,7 @@ static void run(void)
      * afterwards: not to perform the capture but to disbelieve it.
      */
     st = mm_mac_capture(imgVcb->vcbVRefNum, 2L /* fsRtDirID */,
-                        (ConstStr255Param)IMAGE_NAME, &work, &cap);
+                        (ConstStr255Param)IMAGE_NAME, &work, &cap, route);
     if (st != kMMOk) {
         say2("capture st=     ", (long)st);
         say2("  OS err=       ", (long)cap.osErr);
@@ -934,19 +956,33 @@ static void run(void)
         MMStatus     cst  = mm_mac_catalog_extents(&cap, &work, fromCat,
                                                    &nCat);
 
+        const uint8_t *fcbRec = fcb_extents(cap.file.refNum);
+
         if (cst != kMMOk) {
             say2("catalog st=     ", (long)cst);
-        } else if (cap.extentSource == kMMExtentsCatalog) {
-            /* It IS the capture's answer; comparing it with itself would
-               be a check that could not fail. */
+        } else if (fcbRec == (const uint8_t *)0 || cap.hostPlus) {
+            /*
+             * Nothing to compare against, and the catalog IS the
+             * capture's answer: comparing it with itself would be a
+             * check that could not fail.  Two ways to get here — Mac OS
+             * 9, whose control block array is not a shape we read, and
+             * an HFS+ host, whose forks three 16-bit descriptors could
+             * not describe whatever shape the array were in.
+             */
             say("catalog is the source");
         } else {
-            const uint8_t *fcbRec = fcb_extents(cap.file.refNum);
+            /*
+             * Both answers exist, so both are asked for — including on a
+             * run where the marker made the catalog the source anyway.
+             * That run is the one where the comparison says the most:
+             * the map underneath the two-way read below was composed
+             * from these descriptors, and the control blocks are still
+             * there to say whether they were the right ones.
+             */
             MMHfsExtent    fromFcb[MM_HFS_EXTENTS_PER_RECORD];
             int            agree = 0;
 
-            if (fcbRec != 0
-                && mm_hfs_parse_extent_record(fcbRec, 12, fromFcb) == kMMOk) {
+            if (mm_hfs_parse_extent_record(fcbRec, 12, fromFcb) == kMMOk) {
                 int k;
 
                 agree = 1;

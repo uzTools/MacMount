@@ -78,7 +78,7 @@ a machine stops with nothing on the screen.
 | the driver and the read path | M1, M3, M9, M16, M32, M38, M41, M49 |
 | mounting on a Macintosh at all | M4, M5, M11 |
 | fragmentation, seams, `sectorSkew` | M7, M8, M33 |
-| the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45 |
+| the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45, M53 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
 | MFS | M25 |
 | the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M50, M51, M52 |

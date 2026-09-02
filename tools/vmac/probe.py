@@ -114,6 +114,14 @@ def main():
                          "Asked for with a marker file on "
                          "the test volume, because MMProbe is a boot shell "
                          "with no command line")
+    ap.add_argument("--catalog", action="store_true",
+                    help="take the catalog route to the image file's "
+                         "extents even though this machine's file control "
+                         "blocks are readable.  Mac OS 9 is the only tier "
+                         "that has no choice, so without this the route it "
+                         "depends on is composed and read back on a "
+                         "PowerPC and nowhere else.  Asked for with a "
+                         "marker file, like --defer")
     ap.add_argument("--floppy", action="store_true",
                     help="put the image on a floppy-sized volume (1440 KB) "
                          "rather than the usual one, to see whether the "
@@ -207,6 +215,11 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "ExtFS"))
+    if args.catalog:
+        marker = os.path.join(work, "Catalog")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "Catalog"))
     if args.floppy:
         # 1440 KB exactly: a size a Macintosh would call a floppy.  The
         # question is whether Mini vMac serves it through anything other
@@ -272,6 +285,7 @@ def main():
              + (", deep extents tree" if args.deep_tree else ""),
              (", floppy-sized host" if args.floppy else "")
              + (", deferring host" if args.defer else "")
+             + (", catalog route" if args.catalog else "")
              + (", Foreign File Access" if args.extfs else "")
              + (", whatever the System already has" if args.stock_extfs
                 else "")

@@ -281,6 +281,26 @@ typedef struct {
  */
 
 /*
+ * Which route mm_mac_capture takes to the image file's first extents.
+ *
+ * kMMRouteAsk is the ordinary one and the only one the panel ever uses:
+ * the machine decides, by FSFCBLen and by nothing else (decision 13), so
+ * the catalog is walked where the file control blocks cannot be read and
+ * not otherwise.
+ *
+ * kMMRouteCatalog asks for the catalog walk on a machine whose control
+ * blocks are perfectly readable.  That is decision 14 — keep the other
+ * path live and selectable, so the tiers that do not choose it can still
+ * prove it — and it exists because the route Mac OS 9 depends on was
+ * otherwise composed and read back on Mac OS 9 alone.  MMProbe is the
+ * only caller that asks for it.
+ */
+typedef enum {
+    kMMRouteAsk     = 0,
+    kMMRouteCatalog = 1
+} MMCaptureRoute;
+
+/*
  * Open an image file and work out everything needed to mount it: its
  * runs on the host disk, what the image is, and the composed map whose
  * offsets are absolute positions on that disk.
@@ -295,7 +315,8 @@ typedef struct {
  * Returns kMMErrIO with cap->osErr set for a File Manager failure.
  */
 MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
-                        MMMacWork *work, MMCapture *cap);
+                        MMMacWork *work, MMCapture *cap,
+                        MMCaptureRoute route);
 
 /* Close the image file.  Safe on a capture that never opened one. */
 void mm_mac_capture_close(MMCapture *cap);

@@ -499,6 +499,22 @@ macprobe: macapp
 	# MACOS-NOTES, "Mac OS 9's disk drivers defer".
 	python3 tools/vmac/probe.py --defer --mem 1M \
 	    -o build/vmac/probe-defer-1M.png
+	# The catalog route, TAKEN on a 68000 rather than only cross-checked
+	# on one.  Mac OS 9 is the only tier whose file control blocks are
+	# unreadable, so left alone this is code that composes a map and has
+	# a volume read through it on a PowerPC and nowhere else -- the walk
+	# is compared with the FCB array everywhere, and what the walk feeds
+	# is not.  The marker file asks for it; the capture is otherwise the
+	# ordinary one, so `catalog agrees` still says the two structures
+	# agree about this file.
+	#
+	# The deep-tree Disk Copy volume because it is the richest single
+	# run there is: 26 runs, an index node descended through to find
+	# them, and seams inside volume blocks -- so the map the catalog
+	# composed is the hardest one to compose rather than the easiest.
+	python3 tools/vmac/probe.py --catalog --deep-tree --mem 1M \
+	    --image fixtures/dc42_800k.image \
+	    -o build/vmac/probe-catalog-deeptree-dc42-1M.png
 	$(MAKE) macprobefrag
 	$(MAKE) macprobe7
 	$(MAKE) macprobe75

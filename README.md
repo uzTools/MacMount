@@ -258,7 +258,7 @@ already builds. Neither is needed for `make test`.
 | `tools/get_real_samples.py` | fetches a few files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |
 | `tools/find_dart.py` | looks for a real DART archive on the Internet Archive, by asking each file for its first four bytes — the one format with no real sample |
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
-| `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac — a Macintosh Plus, System 6.0.8 to 7.5.3 |
+| `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac — a Macintosh Plus, System 6.0.8 to 7.5.3; `--catalog` takes the catalog route to the image's extents on a machine whose file control blocks are readable, which is the route Mac OS 9 has no choice about |
 | `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |
 | `tools/vmac/hfsvol.py` | the test volume, contiguous or deliberately in holes |
 | `tools/bii/probe.py` | the same probe on Mac OS 8.1, on a Quadra 650 under Basilisk II |

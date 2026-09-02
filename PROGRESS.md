@@ -3114,3 +3114,51 @@ lines came down from 14 pixels to 13, because a row's box and the next
 row's box were overlapping by one pixel and reading as a single thick
 rule.
 
+## M53 — the catalog route, taken on a 68000
+
+Decision 37 gave the capture a second way to find where the image file's
+bytes are: the host volume's catalog, read off the disk, for a File
+Manager whose control blocks cannot be read. Only Mac OS 9 has that File
+Manager, so only Mac OS 9 took the route — and a route taken on one tier
+is proved on one tier.
+
+It was not unchecked. MMProbe asks the catalog for its answer on **every**
+tier and compares the three descriptors with the ones the capture used,
+which is where `catalog agrees 1` comes from and which is why the walk
+itself was never in doubt. What that compares is descriptors. What it
+cannot say is that a map *composed* from them, and read through by the
+driver, is right anywhere but on the machine that has no alternative — so
+the composing, the extents overflow descent underneath it and the
+two-way read on top were a PowerPC result and nothing else.
+
+**So the other route is now selectable.** `mm_mac_capture` takes an
+`MMCaptureRoute`, and `kMMRouteCatalog` walks the catalog on a machine
+whose file control block array is perfectly readable. That is decision 14
+rather than a new idea — keep the path the machine did not choose alive
+behind a setting, so it can be exercised where it is not needed — and it
+is the probe's switch alone: `mac/mm_cdev.c` passes `kMMRouteAsk` at all
+four of its call sites, so what the panel does is still decided by
+`FSFCBLen` and by nothing else.
+
+MMProbe is a boot shell with no command line, so it is asked the way
+`--defer` and `--extfs` ask: a marker file on the test volume, named
+`Catalog`, and `probe.py --catalog` puts it there.
+
+**One check had to be widened to mean anything**, which is decision 24.
+`catalog agrees` used to be skipped whenever the capture's own source was
+the catalog — comparing an answer with itself proves nothing — and on a
+forced run that would have thrown away the one comparison worth having,
+because the FCB array is still sitting there. It is now skipped only when
+there is nothing to compare against: Mac OS 9, and an HFS+ host whose
+forks three 16-bit descriptors could not describe.
+
+Three runs on a **Macintosh Plus, System 6.0.8, 1 MB**, and the third is
+the one the suite keeps: `dc42_800k.image` on a `--deep-tree` volume, 26
+runs found by descending an index node, every seam inside a 512-byte
+volume block, 26 composed extents, 62 sampled blocks and every seam block
+compared against the disk, the volume mounted and a file read back out of
+it. `VERIFIED.md` has all three.
+
+The cdev grew **32 bytes** — measured, because it is a code resource in
+the System 6 system heap and decision 39's rule is not only for resident
+structures. `.MacMount` did not move; the driver was not touched.
