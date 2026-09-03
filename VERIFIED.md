@@ -1057,6 +1057,39 @@ System 7 rather than the floor, because it needs the panel's own Unmount
 to succeed: a System 6 Finder holds the volume's desktop file open and
 refuses it.
 
+**Color QuickDraw on a ONE-BIT screen**, which is the case
+`icon_in_colour`'s third question exists for and the only one no tier
+could pose until now. `tools/bii/panel.py --mono`: a Quadra 650, whose
+ROM has Color QuickDraw whatever its screen is doing, with Mac OS 8.1's
+Monitors & Sound set to Black & White.
+
+| | answer | |
+|---|---|---|
+| 1. Is there Color QuickDraw? | **yes** | `SysEnvirons`, `hasColorQD` |
+| 2. Is this a colour port? | **yes** | `portBits.rowBytes` is negative |
+| 3. How deep is the screen? | **1 bit** | `GetMaxDevice`, `pixelSize` |
+
+**Two colours in the icon rect, and the icon is a whole diskette** —
+body, shutter, slot, label and both lines — rather than an outline with
+nothing in it. Against the Macintosh Plus's crop, **0 of 256 pixels
+differ**: a machine with Color QuickDraw and one bit draws exactly what
+a machine with no Color QuickDraw at all draws.
+
+That is what question 3 buys, and skipping it is not an error anywhere:
+questions 1 and 2 both say yes here, so a panel that stopped there would
+paint the beige body and the white label with `RGBForeColor`, QuickDraw
+would resolve both to white against a white background, and the row
+would show an empty outline with nothing in the log.
+
+*Basilisk II cannot be asked for this from outside.* Its
+`displaycolordepth` pref is accepted in silence and ignored in window
+mode — the depth comes from the X visual — and Xvfb will not start at
+depth 1 at all. So `--mono` drives Monitors & Sound the way a person
+would: the Apple menu's Control Panels item is RELEASED ON to open the
+folder, rather than dragged into its hierarchical submenu, because
+`move` is a single absolute jump and the pointer arrives inside a
+submenu without ever having dwelt on its parent.
+
 **A row is always selected and there is no way to ask for none** —
 `refresh` puts the selection on row 0 whenever the list is not empty,
 because the three buttons act on the selection. It costs these runs

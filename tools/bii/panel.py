@@ -127,6 +127,23 @@ IMAGE_ICON2 = (172, 85)
 # and read the next one off the picture, which is how every other
 # coordinate in this file was arrived at.
 APPLE_MENU = (14, 10)
+# --mono's route to a ONE-BIT SCREEN, which is the case the icon code's
+# third colour question exists for and the only one no tier could pose.
+#
+# Not the hierarchical submenu: the Apple menu's Control Panels item is
+# RELEASED ON, which opens the folder, and everything after that is a
+# plain click on a target a photograph shows.  The submenu route was
+# tried first and is fragile — `move` is a single absolute jump, so the
+# pointer arrives inside the submenu without ever having dwelt on the
+# parent item, and what you get is a menu with nothing highlighted.
+#
+# Every one of these was read off the photograph the step before it
+# leaves behind, which is how every other coordinate here was arrived at.
+MONITORS_ICON = (320, 150)      # in the Control Panels window, after
+                                # the type-ahead has selected it
+BLACK_AND_WHITE = (230, 154)    # first row of the Color Depth list
+MONITORS_CLOSE = (72, 35)
+CP_FOLDER_CLOSE = (17, 35)
 # Measured off `panel81-13-apple-menu.png`: the item is at y=158 and the
 # menu is 215 wide, so anywhere along it will do; the submenu opens to
 # the right of the menu's edge.
@@ -167,7 +184,7 @@ SF_CANCEL_BTN = (352, 193)
 # is the System Folder — so the image is two hops away: out to the
 # desktop, then into the volume it is on.  That is the same route
 # tools/vmac/panel.py takes on System 7 and for the same reason.
-STEPS = ["boot", "panel", "chooser", "desktop", "volume", "chosen",
+STEPS = ["boot", "mono", "panel", "chooser", "desktop", "volume", "chosen",
          "loaded", "mounted", "opened", "trashed",
          # --drop's, which is its own sequence for the same reason
          "mmtest", "drop", "front",
@@ -236,6 +253,43 @@ def sequence(mac, args, work, boot):
         # photograph has to show is the panel drawn under the Appearance
         # Manager with Mount and Unmount disabled and no image loaded.
         shot("panel")
+
+    def mono_step():
+        """Put the screen into Black & White before anything is loaded.
+
+        A Quadra has Color QuickDraw in its ROM whatever its screen is
+        doing, so this is a machine that answers YES to "is there Color
+        QuickDraw?" and yes to "is this a colour port?" and still has one
+        bit to draw in.  It is the third question — the screen's depth —
+        that has to be asked, and the failure when it is not asked is an
+        icon that is an empty outline: QuickDraw resolves a light beige
+        body to white against a white background, with no error and
+        nothing in the log.
+
+        Basilisk II cannot be told to do this from outside.  Its
+        `displaycolordepth` pref is accepted in silence and ignored in
+        window mode — the depth comes from the X visual — and Xvfb will
+        not start at depth 1 at all.  So it is done from inside the Mac,
+        the way a person would.
+        """
+        mac.press(*APPLE_MENU)
+        mac.move(*CONTROL_PANELS_ITEM)
+        shot("apple-menu", settle=2.0, park=False)
+        mac.release(*CONTROL_PANELS_ITEM)
+        shot("control-panels-folder", settle=8.0)
+        # By name rather than by position: the Finder decides where the
+        # icons in that window go, and there are twenty-seven of them.
+        for c in "monit":
+            mac.key(c)
+        mac.click(*MONITORS_ICON, count=2)
+        shot("monitors-and-sound", settle=14.0)
+        mac.click(*BLACK_AND_WHITE)
+        shot("black-and-white", settle=4.0)
+        mac.click(*MONITORS_CLOSE)
+        mac.click(*CP_FOLDER_CLOSE)
+        shot("mono-desktop", settle=3.0)
+        mac.click(*PANEL_TITLE)
+        shot("panel-in-mono", settle=3.0)
 
     def chooser_step():
         mac.click(*LOAD_BTN)
@@ -509,6 +563,12 @@ def sequence(mac, args, work, boot):
                 ("reopen", survive_reopen_step),
                 ("row0", survive_panel_step)]
 
+    if args.mono:
+        return [("boot", boot_step), ("mono", mono_step),
+                ("chooser", chooser_step), ("desktop", desktop_step),
+                ("volume", volume_step), ("chosen", chosen_step),
+                ("loaded", loaded_step)]
+
     return [("boot", boot_step), ("panel", panel_step),
             ("chooser", chooser_step), ("desktop", desktop_step),
             ("volume", volume_step), ("chosen", chosen_step),
@@ -527,6 +587,16 @@ def main():
     ap.add_argument("--until", default=None, choices=STEPS,
                     help="stop after this step, with its photograph taken")
     ap.add_argument("--work", default=None)
+    ap.add_argument("--mono", action="store_true",
+                    help="set the screen to Black & White in Monitors & "
+                         "Sound before loading anything.  A Quadra has "
+                         "Color QuickDraw whatever its screen is doing, so "
+                         "this is the machine icon_in_colour's THIRD "
+                         "question exists for: colour available, colour "
+                         "port, one bit deep.  Without that question a "
+                         "light body resolves to white against a white "
+                         "background and the icon is an empty outline, "
+                         "with no error anywhere")
     ap.add_argument("--drop", action="store_true",
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, through the system's "
