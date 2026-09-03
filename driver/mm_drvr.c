@@ -780,6 +780,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostBlockCount = spec->hostBlockCount;
     mnt->asyncReads     = spec->asyncReads;
     mnt->imageRefNum    = spec->imageRefNum;
+    mnt->imageVRefNum   = spec->imageVRefNum;
+    mnt->imageFileID    = spec->imageFileID;
     mnt->owner          = st;
     mnt->busy           = 0;
     mnt->inIssue        = 0;

@@ -3607,10 +3607,10 @@ and a bracketed pattern — and the first is in the README under "Two
 things about the cdev build that will waste your afternoon", with the
 `-mpcrel` reach beside it.
 
-*Cost:* `.MacMount`'s state block 5656 → 6114 bytes with one mount slot,
-its code 5685 → **5699** — fourteen bytes, because going direct left the
+*Cost:* `.MacMount`'s state block 5656 → 6120 bytes with one mount slot,
+its code 5685 → **5707** — twenty-two bytes, because going direct left the
 driver with no code to write for any of this — and the cdev 36480 →
-38580. It still took its mount slot at Open at the 1 MB floor with the
+38740. It still took its mount slot at Open at the 1 MB floor with the
 Finder resident. Two duplicated copies of the Mac OS Extended capture
 retry went at the same time — `capture_row` in `mac/mm_cdev.c` — because
 there were about to be three.

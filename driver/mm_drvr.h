@@ -160,7 +160,7 @@ typedef struct {
  * device offsets, and which driver and drive to read them from.  The
  * driver copies it and thereafter needs nobody.
  */
-#define MM_MOUNT_SPEC_VERSION  4
+#define MM_MOUNT_SPEC_VERSION  5
 
 typedef struct {
     uint32_t    version;
@@ -190,6 +190,27 @@ typedef struct {
      */
     int16_t     imageRefNum;
     /*
+     * WHICH FILE that reference number names, which is not the same
+     * question and outlives the answer to it.
+     *
+     * The volume's own reference number and the file's catalog node ID,
+     * both from PBGetFCBInfo at capture time.  The driver never reads
+     * them either; it carries them so that a panel opening later can ask
+     * "what is mounted on this drive?" and get an answer that does not
+     * depend on anybody still holding the file open.
+     *
+     * It cannot depend on that, and Mac OS 9.2.2 is where it stops being
+     * true: a control panel there is its OWN PROCESS — "MacMount" in the
+     * application menu — so closing the panel quits it and the File
+     * Manager closes every file it had open, the mounted image included.
+     * The reference number above is then dead, PBGetFCBInfo refuses it,
+     * and a volume the panel itself mounted came back as a nameless
+     * adopted row beside the very row its image was loaded from.
+     * MACOS-NOTES.md has the run.
+     */
+    int16_t     imageVRefNum;
+    uint32_t    imageFileID;
+    /*
      * The image's map, by pointer: the caller already
      * holds this map — it is the capture's composed map and has to stay
      * alive for as long as the mount does anyway — and a second copy on
@@ -207,6 +228,8 @@ typedef struct {
     uint8_t     writeProtected;   /* announced, not merely enforced */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     imageRefNum;      /* carried, never used — see above */
+    int16_t     imageVRefNum;     /* and which file it names, which  */
+    uint32_t    imageFileID;      /* outlives the reference number   */
 
     /*
      * The block Open reserved, so that the MMBlockIO callbacks below can

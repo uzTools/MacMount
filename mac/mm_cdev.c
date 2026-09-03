@@ -64,6 +64,7 @@
 #endif
 
 
+
 /*
  * The messages the Control Panel sends, and the values it understands
  * coming back.  Not in Retro68's headers.
@@ -1069,7 +1070,19 @@ static Boolean fcb_row(short refNum, MMRow *out)
     out->dirID       = fcb.ioFCBParID;
     out->fileID      = (uint32_t)fcb.ioFCBFlNm;
     pcopy(out->fileName, name, (unsigned char)(sizeof out->fileName - 1));
-    return (Boolean)(out->fileID != 0 && out->fileName[0] != 0);
+    /*
+     * The IDENTITY is what this has to produce, and the name is not part
+     * of it.  Requiring a name here cost the whole of what this function
+     * is for on Mac OS 9.2.2: the volume came back as an adopted row —
+     * "(volume)", nothing behind it — beside the very row whose image it
+     * was mounted from, which is the failure decision 41 exists to
+     * prevent, arriving on the one system whose file control blocks
+     * cannot be read the way every system below reads them (decision
+     * 37).  Matching needs a volume and a file number and nothing else;
+     * the name matters only to a row being built from nothing, and the
+     * caller checks for it there.
+     */
+    return (Boolean)(out->fileID != 0);
 }
 
 /* Take a row out of the list and close the gap, so that the rows the
@@ -2660,10 +2673,39 @@ static Boolean reconcile(MMPanel *pan)
             /* One per drive, first three only — see the image marks. */
             if (d < 3)
                 mm_cdev_mark((short)(12 + d));
+            /*
+             * WHOSE volume this is, asked of the driver by identity
+             * first: the volume and file number it was mounted from,
+             * carried since the mount was made and still true whatever
+             * has happened to the file since.
+             *
+             * The reference number below is asked for second and only to
+             * put a NAME on a row that has to be built from nothing.  It
+             * can be dead — on Mac OS 9.2.2 a control panel is its own
+             * process, so closing the panel closes the image file — and
+             * a run that had only the reference number to go on put the
+             * volume on a nameless row beside the row it belonged to.
+             */
+            {
+                short    idVol = 0;
+                uint32_t idFile = 0;
+
+                if (mm_mac_mount_identity(pan->drvrRef, drives[d],
+                                          &idVol, &idFile))
+                    r = row_for_file(pan, idVol, idFile);
+            }
+
             ref = mm_mac_mount_file_ref(pan->drvrRef, drives[d]);
-            if (ref != 0 && fcb_row(ref, &found)) {
-                r = row_for_file(pan, found.hostVRefNum, found.fileID);
-                if (r == 0) {
+            if (r == 0 && ref != 0 && fcb_row(ref, &found)) {
+                if (found.fileName[0] != 0) {
+                    /*
+                     * Nothing in the list is this file, so a row is built
+                     * from what the File Manager said — which needs the
+                     * NAME, because a row with no name has no location
+                     * and could never be captured or mounted again.  A
+                     * mount with no name to be had falls through to the
+                     * adopted row below, which is what such a row is.
+                     */
                     r = row_add(pan);
                     if (r != 0) {
                         *r = found;

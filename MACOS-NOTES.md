@@ -627,6 +627,42 @@ the Device Manager serialises them, and `st->bounce` — one buffer in
 `MMDriver` shared by every mount — is safe for that reason and not by
 accident.
 
+### A control panel on Mac OS 9.2.2 is its OWN PROCESS, and closing it closes its files
+
+Every system below runs a cdev as a code resource inside somebody else's
+application.  Mac OS 9.2.2 does not: the panel appears in the
+application menu as **MacMount**, and closing it quits that process — so
+the File Manager closes every file it had open, **including the image a
+volume is still mounted from.**
+
+Two things follow and neither is obvious from the code.
+
+**A reference number the driver is carrying can be dead.**  `.MacMount`
+holds the image file's refNum for the length of a mount so that whoever
+tears the mount down can close it (decision 18's orphan path).  On this
+tier, after the panel has been closed, `PBGetFCBInfo` on that number
+returns nothing.  Measured: a reopened panel printed `r46 f0 v0` beside
+`want f4191 v-1` — the driver's number intact, the File Manager refusing
+it, and the identity the row wanted perfectly good.  So the mounted
+volume came back as a nameless adopted row beside the very row its image
+had been loaded from, which is the failure decision 41 exists to
+prevent.
+
+*What that forced:* the driver carries the image's **identity** — the
+volume reference number and the file's catalog node ID, taken at capture
+time — beside the reference number, and a panel matches on those.  They
+mean the same thing whether or not anybody still holds the file.  The
+reference number is asked for second and only to put a NAME on a row
+that has to be built from nothing.
+
+**And the open file is not protecting the image here.**  Holding it open
+is what stops the image being deleted out from under a mounted volume on
+every other tier.  On 9.2.2 that protection ends when the panel closes,
+and nothing in the program can extend it: the process that opened the
+file is gone.  `OPEN_ITEMS.md` has it as a limitation rather than a bug,
+because the alternative is a resident process of our own, which is what
+decision 40 and the auto-mount refusal both rule out.
+
 ### Do not re-read an image file while its own volume is mounted through you
 
 Capturing an image — opening it, reading its header, walking its extents,

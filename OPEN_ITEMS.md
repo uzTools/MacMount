@@ -582,3 +582,49 @@ available here, because the drag *is* the feature.
 **What would close it:** the cdev's size before and after, measured at
 the 1 MB floor with the Finder resident, and the drop run on at least one
 tier by the mouse rather than reasoned about.
+
+### 2.11 On Mac OS 9.2.2 nothing holds the image file open once the panel closes
+
+A limitation of that system rather than a defect of ours, and written
+down because the code above it looks like it should work.
+
+`.MacMount` keeps the image file open for the length of a mount, and
+that open file is what stops the image being deleted out from under a
+mounted volume — decision 18's orphan path exists to close it again
+afterwards. On every tier below Mac OS 9 a cdev is a code resource
+inside somebody else's application, so the file outlives the panel. **On
+9.2.2 the panel is its own process** (`MACOS-NOTES.md`, "A control panel
+on Mac OS 9.2.2 is its OWN PROCESS"), so closing it closes the file, and
+from then until the volume is unmounted the file is not held open by
+anybody.
+
+**What is left is the LOCKED BIT, and it is not nothing.** Loading an
+image sets it (decision 35), nothing here ever clears it, and the Finder
+refuses to delete a locked file without the user going to Get Info
+first. So the ordinary accident — dragging the image to the Trash while
+its volume is up — is still refused on this system, by the mechanism
+decision 35 describes as "what other software sees, and what the user
+sees". What is lost is the stronger guarantee: an open file cannot be
+deleted at all, a locked one cannot be deleted *by accident*.
+
+What neither ever stopped is a disk optimiser moving the file's blocks
+underneath a mounted volume, which is decision 19's failure arriving
+from outside the program entirely. That is true on every tier and is
+worth naming here because it is the thing an open file was never
+protecting against either.
+
+*What this does NOT affect.* The volume goes on working — the driver
+reads the host disk at composed device offsets and never touches the
+file — and the panel still matches the volume to its row, because the
+driver carries the image's identity rather than only its reference
+number. That was fixed when this was found; the protection is the part
+that cannot be.
+
+**What would close it** is a resident process of ours holding the file,
+and that is exactly what decision 40 and the auto-mount refusal both
+rule out: an `INIT` or a faceless background application is resident
+code in a system heap that holds one mounted volume at the floor, and it
+is the first persistent state in a program whose panel cannot be wrong
+because it remembers nothing. So this is more likely to stay a
+limitation than to be closed — in which case what it needs is a sentence
+in the panel on that system, not code.

@@ -107,6 +107,63 @@ VOLUME_ICON = (753, 180)
 BOOT_VOLUME = "MacOS9Lives"
 IMAGE_TYPE_AHEAD = ("t", "e", "s", "t")
 
+# --survive: closing the panel and opening it again, which is what
+# decision 41 is about and what no sequence on this tier could do before.
+#
+# The close box, measured off `pa-11-panel-after.png` by enlarging it —
+# thirteen pixels square, which is the size this file records a click
+# failing to land on once already, so it is aimed at the measured centre
+# and the photograph after it is what says whether it arrived.
+#
+# And the panel is made ACTIVE first.  A click anywhere in an inactive
+# window only brings it forward, close box included; tools/bii/panel.py
+# spent a run finding that out and photographed a panel it had asked
+# twice to close.
+PANEL_CLOSE = (104, 88)
+
+# THE MENU BAR IS NOT A ROUTE ON THIS TIER, and the two runs that
+# established it are worth the paragraph, because the Apple menu is the
+# obvious way to reopen a control panel and it is the way
+# tools/bii/panel.py uses one system down.
+#
+# `release(x, y)` moves the pointer through `point`, and `point` corrects
+# itself by LOOKING AT THE SCREEN — which is the one thing a menu makes
+# impossible, because the menu is what changed.  The first attempt
+# released below the menu (the stock 9.2.2 Apple menu is short: seven
+# items ending at y=148, no submenu arrow, so Apple Menu Options is off
+# and the item at y=86 would have opened the folder).  Aiming at the
+# measured y=86 did not help either: the pointer ended in the TOP RIGHT
+# CORNER and the menu was cancelled — the correction had gone wrong, not
+# the coordinate.
+#
+# So the panel is reopened the way everything else on this tier is
+# chosen: a desktop click, type-ahead and Command-O, none of which can
+# land in the wrong place.  That needs a copy of the cdev where a
+# type-ahead can reach it in one window, which is the volume root — see
+# the build() call.  The Control Panels copy stays because that is where
+# a control panel belongs and it costs 46 KB.
+APPLE_MENU = (25, 8)
+
+# The two images --survive puts at the root of the boot CD, and the
+# letters that select them in Standard File.  Two, because one cannot
+# tell a panel that matched a volume to the right row from one that
+# matched it to whichever row came first.
+SURVIVE_NAMES = ("A Test.img", "B Test.img")
+
+# A row of the panel's list, for the click that shows a restored row is a
+# row and not a picture.  The rows are not named DITL items — they are
+# five pairs the panel hides and shows — so this is the same arithmetic
+# tools/vmac/panel.py and tools/bii/panel.py do, against this tier's
+# origin.
+ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = 61, 31, 90, 301
+
+
+def row_click(slot):
+    top = ROW_TOP + slot * ROW_HEIGHT
+    return (CP_ORIGIN[0] + (ROW_LEFT + ROW_RIGHT) // 2,
+            CP_ORIGIN[1] + top + ROW_HEIGHT // 2)
+
+
 # Empty desktop, and "empty" is the whole requirement: below the panel,
 # left of where the boot CD's window gets moved to, and nowhere near a
 # volume icon.  It was (420, 460) until the CD window was moved to the
@@ -384,6 +441,83 @@ def copy_image(mac, stem, volume, disk, image_path, fragment=False):
     mac.shot(stem + "-e-panel-again.png", settle=2.0)
 
 
+def survive(mac, args, stem, volume):
+    """Close the panel and open it again — decision 41, on this tier.
+
+    Everything before the close is the ordinary run done twice: Standard
+    File is driven from the keyboard for the reason this file gives at
+    length, and the second load starts where the first one left off, so
+    only the first walks out to the desktop and into the volume.
+
+    The SECOND image is the one mounted, so that the reopened panel has
+    one row of each kind and a panel that put the volume on row 0 fails
+    here rather than passing by accident.
+    """
+    def load(letter, tag, first):
+        mac.click(*LOAD_BTN)
+        mac.shot(stem + "-s%s-standard-file.png" % tag, settle=2.5)
+        if first:
+            mac.key("meta_l-d")
+            mac.shot(stem + "-s%s-desktop-level.png" % tag, settle=2.0)
+            mac.key(*type_ahead(volume))
+            mac.key("ret")
+            mac.shot(stem + "-s%s-volume.png" % tag, settle=2.5)
+        mac.key(letter)
+        mac.shot(stem + "-s%s-chosen.png" % tag, settle=1.5)
+        mac.key("ret")
+        mac.shot(stem + "-s%s-loaded.png" % tag, settle=4.0)
+        # Off the boot CD the lock cannot be set — a disc is
+        # write-protected — and the panel says so in a box, which is
+        # modal and has to go before anything else can be clicked.
+        mac.click(*ALERT_OK)
+        mac.shot(stem + "-s%s-box.png" % tag, settle=2.0)
+
+    load("a", "1a", True)
+    load("b", "1b", False)
+
+    # The panel made ACTIVE before the button is pressed.
+    #
+    # Dismissing the load's box leaves the front window wherever the
+    # click landed, and a click anywhere in an inactive window — a button
+    # included — only brings it forward.  A run without this pressed
+    # Mount on an inactive panel, spent the click on activating it, and
+    # photographed a panel that said Mount with nothing on the desktop:
+    # a step that did nothing and looked like a step that had.
+    mac.click(*PANEL_TITLE)
+    mac.click(*MOUNT_BTN)
+    mac.shot(stem + "-s2-mounted.png", settle=6.0)
+
+    # The panel made active, and then its close box.  See PANEL_CLOSE.
+    mac.click(*PANEL_TITLE)
+    mac.click(*PANEL_CLOSE)
+    mac.shot(stem + "-s3-panel-closed.png", settle=3.0)
+
+    # And back, without touching the menu bar — see APPLE_MENU above for
+    # the two runs that ruled that out.  The boot CD's window, moved out
+    # of the way, and then the cdev chosen by name.
+    select_on_desktop(mac, BOOT_VOLUME)
+    mac.key("meta_l-o")
+    mac.shot(stem + "-s4-cd-window.png", settle=5.0)
+    # The window is NOT moved out of the way, and that is deliberate: a
+    # control panel opens in front of the Finder's windows, so there is
+    # nothing to move it for.  Dragging it by the title bar was tried and
+    # is one more pointer operation on a tier where each one is a chance
+    # to miss — the run that did miss left the window where it was, and
+    # nothing after it worked.  What is left here is one click and the
+    # keyboard.
+    mac.key(*type_ahead("MacMount"))
+    mac.shot(stem + "-s6-cdev-selected.png", settle=2.0)
+    mac.key("meta_l-o")
+    mac.shot(stem + "-s7-reopened.png", settle=10.0)
+
+    # And a row clicked in it: row 0 is the one that is only LOADED,
+    # which nothing on the machine holds, so it is the half of decision
+    # 41 that has to have come out of the session's list.
+    mac.click(*PANEL_TITLE)
+    mac.click(*row_click(0))
+    mac.shot(stem + "-s8-row-0-selected.png", settle=3.0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cdev", default=os.path.join(REPO, "build", "m68k",
@@ -400,6 +534,21 @@ def main():
                          "which is what Drive Setup makes by default and "
                          "therefore what a real Mac OS 9 disk is.  With no "
                          "value, the one `mkdisk.py --extended` writes")
+    ap.add_argument("--boot-timeout", type=float, default=360.0,
+                    help="how long to wait for the menu bar before "
+                         "resetting and trying once more.  360 is enough "
+                         "on an idle host and is not on a busy one: two "
+                         "of four boots here failed at load 2-3 and both "
+                         "successes were on a quiet machine, so this is "
+                         "the knob to turn before concluding anything "
+                         "about the disc or the build")
+    ap.add_argument("--survive", action="store_true",
+                    help="load TWO images, mount the second, CLOSE the "
+                         "panel and open it again from the Apple menu.  "
+                         "Decision 41: the session keeps the list and the "
+                         "mounted volume comes back on the row its image "
+                         "was loaded from, which one mount cannot tell "
+                         "apart from luck")
     ap.add_argument("--unmount", action="store_true",
                     help="after mounting, put the volume away with the "
                          "panel's Unmount button — the caller asking, in "
@@ -453,10 +602,25 @@ def main():
     folder = None
     if args.fragment_host:
         folder = (FILL_FOLDER, filler_files(work))
-    cd = build(os.path.join(work, "panel922.iso"),
-               startup=[(args.cdev, "MacMount")],
-               root=[(args.image, "Test.img")],
-               folder=folder)
+    if args.survive:
+        # Two images at the root, and a SECOND copy of the cdev where the
+        # Apple menu can find it.  The Startup Items copy still opens the
+        # panel on the way up; this is the one that opens it again.
+        cd = build(os.path.join(work, "panel922.iso"),
+                   startup=[(args.cdev, "MacMount")],
+                   panels=[(args.cdev, "MacMount")],
+                   # ...and one at the root, which is the copy the run
+                   # actually reopens: it is one window and a type-ahead
+                   # away, where the Control Panels copy is three windows
+                   # or a menu drag, and a menu drag does not work here.
+                   root=([(args.image, n) for n in SURVIVE_NAMES]
+                         + [(args.cdev, "MacMount")]),
+                   folder=folder)
+    else:
+        cd = build(os.path.join(work, "panel922.iso"),
+                   startup=[(args.cdev, "MacMount")],
+                   root=[(args.image, "Test.img")],
+                   folder=folder)
 
     disks = []
     if args.host_disk:
@@ -476,7 +640,7 @@ def main():
 
     stem = os.path.splitext(out)[0]
     with Machine(disks, ram_mb=args.ram, work=work, cd=cd) as mac:
-        mac.booted(settle=args.seconds)
+        mac.booted(timeout=args.boot_timeout, settle=args.seconds)
         mac.shot(out, park=False)
         if args.open_only:
             print("panel: %s (Mac OS 9.2.2, mac99, %d MB)" % (out, args.ram))
@@ -489,6 +653,12 @@ def main():
             copy_image(mac, stem, args.host_volume, host, args.image,
                        fragment=args.fragment_host)
             volume = args.host_volume
+
+        if args.survive:
+            survive(mac, args, stem, volume)
+            print("panel: %s and the survive sequence after it "
+                  "(Mac OS 9.2.2, mac99, %d MB)" % (out, args.ram))
+            return
 
         mac.click(*LOAD_BTN)
         mac.shot(stem + "-2-standard-file.png", settle=2.5)

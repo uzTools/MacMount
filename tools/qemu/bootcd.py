@@ -42,6 +42,7 @@ PARTITION = "1"
 
 RESTORE_IMAGE = ":MacOS9Lives.img"
 STARTUP = ":System Folder:Startup Items"
+PANELS = ":System Folder:Control Panels"
 
 # The trailing spaces are in the names on the disc.  They are not a typo
 # here and removing them makes hdel fail.
@@ -58,13 +59,21 @@ def hfs(*args, check=True):
     return r.stdout
 
 
-def build(out, startup=(), root=(), folder=None):
+def build(out, startup=(), root=(), folder=None, panels=()):
     """A boot CD that opens `startup` at boot.
 
     `startup` and `root` are both (host MacBinary or data file, name) pairs;
     startup items go in the Startup Items folder and are opened, root items
     go at the volume root and are not.  Both are copied with their resource
     forks, because an application or a cdev is nothing but resources.
+
+    `panels` goes in the System Folder's **Control Panels** folder, which
+    is where a control panel belongs and, more to the point, the only
+    place the Apple menu will list it from.  Startup Items opens the
+    panel at boot; this is what lets a run open it AGAIN after closing
+    it, which is the whole of what --survive needs and what no sequence
+    on this tier could do before.  tools/bii/panel.py puts a copy in both
+    places for the same reason.
 
     `folder` is (name, [(path, name), ...]) and makes one folder at the
     root with those files in it.  It exists for one job: carrying enough
@@ -92,6 +101,8 @@ def build(out, startup=(), root=(), folder=None):
             hfs("hdel", item)
         for path, name in startup:
             hfs("hcopy", "-m", os.path.abspath(path), "%s:%s" % (STARTUP, name))
+        for path, name in panels:
+            hfs("hcopy", "-m", os.path.abspath(path), "%s:%s" % (PANELS, name))
         if folder:
             fname, files = folder
             hfs("hmkdir", ":" + fname)

@@ -4,6 +4,7 @@
     tools/bii/panel.py
     tools/bii/panel.py --until mounted
     tools/bii/panel.py --image fixtures/dc42_800k.image
+    tools/bii/panel.py --survive          # the list outliving the panel
 
 The other half of the Quadra tier.  `tools/bii/probe.py` runs MMProbe as
 the boot shell with no desktop, which is the right shape for questions
@@ -50,6 +51,11 @@ from quadra import BII_HOME, Machine, SCREEN_W, SCREEN_H   # noqa: E402
 STOCK = "MacOS81.dsk"
 IMAGE_VOLUME = "MMTest"
 IMAGE_NAME = "Test.img"
+# --survive puts TWO images on the volume, because one cannot tell a panel
+# that matched a volume to the right row from one that matched it to
+# whichever row came first.  Named so that type-selection reaches each of
+# them with one letter.
+SURVIVE_NAMES = ("A Test.img", "B Test.img")
 
 # Where an item's DITL rectangle lands on screen, measured off a
 # photograph exactly as the two entries in tools/vmac/panel.py were.
@@ -93,6 +99,41 @@ TRASH_CONFIRM = (463, 180)
 # behind it can be seen again.
 VOLUME_WINDOW_CLOSE = (17, 35)
 
+# Getting the panel BACK after it has been closed, which is what
+# --survive is for.  The cdev is in the System Folder's Control Panels
+# folder as well as in Startup Items (build_boot), so the Apple menu
+# route reaches it.
+#
+# These three are measured off the photographs --survive takes at
+# "apple-menu" and "control-panels", in that order: run it with --until
+# and read the next one off the picture, which is how every other
+# coordinate in this file was arrived at.
+APPLE_MENU = (14, 10)
+# Measured off `panel81-13-apple-menu.png`: the item is at y=158 and the
+# menu is 215 wide, so anywhere along it will do; the submenu opens to
+# the right of the menu's edge.
+CONTROL_PANELS_ITEM = (90, 158)
+CONTROL_PANELS_SUB = (245, 158)
+# MacMount is the fourteenth item of the submenu, at y=251 — read off
+# `panel81-14-control-panels-submenu.png`, which is photographed with the
+# submenu held open for exactly this reason.  Releasing at the Control
+# Panels item's own height instead opened Extensions Manager, which is
+# what a menu picked by arithmetic gets you.
+MACMOUNT_ITEM = (300, 251)
+
+# A row in the panel's list, for the click that shows a restored row is a
+# row and not a picture.  The rows are not named items in the DITL — they
+# are five pairs the panel hides and shows — so the geometry is the same
+# arithmetic tools/vmac/panel.py does, against this tier's origin.
+ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = 61, 31, 90, 301
+
+
+def row_click(slot):
+    """The middle of row `slot`, which is how a row is chosen."""
+    top = ROW_TOP + slot * ROW_HEIGHT
+    return (CP_ORIGIN[0] + (ROW_LEFT + ROW_RIGHT) // 2,
+            CP_ORIGIN[1] + top + ROW_HEIGHT // 2)
+
 # Standard File on Mac OS 8.1, read off the photograph `--until chooser`
 # leaves behind.  It is the classic dialog with Appearance drawing, so the
 # buttons are where System 7 puts them and the rows are taller — Mac OS 8
@@ -109,7 +150,10 @@ SF_CANCEL_BTN = (352, 193)
 # desktop, then into the volume it is on.  That is the same route
 # tools/vmac/panel.py takes on System 7 and for the same reason.
 STEPS = ["boot", "panel", "chooser", "desktop", "volume", "chosen",
-         "loaded", "mounted", "opened", "trashed"]
+         "loaded", "mounted", "opened", "trashed",
+         # --survive's, which are a different sequence and not extra
+         # steps on the end of this one
+         "first", "second", "mount", "close", "reopen", "row0"]
 
 
 def run(*args):
@@ -253,8 +297,108 @@ def sequence(mac, args, work, boot):
         mac.click(*PANEL_TITLE)
         shot("panel-after", settle=2.5)
 
+    # ---- --survive: the list outliving the panel (decision 41) ----
+
+    def load_named(letter, tag):
+        """Load one of the two images, by typing its first letter.
+
+        Standard File reopens where it was last used, so only the first
+        load walks out to the desktop and into the volume; the second
+        starts there already.  That is the same assumption
+        tools/vmac/panel.py makes on its second load, and if it ever
+        stops being true the photograph shows the wrong folder rather
+        than a wrong file.
+        """
+        mac.click(*LOAD_BTN)
+        shot("standard-file-" + tag, settle=2.5)
+        mac.key(letter)
+        shot("chosen-" + tag)
+        mac.click(*SF_OPEN_BTN)
+        shot("loaded-" + tag, settle=3.0)
+
+    def survive_first_step():
+        # The first one walks out to the desktop and into the volume, the
+        # way the ordinary run's chooser/desktop/volume steps do.
+        mac.click(*LOAD_BTN)
+        shot("standard-file", settle=2.5)
+        mac.click(*SF_DESKTOP_BTN)
+        shot("desktop-level", settle=2.0)
+        mac.click(*row(args.volume_row), count=2)
+        shot("volume-open", settle=2.5)
+        mac.key("a")
+        shot("chosen-a")
+        mac.click(*SF_OPEN_BTN)
+        shot("loaded-a", settle=3.0)
+
+    def survive_second_step():
+        load_named("b", "b")
+
+    def survive_mount_step():
+        # The SECOND image is the one mounted, because loading selected
+        # it: so the reopened panel has one row of each kind, and a panel
+        # that put the volume on row 0 fails here rather than passing by
+        # accident.
+        mac.click(*MOUNT_BTN)
+        shot("mounted", settle=5.0)
+
+    def survive_close_step():
+        # The panel's own close box, and the title bar FIRST.
+        #
+        # Not tidiness: a click anywhere in an INACTIVE window only
+        # brings it forward, close box included, so a run that clicked
+        # the desktop before this one spent its close click on
+        # reactivating the panel and photographed it still open.  The
+        # title click is the cheap way to be sure which of the two the
+        # close click will be.
+        #
+        # This is the whole point of the run: the cdev instance is
+        # destroyed here, and what opens next has to find the list
+        # somewhere other than in itself.
+        mac.click(*PANEL_TITLE)
+        mac.click(*PANEL_CLOSE)
+        shot("panel-closed", settle=3.0)
+
+    def survive_reopen_step():
+        # Back through the Apple menu, which is where a user goes for a
+        # control panel.  On Mac OS 8.1 "Control Panels" is HIERARCHICAL
+        # — Apple Menu Options is on in the stock system — so this is a
+        # two-stage drag: down to the item, right into the submenu it
+        # opens, and release on MacMount.
+        #
+        # Both stages are photographed with the menu still held down,
+        # because a menu pulled down blind picks whatever is where you
+        # guessed, and the coordinates below were read off exactly these
+        # two pictures.
+        mac.press(*APPLE_MENU)
+        mac.move(*CONTROL_PANELS_ITEM)
+        shot("apple-menu", settle=1.5, park=False)
+        mac.move(*CONTROL_PANELS_SUB)
+        shot("control-panels-submenu", settle=1.5, park=False)
+        mac.release(*MACMOUNT_ITEM)
+        shot("reopened", settle=6.0)
+
+    def survive_panel_step():
+        # The reopened panel, with a row clicked in it.
+        #
+        # Row 0 is the one that is only LOADED — nothing on the machine
+        # holds it, so it is the half of decision 41 that has to have
+        # come out of the session's list — and clicking it is what shows
+        # it is a row rather than a picture: Unload comes alive and Mount
+        # is offered.
+        mac.click(*row_click(0))
+        shot("row-0-selected", settle=2.5)
+
     def out_step():
         trashed_step()
+
+    if args.survive:
+        return [("boot", boot_step), ("panel", panel_step),
+                ("first", survive_first_step),
+                ("second", survive_second_step),
+                ("mount", survive_mount_step),
+                ("close", survive_close_step),
+                ("reopen", survive_reopen_step),
+                ("row0", survive_panel_step)]
 
     return [("boot", boot_step), ("panel", panel_step),
             ("chooser", chooser_step), ("desktop", desktop_step),
@@ -271,9 +415,17 @@ def main():
                                                     "hfs_800k.img"))
     ap.add_argument("--ram", type=int, default=64, help="megabytes")
     ap.add_argument("--boot-seconds", type=float, default=50.0)
-    ap.add_argument("--until", default="trashed", choices=STEPS,
+    ap.add_argument("--until", default=None, choices=STEPS,
                     help="stop after this step, with its photograph taken")
     ap.add_argument("--work", default=None)
+    ap.add_argument("--survive", action="store_true",
+                    help="load TWO images, mount the second, CLOSE the "
+                         "panel and open it again from the Apple menu.  "
+                         "What it asks is whether the list is still "
+                         "there — decision 41 — and whether the mounted "
+                         "volume comes back on the row its image was "
+                         "loaded from rather than on whichever row came "
+                         "first.  One mount cannot tell those apart")
     ap.add_argument("--unmount", action="store_true",
                     help="leave by the panel's Unmount button rather than "
                          "by dragging the volume to the Trash.  Two "
@@ -301,16 +453,27 @@ def main():
     os.makedirs(work, exist_ok=True)
 
     imgvol = os.path.join(work, "mmtest.hfv")
-    make_volume(imgvol, max(2048, os.path.getsize(args.image) // 1024 * 2),
-                IMAGE_VOLUME, [(args.image, IMAGE_NAME)])
+    if args.survive:
+        # Two copies of the same image under different names.  The same
+        # bytes twice is not a weakness here: what the run is about is
+        # which ROW a volume comes back on, and two rows that describe
+        # identically make a panel that matched by position look right —
+        # so the names differ and the descriptions do not have to.
+        contents = [(args.image, n) for n in SURVIVE_NAMES]
+        kb = max(4096, os.path.getsize(args.image) // 1024 * 3)
+    else:
+        contents = [(args.image, IMAGE_NAME)]
+        kb = max(2048, os.path.getsize(args.image) // 1024 * 2)
+    make_volume(imgvol, kb, IMAGE_VOLUME, contents)
     boot = build_boot(work, args.cdev)
 
     with Machine([boot, imgvol], ram_mb=args.ram, work=work) as mac:
-        for name, step in sequence(mac, args, work, boot):
+        steps = sequence(mac, args, work, boot)
+        for name, step in steps:
             step()
             if name == args.until:
                 break
-    print("panel: stopped after %s" % args.until)
+    print("panel: stopped after %s" % (args.until or steps[-1][0]))
 
 
 if __name__ == "__main__":

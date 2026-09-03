@@ -1338,6 +1338,44 @@ found by comparing the file's catalog node ID and its volume against the
 image file the driver hands back for that drive — numbers, not names
 (decisions 37 and 41).
 
+### Every tier, with the panel closed and opened again
+
+The same sequence on all four, reached a different way on every one —
+which is the point: one panel, one layout, four machines that place and
+drive it differently.
+
+| | System 6.0.8, Plus, 1 MB | System 7.0.1, 4 MB | Mac OS 8.1, Quadra 650 | Mac OS 9.2.2, G4 |
+|---|---|---|---|---|
+| two images loaded | ✓ | ✓ | ✓ | ✓ |
+| volumes mounted at once | 1 (the heap's answer) | 2 | 1 | 1 |
+| the panel closed and opened again | ✓ | ✓ | ✓ | ✓ |
+| both rows back, with their own names | ✓ | ✓ | ✓ | ✓ |
+| the volume on the row its image came from | ✓ | ✓ | ✓ | ✓ |
+| the mounted row reads `Mounted.` and is not re-read | ✓ | ✓ | ✓ | ✓ |
+| the loaded row is described and mountable | ✓ | ✓ | ✓ | ✓ |
+| how the panel is reopened | Apple menu → folder | Apple menu → folder | Apple menu → **hierarchical submenu** | desktop click and **keyboard** |
+
+`tools/vmac/panel.py --survive`, the same `--system 7`,
+`tools/bii/panel.py --survive`, `tools/qemu/panel.py --survive`.
+
+**The last row of that table is most of the work.** Mac OS 8.1 puts
+Control Panels in a hierarchical submenu, so the reopen is a two-stage
+menu drag; Mac OS 9.2.2 cannot use a menu at all — `point` corrects
+itself by looking at the screen and a menu is what changed, so a release
+aimed at a measured item landed in the opposite corner — and is driven by
+type-ahead and Command-O off a copy of the cdev at the volume root.
+Every coordinate in both was read off a photograph the run took with the
+menu held open, and two of them were wrong the first time.
+
+**And 9.2.2 found a defect no other tier could.** A control panel there
+is its own process, so closing the panel closes the image file and the
+reference number the driver carries is dead when the next panel asks
+about it — the volume came back as a nameless adopted row beside the row
+its image was loaded from. The driver carries the image's identity now
+and matches on that. `MACOS-NOTES.md` has the measurement, `r46 f0 v0`
+beside `want f4191 v-1`, and `OPEN_ITEMS.md` §2.11 has the part that
+cannot be fixed with it.
+
 ### System 7.0.1 with BOTH volumes mounted
 
 `panel.py --survive --system 7` mounts both images, because that machine
@@ -1404,10 +1442,10 @@ it was made from, or a volume with no row to match, would have shown up
 there.
 
 *Sizes, at the floor, because a resident structure grew (decision 34):*
-`.MacMount`'s state block went 5656 → 6114 bytes with one mount slot,
-its code 5685 → 5699 — fourteen bytes, because the panel reaches the
+`.MacMount`'s state block went 5656 → 6120 bytes with one mount slot,
+its code 5685 → 5707 — twenty-two bytes, because the panel reaches the
 list directly and the driver has no code to write for it — and the cdev's
-code 36480 → 38580. It still took its mount slot at Open on a 1 MB Plus
+code 36480 → 38740. It still took its mount slot at Open on a 1 MB Plus
 with the Finder resident, which is the number that decides whether the
 room was there.
 

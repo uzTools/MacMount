@@ -1821,6 +1821,10 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
      * The driver only carries it; see MMMountSpec.
      */
     spec->imageRefNum    = cap->file.refNum;
+    /* And which file that is, which the panel needs back after the
+       reference number has stopped meaning anything — see MMMountSpec. */
+    spec->imageVRefNum   = cap->hostVRefNum;
+    spec->imageFileID    = cap->fileID;
     spec->map            = &cap->composed;
 
     cpb.ioCompletion = 0;
@@ -2030,6 +2034,29 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index)
     if (st == (MMDriver *)0 || index < 0 || index >= MM_DRVR_MAX_LOADED)
         return (MMLoadedImage *)0;
     return &st->loaded[index];
+}
+
+Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
+                              short *vRefNum, uint32_t *fileID)
+{
+    const MMDriver *st = drvr_block(drvrRef);
+    short           i;
+
+    if (st == (const MMDriver *)0 || driveNum == 0)
+        return false;
+
+    for (i = 0; i < st->maxMounts; i++) {
+        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum) {
+            if (st->mount[i].imageFileID == 0)
+                return false;
+            if (vRefNum != 0)
+                *vRefNum = st->mount[i].imageVRefNum;
+            if (fileID != 0)
+                *fileID = st->mount[i].imageFileID;
+            return true;
+        }
+    }
+    return false;
 }
 
 short mm_mac_mount_file_ref(short drvrRef, short driveNum)

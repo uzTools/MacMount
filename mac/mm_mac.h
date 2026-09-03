@@ -494,6 +494,22 @@ MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
 short mm_mac_mount_file_ref(short drvrRef, short driveNum);
 
 /*
+ * WHICH FILE a mount is serving, by identity rather than by reference
+ * number: the volume and the file's catalog node ID, carried by the
+ * driver since the mount was made.
+ *
+ * This is what a panel opening later has to ask, because the reference
+ * number above can be dead by then.  On Mac OS 9.2.2 a control panel is
+ * its own process, so closing it quits that process and the File Manager
+ * closes the image file with it — and a run that asked PBGetFCBInfo
+ * about the number got nothing back and put the volume on a nameless row
+ * of its own.  These two numbers were taken before any of that and mean
+ * the same afterwards.
+ */
+Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
+                              short *vRefNum, uint32_t *fileID);
+
+/*
  * One line into the driver's log ring, from application context.
  *
  * The ring outlives every panel visit — it is in the system heap and the

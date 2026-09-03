@@ -797,6 +797,19 @@ relitigate — and what tells you when a new situation is the same shape.
     Unmount with Unload grey, the loaded one reading Mount with Unload
     live. `tools/vmac/panel.py --survive`, and `VERIFIED.md`.
 
+    *And the mounted half is matched by an identity the DRIVER carries,
+    not by the file being open.* The driver keeps the image's volume
+    reference number and catalog node ID beside the reference number it
+    already held, taken at capture time, and the panel matches on those.
+    They mean the same thing whether or not anybody still holds the file —
+    which matters because on Mac OS 9.2.2 a control panel is its own
+    process, so closing it closes the image file and the reference number
+    the driver is carrying goes dead. A run there put the volume on a
+    nameless adopted row beside the row its image was loaded from, which
+    is this decision's own failure. `MACOS-NOTES.md` has it, and
+    `OPEN_ITEMS.md` §2.11 has the thing that cannot be fixed with it: on
+    that system nothing holds the image file open once the panel closes.
+
     *A ROW WHOSE VOLUME IS MOUNTED IS NOT CAPTURED AGAIN, and that is the
     one exception to the paragraph above.* Re-reading an image file while
     its own volume is being served from it stops System 7 with an illegal
@@ -877,7 +890,9 @@ record is the table below, and `VERIFIED.md` is what to believe.
   has to on a machine that mounts one volume at a time: the session keeps
   where each image is and which file that is, the driver holds it, and
   every row is captured again before it is drawn — decision 41, run at
-  the 1 MB floor, and on System 7.0.1 with two volumes mounted at once.
+  the 1 MB floor, on System 7.0.1 with two volumes mounted at once, on
+  Mac OS 8.1 and on Mac OS 9.2.2 — every tier, by the mouse, with the
+  panel closed and opened again.
   **A mounted image is never re-read while its volume is up** — doing so
   stopped System 7 about half the time, which is the one platform fact
   this milestone cost and `MACOS-NOTES.md` has it.
