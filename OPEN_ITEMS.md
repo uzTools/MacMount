@@ -413,56 +413,43 @@ out. So this is more likely to stay a limitation than to be closed — in
 which case what it needs is a sentence in the panel on that system, not
 code.
 
-### 2.12 The icon in colour, on the machines that have any
+### 2.12 The icon on the tiers between the floor and Mac OS 9
 
-**Built and passing on the host and under qemu-m68k; nothing has run on
-a Macintosh.** `mm_media_kind` in `src/mm_text.c` classifies a detection
-result into an `MMMediaKind`, `tests/unit_text.c` covers a case per rule
-against the real fixtures, and `draw_media_icon` in `mac/mm_cdev.c`
-draws four icons from one shape table — a diskette, a disc, a stacked
-hard disk, and for the two rows that honestly cannot say, a bar and a
-dot. The cdev grew **648 bytes**; `.MacMount` did not move, because
-`--gc-sections` drops `mm_media_kind` out of the driver's link.
+**Built, and run on two machines.** `mm_media_kind` classifies a
+detection result; `draw_media_icon` in `mac/mm_cdev.c` draws four icons
+from one shape table. The floor and Mac OS 8.1 are in `VERIFIED.md`
+§ "The icon in front of a row": three kinds distinguished on a Macintosh
+Plus at 1 MB, the diskette pixel-identical to the previous build, and
+four distinct colours on the Quadra which are the four inks. The cdev
+grew 648 bytes and `.MacMount` did not move.
 
-The monochrome diskette is pixel-identical to the one the previous build
-drew — checked on the host by rasterising the old call sequence and the
-new shape list and comparing them, which is a construction argument and
-not a screenshot. What is left is every part only a Macintosh can
-answer.
+**What is left, and why each one is not the same run:**
 
-**What would close it:**
-
-- **The floor** (Macintosh Plus, 6.0.8, 1 MB): three images loaded, one
-  of each kind, and the icon rect cropped out of the screenshot. Two
-  machine-checkable claims: the floppy row's pixels are *identical* to
-  the same crop from the previous build, and the three crops *differ
-  from each other*. The 648 bytes are System 6 system heap, so this is
-  also the run that says whether they were affordable.
-- **Colour** (Mac OS 8.1 at 8 bits, Mac OS 9.2.2): the icon crop
-  contains **more than two distinct colours** — the check that cannot be
-  green when it should be red, since every part of the path has to have
-  worked for a third colour to reach the screen.
-- **Colour QuickDraw on a 1-bit screen**, which is Basilisk II with its
-  display set to black and white. `icon_in_colour`'s third question
-  exists for that case alone, and the failure it prevents is invisible
-  icons rather than an error: without the depth test QuickDraw resolves
-  the light grey body to white against a white background and the icon
-  becomes an outline with nothing in it.
-- **System 7.0.1** for the monochrome path above the floor, and the
-  existing `--survive` sequence, because a row restored while its volume
-  is mounted is where the unknown icon appears — and where
-  `row_lost_volume` has to replace it with the real one the moment the
-  volume goes.
+- **Colour QuickDraw on a ONE-BIT screen**, which is Basilisk II with
+  its display set to black and white. `icon_in_colour`'s third question
+  exists for that case alone and nothing so far has reached it: the Plus
+  has no Color QuickDraw and stops at question 1, and the Quadra run was
+  at thousands of colours. The failure it prevents is an icon that is an
+  empty outline, with no error anywhere — so a run that does not check
+  the pixels proves nothing.
+- **Mac OS 9.2.2**, where the panel is its own process and the port is
+  not the one the other tiers hand us.
+- **System 7.0.1**, for the monochrome path above the floor, and the
+  existing `--survive` sequence: a row restored while its volume is
+  mounted is where the unknown icon appears, and where `row_lost_volume`
+  has to replace it with the real one the moment the volume goes. That
+  transition is the only part of this that changes over time rather than
+  being one drawing.
 - **The foreground colour left behind.** `draw_media_icon` puts it back
-  to black before returning; the way to see that it matters is to take
-  that line out on a colour machine and watch the row frames, the
-  separators and the static text come out in whatever the last shape
-  used.
+  to black before returning. Nothing has yet shown that it must: the way
+  to see it is to take that line out on a colour machine and watch the
+  row frames, the separators and the static text inherit the last ink.
 
 **Declined, and named so it is not proposed again.** Pixel art at one,
 four and eight bits was offered for these icons and not taken: an `ICN#`
 needs the destination port's `BitMap` and a port is a `GrafPort` on
 System 6 and a `CGrafPort` from 7 on; three hand-drawn depths are three
 descriptions that can drift where one shape table cannot; and adopting a
-different diskette would have retracted the one claim the floor has a
-stake in. The art is still what the inks were chosen against.
+different diskette would have retracted the pixel-identity the floor run
+above went and checked. The art is still what the inks were chosen
+against.

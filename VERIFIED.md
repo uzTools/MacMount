@@ -107,7 +107,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
 | choosing which lines of a wrapped log to show | ✓ | ✓ | ✓ | · |
 | the size an image is described as | ✓ | ✓ | ✓ | ✓ |
-| which medium an image is of, and the icon that says so | ✓ | ✓ | ✓ | · |
+| which medium an image is of, and the icon that says so | ✓ | ✓ | ✓ | ✓ |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | 32-bit software arithmetic | ✓ | ✓ | ✓ | ✓ |
@@ -995,6 +995,49 @@ its own: that is the tier where a control panel is **its own process** and
 the Drag Manager is a different implementation.
 
 *What no photograph shows:* `ShowDragHilite` on entering the window.
+
+### The icon in front of a row, and what it says the medium is
+
+`panel.py --until file`, three runs at the 1 MB floor with one image
+each, and the 16×16 icon rect cropped out of each screenshot. Then
+`tools/bii/panel.py --until loaded` on Mac OS 8.1, which is the same
+panel on a colour screen.
+
+| | what the row read | the icon | rule |
+|---|---|---|---|
+| `hfs_800k.img` | "Raw image, HFS, 800K" | diskette | 6, any payload |
+| `cd_mode1_2352.bin` | "2352-byte CD track, ISO 9660, 46K, …" | disc | 1, the sector |
+| `apm_hfs.img` | "Raw image, HFS, 800K, partition 2 of 2" | hard disk | 4, the map |
+
+The partitioned image is the one worth having: 800K and HFS, so
+everything but rule 4 would have made it a floppy.
+
+**The three crops differ from each other**, which is the claim, by 126,
+130 and 104 pixels of 256 across the three pairs.
+
+**And the diskette is pixel-identical to the previous build's.** Two
+boots of the same machine, same image, same crop, one with the cdev from
+`fcf2f3e^` and one with this one: **0 of 256 pixels differ**. That is
+what the shape table was arranged to buy and it is the floor's only
+stake in any of it.
+
+| | Macintosh Plus, 6.0.8, 1 MB | Quadra 650, Mac OS 8.1, colour |
+|---|---|---|
+| distinct colours in the icon rect | 2 | **4** |
+| and they are | black, white | `#000000` `#FFFFFF` `#CCCCCC` `#777777` |
+
+Four, and they are the four inks — `kInkOutline`, `kInkPaper`,
+`kInkDiskBody` and `kInkDiskShutter` — so `SysEnvirons` reported
+`hasColorQD`, the port tested as a colour port, `GetMaxDevice` gave a
+depth of at least four, and `RGBForeColor` painted both greys. A check
+that could not have been green without every part of the path working.
+
+**One description, two renderings, measured.** Replace each colour in
+the 8.1 icon with the monochrome value its ink NAMES, and compare
+against the Plus's icon: **0 of 256 pixels differ**. This is also where
+deriving the monochrome value from lightness would have failed —
+`#CCCCCC` is light and is named white, `#777777` is darker and is named
+black, and it is the first that would have vanished.
 
 ### Which images have been mounted by clicking
 
