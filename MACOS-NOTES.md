@@ -1759,6 +1759,15 @@ the File Manager is evidence that it is reading something, and its silence
 is not evidence that it is not showing something.* A rule built on
 observed traffic has a blind spot exactly where the Finder has a cache.
 
+**And the same blind spot exists one level down, unseen.** A FOLDER
+window opened before the panel is found by a deep search of the volume,
+and one opened after it by the traffic on the trap. What has no route is
+a folder window opened after the panel on a volume whose contents the
+Finder has already read and cached — the volume case exactly, a level
+lower. It has not been seen, because a folder read is what fills the ring
+and the Finder does make those calls; it is written down because the
+volume case is proof that the assumption underneath can fail.
+
 ### The Finder lays out a window its own way, whatever the catalog says
 
 *Found on:* System 6.0.8, Macintosh Plus, Mini vMac.
@@ -1800,6 +1809,18 @@ size 0x7013, flavor data 0x7014, show hilite 0x701E, hide hilite 0x701F.
 `M68K_INLINE(0x7002, 0xABED)` — from Multiverse.h, which every Retro68
 Mac header pulls in — is the same thing as Apple's `TWOWORDINLINE`, and
 `pascal` works on this compiler for both the calls and the callbacks.
+
+**The fix at the source exists here and is not submitted.**
+`tools/upstream/multiversal-dragmgr.patch` is a definition file for
+**multiversal**, the repository Retro68 vendors and generates those
+headers from, covering the whole manager; it is written, generated and
+compiled against. It stays unsubmitted because multiversal's
+redistribution rests on its definitions being clean-room from Executor,
+Executor never implemented the Drag Manager, and these selector numbers
+exist nowhere but Apple's own header — which is the maintainer's call to
+make rather than ours, and the patch's own commit message puts it to
+them. If it ever lands, `mac/mm_drag.c` deletes its declarations and
+includes `<Drag.h>`; if it does not, nothing here changes.
 
 ### Other things that only bite once
 

@@ -53,8 +53,8 @@ proposed and refused for a reason that is not obvious.
 every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
 deleting a section. §2.4 writing (parked), §2.7 the log reader, §2.8
-image formats, §2.9 MFS on Mac OS 8 and 9, §2.10 dragging a file onto the
-panel.
+image formats, §2.9 MFS on Mac OS 8 and 9, §2.11 the image file on Mac
+OS 9.2.2.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in this file will not find it.

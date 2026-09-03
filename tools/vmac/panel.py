@@ -1373,7 +1373,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if drop_only:
         # An image loaded by being dragged onto the panel, and then
-        # mounted from the row the drag made — OPEN_ITEMS.md 2.10.
+        # mounted from the row the drag made — PROGRESS.md M58.
         #
         # No Standard File anywhere in it, which is the point: every other
         # run here reaches load_file through the Load button, and this one
@@ -2036,7 +2036,7 @@ def main():
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, on a system that has "
                          "no Drag Manager, and then mount the row the drag "
-                         "made — OPEN_ITEMS.md 2.10.  The only run here "
+                         "made.  The only run here "
                          "that reaches the panel's loading path without "
                          "Standard File")
     ap.add_argument("--delete-image", action="store_true",
