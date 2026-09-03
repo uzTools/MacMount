@@ -447,6 +447,63 @@ OSErr mm_mac_close_file(short refNum);
 short mm_mac_take_orphan(short drvrRef);
 
 /*
+ * The panel's loaded list, into the driver and back out again.
+ *
+ * The driver is where it lives because the driver is the only thing here
+ * with a session's lifetime: a cdev is thrown away between visits and a
+ * loaded image holds nothing open, so without this there is nothing on
+ * the machine that says an image was ever loaded.  Decision 41, and
+ * MMLoadedImage in driver/mm_drvr.h has what an entry is and why it
+ * carries an identity as well as a location.
+ *
+ * Reached ONE ENTRY AT A TIME, in place, rather than copied in and out
+ * as an array.  The block is in the system heap and never moves, so a
+ * pointer into it is safe to hold; and the array it replaces was 456
+ * bytes on the stack of a code resource, in the function that also runs
+ * the deepest call chain this program has — a capture, which is another
+ * two kilobytes of frames under it.  A structure that can live somewhere
+ * else should not be on that stack (decision 34's rule, pointed at the
+ * stack rather than at the heap).
+ *
+ * `slot` returns 0 for an index past what the driver has room for.
+ * `count` is 0 when there is no driver, which is the ordinary case before
+ * the first mount of a session: loading an image is what installs
+ * .MacMount now, a moment earlier than mounting used to.  A machine that
+ * will not give it the room simply does not remember, and that visit is
+ * then the only one that knows.
+ */
+short          mm_mac_loaded_count(short drvrRef);
+void           mm_mac_loaded_set_count(short drvrRef, short n);
+MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index);
+
+/*
+ * The image file a mount is serving, by drive number, or 0.
+ *
+ * What a panel that has just opened uses to find out what is already
+ * mounted and by what: PBGetFCBInfo on this reference number gives the
+ * volume, the parent directory, the name and the file's catalog node ID,
+ * which is a whole row.  Before this a volume found on the drive queue
+ * could only be shown as "(volume)", with nothing behind it and nowhere
+ * to go once it was unmounted.
+ *
+ * Asking does NOT hand the file over: the driver goes on carrying it and
+ * still parks it on teardown, which is where mm_mac_take_orphan gets it.
+ * The caller may hold the number for as long as the mount is up and must
+ * not close it — closing it is the orphan path's job, once.
+ */
+short mm_mac_mount_file_ref(short drvrRef, short driveNum);
+
+/*
+ * One line into the driver's log ring, from application context.
+ *
+ * The ring outlives every panel visit — it is in the system heap and the
+ * driver owns it for the session — so it is where the panel puts the
+ * things worth knowing after the fact.  MMLog reads them back beside the
+ * driver's own events.
+ */
+void mm_mac_log_note(short drvrRef, const char *what, long value);
+
+/*
  * Copy the newest bytes of the driver's log ring into buf, and return how
  * many arrived.  0 if there is no driver, or if it refuses.
  *

@@ -1311,6 +1311,106 @@ Before that gate existed, the same click filled the screen with stripes —
 at 1 MB and, identically, at 4 MB. `MACOS-NOTES.md`, "The System 6 system
 heap has room for one mounted volume, not two".
 
+### The list surviving the panel being closed
+
+`panel.py --survive`, on **System 6.0.8 at the 1 MB floor** — which is
+where it has to run, because that machine mounts one volume at a time
+(decision 40) and so five of the panel's six rows can only ever be
+images that are loaded and not mounted. Two images loaded, the **second**
+one mounted, the Control Panel closed, and opened again.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| both rows are back after the panel is closed and reopened | ✓ |
+| the row that is only LOADED is back at all | ✓ `A Test.img` / `Raw image, HFS, 800K` |
+| the MOUNTED row carries its own name, not `(volume)` | ✓ `B Test.img` / `Disk Copy 4.2, HFS, 800K` |
+| the volume is matched to the row it was mounted from, not to row 0 | ✓ |
+| the mounted row: Unmount, and Unload grey | ✓ |
+| the loaded row: Mount, and Unload live | ✓ |
+| the driver's log: one `loaded` event per change, and no more | ✓ `loaded 1`, `loaded 2` (written by the panel — `mm_mac_log_note`) |
+| mount slots `.MacMount` took at Open, with the list in its block | **1** |
+| the machine is still running afterwards | ✓ |
+
+**The second image is the mounted one on purpose.** A panel that restored
+the list but attached the volume to whichever row came first would show
+it in row 0, and every other cell here would still be green. The row is
+found by comparing the file's catalog node ID and its volume against the
+image file the driver hands back for that drive — numbers, not names
+(decisions 37 and 41).
+
+### System 7.0.1 with BOTH volumes mounted
+
+`panel.py --survive --system 7` mounts both images, because that machine
+has heap for both, and reopens the panel. It works, and getting there
+cost the one platform fact this milestone produced: **re-reading an image
+file while its own volume is mounted through us stops the machine.**
+
+Four builds, same sequence, same machine, screen marks off (they hide it
+— see below):
+
+| | runs | bombed |
+|---|---|---|
+| the capture inside `initDev`, as M57 first wrote it | 7 | 4 |
+| the same capture, moved to the first null event | 3 | 1 |
+| no capture at all | 5 | 0 |
+| **capture for unmounted rows only — what ships** | **6** | **0** |
+
+**The second row is the result, not the fourth.** Moving the capture did
+not help, which is what ruled out where it runs and how deep the stack is
+when it runs, and left only the capture itself. The fourth row is the
+minimal thing that follows: capture the rows whose volumes are down.
+
+**And the marks could never have caught it.** A build with them compiled
+in — 190 bytes and twelve call sites — went 7 runs without a bomb against
+4-in-7 without. So the fault moves when the code moves, the diagnosis had
+to come from ablation, and anything added to watch it changes it.
+`MACOS-NOTES.md` has that as a warning for whoever looks next.
+
+**What the reopened panel shows**, both volumes up: each row with its own
+file name, each volume matched to the row its image was loaded from, and
+"Mounted." where the description goes until the volume is put away.
+Matching is by file number through the driver's own reference number, so
+one mount cannot be right by accident and two cannot be swapped.
+
+*Two things were also fixed on the way and are not this bug:* `reconcile`
+could measure text from a null event with no port set, and the loaded
+list was copied through 456-byte arrays on the stack of a code resource,
+underneath the deepest call chain in the program. Both are gone.
+
+### The panel can now say where it stopped
+
+`mm_cdev_mark` in `mac/mm_cdev.c`, built with
+`make cdev MAC_DEFS=-DMM_CDEV_SCREEN_MARKS=1`, paints a block up the left
+edge of the screen at each point the panel passes; `tools/vmac/marks.py`
+reads the column back off a photograph. A bomb alert is a centred window
+over a desktop that is not redrawn, so the column survives the machine
+stopping — which is the whole point, and which nothing on the panel side
+could do before.
+
+Read on a healthy reopen of two images with two volumes up, System 7.0.1:
+
+| | |
+|---|---|
+| marks present | 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13 |
+| marks missing | 7 and 14 — the third image and the third drive, neither of which exists |
+
+That is every point on the path, which is what makes a gap in it mean
+something.
+
+**The log's two `loaded` events are a measurement of their own.** There
+is no third: the reopened panel dropped nothing and had nothing to build,
+so it wrote nothing back. A restored entry that no longer named the file
+it was made from, or a volume with no row to match, would have shown up
+there.
+
+*Sizes, at the floor, because a resident structure grew (decision 34):*
+`.MacMount`'s state block went 5656 → 6114 bytes with one mount slot,
+its code 5685 → 5699 — fourteen bytes, because the panel reaches the
+list directly and the driver has no code to write for it — and the cdev's
+code 36480 → 38580. It still took its mount slot at Open on a 1 MB Plus
+with the Finder resident, which is the number that decides whether the
+room was there.
+
 And **Install**, which mounts nothing either and is not about an image at
 all: `panel.py --install`, on **System 6.0.8 at the 1 MB floor** and on
 **System 7.0.1 at 4 MB**. The other volume holds Apple's three File

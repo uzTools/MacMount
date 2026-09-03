@@ -55,6 +55,16 @@
 #include "mm_mac.h"
 
 /*
+ * Screen marks, off unless the build asks for them.  See mm_cdev_mark
+ * below for what they are for; the default has to be here so that every
+ * ordinary build compiles the empty version.
+ */
+#ifndef MM_CDEV_SCREEN_MARKS
+#define MM_CDEV_SCREEN_MARKS  0
+#endif
+
+
+/*
  * The messages the Control Panel sends, and the values it understands
  * coming back.  Not in Retro68's headers.
  *
@@ -234,6 +244,16 @@
 #define MM_PANEL_MAX_IMAGES  6
 
 /*
+ * And it must be the number the driver keeps a slot for, because the
+ * driver clamps what it stores to its own constant: a panel that could
+ * hold more would lose the last rows on the way out and never be told.
+ * A typedef rather than a run-time check — this is a code resource and
+ * the failure it guards is a build, not a machine.
+ */
+typedef char mm_panel_rows_fit[
+    MM_PANEL_MAX_IMAGES == MM_DRVR_MAX_LOADED ? 1 : -1];
+
+/*
  * One loaded image.
  *
  * What is NOT here is the capture.  An MMCapture carries a whole
@@ -264,6 +284,34 @@ typedef struct {
        the row has: it is 203 pixels wide and holds the container, the
        file system, the size and a mixed-mode disc's track count. */
     Str63       typeText;
+
+    /*
+     * WHICH FILE the three above name, as opposed to where it is.
+     *
+     * The volume's own reference number and the file's catalog node ID,
+     * both out of the capture that made the row.  They are not how the
+     * file is found and they are never displayed: they are what the
+     * panel checks a location against before it believes it.
+     *
+     * Needed because a location is not an identity.  Under System 6 the
+     * vRefNum above is a WORKING DIRECTORY reference number with a
+     * lifetime of its own, and a list that outlives a visit (decision
+     * 41) is a list of locations that were resolved a while ago.  A
+     * location that has come to mean somewhere else would capture a
+     * different file and put its description in the row the user
+     * loaded — a plausible wrong answer, which is the kind this program
+     * refuses on principle (decisions 22 and 30a).  So every restored
+     * entry is captured and its fileID compared, and the check is one
+     * the wrong file cannot pass.
+     *
+     * It is also what matches a row to a MOUNTED volume: the driver
+     * hands back the image file's reference number, PBGetFCBInfo turns
+     * that into these same two numbers, and the comparison is between
+     * numbers rather than between names — decision 37's rule, in the
+     * one place the panel had been comparing nothing at all.
+     */
+    short       hostVRefNum;
+    uint32_t    fileID;
 
     short       driveNum;        /* the drive it is mounted on, or 0    */
     short       volRef;          /* the volume on it, or 0              */
@@ -310,6 +358,30 @@ typedef struct {
      * dragged to the Trash takes its row with it.
      */
     short       sel;
+    /*
+     * How wide a row's second line is, read off the DITL once at initDev
+     * so that the three places that write one do not each need the
+     * dialog.  The number itself lives in mac/mm_cdev.r and nowhere
+     * else — this is a copy taken from the item, not a constant repeated
+     * here, so a layout change still moves it.
+     */
+    short       rowWidth;
+    /*
+     * The panel has not yet worked out what it is looking at.
+     *
+     * Set at initDev and cleared by the first null event, which is where
+     * the restore and the reconcile actually happen.  Between them they
+     * are a file capture per loaded image — File Manager calls and reads
+     * of the disk the images are on — and initDev is the Control Panel's
+     * own window-creation path, which is the deepest this program is ever
+     * entered from: a cdev runs on somebody else's stack and a capture is
+     * about two kilobytes of frames.  reconcile has always run on the
+     * null event; this puts the restore beside it.
+     *
+     * It is this visit's own state, like the selection beside it — not
+     * anything about the machine, which is what decision 28 is about.
+     */
+    Boolean     restorePending;
     MMRow       row[MM_PANEL_MAX_IMAGES];
 
     /*
@@ -323,6 +395,70 @@ typedef struct {
 } MMPanel;
 
 typedef MMPanel **MMPanelHandle;
+
+/* ------------------------------------------------------------------ */
+/* Screen marks                                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Build with -DMM_CDEV_SCREEN_MARKS=1 to have the panel paint blocks up
+ * the left-hand edge of the screen as it passes chosen points.
+ *
+ * Off by default, and it exists for the same reason the driver's version
+ * does: it is the only diagnostic that works when the machine has
+ * stopped.  A cdev has no printf, the driver's log ring is in the system
+ * heap and reading it needs MMLog on a machine that is still running, and
+ * a bomb takes a restart which clears the heap.  So "the panel never got
+ * there" and "the panel got there and did not come back" look identical
+ * from outside, which is precisely the state OPEN_ITEMS 2.11 is stuck in.
+ *
+ * The left edge and the bottom, because that is what a System 7 bomb
+ * alert does not cover: it is a centred window drawn over a desktop that
+ * is not redrawn, so a mark painted before the alert is still there in
+ * the photograph afterwards.  Marks accumulate rather than replacing each
+ * other — the column read from the bottom up is how far it got.
+ *
+ * What each one means.  Kept here and in tools/vmac/marks.py, which
+ * prints these names rather than bare numbers: a diagnostic that needs
+ * the source open to read is one nobody reads.
+ *
+ *    1  panel_init, about to restore
+ *    2  restore_loaded entered
+ *    3  ...and a driver was found
+ *    4  ...and the session's list has been read
+ *  5-7  one per image, before it is captured and described
+ *    8  every image described
+ *    9  the list saved back, if anything was dropped
+ *   10  reconcile done — the drive queue walked, rows matched
+ *   11  refresh done; panel_init is returning
+ * 12-14 one per drive of ours, before it is claimed
+ *
+ * A healthy reopen of two images with two volumes up therefore reads
+ * 1-6, 8-13: the gaps are the third image and the third drive, and
+ * nothing else may be missing.
+ */
+#if MM_CDEV_SCREEN_MARKS
+static void mm_cdev_mark(short which)
+{
+    /*
+     * Through a volatile local so GCC cannot fold it into indexing a
+     * zero-length array, which -Warray-bounds rejects.  The same
+     * construction, and the same reason, as drvr_mark in mm_drvr.c.
+     */
+    volatile unsigned long scrnBase = 0x0824UL;
+    uint8_t               *screen = *(uint8_t **)scrnBase;
+    short                  row, top = (short)(336 - which * 5);
+
+    if (screen == 0 || top < 0)
+        return;
+    for (row = top; row < (short)(top + 4); row++) {
+        screen[row * 64 + 0] = 0xFFu;
+        screen[row * 64 + 1] = 0xFFu;
+    }
+}
+#else
+#define mm_cdev_mark(which)  ((void)0)
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Strings                                                             */
@@ -860,6 +996,82 @@ static MMRow *row_for_drive(MMPanel *pan, short drive)
     return 0;
 }
 
+/*
+ * The row for one particular FILE, by identity rather than by location.
+ *
+ * Two numbers, both exact: the volume the file is on and its catalog
+ * node ID, which is unique on that volume.  Nothing here compares a
+ * name — a comparison that cannot be got wrong beats a faster one that
+ * can (decision 37), and the wrong answer this avoids is a mounted
+ * volume being attached to the row of a different image.
+ *
+ * Adopted rows are skipped because they have no file behind them and
+ * therefore no identity; their fileID is 0, which is also why 0 never
+ * matches anything.
+ */
+static MMRow *row_for_file(MMPanel *pan, short hostVRefNum, uint32_t fileID)
+{
+    short i;
+
+    if (fileID == 0)
+        return 0;
+    for (i = 0; i < pan->nRows; i++) {
+        MMRow *r = &pan->row[i];
+
+        if (!r->adopted && r->fileID == fileID
+            && r->hostVRefNum == hostVRefNum)
+            return r;
+    }
+    return 0;
+}
+
+/*
+ * A row made out of an open file, which is how a volume the panel did
+ * not mount gets a name.
+ *
+ * PBGetFCBInfo with index 0 describes the reference number itself, and
+ * what it gives back is a whole location — volume, parent directory,
+ * name — and the file's catalog node ID with it.  The same call the
+ * capture uses for exactly the same numbers (decision 37), reached here
+ * from the other end: the driver hands over the reference number of the
+ * image file a mount is serving, and this turns it into a row.
+ *
+ * The name is received into a Str255 and cut down afterwards.  A row
+ * holds a Str63 and a Mac OS Extended volume can hold a longer name than
+ * that (decision 38), so the buffer the File Manager writes into has to
+ * be the bigger one whatever the row can keep.
+ */
+static Boolean fcb_row(short refNum, MMRow *out)
+{
+    FCBPBRec fcb;
+    Str255   name;
+    short    i;
+
+    for (i = 0; i < (short)sizeof(MMRow); i++)
+        ((char *)out)[i] = 0;
+
+    fcb.ioNamePtr = name;
+    fcb.ioVRefNum = 0;
+    fcb.ioRefNum  = refNum;
+    fcb.ioFCBIndx = 0;                  /* 0: describe ioRefNum itself */
+    if (PBGetFCBInfoSync(&fcb) != noErr)
+        return false;
+
+    /*
+     * The location and the identity both come from here, and the volume
+     * reference number serves as both halves: it is a real one rather
+     * than the working directory Standard File hands back, and a real
+     * volume reference used with a real directory ID resolves exactly as
+     * that pair does.
+     */
+    out->vRefNum     = fcb.ioFCBVRefNum;
+    out->hostVRefNum = fcb.ioFCBVRefNum;
+    out->dirID       = fcb.ioFCBParID;
+    out->fileID      = (uint32_t)fcb.ioFCBFlNm;
+    pcopy(out->fileName, name, (unsigned char)(sizeof out->fileName - 1));
+    return (Boolean)(out->fileID != 0 && out->fileName[0] != 0);
+}
+
 /* Take a row out of the list and close the gap, so that the rows the
    three slots show are always the first three of a dense list. */
 static void row_remove(MMPanel *pan, short index)
@@ -1377,7 +1589,280 @@ static void report_lock(MMPanel *pan, const MMRow *r)
     }
 }
 
-static void do_load(MMPanel *pan, DialogPtr dlg, short base)
+/*
+ * Capture one image, and once more with four kilobytes if the disk it is
+ * on turns out to be Mac OS Extended.
+ *
+ * An HFS+ catalog uses four-kilobyte nodes where every HFS tree uses 512,
+ * and that buffer is not something to keep in this panel's storage for
+ * the life of a visit: it is System 6 system heap on a Macintosh Plus,
+ * which is the machine decision 34 is about, and it is a machine whose
+ * File Manager cannot mount an HFS+ volume in the first place.  So it is
+ * asked for only once such a volume has actually turned up, and freed as
+ * soon as the capture is over (decision 38).
+ *
+ * One function because there are now three callers — Load, Mount, and
+ * the description of a row the panel has just inherited — and the retry
+ * is the kind of thing that gets left out of the third copy.
+ */
+static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
+                            ConstStr255Param name)
+{
+    MMStatus status = mm_mac_capture(vRefNum, dirID, name,
+                                     &pan->work, &pan->cap, kMMRouteAsk);
+
+    if (status != kMMOk
+        && pan->cap.hostRefusal == kMMHostHFSPlus
+        && pan->work.bigNode == 0) {
+        mm_mac_capture_close(&pan->cap);
+        pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
+        if (pan->work.bigNode != 0) {
+            pan->work.bigNodeLen = MM_BT_NODE_MAX;
+            status = mm_mac_capture(vRefNum, dirID, name,
+                                    &pan->work, &pan->cap, kMMRouteAsk);
+            DisposePtr((Ptr)pan->work.bigNode);
+            pan->work.bigNode    = 0;
+            pan->work.bigNodeLen = 0;
+        }
+    }
+    return status;
+}
+
+/*
+ * What a row's second line says, worked out by capturing the image.
+ *
+ * For a row the panel did not load in this visit: one restored from the
+ * session's list, or one built for a volume that was already mounted.
+ * Load does this inline because it has the capture in hand already.
+ *
+ * Returns false when the row should not exist, and there are two ways of
+ * getting there.  The file may be gone — moved, deleted, or on a disk
+ * that has been ejected — which is the ordinary one.  Or the location
+ * may still resolve and name a DIFFERENT FILE, which is the one worth
+ * having: a remembered location is only as good as the check that it
+ * still means what it meant, and comparing the capture's fileID against
+ * the row's is a check the wrong file cannot pass.
+ *
+ * The capture is thrown away either way.  A row holds no capture — that
+ * is what makes six of them affordable (decision 40) — and Mount runs
+ * this same work again at the moment of use.
+ */
+static Boolean describe_row(MMPanel *pan, MMRow *r)
+{
+    MMStatus status;
+    Str255   image;
+
+    status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
+    if (status != kMMOk) {
+        mm_mac_capture_close(&pan->cap);
+        return false;
+    }
+    if (pan->cap.fileID != r->fileID
+        || pan->cap.hostVRefNum != r->hostVRefNum) {
+        mm_mac_capture_close(&pan->cap);
+        return false;
+    }
+
+    describe_image(pan, status, image);
+    fit_line(image, pan->rowWidth);
+    pcopy(r->typeText, image, (unsigned char)(sizeof r->typeText - 1));
+    mm_mac_capture_close(&pan->cap);
+    r->fileLocked = row_locked(r);
+    return true;
+}
+
+/*
+ * Hand the list to the driver, which is where it lives between visits.
+ *
+ * Called whenever the set of loaded images changes, rather than at
+ * closeDev, for a reason that is not tidiness: the panel is a code
+ * resource in somebody else's application, and a visit that ends in a
+ * crash, a restart of the Finder or anything else that skips closeDev
+ * would take the list with it.  The call is a Control call with a
+ * 456-byte copy at the far end and it happens when a button is pressed,
+ * so paying it eagerly costs nothing anybody can perceive.
+ *
+ * ADOPTED rows are left out, because there is no file behind them to put
+ * in — see the row struct.  Everything else goes, mounted or not: a
+ * mounted image is still a loaded image, and the row it comes back to
+ * next visit is found by matching this list against what is mounted.
+ *
+ * It opens the driver if it is not open, which is the one side effect
+ * worth naming.  Loading an image with no driver installed used to touch
+ * nothing until Mount; now it installs .MacMount, because the driver is
+ * the only place a session can keep anything.  A machine that will not
+ * give it the room simply does not remember — the load itself still
+ * works, and this visit is then the only one that knows about it.
+ */
+/*
+ * Describe the rows that have not been described yet — and NOT the ones
+ * whose volume is mounted.
+ *
+ * That exclusion is the whole of this function and it was measured
+ * rather than reasoned about.  Re-capturing an image whose own volume is
+ * up, which is what a reopened panel used to do for every mounted row,
+ * stops System 7 with an illegal instruction about half the time when
+ * two volumes are mounted — OPEN_ITEMS 2.11 has the runs, including the
+ * ones that show it is the capture and not where the capture happens.
+ *
+ * It costs nothing, because a mounted row's capture was telling us
+ * nothing we did not already have.  Its identity is settled by something
+ * stronger: the driver hands back the reference number of the file it is
+ * serving and PBGetFCBInfo names that file, so the row is matched to the
+ * volume by a number that cannot be got wrong.  What is lost is the
+ * description line — the container, the file system, the size — and that
+ * comes back the moment the volume goes, because the row is described
+ * then like any other.  A row that says "Mounted." while its volume is
+ * up is telling the truth with what it has.
+ *
+ * Which is also decision 40's rule arriving somewhere new: what the
+ * panel needs at the moment of use it asks for at the moment of use, and
+ * a mounted image's description is not needed to unmount it.
+ */
+static Boolean describe_rows(MMPanel *pan)
+{
+    short   i;
+    Boolean dropped = false;
+
+    for (i = 0; i < pan->nRows; ) {
+        MMRow *r = &pan->row[i];
+
+        if (r->adopted || r->typeText[0] != 0) {
+            i++;
+            continue;
+        }
+        if (row_mounted(r) || row_stranded(r)) {
+            Str255 t;
+
+            pset(t, "Mounted.");
+            pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
+            i++;
+            continue;
+        }
+        if (describe_row(pan, r)) {
+            i++;
+            continue;
+        }
+        /* The file is gone, or the location no longer names the file it
+           was made from.  Never drawn — see describe_row. */
+        row_remove(pan, i);
+        dropped = true;
+    }
+    return dropped;
+}
+
+static void save_loaded(MMPanel *pan)
+{
+    short i, n = 0;
+
+    if (pan->drvrRef == 0)
+        (void)mm_mac_open_driver(&pan->drvrRef);
+    if (pan->drvrRef == 0)
+        return;
+
+    for (i = 0; i < pan->nRows; i++) {
+        const MMRow   *r = &pan->row[i];
+        MMLoadedImage *e;
+        short          j;
+
+        if (r->adopted)
+            continue;
+        e = mm_mac_loaded_slot(pan->drvrRef, n);
+        if (e == 0)
+            break;                      /* the driver's room, not ours */
+        e->fileID      = r->fileID;
+        e->dirID       = r->dirID;
+        e->vRefNum     = r->vRefNum;
+        e->hostVRefNum = r->hostVRefNum;
+        for (j = 0; j < (short)sizeof e->name; j++)
+            e->name[j] = 0;
+        for (j = 0; j <= (short)r->fileName[0]
+                    && j < (short)sizeof e->name; j++)
+            e->name[j] = r->fileName[j];
+        n++;
+    }
+    mm_mac_loaded_set_count(pan->drvrRef, n);
+    /*
+     * And into the driver's log, which is the only record of what the
+     * panel did that outlives the panel.  It used to come from the
+     * driver's own Control handler; that handler is gone (the list is
+     * reached directly now) and the event is worth more than the handler
+     * was — a run that ends badly still says how many images the session
+     * was holding.
+     */
+    mm_mac_log_note(pan->drvrRef, "loaded", (long)n);
+}
+
+/*
+ * And the same list, coming back.
+ *
+ * Every entry is captured before it is shown, which does three things at
+ * once and is the reason nothing is stored but a location and an
+ * identity: it proves the file is still there, it proves the location
+ * still names the same file, and it produces the line the row displays.
+ * An entry that fails any of that is dropped and never drawn — the panel
+ * cannot show a row it could not verify, which is the whole difference
+ * between remembering where a file was and remembering what it said.
+ *
+ * Returns whether anything was dropped, so that the caller can put the
+ * pruned list back and the next visit does not repeat the work of
+ * finding out.
+ */
+static Boolean restore_loaded(MMPanel *pan)
+{
+    short   n, i;
+    Boolean dropped = false;
+
+    mm_cdev_mark(2);
+    if (pan->drvrRef == 0)
+        pan->drvrRef = mm_mac_installed_driver();
+    if (pan->drvrRef == 0)
+        return false;              /* no driver: nothing was ever kept */
+
+    mm_cdev_mark(3);
+    n = mm_mac_loaded_count(pan->drvrRef);
+    mm_cdev_mark(4);
+
+    for (i = 0; i < n; i++) {
+        const MMLoadedImage *e = mm_mac_loaded_slot(pan->drvrRef, i);
+        MMRow               *r;
+        short                j;
+
+        if (e == 0)
+            break;
+        r = row_add(pan);
+        if (r == 0)
+            break;
+        r->fileID      = e->fileID;
+        r->dirID       = e->dirID;
+        r->vRefNum     = e->vRefNum;
+        r->hostVRefNum = e->hostVRefNum;
+        for (j = 0; j <= (short)e->name[0]
+                    && j < (short)sizeof r->fileName; j++)
+            r->fileName[j] = e->name[j];
+
+        /* One mark per image, and only for the first three: past that
+           the column would run into the marks above it and a diagnostic
+           that can be misread is worse than one that stops. */
+        if (i < 3)
+            mm_cdev_mark((short)(5 + i));
+        /*
+         * Not described yet, and not captured yet.  Which rows may be
+         * captured is not known until reconcile has matched them against
+         * what is mounted — see describe_rows, which runs after it.
+         */
+    }
+    mm_cdev_mark(8);
+    /*
+     * Whether anything was dropped, for the caller to act on rather than
+     * this function calling save_loaded itself.  It keeps the write out
+     * of the loop that is doing the reading, which is the shape that
+     * cannot get the two out of step.
+     */
+    return dropped;
+}
+
+static void do_load(MMPanel *pan)
 {
     SFReply  reply;
     SFTypeList types;
@@ -1386,9 +1871,6 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
     MMStatus status;
     MMRow   *r;
     Str255   image;
-    Rect     unused;
-
-    (void)unused;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return;
@@ -1418,35 +1900,7 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
      * System 6, which is not a volume reference number: it stands for a
      * volume and a directory together, and is used with ioDirID zero.
      */
-    status = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
-                            &pan->work, &pan->cap, kMMRouteAsk);
-
-    /*
-     * Once more, with four kilobytes, if the disk turned out to be Mac OS
-     * Extended.
-     *
-     * An HFS+ catalog uses four-kilobyte nodes where every HFS tree uses
-     * 512, and that buffer is not something to keep in this panel's
-     * storage for the life of a visit: it is System 6 system heap on a
-     * Macintosh Plus, which is the machine decision 34 is about, and it
-     * is a machine whose File Manager cannot mount an HFS+ volume in the
-     * first place.  So it is asked for only once such a volume has
-     * actually turned up, and freed as soon as the capture is over.
-     */
-    if (status != kMMOk
-        && pan->cap.hostRefusal == kMMHostHFSPlus
-        && pan->work.bigNode == 0) {
-        mm_mac_capture_close(&pan->cap);
-        pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
-        if (pan->work.bigNode != 0) {
-            pan->work.bigNodeLen = MM_BT_NODE_MAX;
-            status = mm_mac_capture(reply.vRefNum, 0L, reply.fName,
-                                    &pan->work, &pan->cap, kMMRouteAsk);
-            DisposePtr((Ptr)pan->work.bigNode);
-            pan->work.bigNode    = 0;
-            pan->work.bigNodeLen = 0;
-        }
-    }
+    status = capture_row(pan, reply.vRefNum, 0L, reply.fName);
 
     describe_image(pan, status, image);
 
@@ -1477,21 +1931,28 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
     pcopy(r->fileName, reply.fName, (unsigned char)(sizeof r->fileName - 1));
 
     /*
+     * And which file that location resolved to, which is what a later
+     * visit checks it against before believing it again (decision 41).
+     * Both numbers come out of the capture that has just succeeded, so
+     * they cost nothing and cannot disagree with it.
+     */
+    r->hostVRefNum = pan->cap.hostVRefNum;
+    r->fileID      = pan->cap.fileID;
+
+    /*
      * The row's own line, cut to the row's width here rather than every
      * time it is drawn: the description is built from the capture and the
      * capture is scratch, so this is the only moment it exists.
      */
     {
         Str255 t;
-        Rect   box;
 
         pcopy(t, image, (unsigned char)(sizeof t - 1));
-        /* Cut to the width of the line it will be drawn on, taken from
-           the item rather than repeated here: the DITL in mac/mm_cdev.r
-           is where that number lives, and a copy of it here would go on
+        /* Cut to the width of the line it will be drawn on, which was
+           taken off the item at initDev: the DITL in mac/mm_cdev.r is
+           where that number lives, and a copy of it here would go on
            being the old one after a layout change. */
-        (void)item_handle(dlg, base, kRowItem(0, kRowType), &box);
-        fit_line(t, (short)(box.right - box.left));
+        fit_line(t, pan->rowWidth);
         pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
     }
 
@@ -1527,6 +1988,9 @@ static void do_load(MMPanel *pan, DialogPtr dlg, short base)
      * mean the next click on Mount mounted something else.
      */
     pan->sel = (short)(pan->nRows - 1);
+    /* And the session is told, so that closing the panel does not lose
+       it (decision 41). */
+    save_loaded(pan);
     report_lock(pan, r);
 }
 
@@ -1561,6 +2025,7 @@ static void do_unload(MMPanel *pan, short index)
         r->imageRefNum = 0;
     }
     row_remove(pan, index);        /* and the row going is the report */
+    save_loaded(pan);
 }
 
 /*
@@ -1834,22 +2299,7 @@ static void do_mount(MMPanel *pan, short index)
      * been replaced or been made unreadable in between, and the answer
      * that matters is the one the machine gives at the moment of use.
      */
-    status = mm_mac_capture(r->vRefNum, r->dirID, r->fileName,
-                            &pan->work, &pan->cap, kMMRouteAsk);
-    if (status != kMMOk
-        && pan->cap.hostRefusal == kMMHostHFSPlus
-        && pan->work.bigNode == 0) {
-        mm_mac_capture_close(&pan->cap);
-        pan->work.bigNode = (uint8_t *)NewPtr((Size)MM_BT_NODE_MAX);
-        if (pan->work.bigNode != 0) {
-            pan->work.bigNodeLen = MM_BT_NODE_MAX;
-            status = mm_mac_capture(r->vRefNum, r->dirID, r->fileName,
-                                    &pan->work, &pan->cap, kMMRouteAsk);
-            DisposePtr((Ptr)pan->work.bigNode);
-            pan->work.bigNode    = 0;
-            pan->work.bigNodeLen = 0;
-        }
-    }
+    status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
 
     if (status != kMMOk) {
         describe_image(pan, status, image);
@@ -2186,18 +2636,81 @@ static Boolean reconcile(MMPanel *pan)
                 changed = true;
             continue;
         }
-        r = row_add(pan);
-        if (r == 0)
-            continue;                   /* full: it is still on the desktop */
-        r->adopted  = true;
+        /*
+         * WHOSE volume is this?  The driver has carried the image file's
+         * reference number since the mount was made, and PBGetFCBInfo
+         * turns that into the file's volume, directory, name and catalog
+         * node ID — which is everything a row is.  So a volume put up by
+         * a previous visit comes back to the row its image was loaded
+         * from, matched by NUMBER and not by name (decision 37's rule),
+         * and one put up by something else — MMProbe, a visit whose list
+         * the machine no longer has — gets a real row built for it
+         * rather than a nameless one.
+         *
+         * Asking does not take the file: the driver goes on carrying it
+         * and still parks it on teardown, which is where collect_orphans
+         * gets it.  The row holds the number for exactly as long as the
+         * mount does, the same as one it mounted itself.
+         */
+        r = 0;
+        {
+            short ref;
+            MMRow found;
+
+            /* One per drive, first three only — see the image marks. */
+            if (d < 3)
+                mm_cdev_mark((short)(12 + d));
+            ref = mm_mac_mount_file_ref(pan->drvrRef, drives[d]);
+            if (ref != 0 && fcb_row(ref, &found)) {
+                r = row_for_file(pan, found.hostVRefNum, found.fileID);
+                if (r == 0) {
+                    r = row_add(pan);
+                    if (r != 0) {
+                        *r = found;
+                        /*
+                         * And what it is, by capturing it: the row was
+                         * built out of a file reference number and has
+                         * no description yet.  A capture that fails
+                         * leaves the row standing — the volume is up and
+                         * can still be unmounted, which is more than the
+                         * nameless row this replaces could offer.
+                         */
+                        if (!describe_row(pan, r)) {
+                            Str255 t;
+
+                            pset(t, "Mounted; the image cannot be read now.");
+                            fit_line(t, pan->rowWidth);
+                            pcopy(r->typeText, t,
+                                  (unsigned char)(sizeof r->typeText - 1));
+                        }
+                        save_loaded(pan);
+                    }
+                }
+                if (r != 0)
+                    r->imageRefNum = ref;
+            }
+        }
+
+        if (r == 0) {
+            /*
+             * Nothing behind it, so there is nothing it can ever do but
+             * be unmounted: the driver had no mount on that drive, or the
+             * File Manager would not describe the file.  This is what
+             * every inherited volume used to be.
+             */
+            r = row_add(pan);
+            if (r == 0)
+                continue;               /* full: it is still on the desktop */
+            r->adopted  = true;
+            {
+                Str255 t;
+
+                pset(t, "Mounted before this visit.");
+                pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
+            }
+        }
         r->driveNum = drives[d];
         r->volRef   = vol;
-        {
-            Str255 t;
-
-            pset(t, "Mounted before this visit.");
-            pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
-        }
         changed = true;
     }
 
@@ -2307,8 +2820,32 @@ static long panel_init(DialogPtr dlg, short base)
         SetDialogItem(dlg, (short)(base + kListFrame), kind, u.h, &box);
     }
 
-    (void)reconcile(pan);
+    /*
+     * How wide a row's second line is, off the item itself, once.  The
+     * three places that write one need it and only this one has the
+     * dialog; the number lives in mac/mm_cdev.r and this is a copy taken
+     * from the item rather than a constant repeated in the code.
+     */
+    GetDialogItem(dlg, (short)(base + kRowItem(0, kRowType)), &kind, &item,
+                  &box);
+    pan->rowWidth = (short)(box.right - box.left);
+
+    /*
+     * What the session already knows, before what the machine already
+     * knows: the loaded list comes back first so that reconcile has rows
+     * to match the mounted volumes AGAINST, and a volume mounted by a
+     * previous visit lands back on the row its image came from rather
+     * than on a nameless one of its own (decision 41).
+     */
+    /*
+     * And nothing is asked of the machine here — see restorePending.
+     * The window comes up empty for one pass of the Control Panel's
+     * event loop and is filled in before anybody can see it.
+     */
+    pan->restorePending = true;
+    mm_cdev_mark(1);
     refresh(pan, dlg, base);
+    mm_cdev_mark(11);
     return (long)h;
 }
 
@@ -2369,7 +2906,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
              * mount would be answering a question nobody had just asked.
              */
             if (which == kLoadBtn)
-                do_load(pan, dlg, numItems);
+                do_load(pan);
             else if (which == kInstallBtn)
                 do_install(pan);
             else if (which == kScrollBar)
@@ -2458,8 +2995,51 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * One queue walk on a null event, over a queue with a handful of
          * entries.  Cheaper than being wrong.
          */
-        if (reconcile(pan)) {
-            use_panel_font(dlg);
+        /*
+         * The port FIRST, and then reconcile — not the other way round.
+         *
+         * reconcile can build a row for a volume it has just found, and
+         * describing that row measures text (fit_line -> StringWidth),
+         * which is a QuickDraw call against whatever port happens to be
+         * current.  On a null event that is not this dialog: it is
+         * whatever the Control Panel or the Finder last set, and a cdev
+         * has no business measuring in somebody else's port.  Nothing
+         * before this milestone drew or measured anything from a null
+         * event, which is why the order was safe until it was not.
+         */
+        use_panel_font(dlg);
+        /*
+         * The first null event of a visit is where the panel finds out
+         * what it is looking at: the session's list of loaded images
+         * first (decision 41), then the volumes already mounted, matched
+         * against it — in that order, so that a mounted volume lands back
+         * on the row its image came from rather than on a nameless one of
+         * its own.
+         */
+        if (pan->restorePending) {
+            Boolean dropped;
+
+            pan->restorePending = false;
+            dropped = restore_loaded(pan);
+            mm_cdev_mark(9);
+            /*
+             * reconcile BEFORE describe_rows, because which rows may be
+             * captured is decided by which of them are mounted, and that
+             * is what reconcile works out.
+             */
+            (void)reconcile(pan);
+            mm_cdev_mark(10);
+            if (describe_rows(pan))
+                dropped = true;
+            if (dropped)
+                save_loaded(pan);   /* the pruned list, said once */
+            refresh(pan, dlg, numItems);
+        }
+        else if (reconcile(pan)) {
+            /* A volume may have just gone, which makes its row ordinary
+               again and worth describing. */
+            if (describe_rows(pan))
+                save_loaded(pan);
             refresh(pan, dlg, numItems);
         }
         /*

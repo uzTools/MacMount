@@ -1946,6 +1946,113 @@ short mm_mac_take_orphan(short drvrRef)
 }
 
 /*
+ * The driver's state block, straight out of its device control entry.
+ *
+ * Application context only, and checked against the magic word first,
+ * because a struct read at the wrong offsets produces numbers rather
+ * than an error.  The block is NewPtrSysClear'd at Open and never
+ * moves, which is what makes the pointer safe to hold across a call.
+ *
+ * The same route mm_mac_log_read takes when the driver is busy — see
+ * there for why it is legal.  What is different about the three
+ * functions below is that they take it ALWAYS, and that is not a
+ * shortcut; it is the whole point.  Prime, Control and Status share one
+ * request queue, so a Status call reaches a driver with a read
+ * outstanding only after that read finishes, and MACOS-NOTES.md has
+ * what that costs.  The panel asks these questions when it OPENS and on
+ * every null event, which is exactly when the Finder is reading the
+ * volumes that are already mounted — so a driver with a request
+ * outstanding is not the rare case there, it is the ordinary one.
+ *
+ * And there is nothing for a queued call to serialise against.  The
+ * driver never reads `loaded` and never writes it; a mount's
+ * `imageRefNum` is written in Control context and read by nobody in the
+ * driver at all.  This is state the driver HOSTS for the length of a
+ * session rather than state it owns (decision 41), and going through
+ * its request queue to reach it would buy nothing and cost the one
+ * failure the queue can produce.
+ */
+static MMDriver *drvr_block(short drvrRef)
+{
+    DCtlPtr   dce;
+    MMDriver *st;
+
+    if (drvrRef == 0)
+        return (MMDriver *)0;
+    dce = mm_mac_dce_for(drvrRef);
+    if (dce == (DCtlPtr)0 || dce->dCtlStorage == 0)
+        return (MMDriver *)0;
+    st = (MMDriver *)dce->dCtlStorage;
+    return st->magic == MM_DRVR_MAGIC ? st : (MMDriver *)0;
+}
+
+/*
+ * One line into the driver's log ring, from the panel.
+ *
+ * The ring is in the system heap and outlives every panel visit, so it is
+ * where anything worth knowing after the fact belongs.  Written straight
+ * into the block for the reason drvr_block gives: there is nothing to
+ * serialise against, and a queued call at the moment the panel opens is
+ * the one thing that can fail.
+ */
+void mm_mac_log_note(short drvrRef, const char *what, long value)
+{
+    MMDriver *st = drvr_block(drvrRef);
+
+    if (st != (MMDriver *)0)
+        mm_log_event(&st->log, what, (int32_t)value, 0);
+}
+
+short mm_mac_loaded_count(short drvrRef)
+{
+    const MMDriver *st = drvr_block(drvrRef);
+
+    return (st == (const MMDriver *)0) ? 0 : st->nLoaded;
+}
+
+void mm_mac_loaded_set_count(short drvrRef, short n)
+{
+    MMDriver *st = drvr_block(drvrRef);
+
+    if (st == (MMDriver *)0)
+        return;
+    if (n < 0)
+        n = 0;
+    if (n > MM_DRVR_MAX_LOADED)
+        n = MM_DRVR_MAX_LOADED;
+    st->nLoaded = n;
+}
+
+MMLoadedImage *mm_mac_loaded_slot(short drvrRef, short index)
+{
+    MMDriver *st = drvr_block(drvrRef);
+
+    if (st == (MMDriver *)0 || index < 0 || index >= MM_DRVR_MAX_LOADED)
+        return (MMLoadedImage *)0;
+    return &st->loaded[index];
+}
+
+short mm_mac_mount_file_ref(short drvrRef, short driveNum)
+{
+    const MMDriver *st = drvr_block(drvrRef);
+    short           i;
+
+    if (st == (const MMDriver *)0 || driveNum == 0)
+        return 0;
+
+    /*
+     * The same search drvr_mount_for_drive does, from this side of the
+     * fence.  A word written in Control context and read here cannot be
+     * torn on a 68000, and no request has to finish first.
+     */
+    for (i = 0; i < st->maxMounts; i++) {
+        if (st->mount[i].inUse && st->mount[i].driveNumber == driveNum)
+            return st->mount[i].imageRefNum;
+    }
+    return 0;
+}
+
+/*
  * dCtlFlags bit 7: the driver is inside a request right now.  Not named
  * in Retro68's headers, and it decides which of the two ways of reading
  * the log is safe.

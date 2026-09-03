@@ -159,7 +159,14 @@ relitigate — and what tells you when a new situation is the same shape.
     because the state can change without it: the user drags the volume to
     the Trash and the Finder unmounts it without telling anybody.
     Everything the panel displays is derived, on the spot, from the drive
-    queue and the VCB queue. That also means "mounted" is decided by
+    queue and the VCB queue. *Narrowed by decision 41, which is worth
+    reading next to this one: the panel now inherits the list of images
+    that have been LOADED, because nothing on the machine holds those and
+    the floor's five spare rows can hold nothing else. What it inherits is
+    a location and an identity — never a description, never a mount
+    status — and every row is captured again before it is drawn. So the
+    rule above is untouched: what is DISPLAYED is still derived, on the
+    spot.* That also means "mounted" is decided by
     there being a *volume*, never by there being a drive queue entry;
     the two come apart, and a panel that read the drive queue alone would
     offer to unmount something that is already gone. The same rule is why
@@ -685,6 +692,133 @@ relitigate — and what tells you when a new situation is the same shape.
     runtime — which is better than a version test and better than a
     constant, because it is also right on the machine nobody has tried.
 
+41. **The list of LOADED images outlives a visit, and the session is what
+    holds it. Nothing displayed is remembered — every row is captured
+    again before it is drawn.**
+
+    *What forced it is decision 40 meeting the floor.* The panel remembers
+    nothing and asks the machine (decision 28), and while it held one
+    image that was the whole answer: everything it showed came off the
+    drive queue and the VCB queue, and a visit that found nothing there
+    had nothing to show because there was nothing. Then the panel became
+    a list of six — and the floor target mounts **one**. So on a Macintosh
+    Plus five of those six rows can only ever be images that are loaded
+    and not mounted, and a loaded row holds no open file by design, which
+    is what makes six of them affordable. Nothing on the machine held
+    them. Closing the panel wiped the list to a single row, and under
+    System 6 the panel is a desk accessory you close to get back to work:
+    "mount, close, use it, come back, unmount, mount the next" is not an
+    edge case there, it is the only sequence the machine allows.
+
+    *And the row that survived came back anonymous*, which was the worse
+    half and is fixed by asking rather than by remembering. A volume found
+    on the drive queue could only be shown as `(volume)` / "Mounted before
+    this visit.", with no name, no description, no Unload and nowhere to
+    go once it was unmounted. But the driver has carried that mount's
+    image file reference number since the first mount and only ever handed
+    it back on the way out; reading it while the mount is **up** —
+    `mm_mac_mount_file_ref` — turns into a whole row through
+    `PBGetFCBInfo`.
+    That half is pure decision 28: it remembers nothing, it asks the
+    machine, and it would have been right to do before any of the rest.
+
+    *Where it lives: the driver, because the driver is the only thing here
+    with a session's lifetime.* It is in the unit table from the first
+    Open until the machine restarts, which is exactly the lifetime this
+    asks for and no longer — the list dies with the power, as a list of
+    working state should. A `cdev` has nowhere of its own, and a file
+    would outlive the session and be the wrong lifetime in the other
+    direction.
+
+    *What is kept is a location and an identity, and nothing that could be
+    displayed.* Where the file is, and which file that is: the volume's
+    own reference number and the file's catalog node ID. Every entry is
+    **captured again** when the panel comes back, and what the row draws
+    comes from that capture. So an image that has been replaced, moved or
+    made unreadable in between says so rather than being described out of
+    a memory of what it used to be, and Mount re-captures at the moment of
+    use exactly as decision 40 already had it.
+
+    *The check is what makes a remembered location safe, and it is the
+    reason an identity is kept at all.* Under System 6 Standard File hands
+    back a **working directory reference number**, which is a table entry
+    with a lifetime of its own; a location resolved a quarter of an hour
+    ago is not promised to still mean the same folder. A location that had
+    quietly come to mean somewhere else would capture a different file and
+    put its description in the row the user loaded — a plausible wrong
+    answer, which is the kind this program refuses (decisions 22 and 30a).
+    So the capture's `fileID` and `hostVRefNum` are compared against the
+    entry's, and one that fails is dropped and never drawn. **Deriving a
+    location is how you find a candidate; it is not how you decide
+    anything** — decision 30a, arriving in the panel. The same comparison
+    is what matches a mounted volume to its row, by number rather than by
+    name, which is decision 37's rule in the one place the panel had been
+    comparing nothing at all.
+
+    *The panel reaches that block DIRECTLY, and does not go through a
+    Control or Status call to get at it.* Prime, Control and Status share
+    one request queue, so a Status call reaches a driver with a read
+    outstanding only after that read has finished — `MACOS-NOTES.md` has
+    what that costs. The moments the panel asks these questions are when
+    it OPENS and on every null event, which are exactly the moments the
+    Finder is reading the volumes that are already mounted: a driver with
+    a request outstanding is not the rare case there, it is the ordinary
+    one. And there is nothing for a queued call to serialise against —
+    the driver never reads the list and never writes it. So `drvr_block`
+    in `mac/mm_mac.c` takes the same route `mm_mac_log_read` takes when
+    the driver is busy, and takes it always. **This is state the driver
+    hosts, not state it owns**, and that is the whole justification.
+
+    *The first version went through a Control call and two Status calls,
+    and it was changed for the reason above and not because it fixed
+    anything.* It was suspected of causing an intermittent Finder bomb on
+    System 7.0.1 with two volumes mounted; removing it did **not** stop
+    that, and the bomb was found elsewhere. What the change is worth on
+    its own is the hazard it removes and the 341 bytes of driver code it
+    gives back. Recorded this way on purpose: a plausible cause that a
+    run disproves is worth more written down than quietly dropped.
+
+    *The cost, and where it is paid.* 458 bytes of System 6 system heap in
+    `MMDriver`, plus the code either side. It is a **field rather than an
+    allocation made when the first image is loaded**, and that is the
+    decision inside the decision: the block is sized once, at Open, when
+    the heap is at its emptiest and the reserve check of decision 40
+    already decides what the machine can afford — a Plus that cannot spare
+    it takes a mount slot fewer, through machinery that is already there.
+    A later allocation would come out of a heap that may by then have a
+    volume mounted in it, which is exactly the state decision 40 measured
+    and where a System 6 allocation failing is a machine that stops rather
+    than an error.
+
+    *Measured at the floor, because decision 34 says it has to be:* a
+    Macintosh Plus at 1 MB under System 6.0.8, two images loaded, the
+    second mounted, the Control Panel closed and opened again — both rows
+    back with their own names and descriptions, the mounted one reading
+    Unmount with Unload grey, the loaded one reading Mount with Unload
+    live. `tools/vmac/panel.py --survive`, and `VERIFIED.md`.
+
+    *A ROW WHOSE VOLUME IS MOUNTED IS NOT CAPTURED AGAIN, and that is the
+    one exception to the paragraph above.* Re-reading an image file while
+    its own volume is being served from it stops System 7 with an illegal
+    instruction — about half the time with two volumes up, found by
+    ablation and measured four ways (`MACOS-NOTES.md`, "Do not re-read an
+    image file while its own volume is mounted through you"). It was
+    doing no work anyway: a mounted row's identity comes from the driver
+    handing back the reference number of the file it is serving, and
+    `PBGetFCBInfo` turns that into a **file number**, which is a better
+    answer than a re-read and is decision 37's rule again. So such a row
+    says "Mounted." until its volume goes, and is described like any
+    other the moment it does. `describe_rows` in `mac/mm_cdev.c` is where
+    that choice lives, and it runs after `reconcile` because which rows
+    may be captured is decided by which are mounted.
+
+    *One side effect, named because it is a change of when:* loading an
+    image now opens `.MacMount` if it is not open, since the driver is the
+    only place a session can keep anything. It used to happen at Mount, a
+    moment later. A machine that will not give the driver room simply does
+    not remember — the load itself still works, and that visit is then the
+    only one that knows about it.
+
 ## Open questions — flag, do not guess
 
 These are unresolved. Where the code depends on them, write the canonical path, add an explicit `TODO(spike)` comment, and make the assumption a single named constant or function so it can be swapped:
@@ -739,6 +873,14 @@ record is the table below, and `VERIFIED.md` is what to believe.
   Macintosh Plus at the floor**, where the system heap has room for one —
   decision 40, and the panel says so rather than finding out. What the
   panel has to say it says in a box; the rows are the state.
+  **The list survives the panel being closed and opened again**, which it
+  has to on a machine that mounts one volume at a time: the session keeps
+  where each image is and which file that is, the driver holds it, and
+  every row is captured again before it is drawn — decision 41, run at
+  the 1 MB floor, and on System 7.0.1 with two volumes mounted at once.
+  **A mounted image is never re-read while its volume is up** — doing so
+  stopped System 7 about half the time, which is the one platform fact
+  this milestone cost and `MACOS-NOTES.md` has it.
 - **Every mount is read-only**, and what protects an image is the image
   file's own locked bit, which loading sets (decision 35). Writing into a
   shadow file was built and measured on a Macintosh Plus and is now

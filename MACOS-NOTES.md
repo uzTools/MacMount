@@ -601,6 +601,100 @@ And a **Status call cannot be answered by a driver with a request
 outstanding**, for the same reason.  Counters must be read out of
 `dCtlStorage` directly; `PBStatusSync` simply never returns.
 
+**With a volume mounted, "the driver has a request outstanding" is not
+the exceptional state — it is the ordinary one**, and the moment the
+control panel opens is one of the worst: the Finder is reading every
+volume that is up, through us.  So the rule is stronger than "read
+counters directly when the driver is stuck".  **Anything the driver
+merely HOSTS — state it never reads and never writes — is reached
+through `dCtlStorage` always**, because there is nothing for the queue to
+serialise and the queue is the only thing that can fail.  `drvr_block` in
+`mac/mm_mac.c`, and decision 41 for what is hosted there.
+
+*And one thing this is NOT, said here because it was believed for an
+afternoon.* The panel's first version of that list did use a Control call
+and two Status calls at exactly that moment, and reopening the panel on
+System 7.0.1 with two volumes mounted bombs the Finder intermittently.
+The queue looked like the answer.  **Replacing those calls with direct
+access did not stop the bomb** — `OPEN_ITEMS.md` §2.11.  The rule above
+stands on its own reasoning; it is not a fix for that, and reading it as
+one would send the next person past the real cause.
+
+*The other half of the serialisation is worth stating, because it rules
+something out.* A driver with a request outstanding does not accept the
+next request, so **two mounts cannot be transferring at the same time**:
+the Device Manager serialises them, and `st->bounce` — one buffer in
+`MMDriver` shared by every mount — is safe for that reason and not by
+accident.
+
+### Do not re-read an image file while its own volume is mounted through you
+
+Capturing an image — opening it, reading its header, walking its extents,
+reading the host's own catalog at composed device offsets — is safe at
+every moment except one: **while that image is the file a mounted volume
+of ours is being served from.**  Doing it stops System 7.0.1 with "Sorry,
+a system error occurred: illegal instruction", about half the time, with
+two volumes mounted.
+
+*How much of that is established.*  The operation is: four builds,
+same sequence, same machine.
+
+| | runs | bombed |
+|---|---|---|
+| the capture, inside `initDev` | 7 | 4 |
+| the same capture, moved to the first null event | 3 | 1 |
+| no capture at all | 5 | 0 |
+| capture for unmounted rows only | 6 | 0 |
+
+The second row is the one that matters: **moving it did not help**, so it
+is not where the capture runs, or how deep the stack is when it runs.
+The third and fourth say it is the capture, and the fourth says it is
+only the capture of a file that is currently being served.
+
+*The mechanism is NOT established*, and the reason is worth knowing
+before trying: **instrumenting it hides it.**  A build with the panel's
+screen marks compiled in — about 190 bytes of extra code and twelve extra
+call sites — did not bomb once in seven runs of the sequence that bombs
+four times in seven without them.  So the marks could never catch it, and
+the diagnosis came from taking things away rather than from watching.
+Anything added to look at this changes it; plan for that.
+
+*What it is not.*  Not the request queue and not the completion path —
+see the entry below, every read here finishes inline.  Not host load: the
+bombs and the clean runs both happened under a busy host and an idle one.
+Not two mounts by themselves either; `panel.py --both` mounts two and
+captures the second while the first is up, and has never bombed, because
+the file it captures is not the one being served.
+
+*What follows for the code:* `describe_rows` in `mac/mm_cdev.c` captures
+a row only when its volume is down.  A mounted row loses nothing that
+matters — its identity comes from the driver handing back the reference
+number of the file it is serving, which `PBGetFCBInfo` turns into a file
+number, and that is a better answer than a re-read.
+
+### Under Mini vMac the host driver answers INSIDE PBReadAsync, always
+
+Every read `.MacMount` has ever serviced on this tier logs `readnow` and
+never `readasy`: the asynchronous call the driver makes to the host disk
+completes before `PBReadAsync` returns, so the whole transfer finishes
+inside Prime.  System 6.0.8 and System 7.0.1, every run, both mounts.
+
+**What that means is that a whole family of failures cannot be
+happening here**, and it is worth knowing before an afternoon is spent
+on them: Prime never returns `MM_DRVR_IN_PROGRESS`, so the driver never
+has a request outstanding across calls, so nothing is ever queued behind
+one, so the completion routine never runs at interrupt time and `IODone`
+is never re-entered — which is the one path in `mm_drvr_header.S` whose
+documented failure is "illegal instruction".  All of that was suspected
+of causing the bomb in `OPEN_ITEMS.md` §2.11 and the log is what ruled
+it out.
+
+**It also means this tier does not exercise the deferred path at all.**
+What does is `testdrvr/mm_defer.c`, the shim that answers late on
+purpose, and that is the whole reason it exists (PROGRESS.md M49).  A
+green run here says nothing about a host driver that really defers, and
+a real machine may well be one.
+
 The way out is `IODone` (vector `$08FC`): it completes the request at
 the **head of the queue** of the DCE in A1 — it is not told which
 request — with D0 as the result, runs the completion routine, and

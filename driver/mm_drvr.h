@@ -79,6 +79,80 @@
 #define MM_DRVR_MAX_MOUNTS 4
 
 /*
+ * The loaded list, and why a driver is holding one.
+ *
+ * A cdev is thrown away between visits and has nowhere of its own to
+ * keep anything (decision 28), which was the whole answer while the
+ * panel held one image: everything it showed came off the drive queue
+ * and the VCB queue, and a visit that found nothing there had nothing
+ * to show because there was nothing.  Decision 40 made the panel a list
+ * of SIX, and the floor target mounts ONE — so five of those rows can
+ * only ever be images that are loaded and not mounted, and there is
+ * nothing on the machine that holds them.  Closing the panel lost them.
+ *
+ * So this is the session's own memory, and the driver has it because
+ * the driver is the only thing here that lives for a session: it is in
+ * the unit table from the first Open until the machine restarts, which
+ * is exactly the lifetime decision 41 asks for and no longer.
+ *
+ * What is kept is WHERE A FILE IS and WHICH FILE IT IS, and nothing
+ * that could be displayed.  The panel re-captures every entry when it
+ * comes back, and what it draws comes from that capture — so a file
+ * that has been replaced, moved or made unreadable in between says so,
+ * rather than being described out of a memory of what it used to be.
+ *
+ * The driver never reads a field of this and never writes one.  It
+ * carries it, the way it carries a mount's imageRefNum, because it may
+ * not call the File Manager and everything in here is a File Manager
+ * question.
+ *
+ * Which is also why the panel reaches it through dCtlStorage rather
+ * than through a Control call.  Prime, Control and Status share one
+ * request queue, and the moments the panel asks — opening, and every
+ * null event — are exactly the moments the Finder is reading the
+ * volumes that are already mounted.  There is nothing here for a queued
+ * call to serialise against, and going through the queue to reach it
+ * would buy nothing and cost the one failure the queue can produce.
+ * `drvr_block` in mac/mm_mac.c, and MACOS-NOTES.md for what that
+ * failure is.
+ */
+#define MM_DRVR_MAX_LOADED 6
+
+typedef struct {
+    /*
+     * The identity: the volume the file is on and the file's own catalog
+     * node ID.  This is not how the file is found — it is how the panel
+     * checks that what it found is the same file it put here.
+     *
+     * Which matters because of what the location below is.  Under System
+     * 6 Standard File hands back a WORKING DIRECTORY reference number,
+     * and a working directory is a table entry with a lifetime of its
+     * own: nothing promises it still means the same folder a quarter of
+     * an hour later.  A location that has quietly come to mean somewhere
+     * else would capture a DIFFERENT FILE and describe it in the row the
+     * user loaded, which is a plausible wrong answer and the kind this
+     * program refuses (decisions 22 and 30a).  So the capture's fileID
+     * and hostVRefNum are compared against these two, and an entry that
+     * fails is dropped rather than shown.
+     */
+    uint32_t fileID;
+    /*
+     * The location, exactly as the panel used it: the pair resolves and
+     * neither half does on its own.
+     */
+    int32_t  dirID;
+    int16_t  vRefNum;
+    int16_t  hostVRefNum;
+    /*
+     * Str63, because that is what a row holds.  Not the 32 bytes an HFS
+     * name needs: the host volume may be Mac OS Extended (decision 38),
+     * where a name can be longer than the 31 characters decision 15
+     * quotes, and a truncated name is a location that finds nothing.
+     */
+    uint8_t  name[64];
+} MMLoadedImage;                  /* 76 bytes, on both ABIs */
+
+/*
  * What the control panel hands the driver to set a mount up.
  *
  * Everything in it was worked out in application context, where the File
@@ -277,6 +351,23 @@ typedef struct MMDriver {
      * MM_DRVR_MAX_MOUNTS, which is only what Open starts by asking for.
      */
     int16_t  maxMounts;
+    /*
+     * The images the panel has loaded, kept for the session.  Written
+     * whole by the panel whenever its list changes and never touched
+     * here — see MMLoadedImage above for why the driver is what holds
+     * it, and decision 41 for why anything does.
+     *
+     * The cost is 458 bytes of System 6 system heap and it is paid at
+     * Open, which is the one moment this block is sized: a machine that
+     * cannot afford it takes a mount slot fewer, through the reserve
+     * check that is already there.  That is the reason it is a field
+     * rather than something allocated when the first image is loaded —
+     * a later allocation would come out of a heap that may by then have
+     * a volume mounted in it, which is decision 40's measurement and the
+     * state where a System 6 allocation failing is a machine that stops.
+     */
+    int16_t  nLoaded;
+    MMLoadedImage loaded[MM_DRVR_MAX_LOADED];
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];

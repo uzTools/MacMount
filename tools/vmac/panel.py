@@ -518,7 +518,8 @@ def await_shutdown(dpy, work, timeout=180):
 # and every stopping point still leaves a photograph behind.
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
-             delete_only=False, by_hand=False, both_only=False):
+             delete_only=False, by_hand=False, both_only=False,
+             survive_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -999,8 +1000,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """What the panel says once the Finder has taken the volume away.
 
         The drive queue entry went with it, and the panel has no record of
-        any of it — decision 28 — so this is the panel deriving the whole
-        state from the machine a second time.
+        the MOUNT — decision 28 — so this is the panel deriving that from
+        the machine a second time.  What it does inherit is the image
+        being loaded (decision 41), which is why the row is still there
+        afterwards with its button back to Mount rather than gone: a row
+        that vanished when its volume did would be a row about a file
+        that is still perfectly well where it was.
 
         On System 6 the panel is still open behind the desktop and this
         brings it forward; on System 7 the Trash comes later in the run,
@@ -1066,6 +1071,71 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("volume-2-on-desktop", settle=3.0)
         mac.click(*MOUNTED_DISK[system], count=2)
         mac.shot("volume-2-window", settle=4.0)
+
+    def mount_row_1():
+        """Mount the SECOND image, from its own row, with nothing else up.
+
+        Not mount_second_row, which belongs to --both and dismisses the
+        floor's "room for one volume at a time" box after it: here there
+        is no first volume, so the mount succeeds and there is no box.  A
+        step that put a click where an OK button was not would land it in
+        the list.
+
+        The second row rather than the first, so that the reopened panel
+        has one row of each kind and has to tell them apart: a panel that
+        restored the list but attached the volume to whichever row came
+        first shows it in row 0 and fails here.
+        """
+        mac.click(*row_click(system, 1))
+        mac.shot("row-1-selected", settle=1.5)
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("mounted", settle=3.0)
+
+    def mount_row_0():
+        """Mount the FIRST image too, on a machine that can hold two.
+
+        Only where the heap allows it, which is System 7: the floor takes
+        one mount slot at Open (decision 40) and the second Mount there is
+        refused by name, which is a different run's question.
+
+        What it buys is the case the Plus cannot reach at all. With one
+        volume up, a panel that matched volumes to rows by position rather
+        than by identity is right by accident; with two, it has to get
+        both right, and getting them the wrong way round is a panel that
+        offers to unmount the other image.
+        """
+        mac.click(*row_click(system, 0))
+        mac.shot("row-0-selected", settle=1.5)
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("mounted-first", settle=3.0)
+
+    def mounted_row_after_reopen():
+        """Click the MOUNTED row, in a panel that has just opened.
+
+        What it has to show is a row that knows what it is: the image's
+        own name and description rather than "(volume)" and "Mounted
+        before this visit.", the button reading Unmount, and Unload grey
+        because the open image file is what stops the image being deleted
+        out from under the volume.  Before decision 41 the first of those
+        was wrong and the third could not be right, there being no image
+        behind the row to unload.
+        """
+        mac.click(*row_click(system, 1))
+        mac.shot("mounted-row-selected", settle=2.0)
+
+    def select_first_row():
+        """Click the row that is only loaded, in a panel that has just
+        opened.
+
+        The half of the restore that a photograph of the list does not
+        prove on its own: the row is not just drawn, it is a row — the
+        selection lands on it, Unload comes alive because its image has no
+        volume, and Mount is offered because there is a file behind it to
+        capture again.  A row restored without a location would look
+        identical here and have both controls greyed.
+        """
+        mac.click(*row_click(system, 0))
+        mac.shot("restored-row-selected", settle=2.0)
 
     def mount_second_row():
         """Mount the second image, from ITS OWN row.
@@ -1303,6 +1373,46 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         return steps + [("volwindow", open_image_volume),
                         ("after", reactivate_after_teardown),
                         ("close", close_panel), ("log", log_app)]
+
+    if survive_only:
+        # The list surviving the panel being CLOSED, which is decision 41
+        # and is the one thing no other run here can show.
+        #
+        # Two images are loaded and the second one is mounted, so the
+        # reopened panel has both kinds of row to get right at once: a row
+        # that is merely loaded, which nothing on the machine holds and
+        # which used to vanish altogether; and a row whose volume is up,
+        # which used to come back as "(volume)" / "Mounted before this
+        # visit." with no name, no description, and nowhere to go once it
+        # was unmounted.
+        #
+        # It targets the case rather than the average (decision 24).  The
+        # image that is mounted is the SECOND one, so a panel that
+        # restored the list but matched the volume to the wrong row shows
+        # it in row 0 and fails here; and the row that is merely loaded is
+        # clicked afterwards, because a restored row that cannot be
+        # selected and acted on is a picture rather than a list.
+        #
+        # The floor is where it has to run: the driver has one mount slot
+        # on a Macintosh Plus at 1 MB (decision 40), so five of the six
+        # rows there can only ever be images that are loaded and not
+        # mounted — which is what makes losing them on close matter at all.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("load2", choose_second)]
+        # System 7 can hold two volumes, so it mounts both and the
+        # reopened panel has to put each one back on its own row.  The
+        # floor mounts one, so there the second row is the mounted one
+        # and the first is the row that is only loaded — which is the
+        # question that machine is for.
+        if system != "6":
+            steps += [("mount1", mount_row_0)]
+        return steps + [("mount2", mount_row_1),
+                        ("close", close_panel), ("reopen", reopen),
+                        ("row1", mounted_row_after_reopen),
+                        ("row0", select_first_row),
+                        ("close2", close_panel), ("log", log_app)]
 
     if both_only:
         # Two images mounted AT ONCE, which is the thing the list exists
@@ -1676,6 +1786,8 @@ def photo_tag(args):
     tag = "sys" + args.system
     if getattr(args, "both", False):
         tag += "-both"
+    if getattr(args, "survive", False):
+        tag += "-survive"
     # The whole name, extension and all.  A .bin and the .cue beside it
     # share a stem, and a run of each is a run of two different things —
     # one mounts and one is refused by name — so a tag made from the stem
@@ -1765,6 +1877,13 @@ def main():
                          "boot in less")
     ap.add_argument("--both", action="store_true",
                     help="load two images and mount BOTH, at the same time")
+    ap.add_argument("--survive", action="store_true",
+                    help="load two images, mount the second, CLOSE the "
+                         "Control Panel and open it again.  What it asks "
+                         "is whether the list is still there: the loaded "
+                         "row that nothing on the machine holds, and the "
+                         "mounted row with its own name on it rather than "
+                         "\"(volume)\"")
     ap.add_argument("--unload", action="store_true",
                     help="load an image and let it go again, and stop "
                          "there.  Nothing is mounted: what this asks is "
@@ -2103,7 +2222,7 @@ def main():
                                    args.unload, args.getinfo,
                                    args.install, args.reactivate,
                                    args.delete_image, args.by_hand,
-                                   args.both):
+                                   args.both, args.survive):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

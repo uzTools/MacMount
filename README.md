@@ -245,6 +245,34 @@ Makefile expects it in `/opt/Retro68-build/toolchain`, overridable with
 `RETRO68=`. Regenerating the fixtures needs `hfsutils`, which Retro68
 already builds. Neither is needed for `make test`.
 
+### Two things about the cdev build that will waste your afternoon
+
+Both of these cost one, so they are written down rather than rediscovered.
+
+**The cdev is near the reach of a 16-bit displacement.** `-mpcrel` is what
+makes the panel a code resource at all (no absolute addresses, no A5), and
+the displacement it emits reaches about 32 KB. The cdev is 38 KB. So it is
+not the total size that fails a link but the **distance between two
+particular objects**, and the failure says so:
+
+    relocation truncated to fit: R_68K_PC16 against symbol `mm_log_tail'
+
+`CDEV_OBJ` in the Makefile therefore puts `mm_log.o` immediately after the
+panel's own objects rather than in alphabetical order among the core,
+because the panel calls the log directly. When this happens again, read
+which two symbols the linker named and put those two nearer each other —
+shuffling blindly will move some other pair apart.
+
+**`MAC_DEFS` is a dependency, and it has to be.** Make decides by
+timestamp and cannot see a flag, so `make cdev MAC_DEFS=-DSOMETHING`
+after an ordinary build will happily leave the old object in place and
+link the old code — silently, with no warning and a plausible binary at
+the end of it. That cost a run on an emulated machine which reproduced
+the fault it was built to diagnose and produced no diagnosis, because the
+diagnostic was not in the binary. `build/m68k/mac_defs.stamp` closes it:
+the flag's value is a file, the object depends on the file, and the file
+changes only when the value does.
+
 ## Layout
 
 | path | what |
@@ -265,6 +293,7 @@ already builds. Neither is needed for `make test`.
 | `tools/vmac/probe.py` | builds the disks and runs the probe under Mini vMac — a Macintosh Plus, System 6.0.8 to 7.5.3; `--catalog` takes the catalog route to the image's extents on a machine whose file control blocks are readable, which is the route Mac OS 9 has no choice about |
 | `tools/vmac/panel.py` | boots with the Finder and works the mouse on the panel |
 | `tools/vmac/hfsvol.py` | the test volume, contiguous or deliberately in holes |
+| `tools/vmac/marks.py` | reads the panel's screen marks back off a photograph — build the cdev with `make cdev MAC_DEFS=-DMM_CDEV_SCREEN_MARKS=1` and it paints its progress up the left edge, which is the only thing that survives a machine the panel has stopped |
 | `tools/bii/probe.py` | the same probe on Mac OS 8.1, on a Quadra 650 under Basilisk II |
 | `tools/bii/panel.py` | and the panel there, by the mouse — the only tier above the Plus that can press a button |
 | `tools/qemu/panel.py` | the panel on Mac OS 9.2.2, on a Power Macintosh G4 under QEMU |

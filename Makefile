@@ -192,15 +192,53 @@ $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
+# MAC_DEFS is for diagnostic builds and is empty in every ordinary one.
+# -DMM_CDEV_SCREEN_MARKS=1 makes the panel paint its progress up the left
+# edge of the screen, which is the only thing that can be read back off a
+# machine the panel has stopped -- see mm_cdev_mark in mac/mm_cdev.c.
+MAC_DEFS ?=
+
+# The flag is a DEPENDENCY, through a stamp file that only changes when
+# its contents do.
+#
+# Make decides by timestamp and cannot see a flag, so `make cdev
+# MAC_DEFS=...` after an ordinary build leaves the old object in place and
+# links the old code, silently.  That is not a hypothetical: it cost a run
+# on a real emulated machine, which reproduced the fault it was built to
+# diagnose and produced no diagnosis, because the diagnostic was not in
+# the binary.  An hour to find out.
+.PHONY: force
+$(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
+	@echo '$(MAC_DEFS)' | cmp -s - $@ 2>/dev/null \
+	    || echo '$(MAC_DEFS)' > $@
+
 $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h driver/mm_drvr.h \
-                         $(CORE_HDR) | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+                         $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
+                         | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
 
 $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
 
+# mm_log.o is pulled to the FRONT of the core objects, and that is not
+# cosmetic: it is what makes this link.
+#
+# -mpcrel gives a 16-bit displacement, so a call can reach about 32 KB.
+# The cdev is 38 KB and mm_cdev.o is first, so an object at the far end
+# of the core is out of reach from the panel's own code -- and mm_log.o
+# was 11th of 18, about 30 KB away, which put `do_mount`'s reference to
+# `mm_log_tail` just past the edge: "relocation truncated to fit,
+# R_68K_PC16".  The panel calls the log directly (say_logged, driver_log),
+# so it belongs next to the panel rather than in alphabetical order.
+#
+# This buys room; it does not remove the limit.  The next thing that
+# grows the cdev may move a different pair apart, and the answer then is
+# to look at which two and why -- not to shuffle blindly.
+CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o \
+                $(filter-out $(M68K_BUILD)/mm_log.o,$(CORE_M68K_OBJ))
+
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
-           $(M68K_BUILD)/mm_mac.o $(CORE_M68K_OBJ)
+           $(M68K_BUILD)/mm_mac.o $(CDEV_CORE_OBJ)
 
 $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
 	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0 --gc-sections \

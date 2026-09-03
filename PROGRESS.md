@@ -3485,3 +3485,132 @@ but a quotable sentence gets quoted.
 
 *Cost: no code changed.* Three boots and three sequences, about ten
 minutes of an idle host.
+
+## M57 — the list survives the panel closing, and a mounted image is never read twice
+
+Decision 40 made the panel a list of six images and decision 40 also
+measured what the floor mounts: **one**. Those two together are what
+this milestone is about — on a Macintosh Plus five of the six rows can
+only ever hold images that are loaded and not mounted, and a loaded row
+holds no open file by design, so nothing on the machine held them.
+Closing the Control Panel wiped the list. Under System 6 the panel is a
+desk accessory you close to get back to work, so "mount, close, use it,
+come back, unmount, mount the next" is not an edge case there; it is the
+only sequence the machine allows.
+
+**The worse half was the row that did survive.** A volume found on the
+drive queue could only be shown as `(volume)` / "Mounted before this
+visit." — no name, no description, no Unload, and nowhere to go once it
+was unmounted. That one needed no memory at all, only a question nobody
+had asked: the driver has carried each mount's image file reference
+number since the first mount and only ever handed it back on the way
+out. `mm_mac_mount_file_ref` reads it while the mount is **up**, and
+`PBGetFCBInfo` on it gives the volume, the directory, the name and the
+file's catalog node ID — a whole row.
+
+**Where the list lives is the driver**, because the driver is the only
+thing here with a session's lifetime: in the unit table from the first
+Open until the machine restarts. `MMLoadedImage` is a location and an
+identity and nothing that could be displayed, and every entry is
+**captured again** before its row is drawn — so an image replaced or
+moved in between says so rather than being described out of a memory of
+what it used to be.
+
+**The identity is the part that makes a remembered location safe.**
+Under System 6 Standard File hands back a working directory reference
+number, and nothing promises it still means the same folder a quarter of
+an hour later; a location that had come to mean somewhere else would
+capture a different file and describe it in the row the user loaded.
+So the capture's `fileID` and `hostVRefNum` are compared against the
+entry's and a mismatch is dropped, never drawn. The same comparison
+matches a mounted volume to its row — by number, never by name.
+
+**It is a field in `MMDriver` rather than an allocation made when the
+first image is loaded**, and that is the choice worth recording. The
+block is sized once, at Open, when the heap is at its emptiest and
+decision 40's reserve check already decides what the machine can afford;
+a Plus that could not spare the 458 bytes would take a mount slot fewer
+through machinery that is already there. An allocation made later would
+come out of a heap that may by then have a volume in it, which is where
+a System 6 allocation failing is a machine that stops.
+
+*Run at the floor,* `tools/vmac/panel.py --survive`, System 6.0.8 on a
+Macintosh Plus at 1 MB: two images loaded, the second mounted, the panel
+closed and opened again. Both rows back with their own names and
+descriptions; the mounted one reading Unmount with Unload grey; the
+loaded one reading Mount with Unload live; the volume matched to row 1
+and not to row 0. The driver's log holds `loaded 1` and `loaded 2` and
+no third — the reopened panel dropped nothing and had nothing to build,
+so it wrote nothing back.
+
+**And the panel reaches that block directly rather than through the
+driver's request queue, which is what the machine had to say about it.**
+The first version used a Control call and two Status calls. Prime,
+Control and Status share one queue, so a Status call reaches a driver
+with a read outstanding only after that read finishes — and the moments
+the panel asks are when it opens and on every null event, which are
+exactly the moments the Finder is reading whatever is already mounted.
+On System 7.0.1 **with two volumes up**, opening the panel bombed the
+Finder with an illegal instruction: once in two runs, against a build
+without any of this that opened cleanly twice. The mechanism was never
+pinned down and the fix is not aimed at it — it is aimed at the class,
+which is a queued call made at the moment the queue is busiest. There
+was nothing for the queue to serialise anyway: the driver never reads
+the list and never writes it. `drvr_block` in `mac/mm_mac.c` takes the
+route `mm_mac_log_read` already takes when the driver is busy, and takes
+it always. `MACOS-NOTES.md` has it as an entry.
+
+**And a bomb, found by going looking for one, and eventually named.**
+Reopening the panel on System 7.0.1 with **two** volumes mounted stopped
+the Finder with an illegal instruction, about half the time — a case no
+run had ever reached, because the floor mounts one volume and every other
+sequence reopens with at most one up.
+
+**What it turned out to be: re-reading an image file while its own volume
+is mounted through us.** Not the request queue, not the stack, not where
+the capture runs. Four builds of the same sequence, and the middle one is
+the result:
+
+| | runs | bombed |
+|---|---|---|
+| the capture inside `initDev`, as this milestone first wrote it | 7 | 4 |
+| the same capture, MOVED to the first null event | 3 | 1 |
+| no capture at all | 5 | 0 |
+| capture for unmounted rows only — what ships | 6 | 0 |
+
+**Moving it did not help**, and that is what killed the stack-depth and
+window-creation theories in a single run and left only the operation
+itself. The fix is the smallest thing that follows: `describe_rows`
+captures a row when its volume is down and not otherwise. A mounted row
+was never getting anything from that capture — its identity comes from
+the driver handing back the reference number of the file it is serving,
+and `PBGetFCBInfo` turns that into a file number, which is stronger than
+a re-read. It says "Mounted." until the volume goes, and is described
+like any other row when it does.
+
+**The diagnosis had to come from taking things away, because looking
+changed it.** A build with the panel's screen marks compiled in went
+seven runs without a bomb against four-in-seven without them: 190 bytes
+and twelve call sites were enough to hide it. So the marks — built for
+exactly this — could not catch it. `MACOS-NOTES.md` says so where the
+next person will look.
+
+**Two false trails are recorded rather than quietly dropped**, because
+each looked certain at the time: the driver's request queue (the calls
+were removed anyway, for their own reasons, and the bomb continued), and
+host load (bombs and clean runs happened under both). **And two mistakes
+of mine cost runs.** `make` cannot see a compiler flag, so a diagnostic
+build silently linked the old object and photographed a bomb with no
+diagnostic in it. And a wait loop matched its own command line and spun
+for fifteen minutes looking like a test. Both are fixed — a stamp file
+and a bracketed pattern — and the first is in the README under "Two
+things about the cdev build that will waste your afternoon", with the
+`-mpcrel` reach beside it.
+
+*Cost:* `.MacMount`'s state block 5656 → 6114 bytes with one mount slot,
+its code 5685 → **5699** — fourteen bytes, because going direct left the
+driver with no code to write for any of this — and the cdev 36480 →
+38580. It still took its mount slot at Open at the 1 MB floor with the
+Finder resident. Two duplicated copies of the Mac OS Extended capture
+retry went at the same time — `capture_row` in `mac/mm_cdev.c` — because
+there were about to be three.
