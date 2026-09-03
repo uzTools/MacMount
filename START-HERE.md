@@ -1,15 +1,14 @@
 # START HERE
 
-**This file holds no facts, no state and no decisions. It holds only
-where things are.** If you are tempted to record something here, it
-belongs in the file that owns it — and a routing file that starts
-carrying content is a fifth thing to keep true. `CLAUDE.md` decision 29 is
-why.
+**This file holds no facts, no state and no decisions. It holds only where
+things are.** If you are tempted to record something here, it belongs in
+the file that owns it — a routing file that starts carrying content is a
+sixth thing to keep true. `CLAUDE.md` decision 29 is why.
 
-`CLAUDE.md` is already in your context: it has the constraints, the
-settled decisions, and a short statement of where the project stands. That
-is everything you need in order to *not break something*. This file is for
-finding the rest without reading 95,000 tokens of it.
+`CLAUDE.md` is already in your context: the constraints, the settled
+decisions, and a short statement of where the project stands. That is
+everything you need in order to *not break something*. This file is for
+finding the rest without reading all of it.
 
 ## Read what your task needs, not everything
 
@@ -30,10 +29,10 @@ rule is not task-scoped and never was.
     grep -n '^#' MACOS-NOTES.md      # every heading, with its line number
     sed -n '584,606p' MACOS-NOTES.md  # the one entry, at the numbers that gave
 
-`MACOS-NOTES.md` needs no index of its own: it is 60 entries whose
+`MACOS-NOTES.md` needs no index of its own: it is sixty entries whose
 *headings are the facts*, so grepping the headings tells you whether the
 thing you are about to do has already cost somebody an afternoon. Do that
-before touching driver or Mac code, every time. It costs about 400 tokens.
+before touching driver or Mac code, every time.
 
 ## Where each thing lives
 
@@ -41,23 +40,22 @@ before touching driver or Mac code, every time. It costs about 400 tokens.
 catch. Read this before reading any other table in that file, or a green
 row will mean more than it should.
 
-`VERIFIED.md` § `Never run anywhere` — the gaps, including the ones
-nothing can close. Read it before proposing work that assumes coverage.
+`VERIFIED.md` § `Never run anywhere` — the gaps, including the ones nothing
+can close. Read it before proposing work that assumes coverage.
 
 `OPEN_ITEMS.md` § `1. Out of scope, on purpose` — what is deliberately not
 being built, with the reasoning. Read it before proposing a format, a
 container or a feature; several entries exist because the thing was
 proposed and refused for a reason that is not obvious.
 
-`OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` —
-every open item, each with what would close it, **and nothing that is
-closed**: the file's own header has that rule and what to check before
-deleting a section. §2.4 writing (parked), §2.7 the log reader, §2.8
-image formats, §2.9 MFS on Mac OS 8 and 9, §2.10 dragging a file onto the
-panel.
+`OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
+open item, each with what would close it, **and nothing that is closed**:
+§2.4 writing (parked), §2.7 the log reader, §2.8 image formats, §2.9 MFS on
+Mac OS 8 and 9, §2.10 dragging a file onto the panel, §2.11 the image file
+on Mac OS 9, §2.12 the row icons (design only).
 
-So a section here is work to do. What has been *done* is in `VERIFIED.md`
-and `PROGRESS.md`, and looking for it in this file will not find it.
+So a section there is work to do. What has been *done* is in `VERIFIED.md`
+and `PROGRESS.md`, and looking for it in that file will not find it.
 
 `README.md` § `The central contract` — the extent map and the address
 formula, if you need them in prose rather than from `include/macmount.h`.
@@ -81,26 +79,28 @@ a machine stops with nothing on the screen.
 | the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45, M53, M54 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
 | MFS | M25, M54, M55 |
-| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M50, M51, M52, M54, M55, M57 |
+| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57 |
 | dragging a file onto the panel | M58, M59, M60 |
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17, M55 |
 | writing and the shadow (parked) | M26, M27, M28 |
-| systems and machines above the Plus | M11, M29, M30, M31, M36, M37, M46 |
+| systems and machines above the Plus | M29, M30, M31, M36, M37, M46 |
 
-The recent ones carry the most that is still true: M26 onward is where the
-program as it stands was decided.
+M52a and M52b sit between M52 and M53 and are the panel's list becoming
+selectable; the table above cannot name them, because it only carries plain
+milestone numbers.
+
+The recent entries carry the most that is still true: M26 onward is where
+the program as it stands was decided.
 
 ## What this costs
 
-`CLAUDE.md` is loaded for you whatever happens, and is about 14,000
-tokens. This file is about 1,300, and a targeted section runs from 300
-(one `MACOS-NOTES.md` entry) to about 1,200 (an `OPEN_ITEMS.md` item). So
-an ordinary session starts at roughly 16,000 tokens rather than the 95,000
-that reading the four state files and the README in full at session start
-costs.
+`CLAUDE.md` is loaded for you whatever happens. This file is about 1,100
+tokens, and a targeted section runs from 300 (one `MACOS-NOTES.md` entry)
+to about 900 (an `OPEN_ITEMS.md` item). So an ordinary session starts at
+roughly a tenth of what reading the five state files in full would cost.
 
 That trade is only safe because the things you must not get wrong — the
 constraints and the settled decisions — are in `CLAUDE.md` and are already
-loaded. Everything routed from here is evidence and history, which you
-read when the task touches it.
+loaded. Everything routed from here is evidence and history, which you read
+when the task touches it.
