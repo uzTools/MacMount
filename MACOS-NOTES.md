@@ -1778,6 +1778,29 @@ has to happen **before** the drag sender is installed, or the sender takes
 that drag and the Finder never sees it — which is its own small lesson
 about testing a thing that intercepts the input you are testing with.
 
+### Retro68 has no `Drag.h`, and the selectors must be transcribed
+
+*Found on:* the build, and it would have been found on Mac OS 8.1.
+
+The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,
+0xABED — with a routine number in D0: `MOVEQ #n,D0` then the trap, which
+Apple's header writes as `TWOWORDINLINE(0x70nn, 0xABED)`. Retro68's
+headers do not include `Drag.h` and Multiverse has no definition for it,
+so anything using the Drag Manager here declares the calls itself.
+
+**Do not derive the numbers.** A wrong routine number on a live trap is
+not an error code, it is a machine that stops — and there is no way to
+probe for the right one. The ones in `mac/mm_drag.c` are copied from
+Apple's `Drag.h` (Universal Interfaces, Mac OS 9 / QuickTime 6.0.2):
+install tracking 0x7001, install receive 0x7002, remove tracking 0x7003,
+remove receive 0x7004, count items 0x700E, item reference 0x700F, flavor
+size 0x7013, flavor data 0x7014, show hilite 0x701E, hide hilite 0x701F.
+`dragNotAcceptedErr` is -1857, from `MacErrors.h`.
+
+`M68K_INLINE(0x7002, 0xABED)` — from Multiverse.h, which every Retro68
+Mac header pulls in — is the same thing as Apple's `TWOWORDINLINE`, and
+`pascal` works on this compiler for both the calls and the callbacks.
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —

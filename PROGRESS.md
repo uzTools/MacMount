@@ -3683,3 +3683,49 @@ resource's own code and not only to resident structures.
 *What is not done and is named rather than implied:* System 7.5 and later
 have a Drag Manager, the sender stands aside there, and nothing has taken
 its place — a receive handler is the next commit, not this one.
+
+## M59 — the other door: the system's own Drag Manager
+
+M58 left a hole it named: where a Drag Manager exists the sender stands
+aside, and on those systems nothing took its place. This is what takes
+its place, and it is Apple's rather than ours — a tracking handler and a
+receive handler registered on the panel's window, and the Finder doing
+the sending.
+
+**Both doors write the same slot.** `record_drop` was factored out of the
+sender's tail and is now the one writer; the panel asks `mmd_take_drop`
+on a null event and cannot tell which door a file came in by. That is
+what stops "dragging works" from meaning two different things depending
+on the machine, and it is decision 12 read the way it is meant: one
+feature gated by capability, not two of them.
+
+The receive handler pulls the `flavorTypeHFS` data, which is an
+`HFSFlavor`, which contains an `FSSpec` — a volume, a parent directory
+and a name. That is exactly what `load_file` takes, so a dropped file
+loads through the call a file chosen in Standard File loads through.
+
+**Retro68 ships no `Drag.h`, and the way that was answered is the point.**
+The Drag Manager's whole 68K interface is one trap, `_DragDispatch`
+(0xABED), with a routine number in D0. Guessing those numbers would not
+produce a wrong answer, it would produce a stopped machine — so they are
+**transcribed** from Apple's own `Drag.h` (Universal Interfaces, Mac OS 9
+/ QuickTime 6.0.2) with its inline sequences copied exactly, and
+`dragNotAcceptedErr` from `MacErrors.h` beside it. The provenance is in
+the comment at the declarations, because the next reader's question will
+be "where did 0x7002 come from".
+
+*Run:* `tools/bii/panel.py --drop`, Mac OS 8.1 on a Quadra 650 — a Finder
+window on the test volume, the image dragged out of it and dropped on the
+panel behind it, the row appearing, and then mounted and opened. The
+panel also still opens and mounts on **Mac OS 9.2.2**, where a control
+panel is its own process and the Drag Manager is a different
+implementation, and at the **System 6 floor**, where none of this code
+can run at all — both doors' runs pass there.
+
+*Cost:* the cdev 43096 → **43756**, 660 bytes, and the floor still opens
+the panel and mounts.
+
+*What is left is in `OPEN_ITEMS.md` §2.10*: a drag of more than one file
+is refused whole rather than partly taken, nothing has driven the mouse
+on System 7.5.3 itself, and the drag highlight is the one part no
+photograph can show.

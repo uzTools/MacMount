@@ -15,8 +15,15 @@
 #include <Dialogs.h>
 #include <Windows.h>
 
-void    mmd_install(void);
-void    mmd_remove(void);
+/*
+ * `onto` is the panel's own window, and it is what a drop is aimed at.
+ * The sender resolves a drop by walking the window list and needs no
+ * argument; the system's Drag Manager registers handlers per window and
+ * does.  One signature serves both, because which of the two runs is not
+ * the caller's business.
+ */
+void    mmd_install(WindowPtr onto);
+void    mmd_remove(WindowPtr onto);
 void    mmd_idle(void);
 Boolean mmd_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name);

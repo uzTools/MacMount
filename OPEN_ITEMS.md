@@ -561,12 +561,38 @@ File Manager nothing when the window is opened. `MACOS-NOTES.md`,
 "Opening a volume's window asks the File Manager nothing", and the
 harness lesson beside it.
 
+**And where the system has its own, that is what runs.** `mmd_install`
+registers a tracking handler and a receive handler on the panel's window
+and the Finder does the sending — the same two calls Apple's own
+documentation names, `InstallTrackingHandler` and `InstallReceiveHandler`.
+The receive handler pulls the `flavorTypeHFS` data, which is an FSSpec,
+which is a volume and a directory and a name: exactly what `load_file`
+takes. **Both doors write the same slot**, so the panel asks one question
+and cannot tell which one a file came in by.
+
+*Measured:* `tools/bii/panel.py --drop`, Mac OS 8.1 on a Quadra 650 —
+dragged out of a Finder window onto the panel, loaded, mounted, and the
+volume opened. And the panel still opens and mounts on Mac OS 9.2.2,
+where a control panel is its own process, and at the System 6 floor,
+where none of this code can run at all. +660 bytes of cdev.
+
 What is left:
 
-- **Nothing for System 7.5 and later.** The sender stands aside there, so
-  those systems have no drag at all until a Drag Manager receive handler
-  is written. That is the supported, documented path and it is small; the
-  seam is the same Gestalt call.
+- **A drag of more than one file is refused whole.** The panel's slot
+  holds one drop and `load_file` takes one image, so three files could
+  only load one of the three — a plausible wrong answer, which is the
+  kind this refuses. What it costs is that the user has to drag them one
+  at a time; what would close it is a queue of drops rather than a slot,
+  which is a change to `MMD_RECV` and to `mmd_take_drop` and nothing else.
+- **Nothing has driven the mouse on System 7.5.3 itself.** That is the
+  lowest system with a Drag Manager as standard, and the receiver is
+  measured one tier above it (8.1) and one tier above that (9.2.2, by
+  install rather than by drag). `tools/vmac/panel.py` has no 7.5 tier —
+  `probe.py` does — and adding one is a coordinate table, not a question.
+- **The highlight is not in any photograph.** `ShowDragHilite` runs on
+  entering the window and a still taken after the drop cannot show it. It
+  is the one part of this whose failure would be invisible rather than
+  loud.
 - **An item the Finder has never placed cannot be picked up on 7.0.1.**
   Its `fdLocation` is `0,0` and the offset that would find the position in
   the Finder's heap cannot be calibrated on a disk whose icons are all in

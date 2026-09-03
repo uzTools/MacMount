@@ -99,6 +99,16 @@ TRASH_CONFIRM = (463, 180)
 # behind it can be seen again.
 VOLUME_WINDOW_CLOSE = (17, 35)
 
+# --drop: the test volume's icon on the desktop, the image inside its
+# window, and where the image is let go.
+#
+# The drop target is anywhere in the panel's window — the receive handler
+# is registered on the window and the whole of it accepts — so it is
+# chosen to be readable and to be nowhere near a control.
+MMTEST_ICON = (463, 178)
+IMAGE_ICON = (42, 85)
+DROP_TARGET = (215, 310)
+
 # Getting the panel BACK after it has been closed, which is what
 # --survive is for.  The cdev is in the System Folder's Control Panels
 # folder as well as in Startup Items (build_boot), so the Apple menu
@@ -151,6 +161,8 @@ SF_CANCEL_BTN = (352, 193)
 # tools/vmac/panel.py takes on System 7 and for the same reason.
 STEPS = ["boot", "panel", "chooser", "desktop", "volume", "chosen",
          "loaded", "mounted", "opened", "trashed",
+         # --drop's, which is its own sequence for the same reason
+         "mmtest", "drop", "front",
          # --survive's, which are a different sequence and not extra
          # steps on the end of this one
          "first", "second", "mount", "close", "reopen", "row0"]
@@ -269,6 +281,41 @@ def sequence(mac, args, work, boot):
         # place that can be seen.
         mac.click(*args.volume_icon, count=2)
         shot("volume-window", settle=3.0)
+
+    def mmtest_step():
+        """Open the test volume in the Finder, which is where the drag
+        starts.
+
+        The panel is left open behind it, because a drop is by definition
+        made into a window that is not frontmost.
+        """
+        mac.click(*MMTEST_ICON, count=2)
+        shot("mmtest-window", settle=3.0)
+
+    def drop_step():
+        """Drag the image out of the Finder's window and onto the panel.
+
+        Nothing of ours is doing the dragging here.  Mac OS 8.1 has a
+        Drag Manager, so `mmd_install` stood aside, registered a tracking
+        handler and a receive handler on the panel's window and left the
+        Finder to it — which is the whole point: the same gesture, the
+        same result, and the code that makes it possible on a Macintosh
+        Plus is not running at all.
+        """
+        mac.drag(IMAGE_ICON[0], IMAGE_ICON[1], *DROP_TARGET)
+        shot("image-dropped", settle=4.0)
+
+    def front_step():
+        """Close the Finder's window, which puts the panel back in front.
+
+        The drop was made into a window that was BEHIND another one,
+        which is what a drop is; pressing Mount afterwards needs the
+        panel in front, and its title bar is under the Finder's window.
+        Closing that window is the shortest way there and costs nothing
+        the run is testing.
+        """
+        mac.click(*VOLUME_WINDOW_CLOSE)
+        shot("panel-in-front", settle=2.5)
 
     def trashed_step():
         if args.unmount:
@@ -391,6 +438,16 @@ def sequence(mac, args, work, boot):
     def out_step():
         trashed_step()
 
+    if args.drop:
+        # An image loaded by being dragged onto the panel, on a system
+        # that has its own Drag Manager — the other half of
+        # OPEN_ITEMS.md 2.10, and the half that is Apple's rather than
+        # ours.  No Standard File in it anywhere.
+        return [("boot", boot_step), ("panel", panel_step),
+                ("mmtest", mmtest_step), ("drop", drop_step),
+                ("front", front_step),
+                ("mounted", mounted_step), ("opened", opened_step)]
+
     if args.survive:
         return [("boot", boot_step), ("panel", panel_step),
                 ("first", survive_first_step),
@@ -418,6 +475,10 @@ def main():
     ap.add_argument("--until", default=None, choices=STEPS,
                     help="stop after this step, with its photograph taken")
     ap.add_argument("--work", default=None)
+    ap.add_argument("--drop", action="store_true",
+                    help="load an image by DRAGGING it out of a Finder "
+                         "window and onto the panel, through the system's "
+                         "own Drag Manager — OPEN_ITEMS.md 2.10")
     ap.add_argument("--survive", action="store_true",
                     help="load TWO images, mount the second, CLOSE the "
                          "panel and open it again from the Apple menu.  "

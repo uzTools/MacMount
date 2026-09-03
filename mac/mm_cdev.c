@@ -2953,7 +2953,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          */
         if (made != cdevMemErr && made != cdevResErr &&
             made != cdevUnset && made != cdevGenErr)
-            mmd_install();
+            mmd_install((WindowPtr)dlg);
         return made;
     }
 
@@ -3186,7 +3186,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * pointing at it would be a crash at the next mouse-down, which
          * is immediately.
          */
-        mmd_remove();
+        mmd_remove((WindowPtr)dlg);
         /*
          * The volumes stay mounted.  Closing the panel is not unmounting,
          * and a control panel that tore down the user's volumes because

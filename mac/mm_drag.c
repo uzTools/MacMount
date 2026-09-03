@@ -985,6 +985,36 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
  * current — which is why the ring is read straight out of the code
  * resource and nothing is passed in.
  */
+/*
+ * A drop, written where the panel will find it.
+ *
+ * One slot, and one writer at a time: there are two ways a file can be
+ * dropped on this panel — the sender below, and the system's own Drag
+ * Manager where there is one — and the whole point of them is that the
+ * panel cannot tell which happened. Both end here.
+ */
+static void record_drop(long window, short vol, long dirID,
+                        const unsigned char *name)
+{
+    short n = (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
+    short len, i;
+
+    n = (short)(n + 1);
+    MMD_RECV[0] = (unsigned char)((n >> 8) & 0xFF);
+    MMD_RECV[1] = (unsigned char)(n & 0xFF);
+
+    set_blob_long(&MMD_RECV[2], window);
+    MMD_RECV[6] = (unsigned char)((vol >> 8) & 0xFF);
+    MMD_RECV[7] = (unsigned char)(vol & 0xFF);
+    set_blob_long(&MMD_RECV[8], dirID);
+
+    len = (short)name[0];
+    if (len > 38)
+        len = 38;
+    for (i = 0; i <= len; i++)
+        MMD_RECV[12 + i] = (i == 0) ? (unsigned char)len : name[i];
+}
+
 void mmd_track(long packed);
 
 void mmd_track(long packed)
@@ -995,7 +1025,6 @@ void mmd_track(long packed)
     Point      start, local, at;
     unsigned char name[40];
     Rect       r;
-    short      i;
     long       dirID = 0;
     short      vol = 0;
     long       guard;
@@ -1334,7 +1363,6 @@ void mmd_track(long packed)
     {
         WindowPeek dw;
         Point      dl;
-        short      len;
 
         for (dw = *(WindowPeek *)kWindowListAddr; dw != 0;
              dw = (WindowPeek)dw->nextWindow) {
@@ -1350,21 +1378,7 @@ void mmd_track(long packed)
                 break;
         }
 
-        len = (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
-        len = (short)(len + 1);
-        MMD_RECV[0] = (unsigned char)((len >> 8) & 0xFF);
-        MMD_RECV[1] = (unsigned char)(len & 0xFF);
-
-        set_blob_long(&MMD_RECV[2], (long)dw);
-        MMD_RECV[6] = (unsigned char)((vol >> 8) & 0xFF);
-        MMD_RECV[7] = (unsigned char)(vol & 0xFF);
-        set_blob_long(&MMD_RECV[8], dirID);
-
-        len = (short)name[0];
-        if (len > 38)
-            len = 38;
-        for (i = 0; i <= len; i++)
-            MMD_RECV[12 + i] = (i == 0) ? (unsigned char)len : name[i];
+        record_drop((long)dw, vol, dirID, name);
     }
 
 
@@ -1577,16 +1591,223 @@ static void pair_open_windows(void)
 
 
 /* ------------------------------------------------------------------ */
+/* The other door: the system's own Drag Manager                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Where a Drag Manager exists, everything above is the wrong way to do
+ * this, and this is the right one: two handlers registered on the panel's
+ * window, and the system does the sending.
+ *
+ * It is here rather than in a file of its own because of where the two
+ * meet.  Both write `record_drop`, so the panel asks one question —
+ * `mmd_take_drop` — and cannot tell which door a file came in by, which
+ * is what stops "dragging works" meaning two different things depending
+ * on the machine.  That is decision 12's rule read the way it is meant:
+ * ONE feature, gated by capability, not two implementations of it.
+ *
+ * ---- why the declarations are here ----
+ *
+ * Retro68 ships no `Drag.h`, so the four calls that matter are declared
+ * from Apple's own, with its inline sequences copied exactly.  The Drag
+ * Manager's whole 68K interface is one trap, `_DragDispatch` (0xABED),
+ * with a routine number in D0 — `MOVEQ #n,D0` then the trap, which is
+ * what `TWOWORDINLINE(0x70nn, 0xABED)` says in Apple's header and what
+ * `M68K_INLINE` says here.
+ *
+ * These numbers are transcribed, not deduced, and that distinction is
+ * the reason this is safe to write at all: a guessed selector on a live
+ * trap is not a wrong answer, it is a stopped machine.  Universal
+ * Interfaces `Drag.h` (Mac OS 9 / QuickTime 6.0.2), and
+ * `dragNotAcceptedErr` from `MacErrors.h` beside it.
+ */
+enum {
+    kMMDragTrapEnter   = 2,             /* kDragTrackingEnterWindow */
+    kMMDragTrapLeave   = 4,             /* kDragTrackingLeaveWindow */
+    kMMDragNotAccepted = -1857          /* dragNotAcceptedErr       */
+};
+
+/* 'hfs ' — a drag item that IS a file, which is the only kind wanted. */
+#define kMMFlavorHFS  0x68667320UL
+
+typedef void *MMDragRef;
+
+typedef pascal OSErr (*MMDTrackHandler)(short message, WindowPtr theWindow,
+                                        void *refCon, MMDragRef theDrag);
+typedef pascal OSErr (*MMDRecvHandler)(WindowPtr theWindow, void *refCon,
+                                       MMDragRef theDrag);
+
+pascal OSErr InstallTrackingHandler(MMDTrackHandler h, WindowPtr w,
+                                    void *refCon) M68K_INLINE(0x7001, 0xABED);
+pascal OSErr InstallReceiveHandler(MMDRecvHandler h, WindowPtr w,
+                                   void *refCon) M68K_INLINE(0x7002, 0xABED);
+pascal OSErr RemoveTrackingHandler(MMDTrackHandler h, WindowPtr w)
+                                        M68K_INLINE(0x7003, 0xABED);
+pascal OSErr RemoveReceiveHandler(MMDRecvHandler h, WindowPtr w)
+                                        M68K_INLINE(0x7004, 0xABED);
+pascal OSErr CountDragItems(MMDragRef d, unsigned short *n)
+                                        M68K_INLINE(0x700E, 0xABED);
+pascal OSErr GetDragItemReferenceNumber(MMDragRef d, unsigned short index,
+                                        unsigned long *item)
+                                        M68K_INLINE(0x700F, 0xABED);
+pascal OSErr GetFlavorDataSize(MMDragRef d, unsigned long item,
+                               unsigned long type, long *size)
+                                        M68K_INLINE(0x7013, 0xABED);
+pascal OSErr GetFlavorData(MMDragRef d, unsigned long item,
+                           unsigned long type, void *out, long *size,
+                           unsigned long offset)
+                                        M68K_INLINE(0x7014, 0xABED);
+pascal OSErr ShowDragHilite(MMDragRef d, RgnHandle frame, Boolean inside)
+                                        M68K_INLINE(0x701E, 0xABED);
+pascal OSErr HideDragHilite(MMDragRef d) M68K_INLINE(0x701F, 0xABED);
+
+/*
+ * `flavorTypeHFS` data: what the Finder puts in a drag when what is being
+ * dragged is a file.  A struct rather than byte-wise parsing, and that is
+ * not a violation of the rule the core lives under: this is a Toolbox
+ * structure the Drag Manager fills in for us, exactly like a
+ * `CInfoPBRec`, and not somebody's file on a disk.
+ */
+typedef struct {
+    OSType         fileType;
+    OSType         fileCreator;
+    unsigned short fdFlags;
+    FSSpec         fileSpec;
+} MMDHfsFlavor;
+
+/*
+ * Is this drag one file?
+ *
+ * Asked before the window is highlighted as well as before the drop is
+ * taken, so that dragging a piece of text over the panel does not light
+ * it up as though it would do something.
+ *
+ * ONE file, and more than one is refused rather than partly taken. The
+ * panel's slot holds a single drop and `load_file` takes a single image,
+ * so a three-file drag could only load one of the three — a plausible
+ * wrong answer, and the kind this program refuses (decisions 22 and 30a).
+ * Refusing it costs the user a drag and tells them so in the system's own
+ * idiom: the icons fly back.
+ */
+static Boolean drag_is_one_file(MMDragRef drag, unsigned long *itemOut)
+{
+    unsigned short items = 0;
+    unsigned long  item  = 0;
+    long           size  = 0;
+
+    if (CountDragItems(drag, &items) != noErr || items != 1)
+        return false;
+    if (GetDragItemReferenceNumber(drag, 1, &item) != noErr)
+        return false;
+    if (GetFlavorDataSize(drag, item, kMMFlavorHFS, &size) != noErr)
+        return false;
+    if (size < (long)sizeof(MMDHfsFlavor))
+        return false;
+    if (itemOut != 0)
+        *itemOut = item;
+    return true;
+}
+
+static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
+                                 MMDragRef drag)
+{
+    GrafPtr   save;
+    RgnHandle rgn;
+    Rect      r;
+
+    (void)refCon;
+    if (w == 0)
+        return noErr;
+
+    if (message == kMMDragTrapLeave) {
+        (void)HideDragHilite(drag);
+        return noErr;
+    }
+    if (message != kMMDragTrapEnter)
+        return noErr;
+    if (!drag_is_one_file(drag, (unsigned long *)0))
+        return noErr;                   /* not for us: no highlight */
+
+    /*
+     * The port has to be ours before anything is drawn in it, and put
+     * back afterwards: a tracking handler is called from inside somebody
+     * else's event loop and inherits whatever port that loop was using.
+     */
+    GetPort(&save);
+    SetPort(w);
+    r = w->portRect;
+    rgn = NewRgn();
+    if (rgn != 0) {
+        RectRgn(rgn, &r);
+        (void)ShowDragHilite(drag, rgn, true);
+        DisposeRgn(rgn);
+    }
+    SetPort(save);
+    return noErr;
+}
+
+static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
+{
+    unsigned long item = 0;
+    MMDHfsFlavor  hfs;
+    long          size = (long)sizeof hfs;
+
+    (void)refCon;
+    (void)HideDragHilite(drag);
+
+    if (!drag_is_one_file(drag, &item))
+        return kMMDragNotAccepted;
+    if (GetFlavorData(drag, item, kMMFlavorHFS, &hfs, &size, 0) != noErr)
+        return kMMDragNotAccepted;
+    if (size < (long)sizeof hfs)
+        return kMMDragNotAccepted;
+
+    /*
+     * An FSSpec is a volume, a parent DIRECTORY and a name, which is
+     * exactly the three things `load_file` takes — so the file loads
+     * through the same call a file chosen in Standard File does, and
+     * nothing downstream knows the difference.
+     */
+    record_drop((long)w, hfs.fileSpec.vRefNum, hfs.fileSpec.parID,
+                hfs.fileSpec.name);
+    return noErr;
+}
+
+/* ------------------------------------------------------------------ */
 /* What the panel calls                                                */
 /* ------------------------------------------------------------------ */
 
-void mmd_install(void)
+void mmd_install(WindowPtr onto)
 {
+    /*
+     * The system's own, where there is one.  `patch_install` asks the
+     * same question and returns without doing anything, so this is the
+     * one place the choice is made and it is made by asking the machine.
+     */
+    if (drag_manager_present()) {
+        if (onto != 0) {
+            (void)InstallTrackingHandler(mmd_tracking, onto, (void *)0);
+            (void)InstallReceiveHandler(mmd_receive, onto, (void *)0);
+        }
+        return;
+    }
     patch_install();
 }
 
-void mmd_remove(void)
+void mmd_remove(WindowPtr onto)
 {
+    /*
+     * Symmetric, and it has to be: a handler left registered points into
+     * a code resource that is about to be unloaded, which is the same
+     * hazard a trap patch left installed would be.
+     */
+    if (drag_manager_present()) {
+        if (onto != 0) {
+            (void)RemoveTrackingHandler(mmd_tracking, onto);
+            (void)RemoveReceiveHandler(mmd_receive, onto);
+        }
+        return;
+    }
     patch_remove();
 }
 

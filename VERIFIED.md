@@ -1347,9 +1347,44 @@ that watches the trap for the folder could never answer for a disk window
 `fdLocation` says, so the harness places its icons by dragging them —
 before the panel exists, or the sender takes that drag too.
 
-Not run anywhere else. System 7.0.1 has no Drag Manager either and should
-behave the same; 7.5 and later have one, and there the sender stands aside
-and nothing takes its place yet (`OPEN_ITEMS.md` §2.10).
+System 7.0.1 has no Drag Manager either and should behave the same;
+nothing has driven the mouse there.
+
+### The same drag, through the system's own Drag Manager
+
+`tools/bii/panel.py --drop`, **Mac OS 8.1 on a Quadra 650**. The same
+gesture as above and none of the same code: 8.1 has a Drag Manager, so
+`mmd_install` stood aside from the trap patches, registered a tracking
+handler and a receive handler on the panel's window, and left the Finder
+to do the sending.
+
+| | Mac OS 8.1, Quadra 650 |
+|---|---|
+| the Finder drags the icon, and our patches are not installed at all | ✓ |
+| the drop is delivered to the panel's window, which is BEHIND the Finder's | ✓ |
+| `flavorTypeHFS` gives an FSSpec, and it loads through `load_file` | ✓ |
+| a row appears, and the image file's locked bit is set by the load | ✓ |
+| that row mounts, and the volume appears on the desktop | ✓ |
+| the Finder opens the volume and lists what is inside it | ✓ |
+
+**Both doors end in the same call**, so what the panel does with a drop
+is the same everywhere and only how the drop arrives differs.
+
+| | System 6.0.8, 1 MB | Mac OS 8.1 | Mac OS 9.2.2 |
+|---|---|---|---|
+| `Gestalt('drag')` | absent | present | present |
+| which door | the sender, two trap patches | the system's Drag Manager | the system's Drag Manager |
+| a file dragged onto the panel loads | ✓ | ✓ | not driven by mouse |
+| the panel opens, loads and mounts with the handlers installed | ✓ | ✓ | ✓ |
+
+The 9.2.2 cell is an install rather than a drag, and it is worth having on
+its own: that is the tier where a control panel is **its own process** and
+the Drag Manager is a different implementation, so it is where registering
+a handler could have gone wrong without anything else changing.
+
+*What no photograph here shows:* `ShowDragHilite` on entering the window.
+A still taken after the drop cannot catch it, so it is the one part of
+this whose failure would be silent (`OPEN_ITEMS.md` §2.10).
 
 ### The list surviving the panel being closed
 
