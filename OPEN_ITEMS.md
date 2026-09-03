@@ -157,29 +157,6 @@ that exists so that `CLAUDE.md` does not have to track state.
   is correct and sufficient on 9.2.2.
 - **Double-click to mount, drag-onto-icon, type/creator claiming.**
   Deferred ergonomics.
-- **Reading the Finder's SELECTION, which is what the drag sender would
-  need to carry more than one file.** Dragging onto the panel is built
-  both ways, and where the system has a Drag Manager a gesture may bring
-  as many files as the list can hold. Where it has none — System 6 and a
-  stock 7.0.1, which includes the floor target — `mac/mm_drag.c` is the
-  sender, and it works out which file a press landed on from the catalog.
-  It has no idea what else is selected, so a drag carries the one file
-  under the pointer.
-
-  That is honest rather than lossy: the outline the user sees is one
-  icon, so what arrives is what was dragged. Closing it means finding the
-  Finder's selection in the Finder's own heap — the calibration described
-  in the next paragraph, in a harder form, on a structure Apple never
-  documented, for a gesture the user can repeat.
-
-  **The same heap is why an item the Finder has never placed cannot be
-  picked up on 7.0.1.** Its `fdLocation` is `0,0`, so the position has to
-  come from the Finder's heap at an offset calibrated against items the
-  catalog does place, and that calibration cannot be made on a window
-  whose icons are all in one row. It works on System 4.1 and 6.0.8. The
-  failure is the safe one — the file is not found, rather than the wrong
-  file taken — and the way out is to close the window and open it again,
-  which is when the Finder writes down the positions it invented.
 - **Auto-mount at startup**, which is the fourth of them and was in part 2
   for four milestones on the strength of one observation: System 6 never
   blocked it. That is a feasibility note, and it had been standing in for
@@ -542,6 +519,118 @@ And one smaller thing, not architectural:
   the seam cases are already covered by three other formats including one
   whose seams fall inside a sector payload. Cheap to run if it is ever
   doubted.
+
+### 2.10 Dropping an image file onto the panel
+
+**Built, and it installs at the floor.** `mac/mm_drag.c` and
+`mac/mm_drag.S` are a drag SENDER: on a system with no Drag Manager they
+patch `_HFSDispatch` and `_FindWindow`, work out which file a press
+landed on, hold the mouse, and hand the panel a volume, a directory and a
+name — which is exactly what `load_file` wants, so a dropped file loads
+through the same path as one chosen in Standard File.
+
+The evidence for every constant in it is in the sibling `macdrag`
+project, which measured it on System 4.1, 6.0.8, 7.0.1 and 7.5.3.
+
+**It stands aside where the system has its own.** `mmd_install` asks
+`Gestalt('drag')` and installs nothing where the answer is yes — a
+capability probed, never a version tested, and the measurement that
+forces it is that a **stock System 7.0.1 has no Drag Manager** while 7.5
+does. A version rule would hand the work to something that is not there.
+
+*Measured here:* the cdev grew **38740 → 42796 bytes**, and the panel
+still opens on a Macintosh Plus under System 6.0.8 at the 1 MB floor with
+the whole existing sequence passing. Decision 34's rule is satisfied for
+the install — with its own caveat, that the failure it guards against is
+fragmentation as much as exhaustion, so one clean run proves less than it
+looks like.
+
+**And it has been dragged, on the machine.** `tools/vmac/panel.py --drop`
+opens a Finder window on the disk holding the images, drags one out of it
+and lets go over the Control Panel, and the row appears; the row then
+mounts, the volume comes up on the desktop and the Finder lists what is
+inside it. No Standard File anywhere in the run, which is the point —
+every other run here reaches `load_file` through the Load button and this
+one reaches the same function through `mac/mm_drag.c`.
+
+*What that run cost, and it is worth knowing before the next one:* the
+first attempt refused every drag, and the reason was ours — the rule that
+works out which folder a window is showing cannot work for a **volume's**
+window, because the Finder reads a volume when it mounts it and asks the
+File Manager nothing when the window is opened. `MACOS-NOTES.md`,
+"Opening a volume's window asks the File Manager nothing", and the
+harness lesson beside it.
+
+**And where the system has its own, that is what runs.** `mmd_install`
+registers a tracking handler and a receive handler on the panel's window
+and the Finder does the sending — the same two calls Apple's own
+documentation names, `InstallTrackingHandler` and `InstallReceiveHandler`.
+The receive handler pulls the `flavorTypeHFS` data, which is an FSSpec,
+which is a volume and a directory and a name: exactly what `load_file`
+takes. **Both doors write the same queue**, so the panel asks one question
+and cannot tell which one a file came in by.
+
+*Measured:* `tools/bii/panel.py --drop`, Mac OS 8.1 on a Quadra 650 —
+dragged out of a Finder window onto the panel, loaded, mounted, and the
+volume opened. And the panel still opens and mounts on Mac OS 9.2.2,
+where a control panel is its own process, and at the System 6 floor,
+where none of this code can run at all. +660 bytes of cdev.
+
+**And a drag may carry SEVERAL files**, where the system's Drag Manager
+is what is sending: the queue behind the panel is six deep, which is the
+list's own capacity, and each file loads through `load_file` in turn.
+More files in one gesture than the queue can take is refused whole and
+the icons fly back; the list filling up part-way through is said once,
+with a number in it, and what is still waiting is given up rather than
+arriving on a later visit. `tools/bii/panel.py --drop-many` is the run,
+and the floor is run again because the cdev grew: +882 bytes.
+
+What is left:
+
+- **The SENDER carries one file per drag**, which is where the queue does
+  not reach. On a system with no Drag Manager the file is the one under
+  the press, worked out from the catalog — the sender has no idea what
+  else the Finder has selected, and the outline the user sees is one
+  icon, so what arrives is what was dragged. Closing it means reading the
+  Finder's selection out of its own heap, which is the calibration
+  problem below in a harder form and is not obviously worth it.
+- **Nothing has driven the mouse on System 7.5.3 itself.** That is the
+  lowest system with a Drag Manager as standard, and the receiver is
+  measured one tier above it (8.1) and one tier above that (9.2.2, by
+  install rather than by drag). `tools/vmac/panel.py` has no 7.5 tier —
+  `probe.py` does — and adding one is a coordinate table, not a question.
+- **The declarations are ours, and they should not have to be.** Retro68
+  ships no `Drag.h` — the Drag Manager's whole 68K interface is one trap
+  with a selector in D0, and nothing in Retro68's generated headers knows
+  about it — so `mac/mm_drag.c` declares the ten calls it uses itself.
+  `tools/upstream/multiversal-dragmgr.patch` is the fix at the source: a
+  definition file for **multiversal**, the repository Retro68 vendors and
+  generates those headers from, covering the whole manager. It is written, generated and
+  compiled against, and **not submitted**: multiversal's redistribution
+  rests on its definitions being clean-room from Executor, Executor never
+  implemented the Drag Manager, and the selector numbers exist nowhere
+  but Apple's own header. That is the maintainer's call to make and the
+  patch's own commit message puts it to them. If it lands, MacMount
+  deletes its declarations and includes `<Drag.h>`; if it does not,
+  nothing here changes.
+- **The highlight is not in any photograph.** `ShowDragHilite` runs on
+  entering the window and a still taken after the drop cannot show it. It
+  is the one part of this whose failure would be invisible rather than
+  loud.
+- **An item the Finder has never placed cannot be picked up on 7.0.1.**
+  Its `fdLocation` is `0,0` and the offset that would find the position in
+  the Finder's heap cannot be calibrated on a disk whose icons are all in
+  one row. It works on 4.1 and 6.0.8. The failure is safe — the file is
+  not found rather than the wrong one taken — and the user's way out is to
+  close the window and open it again, which is when the Finder writes the
+  positions it invented.
+- **A folder window opened before the panel is found by a deep search,
+  and a folder window opened after it by the ring.** What has no answer
+  is a folder window opened after the panel on a volume the Finder has
+  already read and cached — the same shape as the volume-window defect
+  below, one level down. Not seen, because a folder read is what fills
+  the ring and the Finder does make those calls; written down because the
+  volume case proves the assumption can fail.
 
 ### 2.11 On Mac OS 9.2.2 nothing holds the image file open once the panel closes
 

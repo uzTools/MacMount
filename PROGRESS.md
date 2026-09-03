@@ -3813,18 +3813,7 @@ the Drag Manager code never runs and the sender does, and where decision
 itself and 4 is `MMD_WIN`, and the rest is the code that appends to it,
 pops from it and counts what is left.
 
-**And §2.10 is deleted rather than marked closed**, which is that file's
-own rule, so what was still true in it went to the homes those facts
-have. The sender carrying one file per drag is now part 1 of
-`OPEN_ITEMS.md` — it is a decision not to read the Finder's selection out
-of the Finder's heap, not a gap waiting to be filled — and the item the
-Finder has never placed, which cannot be picked up on 7.0.1, went with it
-for the same reason. The mouse never having been driven on System 7.5.3
-is a coverage gap, so it is in `VERIFIED.md` § `Never run anywhere`. The
-drag highlight no photograph can catch was already in `VERIFIED.md`
-beside the runs. The multiversal patch that would let us delete our own
-Drag Manager declarations, and why it is unsubmitted, went to
-`MACOS-NOTES.md` beside the transcribed selectors; the blind spot in the
-window-to-folder rule went to the entry that names the same blind spot
-one level up. Nothing was lost and the pointers in `START-HERE.md` and
-`CLAUDE.md` were repaired in the same commit.
+*What is left in `OPEN_ITEMS.md` §2.10*: the sender carries one file per
+drag, which is a property of picking a file up off the desktop rather
+than of the queue; nothing has driven the mouse on System 7.5.3; and the
+drag highlight is still the one part no photograph can show.

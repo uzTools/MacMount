@@ -1419,8 +1419,7 @@ a handler could have gone wrong without anything else changing.
 
 *What no photograph here shows:* `ShowDragHilite` on entering the window.
 A still taken after the drop cannot catch it, so it is the one part of
-this whose failure would be silent — every other part of a drag that went
-wrong is loud, and this one would simply not light up.
+this whose failure would be silent (`OPEN_ITEMS.md` §2.10).
 
 ### The list surviving the panel being closed
 
@@ -2192,14 +2191,6 @@ corrected. An image made from a real disk already has one. See
   four systems and "none by machine" across three machines — but never
   both at once past 7.5.3. Mac OS 8.1 will not run on a Macintosh Plus,
   so nothing can close this and nothing needs to.
-- **A drag driven by the mouse on System 7.5.3.** That is the lowest
-  system with a Drag Manager as standard, so it is the lowest tier where
-  the receive handler — rather than our own sender — is what runs. It is
-  measured one tier above (Mac OS 8.1, by the mouse, one file and two)
-  and one above that (9.2.2, by install rather than by drag), and the
-  sender is measured below it. `tools/vmac/panel.py` has no 7.5 tier;
-  `probe.py` does, so closing this is a coordinate table rather than a
-  question.
 - **Real hardware.** Three emulators, no metal.
 - **A completion arriving from a real interrupt on a 68000.** The
   interrupt half is measured, on Mac OS 9.2.2 and Apple's `.AppleCD`:
