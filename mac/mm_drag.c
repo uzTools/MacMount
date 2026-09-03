@@ -989,19 +989,21 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
 /*
  * The drop queue: how deep it is, and where an entry starts.
  *
- * A QUEUE and not a slot, because one gesture can be several files.  The
- * numbers are the layout in mm_drag.S — `kDrop` and `kDrops` there — and
- * they have to agree; there is nothing that can check that for us, since
- * the blob is an array of bytes with no length on this side, so the two
- * places say so and are next to each other in any diff that changes one.
+ * A QUEUE and not a slot, because one gesture can be several files.  Both
+ * numbers come from mm_drag.h and mm_drag.S takes them from there as
+ * well — the blob is an array of bytes with no length on this side, so
+ * nothing could catch a storage size that had drifted from what the code
+ * writing into it believes, and the answer to that is not to have two
+ * numbers.
  *
- * Six because that is how many images the panel holds
- * (MM_PANEL_MAX_IMAGES, and mm_cdev.c checks the two against each other
- * through MMD_MAX_DROPS).  A drag of more files than the list could ever
- * take is refused whole, which is the same answer it has always given to
- * a drag it cannot honour: the icons fly back.
+ * Six because that is how many images the panel HOLDS, which is not the
+ * five it shows: the list scrolls to reach the sixth.  mm_cdev.c checks
+ * MMD_MAX_DROPS against MM_PANEL_MAX_IMAGES, so a list that grows brings
+ * the queue with it.  A drag of more files than the list could ever take
+ * is refused whole, which is the same answer it has always given to a
+ * drag it cannot honour: the icons fly back.
  */
-#define kMMDropBytes  50           /* window(4), volume(2), folder(4), name(40) */
+#define kMMDropBytes  MMD_DROP_BYTES
 #define kMMDropQueue  MMD_MAX_DROPS
 
 static short drops_queued(void)

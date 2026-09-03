@@ -212,7 +212,8 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	@echo '$(MAC_DEFS)' | cmp -s - $@ 2>/dev/null \
 	    || echo '$(MAC_DEFS)' > $@
 
-$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h driver/mm_drvr.h \
+$(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_drag.h \
+                         driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
                          | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
@@ -227,8 +228,13 @@ $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 $(M68K_BUILD)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
-$(M68K_BUILD)/mm_drag_asm.o: mac/mm_drag.S | $(M68K_BUILD)
-	$(M68K_CC) -c $< -o $@
+# -Imac, because the assembly takes the drop queue's shape from
+# mac/mm_drag.h rather than repeating it: a .S file goes through the C
+# preprocessor, and the header's C half is guarded with __ASSEMBLER__.
+# One number, in one place, for a queue whose depth is the panel's
+# capacity and will move when that does.
+$(M68K_BUILD)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h | $(M68K_BUILD)
+	$(M68K_CC) -Imac -c $< -o $@
 
 # mm_log.o is pulled to the FRONT of the core objects, and that is not
 # cosmetic: it is what makes this link.

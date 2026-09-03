@@ -3748,13 +3748,28 @@ loads through `load_file`, which is the same call the Load button
 reaches, and a file that cannot be loaded still refuses itself by name
 with the ones behind it still arriving.
 
-**The depth is the panel's capacity and the two are checked against each
-other at build time.** `MMD_MAX_DROPS` in `mac/mm_drag.h` and
-`MM_PANEL_MAX_IMAGES` in `mac/mm_cdev.c` are the same number or the cdev
-does not compile — the same shape of check the panel already had against
-the driver's `MM_DRVR_MAX_LOADED`. A queue deeper than the list would
-take files the panel then had to refuse one at a time; a shallower one
-would refuse a gesture the list could have held.
+**The depth is the panel's CAPACITY, which is not what the panel shows.**
+The list draws five rows and scrolls to reach the rest, so the number
+that governs a drag is the six images it can hold — `MM_PANEL_MAX_IMAGES`,
+itself already tied to the driver's `MM_DRVR_MAX_LOADED`, which is where
+a loaded image is kept for the length of the session (decision 41). A
+queue deeper than that would take files the panel then had to refuse one
+at a time; a shallower one would refuse a gesture the list could have
+held.
+
+**So it is one number, and the places that could disagree cannot.**
+`MMD_MAX_DROPS` and `MMD_DROP_BYTES` live in `mac/mm_drag.h`, and
+`mac/mm_drag.S` **includes that header** — a `.S` goes through the C
+preprocessor, so the storage is `.space kDrop * kDrops` with both taken
+from the same line the C reads. That matters more than it looks: the
+blob is an array of bytes with no length on the C side, so storage that
+had drifted smaller than the code writing into it would be a write past
+the end of the queue and into the patch state below it, with nothing to
+catch it. And `mm_cdev.c` checks `MMD_MAX_DROPS` against
+`MM_PANEL_MAX_IMAGES` the way it already checked that against
+`MM_DRVR_MAX_LOADED` — verified by setting the queue to 8 and watching
+the panel refuse to compile, and by reading the assembled storage back:
+402 bytes at 8, 302 at 6.
 
 **Three refusals, and each in the idiom of the thing refusing.** A drag
 holding anything that is not a file is refused whole, as before. A drag

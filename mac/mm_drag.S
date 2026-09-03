@@ -35,6 +35,11 @@
  * not call GetCatInfo to open a window — so the question became WHICH
  * calls it makes, and that is answered by the selector alone.
  */
+/* The drop queue's depth and stride, so that one number serves both
+   halves — see mac/mm_drag.h, whose C declarations are guarded out of
+   this file by __ASSEMBLER__. */
+#include "mm_drag.h"
+
 	.section .text.patch,"ax",@progbits
 
 	.globl	MMD_PATCH
@@ -76,10 +81,13 @@
 	.equ	kPresses, 8           | mouse-downs kept
 
 	| The drop queue: one entry per file, and as many entries as the
-	| panel has rows.  kMMDropQueue in mm_drag.c is the same number and
-	| the two are checked against each other there.
-	.equ	kDrop,  50            | window(4), volume(2), folder(4), name(40)
-	.equ	kDrops, 6             | ...and the panel holds six images
+	| panel can HOLD — five rows are visible and the list scrolls to
+	| reach the rest, so it is the capacity and not what is on screen.
+	| Both numbers come from mac/mm_drag.h, which the C half uses too:
+	| storage that disagreed with the code writing into it would be a
+	| write past the end of this blob and into the state below it.
+	.equ	kDrop,  MMD_DROP_BYTES
+	.equ	kDrops, MMD_MAX_DROPS
 
 MMD_PATCH:
 	| D0 carries the selector and A0 the parameter block, and both have
