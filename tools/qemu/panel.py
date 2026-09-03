@@ -150,6 +150,15 @@ APPLE_MENU = (25, 8)
 # matched it to whichever row came first.
 SURVIVE_NAMES = ("A Test.img", "B Test.img")
 
+# --gallery's, one per medium.  Three DIFFERENT files, unlike
+# SURVIVE_NAMES above, which are two copies of one.
+#
+# No spaces in them, and that is not cosmetic: type_ahead drops
+# non-alphanumerics out of the first five characters, so "A Test.img"
+# becomes the keystrokes "ates" and Standard File selects nothing.  These
+# give "atest", "btest", "ctest", each of which matches exactly one file.
+GALLERY_NAMES = ("ATest.img", "BTest.img", "CTest.img")
+
 # A row of the panel's list, for the click that shows a restored row is a
 # row and not a picture.  The rows are not named DITL items — they are
 # five pairs the panel hides and shows — so this is the same arithmetic
@@ -542,6 +551,22 @@ def main():
                          "successes were on a quiet machine, so this is "
                          "the knob to turn before concluding anything "
                          "about the disc or the build")
+    ap.add_argument("--image2", default=os.path.join(REPO, "fixtures",
+                                                     "cd_mode1_2352.bin"),
+                    help="--gallery's second image")
+    ap.add_argument("--image3", default=os.path.join(REPO, "fixtures",
+                                                     "apm_hfs.img"),
+                    help="--gallery's third image")
+    ap.add_argument("--gallery", action="store_true",
+                    help="load three images of three different MEDIA and "
+                         "stop, with nothing mounted: one photograph "
+                         "holding one row of each, so the icons "
+                         "mm_media_kind picks between are comparable "
+                         "without trusting three boots to have drawn the "
+                         "panel in the same place.  The same run as "
+                         "tools/vmac/panel.py --gallery, on the tier where "
+                         "the panel is its own process and the screen has "
+                         "colour")
     ap.add_argument("--survive", action="store_true",
                     help="load TWO images, mount the second, CLOSE the "
                          "panel and open it again from the Apple menu.  "
@@ -616,6 +641,14 @@ def main():
                    root=([(args.image, n) for n in SURVIVE_NAMES]
                          + [(args.cdev, "MacMount")]),
                    folder=folder)
+    elif args.gallery:
+        # Three images at the root under names that sort, so the
+        # type-ahead below picks each one by its first character.
+        cd = build(os.path.join(work, "panel922.iso"),
+                   startup=[(args.cdev, "MacMount")],
+                   root=list(zip((args.image, args.image2, args.image3),
+                                 GALLERY_NAMES)),
+                   folder=folder)
     else:
         cd = build(os.path.join(work, "panel922.iso"),
                    startup=[(args.cdev, "MacMount")],
@@ -657,6 +690,44 @@ def main():
         if args.survive:
             survive(mac, args, stem, volume)
             print("panel: %s and the survive sequence after it "
+                  "(Mac OS 9.2.2, mac99, %d MB)" % (out, args.ram))
+            return
+
+        if args.gallery:
+            # Three images loaded, nothing mounted: the list as a list.
+            #
+            # Nothing is mounted ON PURPOSE.  A mounted row says
+            # "Mounted." and draws the unknown icon, because decision 41
+            # forbids re-reading an image file while its own volume is
+            # being served from it — so a run that mounted anything would
+            # lose the very thing this one is taking.
+            #
+            # A ROW IS ALWAYS SELECTED and there is no way to ask for
+            # none: refresh puts the selection on row 0 when the list is
+            # not empty, because the buttons act on the selection.  It
+            # costs this run nothing — the highlight starts where the
+            # TEXT does and the icon is left alone (decision 40).
+            for n, name in enumerate(GALLERY_NAMES):
+                mac.click(*LOAD_BTN)
+                mac.shot(stem + "-g%d-standard-file.png" % (n + 1),
+                         settle=2.5)
+                # Out to the desktop and back in every time.  Standard
+                # File does reopen where it was left, but a run that
+                # relied on that would photograph the wrong folder rather
+                # than fail, and three loads is three chances to.
+                mac.key("meta_l-d")
+                mac.key(*type_ahead(volume))
+                mac.key("ret")
+                mac.shot(stem + "-g%d-volume.png" % (n + 1), settle=2.5)
+                mac.key(*type_ahead(name))
+                mac.key("ret")
+                mac.shot(stem + "-g%d-loaded.png" % (n + 1), settle=4.0)
+                if not args.host_disk:
+                    # "could not be locked: error -44" — decision 35
+                    # meeting a write-protected disc, once per load.
+                    mac.click(*ALERT_OK)
+            mac.shot(stem + "-gallery.png", settle=3.0)
+            print("panel: %s and three images loaded, none mounted "
                   "(Mac OS 9.2.2, mac99, %d MB)" % (out, args.ram))
             return
 

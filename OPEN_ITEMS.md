@@ -425,25 +425,39 @@ grew 648 bytes and `.MacMount` did not move.
 
 **What is left, and why each one is not the same run:**
 
-- **Colour QuickDraw on a ONE-BIT screen**, which is Basilisk II with
-  its display set to black and white. `icon_in_colour`'s third question
-  exists for that case alone and nothing so far has reached it: the Plus
-  has no Color QuickDraw and stops at question 1, and the Quadra run was
-  at thousands of colours. The failure it prevents is an icon that is an
-  empty outline, with no error anywhere — so a run that does not check
-  the pixels proves nothing.
-- **Mac OS 9.2.2**, where the panel is its own process and the port is
-  not the one the other tiers hand us.
-- **System 7.0.1**, for the monochrome path above the floor, and the
-  existing `--survive` sequence: a row restored while its volume is
-  mounted is where the unknown icon appears, and where `row_lost_volume`
-  has to replace it with the real one the moment the volume goes. That
-  transition is the only part of this that changes over time rather than
-  being one drawing.
+- **Colour QuickDraw on a ONE-BIT screen.** `icon_in_colour`'s third
+  question exists for that case alone and nothing has reached it: the
+  Plus has no Color QuickDraw and stops at question 1, and the Quadra
+  and Mac OS 9 runs were both deep. The failure it prevents is an icon
+  that is an empty outline, with no error anywhere.
+
+  **Basilisk II will not pose it from the command line**, which cost an
+  afternoon and is written down so it does not cost another. Its
+  `displaycolordepth` pref is accepted silently and ignored in window
+  mode — the depth comes from the X visual — and Xvfb refuses to start
+  at depth 1 at all. The route left is inside the Mac: Apple menu →
+  Control Panels → Monitors & Sound → Black & White, which is two
+  measured coordinates and one more than this has been worth so far.
+- **The icon ARRIVING**, which is the only part of this that changes
+  over time rather than being one drawing. `panel.py --system 7
+  --survive` has been run and shows the first half: both restored
+  mounted rows draw the unknown icon, honestly, because decision 41
+  forbids re-reading their image files. What no sequence reaches is the
+  second half — unmounting one of them and watching `row_lost_volume`
+  put the real icon in its place. It needs an Unmount step after the
+  reopen, which `--survive` does not have on any tier.
 - **The foreground colour left behind.** `draw_media_icon` puts it back
   to black before returning. Nothing has yet shown that it must: the way
   to see it is to take that line out on a colour machine and watch the
   row frames, the separators and the static text inherit the last ink.
+
+- **`kInkBoxPanel` never reaches the screen**, found by reading the
+  pixels off Mac OS 9.2.2 rather than by looking at the code. The hard
+  disk's slot is a fill and a frame over the same two-pixel-tall
+  rectangle, and a frame that tall is the whole rectangle — so the fill
+  is entirely overdrawn and one of the eight inks is dead. It reads
+  correctly as a black drive slot, which is why nothing looked wrong;
+  what it costs is a shape and an ink in the table.
 
 **Declined, and named so it is not proposed again.** Pixel art at one,
 four and eight bits was offered for these icons and not taken: an `ICN#`

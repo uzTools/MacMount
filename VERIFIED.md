@@ -1015,6 +1015,31 @@ everything but rule 4 would have made it a floppy.
 **The three crops differ from each other**, which is the claim, by 126,
 130 and 104 pixels of 256 across the three pairs.
 
+**And all three in ONE frame**, which is what `panel.py --gallery` and
+`tools/qemu/panel.py --gallery` are for: three images loaded, nothing
+mounted, rows 31 pixels apart. Three separate runs also produce three
+icons — and comparing those means trusting three boots to have drawn the
+panel in the same place and three crops to have been taken at the same
+offset. One frame needs none of that. Run on System 6.0.8 at the 1 MB
+floor and on Mac OS 9.2.2, where all four inks appear:
+
+| | floppy | CD | hard disk |
+|---|---|---|---|
+| System 6.0.8, 1 bit | diskette | disc and hub | stacked box |
+| Mac OS 9.2.2, colour | `#CCCCCC` body, `#777777` shutter | `#BBC4DD` face | `#DDDDD4` box, `#22AA44` light |
+
+Nothing is mounted in either, and that is not incidental: a mounted row
+says "Mounted." and draws the unknown icon, because decision 41 forbids
+re-reading an image file while its own volume is being served from it.
+A run that mounted anything would lose what it went to photograph.
+
+**A row is always selected and there is no way to ask for none** —
+`refresh` puts the selection on row 0 whenever the list is not empty,
+because the three buttons act on the selection. It costs these runs
+nothing: the highlight starts where the TEXT does and the icon is left
+alone (decision 40), so every icon draws the same whichever row is
+selected.
+
 **And the diskette is pixel-identical to the previous build's.** Two
 boots of the same machine, same image, same crop, one with the cdev from
 `fcf2f3e^` and one with this one: **0 of 256 pixels differ**. That is

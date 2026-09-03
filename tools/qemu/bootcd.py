@@ -59,6 +59,22 @@ def hfs(*args, check=True):
     return r.stdout
 
 
+def is_macbinary(path):
+    """Whether this file carries a MacBinary header, read off the bytes.
+
+    The three zero bytes MacBinary reserves — the version at 0, and the
+    two zero fields at 74 and 82 — plus a file name length that fits in
+    the 63 bytes the format gives it.  Enough to tell an encoded resource
+    fork from a disk image, which is the only distinction made here.
+    """
+    with open(path, "rb") as f:
+        head = f.read(128)
+    if len(head) < 128:
+        return False
+    return (head[0] == 0 and head[74] == 0 and head[82] == 0
+            and 1 <= head[1] <= 63)
+
+
 def build(out, startup=(), root=(), folder=None, panels=()):
     """A boot CD that opens `startup` at boot.
 
@@ -115,7 +131,15 @@ def build(out, startup=(), root=(), folder=None, panels=()):
             # MacBinary treatment would put a 128-byte header in front of
             # the volume, which is a container MacMount would then have to
             # see through to reach the one being tested.
-            flag = "-m" if path.endswith(".bin") else "-r"
+            #
+            # Decided BY CONTENT, which is the rule this whole program is
+            # built on and which the extension test that used to be here
+            # broke: it took any .bin for MacBinary, and fixtures/ holds
+            # raw CD tracks called .bin.  hcopy refuses those outright —
+            # "unsupported or corrupt MacBinary file" — so the failure was
+            # loud rather than silent, but it was still an answer read off
+            # a name instead of off the bytes.
+            flag = "-m" if is_macbinary(path) else "-r"
             hfs("hcopy", flag, os.path.abspath(path), ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)

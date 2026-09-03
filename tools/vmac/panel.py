@@ -70,7 +70,7 @@ IMAGE_VOLUME = "MMTest"
 # bearing: the sequence finds them by clicking on a row, and every other
 # file there is one the Finder put there.  What the Finder puts there is
 # not fixed — see below — so the images are put where it cannot matter.
-IMAGE_NAMES = ("A Test.img", "B Test.img")
+IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target
@@ -519,7 +519,7 @@ def await_shutdown(dpy, work, timeout=180):
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
-             survive_only=False, drop_only=False):
+             survive_only=False, drop_only=False, gallery_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1127,6 +1127,20 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*sf_row(system, rows[1]), count=2)
         mac.shot("chosen-2", settle=3.0)
 
+    def load_nth(n):
+        """Load the image on Standard File row `rows[n]`, and nothing else.
+
+        The same two clicks choose_second makes, with the index a
+        parameter — Standard File reopens on the volume it was last used
+        on, so only the first load needs the Drive button.
+        """
+        def step():
+            mac.click(*LOAD_BTN[system])
+            mac.shot("standard-file-%d" % (n + 1), settle=2.5)
+            mac.click(*sf_row(system, rows[n]), count=2)
+            mac.shot("loaded-%d" % (n + 1), settle=3.0)
+        return step
+
     def mount_second():
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-2", settle=3.0)
@@ -1497,6 +1511,38 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                         ("row1", mounted_row_after_reopen),
                         ("row0", select_first_row),
                         ("close2", close_panel), ("log", log_app)]
+
+    if gallery_only:
+        # Every image loaded, nothing mounted: the list as a list.
+        #
+        # What it is for is ONE photograph holding one row of each medium,
+        # so that the icons mm_media_kind picks between can be compared
+        # against each other in a single frame.  Three separate runs, one
+        # image each, also produce three icons — and comparing those means
+        # trusting three boots to have put the panel in the same place and
+        # three crops to have been taken at the same offset.  Here the
+        # rows are 36 pixels apart in one picture and nothing has to be
+        # trusted.
+        #
+        # Nothing is mounted on purpose.  A mounted row says "Mounted."
+        # and draws the unknown icon, because decision 41 forbids
+        # re-reading an image file while its own volume is being served
+        # from it — so a run that mounted anything would lose the very
+        # thing this one is taking.
+        #
+        # A ROW IS ALWAYS SELECTED and there is no way to ask for none:
+        # refresh puts the selection on row 0 when the list is not empty,
+        # because the buttons act on the selection and a list with none
+        # would have three dead controls under it.  It costs this run
+        # nothing — the highlight starts where the TEXT does and the icon
+        # is left alone (decision 40), so all three icons draw the same
+        # whichever row is selected.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file)]
+        steps += [("load%d" % (n + 1), load_nth(n))
+                  for n in range(1, len(rows))]
+        return steps + [("gallery", lambda: mac.shot("gallery", settle=3.0))]
 
     if both_only:
         # Two images mounted AT ONCE, which is the thing the list exists
@@ -1959,6 +2005,17 @@ def main():
                          "by default, so the run covers both questions; if "
                          "mount2 fails, run it again with --image2 the same "
                          "as --image to find out which of the two it was")
+    ap.add_argument("--image3", default=None,
+                    help="a THIRD image, put on the test volume beside the "
+                         "other two.  Only --gallery loads it")
+    ap.add_argument("--gallery", action="store_true",
+                    help="load every image given and stop, with nothing "
+                         "mounted: the list as a list.  Three images of "
+                         "three different MEDIA is what it is for, so that "
+                         "one photograph holds all three of the row icons "
+                         "mm_media_kind picks between and they can be "
+                         "compared without trusting three separate boots to "
+                         "have drawn the panel in the same place")
     ap.add_argument("--panel", default=os.path.join(REPO, "build", "m68k",
                                                     "MacMount.bin"))
     ap.add_argument("--log-app", default=os.path.join(REPO, "build-mac",
@@ -2154,7 +2211,10 @@ def main():
     # their own.  Copied first: priming writes to them, and a committed
     # fixture is not something a test may modify.
     images = []
-    for n, src in enumerate((args.image, args.image2)):
+    sources = [args.image, args.image2]
+    if args.image3:
+        sources.append(args.image3)
+    for n, src in enumerate(sources):
         dst = os.path.join(work, "panel-image-%d%s"
                            % (n + 1, os.path.splitext(src)[1]))
         shutil.copyfile(src, dst)
@@ -2214,7 +2274,7 @@ def main():
             prime_desktop_file(boot, image, args.mem, work, args.system,
                                "prime%d" % (n + 1))
 
-    names = list(IMAGE_NAMES)
+    names = list(IMAGE_NAMES)[:len(images)]
     if args.image_name:
         names[0] = args.image_name
     on_volume = list(zip(images, names))
@@ -2335,7 +2395,8 @@ def main():
                                    args.unload, args.getinfo,
                                    args.install, args.reactivate,
                                    args.delete_image, args.by_hand,
-                                   args.both, args.survive, args.drop):
+                                   args.both, args.survive, args.drop,
+                                   args.gallery):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
