@@ -567,7 +567,7 @@ and the Finder does the sending — the same two calls Apple's own
 documentation names, `InstallTrackingHandler` and `InstallReceiveHandler`.
 The receive handler pulls the `flavorTypeHFS` data, which is an FSSpec,
 which is a volume and a directory and a name: exactly what `load_file`
-takes. **Both doors write the same slot**, so the panel asks one question
+takes. **Both doors write the same queue**, so the panel asks one question
 and cannot tell which one a file came in by.
 
 *Measured:* `tools/bii/panel.py --drop`, Mac OS 8.1 on a Quadra 650 —
@@ -576,14 +576,24 @@ volume opened. And the panel still opens and mounts on Mac OS 9.2.2,
 where a control panel is its own process, and at the System 6 floor,
 where none of this code can run at all. +660 bytes of cdev.
 
+**And a drag may carry SEVERAL files**, where the system's Drag Manager
+is what is sending: the queue behind the panel is six deep, which is the
+list's own capacity, and each file loads through `load_file` in turn.
+More files in one gesture than the queue can take is refused whole and
+the icons fly back; the list filling up part-way through is said once,
+with a number in it, and what is still waiting is given up rather than
+arriving on a later visit. `tools/bii/panel.py --drop-many` is the run,
+and the floor is run again because the cdev grew: +882 bytes.
+
 What is left:
 
-- **A drag of more than one file is refused whole.** The panel's slot
-  holds one drop and `load_file` takes one image, so three files could
-  only load one of the three — a plausible wrong answer, which is the
-  kind this refuses. What it costs is that the user has to drag them one
-  at a time; what would close it is a queue of drops rather than a slot,
-  which is a change to `MMD_RECV` and to `mmd_take_drop` and nothing else.
+- **The SENDER carries one file per drag**, which is where the queue does
+  not reach. On a system with no Drag Manager the file is the one under
+  the press, worked out from the catalog — the sender has no idea what
+  else the Finder has selected, and the outline the user sees is one
+  icon, so what arrives is what was dragged. Closing it means reading the
+  Finder's selection out of its own heap, which is the calibration
+  problem below in a harder form and is not obviously worth it.
 - **Nothing has driven the mouse on System 7.5.3 itself.** That is the
   lowest system with a Drag Manager as standard, and the receiver is
   measured one tier above it (8.1) and one tier above that (9.2.2, by

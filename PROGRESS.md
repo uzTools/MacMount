@@ -3729,3 +3729,76 @@ the panel and mounts.
 is refused whole rather than partly taken, nothing has driven the mouse
 on System 7.5.3 itself, and the drag highlight is the one part no
 photograph can show.
+
+## M60 — a drag may carry more than one file
+
+M59 left three things named in `OPEN_ITEMS.md` §2.10, and this is the
+first of them: a drag of several files was refused whole, because what
+the panel had behind it was a **slot** — one drop, one image — and three
+files could only have loaded one of the three. That is the plausible
+wrong answer this program refuses, so refusing the gesture was right for
+as long as the slot was what there was. What it cost is that a user with
+five images had to make five drags.
+
+**The slot is a queue, six deep, and six is the list's own capacity.**
+`MMD_RECV` in `mac/mm_drag.S` holds one entry per file rather than one
+entry; `record_drop` appends and the panel pops from the front, one image
+per `mmd_take_drop`, until it is empty. So a drag of five files is five
+loads through `load_file`, which is the same call the Load button
+reaches, and a file that cannot be loaded still refuses itself by name
+with the ones behind it still arriving.
+
+**The depth is the panel's capacity and the two are checked against each
+other at build time.** `MMD_MAX_DROPS` in `mac/mm_drag.h` and
+`MM_PANEL_MAX_IMAGES` in `mac/mm_cdev.c` are the same number or the cdev
+does not compile — the same shape of check the panel already had against
+the driver's `MM_DRVR_MAX_LOADED`. A queue deeper than the list would
+take files the panel then had to refuse one at a time; a shallower one
+would refuse a gesture the list could have held.
+
+**Three refusals, and each in the idiom of the thing refusing.** A drag
+holding anything that is not a file is refused whole, as before. A drag
+of more files than the queue can take is refused whole in the Drag
+Manager's own idiom — `kMMDragNotAccepted`, and the icons fly back —
+because those files could not have been loaded whatever the list looked
+like. And the list filling up **part-way through** a drag is the one
+thing a queue can meet that a slot could not: the panel says it once,
+with a number in it, and gives up what is still waiting rather than
+loading it on some later visit, which would be a gesture arriving after
+the user had stopped expecting it.
+
+**Two hazards a queue has that a slot had not, both closed here.** The
+sender resolves a drop against the whole window list — it has to, since
+working out where the mouse was let go is how it knows whether the drop
+was ours — and the panel used to throw away what was not its own when it
+read the slot. With a queue that is not enough: a few drags between two
+Finder windows would fill the six places and leave nowhere for the drop
+that was meant for us. So `MMD_WIN` holds the panel's window, written by
+`mmd_install`, and `record_drop` keeps nothing else. And `mmd_remove`
+clears both, because a queued drop names its window by **address** and
+the next visit's dialog can be handed the address this one had — an entry
+left behind would be a file dropped in a previous visit arriving in this
+one, matched to a window that only looks like the one it was dropped on.
+
+*Run:* `tools/bii/panel.py --drop-many`, Mac OS 8.1 on a Quadra 650 — two
+images in a Finder window, both selected with a shift-click, dragged onto
+the panel in one gesture. **Two rows**, each with its own name and its own
+description; the first one clicked, mounted, and the volume opened in the
+Finder. The shift-click is new in `tools/bii/quadra.py` and is the only
+way to get more than one file into a drag: a rubber band would depend on
+what else happened to be in the sweep.
+
+*And the runs that say nothing broke:* `tools/bii/panel.py --drop`, the
+single-file drag through the same handler, and `tools/vmac/panel.py
+--drop` — **System 6.0.8 on a Macintosh Plus at the 1 MB floor**, where
+the Drag Manager code never runs and the sender does, and where decision
+34 says a cdev that has grown has to be run before it is believed.
+
+*Cost:* the cdev 43756 → **44638 bytes**, 882 — of which 250 is the queue
+itself and 4 is `MMD_WIN`, and the rest is the code that appends to it,
+pops from it and counts what is left.
+
+*What is left in `OPEN_ITEMS.md` §2.10*: the sender carries one file per
+drag, which is a property of picking a file up off the desktop rather
+than of the queue; nothing has driven the mouse on System 7.5.3; and the
+drag highlight is still the one part no photograph can show.

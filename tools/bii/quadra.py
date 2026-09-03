@@ -178,6 +178,26 @@ class Machine:
                            env=self.dpy.env(), capture_output=True)
         time.sleep(0.4)
 
+    def shift_click(self, x, y):
+        """Click with SHIFT held, which is how a Finder selection grows.
+
+        The Macintosh gesture for "and this one too", and the only way to
+        get more than one file into a drag without a rubber band — which
+        would depend on there being empty space around exactly the icons
+        wanted, and on nothing else being in the sweep.  xdotool holds the
+        host's shift down, Basilisk II passes it through as the Mac's, and
+        the press that follows lands on an icon with a modifier already
+        set rather than with one arriving after it.
+        """
+        self.move(x, y)
+        time.sleep(0.3)
+        for what in (["keydown", "shift"], ["mousedown", "1"],
+                     ["mouseup", "1"], ["keyup", "shift"]):
+            subprocess.run(["xdotool"] + what,
+                           env=self.dpy.env(), capture_output=True)
+            time.sleep(0.15)
+        time.sleep(0.4)
+
     def press(self, x, y):
         """Press and hold — a Macintosh menu opens on the press."""
         self.move(x, y)

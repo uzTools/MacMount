@@ -55,6 +55,7 @@
 	.globl	MMD_OFFOK
 	.globl	MMD_REFUSED_PT
 	.globl	MMD_RECV
+	.globl	MMD_WIN
 	.globl	MMD_HEAP
 
 	.equ	kSelGetCatInfo, 9
@@ -73,6 +74,12 @@
 	.equ	kWindowList, 0x09D6
 
 	.equ	kPresses, 8           | mouse-downs kept
+
+	| The drop queue: one entry per file, and as many entries as the
+	| panel has rows.  kMMDropQueue in mm_drag.c is the same number and
+	| the two are checked against each other there.
+	.equ	kDrop,  50            | window(4), volume(2), folder(4), name(40)
+	.equ	kDrops, 6             | ...and the panel holds six images
 
 MMD_PATCH:
 	| D0 carries the selector and A0 the parameter block, and both have
@@ -216,22 +223,39 @@ MMD_REFUSED_PT:
 	.long	-1                    | ...and which press it was
 
 /*
- * What a drop landed on.  Two Pascal strings of forty bytes: an HFS name
- * is at most 31 characters and a window title is not much more, so this
- * is generous without being a buffer somebody has to think about.
+ * Which window is the panel's, written by mmd_install and cleared by
+ * mmd_remove.  The sender resolves a drop against the whole window list —
+ * a drop onto anything, which is what makes it a sender rather than a
+ * receiver — and this is what stops six drags between two Finder windows
+ * filling the queue and leaving no room for the one drop that was meant
+ * for us.
  */
+	.align	2
+MMD_WIN:
+	.long	0                     | the window drops are being kept FOR
+
 /*
- * The system heap as it was when the patches went in, so that anything
- * they cost afterwards shows up as a difference rather than as a number
- * nobody can compare against.
+ * What a drop landed on: a window, a volume, a folder and a name, one
+ * set of them per file.  Forty bytes for the name because an HFS name is
+ * at most 31 characters, which is generous without being a buffer
+ * somebody has to think about.
  */
 
 MMD_RECV:
-	.word	0                     | drops recorded
-	.long	0                     | the window it landed on, 0 for desktop
-	.word	0                     | the volume the file is on
-	.long	0                     | the folder it is in
-	.space	40                    | its name
+	.word	0                     | drops QUEUED, not drops seen
+	.space	kDrop * kDrops        | window(4), volume(2), folder(4), name(40)
+
+/*
+ * A QUEUE rather than a slot, and the reason is that one gesture can be
+ * several files.  The Drag Manager hands a receive handler however many
+ * items the user picked up, and a queue of six is what lets all of them
+ * arrive: six is the panel's own capacity, so a drag of more images than
+ * the list could ever hold is refused whole rather than partly taken.
+ *
+ * The count is the DEPTH — how many are waiting to be read — where it
+ * used to be a running total nobody read.  mm_drag.c appends here and
+ * the panel pops from the front, one image per load, until it empties.
+ */
 
 /*
  * The window's TITLE used to be copied here as well, forty bytes of it.

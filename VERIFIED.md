@@ -1350,6 +1350,13 @@ before the panel exists, or the sender takes that drag too.
 System 7.0.1 has no Drag Manager either and should behave the same;
 nothing has driven the mouse there.
 
+*Run again when the panel's slot became a six-deep queue* (M60, +882
+bytes of cdev): the same sequence, the same machine, the same 1 MB. The
+sender carries one file per drag whatever the queue can hold — the file
+it picks up is the one under the press — so what this run says is that
+the door it comes in by is unchanged and that the cdev still fits, which
+is what decision 34 asks of anything that has grown.
+
 ### The same drag, through the system's own Drag Manager
 
 `tools/bii/panel.py --drop`, **Mac OS 8.1 on a Quadra 650**. The same
@@ -1367,6 +1374,33 @@ to do the sending.
 | that row mounts, and the volume appears on the desktop | ✓ |
 | the Finder opens the volume and lists what is inside it | ✓ |
 
+### TWO files in one drag
+
+`tools/bii/panel.py --drop-many`, **Mac OS 8.1 on a Quadra 650**. Two
+images on the test volume, both selected — a click and a shift-click —
+and dragged onto the panel in one gesture. A drag of more than one file
+used to be refused whole, because the panel had a slot; it has a queue
+now, six deep, which is the list's own capacity.
+
+| | Mac OS 8.1, Quadra 650 |
+|---|---|
+| the Finder's drag carries both items, and the receive handler takes both | ✓ |
+| **two** rows appear, each with its own name and its own description | ✓ |
+| the second one is the selected one, which is the one just loaded | ✓ |
+| clicking row 0 selects it — a row the drag made is a row like any other | ✓ |
+| that row mounts, and the Finder opens the volume and lists what is in it | ✓ |
+
+The photographs are `panel81many-04-two-selected.png` (both icons
+darkened, before the drag), `-06-panel-in-front.png` (both rows,
+`A Test.img` and `B Test.img`, each "Raw image, HFS, 800K") and
+`-09-volume-window.png` (`Test Volume` open, the panel behind it reading
+**Unmount**).
+
+*What this run does not exercise* is the queue overflowing or the list
+filling up part-way through a drag: both are refusals, one in the Drag
+Manager's idiom (the icons fly back) and one in a box with a number in
+it, and driving them needs six images and a full list.
+
 **Both doors end in the same call**, so what the panel does with a drop
 is the same everywhere and only how the drop arrives differs.
 
@@ -1375,6 +1409,7 @@ is the same everywhere and only how the drop arrives differs.
 | `Gestalt('drag')` | absent | present | present |
 | which door | the sender, two trap patches | the system's Drag Manager | the system's Drag Manager |
 | a file dragged onto the panel loads | ✓ | ✓ | not driven by mouse |
+| SEVERAL files in one drag load | one per drag, by design | ✓ | not driven by mouse |
 | the panel opens, loads and mounts with the handlers installed | ✓ | ✓ | ✓ |
 
 The 9.2.2 cell is an install rather than a drag, and it is worth having on

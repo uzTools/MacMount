@@ -182,7 +182,8 @@ extern short         MMD_OFF;
 extern short         MMD_OFFOK;
 extern short         MMD_REFUSED;
 extern unsigned char MMD_REFUSED_PT[];   /* two bytes past MMD_REFUSED */
-extern unsigned char MMD_RECV[];   /* count, kind, file name, window title */
+extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
+extern long          MMD_WIN;      /* the window drops are kept for */
 extern unsigned char MMD_HEAP[];   /* FreeMemSys and MaxBlockSys at install */
 #define MMD_FW_PROC ((ProcPtr)MMD_FW)
 
@@ -986,33 +987,102 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
  * resource and nothing is passed in.
  */
 /*
+ * The drop queue: how deep it is, and where an entry starts.
+ *
+ * A QUEUE and not a slot, because one gesture can be several files.  The
+ * numbers are the layout in mm_drag.S — `kDrop` and `kDrops` there — and
+ * they have to agree; there is nothing that can check that for us, since
+ * the blob is an array of bytes with no length on this side, so the two
+ * places say so and are next to each other in any diff that changes one.
+ *
+ * Six because that is how many images the panel holds
+ * (MM_PANEL_MAX_IMAGES, and mm_cdev.c checks the two against each other
+ * through MMD_MAX_DROPS).  A drag of more files than the list could ever
+ * take is refused whole, which is the same answer it has always given to
+ * a drag it cannot honour: the icons fly back.
+ */
+#define kMMDropBytes  50           /* window(4), volume(2), folder(4), name(40) */
+#define kMMDropQueue  MMD_MAX_DROPS
+
+static short drops_queued(void)
+{
+    return (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
+}
+
+static void set_drops_queued(short n)
+{
+    MMD_RECV[0] = (unsigned char)((n >> 8) & 0xFF);
+    MMD_RECV[1] = (unsigned char)(n & 0xFF);
+}
+
+/*
  * A drop, written where the panel will find it.
  *
- * One slot, and one writer at a time: there are two ways a file can be
- * dropped on this panel — the sender below, and the system's own Drag
- * Manager where there is one — and the whole point of them is that the
- * panel cannot tell which happened. Both end here.
+ * One queue, and two writers: there are two ways a file can be dropped on
+ * this panel — the sender below, and the system's own Drag Manager where
+ * there is one — and the whole point of them is that the panel cannot
+ * tell which happened. Both end here.
+ *
+ * It APPENDS, and it drops what will not fit rather than overwriting what
+ * is already waiting: the panel reads from the front, so overwriting
+ * would lose the file the user dropped first and keep the last, which is
+ * the plausible wrong answer this program refuses.  The caller checks the
+ * room before it starts, so a full queue here means the check was not
+ * made and nothing partial gets through it either.
+ *
+ * And a drop onto SOMEBODY ELSE'S window is not kept at all.  The sender
+ * resolves a drop against the whole window list, because a sender has to
+ * work out where the mouse was let go before it can know whether it was
+ * over us; the panel then threw away what was not its own.  With a slot
+ * that cost nothing.  With a queue it is the difference between a few
+ * drags in the Finder filling the six places up and the one drop that
+ * was meant for the panel having somewhere to go.
  */
 static void record_drop(long window, short vol, long dirID,
                         const unsigned char *name)
 {
-    short n = (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
-    short len, i;
+    short          n = drops_queued();
+    unsigned char *e;
+    short          len, i;
 
-    n = (short)(n + 1);
-    MMD_RECV[0] = (unsigned char)((n >> 8) & 0xFF);
-    MMD_RECV[1] = (unsigned char)(n & 0xFF);
+    if (window != MMD_WIN || window == 0)
+        return;
+    if (n < 0 || n >= kMMDropQueue)
+        return;
+    e = &MMD_RECV[2 + n * kMMDropBytes];
 
-    set_blob_long(&MMD_RECV[2], window);
-    MMD_RECV[6] = (unsigned char)((vol >> 8) & 0xFF);
-    MMD_RECV[7] = (unsigned char)(vol & 0xFF);
-    set_blob_long(&MMD_RECV[8], dirID);
+    set_blob_long(&e[0], window);
+    e[4] = (unsigned char)((vol >> 8) & 0xFF);
+    e[5] = (unsigned char)(vol & 0xFF);
+    set_blob_long(&e[6], dirID);
 
     len = (short)name[0];
     if (len > 38)
         len = 38;
     for (i = 0; i <= len; i++)
-        MMD_RECV[12 + i] = (i == 0) ? (unsigned char)len : name[i];
+        e[10 + i] = (i == 0) ? (unsigned char)len : name[i];
+
+    set_drops_queued((short)(n + 1));
+}
+
+/*
+ * Take the entry at the front off, which is what makes this a queue.
+ *
+ * The whole array is shifted down rather than a read index kept beside
+ * the count: two numbers that can disagree are how a blob written by a
+ * trap patch and read by a control panel goes wrong, and shifting at most
+ * five fifty-byte entries costs nothing at the one moment it happens.
+ */
+static void drop_pop(void)
+{
+    short n = drops_queued();
+    short i;
+
+    if (n <= 0)
+        return;
+    for (i = 0; i < (short)((n - 1) * kMMDropBytes); i++)
+        MMD_RECV[2 + i] = MMD_RECV[2 + kMMDropBytes + i];
+    set_drops_queued((short)(n - 1));
 }
 
 void mmd_track(long packed);
@@ -1676,36 +1746,52 @@ typedef struct {
 } MMDHfsFlavor;
 
 /*
- * Is this drag one file?
+ * Is this drag files, and how many?
  *
  * Asked before the window is highlighted as well as before the drop is
  * taken, so that dragging a piece of text over the panel does not light
  * it up as though it would do something.
  *
- * ONE file, and more than one is refused rather than partly taken. The
- * panel's slot holds a single drop and `load_file` takes a single image,
- * so a three-file drag could only load one of the three — a plausible
- * wrong answer, and the kind this program refuses (decisions 22 and 30a).
- * Refusing it costs the user a drag and tells them so in the system's own
- * idiom: the icons fly back.
+ * EVERY item has to be a file, and a drag holding one thing that is not
+ * is refused whole rather than partly taken.  That is the same rule the
+ * one-file version had and the reason has not changed: taking two of a
+ * user's three files is a plausible wrong answer, and the kind this
+ * program refuses (decisions 22 and 30a).  What HAS changed is that a
+ * drag of several files is now something the panel can honour, so it is
+ * no longer refused for being more than one.
+ *
+ * More than the queue can hold is refused the same way, and that is a
+ * fixed property of the drag rather than of the moment: the panel holds
+ * six images, so a seventh file in one gesture could never be loaded
+ * whatever the list looked like.  Refusing it tells the user so in the
+ * system's own idiom: the icons fly back.
+ *
+ * `out` takes one item reference number per file and must have room for
+ * kMMDropQueue of them.
  */
-static Boolean drag_is_one_file(MMDragRef drag, unsigned long *itemOut)
+static short drag_files(MMDragRef drag, unsigned long *out)
 {
     unsigned short items = 0;
-    unsigned long  item  = 0;
-    long           size  = 0;
+    unsigned short i;
 
-    if (CountDragItems(drag, &items) != noErr || items != 1)
-        return false;
-    if (GetDragItemReferenceNumber(drag, 1, &item) != noErr)
-        return false;
-    if (GetFlavorDataSize(drag, item, kMMFlavorHFS, &size) != noErr)
-        return false;
-    if (size < (long)sizeof(MMDHfsFlavor))
-        return false;
-    if (itemOut != 0)
-        *itemOut = item;
-    return true;
+    if (CountDragItems(drag, &items) != noErr)
+        return 0;
+    if (items == 0 || items > (unsigned short)kMMDropQueue)
+        return 0;
+    for (i = 1; i <= items; i++) {
+        unsigned long item = 0;
+        long          size = 0;
+
+        if (GetDragItemReferenceNumber(drag, i, &item) != noErr)
+            return 0;
+        if (GetFlavorDataSize(drag, item, kMMFlavorHFS, &size) != noErr)
+            return 0;
+        if (size < (long)sizeof(MMDHfsFlavor))
+            return 0;
+        if (out != 0)
+            out[i - 1] = item;
+    }
+    return (short)items;
 }
 
 static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
@@ -1725,7 +1811,7 @@ static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
     }
     if (message != kMMDragTrapEnter)
         return noErr;
-    if (!drag_is_one_file(drag, (unsigned long *)0))
+    if (drag_files(drag, (unsigned long *)0) == 0)
         return noErr;                   /* not for us: no highlight */
 
     /*
@@ -1748,28 +1834,53 @@ static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
 
 static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
 {
-    unsigned long item = 0;
+    unsigned long item[kMMDropQueue];
     MMDHfsFlavor  hfs;
-    long          size = (long)sizeof hfs;
+    short         n, i, before;
 
     (void)refCon;
     (void)HideDragHilite(drag);
 
-    if (!drag_is_one_file(drag, &item))
+    n = drag_files(drag, item);
+    if (n == 0)
         return kMMDragNotAccepted;
-    if (GetFlavorData(drag, item, kMMFlavorHFS, &hfs, &size, 0) != noErr)
-        return kMMDragNotAccepted;
-    if (size < (long)sizeof hfs)
+    /*
+     * And room for all of them, asked at the moment of the drop rather
+     * than assumed: the panel drains this queue on its null events, so
+     * how much room there is depends on when the user let go.  A drag
+     * that will not fit is refused whole here, which is the difference
+     * between the icons flying back and half a gesture arriving.
+     */
+    before = drops_queued();
+    if (n > (short)(kMMDropQueue - before))
         return kMMDragNotAccepted;
 
-    /*
-     * An FSSpec is a volume, a parent DIRECTORY and a name, which is
-     * exactly the three things `load_file` takes — so the file loads
-     * through the same call a file chosen in Standard File does, and
-     * nothing downstream knows the difference.
-     */
-    record_drop((long)w, hfs.fileSpec.vRefNum, hfs.fileSpec.parID,
-                hfs.fileSpec.name);
+    for (i = 0; i < n; i++) {
+        long size = (long)sizeof hfs;
+
+        if (GetFlavorData(drag, item[i], kMMFlavorHFS, &hfs, &size, 0)
+                != noErr
+            || size < (long)sizeof hfs) {
+            /*
+             * Whole or nothing, and this is what makes it whole: the
+             * entries only ever go on the end, so putting the depth back
+             * where it started un-takes the files already recorded.  It
+             * should not be reachable — every item's flavor size was
+             * checked above — and a partial drag is exactly the failure
+             * that must not be reachable by accident.
+             */
+            set_drops_queued(before);
+            return kMMDragNotAccepted;
+        }
+        /*
+         * An FSSpec is a volume, a parent DIRECTORY and a name, which is
+         * exactly the three things `load_file` takes — so the file loads
+         * through the same call a file chosen in Standard File does, and
+         * nothing downstream knows the difference.
+         */
+        record_drop((long)w, hfs.fileSpec.vRefNum, hfs.fileSpec.parID,
+                    hfs.fileSpec.name);
+    }
     return noErr;
 }
 
@@ -1779,6 +1890,16 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
 
 void mmd_install(WindowPtr onto)
 {
+    /*
+     * Whose window this is, before either door is opened: `record_drop`
+     * keeps a drop only if it landed here, and both doors go through it.
+     * The queue starts empty for the same reason a cdev remembers nothing
+     * (decision 28) — a drop from a previous visit is not a thing the
+     * user is still asking for.
+     */
+    MMD_WIN = (long)onto;
+    set_drops_queued(0);
+
     /*
      * The system's own, where there is one.  `patch_install` asks the
      * same question and returns without doing anything, so this is the
@@ -1796,6 +1917,17 @@ void mmd_install(WindowPtr onto)
 
 void mmd_remove(WindowPtr onto)
 {
+    /*
+     * And nothing is left pointing at a window that is about to stop
+     * existing.  A queued drop names its window by ADDRESS, and the next
+     * visit's dialog can be given the same address the last one had — so
+     * an entry left behind here is a file the user dropped in a previous
+     * visit arriving in this one, matched to a window that only looks
+     * like the one it was dropped on.
+     */
+    MMD_WIN = 0;
+    set_drops_queued(0);
+
     /*
      * Symmetric, and it has to be: a handler left registered points into
      * a code resource that is about to be unloaded, which is the same
@@ -1853,7 +1985,7 @@ void mmd_idle(void)
 }
 
 /*
- * Was a file dropped on this window since the last time anyone asked?
+ * Take the next file dropped on this window, if there is one.
  *
  * The three things handed back are exactly what `do_load` passes on:
  * a volume reference number, a directory and a name.  Nothing after that
@@ -1861,32 +1993,62 @@ void mmd_idle(void)
  * the whole reason this is worth having as a second door rather than as
  * a second implementation.
  *
- * The record is cleared whether or not the drop was ours, because a drop
- * somewhere else is not going to become ours later.
+ * ONE file per call, and the caller asks again: a drag of six images is
+ * six of these, and the panel loading them one at a time is what makes a
+ * multiple drop the same thing as six loads rather than a second way of
+ * loading.
+ *
+ * An entry for some other window is thrown away rather than skipped over,
+ * because a drop somewhere else is not going to become ours later — which
+ * is what the single-slot version did too, and the only reason it is a
+ * loop now is that there may be something of ours behind it.
  */
 Boolean mmd_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name)
 {
-    short n = (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
-    long  win;
+    const unsigned char *e;
     short i, len;
 
-    if (n == 0)
-        return false;
-    MMD_RECV[0] = 0;
-    MMD_RECV[1] = 0;
+    while (drops_queued() > 0) {
+        e = &MMD_RECV[2];
+        if (blob_long(&e[0]) != (long)onto) {
+            drop_pop();
+            continue;
+        }
 
-    win = blob_long(&MMD_RECV[2]);
-    if (win != (long)onto)
-        return false;
+        *vRefNum = (short)(((unsigned short)e[4] << 8) | e[5]);
+        *dirID   = blob_long(&e[6]);
 
-    *vRefNum = (short)(((unsigned short)MMD_RECV[6] << 8) | MMD_RECV[7]);
-    *dirID   = blob_long(&MMD_RECV[8]);
+        len = (short)e[10];
+        if (len > 31)
+            len = 31;
+        for (i = 0; i <= len; i++)
+            name[i] = (i == 0) ? (unsigned char)len : e[10 + i];
+        drop_pop();
+        return true;
+    }
+    return false;
+}
 
-    len = (short)MMD_RECV[12];
-    if (len > 31)
-        len = 31;
-    for (i = 0; i <= len; i++)
-        name[i] = (i == 0) ? (unsigned char)len : MMD_RECV[12 + i];
-    return true;
+/*
+ * Give up whatever is still waiting, and say how much of it was ours.
+ *
+ * What this is for is the one thing a queue can meet that a slot could
+ * not: the list filling up half way through a drag.  The panel loads
+ * until it has no room, and then has to say so ONCE and with a number in
+ * it — a message per file left would be the same sentence three times,
+ * and leaving them queued would load them on some later visit, which is
+ * a gesture arriving after the user has stopped expecting it.
+ */
+short mmd_forget_drops(WindowPtr onto)
+{
+    short n = drops_queued();
+    short mine = 0;
+    short i;
+
+    for (i = 0; i < n; i++)
+        if (blob_long(&MMD_RECV[2 + i * kMMDropBytes]) == (long)onto)
+            mine = (short)(mine + 1);
+    set_drops_queued(0);
+    return mine;
 }

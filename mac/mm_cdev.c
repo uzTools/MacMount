@@ -256,6 +256,15 @@ typedef char mm_panel_rows_fit[
     MM_PANEL_MAX_IMAGES == MM_DRVR_MAX_LOADED ? 1 : -1];
 
 /*
+ * And it is what a single drag may bring, for the same reason one way
+ * round and a different one the other: a drop queue deeper than the list
+ * would accept files the panel then had to refuse one by one, and one
+ * shallower would refuse a gesture the list could have held.
+ */
+typedef char mm_panel_drops_fit[
+    MM_PANEL_MAX_IMAGES == MMD_MAX_DROPS ? 1 : -1];
+
+/*
  * One loaded image.
  *
  * What is NOT here is the capture.  An MMCapture carries a whole
@@ -3064,9 +3073,10 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     case nulDev:
     case activDev:
         if (message == nulDev) {
-            short  dropVol;
-            long   dropDir;
-            Str255 dropName;
+            short   dropVol;
+            long    dropDir;
+            Str255  dropName;
+            Boolean dropped = false;
 
             /*
              * The drag sender's idle work — finishing a pairing the trap
@@ -3081,13 +3091,46 @@ pascal long mm_cdev_main(short message, short item, short numItems,
              * chosen in Standard File: the sender hands back a volume, a
              * directory and a name, which is all load_file wants.  There
              * is one loading path, and this is a second door to it.
+             *
+             * A drag of SEVERAL files is several drops, taken here in the
+             * order the user picked them up and loaded one at a time —
+             * which is what makes a multiple drop the same thing as
+             * several loads rather than a second way of loading.  A file
+             * that cannot be loaded refuses itself by name as it always
+             * did, and the ones behind it still arrive.
              */
-            if (mmd_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
-                              dropName)) {
+            while (mmd_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
+                                 dropName)) {
                 use_panel_font(dlg);
+                dropped = true;
+                /*
+                 * The list filling up part-way through a drag: what is
+                 * left is given up and said ONCE, with a number in it.
+                 * load_file would refuse each of them silently — the Load
+                 * button is greyed when the list is full, so nothing can
+                 * reach it that way — and a drag has no button to grey.
+                 */
+                if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
+                    Str255 msg;
+                    short  left;
+
+                    left = (short)(1 + mmd_forget_drops((WindowPtr)dlg));
+                    pset(msg, "The list holds six images, so ");
+                    if (left == 1)
+                        pcat(msg, "one of the files dropped was not "
+                                  "loaded. Unload one and drag it again.");
+                    else {
+                        pcatnum(msg, (long)left);
+                        pcat(msg, " of the files dropped were not loaded. "
+                                  "Unload one and drag them again.");
+                    }
+                    say(pan, msg);
+                    break;
+                }
                 load_file(pan, dropVol, dropDir, dropName);
-                refresh(pan, dlg, numItems);
             }
+            if (dropped)
+                refresh(pan, dlg, numItems);
         }
 
         /*

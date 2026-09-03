@@ -5,6 +5,7 @@
     tools/bii/panel.py --until mounted
     tools/bii/panel.py --image fixtures/dc42_800k.image
     tools/bii/panel.py --survive          # the list outliving the panel
+    tools/bii/panel.py --drop-many        # two files in one drag
 
 The other half of the Quadra tier.  `tools/bii/probe.py` runs MMProbe as
 the boot shell with no desktop, which is the right shape for questions
@@ -109,6 +110,13 @@ MMTEST_ICON = (463, 178)
 IMAGE_ICON = (42, 85)
 DROP_TARGET = (215, 310)
 
+# --drop-many: the SECOND image in that window, for the drag that carries
+# two files at once.  Read off the photograph the mmtest step leaves
+# behind when the volume has two images on it, the way every other
+# coordinate in this file was arrived at — the Finder lays the icons out
+# itself and where the second one lands is its arithmetic, not ours.
+IMAGE_ICON2 = (172, 85)
+
 # Getting the panel BACK after it has been closed, which is what
 # --survive is for.  The cdev is in the System Folder's Control Panels
 # folder as well as in Startup Items (build_boot), so the Apple menu
@@ -163,6 +171,8 @@ STEPS = ["boot", "panel", "chooser", "desktop", "volume", "chosen",
          "loaded", "mounted", "opened", "trashed",
          # --drop's, which is its own sequence for the same reason
          "mmtest", "drop", "front",
+         # --drop-many's: the same shape with two files in the drag
+         "many", "rows",
          # --survive's, which are a different sequence and not extra
          # steps on the end of this one
          "first", "second", "mount", "close", "reopen", "row0"]
@@ -304,6 +314,38 @@ def sequence(mac, args, work, boot):
         """
         mac.drag(IMAGE_ICON[0], IMAGE_ICON[1], *DROP_TARGET)
         shot("image-dropped", settle=4.0)
+
+    def drop_many_step():
+        """Drag TWO images out of the Finder's window in one gesture.
+
+        The Drag Manager hands a receive handler every item the user
+        picked up, so this is one drop carrying two files — which the
+        panel used to refuse whole, and now takes as two loads.  What the
+        photograph has to show is TWO rows, each with its own name and its
+        own description: one row would be the failure this refused rather
+        than the thing it now does.
+
+        The selection is made with a shift-click and the drag then starts
+        on an icon that is already selected, which is what makes the
+        Finder send both rather than re-selecting the one pressed.
+        """
+        mac.click(*IMAGE_ICON)
+        mac.shift_click(*IMAGE_ICON2)
+        shot("two-selected", settle=2.0)
+        mac.drag(IMAGE_ICON2[0], IMAGE_ICON2[1], *DROP_TARGET)
+        shot("two-dropped", settle=5.0)
+
+    def rows_step():
+        """The panel in front, with both rows, and the first one clicked.
+
+        Clicking row 0 is what says the row the drag put there is a row
+        and not a picture: Unload comes alive on it and Mount is offered,
+        which is the same question --survive asks of a restored row.
+        """
+        mac.click(*VOLUME_WINDOW_CLOSE)
+        shot("panel-in-front", settle=2.5)
+        mac.click(*row_click(0))
+        shot("row-0-selected", settle=2.5)
 
     def front_step():
         """Close the Finder's window, which puts the panel back in front.
@@ -448,6 +490,16 @@ def sequence(mac, args, work, boot):
                 ("front", front_step),
                 ("mounted", mounted_step), ("opened", opened_step)]
 
+    if args.drop_many:
+        # One gesture, two files — the half of OPEN_ITEMS.md 2.10 that was
+        # refused whole until there was a queue behind the panel's slot.
+        # It ends with a mount, because two rows that cannot be used are
+        # not two loads.
+        return [("boot", boot_step), ("panel", panel_step),
+                ("mmtest", mmtest_step), ("many", drop_many_step),
+                ("rows", rows_step),
+                ("mounted", mounted_step), ("opened", opened_step)]
+
     if args.survive:
         return [("boot", boot_step), ("panel", panel_step),
                 ("first", survive_first_step),
@@ -479,6 +531,13 @@ def main():
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, through the system's "
                          "own Drag Manager — OPEN_ITEMS.md 2.10")
+    ap.add_argument("--drop-many", action="store_true",
+                    help="drag TWO images onto the panel in ONE gesture. "
+                         "A drag of several files used to be refused "
+                         "whole, because the panel had a slot and not a "
+                         "queue; what this asks is whether both of them "
+                         "arrive, on their own rows, and whether one of "
+                         "them then mounts")
     ap.add_argument("--survive", action="store_true",
                     help="load TWO images, mount the second, CLOSE the "
                          "panel and open it again from the Apple menu.  "
@@ -506,6 +565,12 @@ def main():
                          "step leaves behind")
     args = ap.parse_args()
     args.volume_icon = tuple(args.volume_icon)
+    # This run's photographs are a different sequence from the ordinary
+    # one's and must not overwrite it, so it tags itself unless the caller
+    # has said otherwise — the same thing tools/vmac/panel.py does for its
+    # own --drop.
+    if args.drop_many and not args.tag:
+        args.tag = "many"
 
     if not os.path.exists(args.cdev):
         raise SystemExit("panel: no %s — build it with `make cdev`" % args.cdev)
@@ -514,7 +579,7 @@ def main():
     os.makedirs(work, exist_ok=True)
 
     imgvol = os.path.join(work, "mmtest.hfv")
-    if args.survive:
+    if args.survive or args.drop_many:
         # Two copies of the same image under different names.  The same
         # bytes twice is not a weakness here: what the run is about is
         # which ROW a volume comes back on, and two rows that describe
