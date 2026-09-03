@@ -1228,6 +1228,16 @@ enum {
     kInkBoxFace,
     kInkBoxPanel,
     kInkSpot,
+    /*
+     * The prism: five rays of light coming off the disc, in spectrum
+     * order.  Every one of them is named WHITE, which is the whole
+     * decision — see kInks below.
+     */
+    kInkPrismRed,
+    kInkPrismAmber,
+    kInkPrismGreen,
+    kInkPrismCyan,
+    kInkPrismViolet,
     kInkCount
 };
 
@@ -1262,7 +1272,27 @@ static const MMInk kInks[kInkCount] = {
     { { 0xBBBB, 0xC4C4, 0xDDDD }, false },   /* disc face, silver-blue  */
     { { 0xDDDD, 0xDDDD, 0xD4D4 }, false },   /* hard disk, platinum     */
     { { 0x9999, 0x9999, 0x9191 }, false },   /* its front panel         */
-    { { 0x2222, 0xAAAA, 0x4444 }, true  }    /* one small green light   */
+    { { 0x2222, 0xAAAA, 0x4444 }, true  },   /* one small green light   */
+
+    /*
+     * And the prism, NAMED WHITE, every one of them.
+     *
+     * Not because these colours are light — two of them are not — but
+     * because of what a compact disc IS on a screen with no colour: a
+     * plain silver disc.  The dispersion is the thing colour adds, and
+     * on the Macintosh Plus it is not drawn at all.  White is how a
+     * shape says "not on this screen", since the disc it is drawn on is
+     * white there too.
+     *
+     * Which also keeps the floor's disc the icon that has already been
+     * photographed on it, and costs the floor nothing but five line
+     * draws that change no pixel.
+     */
+    { { 0xDDDD, 0x2222, 0x2222 }, false },   /* prism: red              */
+    { { 0xEEEE, 0x9999, 0x2222 }, false },   /* amber                   */
+    { { 0x3333, 0xAAAA, 0x3333 }, false },   /* green                   */
+    { { 0x2222, 0xAAAA, 0xCCCC }, false },   /* cyan                    */
+    { { 0x7777, 0x3333, 0xCCCC }, false }    /* violet                  */
 };
 
 enum {
@@ -1314,31 +1344,66 @@ static const MMShape kIconFloppy[] = {
     { kShapeEnd,        0,  0,  0,  0, 0               }
 };
 
-/* The disc: a face, an outline, and a hub with a hole in it.  The hub is
-   paper rather than a colour of its own because the hole in a CD really
-   is the colour of whatever is behind the disc. */
+/*
+ * The disc: a face, five rays of dispersed light, an outline, and a hub
+ * with a hole in it.  The hub is paper rather than a colour of its own
+ * because the hole in a CD really is the colour of whatever is behind
+ * the disc.
+ *
+ * FIVE BARS RATHER THAN FIVE RAYS, and the difference is legibility.
+ * A fan of rays radiating from the hub is what dispersion actually looks
+ * like, and it was built and photographed on Mac OS 9 first: at sixteen
+ * pixels each ray past the first two is one or two diagonal pixels, and
+ * five of those read as confetti rather than as light.  Stacked bars
+ * that step inwards at the bottom to follow the rim read as a rainbow
+ * from across the room, which is where a row icon is looked at.
+ *
+ * THE ORDER IS WHAT KEEPS THEM INSIDE THE DISC.  There is no clip here
+ * and there is not going to be one — a clip is state, and this table has
+ * none.  What there is instead is a drawing order: the bars go down
+ * before the rim and before the hub, so either can repaint over anything
+ * they touch.  Every bar is aimed between the two anyway, and that was
+ * checked pixel by pixel against the oval a MACINTOSH draws rather than
+ * against the one the arithmetic gives — they are not the same, and a
+ * bar one pixel long outside the rim would sit on the panel's background
+ * with nothing to tidy it.
+ */
 static const MMShape kIconCD[] = {
-    { kShapeFillOval,   0,  0, 16, 16, kInkDiscFace },
-    { kShapeFrameOval,  0,  0, 16, 16, kInkOutline  },
-    { kShapeFillOval,   5,  5, 11, 11, kInkPaper    },
-    { kShapeFrameOval,  5,  5, 11, 11, kInkOutline  },
-    { kShapeEnd,        0,  0,  0,  0, 0            }
+    { kShapeFillOval,   0,  0, 16, 16, kInkDiscFace    },
+    { kShapeLine,      11,  7, 14,  7, kInkPrismRed    },
+    { kShapeLine,      11,  8, 14,  8, kInkPrismAmber  },
+    { kShapeLine,      11,  9, 14,  9, kInkPrismGreen  },
+    { kShapeLine,      10, 10, 13, 10, kInkPrismCyan   },
+    { kShapeLine,      10, 11, 12, 11, kInkPrismViolet },
+    { kShapeFrameOval,  0,  0, 16, 16, kInkOutline     },
+    { kShapeFillOval,   5,  5, 11, 11, kInkPaper       },
+    { kShapeFrameOval,  5,  5, 11, 11, kInkOutline     },
+    { kShapeEnd,        0,  0,  0,  0, 0               }
 };
 
 /*
- * The hard disk: two boxes, the second overlapping the first, which is
- * how a stacked drive reads at this size without a diagonal in it.  The
- * front box is drawn after the back one and paints over its corner, so
- * the order is load-bearing rather than incidental.
+ * The hard disk: ONE box, a slot in its front and one small light.
+ *
+ * It was two boxes overlapping, for a stacked drive, and one is better
+ * for a reason worth writing down: at sixteen pixels the second box is
+ * not read as depth, it is read as clutter, and it took the width the
+ * front of the drive needed.  With one, the box is the full sixteen and
+ * the slot inside it is legible.
+ *
+ * The slot is three pixels tall and not two, which is not cosmetic
+ * either.  A FrameRect over a rectangle two pixels tall IS that whole
+ * rectangle, so the fill under it was entirely overdrawn and
+ * kInkBoxPanel never reached the screen — an ink and a shape that cost
+ * their bytes and drew nothing, found by reading the pixels off a
+ * Mac OS 9 screenshot rather than by looking at the code.  One more row
+ * gives the frame something to be a frame around.
  */
 static const MMShape kIconHardDisk[] = {
-    { kShapeFillRect,   3,  2, 16,  9, kInkBoxFace  },
-    { kShapeFrameRect,  3,  2, 16,  9, kInkOutline  },
-    { kShapeFillRect,   0,  6, 13, 14, kInkBoxFace  },
-    { kShapeFrameRect,  0,  6, 13, 14, kInkOutline  },
-    { kShapeFillRect,   2,  9,  9, 11, kInkBoxPanel },
-    { kShapeFrameRect,  2,  9,  9, 11, kInkOutline  },
-    { kShapeFillRect,  10, 10, 12, 12, kInkSpot     },
+    { kShapeFillRect,   0,  3, 16, 13, kInkBoxFace  },
+    { kShapeFrameRect,  0,  3, 16, 13, kInkOutline  },
+    { kShapeFillRect,   2,  6, 11,  9, kInkBoxPanel },
+    { kShapeFrameRect,  2,  6, 11,  9, kInkOutline  },
+    { kShapeFillRect,  12,  6, 14,  8, kInkSpot     },
     { kShapeEnd,        0,  0,  0,  0, 0            }
 };
 

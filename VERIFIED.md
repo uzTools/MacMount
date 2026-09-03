@@ -1026,7 +1026,7 @@ floor and on Mac OS 9.2.2, where all four inks appear:
 | | floppy | CD | hard disk |
 |---|---|---|---|
 | System 6.0.8, 1 bit | diskette | disc and hub | stacked box |
-| Mac OS 9.2.2, colour | `#E0D8C0` beige body, `#777777` shutter, `#FFFFFF` label, one line `#CC1111` and one black | `#BBC4DD` face | `#DDDDD4` box, `#22AA44` light |
+| Mac OS 9.2.2, colour | `#E0D8C0` beige body, `#777777` shutter, `#FFFFFF` label, one line `#CC1111` and one black | `#BBC4DD` face and a five-colour prism — `#DD2222` `#EE9922` `#33AA33` `#22AACC` `#7733CC` | one `#DDDDD4` box, `#999991` slot, `#22AA44` light |
 
 Nothing is mounted in either, and that is not incidental: a mounted row
 says "Mounted." and draws the unknown icon, because decision 41 forbids
@@ -1048,7 +1048,7 @@ stake in any of it.
 
 | | Macintosh Plus, 6.0.8, 1 MB | Quadra 650, Mac OS 8.1, colour |
 |---|---|---|
-| distinct colours in the icon rect | 2 | **5** |
+| distinct colours in the icon rect | 2 | **5** floppy, **8** disc |
 | and they are | black, white | `#000000` `#FFFFFF` `#E0D8C0` `#777777` `#CC1111` |
 
 Four, and they are the four inks — `kInkOutline`, `kInkPaper`,
@@ -1069,10 +1069,18 @@ label and the Plus has drawn both in black since before there were any
 colours. A rule computed from lightness would have got one of those two
 wrong whichever way it rounded.
 
-**The recolour changed nothing on the floor, and that was checked rather
-than argued.** The gallery was run again after the body went from grey
-to beige and the first label line from black to red: same machine, same
-crop, **0 of 256 pixels differ** against the run before it.
+**None of the colour work changed anything on the floor, and that was
+checked each time rather than argued.** The gallery has been re-run on
+the Plus after every change — the body from grey to beige and a label
+line from black to red, the hard disk from two boxes to one, and the
+disc gaining a five-colour prism — and each time all three crops came
+back **0 of 256 pixels different** from the run before.
+
+The prism is the one that shows what the named monochrome value buys.
+Five inks, each named WHITE, so on the floor the five bars are drawn and
+change no pixel: a compact disc with no colour to draw it in is a plain
+silver disc, which is what the Plus has always shown. Nothing was
+branched, disabled or version-tested to arrive at that.
 
 ### Which images have been mounted by clicking
 

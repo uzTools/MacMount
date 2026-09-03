@@ -451,14 +451,6 @@ grew 648 bytes and `.MacMount` did not move.
   to see it is to take that line out on a colour machine and watch the
   row frames, the separators and the static text inherit the last ink.
 
-- **`kInkBoxPanel` never reaches the screen**, found by reading the
-  pixels off Mac OS 9.2.2 rather than by looking at the code. The hard
-  disk's slot is a fill and a frame over the same two-pixel-tall
-  rectangle, and a frame that tall is the whole rectangle — so the fill
-  is entirely overdrawn and one of the eight inks is dead. It reads
-  correctly as a black drive slot, which is why nothing looked wrong;
-  what it costs is a shape and an ink in the table.
-
 **Declined, and named so it is not proposed again.** Pixel art at one,
 four and eight bits was offered for these icons and not taken: an `ICN#`
 needs the destination port's `BitMap` and a port is a `GrafPort` on
