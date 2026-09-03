@@ -87,6 +87,17 @@ uint8_t *fixture_load(const char *name, uint32_t *lenOut);
 /* Whether a fixture exists at all, for the ones hfsutils generates. */
 int fixture_exists(const char *name);
 
+/*
+ * Detection over a fixture, shared rather than copied because a test that
+ * needs an MMImageInfo should get the one the parser produces.  An info
+ * built by hand is a test of the hand that built it: the fields that
+ * decide mm_media_kind are exactly the ones a writer would set to what
+ * they expected, and the hybrid disc — a partition map AND an ISO 9660
+ * descriptor — is the case nobody would think to construct.
+ */
+MMStatus detect_fixture(const char *name, MMImageInfo *info,
+                        uint32_t *lenOut);
+
 /* ------------------------------------------------------------------ */
 /* Test entry points                                                   */
 /* ------------------------------------------------------------------ */
@@ -123,5 +134,6 @@ void test_transfer_steps(void);
 void test_transfer_write(void);
 void test_shadow_volume(void);
 void test_text(void);
+void test_media_kind(void);
 
 #endif /* MM_TEST_H */

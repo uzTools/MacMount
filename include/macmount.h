@@ -512,6 +512,47 @@ typedef struct {
 } MMImageInfo;
 
 /*
+ * WHAT MEDIUM the image is of, for the icon the panel draws in front of
+ * a row.  A CD image and an 800K diskette are different objects and the
+ * row should say so before the user reads a word of it.
+ *
+ * Over the detection result, first match wins:
+ *
+ *   1. a 2352- or 2448-byte sector          -> CD
+ *   2. ISO 9660 or High Sierra present      -> CD
+ *   3. Disc Copy 4.2 or a 524-byte dump     -> floppy
+ *   4. an Apple Partition Map               -> hard disk
+ *   5. bigger than 2.88 MB                  -> hard disk
+ *   6. any payload at all                   -> floppy
+ *
+ * Rule 2 asks fsFound rather than fs, and that is the whole reason the
+ * rule is worth having: a hybrid disc exposes its HFS volume (decision
+ * 31), so classifying by what we chose to PRESENT would call a CD-ROM a
+ * hard disk.  fsFound is what the disc has on it.
+ *
+ * RULE 5 IS A GUESS AND IT IS THE ONLY ONE.  A 650 MB raw HFS image is a
+ * CD-ROM about as often as a hard disk image and the bytes do not say.
+ * It is allowed here, where a guess is refused everywhere else, for one
+ * reason that must stay true: NOTHING BEHAVES DIFFERENTLY BECAUSE OF IT.
+ * The icon selects no code path, gates no control and changes no mount,
+ * and the row's second line still reads "Raw, HFS, 650.0 MB" whatever
+ * this returns.  The moment an icon decides anything, rule 5 has to go.
+ *
+ * Here rather than in the cdev because it is arithmetic over a detection
+ * result, and the only place it could be tested if it lived in the panel
+ * is a Macintosh with one image of each kind in front of it.  The driver
+ * never links it; the cdev does.
+ */
+typedef enum {
+    kMMMediaUnknown = 0,
+    kMMMediaFloppy,
+    kMMMediaCD,
+    kMMMediaHardDisk
+} MMMediaKind;
+
+MMMediaKind mm_media_kind(const MMImageInfo *info);
+
+/*
  * Identify an image by content.  Never by extension: a .toast file may be
  * a CD image or a bare HFS partition dump.
  *

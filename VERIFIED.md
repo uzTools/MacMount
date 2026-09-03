@@ -107,6 +107,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
 | choosing which lines of a wrapped log to show | ✓ | ✓ | ✓ | · |
 | the size an image is described as | ✓ | ✓ | ✓ | ✓ |
+| which medium an image is of, and the icon that says so | ✓ | ✓ | ✓ | · |
 | driver invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | code-resource invariants (PIC, no A5, no libc) | — | — | ✓ | — |
 | 32-bit software arithmetic | ✓ | ✓ | ✓ | ✓ |

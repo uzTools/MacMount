@@ -413,131 +413,56 @@ out. So this is more likely to stay a limitation than to be closed — in
 which case what it needs is a sentence in the panel on that system, not
 code.
 
-### 2.12 A row's icon says what the medium is, and says it in colour
+### 2.12 The icon in colour, on the machines that have any
 
-**Design only. Nothing here is built.** The panel draws the same small
-floppy in front of every row — `draw_floppy` in `mac/mm_cdev.c`, 16
-pixels of line art — so a 650 MB CD image and an 800K diskette are
-announced by the same picture. This asks for a CD for a disc, an
-HD20-shaped box for a hard disk image, and colour where the screen has
-any. *Identifiers below are written without backticks on purpose: they
-do not exist yet, and `tools/check_docs.py` requires backticked ones to
-be defined in the tree.*
+**Built and passing on the host and under qemu-m68k; nothing has run on
+a Macintosh.** `mm_media_kind` in `src/mm_text.c` classifies a detection
+result into an `MMMediaKind`, `tests/unit_text.c` covers a case per rule
+against the real fixtures, and `draw_media_icon` in `mac/mm_cdev.c`
+draws four icons from one shape table — a diskette, a disc, a stacked
+hard disk, and for the two rows that honestly cannot say, a bar and a
+dot. The cdev grew **648 bytes**; `.MacMount` did not move, because
+`--gc-sections` drops `mm_media_kind` out of the driver's link.
 
-**The geometry does not move** — 16×16 at the same offset from the row's
-name item, so no `DITL` coordinate changes. Whatever else this costs, it
-cannot cost the layout.
-
-**One classifier, over the detection result.** An enum MMMediaKind and
-one function mm_media_kind(const MMImageInfo *), first match wins:
-
-1. container is `kMMContainerRaw2352` or `kMMContainerRaw2448` → **CD**;
-   sync, header and ECC exist on nothing else.
-2. `fsFound` has `MM_FSBIT_ISO9660` or `MM_FSBIT_HIGHSIERRA` → **CD**.
-   `fsFound` rather than `fs`, and that is the whole reason the rule is
-   worth having: a hybrid disc exposes its HFS volume (decision 31) and
-   would otherwise be classified by what we chose to present.
-3. container is `kMMContainerDiskCopy42` or `kMMContainerRaw524` →
-   **floppy**; both formats exist only for floppies.
-4. `hasPartitionMap` → **hard disk**.
-5. `payloadBytes` over 2949120 (2.88 MB) → **hard disk**.
-6. `payloadBytes` non-zero → **floppy**. Otherwise **unknown**.
-
-It belongs in `src/mm_text.c` — an interface fact next to the code that
-decides it — and is pure and host-testable. The driver never links it;
-the cdev does, and `src/mm_text.c` is already early in `mac/cdev.ld`, so
-the 32 KB reach is undisturbed.
-
-**Rule 5 is a guess and it is the only one.** A 650 MB raw HFS image is
-a CD-ROM about as often as a hard disk image and the bytes do not say.
-It is allowed here, where a guess is refused everywhere else, for one
-reason that must stay true: **nothing behaves differently because of
-it.** The icon selects no code path, gates no control, changes no mount,
-and the row's second line still reads "Raw, HFS, 650.0 MB". The moment
-an icon decides anything, rule 5 has to go.
-
-**Where the kind lives.** One byte in `MMRow`, set wherever a capture
-already writes `typeText`. It **must not** go in MMLoadedImage: decision
-41 keeps a location and an identity and never a description, and that
-block is system heap held for the session. So two rows draw the unknown
-icon and both are honest — an *adopted* row, which has no image file
-behind it, and a row *restored across a visit while its volume is
-mounted*, which decision 41 forbids re-reading. The icon arrives the
-moment the volume goes.
-
-The alternative — reading the kind off the mounted volume with
-`PBHGetVInfo` — should not be built: it is a second answer to one
-question, disagreeing with the first whenever detection and the VCB see
-the image differently.
-
-**The drawing: one description, two renderings.** Four icons in
-QuickDraw calls, for `draw_floppy`'s existing reason (`CopyBits` from an
-`ICN#` needs the port's `BitMap`, and a port is a `GrafPort` on System 6
-and a `CGrafPort` from 7 on). Not four functions — a small table, one
-row per shape, `{op, l, t, r, b, ink}`, with five ops: fill-rect,
-frame-rect, line, fill-oval, frame-oval. Four icons is about 20 shapes,
-so roughly 160 bytes of `.rodata` and a 250-byte interpreter against
-perhaps 2 KB of hand-written routines. It is also decision 23's shape:
-the black-and-white icon and the colour icon are the same description,
-so they cannot drift, and a fifth icon is data. What must not happen is
-the table growing into a drawing language — five ops, no state, no
-conditionals.
-
-**Colour is fill; black is outline.** Each shape names an ink carrying
-both an `RGBColor` and, explicitly, which of black or white it becomes
-on a screen that has neither — *named rather than derived from
-lightness*, because the derived answer is what makes a light body vanish
-into a white background. Chosen so the floppy's monochrome rendering is
-**pixel-identical to today's**, which is a checkable claim and the
-floor's only stake in this. Suggested inks read as the period's icons
-rather than the eight QuickDraw colours: a light grey diskette body with
-a mid-grey shutter, a silver-blue disc with a white hub, a platinum box
-with a darker front panel and one small green spot.
-
-**Three questions about colour, and no version test.** All three at draw
-time, into a stack struct passed down; nothing cached, since the user
-can change screen depth or drag the panel to another screen while it is
-open.
-
-1. **Is there Color QuickDraw?** `SysEnvirons` and `hasColorQD`, behind
-   the same `_Unimplemented` trap-address guard `mac/mm_mac.c` already
-   uses. Not `Gestalt`: this has to be answerable on a Plus.
-2. **Is this port a colour port?** The panel does not create its own
-   window — the Control Panel does — so the test is the port's
-   `portVersion` high bits. A Macintosh II under System 6 may have Color
-   QuickDraw and a plain `GrafPort`, and correctly gets monochrome.
-3. **How deep is the screen?** `GetMaxDevice` over the icon's rect, then
-   the `GDevice`'s `pixelSize`; below 4 bits use the monochrome inks.
-   **This is the question a naive implementation skips and the one that
-   shows** — on a 1-bit screen QuickDraw thresholds a light body to
-   white and the icon becomes an outline with nothing in it.
-   `GetMaxDevice` rather than the port's pixmap so a window straddling
-   two monitors gets the deeper one.
-
-**And put the foreground colour back to black before returning**, or the
-row frames, separators and every static text drawn afterwards come out
-in whatever was left behind. That is the defect this ships with if
-nobody names it first.
+The monochrome diskette is pixel-identical to the one the previous build
+drew — checked on the host by rasterising the old call sequence and the
+new shape list and comparing them, which is a construction argument and
+not a screenshot. What is left is every part only a Macintosh can
+answer.
 
 **What would close it:**
 
-- **Host:** a case per rule in `tests/unit_text.c`, with inputs derived
-  from the fixtures that exercise each branch — the hybrid disc for rule
-  2 and the partition-map image for rule 4 especially, since those are
-  the two a sampled test would pass without touching.
 - **The floor** (Macintosh Plus, 6.0.8, 1 MB): three images loaded, one
   of each kind, and the icon rect cropped out of the screenshot. Two
   machine-checkable claims: the floppy row's pixels are *identical* to
-  the same crop from the current build, and the three crops *differ from
-  each other*. Plus the cdev's byte growth, because a cdev's code is
-  system heap.
+  the same crop from the previous build, and the three crops *differ
+  from each other*. The 648 bytes are System 6 system heap, so this is
+  also the run that says whether they were affordable.
 - **Colour** (Mac OS 8.1 at 8 bits, Mac OS 9.2.2): the icon crop
   contains **more than two distinct colours** — the check that cannot be
   green when it should be red, since every part of the path has to have
   worked for a third colour to reach the screen.
 - **Colour QuickDraw on a 1-bit screen**, which is Basilisk II with its
-  display set to black and white. The case question 3 exists for, and
-  the one where the failure is invisible icons rather than an error.
-- System 7.0.1 for the monochrome path above the floor, and the existing
-  `--survive` sequence, because a restored mounted row is where the
-  unknown icon appears.
+  display set to black and white. `icon_in_colour`'s third question
+  exists for that case alone, and the failure it prevents is invisible
+  icons rather than an error: without the depth test QuickDraw resolves
+  the light grey body to white against a white background and the icon
+  becomes an outline with nothing in it.
+- **System 7.0.1** for the monochrome path above the floor, and the
+  existing `--survive` sequence, because a row restored while its volume
+  is mounted is where the unknown icon appears — and where
+  `row_lost_volume` has to replace it with the real one the moment the
+  volume goes.
+- **The foreground colour left behind.** `draw_media_icon` puts it back
+  to black before returning; the way to see that it matters is to take
+  that line out on a colour machine and watch the row frames, the
+  separators and the static text come out in whatever the last shape
+  used.
+
+**Declined, and named so it is not proposed again.** Pixel art at one,
+four and eight bits was offered for these icons and not taken: an `ICN#`
+needs the destination port's `BitMap` and a port is a `GrafPort` on
+System 6 and a `CGrafPort` from 7 on; three hand-drawn depths are three
+descriptions that can drift where one shape table cannot; and adopting a
+different diskette would have retracted the one claim the floor has a
+stake in. The art is still what the inks were chosen against.

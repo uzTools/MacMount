@@ -404,3 +404,47 @@ const char *mm_write_denial_text(MMWriteDenial why)
         return "Writing is unavailable";
     }
 }
+
+/*
+ * Which medium the image is of.  The rules, and why rule 5 is allowed to
+ * be a guess, are in macmount.h beside the enum.
+ *
+ * Written as a run of ifs rather than a switch because the order IS the
+ * classifier: rule 2 has to beat rule 4 or a hybrid disc's partition map
+ * makes a CD-ROM a hard disk, and a switch would hide that behind the
+ * compiler's idea of which arm to try.
+ */
+MMMediaKind mm_media_kind(const MMImageInfo *info)
+{
+    if (info == 0)
+        return kMMMediaUnknown;
+
+    /* 1.  Sync, header and ECC exist on nothing but a disc. */
+    if (info->container == kMMContainerRaw2352
+     || info->container == kMMContainerRaw2448)
+        return kMMMediaCD;
+
+    /* 2.  What the disc HAS on it, not what we chose to present. */
+    if ((info->fsFound & (MM_FSBIT_ISO9660 | MM_FSBIT_HIGHSIERRA)) != 0)
+        return kMMMediaCD;
+
+    /* 3.  Both formats exist only for floppies. */
+    if (info->container == kMMContainerDiskCopy42
+     || info->container == kMMContainerRaw524)
+        return kMMMediaFloppy;
+
+    /* 4.  Nobody partitions a floppy. */
+    if (info->hasPartitionMap)
+        return kMMMediaHardDisk;
+
+    /* 5.  The guess: past the largest floppy that ever existed, which is
+           the 2.88 MB one nobody had. */
+    if (info->payloadBytes > 2949120uL)
+        return kMMMediaHardDisk;
+
+    /* 6.  Something, and small.  Nothing at all is not a medium. */
+    if (info->payloadBytes != 0)
+        return kMMMediaFloppy;
+
+    return kMMMediaUnknown;
+}

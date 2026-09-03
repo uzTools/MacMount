@@ -186,7 +186,8 @@ static const struct TestCase kTests[] = {
     { "steps",      test_transfer_steps },
     { "write",      test_transfer_write },
     { "shadowvol",  test_shadow_volume },
-    { "text",       test_text       }
+    { "text",       test_text       },
+    { "media",      test_media_kind }
 };
 
 int main(int argc, char **argv)

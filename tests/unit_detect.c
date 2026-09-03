@@ -9,8 +9,8 @@
 
 #include "mm_test.h"
 
-static MMStatus detect_fixture(const char *name, MMImageInfo *info,
-                               uint32_t *lenOut)
+MMStatus detect_fixture(const char *name, MMImageInfo *info,
+                        uint32_t *lenOut)
 {
     uint8_t  scratch[MM_SCRATCH_MIN];
     MemImage img;

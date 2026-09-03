@@ -546,3 +546,149 @@ void test_text(void)
         }
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* Which medium a row's icon says the image is of                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A case per rule, and the inputs come from mm_detect over the real
+ * fixtures rather than from an MMImageInfo filled in by hand.
+ *
+ * That distinction is the test.  The fields mm_media_kind reads are
+ * exactly the ones somebody writing a fixture-free test would set to
+ * whatever they expected the answer to be, so such a test cannot fail:
+ * it checks the classifier against the author's model of the data
+ * instead of against the data.  Two cases are only reachable this way —
+ * the hybrid disc, which has a partition map AND an ISO 9660 descriptor
+ * and must come out a CD, and the partitioned 800K image, which has a
+ * partition map and nothing else and must come out a hard disk.  They
+ * differ in one bit of fsFound and nobody would think to build the pair.
+ *
+ * So each fixture case asserts what the fixture IS before it asserts
+ * what it classifies as.  A fixture regenerated into something else then
+ * fails here as a wrong precondition, rather than silently turning the
+ * rule it was covering into a rule nothing covers.
+ */
+static void kind_is(const char *name, uint8_t wantFsFound, int wantApm,
+                    MMMediaKind want)
+{
+    MMImageInfo info;
+    uint32_t    len;
+
+    memset(&info, 0, sizeof info);
+    if (detect_fixture(name, &info, &len) != kMMOk) {
+        mm_test_fail(__FILE__, __LINE__, "%s: did not detect", name);
+        return;
+    }
+    /* The precondition: this fixture still exercises the rule it is here
+       for.  Checked before the answer, so a changed fixture reports what
+       actually went wrong. */
+    if (info.fsFound != wantFsFound || (int)info.hasPartitionMap != wantApm) {
+        mm_test_fail(__FILE__, __LINE__,
+                     "%s: fsFound 0x%02x apm %d, expected 0x%02x apm %d",
+                     name, info.fsFound, (int)info.hasPartitionMap,
+                     wantFsFound, wantApm);
+        return;
+    }
+    if (mm_media_kind(&info) != want) {
+        mm_test_fail(__FILE__, __LINE__, "%s: kind %d, want %d",
+                     name, (int)mm_media_kind(&info), (int)want);
+        return;
+    }
+    mm_test_checks++;
+}
+
+void test_media_kind(void)
+{
+    MMImageInfo info;
+
+    /* ---- 1.  Sync, header and ECC exist on nothing but a disc. ---- */
+
+    kind_is("cd_mode1_2352.bin", MM_FSBIT_ISO9660, 0, kMMMediaCD);
+    kind_is("cd_mode1_2448.bin", MM_FSBIT_ISO9660, 0, kMMMediaCD);
+    /* A mixed-mode disc's data track, which is a CD by rule 1 whatever
+       its size says: 646K would otherwise be rule 6's floppy. */
+    kind_is("cd_mixed_2352.bin", MM_FSBIT_ISO9660, 0, kMMMediaCD);
+
+    /* ---- 2.  What the disc HAS, not what we present. ---- */
+
+    kind_is("iso_basic.iso", MM_FSBIT_ISO9660,    0, kMMMediaCD);
+    kind_is("hs_basic.iso",  MM_FSBIT_HIGHSIERRA, 0, kMMMediaCD);
+
+    /*
+     * The hybrid disc, and the reason rule 2 asks fsFound.
+     *
+     * It carries an Apple Partition Map and an ISO 9660 descriptor, and
+     * decision 31 makes us PRESENT the HFS volume — info.fs is HFS.  A
+     * classifier reading info.fs would fall through to rule 4 and call a
+     * CD-ROM a hard disk.  Reading fsFound, the ISO is still visible and
+     * rule 2 fires before rule 4 ever runs.
+     *
+     * The precondition below is the interesting half: HFS and ISO 9660
+     * both set, and a partition map present.  If that ever stops being
+     * true this case has stopped testing the ordering.
+     */
+    kind_is("hybrid_apm_iso.img",
+            (uint8_t)(MM_FSBIT_HFS | MM_FSBIT_ISO9660), 1, kMMMediaCD);
+
+    /* ---- 3.  Two containers that exist only for floppies. ---- */
+
+    kind_is("dc42_800k.image",  MM_FSBIT_HFS, 0, kMMMediaFloppy);
+    kind_is("tag524_800k.img",  MM_FSBIT_HFS, 0, kMMMediaFloppy);
+    /* Through a MacBinary wrapper, because the container inside is what
+       is classified and the wrapper must not change the answer. */
+    kind_is("macbin_dc42_800k.bin", MM_FSBIT_HFS, 0, kMMMediaFloppy);
+
+    /* ---- 4.  A partition map, and nothing else to go on. ---- */
+
+    /*
+     * 800K with a partition map on it: too small for rule 5 and HFS like
+     * any floppy, so rule 4 is the only thing between it and rule 6's
+     * floppy.  It differs from the hybrid above in one bit of fsFound.
+     */
+    kind_is("apm_hfs.img", MM_FSBIT_HFS, 1, kMMMediaHardDisk);
+
+    /* ---- 5 and 6.  The size, either side of the boundary. ---- */
+
+    /*
+     * Built by hand rather than loaded, and this is the one place that is
+     * right: no fixture is 2.88 MB, making one would put three megabytes
+     * of zeroes in the repository to test a comparison, and what is being
+     * checked here IS the comparison — the boundary and the two pixels
+     * either side of it.  Every field the earlier rules read is zero, so
+     * the classifier reaches rule 5 with nothing else to say.
+     */
+    memset(&info, 0, sizeof info);
+    info.container = kMMContainerRaw;
+    info.fs        = kMMFSHFS;
+    info.fsFound   = MM_FSBIT_HFS;
+
+    info.payloadBytes = 2949120uL;              /* 2.88 MB exactly */
+    CHECK_EQ(mm_media_kind(&info), kMMMediaFloppy);
+    info.payloadBytes = 2949120uL + 1uL;        /* one byte past it */
+    CHECK_EQ(mm_media_kind(&info), kMMMediaHardDisk);
+    info.payloadBytes = 650uL * 1024uL * 1024uL;
+    CHECK_EQ(mm_media_kind(&info), kMMMediaHardDisk);
+
+    /* And the ordinary floppy sizes, which rule 6 catches. */
+    kind_is("hfs_800k.img",  MM_FSBIT_HFS, 0, kMMMediaFloppy);
+    kind_is("hfs_1440k.img", MM_FSBIT_HFS, 0, kMMMediaFloppy);
+    kind_is("mfs_400k.img",  MM_FSBIT_MFS, 0, kMMMediaFloppy);
+
+    /* ---- Nothing at all. ---- */
+
+    /*
+     * Two ways to get the unknown icon, and the panel draws it for both.
+     * A null info is the adopted row — a volume that was up before this
+     * visit, with no image file behind it and no capture that could ever
+     * be run — and a zero payload is a capture that found no volume.
+     *
+     * mm_media_kind is over a SUCCESSFUL detection.  It is not given the
+     * status and does not guess at one: a refused image never reaches it,
+     * because the panel only asks after a capture returned kMMOk.
+     */
+    CHECK_EQ(mm_media_kind(NULL), kMMMediaUnknown);
+    memset(&info, 0, sizeof info);
+    CHECK_EQ(mm_media_kind(&info), kMMMediaUnknown);
+}
