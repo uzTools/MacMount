@@ -519,7 +519,8 @@ def await_shutdown(dpy, work, timeout=180):
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
-             survive_only=False, drop_only=False, gallery_only=False):
+             survive_only=False, drop_only=False, gallery_only=False,
+             arrives=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1202,6 +1203,30 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*row_click(system, 1))
         mac.shot("mounted-row-selected", settle=2.0)
 
+    def unmount_restored_row():
+        """Unmount the restored row, and photograph the icon arriving.
+
+        THE ONE PART OF THE ICON THAT CHANGES OVER TIME.  A row restored
+        across a visit while its volume is mounted draws the UNKNOWN icon
+        and says "Mounted.", because decision 41 forbids re-reading an
+        image file while its own volume is being served from it — there
+        is nothing the panel is allowed to ask that would tell it what
+        the medium is.
+
+        The moment the volume goes, that stops being true: row_lost_volume
+        throws the description away, describe_rows captures the image
+        again, and the row gets its real icon and its real second line.
+        Two photographs, before and after one click, are what say so.
+
+        System 7 rather than the floor, because this needs the panel's own
+        Unmount to WORK: a System 6 Finder holds the volume's desktop file
+        open and refuses it, and the Trash — which does work there — takes
+        several steps and a Finder in front of the panel.
+        """
+        mac.shot("restored-before-unmount", settle=1.0)
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("icon-arrives", settle=4.0)
+
     def select_first_row():
         """Click the row that is only loaded, in a panel that has just
         opened.
@@ -1506,10 +1531,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # question that machine is for.
         if system != "6":
             steps += [("mount1", mount_row_0)]
-        return steps + [("mount2", mount_row_1),
-                        ("close", close_panel), ("reopen", reopen),
-                        ("row1", mounted_row_after_reopen),
-                        ("row0", select_first_row),
+        steps += [("mount2", mount_row_1),
+                  ("close", close_panel), ("reopen", reopen),
+                  ("row1", mounted_row_after_reopen)]
+        if arrives:
+            # And then the volume goes, which is the only way the icon on
+            # a restored mounted row can become the right one.
+            steps += [("arrives", unmount_restored_row)]
+        return steps + [("row0", select_first_row),
                         ("close2", close_panel), ("log", log_app)]
 
     if gallery_only:
@@ -2005,6 +2034,17 @@ def main():
                          "by default, so the run covers both questions; if "
                          "mount2 fails, run it again with --image2 the same "
                          "as --image to find out which of the two it was")
+    ap.add_argument("--arrives", action="store_true",
+                    help="with --survive: unmount the restored row and "
+                         "photograph the icon ARRIVING.  A row restored "
+                         "while its volume is up draws the unknown icon "
+                         "and says \"Mounted.\", because decision 41 will "
+                         "not let the panel re-read the image file behind "
+                         "a live volume; the moment the volume goes it is "
+                         "captured again and gets its real icon.  That "
+                         "transition is the only part of the icon that "
+                         "changes over time, and two photographs either "
+                         "side of one click are what show it")
     ap.add_argument("--image3", default=None,
                     help="a THIRD image, put on the test volume beside the "
                          "other two.  Only --gallery loads it")
@@ -2396,7 +2436,7 @@ def main():
                                    args.install, args.reactivate,
                                    args.delete_image, args.by_hand,
                                    args.both, args.survive, args.drop,
-                                   args.gallery):
+                                   args.gallery, args.arrives):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

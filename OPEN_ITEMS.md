@@ -438,14 +438,6 @@ grew 648 bytes and `.MacMount` did not move.
   at depth 1 at all. The route left is inside the Mac: Apple menu →
   Control Panels → Monitors & Sound → Black & White, which is two
   measured coordinates and one more than this has been worth so far.
-- **The icon ARRIVING**, which is the only part of this that changes
-  over time rather than being one drawing. `panel.py --system 7
-  --survive` has been run and shows the first half: both restored
-  mounted rows draw the unknown icon, honestly, because decision 41
-  forbids re-reading their image files. What no sequence reaches is the
-  second half — unmounting one of them and watching `row_lost_volume`
-  put the real icon in its place. It needs an Unmount step after the
-  reopen, which `--survive` does not have on any tier.
 - **The foreground colour left behind.** `draw_media_icon` puts it back
   to black before returning. Nothing has yet shown that it must: the way
   to see it is to take that line out on a colour machine and watch the

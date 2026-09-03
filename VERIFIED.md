@@ -1033,6 +1033,30 @@ says "Mounted." and draws the unknown icon, because decision 41 forbids
 re-reading an image file while its own volume is being served from it.
 A run that mounted anything would lose what it went to photograph.
 
+**And the icon ARRIVING**, which is the only part of this that changes
+over time rather than being one drawing. `panel.py --system 7 --survive
+--arrives`: two images loaded, both mounted, the panel closed and opened
+again, and then one Unmount click.
+
+| | row 0 | row 1 |
+|---|---|---|
+| after the reopen | "Mounted.", unknown icon | "Mounted.", unknown icon |
+| after row 1 is unmounted | "Mounted.", unknown icon | "Disk Copy 4.2, HFS, 800K", **diskette** |
+
+Both halves are in the second row of that table. A restored row whose
+volume is up says "Mounted." and draws the unknown icon *honestly* —
+decision 41 will not let the panel re-read an image file while its own
+volume is being served from it, so there is nothing it may ask that
+would tell it the medium. The moment the volume goes,
+`row_lost_volume` throws the description away, `describe_rows` captures
+the image again and both the icon and the line become real. Row 0 is
+still mounted and still unknown in the same frame, so the contrast is
+one photograph rather than two.
+
+System 7 rather than the floor, because it needs the panel's own Unmount
+to succeed: a System 6 Finder holds the volume's desktop file open and
+refuses it.
+
 **A row is always selected and there is no way to ask for none** —
 `refresh` puts the selection on row 0 whenever the list is not empty,
 because the three buttons act on the selection. It costs these runs
