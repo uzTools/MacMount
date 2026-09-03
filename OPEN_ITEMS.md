@@ -522,66 +522,47 @@ And one smaller thing, not architectural:
 
 ### 2.10 Dropping an image file onto the panel
 
-Loading an image means clicking **Load** and finding the file in Standard
-File. On a system with a Drag Manager the user could drag it out of a
-Finder window and onto the panel instead. **In addition to the button and
-never instead of it** — see below.
+**Built, and it installs at the floor.** `mac/mm_drag.c` and
+`mac/mm_drag.S` are a drag SENDER: on a system with no Drag Manager they
+patch `_HFSDispatch` and `_FindWindow`, work out which file a press
+landed on, hold the mouse, and hand the panel a volume, a directory and a
+name — which is exactly what `load_file` wants, so a dropped file loads
+through the same path as one chosen in Standard File.
 
-**It is not the drag-onto-icon that part 1 refuses.** That one needs
-`BNDL`/`FREF` type claiming and an `odoc` Apple Event, which puts us in
-the business of owning a file type. A drop into a window we already have
-a `WindowPtr` for needs neither, so part 1 does not already settle this
-and the entry is here rather than there.
+The evidence for every constant in it is in the sibling `macdrag`
+project, which measured it on System 4.1, 6.0.8, 7.0.1 and 7.5.3.
 
-**The button cannot go, and that is a fact about the floor rather than a
-preference.** The Drag Manager is standard from System 7.5; on 7.0.1 it
-exists only if the user installed the extension, and on 6.0.8 it does not
-exist at all. Both of the systems the Macintosh Plus runs here are
-therefore without it. Whatever is built is a second way in, live on 7.5,
-8.1 and 9.2.2 and dead on the floor.
+**It stands aside where the system has its own.** `mmd_install` asks
+`Gestalt('drag')` and installs nothing where the answer is yes — a
+capability probed, never a version tested, and the measurement that
+forces it is that a **stock System 7.0.1 has no Drag Manager** while 7.5
+does. A version rule would hand the work to something that is not there.
 
-**The work itself is small, because the payload is already the right
-shape.** A Finder drag carries `flavorTypeHFS`, an `HFSFlavor` holding an
-`FSSpec`. Decision 40 already reduced a panel row to where the file is,
-and `do_load` in `mac/mm_cdev.c` already feeds `mm_mac_capture` a
-vRefNum, a dirID and a name from a Standard File reply. A receive handler
-hands over the same three arguments, so this is a new front door onto the
-existing capture and not a second path. Detection stays by content: a
-dropped file is parsed and refused by name exactly as a picked one is.
+*Measured here:* the cdev grew **38740 → 42796 bytes**, and the panel
+still opens on a Macintosh Plus under System 6.0.8 at the 1 MB floor with
+the whole existing sequence passing. Decision 34's rule is satisfied for
+the install — with its own caveat, that the failure it guards against is
+fragmentation as much as exhaustion, so one clean run proves less than it
+looks like.
 
-**What gates it is the floor, and it has to be measured rather than
-argued.** A cdev is a code resource loaded into the System 6 system heap,
-so this code is carried on every Plus boot and executed on none —
-decision 36's rule, that code for a capability nobody can reach is not
-free and the thing it costs is the floor. The precedent for the size of
-the bill is the Install scan, which was measured at 1008 bytes of cdev.
-Building this without a run at the 1 MB floor is the unmeasured saving
-decision 36 ends by warning about, pointed the other way.
+What is left:
 
-**Two implementation notes, because both are where it would bite:**
-
-- The handler must be removed on `closeDev` **and on every early exit
-  from `initDev`**, or the Drag Manager keeps a pointer into purged code.
-  Under System 6 the Control Panel's one window is then handed to
-  whichever cdev the user opens next, so a missed removal is somebody
-  else's crash.
-- The handler must not capture. It runs synchronously inside the drag
-  loop, and `mm_mac_capture` is File Manager I/O, sometimes a 4 KB
-  `NewPtr` for an HFS+ catalog node, sometimes `PBHSetFLock`. Stash the
-  `FSSpec`, do the work on the next `nulDev` — which the panel already
-  receives and already uses to reconcile.
-
-**And the verification is the expensive half.** The gesture has to run on
-7.5, 8.1 and 9.2.2, and `MACOS-NOTES.md` records the harness failing to
-aim a Finder drag on the `mac99` tier twice: twenty-five pixels wide of
-the Trash, and an icon two along from the one it had selected. Both times
-the answer was to stop using the drag — Put Away instead of the Trash
-drag, content-verification behind the copy drag. There is no substitute
-available here, because the drag *is* the feature.
-
-**What would close it:** the cdev's size before and after, measured at
-the 1 MB floor with the Finder resident, and the drop run on at least one
-tier by the mouse rather than reasoned about.
+- **The drag itself has not been exercised inside MacMount.** It works in
+  `macdrag`'s harness on all three systems that need it; here, only the
+  install and the absence of regressions have been run. `tools/vmac/panel.py`
+  has no drag step, and adding one — a file on the desktop, a drag onto
+  the panel, a row appearing — is what would close this.
+- **Nothing for System 7.5 and later.** The sender stands aside there, so
+  those systems have no drag at all until a Drag Manager receive handler
+  is written. That is the supported, documented path and it is small; the
+  seam is the same Gestalt call.
+- **An item the Finder has never placed cannot be picked up on 7.0.1.**
+  Its `fdLocation` is `0,0` and the offset that would find the position in
+  the Finder's heap cannot be calibrated on a disk whose icons are all in
+  one row. It works on 4.1 and 6.0.8. The failure is safe — the file is
+  not found rather than the wrong one taken — and the user's way out is to
+  close the window and open it again, which is when the Finder writes the
+  positions it invented.
 
 ### 2.11 On Mac OS 9.2.2 nothing holds the image file open once the panel closes
 

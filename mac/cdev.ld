@@ -55,6 +55,12 @@ SECTIONS
      */
     .text : {
         *(.text.cdeventry)      /* the entry branch, first, always */
+        /* The drag patches and their storage, kept together and kept
+           early.  Everything in .text.patch is addressed PC-relative
+           from the patch code, so the two must not be separated, and a
+           trap patch has no A5 world to reach a global through. */
+        *(.text.patch)
+        *mm_drag.o(.text .text.*)
         /* EXCLUDE_FILE is repeated because it binds to the pattern that
            follows it and not to the whole list, and the code that
            -ffunction-sections produces is all in .text.* — an exclusion

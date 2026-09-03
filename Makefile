@@ -220,6 +220,16 @@ $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h driver/mm_drvr.h \
 $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
 
+# The drag sender: a C half and an assembly half that must stay together,
+# because the assembly holds every byte of state the C uses and both
+# address it PC-relative.  A trap patch has no A5 world to reach a global
+# through, so there is nowhere else it could live.
+$(M68K_BUILD)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
+$(M68K_BUILD)/mm_drag_asm.o: mac/mm_drag.S | $(M68K_BUILD)
+	$(M68K_CC) -c $< -o $@
+
 # mm_log.o is pulled to the FRONT of the core objects, and that is not
 # cosmetic: it is what makes this link.
 #
@@ -238,6 +248,7 @@ CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o \
                 $(filter-out $(M68K_BUILD)/mm_log.o,$(CORE_M68K_OBJ))
 
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
+           $(M68K_BUILD)/mm_drag.o $(M68K_BUILD)/mm_drag_asm.o \
            $(M68K_BUILD)/mm_mac.o $(CDEV_CORE_OBJ)
 
 $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld

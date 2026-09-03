@@ -53,6 +53,7 @@
 #include "macmount.h"
 #include "mm_drvr.h"
 #include "mm_mac.h"
+#include "mm_drag.h"
 
 /*
  * Screen marks, off unless the build asks for them.  See mm_cdev_mark
@@ -1875,12 +1876,18 @@ static Boolean restore_loaded(MMPanel *pan)
     return dropped;
 }
 
-static void do_load(MMPanel *pan)
+/*
+ * Load an image from a place, whoever named it.
+ *
+ * Split out of do_load so that a file DROPPED on the panel reaches the
+ * same code as one chosen in Standard File.  The three arguments are all
+ * either has to say — a volume, a directory and a name — so there is one
+ * loading path and not two, and everything the panel does with a loaded
+ * image is written once.
+ */
+static void load_file(MMPanel *pan, short vRefNum, long dirID,
+                      ConstStr255Param nm)
 {
-    SFReply  reply;
-    SFTypeList types;
-    Point    where;
-    GrafPtr  save;
     MMStatus status;
     MMRow   *r;
     Str255   image;
@@ -1888,32 +1895,7 @@ static void do_load(MMPanel *pan)
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return;
 
-    /*
-     * numTypes -1: every file, filtered by nothing.
-     *
-     * Detection is by content and never by extension or type — a .toast
-     * file may be a CD image or a bare HFS partition dump, and an image
-     * written by a tool that set no type at all is the ordinary case, not
-     * the exotic one.  A type list here would hide exactly the files this
-     * program exists to open.
-     */
-    where.h = 60;
-    where.v = 80;
-
-    GetPort(&save);
-    SFGetFile(where, (ConstStr255Param)"\p", (FileFilterUPP)0, -1, types,
-              (DlgHookUPP)0, &reply);
-    SetPort(save);
-
-    if (!reply.good)
-        return;
-
-    /*
-     * Standard File hands back a WORKING DIRECTORY reference number under
-     * System 6, which is not a volume reference number: it stands for a
-     * volume and a directory together, and is used with ioDirID zero.
-     */
-    status = capture_row(pan, reply.vRefNum, 0L, reply.fName);
+    status = capture_row(pan, vRefNum, dirID, nm);
 
     describe_image(pan, status, image);
 
@@ -1939,9 +1921,9 @@ static void do_load(MMPanel *pan)
         return;
     }
 
-    r->vRefNum = reply.vRefNum;
-    r->dirID   = 0L;
-    pcopy(r->fileName, reply.fName, (unsigned char)(sizeof r->fileName - 1));
+    r->vRefNum = vRefNum;
+    r->dirID   = dirID;
+    pcopy(r->fileName, nm, (unsigned char)(sizeof r->fileName - 1));
 
     /*
      * And which file that location resolved to, which is what a later
@@ -2005,6 +1987,45 @@ static void do_load(MMPanel *pan)
        it (decision 41). */
     save_loaded(pan);
     report_lock(pan, r);
+}
+
+
+static void do_load(MMPanel *pan)
+{
+    SFReply  reply;
+    SFTypeList types;
+    Point    where;
+    GrafPtr  save;
+
+    if (pan->nRows >= MM_PANEL_MAX_IMAGES)
+        return;
+
+    /*
+     * numTypes -1: every file, filtered by nothing.
+     *
+     * Detection is by content and never by extension or type — a .toast
+     * file may be a CD image or a bare HFS partition dump, and an image
+     * written by a tool that set no type at all is the ordinary case, not
+     * the exotic one.  A type list here would hide exactly the files this
+     * program exists to open.
+     */
+    where.h = 60;
+    where.v = 80;
+
+    GetPort(&save);
+    SFGetFile(where, (ConstStr255Param)"\p", (FileFilterUPP)0, -1, types,
+              (DlgHookUPP)0, &reply);
+    SetPort(save);
+
+    if (!reply.good)
+        return;
+
+    /*
+     * Standard File hands back a WORKING DIRECTORY reference number under
+     * System 6, which is not a volume reference number: it stands for a
+     * volume and a directory together, and is used with ioDirID zero.
+     */
+    load_file(pan, reply.vRefNum, 0L, reply.fName);
 }
 
 /*
@@ -2916,8 +2937,24 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         return 1;
 
     if (message == initDev) {
+        long made;
+
         use_panel_font(dlg);
-        return panel_init(dlg, numItems);
+        made = panel_init(dlg, numItems);
+        /*
+         * And the drag sender, if this system has no Drag Manager of its
+         * own — mmd_install asks and stands aside where it does, so this
+         * is unconditional here (decision 13: probe the capability, never
+         * test the version).
+         *
+         * Only once there is a panel to install for: the sender's patches
+         * have to be removed at closeDev, and a failed initDev never gets
+         * one.
+         */
+        if (made != cdevMemErr && made != cdevResErr &&
+            made != cdevUnset && made != cdevGenErr)
+            mmd_install();
+        return made;
     }
 
     /*
@@ -3026,6 +3063,34 @@ pascal long mm_cdev_main(short message, short item, short numItems,
 
     case nulDev:
     case activDev:
+        if (message == nulDev) {
+            short  dropVol;
+            long   dropDir;
+            Str255 dropName;
+
+            /*
+             * The drag sender's idle work — finishing a pairing the trap
+             * patch has half made, and calibrating — both of which sweep
+             * memory and so must not happen while a drag is holding the
+             * machine.  mmd_idle does nothing at all where the system has
+             * its own Drag Manager, because nothing was installed.
+             */
+            mmd_idle();
+
+            /*
+             * And a file dropped on this panel is loaded exactly as one
+             * chosen in Standard File: the sender hands back a volume, a
+             * directory and a name, which is all load_file wants.  There
+             * is one loading path, and this is a second door to it.
+             */
+            if (mmd_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
+                              dropName)) {
+                use_panel_font(dlg);
+                load_file(pan, dropVol, dropDir, dropName);
+                refresh(pan, dlg, numItems);
+            }
+        }
+
         /*
          * A volume can go away without the panel being touched.  Dragging
          * it to the Trash is the gesture decision 16 asks for and the one
@@ -3115,6 +3180,14 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         break;
 
     case closeDev:
+        /*
+         * The patches go FIRST, before anything else is let go.  They
+         * point into this code resource, and the resource is thrown away
+         * the moment the Control Panel is finished with it — a trap left
+         * pointing at it would be a crash at the next mouse-down, which
+         * is immediately.
+         */
+        mmd_remove();
         /*
          * The volumes stay mounted.  Closing the panel is not unmounting,
          * and a control panel that tore down the user's volumes because
