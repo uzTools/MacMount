@@ -1026,7 +1026,7 @@ floor and on Mac OS 9.2.2, where all four inks appear:
 | | floppy | CD | hard disk |
 |---|---|---|---|
 | System 6.0.8, 1 bit | diskette | disc and hub | stacked box |
-| Mac OS 9.2.2, colour | `#CCCCCC` body, `#777777` shutter | `#BBC4DD` face | `#DDDDD4` box, `#22AA44` light |
+| Mac OS 9.2.2, colour | `#E0D8C0` beige body, `#777777` shutter, `#FFFFFF` label, one line `#CC1111` and one black | `#BBC4DD` face | `#DDDDD4` box, `#22AA44` light |
 
 Nothing is mounted in either, and that is not incidental: a mounted row
 says "Mounted." and draws the unknown icon, because decision 41 forbids
@@ -1048,8 +1048,8 @@ stake in any of it.
 
 | | Macintosh Plus, 6.0.8, 1 MB | Quadra 650, Mac OS 8.1, colour |
 |---|---|---|
-| distinct colours in the icon rect | 2 | **4** |
-| and they are | black, white | `#000000` `#FFFFFF` `#CCCCCC` `#777777` |
+| distinct colours in the icon rect | 2 | **5** |
+| and they are | black, white | `#000000` `#FFFFFF` `#E0D8C0` `#777777` `#CC1111` |
 
 Four, and they are the four inks — `kInkOutline`, `kInkPaper`,
 `kInkDiskBody` and `kInkDiskShutter` — so `SysEnvirons` reported
@@ -1058,11 +1058,21 @@ depth of at least four, and `RGBForeColor` painted both greys. A check
 that could not have been green without every part of the path working.
 
 **One description, two renderings, measured.** Replace each colour in
-the 8.1 icon with the monochrome value its ink NAMES, and compare
-against the Plus's icon: **0 of 256 pixels differ**. This is also where
-deriving the monochrome value from lightness would have failed —
-`#CCCCCC` is light and is named white, `#777777` is darker and is named
-black, and it is the first that would have vanished.
+the colour icon with the monochrome value its ink NAMES, and compare
+against the Plus's icon: **0 of 256 pixels differ**.
+
+This is also where deriving the monochrome value from lightness would
+have failed, and the diskette now shows it twice. `#E0D8C0` is a light
+beige and is named WHITE; `#CC1111` is a red of about the same lightness
+and is named BLACK, because it is one of the two lines written on the
+label and the Plus has drawn both in black since before there were any
+colours. A rule computed from lightness would have got one of those two
+wrong whichever way it rounded.
+
+**The recolour changed nothing on the floor, and that was checked rather
+than argued.** The gallery was run again after the body went from grey
+to beige and the first label line from black to red: same machine, same
+crop, **0 of 256 pixels differ** against the run before it.
 
 ### Which images have been mounted by clicking
 

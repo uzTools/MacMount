@@ -1223,6 +1223,7 @@ enum {
     kInkPaper,                   /* the panel's own white               */
     kInkDiskBody,
     kInkDiskShutter,
+    kInkLabelInk,                /* what is written on a diskette label */
     kInkDiscFace,
     kInkBoxFace,
     kInkBoxPanel,
@@ -1233,20 +1234,31 @@ enum {
 /*
  * Chosen to read as the period's icons rather than as the eight QuickDraw
  * colours, which are the primaries and look like a test pattern at this
- * size.  A light grey diskette with a mid-grey shutter, a silver-blue
- * disc, a platinum box with a darker front panel and one small green
- * light.
+ * size.  A BEIGE diskette with a grey shutter and a white label, one of
+ * the two lines written on that label in red; a silver-blue disc; a
+ * platinum box with one small green light.
+ *
+ * Beige rather than grey, and it is the plastic a 3.5-inch diskette was
+ * actually made of — which also parts it from the hard disk's platinum,
+ * two warm light colours that would otherwise be a shade apart at
+ * sixteen pixels.
  *
  * The monochrome column is what the floor sees, and for the DISKETTE it
  * is not a choice: it is what mac/mm_cdev.c already drew before there
  * were any others, so that the Macintosh Plus's floppy row is pixel for
- * pixel the icon it has always had.
+ * pixel the icon it has always had.  THAT IS WHY THE RED IS NAMED BLACK.
+ * A line the user sees as red is a line the Plus has always drawn in
+ * black, and naming it so is what keeps the two the same drawing —
+ * where deriving the monochrome value from the colour's lightness would
+ * have made this particular red black by luck and the beige body white
+ * by luck, and neither would have been a decision anybody took.
  */
 static const MMInk kInks[kInkCount] = {
     { { 0x0000, 0x0000, 0x0000 }, true  },   /* outline: black          */
     { { 0xFFFF, 0xFFFF, 0xFFFF }, false },   /* paper: white            */
-    { { 0xCCCC, 0xCCCC, 0xCCCC }, false },   /* diskette body           */
-    { { 0x7777, 0x7777, 0x7777 }, true  },   /* its shutter             */
+    { { 0xE0E0, 0xD8D8, 0xC0C0 }, false },   /* diskette body, beige    */
+    { { 0x7777, 0x7777, 0x7777 }, true  },   /* its shutter, grey       */
+    { { 0xCCCC, 0x1111, 0x1111 }, true  },   /* the red line, written   */
     { { 0xBBBB, 0xC4C4, 0xDDDD }, false },   /* disc face, silver-blue  */
     { { 0xDDDD, 0xDDDD, 0xD4D4 }, false },   /* hard disk, platinum     */
     { { 0x9999, 0x9999, 0x9191 }, false },   /* its front panel         */
@@ -1297,7 +1309,7 @@ static const MMShape kIconFloppy[] = {
     { kShapeFillRect,   5,  2,  7,  6, kInkPaper       },  /* the slot   */
     { kShapeFillRect,   3,  9, 13, 15, kInkPaper       },  /* the label  */
     { kShapeFrameRect,  3,  9, 13, 15, kInkOutline     },
-    { kShapeLine,       5, 11, 10, 11, kInkOutline     },
+    { kShapeLine,       5, 11, 10, 11, kInkLabelInk    },  /* in red     */
     { kShapeLine,       5, 13, 10, 13, kInkOutline     },
     { kShapeEnd,        0,  0,  0,  0, 0               }
 };
