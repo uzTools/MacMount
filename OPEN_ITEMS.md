@@ -591,9 +591,15 @@ What is left:
   not reach. On a system with no Drag Manager the file is the one under
   the press, worked out from the catalog — the sender has no idea what
   else the Finder has selected, and the outline the user sees is one
-  icon, so what arrives is what was dragged. Closing it means reading the
-  Finder's selection out of its own heap, which is the calibration
-  problem below in a harder form and is not obviously worth it.
+  icon, so what arrives is what was dragged.
+
+  **What would close it is the Finder's selection**, which is in the
+  Finder's own heap: the same reach as the position calibration below, on
+  a structure Apple never documented, and it would have to be held to the
+  same rule — believed only when it passes a check the wrong answer
+  cannot pass. Whether it is reachable at all has not been looked at, and
+  until somebody has, this is missing work rather than a decision. The
+  cost of leaving it is one drag per image on the floor target.
 - **Nothing has driven the mouse on System 7.5.3 itself.** That is the
   lowest system with a Drag Manager as standard, and the receiver is
   measured one tier above it (8.1) and one tier above that (9.2.2, by
