@@ -589,6 +589,20 @@ What is left:
   measured one tier above it (8.1) and one tier above that (9.2.2, by
   install rather than by drag). `tools/vmac/panel.py` has no 7.5 tier —
   `probe.py` does — and adding one is a coordinate table, not a question.
+- **The declarations are ours, and they should not have to be.** Retro68
+  ships no `Drag.h` — the Drag Manager's whole 68K interface is one trap
+  with a selector in D0, and nothing in Retro68's generated headers knows
+  about it — so `mac/mm_drag.c` declares the ten calls it uses itself.
+  `tools/upstream/multiversal-dragmgr.patch` is the fix at the source: a
+  definition file for **multiversal**, the repository Retro68 vendors and
+  generates those headers from, covering the whole manager. It is written, generated and
+  compiled against, and **not submitted**: multiversal's redistribution
+  rests on its definitions being clean-room from Executor, Executor never
+  implemented the Drag Manager, and the selector numbers exist nowhere
+  but Apple's own header. That is the maintainer's call to make and the
+  patch's own commit message puts it to them. If it lands, MacMount
+  deletes its declarations and includes `<Drag.h>`; if it does not,
+  nothing here changes.
 - **The highlight is not in any photograph.** `ShowDragHilite` runs on
   entering the window and a still taken after the drop cannot show it. It
   is the one part of this whose failure would be invisible rather than
