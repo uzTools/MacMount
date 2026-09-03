@@ -519,7 +519,7 @@ def await_shutdown(dpy, work, timeout=180):
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
-             survive_only=False):
+             survive_only=False, drop_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -584,6 +584,71 @@ def sequence(mac, system, rows, write=False, unload_only=False,
     def select_image():
         mac.click(*IMAGE_FILE_ICON[system])
         mac.shot("image-selected", settle=1.5)
+
+    def place_icons():
+        """Move both icons, with the Finder and nothing else watching.
+
+        A file copied onto a volume by anything other than a Finder has
+        fdLocation 0,0 — "nobody has placed this".  The Finder still draws
+        it, arranging the unplaced ones itself, so the window looks
+        perfectly ordinary while the catalog says nothing about where
+        anything is; and the sender reads the catalog.
+
+        Writing a position into the catalog on the host does not work:
+        the Finder lays the window out its own way regardless, measured.
+        What does work is the thing a user has already done — moving the
+        icon — so the run does that, and the Finder writes the position
+        down.
+
+        It has to happen BEFORE the Control Panel is opened, and that is
+        the whole reason this step is where it is.  With the sender
+        installed the sender takes this drag, the Finder never sees it,
+        and nothing gets placed.
+        """
+        mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
+                 ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1])
+        mac.drag(SECOND_FILE_ICON[system][0], SECOND_FILE_ICON[system][1],
+                 ICON_SCREEN[system][1][0], ICON_SCREEN[system][1][1])
+        mac.shot("icons-placed", settle=3.0)
+
+    def panel_front_by_strip():
+        """Bring the panel back without using its title bar.
+
+        `reactivate_panel` clicks CP_TITLE, and CP_TITLE is under the
+        Finder's window in this run — clicking it activates the Finder's
+        window instead, which is the opposite of what is wanted.  So the
+        click is on the same strip the drop landed on: blank panel, no
+        control under it, and activating a background window is all it
+        does.
+        """
+        mac.click(*DROP_TARGET[system])
+        mac.shot("panel-reactivated", settle=3.0)
+
+    def drop_image():
+        """Drag the image file out of the Finder's window and onto the panel.
+
+        The one step in this file that is not a click on something
+        MacMount drew.  It presses on a document icon in somebody else's
+        window, moves the mouse across the screen, and lets go over the
+        Control Panel — and what has to happen is that a row appears,
+        which is the panel having been told a volume, a directory and a
+        name by code of ours that is not running in the panel at all.
+
+        There is no Drag Manager on this machine.  The Finder is dragging
+        nothing, because the press never reached it: mac/mm_drag.S patches
+        _HFSDispatch and _FindWindow, and the file under the pointer is
+        worked out from the folder the window is showing.
+
+        The panel is BEHIND this window and stays behind it, which is the
+        case worth photographing rather than an inconvenience — a drop is
+        by definition made into something that is not frontmost, and the
+        panel only gets to notice it because a Control Panel desk
+        accessory keeps receiving null events while the Finder has the
+        front.
+        """
+        mac.drag(ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1],
+                 DROP_TARGET[system][0], DROP_TARGET[system][1])
+        mac.shot("image-dropped", settle=4.0)
 
     def get_info():
         mac.press(*FILE_MENU[system])
@@ -1306,6 +1371,25 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("reactivate", reactivate_panel),
                 ("close", close_panel), ("shutdown", shut_down)]
 
+    if drop_only:
+        # An image loaded by being dragged onto the panel, and then
+        # mounted from the row the drag made — OPEN_ITEMS.md 2.10.
+        #
+        # No Standard File anywhere in it, which is the point: every other
+        # run here reaches load_file through the Load button, and this one
+        # reaches the same function through mac/mm_drag.c.  What says it
+        # is the same function is the step after — the row mounts, exactly
+        # as a row made by the button does, with nothing downstream of the
+        # load knowing which door the file came in by.
+        return [("boot", boot),
+                ("volwindow", open_image_volume), ("place", place_icons),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("drop", drop_image),
+                ("reactivate", panel_front_by_strip),
+                ("mount", mount),
+                ("desktop", desktop), ("open", open_volume),
+                ("log", log_app)]
+
     if delete_only:
         # The image file being let go, which is the one thing the driver
         # handing its reference number back cannot say — PROGRESS.md M48.
@@ -1497,6 +1581,26 @@ CONTROL_PANEL_Y = {"6": 106, "7": 115}
 # the items by that rectangle's top left, so the same 87 becomes the
 # window's left edge and nothing is wasted.  Measured on both.
 CP_ORIGIN = {"6": (96, 52), "7": (16, 56)}
+
+# Where a dragged file is let go.
+#
+# Any point in the panel's window would do as far as MacMount is concerned
+# — the drop is resolved by _FindWindow and the whole window is the target
+# — and the choice is forced by what is on top of what.  A Finder window
+# big enough to show a folder covers nearly all of the Control Panel, and
+# a drop is BY DEFINITION made into something that is not frontmost, so
+# the only points available are the ones the Finder's window leaves
+# showing: here, the strip between its bottom edge and the panel's
+# buttons.  That overlap is the case worth photographing rather than an
+# inconvenience to be arranged away.
+DROP_TARGET = {"6": (240, 262), "7": (240, 262)}
+
+# The second image in the MMTest window, beside IMAGE_FILE_ICON, and where
+# the drag run moves the two of them so that the Finder writes their
+# positions into the catalog.
+SECOND_FILE_ICON = {"6": (170, 100), "7": (100, 88)}
+ICON_SCREEN = {"6": ((100, 180), (200, 180)),
+               "7": ((100, 180), (200, 180))}
 
 
 def item_centre(system, top, left, bottom, right):
@@ -1788,6 +1892,8 @@ def photo_tag(args):
         tag += "-both"
     if getattr(args, "survive", False):
         tag += "-survive"
+    if getattr(args, "drop", False):
+        tag += "-drop"
     # The whole name, extension and all.  A .bin and the .cue beside it
     # share a stem, and a run of each is a run of two different things —
     # one mounts and one is refused by name — so a tag made from the stem
@@ -1926,6 +2032,13 @@ def main():
                          "that remembers nothing; this one is the panel a "
                          "user has in front of them, and it is the state "
                          "the two defects in PROGRESS.md M30 lived in")
+    ap.add_argument("--drop", action="store_true",
+                    help="load an image by DRAGGING it out of a Finder "
+                         "window and onto the panel, on a system that has "
+                         "no Drag Manager, and then mount the row the drag "
+                         "made — OPEN_ITEMS.md 2.10.  The only run here "
+                         "that reaches the panel's loading path without "
+                         "Standard File")
     ap.add_argument("--delete-image", action="store_true",
                     help="mount, tear the mount down, and then have the "
                          "Finder DELETE the image file — PROGRESS.md M48.  "
@@ -2222,7 +2335,7 @@ def main():
                                    args.unload, args.getinfo,
                                    args.install, args.reactivate,
                                    args.delete_image, args.by_hand,
-                                   args.both, args.survive):
+                                   args.both, args.survive, args.drop):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

@@ -3076,7 +3076,6 @@ pascal long mm_cdev_main(short message, short item, short numItems,
              * its own Drag Manager, because nothing was installed.
              */
             mmd_idle();
-
             /*
              * And a file dropped on this panel is loaded exactly as one
              * chosen in Standard File: the sender hands back a volume, a

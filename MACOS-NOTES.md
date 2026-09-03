@@ -1730,6 +1730,54 @@ dragged**, not clicked. `mac.click` on the Special menu photographs a
 closed menu and nothing happens; `press`, `move`, `release` is what
 `shut_down` has always done.
 
+### Opening a volume's window asks the File Manager nothing
+
+*Found on:* System 6.0.8, Macintosh Plus, Mini vMac.
+
+The drag sender learns which folder a Finder window is showing by watching
+`PBGetCatInfo` go past on `_HFSDispatch` and matching the folder's name
+against the window's title. That works for a **folder** window: the Finder
+reads the folder when the window opens, and the read is right there on the
+trap.
+
+It does not work for a **volume's own** window, and the measurement is
+stark. A session in which a disk window was opened and dragged from
+produced **three hundred `PBGetCatInfo` calls and not one of them named
+that disk** — every one was ours. The Finder reads a volume's contents
+when it MOUNTS the volume, which is before a control panel has been opened
+and before any patch of ours exists; double-clicking the disk icon
+afterwards draws a window out of what it already has.
+
+The fix is not a better watch on the trap, because there is nothing to
+watch. A window whose title is a mounted volume's name **is** that
+volume's root, and a root is directory 2 on every HFS volume — so the
+question is only which volume, and `PBHGetVInfo` over the mounted ones
+answers it exactly. `folder_of` in `mac/mm_drag.c`, last of three routes.
+
+The general shape, which is the part worth carrying: *the Finder asking
+the File Manager is evidence that it is reading something, and its silence
+is not evidence that it is not showing something.* A rule built on
+observed traffic has a blind spot exactly where the Finder has a cache.
+
+### The Finder lays out a window its own way, whatever the catalog says
+
+*Found on:* System 6.0.8, Macintosh Plus, Mini vMac.
+
+A file copied onto a volume by `hfsutils` has `fdLocation` 0,0 — the
+Finder's "nobody has placed this" — and anything that identifies a file
+from its icon position therefore cannot see it. The obvious fix is to
+write a position into the catalog record on the host before the machine
+boots. **It does not take.** Written correctly (`filUsrWds` at record
+offset 4, `fdLocation` ten bytes into it, and a Point is v then h), with
+the record read back on the host to confirm the bytes are there, the
+Finder still arranged both icons in its own grid at its own coordinates.
+
+What does work is the thing a user has already done: drag the icon on the
+machine, and the Finder writes the position down itself. In a harness that
+has to happen **before** the drag sender is installed, or the sender takes
+that drag and the Finder never sees it — which is its own small lesson
+about testing a thing that intercepts the input you are testing with.
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —

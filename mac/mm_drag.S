@@ -38,7 +38,7 @@
 	.section .text.patch,"ax",@progbits
 
 	.globl	MMD_PATCH
-	.globl	MMD_PEND
+	.globl	MMD_FOLD
 	.globl	MMD_PAIRS
 	.globl	MMD_OLD
 	.globl	MMD_ENABLE
@@ -60,6 +60,7 @@
 	.equ	kSelGetCatInfo, 9
 	.equ	kPairs, 4             | window-to-folder slots kept
 	.equ	kSlot,  10            | window(4), folder(4), volume(2)
+	.equ	kFold,  6             | folder(4), volume(2)
 	.equ	oVRefNum,   22        | in every parameter block
 	.equ	oFDirIndex, 28        | CInfoPBRec only
 	.equ	oDirID,     48        | CInfoPBRec only
@@ -88,51 +89,54 @@ MMD_PATCH:
 	| The pairing rule, applied here rather than logged for the panel.
 	|
 	| Two steps per call, and the ORDER is the fix.  Record first, then
-	| remember — so that a run of GetCatInfo calls with the window
-	| changing part way through is caught.
+	| remember, in a small ring the panel reads later.
 	|
-	| It used to record only on a call that was NOT GetCatInfo, which
-	| works on System 6 and 7 where a folder read is bracketed by other
-	| traffic. System 4.1 makes almost none: its census is `sel 9:63
-	| 10:2 11:1`, so the check ran three times in a session and never at
-	| the right moment. Nothing ever paired there.
+	| The patch does not decide which window a folder belongs to and
+	| never did well at it. Deciding that means comparing the folder's
+	| NAME with a window's title, which means a File Manager call, which
+	| a patch inside _HFSDispatch may not make. What used to be here was
+	| the cheapest thing that CAN be done from a trap — pair a pending
+	| folder with whatever window appeared after it — and it is wrong in
+	| the ordinary case: opening a volume's own window, System 6's Finder
+	| creates the window BEFORE it reads the folder, so the burst that
+	| follows never pairs and the burst before it pairs the folder the
+	| Finder happened to be looking at last. Measured on a Macintosh
+	| Plus, and caught by the title check rather than by a wrong file
+	| being dragged.
 	|
-	| And it used to require a leading ioFDirIndex of -1 to START a
-	| burst, which is how 6 and 7 begin a folder read and 4.1 does not.
-	| Both conditions were System 6 shaped and neither is needed: a pair
-	| is checked against the window's title before it is believed, so
-	| looseness costs a refusal rather than a wrong answer.
+	| So the trap only remembers, and the deciding is done once, at the
+	| moment a press has to be answered, by whichever candidate's name
+	| equals the window's title. Eight of them, because the Finder asks
+	| about a good many folders and the one being looked at is not
+	| always the last.
+	|
+	| Not recorded twice in a row, which is what makes eight enough: a
+	| folder read is a run of calls naming the same folder, and without
+	| this the ring would hold one folder eight times over.
 
-	| Step one: is a pending folder now showing in a NEW front window?
-	lea	MMD_PEND(%pc),%a1
-	move.l	4(%a1),%d1            | the head while the folder was read
-	beq	3f                    | nothing pending
-	move.l	(kWindowList).w,%d2
-	cmp.l	%d1,%d2
-	beq	3f                    | unchanged: still the same window
-	move.l	(%a1),%d1             | the folder
-	clr.l	4(%a1)                | pending consumed
-
-	lea	MMD_PAIRS(%pc),%a1
-	move.w	(%a1),%d0
-	addq.w	#1,(%a1)
-	and.w	#3,%d0
-	mulu	#kSlot,%d0
-	addq.w	#2,%d0
-	adda.w	%d0,%a1
-	move.l	%d2,(%a1)+            | the window
-	move.l	%d1,(%a1)+            | its folder
-	move.w	MMD_PEND+8(%pc),%d1    | and the volume it is on
-	move.w	%d1,(%a1)
-	movem.l	(%sp),%d0-%d2/%a1     | D0 was scaled above; put it back
-3:
-	| Step two: remember this folder, if this call names one.
 	cmp.w	#kSelGetCatInfo,%d0
 	bne	1f
-	lea	MMD_PEND(%pc),%a1
-	move.l	oDirID(%a0),(%a1)+
-	move.l	(kWindowList).w,(%a1)+
-	move.w	oVRefNum(%a0),(%a1)
+	move.l	oDirID(%a0),%d1       | the folder
+	move.w	oVRefNum(%a0),%d2     | and the volume it is on
+	lea	MMD_FOLD(%pc),%a1
+	move.w	(%a1),%d0             | next free slot
+	subq.w	#1,%d0                | ...so the newest is the one before
+	and.w	#7,%d0
+	mulu	#kFold,%d0
+	addq.w	#2,%d0
+	cmp.l	0(%a1,%d0.w),%d1
+	bne	2f
+	cmp.w	4(%a1,%d0.w),%d2
+	beq	1f                    | same as the newest: nothing to do
+2:
+	move.w	(%a1),%d0
+	addq.w	#1,(%a1)
+	and.w	#7,%d0
+	mulu	#kFold,%d0
+	addq.w	#2,%d0
+	lea	0(%a1,%d0.w),%a1
+	move.l	%d1,(%a1)+
+	move.w	%d2,(%a1)
 1:
 	movem.l	(%sp)+,%d0-%d2/%a1
 	| Chain to the real trap by returning to it, which leaves D0 and A0
@@ -245,10 +249,9 @@ MMD_OLD:
 	.long	0                     | the trap we displaced
 MMD_ENABLE:
 	.word	0                     | 0 until the panel turns it on
-MMD_PEND:
-	.long	0                     | folder of a burst in progress
-	.long	0                     | the front window while it ran
-	.word	0                     | the volume the Finder named
+MMD_FOLD:
+	.word	0                     | next slot, free running
+	.space	8 * kFold             | folder (long), volume (word)
 MMD_PAIRS:
 	.word	0                     | next slot, free running
 	.space	kPairs * kSlot        | window, folder, volume

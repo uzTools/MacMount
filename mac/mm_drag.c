@@ -95,10 +95,25 @@
    that was already open turns a candidate directory ID into a NAME and
    compares it with the window's title, and that comparison is the whole
    reason the search is safe. */
-static OSErr name_of_dir(short vRefNum, long dirID, Str255 name)
+/*
+ * The folder is asked to name itself, and to say which folder it is.
+ *
+ * Both, because the Finder does not always say.  It addresses a folder by
+ * working directory — a volume reference number that already carries a
+ * directory — and passes ioDirID as 0, meaning "the one you have".  A
+ * candidate recorded from such a call is (WDRefNum, 0), which is a real
+ * folder that cannot be walked until the number is in hand.
+ *
+ * `-1` in ioFDirIndex is what makes this a question about a directory
+ * rather than about a file, and the answer comes back in ioDrDirID
+ * whether it went in as 0 or not.
+ */
+static OSErr name_of_dir(short vRefNum, long dirID, Str255 name,
+                         long *outDirID)
 {
     CInfoPBRec ci;
     short i;
+    OSErr err;
 
     for (i = 0; i < (short)sizeof(ci); i++)
         ((char *)&ci)[i] = 0;
@@ -107,7 +122,10 @@ static OSErr name_of_dir(short vRefNum, long dirID, Str255 name)
     ci.dirInfo.ioVRefNum   = vRefNum;
     ci.dirInfo.ioDrDirID   = dirID;
     ci.dirInfo.ioFDirIndex = -1;
-    return PBGetCatInfoSync(&ci);
+    err = PBGetCatInfoSync(&ci);
+    if (err == noErr && outDirID != 0)
+        *outDirID = ci.dirInfo.ioDrDirID;
+    return err;
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,7 +162,7 @@ static OSErr name_of_dir(short vRefNum, long dirID, Str255 name)
  */
 extern unsigned char MMD_PATCH[];
 #define MMD_PATCH_PROC ((ProcPtr)MMD_PATCH)
-extern unsigned char MMD_PEND[];   /* a burst in progress */
+extern unsigned char MMD_FOLD[];   /* folders the Finder asked about */
 extern unsigned char MMD_PAIRS[];  /* window -> folder, four slots */
 extern unsigned long MMD_OLD;
 extern short         MMD_ENABLE;
@@ -239,44 +257,6 @@ static Boolean drag_manager_present(void)
 
 /* Defined further down, with the table it writes into. */
 static void add_pair(long win, long dirID, short vRefNum);
-
-/*
- * Finish a pairing the patch started, from the panel's own idle time.
- *
- * The rule needs a call AFTER the window has been made, to notice that
- * the front window changed. System 6 and 7 supply one — the Finder calls
- * PBGetWDInfo twice right after creating a window — and System 4.1 does
- * not: its whole session is `sel 9:127 10:1 11:1`, two calls that are not
- * GetCatInfo, and neither falls in the right place.
- *
- * The instrumented build hid this, and that is the part worth writing
- * down. Its report walks folders on every redraw, so ITS OWN File Manager
- * traffic supplied the missing call and 4.1 appeared to work — while the
- * sender-only build, which makes no such calls, took no drag at all on
- * the same machine. **A diagnostic that changes the thing it measures.**
- *
- * So the finalising step does not wait for anybody's File Manager call.
- * The panel is running anyway; when it is idle it looks to see whether
- * the front window has changed since the patch remembered a folder, and
- * records the pair itself. No traps, no version test, and nothing to
- * depend on the Finder doing.
- */
-static void finalise_pair(void)
-{
-    long pend = blob_long(&MMD_PEND[4]);
-    long now;
-
-    if (pend == 0)
-        return;
-    now = (long)*(WindowPeek *)kWindowListAddr;
-    if (now == pend || now == 0)
-        return;
-
-    add_pair(now, blob_long(&MMD_PEND[0]),
-             (short)(((unsigned short)MMD_PEND[8] << 8) | MMD_PEND[9]));
-    set_blob_long(&MMD_PEND[4], 0);
-}
-
 static void pair_open_windows(void);
 
 static void patch_install(void)
@@ -293,10 +273,8 @@ static void patch_install(void)
         return;
     MMD_PAIRS[0] = 0;
     MMD_PAIRS[1] = 0;
-    MMD_PEND[4] = 0;
-    MMD_PEND[5] = 0;
-    MMD_PEND[6] = 0;
-    MMD_PEND[7] = 0;
+    MMD_FOLD[0] = 0;
+    MMD_FOLD[1] = 0;
     MMD_OLD = (unsigned long)GetOSTrapAddress(kHFSDispatch);
     SetOSTrapAddress(MMD_PATCH_PROC, kHFSDispatch);
     MMD_FW_OLD = (unsigned long)GetToolTrapAddress(kFindWindow);
@@ -374,6 +352,10 @@ static void patch_remove(void)
 /* window(4), folder(4), volume(2).  Ten is even, so no padding is
    needed to keep the slots word-aligned. */
 #define kPairSlot  10
+#define kFoldSlots  8
+#define kMaxVols    4
+#define kRootDirID  2L
+#define kFoldSlot   6
 
 static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
 {
@@ -409,32 +391,117 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
  */
 static long folder_of(WindowPeek w, short *vRefNum)
 {
-    short idx = (short)(((short)MMD_PAIRS[0] << 8) | (short)MMD_PAIRS[1]);
-    long  win = (long)w;
+    const unsigned char *title;
+    short idx;
     short i;
+    Str255 nm;
 
+    if (w->titleHandle == 0 || *w->titleHandle == 0)
+        return 0;
+    title = (const unsigned char *)*w->titleHandle;
+
+    /*
+     * The table first, which is where a window that has already been
+     * answered for lives, and where the deep search at install time puts
+     * the windows that were open before any of this was running.
+     */
+    idx = (short)(((short)MMD_PAIRS[0] << 8) | (short)MMD_PAIRS[1]);
     for (i = 1; i <= kPairSlots; i++) {
         const unsigned char *e =
             &MMD_PAIRS[2 + (((idx - i) & 3) * kPairSlot)];
-        Str255 nm;
-        short  vol;
-        long   dir;
+        short vol;
+        long  dir;
 
-        if (blob_long(e) != win)
+        if (blob_long(e) != (long)w)
             continue;
 
         vol = (short)(((unsigned short)e[8] << 8) | e[9]);
         dir = blob_long(e + 4);
 
-        if (w->titleHandle == 0)
+        /*
+         * Still checked, every time, and not only when the pair was
+         * made: a window keeps its pointer when the Finder closes it and
+         * opens another, so a table entry can go stale between one drag
+         * and the next.
+         */
+        if (name_of_dir(vol, dir, nm, (long *)0) != noErr)
             return 0;
-        if (name_of_dir(vol, dir, nm) != noErr)
-            return 0;
-        if (!same_pstr(nm, (const unsigned char *)*w->titleHandle))
-            return 0;                   /* mispaired: refuse it */
+        if (!same_pstr(nm, title))
+            break;                      /* stale: try the candidates */
 
         *vRefNum = vol;
         return dir;
+    }
+
+    /*
+     * And then the folders the Finder has been asking the File Manager
+     * about, newest first.  The one whose NAME is this window's title is
+     * the one it is showing — a candidate found by looking, and then made
+     * to pass a check that has nothing to do with how it was found.
+     *
+     * Two windows can be open on two folders of the same name, and this
+     * cannot tell them apart.  Neither can the user, from the title bar,
+     * and the cost of being wrong is that a drag from one of them loads a
+     * file of the same name out of the other — which is why it is the
+     * table that is consulted first and the table that this writes into.
+     */
+    idx = (short)(((short)MMD_FOLD[0] << 8) | (short)MMD_FOLD[1]);
+    for (i = 1; i <= kFoldSlots; i++) {
+        const unsigned char *e =
+            &MMD_FOLD[2 + (((idx - i) & (kFoldSlots - 1)) * kFoldSlot)];
+        long  dir = blob_long(e);
+        short vol = (short)(((unsigned short)e[4] << 8) | e[5]);
+
+        if (dir == 0 && vol == 0)
+            continue;                   /* an empty slot, not a folder */
+        if (name_of_dir(vol, dir, nm, &dir) != noErr)
+            continue;
+        if (!same_pstr(nm, title))
+            continue;
+
+        add_pair((long)w, dir, vol);
+        *vRefNum = vol;
+        return dir;
+    }
+
+    /*
+     * And last, the window that has no folder behind it at all: a
+     * VOLUME's own window, whose title is the volume's name.
+     *
+     * It needs its own answer because the ring cannot supply one.  The
+     * Finder reads a volume's contents when it MOUNTS the volume, which
+     * on the machine that matters is before any of this was installed,
+     * and opening the window afterwards asks the File Manager nothing —
+     * measured on a Macintosh Plus under System 6.0.8, where a whole
+     * session of a disk window being opened and dragged from produced
+     * three hundred GetCatInfo calls and not one of them naming that
+     * disk.  Every one was ours.
+     *
+     * The check is the same shape as everywhere else and it is exact
+     * rather than merely likely: a volume's root directory is numbered 2
+     * on every HFS volume, so the only question is which volume, and a
+     * name that equals the window's title answers it.  A folder that
+     * happens to share a volume's name is looked for first, above, and
+     * wins.
+     */
+    {
+        HParamBlockRec pb;
+        short v, k;
+
+        for (v = 1; v <= kMaxVols; v++) {
+            for (k = 0; k < (short)sizeof(pb); k++)
+                ((char *)&pb)[k] = 0;
+            pb.volumeParam.ioNamePtr  = nm;
+            pb.volumeParam.ioVolIndex = v;
+            if (PBHGetVInfoSync(&pb) != noErr)
+                break;
+            if (!same_pstr(nm, title))
+                continue;
+
+            add_pair((long)w, kRootDirID, pb.volumeParam.ioVRefNum);
+            *vRefNum = pb.volumeParam.ioVRefNum;
+            return kRootDirID;
+        }
     }
     return 0;
 }
@@ -1348,7 +1415,6 @@ void mmd_track(long packed)
  * what keeps a drag at zero File Manager calls.
  */
 #define kDeepBytes  256
-#define kMaxVols      4
 
 
 /*
@@ -1410,7 +1476,7 @@ static long deep_scan(const unsigned char *p, const unsigned char *title,
         for (v = 0; v < nVols; v++) {
             if (cand >= ceil[v])
                 continue;               /* beyond what this volume has */
-            if (name_of_dir(vols[v], cand, name) != noErr)
+            if (name_of_dir(vols[v], cand, name, (long *)0) != noErr)
                 continue;
             if (!same_pstr(name, title))
                 continue;
@@ -1429,7 +1495,23 @@ static long deep_scan(const unsigned char *p, const unsigned char *title,
 static void add_pair(long win, long dirID, short vRefNum)
 {
     short idx = (short)(((short)MMD_PAIRS[0] << 8) | (short)MMD_PAIRS[1]);
-    unsigned char *e = &MMD_PAIRS[2 + ((idx & 3) * kPairSlot)];
+    unsigned char *e;
+    short i;
+
+    /*
+     * Four slots, and the newest is looked at first, so re-recording a
+     * pair the table already holds would push the other three out for
+     * nothing.  The pairing above runs at idle and would do exactly that.
+     */
+    for (i = 1; i <= kPairSlots; i++) {
+        const unsigned char *p =
+            &MMD_PAIRS[2 + (((idx - i) & 3) * kPairSlot)];
+
+        if (blob_long(p) == win && blob_long(p + 4) == dirID)
+            return;
+    }
+
+    e = &MMD_PAIRS[2 + ((idx & 3) * kPairSlot)];
 
     set_blob_long(e, win);
     set_blob_long(e + 4, dirID);
@@ -1528,8 +1610,6 @@ void mmd_idle(void)
     WindowPeek w;
     short      vol = 0;
     long       dir = 0;
-
-    finalise_pair();
 
     if (MMD_OFFOK)
         return;

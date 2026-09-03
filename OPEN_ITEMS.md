@@ -545,13 +545,24 @@ the install — with its own caveat, that the failure it guards against is
 fragmentation as much as exhaustion, so one clean run proves less than it
 looks like.
 
+**And it has been dragged, on the machine.** `tools/vmac/panel.py --drop`
+opens a Finder window on the disk holding the images, drags one out of it
+and lets go over the Control Panel, and the row appears; the row then
+mounts, the volume comes up on the desktop and the Finder lists what is
+inside it. No Standard File anywhere in the run, which is the point —
+every other run here reaches `load_file` through the Load button and this
+one reaches the same function through `mac/mm_drag.c`.
+
+*What that run cost, and it is worth knowing before the next one:* the
+first attempt refused every drag, and the reason was ours — the rule that
+works out which folder a window is showing cannot work for a **volume's**
+window, because the Finder reads a volume when it mounts it and asks the
+File Manager nothing when the window is opened. `MACOS-NOTES.md`,
+"Opening a volume's window asks the File Manager nothing", and the
+harness lesson beside it.
+
 What is left:
 
-- **The drag itself has not been exercised inside MacMount.** It works in
-  `macdrag`'s harness on all three systems that need it; here, only the
-  install and the absence of regressions have been run. `tools/vmac/panel.py`
-  has no drag step, and adding one — a file on the desktop, a drag onto
-  the panel, a row appearing — is what would close this.
 - **Nothing for System 7.5 and later.** The sender stands aside there, so
   those systems have no drag at all until a Drag Manager receive handler
   is written. That is the supported, documented path and it is small; the
@@ -563,6 +574,13 @@ What is left:
   not found rather than the wrong one taken — and the user's way out is to
   close the window and open it again, which is when the Finder writes the
   positions it invented.
+- **A folder window opened before the panel is found by a deep search,
+  and a folder window opened after it by the ring.** What has no answer
+  is a folder window opened after the panel on a volume the Finder has
+  already read and cached — the same shape as the volume-window defect
+  below, one level down. Not seen, because a folder read is what fills
+  the ring and the Finder does make those calls; written down because the
+  volume case proves the assumption can fail.
 
 ### 2.11 On Mac OS 9.2.2 nothing holds the image file open once the panel closes
 

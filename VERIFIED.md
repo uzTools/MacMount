@@ -1311,6 +1311,46 @@ Before that gate existed, the same click filled the screen with stripes —
 at 1 MB and, identically, at 4 MB. `MACOS-NOTES.md`, "The System 6 system
 heap has room for one mounted volume, not two".
 
+### An image dragged onto the panel, on a system with no Drag Manager
+
+`panel.py --drop`, on **System 6.0.8 at the 1 MB floor**. The only run
+here that reaches the panel's loading path without Standard File: it opens
+a Finder window on the disk holding the images, drags one out of it, and
+lets go over the Control Panel behind it.
+
+There is no Drag Manager on that machine and the Finder is dragging
+nothing. `mac/mm_drag.S` patches `_HFSDispatch` and `_FindWindow`, works
+out which file the press landed on, holds the mouse itself, and hands the
+panel a volume, a directory and a name — which is what `load_file` takes,
+so the row it makes is the row the Load button makes.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| the press is taken from the Finder, which never moves the icon | ✓ |
+| the window the press was in is resolved to its folder | ✓ |
+| the file under the pointer is identified from the catalog | ✓ |
+| the drop lands on the panel's own window, which is BEHIND the Finder's | ✓ |
+| a row appears, and the image file's locked bit is set by the load | ✓ |
+| that row mounts, and the volume appears on the desktop | ✓ |
+| the Finder opens the volume and lists what is inside it | ✓ |
+| the existing `panel.py` sequence still passes with the patch installed | ✓ |
+
+The drop is made into a window that is **not frontmost**, which is what a
+drop is, and it works because a Control Panel desk accessory keeps
+receiving null events while the Finder has the front. What the panel does
+with them is `mmd_idle` and `mmd_take_drop`, once per null.
+
+Two things this run found, both ours and both fixed or written down:
+opening a **volume's** window asks the File Manager nothing, so the rule
+that watches the trap for the folder could never answer for a disk window
+(`MACOS-NOTES.md`); and the Finder lays a window out its own way whatever
+`fdLocation` says, so the harness places its icons by dragging them —
+before the panel exists, or the sender takes that drag too.
+
+Not run anywhere else. System 7.0.1 has no Drag Manager either and should
+behave the same; 7.5 and later have one, and there the sender stands aside
+and nothing takes its place yet (`OPEN_ITEMS.md` §2.10).
+
 ### The list surviving the panel being closed
 
 `panel.py --survive`, on **System 6.0.8 at the 1 MB floor** — which is

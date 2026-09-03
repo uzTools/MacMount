@@ -3614,3 +3614,72 @@ driver with no code to write for any of this — and the cdev 36480 →
 Finder resident. Two duplicated copies of the Mac OS Extended capture
 retry went at the same time — `capture_row` in `mac/mm_cdev.c` — because
 there were about to be three.
+
+## M58 — the panel can be dropped on, on a machine with no Drag Manager
+
+Loading an image meant clicking **Load** and finding the file in Standard
+File. It still does, and always will — but on a system that has a Drag
+Manager the obvious gesture is to drag the file onto the panel, and the
+floor target has no Drag Manager at all. So one was written: not the
+Apple one, and not a general one, but the half MacMount needs, which is
+the **sender**.
+
+`mac/mm_drag.c` and `mac/mm_drag.S` patch `_HFSDispatch` and
+`_FindWindow`, work out which file a press landed on, hold the mouse
+until it comes up, and hand back a volume, a directory and a name. That
+is exactly what loading wants, so `do_load` was split: `load_file` takes
+those three and does everything the panel does with an image, and both
+Standard File and a drop reach it. **One loading path, a second door to
+it** — nothing downstream knows which door a file came in by.
+
+Every constant in it was measured in the sibling `macdrag` project, on
+System 4.1, 6.0.8, 7.0.1 and 7.5.3. All of its state lives in the
+assembly and is addressed PC-relative, because a trap patch has no A5
+world to reach a global through and a cdev may have nothing in `.data`
+or `.bss`.
+
+**It stands aside where the system has its own.** `mmd_install` asks
+`Gestalt('drag')` and installs nothing where the answer is yes. That is
+decision 13 and not a version test, and the measurement that forces it is
+that a stock System 7.0.1 has **no** Drag Manager while 7.5 does — a
+version rule would hand the work to something that is not there.
+
+**What the run on the machine found was ours, not the harness's.** The
+first attempt refused every drag. The rule that says which folder a
+window is showing watches `PBGetCatInfo` go past on the trap and matches
+the folder's name against the window's title, and for a **volume's** own
+window there is nothing to watch: the Finder reads a volume when it
+MOUNTS it, and opening the disk window afterwards asks the File Manager
+nothing. Three hundred `PBGetCatInfo` calls in the session and not one
+of them named that disk — every one was ours.
+
+So the pairing was rebuilt in the shape everything else here has. The
+trap only *remembers*, in a ring of eight folders; the deciding happens
+once, when a press has to be answered, by whichever candidate's name
+equals the window's title; and a volume window — which no candidate can
+ever name — is answered exactly, from `PBHGetVInfo` over the mounted
+volumes, because a root is directory 2 on every HFS volume. Three
+routes, one check, and the check is the same one in all three.
+
+`tools/vmac/panel.py --drop` is the run: a Finder window on the disk
+holding the images, a drag out of it, a drop on the Control Panel
+*behind* it, and then the row mounts and the volume comes up on the
+desktop and the Finder lists what is inside it. No Standard File in it
+anywhere. `VERIFIED.md`, "An image dragged onto the panel".
+
+**Two harness lessons, and the second is the better one.** The Finder
+lays a window out its own way whatever `fdLocation` says, so writing a
+position into the catalog on the host does nothing — the icons have to be
+dragged on the machine. And that dragging has to happen **before** the
+panel is opened, because once the sender is installed the sender takes
+that drag and the Finder never sees it: a test that sets up its input
+through the very mechanism under test sets up nothing.
+
+*Cost:* the cdev 38740 → 42796 bytes, and the panel still opens on a
+Macintosh Plus under System 6.0.8 at the 1 MB floor with the whole
+existing sequence passing — decision 34's rule, which applies to a code
+resource's own code and not only to resident structures.
+
+*What is not done and is named rather than implied:* System 7.5 and later
+have a Drag Manager, the sender stands aside there, and nothing has taken
+its place — a receive handler is the next commit, not this one.

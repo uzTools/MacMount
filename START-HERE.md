@@ -53,7 +53,8 @@ proposed and refused for a reason that is not obvious.
 every open item, each with what would close it, **and nothing that is
 closed**: the file's own header has that rule and what to check before
 deleting a section. §2.4 writing (parked), §2.7 the log reader, §2.8
-image formats, §2.9 MFS on Mac OS 8 and 9.
+image formats, §2.9 MFS on Mac OS 8 and 9, §2.10 dragging a file onto the
+panel.
 
 So a section here is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in this file will not find it.
@@ -81,6 +82,7 @@ a machine stops with nothing on the screen.
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
 | MFS | M25, M54, M55 |
 | the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M50, M51, M52, M54, M55, M57 |
+| dragging a file onto the panel | M58 |
 | cue sheets and mixed-mode discs | M21, M23 |
 | the log ring and MMLog | M15, M17, M55 |
 | writing and the shadow (parked) | M26, M27, M28 |
