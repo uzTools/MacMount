@@ -444,6 +444,22 @@ class Mac:
             time.sleep(0.08)
         self.release()
 
+    def shift_click(self, x, y):
+        """A click with shift held down, which is how a second icon joins
+        the Finder's selection.
+
+        xdotool holds the HOST's shift and Mini vMac passes it through as
+        the Macintosh's, which is the same thing tools/bii/quadra.py does
+        for the Drag Manager tier.  The pauses are click()'s, for the same
+        reason: the emulator samples the host once a frame.
+        """
+        self.move(x, y)
+        for what in (["keydown", "shift"], ["mousedown", "1"],
+                     ["mouseup", "1"], ["keyup", "shift"]):
+            subprocess.run(["xdotool"] + what, env=self.dpy.env(),
+                           capture_output=True)
+            time.sleep(0.12)
+
     def click(self, x, y, count=1):
         self.move(x, y)
         # A pause between press and release, and between the two clicks of a
@@ -520,7 +536,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
-             arrives=False):
+             arrives=False, spike_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -624,6 +640,35 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """
         mac.click(*DROP_TARGET[system])
         mac.shot("panel-reactivated", settle=3.0)
+
+    def spike_window_front():
+        """Bring MMTest's window back in front, selecting nothing.
+
+        The Control Panel covers both icons the moment it opens — see any
+        photograph of the drop run — and a click the FINDER has to act on
+        cannot be made through it.  The drag sender does not care, because
+        it resolves a press against the window list and the catalog rather
+        than against what is on top; a selection is the Finder's own and
+        needs the window.
+
+        The point is in the strip of the window the panel leaves showing,
+        and on nothing: activating is all this click does, and what it
+        leaves behind is the baseline the dumps need — a window in front
+        with nothing selected in it.
+        """
+        mac.click(50, 150)
+        mac.shot("deselected", settle=14)
+
+    def spike_select_one():
+        """One icon, clicked the ordinary way."""
+        mac.click(*ICON_SCREEN[system][0])
+        mac.shot("one-selected", settle=16)
+
+    def spike_select_two():
+        """And a second added to it, which is the state a drag of two
+        files starts from."""
+        mac.shift_click(*ICON_SCREEN[system][1])
+        mac.shot("two-selected", settle=26)
 
     def drop_image():
         """Drag the image file out of the Finder's window and onto the panel.
@@ -1410,6 +1455,23 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("reactivate", reactivate_panel),
                 ("close", close_panel), ("shutdown", shut_down)]
 
+    if spike_only:
+        # OPEN_ITEMS.md 2.10, the spike: photograph the Finder's heap in
+        # three known states — nothing selected, one icon selected, two —
+        # and let the host work out which byte says so.
+        #
+        # It clicks nothing of MacMount's.  The panel is here only
+        # because a cdev is the one thing that runs while the System 6
+        # Finder is still up, and the dumps are written from its null
+        # events (spike_dump in mac/mm_cdev.c, MM_DRAG_SPIKE only).
+        return [("boot", boot),
+                ("volwindow", open_image_volume), ("place", place_icons),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("deselect", spike_window_front),
+                ("one", spike_select_one),
+                ("two", spike_select_two),
+                ("shutdown", shut_down)]
+
     if drop_only:
         # An image loaded by being dragged onto the panel, and then
         # mounted from the row the drag made — OPEN_ITEMS.md 2.10.
@@ -2129,6 +2191,13 @@ def main():
                          "that remembers nothing; this one is the panel a "
                          "user has in front of them, and it is the state "
                          "the two defects in PROGRESS.md M30 lived in")
+    ap.add_argument("--heap-spike", action="store_true",
+                    help="dump the Finder's application heap to a volume "
+                         "of its own, in three known selection states, so "
+                         "that the host can find where the Finder keeps "
+                         "which icons are selected — OPEN_ITEMS.md 2.10.  "
+                         "Needs a cdev built with MAC_DEFS=-DMM_DRAG_SPIKE "
+                         "and answers nothing on its own")
     ap.add_argument("--drop", action="store_true",
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, on a system that has "
@@ -2421,11 +2490,21 @@ def main():
                        if args.install else names),
              ", ".join(str(r) for r in rows)))
 
+    # A volume of its own for the heap dumps, so that nothing is written
+    # to the volume whose window the icons being clicked are in.
+    spike_disk = []
+    if args.heap_spike:
+        dump = os.path.join(work, "heapdump.hfv")
+        make_volume(dump, 24 * 1024, "MMDump", [])
+        spike_disk = [dump]
+        print("panel: heap dumps will land on %s" % dump)
+
     dpy = Display()
     proc = None
     ran = []
     try:
-        proc = subprocess.Popen([emulator(args.mem), "-r", rom(), boot, imgvol],
+        proc = subprocess.Popen([emulator(args.mem), "-r", rom(), boot,
+                                 imgvol] + spike_disk,
                                 env=dpy.env(),
                                 stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL,
@@ -2436,7 +2515,8 @@ def main():
                                    args.install, args.reactivate,
                                    args.delete_image, args.by_hand,
                                    args.both, args.survive, args.drop,
-                                   args.gallery, args.arrives):
+                                   args.gallery, args.arrives,
+                                   args.heap_spike):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -2563,7 +2643,13 @@ def main():
                 % (names[0], IMAGE_VOLUME))
         print("panel: the image file is gone, so nothing had it open")
 
-    if "shutdown" in ran and not args.install and not args.delete_image:
+    # --heap-spike is not out of this because it is awkward: it never
+    # loads an image, so the bit it would check is one nothing in that
+    # run was asked to set, and a sentence reading "loading the image
+    # did not lock it" at the end of a run that never loaded one is a
+    # false report of a real check.
+    if ("shutdown" in ran and not args.install and not args.delete_image
+            and not args.heap_spike):
         flags = file_flags(imgvol, names[0])
         print("panel: %s filFlags 0x%02X, locked bit %d"
               % (names[0], flags, flags & 1))

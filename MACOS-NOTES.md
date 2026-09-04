@@ -1478,6 +1478,47 @@ has to happen **before** the drag sender is installed, or the sender takes
 that drag and the Finder never sees it — its own small lesson about testing
 a thing that intercepts the input you are testing with.
 
+### A System 6 Finder marks a selected icon in its own heap, 77 bytes before the item's name
+
+*Found on:* System 6.0.8, Macintosh Plus, 1 MB.
+
+The Finder keeps one record per item in a window, 118 bytes apart, with
+the item's name as a Pascal string inside it. Two of that record's bytes
+are known now instead of one:
+
+| where | what |
+|---|---|
+| name − 96 | `fdLocation`, v then h — the offset `calibrate` already measures as `MMD_OFF` |
+| name − 77 | `0x02` when the icon is SELECTED, `0x00` when it is not |
+
+There is no selection list anywhere else: the fact is in the item's own
+record. That was the open question — `OPEN_ITEMS.md` §2.10 said whether it
+was reachable at all had not been looked at.
+
+*What makes it believable rather than plausible.* Twelve dumps of the
+whole 840,756-byte application heap, in four selection states: one icon
+left selected by the drag that placed it, then nothing selected, then one
+clicked, then two with a shift-click. Searching every byte in the heap for
+one that splits exactly the way the selection did, **B's record byte is
+the only one of the 840,756** — its state goes on, off, on, and nothing
+else in memory follows that. A's pattern is a single step and 21 other
+bytes follow it by coincidence; not one of them is at the same offset in
+both records, which is what a coincidence cannot manage.
+
+**Do not hard-code −77.** `MMD_OFF` is −96 on this Finder and something
+else on System 7 — that is why it is calibrated — and this byte is in the
+same record, so it moves for the same reasons. Calibrating it works, and
+the ground truth is free: an ordinary click leaves exactly one item
+selected, so the flag is the byte that changed for the item just clicked
+and for no other. Run against the three transitions in the dumps, that
+rule returns `name − 77` and nothing else at each of them.
+
+*How to make the run again:* build the panel with
+`make cdev MAC_DEFS=-DMM_DRAG_SPIKE`, which adds `spike_dump` in
+`mac/mm_cdev.c` — twelve heap dumps to a volume of their own, from the
+panel's null events, and nothing in an ordinary build — then
+`python3 tools/vmac/panel.py --system 6 --heap-spike`.
+
 ### Retro68 has no `Drag.h`, and the selectors must be transcribed
 
 The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,

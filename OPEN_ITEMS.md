@@ -343,13 +343,31 @@ What is left:
 - **The sender carries one file per drag.** On a system with no Drag
   Manager the file is the one under the press, worked out from the
   catalog; the sender has no idea what else the Finder has selected, and
-  the outline the user sees is one icon. **What would close it is the
-  Finder's selection**, which is in the Finder's own heap — an
-  undocumented structure, which would have to be held to the same rule
-  as everything else here: believed only when it passes a check the
-  wrong answer cannot pass. Whether it is reachable at all has not been
-  looked at. The cost of leaving it is one drag per image on the floor
-  target.
+  the outline the user sees is one icon. The cost of leaving it is one
+  drag per image on the floor target.
+
+  **What would close it is the Finder's selection, and it has now been
+  looked at**: it is a byte in the Finder's own per-item record, `0x02`
+  when the icon is selected, in the record `calibrate` already finds by
+  name — 19 bytes past the `fdLocation` the drag sender reads today.
+  `MACOS-NOTES.md` has the layout, what says it is that byte and not
+  another, and the run that produced it.
+
+  **What is left is the work rather than the question.** The offset is
+  calibrated and never written down, for the reason `MMD_OFF` is: it is
+  inside a record whose shape differs by Finder. The ground truth costs
+  nothing — an ordinary click leaves exactly one item selected, and the
+  patch sees every press — so the flag is the byte that changed for the
+  item just clicked and for no other. Then `mmd_track` takes every
+  selected item in the window when the pressed one is already selected
+  and that window is frontmost, which is what the Finder itself does,
+  and one file otherwise. Every failure lands on carrying one file,
+  which is where this is now. The queue is already six deep and
+  `mmd_take_drop` is already a loop, so nothing downstream changes; what
+  needs measuring at the floor is the cdev's size, and what needs
+  driving is a `--drop-many` on System 6 — including the run that says
+  a press on an UNSELECTED icon still carries one file, which is the
+  case a calibration that had found the wrong byte would fail.
 
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one

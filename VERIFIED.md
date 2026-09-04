@@ -996,6 +996,33 @@ the Drag Manager is a different implementation.
 
 *What no photograph shows:* `ShowDragHilite` on entering the window.
 
+### Where the Finder keeps a selection — the heap spike
+
+`panel.py --system 6 --heap-spike`, **System 6.0.8 at the 1 MB floor**,
+with the panel built `MAC_DEFS=-DMM_DRAG_SPIKE`. It mounts nothing and
+clicks nothing of MacMount's: it photographs the Finder's application
+heap while the harness changes what is selected, and the answer is worked
+out on the host.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| twelve dumps of the whole 840,756-byte heap, four seconds apart | ✓ |
+| the two icons are placed, then clicked and shift-clicked, and the screenshots show which is highlighted | ✓ |
+| the item records are found by name, at the same address in all twelve | ✓ |
+| `fdLocation` sits at name − 96, which is `MMD_OFF` on this Finder | ✓ |
+| a byte at name − 77 is `0x02` selected, `0x00` not, in all four states | ✓ |
+| **and it is the only byte in the heap that splits the way B's selection did** | ✓ |
+| the click rule a calibration would use returns that offset and no other, at all three transitions | ✓ |
+
+*What this is not.* It is a measurement, not a feature: nothing in the
+shipping panel reads that byte, and `--heap-spike` is not in `maccdev`
+because an ordinary build has no `spike_dump` in it. What it closes is
+the question in `OPEN_ITEMS.md` §2.10 — whether the Finder's selection is
+reachable at all — and nothing else.
+
+*Never driven:* the same run on System 7.0.1, which is the other system
+the sender runs on and the one whose record layout is expected to differ.
+
 ### The icon in front of a row, and what it says the medium is
 
 `panel.py --until file`, three runs at the 1 MB floor with one image

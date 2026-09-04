@@ -435,6 +435,16 @@ typedef struct {
      * anything about the machine, which is what decision 28 is about.
      */
     Boolean     restorePending;
+
+#ifdef MM_DRAG_SPIKE
+    /*
+     * The heap-dump spike's own state, and nothing else in this build
+     * has it: how many dumps have been written and when the last one
+     * was.  See spike_dump below for what it is for.
+     */
+    short       spikeStep;
+    long        spikeLast;
+#endif
     MMRow       row[MM_PANEL_MAX_IMAGES];
 
     /*
@@ -952,6 +962,157 @@ static void say(MMPanel *pan, const unsigned char *message)
  * wraps on spaces itself, and inserting returns would be this panel
  * guessing at a width the system font decides.
  */
+#ifdef MM_DRAG_SPIKE
+/*
+ * The spike for OPEN_ITEMS.md 2.10: where a System 6 Finder keeps the
+ * fact that an icon is SELECTED.
+ *
+ * It decides nothing.  It writes the Finder's whole application heap to
+ * a file, six times a few seconds apart, while the harness clicks one
+ * icon and then shift-clicks a second — so "which byte says selected"
+ * is asked on the host, against six photographs of the same memory,
+ * rather than by a search running on a 68000 that would need a rebuild
+ * and a reboot for every guess.  A dump carries the heap's base address
+ * with it, because an address is what the answer will be expressed in.
+ *
+ * The zone is the FINDER's: a cdev under System 6 runs in the Finder's
+ * application heap, which is the whole reason `calibrate` in
+ * mac/mm_drag.c can read icon positions out of it at all.
+ *
+ * The dumps go to a volume of their own, so that nothing is written to
+ * the volume whose window the icons are in.
+ *
+ * Nothing here ships.  It is behind MM_DRAG_SPIKE, which no ordinary
+ * build defines, and it is the only code in this file that creates a
+ * file anywhere.
+ */
+#define kSpikeDumps   12
+#define kSpikeGap     240        /* ticks between one dump and the next */
+
+static Boolean spike_volume(short *vRefNum)
+{
+    HParamBlockRec pb;
+    Str255         name, want;
+    short          i, k;
+
+    pset(want, "MMDump");
+    for (i = 1; i <= 8; i++) {
+        Boolean same = true;
+
+        for (k = 0; k < (short)sizeof pb; k++)
+            ((char *)&pb)[k] = 0;
+        pb.volumeParam.ioNamePtr  = name;
+        pb.volumeParam.ioVolIndex = i;
+        if (PBHGetVInfoSync(&pb) != noErr)
+            return false;
+        if (name[0] != want[0])
+            continue;
+        for (k = 1; k <= (short)want[0]; k++)
+            if (name[k] != want[k])
+                same = false;
+        if (same) {
+            *vRefNum = pb.volumeParam.ioVRefNum;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void spike_dump(short step)
+{
+    HParamBlockRec hpb;
+    ParamBlockRec  pb;
+    Str255         fname;
+    unsigned char  head[16];
+    const unsigned char *lo, *hi;
+    Zone          *z;
+    long           tick;
+    short          vRefNum = 0, refNum, i, k;
+
+    if (!spike_volume(&vRefNum))
+        return;
+
+    z  = *(Zone **)0x02AAL;
+    if (z == (Zone *)0)
+        return;
+    lo = (const unsigned char *)z;
+    hi = (const unsigned char *)z->bkLim;
+    if (hi <= lo)
+        return;
+
+    /* HeapA, HeapB, ... — a letter rather than a digit because a
+       twelve-dump run would reach ':', which is the one character an HFS
+       name may not contain. */
+    pset(fname, "HeapA");
+    fname[5] = (unsigned char)('A' + step);
+
+    /*
+     * The parameter-block calls and not HCreate, FSWrite and the rest of
+     * the friendly ones: those are glue in a library this code resource
+     * does not link, and the ones below are inline traps.  It is the same
+     * reason mac/mm_mac.c is written in PB calls throughout.
+     */
+    for (k = 0; k < (short)sizeof hpb; k++)
+        ((char *)&hpb)[k] = 0;
+    hpb.fileParam.ioNamePtr = fname;
+    hpb.fileParam.ioVRefNum = vRefNum;
+    hpb.fileParam.ioDirID   = 0L;
+    (void)PBHDeleteSync(&hpb);
+
+    for (k = 0; k < (short)sizeof hpb; k++)
+        ((char *)&hpb)[k] = 0;
+    hpb.fileParam.ioNamePtr = fname;
+    hpb.fileParam.ioVRefNum = vRefNum;
+    hpb.fileParam.ioDirID   = 0L;
+    if (PBHCreateSync(&hpb) != noErr)
+        return;
+
+    for (k = 0; k < (short)sizeof hpb; k++)
+        ((char *)&hpb)[k] = 0;
+    hpb.ioParam.ioNamePtr  = fname;
+    hpb.ioParam.ioVRefNum  = vRefNum;
+    hpb.ioParam.ioPermssn  = fsWrPerm;
+    if (PBHOpenSync(&hpb) != noErr)
+        return;
+    refNum = hpb.ioParam.ioRefNum;
+
+    /* 'MMSP', the tick, the base address, the length: an address inside
+       the dump means nothing without the address it was read from. */
+    tick = (long)TickCount();
+    head[0] = 'M'; head[1] = 'M'; head[2] = 'S'; head[3] = 'P';
+    for (i = 0; i < 4; i++) {
+        head[4 + i]  = (unsigned char)((tick >> (8 * (3 - i))) & 0xFF);
+        head[8 + i]  = (unsigned char)(((long)lo >> (8 * (3 - i))) & 0xFF);
+        head[12 + i] = (unsigned char)(((long)(hi - lo) >> (8 * (3 - i)))
+                                       & 0xFF);
+    }
+
+    for (k = 0; k < (short)sizeof pb; k++)
+        ((char *)&pb)[k] = 0;
+    pb.ioParam.ioRefNum   = refNum;
+    pb.ioParam.ioBuffer   = (Ptr)head;
+    pb.ioParam.ioReqCount = 16L;
+    (void)PBWriteSync(&pb);
+
+    for (k = 0; k < (short)sizeof pb; k++)
+        ((char *)&pb)[k] = 0;
+    pb.ioParam.ioRefNum   = refNum;
+    pb.ioParam.ioBuffer   = (Ptr)lo;
+    pb.ioParam.ioReqCount = (long)(hi - lo);
+    (void)PBWriteSync(&pb);
+
+    for (k = 0; k < (short)sizeof pb; k++)
+        ((char *)&pb)[k] = 0;
+    pb.ioParam.ioRefNum = refNum;
+    (void)PBCloseSync(&pb);
+
+    for (k = 0; k < (short)sizeof pb; k++)
+        ((char *)&pb)[k] = 0;
+    pb.ioParam.ioVRefNum = vRefNum;
+    (void)PBFlushVolSync(&pb);
+}
+#endif
+
 static Boolean driver_log(MMPanel *pan, unsigned char *out)
 {
     char     buf[192];
@@ -3547,6 +3708,20 @@ pascal long mm_cdev_main(short message, short item, short numItems,
              * its own Drag Manager, because nothing was installed.
              */
             mmd_idle();
+#ifdef MM_DRAG_SPIKE
+            /*
+             * A dump every few seconds, up to six, and the harness does
+             * its clicking in between: the alignment is read back off
+             * the ticks in the files rather than predicted here.
+             */
+            if (pan->spikeStep < kSpikeDumps
+                && (pan->spikeLast == 0
+                    || (long)TickCount() - pan->spikeLast >= kSpikeGap)) {
+                spike_dump(pan->spikeStep);
+                pan->spikeLast = (long)TickCount();
+                pan->spikeStep = (short)(pan->spikeStep + 1);
+            }
+#endif
             /*
              * And a file dropped on this panel is loaded exactly as one
              * chosen in Standard File: the sender hands back a volume, a
