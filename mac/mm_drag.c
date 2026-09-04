@@ -963,6 +963,8 @@ extern long          MMD_CLICK;     /* a press waiting to be made sense of */
 extern short         MMD_CLICKSH;
 extern short         MMD_CLICKCAL;
 extern unsigned char MMD_CLICKLAST[];
+extern long          MMD_DRAGMB;  /* the press a drag was made of */
+extern long          MMD_CLICKMB; /* ...and the one waiting to be weighed */
 extern short         MMD_LASTN;   /* what the last gesture carried */
 /*
  * How far the last press got, which is the only window there is into a
@@ -1229,6 +1231,34 @@ static void sel_region(short vol, long dirID)
 static void sel_moment(const unsigned char **recs, short n, unsigned short set)
 {
     short k, i, alive = 0, only = -1;
+
+    /*
+     * Once the flag is known, no further moment is weighed — and this is
+     * the rule that makes the calibration survive a session rather than
+     * any of the care taken over which presses become moments.
+     *
+     * A moment can only ever narrow the field, so after the field is one
+     * offset wide there is nothing left for a true one to do; all a
+     * further moment can do is disagree, and disagreeing throws the
+     * answer away.  **The disagreeing ones are the ones that arrive.**
+     * Measured on all three Finders: the press that becomes a drag is
+     * seen as a click, before the drag on System 6.0.8 and 7.0.1 and
+     * after it on all three, and the moment it makes says the icon under
+     * the pointer is the whole selection when the Finder still has two
+     * inverted.  Each guard against that held on the tier it was written
+     * for and let another tier through — `Button` reported the button up
+     * with a finger on it, `StillDown` answers about the queue, and the
+     * Finder's repeat asks do not agree about the point.
+     *
+     * So the question is turned round.  A moment that agrees with nothing
+     * at all is likelier to be a bad moment than proof that two agreeing
+     * moments were both wrong, and treating it as proof is what emptied
+     * the candidate set a second after it filled.  The offset is a
+     * property of the FINDER and does not change while it is running,
+     * so there is nothing to re-learn.
+     */
+    if (MMD_SELOK)
+        return;
 
     if (MMD_SELN == 0) {
         for (k = 0; k < (short)(kSelSpan / 8); k++) {
@@ -1828,17 +1858,19 @@ static void drop_pop(void)
  * one from a moment earlier — the panel calibrated the flag exactly
  * right and threw the answer away in the same second.
  */
-static void note_click(long packed)
+static Boolean note_click(long packed)
 {
     KeyMapBytes km;
 
     if (packed == blob_long(MMD_CLICKLAST))
-        return;
+        return false;
     GetKeys(km);
     set_blob_long(MMD_CLICKLAST, packed);
     MMD_CLICK    = packed;
+    MMD_CLICKMB  = *(long *)kMBTicksAddr;
     MMD_CLICKSH  = (short)((((km[0x38 >> 3] >> (0x38 & 7)) & 1) != 0) ? 1 : 0);
     MMD_CLICKCAL = 0;
+    return true;
 }
 
 void mmd_track(long packed);
@@ -1927,12 +1959,30 @@ void mmd_track(long packed)
          * The same press arrives about eight times over, all with the
          * same point, so recording it repeatedly is recording it once.
          */
-        long since = (long)TickCount() - (long)*(long *)kMBTicksAddr;
+        long mb    = *(long *)kMBTicksAddr;
+        long since = (long)TickCount() - mb;
 
-        if (since >= 0 && since <= kClickFresh && !MMD_REFUSED) {
-            note_click(packed);
-            MMD_STEP = 93;
-        }
+        /*
+         * ...and not a press this sender has already made a drag out of.
+         * The Finder is handed that press back and asks about it again,
+         * with the button up and `MBTicks` just as young, which is this
+         * gate's own description of a click.  The GESTURE is what tells
+         * them apart: `MBTicks` is the tick the button last went down, so
+         * it is the same across every look at one press and cannot be the
+         * same for the next, which needs a button-down of its own.
+         *
+         * The point will not do it, and that is measured rather than
+         * assumed — the same thing `MMD_REFUSED` found out one screen
+         * above.  Those looks carry the pointer's CURRENT position: it is
+         * put back to the press before we return, and the emulator then
+         * walks it toward where the mouse really is, so the asks arrive a
+         * few pixels apart and every one of them is still inside the same
+         * 32-pixel icon.  A comparison against the press point let one
+         * through, and one is enough.
+         */
+        if (since >= 0 && since <= kClickFresh && !MMD_REFUSED
+            && mb != MMD_DRAGMB)
+            MMD_STEP = note_click(packed) ? 93 : 94;
         MMD_REFUSED = 0;                 /* the gesture is over */
         return;
     }
@@ -2258,14 +2308,13 @@ void mmd_track(long packed)
 
 
     if (!started) {
-        MMD_STEP = 92;
         /*
          * A click, and nothing to undo — but not nothing to learn.  The
          * point and the shift key go to the panel's next null event,
          * which has the time to work out which icon it was and what the
          * Finder will have done with it (sel_click).
          */
-        note_click(packed);
+        MMD_STEP = note_click(packed) ? 92 : 95;
         return;
     }
 
@@ -2373,6 +2422,40 @@ void mmd_track(long packed)
         }
     }
 
+    /*
+     * And the press is SPENT.  A press that has been a drag is not also a
+     * click, and the drag is the only thing on the machine that knows it:
+     * it puts the gesture's tick where both the gate at the top of this
+     * function and the panel's idle will see it, so the looks which
+     * arrive afterwards — there are about eight, and the Finder asks
+     * again about the press we handed back to it — are refused as the
+     * same gesture.
+     *
+     * **What the Finder does with that press is not what it looks like.**
+     * It treats it as a click on the icon that was under the pointer, and
+     * it does NOT make that icon the selection.  Photographed on System
+     * 6.0.8 the instant after a two-file drop: both icons still inverted,
+     * three items still in the window.  So the moment such a click makes
+     * says one item is selected to a heap that says two are, and it is
+     * weighed and believed.  Every candidate offset dies with it.
+     *
+     * What that costs is not the `selok 1` then `selok 0` in the log.  An
+     * emptied candidate set turns the offset calibration back on, and a
+     * calibration whose pending click landed in another window has no
+     * icon to check itself against: measured, it settled on `-328`, which
+     * is not a position at all.  Every drag after that was refused for
+     * want of an icon under the pointer, so the FINDER took the next one,
+     * and the third image left its folder — the file-moving defect
+     * `MACOS-NOTES.md` records putting the pointer back to prevent,
+     * arriving by a second route.
+     *
+     * The tick is all that is written down, and `mmd_idle` does the
+     * dropping: a click already pending is refused there by the same
+     * comparison, and one made afterwards is refused by the gate above.
+     * Recording the gesture in one place and asking about it in the two
+     * places a press can arrive is what keeps them from disagreeing.
+     */
+    MMD_DRAGMB = *(long *)kMBTicksAddr;
 
     MMD_ENABLE = 1;
 }
@@ -3050,6 +3133,8 @@ void mmd_diag(short *out)
     out[6] = (short)((MMD_SELHI - MMD_SELLO) >> 6);
     out[7] = (short)(MMD_SEQ * 100 + MMD_STEP);
     out[8] = MMD_OFFOK ? MMD_OFF : 0;
+    out[9]  = (short)((MMD_CLICK >> 16) & 0xFFFFL);
+    out[10] = (short)(MMD_CLICK & 0xFFFFL);
 }
 
 void mmd_idle(void)
@@ -3137,8 +3222,65 @@ void mmd_idle(void)
         return;
     }
 
-    if (MMD_CLICK != -1L)
-        sel_click(w, vol, dir);
+    /*
+     * One press, two questions, and they do not have the same answer —
+     * which is why this comes AFTER the calibration above rather than
+     * before it.
+     *
+     * `calibrate` asks whether an icon was under the pointer when the
+     * press was made, and a press that goes on to become a drag answers
+     * that exactly as well as a click does.  `panel.py --drop` is the run
+     * that depends on it: its only gesture IS the drag, so the press that
+     * makes it is the only constraint the offset will ever get, and an
+     * offset calibrated with no click under it settles on something that
+     * is not a position — which is a drag refused and an empty list.
+     *
+     * A SELECTION moment asks what the Finder has acted on, and there a
+     * press spent on a drag answers falsely.  So the press is spent on
+     * the offset first and weighed as a moment only if it was a click.
+     *
+     * This is the half of the rule the drag cannot enforce for itself,
+     * because by the time it knows it is a drag the damage has been
+     * done.  `StillDown` answers about the event QUEUE,
+     * so the Finder's first look at a press that arrives while the
+     * PREVIOUS gesture's mouse-up is still queued reads as a press with
+     * the button up — a quick click, which is what the gate in `mmd_track`
+     * records it as.  The Finder then eats that stale up, gives the panel
+     * a null event, and the moment is weighed against a gesture that has
+     * not happened yet.
+     *
+     * Measured on System 6.0.8, and it is not the cosmetic defect it was
+     * written down as: the press was on one of two selected icons, the
+     * moment it made said that icon alone was selected, and it emptied
+     * the candidate set — so `selok` was 0 by the time the drag it came
+     * from was tracked, and a two-file gesture carried one file.  The
+     * calibration was destroyed by the very press that was about to need
+     * it.
+     *
+     * A press a drag was made of is dropped, by `MBTicks` against the tick
+     * the drag wrote down as it committed: the gate in `mmd_track`
+     * refuses to note those, and this is the same question asked at the
+     * other end, because a note already made cannot be un-made there.
+     * What it is worth is one less bad moment during the calibration; it
+     * is not what keeps a finished calibration, which is `sel_moment`'s
+     * first line.
+     *
+     * **Two rules were tried here and are gone**, both of them attempts
+     * to decide from outside whether a press was really a click, and both
+     * measured: asking whether the button is still down (`Button` said up
+     * with a finger on it, on System 6.0.8 and on 7.0.1), and dropping a
+     * click a later press had overtaken (which threw away the shift-click
+     * a two-file drag was about to need, because a press the sender is
+     * still tracking is one the FINDER has not acted on).  The lesson is
+     * in `sel_moment`: do not try to be sure a moment is good, make a bad
+     * one cost nothing.
+     */
+    if (MMD_CLICK != -1L) {
+        if (MMD_CLICKMB == MMD_DRAGMB)
+            MMD_CLICK = -1L;             /* the press was spent on a drag */
+        else
+            sel_click(w, vol, dir);
+    }
 }
 
 /*

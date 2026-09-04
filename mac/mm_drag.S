@@ -80,6 +80,8 @@
 	.globl	MMD_CLICKSH
 	.globl	MMD_CLICKCAL
 	.globl	MMD_CLICKLAST
+	.globl	MMD_DRAGMB
+	.globl	MMD_CLICKMB
 	.globl	MMD_LASTN
 	.globl	MMD_STEP
 	.globl	MMD_SEQ
@@ -303,6 +305,15 @@ MMD_CLICKCAL:
 MMD_CLICKLAST:
 	.long	-1                    | the last press noted, so one press is
 	                              | noted once
+	.align	2
+MMD_DRAGMB:
+	.long	0                     | MBTicks of the press a drag was made
+	                              | of, so the Finder's later looks at that
+	                              | same press are not taken for clicks
+MMD_CLICKMB:
+	.long	0                     | ...and of the press waiting to be made
+	                              | sense of, which is how the drag knows
+	                              | the pending click is its own
 MMD_LASTN:
 	.word	0                     | files the last gesture carried
 MMD_STEP:

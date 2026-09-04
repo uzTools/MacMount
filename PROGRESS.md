@@ -1808,3 +1808,93 @@ system heap while the panel is open, so decision 34 wants a run at the
 floor rather than an argument. It has one: `--drop-many` on System 6.0.8
 at 1 MB does the whole sequence, three images loaded, with the driver
 installed behind it.
+
+## M62 — a calibrated flag is not un-calibrated by one disagreeing moment
+
+`OPEN_ITEMS.md` §2.10 carried this as cosmetic. The Finder hands the
+press back when the sender's drag is over, the panel reads it as a plain
+click, `selok` goes 1 and then 0 a second later — and "it costs nothing
+today, because a drag carries what was selected when it STARTED". Every
+clause of that is wrong, and the first run under `MAC_DEFS=-DMM_DRAG_DIAG`
+said so.
+
+**The moment that click makes is false, and there is a photograph of
+it.** The item said the claim — that the icon under the pointer is the
+whole selection — was true. Photographed on System 6.0.8 the instant
+after a two-file drop: both icons still inverted, all three items still
+in the window. So the moment contradicts the two the calibration was
+built from, every candidate offset dies, and the flag is unknown again.
+
+**What that costs is not a line in a log.** An emptied candidate set
+turns the offset calibration back on, and a calibration whose pending
+click landed in another window has no icon to check itself against —
+measured, it settled on −328, which is not a position at all. Every drag
+after that was refused for want of an icon under the pointer, so the
+Finder took the next one itself and **the third image was dragged out of
+its folder**. That is the file-moving defect M61 fixed by putting the
+pointer back, arriving by another road.
+
+**And the press arrives as a click BEFORE the drag as well as after
+it.** `StillDown` is false whenever a mouse-up is in the queue, including
+the previous gesture's, so the Finder's first look at the press that is
+about to become a drag reads as a press with the button already up — a
+quick click, which is what M61 taught this gate to record on purpose. The
+panel weighs it while the button is physically still down and the drag
+has not started. Measured: `selok` was 0 by the time the drag was
+tracked, and a two-file gesture carried one file. **The calibration was
+destroyed by the very press that was about to need it.**
+
+**Three guards were built to tell that press from a click, and the
+machine measured all three out.** Each looked right, each held on the
+tier it was written for, and each let another tier through — which is
+what makes them worth recording rather than quietly dropping:
+
+| guard | what killed it |
+|---|---|
+| the press point, remembered at the drag's commit | the Finder's repeat asks carry the pointer's CURRENT position, and once it is put back the emulator walks it toward the host mouse — so they arrive a few pixels apart and every one is still inside the same 32-pixel icon |
+| `Button`, to defer a press with the button still down | on System 6.0.8 and 7.0.1 it reported the button up with a finger on it, at a null event with nobody holding the machine |
+| dropping a click a later press had overtaken | threw away the shift-click a two-file drag was about to need: a press the sender is still tracking is one the FINDER has not acted on, so the heap has not moved on |
+
+**So the question was turned round, and the fix is one line in
+`sel_moment`: once the flag is known, no further moment is weighed.** A
+moment can only narrow the field, so after the field is one offset wide a
+true moment has nothing left to do and a false one can only throw the
+answer away — and the false ones are the ones that arrive. A moment that
+agrees with nothing at all is likelier to be a bad moment than proof that
+two agreeing moments were both wrong. The offset is a property of the
+Finder and does not change while it is running, so there is nothing to
+re-learn. **Do not try to be sure a moment is good; make a bad one cost
+nothing.**
+
+What is kept beside it is the one guard that identifies its case exactly
+when it fires rather than by inference: a press a drag was made of is
+refused as a click, by `MBTicks` — the tick the button last went down,
+which is the same across every look at one press and cannot be the same
+for the next. It is worth one less bad moment during the calibration. It
+is not what keeps a finished one.
+
+**Measured on all three Finders the sender runs on** — System 4.1 and
+6.0.8 at the 1 MB floor, System 7.0.1 at 4 MB. `selok` reaches 1 and
+never returns to 0; one gesture carries the two selected files and the
+unselected third icon carries itself alone; every icon stays in its
+window. System 6.0.8 twice over, because this is the tier the defect was
+found on.
+
+**The diagnostic got sharper in the same commit, because the old one was
+ambiguous.** `note_click` reports whether a press was newly noted or a
+repeat it threw away, so step 93 no longer means both, and the panel logs
+the pending click's point. The first reading of the old log was wrong for
+exactly that reason, and so was the first fix built on it.
+
+**A separate defect was measured on the way and is NOT fixed here** —
+`OPEN_ITEMS.md` §2.10 has it. `panel.py --drop`, whose only gesture is
+the drag itself, has no click on an icon before it, so the offset is
+calibrated against nothing and settles on a non-position; the run then
+refuses its own drag and loads nothing. It is **pre-existing and
+intermittent**: 1 of 4 runs reached a mount before this work, 2 of 3
+after it, which is not a change anybody should read as an improvement —
+it is the same defect either side.
+
+**The cdev grew 84 bytes** — 49208 to 49292 — and the floor run is
+`--drop-many` on System 6.0.8 at 1 MB with the driver installed behind
+it.

@@ -1620,6 +1620,59 @@ comment always said it would. The cursor follows, so the icons appear to
 fly back, which is what a refused drag looks like everywhere else on this
 machine, and the next movement of a real mouse corrects both.
 
+### A press is a click before it is a drag, because the queue still holds the LAST gesture's mouse-up
+
+*Found on:* System 6.0.8 and 7.0.1, and the guards against it on System
+4.1 as well.
+
+The sender records quick clicks on purpose — `StillDown` false with
+`MBTicks` young is a press the Finder asked about after the release
+reached the queue, which is the entry two above. It catches something
+else as well. `StillDown` is false whenever a mouse-up is in the queue,
+**any** mouse-up, including the one belonging to the gesture before. So
+the Finder's first look at a press that is about to become a drag, made
+while the previous click's release is still sitting there, reads as a
+press with the button already up, and the press is recorded as a click.
+
+**And the press comes back a second time, after the drag.** The sender
+hands it to the Finder when it is done, the Finder asks about it again
+with the button up and `MBTicks` no younger, and that is a click by the
+same description.
+
+**What the Finder does with it is not what it looks like.** It treats it
+as a click on the icon that was under the pointer and it does NOT make
+that icon the selection: photographed the instant after a two-file drop,
+both selected icons are still inverted and every item is still in the
+window. So the moment such a press makes is false — it says one item is
+selected where the Finder has two — and a false moment agrees with no
+offset at all, which empties the candidate set and un-calibrates the
+selected-flag byte.
+
+Three further facts, each of which killed a guard written against this:
+
+- **`Button` reports the button up with a finger on it.** Measured at a
+  null event, with nobody holding the machine, on 6.0.8 and on 7.0.1.
+  The entry above records `MBState` going stale inside a trap patch;
+  it is not only there.
+- **The Finder's repeat asks carry the pointer's CURRENT position**, not
+  the event's, so a press cannot be recognised by its point: once the
+  pointer is put back the emulator walks it toward where the host mouse
+  really is, and the asks arrive a few pixels apart — every one of them
+  still inside the same 32-pixel icon.
+- **A press the sender is still tracking is one the Finder has not acted
+  on**, so "this click has been overtaken by a later press, drop it" is
+  wrong: the heap has not moved on, and dropping it threw away the
+  shift-click a two-file drag was about to need.
+
+*What to do:* not any of those. `MBTicks` will identify a gesture — it
+is the tick the button last went down, the same across every look at one
+press and never the same for the next — and that is worth having to
+refuse the press a drag was made of. But the thing that actually holds
+is in `sel_moment`: **once the flag is calibrated, stop weighing
+moments.** A moment can only narrow the field; after the field is one
+offset wide, all a further moment can do is disagree, and the ones that
+arrive are the bad ones.
+
 ### Retro68 has no `Drag.h`, and the selectors must be transcribed
 
 The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,

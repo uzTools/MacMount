@@ -343,18 +343,27 @@ than that is refused whole.
 
 What is left:
 
-- **The calibration is spent and re-earned across a drag, and nothing
-  needs it to be.** The Finder treats the press it gets back after a
-  drag as a plain click on the item that was under the pointer, so the
-  panel sees a moment saying that item alone is selected — which is
-  true, and which contradicts the moments from before the drag, so the
-  candidate set empties and the next two clicks have to calibrate it
-  again. It costs nothing today because a drag carries what was selected
-  when it STARTED, and by then the calibration has already been used.
-  It is written down because it looks alarming in the log — `selok 1`
-  and then `selok 0` a second later — and because a future reader
-  wanting the flag to be known continuously will need the moments to be
-  weighed against when they happened.
+- **A run whose only gesture is the drag calibrates the offset against
+  nothing, and about three times in four it settles on a number that is
+  not a position.** `fdLocation`'s offset is found by looking for a
+  field that reads as a position inside the window, and M61 measured
+  that "looks like a position" is satisfied by the record stride, by
+  half of one field and half of the next, and by 94 bytes into the
+  previous record. What rules those out is a CLICK — one item has to
+  claim the 32-pixel square the pointer is in — and `panel.py --drop`
+  makes none: the panel opens and the image is dragged straight out of
+  the window. The offset then settles on −370, the drag is refused for
+  want of an icon under the pointer, and the list stays empty.
+
+  Measured over four runs before the M62 work and three after it, on
+  System 6.0.8: one mount and then two, which is the same defect either
+  side rather than a change. It does not show in `--drop-many`, which
+  clicks two icons before it drags. **What would close it** is a
+  calibration that refuses to believe an offset no click has ever
+  corroborated — `MMD_OFFOK` set only by the click path, with the
+  drag's own press serving as the click, which is a constraint
+  `mmd_track` already has in its hand at the moment it calls
+  `calibrate`.
 
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one

@@ -1032,12 +1032,23 @@ the third, which is not selected, is dragged on its own.
 | one gesture, **two rows**, each with its own name and description | ✓ | ✓ | ✓ |
 | the same with only those TWO files in the folder | one file, twice | ✓ twice, one file once | ✓ |
 | the icons stay in the window — the Finder moves nothing | ✓ | ✓ | ✓ |
+| the flag stays calibrated across the drag — `selok` reaches 1 and never returns to 0 | ✓ | ✓ ✓ | ✓ |
 | the UNSELECTED third icon, dragged, brings **one** row | ✓ | ✓ | ✓ |
 
 *The last row is the one that can fail.* A sender that had found the wrong
 byte, or that carried the selection without checking that the pressed icon
 is part of it, would bring the others too — and the photograph after that
 step says which files arrived, by name.
+
+*The `selok` row is read from the log rather than from the screen*, with
+the panel built `MAC_DEFS=-DMM_DRAG_DIAG`, and it is the M62 row. Before that
+work the same runs went `selok 1` and then `selok 0` within a second, and
+what followed was not cosmetic: on System 6.0.8 a two-file gesture carried
+one file, and in another run the offset calibration restarted, settled on
+−328 and left every later drag refused — so the Finder took the next one
+itself and **the third image was dragged out of its folder**, which is the
+photograph `third-dropped` showing two items where there were three.
+System 6.0.8 is doubled because it is the tier the defect was found on.
 
 **A folder of exactly TWO items does it too**, which is the case with the
 least to go on: after the shift-click there is no unselected item left to
@@ -1063,8 +1074,13 @@ can hold, which is refused whole.
 
 *And the single-file drag is unchanged by all of it*, which is the
 regression that matters: `panel.py --system 6 --drop` loads its one image
-and mounts it exactly as before, and the same run on System 4.1 reaches
-the mount and then meets **that Finder's own alert** — "Please unlock the
+and mounts it — **when it calibrates**, which M62 measured at one run in
+four before that work and two in three after, the same defect either side
+and `OPEN_ITEMS.md` §2.10 has it. The run has no click on an icon before
+the drag, so the offset has nothing to check itself against; when it
+lands on a non-position the drag is refused and the list stays empty. The
+same run on System 4.1 reaches the mount and then meets **that Finder's
+own alert** — "Please unlock the
 disk and try again. The desktop file couldn't be created." — which is the
 4.1 wording of a thing `MACOS-NOTES.md` already records for 6.0.8, and
 the reason those runs prime a desktop file.
