@@ -1207,10 +1207,18 @@ static MMRow *row_add(MMPanel *pan)
  * growing into a drawing language: five ops, no state, no conditionals.
  *
  * Deriving the monochrome ink from the colour's lightness is the obvious
- * thing and it is the bug: a light grey body derives to white, and on a
+ * thing and it is the bug: a light body derives to white, and on a
  * one-bit screen the icon becomes an outline with nothing inside it.
  * That is the same failure kIconDepthMin exists to prevent, arriving
  * from the other side.
+ *
+ * PIXEL ART WAS OFFERED FOR THESE AND NOT TAKEN, and the reasons are
+ * here rather than in a document because this is the file somebody
+ * would change.  Beyond the port problem above: one-, four- and
+ * eight-bit drawings are three descriptions that can drift where one
+ * table cannot, and a hand-drawn diskette would not have been the one
+ * the Macintosh Plus has always drawn — which is a claim every floor
+ * run checks and which no amount of nicer art is worth retracting.
  */
 
 typedef struct {
@@ -1262,6 +1270,16 @@ enum {
  * where deriving the monochrome value from the colour's lightness would
  * have made this particular red black by luck and the beige body white
  * by luck, and neither would have been a decision anybody took.
+ *
+ * AND WHAT HAPPENS AT FOUR BITS IS ACCEPTED, said here so it is not
+ * rediscovered as a bug.  The Macintosh's sixteen-colour palette holds
+ * neither this beige nor this silver-blue, so on such a screen the
+ * diskette's body and the disc's face both quantise towards light grey
+ * and the two stop being told apart by their colour.  They are still
+ * told apart by their SHAPE, which is what a sixteen-pixel icon is read
+ * by, and the inks are not being bent towards a palette that three of
+ * the five tiers do not have.  Nothing here should be changed to
+ * "improve" that.
  */
 static const MMInk kInks[kInkCount] = {
     { { 0x0000, 0x0000, 0x0000 }, true  },   /* outline: black          */

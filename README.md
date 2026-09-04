@@ -12,6 +12,33 @@ machines. Uniformity of use is the product.
 MacMount is a sibling to MacExtract, an unarchiver for the same
 platforms; the two are meant to read as one family.
 
+## What it looks like
+
+The same panel, the same layout, on the two ends of the range. Three
+images loaded, none mounted; both are photographs of the emulated
+machines, cropped to the panel.
+
+| System 6.0.8, Macintosh Plus, 1 MB | Mac OS 9.2.2, Power Macintosh G4 |
+|---|---|
+| ![The panel on System 6.0.8](docs/screenshots/panel-system6.png) | ![The panel on Mac OS 9.2.2](docs/screenshots/panel-macos9.png) |
+
+One `DITL`, one drawing, no code selected by version — the differences
+are the Finder's chrome and the screen's depth, and neither is ours.
+
+The icon in front of a row says what MEDIUM the image is of, classified
+from the detection result rather than from the file's name: a diskette, a
+disc, a hard disk. It is drawn in QuickDraw calls from one shape table
+per icon rather than plotted from an `ICN#`, and each shape's ink carries
+both a colour and — named, never derived from lightness — which of black
+or white it becomes on a screen that has neither.
+
+![The three icons, monochrome above and in colour below](docs/screenshots/icons.png)
+
+Those are the same three icons: the Macintosh Plus's above, Mac OS
+9.2.2's below. The monochrome diskette is *pixel for pixel* the one the
+Plus drew before any of the colour existed, which every floor run checks
+— `VERIFIED.md` § "The icon in front of a row".
+
 ## What it does
 
 Open the Control Panel, pick MacMount, and load an image — with Standard

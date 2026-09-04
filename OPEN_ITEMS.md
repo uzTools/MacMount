@@ -412,39 +412,3 @@ which is exactly what decision 40 and the auto-mount refusal both rule
 out. So this is more likely to stay a limitation than to be closed — in
 which case what it needs is a sentence in the panel on that system, not
 code.
-
-### 2.12 The icon's remaining unknowns
-
-**Everything this item was written to ask has been run.** `VERIFIED.md`
-§ "The icon in front of a row" has the tiers: three media distinguished
-on a Macintosh Plus at the 1 MB floor and on Mac OS 9.2.2, the diskette
-pixel-identical to the build before icons existed, eight colours in the
-disc and five in the diskette on a colour screen, the unknown icon
-becoming a real one when a volume goes, and Color QuickDraw on a
-one-bit screen drawing exactly what a Plus draws.
-
-**What is left is one thing, and it is a gap in the tiers rather than in
-the code:**
-
-- **Four-bit and two-bit screens.** Every colour run so far has been
-  deep — thousands or millions — and every monochrome run has been one
-  bit. `kIconDepthMin` is 4, so a 4-bit screen takes the colour path
-  with sixteen colours to quantise eight inks into, and a 2-bit screen
-  takes the monochrome path. Neither has been photographed. The route
-  is `tools/bii/panel.py --mono`'s, with a different row of the Color
-  Depth list: "4" and "16" sit directly under "Black & White".
-
-  What could go wrong is worth stating, because it is not a crash: at
-  four bits the Mac's palette has no beige and no silver-blue, so the
-  diskette body and the disc face both quantise towards light grey and
-  the two icons lose the colour that parts them. That is a design
-  question about the inks rather than a defect, and it cannot be
-  answered without the photograph.
-
-**Declined, and named so it is not proposed again.** Pixel art at one,
-four and eight bits was offered for these icons and not taken: an `ICN#`
-needs the destination port's `BitMap` and a port is a `GrafPort` on
-System 6 and a `CGrafPort` from 7 on; three hand-drawn depths are three
-descriptions that can drift where one shape table cannot; and adopting a
-different diskette would have retracted the pixel-identity the floor
-runs go and check. The art is still what the inks were chosen against.

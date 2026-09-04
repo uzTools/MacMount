@@ -1288,6 +1288,16 @@ checksum corrected.
   program as it stands can issue one.
 - **Anything above Mac OS 9.2.2**, which is nothing: 9.2.2 is the last
   classic Mac OS and this project's stated ceiling.
+- **A four-bit or two-bit screen.** Every colour run has been deep and
+  every monochrome one has been a single bit, so the two middle depths
+  have never been photographed. They are not separate code paths —
+  `kIconDepthMin` is 4, so four bits takes the same colour branch that
+  thousands does and two bits the same monochrome branch that one does,
+  and both branches have been run. What differs is only what QuickDraw
+  quantises the inks INTO, and that is settled rather than unknown: at
+  four bits the palette has neither the beige nor the silver-blue, both
+  go light grey, the icons are told apart by shape, and the inks are not
+  being bent towards a palette three of the five tiers do not have.
 - **System 7.5.5.** 7.5.3 is run, on the same Plus; the gap is a patch
   level and 7.5.5 ships as an updater rather than a bootable disk.
 - **A 68000 above System 7.5.3.** Every tier above it is a 68040 or a
