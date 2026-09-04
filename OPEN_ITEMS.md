@@ -343,17 +343,22 @@ than that is refused whole.
 
 What is left:
 
-- **The calibration needs three items in the folder, and two clicks.**
-  The sender reads the Finder's own selected flag, and where that byte is
-  differs by Finder — so it is measured from what the user does on the
-  way to a two-file drag: a click leaves one item selected, a shift-click
-  adds a second, and the flag is the byte that agrees with both. With
-  only TWO items in the window the two moments leave three candidate
-  offsets and nothing separates them, so such a folder never calibrates
-  and its drags carry one file, which is where this was before. Measured
-  on the machine, and what would close it is a third moment — a click on
-  empty space, which is the Finder deselecting everything — that nothing
-  currently attributes.
+- **The calibration needs the panel to get a null event between the
+  clicks, and about one run in three it does not.** The offsets are
+  measured from what the user does — a click, then a shift-click — and
+  the work of weighing each moment happens on the panel's next null
+  event. Measured: on System 6.0.8, of three otherwise identical runs,
+  two calibrated and carried both files and one saw no null events until
+  after the drag was over; on System 4.1 with a folder of two, both
+  attempts were the second kind, and the sender's own press counter
+  reads 1 at the drag — it had not been called for the clicks at all,
+  though its patches go in at initDev. **The failure is the
+  fallback**, so nothing is wrong on the screen — the file the user
+  pressed on arrives and the other does not — but it is a feature that
+  works most of the time rather than always, which is worse to leave
+  undescribed than to leave unfixed. What would close it is knowing why
+  a Control Panel desk accessory stops being given null events while the
+  Finder is in front, which is not known.
 
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one

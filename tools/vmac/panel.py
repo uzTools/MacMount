@@ -1534,14 +1534,21 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # differs between them is a candidate, and it is the third,
         # unselected one that rules the impostors out.  It is also the
         # icon the last step drags.
-        return [("boot", boot),
-                ("volwindow", open_image_volume), ("place", place_icons),
-                ("apple", apple_menu), ("panel", control_panel),
-                ("front", spike_window_front),
-                ("select", many_select),
-                ("drop", many_drop),
-                ("third", many_drop_unselected),
-                ("log", log_app)]
+        steps = [("boot", boot),
+                 ("volwindow", open_image_volume), ("place", place_icons),
+                 ("apple", apple_menu), ("panel", control_panel),
+                 ("front", spike_window_front),
+                 ("select", many_select),
+                 ("drop", many_drop)]
+        # The third image is what makes the last step possible, and its
+        # absence is a run of its own: a folder of exactly TWO items used
+        # to be the case the calibration could not do, because the
+        # shift-click leaves nothing unselected to compare against.  So
+        # `--drop-many` without `--image3` asks that question and stops
+        # at the drop.
+        if len(rows) >= 3:
+            steps.append(("third", many_drop_unselected))
+        return steps + [("log", log_app)]
 
     if spike_only:
         # OPEN_ITEMS.md 2.10, the spike: photograph the Finder's heap in
@@ -2309,7 +2316,10 @@ def main():
                          "onto the panel in ONE gesture, on a system with "
                          "no Drag Manager — OPEN_ITEMS.md 2.10 — and then "
                          "drag a THIRD, unselected one, which has to "
-                         "arrive alone")
+                         "arrive alone.  With no --image3 the folder holds "
+                         "two, which is the case the calibration has the "
+                         "least to work with, and the run stops at the "
+                         "drop")
     ap.add_argument("--heap-spike", action="store_true",
                     help="dump the Finder's application heap to a volume "
                          "of its own, in three known selection states, so "

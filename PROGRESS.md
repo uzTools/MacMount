@@ -1762,6 +1762,16 @@ is a moment in which the selected set is known, and the flag is the byte
 that agrees with both. One moment leaves four candidates on a
 three-item folder; two leave one.
 
+**A folder of exactly two is the hard case and it works too.** After the
+shift-click nothing is unselected, so that moment cannot NAME the flag —
+and treating it as teaching nothing (worse: as a contradiction) cost the
+two-item case entirely. It is still a constraint: every item must now
+read the same, and read selected. Five candidates to one, and on 7.0.1
+three to one — worked out against the recorded heap dumps before a line
+was written, then seen on the machine. What is NOT reliable is when the
+panel gets the null event that weighs a moment; `OPEN_ITEMS.md` §2.10
+has the measurements.
+
 **Three defects came out of the machine, and the third is the reason for
 the second harness.** `calibrate` had been settling on offsets that are
 not positions at all — `−104` on 4.1, `−212` on 6.0.8 — because with no
@@ -1789,7 +1799,7 @@ worth testing: anything that only works because of something 6.0.8 has
 and 4.1 has not fails there first. Both of the calibration defects showed
 up there before they showed up anywhere else.
 
-**The cdev grew 2702 bytes** — 45962 to 48664 — and that is System 6
+**The cdev grew 3148 bytes** — 45962 to 49110 — and that is System 6
 system heap while the panel is open, so decision 34 wants a run at the
 floor rather than an argument. It has one: `--drop-many` on System 6.0.8
 at 1 MB does the whole sequence, three images loaded, with the driver

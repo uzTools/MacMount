@@ -74,6 +74,8 @@
 	.globl	MMD_SELN
 	.globl	MMD_SELSET
 	.globl	MMD_SELCAND
+	.globl	MMD_SELMSK
+	.globl	MMD_SELVBIT
 	.globl	MMD_CLICK
 	.globl	MMD_CLICKSH
 	.globl	MMD_CLICKCAL
@@ -285,6 +287,10 @@ MMD_SELSET:
 	.word	0                     | which items were selected at the last
 MMD_SELCAND:
 	.space	12                    | one bit per offset still in the running
+MMD_SELMSK:
+	.space	96                    | ...and the bit that offset says is the flag
+MMD_SELVBIT:
+	.space	12                    | ...and whether SET is what selected means
 MMD_CLICK:
 	.long	-1                    | a press waiting to be made sense of
 MMD_CLICKSH:

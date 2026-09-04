@@ -1030,6 +1030,7 @@ the third, which is not selected, is dragged on its own.
 | the sender calibrates `fdLocation`'s offset from a click | −96 | −96 | −82 |
 | ...and the selected flag from a click and a shift-click | −77 | −77 | −63 |
 | one gesture, **two rows**, each with its own name and description | ✓ | ✓ | ✓ |
+| the same with only those TWO files in the folder | one file, twice | ✓ twice, one file once | ✓ |
 | the icons stay in the window — the Finder moves nothing | ✓ | ✓ | ✓ |
 | the UNSELECTED third icon, dragged, brings **one** row | ✓ | ✓ | ✓ |
 
@@ -1038,10 +1039,27 @@ byte, or that carried the selection without checking that the pressed icon
 is part of it, would bring the others too — and the photograph after that
 step says which files arrived, by name.
 
-*What no run here exercises:* a folder of exactly two items, where the
-calibration cannot separate the flag from the other things that move with
-a selection, so the drag stays one file; and a selection larger than the
-six the panel can hold, which is refused whole.
+**A folder of exactly TWO items does it too — sometimes**, and that is
+worth stating in both halves.
+
+It is the case with the least to go on: after the shift-click there is no
+unselected item left to compare against, so that moment cannot name the
+flag — it can only insist that every item now reads the same, and that is
+enough to take the five candidates the first click leaves down to one.
+Seen on **System 6.0.8 twice and on 7.0.1**: two rows, from a folder
+holding exactly those two files.
+
+**And on System 4.1 both attempts carried one file.** The diagnostic
+build says why and does not say the cause: the sender saw no press at all
+until the drag itself — its counter reads 1 there — so the panel's null
+events, which is where the calibration is weighed, had not started. The
+same run shape passes on 6.0.8 and fails on 6.0.8 too, about one time in
+three. **The failure is the fallback**, so the screen looks like an
+ordinary single-file drag rather than like something broken, which is
+exactly why it is written down. `OPEN_ITEMS.md` §2.10 has it.
+
+*What no run here exercises:* a selection larger than the six the panel
+can hold, which is refused whole.
 
 *And the single-file drag is unchanged by all of it*, which is the
 regression that matters: `panel.py --system 6 --drop` loads its one image

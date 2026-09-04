@@ -957,6 +957,8 @@ extern short         MMD_SELOK;
 extern short         MMD_SELN;      /* moments that have agreed */
 extern short         MMD_SELSET;    /* what was selected at the last one */
 extern unsigned char MMD_SELCAND[]; /* one bit per offset still standing */
+extern unsigned char MMD_SELMSK[];  /* ...the bit each one says is the flag */
+extern unsigned char MMD_SELVBIT[]; /* ...and whether set means selected */
 extern long          MMD_CLICK;     /* a press waiting to be made sense of */
 extern short         MMD_CLICKSH;
 extern short         MMD_CLICKCAL;
@@ -1225,16 +1227,21 @@ static void sel_region(short vol, long dirID)
  */
 static void sel_moment(const unsigned char **recs, short n, unsigned short set)
 {
-    short k, i, bits;
+    short k, i, alive = 0, only = -1;
 
-    for (k = 0; k < (short)(kSelSpan / 8); k++)
-        if (MMD_SELN == 0)
+    if (MMD_SELN == 0) {
+        for (k = 0; k < (short)(kSelSpan / 8); k++) {
             MMD_SELCAND[k] = 0xFF;
+            MMD_SELVBIT[k] = 0;
+        }
+        for (k = 0; k < kSelSpan; k++)
+            MMD_SELMSK[k] = 0;
+    }
 
     for (k = 0; k < kSelSpan; k++) {
         short off = (short)(k - kSelSpan);       /* -96 .. -1 */
         unsigned char andS = 0xFF, orS = 0, andU = 0xFF, orU = 0;
-        Boolean haveS = false, haveU = false;
+        Boolean haveS = false, haveU = false, kill = false;
         unsigned char m;
 
         if ((MMD_SELCAND[k >> 3] & (unsigned char)(1u << (k & 7))) == 0)
@@ -1247,8 +1254,10 @@ static void sel_moment(const unsigned char **recs, short n, unsigned short set)
             if (recs[i] == 0)
                 continue;
             q = recs[i] + off;
-            if (q < heap_start() || q >= heap_end())
+            if (q < heap_start() || q >= heap_end()) {
+                kill = true;
                 break;
+            }
             b = *q;
             if ((set & (unsigned short)(1u << i)) != 0) {
                 andS = (unsigned char)(andS & b);
@@ -1260,41 +1269,118 @@ static void sel_moment(const unsigned char **recs, short n, unsigned short set)
                 haveU = true;
             }
         }
-        m = 0;
-        if (haveS && haveU) {
-            /* constant across the selected, constant across the rest,
-               and different between them */
+
+        if (!kill && haveS && haveU) {
+            /*
+             * Both kinds present, so this moment can SAY which bit the
+             * flag is: one that is the same across every selected item,
+             * the same across every unselected one, and different
+             * between the two.
+             */
             m = (unsigned char)(~(andS ^ orS) & ~(andU ^ orU)
                                 & (andS ^ andU));
+            if (m == 0 || (m & (unsigned char)(m - 1)) != 0) {
+                kill = true;                     /* nothing, or not one bit */
+            } else {
+                unsigned char was = MMD_SELMSK[k];
+                short         vb  = (short)((andS & m) ? 1 : 0);
+                short         old = (MMD_SELVBIT[k >> 3]
+                                     & (unsigned char)(1u << (k & 7))) ? 1 : 0;
+
+                if (was != 0 && (was != m || old != vb)) {
+                    kill = true;                 /* it said otherwise before */
+                } else {
+                    MMD_SELMSK[k] = m;
+                    if (vb)
+                        MMD_SELVBIT[k >> 3] =
+                            (unsigned char)(MMD_SELVBIT[k >> 3]
+                                            | (unsigned char)(1u << (k & 7)));
+                    else
+                        MMD_SELVBIT[k >> 3] =
+                            (unsigned char)(MMD_SELVBIT[k >> 3]
+                                            & ~(unsigned char)(1u << (k & 7)));
+                }
+            }
+        } else if (!kill) {
+            /*
+             * Everything selected, or nothing.  Such a moment cannot say
+             * which bit the flag is — but it is still a CONSTRAINT, and
+             * on a folder of two items it is the one that decides.
+             *
+             * The natural way to pick two files is a click and then a
+             * shift-click, and after the shift-click there is no
+             * unselected item left to compare against.  Treating that as
+             * teaching nothing cost the calibration the whole two-item
+             * case; treating it as "every item must now read the same,
+             * and read SELECTED" takes the five candidates the click
+             * leaves down to one.  Measured against the heap dumps on
+             * System 4.1 and 7.0.1 before it was written: five to one,
+             * and three to one.
+             */
+            unsigned char first = 0;
+            Boolean       got = false;
+            short         want = (set != 0) ? 1 : 0;
+
+            for (i = 0; i < n && !kill; i++) {
+                const unsigned char *q;
+                unsigned char b;
+
+                if (recs[i] == 0)
+                    continue;
+                q = recs[i] + off;
+                if (q < heap_start() || q >= heap_end()) {
+                    kill = true;
+                    break;
+                }
+                b = *q;
+                if (MMD_SELMSK[k] != 0) {
+                    short vb = (short)((b & MMD_SELMSK[k]) ? 1 : 0);
+                    short sv = (MMD_SELVBIT[k >> 3]
+                                & (unsigned char)(1u << (k & 7))) ? 1 : 0;
+
+                    if ((vb == sv) != (want != 0))
+                        kill = true;
+                } else if (!got) {
+                    first = b;
+                    got = true;
+                } else if (b != first) {
+                    kill = true;             /* not all reading the same */
+                }
+            }
         }
-        bits = 0;
-        if (m != 0 && (m & (unsigned char)(m - 1)) == 0)
-            bits = 1;
-        if (bits == 0) {
+
+        if (kill)
             MMD_SELCAND[k >> 3] =
                 (unsigned char)(MMD_SELCAND[k >> 3]
                                 & ~(unsigned char)(1u << (k & 7)));
-            continue;
-        }
-        MMD_SELOFF  = off;
-        MMD_SELMASK = (short)m;
-        MMD_SELVAL  = (short)(andS & m);
     }
 
     MMD_SELN = (short)(MMD_SELN + 1);
 
-    /* Exactly one offset left, and two moments to have left it. */
-    bits = 0;
-    for (k = 0; k < kSelSpan; k++)
-        if ((MMD_SELCAND[k >> 3] & (unsigned char)(1u << (k & 7))) != 0)
-            bits = (short)(bits + 1);
-    if (bits == 0) {
-        MMD_SELN = 0;                    /* nothing explains it: start again */
+    for (k = 0; k < kSelSpan; k++) {
+        if ((MMD_SELCAND[k >> 3] & (unsigned char)(1u << (k & 7))) != 0) {
+            alive = (short)(alive + 1);
+            only  = k;
+        }
+    }
+    if (alive == 0) {
+        MMD_SELN  = 0;                   /* nothing explains it: start again */
         MMD_SELOK = 0;
         return;
     }
-    if (bits == 1 && MMD_SELN >= 2)
-        MMD_SELOK = 1;
+    /*
+     * One offset left, two moments to have left it, and one of those
+     * moments must have NAMED the bit: two one-group moments can narrow
+     * the field without ever saying what selected reads as.
+     */
+    if (alive == 1 && MMD_SELN >= 2 && MMD_SELMSK[only] != 0) {
+        MMD_SELOFF  = (short)(only - kSelSpan);
+        MMD_SELMASK = (short)MMD_SELMSK[only];
+        MMD_SELVAL  = (MMD_SELVBIT[only >> 3]
+                       & (unsigned char)(1u << (only & 7)))
+                      ? (short)MMD_SELMSK[only] : 0;
+        MMD_SELOK   = 1;
+    }
 }
 
 /*
@@ -2851,6 +2937,36 @@ static void sel_click(WindowPeek w, short vol, long dirID)
         MMD_SELSET = 0;                  /* clicked on nothing: none left */
         return;
     }
+
+    /*
+     * And the anchor has to have COMPANY: at least one other item of
+     * this folder found on the grid from it.
+     *
+     * Without that, a decoy passes.  The sweep above takes the first
+     * record-shaped thing carrying one of these names whose icon
+     * contains the pointer, and the Finder keeps copies of a name in
+     * more than one place — measured on System 6.0.8, where a click on
+     * EMPTY SPACE was attributed to an icon, which then said an item was
+     * selected when nothing was.  A moment like that does not merely
+     * teach nothing: it contradicts the real ones and empties the
+     * candidate set.
+     *
+     * A real record is one of an array, so the other items are a whole
+     * number of strides away; an impostor is on its own.  It is also the
+     * condition a moment needs anyway — one record cannot distinguish
+     * anything from anything.
+     */
+    {
+        short have = 0;
+
+        for (i = 0; i < n; i++)
+            if (recs[i] != 0)
+                have = (short)(have + 1);
+        if (have < 2) {
+            MMD_STEP = 29;
+            return;
+        }
+    }
     MMD_STEP = (short)(30 + hit);
     set = (unsigned short)(1u << hit);
     if (MMD_CLICKSH)
@@ -2936,11 +3052,21 @@ void mmd_idle(void)
         MMD_CLICKCAL = 1;                /* spent, whatever it produced */
         calibrate(&w->port.portRect, vol, dir, 2L, 0, pt);
         if (!hadOff || MMD_OFF != was) {
-            /* The records were found with the old offset, so where they
-               are is no longer known. */
+            /*
+             * The records were found with the old offset, so where they
+             * are is no longer known — and neither is anything the flag
+             * calibration thought it had learned.  A moment weighed at
+             * an offset that turned out to be wrong is not evidence; it
+             * is noise that outlives the mistake, and on System 6.0.8 it
+             * was exactly what emptied the candidate set two moments
+             * later and left the drag carrying one file.
+             */
             MMD_SELSTR = 0;
             MMD_SELLO  = 0;
             MMD_SELHI  = 0;
+            MMD_SELN   = 0;
+            MMD_SELOK  = 0;
+            MMD_SELSET = 0;
         }
         return;
     }
