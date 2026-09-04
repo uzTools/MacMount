@@ -435,6 +435,9 @@ typedef struct {
      * anything about the machine, which is what decision 28 is about.
      */
     Boolean     restorePending;
+#ifdef MM_DRAG_DIAG
+    short       diag[9];         /* the drag sender's state, last logged */
+#endif
 
 #ifdef MM_DRAG_SPIKE
     /*
@@ -3708,6 +3711,53 @@ pascal long mm_cdev_main(short message, short item, short numItems,
              * its own Drag Manager, because nothing was installed.
              */
             mmd_idle();
+#ifdef MM_DRAG_DIAG
+            {
+                /*
+                 * A switch and not a table of pointers: an array of
+                 * string literals needs a relocation, and this is a code
+                 * resource — `make m68k` links it twice and compares the
+                 * bytes, so it says so.
+                 */
+                short now[9], i;
+
+                /*
+                 * The ring lives in the driver, so a run that never
+                 * loads an image has nowhere to write — which is the
+                 * exact run this diagnostic is for.  So the diagnostic
+                 * build opens the driver as soon as the panel does.
+                 */
+                if (pan->drvrRef == 0)
+                    (void)mm_mac_open_driver(&pan->drvrRef);
+
+                mmd_diag(now);
+                for (i = 0; i < 9; i++) {
+                    if (now[i] == pan->diag[i])
+                        continue;
+                    pan->diag[i] = now[i];
+                    switch (i) {
+                    case 0: mm_mac_log_note(pan->drvrRef, "selok",
+                                            (long)now[i]); break;
+                    case 1: mm_mac_log_note(pan->drvrRef, "seln",
+                                            (long)now[i]); break;
+                    case 2: mm_mac_log_note(pan->drvrRef, "stride",
+                                            (long)now[i]); break;
+                    case 3: mm_mac_log_note(pan->drvrRef, "seloff",
+                                            (long)now[i]); break;
+                    case 4: mm_mac_log_note(pan->drvrRef, "selset",
+                                            (long)now[i]); break;
+                    case 5: mm_mac_log_note(pan->drvrRef, "carry",
+                                            (long)now[i]); break;
+                    case 6: mm_mac_log_note(pan->drvrRef, "region",
+                                            (long)now[i]); break;
+                    case 7: mm_mac_log_note(pan->drvrRef, "step",
+                                            (long)now[i]); break;
+                    default: mm_mac_log_note(pan->drvrRef, "off",
+                                             (long)now[i]); break;
+                    }
+                }
+            }
+#endif
 #ifdef MM_DRAG_SPIKE
             /*
              * A dump every few seconds, up to six, and the harness does

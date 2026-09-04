@@ -875,7 +875,8 @@ Enough orientation to stop a cold session rebuilding something:
 
 - **It mounts, on five systems, with no code selected by version** —
   System 6.0.8, 7.0.1 and 7.5.3 on a Macintosh Plus at the 1 MB floor, Mac
-  OS 8.1 on a Quadra 650, and Mac OS 9.2.2 on a Power Macintosh G4.
+  OS 8.1 on a Quadra 650, and Mac OS 9.2.2 on a Power Macintosh G4. The
+  panel also runs on System 4.1, which nothing had asked before.
 - **Four file systems on the same drive queue entry, with no code selected
   by file system:** HFS, MFS, ISO 9660 and High Sierra.
 - **The container axis is filled in:** raw, Disk Copy 4.2, MacBinary, Mode
@@ -884,8 +885,13 @@ Enough orientation to stop a cold session rebuilding something:
   volume block and inside a sector's payload, and runs found by descending
   an extents overflow tree more than one leaf deep.
 - **There is a control panel, and it is a list**, driven by the mouse on
-  every tier, including dragging a file onto it. The list survives the
-  panel being closed and reopened.
+  every tier, including dragging files onto it — several in one gesture
+  on every tier, which on a machine with no Drag Manager means reading
+  the Finder's own selection out of its heap at an offset measured at
+  runtime. The list survives the panel being closed and reopened.
+- **System 4.1 is a tier now**, for the drag sender and nothing else: it
+  is the oldest Finder the sender runs on, so a rule about the Finder
+  that only works by accident fails there first, and twice it has.
 - **Every mount is read-only**; writing into a shadow file is parked
   (decision 36).
 

@@ -987,7 +987,7 @@ images and a full list.
 | `Gestalt('drag')` | absent | present | present |
 | which door | the sender, two trap patches | the system's Drag Manager | the system's Drag Manager |
 | a file dragged onto the panel loads | ✓ | ✓ | not driven by mouse |
-| SEVERAL files in one drag load | one per drag, by design | ✓ | not driven by mouse |
+| SEVERAL files in one drag load | ✓ (and on 4.1 and 7.0.1) | ✓ | not driven by mouse |
 | the panel opens, loads and mounts with the handlers installed | ✓ | ✓ | ✓ |
 
 The 9.2.2 cell is an install rather than a drag, and is worth having on
@@ -998,30 +998,58 @@ the Drag Manager is a different implementation.
 
 ### Where the Finder keeps a selection — the heap spike
 
-`panel.py --system 6 --heap-spike`, **System 6.0.8 at the 1 MB floor**,
-with the panel built `MAC_DEFS=-DMM_DRAG_SPIKE`. It mounts nothing and
-clicks nothing of MacMount's: it photographs the Finder's application
-heap while the harness changes what is selected, and the answer is worked
-out on the host.
+`panel.py --heap-spike`, on **System 4.1 and 6.0.8 at the 1 MB floor** and
+on **System 7.0.1**, with the panel built `MAC_DEFS=-DMM_DRAG_SPIKE`. It
+mounts nothing and clicks nothing of MacMount's: it photographs the
+Finder's application heap while the harness changes what is selected, and
+the answer is worked out on the host.
 
-| | System 6.0.8, 1 MB |
-|---|---|
-| twelve dumps of the whole 840,756-byte heap, four seconds apart | ✓ |
-| the two icons are placed, then clicked and shift-clicked, and the screenshots show which is highlighted | ✓ |
-| the item records are found by name, at the same address in all twelve | ✓ |
-| `fdLocation` sits at name − 96, which is `MMD_OFF` on this Finder | ✓ |
-| a byte at name − 77 is `0x02` selected, `0x00` not, in all four states | ✓ |
-| **and it is the only byte in the heap that splits the way B's selection did** | ✓ |
-| the click rule a calibration would use returns that offset and no other, at all three transitions | ✓ |
+| | 4.1, 1 MB | 6.0.8, 1 MB | 7.0.1, 4 MB |
+|---|---|---|---|
+| twelve dumps of the whole heap, four seconds apart | ✓ 899 KB | ✓ 840 KB | ✓ 254 KB |
+| the item records found by name, at the same address in all twelve | ✓ | ✓ | ✓ |
+| a byte that is set exactly when the icon is selected | −77 | −77 | −63, bit `0x08` |
+| one record to the next | 118 | 118 | 120 |
+| **the only byte in the heap that splits the way B's selection did** | ✓ | ✓ | — |
+| the click rule a calibration would use returns that offset and no other | ✓ | ✓ | — |
 
-*What this is not.* It is a measurement, not a feature: nothing in the
-shipping panel reads that byte, and `--heap-spike` is not in `maccdev`
-because an ordinary build has no `spike_dump` in it. What it closes is
-the question in `OPEN_ITEMS.md` §2.10 — whether the Finder's selection is
-reachable at all — and nothing else.
+The last two cells are empty on 7.0.1 because that run produced no
+"second icon alone" state to search on; what it gives instead is the
+disagreement, which is the point — see `MACOS-NOTES.md`. **Nothing in the
+shipping panel reads those numbers**: they are what says the offsets have
+to be measured rather than written down.
 
-*Never driven:* the same run on System 7.0.1, which is the other system
-the sender runs on and the one whose record layout is expected to differ.
+### SEVERAL files in one drag, on a machine with no Drag Manager
+
+`panel.py --drop-many`, three images on the volume. Two are selected with
+a click and a shift-click and ONE of them is dragged onto the panel; then
+the third, which is not selected, is dragged on its own.
+
+| | System 4.1, 1 MB | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|---|
+| the sender calibrates `fdLocation`'s offset from a click | −96 | −96 | −82 |
+| ...and the selected flag from a click and a shift-click | −77 | −77 | −63 |
+| one gesture, **two rows**, each with its own name and description | ✓ | ✓ | ✓ |
+| the icons stay in the window — the Finder moves nothing | ✓ | ✓ | ✓ |
+| the UNSELECTED third icon, dragged, brings **one** row | ✓ | ✓ | ✓ |
+
+*The last row is the one that can fail.* A sender that had found the wrong
+byte, or that carried the selection without checking that the pressed icon
+is part of it, would bring the others too — and the photograph after that
+step says which files arrived, by name.
+
+*What no run here exercises:* a folder of exactly two items, where the
+calibration cannot separate the flag from the other things that move with
+a selection, so the drag stays one file; and a selection larger than the
+six the panel can hold, which is refused whole.
+
+*And the single-file drag is unchanged by all of it*, which is the
+regression that matters: `panel.py --system 6 --drop` loads its one image
+and mounts it exactly as before, and the same run on System 4.1 reaches
+the mount and then meets **that Finder's own alert** — "Please unlock the
+disk and try again. The desktop file couldn't be created." — which is the
+4.1 wording of a thing `MACOS-NOTES.md` already records for 6.0.8, and
+the reason those runs prime a desktop file.
 
 ### The icon in front of a row, and what it says the medium is
 

@@ -1478,46 +1478,107 @@ has to happen **before** the drag sender is installed, or the sender takes
 that drag and the Finder never sees it — its own small lesson about testing
 a thing that intercepts the input you are testing with.
 
-### A System 6 Finder marks a selected icon in its own heap, 77 bytes before the item's name
+### A Finder marks a selected icon in its own heap, and every number in that record moves between versions
 
-*Found on:* System 6.0.8, Macintosh Plus, 1 MB.
+*Found on:* System 4.1 (Finder 5.5) and 6.0.8 on a Macintosh Plus at 1 MB,
+and System 7.0.1.
 
-The Finder keeps one record per item in a window, 118 bytes apart, with
-the item's name as a Pascal string inside it. Two of that record's bytes
-are known now instead of one:
+The Finder keeps one record per item in a window, in an array, with the
+item's name inside it as a Pascal string. Three things in that record
+matter here and **not one of them is the same on all three systems**:
 
-| where | what |
-|---|---|
-| name − 96 | `fdLocation`, v then h — the offset `calibrate` already measures as `MMD_OFF` |
-| name − 77 | `0x02` when the icon is SELECTED, `0x00` when it is not |
+| | 4.1 | 6.0.8 | 7.0.1 |
+|---|---|---|---|
+| `fdLocation`, from the name | −96 | −96 | −82 |
+| selected, from the name | −77 | −77 | −63 |
+| what "selected" reads as | `0x02` | `0x02` | bit `0x08` of `0x80` |
+| one record to the next | 118 | 118 | 120 |
 
 There is no selection list anywhere else: the fact is in the item's own
 record. That was the open question — `OPEN_ITEMS.md` §2.10 said whether it
 was reachable at all had not been looked at.
 
 *What makes it believable rather than plausible.* Twelve dumps of the
-whole 840,756-byte application heap, in four selection states: one icon
-left selected by the drag that placed it, then nothing selected, then one
-clicked, then two with a shift-click. Searching every byte in the heap for
-one that splits exactly the way the selection did, **B's record byte is
-the only one of the 840,756** — its state goes on, off, on, and nothing
-else in memory follows that. A's pattern is a single step and 21 other
-bytes follow it by coincidence; not one of them is at the same offset in
-both records, which is what a coincidence cannot manage.
+whole application heap — 840 KB on 6.0.8, 899 KB on 4.1 — in four
+selection states: one icon left selected by the drag that placed it, then
+nothing selected, then one clicked, then two with a shift-click. Searching
+every byte of the heap for one that splits exactly the way the selection
+did, **the record byte is the only one in memory** whose state goes on,
+off, on with the second icon's. (A single step is weaker: 21 other bytes
+follow the first icon's by coincidence, and not one of them is at the same
+offset in both records.)
 
-**Do not hard-code −77.** `MMD_OFF` is −96 on this Finder and something
-else on System 7 — that is why it is calibrated — and this byte is in the
-same record, so it moves for the same reasons. Calibrating it works, and
-the ground truth is free: an ordinary click leaves exactly one item
-selected, so the flag is the byte that changed for the item just clicked
-and for no other. Run against the three transitions in the dumps, that
-rule returns `name − 77` and nothing else at each of them.
+**None of these numbers is written down in the program**, and the table
+above is here as evidence rather than as a constant to copy: three
+Finders disagreeing about all four is what says the offsets have to be
+measured on the machine. `mac/mm_drag.c` calibrates them from what the
+user does — see the next entry.
 
 *How to make the run again:* build the panel with
 `make cdev MAC_DEFS=-DMM_DRAG_SPIKE`, which adds `spike_dump` in
 `mac/mm_cdev.c` — twelve heap dumps to a volume of their own, from the
 panel's null events, and nothing in an ordinary build — then
-`python3 tools/vmac/panel.py --system 6 --heap-spike`.
+`python3 tools/vmac/panel.py --system 4 --heap-spike`.
+
+### Several fields near a Finder record read as plausible positions, and three of them are not
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus.
+
+`calibrate` in `mac/mm_drag.c` measures where `fdLocation` sits relative
+to the name by searching offsets and keeping one that explains what the
+catalog says. When the catalog has no position for an icon — which is
+usual, because the Finder writes one back when it feels like it — all it
+can ask is that the value look like a position **inside the window**. That
+is far too weak, and the search runs upwards from −512, so it settles on
+the first impostor it meets:
+
+| offset | what is really there | why it passed |
+|---|---|---|
+| −104 (4.1) | `0x0076, 0x0000` — the record stride, and a zero | inside any window, same for every item |
+| −98 (4.1) | half of one field and half of the next | varied between items, and 0,0 for the third |
+| −212 (6.0.8) | 94 bytes into the PREVIOUS record | every item read a different in-window position |
+
+The symptom is not a wrong file: it is **every drag refused**, because no
+icon is where the sender thinks it is, and — before this was understood —
+a `--drop-many` run in which the Finder dragged the icons itself and moved
+the user's files onto the desktop.
+
+Three checks fix it, and the third is the one that matters: a candidate
+offset must not read the **same position for every item** (two icons
+cannot be in one place); a position of **0,0** is the absence of one and
+never counts as agreement; and **something must be under the pointer** —
+the user has just clicked, so one item in the window has to claim a
+32-pixel square out of 512 by 342, and none of the impostors does. The
+click arrives at the panel's null event through the trap patch, which is
+the only reason the strongest of the three is available at all.
+
+### The Finder drags the icon too, and moves the file, unless the pointer is put back
+
+*Found on:* System 4.1, Macintosh Plus; the same shape on 6.0.8.
+
+`mac/mm_drag.c` is a HEAD patch on `_FindWindow`: it takes the mouse,
+runs the drag, and returns — so the Finder still has the press to handle,
+and the comment there has always said it treats it as a plain click.
+
+It does not, if the press was in one of ITS windows. It finds the icon,
+starts its own drag, asks where the mouse is now, and is told the far side
+of the screen — so it **moves the file**, out of the folder and onto the
+desktop, which is what a drag ending over a window it does not own means
+to it. Measured: three items in the window before the gesture and one
+after, twice, with the panel showing nothing because the drop had gone to
+the queue and the files had gone somewhere else.
+
+It had never shown before because the run that exercises this presses on
+an icon the panel is covering, and a press in a system window is one the
+Finder does not act on at all. A user with their Finder window in front —
+the ordinary way to have one — was losing the file's place.
+
+The fix is two longs: put the pointer back where the press was, in
+`RawMouse` (0x082C) and `Mouse` (0x0830), before returning. The Finder's
+drag is then a drag of no distance and it treats it as the click the
+comment always said it would. The cursor follows, so the icons appear to
+fly back, which is what a refused drag looks like everywhere else on this
+machine, and the next movement of a real mouse corrects both.
 
 ### Retro68 has no `Drag.h`, and the selectors must be transcribed
 

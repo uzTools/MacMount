@@ -77,6 +77,13 @@ IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img")
 # CLAUDE.md names and there is no reason for a control panel to be tested
 # anywhere else; System 7 will not boot in 1 MB at all.
 SYSTEMS = {
+    # System 4.1 is here for the drag sender and for nothing else.  It is
+    # not a target — CLAUDE.md's floor is 6.0.8 — but it is the OLDEST
+    # Finder the sender is expected to work on, so it is where a rule
+    # about the Finder is worth testing: anything that only works because
+    # of something 6.0.8 has and 4.1 has not fails here first.  The panel
+    # itself runs on it, which nothing had asked before.
+    "4": ("System41.img", "1M"),
     "6": ("System6.hfv", "1M"),
     "7": ("System7.hfv", "4M"),
 }
@@ -87,7 +94,8 @@ SYSTEMS = {
 EXTFS_FILES = ["Foreign File Access",
                "High Sierra File Access",
                "ISO 9660 File Access"]
-EXTFS_FOLDER = {"6": "System Folder",
+EXTFS_FOLDER = {"4": "System Folder",
+                "6": "System Folder",
                 "7": "System Folder:Extensions"}
 
 
@@ -350,7 +358,7 @@ def rom_floppy(image, mem, work, system, tag="romfloppy"):
 # The second disk icon on the desktop, and the Trash.  Both read off the
 # photographs; the two systems do not put the Trash in the same place.
 PRIMED_DISK = (470, 108)
-TRASH = {"6": (478, 312), "7": (463, 300)}
+TRASH = {"4": (478, 312), "6": (478, 312), "7": (463, 300)}
 
 
 def max_extents():
@@ -536,7 +544,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
-             arrives=False, spike_only=False):
+             arrives=False, spike_only=False, many_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -555,7 +563,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     def control_panel():
         mac.release(60, CONTROL_PANEL_Y[system])
-        if system == "6":
+        if system in ("4", "6"):
             # The Control Panel is one window with a list down the side,
             # and MacMount is the only panel on the disk, so it opens
             # already selected.
@@ -641,22 +649,81 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*DROP_TARGET[system])
         mac.shot("panel-reactivated", settle=3.0)
 
+    def many_select():
+        """Select two icons the way a user does: a click and a shift-click.
+
+        This is also what CALIBRATES the sender.  It has no table of
+        offsets for the Finder's selected flag — three Finders put it in
+        three different places — so it learns it from these two moments,
+        in which the set of selected items is known: a plain click leaves
+        one selected, a shift-click adds a second.  The panel's null
+        events are where that work happens, hence the settles.
+        """
+        mac.click(*ICON_SCREEN[system][0])
+        mac.shot("one-selected", settle=6)
+        mac.shift_click(*ICON_SCREEN[system][1])
+        mac.shot("two-selected", settle=8)
+
+    def many_drop():
+        """Drag ONE of the two selected icons onto the panel.
+
+        Both have to arrive.  Nothing in the gesture says "two" — the
+        press is on one icon — so two rows appearing is the sender having
+        read the Finder's own selection.
+        """
+        mac.drag(ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1],
+                 DROP_TARGET[system][0], DROP_TARGET[system][1])
+        mac.shot("two-dropped", settle=6)
+        # The panel is behind the Finder's window, so the rows the drag
+        # made cannot be seen until it is brought forward — and the click
+        # that does it is on the same strip the drop landed on, which
+        # activates a background window and nothing else.
+        mac.click(*DROP_TARGET[system])
+        mac.shot("two-in-the-list", settle=4)
+
+    def many_drop_unselected():
+        """And a drag of the icon that is NOT selected, which must bring
+        ONE file.
+
+        This is the run that can fail.  A sender that had found the wrong
+        byte, or that carried the selection without checking that the
+        pressed icon is part of it, would bring the others too — and the
+        photograph after this step says which files arrived, by name.
+        The Finder's own rule is what is being reproduced: an icon that
+        is not in the selection drags itself alone.
+        """
+        # The window has to be in front again first, or the press lands
+        # on the panel and the Finder never sees a thing.
+        mac.click(*IMAGE_DISK[system], count=2)
+        mac.shot("window-front-again", settle=4)
+        mac.drag(THIRD_ICON[system][0], THIRD_ICON[system][1],
+                 DROP_TARGET[system][0], DROP_TARGET[system][1])
+        mac.shot("third-dropped", settle=6)
+        mac.click(*DROP_TARGET[system])
+        mac.shot("third-in-the-list", settle=4)
+
     def spike_window_front():
         """Bring MMTest's window back in front, selecting nothing.
 
-        The Control Panel covers both icons the moment it opens — see any
+        The panel covers both icons the moment it opens — see any
         photograph of the drop run — and a click the FINDER has to act on
         cannot be made through it.  The drag sender does not care, because
         it resolves a press against the window list and the catalog rather
         than against what is on top; a selection is the Finder's own and
         needs the window.
 
-        The point is in the strip of the window the panel leaves showing,
-        and on nothing: activating is all this click does, and what it
-        leaves behind is the baseline the dumps need — a window in front
-        with nothing selected in it.
+        Opening the volume again is what raises it, rather than a click in
+        whatever strip the panel leaves showing: on System 7 that strip
+        belongs to the Control Panels FOLDER, which is open in front of
+        MMTest, so a click there would raise somebody else's window.  The
+        disk icon is on the desktop on every system and nothing covers it.
+
+        Then a click on nothing, which is the baseline the dumps need: a
+        window in front with nothing selected in it.
         """
-        mac.click(50, 150)
+        mac.click(*IMAGE_DISK[system], count=2)
+        mac.shot("window-front", settle=5)
+        mac.click(*SPIKE_EMPTY[system])
         mac.shot("deselected", settle=14)
 
     def spike_select_one():
@@ -1308,7 +1375,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # would have left the File Manager without the system heap to
         # mount a volume in.  System 7's heap grows, so it took four and
         # this mounts and says nothing.
-        if system == "6":
+        if system in ("4", "6"):
             dismiss("second-mount-refused")
 
     def both_on_desktop():
@@ -1402,7 +1469,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # System 7 does not hold it, so the panel's own Unmount succeeds —
         # and that is the path that DELETES the shadow, which is the half
         # the Trash can never exercise.
-        if system == "6":
+        if system in ("4", "6"):
             steps += [("trash", trash), ("after", after_write_trash)]
         else:
             steps += [("reopen", reopen), ("unmount", unmount),
@@ -1454,6 +1521,27 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("unlock", unlock_in_get_info),
                 ("reactivate", reactivate_panel),
                 ("close", close_panel), ("shutdown", shut_down)]
+
+    if many_only:
+        # Several files in ONE drag, on a machine with no Drag Manager —
+        # OPEN_ITEMS.md 2.10.  The Drag Manager tier has done this since
+        # M58 because the Finder does the sending there; here the sender
+        # is ours, and what it has to work out for itself is which icons
+        # the Finder considers selected.
+        #
+        # Three images on the volume, because two cannot tell the
+        # calibration what it needs: with only two items every byte that
+        # differs between them is a candidate, and it is the third,
+        # unselected one that rules the impostors out.  It is also the
+        # icon the last step drags.
+        return [("boot", boot),
+                ("volwindow", open_image_volume), ("place", place_icons),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("front", spike_window_front),
+                ("select", many_select),
+                ("drop", many_drop),
+                ("third", many_drop_unselected),
+                ("log", log_app)]
 
     if spike_only:
         # OPEN_ITEMS.md 2.10, the spike: photograph the Finder's heap in
@@ -1551,7 +1639,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                  ("drive", pick_drive), ("file", pick_file),
                  ("mount", mount), ("open", volume_behind_panel),
                  ("reactivated", reactivate_mounted)]
-        if system == "6":
+        if system in ("4", "6"):
             steps += [("trash", trash)]
         else:
             steps += [("unmount", unmount_in_place)]
@@ -1686,7 +1774,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
     # the desktop to drag.
     #
     # Same steps, same code, in the order each Finder makes possible.
-    if system == "6":
+    if system in ("4", "6"):
         steps += [("trash", trash), ("after", after_trash),
                   ("load2", choose_second), ("mount2", mount_second),
                   ("desktop2", desktop_second)]
@@ -1706,7 +1794,10 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 # in the same place every time on a machine that boots the same way, which
 # is what makes this work at all; when it stops working, the photograph
 # from the step before shows why.
-CONTROL_PANEL_Y = {"6": 106, "7": 115}
+# System 4.1 puts Control Panel at the same height as 6.0.8, which is
+# luck rather than design: both stock disks carry the same desk
+# accessories above it in the alphabet.
+CONTROL_PANEL_Y = {"4": 106, "6": 106, "7": 115}
 
 # Where an item's DITL rectangle lands on screen: add this to it.
 #
@@ -1717,7 +1808,10 @@ CONTROL_PANEL_Y = {"6": 106, "7": 115}
 # panel a window of its own the size of the nrct rectangle and translates
 # the items by that rectangle's top left, so the same 87 becomes the
 # window's left edge and nothing is wasted.  Measured on both.
-CP_ORIGIN = {"6": (96, 52), "7": (16, 56)}
+# 4.1 draws the Control Panel exactly where 6.0.8 does — same window,
+# same list down the side, same origin — so the one rectangle serves a
+# third system.  Photographed, not assumed.
+CP_ORIGIN = {"4": (96, 52), "6": (96, 52), "7": (16, 56)}
 
 # Where a dragged file is let go.
 #
@@ -1730,13 +1824,14 @@ CP_ORIGIN = {"6": (96, 52), "7": (16, 56)}
 # showing: here, the strip between its bottom edge and the panel's
 # buttons.  That overlap is the case worth photographing rather than an
 # inconvenience to be arranged away.
-DROP_TARGET = {"6": (240, 262), "7": (240, 262)}
+DROP_TARGET = {"4": (240, 262), "6": (240, 262), "7": (240, 262)}
 
 # The second image in the MMTest window, beside IMAGE_FILE_ICON, and where
 # the drag run moves the two of them so that the Finder writes their
 # positions into the catalog.
-SECOND_FILE_ICON = {"6": (170, 100), "7": (100, 88)}
-ICON_SCREEN = {"6": ((100, 180), (200, 180)),
+SECOND_FILE_ICON = {"4": (170, 100), "6": (170, 100), "7": (100, 88)}
+ICON_SCREEN = {"4": ((100, 180), (200, 180)),
+               "6": ((100, 180), (200, 180)),
                "7": ((100, 180), (200, 180))}
 
 
@@ -1864,12 +1959,26 @@ def image_rows(volume, names=IMAGE_NAMES):
 # as there has been a System 7 run: (110, 44) is in the title bar three
 # pixels *above* the box, which activates the window and closes nothing.
 # Measured off panel-sys7-10: the box is x 109..119, y 47..57.
-CLOSE_BOX = {"6": (104, 43), "7": (114, 52)}
+CLOSE_BOX = {"4": (113, 38), "6": (104, 43), "7": (114, 52)}
 
 # The volume the IMAGES are on — MMTest, the second disk down the
 # right-hand edge, under the boot volume.  Read off panel-*-06-chosen,
 # where it sits between "Macintosh" above and the Trash below.
-IMAGE_DISK = {"6": (470, 108), "7": (470, 110)}
+IMAGE_DISK = {"4": (470, 108), "6": (470, 108), "7": (470, 110)}
+
+# A point inside the image volume's window that is on nothing: it is
+# what deselects everything, and the heap spike needs a state with
+# nothing selected to compare the others against.  To the right of
+# both icons, which sit at ICON_SCREEN, and above them.
+SPIKE_EMPTY = {"4": (320, 120), "6": (320, 120), "7": (320, 120)}
+
+# The third image, left where the Finder laid it out — place_icons moves
+# only the two it needs at known coordinates, and this one is here to be
+# the icon that is NOT selected when the others are.
+# System 7 lays a fresh window out its own way — a tighter grid, and
+# the third icon centred above the two the run places — so it is
+# somewhere else there.  Read off a photograph, like everything here.
+THIRD_ICON = {"4": (248, 110), "6": (248, 110), "7": (160, 100)}
 
 # "A Test.img" inside that volume's window, the Finder's File > Get Info
 # item, and the Locked checkbox and close box of the window it opens.
@@ -1880,7 +1989,7 @@ IMAGE_DISK = {"6": (470, 108), "7": (470, 110)}
 # Locked box in different places entirely — System 6 has it up beside the
 # file's name, System 7 down at the foot of the window under Comments —
 # so only the File menu's Get Info is shared, and that by coincidence.
-IMAGE_FILE_ICON = {"6": (108, 100), "7": (38, 88)}
+IMAGE_FILE_ICON = {"4": (108, 100), "6": (108, 100), "7": (38, 88)}
 GET_INFO = {"6": (44, 105), "7": (44, 105)}
 GET_INFO_LOCKED = {"6": (228, 57), "7": (28, 292)}
 GET_INFO_CLOSE = {"6": (21, 37), "7": (20, 36)}
@@ -1891,7 +2000,7 @@ IMAGE_VOL_CLOSE = {"6": (30, 52), "7": (20, 36)}
 
 # The volume MacMount mounts, as the third disk down the right-hand edge,
 # and the close box of the window the Finder opens on it.
-MOUNTED_DISK = {"6": (470, 172), "7": (470, 175)}
+MOUNTED_DISK = {"4": (470, 172), "6": (470, 172), "7": (470, 175)}
 # The two systems open that window in different places, and this said
 # (37, 72) for both until a run needed the window actually gone: System
 # 7 puts it thirty-six pixels higher, so the System 7 clicks were landing
@@ -1902,7 +2011,7 @@ MOUNTED_DISK = {"6": (470, 172), "7": (470, 175)}
 # window covers the panel's title bar and the panel has to be reachable.
 # Measured off panel-sys7-reactivate-11-volume-window.png: the box is
 # x 17..26, y 32..41.
-VOLUME_CLOSE = {"6": (37, 72), "7": (21, 36)}
+VOLUME_CLOSE = {"4": (37, 72), "6": (37, 72), "7": (21, 36)}
 
 # The MacMount icon inside System 7's Control Panels folder window.
 CDEV_ICON = {"7": (365, 95), "6": (0, 0)}
@@ -1920,7 +2029,9 @@ TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
 # that arranges them differently shows up as a picture rather than as a
 # launch that silently did not happen.
 BOOT_DISK = (470, 44)
-LOG_APP_ICON = {"6": (108, 104), "7": (415, 310)}
+# System 4.1 lays the boot volume's window out its own way — five
+# items in a grid rather than 6.0.8's — so MMLog is somewhere else.
+LOG_APP_ICON = {"4": (172, 104), "6": (108, 104), "7": (415, 310)}
 
 # MMLog's buttons, from the rectangles mm_logapp.c lays out: Update, Save
 # and Quit along the bottom of its window.  The window is placed from the
@@ -1936,12 +2047,14 @@ NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
 
 # The Finder's Special menu, and Shut Down in it.  Both read off
 # panel-*-special-menu.
-SPECIAL_MENU = {"6": (180, 10), "7": (230, 10)}
+SPECIAL_MENU = {"4": (180, 10), "6": (180, 10), "7": (230, 10)}
 # Restart sits one item above Shut Down.  Read off
 # panel-sys6-install-09-special-menu.png rather than counted: the items
 # above it are the Finder's and vary by system.
-RESTART = {"6": (180, 107), "7": (230, 121)}
-SHUT_DOWN = {"6": (180, 123), "7": (230, 137)}
+# Finder 5.5 has "Use MiniFinder..." in this menu, which 6.0.8 does not,
+# so everything below the separator sits sixteen pixels lower.
+RESTART = {"4": (180, 123), "6": (180, 107), "7": (230, 121)}
+SHUT_DOWN = {"4": (180, 139), "6": (180, 123), "7": (230, 137)}
 # Empty Trash, the second item in the same menu on both systems — measured
 # off panel-sys6-reactivate-21-special-menu.png and the System 7 one
 # beside it, where the items are sixteen pixels apart and Restart and
@@ -2191,6 +2304,12 @@ def main():
                          "that remembers nothing; this one is the panel a "
                          "user has in front of them, and it is the state "
                          "the two defects in PROGRESS.md M30 lived in")
+    ap.add_argument("--drop-many", action="store_true",
+                    help="select two images in the Finder and drag them "
+                         "onto the panel in ONE gesture, on a system with "
+                         "no Drag Manager — OPEN_ITEMS.md 2.10 — and then "
+                         "drag a THIRD, unselected one, which has to "
+                         "arrive alone")
     ap.add_argument("--heap-spike", action="store_true",
                     help="dump the Finder's application heap to a volume "
                          "of its own, in three known selection states, so "
@@ -2346,7 +2465,7 @@ def main():
     # Where a control panel lives.  System 6 keeps them loose in the
     # System Folder; System 7 moved them into a Control Panels folder, and
     # a cdev outside it is one the Apple menu will not offer.
-    where = ("System Folder:MacMount" if args.system == "6"
+    where = ("System Folder:MacMount" if args.system in ("4", "6")
              else "System Folder:Control Panels:MacMount")
     mkboot = [sys.executable, os.path.join(HERE, "mkboot.py"), stock, boot,
               "--finder", "--resource",
@@ -2356,7 +2475,7 @@ def main():
               # its resource fork, so --resource and not --data.
               "--resource",
               "%s:MMLog" % os.path.abspath(args.log_app)]
-    if args.system != "6" or args.keep_extras:
+    if args.system not in ("4", "6") or args.keep_extras:
         mkboot.append("--keep-extras")
     if args.extfs:
         folder = EXTFS_FOLDER[args.system]
@@ -2494,8 +2613,13 @@ def main():
     # to the volume whose window the icons being clicked are in.
     spike_disk = []
     if args.heap_spike:
+        # Twelve dumps of the whole application heap, and how big that is
+        # depends on the machine: 840 KB on a 1 MB Plus, several times
+        # that on a 4 MB System 7.  Sized from the memory the run asked
+        # for rather than from a number that happened to fit once.
         dump = os.path.join(work, "heapdump.hfv")
-        make_volume(dump, 24 * 1024, "MMDump", [])
+        make_volume(dump, (24 if args.mem == "1M" else 96) * 1024,
+                    "MMDump", [])
         spike_disk = [dump]
         print("panel: heap dumps will land on %s" % dump)
 
@@ -2516,7 +2640,7 @@ def main():
                                    args.delete_image, args.by_hand,
                                    args.both, args.survive, args.drop,
                                    args.gallery, args.arrives,
-                                   args.heap_spike):
+                                   args.heap_spike, args.drop_many):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -2649,7 +2773,7 @@ def main():
     # did not lock it" at the end of a run that never loaded one is a
     # false report of a real check.
     if ("shutdown" in ran and not args.install and not args.delete_image
-            and not args.heap_spike):
+            and not args.heap_spike and not args.drop_many):
         flags = file_flags(imgvol, names[0])
         print("panel: %s filFlags 0x%02X, locked bit %d"
               % (names[0], flags, flags & 1))

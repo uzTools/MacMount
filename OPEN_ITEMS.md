@@ -334,40 +334,26 @@ none — which includes the floor target — the same file is a *sender*
 that patches `_HFSDispatch` and `_FindWindow`, works out which file a
 press landed on, and hands the panel a volume, a directory and a name.
 Which one runs is `Gestalt('drag')` and nothing else, and both end in
-`load_file`, so the panel cannot tell them apart. A drag may carry
-several files where the system's Drag Manager is sending: the queue is
-six deep, the list's own capacity.
+`load_file`, so the panel cannot tell them apart. **A drag may carry
+several files either way**: through the Drag Manager the Finder says how
+many, and through the sender it is read out of the Finder's own record
+for each icon, at an offset measured on the machine (`MACOS-NOTES.md`).
+The queue is six deep, the list's own capacity, and a selection larger
+than that is refused whole.
 
 What is left:
 
-- **The sender carries one file per drag.** On a system with no Drag
-  Manager the file is the one under the press, worked out from the
-  catalog; the sender has no idea what else the Finder has selected, and
-  the outline the user sees is one icon. The cost of leaving it is one
-  drag per image on the floor target.
-
-  **What would close it is the Finder's selection, and it has now been
-  looked at**: it is a byte in the Finder's own per-item record, `0x02`
-  when the icon is selected, in the record `calibrate` already finds by
-  name — 19 bytes past the `fdLocation` the drag sender reads today.
-  `MACOS-NOTES.md` has the layout, what says it is that byte and not
-  another, and the run that produced it.
-
-  **What is left is the work rather than the question.** The offset is
-  calibrated and never written down, for the reason `MMD_OFF` is: it is
-  inside a record whose shape differs by Finder. The ground truth costs
-  nothing — an ordinary click leaves exactly one item selected, and the
-  patch sees every press — so the flag is the byte that changed for the
-  item just clicked and for no other. Then `mmd_track` takes every
-  selected item in the window when the pressed one is already selected
-  and that window is frontmost, which is what the Finder itself does,
-  and one file otherwise. Every failure lands on carrying one file,
-  which is where this is now. The queue is already six deep and
-  `mmd_take_drop` is already a loop, so nothing downstream changes; what
-  needs measuring at the floor is the cdev's size, and what needs
-  driving is a `--drop-many` on System 6 — including the run that says
-  a press on an UNSELECTED icon still carries one file, which is the
-  case a calibration that had found the wrong byte would fail.
+- **The calibration needs three items in the folder, and two clicks.**
+  The sender reads the Finder's own selected flag, and where that byte is
+  differs by Finder — so it is measured from what the user does on the
+  way to a two-file drag: a click leaves one item selected, a shift-click
+  adds a second, and the flag is the byte that agrees with both. With
+  only TWO items in the window the two moments leave three candidate
+  offsets and nothing separates them, so such a folder never calibrates
+  and its drags carry one file, which is where this was before. Measured
+  on the machine, and what would close it is a third moment — a click on
+  empty space, which is the Finder deselecting everything — that nothing
+  currently attributes.
 
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one

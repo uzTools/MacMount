@@ -62,6 +62,24 @@
 	.globl	MMD_RECV
 	.globl	MMD_WIN
 	.globl	MMD_HEAP
+	.globl	MMD_SELLO
+	.globl	MMD_SELHI
+	.globl	MMD_SELDIR
+	.globl	MMD_SELVOL
+	.globl	MMD_SELSTR
+	.globl	MMD_SELOFF
+	.globl	MMD_SELMASK
+	.globl	MMD_SELVAL
+	.globl	MMD_SELOK
+	.globl	MMD_SELN
+	.globl	MMD_SELSET
+	.globl	MMD_SELCAND
+	.globl	MMD_CLICK
+	.globl	MMD_CLICKSH
+	.globl	MMD_CLICKCAL
+	.globl	MMD_LASTN
+	.globl	MMD_STEP
+	.globl	MMD_SEQ
 
 	.equ	kSelGetCatInfo, 9
 	.equ	kPairs, 4             | window-to-folder slots kept
@@ -229,6 +247,58 @@ MMD_REFUSED:
 	.word	0                     | this press has already been refused
 MMD_REFUSED_PT:
 	.long	-1                    | ...and which press it was
+
+/*
+ * What the Finder's own record for an item says about it, and where
+ * those records are.
+ *
+ * Every one of these is MEASURED at runtime and none is written down,
+ * for the reason MMD_OFF above is: two Finders already disagree.  System
+ * 4.1 and 6.0.8 put the selected flag 77 bytes before the item's name
+ * and set it to 0x02; System 7.0.1 puts it 63 bytes before and sets bit
+ * 0x08 of a byte that is otherwise 0x80.  The stride between one record
+ * and the next is 118 bytes on the first two and 120 on the third.
+ * MACOS-NOTES.md has the run that measured them.
+ */
+	.align	2
+MMD_SELLO:
+	.long	0                     | the records live between these two
+MMD_SELHI:
+	.long	0
+MMD_SELDIR:
+	.long	0                     | ...for this folder
+MMD_SELVOL:
+	.word	0                     | ...on this volume
+MMD_SELSTR:
+	.word	0                     | one record to the next, in bytes
+MMD_SELOFF:
+	.word	0                     | the flag, relative to the name
+MMD_SELMASK:
+	.word	0                     | the bit that says selected
+MMD_SELVAL:
+	.word	0                     | ...and its value when it does
+MMD_SELOK:
+	.word	0                     | 0 until two moments have agreed
+MMD_SELN:
+	.word	0                     | how many moments have agreed so far
+MMD_SELSET:
+	.word	0                     | which items were selected at the last
+MMD_SELCAND:
+	.space	12                    | one bit per offset still in the running
+MMD_CLICK:
+	.long	-1                    | a press waiting to be made sense of
+MMD_CLICKSH:
+	.word	0                     | ...with shift held down
+MMD_CLICKCAL:
+	.word	0                     | ...and whether it has been spent on
+	                              | the offset already
+MMD_LASTN:
+	.word	0                     | files the last gesture carried
+MMD_STEP:
+	.word	0                     | how far the last press got
+MMD_SEQ:
+	.word	0                     | presses seen, so a repeat is visible
+
 
 /*
  * Which window is the panel's, written by mmd_install and cleared by

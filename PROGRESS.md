@@ -1731,3 +1731,66 @@ where the Drag Manager code never runs and the sender does.
 
 *Cost:* the cdev 43756 → **44638**, 882 bytes — 250 of it the queue itself
 and 4 `MMD_WIN`.
+
+## M61 — the sender carries what the Finder has selected
+
+`--drop-many` had worked since M60 where the system has a Drag Manager,
+because there the Finder composes the drag and says how many files are in
+it. The sender had no such luck: it works out which icon a press landed
+on and knew nothing about the others, so the floor target carried **one
+file per drag** and `OPEN_ITEMS.md` §2.10 said the way in was the
+Finder's selection, in the Finder's own heap, and that whether it was
+reachable at all had not been looked at.
+
+**It is one byte, and a spike found it without guessing.** `spike_dump`
+in `mac/mm_cdev.c`, behind `MM_DRAG_SPIKE` and in no ordinary build,
+writes the Finder's whole application heap to a volume of its own from
+the panel's null events; `panel.py --heap-spike` puts the machine through
+four selection states while it does. Everything else happened on the
+host, where a wrong guess costs a second of Python rather than a rebuild
+and a reboot. Twelve dumps of 840 KB, and the search that makes it an
+answer rather than a coincidence: **the only byte in the whole heap**
+whose state goes on, off, on with the second icon's.
+
+**And then the numbers disagreed, which is the useful half.** Where that
+byte sits, what it reads as, and how far apart the records are, are
+different on System 4.1, 6.0.8 and 7.0.1 — see the table in
+`MACOS-NOTES.md`. So nothing is written down: the offset is CALIBRATED
+from what the user does on the way to a two-file drag. A plain click
+leaves exactly one item selected and a shift-click adds a second, so each
+is a moment in which the selected set is known, and the flag is the byte
+that agrees with both. One moment leaves four candidates on a
+three-item folder; two leave one.
+
+**Three defects came out of the machine, and the third is the reason for
+the second harness.** `calibrate` had been settling on offsets that are
+not positions at all — `−104` on 4.1, `−212` on 6.0.8 — because with no
+catalog position to check against, "looks like a position inside the
+window" is satisfied by the record stride, by half of one field and half
+of the next, and by 94 bytes into the previous record. The symptom is not
+a wrong file: it is every drag refused, and the Finder dragging the icons
+itself. Three checks fix it and the strongest is the click — one item has
+to claim a 32-pixel square out of 512 by 342 — which the trap patch can
+now hand to the panel's idle.
+
+**The Finder was also moving the user's file.** A head patch returns, so
+the press is still the Finder's to handle; from a window of its own it
+finds the icon, starts its own drag, asks where the mouse is, and moves
+the file to the desktop. Never seen before because the run that exercises
+a drop presses on an icon the panel is covering, which is a system-window
+click the Finder does not act on. Two longs fix it: put the pointer back
+in `RawMouse` and `Mouse` before returning, and the Finder's drag becomes
+a drag of no distance.
+
+**Measured on three Finders, and System 4.1 is a new tier.** The panel
+runs on it — nothing had asked before — and it is the oldest Finder the
+sender is meant to work on, so it is where a rule about the Finder is
+worth testing: anything that only works because of something 6.0.8 has
+and 4.1 has not fails there first. Both of the calibration defects showed
+up there before they showed up anywhere else.
+
+**The cdev grew 2702 bytes** — 45962 to 48664 — and that is System 6
+system heap while the panel is open, so decision 34 wants a run at the
+floor rather than an argument. It has one: `--drop-many` on System 6.0.8
+at 1 MB does the whole sequence, three images loaded, with the driver
+installed behind it.
