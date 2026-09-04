@@ -55,6 +55,7 @@
 	.globl	MMD_BUSY
 	.globl	MMD_OFF
 	.globl	MMD_OFFOK
+	.globl	MMD_OFFNAMED
 	.globl	MMD_REFUSED
 	.globl	MMD_OFF
 	.globl	MMD_OFFOK
@@ -248,6 +249,11 @@ MMD_OFF:
 	.word	0                     | calibrated: name -> position, in bytes
 MMD_OFFOK:
 	.word	0                     | 0 until the calibration has agreed
+MMD_OFFNAMED:
+	.word	0                     | ...and whether a NAMED item under the
+	                              | pointer is what corroborated it, which
+	                              | is the only rule that cannot be passed
+	                              | by an offset that is not a position
 MMD_REFUSED:
 	.word	0                     | this press has already been refused
 MMD_REFUSED_PT:

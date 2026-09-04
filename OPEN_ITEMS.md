@@ -343,27 +343,28 @@ than that is refused whole.
 
 What is left:
 
-- **A run whose only gesture is the drag calibrates the offset against
-  nothing, and about three times in four it settles on a number that is
-  not a position.** `fdLocation`'s offset is found by looking for a
-  field that reads as a position inside the window, and M61 measured
-  that "looks like a position" is satisfied by the record stride, by
-  half of one field and half of the next, and by 94 bytes into the
-  previous record. What rules those out is a CLICK — one item has to
-  claim the 32-pixel square the pointer is in — and `panel.py --drop`
-  makes none: the panel opens and the image is dragged straight out of
-  the window. The offset then settles on −370, the drag is refused for
-  want of an icon under the pointer, and the list stays empty.
+- **The single-file drag does not work on System 7.0.1**, and only
+  there. `panel.py --drop` opens the panel and drags one image straight
+  out of the window, with no click on an icon anywhere before it — so
+  the offset that finds an unplaced icon's position in the Finder's heap
+  has only the weak rules to go on, and on that tier it settles on −98
+  and stays there: `file_at` finds nothing under the pointer, the drag
+  is refused (`step 97`), and the list stays empty.
 
-  Measured over four runs before the M62 work and three after it, on
-  System 6.0.8: one mount and then two, which is the same defect either
-  side rather than a change. It does not show in `--drop-many`, which
-  clicks two icons before it drags. **What would close it** is a
-  calibration that refuses to believe an offset no click has ever
-  corroborated — `MMD_OFFOK` set only by the click path, with the
-  drag's own press serving as the click, which is a constraint
-  `mmd_track` already has in its hand at the moment it calls
-  `calibrate`.
+  **It is not a regression and it never worked**: the same run on the
+  build before M63 refuses in the same place. What M63 fixed is the same
+  shape on the other two tiers, where a provisional offset is now
+  re-asked until a NAMED item corroborates it — System 6.0.8 went from
+  one run in four to three of three, and System 4.1 from refusing to
+  mounting. On 7.0.1 that re-ask happens and still finds nothing, which
+  is what makes it a question rather than an oversight.
+
+  **What would close it** is knowing why the named rule declines there.
+  The tier is not short of information — `--drop-many` calibrates −82 on
+  the same machine, from a click on an icon — so the difference is the
+  press that a drag begins with, not the Finder. A run of `--drop` with
+  the candidate offsets and their rejection reasons logged would say it
+  in one boot.
 
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one

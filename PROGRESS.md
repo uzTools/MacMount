@@ -1898,3 +1898,56 @@ it is the same defect either side.
 **The cdev grew 84 bytes** — 49208 to 49292 — and the floor run is
 `--drop-many` on System 6.0.8 at 1 MB with the driver installed behind
 it.
+
+## M63 — an offset nothing named has corroborated is provisional
+
+M62 left a defect behind it and wrote it down rather than fixing it:
+`panel.py --drop`, whose only gesture is the drag itself, reached a mount
+in one run out of four on System 6.0.8. The cause turned out to be worth
+the second look, because it is a check that runs BACKWARDS rather than a
+check that is merely weak.
+
+**`calibrate` accepts an offset that puts an item under the pointer**,
+which M61 added because the placed items alone cannot choose between
+three candidates on a disk whose icons are in one row. That rule is only
+a constraint if the press was on an icon. **On empty space it is an
+anti-constraint**: at the RIGHT offset nothing is under the pointer, and
+an impostor may well put something there, so the click actively selects
+for a wrong answer. Measured on System 6.0.8: a pending click at 60,106
+— inside the window, on nothing — chose −370.
+
+**And a wrong answer locks.** `MMD_OFFOK` is what stops the calibration
+being retried, so both `file_at` and `mmd_track` walk past it: every
+later drag is refused for want of an icon under the pointer, `step 97`,
+three runs out of three. The Finder then drags the file itself, which is
+M61's file-moving defect arriving by a third route.
+
+**The fix keeps all three acceptance rules and stops two of them being
+final.** Only the NAMED rule — this item, by name, under the pointer,
+with a catalog-placed item agreeing — is one an impostor cannot pass, so
+only it sets `MMD_OFFNAMED`. A provisional offset is re-asked by
+`file_at` once per candidate until a named corroboration replaces it, and
+after that the sweep stops, which is what keeps it out of the drag on the
+tier M61 measured that mattering on.
+
+**Measured, and the numbers are the point:**
+
+| `panel.py --drop` | before | after |
+|---|---|---|
+| System 6.0.8, 1 MB | 1 of 4 | **3 of 3** |
+| System 4.1, 1 MB | refused | **mounts** |
+| System 7.0.1, 4 MB | refused | refused, unchanged |
+
+System 7.0.1 is `OPEN_ITEMS.md` §2.10 and is **not** a regression — the
+run refuses in the same place on the build before this one, which is a
+baseline taken on purpose rather than an assumption. And `--drop-many`
+still passes in full on all three tiers, which is the regression that
+matters, since it is the run the offset serves.
+
+**A diagnostic line is kept from the hunt**: `mmd_track`'s refusal now
+says which of the two it was — 96 for a window never paired to a folder,
+97 for a folder with nothing under the pointer. They are different
+defects and the log could not tell them apart, which cost a run and a
+wrong first diagnosis written into `OPEN_ITEMS.md`.
+
+**The cdev grew 60 bytes** — 49292 to 49352.

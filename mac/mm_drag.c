@@ -181,6 +181,7 @@ extern unsigned long MMD_FW_OLD;
 extern unsigned char MMD_DRAG[];   /* count, then start point, then drop */
 extern short         MMD_OFF;
 extern short         MMD_OFFOK;
+extern short         MMD_OFFNAMED;
 extern short         MMD_REFUSED;
 extern unsigned char MMD_REFUSED_PT[];   /* two bytes past MMD_REFUSED */
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
@@ -824,6 +825,7 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
             if (under && agreed >= 2) {
                 MMD_OFF = d;
                 MMD_OFFOK = 1;
+                MMD_OFFNAMED = 0;       /* provisional — see below */
                 return;
             }
             continue;
@@ -848,6 +850,7 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
             if (under && agreed >= 1) {
                 MMD_OFF = d;
                 MMD_OFFOK = 1;
+                MMD_OFFNAMED = 1;
                 return;
             }
             continue;
@@ -856,6 +859,7 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
         if (all && agreed >= 3) {
             MMD_OFF = d;
             MMD_OFFOK = 1;
+            MMD_OFFNAMED = 0;           /* provisional — see below */
             return;
         }
     }
@@ -1685,7 +1689,27 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
              * implies is not corroborated by something the catalog does
              * place, it is refused and the next item is tried.
              */
-            if (!MMD_OFFOK) {
+            /*
+             * ...and an offset no NAMED item has corroborated is tried
+             * again here, rather than believed because it is there.
+             *
+             * `MMD_OFFOK` is what stops the calibration being retried,
+             * so an offset accepted by a weaker rule LOCKS: measured on
+             * System 6.0.8, `panel.py --drop` settled on −370 from a
+             * pending click that was in the window but on no icon —
+             * where the right offset puts nothing under the pointer and
+             * an impostor may, so the test runs backwards — and then
+             * every drag was refused, `step 97`, three runs out of
+             * three.
+             *
+             * The named rule is the one an impostor cannot pass: THIS
+             * item, by name, has to be under the pointer, and something
+             * the catalog places has to agree.  So a provisional offset
+             * is re-asked per candidate until one is corroborated that
+             * way, and after that it is left alone — which is what keeps
+             * the sweep out of the drag once the answer is known.
+             */
+            if (!MMD_OFFOK || !MMD_OFFNAMED) {
                 Rect any;
 
                 SetRect(&any, -16, -16, 640, 480);
@@ -2218,6 +2242,11 @@ void mmd_track(long packed)
                    there is no separate fallback to make. */
             }
             if (dirID == 0 || !file_at(vol, dirID, local, name, &icon)) {
+                /* Which of the two it was, because they are different
+                   defects and the log could not tell them apart: 96 is
+                   the window never paired to a folder, 97 is a folder
+                   with nothing under the pointer in it. */
+                MMD_STEP = (short)((dirID == 0) ? 96 : 97);
                 /* Not on a file: rub the mark out and give the click
                    back to the Finder, which is what it was. */
                 InvertRect(&r);

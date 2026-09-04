@@ -1072,15 +1072,18 @@ what it does when it declines for any other reason.
 *What no run here exercises:* a selection larger than the six the panel
 can hold, which is refused whole.
 
+*And what fails:* `--drop` on **System 7.0.1**, which refuses the drag
+for want of an icon under the pointer and did so before M63 as well —
+measured on the build either side, `OPEN_ITEMS.md` §2.10. The three-tier
+table above is `--drop-many`, which passes there; it is the single-file
+run with no click before it that does not.
+
 *And the single-file drag is unchanged by all of it*, which is the
 regression that matters: `panel.py --system 6 --drop` loads its one image
-and mounts it — **when it calibrates**, which M62 measured at one run in
-four before that work and two in three after, the same defect either side
-and `OPEN_ITEMS.md` §2.10 has it. The run has no click on an icon before
-the drag, so the offset has nothing to check itself against; when it
-lands on a non-position the drag is refused and the list stays empty. The
-same run on System 4.1 reaches the mount and then meets **that Finder's
-own alert** — "Please unlock the
+and mounts it, **three runs out of three since M63** — it was one in four
+before, because the run has no click on an icon before the drag and the
+offset it settled on instead was locked in wrong. The same run on System
+4.1 mounts too, and then meets **that Finder's own alert** — "Please unlock the
 disk and try again. The desktop file couldn't be created." — which is the
 4.1 wording of a thing `MACOS-NOTES.md` already records for 6.0.8, and
 the reason those runs prime a desktop file.
