@@ -913,6 +913,15 @@ fixed; a run that needs the Finder drag wants the whole machine. The
 panel's own buttons are large and its clicks closed-loop, so anything that
 does not aim at a small moving target is unaffected.
 
+*Mini vMac is not the same case, and it was worth checking rather than
+assuming.* Its mouse is ABSOLUTE — the host pointer's position is handed
+to the Mac directly — so there is no report rate for anything to be
+scaled by. A `--drop-many` run under `taskset -c 2`, with another
+project's emulator holding the other core at 99%, carried both files and
+photographed both rows: the same result as unpinned. That is the run
+most exposed to timing on this tier, since the drag sender's gate, its
+tracking loop and its click detection all read the clock.
+
 ### A shared host means a shared X server, and yours can vanish mid-run
 
 *Found on:* this host, twice, with another project driving Mini vMac beside
