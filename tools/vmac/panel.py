@@ -462,11 +462,20 @@ class Mac:
         reason: the emulator samples the host once a frame.
         """
         self.move(x, y)
-        for what in (["keydown", "shift"], ["mousedown", "1"],
-                     ["mouseup", "1"], ["keyup", "shift"]):
+        for what, pause in ((["keydown", "shift"], 0.12),
+                            (["mousedown", "1"], 0.12),
+                            (["mouseup", "1"], 0.50),
+                            (["keyup", "shift"], 0.12)):
             subprocess.run(["xdotool"] + what, env=self.dpy.env(),
                            capture_output=True)
-            time.sleep(0.12)
+            # Half a second before the key is let go, which is what a hand
+            # does and what the Macintosh needs: the drag sender reads the
+            # shift key when the FINDER gets round to asking which window
+            # the click was in, and that is not always before the button
+            # comes up.  Releasing shift on the old 0.12 second heartbeat
+            # meant the sender saw a plain click and calibrated against a
+            # selection of one when there were two.
+            time.sleep(pause)
 
     def click(self, x, y, count=1):
         self.move(x, y)

@@ -79,6 +79,7 @@
 	.globl	MMD_CLICK
 	.globl	MMD_CLICKSH
 	.globl	MMD_CLICKCAL
+	.globl	MMD_CLICKLAST
 	.globl	MMD_LASTN
 	.globl	MMD_STEP
 	.globl	MMD_SEQ
@@ -298,6 +299,10 @@ MMD_CLICKSH:
 MMD_CLICKCAL:
 	.word	0                     | ...and whether it has been spent on
 	                              | the offset already
+	.align	2
+MMD_CLICKLAST:
+	.long	-1                    | the last press noted, so one press is
+	                              | noted once
 MMD_LASTN:
 	.word	0                     | files the last gesture carried
 MMD_STEP:

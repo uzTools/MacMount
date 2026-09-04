@@ -1552,6 +1552,37 @@ the user has just clicked, so one item in the window has to claim a
 click arrives at the panel's null event through the trap patch, which is
 the only reason the strongest of the three is available at all.
 
+### StillDown answers about the event QUEUE, so a quick click is a press that never happened
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus.
+
+`StillDown` is false as soon as a mouse-up is **in the queue**, whether or
+not the button is still down under the finger. A trap patch on
+`_FindWindow` is therefore not looking at the switch: it is looking at
+whether the Finder has got round to asking about the press before the
+release arrived. On a busy Finder it has not, and the press is invisible.
+
+The drag sender used that as its gate — reasonably, since `_FindWindow`
+is called constantly by event loops handling nothing — and so it saw
+**no clicks at all** in about one run in three, silently, without so much
+as reaching its own counter. A drag was unaffected, because a drag holds
+the button for as long as it takes; only the CLICKS vanished, which is
+what the selection calibration is built out of.
+
+`MBTicks` (0x016E) is the tick the button last went down and tells the
+two apart: a press that young, with the button already up, is a click
+rather than an idle loop. That is exactly the thing the sender wanted to
+record, so catching it there costs a long read.
+
+**And a press arrives about eight times over.** The shift key has to be
+read from the keyboard, because `_FindWindow` has no event to read it
+from — so the FIRST look at a press is the truest one, and every later
+look at the same press can only be wronger. Measured: a shift-click seen
+again after the key had been let go was recorded as a plain click; the
+moment it produced then contradicted the correct one from a second
+earlier, and the panel calibrated the flag exactly right and threw the
+answer away in the same breath. One press, noted once.
+
 ### The Finder drags the icon too, and moves the file, unless the pointer is put back
 
 *Found on:* System 4.1, Macintosh Plus; the same shape on 6.0.8.

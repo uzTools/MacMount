@@ -343,22 +343,18 @@ than that is refused whole.
 
 What is left:
 
-- **The calibration needs the panel to get a null event between the
-  clicks, and about one run in three it does not.** The offsets are
-  measured from what the user does — a click, then a shift-click — and
-  the work of weighing each moment happens on the panel's next null
-  event. Measured: on System 6.0.8, of three otherwise identical runs,
-  two calibrated and carried both files and one saw no null events until
-  after the drag was over; on System 4.1 with a folder of two, both
-  attempts were the second kind, and the sender's own press counter
-  reads 1 at the drag — it had not been called for the clicks at all,
-  though its patches go in at initDev. **The failure is the
-  fallback**, so nothing is wrong on the screen — the file the user
-  pressed on arrives and the other does not — but it is a feature that
-  works most of the time rather than always, which is worse to leave
-  undescribed than to leave unfixed. What would close it is knowing why
-  a Control Panel desk accessory stops being given null events while the
-  Finder is in front, which is not known.
+- **The calibration is spent and re-earned across a drag, and nothing
+  needs it to be.** The Finder treats the press it gets back after a
+  drag as a plain click on the item that was under the pointer, so the
+  panel sees a moment saying that item alone is selected — which is
+  true, and which contradicts the moments from before the drag, so the
+  candidate set empties and the next two clicks have to calibrate it
+  again. It costs nothing today because a drag carries what was selected
+  when it STARTED, and by then the calibration has already been used.
+  It is written down because it looks alarming in the log — `selok 1`
+  and then `selok 0` a second later — and because a future reader
+  wanting the flag to be known continuously will need the moments to be
+  weighed against when they happened.
 
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one

@@ -962,6 +962,7 @@ extern unsigned char MMD_SELVBIT[]; /* ...and whether set means selected */
 extern long          MMD_CLICK;     /* a press waiting to be made sense of */
 extern short         MMD_CLICKSH;
 extern short         MMD_CLICKCAL;
+extern unsigned char MMD_CLICKLAST[];
 extern short         MMD_LASTN;   /* what the last gesture carried */
 /*
  * How far the last press got, which is the only window there is into a
@@ -1530,6 +1531,24 @@ static Boolean sel_name_of(const unsigned char *rec, short vRefNum,
  */
 #define kMouseCooked 0x0830L
 
+/*
+ * MBTicks, the tick the mouse button last went down, and how young a
+ * press has to be for the gate above to treat it as one.
+ *
+ * A second is generous on purpose: the thing being caught is a click the
+ * FINDER was slow to ask about, so the delay being allowed for is the
+ * Finder's and not the user's.  Being wrong costs a click recorded that
+ * was not one, and a click is only ever the raw material for a
+ * calibration moment, which is checked against the items in the window
+ * before anything is believed.
+ */
+#define kMBTicksAddr 0x016EL
+#define kClickFresh  60
+
+/* Sixteen bytes, which is what a KeyMap is; Retro68 declares GetKeys as
+   taking bytes and has no type for it. */
+typedef unsigned char KeyMapBytes[16];
+
 
 
 /*
@@ -1794,6 +1813,34 @@ static void drop_pop(void)
     set_drops_queued((short)(n - 1));
 }
 
+/*
+ * A press with the button up is a CLICK, and this is where one is kept
+ * for the panel's next null event to make sense of.
+ *
+ * ONE press is noted ONCE, whichever of the two callers sees it first,
+ * and that is the whole point of doing it here rather than at each of
+ * them.  A press arrives about eight times over; the shift key is read
+ * from the keyboard rather than from an event, because _FindWindow has
+ * no event; so the earliest look is the truest one and every later look
+ * at the same press can only be wronger.  Measured, twice over: a
+ * shift-click seen again after the key had been let go was recorded as a
+ * plain click, and the moment it produced then contradicted the correct
+ * one from a moment earlier — the panel calibrated the flag exactly
+ * right and threw the answer away in the same second.
+ */
+static void note_click(long packed)
+{
+    KeyMapBytes km;
+
+    if (packed == blob_long(MMD_CLICKLAST))
+        return;
+    GetKeys(km);
+    set_blob_long(MMD_CLICKLAST, packed);
+    MMD_CLICK    = packed;
+    MMD_CLICKSH  = (short)((((km[0x38 >> 3] >> (0x38 & 7)) & 1) != 0) ? 1 : 0);
+    MMD_CLICKCAL = 0;
+}
+
 void mmd_track(long packed);
 
 void mmd_track(long packed)
@@ -1810,7 +1857,7 @@ void mmd_track(long packed)
     long       dirID = 0;
     short      vol = 0;
     long       guard;
-    Boolean    started = false, seen = false, shift = false;
+    Boolean    started = false, seen = false;
     short      baseH = 0, baseV = 0;
 
     /*
@@ -1856,28 +1903,39 @@ void mmd_track(long packed)
      * byte being refreshed by somebody who is not running.
      */
     if (!StillDown()) {
+        /*
+         * The button is already up, which is two different things.
+         *
+         * Nearly always it is an event loop calling _FindWindow with
+         * nothing happening — thousands of those, and the gate above is
+         * here because of them.  But it is ALSO what a quick click looks
+         * like: the mouse-up reaches the event queue before the Finder
+         * gets round to asking which window the mouse-down was in, and
+         * StillDown answers about the queue rather than about the
+         * switch.  Then the press vanishes here, silently, without even
+         * reaching the counter — which is what it did, and why the
+         * calibration would sometimes never see a click at all and the
+         * drag that followed carried one file.
+         *
+         * MBTicks is the tick the button last went DOWN, so it tells
+         * the two apart.  A press that young is a real one, and a real
+         * press with the button already up is a click — which is exactly
+         * what the path at the bottom of this function records.  Doing
+         * it here as well costs a long read and closes the window the
+         * gate was leaving open.
+         *
+         * The same press arrives about eight times over, all with the
+         * same point, so recording it repeatedly is recording it once.
+         */
+        long since = (long)TickCount() - (long)*(long *)kMBTicksAddr;
+
+        if (since >= 0 && since <= kClickFresh && !MMD_REFUSED) {
+            note_click(packed);
+            MMD_STEP = 93;
+        }
         MMD_REFUSED = 0;                 /* the gesture is over */
         return;
     }
-
-    /*
-     * Whether shift is down, read HERE because this is when the press
-     * is: by the time the panel makes sense of the click at idle, the
-     * key is long since up.  It is what tells a click that replaces the
-     * selection from one that adds to it, and the calibration needs to
-     * know which — a moment attributed wrongly contradicts the others
-     * and simply costs a calibration.
-     */
-    {
-        /* Sixteen bytes, which is what a KeyMap is; Retro68 declares the
-           call as taking bytes and has no type for it.  Virtual key 0x38
-           is shift, so byte 7, bit 0. */
-        unsigned char km[16];
-
-        GetKeys(km);
-        shift = (Boolean)(((km[0x38 >> 3] >> (0x38 & 7)) & 1) != 0);
-    }
-
 
     /*
      * A press already refused is not reconsidered until the button comes
@@ -2207,9 +2265,7 @@ void mmd_track(long packed)
          * which has the time to work out which icon it was and what the
          * Finder will have done with it (sel_click).
          */
-        MMD_CLICK    = packed;
-        MMD_CLICKSH  = (short)(shift ? 1 : 0);
-        MMD_CLICKCAL = 0;
+        note_click(packed);
         return;
     }
 

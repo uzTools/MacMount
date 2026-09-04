@@ -1039,24 +1039,24 @@ byte, or that carried the selection without checking that the pressed icon
 is part of it, would bring the others too — and the photograph after that
 step says which files arrived, by name.
 
-**A folder of exactly TWO items does it too — sometimes**, and that is
-worth stating in both halves.
+**A folder of exactly TWO items does it too**, which is the case with the
+least to go on: after the shift-click there is no unselected item left to
+compare against, so that moment cannot name the flag — it can only insist
+that every item now reads the same, and that is enough to take the five
+candidates the first click leaves down to one.
 
-It is the case with the least to go on: after the shift-click there is no
-unselected item left to compare against, so that moment cannot name the
-flag — it can only insist that every item now reads the same, and that is
-enough to take the five candidates the first click leaves down to one.
-Seen on **System 6.0.8 twice and on 7.0.1**: two rows, from a folder
-holding exactly those two files.
+| | System 4.1 | System 6.0.8 | System 7.0.1 |
+|---|---|---|---|
+| two files in the folder, two rows from one gesture | ✓ ✓ ✓ | ✓ ✓ ✓ | ✓ |
+| the offset it calibrated | −77 | −77 | −63 |
 
-**And on System 4.1 both attempts carried one file.** The diagnostic
-build says why and does not say the cause: the sender saw no press at all
-until the drag itself — its counter reads 1 there — so the panel's null
-events, which is where the calibration is weighed, had not started. The
-same run shape passes on 6.0.8 and fails on 6.0.8 too, about one time in
-three. **The failure is the fallback**, so the screen looks like an
-ordinary single-file drag rather than like something broken, which is
-exactly why it is written down. `OPEN_ITEMS.md` §2.10 has it.
+*Three runs each on the two systems where it used to fail, because it
+used to fail INTERMITTENTLY* — about one run in three, and what made it
+so was two things in `MACOS-NOTES.md`: `StillDown` hiding a quick click
+from the sender entirely, and the same press being noted twice with the
+shift key read too late the second time. Neither is visible from the
+screen: the drag simply carries the one file under the pointer, which is
+what it does when it declines for any other reason.
 
 *What no run here exercises:* a selection larger than the six the panel
 can hold, which is refused whole.
