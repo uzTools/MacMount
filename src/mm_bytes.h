@@ -13,6 +13,11 @@
 #ifndef MM_BYTES_H
 #define MM_BYTES_H
 
+/* The status codes the helpers at the bottom return.  In MacMount this
+   is a shim to macmount.h; in MFS File Access it is the reader's own
+   header.  Included here so that nothing depends on include order. */
+#include "mm_mfs.h"
+
 #include <stdint.h>
 
 static inline uint16_t mm_be16(const uint8_t *p)
