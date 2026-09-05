@@ -2021,17 +2021,29 @@ between the rows is what each program leaves resident.
 | MountImage installed, nothing mounted | 12416 | 7110 |
 | MountImage, **one** volume mounted | 12106 | 7110 |
 | MountImage, **seven** volumes mounted | 10246 | 7110 |
+| `.MacMount` open, an image loaded, **nothing mounted** | 4628 | 2282 |
 | `.MacMount` installed, one volume mounted | **4318** | **2268** |
 
 **Seven volumes cost their machine 2170 bytes and never move the largest
 block**, which stays 7110 from nothing mounted to seven. **The whole free
 system heap on this machine is about fifteen kilobytes.**
-MountImage costs about 2764 bytes of it. We cost about ten and a half:
-the `DRVR` is 5707 bytes of code and `MMDriver` is about 6.1 KB of state,
-both allocated once and never given back. A mounted volume itself is
-cheap — 310 bytes on their machine, and on ours the first mount came out
-of it with *more* free than it went in with, because something purgeable
-went when the File Manager allocated.
+MountImage costs about 2764 bytes of it. We cost **10552** — 15180 less
+4628, the row with our driver open and nothing mounted — which is the
+`DRVR`'s 5707 bytes of code and `MMDriver`'s state, allocated once at
+Open and never given back.
+
+**A mounted volume costs 310 bytes, and it costs both programs the same
+310.** 4628 to 4318 is ours; 12416 to 12106 is theirs. So the difference
+between one volume and seven is not in the mounting at all — it is what
+each program was already holding when the File Manager came asking.
+
+**And it is NOT the control panel, which is worth saying because it is
+the obvious suspect and it is innocent.** The cdev is 49394 bytes and
+`MACOS-NOTES.md` says a System 6 desk accessory's memory comes out of the
+system heap — but the whole free system heap here is 15180 bytes, so the
+code resource plainly is not in it; what is, is the panel's storage
+handle, which is small. Shrinking the panel would buy no mounts. The
+driver is where the room is.
 
 *So "the System 6 system heap has room for one mounted volume, not two"
 was never a fact about the machine.* It is a fact about this program's

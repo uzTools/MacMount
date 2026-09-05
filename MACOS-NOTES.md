@@ -617,7 +617,16 @@ allocates from. More RAM does not help: it is sized at boot.
 
 So the panel's one handle, the `DRVR` resource, and the driver's state
 block compete for the same tens of kilobytes, and the state block has to
-come out **in one piece**. When the write path pushed it from 5.6 KB to
+come out **in one piece**.
+
+**"The panel's memory" is its STORAGE HANDLE and not its code**, and the
+difference is worth a sentence because the code is the big number and it
+is the wrong suspect. The cdev is 49394 bytes; the free system heap on a
+1 MB Plus is 15180 with nothing installed, so the code resource is
+demonstrably somewhere else — the Control Panel desk accessory's own
+space. What comes out of the system heap is the handle, the `DRVR` and
+the state block: 10552 bytes of the 15180, measured (`VERIFIED.md`).
+Shrinking the panel buys no mounts; shrinking the driver does. When the write path pushed it from 5.6 KB to
 8 KB, `.MacMount` stopped installing at the 1 MB floor with the Finder
 resident: `Mount` answered `memFullErr` and MMLog said the driver was not
 installed at all.
