@@ -792,16 +792,26 @@ and what tells you when a new situation is the same shape.
     map. Decision 34's trade is what buys a second volume at the floor,
     and nothing else here does.
 
-    *And the price is known, because it was run.* Halving three constants
-    — `MM_DRVR_BOUNCE_BYTES` and `MM_DRVR_LOG_BYTES` to 1024 and
-    `MM_MAX_EXTENTS` to 32 — makes Open take two slots at the floor and
-    both volumes mount, with two icons on the desktop and `mount 7` and
-    `mount 8` in the log. That is on a branch and not here: what it costs
-    is half the fragmentation a mountable image may have, which is the
-    half a user can feel, and decision 36 spent bytes in exactly the
-    opposite direction on purpose. **The measurement is what the trade
-    buys; which side is worth more is still a decision and not a
-    number.** `OPEN_ITEMS.md` holds it.
+    *And the price is known, because it was run.* **One constant** —
+    `MM_DRVR_BOUNCE_BYTES` 2048 → 1024 — makes Open take two slots at the
+    floor and both volumes mount, with two icons on the desktop and
+    `mount 7` and `mount 8` in the log. `MM_MAX_EXTENTS` stays 64, so no
+    image that mounts today would stop mounting, and what it costs is
+    read-ahead: decision 34's "read-ahead gave first, because giving
+    costs speed and nothing else", with a volume on the end of it.
+
+    That is on a branch and not here, because **a measurement of what a
+    trade buys is not a decision to make it** — whether a floor user
+    wants a second volume more than a faster read is not a question about
+    a machine, and nothing measured it. `OPEN_ITEMS.md` §2.11 holds it.
+
+    *One thing the run corrected on the way.* The mount that killed the
+    machine had 2198 bytes contiguous; the mount that SUCCEEDED in the
+    smaller build had 2198 as well, and a kilobyte more free in total. So
+    the largest block was never the predictor either — the File Manager
+    wants several blocks and the total matters — which is one more reason
+    the gate is a slot count decided at Open rather than any threshold
+    read at mount time.
 
     *This is decision 12 with a number in it.* Simultaneous mounts were
     always going to be an addition gated by capability, and the gate

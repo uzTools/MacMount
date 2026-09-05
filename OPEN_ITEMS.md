@@ -428,20 +428,28 @@ emulated machine (`VERIFIED.md`), because its whole resident footprint is
 2764 bytes against our 5707 of `DRVR` code and about 6.1 KB of
 `MMDriver`, out of a stock free system heap of 15180.
 
-**What closes it is three constants and a decision nobody has made.**
-Halving `MM_DRVR_BOUNCE_BYTES`, `MM_DRVR_LOG_BYTES` and `MM_MAX_EXTENTS`
-makes the floor take two slots and mount both volumes — run, photographed,
-two icons on the desktop, `open -32 2` in the log. It is not on main
-because `MM_MAX_EXTENTS` 32 halves how fragmented an image may be before
-it is refused by name, and decision 36 deliberately spent 1344 bytes the
-other way to buy that tolerance back. A cheaper version exists and has
-not been tried: the log ring alone is 2048 bytes of every mount slot's
-neighbourhood and costs a user nothing but a shorter diagnostic.
+**What closes it is ONE constant, and it is the cheap one.**
+`MM_DRVR_BOUNCE_BYTES` 2048 → 1024, on its own, makes the floor take two
+slots and mount both volumes: run, photographed, two icons on the
+desktop, `open -32 2` and `mount 7 1600` and `mount 8 1600` in the log.
+`MM_MAX_EXTENTS` stays 64 and the log ring stays 2048, so **no image that
+mounts today would stop mounting** and no diagnostic gets shorter. What
+it costs is read-ahead — half of what a read carries — which is decision
+34's "read-ahead gave first, because giving costs speed and nothing
+else".
 
-**What would settle it is knowing which a floor user meets more often** —
-an image too fragmented to mount, or a second image they cannot mount
-beside the first. Nothing here measures that, and it is not a question
-about a machine.
+Halving all three works too and buys more headroom (`VERIFIED.md` has
+both columns), but it takes `MM_MAX_EXTENTS` to 32, which halves how
+fragmented an image may be before it is refused by name — and decision 36
+deliberately spent 1344 bytes the other way to buy that tolerance. The
+cheap version does not touch it.
+
+**So what is open is not a measurement any more, it is a decision:**
+whether a second volume at the floor is worth halving the read size, and
+whether `MM_DRVR_MAX_MOUNTS` should therefore be reached by more machines
+than the one slot the reserve check currently allows. Nothing here says
+how often a floor user wants two volumes at once; that is not a question
+about a machine, which is why it is not answered here.
 
 *The arrangement that produced the numbers is kept*, on a local branch
 `heap-exp`: the halved constants, plus the panel saying the heap either

@@ -2078,29 +2078,38 @@ to compact, and the block a mount needs is contiguous.
 
 ### Two volumes at the floor, and what they cost
 
-**The capacity is a budget.** Three constants, halved, on a branch and
-never on main — `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, `MM_DRVR_LOG_BYTES`
-2048 → 1024, `MM_MAX_EXTENTS` 64 → 32 — and the floor takes two mount
-slots and mounts both volumes.
+**The capacity is a budget**, and it was run twice: once spending
+everything, and once spending only the cheap thing.
 
-| System 6.0.8, Plus, 1 MB, panel open, Finder resident | shipped | halved |
-|---|---|---|
-| slots taken at Open | 1 | **2** |
-| heap at Open | 5752 / 3406 | 5048 / **4262** |
-| before mount 1 | 3152 / 2508 | 5048 / 4262 |
-| before mount 2 | 2842 / 2198 | 6168 / **4370** |
-| mount 2 | screen full of stripes | **`err 0`**, 5858 / 4060 |
-| the Finder's answer | one volume | **two icons on the desktop** |
-| the driver's log | `open -32 1`, one `mount` | `open -32 2`, `mount 7 1600` **and** `mount 8 1600` |
-| MMLog afterwards | 4318 / 2268, one volume | 5812 / 3346, two volumes |
+| System 6.0.8, Plus, 1 MB, panel open, Finder resident | shipped | all three halved | **bounce only** |
+|---|---|---|---|
+| `MM_DRVR_BOUNCE_BYTES` | 2048 | 1024 | **1024** |
+| `MM_DRVR_LOG_BYTES` | 2048 | 1024 | 2048 |
+| `MM_MAX_EXTENTS` | 64 | 32 | **64** |
+| slots taken at Open | 1 | 2 | **2** |
+| heap at Open | 5752 / 3406 | 5048 / 4262 | 5254 / 3586 |
+| before mount 1 | 3152 / 2508 | 5048 / 4262 | 5048 / 3380 |
+| before mount 2 | 2842 / **2198** | 6168 / 4370 | 3866 / **2198** |
+| mount 2 | screen full of stripes | `err 0`, 5858 / 4060 | **`err 0`**, 4634 / 2966 |
+| the Finder's answer | one volume | two icons | **two icons** |
+| the driver's log | `open -32 1` | `open -32 2`, two mounts | `open -32 2`, `mount 7 1600` **and** `mount 8 1600` |
+| MMLog afterwards | 4318 / 2268 | 5812 / 3346 | 3510 / 1842 |
 
-*What it costs is the half a user can feel, which is why it is a decision
-and not a patch.* `MM_MAX_EXTENTS` 32 halves how fragmented an image may
-be before it is refused by name (decision 19), and a 1 KB bounce buffer
-halves what a read carries. Decision 36 spent 1344 bytes the other way —
-64 extents and a 2 KB buffer — on exactly this trade-off, deliberately.
-The measurement says what the other side of that trade buys: a second
-volume at the floor. It does not say which is worth more.
+**The bounce buffer alone is enough**, and that is the whole finding: the
+second volume costs read-ahead and nothing else. Decision 34 says
+read-ahead is the first thing to give "because giving costs speed and
+nothing else", and this is that sentence with a volume on the end of it.
+`MM_MAX_EXTENTS` stays 64, so no image that mounts today would stop
+mounting.
+
+**And the largest block was never the whole story.** The mount that killed
+the machine had 2198 bytes contiguous; the mount that succeeded in the
+bounce-only build had **2198 as well**, and about a kilobyte more free in
+total. So what the File Manager needs is not one block of some size — it
+is several, and the total matters. That is decision 40's "the free-space
+number cannot answer the question" arriving from the other direction, and
+it is why the gate is a slot count decided at Open rather than any
+threshold measured at mount time.
 
 ## Never run anywhere
 
