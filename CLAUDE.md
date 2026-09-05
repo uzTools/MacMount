@@ -24,7 +24,18 @@ cross-validated in Mini vMac / Basilisk II / QEMU and on real hardware.
 The project is called **MacMount**. The `Mac` prefix is deliberate: it
 follows the third-party convention of the period (MacTools, MacDraft,
 MacLinkPlus), and period authenticity is part of the point. It is a
-sibling to **MacExtract**, an unarchiver for the same platforms.
+sibling to **MacExtract**, an unarchiver for the same platforms, and to
+**MFS File Access**, which puts MFS back on Mac OS 8 and 9.
+
+**A sibling project is NAMED, never linked.** No URL, no account, no
+"see github.com/…" — here, in the source, or in any of the five
+documents. Where a thing is hosted is the part that rots: a host can be
+sold, renamed or shut, and every document that pointed at it is then
+wrong while still reading as authoritative. A name survives that, is
+searchable wherever the thing has moved to, and is the only form that
+means anything to somebody reading this off a floppy. Third-party tools
+needed to BUILD are the exception and keep their URLs — `Retro68` is a
+thing to go and fetch, not a thing to go and read.
 
 - Repository and top-level directory: `macmount`
 - C symbol prefix: `mm_` for functions, `MM` for types
