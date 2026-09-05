@@ -722,6 +722,8 @@ static void say_fsm_state(void)
  * inserted -- mounted here with the ToExtFS stub in, and the hook's call
  * count printed beside the error.
  */
+static void say_fsm_list(void);
+
 static void mount_extra_drive(void)
 {
     QHdrPtr        q = &LMGetDrvQHdr();
@@ -791,9 +793,18 @@ static void mount_extra_drive(void)
         }
     }
 
+    /* What the File System Manager has installed -- with MFS File
+       Access in the Extensions folder, whether it is on the list and
+       whether its stored mask has the enable bit. */
+    say_fsm_list();
+
+    /* The stub in ToExtFS only when the harness did not ask for it to
+       stay out: with an extension under test, the stub would swallow the
+       very call it is meant to answer. */
     saved = LMGetToExtFS();
-    gExtFSCalls = 0;
-    LMSetToExtFS((Ptr)MMExtFSHook);
+    gExtFSCalls = gExtFSInstalled ? -1 : 0;
+    if (!gExtFSInstalled)
+        LMSetToExtFS((Ptr)MMExtFSHook);
     pb.volumeParam.ioCompletion = 0;
     pb.volumeParam.ioNamePtr    = 0;
     pb.volumeParam.ioVRefNum    = drive;
@@ -801,10 +812,43 @@ static void mount_extra_drive(void)
     LMSetToExtFS(saved);
 
     say2("mount err=      ", (long)e);
-    say2("extfs calls     ", gExtFSCalls);
+    if (gExtFSCalls >= 0)
+        say2("extfs calls     ", gExtFSCalls);
     if (gExtFSCalls > 0) {
         say2("extfs ioTrap    ", gExtFSTrap);
         say2("extfs drive     ", gExtFSDrive);
+    }
+
+    /* And if something mounted it: whose volume, and what is on it. */
+    if (e == noErr) {
+        HParamBlockRec hp;
+        ParamBlockRec  fp;
+        static Str255  nm;
+        short          vRef = pb.volumeParam.ioVRefNum;
+
+        hp.volumeParam.ioCompletion = 0;
+        hp.volumeParam.ioNamePtr    = nm;
+        hp.volumeParam.ioVRefNum    = vRef;
+        hp.volumeParam.ioVolIndex   = 0;
+        say2("new vRefNum     ", (long)vRef);
+        if (PBHGetVInfoSync(&hp) == noErr) {
+            next_line();
+            DrawString((ConstStr255Param)"\pvolume name    ");
+            DrawString(nm);
+            say2("  sig word      ", (long)(unsigned short)hp.volumeParam.ioVSigWord);
+            say2("  FSID          ", (long)(unsigned short)hp.volumeParam.ioVFSID);
+        }
+        fp.fileParam.ioCompletion = 0;
+        fp.fileParam.ioNamePtr    = nm;
+        fp.fileParam.ioVRefNum    = vRef;
+        fp.fileParam.ioFVersNum   = 0;
+        fp.fileParam.ioFDirIndex  = 1;
+        say2("GetFInfo #1 err ", (long)PBGetFInfoSync(&fp));
+        if (fp.fileParam.ioResult == noErr) {
+            next_line();
+            DrawString((ConstStr255Param)"\proot item      ");
+            DrawString(nm);
+        }
     }
 }
 
@@ -1379,8 +1423,13 @@ static void run(void)
         fpb.fileParam.ioFDirIndex = 0;
         fpb.fileParam.ioDirID     = 2L;
         gExtFSInstalled = (PBHGetFInfoSync(&fpb) == noErr);
-        /* MountDrive: mount the harness's inserted disk and stop. */
-        fpb.fileParam.ioNamePtr = (StringPtr)"\pMountDrive";
+        /* MountDrive: mount the harness's inserted disk and stop.  The
+           index and directory are set again because a lookup that
+           SUCCEEDS hands back the file's number in ioDirID -- which is
+           how this check silently failed on a run with --extfs. */
+        fpb.fileParam.ioNamePtr   = (StringPtr)"\pMountDrive";
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
         if (PBHGetFInfoSync(&fpb) == noErr) {
             mount_extra_drive();
             return;

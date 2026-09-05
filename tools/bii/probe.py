@@ -86,6 +86,10 @@ def main():
                     help="insert this image as a plain third disk and have "
                          "MMProbe mount THAT drive and stop -- the question "
                          "being whether the ROM declines it to ToExtFS")
+    ap.add_argument("--install-extension", default=None,
+                    help="a MacBinary extension to put in the boot volume's "
+                         "Extensions folder before booting -- MFS File "
+                         "Access, so that MMProbe can see what it installed")
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -147,6 +151,15 @@ def main():
                          % (r.stderr or r.stdout).strip())
 
     disks = [boot, imgvol] + ([args.extra_disk] if args.extra_disk else [])
+    if args.install_extension:
+        for cmd in (["hmount", boot],
+                    ["hcopy", "-m", args.install_extension,
+                     ":System Folder:Extensions:MFS File Access"],
+                    ["humount"]):
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode != 0:
+                raise SystemExit("probe: %s failed: %s" % (cmd[0], r.stderr or r.stdout))
+
     with Machine(disks, ram_mb=args.ram, work=work) as mac:
         mac.wait(args.seconds)
         mac.shot(args.out)
