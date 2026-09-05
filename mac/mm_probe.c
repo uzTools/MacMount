@@ -1610,6 +1610,16 @@ static void run(void)
 
         if (e != noErr) {
             say2("mount err=      ", (long)e);
+            /*
+             * The blocks the driver was asked for, even though nothing
+             * mounted.  On a refused MFS volume this is what says
+             * whether ANYBODY read the volume before giving up -- and
+             * with the File System Manager told about the drive, whether
+             * FSM read the idSector to identify it.  The comparison is
+             * against the same run with driveFSID zero, where FSM is
+             * never told anything.
+             */
+            say_asked_blocks(drvrRef);
             return;
         }
         say2("mounted vRefNum ", (long)volRef);

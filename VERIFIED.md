@@ -290,16 +290,35 @@ register convention would have produced — so the trap, the selector read
 out of the SDK's glue library, and the message are all right, and FSM
 really did go and look. It looked and did not ask us.
 
-*Four things could still explain it, and none has been tried:* the drive
-queue entry may not look like a disk FSM will consider (ours carries
-`diskInPlace = 8`, which decision 27 chose for the Finder's sake); FSM
-may read the `idSector` through our driver before calling anybody, and a
-read it did not like would drop us silently — **the driver's own Prime
-log is the diagnostic for that one, and it is the cheapest test left**;
-the stub's `fileSystemSpec` is zeroed, where FSM may want a real file it
-can load the file system from; and Mac OS 8.1's FSM may simply not offer
-locally-attached drives to a file system that declares only the HFS
-component.
+**FSM never reads anything through our driver, and that is the blocks
+the driver was asked for saying so.** The probe now prints them on a
+failed mount as well as a successful one. Two runs differing only in
+`dQFSID`:
+
+| `dQFSID` | `InformFSM` | blocks the driver was asked for | mount |
+|---|---|---|---|
+| 0 | not sent | `2 0 2 2 2` | `-58` |
+| `$FFFF` | `noErr` | `2 0 2` | `-56` |
+
+If FSM had gone to identify the volume it would have read the
+`idSector` — block 2 — through our driver, and the foreign row would
+hold **more** reads than the native one. It holds fewer: with a foreign
+FSID the File Manager gives up two reads earlier. So nothing of FSM's
+ever touched the disk, and "FSM read the idSector and did not like what
+it found" is not what is happening.
+
+**Nor is the drive queue entry's shape.** `diskInPlace` was moved from
+8, "non-ejectable disk in place" — the value decision 27 measured for
+the Finder — to 2, "ejectable, disk in place", for foreign volumes only.
+Byte for byte the same result: `fsm comm calls -1`, `2 0 2`, `-56`. The
+change was taken back out afterwards; what it bought is on this line and
+not in the driver.
+
+*Two candidates are left, and both are more expensive than the four
+runs above:* the stub's `fileSystemSpec` is zeroed, where FSM may want a
+real file it can load a file system out of; and Mac OS 8.1's FSM may not
+offer a locally attached drive to a file system that declares only the
+HFS component — which, if true, is the answer and not a bug.
 
 **And Apple's File System Manager is here: `FSM version 512`** — 2.0,
 from `Gestalt('fsm ')`, which is a capability asked for rather than a

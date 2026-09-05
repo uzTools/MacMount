@@ -397,15 +397,22 @@ speakers, and telling them apart is what the stub is for.
   register convention, and `0` means FSM accepted the message, searched
   the drive queue, and did not ask us about what it found.
 
-  *Four candidates remain, and the cheapest is a diagnostic rather than
-  a change:* FSM may read the `idSector` through our driver before
-  calling anybody, in which case **the driver's own Prime log says
-  whether it tried** — that is the next thing to run. Then: our drive
-  queue entry carries `diskInPlace = 8`, which decision 27 chose for the
-  Finder and which FSM may not read as a disk it should consider; the
-  stub's `fileSystemSpec` is zeroed, where FSM may want a file it can
-  load a file system out of; and 8.1's FSM may not offer a locally
-  attached drive to a file system declaring only the HFS component.
+  **Two of the four candidates have since been run and eliminated.** FSM
+  never reads the `idSector` through our driver — the blocks the driver
+  was asked for are *fewer* with a foreign FSID than without one, where
+  an identification attempt would have made them more — and presenting
+  the drive as `diskInPlace = 2`, an ejectable disk in place, rather
+  than decision 27's 8 changes nothing at all. `VERIFIED.md` has both
+  tables; the `diskInPlace` change was taken back out of the driver
+  afterwards, because a hypothesis that has been eliminated should not
+  be left in the code looking like a plan.
+
+  *Two candidates are left, and both cost more than the four runs that
+  removed the others:* the stub's `fileSystemSpec` is zeroed, where FSM
+  may want a real file it can load a file system out of; and Mac OS
+  8.1's FSM may not offer a locally attached drive to a file system that
+  declares only the HFS component — which, if that is so, is the answer
+  rather than a bug, and the FSM route ends there.
 
   *What is still NOT established:* whether FSM will ever be offered our
   synthetic drive queue entry — its dispatcher and `ToExtFS` are not the
