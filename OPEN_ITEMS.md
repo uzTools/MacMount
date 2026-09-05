@@ -307,17 +307,19 @@ it** — decided rather than deferred by inattention. What the three
 routes would cost, written down so returning to it is a decision and not
 a re-investigation:
 
-**Before any of them, one measurement, and it is cheap.** `VERIFIED.md`
-marks "the external file system hook is offered our drive" under the
-Plus and nowhere else. Whether Mac OS 8.1's File Manager offers our
-drive queue entry to `ToExtFS` at all — or decides `-58` before anybody
-else gets a look — has never been asked, and the `-58` in the 8.1 MFS
-row may be MMProbe's own stub declining rather than the File Manager
-refusing. That is the same ambiguity `--stock-extfs` exists to resolve
-for ISO. `mm_probe.c` already prints `extfs calls` and the selector, so
-it is one boot of 8.1 with the stub in and `mfs_400k.img` mounted. **A
-count of 0 ends both hook routes for good**, and neither is worth
-costing further until it has run.
+**The measurement both hook routes waited on has been made, and they
+survive it.** Whether Mac OS 8.1's File Manager offers our drive queue
+entry to `ToExtFS` at all — or decides `-58` before anybody else gets a
+look — had never been asked. It does offer it: `mfs_400k.img` on the
+Quadra gives `extfs calls 1`, on `_MountVol`, for our drive, while
+`hfs_800k.img` on the same machine and build gives 0 and mounts. A
+volume the File Manager knows never reaches the hook; the one it does
+not know is handed over. `VERIFIED.md`, the 8.1 section, has both runs.
+
+*And the ambiguity that measurement also settles:* the `-58` in that row
+is MMProbe's stub declining, not the File Manager refusing. The File
+Manager's own `-58` is the `--extfs` run beside it. Same number, two
+speakers, and telling them apart is what the stub is for.
 
 - **Write an MFS external file system.** The route that mounts without
   depending on anybody. The hook machinery exists (`mac/mm_extfs.S` sits

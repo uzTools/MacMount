@@ -229,6 +229,29 @@ stays, because it is the diagnostic decision 14 wants on the screen; the
 sentence is what tells this `-58` apart from an ISO's on a machine with no
 translator.
 
+**The hook IS offered our drive on 8.1, and the control is what says so.**
+Asked because every route back to mounting MFS here goes through
+`ToExtFS`, and nothing had established that Mac OS 8.1 consults it for our
+synthetic drive queue entry rather than deciding against the volume first
+(`OPEN_ITEMS.md` §2.9). Two runs, same machine, same build, only the file
+system different:
+
+| image | `extfs calls` | what else the stub recorded |
+|---|---|---|
+| `mfs_400k.img` — MFS | **1** | selector `-58`, `ioTrap` 40975 = `0xA00F` (`_MountVol`), drive 5 |
+| `hfs_800k.img` — raw HFS | **0** | mounted, `Test Volume`, read back |
+
+A volume the File Manager knows never reaches the hook; the one it does
+not know is handed over on `_MountVol`. **So the precondition for an
+external file system of ours, and for a File Access module behind Apple's
+Foreign File Access, is met** — neither route is dead before it starts.
+
+*What this run does NOT say* is what 8.1 answers on its own: the `-58`
+beside it here is MMProbe's own stub declining, which is the whole reason
+the stub exists. The File Manager's own `-58` is the `--extfs` run above,
+with the stub kept out. The two agree on the number and not on who said
+it.
+
 This is the **first** thing any tier has found that MacMount does on one
 system and cannot do on another, and it is a capability the platform
 removed rather than a divergence to fix.
