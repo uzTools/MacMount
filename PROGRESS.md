@@ -2147,7 +2147,9 @@ milestone: M66's "49338 with the reader and without it" was true when it
 was written, and the five extra master-directory-block fields added to
 `mm_mfs_parse_mdb` afterwards, which detection does link, were never
 re-measured. Caught here by reading the number rather than the claim,
-and the floor run decision 34 asks for is in `VERIFIED.md`. MMProbe, an
+and the floor run decision 34 asks for has been made: System 6.0.8 at
+1 MB installs the grown cdev, mounts `mfs_400k.img` through it, and runs
+the panel harness's whole sequence to shutdown (`VERIFIED.md`). MMProbe, an
 application, is 73856. Where the file system will live when it is not
 the probe is `OPEN_ITEMS.md` §2.9's third remaining item, and it is not
 simply the driver.

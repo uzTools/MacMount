@@ -769,6 +769,16 @@ mounts it: `MFS Disk`, one item, 386K available. Nothing on Linux writes
 MFS, and a fixture checked only by the reader that wrote it proves that
 two pieces of our code agree.
 
+**And the cdev that grew 48 bytes still installs and mounts at the
+floor.** `mm_mfs_parse_mdb` gained five fields after M66's measurement
+and the cdev went 49338 → 49386 without the run decision 34 asks for; it
+has it now. `panel.py --system 6 --image fixtures/mfs_400k.img` at 1 MB:
+the panel opens, Standard File picks the image, `MFS Disk` mounts and
+appears padlocked on the desktop, its window lists `Read Me` with 386K
+available, unmount refuses while the window is open and succeeds after
+the Trash, a second mount follows, the log saves, and the machine shuts
+down. Twenty-four frames in `build/vmac/`, none of them a bomb.
+
 **And the floor has no File System Manager: `FSM version -1`**, the
 selector not understood, in the same run in which MFS mounts anyway.
 That is the control for the 512 and the 528 on the tiers above, and it is
