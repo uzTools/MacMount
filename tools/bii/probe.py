@@ -150,7 +150,14 @@ def main():
         raise SystemExit("probe: mkboot failed: %s"
                          % (r.stderr or r.stdout).strip())
 
-    disks = [boot, imgvol] + ([args.extra_disk] if args.extra_disk else [])
+    # The inserted disk is a COPY: the machine writes to whatever is in
+    # a drive -- the ROM clears the MDB's "unmounted" bit at mount -- and
+    # MFS File Access's harness dirtied its fixture that way once.
+    extra = []
+    if args.extra_disk:
+        extra = [os.path.join(work, "inserted.img")]
+        shutil.copy(args.extra_disk, extra[0])
+    disks = [boot, imgvol] + extra
     if args.install_extension:
         for cmd in (["hmount", boot],
                     ["hcopy", "-m", args.install_extension,
