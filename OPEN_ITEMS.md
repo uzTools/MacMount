@@ -397,10 +397,24 @@ costing further until it has run.
   anywhere. Application context, no driver work. But it writes a new
   file, writing is parked, and it is arguably MacExtract's job.
 
-**The MFS directory reader is common to all three** — pure C beside the
-other parsers, host-testable, and the first commit whichever is chosen.
-It is worth something alone, too: the panel could say what is inside an
-MFS image on 8.1 while still refusing to mount it.
+**The MFS directory reader is common to all three, and it is written.**
+`src/mm_mfs.c`: the file directory entry by entry, and a fork's chain of
+allocation blocks with the chain checked against the length the directory
+gave it — decision 19 on a new capture path. Pure C beside the other
+parsers, no allocation, the caller's memory, and nothing of it in driver
+context. It is checked on the host and under `qemu-m68k` against our own
+fixture and against `fixtures/real/BCSUtilities3.image`, a 1986 user
+group floppy whose directory a Macintosh laid out: its header says 27
+entries, the walk finds 27, and every fork's chain covers the length its
+entry claims.
+
+**Nothing calls it yet**, which is the honest state: it is the half that
+can be written here, and both hook routes still wait on the measurement
+above. `--gc-sections` drops it from the cdev, which is measured rather
+than assumed — the built `MacMount.cdev` is the same 49338 bytes with the
+file and without it, so decision 34's floor budget is untouched. What it
+is worth on its own is a panel that could say what is INSIDE an MFS image
+on 8.1 while still refusing to mount it.
 
 And one smaller thing: **fragmentation has not been run on an MFS
 image**, and there is reason to think it need not be — a host file's

@@ -1264,11 +1264,132 @@ typedef struct {
     uint16_t dirBlockCount;
     uint16_t allocBlockCount;
     uint32_t allocBlockSize;
+    uint16_t allocBlockStart;   /* drAlBlSt: 512-byte blocks from the start
+                                   of the volume to allocation block 2 */
+    uint16_t fileCount;         /* drNmFls */
     char     volName[MM_HFS_VOLNAME_MAX + 1];
     uint8_t  volNameLen;
 } MMMfsVolume;
 
 MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out);
+
+/* ------------------------------------------------------------------ */
+/* MFS: the file directory                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The volume INSIDE an image is the File Manager's problem everywhere the
+ * File Manager still knows the format, and for MFS that stops at System
+ * 7.6.1 (OPEN_ITEMS 2.9).  Every route back is a reader of ours, so this
+ * is the reader: the file directory, and where a fork's bytes are.
+ *
+ * It is not in the driver and it is not on the mount path.  Nothing here
+ * runs in driver context, nothing allocates, and the working memory is
+ * the caller's — an MMMfsDir is about 700 bytes and belongs on the
+ * caller's stack or inside a structure it already owns.
+ */
+
+/*
+ * A name the byte allows and the Finder never made.  flNam is a length
+ * byte, so 255 is expressible; a Finder of the period would not write
+ * past 63.  A longer one is REFUSED rather than truncated — decision 19,
+ * and cheaper to relax than to take back.
+ */
+#define MM_MFS_NAME_MAX     63
+
+/* Allocation block numbering starts at 2: 0 means "free" in the block map
+   and 1 means "last block of this file", so neither can be a block. */
+#define MM_MFS_FIRST_BLOCK   2u
+#define MM_MFS_CHAIN_END     1u
+
+/* A window on the block map, refilled as a chain walks past it.  Two
+   entries per three bytes, so this is 64 links per read of the image. */
+#define MM_MFS_MAP_WINDOW   96
+
+typedef struct {
+    uint32_t fileNum;           /* flFlNum */
+    uint8_t  flags;             /* flFlags: bit 0 is the locked bit  */
+    char     type[5];           /* from flUsrWds, NUL-terminated     */
+    char     creator[5];
+    uint16_t dataStartBlock;    /* flStBlk; 0 when the fork is empty */
+    uint32_t dataBytes;         /* flLgLen  */
+    uint32_t dataPhysBytes;     /* flPyLen  */
+    uint16_t rsrcStartBlock;    /* flRStBlk */
+    uint32_t rsrcBytes;         /* flRLgLen */
+    uint32_t rsrcPhysBytes;     /* flRPyLen */
+    uint32_t createDate;
+    uint32_t modifyDate;
+    char     name[MM_MFS_NAME_MAX + 1];
+    uint8_t  nameLen;
+} MMMfsEntry;
+
+/*
+ * A cursor over the directory, and the block map window a fork walk uses.
+ * One structure because the two questions are asked about the same volume
+ * through the same reader, and a second one would mean carrying the
+ * geometry twice.
+ */
+typedef struct {
+    const MMReader *reader;
+    uint32_t        volOffset;  /* first byte of the VOLUME in the file */
+    MMMfsVolume     vol;
+    uint16_t        block;      /* directory block held in dirBuf       */
+    uint16_t        pos;        /* byte offset inside it                */
+    uint8_t         dirValid;
+    uint8_t         mapValid;
+    uint32_t        mapBase;    /* volume offset of mapBuf[0]           */
+    uint16_t        mapLen;     /* how much of mapBuf is really there   */
+    uint8_t         dirBuf[MM_VBLOCK_BYTES];
+    uint8_t         mapBuf[MM_MFS_MAP_WINDOW];
+} MMMfsDir;
+
+/*
+ * Open the directory.  volOffset is where the volume starts inside the
+ * image file — 0 for a raw image, 84 for Disk Copy 4.2 — and vol is what
+ * mm_mfs_parse_mdb read out of that volume's master directory block.
+ *
+ * The geometry is checked against the reader here rather than discovered
+ * one read at a time: a directory or an allocation area that runs past
+ * the end of the file is kMMErrTruncated before an entry is parsed.
+ */
+MMStatus mm_mfs_dir_open(MMMfsDir *dir, const MMReader *r,
+                         uint32_t volOffset, const MMMfsVolume *vol);
+
+/*
+ * The next entry in use, in directory order.  kMMErrNotFound at the end,
+ * which is a verdict and not an error; kMMErrCorrupt for an entry that
+ * would run past its block or names a block the volume has not got.
+ *
+ * A directory block ends at the first entry whose in-use bit is clear —
+ * that is what the File Manager does, so a deleted entry hides the rest
+ * of its block from us exactly as it does from a Macintosh — and the walk
+ * continues in the next block.
+ */
+MMStatus mm_mfs_dir_next(MMMfsDir *dir, MMMfsEntry *out);
+
+/*
+ * Where a fork's bytes are, as runs of allocation blocks, adjacent ones
+ * merged.  MMHfsExtent because a start and a count is a start and a
+ * count; it already carries HFS's 16-bit descriptors and HFS+'s 32-bit
+ * ones, and a third identical type would be the duplication decision 12
+ * is about.
+ *
+ * startBlock and forkBytes come from an MMMfsEntry.  An empty fork is
+ * kMMOk with *countOut == 0.
+ *
+ * **The chain is checked against the length the directory gave it**, and
+ * that check is this path's version of decision 19: a chain that ends
+ * before it covers forkBytes is kMMErrCorrupt, never a short answer, and
+ * one that walks more links than the volume has blocks is kMMErrCorrupt
+ * rather than a loop nobody comes back from.
+ */
+MMStatus mm_mfs_fork_extents(MMMfsDir *dir, uint16_t startBlock,
+                             uint32_t forkBytes, MMHfsExtent *out,
+                             uint32_t outMax, uint32_t *countOut);
+
+/* Byte offset within the VOLUME of an allocation block.  Valid for a
+   block mm_mfs_fork_extents returned; nothing else is asked for. */
+uint32_t mm_mfs_block_offset(const MMMfsVolume *vol, uint32_t block);
 
 /* ------------------------------------------------------------------ */
 /* Disk Copy 4.2                                                       */

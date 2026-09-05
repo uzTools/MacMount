@@ -88,6 +88,9 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a sheet whose lines end in CR, as a Macintosh writes them | ✓ | ✓ | ✓ | · |
 | files other people's software wrote (`fixtures/real/`) | ✓ | ✓ | — | · |
 | HFS / MFS master directory blocks | ✓ | ✓ | ✓ | ✓ |
+| the MFS file directory, entry by entry | ✓ | ✓ | ✓ | — |
+| an MFS fork's block chain, checked against the fork's length | ✓ | ✓ | ✓ | — |
+| a real 1986 MFS floppy: its own 27 entries, every chain covering its fork | ✓ | ✓ | ✓ | — |
 | extent map and `mm_map_locate` | ✓ | ✓ | ✓ | ✓ |
 | extents overflow B-tree walk | ✓ | ✓ | ✓ | ✓ |
 | a seam inside a 512-byte block | ✓ | ✓ | ✓ | ✓ |

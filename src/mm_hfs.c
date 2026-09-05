@@ -40,6 +40,7 @@
 /* An extent record is three descriptors, in the MDB as in an FCB. */
 #define XT_REC_BYTES          12
 
+#define MFS_OFF_NMFLS         12
 #define MFS_OFF_DIRST         14
 #define MFS_OFF_BLLEN         16
 
@@ -162,10 +163,16 @@ MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out)
     if (mm_be16(buf + MDB_OFF_SIG) != MFS_SIG)
         return kMMErrNotFound;
 
+    out->fileCount       = mm_be16(buf + MFS_OFF_NMFLS);
     out->dirStartBlock   = mm_be16(buf + MFS_OFF_DIRST);
     out->dirBlockCount   = mm_be16(buf + MFS_OFF_BLLEN);
     out->allocBlockCount = mm_be16(buf + MDB_OFF_NMALBLKS);
     out->allocBlockSize  = mm_be32(buf + MDB_OFF_ALBLKSIZ);
+    /* drAlBlSt, in 512-byte blocks.  The same field HFS keeps at the same
+       offset, and the only one of these the directory reader could not
+       work without: it is what turns an allocation block number into a
+       place in the volume. */
+    out->allocBlockStart = mm_be16(buf + MDB_OFF_ALBLST);
 
     if (out->allocBlockSize == 0
         || (out->allocBlockSize % MM_VBLOCK_BYTES) != 0)
