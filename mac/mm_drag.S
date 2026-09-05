@@ -1,10 +1,11 @@
 /*
- * patch.S — a patch on _HFSDispatch, and the ring buffer it writes into.
+ * mm_drag.S — the drag sender's two trap patches, and every byte of the
+ * state the C half uses, addressed PC-relative.
  *
- * ---- what it is for ----
+ * ---- what the first patch is for ----
  *
- * Three cheaper probes failed to find the folder a Finder window shows
- * (NOTES.md).  What is left is watching the Finder work instead of asking
+ * Three cheaper probes failed to find the folder a Finder window shows.
+ * What is left is watching the Finder work instead of asking
  * it: when it opens a folder window it has to read the folder, and
  * reading a folder is PBGetCatInfo, which is _HFSDispatch selector 9.
  * If the directory ID goes past on that trap, the mapping can be built
@@ -47,22 +48,16 @@
 	.globl	MMD_PAIRS
 	.globl	MMD_OLD
 	.globl	MMD_ENABLE
-	.globl	MMD_TOTAL
 	.globl	MMD_FW
 	.globl	MMD_FW_OLD
-	.globl	MMD_PRESS
-	.globl	MMD_DRAG
 	.globl	MMD_BUSY
 	.globl	MMD_OFF
 	.globl	MMD_OFFOK
 	.globl	MMD_OFFNAMED
 	.globl	MMD_REFUSED
-	.globl	MMD_OFF
-	.globl	MMD_OFFOK
 	.globl	MMD_REFUSED_PT
 	.globl	MMD_RECV
 	.globl	MMD_WIN
-	.globl	MMD_HEAP
 	.globl	MMD_SELLO
 	.globl	MMD_SELHI
 	.globl	MMD_SELDIR
@@ -104,8 +99,6 @@
 	| produce identical bytes.
 	.equ	kWindowList, 0x09D6
 
-	.equ	kPresses, 8           | mouse-downs kept
-
 	| The drop queue: one entry per file, and as many entries as the
 	| panel can HOLD — five rows are visible and the list scrolls to
 	| reach the rest, so it is the capacity and not what is on screen.
@@ -122,15 +115,9 @@ MMD_PATCH:
 	move.w	MMD_ENABLE(%pc),%d1
 	beq	1f
 
-	| The pairing rule, applied HERE rather than logged for the panel to
-	| apply later.  It used to be a ring of twenty calls that the panel
-	| snapshotted and walked; the rule is four instructions' worth of
-	| state, so the ring, the snapshot and the walk all went.
-	|
-	| The pairing rule, applied here rather than logged for the panel.
-	|
-	| Two steps per call, and the ORDER is the fix.  Record first, then
-	| remember, in a small ring the panel reads later.
+	| Remember the folder, in a small ring the panel reads later.  It
+	| used to be a ring of twenty calls that the panel snapshotted and
+	| walked; what is kept is eight folders and nothing else.
 	|
 	| The patch does not decide which window a folder belongs to and
 	| never did well at it. Deciding that means comparing the folder's

@@ -57,32 +57,8 @@
 
 #define kWindowListAddr  0x09D6L
 
-/* How much of the report fits: 234 pixels by 253, Geneva 9. */
-
-/* Our one dialog item, the caption.  Everything else is drawn. */
-
 /* ------------------------------------------------------------------ */
-/* Building a line of text without libc                                */
-/* ------------------------------------------------------------------ */
-
-
-
-
-
-
-/*
- * Decimal, and SHORT rather than long on purpose.
- *
- * A 68000 has a 16-bit divide instruction and no 32-bit one, so dividing
- * a long calls __udivsi3 — which lives in libgcc, which this resource
- * does not link and could not safely link anyway: nothing here may
- * contain an absolute address.  Everything this probe prints in decimal
- * is small (a window index, a windowKind, an OSErr), so the type is the
- * fix and there is nothing to give up.
- */
-
-/* ------------------------------------------------------------------ */
-/* The two readings of a refCon                                        */
+/* Naming a folder                                                     */
 /* ------------------------------------------------------------------ */
 
 /*
@@ -92,10 +68,9 @@
  * the claim is that this folder is the one the new window shows and a
  * number cannot be compared with a window title.
  */
-/* Needed by the sender now, not only by the report: pairing a window
-   that was already open turns a candidate directory ID into a NAME and
-   compares it with the window's title, and that comparison is the whole
-   reason the search is safe. */
+/* Pairing a window that was already open turns a candidate directory
+   ID into a NAME and compares it with the window's title, and that
+   comparison is the whole reason the search is safe. */
 /*
  * The folder is asked to name itself, and to say which folder it is.
  *
@@ -134,8 +109,8 @@ static OSErr name_of_dir(short vRefNum, long dirID, Str255 name,
 /* ------------------------------------------------------------------ */
 
 /*
- * src/patch.S holds the code and the ring.  What is here is turning it on
- * and off, and reading what it caught.
+ * mac/mm_drag.S holds the two patches and every byte of their state.
+ * What is here is turning them on and off.
  *
  * The lifetime is the whole safety argument.  The patch is installed when
  * the panel opens and removed when it closes, so the trap table never
@@ -178,7 +153,6 @@ extern short         MMD_ENABLE;
 
 extern unsigned char MMD_FW[];
 extern unsigned long MMD_FW_OLD;
-extern unsigned char MMD_DRAG[];   /* count, then start point, then drop */
 extern short         MMD_OFF;
 extern short         MMD_OFFOK;
 extern short         MMD_OFFNAMED;
@@ -186,7 +160,6 @@ extern short         MMD_REFUSED;
 extern unsigned char MMD_REFUSED_PT[];   /* two bytes past MMD_REFUSED */
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
 extern long          MMD_WIN;      /* the window drops are kept for */
-extern unsigned char MMD_HEAP[];   /* FreeMemSys and MaxBlockSys at install */
 #define MMD_FW_PROC ((ProcPtr)MMD_FW)
 
 /*
@@ -712,7 +685,6 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
     {
         short cidx = 0;
 
-        DG(10, -1);
         DG(22, nOcc[0]);
         DG(23, (nItems > 1) ? nOcc[1] : -1);
         for (k = 0; k < 2; k++) {
@@ -2572,22 +2544,9 @@ void mmd_track(long packed)
 }
 
 /* ------------------------------------------------------------------ */
-/* The report                                                          */
+/* Pairing the windows that were open before the panel was             */
 /* ------------------------------------------------------------------ */
 
-/*
- * What the Finder asked the File Manager for, since the last time the
- * panel was looked at.
- *
- * The directory ID is resolved to a NAME, for the same reason every other
- * number in this program is: the claim the whole route would rest on is
- * that this folder is the one the new window shows, and a number cannot
- * be compared with a window title.
- *
- * ioFDirIndex is what separates the two kinds of call: a positive index
- * is the Finder walking a folder's contents, which is what opening a
- * window looks like, and 0 or -1 is it asking about one named thing.
- */
 /*
  * Pairing the windows that were already open.
  *
@@ -2600,8 +2559,8 @@ void mmd_track(long packed)
  * re-read.
  *
  * So for those windows the folder is dug out of the Finder's own record
- * instead. The earlier searches found nothing (NOTES.md), and what has
- * changed is not the search but the CHECK available to it: for a window
+ * instead. Three cheaper searches found nothing, and what changed is
+ * not the search but the CHECK available to it: for a window
  * on screen, the folder's name must equal the window's TITLE. Find a
  * candidate any way you like, then make it survive a test that has
  * nothing to do with how it was found.
@@ -2767,13 +2726,6 @@ static void pair_open_windows(void)
             add_pair((long)w, found, vol);
     }
 }
-
-
-
-
-/* ------------------------------------------------------------------ */
-/* The Control Panel's entry point                                     */
-/* ------------------------------------------------------------------ */
 
 
 /* ------------------------------------------------------------------ */
