@@ -530,6 +530,33 @@ that says more than 8.1's did:
     mount err=      -56
     blocks asked for 4:  2 64 0 2
 
+**And the file system mounts here too.** `mac/mm_fsm.c` in place of the
+stub, `mfs_400k.img`, the probe's own read-through path:
+
+    fsm calls 9    fsm mounted 1
+    40975=0  41479=0  41479=0  41479=0  41479=0 ...
+    mounted vRefNum -3
+    volume name    MFS Disk
+    blocks on it   391
+    root item      Read Me
+    --- read through the mounted volume ---
+    MacMount 400K MFS fixture.
+    blocks asked for 35:  2 64 0 2 2 2 2  4 5 6 7 8 9 10 11 12 13 14 15  4  2 16
+    RESULT: mounted and read
+    unmount         0
+
+Mount, four volume-info calls, the root by index through twelve
+directory blocks, open by name, read (`16`: the file's own allocation
+block), close, unmount — all `0`. **This answers the question decision
+37 left open for the file system: `FSFCBLen` is 4 here, and FSM 2.1's
+`UTAllocateFCB` and `UTResolveFCB` still hand back a file control block
+this code can fill and read, or the open and the read could not have
+worked.** Two differences from 8.1, neither ours: the read order begins
+`2 64` — Apple's own FSM ISO file system reads sector 16 through our
+driver before the ROM tries, where on 8.1 Foreign File Access read it
+three times after — and the four `-43` opens 8.1 makes between mount and
+the probe's first call do not happen here.
+
 Mac OS 9's ISO 9660 support is an FSM file system, twice over, with
 `idSector` −1 — and block **64** in that read list is sector 16 of a
 2048-byte-sector disc, the primary volume descriptor: **Apple's own

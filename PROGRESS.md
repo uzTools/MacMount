@@ -2139,8 +2139,11 @@ silent runs were that one call; and the drive queue entry needs nothing
 from the driver, because with `dQFSID` zero the ROM tries, Foreign File
 Access tries, and then FSM asks us.
 
-*Runs:* Mac OS 8.1, both images; the host suite and `qemu-m68k` for the
-reader's new Finder-info field. *Cost:* the driver is byte for byte
+*Runs:* Mac OS 8.1, both images; Mac OS 9.2.2, the fixture — the same
+sequence to the same `RESULT: mounted and read`, which also answers
+whether FSM 2.1's file control blocks are usable from this code on a
+system whose `FSFCBLen` is 4 (they are); the host suite and `qemu-m68k`
+for the reader's new Finder-info field. *Cost:* the driver is byte for byte
 `main`'s, and `mm_fsm.c` is not linked into the cdev at all. **The cdev
 is 49386 bytes, 48 more than M66 measured** — and not from this
 milestone: M66's "49338 with the reader and without it" was true when it

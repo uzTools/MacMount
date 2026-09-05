@@ -410,14 +410,15 @@ speakers, and telling them apart is what the stub is for.
   OS 8.1 it mounts `mfs_400k.img` and the 1986 floppy, lists the root by
   index, opens a file by name, reads it back and unmounts, through the
   probe's own read-through path — the one that proved HFS.
-  `VERIFIED.md`, the 8.1 section, has both runs.
+  `VERIFIED.md`, the 8.1 section, has both runs, and the 9.2.2 section
+  has the same on a Power Macintosh G4.
 
   *What remains, in the order to take it:*
 
-  - **Mac OS 9.2.2**, the same run. FSM 2.1 there dispatches to the
-    stub; whether its `UTResolveFCB` hands back the 94-byte FCB this
-    code fills is the open question, since `FSFCBLen` is 4 on that
-    system (decision 37).
+  - ~~Mac OS 9.2.2~~ — run, and it mounts, lists, opens, reads and
+    unmounts exactly as 8.1 does; FSM 2.1's `UTAllocateFCB` and
+    `UTResolveFCB` hand back a file control block this code can use
+    even though `FSFCBLen` is 4 there. `VERIFIED.md`, the 9.2.2 section.
   - **The Finder.** It asks more than the probe does: the Desktop
     Manager, which this declares it does not do; `GetVolParms`, answered
     minimally; icons through `ffsGetIconMessage`, answered "unknown";
