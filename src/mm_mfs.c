@@ -22,7 +22,7 @@
  * weaker claim about the same bytes.
  */
 
-#include "macmount.h"
+#include "mm_mfs.h"
 #include "mm_bytes.h"
 
 /*
@@ -53,6 +53,91 @@
  */
 #define MFS_MDB_BLOCK    2u
 #define MFS_MAP_OFFSET   (MFS_MDB_BLOCK * (uint32_t)MM_VBLOCK_BYTES + 64u)
+
+/* ------------------------------------------------------------------ */
+/* The master directory block                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Block 2 of the volume.  The first 36 bytes are laid out the same in
+ * MFS and HFS as far as the volume name -- which is why MacMount's HFS
+ * parser and this one share their offsets and their floor -- and they
+ * diverge in the middle of the header.
+ */
+#define MDB_MIN_BYTES        162   /* the whole block, as the HFS parser
+                                      asks: a buffer short for one is
+                                      short for both */
+#define MDB_OFF_SIG            0
+#define MDB_OFF_NMALBLKS      18
+#define MDB_OFF_ALBLKSIZ      20
+#define MDB_OFF_ALBLST        28
+#define MDB_OFF_VOLNAME       36
+
+#define MFS_SIG           0xD2D7u
+#define MFS_OFF_CRDATE         2
+#define MFS_OFF_ATRB          10
+#define MFS_OFF_NMFLS         12
+#define MFS_OFF_DIRST         14
+#define MFS_OFF_BLLEN         16
+#define MFS_OFF_FREEBKS       34
+
+static MMStatus mdb_copy_name(const uint8_t *buf, uint32_t len,
+                              char *dst, uint8_t *dstLen)
+{
+    uint8_t n;
+
+    if (len < MDB_OFF_VOLNAME + 1u)
+        return kMMErrTruncated;
+
+    n = buf[MDB_OFF_VOLNAME];
+    if (n > MM_HFS_VOLNAME_MAX)
+        return kMMErrCorrupt;
+    if (len < MDB_OFF_VOLNAME + 1u + n)
+        return kMMErrTruncated;
+
+    mm_copy(dst, buf + MDB_OFF_VOLNAME + 1, n);
+    dst[n] = '\0';
+    *dstLen = n;
+    return kMMOk;
+}
+
+MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out)
+{
+    if (!buf || !out)
+        return kMMErrParam;
+    if (len < MDB_MIN_BYTES)
+        return kMMErrTruncated;
+
+    mm_zero(out, (uint32_t)sizeof(*out));
+
+    if (mm_be16(buf + MDB_OFF_SIG) != MFS_SIG)
+        return kMMErrNotFound;
+
+    out->fileCount       = mm_be16(buf + MFS_OFF_NMFLS);
+    out->dirStartBlock   = mm_be16(buf + MFS_OFF_DIRST);
+    out->dirBlockCount   = mm_be16(buf + MFS_OFF_BLLEN);
+    out->allocBlockCount = mm_be16(buf + MDB_OFF_NMALBLKS);
+    out->allocBlockSize  = mm_be32(buf + MDB_OFF_ALBLKSIZ);
+    /* drAlBlSt, in 512-byte blocks.  The same field HFS keeps at the same
+       offset, and the only one of these the directory reader could not
+       work without: it is what turns an allocation block number into a
+       place in the volume. */
+    out->allocBlockStart = mm_be16(buf + MDB_OFF_ALBLST);
+
+    /* Three a reader does not need and anything PRESENTING the volume
+       does: what a Get Info box and a Finder window show. */
+    out->createDate      = mm_be32(buf + MFS_OFF_CRDATE);
+    out->attributes      = mm_be16(buf + MFS_OFF_ATRB);
+    out->freeBlocks      = mm_be16(buf + MFS_OFF_FREEBKS);
+
+    if (out->allocBlockSize == 0
+        || (out->allocBlockSize % MM_VBLOCK_BYTES) != 0)
+        return kMMErrCorrupt;
+    if (out->allocBlockCount == 0)
+        return kMMErrCorrupt;
+
+    return mdb_copy_name(buf, len, out->volName, &out->volNameLen);
+}
 
 /* ------------------------------------------------------------------ */
 

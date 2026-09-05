@@ -1,5 +1,6 @@
 /*
- * mm_hfs.c — HFS and MFS master directory blocks.
+ * mm_hfs.c — HFS master directory blocks.  (MFS's is in mm_mfs.c,
+ * beside the rest of MFS, so that file is whole on its own.)
  *
  * For an IMAGE we read the MDB for two things: proof that the volume is
  * what the signature claims, and the volume name.  HFS itself is in ROM
@@ -21,7 +22,6 @@
 #include "mm_bytes.h"
 
 #define HFS_SIG        0x4244u    /* 'BD' */
-#define MFS_SIG        0xD2D7u
 #define HFSPLUS_SIG    0x482Bu    /* 'H+' inside an HFS wrapper */
 
 /* Offsets within the master directory block, common to HFS and MFS as far
@@ -40,12 +40,6 @@
 /* An extent record is three descriptors, in the MDB as in an FCB. */
 #define XT_REC_BYTES          12
 
-#define MFS_OFF_CRDATE         2
-#define MFS_OFF_ATRB          10
-#define MFS_OFF_NMFLS         12
-#define MFS_OFF_FREEBKS       34
-#define MFS_OFF_DIRST         14
-#define MFS_OFF_BLLEN         16
 
 #define HFS_OFF_EMBEDSIG     124
 #define HFS_OFF_EMBEDSTART   126
@@ -154,40 +148,3 @@ MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
     return kMMOk;
 }
 
-MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out)
-{
-    if (!buf || !out)
-        return kMMErrParam;
-    if (len < MDB_MIN_BYTES)
-        return kMMErrTruncated;
-
-    mm_zero(out, (uint32_t)sizeof(*out));
-
-    if (mm_be16(buf + MDB_OFF_SIG) != MFS_SIG)
-        return kMMErrNotFound;
-
-    out->fileCount       = mm_be16(buf + MFS_OFF_NMFLS);
-    out->dirStartBlock   = mm_be16(buf + MFS_OFF_DIRST);
-    out->dirBlockCount   = mm_be16(buf + MFS_OFF_BLLEN);
-    out->allocBlockCount = mm_be16(buf + MDB_OFF_NMALBLKS);
-    out->allocBlockSize  = mm_be32(buf + MDB_OFF_ALBLKSIZ);
-    /* drAlBlSt, in 512-byte blocks.  The same field HFS keeps at the same
-       offset, and the only one of these the directory reader could not
-       work without: it is what turns an allocation block number into a
-       place in the volume. */
-    out->allocBlockStart = mm_be16(buf + MDB_OFF_ALBLST);
-
-    /* Three a reader does not need and anything PRESENTING the volume
-       does: what a Get Info box and a Finder window show. */
-    out->createDate      = mm_be32(buf + MFS_OFF_CRDATE);
-    out->attributes      = mm_be16(buf + MFS_OFF_ATRB);
-    out->freeBlocks      = mm_be16(buf + MFS_OFF_FREEBKS);
-
-    if (out->allocBlockSize == 0
-        || (out->allocBlockSize % MM_VBLOCK_BYTES) != 0)
-        return kMMErrCorrupt;
-    if (out->allocBlockCount == 0)
-        return kMMErrCorrupt;
-
-    return mdb_copy_name(buf, len, out->volName, &out->volNameLen);
-}
