@@ -2007,3 +2007,49 @@ from one gesture and the unselected third alone, which is the regression
 that matters since the drag path is what changed. *Cost:* the cdev
 49352 → **49268**, 84 bytes given back, and the diagnostic words are in
 no ordinary build.
+
+## M65 — the other door had never been opened, and it was shut
+
+`OPEN_ITEMS.md` §2.10 said nothing had driven the mouse on System 7.5.3,
+the lowest system with a Drag Manager as standard, and called adding the
+tier "a coordinate table, not a question". The coordinate table took four
+runs — a stock 7.5.3 puts Control Panels nineteen pixels lower in the
+Apple menu, keeps **forty-three** control panels so MacMount is not on
+the screen when the folder opens, and floats a Control Strip over the
+bottom left — and then the drag was refused.
+
+**The refusal was ours, and only that system could show it.** An
+`HFSFlavor` ends in the `FSSpec`'s `Str63` and the Finder sends only as
+much of the name as the name has: `A Test.img` arrives as **28** bytes
+where the structure measures **80**, and `drag_files` and `mmd_receive`
+both required `sizeof`. Mac OS 8.1 sends the whole structure, so the
+check had passed on the only tier that had ever run it. The minimum is
+now the fixed part plus the name's length byte, and what arrived is
+checked against what the name claims.
+
+**Everything else said the door was open**, which is what made it worth
+instrumenting rather than guessing: `Gestalt('drag')` present, both
+handler installs `noErr`, the tracking handler called 5915 times, the
+drop delivered to the receive handler — and an icon flying back, which is
+exactly what a Finder that never sent a drag looks like. `MM_DRAG_DIAG`
+now carries four words about the system's door beside the sender's
+twenty-four, and two more for the item count and the flavor size; the
+answer was `dg28 1001`, `dg29 1028`.
+
+**And the drag is photographed while it is happening.** `panel.py` takes
+a frame with the pointer over the target and the button still down, which
+is the only moment several things exist: on 7.5.3 the three-pixel band
+`ShowDragHilite` draws inside the window — §2.10's "the one part of this
+whose failure would be invisible rather than loud" — and on System 6 the
+sender's own mark. Both doors, mid-gesture, for the first time.
+
+The 7.5 tier also makes the choice between the doors a *measurement* on
+one machine: 6.0.8, 7.0.1 and 7.5.3 are the same emulated Plus with the
+same ROM and only the System changed, and `Gestalt('drag')` answers
+absent, absent, present.
+
+*Runs:* `panel.py --system 7.5 --drop`, loading by drag and mounting, and
+`--system 6 --drop` at the 1 MB floor unchanged beside it — decision 34's
+rule, because the cdev grew. *Cost:* the cdev 49306 → **49338**, 32 bytes
+for the shorter-flavor check, measured as two clean builds of the same
+tree.

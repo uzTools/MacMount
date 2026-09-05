@@ -24,7 +24,7 @@ Nothing may be marked run here that has not been run.
 | **Sys 7.5** | System 7.5.3, the same Plus again, 4 MB | the top of what this machine will run, with the machine held still |
 | **OS 8.1** | Mac OS 8.1, an emulated **Quadra 650** (68040), 64 MB, Basilisk II | anything that is the machine rather than the system |
 | **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, the Appearance Manager, a File Manager with no readable file control blocks, a partitioned disk, and a host driver that really does return asynchronously |
-| **panel** | either System, the same Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
+| **panel** | any of the three Systems, the same Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 and 7.5 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
 | **panel 8.1** | Mac OS 8.1 on the Quadra, with the Finder, driven by the mouse | the same, two major versions up — and the only tier above the Plus that can press a button |
 
 `ci.sh` runs host, qemu and link. The Mac tiers need an emulator, a ROM
@@ -45,6 +45,15 @@ The Sys 7 and Sys 7.5 tiers are the same emulated Plus — same 68000, same
 128K ROM — with only the System changed, which is what makes a difference
 between the columns mean something. They run at 4 MB because System 7 will
 not boot in 1 MB.
+
+The 7.5 tier is driven by the mouse as well as by the probe, and it is
+the only Plus tier with a **Drag Manager**: `Gestalt('drag')` is absent on
+6.0.8 and 7.0.1 and present here, on the same machine, so the two doors
+in `mac/mm_drag.c` are chosen by asking rather than by version — with the
+answer changing and nothing else changing with it. Its coordinates are
+its own: a stock 7.5.3 has forty-three control panels, so `panel.py`
+finds MacMount by typing its name rather than by a coordinate, and a
+Control Strip floats over the bottom left of the screen.
 
 The 7.5 tier is **7.5.3**, not 7.5.5, which ships as an updater rather
 than a disk that boots. Its image is fetched by `tools/vmac/setup.sh` by
@@ -982,17 +991,43 @@ or the sender takes that drag too.
 
 ### The same drag, through the system's own Drag Manager
 
-`tools/bii/panel.py --drop`, **Mac OS 8.1**. The same gesture and none of
-the same code.
+`tools/bii/panel.py --drop` on **Mac OS 8.1** and `tools/vmac/panel.py
+--system 7.5 --drop` on **System 7.5.3**, the lowest system with a Drag
+Manager as standard — and, being the same emulated Plus as the 6.0.8 and
+7.0.1 tiers, the one machine where both doors can be compared with
+nothing else changed. The same gesture and none of the same code.
 
-| | Mac OS 8.1, Quadra 650 |
-|---|---|
-| the Finder drags the icon, and our patches are not installed at all | ✓ |
-| the drop is delivered to the panel's window, which is BEHIND the Finder's | ✓ |
-| `flavorTypeHFS` gives an FSSpec, and it loads through `load_file` | ✓ |
-| a row appears, and the image file's locked bit is set by the load | ✓ |
-| that row mounts, and the volume appears on the desktop | ✓ |
-| the Finder opens the volume and lists what is inside it | ✓ |
+| | System 7.5.3, Plus, 4 MB | Mac OS 8.1, Quadra 650 |
+|---|---|---|
+| the Finder drags the icon, and our patches are not installed at all | ✓ | ✓ |
+| the drop is delivered to the panel's window, which is BEHIND the Finder's | ✓ | ✓ |
+| `flavorTypeHFS` gives an FSSpec, and it loads through `load_file` | ✓ | ✓ |
+| a row appears, and the image file's locked bit is set by the load | ✓ | ✓ |
+| that row mounts, and the volume appears on the desktop | ✓ | ✓ |
+| the Finder opens the volume and lists what is inside it | ✓ | ✓ |
+| `ShowDragHilite` around the window, photographed while the button is down | ✓ | — |
+
+**7.5.3 refused every drag until this run, and what it found was ours.**
+An `HFSFlavor` ends in a `Str63` and the Finder sends only as much of the
+name as the name has: `A Test.img` arrives as **28 bytes** where the
+structure measures 80, and `mac/mm_drag.c` required `sizeof`. Mac OS 8.1
+sends the whole structure, which is why the check passed there and the
+defect reached exactly one system.
+
+Everything else said the door was open, which is what made it expensive:
+`Gestalt('drag')` present, both handler installs `noErr`, the tracking
+handler called **5915** times as the pointer crossed the window, and the
+drop delivered to the receive handler — and the visible result was an
+icon flying back, which is what a Finder that never sent a drag looks
+like too. Measured with `MM_DRAG_DIAG`, which now carries four words
+about the system's door beside the sender's twenty-four (`MACOS-NOTES.md`).
+
+*The highlight is no longer the thing no photograph shows.* `panel.py`
+photographs the screen mid-drag, pointer over the target and button still
+down: on 7.5.3 that frame has the three-pixel grey band `ShowDragHilite`
+draws inside the window, and the frame before it does not. The System 6
+frame beside it shows the sender's own mark, which is the other door
+photographed for the first time as well.
 
 ### TWO files in one drag
 
@@ -1013,19 +1048,24 @@ images and a full list.
 
 **Both doors end in the same call.**
 
-| | System 6.0.8, 1 MB | Mac OS 8.1 | Mac OS 9.2.2 |
-|---|---|---|---|
-| `Gestalt('drag')` | absent | present | present |
-| which door | the sender, two trap patches | the system's Drag Manager | the system's Drag Manager |
-| a file dragged onto the panel loads | ✓ | ✓ | not driven by mouse |
-| SEVERAL files in one drag load | ✓ (and on 4.1 and 7.0.1) | ✓ | not driven by mouse |
-| the panel opens, loads and mounts with the handlers installed | ✓ | ✓ | ✓ |
+| | System 6.0.8, 1 MB | System 7.5.3, 4 MB | Mac OS 8.1 | Mac OS 9.2.2 |
+|---|---|---|---|---|
+| `Gestalt('drag')` | absent | present | present | present |
+| which door | the sender, two trap patches | the system's Drag Manager | the system's Drag Manager | the system's Drag Manager |
+| a file dragged onto the panel loads | ✓ | ✓ | ✓ | not driven by mouse |
+| SEVERAL files in one drag load | ✓ (and on 4.1 and 7.0.1) | not driven by mouse | ✓ | not driven by mouse |
+| the panel opens, loads and mounts with the handlers installed | ✓ | ✓ | ✓ | ✓ |
+
+**The two doors are now compared on ONE machine.** 6.0.8, 7.0.1 and
+7.5.3 are the same emulated Plus with the same ROM and only the System
+changed, so "which door" is the one variable — and the first two take the
+sender while the third takes the system's own. That is `Gestalt('drag')`
+being asked rather than a version being tested, with the answer changing
+under it.
 
 The 9.2.2 cell is an install rather than a drag, and is worth having on
 its own: that is the tier where a control panel is **its own process** and
 the Drag Manager is a different implementation.
-
-*What no photograph shows:* `ShowDragHilite` on entering the window.
 
 ### Where the Finder keeps a selection — the heap spike
 

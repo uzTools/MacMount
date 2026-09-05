@@ -169,7 +169,14 @@ extern long          MMD_WIN;      /* the window drops are kept for */
  */
 #ifdef MM_DRAG_DIAG
 extern short         MMD_DG[];
-#define kDgWords  24
+/*
+ * Twenty-four for the sender, and four more for the OTHER door: what the
+ * two handler installs answered, and how many times the system called
+ * them.  A drag that does nothing looks the same whether the handlers
+ * were refused or the Finder never sent one, and those are opposite
+ * things to go and fix.
+ */
+#define kDgWords  30
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
 #define DG(i, v)  (MMD_DG[(i)] = (short)(v))
 #define DGINC(i)  (MMD_DG[(i)] = (short)(MMD_DG[(i)] + 1))
@@ -2814,6 +2821,32 @@ typedef struct {
 } MMDHfsFlavor;
 
 /*
+ * The smallest `hfs ` flavor that still says which file it is.
+ *
+ * An `HFSFlavor` ends in a `Str63`, and the Finder sends only as many
+ * bytes of the name as the name has: a drag of "A Test.img" arrives as
+ * **28** bytes where the structure measures 80. Requiring `sizeof` was
+ * therefore a refusal of every file drag on System 7.5.3 — with the
+ * handlers installed, the tracking handler called five thousand times
+ * and the drop delivered to the receive handler, all of which said the
+ * door was open. Mac OS 8.1 sends the whole structure and never showed
+ * it. Measured: `dg28 1001`, `dg29 1028`, `panel.py --system 7.5
+ * --drop`.
+ *
+ * So the minimum is everything up to and including the name's LENGTH
+ * byte, and how much name arrived is checked against what the flavor
+ * actually held. Computed from the structure rather than written down,
+ * because a number here would be a second thing to keep true.
+ */
+static long hfs_min_bytes(void)
+{
+    MMDHfsFlavor shape;
+
+    return (long)((unsigned char *)shape.fileSpec.name
+                  - (unsigned char *)&shape) + 1;
+}
+
+/*
  * Is this drag files, and how many?
  *
  * Asked before the window is highlighted as well as before the drop is
@@ -2842,8 +2875,15 @@ static short drag_files(MMDragRef drag, unsigned long *out)
     unsigned short items = 0;
     unsigned short i;
 
-    if (CountDragItems(drag, &items) != noErr)
-        return 0;
+    {
+        OSErr e = CountDragItems(drag, &items);
+
+        /* 1000 + the answer, so that a slot nobody wrote (0) cannot be
+           read as a drag of no items. */
+        DG(28, e == noErr ? (short)(1000 + items) : e);
+        if (e != noErr)
+            return 0;
+    }
     if (items == 0 || items > (unsigned short)kMMDropQueue)
         return 0;
     for (i = 1; i <= items; i++) {
@@ -2852,9 +2892,14 @@ static short drag_files(MMDragRef drag, unsigned long *out)
 
         if (GetDragItemReferenceNumber(drag, i, &item) != noErr)
             return 0;
-        if (GetFlavorDataSize(drag, item, kMMFlavorHFS, &size) != noErr)
-            return 0;
-        if (size < (long)sizeof(MMDHfsFlavor))
+        {
+            OSErr e = GetFlavorDataSize(drag, item, kMMFlavorHFS, &size);
+
+            DG(29, e == noErr ? (short)(1000 + size) : e);
+            if (e != noErr)
+                return 0;
+        }
+        if (size < hfs_min_bytes())
             return 0;
         if (out != 0)
             out[i - 1] = item;
@@ -2873,6 +2918,7 @@ static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
     if (w == 0)
         return noErr;
 
+    DGINC(26);
     if (message == kMMDragTrapLeave) {
         (void)HideDragHilite(drag);
         return noErr;
@@ -2907,6 +2953,7 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
     short         n, i, before;
 
     (void)refCon;
+    DGINC(27);
     (void)HideDragHilite(drag);
 
     n = drag_files(drag, item);
@@ -2924,11 +2971,23 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
         return kMMDragNotAccepted;
 
     for (i = 0; i < n; i++) {
-        long size = (long)sizeof hfs;
+        long           size = (long)sizeof hfs;
+        long           nameOff = hfs_min_bytes() - 1;
+        unsigned char *p = (unsigned char *)&hfs;
+        unsigned short j;
+
+        /*
+         * Zeroed first, because only the front of it is going to be
+         * written: the name arrives as long as the name is, and the rest
+         * of the Str63 is whatever the stack had in it.
+         */
+        for (j = 0; j < (unsigned short)sizeof hfs; j++)
+            p[j] = 0;
 
         if (GetFlavorData(drag, item[i], kMMFlavorHFS, &hfs, &size, 0)
                 != noErr
-            || size < (long)sizeof hfs) {
+            || size < hfs_min_bytes()
+            || (long)hfs.fileSpec.name[0] + 1 > size - nameOff) {
             /*
              * Whole or nothing, and this is what makes it whole: the
              * entries only ever go on the end, so putting the depth back
@@ -2975,8 +3034,20 @@ void mmd_install(WindowPtr onto)
      */
     if (drag_manager_present()) {
         if (onto != 0) {
-            (void)InstallTrackingHandler(mmd_tracking, onto, (void *)0);
-            (void)InstallReceiveHandler(mmd_receive, onto, (void *)0);
+            OSErr te = InstallTrackingHandler(mmd_tracking, onto,
+                                              (void *)0);
+            OSErr re = InstallReceiveHandler(mmd_receive, onto, (void *)0);
+
+            /*
+             * 1 rather than 0 for noErr, because the panel logs a
+             * diagnostic word when it CHANGES: a slot left at zero and a
+             * slot holding noErr would read the same, and the difference
+             * between them is the whole question.
+             */
+            DG(24, te == noErr ? 1 : te);
+            DG(25, re == noErr ? 1 : re);
+            (void)te;
+            (void)re;
         }
         return;
     }

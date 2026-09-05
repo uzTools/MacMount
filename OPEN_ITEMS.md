@@ -423,12 +423,17 @@ for each icon, at an offset measured on the machine (`MACOS-NOTES.md`).
 The queue is six deep, the list's own capacity, and a selection larger
 than that is refused whole.
 
-What is left:
+**And it is driven by the mouse on System 7.5.3**, the lowest system
+with a Drag Manager as standard — which was the last thing this item
+asked for and was not the coordinate table it was called. The receiver
+had never taken a drop below Mac OS 8.1, and on 7.5.3 it took none: an
+`HFSFlavor` ends in a `Str63` and that Finder sends only as much of the
+name as the name has, 28 bytes rather than 80, which our size check
+refused. The fix is in `mac/mm_drag.c` and the measurement is in
+`VERIFIED.md`. **A tier that had never been run is why it was found**,
+and the estimate of what adding one costs is why it had not been.
 
-- **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
-  system with a Drag Manager as standard. The receiver is measured one
-  tier above it and one above that. Adding a 7.5 tier to
-  `tools/vmac/panel.py` is a coordinate table, not a question.
+What is left:
 
 - **The declarations are ours, and should not have to be.** Retro68
   ships no `Drag.h` — the whole 68K interface is one trap with a
@@ -439,11 +444,6 @@ What is left:
   Executor, Executor never implemented the Drag Manager, and the
   selector numbers exist nowhere but Apple's header. That is the
   maintainer's call and the patch's commit message puts it to them.
-
-- **The highlight is not in any photograph.** `ShowDragHilite` runs on
-  entering the window and a still taken after the drop cannot show it.
-  The one part of this whose failure would be invisible rather than
-  loud.
 
 - **On System 7 a placed icon can be picked up from beside itself.**
   The System 7 Finder writes `fdLocation` in a frame its own record does

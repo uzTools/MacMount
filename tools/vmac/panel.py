@@ -86,6 +86,13 @@ SYSTEMS = {
     "4": ("System41.img", "1M"),
     "6": ("System6.hfv", "1M"),
     "7": ("System7.hfv", "4M"),
+    # System 7.5.3, the same emulated Plus again and the lowest system
+    # with a Drag Manager as standard.  Here for the drag and for
+    # nothing else: every other question this file asks is already
+    # answered on 6.0.8 and 7.0.1, and the receiver in mac/mm_drag.c
+    # was measured only on machines a Plus is not.  Same disk probe.py
+    # pins, for the reason it pins one.
+    "7.5": ("System75.hfv", "4M"),
 }
 
 # Apple's external file system, unpacked by setup.sh, and where an
@@ -96,7 +103,8 @@ EXTFS_FILES = ["Foreign File Access",
                "ISO 9660 File Access"]
 EXTFS_FOLDER = {"4": "System Folder",
                 "6": "System Folder",
-                "7": "System Folder:Extensions"}
+                "7": "System Folder:Extensions",
+                "7.5": "System Folder:Extensions"}
 
 
 def run(*args, **kw):
@@ -358,7 +366,8 @@ def rom_floppy(image, mem, work, system, tag="romfloppy"):
 # The second disk icon on the desktop, and the Trash.  Both read off the
 # photographs; the two systems do not put the Trash in the same place.
 PRIMED_DISK = (470, 108)
-TRASH = {"4": (478, 312), "6": (478, 312), "7": (463, 300)}
+TRASH = {"4": (478, 312), "6": (478, 312), "7": (463, 300),
+         "7.5": (463, 300)}
 
 
 def max_extents():
@@ -436,13 +445,21 @@ class Mac:
                        capture_output=True)
         time.sleep(0.2)
 
-    def drag(self, x1, y1, x2, y2):
+    def drag(self, x1, y1, x2, y2, midshot=None):
         """Press on one thing and let go over another.
 
         In several steps rather than one jump: the Finder tracks the drag
         and decides what is underneath from where the mouse actually goes,
         and a pointer that teleports can arrive before it has noticed the
         button is down.
+
+        `midshot` photographs the screen with the pointer over the target
+        and the button STILL DOWN, which is the only moment several
+        things exist: the drag's own outline, the sender's mark following
+        it, and `ShowDragHilite` around the window a drop would land in.
+        A still taken after the drop cannot show any of them, which is
+        what OPEN_ITEMS.md 2.10 says about the highlight.  Not parked,
+        for the obvious reason.
         """
         self.press(x1, y1)
         steps = 8
@@ -450,7 +467,28 @@ class Mac:
             self.move(x1 + (x2 - x1) * i // steps,
                       y1 + (y2 - y1) * i // steps)
             time.sleep(0.08)
+        if midshot:
+            self.shot(midshot, settle=1.0, park=False)
         self.release()
+
+    def type_text(self, text):
+        """Type, which is how a file is found in a folder of forty-three.
+
+        The only thing in this file that is not a click at a coordinate,
+        and it is here because System 7.5 ships forty-three control
+        panels: MacMount is not on the screen when the folder opens, and
+        a coordinate for an icon nobody can see is not a coordinate.
+        Typing the first letters of a name is the Finder's own answer —
+        it selects the file and scrolls it into view — and it does not
+        care how many panels Apple shipped or in what order.
+
+        The delay is click()'s pause for the same reason: Mini vMac
+        samples the host once an emulated frame, and a key delivered
+        faster than that is a key the Mac never sees.
+        """
+        subprocess.run(["xdotool", "type", "--delay", "150", text],
+                       env=self.dpy.env(), capture_output=True)
+        time.sleep(0.5)
 
     def shift_click(self, x, y):
         """A click with shift held down, which is how a second icon joins
@@ -581,7 +619,22 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # System 7 turned the list into a folder of files, so the panel
         # is opened by opening a file, and it gets a window of its own.
         mac.shot("control-panels-folder", settle=4.0)
-        mac.click(*CDEV_ICON[system], count=2)
+        if system in CDEV_ICON:
+            mac.click(*CDEV_ICON[system], count=2)
+            mac.shot("control-panel", settle=5.0)
+            return
+        # ...unless the file is not on the screen.  A stock 7.5.3 System
+        # Folder has FORTY-THREE control panels in it and the window
+        # shows nine, with MacMount five rows down; the icon is found by
+        # typing its name rather than by a coordinate, which is what a
+        # user with that folder does too.  Then File -> Open, because
+        # nothing here presses a command key.
+        mac.type_text(CDEV_TYPE_SELECT)
+        mac.shot("cdev-selected", settle=2.0)
+        mac.press(*FILE_MENU[system])
+        mac.move(FILE_MENU[system][0], FILE_MENU[system][1] + 30)
+        mac.shot("file-menu", settle=1.0, park=False)
+        mac.release(*FILE_OPEN[system])
         mac.shot("control-panel", settle=5.0)
 
     def load():
@@ -803,7 +856,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         front.
         """
         mac.drag(ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1],
-                 DROP_TARGET[system][0], DROP_TARGET[system][1])
+                 DROP_TARGET[system][0], DROP_TARGET[system][1],
+                 midshot="over-the-panel")
         mac.shot("image-dropped", settle=4.0)
 
     def get_info():
@@ -1451,6 +1505,17 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("boot-volume", settle=4.0)
         mac.click(*LOG_APP_ICON[system], count=2)
         mac.shot("log", settle=10.0)
+        if system in CONTROL_STRIP_TAB:
+            # System 7.5 draws the Control Strip along the bottom left of
+            # the screen, in a window that floats over every application,
+            # and MMLog's Save button is underneath it.  So the strip is
+            # put away first, by its own tab, which is what a user with
+            # something under it does.  Measured: the run before this one
+            # clicked Save, hit the strip, and ended with "no MacMount
+            # Log on the boot volume" — the failure was the harness's and
+            # it looked exactly like the log path not working.
+            mac.click(*CONTROL_STRIP_TAB[system])
+            mac.shot("control-strip-away", settle=2.5)
         mac.click(*LOG_SAVE_BTN)
         mac.shot("log-saved", settle=3.0)
 
@@ -1861,7 +1926,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 # System 4.1 puts Control Panel at the same height as 6.0.8, which is
 # luck rather than design: both stock disks carry the same desk
 # accessories above it in the alphabet.
-CONTROL_PANEL_Y = {"4": 106, "6": 106, "7": 115}
+# System 7.5 puts three items of its own above it — Apple Video Player,
+# AppleCD Audio Player and Find File — so Control Panels is nineteen
+# pixels lower than on 7.0.1, and 115 lands on the Chooser.  Which it
+# did: the first 7.5 run opened the Chooser and photographed twelve
+# perfectly good pictures of it.
+CONTROL_PANEL_Y = {"4": 106, "6": 106, "7": 115, "7.5": 134}
 
 # `--drop --fresh`: the drop run without its `place` step.  Set from the
 # arguments before the sequence is built, and read there.
@@ -1879,7 +1949,13 @@ FRESH = False
 # 4.1 draws the Control Panel exactly where 6.0.8 does — same window,
 # same list down the side, same origin — so the one rectangle serves a
 # third system.  Photographed, not assumed.
-CP_ORIGIN = {"4": (96, 52), "6": (96, 52), "7": (16, 56)}
+CP_ORIGIN = {"4": (96, 52), "6": (96, 52), "7": (16, 56),
+             # 7.5.3 opens the same window four pixels left and five
+             # lower than 7.0.1 does.  Measured off
+             # panel-sys7.5-drop-08-control-panel.png against the
+             # Load Image button, whose DITL rect is known: its frame
+             # is x 101..210, y 97..116 on the screen.
+             "7.5": (12, 61)}
 
 # Where a dragged file is let go.
 #
@@ -1892,15 +1968,18 @@ CP_ORIGIN = {"4": (96, 52), "6": (96, 52), "7": (16, 56)}
 # showing: here, the strip between its bottom edge and the panel's
 # buttons.  That overlap is the case worth photographing rather than an
 # inconvenience to be arranged away.
-DROP_TARGET = {"4": (240, 262), "6": (240, 262), "7": (240, 262)}
+DROP_TARGET = {"4": (240, 262), "6": (240, 262), "7": (240, 262),
+               "7.5": (240, 262)}
 
 # The second image in the MMTest window, beside IMAGE_FILE_ICON, and where
 # the drag run moves the two of them so that the Finder writes their
 # positions into the catalog.
-SECOND_FILE_ICON = {"4": (170, 100), "6": (170, 100), "7": (100, 88)}
+SECOND_FILE_ICON = {"4": (170, 100), "6": (170, 100), "7": (100, 88),
+                    "7.5": (100, 88)}
 ICON_SCREEN = {"4": ((100, 180), (200, 180)),
                "6": ((100, 180), (200, 180)),
-               "7": ((100, 180), (200, 180))}
+               "7": ((100, 180), (200, 180)),
+               "7.5": ((100, 180), (200, 180))}
 
 
 def item_centre(system, top, left, bottom, right):
@@ -2027,12 +2106,14 @@ def image_rows(volume, names=IMAGE_NAMES):
 # as there has been a System 7 run: (110, 44) is in the title bar three
 # pixels *above* the box, which activates the window and closes nothing.
 # Measured off panel-sys7-10: the box is x 109..119, y 47..57.
-CLOSE_BOX = {"4": (113, 38), "6": (104, 43), "7": (114, 52)}
+CLOSE_BOX = {"4": (113, 38), "6": (104, 43), "7": (114, 52),
+             "7.5": (114, 52)}
 
 # The volume the IMAGES are on — MMTest, the second disk down the
 # right-hand edge, under the boot volume.  Read off panel-*-06-chosen,
 # where it sits between "Macintosh" above and the Trash below.
-IMAGE_DISK = {"4": (470, 108), "6": (470, 108), "7": (470, 110)}
+IMAGE_DISK = {"4": (470, 108), "6": (470, 108), "7": (470, 110),
+              "7.5": (470, 110)}
 
 # A point inside the image volume's window that is on nothing: it is
 # what deselects everything, and the heap spike needs a state with
@@ -2057,7 +2138,8 @@ THIRD_ICON = {"4": (248, 110), "6": (248, 110), "7": (160, 100)}
 # Locked box in different places entirely — System 6 has it up beside the
 # file's name, System 7 down at the foot of the window under Comments —
 # so only the File menu's Get Info is shared, and that by coincidence.
-IMAGE_FILE_ICON = {"4": (108, 100), "6": (108, 100), "7": (38, 88)}
+IMAGE_FILE_ICON = {"4": (108, 100), "6": (108, 100), "7": (38, 88),
+                   "7.5": (38, 88)}
 GET_INFO = {"6": (44, 105), "7": (44, 105)}
 GET_INFO_LOCKED = {"6": (228, 57), "7": (28, 292)}
 GET_INFO_CLOSE = {"6": (21, 37), "7": (20, 36)}
@@ -2068,7 +2150,8 @@ IMAGE_VOL_CLOSE = {"6": (30, 52), "7": (20, 36)}
 
 # The volume MacMount mounts, as the third disk down the right-hand edge,
 # and the close box of the window the Finder opens on it.
-MOUNTED_DISK = {"4": (470, 172), "6": (470, 172), "7": (470, 175)}
+MOUNTED_DISK = {"4": (470, 172), "6": (470, 172), "7": (470, 175),
+                "7.5": (470, 175)}
 # The two systems open that window in different places, and this said
 # (37, 72) for both until a run needed the window actually gone: System
 # 7 puts it thirty-six pixels higher, so the System 7 clicks were landing
@@ -2079,10 +2162,21 @@ MOUNTED_DISK = {"4": (470, 172), "6": (470, 172), "7": (470, 175)}
 # window covers the panel's title bar and the panel has to be reachable.
 # Measured off panel-sys7-reactivate-11-volume-window.png: the box is
 # x 17..26, y 32..41.
-VOLUME_CLOSE = {"4": (37, 72), "6": (37, 72), "7": (21, 36)}
+VOLUME_CLOSE = {"4": (37, 72), "6": (37, 72), "7": (21, 36),
+                "7.5": (21, 36)}
 
 # The MacMount icon inside System 7's Control Panels folder window.
+#
+# There is no 7.5 entry and that is the decision: a stock 7.5.3 keeps
+# forty-three control panels and MacMount is off the bottom of the
+# window when it opens.  control_panel() types the name instead where
+# this table has nothing to offer, so the missing entry is what selects
+# the other route rather than an omission.
 CDEV_ICON = {"7": (365, 95), "6": (0, 0)}
+# Enough of the name to pass "Macintosh Easy Open", which sorts
+# immediately before it in that folder and is what three letters would
+# select.
+CDEV_TYPE_SELECT = "macm"
 
 # System 7's "are you sure you want to remove the disk" confirmation.
 TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
@@ -2099,7 +2193,23 @@ TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
 BOOT_DISK = (470, 44)
 # System 4.1 lays the boot volume's window out its own way — five
 # items in a grid rather than 6.0.8's — so MMLog is somewhere else.
-LOG_APP_ICON = {"4": (172, 104), "6": (108, 104), "7": (415, 310)}
+# 7.5.3 opens a big window with six items in two rows and MMLog alone on
+# the second, which is nowhere near either of the others.
+LOG_APP_ICON = {"4": (172, 104), "6": (108, 104), "7": (415, 310),
+                "7.5": (36, 190)}
+
+# The tab at the right-hand end of System 7.5's Control Strip, which
+# collapses it.
+#
+# Measured off the pixels of panel-sys7.5-drop-01-desktop.png rather than
+# read off the picture, and the first attempt is why: the strip LOOKS as
+# though it runs to x 190, which is the edge of MMLog's window behind it.
+# It ends at 152.  The tab is the wedge past the last divider — x 137 to
+# 152, y 318 to 341 — and 185 was on the window, where it did nothing.
+#
+# Nothing else in this file has to care about the strip: it covers no
+# control MacMount draws, and only MMLog's Save is under it.
+CONTROL_STRIP_TAB = {"7.5": (142, 328)}
 
 # MMLog's buttons, from the rectangles mm_logapp.c lays out: Update, Save
 # and Quit along the bottom of its window.  The window is placed from the
@@ -2110,19 +2220,24 @@ LOG_QUIT_BTN = (228, 322)
 # The Finder's File menu, and New Folder — its first item — in it.  Read
 # off panel-*-file-menu, which is photographed open before the item is
 # chosen for exactly that reason.
-FILE_MENU = {"6": (44, 10), "7": (44, 10)}
+FILE_MENU = {"6": (44, 10), "7": (44, 10), "7.5": (44, 10)}
 NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
+# Open, the second item in that menu, under New Folder.  Read off
+# panel-sys7.5-drop-06-file-menu.
+FILE_OPEN = {"7.5": (44, 46)}
 
 # The Finder's Special menu, and Shut Down in it.  Both read off
 # panel-*-special-menu.
-SPECIAL_MENU = {"4": (180, 10), "6": (180, 10), "7": (230, 10)}
+SPECIAL_MENU = {"4": (180, 10), "6": (180, 10), "7": (230, 10),
+                "7.5": (230, 10)}
 # Restart sits one item above Shut Down.  Read off
 # panel-sys6-install-09-special-menu.png rather than counted: the items
 # above it are the Finder's and vary by system.
 # Finder 5.5 has "Use MiniFinder..." in this menu, which 6.0.8 does not,
 # so everything below the separator sits sixteen pixels lower.
 RESTART = {"4": (180, 123), "6": (180, 107), "7": (230, 121)}
-SHUT_DOWN = {"4": (180, 139), "6": (180, 123), "7": (230, 137)}
+SHUT_DOWN = {"4": (180, 139), "6": (180, 123), "7": (230, 137),
+             "7.5": (230, 137)}
 # Empty Trash, the second item in the same menu on both systems — measured
 # off panel-sys6-reactivate-21-special-menu.png and the System 7 one
 # beside it, where the items are sixteen pixels apart and Restart and

@@ -1766,6 +1766,40 @@ receive 0x7004, count items 0x700E, item reference 0x700F, flavor size
 Apple's `TWOWORDINLINE`, and `pascal` works on this compiler for both the
 calls and the callbacks.
 
+### The Finder's `hfs ` flavor is SHORTER than an `HFSFlavor`
+
+An `HFSFlavor` ends in the `FSSpec`'s `Str63`, and the Finder sends only
+as many bytes of the name as the name has. On **System 7.5.3** a drag of
+`A Test.img` arrives as **28 bytes** where the structure measures 80.
+Checking `size < sizeof(HFSFlavor)` therefore refuses every file drag on
+that system — and **Mac OS 8.1 sends the whole structure**, so the check
+passed there for two milestones and the bug reached 7.5 alone.
+
+What makes it expensive to find is that everything else says the door is
+open: `Gestalt('drag')` answers present, both handler installs return
+`noErr`, the tracking handler is called *thousands* of times as the
+pointer crosses the window, and the drop reaches the receive handler.
+Only the flavor's size is wrong, and the visible result is a drag that
+flies back — indistinguishable from a Finder that never sent one.
+
+So the minimum is the fixed part **plus the name's length byte**, and
+what arrived is checked against what the name claims. Measured with
+`MM_DRAG_DIAG`, which now carries four words about the system's door
+beside the sender's twenty-four: `dg24`/`dg25` the two install results,
+`dg26` tracking calls, `dg27` receives, and `dg28`/`dg29` the item count
+and flavor size. On 7.5.3: `dg24 1`, `dg25 1`, `dg26 5915`, `dg27 1`,
+`dg28 1001`, `dg29 1028`. (`mac/mm_drag.c`)
+
+### System 7.5's Control Strip floats over everything, including your buttons
+
+It is a window of its own that stays in front of every application, along
+the bottom left of the screen — x 0..190, y 308..341 on a 512x342 Plus
+screen. MMLog's **Save** button is at (140, 322) and is therefore under
+it: the click lands on the strip, the file is never written, and the
+harness reports "no MacMount Log on the boot volume", which reads as the
+log path being broken. Put the strip away by its tab at the right-hand
+end first. (`tools/vmac/panel.py`, `log_app`)
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —

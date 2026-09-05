@@ -55,9 +55,11 @@ void    mmd_idle(void);
  * believed selected, what the last gesture carried, the size of the
  * region the records are in, how far the last press got, the offset
  * `calibrate` settled on, and the pending click's point -- and, when the
- * sender itself is built MM_DRAG_DIAG, twenty-four more behind them
- * (`MMD_DG`): what the last press saw on its way through file_at and
- * calibrate.  Nothing reads any of it in an ordinary build, and it is
+ * sender itself is built MM_DRAG_DIAG, twenty-eight more behind them
+ * (`MMD_DG`): twenty-four for what the last press saw on its way
+ * through file_at and calibrate, and four for the other door — what the
+ * Drag Manager answered when the two handlers were installed, and how
+ * many times it has called them.  Nothing reads any of it in an ordinary build, and it is
  * the only window there is into a trap patch: it found the two
  * calibration defects PROGRESS.md M61 is mostly about, and the window
  * M64 found the press landing in.
