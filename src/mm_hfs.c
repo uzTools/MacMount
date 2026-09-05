@@ -40,7 +40,10 @@
 /* An extent record is three descriptors, in the MDB as in an FCB. */
 #define XT_REC_BYTES          12
 
+#define MFS_OFF_CRDATE         2
+#define MFS_OFF_ATRB          10
 #define MFS_OFF_NMFLS         12
+#define MFS_OFF_FREEBKS       34
 #define MFS_OFF_DIRST         14
 #define MFS_OFF_BLLEN         16
 
@@ -173,6 +176,12 @@ MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out)
        work without: it is what turns an allocation block number into a
        place in the volume. */
     out->allocBlockStart = mm_be16(buf + MDB_OFF_ALBLST);
+
+    /* Three a reader does not need and anything PRESENTING the volume
+       does: what a Get Info box and a Finder window show. */
+    out->createDate      = mm_be32(buf + MFS_OFF_CRDATE);
+    out->attributes      = mm_be16(buf + MFS_OFF_ATRB);
+    out->freeBlocks      = mm_be16(buf + MFS_OFF_FREEBKS);
 
     if (out->allocBlockSize == 0
         || (out->allocBlockSize % MM_VBLOCK_BYTES) != 0)

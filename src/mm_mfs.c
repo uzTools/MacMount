@@ -350,3 +350,31 @@ MMStatus mm_mfs_fork_extents(MMMfsDir *dir, uint16_t startBlock,
     *countOut = count;
     return kMMOk;
 }
+
+/* ------------------------------------------------------------------ */
+
+void mm_mfs_dir_rewind(MMMfsDir *dir)
+{
+    if (!dir)
+        return;
+    dir->block    = 0;
+    dir->pos      = 0;
+    dir->dirValid = 0;
+}
+
+MMStatus mm_mfs_dir_index(MMMfsDir *dir, uint16_t index, MMMfsEntry *out)
+{
+    uint16_t i;
+
+    if (!dir || !out || index == 0)
+        return kMMErrParam;
+
+    mm_mfs_dir_rewind(dir);
+    for (i = 0; i < index; i++) {
+        MMStatus st = mm_mfs_dir_next(dir, out);
+
+        if (st != kMMOk)
+            return st;
+    }
+    return kMMOk;
+}

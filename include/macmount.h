@@ -1267,6 +1267,9 @@ typedef struct {
     uint16_t allocBlockStart;   /* drAlBlSt: 512-byte blocks from the start
                                    of the volume to allocation block 2 */
     uint16_t fileCount;         /* drNmFls */
+    uint16_t freeBlocks;        /* drFreeBks */
+    uint32_t createDate;        /* drCrDate  */
+    uint16_t attributes;        /* drAtrb; bit 15 is the locked bit */
     char     volName[MM_HFS_VOLNAME_MAX + 1];
     uint8_t  volNameLen;
 } MMMfsVolume;
@@ -1366,6 +1369,22 @@ MMStatus mm_mfs_dir_open(MMMfsDir *dir, const MMReader *r,
  * continues in the next block.
  */
 MMStatus mm_mfs_dir_next(MMMfsDir *dir, MMMfsEntry *out);
+
+/* Start again at the first entry.  The block map window is kept: it is
+   about the volume rather than about where the walk had got to. */
+void mm_mfs_dir_rewind(MMMfsDir *dir);
+
+/*
+ * The index'th entry in use, counting from 1 because `ioFDirIndex` counts
+ * from 1 and this exists to answer it.  kMMErrNotFound past the last.
+ *
+ * It rewinds and walks, so asking for every entry in turn costs the
+ * directory read once per entry rather than once.  That is deliberate:
+ * the alternative is a cursor cached between calls, which is state about
+ * a walk somebody else is driving, and the directory is twelve blocks.
+ * Measure before optimising it.
+ */
+MMStatus mm_mfs_dir_index(MMMfsDir *dir, uint16_t index, MMMfsEntry *out);
 
 /*
  * Where a fork's bytes are, as runs of allocation blocks, adjacent ones

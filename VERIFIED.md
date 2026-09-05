@@ -252,6 +252,14 @@ the stub exists. The File Manager's own `-58` is the `--extfs` run above,
 with the stub kept out. The two agree on the number and not on who said
 it.
 
+**And Apple's File System Manager is here: `FSM version 512`** — 2.0,
+from `Gestalt('fsm ')`, which is a capability asked for rather than a
+system version tested. It matters because FSM is the documented way to
+add a file system to a Macintosh, and MFS is the one this program can
+read and this system cannot. Nothing is claimed beyond the selector
+answering: that FSM is present is not that it would accept a file system
+of ours, nor that it would be offered our drive.
+
 This is the **first** thing any tier has found that MacMount does on one
 system and cannot do on another, and it is a capability the platform
 removed rather than a divergence to fix.
@@ -307,6 +315,13 @@ QEMU's `mac99`, 512 MB, `via=cuda` with an ADB mouse.
 | **MMProbe against one**, both ways round | **✓** — `map agrees with the disk`, 62 blocks |
 | **the panel's Unmount button puts the volume away** | **✓** |
 | **the Finder puts it away, and the panel notices** | **✓** — Put Away with Command-Y, not the Trash |
+
+**The external file system hook and the File System Manager, on this tier
+too.** `mfs_400k.img` here gives `extfs calls 1` on `ioTrap` 40975
+(`_MountVol`) for drive 9, and `FSM version 528` — 2.1. The same two
+answers as Mac OS 8.1, on a different machine, a different System and a
+different processor: what the 8.1 section says about them is not a
+property of the Quadra.
 
 **It mounts on Mac OS 9**, and what it took was one thing: `FSFCBLen` is 4
 there and 94 on every system below, so the descriptors come out of the
@@ -536,6 +551,13 @@ same emulated Plus as an ordinary floppy so the ROM's own File Manager
 mounts it: `MFS Disk`, one item, 386K available. Nothing on Linux writes
 MFS, and a fixture checked only by the reader that wrote it proves that
 two pieces of our code agree.
+
+**And the floor has no File System Manager: `FSM version -1`**, the
+selector not understood, in the same run in which MFS mounts anyway.
+That is the control for the 512 and the 528 on the tiers above, and it is
+also the gate working by itself: the machine that would have to be kept
+out of an FSM path is the machine that says it has not got one. Decision
+13, with nothing to write.
 
 ### Writing, into a shadow — **parked; a record, not a claim**
 

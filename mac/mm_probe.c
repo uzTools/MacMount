@@ -632,6 +632,26 @@ static void say_deferred_task(void)
     say2("DTInstall trap  ", (dt != unimpl) ? 1L : 0L);
 }
 
+/*
+ * Is Apple's File System Manager here?
+ *
+ * Asked because it is the documented way to add a file system to a
+ * Macintosh, and MFS is the one this program can read and the system
+ * cannot (OPEN_ITEMS 2.9).  A route that needs FSM is a route that needs
+ * FSM to BE there, and the answer is a Gestalt selector rather than a
+ * system version -- decision 13, and the floor answers it correctly by
+ * saying no.
+ *
+ * -1 means the selector is not understood, which on a machine with no
+ * Gestalt at all is the same news.
+ */
+static void say_fsm(void)
+{
+    long v = 0;
+
+    say2("FSM version     ", (Gestalt('fsm ', &v) == noErr) ? v : -1L);
+}
+
 
 /*
  * Which blocks the file system actually asked us for.
@@ -900,6 +920,7 @@ static void run(void)
 
     say("MacMount probe: host extent capture");
     say_deferred_task();
+    say_fsm();
 
     /* ---- the image file ---- */
 

@@ -244,7 +244,49 @@ void test_mfs_real(void)
 
     /* The count the volume header keeps, and the count the walk found. */
     CHECK_EQ(files, vol.fileCount);
-    CHECK(files > 0);
+    CHECK_EQ(files, 27);        /* the disk's own drNmFls, not a number
+                                   this repository chose */
+
+    /*
+     * And the same directory asked for the way a file system asks: by
+     * index, from 1, one call at a time, with nothing kept between calls.
+     * That is the shape ioFDirIndex has, and a module built on this will
+     * only ever see the directory through it — so it is checked against
+     * the sequential walk rather than assumed to agree with it.
+     */
+    {
+        MMMfsEntry byIndex;
+        uint16_t   i;
+
+        mm_mfs_dir_rewind(&dir);
+        for (i = 1; i <= vol.fileCount; i++) {
+            MMMfsEntry seq;
+
+            CHECK_EQ(mm_mfs_dir_index(&dir, i, &byIndex), kMMOk);
+
+            /* Walk to the same place the long way and compare. */
+            mm_mfs_dir_rewind(&dir);
+            {
+                uint16_t k;
+
+                for (k = 0; k < i; k++)
+                    CHECK_EQ(mm_mfs_dir_next(&dir, &seq), kMMOk);
+            }
+            CHECK_STR(byIndex.name, seq.name);
+            CHECK_EQ(byIndex.fileNum, seq.fileNum);
+            CHECK_EQ(byIndex.dataBytes, seq.dataBytes);
+            CHECK_EQ(byIndex.rsrcBytes, seq.rsrcBytes);
+        }
+
+        /* Past the last is a verdict, not an error. */
+        CHECK_EQ(mm_mfs_dir_index(&dir, (uint16_t)(vol.fileCount + 1),
+                                  &byIndex), kMMErrNotFound);
+        CHECK_EQ(mm_mfs_dir_index(&dir, 0, &byIndex), kMMErrParam);
+    }
+
+    /* What a volume window would show, off the same header. */
+    CHECK(vol.freeBlocks <= vol.allocBlockCount);
+    CHECK(vol.createDate > 0);
 
     free(img);
 }

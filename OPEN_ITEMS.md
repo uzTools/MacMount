@@ -303,9 +303,9 @@ thing that reads it.** That is the third route below, and it did not
 exist in this section before.
 
 **Mounting one is a recorded limitation with nothing queued against
-it** — decided rather than deferred by inattention. What the three
-routes would cost, written down so returning to it is a decision and not
-a re-investigation:
+it** — decided rather than deferred by inattention. What the four routes
+would cost, written down so returning to it is a decision and not a
+re-investigation:
 
 **The measurement both hook routes waited on has been made, and they
 survive it.** Whether Mac OS 8.1's File Manager offers our drive queue
@@ -321,8 +321,38 @@ is MMProbe's stub declining, not the File Manager refusing. The File
 Manager's own `-58` is the `--extfs` run beside it. Same number, two
 speakers, and telling them apart is what the stub is for.
 
-- **Write an MFS external file system.** The route that mounts without
-  depending on anybody. The hook machinery exists (`mac/mm_extfs.S` sits
+- **Write an MFS file system for Apple's File System Manager.** The
+  route to try first, and the newest thing in this section: FSM is
+  Apple's *documented, supported* mechanism for adding a file system to
+  a Macintosh, rather than the low-memory hook the next two routes patch
+  by hand. Its interface was published — the **File System Manager 1.2
+  SDK**, which is archived and downloadable — and Apple's own File
+  Manager documentation gives the honest size of the job: a minimal
+  foreign file system implements **over forty** file-system routines.
+
+  *It is present exactly where MFS is missing, and absent exactly where
+  it is not needed.* `Gestalt('fsm ')` answers **512** (2.0) on Mac OS
+  8.1, **528** (2.1) on Mac OS 9.2.2, and **-1** on a System 6.0.8 Plus
+  at the 1 MB floor — in the same run in which that Plus mounts an MFS
+  volume out of ROM. So decision 13's capability gate is the feature's
+  own availability, with nothing of ours to write and nothing to keep
+  true; and decision 34's floor budget is untouched, because the floor
+  can never take this path.
+
+  *What is NOT established, and none of it follows from the selector
+  answering:* that FSM would be offered our synthetic drive queue entry,
+  that a file system can be installed from a cdev rather than an
+  extension, what the SDK actually contains, and whether a read-only MFS
+  needs anything like forty routines. The first of those is the
+  measurement to make next, and it has the shape of one already made —
+  the hook question below, answered by a control that could have gone
+  the other way.
+
+- **Write an MFS external file system, in `ToExtFS` directly.** What
+  this section said to do before FSM was found, and now the fallback to
+  it: the same idea without the supported interface, the same forty-odd
+  answers, and the chaining hazard below to manage by hand rather than
+  by Apple's dispatcher. It mounts without depending on anybody. The hook machinery exists (`mac/mm_extfs.S` sits
   in `ToExtFS` as a measuring stub); what would go behind it is an MFS
   directory reader plus the File Manager calls a Finder makes of a
   volume. It runs in File Manager context so it may not call the File
