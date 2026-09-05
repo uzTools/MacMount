@@ -746,6 +746,27 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shift_click(*ICON_SCREEN[system][1])
         mac.shot("two-selected", settle=26)
 
+    def image_window_front():
+        """Bring the image volume's window in front, as a user about to
+        drag an icon out of it has to: an icon that is covered cannot be
+        pressed on.
+
+        Without this the run pressed THROUGH whatever covered the icon,
+        and what covered it differs by system.  On System 6 that is the
+        Control Panel desk accessory, a system window the sender looks
+        past by design, so the press reached the icon anyway.  On System
+        7 it is the Control Panels FOLDER, opened by the Apple menu on the
+        way to the panel and lying exactly over the image window -- a
+        Finder window with a folder behind it, which the sender resolved
+        the press against and, correctly, found nothing under the
+        pointer.  Measured: thirteen items walked, step 97, on every run
+        since the sender existed.  The double-click on the disk icon is
+        what `--drop-many` has always done here, and the reason that run
+        passed on 7.0.1 while this one did not.
+        """
+        mac.click(*IMAGE_DISK[system], count=2)
+        mac.shot("window-front", settle=5)
+
     def drop_image():
         """Drag the image file out of the Finder's window and onto the panel.
 
@@ -1589,6 +1610,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         return [("boot", boot),
                 ("volwindow", open_image_volume), ("place", place_icons),
                 ("apple", apple_menu), ("panel", control_panel),
+                ("front", image_window_front),
                 ("drop", drop_image),
                 ("reactivate", panel_front_by_strip),
                 ("mount", mount),

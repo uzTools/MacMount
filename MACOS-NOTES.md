@@ -1673,6 +1673,64 @@ moments.** A moment can only narrow the field; after the field is one
 offset wide, all a further moment can do is disagree, and the ones that
 arrive are the bad ones.
 
+### On System 7 the Control Panels folder opens over the window you meant to drag from
+
+*Found on:* System 7.0.1, Macintosh Plus, 4 MB.
+
+Opening a control panel from the Apple menu on System 7 opens the Control
+Panels **folder** first, as a Finder window, and the Finder puts it where
+it puts a new window — which was exactly over the image volume's window
+the harness had opened a moment before. The panel then opened in front
+of both. `panel.py --drop` pressed on the image icon's coordinates and
+the sender did what it should: resolved the press against the frontmost
+Finder window under it, which was Control Panels, walked its thirteen
+items, found nothing under the pointer, and refused (`step 97`). Every
+`--drop` on 7.0.1 had failed there since the sender existed, and
+`OPEN_ITEMS.md` carried it as a calibration defect.
+
+On System 6 the same press works, because what covers the icon there is
+the Control Panel desk accessory — a system window, which `finder_window`
+skips by design — so the press reaches the icon underneath. **A press
+through a window is not a gesture a user makes**, and it behaves
+differently on the two systems for a reason that has nothing to do with
+the code under test. The run now brings the image window to the front
+first (`image_window_front`), which is what `--drop-many` had always done
+and why it passed on 7.0.1 while `--drop` did not.
+
+*The general shape:* when a run passes on one tier and fails on another,
+look at what the harness's gesture lands on before looking at the code —
+and photograph the step before the failing one, which is where this was.
+
+### System 7's catalog `fdLocation` is not the position its Finder draws from, and neither Finder writes it during the session
+
+*Found on:* System 7.0.1 and 6.0.8, Macintosh Plus.
+
+Two facts from one run, both from reading the volume back after shutdown
+beside the heap dumps and the diagnostic log.
+
+**The frame.** After the harness dragged two icons, the System 7 Finder's
+own records held their positions at name − 82 as 120,78 and 120,180. The
+catalog, flushed at shutdown, held 92,62 and 92,164 — the same 28,16
+short for both. A System 6 Finder writes the record's own numbers, which
+is what `calibrate`'s exact-match rule for placed items was built on. On
+System 7 that rule can never match once the positions have been written,
+and `file_at`'s catalog hit test is off by 28,16 for a placed icon. The
+pointer test against the HEAP position is right on both — the press at
+local 84,120 sat six pixels inside the record's square — so the heap is
+the frame the Finder draws from and the catalog is a translation of it.
+
+**The timing.** In neither run did the catalog hold a position at the
+moment of the drag: `dg03`, the mask of items `file_at` found placed, was
+0 on 6.0.8 and on 7.0.1, for icons the harness had dragged a minute
+earlier. Both Finders write `fdLocation` back later — at shutdown here.
+So during a session **the heap is the ordinary route and the catalog is
+the exception**, the opposite of how the code read. Which is why a heap
+lookup per item inside the drag was not a rare cost: on 7.0.1 a press in
+a folder of thirteen unplaced items ran thirteen calibrations and
+thirteen sweeps, and the photograph four seconds after the button came
+up still showed the sender's mark on the screen with the machine inside
+it. One calibration and one sweep per press now (`heap_item_at`).
+
 ### Retro68 has no `Drag.h`, and the selectors must be transcribed
 
 The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,

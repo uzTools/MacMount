@@ -1951,3 +1951,57 @@ defects and the log could not tell them apart, which cost a run and a
 wrong first diagnosis written into `OPEN_ITEMS.md`.
 
 **The cdev grew 60 bytes** — 49292 to 49352.
+
+## M64 — the press that starts a drag is what calibrates it, once
+
+`OPEN_ITEMS.md` §2.10 said the single-file drag did not work on System
+7.0.1 and asked for one boot with the candidate offsets logged. The boot
+was made, with twenty-four diagnostic words behind `MM_DRAG_DIAG`, and
+the answer was not a calibration defect: **the press was landing in the
+Control Panels folder window**, which System 7 opens on the way to a
+control panel and puts exactly over the image window. The sender walked
+that folder's thirteen items, found nothing under the pointer, and
+refused — correctly. On System 6 the same press had worked because what
+covered the icon there was a desk accessory's window, which the sender
+looks past by design. `--drop-many` had always brought the image window
+forward first, which is why it passed where `--drop` did not. So the run
+now does too, and 7.0.1 loads and mounts from a drag.
+
+**The same log said what the drag was costing, and that was ours.** M63
+re-asked the offset by name once per candidate item from inside
+`file_at`, and the per-name lookup swept the heap once more per item:
+for a folder of thirteen unplaced items, twenty-six sweeps with the
+Finder stopped behind them. The photograph four seconds after the button
+came up still showed the mark on the screen, the machine inside the
+walk. Now a press costs **one** calibration, with the press itself as
+the corroboration — a drag starts on the icon it carries, so an offset
+that puts *any* item under it is final, where a click's may have been on
+empty space and stays provisional — and **one** sweep, `heap_item_at`,
+for whatever record is drawn under the point, verified against the
+catalog by name. That also stops a decoy copy of a name shadowing the
+real record, which the per-name lookup could not.
+
+**Two facts about `fdLocation` came out of reading the volume back
+beside the heap dumps** (`MACOS-NOTES.md`): System 7 writes it in a
+frame 28,16 off the one its Finder draws from, and neither Finder writes
+it during the session at all — `dg03` was 0 on both tiers for icons
+dragged a minute before. So the heap is the ordinary route, not the
+exception, and the catalog is the cheap first guess. The frame shift is
+left open in §2.10 with what would close it.
+
+Four smaller things from the review, each measured or made moot by the
+runs: the drop point is read at RELEASE rather than left where the mark
+was first drawn, so a walk that outlives the button no longer resolves
+the drop to the Finder's window; the panel's own window is never a drag
+source, whatever kind the system gave it; an offset a drag has proved
+is not re-asked by a later click; and an idle sweep with no click to go
+on is made once per folder rather than on every null event — on 6.0.8
+it had been 840 KB per null event for the whole visit, because a folder
+of two can never satisfy the three-item rule.
+
+*Runs:* `panel.py --drop` on System 4.1 and 6.0.8 at the 1 MB floor and
+7.0.1 at 4 MB, all mounting; `--drop-many` on 6.0.8 and 7.0.1, two rows
+from one gesture and the unselected third alone, which is the regression
+that matters since the drag path is what changed. *Cost:* the cdev
+49352 → **49268**, 84 bytes given back, and the diagnostic words are in
+no ordinary build.

@@ -67,6 +67,8 @@
 	.globl	MMD_SELHI
 	.globl	MMD_SELDIR
 	.globl	MMD_SELVOL
+	.globl	MMD_CALVOL
+	.globl	MMD_CALDIR
 	.globl	MMD_SELSTR
 	.globl	MMD_SELOFF
 	.globl	MMD_SELMASK
@@ -280,6 +282,11 @@ MMD_SELDIR:
 	.long	0                     | ...for this folder
 MMD_SELVOL:
 	.word	0                     | ...on this volume
+MMD_CALVOL:
+	.word	0                     | the folder the idle calibration last
+MMD_CALDIR:                           | swept the heap for with no click to
+	.long	0                     | go on, so it is not swept again for
+	                              | the same folder and the same nothing
 MMD_SELSTR:
 	.word	0                     | one record to the next, in bytes
 MMD_SELOFF:
@@ -385,3 +392,17 @@ MMD_FOLD:
 MMD_PAIRS:
 	.word	0                     | next slot, free running
 	.space	kPairs * kSlot        | window, folder, volume
+
+/*
+ * Diagnostic words, in a diagnostic build only.  The C half writes
+ * what a press saw on its way through file_at and calibrate, and the
+ * panel logs them at the next null event through mmd_diag -- the only
+ * window there is into a trap patch.  MM_DRAG_DIAG is the panel's
+ * flag, and the Makefile passes it to both halves of the sender.
+ */
+#ifdef MM_DRAG_DIAG
+	.globl	MMD_DG
+	.align	2
+MMD_DG:
+	.space	2 * 24
+#endif

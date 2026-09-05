@@ -343,29 +343,6 @@ than that is refused whole.
 
 What is left:
 
-- **The single-file drag does not work on System 7.0.1**, and only
-  there. `panel.py --drop` opens the panel and drags one image straight
-  out of the window, with no click on an icon anywhere before it — so
-  the offset that finds an unplaced icon's position in the Finder's heap
-  has only the weak rules to go on, and on that tier it settles on −98
-  and stays there: `file_at` finds nothing under the pointer, the drag
-  is refused (`step 97`), and the list stays empty.
-
-  **It is not a regression and it never worked**: the same run on the
-  build before M63 refuses in the same place. What M63 fixed is the same
-  shape on the other two tiers, where a provisional offset is now
-  re-asked until a NAMED item corroborates it — System 6.0.8 went from
-  one run in four to three of three, and System 4.1 from refusing to
-  mounting. On 7.0.1 that re-ask happens and still finds nothing, which
-  is what makes it a question rather than an oversight.
-
-  **What would close it** is knowing why the named rule declines there.
-  The tier is not short of information — `--drop-many` calibrates −82 on
-  the same machine, from a click on an icon — so the difference is the
-  press that a drag begins with, not the Finder. A run of `--drop` with
-  the candidate offsets and their rejection reasons logged would say it
-  in one boot.
-
 - **Nothing has driven the mouse on System 7.5.3 itself**, the lowest
   system with a Drag Manager as standard. The receiver is measured one
   tier above it and one above that. Adding a 7.5 tier to
@@ -386,13 +363,29 @@ What is left:
   The one part of this whose failure would be invisible rather than
   loud.
 
-- **An item the Finder has never placed cannot be picked up on 7.0.1.**
-  Its `fdLocation` is `0,0` and the offset that finds the position in
-  the Finder's heap cannot be calibrated on a disk whose icons are all
-  in one row. It works on 4.1 and 6.0.8. The failure is safe — the file
-  is not found rather than the wrong one taken — and the way out is to
-  close the window and open it again, which is when the Finder writes
-  the positions it invented.
+- **On System 7 a placed icon can be picked up from beside itself.**
+  The System 7 Finder writes `fdLocation` in a frame its own record does
+  not use — 92,62 in the catalog for an icon the record draws at 120,78,
+  both files 28,16 apart (`MACOS-NOTES.md`). `file_at` asks the catalog
+  first, so a press inside that shifted square but off the drawn icon
+  takes the file; a press on the drawn icon outside it falls through to
+  the heap and is answered right. Not seen in a run, because neither
+  Finder writes the position back during the session — on 6.0.8 and
+  7.0.1 alike the catalog still said 0,0 at the drag, and the heap is
+  the route that actually ran. What would close it is measuring the
+  vector from two placed items when the offset is calibrated and
+  applying it to the catalog test, or asking the heap first once it is
+  known, at the cost of a sweep per press.
+
+- **A folder of more than eight unplaced items can only calibrate on
+  the first eight.** `calibrate` reads `kCalItems` names before it
+  sweeps, so a drag from the ninth item alphabetically, with the offset
+  not yet final, has nothing under the pointer among the names it knows
+  and is refused — safely, and only until some press from the first
+  eight has fixed the offset. The Control Panels folder on 7.0.1 has
+  thirteen; it is also the folder whose records did not read as
+  positions at −82 at all, so whether a control panel can be dragged
+  from it is unmeasured and not a thing anybody wants.
 
 - **A folder window opened after the panel, on a volume the Finder has
   already read and cached**, has no answer. Same shape as the

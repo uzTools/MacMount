@@ -50,14 +50,17 @@ void    mmd_remove(WindowPtr onto);
 void    mmd_idle(void);
 
 /*
- * Nine numbers about the sender, for a diagnostic build to put in the
+ * Eleven numbers about the sender, for a diagnostic build to put in the
  * driver's log: calibrated, moments, stride, the flag's offset, the set
  * believed selected, what the last gesture carried, the size of the
- * region the records are in, how far the last press got, and the
- * offset `calibrate` settled on.  Nothing
- * reads it in an ordinary build, and it is the only window there is into
- * a trap patch: it found the two calibration defects that PROGRESS.md
- * M61 is mostly about.
+ * region the records are in, how far the last press got, the offset
+ * `calibrate` settled on, and the pending click's point -- and, when the
+ * sender itself is built MM_DRAG_DIAG, twenty-four more behind them
+ * (`MMD_DG`): what the last press saw on its way through file_at and
+ * calibrate.  Nothing reads any of it in an ordinary build, and it is
+ * the only window there is into a trap patch: it found the two
+ * calibration defects PROGRESS.md M61 is mostly about, and the window
+ * M64 found the press landing in.
  */
 void    mmd_diag(short *out);
 

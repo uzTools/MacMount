@@ -921,33 +921,51 @@ image, so a run that closed it first would ask a much weaker question.
 
 ### An image dragged onto the panel, on a system with no Drag Manager
 
-`panel.py --drop`, **System 6.0.8 at the 1 MB floor**. The only run that
-reaches the panel's loading path without Standard File.
+`panel.py --drop`, on the three Finders the sender runs on. The only run
+that reaches the panel's loading path without Standard File, and the only
+gesture in it is the drag: no click on an icon before it, so the offset
+that finds an icon in the Finder's heap has nothing but the press to go
+on. The panel built `MAC_DEFS=-DMM_DRAG_DIAG`, so the offset and the
+route are read from the log rather than inferred from the screen.
 
-| | System 6.0.8, 1 MB |
-|---|---|
-| the press is taken from the Finder, which never moves the icon | ✓ |
-| the window the press was in is resolved to its folder | ✓ |
-| the file under the pointer is identified from the catalog | ✓ |
-| the drop lands on the panel's own window, which is BEHIND the Finder's | ✓ |
-| a row appears, and the image file's locked bit is set by the load | ✓ |
-| that row mounts, and the volume appears on the desktop | ✓ |
-| the Finder opens the volume and lists what is inside it | ✓ |
-| the existing `panel.py` sequence still passes with the patch installed | ✓ |
+| | System 4.1, 1 MB | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|---|
+| the image window is brought to the front, as a user about to drag from it must | ✓ | ✓ | ✓ |
+| the press is taken from the Finder, which never moves the icon | ✓ | ✓ | ✓ |
+| the window the press was in is resolved to its folder | ✓ | ✓ | ✓ |
+| the catalog has no position for either icon at the drag (`dg03` 0) | ✓ | ✓ | ✓ |
+| the press itself calibrates the offset, in ONE sweep, and finally (`dg13`) | −96 | −96 | **−82** |
+| the file under the pointer is found in the Finder's own record (`dg14`, `dg15`) | 80,56 | 80,56 | 120,78 |
+| the drop lands on the panel's own window, which is BEHIND the Finder's | ✓ | ✓ | ✓ |
+| a row appears, and the image file's locked bit is set by the load | ✓ | ✓ | ✓ |
+| that row mounts, and the volume appears on the desktop | ✓ | ✓ | ✓ |
+| the Finder opens the volume and lists what is inside it | ✓ | ✓ | ✓ |
+
+**7.0.1 had refused this run on every build since the sender existed**,
+and the reason was the run and not the sender (`MACOS-NOTES.md`): the
+Control Panels folder window lay over the image window, the press went
+through it, and the sender correctly found nothing of *that* folder under
+the pointer — thirteen items walked, `step 97`, in the diagnostic log of
+the run before this one. On System 6 the same press had worked only
+because what covered the icon there was a desk accessory's window, which
+the sender looks past. The `front` step is what `--drop-many` had always
+had.
+
+The same log measured what it cost before the fix: thirteen calibrations
+and thirteen heap sweeps for that one press, and the photograph four
+seconds after the button came up still showing the sender's mark, the
+machine inside `file_at`. One calibration and one sweep per press now.
 
 The drop is made into a window that is **not frontmost**, which is what a
 drop is, and it works because a Control Panel desk accessory keeps
 receiving null events while the Finder has the front.
 
-Two things this run found, both ours: opening a **volume's** window asks
-the File Manager nothing, so the rule that watches the trap for the folder
-could never answer for a disk window; and the Finder lays a window out its
-own way whatever `fdLocation` says, so the harness places its icons by
-dragging them — before the panel exists, or the sender takes that drag too.
-
-*Run again when the slot became a six-deep queue* (+882 bytes of cdev):
-same sequence, same machine, same 1 MB. System 7.0.1 has no Drag Manager
-either and should behave the same; nothing has driven the mouse there.
+Two things the first of these runs found, both ours: opening a
+**volume's** window asks the File Manager nothing, so the rule that
+watches the trap for the folder could never answer for a disk window; and
+the Finder lays a window out its own way whatever `fdLocation` says, so
+the harness places its icons by dragging them — before the panel exists,
+or the sender takes that drag too.
 
 ### The same drag, through the system's own Drag Manager
 
@@ -1072,21 +1090,12 @@ what it does when it declines for any other reason.
 *What no run here exercises:* a selection larger than the six the panel
 can hold, which is refused whole.
 
-*And what fails:* `--drop` on **System 7.0.1**, which refuses the drag
-for want of an icon under the pointer and did so before M63 as well —
-measured on the build either side, `OPEN_ITEMS.md` §2.10. The three-tier
-table above is `--drop-many`, which passes there; it is the single-file
-run with no click before it that does not.
-
-*And the single-file drag is unchanged by all of it*, which is the
-regression that matters: `panel.py --system 6 --drop` loads its one image
-and mounts it, **three runs out of three since M63** — it was one in four
-before, because the run has no click on an icon before the drag and the
-offset it settled on instead was locked in wrong. The same run on System
-4.1 mounts too, and then meets **that Finder's own alert** — "Please unlock the
-disk and try again. The desktop file couldn't be created." — which is the
-4.1 wording of a thing `MACOS-NOTES.md` already records for 6.0.8, and
-the reason those runs prime a desktop file.
+*And the single-file drag is the section above*, which now has all three
+tiers in one table; System 4.1 still meets **that Finder's own alert**
+after the mount — "Please unlock the disk and try again. The desktop file
+couldn't be created." — which is the 4.1 wording of a thing
+`MACOS-NOTES.md` already records for 6.0.8, and the reason those runs
+prime a desktop file.
 
 ### The icon in front of a row, and what it says the medium is
 
