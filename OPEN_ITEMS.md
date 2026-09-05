@@ -377,15 +377,31 @@ What is left:
   applying it to the catalog test, or asking the heap first once it is
   known, at the cost of a sweep per press.
 
+- **System 7 keeps a second kind of item record, and the sender cannot
+  read it.** In the 7.0.1 heap dump the image window's items have their
+  drawn position a fixed 82 bytes before the name, which is what
+  `calibrate` measures and `heap_item_at` reads — and that holds for an
+  image the Finder laid out by itself in a window nobody had arranged
+  (`panel.py --drop --fresh`, mounts). The Control Panels folder's items
+  in the same dump are different: a grid position at a fixed distance
+  from the start of a **variable-length** record, so at a different
+  distance from each name, and no offset before the name reads all of
+  them (`MACOS-NOTES.md`). Nothing in that window can be dragged by the
+  sender, the idle calibration on it settles on an impostor (−98) that
+  the next drag from a readable window corrects, and which windows get
+  which kind is not known — the boot volume's root window is a third
+  pattern. What would close it is a heap spike with three windows open
+  at once (the boot root, a folder on the boot volume, a folder on
+  another volume) and the record starts found by their grid positions
+  rather than their names. It is safe as it stands: the failure is a
+  refused drag, never a wrong file.
+
 - **A folder of more than eight unplaced items can only calibrate on
   the first eight.** `calibrate` reads `kCalItems` names before it
   sweeps, so a drag from the ninth item alphabetically, with the offset
   not yet final, has nothing under the pointer among the names it knows
   and is refused — safely, and only until some press from the first
-  eight has fixed the offset. The Control Panels folder on 7.0.1 has
-  thirteen; it is also the folder whose records did not read as
-  positions at −82 at all, so whether a control panel can be dragged
-  from it is unmeasured and not a thing anybody wants.
+  eight has fixed the offset.
 
 - **A folder window opened after the panel, on a volume the Finder has
   already read and cached**, has no answer. Same shape as the

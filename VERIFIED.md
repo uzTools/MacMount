@@ -956,6 +956,19 @@ and thirteen heap sweeps for that one press, and the photograph four
 seconds after the button came up still showing the sender's mark, the
 machine inside `file_at`. One calibration and one sweep per press now.
 
+**And from a window nobody has arranged** — `panel.py --drop --fresh`,
+no `place` step, the press where the Finder put the icon by itself, the
+ordinary build:
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the icon the Finder laid out is found, loaded, and the row mounts | ✓ | ✓ |
+
+This is the case `OPEN_ITEMS.md` used to say could not work on 7.0.1
+("an item the Finder has never placed cannot be picked up"); it can, from
+an image window. What still cannot be read is a different kind of record
+the same Finder keeps for other windows — §2.10.
+
 The drop is made into a window that is **not frontmost**, which is what a
 drop is, and it works because a Control Panel desk accessory keeps
 receiving null events while the Finder has the front.
@@ -1078,6 +1091,11 @@ candidates the first click leaves down to one.
 |---|---|---|---|
 | two files in the folder, two rows from one gesture | ✓ ✓ ✓ | ✓ ✓ ✓ | ✓ |
 | the offset it calibrated | −77 | −77 | −63 |
+
+*Run again after M64 on all three tiers* — the drag path is what M64
+changed — two rows from one gesture and the unselected third alone on
+each; on System 4.1 with the ordinary build rather than the diagnostic
+one, so that row is the photograph and not the log.
 
 *Three runs each on the two systems where it used to fail, because it
 used to fail INTERMITTENTLY* — about one run in three, and what made it

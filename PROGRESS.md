@@ -2000,7 +2000,9 @@ it had been 840 KB per null event for the whole visit, because a folder
 of two can never satisfy the three-item rule.
 
 *Runs:* `panel.py --drop` on System 4.1 and 6.0.8 at the 1 MB floor and
-7.0.1 at 4 MB, all mounting; `--drop-many` on 6.0.8 and 7.0.1, two rows
+7.0.1 at 4 MB, all mounting; `--drop --fresh`, the same from a window
+nobody has arranged, on 6.0.8 and 7.0.1 — the case §2.10 had said
+7.0.1 could not do; `--drop-many` on 4.1, 6.0.8 and 7.0.1, two rows
 from one gesture and the unselected third alone, which is the regression
 that matters since the drag path is what changed. *Cost:* the cdev
 49352 → **49268**, 84 bytes given back, and the diagnostic words are in

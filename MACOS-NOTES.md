@@ -1718,6 +1718,20 @@ and `file_at`'s catalog hit test is off by 28,16 for a placed icon. The
 pointer test against the HEAP position is right on both — the press at
 local 84,120 sat six pixels inside the record's square — so the heap is
 the frame the Finder draws from and the catalog is a translation of it.
+The record holds both, in fact: the catalog's 92,62 sits at name − 86,
+four bytes before the drawn 120,78 at name − 82, and 28,16 is what
+System 7's icon view adds to turn one into the other.
+
+**And System 7 keeps more than one kind of record.** In the same dump
+the Control Panels folder's items — a window the Finder had laid out by
+itself and nobody had touched — carry a grid position (0,28; 128,28;
+64,80; 128,80 …) at a fixed distance from the START of a
+variable-length record, so it sits at a different distance from each
+name: −104 before `Memory`, somewhere else before `Labels`. No single
+offset before the name reads a position for all of them, which is why
+the idle calibration on that folder settled on an impostor (−98) and
+why nothing in that window could be dragged by the sender. Which windows
+get which kind is not yet known — `OPEN_ITEMS.md` §2.10.
 
 **The timing.** In neither run did the catalog hold a position at the
 moment of the drag: `dg03`, the mask of items `file_at` found placed, was

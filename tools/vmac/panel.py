@@ -767,6 +767,19 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*IMAGE_DISK[system], count=2)
         mac.shot("window-front", settle=5)
 
+    def drop_fresh_image():
+        """Drag the image from where the FINDER laid it out, nothing having
+        been moved in the window at all -- the first thing a new user does
+        with a disk they have just copied an image onto.  No `place` step
+        before this, so the catalog says 0,0 and so does nothing the
+        harness did: the only position anywhere is the one in the Finder's
+        own record for the icon, if it keeps one for a window it arranged
+        by itself.
+        """
+        mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
+                 DROP_TARGET[system][0], DROP_TARGET[system][1])
+        mac.shot("fresh-image-dropped", settle=4.0)
+
     def drop_image():
         """Drag the image file out of the Finder's window and onto the panel.
 
@@ -1597,6 +1610,19 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("two", spike_select_two),
                 ("shutdown", shut_down)]
 
+    if drop_only and FRESH:
+        # The same, from a window nobody has arranged: no `place` step,
+        # and the press is where the Finder put the icon by itself.
+        return [("boot", boot),
+                ("volwindow", open_image_volume),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("front", image_window_front),
+                ("drop", drop_fresh_image),
+                ("reactivate", panel_front_by_strip),
+                ("mount", mount),
+                ("desktop", desktop), ("open", open_volume),
+                ("log", log_app)]
+
     if drop_only:
         # An image loaded by being dragged onto the panel, and then
         # mounted from the row the drag made — OPEN_ITEMS.md 2.10.
@@ -1836,6 +1862,10 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 # luck rather than design: both stock disks carry the same desk
 # accessories above it in the alphabet.
 CONTROL_PANEL_Y = {"4": 106, "6": 106, "7": 115}
+
+# `--drop --fresh`: the drop run without its `place` step.  Set from the
+# arguments before the sequence is built, and read there.
+FRESH = False
 
 # Where an item's DITL rectangle lands on screen: add this to it.
 #
@@ -2182,6 +2212,8 @@ def photo_tag(args):
         tag += "-survive"
     if getattr(args, "drop", False):
         tag += "-drop"
+        if getattr(args, "fresh", False):
+            tag += "-fresh"
     # The whole name, extension and all.  A .bin and the .cue beside it
     # share a stem, and a run of each is a run of two different things —
     # one mounts and one is refused by name — so a tag made from the stem
@@ -2358,6 +2390,11 @@ def main():
                          "which icons are selected — OPEN_ITEMS.md 2.10.  "
                          "Needs a cdev built with MAC_DEFS=-DMM_DRAG_SPIKE "
                          "and answers nothing on its own")
+    ap.add_argument("--fresh", action="store_true",
+                    help="with --drop: do not place the icons first, and "
+                         "drag the image from where the Finder laid it "
+                         "out by itself -- a window nobody has arranged, "
+                         "which is the first thing a new user has")
     ap.add_argument("--drop", action="store_true",
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, on a system that has "
@@ -2663,6 +2700,9 @@ def main():
                     "MMDump", [])
         spike_disk = [dump]
         print("panel: heap dumps will land on %s" % dump)
+
+    global FRESH
+    FRESH = bool(args.fresh)
 
     dpy = Display()
     proc = None
