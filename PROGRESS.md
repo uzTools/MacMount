@@ -2053,3 +2053,57 @@ absent, absent, present.
 rule, because the cdev grew. *Cost:* the cdev 49306 → **49338**, 32 bytes
 for the shorter-flavor check, measured as two clean builds of the same
 tree.
+
+## M66 — the volume the ROM has forgotten: an MFS reader, and FSM proved to ask
+
+Two halves, and the second decides whether the first is ever called on a
+Macintosh.
+
+**`src/mm_mfs.c` reads an MFS volume**: the file directory entry by
+entry, and a fork's chain of allocation blocks through a 96-byte window
+on the block map. No allocation, the caller's memory, nothing in driver
+context. A chain that ends before it covers the length the directory gave
+is `kMMErrCorrupt`, never a short fork — decision 19 on a new capture
+path — and one longer than the volume has blocks has looped and says so.
+`MMMfsVolume` gained the numbers a presenting file system needs and a
+reader does not (`drAlBlSt`, `drNmFls`, `drFreeBks`, `drCrDate`,
+`drAtrb`), and `mm_mfs_dir_index` counts from 1 because `ioFDirIndex`
+does. What says the format is Apple's rather than ours is
+`fixtures/real/BCSUtilities3.image`, a 1986 user-group floppy: its own
+header says 27 entries, the walk finds 27, by index as well as in
+sequence, and every fork's chain covers its length.
+
+**And Apple's File System Manager will ask a file system of ours about a
+volume on our drive.** `OPEN_ITEMS.md` §2.9 had two routes back to MFS on
+Mac OS 8 and 9, both hand-patched hooks. Looking for the interface to one
+turned up FSM instead — Apple's documented mechanism, with a published
+SDK — and `Gestalt('fsm ')` answers 512 on 8.1, 528 on 9.2.2 and −1 on
+the Plus, in the same run in which the Plus mounts MFS out of ROM:
+present exactly where MFS is missing, absent exactly where it is not
+needed. MMProbe then installs a stub File System Descriptor, and FSM
+dispatched `_MountVol` for our synthetic drive queue entry to it, on both
+systems, from an ordinary application, with the drive queue entry
+exactly as the driver builds it.
+
+The nine runs it took are the lesson. `InstallFS` returned `noErr` every
+time and the stub was never called — through three drive FSIDs,
+`InformFSM`, `diskInPlace`, a real `FSSpec`, `idSector` −1 and the system
+heap. What resolved it was `GetFSInfo`, asking FSM what it had *stored*:
+the enable bit passed to `InstallFS` was not there. A file system is
+installed switched off and switches itself on with `SetFSInfo`. The same
+rule as reading the disk's MDB rather than the VCB's copy of it.
+
+Two more things the lists said: Foreign File Access is not an FSD, and
+Mac OS 9's own ISO 9660 support is one — `idSector` −1, reading block 64
+through our driver to identify our volume — the working example of the
+shape an MFS file system of ours would take.
+
+*Runs:* host and `qemu-m68k` for the reader, against our fixture and the
+real floppy; Mac OS 8.1 and 9.2.2 for FSM, with System 6.0.8 at the floor
+as the control; the read order `2 0 2 2 2 0 64 0 64 0 64` — ROM, then
+Foreign File Access's three modules, then FSM — from the driver's own
+log. *Cost:* nothing resident. `MacMount.cdev` is 49338 bytes with the
+reader and without it, because `--gc-sections` drops what nothing calls;
+`driver/` and `mac/mm_mac.c` are byte for byte what they were, the
+experiment fields having been taken back out once measured unnecessary.
+MMProbe, an application, 68224 → 68864.

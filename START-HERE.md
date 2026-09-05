@@ -78,7 +78,7 @@ a machine stops with nothing on the screen.
 | fragmentation, seams, `sectorSkew` | M7, M8, M33 |
 | the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45, M53, M54 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
-| MFS | M25, M54, M55 |
+| MFS | M25, M54, M55, M66 |
 | the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57 |
 | dragging a file onto the panel | M58, M59, M60 |
 | cue sheets and mixed-mode discs | M21, M23 |
