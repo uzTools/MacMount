@@ -731,12 +731,65 @@ static void mount_extra_drive(void)
     ParamBlockRec  pb;
     OSErr          e;
 
-    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink)
-        if (mm_mac_volume_on_drive(d->dQDrive) == 0)
+    /* Every drive, with its size in blocks and whether a volume is on
+       it -- and the inserted 400K image is the one that is 800 blocks
+       and unmounted.  "The last unmounted drive" chose an empty floppy
+       drive the first time this ran. */
+    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
+        long blocks = ((long)(unsigned short)d->dQDrvSz2 << 16)
+                    | (unsigned short)d->dQDrvSz;
+        short vol = mm_mac_volume_on_drive(d->dQDrive);
+
+        say2("drive           ", (long)d->dQDrive);
+        say2("  blocks/vol    ", blocks * 1000L + (vol != 0 ? 1L : 0L));
+        if (blocks == 800L)
             drive = d->dQDrive;
+    }
     say2("extra drive     ", (long)drive);
     if (drive == 0)
         return;
+
+    /*
+     * If something mounted it at boot with nothing of ours installed,
+     * that something is the ROM, and what it built is worth reading:
+     * the signature and FSID say whose volume it thinks this is, and a
+     * listing of the root says whether the -127 lives in operations
+     * rather than in the mount.  Then it is unmounted, so that the
+     * original question -- does a fresh MountVol reach ToExtFS -- can be
+     * asked of the same disk.
+     */
+    {
+        short vRef = mm_mac_volume_on_drive(drive);
+
+        if (vRef != 0) {
+            HParamBlockRec hp;
+            ParamBlockRec  fp;
+            static Str255  nm;
+
+            hp.volumeParam.ioCompletion = 0;
+            hp.volumeParam.ioNamePtr    = nm;
+            hp.volumeParam.ioVRefNum    = vRef;
+            hp.volumeParam.ioVolIndex   = 0;
+            say2("mounted vRefNum ", (long)vRef);
+            say2("HGetVInfo err   ", (long)PBHGetVInfoSync(&hp));
+            say2("  sig word      ", (long)(unsigned short)hp.volumeParam.ioVSigWord);
+            say2("  FSID          ", (long)(unsigned short)hp.volumeParam.ioVFSID);
+            say2("  alloc blocks  ", (long)hp.volumeParam.ioVNmAlBlks);
+            say2("  files         ", (long)hp.volumeParam.ioVNmFls);
+
+            fp.fileParam.ioCompletion = 0;
+            fp.fileParam.ioNamePtr    = nm;
+            fp.fileParam.ioVRefNum    = vRef;
+            fp.fileParam.ioFVersNum   = 0;
+            fp.fileParam.ioFDirIndex  = 1;
+            say2("GetFInfo #1 err ", (long)PBGetFInfoSync(&fp));
+
+            fp.volumeParam.ioCompletion = 0;
+            fp.volumeParam.ioNamePtr    = 0;
+            fp.volumeParam.ioVRefNum    = vRef;
+            say2("unmount err     ", (long)PBUnmountVol(&fp));
+        }
+    }
 
     saved = LMGetToExtFS();
     gExtFSCalls = 0;

@@ -428,6 +428,30 @@ probe's first call, something opens a working directory, tries two
 the new volume for two files it has not got, most likely the Desktop
 Manager; harmless, and worth naming when the Finder is on the machine.
 
+**And what Mac OS 8.1 does with an MFS disk in a drive at boot — measured
+for MFS File Access, and it decides how that extension gets in.** The
+fixture inserted as a plain Basilisk disk, MMProbe as the boot shell,
+nothing installed (`tools/bii/probe.py --extra-disk`):
+
+    drive 5   800 blocks, MOUNTED at boot
+    HGetVInfo 0       sig word 53975 = 0xD2D7     FSID 0     391 blocks, 1 file
+    GetFInfo #1       -43
+    unmount           0
+    mount, fresh      -58     extfs calls 1     ioTrap 40975 (_MountVol)     drive 5
+
+The Quadra's ROM File Manager still has MFS, and mounts a disk present
+at boot before the System's patches remove MFS and before any extension
+runs — a VCB with the MFS signature and the ROM's own FSID that answers
+`GetVInfo` and nothing else: `-43` on a listing, and the Finder's "error
+of type -127", which MFS File Access had first read as its own failure
+and its control run showed to be the ROM's. **A fresh `MountVol` of the
+same disk goes through the patched File Manager, which declines MFS to
+`ToExtFS`** — the path the File System Manager, and a file system of
+ours, are on. So a floppy inserted into a running 8.1 machine reaches
+FSM the first time, and only a disk present at boot is stolen by the
+ROM; the extension's answer is to unmount those and mount their drives
+again.
+
 **And the drive need not be marked foreign.** The same enabled stub with
 `dQFSID` left at 0 — the drive queue entry exactly as the driver builds
 it, `InformFSM` never sent:
