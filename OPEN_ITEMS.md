@@ -423,10 +423,13 @@ speakers, and telling them apart is what the stub is for.
   stand.
 
   *Where the extension stands* is that repository's `VERIFIED.md` and
-  `NEXT.md`: it installs and is dispatched to at boot, the Finder learns
-  the disk's name from it, and then refuses the disk with `-127` for a
-  reason not yet visible — the next thing to build there is the window
-  that shows the file system's trace. Apple's own warning stands
+  `NEXT.md` — and one thing learned there bears on this repository:
+  Mac OS 8.1 answers `-127` for an MFS disk in a drive with or without
+  the extension installed, which means the ROM may never answer
+  `extFSErr` for one, and `extFSErr` is the only answer that reaches the
+  File System Manager. Every FSM dispatch measured here came after the
+  ROM declined. Whether an inserted MFS disk is ever declined is the
+  next measurement, and MMProbe is where it is made. Apple's own warning stands
   unedited for the Finder half: developing a foreign file system "is
   both a difficult and time-consuming process".
 
