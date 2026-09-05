@@ -2020,9 +2020,12 @@ between the rows is what each program leaves resident.
 | stock machine, nothing installed, nothing mounted | 15180 | 15090 |
 | MountImage installed, nothing mounted | 12416 | 7110 |
 | MountImage, **one** volume mounted | 12106 | 7110 |
+| MountImage, **seven** volumes mounted | 10246 | 7110 |
 | `.MacMount` installed, one volume mounted | **4318** | **2268** |
 
-**The whole free system heap on this machine is about fifteen kilobytes.**
+**Seven volumes cost their machine 2170 bytes and never move the largest
+block**, which stays 7110 from nothing mounted to seven. **The whole free
+system heap on this machine is about fifteen kilobytes.**
 MountImage costs about 2764 bytes of it. We cost about ten and a half:
 the `DRVR` is 5707 bytes of code and `MMDriver` is about 6.1 KB of state,
 both allocated once and never given back. A mounted volume itself is

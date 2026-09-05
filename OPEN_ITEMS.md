@@ -442,3 +442,9 @@ neighbourhood and costs a user nothing but a shorter diagnostic.
 an image too fragmented to mount, or a second image they cannot mount
 beside the first. Nothing here measures that, and it is not a question
 about a machine.
+
+*The arrangement that produced the numbers is kept*, on a local branch
+`heap-exp`: the halved constants, plus the panel saying the heap either
+side of every mount and the driver logging it at Open. None of it is for
+main — a box after every mount is not a product — but it is what a run
+that wants to repeat this should start from.
