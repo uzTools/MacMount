@@ -29,6 +29,27 @@
  */
 #define MM_TEXT_MAX  44
 
+/*
+ * A ROW is narrower than everything else: two lines of 36 characters
+ * (decision 40), because the list is inset from the panel's widest line.
+ * Only the mounted row's text goes through this.
+ */
+#define MM_ROW_MAX  36
+
+static void fits_row(const char *what, const char *s)
+{
+    CHECK(s != NULL);
+    if (!s)
+        return;
+    if (strlen(s) > MM_ROW_MAX) {
+        mm_test_fail(__FILE__, __LINE__,
+                     "%s: %zu characters, more than a row's %d: \"%s\"",
+                     what, strlen(s), MM_ROW_MAX, s);
+    } else {
+        mm_test_checks++;
+    }
+}
+
 static void fits(const char *what, const char *s)
 {
     CHECK(s != NULL);
@@ -145,6 +166,19 @@ void test_text(void)
      * is right to fail when the world changes; what it must not do is
      * quietly keep passing.
      */
+    /*
+     * What a mounted row says, both ways.  The short one is what every
+     * system says; the long one is Mac OS 9, where the panel is its own
+     * process and closing it closes the image file, so the file's locked
+     * bit is what is left protecting it.  Both have to fit a ROW, and the
+     * long one must actually say something different -- a version that
+     * quietly returned the same string would pass every other check here.
+     */
+    fits_row("mounted", mm_mounted_text(1));
+    fits_row("mounted, own process", mm_mounted_text(0));
+    CHECK(strcmp(mm_mounted_text(0), mm_mounted_text(1)) != 0);
+    CHECK(strstr(mm_mounted_text(0), "lock") != NULL);
+
     CHECK_STR(mm_mount_hint_text(kMMFSUnknown), "");
     CHECK_STR(mm_mount_hint_text(kMMFSHFS), "");
     CHECK(strlen(mm_mount_hint_text(kMMFSMFS)) > 0);

@@ -2423,6 +2423,8 @@ static OSErr copy_extfs_file(short srcVRef, long srcDirID,
  * zero — the same pair Standard File hands back under System 6.
  */
 #define kTrapUnimplemented  0x9Fu   /* _Unimplemented, a Toolbox trap    */
+#define kTrapOSDispatch     0x8Fu   /* _OSDispatch = $A88F, ditto: the
+                                       Process Manager's one trap        */
 #define kTrapFindFolder     0x23u   /* _FindFolder = $A823, ditto        */
 #define kMMOnSystemDisk     (-32768) /* 0x8000: the boot volume          */
 
@@ -2651,4 +2653,66 @@ Boolean mm_mac_find_extfs(short vRefNum, long *dirOut)
         }
     }
     return false;
+}
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * DOES THE IMAGE FILE OUTLIVE THE PANEL?
+ *
+ * `.MacMount` holds the image open for the length of a mount, and that
+ * open file is what stops the image being deleted out from under a
+ * mounted volume.  Whether it survives the panel being closed depends on
+ * what the panel IS on this system: a code resource running inside
+ * somebody else's application, whose files are that application's and
+ * stay open, or a process of its own, which quits and takes them.
+ *
+ * Measured: on Mac OS 9.2.2 the panel appears in the application menu as
+ * MacMount and closing it closes the file; on every system below it does
+ * not (MACOS-NOTES.md).
+ *
+ * ASKED, NOT LOOKED UP.  Decision 13 forbids testing a system version,
+ * and this is the good case for it: the question is not "which system is
+ * this" but "is the process I am running in MINE", which the Process
+ * Manager answers about the machine as it actually is.  A patched system,
+ * an emulator, or a future one that changes how control panels are
+ * hosted all get the right answer for the right reason.
+ *
+ * Two ways it can answer no, and both are the same answer:
+ *
+ *   - no Process Manager at all, which is System 6 -- where a cdev is
+ *     inside the Control Panel desk accessory and the file certainly
+ *     outlives it.  The trap is guarded the way FindFolder is above,
+ *     against _Unimplemented, and _OSDispatch is trap $8F, well inside
+ *     the 256 entries the smallest tool trap table has;
+ *   - a process whose signature is not ours, which is the Finder or
+ *     whatever else opened us.
+ *
+ * MMProbe links this file too and is an ordinary application, so it gets
+ * false and is right: its own files do die with it.
+ */
+Boolean mm_mac_file_outlives_panel(void)
+{
+    ProcessSerialNumber psn;
+    ProcessInfoRec      info;
+
+    if (GetToolTrapAddress(kTrapOSDispatch)
+        == GetToolTrapAddress(kTrapUnimplemented))
+        return true;                    /* no Process Manager: a guest */
+
+    if (GetCurrentProcess(&psn) != noErr)
+        return true;
+
+    /* The two pointers are optional and are asked for by being non-null;
+       nothing here wants the name or the file, only the signature. */
+    info.processInfoLength = (unsigned long)sizeof(info);
+    info.processName       = 0;
+    info.processAppSpec    = 0;
+    if (GetProcessInformation(&psn, &info) != noErr)
+        return true;
+
+    /* 'MMnt', spelled as a number for the reason driver/mm_drvr.h spells
+       MM_DRVR_MAGIC that way: a multi-character constant is
+       implementation-defined and -pedantic is right to say so. */
+    return info.processSignature != (OSType)0x4D4D6E74UL;
 }

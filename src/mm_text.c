@@ -185,6 +185,52 @@ const char *mm_mount_hint_text(MMFilesystem fs)
 }
 
 /*
+ * What a MOUNTED row says, and why there are two of them.
+ *
+ * A row whose volume is up is not captured again (decision 41), so what
+ * it can say about itself is little: "Mounted." is the truth with what
+ * it has.  On one system it can say something worth more.
+ *
+ * `.MacMount` keeps the image file open for the length of a mount, and
+ * that open file is what stops the image being deleted out from under a
+ * mounted volume.  On every system where a cdev is a code resource
+ * inside somebody else's application, the file outlives the panel and
+ * the protection holds after it is closed.  **On Mac OS 9.2.2 the panel
+ * is its own process**, so closing it quits that process and the File
+ * Manager closes every file it had open, this one included
+ * (MACOS-NOTES.md, OPEN_ITEMS 2.9 -- and it is a limitation of that
+ * system rather than a defect, because the alternative is a resident
+ * process of ours, which decision 40 and the auto-mount refusal both
+ * rule out).
+ *
+ * What is left there is the file's locked bit, which loading sets and
+ * nothing here clears: the Finder refuses to delete a locked file
+ * without a trip to Get Info.  So the row says that, and it says it in
+ * the place the user is looking at while the volume is up -- and it says
+ * it as what still protects the file rather than as what no longer does,
+ * because the panel elsewhere invites the user to Get Info and unlock,
+ * and the two sentences have to be read together.
+ *
+ * **And it is true at the moment it is shown, not merely relevant.** A
+ * mounted row only lacks a description when it was restored across a
+ * visit -- the panel was closed and opened again -- which on that system
+ * is exactly when the process quit and the file went with it.  A row
+ * mounted in this visit still has its description and never reaches
+ * here, and the file behind it is still open.  So the sentence says what
+ * IS the case rather than what is about to be, which is the difference
+ * between a statement and a warning; the panel does not have room to
+ * give a warning anyway.
+ *
+ * 35 characters: a row is two lines of 36 (decision 40), which is
+ * narrower than everything else here and is checked separately.
+ */
+const char *mm_mounted_text(int fileOutlivesPanel)
+{
+    return fileOutlivesPanel ? "Mounted."
+                             : "Mounted. Only its lock protects it.";
+}
+
+/*
  * What happened when the panel copied Apple's three files into the
  * System Folder for the user.
  *

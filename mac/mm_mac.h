@@ -647,4 +647,9 @@ Boolean mm_mac_extfs_installed(void);
 Boolean mm_mac_volume_index(short index, short *vRefOut);
 Boolean mm_mac_find_extfs(short vRefNum, long *dirOut);
 
+/* Whether the image file this panel holds open stays open after the
+   panel closes -- false where the panel is a process of its own, which
+   is Mac OS 9.  Asked of the Process Manager, never of a version. */
+Boolean mm_mac_file_outlives_panel(void);
+
 #endif /* MM_MAC_H */

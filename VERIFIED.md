@@ -1926,6 +1926,52 @@ eleven. The host suite is 405845 checks, from 406545: the 701 that went
 are exactly the reader's, which is the number MFS File Access's own suite
 reports.
 
+## The sentence for the file that does not stay open
+
+`.MacMount` holds the image file open for the length of a mount, and on
+Mac OS 9.2.2 the panel is its own process, so closing it closes that file
+(`MACOS-NOTES.md`). The volume goes on working and the file's locked bit
+still refuses the ordinary accident; what is lost is the stronger
+guarantee. That was a limitation with nothing said about it. Now the
+panel says it, on that system and only there.
+
+**Which system that is comes from the Process Manager, never a version.**
+`mm_mac_file_outlives_panel` asks whether the process it is running in is
+*ours* — `GetProcessInformation`'s signature against `MMnt` — and where
+there is no Process Manager at all, which is System 6, the answer is the
+same "the file outlives us" for the other reason. Decision 13 with a
+question that is genuinely about the machine rather than about a number.
+
+**Where it appears is where it is TRUE.** A mounted row only lacks a
+description when it was restored across a visit — the panel closed and
+opened again — which on that system is exactly when the process quit and
+took the file. A row mounted in this visit keeps its description, never
+reaches this text, and its file is still open.
+
+Three tiers, the same sequence (`panel.py --survive`): two images loaded,
+the second mounted, the panel closed and reopened.
+
+| | the restored mounted row |
+|---|---|
+| Mac OS 9.2.2, G4 — panel is its own process | **`Mounted. Only its lock protects it.`** |
+| Mac OS 8.1, Quadra — **has** a Process Manager | `Mounted.` |
+| System 6.0.8, Plus, 1 MB — has none | `Mounted.` (and see the floor run below) |
+
+**The 8.1 row is the one that could have gone red.** That machine has a
+Process Manager, so an answer that came from the trap being missing would
+have said the same thing there as on the Plus and been wrong for the
+right-looking reason. It answers on the signature.
+(`build/qemu/panel-macos9-2-s7-reopened.png`,
+`build/bii/panel81-15-reopened.png`)
+
+**And the floor, because the cdev grew.** 49204 bytes to **49408**: a
+Process Manager call, a second sentence and the plumbing. Decision 34
+asks for a run at the floor when a resident structure grows, and it got
+one — System 6.0.8 on a Macintosh Plus at 1 MB installs the panel, loads
+an image and mounts it, unchanged (`build/vmac/panel-sys6-07-mounted.png`).
+The floor pays 204 bytes for a sentence it can never show, which is what
+one binary for every machine costs and is cheaper than two.
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it

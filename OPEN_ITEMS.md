@@ -22,6 +22,32 @@ cannot see it.
 
 ## 1. Out of scope, on purpose
 
+- **Holding the image file open past the panel on Mac OS 9.** `.MacMount`
+  keeps the image open for the length of a mount, and that open file is
+  what stops the image being deleted out from under a mounted volume. On
+  every system where a cdev is a code resource inside somebody else's
+  application, the file outlives the panel. **On Mac OS 9.2.2 the panel
+  is its own process**, so closing it quits that process and the File
+  Manager closes the file with it.
+
+  Closing that would take a resident process of ours, which decision 40
+  and the auto-mount refusal both rule out for the same reason: this is a
+  panel that remembers nothing between visits, and a daemon holding files
+  is the opposite of one. So it stays a limitation.
+
+  What is left is the file's locked bit, which loading sets and nothing
+  here clears, and the Finder refuses to delete a locked file without a
+  trip to Get Info. **The panel says so on that system and only there** —
+  a mounted row restored across a visit reads *"Mounted. Only its lock
+  protects it."* — and which system that is comes from asking the Process
+  Manager whether the process is ours, never from a version
+  (`mm_mac_file_outlives_panel`). Measured on the three tiers that can
+  answer differently; `VERIFIED.md` has them.
+
+  What neither the open file nor the lock ever stopped is a disk
+  optimiser moving the file's blocks under a mounted volume, which is
+  true everywhere.
+
 - **Compressed images** — NDIF, UDIF/`.dmg` and **DART**. Chunked
   decompression breaks random access without a cache, and NDIF's block
   map lives in the resource fork. DART is named rather than left
@@ -390,31 +416,3 @@ What is left:
   volume-window defect one level down. Not seen, because a folder read
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
-
-### 2.11 On Mac OS 9.2.2 nothing holds the image file open once the panel closes
-
-A limitation of that system rather than a defect of ours, written down
-because the code above it looks like it should work. `.MacMount` keeps
-the image file open for the length of a mount, and that open file is
-what stops the image being deleted out from under a mounted volume. On
-every tier below Mac OS 9 a cdev is a code resource inside somebody
-else's application, so the file outlives the panel. **On 9.2.2 the panel
-is its own process**, so closing it closes the file.
-
-**What is left is the locked bit, and it is not nothing.** Loading sets
-it, nothing here clears it, and the Finder refuses to delete a locked
-file without a trip to Get Info. So the ordinary accident is still
-refused; what is lost is the stronger guarantee. What neither ever
-stopped is a disk optimiser moving the file's blocks under a mounted
-volume, which is true on every tier.
-
-The volume goes on working — the driver reads the host disk at composed
-offsets and never touches the file — and the panel still matches the
-volume to its row, because the driver carries the image's identity
-rather than only its reference number.
-
-**What would close it** is a resident process of ours holding the file,
-which is exactly what decision 40 and the auto-mount refusal both rule
-out. So this is more likely to stay a limitation than to be closed — in
-which case what it needs is a sentence in the panel on that system, not
-code.

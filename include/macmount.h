@@ -341,6 +341,11 @@ typedef enum {
 
 const char *mm_install_text(MMInstallOutcome o);
 
+/* What a mounted row says.  See mm_text.c: the argument is whether the
+   image file stays open after the panel closes, which is a property of
+   the SYSTEM and is asked of the machine rather than assumed. */
+const char *mm_mounted_text(int fileOutlivesPanel);
+
 /*
  * The three files, by name, and the disk they are known to arrive on.
  *

@@ -2356,6 +2356,11 @@ static Boolean describe_rows(MMPanel *pan)
 {
     short   i;
     Boolean dropped = false;
+    /* Asked once per pass rather than per row: it is a property of the
+       machine, and the answer cannot differ between two rows of the same
+       panel.  Not cached across passes either -- a cdev has nowhere to
+       cache it, which decision 28 is content about. */
+    Boolean outlives = mm_mac_file_outlives_panel();
 
     for (i = 0; i < pan->nRows; ) {
         MMRow *r = &pan->row[i];
@@ -2367,7 +2372,7 @@ static Boolean describe_rows(MMPanel *pan)
         if (row_mounted(r) || row_stranded(r)) {
             Str255 t;
 
-            pset(t, "Mounted.");
+            pset(t, mm_mounted_text(outlives));
             pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
             i++;
             continue;
@@ -3001,8 +3006,8 @@ static void do_mount(MMPanel *pan, short index)
          *
          * Both halves are needed to know WHICH refusal this is.  The
          * error alone is not enough — Mac OS 8 refuses an MFS volume
-         * with the same extFSErr, and that one has no extension to
-         * install and never will (OPEN_ITEMS 2.9) — and the file system
+         * with the same extFSErr, and the extension to install for that
+         * one is a different program (OPEN_ITEMS 2.9) — and the file system
          * alone is not either, since an ISO image that failed for want
          * of memory would then be answered with an extension.  So the
          * pair chooses the sentence, and mm_mount_hint_text writes it:
