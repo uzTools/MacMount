@@ -379,60 +379,35 @@ speakers, and telling them apart is what the stub is for.
     `MACOS-NOTES.md` records both working under Retro68 for the drag
     receiver.
 
-  *And the gating experiment has been run, with a null result that is
-  not yet a no.* A stub FSD — comm proc, HFS component proc, alternate
-  stack, `idSector` 2 — **installs** on Mac OS 8.1: `InstallFS` returns
-  `noErr` from an ordinary application, with no extension and no
-  restart. It is then never called, for any of three values of the drive
-  queue entry's `dQFSID` (0, `fsmGenericFSID`, its own), though the
-  middle one changes the mount's error to `nsDrvErr` and so proves the
-  field is read. `VERIFIED.md`, the 8.1 section, has the table.
+  *The gating question is answered, on both systems, by a stub file
+  system in MMProbe:* build a File System Descriptor, `InstallFS` it,
+  **`SetFSInfo` it with the enable bit set** — `InstallFS` stores a
+  component switched off, and nothing dispatches to one until the file
+  system switches itself on — and FSM dispatches `_MountVol` for our
+  synthetic drive queue entry to its HFS component proc. Mac OS 8.1 and
+  9.2.2, installed at runtime from an ordinary application, no
+  extension, no restart, and with the drive queue entry exactly as the
+  driver already builds it: `dQFSID` zero, nothing told to FSM. Eight
+  earlier variants were silent for want of that one call; `VERIFIED.md`
+  has every run, including the one that read FSM's own list and found
+  the missing bit.
 
-  **`InformFSM(fsmDrvQElChangedMessage)` has since been added and it
-  returns `noErr`, and nothing else changes.** That message is both what
-  the guide tells installation code to send and the trigger for the flow
-  where FSM rather than the caller issues the mount, so it covered both
-  of the things previously untried here. The `0` is what makes the null
-  worth something: `-438` would have meant a wrong selector or a wrong
-  register convention, and `0` means FSM accepted the message, searched
-  the drive queue, and did not ask us about what it found.
+  *What the runs established beyond the yes:* Foreign File Access is not
+  an FSD and no model; **Mac OS 9's own ISO 9660 support is one**,
+  `idSector` −1, reading our drive through our driver to identify a
+  volume — the working example of the shape this takes. Marking the
+  drive `fsmGenericFSID` also reaches us, skipping the ROM's attempt,
+  and is a choice for the build rather than a requirement of the route.
+  The FSD's globals and alternate stack belong in the system heap,
+  which the guide requires and the stub does.
 
-  **Two of the four candidates have since been run and eliminated.** FSM
-  never reads the `idSector` through our driver — the blocks the driver
-  was asked for are *fewer* with a foreign FSID than without one, where
-  an identification attempt would have made them more — and presenting
-  the drive as `diskInPlace = 2`, an ejectable disk in place, rather
-  than decision 27's 8 changes nothing at all. `VERIFIED.md` has both
-  tables; the `diskInPlace` change was taken back out of the driver
-  afterwards, because a hypothesis that has been eliminated should not
-  be left in the code looking like a plan.
-
-  **Both remaining candidates were then run, and both are eliminated**,
-  along with a third the guide named that we had been getting wrong: a
-  descriptor naming a real file, `idSector` −1 (the network form, where
-  FSM needs to read nothing through anybody's driver to ask us), and
-  globals and alternate stack allocated in the **system heap**, which
-  the guide requires in those words. Eight variants in total, table in
-  `VERIFIED.md`. `InstallFS` and `InformFSM` return `noErr` in every one
-  and the file system is called in none.
-
-  *Where that leaves it.* Everything cheap has been tried. The one shape
-  Apple's guide assumes throughout and this has never had is a real
-  **system extension**, loaded at boot, with a creator type registered
-  as `$0613`*FSID* — the FSM route's remaining cost is that build, and
-  it can no longer be bought by an afternoon of probe runs. **The route
-  is not dead and it is not free**, and that sentence is the whole
-  finding: it should be entered deliberately, with the reader in
-  `src/mm_mfs.c` already in hand, or not at all.
-
-  *What is still NOT established:* whether FSM will ever be offered our
-  synthetic drive queue entry — its dispatcher and `ToExtFS` are not the
-  same question, and the second has been answered yes while the first is
-  so far no; whether the file system's code can live in the
-  driver we already install, or must be a file FSM loads for itself
-  (`fileSystemSpec`, `ffsLoadMessage` and `hfsCIDoesDynamicLoadMask` all
-  point at a file); and what a read-only MFS actually has to answer
-  before a Finder is satisfied. Apple's own warning stands unedited:
+  *What remains is the file system itself, and it is not small:* which
+  of the forty-odd selectors a read-only MFS must answer before a Finder
+  is satisfied; where the component's code lives for a session, which
+  decision 41's argument answers — the driver — and which has not been
+  built; and the discipline of running inside the File Manager, on
+  FSM's alternate stack, with no allocation. `src/mm_mfs.c` is the
+  reader it would call, and Apple's own warning stands unedited:
   developing a foreign file system "is both a difficult and
   time-consuming process".
 

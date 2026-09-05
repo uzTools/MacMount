@@ -335,13 +335,57 @@ the system heap before the foreign file system is installed". Obeying it
 changed nothing, and the code kept the system-heap allocation anyway,
 because it is right independently of this result.
 
-**So: on Mac OS 8.1 a foreign file system installs from an ordinary
-application and is never offered a volume on our synthetic drive queue
-entry.** Everything cheap has been tried. What is left is the shape
-Apple's guide assumes throughout and this has not been: a real system
-extension, loaded at boot, with a creator type registered as
-`$0613`*FSID*. That is a build rather than an experiment, and it is
-where the FSM route stops being free.
+**And then it was called.** The ninth run asked FSM what it had stored,
+through `GetFSInfo` by index — FSM's own list, on 8.1:
+
+    1  18771  1048576      0  DOS            PC Exchange
+    2    256  1048576      2  ProDOS
+    3  19789  8388608      2  MacMount probe
+
+Foreign File Access is not on it, so FFA is a `ToExtFS` client of its
+own and no model for this. The two working entries carry
+`hfsCIDoesDynamicLoadMask` alone. **And the stub's stored mask is
+`8388608` = `0x00800000`: the enable bit passed to `InstallFS` is not
+there.** The guide's dispatching convention says a component dispatches
+"only if the `fsmComponentEnableBit` … is set", and nothing sets it but
+the file system itself, through `SetFSInfo`, once its code is resident.
+One call, after install:
+
+    fsm enable err  0
+    3  19789  -2138570752  2  MacMount probe   stored mask 0x80880000
+    fsm hfsci calls 1
+    fsm hfsci sel   -24561                     $A00F, _MountVol
+    mount err=      -56
+
+**Apple's File System Manager on Mac OS 8.1 dispatched a `MountVol` for
+our synthetic drive queue entry to a foreign file system installed at
+runtime from an ordinary application.** The stub declined it, as it is
+built to, and the mount then failed `-56` as before. The comm proc was
+still never called: on this path FSM goes straight to the HFS component
+with `selectCode $A00F`, which is what the guide says it does for
+`MountVol`; `ffsIDDiskMessage` belongs to the drive-queue-scan path.
+
+Eight runs of silence were one missing call. What found it was asking
+FSM what it had stored rather than trusting what we had passed — the
+same rule as reading the disk's own MDB rather than the VCB's copy.
+
+**And the drive need not be marked foreign.** The same enabled stub with
+`dQFSID` left at 0 — the drive queue entry exactly as the driver builds
+it, `InformFSM` never sent:
+
+    fsm hfsci calls 1
+    fsm hfsci sel   -24561                    $A00F, _MountVol
+    mount err=      -58
+    blocks asked for 11:  2 0 2 2 2 0 64 0 64 0 64
+
+The ROM tries first (`2 0 2 2 2`), Foreign File Access reads sector 16
+once for each of its three modules (`64`, three times), and then FSM
+asks the stub. So nothing in the driver has to know what an MFS image
+is. Marking the drive `fsmGenericFSID` is a working alternative — it
+skips the ROM and answers `-56` — and a choice for the build, not a
+requirement of the route; the field and the `InformFSM` call that were
+added to the driver and the mount path to measure it were taken back
+out once it had been.
 
 **And Apple's File System Manager is here: `FSM version 512`** — 2.0,
 from `Gestalt('fsm ')`, which is a capability asked for rather than a
@@ -413,6 +457,29 @@ too.** `mfs_400k.img` here gives `extfs calls 1` on `ioTrap` 40975
 answers as Mac OS 8.1, on a different machine, a different System and a
 different processor: what the 8.1 section says about them is not a
 property of the Quadra.
+
+**And the enabled stub is dispatched to here as well** — with a list
+that says more than 8.1's did:
+
+    1  19055  9732096      -1  ISO9660/Joliet/RockRidge
+    2  18771  1179648       0  DOS
+    3    256  1048576       2  ProDOS
+    4  19057  9732096      -1  ISO9660/Joliet/RockRidge
+    5  19789  -2138570752   2  MacMount probe
+    fsm hfsci calls 1
+    fsm hfsci sel   -24561                    $A00F, _MountVol
+    mount err=      -56
+    blocks asked for 4:  2 64 0 2
+
+Mac OS 9's ISO 9660 support is an FSM file system, twice over, with
+`idSector` −1 — and block **64** in that read list is sector 16 of a
+2048-byte-sector disc, the primary volume descriptor: **Apple's own
+local-disc file system reading our drive, through our driver, to see
+whether the volume was its.** It was not, the stub was asked next and
+declined, and the mount failed `-56`. So on both systems MFS is missing
+from, FSM offers a `MountVol` on our synthetic drive to a foreign file
+system installed at runtime, and on 9.2.2 one of Apple's identifies
+volumes on that drive the way an MFS file system of ours would have to.
 
 **It mounts on Mac OS 9**, and what it took was one thing: `FSFCBLen` is 4
 there and 94 on every system below, so the descriptors come out of the

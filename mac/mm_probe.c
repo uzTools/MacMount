@@ -552,9 +552,15 @@ static pascal OSErr fsm_comm_proc(short message, void *pb, void *globals)
     if (gFSMCommCalls == 1)
         gFSMCommMsg = (long)message;
 
-    /* extFSErr: not ours.  Declining is the second half of the
-       measurement, as it is in mm_extfs.S. */
-    return extFSErr;
+    /* A message this stub does not handle gets the answer the guide
+       requires for one -- fsmUnknownFSMMessageErr -- and the two that
+       ask "is this yours?" get extFSErr: not ours.  Declining is the
+       second half of the measurement, as it is in mm_extfs.S. */
+    if (message == 2 || message == 5)      /* ffsIDDiskMessage, ffsIDVolMount */
+        return extFSErr;
+    if (message == 0)                       /* ffsNopMessage */
+        return noErr;
+    return (OSErr)-438;
 }
 
 /* And this is where File Manager requests would arrive if we claimed a
@@ -641,6 +647,112 @@ static Boolean fsm_install_stub(short imageVRef)
 
     gFSMInstallErr = (long)fsm_trap(kFSMInstallFS, (unsigned long)&gFSD);
     return gFSMInstallErr == noErr;
+}
+
+/*
+ * GetFSInfo by index: which file systems FSM has installed.  The question
+ * it answers is whether Apple's own Foreign File Access is one of them --
+ * FFA mounts an ISO on this very drive on this very tier, so if it is an
+ * FSD then FSM does consider our drive and the difference is in OUR
+ * descriptor; if it is not, FSM is not how volumes get mounted here.
+ *
+ * Shape read out of the glue like the others: D0 = 2, A0 = the record
+ * with fsdLength prefilled to the buffer size, D3 = key (the index),
+ * D4 = selector (-1: by index).  Result in D0.
+ */
+static OSErr fsm_get_info_by_index(short index, MMFSDRec *out)
+{
+    long result;
+
+    mm_zero(out, (uint32_t)sizeof(*out));
+    out->fsdLength = (short)sizeof(*out);
+    __asm__ volatile (
+        "movea.l %1,%%a0\n\t"
+        "move.w  %2,%%d3\n\t"
+        "moveq   #-1,%%d4\n\t"
+        "moveq   #2,%%d0\n\t"
+        ".short  0xA0AC\n\t"
+        "move.l  %%d0,%0"
+        : "=d" (result)
+        : "a" (out), "d" (index)
+        : "d0", "d1", "d2", "d3", "d4", "a0", "a1", "cc", "memory");
+    return (OSErr)result;
+}
+
+/*
+ * SetFSInfo: D0 = 5, A0 = the record, D3 = its length, D4 = the FSID.
+ *
+ * Why it exists here: GetFSInfo showed FSM storing our HFS component
+ * mask WITHOUT the enable bit we passed to InstallFS, and the guide's
+ * dispatching convention is that a component "should dispatch requests
+ * to a foreign file system only if the fsmComponentEnableBit ... is
+ * set".  So a freshly installed file system is off, and switching it on
+ * is the file system's own job, through this call, once its code is
+ * resident -- which for a stub it always was.
+ */
+static OSErr fsm_set_info(void)
+{
+    long result;
+
+    __asm__ volatile (
+        "movea.l %1,%%a0\n\t"
+        "move.w  %2,%%d3\n\t"
+        "move.w  %3,%%d4\n\t"
+        "moveq   #5,%%d0\n\t"
+        ".short  0xA0AC\n\t"
+        "move.l  %%d0,%0"
+        : "=d" (result)
+        : "a" (&gFSD), "d" ((short)sizeof(gFSD)), "d" ((short)kMMProbeFSID)
+        : "d0", "d1", "d2", "d3", "d4", "a0", "a1", "cc", "memory");
+    return (OSErr)result;
+}
+
+static long gFSMEnableErr = 0x7FFF;
+
+static void fsm_enable_stub(void)
+{
+    /* Enabled, and its code already loaded: both bits the guide gives a
+       resident file system to say so with. */
+    gFSD.fsdHFSCI.compInterfMask = kFSMCompEnableMask | kHFSCIDoesHFSMask
+                                 | 0x00080000L;   /* hfsCIResourceLoaded */
+    gFSMEnableErr = (long)fsm_set_info();
+}
+
+static void say_fsm_list(void)
+{
+    static MMFSDRec rec;
+    unsigned char   line[80];
+    unsigned char   num[16];
+    short           i;
+
+    for (i = 1; i <= 6; i++) {
+        OSErr err = fsm_get_info_by_index(i, &rec);
+        short n = 0, k;
+
+        if (err != noErr) {
+            if (i == 1)
+                say2("fsm list err    ", (long)err);
+            break;
+        }
+        /* "fsm #i  fsid  mask  name" on one line, as a Pascal string. */
+        NumToString((long)i, num);
+        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
+        line[++n] = ' ';
+        NumToString((long)(unsigned short)rec.fileSystemFSID, num);
+        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
+        line[++n] = ' ';
+        NumToString(rec.fsdHFSCI.compInterfMask, num);
+        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
+        line[++n] = ' ';
+        NumToString(rec.fsdHFSCI.idSector, num);
+        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
+        line[++n] = ' ';
+        for (k = 1; k <= rec.fileSystemName[0] && n < 70; k++)
+            line[++n] = rec.fileSystemName[k];
+        line[0] = (unsigned char)n;
+        next_line();
+        DrawString(line);
+    }
 }
 
 static void fsm_remove_stub(void)
@@ -1569,8 +1681,20 @@ static void run(void)
          * ONLY for an MFS image, so that the HFS and ISO runs on this
          * same tier keep measuring what they measured before.
          */
-        if (fsmOn && cap.info.fs == kMMFSMFS)
-            spec.driveFSID = 0xFFFFu;   /* fsmGenericFSID */
+        /*
+         * The drive queue entry is exactly what the driver always
+         * builds -- dQFSID zero, nothing told to FSM.  Measured: FSM
+         * dispatches to an enabled file system anyway, after the ROM
+         * and Foreign File Access have both declined.  Marking the drive
+         * fsmGenericFSID also works and skips the ROM; that is a choice
+         * for a real file system, not a requirement, so nothing in the
+         * driver or the mount path carries it (VERIFIED.md, 8.1).
+         */
+        if (fsmOn) {
+            fsm_enable_stub();
+            say2("fsm enable err  ", gFSMEnableErr);
+            say_fsm_list();
+        }
 
         if (gExtFSInstalled) {
             /*
@@ -1604,7 +1728,6 @@ static void run(void)
 
         if (fsmOn || gFSMInstallErr != 0) {
             say2("fsm install err ", gFSMInstallErr);
-            say2("fsm inform err  ", (long)spec.fsmNotifyErr);
             say2("fsm comm calls  ", gFSMCommCalls);
             if (gFSMCommCalls > 0)
                 say2("fsm comm msg    ", gFSMCommMsg);
@@ -1628,12 +1751,11 @@ static void run(void)
             say2("mount err=      ", (long)e);
             /*
              * The blocks the driver was asked for, even though nothing
-             * mounted.  On a refused MFS volume this is what says
-             * whether ANYBODY read the volume before giving up -- and
-             * with the File System Manager told about the drive, whether
-             * FSM read the idSector to identify it.  The comparison is
-             * against the same run with driveFSID zero, where FSM is
-             * never told anything.
+             * mounted.  On a refused MFS volume this is what says who
+             * read the volume before giving up, and in what order: the
+             * ROM's own attempt, Foreign File Access's, and then -- once
+             * the stub above is enabled -- FSM asking us.  It is how the
+             * order of those three was learned (VERIFIED.md, 8.1).
              */
             say_asked_blocks(drvrRef);
             return;
