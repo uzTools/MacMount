@@ -830,7 +830,10 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->drive.qType    = 1;              /* dQDrvSz/dQDrvSz2 are valid */
     mnt->drive.dQDrive  = mnt->driveNumber;
     mnt->drive.dQRefNum = st->refNum;
-    mnt->drive.dQFSID   = 0;              /* the ROM file system: HFS   */
+    /* Zero is the ROM file system: HFS, and MFS where the ROM has it.
+       Anything else is the caller telling the File System Manager that
+       this volume is not one the Macintosh knows -- see MMMountSpec. */
+    mnt->drive.dQFSID   = (short)spec->driveFSID;
     /* The drive queue entry counts 512-byte blocks; the map counts bytes.
        mm_map_validate has already refused a volume that is not a whole
        number of blocks, so this division is exact. */

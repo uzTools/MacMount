@@ -379,10 +379,28 @@ speakers, and telling them apart is what the stub is for.
     `MACOS-NOTES.md` records both working under Retro68 for the drag
     receiver.
 
-  *What is still NOT established, and none of it follows from any of the
-  above:* whether FSM is offered our synthetic drive queue entry — its
-  dispatcher and `ToExtFS` are not the same question, and only the first
-  has been measured; whether the file system's code can live in the
+  *And the gating experiment has been run, with a null result that is
+  not yet a no.* A stub FSD — comm proc, HFS component proc, alternate
+  stack, `idSector` 2 — **installs** on Mac OS 8.1: `InstallFS` returns
+  `noErr` from an ordinary application, with no extension and no
+  restart. It is then never called, for any of three values of the drive
+  queue entry's `dQFSID` (0, `fsmGenericFSID`, its own), though the
+  middle one changes the mount's error to `nsDrvErr` and so proves the
+  field is read. `VERIFIED.md`, the 8.1 section, has the table.
+
+  Two things Apple's guide names are untried, and either would explain
+  it: `InformFSM(fsmDrvQElChangedMessage)`, which the guide tells
+  installation code to send so FSM looks at the drive queue; and FSM's
+  mount flow running the other way round — the driver posts a
+  disk-inserted event and **FSM** issues the mount — where MacMount
+  calls `PBMountVol` itself. The second would be a real change of shape
+  rather than a call to add, which is why it is written down here rather
+  than tried in passing.
+
+  *What is still NOT established:* whether FSM will ever be offered our
+  synthetic drive queue entry — its dispatcher and `ToExtFS` are not the
+  same question, and the second has been answered yes while the first is
+  so far no; whether the file system's code can live in the
   driver we already install, or must be a file FSM loads for itself
   (`fileSystemSpec`, `ffsLoadMessage` and `hfsCIDoesDynamicLoadMask` all
   point at a file); and what a read-only MFS actually has to answer

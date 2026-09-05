@@ -447,6 +447,200 @@ void mm_extfs_seen(void *pb, long selector)
 }
 
 /* ------------------------------------------------------------------ */
+/* A stub file system, installed in Apple's File System Manager        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The same question mm_extfs.S asks about ToExtFS, asked about FSM: when
+ * the File Manager meets a volume it does not recognise on OUR synthetic
+ * drive queue entry, is a foreign file system offered it?
+ *
+ * FSM is the documented way to add a file system to a Macintosh, and MFS
+ * is the one this program can read and Mac OS 8 cannot (OPEN_ITEMS 2.9).
+ * Every route that ends in an MFS volume on the desktop there begins with
+ * this being yes, and nothing about the Gestalt selector answering says
+ * that it is: FSM being PRESENT and FSM offering us a volume are two
+ * different facts.
+ *
+ * It records and declines, exactly as the ToExtFS stub does, and for the
+ * same reason -- a stub that claimed the volume would be measuring its
+ * own bugs rather than the system's behaviour.
+ *
+ * The declarations are transcribed from Apple's FSM.h (File System
+ * Manager 1.2 SDK), which Retro68 does not carry.  They describe
+ * structures the OS lays out, not bytes off a disk, so they are structs
+ * -- the byte-wise rule is about parsing somebody's file format, and this
+ * is not that.
+ */
+
+#define kFSMTrap            0xA0AC    /* _FSMDispatch                    */
+#define kFSMInstallFS       0         /* selectors, read out of the SDK's */
+#define kFSMRemoveFS        1         /* FSMGlueLib.o                     */
+
+#define kFSDVersion1        1
+#define kFSMCompEnableMask  0x80000000L
+#define kHFSCIDoesHFSMask   0x00800000L
+
+#define kMMProbeFSID        0x4D4D    /* 'MM'; unregistered, and a
+                                         duplicate would say so with -435 */
+#define kMMProbeFSStack     8192L
+#define kMMProbeIDSector    2L        /* where an MFS master directory
+                                         block lives, which is the sector
+                                         FSM would hand us to identify it */
+
+typedef struct MMHFSCIRec {
+    long    compInterfMask;
+    ProcPtr compInterfProc;
+    ProcPtr log2PhyProc;
+    Ptr     stackTop;
+    long    stackSize;
+    Ptr     stackPtr;
+    long    reserved3;
+    long    idSector;
+    long    reserved2;
+    long    reserved1;
+} MMHFSCIRec;
+
+typedef struct MMDICIRec {
+    long           compInterfMask;
+    ProcPtr        compInterfProc;
+    short          maxVolNameLength;
+    unsigned short blockSize;
+    long           reserved3;
+    long           reserved2;
+    long           reserved1;
+} MMDICIRec;
+
+typedef struct MMFSDRec {
+    struct MMFSDRec *fsdLink;
+    short            fsdLength;
+    short            fsdVersion;
+    short            fileSystemFSID;
+    Str31            fileSystemName;
+    FSSpec           fileSystemSpec;
+    Ptr              fileSystemGlobalsPtr;
+    ProcPtr          fileSystemCommProc;
+    long             reserved3;
+    long             reserved2;
+    long             reserved1;
+    MMHFSCIRec       fsdHFSCI;
+    MMDICIRec        fsdDICI;
+} MMFSDRec;
+
+static MMFSDRec gFSD;
+static Ptr      gFSDStack;
+static long     gFSMCommCalls  = -1;
+static long     gFSMCommMsg    = -1;
+static long     gFSMHFSCalls;
+static long     gFSMHFSSelect;
+static long     gFSMInstallErr;
+
+/*
+ * FSM talks to a foreign file system here first: ffsIDDiskMessage (2) is
+ * "identify the volume about to be mounted", which is the call this whole
+ * probe exists to see arrive.
+ */
+static pascal OSErr fsm_comm_proc(short message, void *pb, void *globals);
+static pascal OSErr fsm_comm_proc(short message, void *pb, void *globals)
+{
+    (void)pb; (void)globals;
+
+    if (gFSMCommCalls < 0)
+        gFSMCommCalls = 0;
+    gFSMCommCalls++;
+    if (gFSMCommCalls == 1)
+        gFSMCommMsg = (long)message;
+
+    /* extFSErr: not ours.  Declining is the second half of the
+       measurement, as it is in mm_extfs.S. */
+    return extFSErr;
+}
+
+/* And this is where File Manager requests would arrive if we claimed a
+   volume.  Recorded for the same reason and never expected to fire while
+   the comm proc above says the volume is not ours. */
+static pascal OSErr fsm_hfsci_proc(void *vcb, short selectCode, void *pb,
+                                   void *globals, short fsid);
+static pascal OSErr fsm_hfsci_proc(void *vcb, short selectCode, void *pb,
+                                   void *globals, short fsid)
+{
+    (void)vcb; (void)pb; (void)globals; (void)fsid;
+
+    gFSMHFSCalls++;
+    if (gFSMHFSCalls == 1)
+        gFSMHFSSelect = (long)selectCode;
+    return extFSErr;
+}
+
+/*
+ * _FSMDispatch: the selector in D0, one argument in A0, the result in D0.
+ * The SDK reaches it through a glue library built for MPW in 1994, which
+ * is not linkable here; the two selectors this needs were read out of
+ * that library's own code.
+ */
+static OSErr fsm_trap(short selector, unsigned long arg)
+{
+    OSErr err;
+
+    __asm__ volatile (
+        "movea.l %2,%%a0\n\t"
+        "moveq   #0,%%d0\n\t"
+        "move.w  %1,%%d0\n\t"
+        ".short  0xA0AC\n\t"
+        "move.w  %%d0,%0"
+        : "=d" (err)
+        : "d" (selector), "a" (arg)
+        : "d0", "d1", "d2", "a0", "a1", "cc", "memory");
+    return err;
+}
+
+/*
+ * Install the stub.  Everything it declares is the least a file system
+ * can declare: the HFS component enabled so we are asked about volumes,
+ * the Disk Initialization component left off so nothing offers to format
+ * anything with us, and no log2PhyProc because a stub never gets far
+ * enough to be asked where a block is.
+ */
+static Boolean fsm_install_stub(void)
+{
+    long v = 0;
+
+    if (Gestalt('fsm ', &v) != noErr)
+        return false;
+
+    gFSDStack = NewPtr(kMMProbeFSStack);
+    if (gFSDStack == 0)
+        return false;
+
+    mm_zero(&gFSD, (uint32_t)sizeof(gFSD));
+    gFSD.fsdLength      = (short)sizeof(gFSD);
+    gFSD.fsdVersion     = kFSDVersion1;
+    gFSD.fileSystemFSID = kMMProbeFSID;
+    BlockMoveData("\pMacMount probe", gFSD.fileSystemName, 15);
+    gFSD.fileSystemGlobalsPtr = (Ptr)&gFSD;
+    gFSD.fileSystemCommProc   = (ProcPtr)fsm_comm_proc;
+
+    gFSD.fsdHFSCI.compInterfMask = kFSMCompEnableMask | kHFSCIDoesHFSMask;
+    gFSD.fsdHFSCI.compInterfProc = (ProcPtr)fsm_hfsci_proc;
+    gFSD.fsdHFSCI.stackTop  = gFSDStack + kMMProbeFSStack;
+    gFSD.fsdHFSCI.stackSize = kMMProbeFSStack;
+    gFSD.fsdHFSCI.stackPtr  = gFSD.fsdHFSCI.stackTop;
+    gFSD.fsdHFSCI.idSector  = kMMProbeIDSector;
+
+    gFSMInstallErr = (long)fsm_trap(kFSMInstallFS, (unsigned long)&gFSD);
+    return gFSMInstallErr == noErr;
+}
+
+static void fsm_remove_stub(void)
+{
+    (void)fsm_trap(kFSMRemoveFS, (unsigned long)kMMProbeFSID);
+    if (gFSDStack != 0) {
+        DisposePtr(gFSDStack);
+        gFSDStack = 0;
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Capabilities                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -916,6 +1110,7 @@ static void run(void)
     VCB             *imgVcb;
     MMStatus         st;
     MMCaptureRoute   route = kMMRouteAsk;
+    Boolean          fsmOn = false;
     uint32_t         i, volBlocks, checked = 0, mismatches = 0;
 
     say("MacMount probe: host extent capture");
@@ -1342,6 +1537,25 @@ static void run(void)
         if (gDeferRef != 0)
             say("defer: mounting through the shim");
 
+        /* The FSM stub goes in first, so that if a foreign file system
+           is offered this volume at all, it is offered it before our
+           ToExtFS stub gets to decline. */
+        fsmOn = fsm_install_stub();
+
+        /*
+         * And tell the File System Manager that this volume is not one
+         * the Macintosh knows.  fsmGenericFSID in a drive queue entry's
+         * dQFSID is how a disk driver says "unknown foreign volume, ask
+         * the foreign file systems"; zero says "the ROM file system",
+         * which is what every mount this program makes says and is why
+         * the stub above was never consulted the first time this ran.
+         *
+         * ONLY for an MFS image, so that the HFS and ISO runs on this
+         * same tier keep measuring what they measured before.
+         */
+        if (fsmOn && cap.info.fs == kMMFSMFS)
+            spec.driveFSID = kMMProbeFSID;
+
         if (gExtFSInstalled) {
             /*
              * Apple's external file system is the thing being tested, so
@@ -1371,6 +1585,19 @@ static void run(void)
 
             LMSetToExtFS(savedExtFS);
         }
+
+        if (fsmOn || gFSMInstallErr != 0) {
+            say2("fsm install err ", gFSMInstallErr);
+            say2("fsm comm calls  ", gFSMCommCalls);
+            if (gFSMCommCalls > 0)
+                say2("fsm comm msg    ", gFSMCommMsg);
+            if (gFSMHFSCalls > 0) {
+                say2("fsm hfsci calls ", gFSMHFSCalls);
+                say2("fsm hfsci sel   ", gFSMHFSSelect);
+            }
+        }
+        if (fsmOn)
+            fsm_remove_stub();
 
         if (gExtFSCalls >= 0)
             say2("extfs calls     ", gExtFSCalls);

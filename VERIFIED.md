@@ -252,6 +252,32 @@ the stub exists. The File Manager's own `-58` is the `--extfs` run above,
 with the stub kept out. The two agree on the number and not on who said
 it.
 
+**A stub file system INSTALLS, and is never asked about our volume.**
+Three runs, same machine and build, differing in one field of the drive
+queue entry — `dQFSID`, which is how a disk driver says whose volume this
+is:
+
+| `dQFSID` | `fsm install err` | comm proc calls | mount |
+|---|---|---|---|
+| 0 — the ROM file system, what every mount here uses | 0 | never | `-58` |
+| `$FFFF` — `fsmGenericFSID`, "unknown foreign volume" | 0 | never | **`-56`** |
+| `$4D4D` — the stub's own FSID | 0 | never | `-58` |
+
+`InstallFS` succeeds on all three: **a foreign file system can be
+registered from an ordinary application, at runtime, with no extension
+and no restart** — which is worth knowing on its own. But the file
+system communication proc is never called, with either identification
+message, and neither is the HFS component proc. The `-56` on the middle
+row is `nsDrvErr` and is the only sign the field was read at all: the
+File Manager took a different path, and still nobody asked us.
+
+*What has NOT been ruled out*, both from Apple's guide: that
+`InformFSM(fsmDrvQElChangedMessage)` must be called once the drive queue
+entry exists — the guide tells installation code to send it — and that
+FSM's mount flow is meant to run the other way round, with the driver
+posting a disk-inserted event and FSM issuing the mount, rather than the
+caller issuing `PBMountVol` as MacMount does. Both are one run each.
+
 **And Apple's File System Manager is here: `FSM version 512`** — 2.0,
 from `Gestalt('fsm ')`, which is a capability asked for rather than a
 system version tested. It matters because FSM is the documented way to

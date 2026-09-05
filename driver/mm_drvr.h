@@ -219,6 +219,19 @@ typedef struct {
      * returns and never looks at this pointer again.
      */
     const MMExtentMap *map;       /* offsets are DEVICE offsets        */
+    /*
+     * What goes in the drive queue entry's dQFSID.
+     *
+     * Zero is the ROM file system -- HFS and, where the ROM still has
+     * it, MFS -- and zero is what every mount this program makes uses.
+     * It is a field rather than a constant because it is the switch that
+     * decides whether Apple's File System Manager is offered the volume
+     * at all: fsmGenericFSID ($FFFF) is how a disk driver says "an
+     * unknown foreign volume, ask the foreign file systems".  MMProbe
+     * sets it to measure exactly that (OPEN_ITEMS 2.9); nothing else
+     * sets it, and the driver only copies it.
+     */
+    uint16_t    driveFSID;
 } MMMountSpec;
 
 struct MMDriver;
