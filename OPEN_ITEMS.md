@@ -297,28 +297,110 @@ version-tested*: the probe is the mount itself.
 8 or 9 mount an MFS volume. That is the asymmetry that makes ISO 9660's
 precedent not apply: writing our own ISO 9660 file system was cancelled
 because Apple's Foreign File Access already existed and the panel could
-install it. For MFS there is nobody's module to install.
+install it. **For MFS there is nobody's module to install — but the slot
+such a module goes in is Apple's, and the panel already installs the
+thing that reads it.** That is the third route below, and it did not
+exist in this section before.
 
 **Mounting one is a recorded limitation with nothing queued against
-it** — decided rather than deferred by inattention. What the two
-remaining routes would cost, written down so returning to it is a
-decision and not a re-investigation:
+it** — decided rather than deferred by inattention. What the three
+routes would cost, written down so returning to it is a decision and not
+a re-investigation:
 
-- **Write an MFS external file system.** The only route that actually
-  mounts. The hook machinery exists (`mac/mm_extfs.S` sits in `ToExtFS`
-  as a measuring stub); what would go behind it is an MFS directory
-  reader plus the File Manager calls a Finder makes of a volume. It runs
-  in File Manager context so it may not call the File Manager; its reads
-  go through our own driver at composed offsets. Gated by capability so
-  it never loads on a Plus. It is the largest single piece of work this
-  project could take on, and it buys one file system on the two systems
-  least likely to be holding one. If it is ever written, the format
-  reference is Apple's own **MFSLives** — Mac OS X only, so none of the
-  code is usable, but it is a second reading of the on-disk structures
-  that is not ours.
+**Before any of them, one measurement, and it is cheap.** `VERIFIED.md`
+marks "the external file system hook is offered our drive" under the
+Plus and nowhere else. Whether Mac OS 8.1's File Manager offers our
+drive queue entry to `ToExtFS` at all — or decides `-58` before anybody
+else gets a look — has never been asked, and the `-58` in the 8.1 MFS
+row may be MMProbe's own stub declining rather than the File Manager
+refusing. That is the same ambiguity `--stock-extfs` exists to resolve
+for ISO. `mm_probe.c` already prints `extfs calls` and the selector, so
+it is one boot of 8.1 with the stub in and `mfs_400k.img` mounted. **A
+count of 0 ends both hook routes for good**, and neither is worth
+costing further until it has run.
+
+- **Write an MFS external file system.** The route that mounts without
+  depending on anybody. The hook machinery exists (`mac/mm_extfs.S` sits
+  in `ToExtFS` as a measuring stub); what would go behind it is an MFS
+  directory reader plus the File Manager calls a Finder makes of a
+  volume. It runs in File Manager context so it may not call the File
+  Manager; its reads go through our own driver at composed offsets.
+  Gated by capability so it never loads on a Plus — where the ROM reads
+  MFS already, and ours would be decision 12's second implementation
+  with the wrong one under test.
+
+  *The driver hosts it, and the panel cannot.* `ToExtFS` is jumped
+  through at moments nobody chooses, so the address in it has to be
+  valid until the machine restarts. That is not a lifetime a cdev has,
+  and the failure is the one `install_driver` already guards with
+  `DetachResource`: a resource file closing under an address the File
+  Manager still holds, and a machine that stops with nothing reported.
+  The driver is in the unit table from the first Open until restart, its
+  code is detached, locked and unpurgeable, it has no A5 world, and its
+  storage never moves — decision 41's argument unchanged. So the hook is
+  an entry point in the driver's code with the storage pointer filled in
+  at install. "Keep the panel open in the background" is not the
+  alternative it looks like: under System 6 the panel is closed to get
+  any work done, and a mounted volume already outlives it.
+
+  *And it chains rather than overwrites.* The stub stores our address
+  and answers `-58` to everything, which is right for a measuring stub
+  in a boot shell with nothing else installed and wrong as shipped —
+  7.5.3 carries Apple's whole CD-ROM stack, and a hook that swallows
+  volumes it does not want would break ISO mounting for everybody. Save
+  the previous `ToExtFS` and jump to it on the decline path. Taking the
+  driver's lifetime also means there is no uninstall, so it must decline
+  safely for ever, with its storage still valid, long after the last
+  volume of ours has gone.
+
+  It is the largest single piece of work this project could take on, and
+  it buys one file system on the two systems least likely to be holding
+  one. If it is ever written, the format reference is Apple's own
+  **MFSLives** — Mac OS X only, so none of the code is usable, but it is
+  a second reading of the on-disk structures that is not ours.
+
+- **Write an MFS File Access module for Foreign File Access.** The slot
+  Apple's `ISO 9660 File Access` and `High Sierra File Access` occupy —
+  which the panel already finds and installs by name (decision 39) and
+  already tells the user to restart for. It removes the expensive half
+  of the route above: FFA owns the volume, so the VCB, the File Manager
+  call surface, `ioFDirIndex` enumeration, the Finder's Desktop-database
+  expectations and the unmount path are all Apple's, and what is left is
+  the format knowledge that both routes need anyway. Two things fit
+  better than they had to: FFA is read-only by nature and every mount
+  here is read-only regardless (decision 35), and it wants 512-byte
+  logical blocks from us, which our drive queue entry already hands it —
+  measured, for ISO. It shares the precondition above exactly, because
+  Foreign File Access *is* a `ToExtFS` hook.
+
+  *What decides it is whether the interface can be obtained.* It is not
+  in Inside Macintosh; it lived in Apple's CD-ROM developer material and
+  is in nothing Retro68 ships. Third parties are believed to have
+  written modules — Joliet Volume Access is the example, unverified here
+  — which says the slot was reachable from outside, though that was with
+  the SDK on a desk. **Finding the specification is the first cost, and
+  if it cannot be found this is not a route:** inferring somebody else's
+  dispatch interface from memory is what the coding rules forbid
+  outright, and reverse-engineering FFA's loader is larger than writing
+  the hook.
+
+  *And one unknown only a built module can answer:* whether FFA consults
+  its modules for a 400K volume carrying no descriptor an optical disc
+  would have, or screens it out before any module is asked. Everywhere
+  else here a question gets a probe before code is written; this one
+  does not, and that is what to weigh against the saving. The smaller
+  costs: a fourth artifact in the Extensions folder, support arriving on
+  a restart where the driver installs live, and correctness living
+  across a boundary only one side of which we can measure.
+
 - **Convert instead of mount** — write an HFS copy, which then mounts
   anywhere. Application context, no driver work. But it writes a new
   file, writing is parked, and it is arguably MacExtract's job.
+
+**The MFS directory reader is common to all three** — pure C beside the
+other parsers, host-testable, and the first commit whichever is chosen.
+It is worth something alone, too: the panel could say what is inside an
+MFS image on 8.1 while still refusing to mount it.
 
 And one smaller thing: **fragmentation has not been run on an MFS
 image**, and there is reason to think it need not be — a host file's
