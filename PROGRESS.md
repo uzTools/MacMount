@@ -2140,8 +2140,14 @@ from the driver, because with `dQFSID` zero the ROM tries, Foreign File
 Access tries, and then FSM asks us.
 
 *Runs:* Mac OS 8.1, both images; the host suite and `qemu-m68k` for the
-reader's new Finder-info field. *Cost:* nothing resident. The cdev is
-49386 bytes, unchanged; the driver is byte for byte `main`'s. MMProbe, an
+reader's new Finder-info field. *Cost:* the driver is byte for byte
+`main`'s, and `mm_fsm.c` is not linked into the cdev at all. **The cdev
+is 49386 bytes, 48 more than M66 measured** — and not from this
+milestone: M66's "49338 with the reader and without it" was true when it
+was written, and the five extra master-directory-block fields added to
+`mm_mfs_parse_mdb` afterwards, which detection does link, were never
+re-measured. Caught here by reading the number rather than the claim,
+and the floor run decision 34 asks for is in `VERIFIED.md`. MMProbe, an
 application, is 73856. Where the file system will live when it is not
 the probe is `OPEN_ITEMS.md` §2.9's third remaining item, and it is not
 simply the driver.
