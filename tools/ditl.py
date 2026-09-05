@@ -97,6 +97,12 @@ def rects(ident=PANEL_DITL):
 # GLOBAL coordinates, so they land in the same place on every system —
 # which is why a harness can click them without measuring anything.
 SAY_ALERT = 4065
+# And the taller one, which is the same box with the driver's log under
+# the sentence.  A mount that fails speaks through THIS one, so its OK is
+# fifty pixels below the other's — a harness that dismisses every box at
+# one point clicks into the static text, the box stays up, and every step
+# after it photographs the same modal alert.
+SAY_LOG_ALERT = 4066
 
 
 def alert_ok(ident=SAY_ALERT):

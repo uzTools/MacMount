@@ -1050,6 +1050,54 @@ one volume at a time. Unmount the other one first."** and stays up. Before
 that gate existed the same click filled the screen with stripes — at 1 MB
 and, identically, at 4 MB.
 
+*Run again on 6.0.8 at the floor, and this time the driver's own log says
+the number rather than the panel's sentence implying it:*
+
+```
+open   -32  1        one mount slot, granted at Open
+loaded  1   0
+mount   7   1600     one volume, drive 7, 1600 blocks
+readnow 2 0 ... 29 0 the Finder reading it
+loaded  2   0        the second image, loaded and never mounted
+```
+
+Two images loaded, one volume on the desktop afterwards, and the machine
+still running. **What that run also found is a harness fault, not a
+product one:** a mount that fails speaks through the taller message box —
+the one carrying the driver's log — whose OK is fifty pixels below the
+plain box's, and `dismiss` clicked the plain one. The box stayed up and
+the last seven steps photographed it while their clicks went nowhere, so
+the run reached the end and produced no log at all. `dismiss(logged=True)`
+is the fix, and `tools/ditl.py` now reads both boxes' buttons out of
+`mac/mm_cdev.r` rather than one.
+
+### Six images loaded, which is the list full
+
+`panel.py --gallery` with six images, on **System 6.0.8 at the 1 MB
+floor**. It is the state `MM_PANEL_MAX_IMAGES` names and nothing had
+reached: six loaded rows, none mounted, on the machine with the least
+room to hold them.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| six images load, one after another, from Standard File | ✓ |
+| the scroll bar comes alive and the list scrolls to the selection | ✓ `A Test.img` above the top row |
+| **Load Image… is grey with six loaded** | ✓ |
+| every row keeps its own name and description | ✓ `Disk Copy 4.2, HFS, 800K`, `MacBinary, Raw image, HFS, 800K`, `524-byte tagged sectors, HFS, 800K`, `Raw image, MFS, 400K`, `Raw image, ISO 9660, 46K` |
+| the medium icon per row, floppy against disc | ✓ four floppies and the disc in one frame, the sixth row above the top |
+| Mount and the locked box still act on the selection | ✓ row 5 selected |
+| the machine is still running afterwards | ✓ |
+
+Six *loaded* is not six mounted and the two numbers are unrelated: a row
+holds where the file is and about 150 bytes with it, while a mounted
+volume costs the File Manager a VCB and its buffers out of the same fixed
+heap — which is why this machine holds six of the first and one of the
+second.
+
+*What it still does not exercise* is the refusal on the way IN: the list
+filling up part-way through a **drag**, which is the one path that can
+present a seventh image with no button to grey.
+
 ### The list surviving the panel being closed
 
 `panel.py --survive`, on **System 6.0.8 at the 1 MB floor**, which is
@@ -1379,7 +1427,10 @@ a shift-click, dragged onto the panel in one gesture.
 
 *What this does not exercise* is the queue overflowing or the list filling
 up part-way through a drag: both are refusals, and driving them needs six
-images and a full list.
+images arriving in one gesture. The full list itself is now run — six
+loaded at the floor, and Load grey — but through Standard File, where the
+grey button is what stops a seventh; a drag has no button to grey and its
+sentence is still unsaid on any machine.
 
 **Both doors end in the same call.**
 

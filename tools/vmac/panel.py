@@ -57,7 +57,7 @@ from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     add_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from ditl import alert_ok, centre, rects                   # noqa: E402
+from ditl import alert_ok, centre, rects, SAY_LOG_ALERT    # noqa: E402
 from make_fixtures import dc42_checksum                    # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
@@ -70,7 +70,13 @@ IMAGE_VOLUME = "MMTest"
 # bearing: the sequence finds them by clicking on a row, and every other
 # file there is one the Finder put there.  What the Finder puts there is
 # not fixed — see below — so the images are put where it cannot matter.
-IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img")
+#
+# Six of them, because six is what the panel holds
+# (MM_PANEL_MAX_IMAGES), and filling the list is the only way to reach
+# the state where Load has nothing left to do.  A run that uses two uses
+# the first two.
+IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img",
+               "D Test.img", "E Test.img", "F Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target
@@ -885,8 +891,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*IMAGE_VOL_CLOSE[system])
         mac.shot("volume-window-closed", settle=2.0)
 
-    def dismiss(tag=None):
+    def dismiss(tag=None, logged=False):
         """Put MacMount's message box away.
+
+        `logged` is for the box a failed MOUNT puts up, which carries the
+        driver's log and is taller, so OK is somewhere else.
 
         Everything the panel has to SAY is in a modal box now — the three
         lines across its bottom are gone, because they repeated the row
@@ -899,7 +908,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         the panel, and a click there with no box up presses a row's
         button.
         """
-        mac.click(*ALERT_OK)
+        mac.click(*(ALERT_OK_LOGGED if logged else ALERT_OK))
         if tag:
             mac.shot(tag, settle=2.0)
 
@@ -1473,7 +1482,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # mount a volume in.  System 7's heap grows, so it took four and
         # this mounts and says nothing.
         if system in ("4", "6"):
-            dismiss("second-mount-refused")
+            dismiss("second-mount-refused", logged=True)
 
     def both_on_desktop():
         """Close the panel and photograph the desktop.
@@ -2031,6 +2040,13 @@ UNMOUNT_BTN = MOUNT_BTN
 # than added up here — this file's copy was right, and the two harnesses
 # that kept their own copies of the BUTTONS were not.
 ALERT_OK = alert_ok()
+# A MOUNT that fails speaks through the taller box, the one with the
+# driver's log in it, and its OK is fifty pixels lower.  Clicking the
+# other point lands in that box's static text: nothing happens, the box
+# stays up, and every step after it photographs the same alert while its
+# clicks go nowhere.  Which box is up is known to the step that provoked
+# it, so it is a parameter of dismiss rather than something to guess at.
+ALERT_OK_LOGGED = alert_ok(SAY_LOG_ALERT)
 
 
 # The box Install puts up when it has NOT found the files, and its
@@ -2067,7 +2083,7 @@ def sf_row(system, n):
 SF_VISIBLE_ROWS = 9
 
 
-def image_rows(volume, names=IMAGE_NAMES):
+def image_rows(volume, names=IMAGE_NAMES, invisible=()):
     """Which rows of Standard File's list the images will be on.
 
     Derived from what is on the volume rather than written down, and the
@@ -2083,8 +2099,15 @@ def image_rows(volume, names=IMAGE_NAMES):
     that they still do.  A wrong row is not an error on the machine: it
     is a plausible screen, followed by fifteen steps clicking at
     coordinates nothing is at any more.
+
+    `invisible` is what the Finder will add and the host listing cannot
+    see.  Two images do not need it — "Desktop" sorts after "B Test.img"
+    and nothing moves — but SIX do: "Desktop" falls between "D Test.img"
+    and "E Test.img", so the last two images are a row lower on the
+    screen than they are on the host.
     """
-    listing = list_files(volume)
+    listing = sorted(list_files(volume) + list(invisible),
+                     key=lambda s: s.lower())
     rows = []
     for name in names:
         if name not in listing:
@@ -2405,9 +2428,12 @@ def main():
                          "transition is the only part of the icon that "
                          "changes over time, and two photographs either "
                          "side of one click are what show it")
-    ap.add_argument("--image3", default=None,
+    ap.add_argument("--image3", action="append", default=None,
                     help="a THIRD image, put on the test volume beside the "
-                         "other two.  Only --gallery loads it")
+                         "other two.  Only --gallery loads it.  Repeatable, "
+                         "up to the six the panel holds: given six, the "
+                         "gallery run is what fills the list and greys "
+                         "Load, which is the only way to that state")
     ap.add_argument("--gallery", action="store_true",
                     help="load every image given and stop, with nothing "
                          "mounted: the list as a list.  Three images of "
@@ -2634,7 +2660,10 @@ def main():
     images = []
     sources = [args.image, args.image2]
     if args.image3:
-        sources.append(args.image3)
+        sources.extend(args.image3)
+    if len(sources) > len(IMAGE_NAMES):
+        raise SystemExit("panel: %d images, and the panel holds %d"
+                         % (len(sources), len(IMAGE_NAMES)))
     for n, src in enumerate(sources):
         dst = os.path.join(work, "panel-image-%d%s"
                            % (n + 1, os.path.splitext(src)[1]))
@@ -2796,7 +2825,19 @@ def main():
         listing = sorted(list_files(imgvol) + ["Desktop"], key=lambda s: s.lower())
         rows = [listing.index(EXTFS_FILES[0]), listing.index(IMAGE_NAMES[0])]
     else:
-        rows = image_rows(imgvol, names)
+        # What the Finder will add to this volume before Standard File is
+        # ever opened.  It only moves a row once there are enough images
+        # to sort past it, which is why every run before six was right
+        # without it — and why a system whose invisible files are not
+        # this one is stopped here rather than allowed to click a row
+        # short (the docstring on image_rows has the measurement).
+        if len(names) > 3 and args.system not in ("4", "6"):
+            raise SystemExit("panel: %d images, and what %s writes to a "
+                             "volume it has not seen is not modelled — "
+                             "System 7 adds the desktop database to a big "
+                             "one, and the rows would be off by two"
+                             % (len(names), sysname))
+        rows = image_rows(imgvol, names, invisible=("Desktop",))
     print("panel: %s on rows %s"
           % (", ".join([EXTFS_FILES[0], IMAGE_NAMES[0]]
                        if args.install else names),
