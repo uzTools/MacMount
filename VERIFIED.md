@@ -369,6 +369,65 @@ Eight runs of silence were one missing call. What found it was asking
 FSM what it had stored rather than trusting what we had passed — the
 same rule as reading the disk's own MDB rather than the VCB's copy.
 
+**And then it mounted.** `mac/mm_fsm.c` replaced the stub: a read-only,
+one-directory MFS file system for FSM, reading the volume through
+`src/mm_mfs.c` and the disk through our own driver, taking every byte
+of its memory from the globals pointer FSM hands back and the VCB
+extension FSM allocates. First run, `mfs_400k.img`, the probe's own
+read-through-the-mounted-volume path — the same one that proved HFS:
+
+    fsm calls 8    fsm mounted 1
+    40975=0  1=0  40960=-43  40960=-43  2=0  41479=0 ...
+    mounted vRefNum -3
+    volume name    MFS Disk
+    blocks on it   391
+    root item      Read Me
+    --- read through the mounted volume ---
+    MacMount 400K MFS fixture.
+    blocks asked for 53:  2 0 2 2 2 0 64 0 64 0 64  2  4 5 6 7 8 9 10 11 12 13 14 15  4 ...
+    RESULT: mounted and read
+    unmount         0
+
+`_MountVol` (`40975`) answered `noErr`; `_HGetVInfo` (`41479`) gave the
+name and the block count; `PBGetFInfo` by index listed the root through
+twelve directory blocks (`4 … 15`, walked once per lookup); `PBOpen` by
+name, `PBRead` and `FSClose` read the file back; `PBUnmountVol` went
+through the file system and answered `0`. **Mac OS 8.1, which removed
+MFS, listed an MFS volume, opened a file on it and read it — through
+Apple's File System Manager, from a file system an application
+installed at runtime.**
+
+**And a floppy from 1986 mounts the same way.**
+`fixtures/real/BCSUtilities3.image` — a Disk Copy 4.2 file round a real MFS volume, 27 entries a Macintosh
+laid out across twelve directory blocks:
+
+    volume name    BCS•Utilities 3
+    blocks on it   391
+    root item      DeskTop
+    root item      BootConfigure
+    root item      LineFeedStrip
+    root item      BigCursor
+    root item      Date Key 2.0
+    root item      Menu Clock
+    root item      MenuClockDoc
+    root item      DA Key 2.02
+    open Read Me   -43
+    blocks asked for 81
+    unmount         0
+
+The probe lists eight and stops; those are the disk's first eight, in
+the disk's own order, the same order the host-side walk of the same
+file gives. `-43` on `Read Me` is right — the disk has no such file — and
+the bullet in the volume name is MacRoman `0xA5` carried through as a
+byte and drawn as the Macintosh that named the disk drew it.
+
+*Seen on both mounts and not yet attributed:* between `_MountVol` and the
+probe's first call, something opens a working directory, tries two
+`_Open`s that answer `-43`, and closes the directory again —
+`1=0 40960=-43 40960=-43 2=0` in the trace. A system component asking
+the new volume for two files it has not got, most likely the Desktop
+Manager; harmless, and worth naming when the Finder is on the machine.
+
 **And the drive need not be marked foreign.** The same enabled stub with
 `dQFSID` left at 0 — the drive queue entry exactly as the driver builds
 it, `InformFSM` never sent:

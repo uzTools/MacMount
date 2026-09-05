@@ -169,8 +169,9 @@ static MMStatus parse_entry(MMMfsDir *dir, uint16_t pos, MMMfsEntry *out,
     out->createDate     = mm_be32(e + DE_CRDAT);
     out->modifyDate     = mm_be32(e + DE_MDDAT);
 
-    mm_copy(out->type,    e + DE_USRWDS,     4);
-    mm_copy(out->creator, e + DE_USRWDS + 4, 4);
+    mm_copy(out->type,       e + DE_USRWDS,     4);
+    mm_copy(out->creator,    e + DE_USRWDS + 4, 4);
+    mm_copy(out->finderInfo, e + DE_USRWDS,    16);
     mm_copy(out->name,    e + DE_NAME + 1,   nameLen);
     out->nameLen = nameLen;
 

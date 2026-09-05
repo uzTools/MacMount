@@ -41,6 +41,7 @@
 #include "mm_drvr.h"
 #include "mm_defer.h"
 #include "mm_mac.h"
+#include "mm_fsm.h"
 #include "mm_bytes.h"
 
 /*
@@ -481,9 +482,7 @@ void mm_extfs_seen(void *pb, long selector)
 #define kFSMCompEnableMask  0x80000000L
 #define kHFSCIDoesHFSMask   0x00800000L
 
-#define kMMProbeFSID        0x4D4D    /* 'MM'; unregistered, and a
-                                         duplicate would say so with -435 */
-#define kMMProbeFSStack     8192L
+#define kMMProbeFSID        MM_FSM_FSID
 #define kMMProbeIDSector    2L        /* where an MFS master directory
                                          block lives, which is the sector
                                          FSM would hand us to identify it */
@@ -530,54 +529,7 @@ typedef struct MMFSDRec {
 static MMFSDRec gFSD;
 static Ptr      gFSDStack;
 static Ptr      gFSDGlobals;
-static long     gFSMCommCalls  = -1;
-static long     gFSMCommMsg    = -1;
-static long     gFSMHFSCalls;
-static long     gFSMHFSSelect;
 static long     gFSMInstallErr;
-
-/*
- * FSM talks to a foreign file system here first: ffsIDDiskMessage (2) is
- * "identify the volume about to be mounted", which is the call this whole
- * probe exists to see arrive.
- */
-static pascal OSErr fsm_comm_proc(short message, void *pb, void *globals);
-static pascal OSErr fsm_comm_proc(short message, void *pb, void *globals)
-{
-    (void)pb; (void)globals;
-
-    if (gFSMCommCalls < 0)
-        gFSMCommCalls = 0;
-    gFSMCommCalls++;
-    if (gFSMCommCalls == 1)
-        gFSMCommMsg = (long)message;
-
-    /* A message this stub does not handle gets the answer the guide
-       requires for one -- fsmUnknownFSMMessageErr -- and the two that
-       ask "is this yours?" get extFSErr: not ours.  Declining is the
-       second half of the measurement, as it is in mm_extfs.S. */
-    if (message == 2 || message == 5)      /* ffsIDDiskMessage, ffsIDVolMount */
-        return extFSErr;
-    if (message == 0)                       /* ffsNopMessage */
-        return noErr;
-    return (OSErr)-438;
-}
-
-/* And this is where File Manager requests would arrive if we claimed a
-   volume.  Recorded for the same reason and never expected to fire while
-   the comm proc above says the volume is not ours. */
-static pascal OSErr fsm_hfsci_proc(void *vcb, short selectCode, void *pb,
-                                   void *globals, short fsid);
-static pascal OSErr fsm_hfsci_proc(void *vcb, short selectCode, void *pb,
-                                   void *globals, short fsid)
-{
-    (void)vcb; (void)pb; (void)globals; (void)fsid;
-
-    gFSMHFSCalls++;
-    if (gFSMHFSCalls == 1)
-        gFSMHFSSelect = (long)selectCode;
-    return extFSErr;
-}
 
 /*
  * _FSMDispatch: the selector in D0, one argument in A0, the result in D0.
@@ -624,10 +576,11 @@ static Boolean fsm_install_stub(short imageVRef)
      * that stack when it dispatches -- an application heap block is the
      * wrong lifetime for the first and the wrong place for the second.
      */
-    gFSDStack = NewPtrSys(kMMProbeFSStack);
-    gFSDGlobals = NewPtrSys(256L);
+    gFSDStack   = NewPtrSys(MM_FSM_STACK_BYTES);
+    gFSDGlobals = NewPtrSys((Size)mm_fsm_globals_bytes());
     if (gFSDStack == 0 || gFSDGlobals == 0)
         return false;
+    mm_fsm_init((MMFsmGlobals *)gFSDGlobals);
 
     mm_zero(&gFSD, (uint32_t)sizeof(gFSD));
     gFSD.fsdLength      = (short)sizeof(gFSD);
@@ -635,12 +588,12 @@ static Boolean fsm_install_stub(short imageVRef)
     gFSD.fileSystemFSID = kMMProbeFSID;
     BlockMoveData("\pMacMount probe", gFSD.fileSystemName, 15);
     gFSD.fileSystemGlobalsPtr = gFSDGlobals;
-    gFSD.fileSystemCommProc   = (ProcPtr)fsm_comm_proc;
+    gFSD.fileSystemCommProc   = (ProcPtr)mm_fsm_comm;
 
     gFSD.fsdHFSCI.compInterfMask = kFSMCompEnableMask | kHFSCIDoesHFSMask;
-    gFSD.fsdHFSCI.compInterfProc = (ProcPtr)fsm_hfsci_proc;
-    gFSD.fsdHFSCI.stackTop  = gFSDStack + kMMProbeFSStack;
-    gFSD.fsdHFSCI.stackSize = kMMProbeFSStack;
+    gFSD.fsdHFSCI.compInterfProc = (ProcPtr)mm_fsm_hfsci;
+    gFSD.fsdHFSCI.stackTop  = gFSDStack + MM_FSM_STACK_BYTES;
+    gFSD.fsdHFSCI.stackSize = MM_FSM_STACK_BYTES;
     gFSD.fsdHFSCI.stackPtr  = gFSD.fsdHFSCI.stackTop;
     gFSD.fsdHFSCI.idSector  = kMMProbeIDSector;
 
@@ -718,6 +671,42 @@ static void fsm_enable_stub(void)
     gFSMEnableErr = (long)fsm_set_info();
 }
 
+/* How many calls the file system has answered, whether it has a volume
+   up, and the last few select codes with what each returned -- so that
+   a mount that fails inside the File Manager says which call it was. */
+static void say_fsm_state(void)
+{
+    MMFsmGlobals  *g = (MMFsmGlobals *)gFSDGlobals;
+    unsigned char  line[90];
+    unsigned char  num[16];
+    short          n = 0, k, sel, err;
+    int            i;
+
+    if (g == 0)
+        return;
+    say2("fsm calls       ", mm_fsm_calls(g));
+    say2("fsm mounted     ", (long)mm_fsm_mounted(g));
+    for (i = 0; mm_fsm_trace(g, i, &sel, &err); i++) {
+        if (n > 62) {
+            line[0] = (unsigned char)n;
+            next_line();
+            DrawString(line);
+            n = 0;
+        }
+        NumToString((long)(unsigned short)sel, num);
+        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
+        line[++n] = '=';
+        NumToString((long)err, num);
+        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
+        line[++n] = ' ';
+    }
+    if (n > 0) {
+        line[0] = (unsigned char)n;
+        next_line();
+        DrawString(line);
+    }
+}
+
 static void say_fsm_list(void)
 {
     static MMFSDRec rec;
@@ -755,6 +744,7 @@ static void say_fsm_list(void)
     }
 }
 
+static void fsm_remove_stub(void) __attribute__((unused));
 static void fsm_remove_stub(void)
 {
     (void)fsm_trap(kFSMRemoveFS, (unsigned long)kMMProbeFSID);
@@ -1728,16 +1718,12 @@ static void run(void)
 
         if (fsmOn || gFSMInstallErr != 0) {
             say2("fsm install err ", gFSMInstallErr);
-            say2("fsm comm calls  ", gFSMCommCalls);
-            if (gFSMCommCalls > 0)
-                say2("fsm comm msg    ", gFSMCommMsg);
-            if (gFSMHFSCalls > 0) {
-                say2("fsm hfsci calls ", gFSMHFSCalls);
-                say2("fsm hfsci sel   ", gFSMHFSSelect);
-            }
+            say_fsm_state();
         }
-        if (fsmOn)
-            fsm_remove_stub();
+        /* The file system stays installed for the run: RemoveFS here
+           would pull it out from under the volume it has just mounted,
+           before the read-through below.  The machine is thrown away
+           after the run, so nothing needs it removed. */
 
         if (gExtFSCalls >= 0)
             say2("extfs calls     ", gExtFSCalls);

@@ -54,6 +54,7 @@ void test_mfs(void)
     CHECK_EQ(ent.fileNum, 1);
     CHECK_STR(ent.type, "TEXT");
     CHECK_STR(ent.creator, "ttxt");
+    CHECK(memcmp(ent.finderInfo, "TEXTttxt", 8) == 0);
     CHECK_EQ(ent.dataBytes, sizeof(kFixtureText) - 1);
     CHECK_EQ(ent.rsrcBytes, 0);
     CHECK_EQ(ent.rsrcStartBlock, 0);

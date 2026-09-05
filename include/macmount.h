@@ -1314,6 +1314,8 @@ typedef struct {
     uint8_t  flags;             /* flFlags: bit 0 is the locked bit  */
     char     type[5];           /* from flUsrWds, NUL-terminated     */
     char     creator[5];
+    uint8_t  finderInfo[16];    /* flUsrWds whole: the FInfo a file
+                                   system hands back as ioFlFndrInfo */
     uint16_t dataStartBlock;    /* flStBlk; 0 when the fork is empty */
     uint32_t dataBytes;         /* flLgLen  */
     uint32_t dataPhysBytes;     /* flPyLen  */

@@ -2107,3 +2107,41 @@ reader and without it, because `--gc-sections` drops what nothing calls;
 `driver/` and `mac/mm_mac.c` are byte for byte what they were, the
 experiment fields having been taken back out once measured unnecessary.
 MMProbe, an application, 68224 → 68864.
+
+## M67 — MFS mounts on a system that removed it
+
+`mac/mm_fsm.c` is a file system for Apple's File System Manager: read-only,
+one directory, MFS through `src/mm_mfs.c`, the disk through our own driver
+at volume byte offsets exactly as the ROM's HFS reads a drive. Every byte
+of its memory comes from the globals pointer FSM hands back on each call
+and from the extension FSM allocates behind each VCB — no C globals, no
+allocation after install — so that the driver's rules already hold and a
+different host is a matter of who allocates the block.
+
+It answers about twenty of the select codes FSM can dispatch: mount and
+unmount; volume info flat and HFS; file info and catalog info by index
+and by name; open of either fork by name, read, close, the three mark
+calls; `GetFCBInfo`, `MakeFSSpec`, a minimal `GetVolParms`; working
+directories through FSM's own `UTAllocateWDCB`. The rest answer
+`paramErr`. It presents the volume with an HFS signature and a root
+directory of ID 2, because a Finder that has never met MFS is the reason
+the code runs.
+
+**Mac OS 8.1 mounted `mfs_400k.img` on the first run** and read `Read Me`
+back through the probe's own read-through path — the one that proved HFS
+— and then mounted `fixtures/real/BCSUtilities3.image`, a floppy a
+Macintosh wrote in 1986, and listed its root in the disk's own order.
+`PBUnmountVol` went through the file system both times and answered `0`.
+
+Two things learned on the way and kept: FSM installs a component switched
+OFF, and `SetFSInfo` with the enable bit is what switches it on — eight
+silent runs were that one call; and the drive queue entry needs nothing
+from the driver, because with `dQFSID` zero the ROM tries, Foreign File
+Access tries, and then FSM asks us.
+
+*Runs:* Mac OS 8.1, both images; the host suite and `qemu-m68k` for the
+reader's new Finder-info field. *Cost:* nothing resident. The cdev is
+49386 bytes, unchanged; the driver is byte for byte `main`'s. MMProbe, an
+application, is 73856. Where the file system will live when it is not
+the probe is `OPEN_ITEMS.md` §2.9's third remaining item, and it is not
+simply the driver.
