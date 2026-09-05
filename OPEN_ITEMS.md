@@ -279,44 +279,28 @@ Nothing is open on the file system axis but §2.9. On the container axis:
   sentence it produces is held to the panel's width by
   `tests/unit_text.c` instead.
 
-### 2.9 MacMount's drive and MFS File Access have not met
+### 2.9 An MFS image, on an MFS-less system
 
 MFS mounts and reads on every System a Macintosh Plus can run, and not on
-Mac OS 8: Apple took MFS out of the File Manager, so `-58`, and there is
-no code path of ours to disable. The window exactly: **7.5.5 and earlier
-read and write, 7.6 and 7.6.1 read only, 8.0 and later nothing.** Mac OS
-7.6 needs a 68030, so every System the floor target can run is inside the
-read/write window and the loss appears only on machines that by
-definition are not the floor target.
+Mac OS 8: Apple took MFS out of the File Manager. The window exactly:
+**7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and
+later nothing.** Mac OS 7.6 needs a 68030, so every System the floor
+target can run is inside the read/write window.
 
-What closes it on 8 and 9 is **MFS File Access**, a separate repository
-beside this one: a system extension for Apple's File System Manager that
-mounts MFS volumes on any drive, under the 0BSD licence, sharing
-`src/mm_mfs.c` and `src/mm_bytes.h` with this one byte for byte. It
-installs from the Extensions folder and has been driven through a Finder
-on Mac OS 8.1 and on 9.2.2 — disk on the desktop, window listing, Get
-Info, a document opened in SimpleText, Put Away. The panel names it in
-the sentence a refused MFS mount produces; it is **not** in the Install
-button's list, and `src/mm_text.c` says at length why not.
+Above it, what reads an MFS volume is **MFS File Access**, a separate
+product the user installs. MacMount presents the drive; that mounts the
+volume on it. Both halves have run together on Mac OS 9.2.2 and the
+result is in `VERIFIED.md`, so nothing on this axis is open — the entry
+stays only to say where the boundary is, because it is the one place
+MacMount depends on software that is not MacMount:
 
-**What is open is the pairing.** Every one of those runs mounted a disk
-the machine already had — a floppy image in the Quadra's drive, a CD-ROM
-on the G4. Nobody has yet pointed this panel at an MFS image and had the
-extension mount the drive **this driver** puts in the queue, which is the
-combination the two programs exist for. Nothing suggests it will not
-work: the extension mounts whatever FSM offers it, and this driver's
-entry is offered like any other. It has not been run, and until it is,
-"MacMount mounts an MFS image on Mac OS 8" is a deduction from two
-results rather than a result.
-
-*Settled, and no longer written out here:* which of four routes to take —
-an external file system in `ToExtFS`, a File Access module, a file system
-for the File System Manager, or converting the image — and the cost of
-each. The third was taken, next door. The file system this repository
-hosted inside MMProbe, and the descriptor that installed it, were the
-scaffolding that answered "will FSM dispatch to a file system of ours at
-all"; both are deleted now that a real one has met a Finder, and what
-they measured is in `VERIFIED.md` and stands.
+- MacMount reads an MFS **master directory block** and nothing else, to
+  name the volume in a row. `src/mm_mfs.c` is that and no more.
+- Everything after the mount is the File Manager's and the file
+  system's. No file, no build step and no version is shared.
+- Without it the panel refuses in words — *"The system refused: error
+  -58. Mac OS 8 removed MFS. Install MFS File Access."* — which is also
+  measured.
 
 And one smaller thing: **fragmentation has not been run on an MFS
 image**, and there is reason to think it need not be — a host file's

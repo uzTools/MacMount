@@ -45,7 +45,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools"))
 
-from bootcd import build                                   # noqa: E402
+from bootcd import PARTITION, build, hfs                   # noqa: E402
 from disk import template_path                             # noqa: E402
 from ditl import alert_ok, centre, rects                   # noqa: E402
 from mac99 import Machine                                  # noqa: E402
@@ -244,13 +244,35 @@ def type_ahead(name):
     """Enough of a name to select it, as keys.
 
     Standard File and the Finder both select by what has been typed, so
-    the same five characters serve either.
+    the same characters serve either.
+
+    A PREFIX, and that is the whole of the care needed here.  This kept
+    the first five alphanumerics and dropped everything else, which is
+    right for `Test Volume` -- the space falls past the fifth character,
+    so "testv" never meets it -- and wrong for `MFS Disk`, where it types
+    "mfsd" at a name whose fourth character is a space.  Measured twice:
+    it selected nothing, Command-O opened the Trash, and the frame was of
+    a step that had not happened.  So a space is `spc`, and anything that
+    is neither a letter, a digit nor a space ends the prefix rather than
+    being skipped over.
     """
-    return tuple(c.lower() for c in name[:5] if c.isalnum())
+    keys = []
+    for c in name[:8]:
+        if c == " ":
+            keys.append("spc")
+        elif c.isalnum():
+            keys.append(c.lower())
+        else:
+            break
+    return tuple(keys)
 
 
 # The volume inside the image, which is what a successful mount puts on
-# the desktop.  Matches the fixture every tier uses.
+# the desktop.  Matches the fixture every tier uses -- and --volume-name
+# is for the images that are not it: an MFS fixture's volume is called
+# `MFS Disk`, and a run that typed `Test Volume` at the desktop selected
+# nothing, opened the Trash instead, and photographed a step that had not
+# happened.
 VOLUME_NAME = "Test Volume"
 
 
@@ -603,6 +625,22 @@ def main():
                          "they look")
     ap.add_argument("--host-volume", default="untitled",
                     help="what Drive Setup called that disk's volume")
+    ap.add_argument("--volume-name", default=VOLUME_NAME,
+                    help="the volume INSIDE the image, which is what the "
+                         "desktop is asked for by name after a mount")
+    ap.add_argument("--extension", default=None,
+                    help="a MacBinary system extension to put in the boot "
+                         "CD's Extensions folder.  There is one thing this "
+                         "is for: MFS File Access, so that an MFS image "
+                         "has something on the machine able to read one. "
+                         "MacMount presents the drive; what mounts a "
+                         "volume on it is the File Manager and whatever "
+                         "file systems are installed, and for MFS on Mac "
+                         "OS 8 and 9 that is a separate product the user "
+                         "installs.  Run it both ways: the pairing is the "
+                         "claim, and the run WITHOUT this is the one that "
+                         "says the panel fails in words rather than in "
+                         "some other way")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
     ap.add_argument("--seconds", type=float, default=35.0,
                     help="host seconds to wait AFTER the menu bar appears; "
@@ -654,6 +692,16 @@ def main():
                    startup=[(args.cdev, "MacMount")],
                    root=[(args.image, "Test.img")],
                    folder=folder)
+
+    if args.extension:
+        # Into the System Folder of the disc bootcd.build has already
+        # copied.  It has no argument for this because it owns the edits
+        # MacMount needs of its own, and an extension of somebody else's
+        # is not one of them.
+        hfs("hmount", cd, PARTITION)
+        hfs("hcopy", "-m", os.path.abspath(args.extension),
+            ":System Folder:Extensions:MFS File Access")
+        hfs("humount")
 
     disks = []
     if args.host_disk:
@@ -778,7 +826,7 @@ def main():
         # walked the catalog as well.  Every tier below shows this; on
         # this one it is the only evidence available, because the probe
         # cannot build an HFS+ test disk — nothing on Linux writes one.
-        select_on_desktop(mac, VOLUME_NAME)
+        select_on_desktop(mac, args.volume_name)
         mac.key("meta_l-o")
         mac.shot(stem + "-8-volume-open.png", settle=4.0)
 
@@ -809,7 +857,7 @@ def main():
             # the same teardown; what it does not exercise is the drag,
             # which two other tiers do.
             mac.click(*VOLUME_WINDOW_CLOSE)
-            select_on_desktop(mac, VOLUME_NAME)
+            select_on_desktop(mac, args.volume_name)
             mac.shot(stem + "-9-selected.png", settle=1.5)
             mac.key("meta_l-y")
             # Mac OS 9 asks first, as Mac OS 8 does: "…really want to

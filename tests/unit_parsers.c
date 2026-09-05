@@ -280,7 +280,7 @@ void test_hfs(void)
         CHECK_EQ(mm_mfs_parse_mdb(img + 1024, len - 1024, &mfs), kMMOk);
         CHECK_STR(mfs.volName, "MFS Disk");
         CHECK_EQ(mfs.allocBlockSize, 1024);
-        CHECK_EQ(mfs.dirStartBlock, 4);
+        CHECK_EQ(mfs.allocBlockCount, 391);
         /* An MFS block is not an HFS block, whatever the signature. */
         CHECK_EQ(mm_hfs_parse_mdb(img + 1024, len - 1024, &hfs),
                  kMMErrNotFound);

@@ -179,6 +179,11 @@ void test_detect(void)
     CHECK_EQ(info.fs, kMMFSMFS);
     CHECK_EQ(info.fsFound, MM_FSBIT_MFS);
     CHECK_STR(info.volName, "MFS Disk");
+    /* Through detection, because that is the only route left to the MFS
+       master directory block: 391 allocation blocks of 1024.  What used
+       to check the parse directly went with the directory reader, which
+       is MFS File Access's now. */
+    CHECK_EQ(info.fsBytes, 391u * 1024u);
 
     /* ---- An Apple Partition Map. ---- */
 

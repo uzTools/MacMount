@@ -27,6 +27,14 @@ MacLinkPlus), and period authenticity is part of the point. It is a
 sibling to **MacExtract**, an unarchiver for the same platforms, and to
 **MFS File Access**, which puts MFS back on Mac OS 8 and 9.
 
+**A sibling is a separate program, not a shared library.** MacMount and
+MFS File Access meet at a drive queue entry: this presents an image as a
+drive, that mounts an MFS volume on one, and neither is built, shipped or
+versioned with the other. No source is shared — there was a rule keeping
+two files byte for byte identical across the two repositories, and it is
+gone with the code it governed (`OPEN_ITEMS.md` §2.9). What MacMount
+reads of MFS is the master directory block, to name the volume in a row.
+
 **A sibling project is NAMED, never linked.** No URL, no account, no
 "see github.com/…" — here, in the source, or in any of the five
 documents. Where a thing is hosted is the part that rots: a host can be

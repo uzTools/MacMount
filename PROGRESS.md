@@ -2067,8 +2067,9 @@ is `kMMErrCorrupt`, never a short fork — decision 19 on a new capture
 path — and one longer than the volume has blocks has looped and says so.
 `MMMfsVolume` gained the numbers a presenting file system needs and a
 reader does not (`drAlBlSt`, `drNmFls`, `drFreeBks`, `drCrDate`,
-`drAtrb`), and `mm_mfs_dir_index` counts from 1 because `ioFDirIndex`
-does. What says the format is Apple's rather than ours is
+`drAtrb`), and the by-index lookup counts from 1 because `ioFDirIndex`
+does.  *(All of that is MFS File Access's now, and this repository keeps
+only the master directory block — see OPEN_ITEMS 2.9.)* What says the format is Apple's rather than ours is
 `fixtures/real/BCSUtilities3.image`, a 1986 user-group floppy: its own
 header says 27 entries, the walk finds 27, by index as well as in
 sequence, and every fork's chain covers its length.

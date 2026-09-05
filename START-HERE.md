@@ -50,8 +50,8 @@ proposed and refused for a reason that is not obvious.
 
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
-§2.4 writing (parked), §2.7 the log reader, §2.8 image formats, §2.9 MFS on
-Mac OS 8 and 9, §2.10 dragging a file onto the panel, §2.11 the image file
+§2.4 writing (parked), §2.7 the log reader, §2.8 image formats, §2.9 the MFS
+boundary, §2.10 dragging a file onto the panel, §2.11 the image file
 on Mac OS 9, §2.12 the row icons (design only).
 
 So a section there is work to do. What has been *done* is in `VERIFIED.md`

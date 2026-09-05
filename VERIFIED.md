@@ -1807,6 +1807,74 @@ sentence is shorter than the old one. Decision 34 asks for a floor run
 when a resident structure grows; this one shrank, and the number is here
 rather than the assumption.
 
+## An MFS image, mounted through this driver, on Mac OS 9.2.2
+
+The one thing the two programs are for and neither had run. Every MFS
+mount either had measured was of a disk the machine already had; nobody
+had pointed this panel at an MFS image and had MFS File Access mount the
+drive **this driver** puts in the queue.
+
+`tools/qemu/panel.py --image fixtures/mfs_400k.img --extension "MFS File
+Access.bin" --volume-name "MFS Disk"`, Mac OS 9.2.2 on the emulated G4:
+
+    Test.img   Raw image, MFS, 400K        [Unmount]
+    MFS Disk on the desktop
+    window:  MFS Disk, padlocked, 1 item, 390 K available, Read Me
+
+So the whole chain runs: an image file on a disc, this driver's synthetic
+drive queue entry, the File Manager declining MFS to the File System
+Manager, a file system nobody here wrote installed as an extension, and
+the Finder listing what is inside. (`build/qemu/pair-with-7-mounted.png`,
+`pair-listing-8-volume-open.png`)
+
+**And the control, which is the half that matters when the user has not
+installed anything.** The same run with no extension: the panel loads the
+image, says what it is, and the mount is refused in words —
+
+    The system refused: error -58. Mac OS 8 removed MFS. Install
+    MFS File Access.
+
+    Path: extents + Device Manager, 2K buffer. asunc
+    Driver: readasy 2 1; readnow 2 0; unmount 5 0
+
+— which is a refusal with something to do about it, not a number.
+(`build/qemu/pair-without-7-mounted.png`)
+
+*Two things the harness had to be taught, and one of them twice.* Icons
+are selected by typing their name, and `type_ahead` kept the first five
+ALPHANUMERICS: right for `Test Volume`, where the space falls past the
+fifth character, and wrong for `MFS Disk`, where it types `mfsd` at a
+name whose fourth character is a space. It selected nothing, Command-O
+opened the Trash, and the frame was of a step that had not happened —
+in this harness and, earlier the same day, in the one next door. A space
+is `spc` now, and a character that cannot be typed ends the prefix rather
+than being skipped. `--volume-name` is the other: the volume inside the
+image is not always `Test Volume`.
+
+## The two programs, separated
+
+`src/mm_mfs.c` was the whole MFS reader — directory, block map, fork
+chains — kept byte for byte identical with the copy MFS File Access
+carries, by a rule in `CLAUDE.md`. **MacMount called forty lines of it**:
+the master directory block, which is what says a volume is MFS and gives
+the panel a name and a size. Everything else was another program's code
+held here against a promise of sameness.
+
+It is forty lines now. The directory reader, its tests and the
+`mm_mfs.h` shim that existed only to make the file identical are deleted,
+and `src/mm_bytes.h` includes `macmount.h` like everything else here.
+Neither program is built, shipped or versioned with the other; they meet
+at a drive queue entry.
+
+**Measured, because a resident structure changed size:** the cdev is
+**49204** bytes, from 49408. Not the reader coming out — `--gc-sections`
+had always dropped what nothing called, which OPEN_ITEMS had measured and
+said. The 204 bytes are the master directory block parse filling four
+fields instead of eleven, and `MMMfsVolume` being four fields instead of
+eleven. The host suite is 405845 checks, from 406545: the 701 that went
+are exactly the reader's, which is the number MFS File Access's own suite
+reports.
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it

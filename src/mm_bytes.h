@@ -13,10 +13,14 @@
 #ifndef MM_BYTES_H
 #define MM_BYTES_H
 
-/* The status codes the helpers at the bottom return.  In MacMount this
-   is a shim to macmount.h; in MFS File Access it is the reader's own
-   header.  Included here so that nothing depends on include order. */
-#include "mm_mfs.h"
+/* The status codes the helpers at the bottom return.  Included here so
+   that nothing depends on include order.
+
+   It used to include a one-line `mm_mfs.h` shim, so that this file could
+   be byte for byte the one MFS File Access carries, where that name is a
+   header of its own.  The two programs share no source now -- see
+   src/mm_mfs.c -- so this says what it means. */
+#include "macmount.h"
 
 #include <stdint.h>
 
