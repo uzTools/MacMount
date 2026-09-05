@@ -1374,7 +1374,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """Mount the SECOND image, from its own row, with nothing else up.
 
         Not mount_second_row, which belongs to --both and dismisses the
-        floor's "room for one volume at a time" box after it: here there
+        floor's "cannot mount any more images" box after it: here there
         is no first volume, so the mount succeeds and there is no box.  A
         step that put a click where an OK button was not would land it in
         the list.
@@ -1475,12 +1475,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("row-1-selected", settle=1.5)
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-both", settle=3.0)
-        # On the floor this is where the panel says the machine has room
-        # for one volume at a time, and that is a box to put away: the
-        # driver was given ONE mount slot at Open, because taking a second
-        # would have left the File Manager without the system heap to
-        # mount a volume in.  System 7's heap grows, so it took four and
-        # this mounts and says nothing.
+        # On the floor this is where the panel says it cannot mount any
+        # more images, and that is a box to put away: the driver was
+        # given ONE mount slot at Open, because taking a second would
+        # have left the File Manager without the system heap to mount a
+        # volume in.  System 7's heap grows, so it took four and this
+        # mounts and says nothing.
         if system in ("4", "6"):
             dismiss("second-mount-refused", logged=True)
 

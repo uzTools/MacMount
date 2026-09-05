@@ -744,8 +744,16 @@ and what tells you when a new situation is the same shape.
     a mount slot at Open only if the heap will still give up
     `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for and handed
     straight back — and a mount past what it took is refused with
-    `fBsyErr`, which the panel says as "This machine has room for one
-    volume at a time."
+    `fBsyErr`, which the panel says as "Cannot mount any more images.
+    Unmount one first and try again."
+
+    *One refusal, and no number in it.* That sentence used to say the
+    machine had room for one volume at a time — true at the floor, where
+    Open gets one slot, and false above it, where it gets four: a fifth
+    mount on System 7 told the user to unmount "the other one" with four
+    volumes up. The capacity is the machine's answer and it varies, so
+    the message that reports it must not state it. There is one message
+    for this and there is not to be a second.
 
     *A free-space threshold was tried instead and was wrong.* Refusing a
     mount when the largest free block was under 4 KB looked like the same

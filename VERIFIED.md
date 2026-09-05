@@ -1045,10 +1045,19 @@ row 0's would have mounted nothing and looked identical from outside.
 
 The refused cell is the measurement, not a gap: the System 6 system heap
 is fixed at boot and has room for one mounted volume, so `.MacMount` took
-**one mount slot** at Open and the panel says **"This machine has room for
-one volume at a time. Unmount the other one first."** and stays up. Before
-that gate existed the same click filled the screen with stripes — at 1 MB
-and, identically, at 4 MB.
+**one mount slot** at Open and the panel says **"Cannot mount any more
+images. Unmount one first and try again."** and stays up. Before that gate
+existed the same click filled the screen with stripes — at 1 MB and,
+identically, at 4 MB.
+
+*The sentence used to name a number and has stopped.* It read "This
+machine has room for one volume at a time", which is what the floor
+measured and what a machine above the floor contradicts: Open asks for
+four slots and a System 7 heap gives them, so a fifth mount there would
+have been refused with a sentence describing a machine that mounts one.
+The photograph above is the new wording on the screen it belongs to, at
+the floor, where both sentences would have been true — which is the point
+of changing it there rather than where the old one was wrong.
 
 *Run again on 6.0.8 at the floor, and this time the driver's own log says
 the number rather than the panel's sentence implying it:*
@@ -1885,7 +1894,7 @@ image, says what it is, and the mount is refused in words —
     The system refused: error -58. Mac OS 8 removed MFS. Install
     MFS File Access.
 
-    Path: extents + Device Manager, 2K buffer. asunc
+    Path: extents + Device Manager, 2K buffer, async
     Driver: readasy 2 1; readnow 2 0; unmount 5 0
 
 — which is a refusal with something to do about it, not a number.

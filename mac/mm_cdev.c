@@ -3026,11 +3026,18 @@ static void do_mount(MMPanel *pan, short index)
              * allocations, so that is a machine that stops rather than an
              * error (MACOS-NOTES.md).
              *
-             * So the sentence is about the machine and not about the
-             * driver's array, because that is what is true.
+             * THE SENTENCE THEREFORE HOLDS NO NUMBER, and that is the
+             * whole of it.  It used to say the machine had room for one
+             * volume at a time, which is true at the floor and false
+             * everywhere else: Open asks for four slots and a System 7
+             * heap gives them, so a fifth mount there met a sentence
+             * telling the user to unmount "the other one" when four were
+             * up.  One refusal, worded so that it is right on every
+             * machine, rather than a count the panel would have to fetch
+             * out of the driver's block and keep true.
              */
-            pset(s, "This machine has room for one volume at a time. "
-                    "Unmount the other one first.");
+            pset(s, "Cannot mount any more images. Unmount one first and "
+                    "try again.");
         } else {
             const char *hint =
                 (err == noMacDskErr || err == extFSErr)
