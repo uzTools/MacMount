@@ -1981,6 +1981,112 @@ an image and mounts it, unchanged (`build/vmac/panel-sys6-07-mounted.png`).
 The floor pays 204 bytes for a sentence it can never show, which is what
 one binary for every machine costs and is cheaper than two.
 
+## Somebody else's mounter, on the same machine
+
+MountImage 1.2ß2 is an INIT/cdev by Steve Christensen that mounts Disk
+Copy 4.2 images, and decision 19 is written about a failure of its 1.2ß2
+extent capture. It had never been *run* here. `tools/vmac/mountimage.py`
+runs it on the machine our own runs use — Mini vMac, Macintosh Plus,
+System 6.0.8, 1 MB, the same ROM and the same stripped System Folder —
+and points MMLog at it afterwards, which is our instrument reading
+somebody else's machine.
+
+*What it is:* a resource fork and nothing else, 11793 bytes, type `cdev`
+creator `imgD`, the file dated 11 September 1992, out of a StuffIt
+archive whose MD5 the harness checks (`d971ba073e2a7e7a87b84f0e351285b1`,
+as listed by Macintosh Garden).
+
+| System 6.0.8, Macintosh Plus, 1 MB | MountImage 1.2ß2 | MacMount |
+|---|---|---|
+| slots its panel offers | 8 | 6 loaded, and `maxMounts` mounted |
+| **volumes mounted at once** | **7** | **1** |
+| what stops it | the Finder's own alert, "There isn't enough Finder memory to work with the disk", and the machine runs on | our refusal, and — with the gate lifted — a screen full of stripes |
+| how an image is found | Standard File filtered by type and creator: our four Disk Copy images were **invisible** to it until `hattrib -t dImg -c dCpy` | by content, untyped files and all |
+| what it offers | "allow changes to the disk image", a checkbox beside the file list | read-only, always (decision 35) |
+| a mounted image | disappears from its file list, and its row shows a padlock | stays in the list, its row says Unmount |
+
+*Its own ReadMe says four.* That is version 1.1ß3's, which is the one
+that ships documentation — "click on any of the four icons" — and 1.2ß2's
+panel draws eight. The measurement is the screen, not the document.
+
+### What the system heap actually holds
+
+The same instrument on both machines: MMLog's `sys heap` line, read with
+the Finder quit and the mounter's panel closed, so the only difference
+between the rows is what each program leaves resident.
+
+| MMLog, System 6.0.8, 1 MB, Finder quit | free | largest block |
+|---|---|---|
+| stock machine, nothing installed, nothing mounted | 15180 | 15090 |
+| MountImage installed, nothing mounted | 12416 | 7110 |
+| MountImage, **one** volume mounted | 12106 | 7110 |
+| `.MacMount` installed, one volume mounted | **4318** | **2268** |
+
+**The whole free system heap on this machine is about fifteen kilobytes.**
+MountImage costs about 2764 bytes of it. We cost about ten and a half:
+the `DRVR` is 5707 bytes of code and `MMDriver` is about 6.1 KB of state,
+both allocated once and never given back. A mounted volume itself is
+cheap — 310 bytes on their machine, and on ours the first mount came out
+of it with *more* free than it went in with, because something purgeable
+went when the File Manager allocated.
+
+*So "the System 6 system heap has room for one mounted volume, not two"
+was never a fact about the machine.* It is a fact about this program's
+footprint, and the machine holds seven of somebody else's volumes. The
+claim in `MACOS-NOTES.md` is narrowed to say so.
+
+**What did not change is the refusal.** Decision 40's gate is live and
+current: a build with `MM_DRVR_MAX_MOUNTS` at 2 and the reserve dropped
+to 512 takes two slots on the floor, mounts the first volume, and the
+second `PBMountVol` fills the screen with stripes — today's build, after
+decision 36 gave 3280 bytes back. The panel's own numbers either side of
+those mounts, with the Finder resident and the panel open:
+
+| | free | largest |
+|---|---|---|
+| driver Open, nothing mounted | 5752 | 3406 |
+| before mount 1 | 3152 | 2508 |
+| after mount 1 | 3920 | 3276 |
+| **before mount 2** | **2842** | **2198** |
+| after mount 2 | — | the machine is gone |
+
+2508 was enough and 2198 was not, which is decision 40's "a few hundred
+bytes apart and opposite in meaning" measured a second time, on a
+different build, with the numbers moved and the meaning unchanged.
+
+*Purging first does not help, and it is worth knowing why.* `MaxMem` on
+the system zone before the mount — compaction and purging together —
+raised the free total from 3152 to 4674 and **lowered** the largest block,
+2508 to 2328. A System 6 system heap is mostly non-relocatable: drivers,
+control blocks, the things a Memory Manager cannot move. There is nothing
+to compact, and the block a mount needs is contiguous.
+
+### Two volumes at the floor, and what they cost
+
+**The capacity is a budget.** Three constants, halved, on a branch and
+never on main — `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, `MM_DRVR_LOG_BYTES`
+2048 → 1024, `MM_MAX_EXTENTS` 64 → 32 — and the floor takes two mount
+slots and mounts both volumes.
+
+| System 6.0.8, Plus, 1 MB, panel open, Finder resident | shipped | halved |
+|---|---|---|
+| slots taken at Open | 1 | **2** |
+| heap at Open | 5752 / 3406 | 5048 / **4262** |
+| before mount 1 | 3152 / 2508 | 5048 / 4262 |
+| before mount 2 | 2842 / 2198 | 6168 / **4370** |
+| mount 2 | screen full of stripes | **`err 0`**, 5858 / 4060 |
+| the Finder's answer | one volume | **two icons on the desktop** |
+| the driver's log | `open -32 1`, one `mount` | `open -32 2`, `mount 7 1600` **and** `mount 8 1600` |
+| MMLog afterwards | 4318 / 2268, one volume | 5812 / 3346, two volumes |
+
+*What it costs is the half a user can feel, which is why it is a decision
+and not a patch.* `MM_MAX_EXTENTS` 32 halves how fragmented an image may
+be before it is refused by name (decision 19), and a 1 KB bounce buffer
+halves what a read carries. Decision 36 spent 1344 bytes the other way —
+64 extents and a 2 KB buffer — on exactly this trade-off, deliberately.
+The measurement says what the other side of that trade buys: a second
+volume at the floor. It does not say which is worth more.
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it

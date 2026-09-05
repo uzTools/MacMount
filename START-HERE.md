@@ -43,6 +43,11 @@ row will mean more than it should.
 `VERIFIED.md` § `Never run anywhere` — the gaps, including the ones nothing
 can close. Read it before proposing work that assumes coverage.
 
+`VERIFIED.md` § `Somebody else's mounter, on the same machine` — what the
+System 6 system heap actually holds, measured by running MountImage on the
+floor target beside us. Read it before saying what the machine can afford:
+the limit that matters is this program's footprint, not the machine's.
+
 `OPEN_ITEMS.md` § `1. Out of scope, on purpose` — what is deliberately not
 being built, with the reasoning. Read it before proposing a format, a
 container or a feature; several entries exist because the thing was

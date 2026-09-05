@@ -775,6 +775,34 @@ and what tells you when a new situation is the same shape.
     1.5 KB back as well, because a slot the machine cannot afford is not
     taken.
 
+    *One is what this program can afford, not what the machine can hold,
+    and the difference was measured by running somebody else's.*
+    MountImage 1.2ß2 mounts **seven** 800K volumes on the same emulated
+    Plus, the same System 6.0.8 and the same 1 MB, and the eighth is
+    refused by the Finder rather than by a crash (`VERIFIED.md`). The
+    stock machine has 15180 bytes of system heap free; MountImage leaves
+    12416 of it and `.MacMount` leaves 4318, because the `DRVR` is 5707
+    bytes of code and `MMDriver` about 6.1 KB of state while their whole
+    INIT is 2764. A mounted volume costs about 310 bytes.
+
+    So the gate stays — the crash is real, and re-measured on today's
+    build with the gate lifted, it is still stripes — but **the number it
+    yields is a budget and not a wall**, and the budget is mostly the
+    driver's own state: the log ring, the bounce buffer and the extent
+    map. Decision 34's trade is what buys a second volume at the floor,
+    and nothing else here does.
+
+    *And the price is known, because it was run.* Halving three constants
+    — `MM_DRVR_BOUNCE_BYTES` and `MM_DRVR_LOG_BYTES` to 1024 and
+    `MM_MAX_EXTENTS` to 32 — makes Open take two slots at the floor and
+    both volumes mount, with two icons on the desktop and `mount 7` and
+    `mount 8` in the log. That is on a branch and not here: what it costs
+    is half the fragmentation a mountable image may have, which is the
+    half a user can feel, and decision 36 spent bytes in exactly the
+    opposite direction on purpose. **The measurement is what the trade
+    buys; which side is worth more is still a decision and not a
+    number.** `OPEN_ITEMS.md` holds it.
+
     *This is decision 12 with a number in it.* Simultaneous mounts were
     always going to be an addition gated by capability, and the gate
     turned out to be measurable at runtime — better than a version test

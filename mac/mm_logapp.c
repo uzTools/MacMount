@@ -309,6 +309,40 @@ static void draw_all(void)
     col = content.left + 8;
     y   = area.top + LINE_H;
 
+    /*
+     * The system heap, which is what decides how many volumes a System 6
+     * machine can hold at once (decision 40) and is invisible from
+     * everywhere else.  FreeMem is the total and MaxBlock the largest
+     * run; the second is the one that decides whether an allocation
+     * succeeds, because a heap this small fragments.
+     *
+     * SetZone because both report the CURRENT zone, and this application
+     * is not running in the one being asked about.
+     *
+     * Above the "not installed" line on purpose: the question "how much
+     * system heap is there, with this mounted" is worth asking on a
+     * machine that has never opened .MacMount — including one running
+     * somebody else's mounter, which is the comparison in VERIFIED.md.
+     */
+    {
+        THz  save = GetZone();
+        long freeBytes, biggest;
+
+        SetZone(LMGetSysZone());
+        freeBytes = FreeMem();
+        biggest   = MaxBlock();
+        SetZone(save);
+
+        pstr_set(p, "sys heap: ");
+        pstr_num(p, freeBytes);
+        pstr_cat(p, " free, ");
+        pstr_num(p, biggest);
+        pstr_cat(p, " largest");
+        MoveTo(col, y);
+        DrawString(p);
+        y += LINE_H;
+    }
+
     if (gDrvrRef == 0) {
         draw_text(".MacMount is not installed.", &col, &y, &area);
         y += LINE_H;

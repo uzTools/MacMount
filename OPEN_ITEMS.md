@@ -416,3 +416,29 @@ What is left:
   volume-window defect one level down. Not seen, because a folder read
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
+
+### 2.11 A second volume at the floor, and what it would cost
+
+**Measured, both halves, and left alone.** `.MacMount` mounts one volume
+on a Macintosh Plus at the 1 MB floor because that is what the system
+heap affords it, and the refusal is decision 40's. What was not known
+until it was asked is how much of that limit is the machine and how much
+is us: MountImage 1.2ß2 mounts **seven** 800K volumes on the same
+emulated machine (`VERIFIED.md`), because its whole resident footprint is
+2764 bytes against our 5707 of `DRVR` code and about 6.1 KB of
+`MMDriver`, out of a stock free system heap of 15180.
+
+**What closes it is three constants and a decision nobody has made.**
+Halving `MM_DRVR_BOUNCE_BYTES`, `MM_DRVR_LOG_BYTES` and `MM_MAX_EXTENTS`
+makes the floor take two slots and mount both volumes — run, photographed,
+two icons on the desktop, `open -32 2` in the log. It is not on main
+because `MM_MAX_EXTENTS` 32 halves how fragmented an image may be before
+it is refused by name, and decision 36 deliberately spent 1344 bytes the
+other way to buy that tolerance back. A cheaper version exists and has
+not been tried: the log ring alone is 2048 bytes of every mount slot's
+neighbourhood and costs a user nothing but a shorter diagnostic.
+
+**What would settle it is knowing which a floor user meets more often** —
+an image too fragmented to mount, or a second image they cannot mount
+beside the first. Nothing here measures that, and it is not a question
+about a machine.

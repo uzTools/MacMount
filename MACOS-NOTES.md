@@ -630,7 +630,21 @@ the floor before it is believed.
 *Where:* `driver/mm_drvr.h` — `MM_DRVR_BOUNCE_BYTES`; `include/macmount.h`
 — `MM_MAX_EXTENTS`.
 
-### The System 6 system heap has room for one mounted volume, not two
+### The System 6 system heap has room for one MacMount volume, not two
+
+**The heading used to say "one mounted volume", and that was a claim about
+the machine which the machine denies.** MountImage 1.2ß2 mounts SEVEN
+800K volumes on this one — same emulated Plus, same System 6.0.8, same
+1 MB (`VERIFIED.md`). What is scarce is not the machine's heap but what
+is left of it after `.MacMount` is in it: the stock machine has 15180
+bytes of system heap free, MountImage leaves 12416, and we leave 4318
+with a volume up. The `DRVR` is 5707 bytes of code and `MMDriver` about
+6.1 KB of state; theirs is 2764 bytes all in.
+
+A volume is CHEAP — 310 bytes on their machine — so anybody reading this
+to plan a capacity should read it as a budget and not as a wall. What
+follows is what happens when the budget is spent, which is still every
+word true and is why the gate exists.
 
 The same heap measured from the other end: what is LEFT after MacMount has
 taken what it needs. On a Macintosh Plus at the 1 MB floor, Finder
@@ -669,6 +683,14 @@ volume unmounted, had 2732. A few hundred bytes apart and opposite in
 meaning, because what decides it is whether a VCB-sized hole was just
 freed. **The free-space number cannot answer the question; the slot count
 can**, because it is decided once, at Open.
+
+**Re-measured on today's build, because a gate nobody has tried lately is
+a guess.** `MM_DRVR_MAX_MOUNTS` 2 and the reserve at 512 makes Open take
+two slots at the floor; the first volume mounts, and the second still
+fills the screen with stripes. The panel's own numbers, Finder resident:
+5752 / 3406 at Open, 3152 / 2508 before the mount that worked, 2842 /
+2198 before the one that did not. Decision 36 gave 3280 bytes back and it
+did not buy a second volume.
 
 *Symptom:* a machine that dies on the SECOND mount, having done the first
 perfectly, and dies identically with four times the RAM.
