@@ -401,47 +401,34 @@ speakers, and telling them apart is what the stub is for.
   The FSD's globals and alternate stack belong in the system heap,
   which the guide requires and the stub does.
 
-  *And the file system exists.* `mac/mm_fsm.c`: read-only, one
-  directory, the format through `src/mm_mfs.c`, the disk through our own
-  driver, and every byte of its memory from the globals pointer FSM
-  hands back on each call and the VCB extension FSM allocates per volume
-  — no C globals, so that it can be hosted by something other than an
-  application without being rewritten. Hosted by MMProbe today. On Mac
-  OS 8.1 it mounts `mfs_400k.img` and the 1986 floppy, lists the root by
-  index, opens a file by name, reads it back and unmounts, through the
-  probe's own read-through path — the one that proved HFS.
-  `VERIFIED.md`, the 8.1 section, has both runs, and the 9.2.2 section
-  has the same on a Power Macintosh G4.
+  *And the file system exists — as a product of its own.* It was written
+  here, hosted by MMProbe, and mounted, listed, opened, read and
+  unmounted on Mac OS 8.1 and 9.2.2 (`VERIFIED.md`, both sections). It
+  then moved out: **MFS File Access** is a separate repository beside
+  this one, a system extension for Mac OS 8 and 9 that anyone can
+  install and that makes MFS volumes mount on *any* drive — a real
+  floppy drive, this driver's synthetic entry, Disk Copy's — under the
+  0BSD licence. `src/mm_mfs.c` and `src/mm_bytes.h` are shared with it
+  byte for byte.
 
-  *What remains, in the order to take it:*
+  *What that settles for MacMount.* The host question — driver, or a
+  resource loaded where FSM exists — is retired: the host is an
+  extension, and MacMount treats it exactly as it treats Apple's ISO
+  9660 support. The panel's hint becomes "Mac OS 8 removed MFS — install
+  MFS File Access", the Install button's list (`mm_extfs_file_name`)
+  gains the file, and the floor pays nothing because the floor never
+  loads it. **`mac/mm_fsm.c` and the file-system stub in `mac/mm_probe.c`
+  are scaffolding now** and are to be deleted when the extension mounts
+  with the Finder; the measurements they made are in `VERIFIED.md` and
+  stand.
 
-  - ~~Mac OS 9.2.2~~ — run, and it mounts, lists, opens, reads and
-    unmounts exactly as 8.1 does; FSM 2.1's `UTAllocateFCB` and
-    `UTResolveFCB` hand back a file control block this code can use
-    even though `FSFCBLen` is 4 there. `VERIFIED.md`, the 9.2.2 section.
-  - **The Finder.** It asks more than the probe does: the Desktop
-    Manager, which this declares it does not do; `GetVolParms`, answered
-    minimally; icons through `ffsGetIconMessage`, answered "unknown";
-    Put Away, which is `Eject` then `UnmountVol`; and whatever the two
-    unattributed `-43` opens after every mount are. Apple's "over forty
-    routines" is the Finder's list, not the probe's, and this answers
-    about twenty.
-  - **The host, and it is not simply the driver.** Decision 41 says the
-    driver is the only thing with a session's lifetime, and that holds.
-    But decision 36 says code in the `DRVR` is System 6 system heap
-    whether or not any path reaches it — and no path on the floor can
-    reach this, because the floor has no FSM. So the shape is a code
-    resource loaded into the system heap **only where `Gestalt('fsm ')`
-    answers**, beside the driver rather than inside it, detached and
-    locked the way the driver is. The floor then pays nothing, which is
-    decision 34 obeyed by making the cost conditional, as decision 38's
-    node buffer did.
-  - Names compare exactly and then ASCII-folded, not through the ROM's
-    table; a name that misses is a file not found rather than another
-    file. Dates pass through as the disk holds them.
-
-  Apple's own warning stands unedited for the Finder half: developing a
-  foreign file system "is both a difficult and time-consuming process".
+  *Where the extension stands* is that repository's `VERIFIED.md` and
+  `NEXT.md`: it installs and is dispatched to at boot, the Finder learns
+  the disk's name from it, and then refuses the disk with `-127` for a
+  reason not yet visible — the next thing to build there is the window
+  that shows the file system's trace. Apple's own warning stands
+  unedited for the Finder half: developing a foreign file system "is
+  both a difficult and time-consuming process".
 
 - **Write an MFS external file system, in `ToExtFS` directly.** What
   this section said to do before FSM was found, and now the fallback to
