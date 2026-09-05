@@ -232,6 +232,13 @@ typedef struct {
      * sets it, and the driver only copies it.
      */
     uint16_t    driveFSID;
+    /*
+     * OUT: what InformFSM said when it was told the drive queue changed,
+     * or 0x7FFF if it was never asked because this machine has no File
+     * System Manager.  A measurement, not a setting — without it a null
+     * result cannot be told apart from a call that never happened.
+     */
+    int16_t     fsmNotifyErr;
 } MMMountSpec;
 
 struct MMDriver;

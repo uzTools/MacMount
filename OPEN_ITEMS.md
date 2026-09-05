@@ -388,14 +388,24 @@ speakers, and telling them apart is what the stub is for.
   middle one changes the mount's error to `nsDrvErr` and so proves the
   field is read. `VERIFIED.md`, the 8.1 section, has the table.
 
-  Two things Apple's guide names are untried, and either would explain
-  it: `InformFSM(fsmDrvQElChangedMessage)`, which the guide tells
-  installation code to send so FSM looks at the drive queue; and FSM's
-  mount flow running the other way round — the driver posts a
-  disk-inserted event and **FSM** issues the mount — where MacMount
-  calls `PBMountVol` itself. The second would be a real change of shape
-  rather than a call to add, which is why it is written down here rather
-  than tried in passing.
+  **`InformFSM(fsmDrvQElChangedMessage)` has since been added and it
+  returns `noErr`, and nothing else changes.** That message is both what
+  the guide tells installation code to send and the trigger for the flow
+  where FSM rather than the caller issues the mount, so it covered both
+  of the things previously untried here. The `0` is what makes the null
+  worth something: `-438` would have meant a wrong selector or a wrong
+  register convention, and `0` means FSM accepted the message, searched
+  the drive queue, and did not ask us about what it found.
+
+  *Four candidates remain, and the cheapest is a diagnostic rather than
+  a change:* FSM may read the `idSector` through our driver before
+  calling anybody, in which case **the driver's own Prime log says
+  whether it tried** — that is the next thing to run. Then: our drive
+  queue entry carries `diskInPlace = 8`, which decision 27 chose for the
+  Finder and which FSM may not read as a disk it should consider; the
+  stub's `fileSystemSpec` is zeroed, where FSM may want a file it can
+  load a file system out of; and 8.1's FSM may not offer a locally
+  attached drive to a file system declaring only the HFS component.
 
   *What is still NOT established:* whether FSM will ever be offered our
   synthetic drive queue entry — its dispatcher and `ToExtFS` are not the

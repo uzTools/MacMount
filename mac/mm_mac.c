@@ -1776,6 +1776,46 @@ static void put_ctl_pointer(short *csParam, const void *p)
     b[3] = (uint8_t)v;
 }
 
+/*
+ * InformFSM(fsmDrvQElChangedMessage): "search the drive queue for
+ * unmounted volumes and find a foreign file system that can mount one".
+ *
+ * _FSMDispatch is $A0AC, the selector goes in D0, and this call takes its
+ * message in D3 and its parameter block in A0 — a shape read out of the
+ * SDK's own glue library, which is a 1994 MPW object and not linkable
+ * here.  Guarded by the Gestalt selector rather than by a system
+ * version, so it is simply absent on the floor.
+ */
+static OSErr inform_fsm_drive_changed(void)
+{
+    register long d0 __asm__("d0") = 0x66736D20L;   /* 'fsm ' */
+    register long a0 __asm__("a0");
+    short sysv = *(short *)0x015AL;
+    long  result = 0;
+
+    /* _Gestalt did not exist before System 6.0.4, and the cdev links no
+       library to call it through — the same inline trap and the same
+       SysVersion guard mm_drag.c uses, for the same two reasons. */
+    if ((unsigned short)sysv < 0x0604)
+        return (OSErr)0x7FFF;
+    __asm__ volatile (".short 0xA1AD"
+                      : "=d"(d0), "=a"(a0) : "0"(d0)
+                      : "d1", "d2", "a1", "memory");
+    if ((OSErr)d0 != noErr)
+        return (OSErr)0x7FFF;
+
+    __asm__ volatile (
+        "suba.l  %%a0,%%a0\n\t"
+        "moveq   #1,%%d3\n\t"
+        "moveq   #6,%%d0\n\t"
+        ".short  0xA0AC\n\t"
+        "move.l  %%d0,%0"
+        : "=d" (result)
+        :
+        : "d0", "d1", "d2", "d3", "a0", "a1", "cc", "memory");
+    return (OSErr)result;
+}
+
 OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut)
 {
@@ -1836,6 +1876,21 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
     err = PBControlSync((ParmBlkPtr)&cpb);
     if (err != noErr)
         return err;
+
+    /*
+     * A drive queue entry whose dQFSID is not zero belongs to a foreign
+     * file system, and Apple's File System Manager is told the drive
+     * queue changed so that it can go and look — which is what the FSM
+     * guide tells installation code to do, and the step MMProbe's stub
+     * file system was missing when FSM registered it and then never
+     * called it (OPEN_ITEMS 2.9).
+     *
+     * Inert everywhere else: driveFSID is zero for every mount the panel
+     * makes, so this costs one comparison and never runs.
+     */
+    spec->fsmNotifyErr = (int16_t)0x7FFF;
+    if (spec->driveFSID != 0)
+        spec->fsmNotifyErr = (int16_t)inform_fsm_drive_changed();
 
     /* The File Manager mounts DRIVES, not files: ioVRefNum on a mount is
        a drive number. */

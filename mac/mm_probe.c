@@ -1554,7 +1554,7 @@ static void run(void)
          * same tier keep measuring what they measured before.
          */
         if (fsmOn && cap.info.fs == kMMFSMFS)
-            spec.driveFSID = kMMProbeFSID;
+            spec.driveFSID = 0xFFFFu;   /* fsmGenericFSID */
 
         if (gExtFSInstalled) {
             /*
@@ -1588,6 +1588,7 @@ static void run(void)
 
         if (fsmOn || gFSMInstallErr != 0) {
             say2("fsm install err ", gFSMInstallErr);
+            say2("fsm inform err  ", (long)spec.fsmNotifyErr);
             say2("fsm comm calls  ", gFSMCommCalls);
             if (gFSMCommCalls > 0)
                 say2("fsm comm msg    ", gFSMCommMsg);

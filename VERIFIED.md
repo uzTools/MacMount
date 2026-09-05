@@ -271,12 +271,35 @@ message, and neither is the HFS component proc. The `-56` on the middle
 row is `nsDrvErr` and is the only sign the field was read at all: the
 File Manager took a different path, and still nobody asked us.
 
-*What has NOT been ruled out*, both from Apple's guide: that
-`InformFSM(fsmDrvQElChangedMessage)` must be called once the drive queue
-entry exists — the guide tells installation code to send it — and that
-FSM's mount flow is meant to run the other way round, with the driver
-posting a disk-inserted event and FSM issuing the mount, rather than the
-caller issuing `PBMountVol` as MacMount does. Both are one run each.
+**`InformFSM(fsmDrvQElChangedMessage)` was then added, and it succeeds
+and changes nothing.** The message is what the guide tells installation
+code to send so that FSM searches the drive queue for unmounted volumes
+and finds a foreign file system to mount one — and it is also the
+trigger for the flow where FSM, not the caller, issues the mount. Sent
+from `mm_mac_mount` once the drive queue entry exists and its `dQFSID`
+is not zero:
+
+    fsm install err 0        InstallFS accepted the file system
+    fsm inform err  0        InformFSM accepted the message
+    fsm comm calls  -1       and the file system was never called
+    mount err=      -56
+
+**The `0` from `InformFSM` is the load-bearing number.** Not `-438`
+(`fsmUnknownFSMMessageErr`), which is what a wrong selector or a wrong
+register convention would have produced — so the trap, the selector read
+out of the SDK's glue library, and the message are all right, and FSM
+really did go and look. It looked and did not ask us.
+
+*Four things could still explain it, and none has been tried:* the drive
+queue entry may not look like a disk FSM will consider (ours carries
+`diskInPlace = 8`, which decision 27 chose for the Finder's sake); FSM
+may read the `idSector` through our driver before calling anybody, and a
+read it did not like would drop us silently — **the driver's own Prime
+log is the diagnostic for that one, and it is the cheapest test left**;
+the stub's `fileSystemSpec` is zeroed, where FSM may want a real file it
+can load the file system from; and Mac OS 8.1's FSM may simply not offer
+locally-attached drives to a file system that declares only the HFS
+component.
 
 **And Apple's File System Manager is here: `FSM version 512`** — 2.0,
 from `Gestalt('fsm ')`, which is a capability asked for rather than a
