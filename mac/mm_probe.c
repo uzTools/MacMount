@@ -41,7 +41,6 @@
 #include "mm_drvr.h"
 #include "mm_defer.h"
 #include "mm_mac.h"
-#include "mm_fsm.h"
 #include "mm_bytes.h"
 
 /*
@@ -474,18 +473,8 @@ void mm_extfs_seen(void *pb, long selector)
  * is not that.
  */
 
-#define kFSMTrap            0xA0AC    /* _FSMDispatch                    */
-#define kFSMInstallFS       0         /* selectors, read out of the SDK's */
-#define kFSMRemoveFS        1         /* FSMGlueLib.o                     */
 
-#define kFSDVersion1        1
-#define kFSMCompEnableMask  0x80000000L
-#define kHFSCIDoesHFSMask   0x00800000L
 
-#define kMMProbeFSID        MM_FSM_FSID
-#define kMMProbeIDSector    2L        /* where an MFS master directory
-                                         block lives, which is the sector
-                                         FSM would hand us to identify it */
 
 typedef struct MMHFSCIRec {
     long    compInterfMask;
@@ -526,81 +515,30 @@ typedef struct MMFSDRec {
     MMDICIRec        fsdDICI;
 } MMFSDRec;
 
-static MMFSDRec gFSD;
-static Ptr      gFSDStack;
-static Ptr      gFSDGlobals;
-static long     gFSMInstallErr;
 
 /*
- * _FSMDispatch: the selector in D0, one argument in A0, the result in D0.
- * The SDK reaches it through a glue library built for MPW in 1994, which
- * is not linkable here; the two selectors this needs were read out of
- * that library's own code.
+ * WHAT USED TO BE HERE: a whole MFS file system, hosted by this probe.
+ *
+ * It answered the question it was built for -- whether the File System
+ * Manager would dispatch a mount to a file system of ours on Mac OS 8.1
+ * and 9.2.2 -- and then it was scaffolding.  The file system is a product
+ * beside this one now (MFS File Access), it installs itself from an
+ * extension at boot, and it has met a Finder on both systems, which this
+ * never could.
+ *
+ * Deleting it rather than parking it, and the difference from decision 36
+ * is which half survives: what was parked there was the LOGIC, because
+ * rebuilding it is the expensive part.  Here the logic is not lost at
+ * all, it is checked out next door -- and two copies of a file system,
+ * diverging, with no rule saying which is right, is the one arrangement
+ * worse than either.  They HAD diverged: the copy next door grants a
+ * read/write open on a locked volume and refuses writes by name, and this
+ * one never learned either.
+ *
+ * What stays is asking FSM what it has, below, which is not about MFS and
+ * is how a run says whether Foreign File Access -- or MFS File Access --
+ * is installed on the machine.
  */
-static OSErr fsm_trap(short selector, unsigned long arg)
-{
-    OSErr err;
-
-    __asm__ volatile (
-        "movea.l %2,%%a0\n\t"
-        "moveq   #0,%%d0\n\t"
-        "move.w  %1,%%d0\n\t"
-        ".short  0xA0AC\n\t"
-        "move.w  %%d0,%0"
-        : "=d" (err)
-        : "d" (selector), "a" (arg)
-        : "d0", "d1", "d2", "a0", "a1", "cc", "memory");
-    return err;
-}
-
-/*
- * Install the stub.  Everything it declares is the least a file system
- * can declare: the HFS component enabled so we are asked about volumes,
- * the Disk Initialization component left off so nothing offers to format
- * anything with us, and no log2PhyProc because a stub never gets far
- * enough to be asked where a block is.
- */
-static Boolean fsm_install_stub(short imageVRef)
-{
-    long v = 0;
-
-    (void)imageVRef;
-    if (Gestalt('fsm ', &v) != noErr)
-        return false;
-
-    /*
-     * The system heap, both of them, because the guide requires it in so
-     * many words: "the global data area must be allocated in the system
-     * heap before the foreign file system is installed".  A foreign file
-     * system outlives the program that installs it, and FSM switches to
-     * that stack when it dispatches -- an application heap block is the
-     * wrong lifetime for the first and the wrong place for the second.
-     */
-    gFSDStack   = NewPtrSys(MM_FSM_STACK_BYTES);
-    gFSDGlobals = NewPtrSys((Size)mm_fsm_globals_bytes());
-    if (gFSDStack == 0 || gFSDGlobals == 0)
-        return false;
-    mm_fsm_init((MMFsmGlobals *)gFSDGlobals);
-
-    mm_zero(&gFSD, (uint32_t)sizeof(gFSD));
-    gFSD.fsdLength      = (short)sizeof(gFSD);
-    gFSD.fsdVersion     = kFSDVersion1;
-    gFSD.fileSystemFSID = kMMProbeFSID;
-    BlockMoveData("\pMacMount probe", gFSD.fileSystemName, 15);
-    gFSD.fileSystemGlobalsPtr = gFSDGlobals;
-    gFSD.fileSystemCommProc   = (ProcPtr)mm_fsm_comm;
-
-    gFSD.fsdHFSCI.compInterfMask = kFSMCompEnableMask | kHFSCIDoesHFSMask;
-    gFSD.fsdHFSCI.compInterfProc = (ProcPtr)mm_fsm_hfsci;
-    gFSD.fsdHFSCI.stackTop  = gFSDStack + MM_FSM_STACK_BYTES;
-    gFSD.fsdHFSCI.stackSize = MM_FSM_STACK_BYTES;
-    gFSD.fsdHFSCI.stackPtr  = gFSD.fsdHFSCI.stackTop;
-    gFSD.fsdHFSCI.idSector  = kMMProbeIDSector;
-
-
-    gFSMInstallErr = (long)fsm_trap(kFSMInstallFS, (unsigned long)&gFSD);
-    return gFSMInstallErr == noErr;
-}
 
 /*
  * GetFSInfo by index: which file systems FSM has installed.  The question
@@ -632,96 +570,6 @@ static OSErr fsm_get_info_by_index(short index, MMFSDRec *out)
     return (OSErr)result;
 }
 
-/*
- * SetFSInfo: D0 = 5, A0 = the record, D3 = its length, D4 = the FSID.
- *
- * Why it exists here: GetFSInfo showed FSM storing our HFS component
- * mask WITHOUT the enable bit we passed to InstallFS, and the guide's
- * dispatching convention is that a component "should dispatch requests
- * to a foreign file system only if the fsmComponentEnableBit ... is
- * set".  So a freshly installed file system is off, and switching it on
- * is the file system's own job, through this call, once its code is
- * resident -- which for a stub it always was.
- */
-static OSErr fsm_set_info(void)
-{
-    long result;
-
-    __asm__ volatile (
-        "movea.l %1,%%a0\n\t"
-        "move.w  %2,%%d3\n\t"
-        "move.w  %3,%%d4\n\t"
-        "moveq   #5,%%d0\n\t"
-        ".short  0xA0AC\n\t"
-        "move.l  %%d0,%0"
-        : "=d" (result)
-        : "a" (&gFSD), "d" ((short)sizeof(gFSD)), "d" ((short)kMMProbeFSID)
-        : "d0", "d1", "d2", "d3", "d4", "a0", "a1", "cc", "memory");
-    return (OSErr)result;
-}
-
-static long gFSMEnableErr = 0x7FFF;
-
-static void fsm_enable_stub(void)
-{
-    /* Enabled, and its code already loaded: both bits the guide gives a
-       resident file system to say so with. */
-    gFSD.fsdHFSCI.compInterfMask = kFSMCompEnableMask | kHFSCIDoesHFSMask
-                                 | 0x00080000L;   /* hfsCIResourceLoaded */
-    gFSMEnableErr = (long)fsm_set_info();
-}
-
-/* How many calls the file system has answered, whether it has a volume
-   up, and the last few select codes with what each returned -- so that
-   a mount that fails inside the File Manager says which call it was. */
-static void say_fsm_state(void)
-{
-    MMFsmGlobals  *g = (MMFsmGlobals *)gFSDGlobals;
-    unsigned char  line[90];
-    unsigned char  num[16];
-    short          n = 0, k, sel, err;
-    int            i;
-
-    if (g == 0)
-        return;
-    say2("fsm calls       ", mm_fsm_calls(g));
-    say2("fsm mounted     ", (long)mm_fsm_mounted(g));
-    for (i = 0; mm_fsm_trace(g, i, &sel, &err); i++) {
-        if (n > 62) {
-            line[0] = (unsigned char)n;
-            next_line();
-            DrawString(line);
-            n = 0;
-        }
-        NumToString((long)(unsigned short)sel, num);
-        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
-        line[++n] = '=';
-        NumToString((long)err, num);
-        for (k = 1; k <= num[0]; k++) line[++n] = num[k];
-        line[++n] = ' ';
-    }
-    if (n > 0) {
-        line[0] = (unsigned char)n;
-        next_line();
-        DrawString(line);
-    }
-}
-
-/*
- * Does Mac OS 8.1 ever DECLINE an MFS disk?
- *
- * MFS File Access found that an MFS disk in a Basilisk drive gets "an
- * error of type -127" from the Finder with or without the extension
- * installed.  Every dispatch to a file system of ours ever measured came
- * after the ROM had answered extFSErr for the volume, and a ROM that
- * answers -127 may never decline at all -- in which case no File System
- * Manager file system is reachable for an inserted MFS floppy, and the
- * extension needs a _MountVol patch ahead of the ROM.
- *
- * So: the last drive on the queue with no volume -- the disk the harness
- * inserted -- mounted here with the ToExtFS stub in, and the hook's call
- * count printed beside the error.
- */
 static void say_fsm_list(void);
 
 static void mount_extra_drive(void)
@@ -886,20 +734,6 @@ static void say_fsm_list(void)
         line[0] = (unsigned char)n;
         next_line();
         DrawString(line);
-    }
-}
-
-static void fsm_remove_stub(void) __attribute__((unused));
-static void fsm_remove_stub(void)
-{
-    (void)fsm_trap(kFSMRemoveFS, (unsigned long)kMMProbeFSID);
-    if (gFSDStack != 0) {
-        DisposePtr(gFSDStack);
-        gFSDStack = 0;
-    }
-    if (gFSDGlobals != 0) {
-        DisposePtr(gFSDGlobals);
-        gFSDGlobals = 0;
     }
 }
 
@@ -1811,23 +1645,17 @@ static void run(void)
         if (gDeferRef != 0)
             say("defer: mounting through the shim");
 
-        /* The FSM stub goes in first, so that if a foreign file system
-           is offered this volume at all, it is offered it before our
-           ToExtFS stub gets to decline. */
-        fsmOn = fsm_install_stub(cap.hostVRefNum);
-
         /*
-         * And tell the File System Manager that this volume is not one
-         * the Macintosh knows.  fsmGenericFSID in a drive queue entry's
-         * dQFSID is how a disk driver says "unknown foreign volume, ask
-         * the foreign file systems"; zero says "the ROM file system",
-         * which is what every mount this program makes says and is why
-         * the stub above was never consulted the first time this ran.
+         * What the File System Manager has, on a machine that has one.
          *
-         * ONLY for an MFS image, so that the HFS and ISO runs on this
-         * same tier keep measuring what they measured before.
-         */
-        /*
+         * Not a stub of ours any more -- see the note where one used to
+         * be installed.  What this answers now is which foreign file
+         * systems are on the machine at all, which is Foreign File
+         * Access on 8.1 and 9, and MFS File Access when the user has
+         * installed it.  It draws nothing where there is no FSM, which
+         * is every System the floor target runs, so the Plus's screen
+         * budget is untouched.
+         *
          * The drive queue entry is exactly what the driver always
          * builds -- dQFSID zero, nothing told to FSM.  Measured: FSM
          * dispatches to an enabled file system anyway, after the ROM
@@ -1836,11 +1664,13 @@ static void run(void)
          * for a real file system, not a requirement, so nothing in the
          * driver or the mount path carries it (VERIFIED.md, 8.1).
          */
-        if (fsmOn) {
-            fsm_enable_stub();
-            say2("fsm enable err  ", gFSMEnableErr);
-            say_fsm_list();
+        {
+            long fsmv = 0;
+
+            fsmOn = (Gestalt('fsm ', &fsmv) == noErr);
         }
+        if (fsmOn)
+            say_fsm_list();
 
         if (gExtFSInstalled) {
             /*
@@ -1871,15 +1701,6 @@ static void run(void)
 
             LMSetToExtFS(savedExtFS);
         }
-
-        if (fsmOn || gFSMInstallErr != 0) {
-            say2("fsm install err ", gFSMInstallErr);
-            say_fsm_state();
-        }
-        /* The file system stays installed for the run: RemoveFS here
-           would pull it out from under the volume it has just mounted,
-           before the read-through below.  The machine is thrown away
-           after the run, so nothing needs it removed. */
 
         if (gExtFSCalls >= 0)
             say2("extfs calls     ", gExtFSCalls);

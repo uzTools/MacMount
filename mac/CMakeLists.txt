@@ -51,7 +51,7 @@ add_custom_target(defer_bin DEPENDS ${DEFER_BIN})
 # top-level Makefile deletes the Rez output before every build instead,
 # and the comment there says what happens when a driver is left off that
 # list.
-add_application(MMProbe mm_probe.c mm_mac.c mm_fsm.c mm_extfs.S ${CORE_SRC}
+add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC}
                 mm_driver.r mm_defer.r)
 add_dependencies(MMProbe_APPL driver_bin defer_bin)
 

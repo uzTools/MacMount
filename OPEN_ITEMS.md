@@ -279,259 +279,44 @@ Nothing is open on the file system axis but §2.9. On the container axis:
   sentence it produces is held to the panel's width by
   `tests/unit_text.c` instead.
 
-### 2.9 MFS on Mac OS 8 and 9
+### 2.9 MacMount's drive and MFS File Access have not met
 
-MFS mounts and reads on every System a Macintosh Plus can run. It does
-**not** mount on Mac OS 8.1: Apple took MFS out of the File Manager, so
-`-58`, and there is no code path of ours to disable. The window
-exactly: **7.5.5 and earlier read and write, 7.6 and 7.6.1 read only,
-8.0 and later nothing.** Mac OS 7.6 needs a 68030, so every System the
-floor target can run is inside the read/write window and the loss
-appears only on machines that by definition are not the floor target.
+MFS mounts and reads on every System a Macintosh Plus can run, and not on
+Mac OS 8: Apple took MFS out of the File Manager, so `-58`, and there is
+no code path of ours to disable. The window exactly: **7.5.5 and earlier
+read and write, 7.6 and 7.6.1 read only, 8.0 and later nothing.** Mac OS
+7.6 needs a 68030, so every System the floor target can run is inside the
+read/write window and the loss appears only on machines that by
+definition are not the floor target.
 
-**The refusal is said in words** — the panel puts `mm_mount_hint_text`'s
-sentence after the number — and the capability is *probed, not
-version-tested*: the probe is the mount itself.
+What closes it on 8 and 9 is **MFS File Access**, a separate repository
+beside this one: a system extension for Apple's File System Manager that
+mounts MFS volumes on any drive, under the 0BSD licence, sharing
+`src/mm_mfs.c` and `src/mm_bytes.h` with this one byte for byte. It
+installs from the Extensions folder and has been driven through a Finder
+on Mac OS 8.1 and on 9.2.2 — disk on the desktop, window listing, Get
+Info, a document opened in SimpleText, Put Away. The panel names it in
+the sentence a refused MFS mount produces; it is **not** in the Install
+button's list, and `src/mm_text.c` says at length why not.
 
-**And no period software closes it.** Nothing was found that lets Mac OS
-8 or 9 mount an MFS volume. That is the asymmetry that makes ISO 9660's
-precedent not apply: writing our own ISO 9660 file system was cancelled
-because Apple's Foreign File Access already existed and the panel could
-install it. **For MFS there is nobody's module to install — but the slot
-such a module goes in is Apple's, and the panel already installs the
-thing that reads it.** That is the third route below, and it did not
-exist in this section before.
+**What is open is the pairing.** Every one of those runs mounted a disk
+the machine already had — a floppy image in the Quadra's drive, a CD-ROM
+on the G4. Nobody has yet pointed this panel at an MFS image and had the
+extension mount the drive **this driver** puts in the queue, which is the
+combination the two programs exist for. Nothing suggests it will not
+work: the extension mounts whatever FSM offers it, and this driver's
+entry is offered like any other. It has not been run, and until it is,
+"MacMount mounts an MFS image on Mac OS 8" is a deduction from two
+results rather than a result.
 
-**Mounting one is a recorded limitation with nothing queued against
-it** — decided rather than deferred by inattention. What the four routes
-would cost, written down so returning to it is a decision and not a
-re-investigation:
-
-**The measurement both hook routes waited on has been made, and they
-survive it.** Whether Mac OS 8.1's File Manager offers our drive queue
-entry to `ToExtFS` at all — or decides `-58` before anybody else gets a
-look — had never been asked. It does offer it: `mfs_400k.img` on the
-Quadra gives `extfs calls 1`, on `_MountVol`, for our drive, while
-`hfs_800k.img` on the same machine and build gives 0 and mounts. A
-volume the File Manager knows never reaches the hook; the one it does
-not know is handed over. `VERIFIED.md`, the 8.1 section, has both runs.
-
-*And the ambiguity that measurement also settles:* the `-58` in that row
-is MMProbe's stub declining, not the File Manager refusing. The File
-Manager's own `-58` is the `--extfs` run beside it. Same number, two
-speakers, and telling them apart is what the stub is for.
-
-- **Write an MFS file system for Apple's File System Manager.** The
-  route to try first, and the newest thing in this section: FSM is
-  Apple's *documented, supported* mechanism for adding a file system to
-  a Macintosh, rather than the low-memory hook the next two routes patch
-  by hand. Its interface was published — the **File System Manager 1.2
-  SDK**, which is archived and downloadable — and Apple's own File
-  Manager documentation gives the honest size of the job: a minimal
-  foreign file system implements **over forty** file-system routines.
-
-  *It is present exactly where MFS is missing, and absent exactly where
-  it is not needed.* `Gestalt('fsm ')` answers **512** (2.0) on Mac OS
-  8.1, **528** (2.1) on Mac OS 9.2.2, and **-1** on a System 6.0.8 Plus
-  at the 1 MB floor — in the same run in which that Plus mounts an MFS
-  volume out of ROM. So decision 13's capability gate is the feature's
-  own availability, with nothing of ours to write and nothing to keep
-  true; and decision 34's floor budget is untouched, because the floor
-  can never take this path.
-
-  *The SDK is in hand, and it is a real interface rather than a rumour of
-  one:* `FSM.h`, `FSM.a`, `FSM.p`, a glue library, and a 668 KB guide
-  whose text extracts. `File_System_Manager_1.2_SDK.hqx`, MD5
-  `a7d18a2c8826c58875b7d5bfb805ff05`, from the Macintosh Garden mirrors —
-  fetched by URL and checksum like every emulator asset, and not carried
-  in this repository.
-
-  *What it says, and each of these removes a cost this section had been
-  carrying:*
-
-  - **Registration is a documented call.** `InstallFS(FSDRecPtr)`, with
-    `RemoveFS`, `SetFSInfo`, `GetFSInfo`, `InformFSM`, `InformFFS`. An
-    `FSDRec` carries the file system's ID, name, `FSSpec`, a globals
-    pointer, a communication proc, and two component interfaces. **So
-    there is an uninstall**, and the "must decline safely for ever, with
-    its storage still valid" hazard of the hand-patched route below does
-    not arise.
-  - **You declare which families you answer**: `hfsCIDoesHFSMask`,
-    `hfsCIDoesAppleShareMask`, `hfsCIDoesDeskTopMask`. A read-only MFS
-    declares HFS alone and is not asked the AppleShare or Desktop
-    Manager selectors — which is what bounds Apple's "over forty", a
-    figure the guide states in those words and which is quoted here from
-    it rather than estimated.
-  - **FSM supplies the bookkeeping.** VCB, FCB and WDCB allocation and
-    lookup, path parsing, volume determination, eject, and the system's
-    own block cache (`UTGetBlock`, `UTReleaseBlock`, `UTCacheReadIP`),
-    all through one trap. That is most of the expensive half of writing
-    an external file system, already written, and it is the reason this
-    route is cheaper than the one below rather than merely more
-    respectable.
-  - **And the fit worth noticing:** those cache calls take a
-    `log2PhyProc` — a logical-to-physical mapping procedure the file
-    system supplies. That is `mm_map_locate` under another name. The
-    thing FSM asks a file system for is the thing this program is built
-    around.
-  - **The calling conventions are ones this toolchain has already
-    done.** `FSM.h` is inline traps and `pascal` callbacks, and
-    `MACOS-NOTES.md` records both working under Retro68 for the drag
-    receiver.
-
-  *The gating question is answered, on both systems, by a stub file
-  system in MMProbe:* build a File System Descriptor, `InstallFS` it,
-  **`SetFSInfo` it with the enable bit set** — `InstallFS` stores a
-  component switched off, and nothing dispatches to one until the file
-  system switches itself on — and FSM dispatches `_MountVol` for our
-  synthetic drive queue entry to its HFS component proc. Mac OS 8.1 and
-  9.2.2, installed at runtime from an ordinary application, no
-  extension, no restart, and with the drive queue entry exactly as the
-  driver already builds it: `dQFSID` zero, nothing told to FSM. Eight
-  earlier variants were silent for want of that one call; `VERIFIED.md`
-  has every run, including the one that read FSM's own list and found
-  the missing bit.
-
-  *What the runs established beyond the yes:* Foreign File Access is not
-  an FSD and no model; **Mac OS 9's own ISO 9660 support is one**,
-  `idSector` −1, reading our drive through our driver to identify a
-  volume — the working example of the shape this takes. Marking the
-  drive `fsmGenericFSID` also reaches us, skipping the ROM's attempt,
-  and is a choice for the build rather than a requirement of the route.
-  The FSD's globals and alternate stack belong in the system heap,
-  which the guide requires and the stub does.
-
-  *And the file system exists — as a product of its own.* It was written
-  here, hosted by MMProbe, and mounted, listed, opened, read and
-  unmounted on Mac OS 8.1 and 9.2.2 (`VERIFIED.md`, both sections). It
-  then moved out: **MFS File Access** is a separate repository beside
-  this one, a system extension for Mac OS 8 and 9 that anyone can
-  install and that makes MFS volumes mount on *any* drive — a real
-  floppy drive, this driver's synthetic entry, Disk Copy's — under the
-  0BSD licence. `src/mm_mfs.c` and `src/mm_bytes.h` are shared with it
-  byte for byte.
-
-  *What that settles for MacMount.* The host question — driver, or a
-  resource loaded where FSM exists — is retired: the host is an
-  extension, and MacMount treats it exactly as it treats Apple's ISO
-  9660 support. The panel's hint becomes "Mac OS 8 removed MFS — install
-  MFS File Access", the Install button's list (`mm_extfs_file_name`)
-  gains the file, and the floor pays nothing because the floor never
-  loads it. **`mac/mm_fsm.c` and the file-system stub in `mac/mm_probe.c`
-  are scaffolding now** and are to be deleted when the extension mounts
-  with the Finder; the measurements they made are in `VERIFIED.md` and
-  stand.
-
-  *Where the extension stands* is that repository's `VERIFIED.md` and
-  `NEXT.md` — and one thing learned there bears on this repository:
-  Mac OS 8.1 answers `-127` for an MFS disk in a drive with or without
-  the extension installed, which means the ROM may never answer
-  `extFSErr` for one, and `extFSErr` is the only answer that reaches the
-  File System Manager. Every FSM dispatch measured here came after the
-  ROM declined. Whether an inserted MFS disk is ever declined is the
-  next measurement, and MMProbe is where it is made. Apple's own warning stands
-  unedited for the Finder half: developing a foreign file system "is
-  both a difficult and time-consuming process".
-
-- **Write an MFS external file system, in `ToExtFS` directly.** What
-  this section said to do before FSM was found, and now the fallback to
-  it: the same idea without the supported interface, the same forty-odd
-  answers, and the chaining hazard below to manage by hand rather than
-  by Apple's dispatcher. It mounts without depending on anybody. The hook machinery exists (`mac/mm_extfs.S` sits
-  in `ToExtFS` as a measuring stub); what would go behind it is an MFS
-  directory reader plus the File Manager calls a Finder makes of a
-  volume. It runs in File Manager context so it may not call the File
-  Manager; its reads go through our own driver at composed offsets.
-  Gated by capability so it never loads on a Plus — where the ROM reads
-  MFS already, and ours would be decision 12's second implementation
-  with the wrong one under test.
-
-  *The driver hosts it, and the panel cannot.* `ToExtFS` is jumped
-  through at moments nobody chooses, so the address in it has to be
-  valid until the machine restarts. That is not a lifetime a cdev has,
-  and the failure is the one `install_driver` already guards with
-  `DetachResource`: a resource file closing under an address the File
-  Manager still holds, and a machine that stops with nothing reported.
-  The driver is in the unit table from the first Open until restart, its
-  code is detached, locked and unpurgeable, it has no A5 world, and its
-  storage never moves — decision 41's argument unchanged. So the hook is
-  an entry point in the driver's code with the storage pointer filled in
-  at install. "Keep the panel open in the background" is not the
-  alternative it looks like: under System 6 the panel is closed to get
-  any work done, and a mounted volume already outlives it.
-
-  *And it chains rather than overwrites.* The stub stores our address
-  and answers `-58` to everything, which is right for a measuring stub
-  in a boot shell with nothing else installed and wrong as shipped —
-  7.5.3 carries Apple's whole CD-ROM stack, and a hook that swallows
-  volumes it does not want would break ISO mounting for everybody. Save
-  the previous `ToExtFS` and jump to it on the decline path. Taking the
-  driver's lifetime also means there is no uninstall, so it must decline
-  safely for ever, with its storage still valid, long after the last
-  volume of ours has gone.
-
-  It is the largest single piece of work this project could take on, and
-  it buys one file system on the two systems least likely to be holding
-  one. If it is ever written, the format reference is Apple's own
-  **MFSLives** — Mac OS X only, so none of the code is usable, but it is
-  a second reading of the on-disk structures that is not ours.
-
-- **Write an MFS File Access module for Foreign File Access.** The slot
-  Apple's `ISO 9660 File Access` and `High Sierra File Access` occupy —
-  which the panel already finds and installs by name (decision 39) and
-  already tells the user to restart for. It removes the expensive half
-  of the route above: FFA owns the volume, so the VCB, the File Manager
-  call surface, `ioFDirIndex` enumeration, the Finder's Desktop-database
-  expectations and the unmount path are all Apple's, and what is left is
-  the format knowledge that both routes need anyway. Two things fit
-  better than they had to: FFA is read-only by nature and every mount
-  here is read-only regardless (decision 35), and it wants 512-byte
-  logical blocks from us, which our drive queue entry already hands it —
-  measured, for ISO. It shares the precondition above exactly, because
-  Foreign File Access *is* a `ToExtFS` hook.
-
-  *What decides it is whether the interface can be obtained.* It is not
-  in Inside Macintosh; it lived in Apple's CD-ROM developer material and
-  is in nothing Retro68 ships. Third parties are believed to have
-  written modules — Joliet Volume Access is the example, unverified here
-  — which says the slot was reachable from outside, though that was with
-  the SDK on a desk. **Finding the specification is the first cost, and
-  if it cannot be found this is not a route:** inferring somebody else's
-  dispatch interface from memory is what the coding rules forbid
-  outright, and reverse-engineering FFA's loader is larger than writing
-  the hook.
-
-  *And one unknown only a built module can answer:* whether FFA consults
-  its modules for a 400K volume carrying no descriptor an optical disc
-  would have, or screens it out before any module is asked. Everywhere
-  else here a question gets a probe before code is written; this one
-  does not, and that is what to weigh against the saving. The smaller
-  costs: a fourth artifact in the Extensions folder, support arriving on
-  a restart where the driver installs live, and correctness living
-  across a boundary only one side of which we can measure.
-
-- **Convert instead of mount** — write an HFS copy, which then mounts
-  anywhere. Application context, no driver work. But it writes a new
-  file, writing is parked, and it is arguably MacExtract's job.
-
-**The MFS directory reader is common to all three, and it is written.**
-`src/mm_mfs.c`: the file directory entry by entry, and a fork's chain of
-allocation blocks with the chain checked against the length the directory
-gave it — decision 19 on a new capture path. Pure C beside the other
-parsers, no allocation, the caller's memory, and nothing of it in driver
-context. It is checked on the host and under `qemu-m68k` against our own
-fixture and against `fixtures/real/BCSUtilities3.image`, a 1986 user
-group floppy whose directory a Macintosh laid out: its header says 27
-entries, the walk finds 27, and every fork's chain covers the length its
-entry claims.
-
-**Nothing calls it yet**, which is the honest state: it is the half that
-can be written here, and both hook routes still wait on the measurement
-above. `--gc-sections` drops it from the cdev, which is measured rather
-than assumed — the built `MacMount.cdev` is the same 49338 bytes with the
-file and without it, so decision 34's floor budget is untouched. What it
-is worth on its own is a panel that could say what is INSIDE an MFS image
-on 8.1 while still refusing to mount it.
+*Settled, and no longer written out here:* which of four routes to take —
+an external file system in `ToExtFS`, a File Access module, a file system
+for the File System Manager, or converting the image — and the cost of
+each. The third was taken, next door. The file system this repository
+hosted inside MMProbe, and the descriptor that installed it, were the
+scaffolding that answered "will FSM dispatch to a file system of ours at
+all"; both are deleted now that a real one has met a Finder, and what
+they measured is in `VERIFIED.md` and stands.
 
 And one smaller thing: **fragmentation has not been run on an MFS
 image**, and there is reason to think it need not be — a host file's

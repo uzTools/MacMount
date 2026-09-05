@@ -148,21 +148,26 @@ const char *mm_cue_state_text(MMCueState state)
  * number the system gave, which stays — the number is the diagnostic and
  * this is what to do about it, or that there is nothing to do.
  *
- * TWO file systems answer, and they answer opposite things, which is why
- * this is one function and not a list of extensions to install.  ISO 9660
- * and High Sierra go through the same package — Foreign File Access and
- * its File Access modules — so there is one sentence for the pair.  MFS
- * has no module for anybody to install and never will: Apple took MFS
- * out of the File Manager in Mac OS 8, and an MFS image is refused there
- * with the same error number an ISO gets on a machine with no translator
- * (OPEN_ITEMS 2.9).  Without a sentence of its own it read as the same
- * failure, and the user was left with -58 and no way to tell which.
+ * TWO file systems answer, and they used to answer opposite things.  ISO
+ * 9660 and High Sierra go through the same package — Foreign File Access
+ * and its File Access modules — so there is one sentence for the pair.
+ * MFS was the other kind: Apple took it out of the File Manager in Mac
+ * OS 8, an MFS image is refused there with the same error number an ISO
+ * gets on a machine with no translator, and there was no module for
+ * anybody to install.  This said so, and it said which System still
+ * reads one, because that was the only thing a user could act on.
  *
- * It says which system reads one rather than only what happened, because
- * that is the thing the user can act on — and it is Apple's removal being
- * reported, not a version test of ours: nothing here asks what system it
- * is on.  The mount attempt is the probe (decision 13), and this text is
- * only ever reached because a real one came back refused.
+ * **THAT SENTENCE SAID "AND NEVER WILL", AND IT WAS WRONG BY THE TIME IT
+ * WAS TRUE OF NOTHING ELSE.** The slot such a module goes in is Apple's
+ * File System Manager, and one now exists to go in it: MFS File Access,
+ * a sibling to this program, which mounts an MFS disk on Mac OS 8.1 and
+ * 9.2.2 and has been driven through a Finder on both.  So the two answers
+ * are the same shape again — a file to go and get — and this says which.
+ *
+ * It is still Apple's removal being reported and not a version test of
+ * ours: nothing here asks what system it is on.  The mount attempt is the
+ * probe (decision 13), and this text is only ever reached because a real
+ * one came back refused.
  *
  * Empty for HFS, which needs nothing anywhere.
  */
@@ -173,7 +178,7 @@ const char *mm_mount_hint_text(MMFilesystem fs)
     case kMMFSHighSierra:
         return "Install Apple's Foreign File Access and its modules.";
     case kMMFSMFS:
-        return "Mac OS 8 removed MFS. System 7 or earlier reads it.";
+        return "Mac OS 8 removed MFS. Install MFS File Access.";
     default:
         return "";
     }
@@ -213,6 +218,23 @@ const char *mm_install_text(MMInstallOutcome o)
  * The three files, in the order the panel names them and the order the
  * copy tries them.  One list, read by mac/mm_mac.c as well, so that what
  * the user is told to go and find is what will actually be looked for.
+ *
+ * **MFS FILE ACCESS DOES NOT BELONG IN THIS LIST**, and it was going to
+ * be added until the list was read rather than remembered.  Every reader
+ * walks it to the end and requires ALL of it: `extfs_set_here` takes a
+ * folder only if every name is in it, which is decision 39 and is what
+ * makes finding the files safe rather than a guess.  A fourth name that
+ * is not on Apple's disk would make Apple's disk fail that test — the
+ * automatic search would refuse the one folder it exists to find — and
+ * `mm_mac_extfs_installed` would report false on a machine that has all
+ * three installed.
+ *
+ * The distinction underneath: these three are APPLE'S, they arrive
+ * together on a disk the user already has, and the panel copies them
+ * because the user cannot be expected to know their names.  MFS File
+ * Access is a separate product that arrives separately.  The panel names
+ * it in the sentence a refused MFS mount produces (`mm_mount_hint_text`)
+ * and does not go looking for it.
  */
 const char *mm_extfs_file_name(uint16_t index)
 {

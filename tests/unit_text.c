@@ -134,15 +134,21 @@ void test_text(void)
      * MFS is the case that makes this matter, and it is the one checked
      * for its content rather than only for its length: it is refused
      * with the SAME error number as an ISO on a machine with no
-     * translator, and the two answers are opposite — one is a file to go
-     * and get, the other is that no such file exists on any disk.  So
-     * the MFS sentence must not name an extension, and it must not be
-     * the ISO one.
+     * translator, so the two sentences have to differ or the user cannot
+     * tell which failure they have.
+     *
+     * This used to require that the MFS sentence NOT name anything to
+     * install, and the reason was good: there was nothing to install.
+     * There is now — MFS File Access, the sibling that puts MFS back
+     * through Apple's File System Manager — so the check is inverted
+     * rather than dropped.  A test that encodes a fact about the world
+     * is right to fail when the world changes; what it must not do is
+     * quietly keep passing.
      */
     CHECK_STR(mm_mount_hint_text(kMMFSUnknown), "");
     CHECK_STR(mm_mount_hint_text(kMMFSHFS), "");
     CHECK(strlen(mm_mount_hint_text(kMMFSMFS)) > 0);
-    CHECK(strstr(mm_mount_hint_text(kMMFSMFS), "Install") == NULL);
+    CHECK(strstr(mm_mount_hint_text(kMMFSMFS), "MFS File Access") != NULL);
     CHECK(strcmp(mm_mount_hint_text(kMMFSMFS),
                  mm_mount_hint_text(kMMFSISO9660)) != 0);
     CHECK(strlen(mm_mount_hint_text(kMMFSISO9660)) > 0);

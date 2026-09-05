@@ -369,8 +369,10 @@ Eight runs of silence were one missing call. What found it was asking
 FSM what it had stored rather than trusting what we had passed — the
 same rule as reading the disk's own MDB rather than the VCB's copy.
 
-**And then it mounted.** `mac/mm_fsm.c` replaced the stub: a read-only,
-one-directory MFS file system for FSM, reading the volume through
+**And then it mounted.** A file system replaced the stub — hosted by
+MMProbe, since deleted, and the ancestor of MFS File Access next door: a
+read-only, one-directory MFS file system for FSM, reading the volume
+through
 `src/mm_mfs.c` and the disk through our own driver, taking every byte
 of its memory from the globals pointer FSM hands back and the VCB
 extension FSM allocates. First run, `mfs_400k.img`, the probe's own
@@ -554,8 +556,8 @@ that says more than 8.1's did:
     mount err=      -56
     blocks asked for 4:  2 64 0 2
 
-**And the file system mounts here too.** `mac/mm_fsm.c` in place of the
-stub, `mfs_400k.img`, the probe's own read-through path:
+**And the file system mounts here too.** The hosted file system in place
+of the stub, `mfs_400k.img`, the probe's own read-through path:
 
     fsm calls 9    fsm mounted 1
     40975=0  41479=0  41479=0  41479=0  41479=0 ...
@@ -1771,6 +1773,39 @@ one by handing it to the emulator as an ordinary writable floppy for a
 single boot — and Mini vMac will only take a raw image, so a Disk Copy 4.2
 image has its payload cut out, primed, and put back with the header's
 checksum corrected.
+
+## The MFS scaffolding out, and the instrument still measuring
+
+MMProbe hosted a whole MFS file system for four milestones, to answer
+whether the File System Manager would dispatch a mount to a file system
+of ours. It would, and the answer is above. That code is now a product
+of its own next door — **MFS File Access**, an extension that installs
+itself and has been driven through a Finder on Mac OS 8.1 and 9.2.2 —
+so the copy here was two file systems diverging with no rule saying
+which was right, and it is deleted.
+
+**Deleting a measuring instrument's insides is a change to the
+instrument**, so it was re-run rather than recompiled and assumed:
+`tools/bii/probe.py` on the Quadra, unchanged arguments, after the 215
+lines came out.
+
+    map agrees with the disk        blocks compared 62
+    mounted vRefNum -3              volume name  Test Volume
+    root item  Read Me              RESULT: mounted and read
+
+and the FSM list, which is the half that stayed, now shows Apple's two
+and no stub of ours:
+
+    1  18771  1048576  0  DOS
+    2    256  1048576  2  ProDOS
+
+(`build/bii/probe81-after-surgery.png`)
+
+**And the panel's MFS sentence changed, so the cdev was measured:**
+49414 bytes before, **49408** after — six smaller, because the new
+sentence is shorter than the old one. Decision 34 asks for a floor run
+when a resident structure grows; this one shrank, and the number is here
+rather than the assumption.
 
 ## Never run anywhere
 

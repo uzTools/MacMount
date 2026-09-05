@@ -2110,8 +2110,9 @@ MMProbe, an application, 68224 → 68864.
 
 ## M67 — MFS mounts on a system that removed it
 
-`mac/mm_fsm.c` is a file system for Apple's File System Manager: read-only,
-one directory, MFS through `src/mm_mfs.c`, the disk through our own driver
+M67 built a file system for Apple's File System Manager, hosted by
+MMProbe: read-only, one directory, MFS through `src/mm_mfs.c`, the disk
+through our own driver
 at volume byte offsets exactly as the ROM's HFS reads a drive. Every byte
 of its memory comes from the globals pointer FSM hands back on each call
 and from the extension FSM allocates behind each VCB — no C globals, no
