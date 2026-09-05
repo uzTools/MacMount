@@ -707,6 +707,54 @@ static void say_fsm_state(void)
     }
 }
 
+/*
+ * Does Mac OS 8.1 ever DECLINE an MFS disk?
+ *
+ * MFS File Access found that an MFS disk in a Basilisk drive gets "an
+ * error of type -127" from the Finder with or without the extension
+ * installed.  Every dispatch to a file system of ours ever measured came
+ * after the ROM had answered extFSErr for the volume, and a ROM that
+ * answers -127 may never decline at all -- in which case no File System
+ * Manager file system is reachable for an inserted MFS floppy, and the
+ * extension needs a _MountVol patch ahead of the ROM.
+ *
+ * So: the last drive on the queue with no volume -- the disk the harness
+ * inserted -- mounted here with the ToExtFS stub in, and the hook's call
+ * count printed beside the error.
+ */
+static void mount_extra_drive(void)
+{
+    QHdrPtr        q = &LMGetDrvQHdr();
+    DrvQEl        *d;
+    short          drive = 0;
+    Ptr            saved;
+    ParamBlockRec  pb;
+    OSErr          e;
+
+    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink)
+        if (mm_mac_volume_on_drive(d->dQDrive) == 0)
+            drive = d->dQDrive;
+    say2("extra drive     ", (long)drive);
+    if (drive == 0)
+        return;
+
+    saved = LMGetToExtFS();
+    gExtFSCalls = 0;
+    LMSetToExtFS((Ptr)MMExtFSHook);
+    pb.volumeParam.ioCompletion = 0;
+    pb.volumeParam.ioNamePtr    = 0;
+    pb.volumeParam.ioVRefNum    = drive;
+    e = PBMountVol(&pb);
+    LMSetToExtFS(saved);
+
+    say2("mount err=      ", (long)e);
+    say2("extfs calls     ", gExtFSCalls);
+    if (gExtFSCalls > 0) {
+        say2("extfs ioTrap    ", gExtFSTrap);
+        say2("extfs drive     ", gExtFSDrive);
+    }
+}
+
 static void say_fsm_list(void)
 {
     static MMFSDRec rec;
@@ -1278,6 +1326,12 @@ static void run(void)
         fpb.fileParam.ioFDirIndex = 0;
         fpb.fileParam.ioDirID     = 2L;
         gExtFSInstalled = (PBHGetFInfoSync(&fpb) == noErr);
+        /* MountDrive: mount the harness's inserted disk and stop. */
+        fpb.fileParam.ioNamePtr = (StringPtr)"\pMountDrive";
+        if (PBHGetFInfoSync(&fpb) == noErr) {
+            mount_extra_drive();
+            return;
+        }
         if (gExtFSInstalled)
             say("--- Foreign File Access installed ---");
 

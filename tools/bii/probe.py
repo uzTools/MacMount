@@ -82,6 +82,10 @@ def main():
                          "here, unlike on the Plus: Mac OS 8.1 ships "
                          "Foreign File Access and both File Access modules "
                          "in its own Extensions folder")
+    ap.add_argument("--extra-disk", default=None,
+                    help="insert this image as a plain third disk and have "
+                         "MMProbe mount THAT drive and stop -- the question "
+                         "being whether the ROM declines it to ToExtFS")
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -110,6 +114,11 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "ExtFS"))
+    if args.extra_disk:
+        marker = os.path.join(work, "MountDrive")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "MountDrive"))
     if args.fragment:
         chunk_kb, vol_kb = fragment_geometry(image_kb)
         make_fragmented_volume(imgvol, vol_kb, VOLUME_NAME, on_volume,
@@ -137,7 +146,8 @@ def main():
         raise SystemExit("probe: mkboot failed: %s"
                          % (r.stderr or r.stdout).strip())
 
-    with Machine([boot, imgvol], ram_mb=args.ram, work=work) as mac:
+    disks = [boot, imgvol] + ([args.extra_disk] if args.extra_disk else [])
+    with Machine(disks, ram_mb=args.ram, work=work) as mac:
         mac.wait(args.seconds)
         mac.shot(args.out)
     print("probe: %s (Mac OS 8.1, Quadra 650, %d MB, %s%s%s)"
