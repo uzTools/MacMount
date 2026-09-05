@@ -71,7 +71,6 @@
 #define MDB_OFF_NMALBLKS      18
 #define MDB_OFF_ALBLKSIZ      20
 #define MDB_OFF_ALBLST        28
-#define MDB_OFF_VOLNAME       36
 
 #define MFS_SIG           0xD2D7u
 #define MFS_OFF_CRDATE         2
@@ -81,25 +80,6 @@
 #define MFS_OFF_BLLEN         16
 #define MFS_OFF_FREEBKS       34
 
-static MMStatus mdb_copy_name(const uint8_t *buf, uint32_t len,
-                              char *dst, uint8_t *dstLen)
-{
-    uint8_t n;
-
-    if (len < MDB_OFF_VOLNAME + 1u)
-        return kMMErrTruncated;
-
-    n = buf[MDB_OFF_VOLNAME];
-    if (n > MM_HFS_VOLNAME_MAX)
-        return kMMErrCorrupt;
-    if (len < MDB_OFF_VOLNAME + 1u + n)
-        return kMMErrTruncated;
-
-    mm_copy(dst, buf + MDB_OFF_VOLNAME + 1, n);
-    dst[n] = '\0';
-    *dstLen = n;
-    return kMMOk;
-}
 
 MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out)
 {
@@ -136,7 +116,7 @@ MMStatus mm_mfs_parse_mdb(const uint8_t *buf, uint32_t len, MMMfsVolume *out)
     if (out->allocBlockCount == 0)
         return kMMErrCorrupt;
 
-    return mdb_copy_name(buf, len, out->volName, &out->volNameLen);
+    return mm_mdb_copy_name(buf, len, out->volName, &out->volNameLen);
 }
 
 /* ------------------------------------------------------------------ */

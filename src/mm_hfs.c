@@ -29,7 +29,6 @@
 #define MDB_OFF_SIG            0
 #define MDB_OFF_NMALBLKS      18
 #define MDB_OFF_ALBLKSIZ      20
-#define MDB_OFF_VOLNAME       36
 #define MDB_OFF_ALBLST        28
 #define MDB_OFF_XTFLSIZE     130
 #define MDB_OFF_XTEXTREC     134
@@ -45,30 +44,6 @@
 #define HFS_OFF_EMBEDSTART   126
 #define HFS_OFF_EMBEDCOUNT   128
 
-/*
- * The name is a Str27: a length byte followed by up to 27 characters.  A
- * length above 27 means the block is not what it claims, and trusting it
- * would copy 200 bytes of B-tree into a 28-byte field.
- */
-static MMStatus mdb_copy_name(const uint8_t *buf, uint32_t len,
-                              char *dst, uint8_t *dstLen)
-{
-    uint8_t n;
-
-    if (len < MDB_OFF_VOLNAME + 1u)
-        return kMMErrTruncated;
-
-    n = buf[MDB_OFF_VOLNAME];
-    if (n > MM_HFS_VOLNAME_MAX)
-        return kMMErrCorrupt;
-    if (len < MDB_OFF_VOLNAME + 1u + n)
-        return kMMErrTruncated;
-
-    mm_copy(dst, buf + MDB_OFF_VOLNAME + 1, n);
-    dst[n] = '\0';
-    *dstLen = n;
-    return kMMOk;
-}
 
 MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
 {
@@ -106,7 +81,7 @@ MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
     if (out->allocBlockCount == 0)
         return kMMErrCorrupt;
 
-    st = mdb_copy_name(buf, len, out->volName, &out->volNameLen);
+    st = mm_mdb_copy_name(buf, len, out->volName, &out->volNameLen);
     if (st != kMMOk)
         return st;
 

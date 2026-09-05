@@ -806,6 +806,13 @@ available, unmount refuses while the window is open and succeeds after
 the Trash, a second mount follows, the log saves, and the machine shuts
 down. Twenty-four frames in `build/vmac/`, none of them a bomb.
 
+**And again at 49414**, after the MFS reader became one file shared with
+MFS File Access and the name copy the two parsers share became a
+`static inline` in `mm_bytes.h`: 28 bytes over the run above, which is
+two inlined copies against one out-of-line one (an exported function was
+tried first and cost 66 more). Same panel sequence at 1 MB, same
+twenty-four frames, `MFS Disk` and `Read Me` in the window.
+
 **And the floor has no File System Manager: `FSM version -1`**, the
 selector not understood, in the same run in which MFS mounts anyway.
 That is the control for the 512 and the 528 on the tiers above, and it is

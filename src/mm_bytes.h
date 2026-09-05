@@ -104,4 +104,35 @@ static inline void mm_copy(void *dst, const void *src, uint32_t n)
         d[i] = s[i];
 }
 
+/*
+ * The volume name out of a master directory block, HFS or MFS: a Str27
+ * at offset 36 of the block, and the one field the two parsers share.
+ * A length above 27 means the block is not what it claims, and trusting
+ * it would copy 200 bytes of B-tree into a 28-byte field.
+ *
+ * Here, static inline, rather than exported from either parser: the
+ * MFS reader is carried whole by MFS File Access and the HFS parser is
+ * MacMount's alone, and a symbol shared across two repositories is a
+ * coupling.  Measured on the cdev: inlined into each caller it costs
+ * what one out-of-line copy called from two places cost, and an
+ * exported function cost 66 bytes more.
+ */
+static inline MMStatus mm_mdb_copy_name(const uint8_t *buf, uint32_t len,
+                                        char *dst, uint8_t *dstLen)
+{
+    uint8_t n;
+
+    if (len < 36u + 1u)
+        return kMMErrTruncated;
+    n = buf[36];
+    if (n > 27)
+        return kMMErrCorrupt;
+    if (len < 36u + 1u + n)
+        return kMMErrTruncated;
+    mm_copy(dst, buf + 37, n);
+    dst[n] = '\0';
+    *dstLen = n;
+    return kMMOk;
+}
+
 #endif /* MM_BYTES_H */
