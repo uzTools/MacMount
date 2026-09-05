@@ -314,11 +314,34 @@ Byte for byte the same result: `fsm comm calls -1`, `2 0 2`, `-56`. The
 change was taken back out afterwards; what it bought is on this line and
 not in the driver.
 
-*Two candidates are left, and both are more expensive than the four
-runs above:* the stub's `fileSystemSpec` is zeroed, where FSM may want a
-real file it can load a file system out of; and Mac OS 8.1's FSM may not
-offer a locally attached drive to a file system that declares only the
-HFS component — which, if true, is the answer and not a bug.
+**Eight variants, and the file system is never called in any of them.**
+`InstallFS` returns `noErr` every time; so does `InformFSM`. What
+changed between runs, and what it changed:
+
+| what was varied | result |
+|---|---|
+| `dQFSID` 0 — the ROM file system | `-58`, reads `2 0 2 2 2` |
+| `dQFSID` `$FFFF` — `fsmGenericFSID` | `-56`, reads `2 0 2` |
+| `dQFSID` `$4D4D` — the stub's own | `-58` |
+| `InformFSM(fsmDrvQElChangedMessage)` | `noErr`, otherwise identical |
+| `diskInPlace` 2 rather than decision 27's 8 | identical |
+| a `fileSystemSpec` naming a real file | identical |
+| `idSector` −1, the network form that needs no disk read | identical |
+| globals **and** alternate stack in the **system heap**, which the guide requires in those words | identical |
+
+The last one is worth its own line because it was a requirement we were
+breaking rather than a guess: "the global data area must be allocated in
+the system heap before the foreign file system is installed". Obeying it
+changed nothing, and the code kept the system-heap allocation anyway,
+because it is right independently of this result.
+
+**So: on Mac OS 8.1 a foreign file system installs from an ordinary
+application and is never offered a volume on our synthetic drive queue
+entry.** Everything cheap has been tried. What is left is the shape
+Apple's guide assumes throughout and this has not been: a real system
+extension, loaded at boot, with a creator type registered as
+`$0613`*FSID*. That is a build rather than an experiment, and it is
+where the FSM route stops being free.
 
 **And Apple's File System Manager is here: `FSM version 512`** — 2.0,
 from `Gestalt('fsm ')`, which is a capability asked for rather than a

@@ -407,12 +407,23 @@ speakers, and telling them apart is what the stub is for.
   afterwards, because a hypothesis that has been eliminated should not
   be left in the code looking like a plan.
 
-  *Two candidates are left, and both cost more than the four runs that
-  removed the others:* the stub's `fileSystemSpec` is zeroed, where FSM
-  may want a real file it can load a file system out of; and Mac OS
-  8.1's FSM may not offer a locally attached drive to a file system that
-  declares only the HFS component — which, if that is so, is the answer
-  rather than a bug, and the FSM route ends there.
+  **Both remaining candidates were then run, and both are eliminated**,
+  along with a third the guide named that we had been getting wrong: a
+  descriptor naming a real file, `idSector` −1 (the network form, where
+  FSM needs to read nothing through anybody's driver to ask us), and
+  globals and alternate stack allocated in the **system heap**, which
+  the guide requires in those words. Eight variants in total, table in
+  `VERIFIED.md`. `InstallFS` and `InformFSM` return `noErr` in every one
+  and the file system is called in none.
+
+  *Where that leaves it.* Everything cheap has been tried. The one shape
+  Apple's guide assumes throughout and this has never had is a real
+  **system extension**, loaded at boot, with a creator type registered
+  as `$0613`*FSID* — the FSM route's remaining cost is that build, and
+  it can no longer be bought by an afternoon of probe runs. **The route
+  is not dead and it is not free**, and that sentence is the whole
+  finding: it should be entered deliberately, with the reader in
+  `src/mm_mfs.c` already in hand, or not at all.
 
   *What is still NOT established:* whether FSM will ever be offered our
   synthetic drive queue entry — its dispatcher and `ToExtFS` are not the

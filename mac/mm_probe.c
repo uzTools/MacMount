@@ -529,6 +529,7 @@ typedef struct MMFSDRec {
 
 static MMFSDRec gFSD;
 static Ptr      gFSDStack;
+static Ptr      gFSDGlobals;
 static long     gFSMCommCalls  = -1;
 static long     gFSMCommMsg    = -1;
 static long     gFSMHFSCalls;
@@ -601,15 +602,25 @@ static OSErr fsm_trap(short selector, unsigned long arg)
  * anything with us, and no log2PhyProc because a stub never gets far
  * enough to be asked where a block is.
  */
-static Boolean fsm_install_stub(void)
+static Boolean fsm_install_stub(short imageVRef)
 {
     long v = 0;
 
+    (void)imageVRef;
     if (Gestalt('fsm ', &v) != noErr)
         return false;
 
-    gFSDStack = NewPtr(kMMProbeFSStack);
-    if (gFSDStack == 0)
+    /*
+     * The system heap, both of them, because the guide requires it in so
+     * many words: "the global data area must be allocated in the system
+     * heap before the foreign file system is installed".  A foreign file
+     * system outlives the program that installs it, and FSM switches to
+     * that stack when it dispatches -- an application heap block is the
+     * wrong lifetime for the first and the wrong place for the second.
+     */
+    gFSDStack = NewPtrSys(kMMProbeFSStack);
+    gFSDGlobals = NewPtrSys(256L);
+    if (gFSDStack == 0 || gFSDGlobals == 0)
         return false;
 
     mm_zero(&gFSD, (uint32_t)sizeof(gFSD));
@@ -617,7 +628,7 @@ static Boolean fsm_install_stub(void)
     gFSD.fsdVersion     = kFSDVersion1;
     gFSD.fileSystemFSID = kMMProbeFSID;
     BlockMoveData("\pMacMount probe", gFSD.fileSystemName, 15);
-    gFSD.fileSystemGlobalsPtr = (Ptr)&gFSD;
+    gFSD.fileSystemGlobalsPtr = gFSDGlobals;
     gFSD.fileSystemCommProc   = (ProcPtr)fsm_comm_proc;
 
     gFSD.fsdHFSCI.compInterfMask = kFSMCompEnableMask | kHFSCIDoesHFSMask;
@@ -626,6 +637,7 @@ static Boolean fsm_install_stub(void)
     gFSD.fsdHFSCI.stackSize = kMMProbeFSStack;
     gFSD.fsdHFSCI.stackPtr  = gFSD.fsdHFSCI.stackTop;
     gFSD.fsdHFSCI.idSector  = kMMProbeIDSector;
+
 
     gFSMInstallErr = (long)fsm_trap(kFSMInstallFS, (unsigned long)&gFSD);
     return gFSMInstallErr == noErr;
@@ -637,6 +649,10 @@ static void fsm_remove_stub(void)
     if (gFSDStack != 0) {
         DisposePtr(gFSDStack);
         gFSDStack = 0;
+    }
+    if (gFSDGlobals != 0) {
+        DisposePtr(gFSDGlobals);
+        gFSDGlobals = 0;
     }
 }
 
@@ -1540,7 +1556,7 @@ static void run(void)
         /* The FSM stub goes in first, so that if a foreign file system
            is offered this volume at all, it is offered it before our
            ToExtFS stub gets to decline. */
-        fsmOn = fsm_install_stub();
+        fsmOn = fsm_install_stub(cap.hostVRefNum);
 
         /*
          * And tell the File System Manager that this volume is not one
