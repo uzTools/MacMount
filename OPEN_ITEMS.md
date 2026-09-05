@@ -339,14 +339,56 @@ speakers, and telling them apart is what the stub is for.
   true; and decision 34's floor budget is untouched, because the floor
   can never take this path.
 
-  *What is NOT established, and none of it follows from the selector
-  answering:* that FSM would be offered our synthetic drive queue entry,
-  that a file system can be installed from a cdev rather than an
-  extension, what the SDK actually contains, and whether a read-only MFS
-  needs anything like forty routines. The first of those is the
-  measurement to make next, and it has the shape of one already made —
-  the hook question below, answered by a control that could have gone
-  the other way.
+  *The SDK is in hand, and it is a real interface rather than a rumour of
+  one:* `FSM.h`, `FSM.a`, `FSM.p`, a glue library, and a 668 KB guide
+  whose text extracts. `File_System_Manager_1.2_SDK.hqx`, MD5
+  `a7d18a2c8826c58875b7d5bfb805ff05`, from the Macintosh Garden mirrors —
+  fetched by URL and checksum like every emulator asset, and not carried
+  in this repository.
+
+  *What it says, and each of these removes a cost this section had been
+  carrying:*
+
+  - **Registration is a documented call.** `InstallFS(FSDRecPtr)`, with
+    `RemoveFS`, `SetFSInfo`, `GetFSInfo`, `InformFSM`, `InformFFS`. An
+    `FSDRec` carries the file system's ID, name, `FSSpec`, a globals
+    pointer, a communication proc, and two component interfaces. **So
+    there is an uninstall**, and the "must decline safely for ever, with
+    its storage still valid" hazard of the hand-patched route below does
+    not arise.
+  - **You declare which families you answer**: `hfsCIDoesHFSMask`,
+    `hfsCIDoesAppleShareMask`, `hfsCIDoesDeskTopMask`. A read-only MFS
+    declares HFS alone and is not asked the AppleShare or Desktop
+    Manager selectors — which is what bounds Apple's "over forty", a
+    figure the guide states in those words and which is quoted here from
+    it rather than estimated.
+  - **FSM supplies the bookkeeping.** VCB, FCB and WDCB allocation and
+    lookup, path parsing, volume determination, eject, and the system's
+    own block cache (`UTGetBlock`, `UTReleaseBlock`, `UTCacheReadIP`),
+    all through one trap. That is most of the expensive half of writing
+    an external file system, already written, and it is the reason this
+    route is cheaper than the one below rather than merely more
+    respectable.
+  - **And the fit worth noticing:** those cache calls take a
+    `log2PhyProc` — a logical-to-physical mapping procedure the file
+    system supplies. That is `mm_map_locate` under another name. The
+    thing FSM asks a file system for is the thing this program is built
+    around.
+  - **The calling conventions are ones this toolchain has already
+    done.** `FSM.h` is inline traps and `pascal` callbacks, and
+    `MACOS-NOTES.md` records both working under Retro68 for the drag
+    receiver.
+
+  *What is still NOT established, and none of it follows from any of the
+  above:* whether FSM is offered our synthetic drive queue entry — its
+  dispatcher and `ToExtFS` are not the same question, and only the first
+  has been measured; whether the file system's code can live in the
+  driver we already install, or must be a file FSM loads for itself
+  (`fileSystemSpec`, `ffsLoadMessage` and `hfsCIDoesDynamicLoadMask` all
+  point at a file); and what a read-only MFS actually has to answer
+  before a Finder is satisfied. Apple's own warning stands unedited:
+  developing a foreign file system "is both a difficult and
+  time-consuming process".
 
 - **Write an MFS external file system, in `ToExtFS` directly.** What
   this section said to do before FSM was found, and now the fallback to
