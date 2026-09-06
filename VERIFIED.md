@@ -2295,6 +2295,22 @@ all agreeing, and ROM+0x18BCC is Apple posting this very event:
 `movea.w #7,a0` for `diskEvt` and `move.l d3,d0` for the drive number. Our
 build now emits the same two instructions.
 
+**And the fixed build is run on all five tiers**, because a change to how
+a trap takes its arguments touches every mount on every machine:
+
+| tier | run | |
+|---|---|---|
+| System 6.0.8, Macintosh Plus, 1 MB | `panel.py --both`, many | two volumes, drives 7 and 8 |
+| System 7.0.1 | `--both`, then `--fill` with three images | two volumes, then **three** |
+| System 7.5.3 | `--drop` — the drag is what that tier is for, and it ends in a mount | `open -32 4`, `mount 7 1600` |
+| Mac OS 8.1, Quadra 650 | `tools/bii/panel.py --survive` | ✓ |
+| **Mac OS 9.2.2, Power Macintosh G4** | `tools/qemu/panel.py` | loaded, **mounted**, volume window open |
+
+The last one is the one worth having: there the `DRVR` runs inside Apple's
+own 68K emulator, so the trap and its registers are dispatched by software
+rather than by a 68000, and that is the machine least like the one the
+convention was read off.
+
 *So neither of the two conditions in the heading is the cause.* It needs a
 **second** mount only because the second volume is the one that gets drive
 8, and it needs a **grown heap** only because that is what makes the driver
