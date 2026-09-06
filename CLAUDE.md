@@ -785,25 +785,37 @@ and what tells you when a new situation is the same shape.
     bytes of code and `MMDriver` about 6.1 KB of state while their whole
     INIT is 2764. A mounted volume costs about 310 bytes.
 
-    So the gate stays — the crash is real, and re-measured on today's
-    build with the gate lifted, it is still stripes — but **the number it
-    yields is a budget and not a wall**, and the budget is mostly the
-    driver's own state: the log ring, the bounce buffer and the extent
-    map. Decision 34's trade is what buys a second volume at the floor,
-    and nothing else here does.
+    So the gate stays and **the number it yields is a budget, not a
+    wall** — but the wall turned out to be the gate's own reserve, and it
+    was never measured. `MM_DRVR_HEAP_RESERVE` was 12288 because a second
+    mount at the floor filled the screen with stripes; that was
+    `_PostEvent` with its arguments the wrong way round, and nothing
+    about it was memory. 12288 is about three times the free system heap
+    the floor HAS once one slot is taken, so it could not be satisfied
+    and the floor was held at one volume for no reason.
 
-    *And the price is known, because it was run.* **One constant** —
-    `MM_DRVR_BOUNCE_BYTES` 2048 → 1024 — makes Open take two slots at the
-    floor and both volumes mount, with two icons on the desktop and
-    `mount 7` and `mount 8` in the log. `MM_MAX_EXTENTS` stays 64, so no
-    image that mounts today would stop mounting, and what it costs is
-    read-ahead: decision 34's "read-ahead gave first, because giving
-    costs speed and nothing else", with a volume on the end of it.
+    *What the machine says, now that it is being asked properly.* The
+    reserve is 2048, taken from the heap the floor actually has, and the
+    floor mounts **two volumes on today's constants** — nothing halved,
+    `MM_DRVR_BOUNCE_BYTES` still 2048 and `MM_MAX_EXTENTS` still 64:
 
-    That is on a branch and not here, because **a measurement of what a
-    trade buys is not a decision to make it** — whether a floor user
-    wants a second volume more than a faster read is not a question about
-    a machine, and nothing measured it. `OPEN_ITEMS.md` §2.11 holds it.
+    | | slots | free | largest |
+    |---|---|---|---|
+    | System 6.0.8, Plus, 1 MB, bare | 2 | 4192 | 3924 |
+    | the same with any `sysz` INIT | 4 | 138912 | 136532 |
+    | System 7.0.1 | 4 | 98614 | 91954 |
+
+    **And what caps the floor is the ALLOCATION rather than the reserve**,
+    which is the shape this decision wanted: a third slot needs 9180 bytes
+    contiguous and the floor's largest block is under that, so Open comes
+    down to two on its own. Set the reserve to 1024 and the answer is
+    still two.
+
+    *So the trade that used to be the price of this is not owed.* Halving
+    the bounce buffer was measured to buy a second volume at the floor,
+    and it is not needed to buy one — which also retires the question of
+    whether a floor user would rather have the read speed. Nobody has to
+    choose.
 
     *One thing the run corrected on the way.* The mount that killed the
     machine had 2198 bytes contiguous; the mount that SUCCEEDED in the

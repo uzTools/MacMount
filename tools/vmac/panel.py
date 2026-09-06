@@ -1475,14 +1475,17 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("row-1-selected", settle=1.5)
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-both", settle=3.0)
-        # On the floor this is where the panel says it cannot mount any
-        # more images, and that is a box to put away: the driver was
-        # given ONE mount slot at Open, because taking a second would
-        # have left the File Manager without the system heap to mount a
-        # volume in.  System 7's heap grows, so it took four and this
-        # mounts and says nothing.
+        # This used to be where the floor said it could not mount any
+        # more images, because Open took ONE slot there.  It takes two
+        # now — the reserve it was tested against had been set to prevent
+        # a crash that was not a memory failure at all (MACOS-NOTES.md,
+        # `_PostEvent`) — so on the floor this dismisses nothing and
+        # photographs two mounted rows.  The step stays, and stays on the
+        # tiers that have a refusal to give: a machine tight enough to
+        # take one slot still says so, and this is the only run that
+        # would see it.
         if system in ("4", "6"):
-            dismiss("second-mount-refused", logged=True)
+            dismiss("second-mount", logged=True)
 
     def both_on_desktop():
         """Close the panel and photograph the desktop.

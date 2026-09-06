@@ -541,7 +541,7 @@ the same thing whether or not anybody still holds the file.
 
 **And the open file is not protecting the image here.** That protection
 ends when the panel closes, and nothing in the program can extend it: the
-process that opened the file is gone. `OPEN_ITEMS.md` §2.11 has it as a
+process that opened the file is gone. `OPEN_ITEMS.md` part 1 has it as a
 limitation rather than a bug, because the alternative is a resident process
 of our own.
 
@@ -714,72 +714,50 @@ a window drawn over the whole desktop — with no error and nothing in the
 log, on a machine with plenty of heap.
 *Where:* `mm_post_event` in `mac/mm_mac.c`; `VERIFIED.md` for the runs.
 
-### The System 6 system heap has room for one MacMount volume, not two
+### The System 6 system heap holds TWO MacMount volumes at the 1 MB floor, and what caps it is the largest free block at Open
 
-**The heading used to say "one mounted volume", and that was a claim about
-the machine which the machine denies.** MountImage 1.2ß2 mounts SEVEN
-800K volumes on this one — same emulated Plus, same System 6.0.8, same
-1 MB (`VERIFIED.md`). What is scarce is not the machine's heap but what
-is left of it after `.MacMount` is in it: the stock machine has 15180
-bytes of system heap free, MountImage leaves 12416, and we leave 4318
-with a volume up. The `DRVR` is 5707 bytes of code and `MMDriver` about
-6.1 KB of state; theirs is 2764 bytes all in.
+**The heading has said "one volume" and before that "one mounted volume",
+and the machine has denied both.** MountImage 1.2ß2 mounts SEVEN 800K
+volumes on this one — same emulated Plus, same System 6.0.8, same 1 MB
+(`VERIFIED.md`). What is scarce is not the machine's heap but what is left
+of it after `.MacMount` is in it: the stock machine has 15180 bytes of
+system heap free, MountImage leaves 12416, and the `DRVR` is 5707 bytes of
+code with `MMDriver` about 6.1 KB of state against their 2764 all in.
 
-A volume is CHEAP — 310 bytes on their machine — so anybody reading this
-to plan a capacity should read it as a budget and not as a wall. What
-follows is what happens when the budget is spent, which is still every
-word true and is why the gate exists.
+**A volume is CHEAP — 310 bytes on their machine — so read any capacity
+here as a budget and never as a wall.** That was true when it was written
+and the number beside it was wrong anyway.
 
-The same heap measured from the other end: what is LEFT after MacMount has
-taken what it needs. On a Macintosh Plus at the 1 MB floor, Finder
-resident, one image mounted:
+*What the floor actually answers, measured through the driver's own log:*
 
 ```
-                                   free   largest block
-one volume mounted                 4482       3196
-...and a second image loaded       2118       2118
+                                          slots   free   largest
+System 6.0.8, Plus, 1 MB, bare              2     4192     3924
+...the same with any `sysz` INIT            4   138912   136532
+System 7.0.1                                4    98614    91954
 ```
 
-Those are the numbers from the build that took two mount slots at Open.
-Handing back the slot it could not afford moves them to 5980 / 3170 and
-2732, and 2732 is the number the panel now prints in its refusal — still
-nowhere near enough, which is the point.
+and two volumes mount on every one of them.
 
-A second `PBMountVol` then takes the machine down — screen full of stripes,
-no error, nothing in the log, because the System 6 File Manager does not
-check every allocation it makes. It is not the panel's memory or the
-driver's that runs out: it is the memory the File Manager needs for a
-second VCB and its buffers, in the same fixed heap.
+**What decides the floor is the ALLOCATION, not the reserve.** A third
+slot needs 9180 bytes contiguous and the floor's largest free block is
+under that, so `NewPtrSysClear` refuses and Open comes down to two on its
+own. Drop `MM_DRVR_HEAP_RESERVE` to 1024 and the answer is still two. The
+reserve is the net behind that, not the thing doing the work.
 
-**More RAM does not help.** The same run at 4 MB dies in the same place.
-System 7's heap grows, and mounts both volumes on the same machine and
-build.
+**And the number that used to be there was guarding the wrong failure.**
+12288 was set because a second `PBMountVol` at the floor filled the screen
+with stripes — no error, nothing in the log — and that was `_PostEvent`
+with its arguments the wrong way round (the entry above), not the File
+Manager running the heap out. 12288 is about three times the free system
+heap the floor has once one slot is taken, so it could never be satisfied
+and the floor got one volume for years for no reason.
 
-So `.MacMount` takes a mount slot at Open only if the system heap will
-still give up `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for
-and handed straight back. At the floor that means **one slot**, and the
-second mount is refused with `fBsyErr`.
-
-A threshold in the panel was tried first — refuse when the largest free
-block is under 4 KB — and it is instructive that it did not work. The mount
-that crashed had 2118 bytes; the mount that succeeded, with the first
-volume unmounted, had 2732. A few hundred bytes apart and opposite in
-meaning, because what decides it is whether a VCB-sized hole was just
-freed. **The free-space number cannot answer the question; the slot count
-can**, because it is decided once, at Open.
-
-**Re-measured on today's build, because a gate nobody has tried lately is
-a guess.** `MM_DRVR_MAX_MOUNTS` 2 and the reserve at 512 makes Open take
-two slots at the floor; the first volume mounts, and the second still
-fills the screen with stripes. The panel's own numbers, Finder resident:
-5752 / 3406 at Open, 3152 / 2508 before the mount that worked, 2842 /
-2198 before the one that did not. Decision 36 gave 3280 bytes back and it
-did not buy a second volume.
-
-*Symptom:* a machine that dies on the SECOND mount, having done the first
-perfectly, and dies identically with four times the RAM.
-*Where:* `driver/mm_drvr.c`, `mm_drvr_open`; `mac/mm_cdev.c`, `do_mount`
-and `sys_heap`.
+*The hazard it guards is still real and still worth a reserve:* the System
+6 File Manager does not check every allocation it makes, so running the
+system heap out is a machine that stops rather than an error anybody
+reports. What has changed is that the number is now taken from the heap
+the floor has rather than from a crash that was not about memory.
 
 ### A code resource may be bigger than 32K; nothing in it may be 32K from what it calls
 

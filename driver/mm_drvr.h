@@ -426,17 +426,36 @@ typedef struct MMDriver {
  * fixed at boot and every volume the File Manager mounts is allocated out
  * of the same one — and it does not check every allocation it makes, so
  * running it out is a machine that stops rather than an error anybody
- * reports.  Measured on a Macintosh Plus at the 1 MB floor: with one
- * volume mounted the heap had 4482 bytes free and a largest block of
- * 3196, and a second mount took the machine down.
+ * reports.  So Open asks for slots it can AFFORD rather than slots it can
+ * get: it takes one only if the heap still hands out this much
+ * afterwards.  Decision 34 run in the direction it usually is not — the
+ * thing being measured is what is LEFT.
  *
- * So Open asks for slots it can afford rather than slots it can get: it
- * takes a slot only if the heap still holds this much afterwards, which
- * on the floor means one slot and about a kilobyte and a half handed
- * back.  Decision 34, run in the direction it is usually not — the thing
- * being measured is what is LEFT.
+ * THE NUMBER USED TO BE 12288 AND WAS NEVER A MEASUREMENT.  It was set to
+ * stop a second mount at the floor filling the screen with stripes, and
+ * that was `_PostEvent` called with its two arguments the wrong way round
+ * (MACOS-NOTES.md): the second volume gets drive 8, and 8 as an event
+ * code is an activate event.  Nothing about it was memory.  12288 is
+ * about three times the free system heap the floor HAS once one slot is
+ * taken, so it was not a margin — it was a wall, and what it walled off
+ * was a second volume the machine could afford all along.
+ *
+ * What this is now, from the machine.  At the 1 MB floor, Finder
+ * resident, with two slots taken: 4192 bytes free and a largest block of
+ * 3924, and both volumes mount, sit on the desktop and reach the shutdown
+ * screen.  A mounted volume costs about 310 bytes.  2048 is therefore
+ * several volumes' worth of margin, and it leaves the floor answering TWO
+ * with getting on for 1.9 KB of slack against the largest block it has.
+ *
+ * And at the floor this is no longer what decides it, which is the shape
+ * it should have had all along: a third slot cannot be ALLOCATED there —
+ * 9180 bytes contiguous, out of a heap whose largest block is under that
+ * — so the heap's own shape answers, and this is the net behind it.  Drop
+ * it to 1024 and the floor still says two.  A machine whose heap has been
+ * grown by any `INIT` says four and keeps 138912 bytes; System 7.0.1 says
+ * four and keeps 98614.  `VERIFIED.md` has the runs.
  */
-#define MM_DRVR_HEAP_RESERVE  ((Size)12288)
+#define MM_DRVR_HEAP_RESERVE  ((Size)2048)
 
 #define MM_DRVR_MAGIC  0x4D4D6E74UL   /* 'MMnt' */
 

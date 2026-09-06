@@ -1157,7 +1157,7 @@ its own process, so closing the panel closes the image file and the
 reference number the driver carries is dead when the next panel asks — the
 volume came back as a nameless adopted row beside the row its image was
 loaded from. The driver carries the image's identity now and matches on
-that (`r46 f0 v0` beside `want f4191 v-1`). `OPEN_ITEMS.md` §2.11 has the
+that (`r46 f0 v0` beside `want f4191 v-1`). `OPEN_ITEMS.md` part 1 has the
 part that cannot be fixed with it.
 
 ### System 7.0.1 with BOTH volumes mounted
@@ -2156,6 +2156,57 @@ block of it straddles two device blocks. Both list "1 item, 7K in disk,
 second mount, and the machine shuts down cleanly. A buffer too short
 would not have refused here — it would have read the wrong bytes at a
 seam, which is why this run rather than a smaller one.
+
+## The 1 MB floor mounts TWO volumes, on the shipping constants
+
+**What this closes is a trade nobody has to make.** A second volume at the
+floor was going to cost `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, and the open
+question was whether a floor user would rather have the read speed. They
+can have both: with `_PostEvent` fixed, the floor mounts two volumes on
+**main's own constants** — bounce 2048, `MM_MAX_EXTENTS` 64, nothing
+halved.
+
+**What was actually in the way was the gate's own reserve.**
+`MM_DRVR_HEAP_RESERVE` was 12288 because a second mount at the floor
+filled the screen with stripes; that was the register defect above, and
+nothing about it was memory. 12288 is about three times the free system
+heap the floor HAS once one slot is taken, so it could never be satisfied
+and the floor was held at one volume.
+
+Measured through the driver's own log, `open <refNum> <slots>` and then
+free / largest on the system zone:
+
+| | slots | free | largest | two volumes |
+|---|---|---|---|---|
+| System 6.0.8, Plus, 1 MB, bare | **2** | 4192 | 3924 | `mount 7 1600`, `mount 8 1600`, both icons, clean shutdown — **2 of 2** |
+| the same with a `sysz` INIT (any extension) | **4** | 138912 | 136532 | the same — **2 of 2** |
+| System 7.0.1 | **4** | 98614 | 91954 | unchanged from what shipped |
+
+and, before the number was chosen, five more floor runs on a worktree cut
+from main with only the reserve lowered to 1024 — three with the slot
+ceiling at 2 and two with it at 4 — every one of them `open -32 2`, both
+volumes, clean shutdown.
+
+**What caps the floor is the ALLOCATION, not the reserve**, which is the
+shape decision 40 wanted. A third slot needs 9180 bytes contiguous and the
+floor's largest free block is under that, so `NewPtrSysClear` refuses and
+Open comes down to two on its own. Set the reserve to **1024** and the
+floor still answers two. So 2048 is a net rather than a wall: several
+volumes' worth of margin over the ~310 bytes a mounted volume costs, and
+1.9 KB of slack against the largest block the floor actually has.
+
+*The arrangement that produced the numbers is kept*, on a local branch
+`gate-exp`: the reserve lowered, the driver logging `FreeMem` and
+`MaxBlock` on the system zone straight after Open, and the harness taking
+`MM_HEAPGROW` so the same run can be made on a grown heap. Main takes the
+reserve and nothing else.
+
+*One thing that has NOT been run, said plainly.* Two volumes is what has
+been mounted. The grown-heap floor and System 7 are both handed **four**
+slots, and three or four volumes at once has never been driven on any
+tier — the harness mounts two. That is the same exposure System 7 has
+shipped with, not a new one, and the panel still refuses past what Open
+took.
 
 ## A second volume kills a machine whose system heap has been GROWN — and the cause was one register
 
