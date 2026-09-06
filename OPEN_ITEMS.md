@@ -581,17 +581,35 @@ showed was then tried on ours. None of them is it:
 | every slot's drive queue entry enqueued at Open and left there, empty, at unmount | stripes |
 | the `DrvSts` middle filled in rather than left as the caller's csParam | stripes |
 
-And one more from our side of the line: **refusing every read of the second
-volume once it has mounted** — the driver returns `ioErr` to everything the
-Finder asks for — dies in the same place. So it is not the bytes we serve
-either.
+And three more from our side of the line, each a run:
+
+- **refusing every read of the second volume once it has mounted** — the
+  driver returns `ioErr` to everything the Finder asks for — dies in the
+  same place. So it is not the bytes we serve either;
+- **the drag sender's two trap patches never installed.** `_HFSDispatch` is
+  the one piece of our code that runs INSIDE the Finder's own File Manager
+  calls, which is exactly what opening a volume is, and MountImage has
+  nothing like it. Without them: stripes;
+- **4 MB rather than 1 MB**, re-run on today's build. The Finder's heap is
+  then some megabytes rather than half of one, so it is not application-heap
+  pressure either — which also confirms the older 4 MB row.
+
+*And the two machines are the same machine.* Dumped side by side with two
+volumes up — ours healthy, because the disk event for the second one was
+suppressed — the drive queue, the VCB queue and the FCB array match entry
+for entry: drives 7 and 8 on refNum −32, `vRefNum` −3 and −4 with `atrb`
+0080, seventeen open files including both image files, which MountImage
+keeps open too.
 
 *What that leaves* is the Finder taking on a second MacMount volume with
-neither our data nor our driver's arrangement implicated: the mount is
-done, the reads are refused or served, the queue entry and the DCE look
-exactly like the mounter that survives, and the machine still goes. The next
-place to look is what the Finder does between `PBHGetVInfo` and the icon
-being drawn.
+neither our data, nor our driver's arrangement, nor our patches, nor the
+File Manager's state implicated: the mount is done, the reads are refused or
+served, everything the system can see about the two volumes is identical to
+the mounter that survives, and the machine still goes. What is left that
+differs is our FOOTPRINT — a 49 KB code resource in the Finder's heap
+against their 11.8 KB, 7.6 KB of driver state in the system heap against
+about 1.1 KB a slot — and the 4 MB run says the application heap is not
+where that matters.
 
 *One real defect came out of the comparison and is fixed.* `mm_drvr_status`
 filled six fields of a `DrvSts` and left the other five — the drive queue

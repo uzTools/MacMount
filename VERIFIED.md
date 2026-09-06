@@ -2216,8 +2216,9 @@ the second volume. And somebody else's mounter does it on the same machine
 without dying, so it is ours.
 
 **A second round, every difference MountImage's machine showed.** Its
-machine was dumped with two volumes up (`tools/vmac/mountimage.py --mount 2`
-with the INIT, `MM_DUMPRAM`) and compared with ours field by field. Four
+machine was dumped with two volumes up — `tools/vmac/mountimage.py --mount 2`
+with the heap-growing INIT, and a RAM dump taken while it ran — and compared
+with ours field by field. Four
 differences, each then made to match, each still fatal:
 
 | ours made to match MountImage's | second volume |
@@ -2227,6 +2228,13 @@ differences, each then made to match, each still fatal:
 | every slot's drive queue entry enqueued at Open, emptied rather than dequeued at unmount | stripes |
 | the `DrvSts` middle filled in rather than left as the caller's `csParam` | stripes |
 | **and from our side:** every read of the second volume refused after it mounts | stripes |
+| the drag sender's two trap patches never installed | stripes |
+| 4 MB rather than 1 MB, so the Finder's heap is megabytes | stripes |
+
+*And the two machines are the same machine.* Ours was dumped healthy with
+two volumes up — the disk event for the second suppressed — and compared
+with MountImage's: drive queue, VCB queue and FCB array match entry for
+entry, seventeen open files each, both image files open in both.
 
 *What the comparison did produce is one real defect, now fixed.*
 `mm_drvr_status` filled six fields of a `DrvSts` and left five — the drive
