@@ -204,7 +204,7 @@ def run(*args):
     return r.stdout
 
 
-def build_boot(work, cdev):
+def build_boot(work, cdev, extension=None):
     """A sparse copy of the stock volume with the cdev in two places."""
     stock = os.path.join(BII_HOME, STOCK)
     if not os.path.exists(stock):
@@ -218,6 +218,10 @@ def build_boot(work, cdev):
         run("hcopy", "-m", cdev, ":System Folder:Control Panels:MacMount")
         # ...and where the Finder will open it for us on the way up.
         run("hcopy", "-m", cdev, ":System Folder:Startup Items:MacMount")
+        # ...and somebody else's file system, if the run wants one.
+        if extension:
+            run("hcopy", "-m", os.path.abspath(extension),
+                ":System Folder:Extensions:MFS File Access")
     finally:
         subprocess.run(["humount", boot], capture_output=True)
     return boot
@@ -626,6 +630,17 @@ def main():
                     help="distinguishes one run's photographs from "
                          "another's, so two images do not overwrite each "
                          "other's evidence")
+    ap.add_argument("--extension", default=None,
+                    help="a MacBinary system extension to put in the boot "
+                         "volume's Extensions folder.  There is one thing "
+                         "this is for: MFS File Access, so that an MFS "
+                         "image has something on the machine able to read "
+                         "one.  This driver presents the drive; what "
+                         "mounts a volume on it is the File Manager and "
+                         "whatever file systems are installed, and for MFS "
+                         "on Mac OS 8 that is a separate product the user "
+                         "installs.  The same option on tools/qemu/panel.py "
+                         "is what ran the pairing on 9.2.2")
     ap.add_argument("--volume-row", type=int, default=1,
                     help="which row of the Standard File desktop listing "
                          "the test volume is on")
@@ -661,7 +676,7 @@ def main():
         contents = [(args.image, IMAGE_NAME)]
         kb = max(2048, os.path.getsize(args.image) // 1024 * 2)
     make_volume(imgvol, kb, IMAGE_VOLUME, contents)
-    boot = build_boot(work, args.cdev)
+    boot = build_boot(work, args.cdev, args.extension)
 
     with Machine([boot, imgvol], ram_mb=args.ram, work=work) as mac:
         steps = sequence(mac, args, work, boot)

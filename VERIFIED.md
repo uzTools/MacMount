@@ -1911,6 +1911,32 @@ is `spc` now, and a character that cannot be typed ends the prefix rather
 than being skipped. `--volume-name` is the other: the volume inside the
 image is not always `Test Volume`.
 
+### And on Mac OS 8.1, which is the other system that has no MFS
+
+The same pairing one tier down, on the emulated Quadra, where the panel
+can be driven by the mouse: `tools/bii/panel.py --image
+fixtures/mfs_400k.img --extension "MFS File Access.bin"`. That option is
+new here and is the one `tools/qemu/panel.py` already had, doing the same
+thing — the extension into the boot volume's Extensions folder, and
+nothing else about the run changed.
+
+    Test.img   Raw image, MFS, 400K        [Unmount]
+    MFS Disk on the desktop
+    window:  MFS Disk, padlocked, 1 item, 390K available, Read Me
+
+(`build/bii/panel81mfs-07-loaded.png`, `-08-mounted.png`,
+`-09-volume-window.png`)
+
+**And the control, on the same tier**: the same run with no extension
+installed refuses in words, which is what says the paired run could have
+gone red — *"The system refused: error -58. Mac OS 8 removed MFS.
+Install MFS File Access."*, with the path and driver counters under it
+(`panel81mfsnone-08-mounted.png`).
+
+So the pairing is two systems now, not one, and the two that have it are
+the two that removed MFS. Nothing in either program is aware of the
+other on either.
+
 ## The two programs, separated
 
 `src/mm_mfs.c` was the whole MFS reader — directory, block map, fork

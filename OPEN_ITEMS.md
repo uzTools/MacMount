@@ -315,8 +315,9 @@ target can run is inside the read/write window.
 
 Above it, what reads an MFS volume is **MFS File Access**, a separate
 product the user installs. MacMount presents the drive; that mounts the
-volume on it. Both halves have run together on Mac OS 9.2.2 and the
-result is in `VERIFIED.md`, so nothing on this axis is open — the entry
+volume on it. Both halves have run together on **Mac OS 8.1 and 9.2.2**
+— the two systems that removed MFS — and the results are in
+`VERIFIED.md`, so nothing on this axis is open — the entry
 stays only to say where the boundary is, because it is the one place
 MacMount depends on software that is not MacMount:
 
