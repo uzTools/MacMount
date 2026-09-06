@@ -1373,6 +1373,22 @@ mounted volume. Two volumes on the desktop on 7.0.1; on the floor, "Not
 enough system memory to mount another volume. 2118 bytes free in the
 system heap." — and a machine still running.
 
+> **RETRACTED, and the machinery this milestone built still stands.** The
+> heading claim above — that the System 6 system heap has room for one
+> mounted volume and not two — is wrong, and so is everything here that
+> rests on the stripes. That crash was `_PostEvent` called with its two
+> arguments the wrong way round: the second volume gets drive 8, and 8 as
+> an event code is an `activateEvt` carrying a `WindowPtr` of 7. Nothing
+> about it was memory, which is why the numbers in this milestone never
+> made sense — 2118 crashing against 2732 succeeding, a few hundred bytes
+> apart and opposite in meaning, and later the same 2198 contiguous on
+> both sides of it. **The floor mounts two volumes on the shipping
+> constants**, and `MM_DRVR_HEAP_RESERVE` is 2048 rather than 12288
+> because 12288 was three times the heap it was guarding. What this
+> milestone got right is the mechanism: capacity asked of the machine at
+> Open, by allocating a reserve and handing it back. Only the number was
+> wrong. `MACOS-NOTES.md` has the registers, `VERIFIED.md` the runs.
+
 ## M52a — the bottom comes off, and the rows become objects
 
 **The three lines of report are gone.** They repeated the row above them
