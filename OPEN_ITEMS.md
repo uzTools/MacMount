@@ -646,12 +646,57 @@ code, during the second mount, with the ring still being written. Which
 also means the Finder is NOT where this starts: the disk event for the
 second volume has not been posted yet when the damage begins.
 
-**What would close it: naming the instruction that writes.** The stack at
-the freeze is residue from the capture `do_mount` had just run, so it does
-not name the writer, and the emulator's own registers have not been found
-in its memory yet. What would name it outright is a Mini vMac built with a
-write watch on that address range — the source is in `vmac/`, and the
-freeze machinery to use it with is on `heap-exp`. Everything MacMount hands it
+**And then Mini vMac was built with a write watch, which names it.** The
+source is in `vmac/`; a few lines in the CPU's write path log the address,
+the value, the PC and the registers, armed by a magic long the driver
+stores once so that the machine booting does not fill the log. Three
+ranges were watched in turn, and the answer came from the third:
+
+- **watching the damaged range** showed that the "arithmetic" is not
+  arithmetic at all. The writes are 68000 EXCEPTION FRAMES — `SR` 0x2718,
+  `PC` 0x00000102, six bytes at a time, descending — pushed by a stack
+  pointer sitting at **0x012000, inside the system heap**. Every word
+  losing about 0x1140 was an artefact of diffing near-identical frames
+  against the code they landed on;
+- **a 96-instruction trace**, dumped when the PC goes below 0x1000, shows
+  the machine spinning in a ROM table search (`cmpw (a0)+,d0 / addaw
+  (a0)+,a0 / dbf`, ROM+0x12EA) and then arriving at 0x0000FE. A `dbf` can
+  only branch or fall through, so an exception was taken there and its
+  VECTOR held 0xFE;
+- **watching the 64 exception vectors, armed from the driver's Open**,
+  catches the first writes to them in the whole session, and they come
+  from **ROM+0x8A32 — the tail of `SetOrigin`**:
+
+```
+408a0e:  moveal %a5@,%a0        ; the QuickDraw globals, through A5
+408a10:  moveal %a0@,%a0        ; thePort
+408a2c:  lea    %a0@(8),%a0     ; &thePort->portRect
+408a30:  addw   %d1,%a0@+       ; and four words go in
+```
+
+  with **`A0` = 0x11 in the trace, so `thePort` was 9**. QuickDraw adds
+  the origin delta into a port at address nine, which is eight bytes into
+  the exception vectors — 0x10 is illegal instruction, 0x14 is divide by
+  zero. Everything after that is the machine falling over its own
+  vectors.
+
+**So the first damage is QuickDraw writing through a garbage `thePort`,
+and MacMount does not call `SetOrigin`** — the panel's QuickDraw is
+`SetPort`, `GetPort` and `InvalRect`. Nor is it our data: with the driver
+logging every buffer it is handed and every buffer it uses, the second
+mount's are 0x36D2, 0x47C6, 0x568A (the File Manager's own) and 0x20EB0
+(our bounce buffer inside `MMDriver`) — none within sixty kilobytes of the
+damage.
+
+**What is left to find is why `thePort` is nine** — that is, what has
+happened to A5, or to the QuickDraw globals it points at, by the time the
+Finder next draws. That is one more watch: the same build, armed the same
+way, on the low-memory globals and on `CurrentA5`.
+
+*The old wording of this section is kept below only where it is still
+true; the "arithmetic" reading of the damage is not, and is retracted.*
+
+ Everything MacMount hands it
 has now been made to match the mounter that survives, and it still dies. The
 instruments are on `heap-exp`.
 

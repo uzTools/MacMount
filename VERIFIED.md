@@ -2215,6 +2215,24 @@ sequence volume 7 made — so what kills the machine is the **Finder opening**
 the second volume. And somebody else's mounter does it on the same machine
 without dying, so it is ours.
 
+**And a Mini vMac with a write watch in it, which names the first write.**
+Built from the source in `vmac/`, with the CPU's write path logging
+address, value, PC and registers, armed by a magic long the driver stores
+once. Three ranges, three answers:
+
+| watched | what it showed |
+|---|---|
+| the damaged range | the writes are 68000 **exception frames** — SR 0x2718, PC 0x00000102, six bytes descending — from a stack pointer at 0x012000 in the system heap. The "arithmetic" was an artefact of diffing near-identical frames against code |
+| a 96-instruction trace, dumped when the PC drops below 0x1000 | the machine spinning in a ROM table search at ROM+0x12EA, then arriving at 0x0000FE. A `dbf` cannot jump there, so an exception was taken and its vector held 0xFE |
+| **the 64 exception vectors, armed from the driver's Open** | the first writes to them in the whole session come from **ROM+0x8A32, the tail of `SetOrigin`**, with `A0` 0x11 — that is, **`thePort` = 9**. QuickDraw adds the origin delta into a port at address nine, which is eight bytes into the vector table |
+
+MacMount does not call `SetOrigin`; the panel's QuickDraw is `SetPort`,
+`GetPort` and `InvalRect`. And it is not our data either: with the driver
+logging every buffer, the second mount's are 0x36D2, 0x47C6 and 0x568A —
+the File Manager's own — and 0x20EB0, our bounce buffer inside `MMDriver`.
+
+What is left is why `thePort` is nine when the Finder next draws.
+
 **A second round, every difference MountImage's machine showed.** Its
 machine was dumped with two volumes up — `tools/vmac/mountimage.py --mount 2`
 with the heap-growing INIT, and a RAM dump taken while it ran — and compared
