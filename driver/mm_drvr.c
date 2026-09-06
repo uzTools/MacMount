@@ -1174,6 +1174,23 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
         sts->diskInPlace = (SignedByte)8;
         sts->installed   = (SignedByte)1;
         sts->sides       = (SignedByte)0;
+        /*
+         * The middle of a DrvSts is the drive queue element, and it has
+         * to be filled in.  csParam arrives holding whatever the caller
+         * last had in those 22 bytes, so leaving these five alone hands
+         * back a QUEUE LINK made of somebody else's stack — and qLink is
+         * a pointer that a caller walking the answer would follow.  The
+         * .Sony driver copies its own entry here; so does this.
+         *
+         * Found by dumping MountImage's machine and comparing its answers
+         * with ours field by field (OPEN_ITEMS.md §2.12).  It is not what
+         * that item turned out to be about, and it was wrong regardless.
+         */
+        sts->qLink       = mnt->drive.qLink;
+        sts->qType       = mnt->drive.qType;
+        sts->dQDrive     = mnt->drive.dQDrive;
+        sts->dQRefNum    = mnt->drive.dQRefNum;
+        sts->dQFSID      = mnt->drive.dQFSID;
         sts->twoSideFmt  = (SignedByte)0;
         sts->needsFlush  = (SignedByte)0;
         sts->diskErrs    = 0;

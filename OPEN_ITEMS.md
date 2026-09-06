@@ -570,13 +570,40 @@ build that died had neither the box nor those constants. So "a modal box
 prevents it" is confounded with "a smaller driver block arranges the heap
 differently", and which of the two did it is not known.
 
-**What would close it:** what the Finder does with the second volume, and
-what MacMount hands it that MountImage does not. Both drive queue entries
-are identical in shape to each other (flags 80080100, qType 1, refNum −32,
-1600 blocks), so the difference is somewhere else: what the driver answers,
-or what the volume looks like once it is open. The instruments are on
-`heap-exp` — the ring survives if the emulator is frozen early enough, and
-the driver logs every read the Finder makes.
+**A second round, against MountImage.** Its machine was dumped with two
+volumes up and compared with ours field by field, and every difference it
+showed was then tried on ours. None of them is it:
+
+| made to match MountImage's | second volume |
+|---|---|
+| `diskInPlace` 2, ejectable, rather than 8 | stripes |
+| the driver unmovable — DCE locked, `dNeedLock` set, `dCtlDriver` a POINTER with `dRAMBased` clear (checked in a dump: `dCtlFlags` 4F20, master pointer flags 80, exactly theirs) | stripes |
+| every slot's drive queue entry enqueued at Open and left there, empty, at unmount | stripes |
+| the `DrvSts` middle filled in rather than left as the caller's csParam | stripes |
+
+And one more from our side of the line: **refusing every read of the second
+volume once it has mounted** — the driver returns `ioErr` to everything the
+Finder asks for — dies in the same place. So it is not the bytes we serve
+either.
+
+*What that leaves* is the Finder taking on a second MacMount volume with
+neither our data nor our driver's arrangement implicated: the mount is
+done, the reads are refused or served, the queue entry and the DCE look
+exactly like the mounter that survives, and the machine still goes. The next
+place to look is what the Finder does between `PBHGetVInfo` and the icon
+being drawn.
+
+*One real defect came out of the comparison and is fixed.* `mm_drvr_status`
+filled six fields of a `DrvSts` and left the other five — the drive queue
+element in the middle of it, `qLink` included — holding whatever the caller
+last had in those 22 bytes of `csParam`. A caller that walked the answer
+would have followed a queue link made of somebody else's stack. It is not
+what this item is about; it was wrong regardless.
+
+**What would close it:** what the Finder does with the second volume
+between `PBHGetVInfo` and the icon being drawn. Everything MacMount hands it
+has now been made to match the mounter that survives, and it still dies. The
+instruments are on `heap-exp`.
 
 **This blocks §2.11.** A second volume at the floor is not worth buying
 while a second volume is fatal on the machine most likely to want one.

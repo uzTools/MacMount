@@ -2215,6 +2215,27 @@ sequence volume 7 made — so what kills the machine is the **Finder opening**
 the second volume. And somebody else's mounter does it on the same machine
 without dying, so it is ours.
 
+**A second round, every difference MountImage's machine showed.** Its
+machine was dumped with two volumes up (`tools/vmac/mountimage.py --mount 2`
+with the INIT, `MM_DUMPRAM`) and compared with ours field by field. Four
+differences, each then made to match, each still fatal:
+
+| ours made to match MountImage's | second volume |
+|---|---|
+| `diskInPlace` 2 (ejectable) rather than 8 | stripes |
+| driver unmovable: DCE locked, `dNeedLock`, `dCtlDriver` a pointer with `dRAMBased` clear — checked in a dump as `dCtlFlags` 4F20 and master pointer flags 80, exactly theirs | stripes |
+| every slot's drive queue entry enqueued at Open, emptied rather than dequeued at unmount | stripes |
+| the `DrvSts` middle filled in rather than left as the caller's `csParam` | stripes |
+| **and from our side:** every read of the second volume refused after it mounts | stripes |
+
+*What the comparison did produce is one real defect, now fixed.*
+`mm_drvr_status` filled six fields of a `DrvSts` and left five — the drive
+queue element in the middle of it, `qLink` included — holding whatever the
+caller last had in those 22 bytes. Verified at the floor on a bare System
+6.0.8 at 1 MB: mount, volume window, Trash unmount, second image mounted and
+opened, `open -32 1`, `heap 5224 3556`, `mount 7 1600` and its five reads
+read back by MMLog, clean shutdown.
+
 **And the wreckage, caught while it was happening.** A trip-wire that reads a
 few hundred bytes of the emulated machine's RAM in a tight loop and SIGSTOPs
 the emulator the moment they change (`ram_watch`, `heap-exp`) shows ONE
