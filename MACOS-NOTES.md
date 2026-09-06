@@ -639,6 +639,67 @@ the floor before it is believed.
 *Where:* `driver/mm_drvr.h` — `MM_DRVR_BOUNCE_BYTES`; `include/macmount.h`
 — `MM_MAX_EXTENTS`.
 
+### How big the System 6 system heap is depends on what INITs are installed
+
+**A stripped System Folder gives the smallest system heap a Macintosh can
+boot with, and that is what every floor measurement here was taken on.**
+`tools/vmac/mkboot.py --finder` reduces the System Folder to System and
+Finder, for reproducibility — and the consequence is that the numbers in
+the next entry describe the worst case rather than a user's machine.
+
+Measured on the same emulated Plus at 1 MB, free system heap with nothing
+mounted: **15180** stripped, **75358** with Apple's three File Access
+files installed. Five times as much, from three files.
+
+*The mechanism is a resource, and it is Apple's own.* `Foreign File
+Access` carries a **`sysz`** resource whose value is **156672** — the
+Start Manager grows the system heap by that much before loading the
+INIT — and an `STSZ` of 8192 beside it. So an extension does not merely
+consume the system heap; one that asks can enlarge it.
+
+Two things follow, and the second is the one that bites:
+
+- a capacity measured on a stripped System Folder is a floor, not a
+  typical case, and MacMount's own ISO support *requires* Foreign File
+  Access — so the machine the user mounts an ISO on is the roomy one;
+- **the room does not make the second mount safe.** With those
+  extensions installed and 75358 bytes free, the shipped build still
+  takes the machine down on a second `PBMountVol` (`VERIFIED.md`). So
+  whatever kills it is not only the size of the heap, and a gate that
+  tests the heap does not see it coming.
+
+*Where:* `tools/vmac/panel.py --extfs`; the resource is readable on the
+host out of `vmac/extfs/Foreign File Access.bin`.
+
+### A second mount is fatal when Apple's File Access extensions are installed
+
+Two MacMount volumes at once are fine on a bare System 6.0.8 — four runs
+of a build sized to afford them, both volumes on the desktop, the machine
+still running. Install Apple's `Foreign File Access` and its two modules
+and the second `PBMountVol` fills the screen with stripes, every time.
+
+**It is not memory.** That machine has 75358 bytes of free system heap
+before the mount, against 3152 on the bare one, because Foreign File
+Access grows the heap (see the `sysz` entry above). The build that mounts
+two volumes reliably on the bare machine dies here too, so it is not our
+constants either.
+
+**And the gate does not cover it.** `.MacMount` takes mount slots at Open
+if the heap can spare `MM_DRVR_HEAP_RESERVE` — which it can, four times
+over — so on this machine the panel offers the mount that kills it. The
+refusal that protects the 1 MB floor is a heap test, and this is not a
+heap failure.
+
+*Eliminated, so the runs are not spent twice:* idle time before the
+click; `SetZone`/`FreeMem`/`MaxBlock` on the system zone before the
+mount; a busy-wait between the capture and `PBMountVol` with interrupts
+live; one `SystemTask()` there. *Not eliminated:* a modal dialog in that
+same place prevents it, twice out of twice, and nothing yet explains why.
+
+*Symptom:* stripes on the second mount, on a machine with plenty of heap
+and an external file system installed.
+*Where:* `OPEN_ITEMS.md` §2.12; `tools/vmac/panel.py --both --extfs`.
+
 ### The System 6 system heap has room for one MacMount volume, not two
 
 **The heading used to say "one mounted volume", and that was a claim about

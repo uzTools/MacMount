@@ -496,3 +496,39 @@ about a machine, which is why it is not answered here.
 side of every mount and the driver logging it at Open. None of it is for
 main — a box after every mount is not a product — but it is what a run
 that wants to repeat this should start from.
+
+### 2.12 A second mount kills a machine with Foreign File Access installed
+
+**The most serious thing open here, and it is reproducible.** On System
+6.0.8 at the 1 MB floor with Apple's three File Access files in the
+System Folder, mounting a second image takes the machine down — screen
+full of stripes, no error, nothing in the log. Three runs of main's
+build, and a run of the smaller build that mounts two volumes reliably on
+a bare System Folder, so it is not our constants. `VERIFIED.md` has the
+table and `MACOS-NOTES.md` the symptom.
+
+**Why it matters more than a floor limit.** Foreign File Access is what
+MacMount's own panel tells a user to install for an ISO, so the machine
+this happens on is a machine we sent them to make. And decision 40's gate
+does not see it: the gate asks whether the system heap can spare
+`MM_DRVR_HEAP_RESERVE` after Open, that heap has 75358 bytes free because
+the extension grew it, so four slots are taken and the panel offers the
+mount that crashes.
+
+**What is known.** Not memory (75 KB free, 4 slots), not our buffer
+sizes, not elapsed time, not `SystemTask`, not a Memory Manager call
+before the mount. A modal dialog between the capture and `PBMountVol`
+does prevent it, twice out of twice, and that is unexplained — it is the
+thread to pull, and `MM_CDEV_SCREEN_MARKS` is the instrument the project
+already has for a machine that has stopped.
+
+**What would close it:** finding what the dialog does that the machine
+needs, and then either doing that thing deliberately or fixing what makes
+it necessary. Failing that, the honest interim is a capability probe that
+refuses the second mount when an external file system is installed —
+decision 13's shape, and it would cost the System 7 and Mac OS 8 tiers
+nothing, since the refusal would be conditional on what is there rather
+than on which system it is.
+
+**This blocks §2.11.** A second volume at the floor is not worth buying
+while a second volume is fatal on the machine most likely to want one.

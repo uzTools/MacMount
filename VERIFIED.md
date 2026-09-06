@@ -2131,6 +2131,48 @@ second mount, and the machine shuts down cleanly. A buffer too short
 would not have refused here — it would have read the wrong bytes at a
 seam, which is why this run rather than a smaller one.
 
+## A second volume kills a machine that has Foreign File Access installed
+
+**Found by accident and reproduced on purpose.** Every capacity number
+above was taken on a System Folder stripped to System and Finder. Install
+Apple's three File Access files — which MacMount's own ISO support tells
+the user to install — and the machine has 75358 bytes of free system heap
+instead of 15180 (`MACOS-NOTES.md`, the `sysz` entry). It also stops
+surviving a second mount.
+
+| System 6.0.8, Macintosh Plus, 1 MB | bare System Folder | + File Access |
+|---|---|---|
+| free system heap before the mount | 3152 | **75358** |
+| slots `.MacMount` takes at Open | 1 (4 with the gate lifted) | **4** |
+| main's build, second mount | refused by the gate | **stripes, 3 of 3** |
+| the halved build that mounts two at the floor | **`err 0`, 4 of 4** | **stripes** |
+| a build with a modal box between the capture and `PBMountVol` | — | `err 0`, 2 of 2 |
+
+**So it is not our constants and it is not the heap.** The build that
+mounts two volumes reliably on the bare machine dies on the extensions
+machine; the one that dies at the floor for want of 2198 contiguous bytes
+dies there too with 75 KB free and 4 slots taken. What the two crashing
+configurations have in common is the extensions, not anything of ours.
+
+**And decision 40's gate cannot see it.** The gate asks whether the heap
+can still spare `MM_DRVR_HEAP_RESERVE` after Open. On this machine the
+answer is a comfortable yes, so it takes four slots and lets the user
+reach the crash. The refusal that protects the floor protects nothing
+here.
+
+*What was eliminated, so nobody spends the runs again.* The crash is
+**not** prevented by 25 seconds of idle before the click, by
+`SetZone`/`FreeMem`/`MaxBlock` on the system zone before mounting, by a
+two-second `TickCount` busy-wait between the capture and the mount with
+interrupts live, or by a single `SystemTask()` there. It **is** prevented
+by putting a modal box up in that same place — twice out of twice — which
+is a fact without an explanation yet, and the reason the box variant is
+listed above rather than dismissed.
+
+*Where:* `tools/vmac/panel.py --both --extfs --system 6`. The photograph
+is the frame after the second Mount, and it is the same stripes the floor
+produces.
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it
