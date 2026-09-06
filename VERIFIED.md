@@ -2198,8 +2198,8 @@ volumes' worth of margin over the ~310 bytes a mounted volume costs, and
 *The arrangement that produced the numbers is kept*, on a local branch
 `gate-exp`: the reserve lowered, the driver logging `FreeMem` and
 `MaxBlock` on the system zone straight after Open, and the harness taking
-`MM_HEAPGROW` so the same run can be made on a grown heap. Main takes the
-reserve and nothing else.
+an environment variable that installs the heap-growing `INIT`, so the same
+run can be made on a grown heap. Main takes the reserve and nothing else.
 
 *One thing that has NOT been run, said plainly.* Two volumes is what has
 been mounted. The grown-heap floor and System 7 are both handed **four**
