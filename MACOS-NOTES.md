@@ -671,50 +671,48 @@ Two things follow, and the second is the one that bites:
 *Where:* `tools/vmac/panel.py --extfs`; the resource is readable on the
 host out of `vmac/extfs/Foreign File Access.bin`.
 
-### A second MacMount volume is fatal once the System 6 system heap has been grown — and it is the FINDER OPENING it, not the mount
+### `_PostEvent` takes the event CODE in A0 and the MESSAGE in D0, and having them the wrong way round is invisible until a drive number is 8
 
-Two MacMount volumes at once are fine on a bare System 6.0.8 — four runs of
-a build sized to afford them, both volumes on the desktop, the machine still
-running. Install Apple's `Foreign File Access` and its two modules and the
-second one kills the machine, every time.
+**The registers, from the ROM rather than from memory.** There are four
+callers of `$A02F` in the Macintosh Plus ROM and they agree:
 
-**It is not memory and it is not Apple's extension.** That machine has 75358
-bytes of free system heap before the mount, against 3152 on the bare one,
-because Foreign File Access grows the heap (the `sysz` entry above). An
-`INIT` whose whole body is one `RTS`, carrying only a `sysz`, reproduces it
-with no external file system installed at all — with Apple's 156672 and with
-32768, at 1 MB and at 4 MB. The build that mounts two volumes reliably on
-the bare machine dies on a grown one, so it is not our constants either.
-**A BIGGER system heap is what breaks it**, which is the opposite of the
-failure decision 40's gate was built for.
+```
+ROM+0x1B8C   movea.l d0,a0      ; 1 or 2, mouseDown / mouseUp
+             moveq   #0,d0      ; message
+ROM+0x18BCC  movea.w #7,a0      ; diskEvt -- Apple posting THIS event
+             move.l  d3,d0      ; the drive number
+ROM+0x1BEDC  movea.w #11,a0     ; driverEvt
+```
 
-**And it is ours.** MountImage 1.2ß2 mounts its second volume on the same
-emulated Plus with the same INIT installed and the Finder draws both icons
-and carries on. Same machine, same heap, same Finder, same two Disk Copy
-volumes.
+Retro68 has no inline for `PostEvent`, so it is declared here with a
+`#pragma parameter`, and that pragma had the two arguments the other way
+round for the whole life of the program.
 
-**What kills it is the Finder opening the volume, not `PBMountVol`.**
-Suppress the disk-inserted event for the second mount only — the volume
-mounted, nobody told — and the machine survives the whole sequence and shuts
-down cleanly, with `mount 8 1600` and volume 8's five reads (`2 4 16 17 29`,
-the same sequence volume 7 made) still in the ring.
+**Why nothing caught it for sixty milestones.** The first volume at the
+floor gets **drive 7**, and `diskEvt` is **also 7** — the same number
+whichever register the trap reads it out of. So the panel mounted, the
+Finder drew an icon, and five systems agreed.
 
-*What the crash IS, since three different screens made it look like three
-things.* One ascending pass over memory from a fixed address in the system
-heap, adding a constant to every word, across the zone boundary and through
-the application heap. Then the illegal-instruction vector is garbage, low
-memory is 0xFF, and the machine loops for ever pushing 6-byte exception
-frames; **the stripes are those frames.** Nothing of it is an allocation
-that failed.
+**What a drive number of 8 does.** Event code 8 is `activateEvt`, and the
+message it carried was 7. The System 6 Finder's dispatcher (`subq`/`bne`
+on `what` at Finder+0x46A6C) falls into the activate branch, takes the
+message as a `WindowPtr`, reads `refCon` and `windowKind` off address 7 —
+inside the exception vector table — and `_SetPort`s it. The next
+`SetOrigin` adds the origin delta into the vectors, an exception dispatches
+through the wrecked one, and the machine fills memory with six-byte
+exception frames. **The stripes on the screen are those frames.**
 
-*Eliminated:* idle time (25 seconds), `SetZone`/`FreeMem`/`MaxBlock`, a
-busy-wait with interrupts live, one `SystemTask()`, a real
-`NewPtr`/`DisposePtr` in both zones, `dNeedLock`, the two test volumes
-sharing a name and a creation date, and the asynchronous read path.
+*So this presented as a memory bug for a long time and was not one.* It
+needs a **second** mount only because the second volume is the one that
+gets drive 8, and it needed a **grown system heap** only because that is
+what makes `.MacMount` hand out a second mount slot at all. Neither is the
+cause: biased so the FIRST mount lands on drive 8, the machine dies at the
+first Mount click with no second volume anywhere near it.
 
-*Symptom:* stripes on the second mount, on a machine with plenty of heap.
-*Where:* `OPEN_ITEMS.md` §2.12; `tools/vmac/panel.py --both` with the
-heap-growing INIT on the `heap-exp` branch.
+*Symptom:* a mount takes the machine down — stripes, or a white screen, or
+a window drawn over the whole desktop — with no error and nothing in the
+log, on a machine with plenty of heap.
+*Where:* `mm_post_event` in `mac/mm_mac.c`; `VERIFIED.md` for the runs.
 
 ### The System 6 system heap has room for one MacMount volume, not two
 

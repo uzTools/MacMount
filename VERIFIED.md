@@ -2157,7 +2157,46 @@ second mount, and the machine shuts down cleanly. A buffer too short
 would not have refused here — it would have read the wrong bytes at a
 seam, which is why this run rather than a smaller one.
 
-## A second volume kills a machine whose system heap has been GROWN
+## A second volume kills a machine whose system heap has been GROWN — and the cause was one register
+
+**SOLVED, and the answer is a line of ours.** `_PostEvent` takes the event
+**code in A0** and the **message in D0**. `mm_post_event` in `mac/mm_mac.c`
+was declared with a `#pragma parameter` that had them the other way round,
+so `mm_post_event(diskEvt, driveNum)` handed the machine *event code = the
+drive number, message = 7*.
+
+**It is invisible at the floor because the first volume gets drive 7 and
+`diskEvt` is also 7** — the same number whichever register the trap reads
+it out of. A volume on **drive 8** posts event code 8, an `activateEvt`
+carrying a message of 7; the Finder takes that message as a `WindowPtr`,
+`SetPort`s address seven, and the next `SetOrigin` writes the origin delta
+into the exception vector table.
+
+| the two drive numbers | second volume | runs |
+|---|---|---|
+| 7 then **8** — what the machine hands out | machine gone | **4** |
+| 7 then **9** (`networkEvt`, ignored) | survives | 1 |
+| 20 then **21** | survives | 1 |
+| 20 then **34** | survives | **3** |
+| **first** mount biased onto **drive 8** | **dies at the FIRST Mount click**, no second volume involved | 1 |
+| **the fix**: the code in A0, the message in D0 | **both volumes on the desktop, `mount 7 1600` and `mount 8 1600`, 36 lines of log read back off the machine, clean shutdown** | **2 of 2** |
+
+*The convention is the ROM's own.* Four callers of `$A02F` in the Plus ROM,
+all agreeing, and ROM+0x18BCC is Apple posting this very event:
+`movea.w #7,a0` for `diskEvt` and `move.l d3,d0` for the drive number. Our
+build now emits the same two instructions.
+
+*So neither of the two conditions in the heading is the cause.* It needs a
+**second** mount only because the second volume is the one that gets drive
+8, and it needs a **grown heap** only because that is what makes the driver
+hand out a second mount slot at all. What follows below is the trail that
+got here, kept because every elimination in it was a run.
+
+*One thing it does not explain, and which no longer needs explaining.* The
+halved build posted the same wrong event on a **bare** System Folder and
+survived it, four times; on a grown heap the same event was fatal. Why a
+bogus `SetPort` was survivable in one and not the other is not established
+— the event is no longer posted.
 
 **Found by accident and reproduced on purpose.** Every capacity number
 above was taken on a System Folder stripped to System and Finder. Install

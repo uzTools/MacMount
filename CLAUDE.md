@@ -813,22 +813,25 @@ and what tells you when a new situation is the same shape.
     the gate is a slot count decided at Open rather than any threshold
     read at mount time.
 
-    *And the gate does not cover every way a second volume can kill a
-    machine, which was found by running one.* Grow the System 6 system
-    heap — any `INIT` with a `sysz` does it, Apple's Foreign File Access
-    among them — and a second MacMount volume kills the machine, on
-    main's build and on the smaller build that mounts two volumes
-    reliably on a bare System Folder. Not our constants, not the slot
-    count, not RAM size, and not the extension: an `INIT` whose body is
-    one `RTS` reproduces it. **More system heap is what breaks it, which
-    is the opposite of what the gate tests**, and the gate reads a grown
-    heap as room and hands out four slots. **It is not the mount** —
-    mounted with the Finder never told, the second volume is harmless and
-    the machine shuts down clean — and it is not System 6's, since
-    MountImage's second volume is fine on the same machine. It is the
-    Finder opening ours. `OPEN_ITEMS.md` §2.12 — and it is worth knowing
-    before trusting decision 40 as the answer to "how many is safe"
-    anywhere but the bare floor.
+    *And for a long time a second volume killed any machine whose system
+    heap had been grown, which looked like a hole in this decision and was
+    not one.* It was `_PostEvent` called with its two arguments the wrong
+    way round: the code belongs in A0 and the message in D0, and the
+    second volume gets **drive 8**, which as an event code is
+    `activateEvt`. The Finder took the message — 7 — as a `WindowPtr` and
+    made address seven the current port. It hid behind the floor for sixty
+    milestones because the FIRST volume gets drive 7 and `diskEvt` is also
+    7, the same number whichever register it comes out of. Fixed;
+    `MACOS-NOTES.md` holds the registers and `VERIFIED.md` the runs.
+
+    **The lesson for this decision is that neither condition was the
+    cause.** It took a second mount only because the second volume is the
+    one numbered 8, and a grown heap only because that is what makes the
+    gate hand out a second slot. A bug that needs two of a thing to show
+    itself is not therefore about the second one — biased so the FIRST
+    mount lands on drive 8, the machine dies at the first click. The gate
+    itself is unchanged and still measured; what is retracted is "more
+    system heap is what breaks it".
 
     *This is decision 12 with a number in it.* Simultaneous mounts were
     always going to be an addition gated by capability, and the gate
