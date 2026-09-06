@@ -444,6 +444,37 @@ fragmented an image may be before it is refused by name — and decision 36
 deliberately spent 1344 bytes the other way to buy that tolerance. The
 cheap version does not touch it.
 
+**And the cost is not what the constant's own comment says.** That comment
+calls the buffer read-ahead, "fewer trips through the host disk's driver".
+Measured on the host against the same engine the driver runs — one extent,
+an 800K volume, counting calls into a fake disk driver — halving it costs
+**nothing at all** for an aligned image, because `mm_transfer_read` sends
+whole aligned blocks straight into the caller's buffer and never touches
+the bounce buffer at any size:
+
+| trips over 800K | 2048 | 1024 |
+|---|---|---|
+| raw image, reads of 1, 2, 8, 16, 32 blocks | 1600 / 800 / 200 / 100 / 50 | identical |
+| Disk Copy 4.2, 1 block a time | 1600 | 1600 |
+| **Disk Copy 4.2, 2 blocks a time** | **800** | **1600** |
+| Disk Copy 4.2, 8 / 16 / 32 blocks | 600 / 300 / 150 | identical |
+| Mode 1/2352, 2 blocks a time | 800 | 1574 |
+| **Mode 1/2352, 8 / 16 / 32 blocks** | **787** | **1174** |
+
+*Why most of the Disk Copy row is unchanged*: after the first partial
+block the device offset comes back into alignment, and the rest of the
+read goes down the aligned path in one trip whatever the buffer is. The
+buffer only decides the size of the first bite. So the cases that pay are
+**1 KB reads of a skewed image**, which double, and **CD sector formats**,
+where every read is structured and nothing is ever aligned — those go up
+by about half.
+
+So the price of a second volume at the floor, stated properly: nothing for
+a raw floppy image, nothing for most reads of a Disk Copy image, double
+the trips for 1 KB reads of one, and about 1.5× the trips throughout for a
+Mode 1/2352 CD. Whether that matters depends on which of those a floor
+user has mounted, and there are two of them mounted in this scenario.
+
 **So what is open is not a measurement any more, it is a decision:**
 whether a second volume at the floor is worth halving the read size, and
 whether `MM_DRVR_MAX_MOUNTS` should therefore be reached by more machines

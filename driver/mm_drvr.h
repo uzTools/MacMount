@@ -41,6 +41,19 @@
  * read-ahead and a shadow, so read-ahead gave, because giving costs speed
  * and nothing else (decision 12).  The shadow is parked now and the room
  * is back.
+ *
+ * WHICH READS THE SIZE ACTUALLY CHANGES, because "fewer trips" reads as
+ * though it were all of them and it is not.  Measured, counting calls
+ * into a fake disk driver over an 800K volume (`OPEN_ITEMS.md` §2.11):
+ * an aligned image is IDENTICAL at any size, since whole aligned blocks
+ * go straight into the caller's buffer and never come through here; a
+ * Disk Copy image is identical too except for 1 KB reads, because after
+ * the first partial block the offset comes back into alignment and the
+ * rest of the read is one trip whatever this is.  What pays is 1 KB
+ * reads of a skewed image and every read of a CD sector format, where
+ * nothing is ever aligned.  Halving this is therefore cheap in a way the
+ * word "read-ahead" hides, and it is what would buy a second mount slot
+ * at the floor.
  */
 #define MM_DRVR_BOUNCE_BYTES  2048
 
