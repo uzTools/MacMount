@@ -721,25 +721,71 @@ lives on a healthy machine, so A5 was correct at that moment. And nothing
 of ours touches A5: it appears in none of the driver's 33 functions, none
 of the cdev's 203, and in none of the four hand-written assembly files.
 
-**What is left to find is where a WindowPtr of 7 comes from** — 7 is also
-the drive number of the first volume, which is either the answer or a
-coincidence worth eliminating. The next run is cheap: bias the drive
-numbers the panel asks for, and see whether the bad pointer moves with
-them.
+**And the event that carries the 7 is an ACTIVATE event.** The Finder's
+dispatcher at 0x046A6C is a chain of `subq`/`bne` on `what` — 1, 3, 5, 6,
+7, 8 — and the branch taken is the last one, not the disk one:
 
-*Superseded:* the note below about `thePort` being nine — the value seen
-through `SetOrigin`'s `A0` in an earlier run — and about the damage being
-arithmetic. — that is, what has
-happened to A5, or to the QuickDraw globals it points at, by the time the
-Finder next draws. That is one more watch: the same build, armed the same
-way, on the low-memory globals and on `CurrentA5`.
+```
+46d54:  subq.w #1,d0        ; d0 = what - 8
+46d56:  bne    46d6e
+46d58:  move.l d5,-(sp)     ; d5 = event.message = 7
+46d5a:  btst   #0,15(a2)    ; modifiers, activeFlag: clear
+46d60:  bne    46d68
+46d62:  jsr    1602(a5)     ; DEACTIVATE -> 0x0FA01A -> 0x0EB9D6 -> 0x0EB528
+```
 
-*The old wording of this section is kept below only where it is still
-true; the "arithmetic" reading of the damage is not, and is retracted.*
+The record is in the crash dump, at 0x0F94AA — the same `a2` the watch
+logged at the bad `SetPort`, so it is the Finder's own `EventRecord` on its
+stack — and it is well formed in every field but the message:
 
- Everything MacMount hands it
-has now been made to match the mounter that survives, and it still dies. The
-instruments are on `heap-exp`.
+```
+0F94AA:  0008  00000007  00000b9f  011b 0127  0080
+         what  message   when      where      modifiers
+```
+
+`when` 2975 ticks, `where` the pointer sitting on the Mount button,
+`modifiers` 0x0080: button up, `activeFlag` clear, which is the deactivate
+side the disassembly asked for.
+
+**Two ways it could have got there are eliminated**, both armed from the
+driver's Open so they cover the whole session. *Nothing posts it:* with the
+emulator logging every `_PostEvent` on the machine — the trap, both
+registers and the caller — the only ones that are not the ROM's null events
+are ours, and both are right, `code 7 msg 00000007` and `code 7 msg
+00000008` from the cdev. *And `CurActivate`/`CurDeactive` never hold it:*
+one write into 0x0A64..0x0A6B in the whole run, the Window Manager's 0x80
+flag byte from ROM+0x11198. The small value that does land there arrives
+after the crash, from the exception loop marching down through low memory.
+
+**The DRIVE NUMBER moves it, and that is the first thing that ever has.**
+`free_drive_number` in `mac/mm_mac.c` biased by one line, nothing else
+changed:
+
+| the two drive numbers | second volume | runs |
+|---|---|---|
+| 7 then **8** — what the machine hands out | machine gone | **4** |
+| 7 then **9** | **survives** | 1 |
+| 20 then **21** | **survives** | 1 |
+| 20 then **34** | **survives** | **3** |
+
+Both volumes mount in every row and the disk event is delivered in every row
+— the surviving desktops have two `Test Volume` icons on them — so this is
+neither the mount being skipped nor the Finder never being told. It is not
+the number seven, since 7 then 9 lives, and it is not the two being
+adjacent, since 20 then 21 lives.
+
+*And MountImage mounts on 7 and 8 too, which is why the number alone cannot
+be the whole answer.* Its RAM dumped with two volumes up: **eight** drive
+queue entries, drives 7 to 14, all on refNum −32, evenly spaced 0x46A bytes
+apart in one 9040-byte block of system heap. They are enqueued at INIT time
+and a mount fills one in; ours appear one per mount, after the Finder has
+been running for a minute.
+
+**What is left to find is who writes that event record.** The instrument is
+built and is the obvious next run: learn the Finder's `EventRecord` from the
+pointer it hands `_GetNextEvent`, log every write to those sixteen bytes
+from the second mount's disk event onward, and dump the instruction ring the
+moment `what` takes the value 8. The instruments are all on `heap-exp`.
 
 **This blocks §2.11.** A second volume at the floor is not worth buying
 while a second volume is fatal on the machine most likely to want one.

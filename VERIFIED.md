@@ -2252,6 +2252,70 @@ healthy machine. And A5 appears nowhere in our code — none of the driver's
 What is left is where a WindowPtr of 7 comes from. Seven is also the drive
 number of the first volume.
 
+**And the event that carries it is an ACTIVATE event.** The Finder's
+dispatcher at 0x046A6C is a chain of `subq`/`bne` on `what` — 1, 3, 5, 6, 7,
+8 — and the branch taken is the last one:
+
+```
+46d54:  subq.w #1,d0        ; d0 = what - 8
+46d56:  bne    46d6e
+46d58:  move.l d5,-(sp)     ; d5 = event.message = 7
+46d5a:  btst   #0,15(a2)    ; modifiers, activeFlag: clear
+46d60:  bne    46d68
+46d62:  jsr    1602(a5)     ; DEACTIVATE -> 0x0FA01A -> 0x0EB9D6 -> 0x0EB528
+```
+
+and 0x0EB528 is the routine above, which takes that message as a `WindowPtr`
+and `SetPort`s it. **The record itself is in the crash dump**, at 0x0F94AA —
+which is the `a2` the watch logged at the bad `SetPort`, so it is the
+Finder's own `EventRecord` on its stack:
+
+```
+0F94AA:  0008  00000007  00000b9f  011b 0127  0080
+         what  message   when      where      modifiers
+```
+
+Well formed in every field but the message: `when` 2975 ticks, `where` the
+pointer sitting on the Mount button, `modifiers` 0x0080 — button up,
+`activeFlag` clear, which is the deactivate side the disassembly asked for.
+
+*Two ways it could have got there are eliminated, both armed from the
+driver's Open so they cover the whole session.* **Nothing posts it:** with
+the emulator logging every `_PostEvent` on the machine (trap A02F, both
+registers, and the caller), the only ones that are not the ROM's null events
+are ours, and both are right — `code 7 msg 00000007` and `code 7 msg
+00000008`, from the cdev. **And `CurActivate`/`CurDeactive` never hold it:**
+one write into 0x0A64..0x0A6B in the whole run, the Window Manager's 0x80
+flag byte from ROM+0x11198. The small value that does land there arrives
+*after* the crash, from the runaway exception loop marching down through low
+memory.
+
+**And the drive NUMBER is what moves it.** `free_drive_number` in
+`mac/mm_mac.c` biased by one line, nothing else changed, same build, same
+INIT, same 1 MB floor:
+
+| the two drive numbers | second volume | runs |
+|---|---|---|
+| 7 then **8** — what the machine hands out | `thePort <- 00000007`, the vectors overwritten from the tail of `SetOrigin`, machine gone | **4** |
+| 7 then **9** | **survives** | 1 |
+| 20 then **21** | **survives** | 1 |
+| 20 then **34** | **survives** | **3** |
+
+Both volumes mount in every row and the disk event is delivered in every row
+— the surviving desktops have two `Test Volume` icons on them — so this is
+not the mount being skipped or the Finder never being told. What stops is the
+bad `SetPort`: in those runs the watch sees nothing implausible reach
+`thePort` at all, only the zeroes `InitGraf` writes. It is not the number
+seven, since 7 then 9 lives; it is not the two being adjacent, since 20 then
+21 lives.
+
+*And MountImage mounts on 7 and 8 as well, which is why the number alone was
+never going to be the whole answer.* Its RAM dumped with two volumes up:
+**eight** drive queue entries, drives 7 to 14, all on refNum −32, evenly
+spaced 0x46A bytes apart in one 9040-byte block of system heap. They are
+enqueued at INIT time and a mount fills one in; ours appear one per mount,
+after the Finder has been running for a minute.
+
 **A second round, every difference MountImage's machine showed.** Its
 machine was dumped with two volumes up — `tools/vmac/mountimage.py --mount 2`
 with the heap-growing INIT, and a RAM dump taken while it ran — and compared
