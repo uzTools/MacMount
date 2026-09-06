@@ -2131,28 +2131,44 @@ second mount, and the machine shuts down cleanly. A buffer too short
 would not have refused here — it would have read the wrong bytes at a
 seam, which is why this run rather than a smaller one.
 
-## A second volume kills a machine that has Foreign File Access installed
+## A second volume kills a machine whose system heap has been GROWN
 
 **Found by accident and reproduced on purpose.** Every capacity number
 above was taken on a System Folder stripped to System and Finder. Install
 Apple's three File Access files — which MacMount's own ISO support tells
 the user to install — and the machine has 75358 bytes of free system heap
 instead of 15180 (`MACOS-NOTES.md`, the `sysz` entry). It also stops
-surviving a second mount.
+surviving a second mount — and so does a machine whose heap was grown by
+an `INIT` that does nothing else, which is what says this is ours.
 
-| System 6.0.8, Macintosh Plus, 1 MB | bare System Folder | + File Access |
-|---|---|---|
-| free system heap before the mount | 3152 | **75358** |
-| slots `.MacMount` takes at Open | 1 (4 with the gate lifted) | **4** |
-| main's build, second mount | refused by the gate | **stripes, 3 of 3** |
-| the halved build that mounts two at the floor | **`err 0`, 4 of 4** | **stripes** |
-| a build with a modal box between the capture and `PBMountVol` | — | `err 0`, 2 of 2 |
+| System 6.0.8, Macintosh Plus, 1 MB | bare System Folder | + File Access | + an INIT that only grows the heap |
+|---|---|---|---|
+| free system heap before the mount | 3152 | **75358** | grown |
+| external file system present | no | yes | **no** |
+| main's build, second mount | refused by the gate | **stripes, 3 of 3** | **stripes** (`sysz` 156672) and **white screen** (`sysz` 32768) |
+| the halved build that mounts two at the floor | **`err 0`, 4 of 4** | **stripes** | — |
+| a build with a modal box between the capture and `PBMountVol` | — | `err 0`, 2 of 2 | — |
+| the same INIT at 4 MB | — | — | **black screen** |
 
-**So it is not our constants and it is not the heap.** The build that
-mounts two volumes reliably on the bare machine dies on the extensions
-machine; the one that dies at the floor for want of 2198 contiguous bytes
-dies there too with 75 KB free and 4 slots taken. What the two crashing
-configurations have in common is the extensions, not anything of ours.
+**It is not our constants.** The build that mounts two volumes reliably
+on the bare machine dies on the extensions machine; the one that dies at
+the floor for want of 2198 contiguous bytes dies there too with 75 KB
+free and 4 slots taken.
+
+**And it is not Foreign File Access either — it is the bigger heap that
+comes with it.** An `INIT` whose entire body is one `RTS`, carrying
+nothing but Apple's own `sysz` value, reproduces the crash on a machine
+with no external file system anywhere on it. So does a `sysz` of only
+**32768**. So does the same INIT at **4 MB**. The signature differs — the
+screen fills with stripes, or goes black, or goes white — and the
+sequence never differs: the first volume mounts and is on the desktop,
+the row is selected, the second Mount is clicked, and the machine is
+gone.
+
+*Which means MORE system heap is what breaks it*, which is the opposite
+of the failure decision 40 was built around, and the reason a gate that
+asks whether the heap can spare 12 KB cannot see it: on these machines
+the answer is a comfortable yes.
 
 **And decision 40's gate cannot see it.** The gate asks whether the heap
 can still spare `MM_DRVR_HEAP_RESERVE` after Open. On this machine the

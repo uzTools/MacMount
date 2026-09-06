@@ -497,7 +497,7 @@ side of every mount and the driver logging it at Open. None of it is for
 main — a box after every mount is not a product — but it is what a run
 that wants to repeat this should start from.
 
-### 2.12 A second mount kills a machine with Foreign File Access installed
+### 2.12 A second mount kills a machine whose system heap has been grown
 
 **The most serious thing open here, and it is reproducible.** On System
 6.0.8 at the 1 MB floor with Apple's three File Access files in the
@@ -515,12 +515,18 @@ does not see it: the gate asks whether the system heap can spare
 the extension grew it, so four slots are taken and the panel offers the
 mount that crashes.
 
-**What is known.** Not memory (75 KB free, 4 slots), not our buffer
-sizes, not elapsed time, not `SystemTask`, not a Memory Manager call
-before the mount. A modal dialog between the capture and `PBMountVol`
-does prevent it, twice out of twice, and that is unexplained — it is the
-thread to pull, and `MM_CDEV_SCREEN_MARKS` is the instrument the project
-already has for a machine that has stopped.
+**What is known.** Not memory (75 KB free, four slots taken), not our
+buffer sizes, not the slot count, not RAM size (4 MB dies too), not
+elapsed time, not `SystemTask`, not a Memory Manager call before the
+mount — and **not Apple's extension**: an `INIT` that does nothing but
+carry a `sysz` reproduces it, at 156672 and at 32768. What the crashing
+configurations share is a system heap that was GROWN at boot, which is
+the opposite of the condition the gate tests for.
+
+A modal dialog between the capture and `PBMountVol` does prevent it,
+twice out of twice, and that is unexplained — it is the thread to pull,
+and `MM_CDEV_SCREEN_MARKS` is the instrument the project already has for
+a machine that has stopped.
 
 **What would close it:** finding what the dialog does that the machine
 needs, and then either doing that thing deliberately or fixing what makes

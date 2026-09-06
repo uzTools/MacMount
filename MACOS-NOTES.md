@@ -671,18 +671,26 @@ Two things follow, and the second is the one that bites:
 *Where:* `tools/vmac/panel.py --extfs`; the resource is readable on the
 host out of `vmac/extfs/Foreign File Access.bin`.
 
-### A second mount is fatal when Apple's File Access extensions are installed
+### A second mount is fatal once the System 6 system heap has been grown
 
 Two MacMount volumes at once are fine on a bare System 6.0.8 — four runs
 of a build sized to afford them, both volumes on the desktop, the machine
 still running. Install Apple's `Foreign File Access` and its two modules
-and the second `PBMountVol` fills the screen with stripes, every time.
+and the second `PBMountVol` kills the machine, every time.
 
-**It is not memory.** That machine has 75358 bytes of free system heap
-before the mount, against 3152 on the bare one, because Foreign File
-Access grows the heap (see the `sysz` entry above). The build that mounts
-two volumes reliably on the bare machine dies here too, so it is not our
-constants either.
+**It is not memory, and it is not Apple's extension.** That machine has
+75358 bytes of free system heap before the mount, against 3152 on the
+bare one, because Foreign File Access grows the heap (the `sysz` entry
+above). An `INIT` whose whole body is one `RTS`, carrying only a `sysz`,
+reproduces it with no external file system installed at all — with
+Apple's 156672 and with 32768, at 1 MB and at 4 MB. The build that mounts
+two volumes reliably on the bare machine dies on a grown one too, so it
+is not our constants either.
+
+**So a BIGGER system heap is what breaks it**, which is the opposite of
+the failure the gate was built for. The crash wears three faces — stripes,
+a black screen, a white one — and the sequence is always the same: first
+volume mounted and on the desktop, row selected, second Mount, gone.
 
 **And the gate does not cover it.** `.MacMount` takes mount slots at Open
 if the heap can spare `MM_DRVR_HEAP_RESERVE` — which it can, four times

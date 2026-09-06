@@ -814,15 +814,17 @@ and what tells you when a new situation is the same shape.
     read at mount time.
 
     *And the gate does not cover every way a second mount can kill a
-    machine, which was found by running one.* With Apple's File Access
-    extensions installed the system heap is five times bigger — the
-    extension grows it — so the reserve check passes four times over, the
-    driver takes four slots, and the second mount fills the screen with
-    stripes anyway. Reproduced on main's build and on the smaller build
-    that mounts two volumes reliably on a bare System Folder, so it is
-    neither the heap nor our constants. **The gate is a heap test and
-    that is not a heap failure**, which is worth knowing before trusting
-    it as the answer to "how many is safe". `OPEN_ITEMS.md` §2.12.
+    machine, which was found by running one.* Grow the System 6 system
+    heap — any `INIT` with a `sysz` does it, Apple's Foreign File Access
+    among them — and the second mount kills the machine, on main's build
+    and on the smaller build that mounts two volumes reliably on a bare
+    System Folder. Not our constants, not the slot count, not RAM size,
+    and not the extension: an `INIT` whose body is one `RTS` reproduces
+    it. **More system heap is what breaks it, which is the opposite of
+    what the gate tests**, and the gate reads a grown heap as room and
+    hands out four slots. `OPEN_ITEMS.md` §2.12 — and it is worth
+    knowing before trusting decision 40 as the answer to "how many is
+    safe" anywhere but the bare floor.
 
     *This is decision 12 with a number in it.* Simultaneous mounts were
     always going to be an addition gated by capability, and the gate
