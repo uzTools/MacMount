@@ -524,9 +524,25 @@ configurations share is a system heap that was GROWN at boot, which is
 the opposite of the condition the gate tests for.
 
 A modal dialog between the capture and `PBMountVol` does prevent it,
-twice out of twice, and that is unexplained — it is the thread to pull,
-and `MM_CDEV_SCREEN_MARKS` is the instrument the project already has for
-a machine that has stopped.
+twice out of twice, and that is unexplained — it is the thread to pull.
+
+**What it looks like is corruption, not exhaustion, and that is measured
+rather than inferred.** `.MacMount`'s log ring is plain text in the
+system heap, and Mini vMac holds the emulated machine's memory in its
+own — so the harness, which is the emulator's parent and therefore
+allowed to read `/proc/<pid>/mem`, can read the ring out of a Macintosh
+that has stopped. On a healthy machine it comes back whole (`open -32 1`,
+`loaded 1 0`, `mount 7 1600`, the Finder's reads). **After this crash it
+is gone**, with the emulator still running and nothing rebooted. So the
+system heap has been written over, which is also why the screen comes up
+striped one run and black or white the next.
+
+*Two instruments, and which one to reach for.* `MM_CDEV_SCREEN_MARKS` is
+what `MACOS-NOTES.md` calls the only diagnostic for a stopped machine,
+and it does not survive THIS one: the marks are painted, they are visible
+in the frame before the crash, and the crash repaints the whole screen.
+The ring dump is what replaces it here, and it is on the `heap-exp`
+branch (`experiment/`, and `MM_RINGDUMP=1` in that branch's `panel.py`).
 
 **What would close it:** finding what the dialog does that the machine
 needs, and then either doing that thing deliberately or fixing what makes

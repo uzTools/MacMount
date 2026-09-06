@@ -2185,9 +2185,20 @@ by putting a modal box up in that same place — twice out of twice — which
 is a fact without an explanation yet, and the reason the box variant is
 listed above rather than dismissed.
 
-*Where:* `tools/vmac/panel.py --both --extfs --system 6`. The photograph
-is the frame after the second Mount, and it is the same stripes the floor
-produces.
+**And the system heap is overwritten by it.** The driver's log ring is
+text in that heap; the harness can read it out of the emulator's memory,
+being the emulator's parent. On a healthy machine it reads back whole —
+`open -32 1`, `loaded 1 0`, `mount 7 1600`, the Finder's reads. After
+this crash there is no ring anywhere in the machine's memory, with the
+emulator still running and nothing rebooted. **So this is corruption
+rather than a refused allocation**, which is what the three different
+screens were saying.
+
+*Where:* `tools/vmac/panel.py --both --extfs --system 6`, and — on the
+`heap-exp` branch, with the heap-growing INIT and no extensions at all —
+the same sequence without `--extfs`. The photograph is the frame after the second Mount. Screen marks do
+not help here: they are painted, they show in the frame before, and the
+crash repaints the screen.
 
 ## Never run anywhere
 
