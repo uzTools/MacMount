@@ -671,44 +671,50 @@ Two things follow, and the second is the one that bites:
 *Where:* `tools/vmac/panel.py --extfs`; the resource is readable on the
 host out of `vmac/extfs/Foreign File Access.bin`.
 
-### A second mount is fatal once the System 6 system heap has been grown
+### A second MacMount volume is fatal once the System 6 system heap has been grown — and it is the FINDER OPENING it, not the mount
 
-Two MacMount volumes at once are fine on a bare System 6.0.8 — four runs
-of a build sized to afford them, both volumes on the desktop, the machine
-still running. Install Apple's `Foreign File Access` and its two modules
-and the second `PBMountVol` kills the machine, every time.
+Two MacMount volumes at once are fine on a bare System 6.0.8 — four runs of
+a build sized to afford them, both volumes on the desktop, the machine still
+running. Install Apple's `Foreign File Access` and its two modules and the
+second one kills the machine, every time.
 
-**It is not memory, and it is not Apple's extension.** That machine has
-75358 bytes of free system heap before the mount, against 3152 on the
-bare one, because Foreign File Access grows the heap (the `sysz` entry
-above). An `INIT` whose whole body is one `RTS`, carrying only a `sysz`,
-reproduces it with no external file system installed at all — with
-Apple's 156672 and with 32768, at 1 MB and at 4 MB. The build that mounts
-two volumes reliably on the bare machine dies on a grown one too, so it
-is not our constants either.
+**It is not memory and it is not Apple's extension.** That machine has 75358
+bytes of free system heap before the mount, against 3152 on the bare one,
+because Foreign File Access grows the heap (the `sysz` entry above). An
+`INIT` whose whole body is one `RTS`, carrying only a `sysz`, reproduces it
+with no external file system installed at all — with Apple's 156672 and with
+32768, at 1 MB and at 4 MB. The build that mounts two volumes reliably on
+the bare machine dies on a grown one, so it is not our constants either.
+**A BIGGER system heap is what breaks it**, which is the opposite of the
+failure decision 40's gate was built for.
 
-**So a BIGGER system heap is what breaks it**, which is the opposite of
-the failure the gate was built for. The crash wears three faces — stripes,
-a black screen, a white one — and the sequence is always the same: first
-volume mounted and on the desktop, row selected, second Mount, gone.
+**And it is ours.** MountImage 1.2ß2 mounts its second volume on the same
+emulated Plus with the same INIT installed and the Finder draws both icons
+and carries on. Same machine, same heap, same Finder, same two Disk Copy
+volumes.
 
-**And the gate does not cover it.** `.MacMount` takes mount slots at Open
-if the heap can spare `MM_DRVR_HEAP_RESERVE` — which it can, four times
-over — so on this machine the panel offers the mount that kills it. The
-refusal that protects the 1 MB floor is a heap test, and this is not a
-heap failure.
+**What kills it is the Finder opening the volume, not `PBMountVol`.**
+Suppress the disk-inserted event for the second mount only — the volume
+mounted, nobody told — and the machine survives the whole sequence and shuts
+down cleanly, with `mount 8 1600` and volume 8's five reads (`2 4 16 17 29`,
+the same sequence volume 7 made) still in the ring.
 
-*Eliminated, so the runs are not spent twice:* idle time before the
-click (25 seconds, with the pause verified to be in the path — the first
-attempt patched it into a step the sequence never calls and proved
-nothing); `SetZone`/`FreeMem`/`MaxBlock` on the system zone before the
-mount; a busy-wait between the capture and `PBMountVol` with interrupts
-live; one `SystemTask()` there. *Not eliminated:* a modal dialog in that
-same place prevents it, twice out of twice, and nothing yet explains why.
+*What the crash IS, since three different screens made it look like three
+things.* One ascending pass over memory from a fixed address in the system
+heap, adding a constant to every word, across the zone boundary and through
+the application heap. Then the illegal-instruction vector is garbage, low
+memory is 0xFF, and the machine loops for ever pushing 6-byte exception
+frames; **the stripes are those frames.** Nothing of it is an allocation
+that failed.
 
-*Symptom:* stripes on the second mount, on a machine with plenty of heap
-and an external file system installed.
-*Where:* `OPEN_ITEMS.md` §2.12; `tools/vmac/panel.py --both --extfs`.
+*Eliminated:* idle time (25 seconds), `SetZone`/`FreeMem`/`MaxBlock`, a
+busy-wait with interrupts live, one `SystemTask()`, a real
+`NewPtr`/`DisposePtr` in both zones, `dNeedLock`, the two test volumes
+sharing a name and a creation date, and the asynchronous read path.
+
+*Symptom:* stripes on the second mount, on a machine with plenty of heap.
+*Where:* `OPEN_ITEMS.md` §2.12; `tools/vmac/panel.py --both` with the
+heap-growing INIT on the `heap-exp` branch.
 
 ### The System 6 system heap has room for one MacMount volume, not two
 

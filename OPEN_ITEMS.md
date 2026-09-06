@@ -497,61 +497,85 @@ side of every mount and the driver logging it at Open. None of it is for
 main — a box after every mount is not a product — but it is what a run
 that wants to repeat this should start from.
 
-### 2.12 A second mount kills a machine whose system heap has been grown
+### 2.12 A second MacMount volume kills a machine whose system heap has been grown
 
 **The most serious thing open here, and it is reproducible.** On System
-6.0.8 at the 1 MB floor with Apple's three File Access files in the
-System Folder, mounting a second image takes the machine down — screen
-full of stripes, no error, nothing in the log. Three runs of main's
-build, and a run of the smaller build that mounts two volumes reliably on
-a bare System Folder, so it is not our constants. `VERIFIED.md` has the
-table and `MACOS-NOTES.md` the symptom.
+6.0.8 at the 1 MB floor with Apple's three File Access files in the System
+Folder, mounting a second image takes the machine down — screen full of
+stripes, no error, nothing in the log. It is not the extension: an `INIT`
+whose whole body is one `RTS`, carrying nothing but a `sysz`, reproduces it
+with no external file system on the machine at all, at 156672 and at 32768,
+at 1 MB and at 4 MB. It is not our constants: the build that mounts two
+volumes reliably on a bare System Folder dies on a grown one. **More system
+heap is what breaks it**, which is the opposite of the condition decision
+40's gate tests for, so on this machine the panel offers the mount that
+kills it.
 
-**Why it matters more than a floor limit.** Foreign File Access is what
-MacMount's own panel tells a user to install for an ISO, so the machine
-this happens on is a machine we sent them to make. And decision 40's gate
-does not see it: the gate asks whether the system heap can spare
-`MM_DRVR_HEAP_RESERVE` after Open, that heap has 75358 bytes free because
-the extension grew it, so four slots are taken and the panel offers the
-mount that crashes.
+**It is ours, and that is measured.** MountImage 1.2ß2 mounts its second
+800K volume on the same emulated Plus with the same heap-growing INIT
+installed, and the Finder draws both icons and carries on
+(`tools/vmac/mountimage.py --mount 2` with the INIT, on `heap-exp`). Same
+machine, same grown heap, same Finder, same two Disk Copy volumes: theirs
+is fine and ours is fatal. So this is not a System 6 defect that a grown
+heap exposes — it is something MacMount presents that MountImage does not.
 
-**What is known.** Not memory (75 KB free, four slots taken), not our
-buffer sizes, not the slot count, not RAM size (4 MB dies too), not
-elapsed time (25 seconds of it, and the first run of that test was void —
-the pause was in a harness step this sequence never calls), not
-`SystemTask`, not a Memory Manager call before the mount — and **not Apple's extension**: an `INIT` that does nothing but
-carry a `sysz` reproduces it, at 156672 and at 32768. What the crashing
-configurations share is a system heap that was GROWN at boot, which is
-the opposite of the condition the gate tests for.
+**And what kills it is NOT the mount.** With the disk-inserted event
+suppressed for the SECOND mount only — the volume mounted, the Finder never
+told — the machine survives the whole sequence and shuts down cleanly. The
+driver's ring comes back whole, with `mount 8 1600` in it and volume 8's
+five reads, `2 4 16 17 29`, which is the same sequence volume 7 made. So
+`PBMountVol` on a second MacMount volume is safe, and what takes the machine
+down is **the Finder opening it**. Everything before this was looking at the
+mount.
 
-A modal dialog between the capture and `PBMountVol` does prevent it,
-twice out of twice, and that is unexplained — it is the thread to pull.
+**What the wreckage is, measured rather than inferred.** The harness can now
+read the emulated machine's RAM in a tight loop and SIGSTOP the emulator the
+moment a chosen few hundred bytes change (`ram_watch`, on `heap-exp`).
+Frozen mid-crash, the machine shows ONE ascending pass over memory that
+starts at **0x00FA02** — the same address in every run, inside a locked
+Script Manager `ptch` — adding a constant to every word as it goes, from the
+middle of the system heap, across the zone boundary and through the whole
+application heap: 700 KB in the run caught latest. Everything after that is
+aftermath: the illegal-instruction vector ends up holding 0x000000FE, low
+memory is 0xFF, and the machine loops for ever pushing 6-byte exception
+frames (SR 0x2008, PC 0x00000102) until they fill RAM. **The stripes on the
+screen are those frames.** A loop of exactly the transformation's shape —
+`*p += t2[t1[*p]]`, a table-driven byte conversion — lives in the other
+`ptch` on the machine, which is what makes a Script Manager routine walking
+memory with a wrong length the shape to suspect.
 
-**What it looks like is corruption, not exhaustion, and that is measured
-rather than inferred.** `.MacMount`'s log ring is plain text in the
-system heap, and Mini vMac holds the emulated machine's memory in its
-own — so the harness, which is the emulator's parent and therefore
-allowed to read `/proc/<pid>/mem`, can read the ring out of a Macintosh
-that has stopped. On a healthy machine it comes back whole (`open -32 1`,
-`loaded 1 0`, `mount 7 1600`, the Finder's reads). **After this crash it
-is gone**, with the emulator still running and nothing rebooted. So the
-system heap has been written over, which is also why the screen comes up
-striped one run and black or white the next.
+**Eliminated, so the runs are not spent twice.** Idle time before the click
+(25 seconds, verified to be in the path); `SetZone`/`FreeMem`/`MaxBlock` on
+the system zone; a two-second busy-wait with interrupts live; one
+`SystemTask()`. And now, four more:
 
-*Two instruments, and which one to reach for.* `MM_CDEV_SCREEN_MARKS` is
-what `MACOS-NOTES.md` calls the only diagnostic for a stopped machine,
-and it does not survive THIS one: the marks are painted, they are visible
-in the frame before the crash, and the crash repaints the whole screen.
-The ring dump is what replaces it here, and it is on the `heap-exp`
-branch (`experiment/`, and `MM_RINGDUMP=1` in that branch's `panel.py`).
+- an actual `NewPtr`/`DisposePtr` in BOTH zones where the modal box goes,
+  which is what a box does to the heaps without being one;
+- `dNeedLock` in `drvrFlags` — though `.MacMount` is the only unit on the
+  machine whose DCE and code handle are UNLOCKED (master pointer flags 00
+  against 80 on every other unit, `dCtlFlags` 0F60 against 4F20 on the ROM
+  drivers), which is worth knowing on its own account;
+- the two fixtures being indistinguishable to the File Manager. They share a
+  volume name AND a creation date, which is how a volume is identified; a
+  second image with neither dies just the same;
+- the asynchronous read path. A build that mounts both volumes with
+  `asyncReads` 0 — decision 14's canonical path, which never leaves the
+  shared bounce buffer live across a suspension — dies in the same place.
 
-**What would close it:** finding what the dialog does that the machine
-needs, and then either doing that thing deliberately or fixing what makes
-it necessary. Failing that, the honest interim is a capability probe that
-refuses the second mount when an external file system is installed —
-decision 13's shape, and it would cost the System 7 and Mac OS 8 tiers
-nothing, since the refusal would be conditional on what is there rather
-than on which system it is.
+*And the one clue everything was being reasoned from is weaker than it
+looked.* The build that survived twice with a modal box in front of the
+mount also had `MM_MAX_EXTENTS` at 32 and `MM_DRVR_LOG_BYTES` at 1024. The
+build that died had neither the box nor those constants. So "a modal box
+prevents it" is confounded with "a smaller driver block arranges the heap
+differently", and which of the two did it is not known.
+
+**What would close it:** what the Finder does with the second volume, and
+what MacMount hands it that MountImage does not. Both drive queue entries
+are identical in shape to each other (flags 80080100, qType 1, refNum −32,
+1600 blocks), so the difference is somewhere else: what the driver answers,
+or what the volume looks like once it is open. The instruments are on
+`heap-exp` — the ring survives if the emulator is frozen early enough, and
+the driver logs every read the Finder makes.
 
 **This blocks §2.11.** A second volume at the floor is not worth buying
 while a second volume is fatal on the machine most likely to want one.

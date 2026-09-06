@@ -2170,6 +2170,35 @@ of the failure decision 40 was built around, and the reason a gate that
 asks whether the heap can spare 12 KB cannot see it: on these machines
 the answer is a comfortable yes.
 
+**Ten more runs, and what they moved.** All on the heap-growing INIT, no
+extensions anywhere, `tools/vmac/panel.py --system 6 --both`:
+
+| on a grown system heap | second volume |
+|---|---|
+| main's arrangement (the reproduction) | **stripes**, 7 of 7 |
+| `dNeedLock` set in `drvrFlags` | stripes |
+| second image with a different volume name AND creation date | stripes |
+| `NewPtr`/`DisposePtr` in both zones where the box goes | stripes |
+| every mount synchronous (`spec.asyncReads` 0) | stripes |
+| **the disk-inserted event suppressed for the second mount** | **survives, shuts down clean** |
+| **MountImage 1.2ß2's second volume, same machine, same INIT** | **survives, both icons on the desktop** |
+
+The last two are what matter. The mount itself is safe — the ring comes back
+with `mount 8 1600` and volume 8's five reads, `2 4 16 17 29`, the same
+sequence volume 7 made — so what kills the machine is the **Finder opening**
+the second volume. And somebody else's mounter does it on the same machine
+without dying, so it is ours.
+
+**And the wreckage, caught while it was happening.** A trip-wire that reads a
+few hundred bytes of the emulated machine's RAM in a tight loop and SIGSTOPs
+the emulator the moment they change (`ram_watch`, `heap-exp`) shows ONE
+ascending pass over memory from **0x00FA02** — the same address every run —
+adding a constant to every word, 700 KB of it. Everything after that is
+aftermath: the illegal-instruction vector holds 0x000000FE, low memory is
+0xFF, and 6-byte exception frames (SR 0x2008, PC 0x00000102) fill RAM. **The
+stripes on the screen are those frames**, which is why three runs produced
+three different-looking screens.
+
 **And decision 40's gate cannot see it.** The gate asks whether the heap
 can still spare `MM_DRVR_HEAP_RESERVE` after Open. On this machine the
 answer is a comfortable yes, so it takes four slots and lets the user
