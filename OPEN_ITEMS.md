@@ -688,7 +688,48 @@ mount's are 0x36D2, 0x47C6, 0x568A (the File Manager's own) and 0x20EB0
 (our bounce buffer inside `MMDriver`) — none within sixty kilobytes of the
 damage.
 
-**What is left to find is why `thePort` is nine** — that is, what has
+**And then who set the port, which is the last link.** Watching `thePort`
+itself — it lives at 0x0F99D4, which is `*(CurrentA5)` — and logging only
+an IMPLAUSIBLE value, since every draw writes a real one:
+
+```
+MMWATCH addr 0f99d4 val 00000007 pc 4089b6      <- ROM+0x89B0 is _SetPort
+MMTRACE thePort <- 00000007, the 96 instructions before it:
+  ... 0eb554 / 0eb556  (the Finder)  ->  401f52..401f86 (the A-trap
+  dispatcher)  ->  4089b0 (_SetPort)
+```
+
+and the Finder's own code at that address, disassembled out of the dump:
+
+```
+eb534:  moveal %fp@(8),%a4     ; A4 = this routine's argument, a WindowPtr
+eb538:  moveal %a4@(152),%a3   ; dereferenced at +152
+eb53c:  movew  %a4@(108),%d7   ; and at +108
+eb54e:  pea    %fp@(-52)
+eb552:  a874                   ; _GetPort(&save)
+eb554:  movel  %a4,%sp@-
+eb556:  a873                   ; _SetPort(A4)
+```
+
+**The Finder is called with a WindowPtr of 7.** It reads two fields off
+it — addresses 115 and 159, which are in the vector table — makes it the
+current port, and the next `SetOrigin` writes the origin delta into the
+vectors. Everything else follows from that.
+
+*What A5 is not.* The store landed at 0x0F99D4, exactly where `thePort`
+lives on a healthy machine, so A5 was correct at that moment. And nothing
+of ours touches A5: it appears in none of the driver's 33 functions, none
+of the cdev's 203, and in none of the four hand-written assembly files.
+
+**What is left to find is where a WindowPtr of 7 comes from** — 7 is also
+the drive number of the first volume, which is either the answer or a
+coincidence worth eliminating. The next run is cheap: bias the drive
+numbers the panel asks for, and see whether the bad pointer moves with
+them.
+
+*Superseded:* the note below about `thePort` being nine — the value seen
+through `SetOrigin`'s `A0` in an earlier run — and about the damage being
+arithmetic. — that is, what has
 happened to A5, or to the QuickDraw globals it points at, by the time the
 Finder next draws. That is one more watch: the same build, armed the same
 way, on the low-memory globals and on `CurrentA5`.

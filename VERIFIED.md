@@ -2231,7 +2231,26 @@ MacMount does not call `SetOrigin`; the panel's QuickDraw is `SetPort`,
 logging every buffer, the second mount's are 0x36D2, 0x47C6 and 0x568A —
 the File Manager's own — and 0x20EB0, our bounce buffer inside `MMDriver`.
 
-What is left is why `thePort` is nine when the Finder next draws.
+**And the last link: who set the port.** Watching `thePort` itself — at
+0x0F99D4, which is `*(CurrentA5)` — and logging only an implausible value,
+since every draw writes a real one:
+
+| | |
+|---|---|
+| the write | `thePort <- 00000007`, from ROM+0x89B6 — the store inside **`_SetPort`** |
+| the caller, from the instruction ring | the **Finder**, at 0x0EB554/0x0EB556, through the A-trap dispatcher |
+| the Finder's code there | `moveal %fp@(8),%a4` … `moveal %a4@(152),%a3` … `movew %a4@(108),%d7` … `_GetPort(&save)` … `movel %a4,%sp@-` … `_SetPort(A4)` |
+
+So the Finder is handed a **WindowPtr of 7**, reads two fields off it —
+addresses 115 and 159, inside the vector table — makes it the current
+port, and the next `SetOrigin` writes the origin delta into the vectors.
+
+A5 is not the problem: the store landed exactly where `thePort` lives on a
+healthy machine. And A5 appears nowhere in our code — none of the driver's
+33 functions, none of the cdev's 203, none of the four assembly files.
+
+What is left is where a WindowPtr of 7 comes from. Seven is also the drive
+number of the first volume.
 
 **A second round, every difference MountImage's machine showed.** Its
 machine was dumped with two volumes up — `tools/vmac/mountimage.py --mount 2`
