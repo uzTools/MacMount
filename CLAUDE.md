@@ -755,14 +755,28 @@ and what tells you when a new situation is the same shape.
     the message that reports it must not state it. There is one message
     for this and there is not to be a second.
 
-    *A free-space threshold was tried instead and was wrong.* Refusing a
-    mount when the largest free block was under 4 KB looked like the same
-    idea and is not: the mount that crashed the machine had 2118 bytes
-    free and the mount that succeeded — same machine, first volume
-    unmounted — had 2732. A few hundred bytes apart, opposite meanings,
-    because what decides it is whether a VCB-sized hole was just freed
-    rather than how much is free. The capacity has to be decided when
-    there is something to compare against, which is Open.
+    *A free-space threshold was tried instead and was judged wrong —
+    and THAT JUDGEMENT IS RETRACTED, because its evidence was the
+    `_PostEvent` defect.* What it said was this: refusing a mount when
+    the largest free block was under 4 KB looked like the same idea and
+    is not, since the mount that crashed the machine had 2118 bytes free
+    and the mount that succeeded — same machine, first volume unmounted
+    — had 2732, a few hundred bytes apart and opposite in meaning.
+
+    **Both numbers are explained by the drive number and neither by the
+    heap.** The crashing mount was a second SIMULTANEOUS volume, so it
+    landed on drive 8; the succeeding one came after an unmount and
+    reused drive 7. The threshold was condemned for failing to predict a
+    crash that was not about memory, which no threshold could have done.
+
+    So a heap check at mount time is an open question again rather than
+    a closed one, and it is the natural companion to raising the slot
+    count: a slot costs 1530 bytes of block at Open whether or not
+    anything is mounted in it, so the count has to stay modest, while
+    what the File Manager can actually be fed is only knowable when the
+    mount is asked for. Measured, with the ceiling lifted: a 1 MB Plus
+    with an extension installed takes **50 slots and is left 3244
+    bytes** — capacity it cannot feed. `VERIFIED.md` has the numbers.
 
     *Measured, because the failure it prevents is a machine that stops.*
     On a Plus at the 1 MB floor with one volume mounted the system heap
