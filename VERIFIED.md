@@ -2111,6 +2111,26 @@ number cannot answer the question" arriving from the other direction, and
 it is why the gate is a slot count decided at Open rather than any
 threshold measured at mount time.
 
+*Believed rather than seen once, which decision 34 asks for and this
+needed more than most:* the same build was run **four times** at the
+floor, and every run took two slots and mounted both volumes with the
+same numbers — `open -32 2`, `heap 5254 3586`, `mount 7 1600`, `mount 8
+1600`. The rule exists because this fails intermittently before it fails
+reliably, and it did so during these very measurements: a build with the
+2-slot state block at the SHIPPED constants took two slots in one run and
+one in the next, on the same disk.
+
+*And the halved buffer reads correctly where it is actually used.*
+`panel.py --fragment` on the same build: an image in **7 runs** found
+through an extents overflow tree mounts and the Finder lists it — and
+then the same for the **Disk Copy 4.2** image, which is the container the
+bounce buffer exists for, since its payload is 84 bytes in and every
+block of it straddles two device blocks. Both list "1 item, 7K in disk,
+778K available"; the log shows mount, reads, the Trash unmount and the
+second mount, and the machine shuts down cleanly. A buffer too short
+would not have refused here — it would have read the wrong bytes at a
+seam, which is why this run rather than a smaller one.
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it

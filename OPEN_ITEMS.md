@@ -475,6 +475,15 @@ the trips for 1 KB reads of one, and about 1.5× the trips throughout for a
 Mode 1/2352 CD. Whether that matters depends on which of those a floor
 user has mounted, and there are two of them mounted in this scenario.
 
+**What is left to do before it could ship is nothing measurable.** Four
+runs at the floor take two slots and mount both volumes with identical
+numbers; the fragmented raw image and the fragmented Disk Copy image both
+mount and list correctly through the halved buffer, which is where a
+short one would read wrong bytes rather than refuse (`VERIFIED.md`). What
+has *not* been run is a CD image through it — the one container the
+measurement says pays throughout — and the tiers above the floor, where
+the constant would also change and nobody needs it to.
+
 **So what is open is not a measurement any more, it is a decision:**
 whether a second volume at the floor is worth halving the read size, and
 whether `MM_DRVR_MAX_MOUNTS` should therefore be reached by more machines
