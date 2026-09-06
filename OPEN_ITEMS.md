@@ -618,8 +618,40 @@ last had in those 22 bytes of `csParam`. A caller that walked the answer
 would have followed a queue link made of somebody else's stack. It is not
 what this item is about; it was wrong regardless.
 
-**What would close it:** what the Finder does with the second volume
-between `PBHGetVInfo` and the icon being drawn. Everything MacMount hands it
+**And then the emulator was slowed to 1x, which changed what can be seen.**
+At full speed the crash crosses a megabyte between two polls of the RAM
+watch; at the speed of a real Plus it does not. Frozen at the first
+trip, twice:
+
+- **the driver's ring is intact**, and holds `mount 8 1600` with `readnow
+  2`, `4`, `16` — so this happens INSIDE the second `PBMountVol`, before
+  the two reads that finished the first one (`17`, `29`);
+- **5.5 KB of the machine has changed, and 1926 bytes of that is the
+  damage.** Everything else is ordinary churn. The memory-wide sweep, the
+  corrupted vectors, the exception loop and the stripes are all
+  downstream of this;
+- **what is damaged is a LOCKED Apple `ptch` resource**, altered IN PLACE
+  — the block is at the same address with the same master pointer, and
+  its own header is untouched;
+- **the damage starts at 0x00FA03, an ODD address, and ascends.** A word
+  writer cannot start there;
+- **and it is arithmetic.** Every even byte loses 0x11 and every odd byte
+  loses 0x40 or 0x41 — 1895 of 1900 bytes take one of three values,
+  against a flat spread for any two unrelated pieces of 68000 code. It is
+  not disk data (it is in none of the images), it is not zeros, the block
+  did not move, and no single constant subtraction reproduces it exactly.
+
+So the first event is small, arithmetic and inside somebody else's locked
+code, during the second mount, with the ring still being written. Which
+also means the Finder is NOT where this starts: the disk event for the
+second volume has not been posted yet when the damage begins.
+
+**What would close it: naming the instruction that writes.** The stack at
+the freeze is residue from the capture `do_mount` had just run, so it does
+not name the writer, and the emulator's own registers have not been found
+in its memory yet. What would name it outright is a Mini vMac built with a
+write watch on that address range — the source is in `vmac/`, and the
+freeze machinery to use it with is on `heap-exp`. Everything MacMount hands it
 has now been made to match the mounter that survives, and it still dies. The
 instruments are on `heap-exp`.
 

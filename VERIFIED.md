@@ -2231,6 +2231,24 @@ differences, each then made to match, each still fatal:
 | the drag sender's two trap patches never installed | stripes |
 | 4 MB rather than 1 MB, so the Finder's heap is megabytes | stripes |
 
+**And at 1x emulated speed, the first damage itself.** The same sequence on
+Mini vMac's 1x build still dies, so it is not a speed artefact — and the
+freeze then catches the beginning rather than the aftermath. Twice:
+
+| frozen at the first trip, 1x | |
+|---|---|
+| the driver's ring | intact: `mount 8 1600`, `readnow 2`, `4`, `16` |
+| memory changed | 5.5 KB, of which the damage is **1926 bytes** |
+| what is damaged | a **locked Apple `ptch`**, in place: same address, same master pointer, header untouched |
+| where it starts | **0x00FA03**, an odd address, ascending |
+| what the change is | every even byte −0x11, every odd byte −0x40 or −0x41: 1895 of 1900 bytes take one of three deltas, against a flat spread between any two unrelated pieces of 68000 code |
+| what it is not | not disk data (in none of the images), not zeros, not a block that moved, not any single constant subtraction |
+
+So the first event is small, arithmetic, and inside somebody else's locked
+code, DURING the second `PBMountVol` — before the disk event for that
+volume has been posted, which puts the Finder downstream of it rather than
+in it.
+
 *And the two machines are the same machine.* Ours was dumped healthy with
 two volumes up — the disk event for the second suppressed — and compared
 with MountImage's: drive queue, VCB queue and FCB array match entry for
