@@ -1037,11 +1037,18 @@ row 0's would have mounted nothing and looked identical from outside.
 | a second image is loaded while the first stays mounted | ✓ | ✓ |
 | Unload is grey while that row's volume is up | ✓ | ✓ |
 | the button says Mount, then Unmount | ✓ | ✓ |
-| **both volumes mounted at the same time** | refused, by name | **✓** |
-| both volumes on the desktop together | — | ✓ |
-| mount slots `.MacMount` took at Open | **1** | 4 asked, ≥2 used |
-| system heap after one mount, free / largest block | 5980 / 3170 | not measured |
+| **both volumes mounted at the same time** | **✓** (was: refused, by name) | **✓** |
+| both volumes on the desktop together | **✓** (was: —) | ✓ |
+| mount slots `.MacMount` took at Open | **2** (was: 1) | 4 asked, ≥2 used |
+| system heap after Open, free / largest block | **4192 / 3924** (was 5980 / 3170 with one slot) | 98614 / 91954 |
 | the machine is still running afterwards | ✓ | ✓ |
+
+*The System 6 column changed*, and the four cells above say what it used
+to say so the change is legible rather than silent. The floor refused a
+second volume because `MM_DRVR_HEAP_RESERVE` was 12288, and 12288 was set
+to prevent a crash that turned out to be `_PostEvent` with its arguments
+the wrong way round. The reserve is 2048 now and the floor mounts both.
+Everything else in the table is as it was run.
 
 The refused cell is the measurement, not a gap: the System 6 system heap
 is fixed at boot and has room for one mounted volume, so `.MacMount` took
@@ -1184,6 +1191,27 @@ runs without a bomb against 4-in-7 without.
 **What the reopened panel shows**, both volumes up: each row with its own
 file name, each volume matched to the row its image was loaded from, and
 "Mounted." where the description goes until the volume is put away.
+
+*Audited against the `_PostEvent` defect, and it stands.* Every run in
+that table mounted its second volume on **drive 8**, so every one of them
+posted the bogus activate event — but it was posted by all four builds
+alike, so it is a constant across the comparison and the differential
+conclusion is untouched: what varied was the capture, and the capture is
+what bombed.
+
+**And it adds a datum to the thing that had none.** The two bottom rows
+went **eleven runs with no bomb** while posting that event, which is more
+evidence for the one question §2.12 could not answer — why a `SetPort` on
+a garbage port was survivable on some machines and fatal on others. On
+System 7 it was survivable eleven times running.
+
+*The same audit applies to every other two-volume comparison recorded
+here* — the drag runs, `--survive` on three tiers, the Control-and-Status
+route that was suspected of the bomb and cleared. In each, the defect was
+present in every arm, so it cancels. **The one place it did NOT cancel is
+where it was the variable rather than the background**, which is decision
+40's capacity: there the crash itself was the measurement, and that is
+retracted.
 
 ### The panel can say where it stopped
 
