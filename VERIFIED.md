@@ -2201,12 +2201,42 @@ volumes' worth of margin over the ~310 bytes a mounted volume costs, and
 an environment variable that installs the heap-growing `INIT`, so the same
 run can be made on a grown heap. Main takes the reserve and nothing else.
 
-*One thing that has NOT been run, said plainly.* Two volumes is what has
-been mounted. The grown-heap floor and System 7 are both handed **four**
-slots, and three or four volumes at once has never been driven on any
-tier — the harness mounts two. That is the same exposure System 7 has
-shipped with, not a new one, and the panel still refuses past what Open
-took.
+**And THREE volumes at once, which nothing here had ever mounted.**
+`panel.py --fill` loads every image it is given and mounts every one of
+them, a row at a time. On System 7.0.1, `open -32 4` and then
+
+```
+mount 7 1600      A Test.img, raw HFS 800K
+mount 8 1600      B Test.img, Disk Copy 4.2
+mount 9 2880      C Test.img, raw HFS 1440K
+```
+
+— three icons on the desktop, 26 lines of ring read back off the machine
+with MMLog, and the shutdown screen. It is also the first run in which a
+volume took a drive number that is not 7 or 8, which is worth having on
+its own after this morning.
+
+*What `--fill` will not do is provoke the refusal*, and that is the
+design: it attempts exactly as many mounts as it has images. `dismiss`
+may only be called by a step that KNOWS a box is up — its own rule, and
+the OK point is over the panel, so a click there with no box presses a
+row's button — and which mount gets refused is what such a run would be
+measuring rather than something it may assume.
+
+*One thing that has NOT been run, said plainly.* **Four** volumes. The
+grown-heap floor and System 7 are both handed four slots and four has
+never been up at once: above System 6 the harness refuses more than three
+images by name, because System 7 adds "Desktop DB" and "Desktop DF" to a
+volume that size and every Standard File row after them would be two
+short. That is the same exposure System 7 shipped with before today, not
+a new one, and the panel still refuses past what Open took.
+
+*And there may be no tight case to find, which the readings say plainly.*
+A machine either has a small system heap — two slots, about 4 KB spare —
+or a grown one, where it has 135 KB spare and four volumes cost it about
+1.2 KB of control blocks. Nothing measured lands in between, so what a
+four-volume run would test is the panel and the Finder rather than the
+heap.
 
 ## A second volume kills a machine whose system heap has been GROWN — and the cause was one register
 

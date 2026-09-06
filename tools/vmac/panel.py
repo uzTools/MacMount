@@ -597,7 +597,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
-             arrives=False, spike_only=False, many_only=False):
+             arrives=False, spike_only=False, many_only=False,
+             fill_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1476,16 +1477,37 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-both", settle=3.0)
         # This used to be where the floor said it could not mount any
-        # more images, because Open took ONE slot there.  It takes two
-        # now — the reserve it was tested against had been set to prevent
-        # a crash that was not a memory failure at all (MACOS-NOTES.md,
-        # `_PostEvent`) — so on the floor this dismisses nothing and
-        # photographs two mounted rows.  The step stays, and stays on the
-        # tiers that have a refusal to give: a machine tight enough to
-        # take one slot still says so, and this is the only run that
-        # would see it.
-        if system in ("4", "6"):
-            dismiss("second-mount", logged=True)
+        # more images, because Open took ONE mount slot there.  It takes
+        # two now — the reserve that decided it had been set to prevent a
+        # crash that was not a memory failure at all (`MACOS-NOTES.md`,
+        # `_PostEvent`) — so there is no box here on any tier this runs
+        # on, and the `dismiss` that used to follow is GONE rather than
+        # left to fire at nothing: its own rule is that a step which does
+        # not provoke a box must never call it, because the OK point is
+        # over the panel and a click there presses whatever row is under
+        # it.  A machine tight enough to take one slot still refuses, and
+        # still says so in a box; no tier the harness runs is one.
+
+    def mount_nth(n):
+        """Select row `n` and mount it, with everything before it up.
+
+        `mount_second_row` with the index a parameter, and without the
+        box: that step belonged to a floor which refused the second
+        mount, and no tier refuses one now.  A machine that DID refuse
+        would leave a modal box here and every step after it would
+        photograph the same alert, which is the failure this run reports
+        rather than hides.
+        """
+        def step():
+            mac.click(*row_click(system, n))
+            mac.shot("row-%d-selected" % n, settle=1.5)
+            mac.click(*MOUNT_BTN[system])
+            mac.shot("mounted-%d" % (n + 1), settle=3.0)
+        return step
+
+    def all_on_desktop():
+        mac.click(*CLOSE_BOX[system])
+        mac.shot("all-on-desktop", settle=5.0)
 
     def both_on_desktop():
         """Close the panel and photograph the desktop.
@@ -1863,6 +1885,29 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         steps += [("load%d" % (n + 1), load_nth(n))
                   for n in range(1, len(rows))]
         return steps + [("gallery", lambda: mac.shot("gallery", settle=3.0))]
+
+    if fill_only:
+        # EVERY image loaded and then EVERY one mounted, which is the
+        # question decision 40 rests on and no run has ever asked: the
+        # capacity is decided at Open by asking the heap, and until now
+        # the most anybody has mounted is TWO.  A machine whose system
+        # heap has been grown — which is any machine with an INIT on it —
+        # is handed four slots, and four volumes had never been up at
+        # once on any tier.
+        #
+        # It attempts exactly as many mounts as there are images, and no
+        # more, so it never provokes the panel's refusal.  That is
+        # deliberate: `dismiss` may only be called by a step that KNOWS a
+        # box is up, and which mount would be refused is the thing this
+        # run is measuring rather than something it may assume.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("mount", mount)]
+        for n in range(1, len(rows)):
+            steps.append(("load%d" % (n + 1), load_nth(n)))
+            steps.append(("mount%d" % (n + 1), mount_nth(n)))
+        return steps + [("desktop", all_on_desktop), ("log", log_app)]
 
     if both_only:
         # Two images mounted AT ONCE, which is the thing the list exists
@@ -2349,6 +2394,8 @@ def photo_tag(args):
     tag = "sys" + args.system
     if getattr(args, "both", False):
         tag += "-both"
+    if getattr(args, "fill", False):
+        tag += "-fill"
     if getattr(args, "survive", False):
         tag += "-survive"
     if getattr(args, "drop", False):
@@ -2437,6 +2484,16 @@ def main():
                          "up to the six the panel holds: given six, the "
                          "gallery run is what fills the list and greys "
                          "Load, which is the only way to that state")
+    ap.add_argument("--fill", action="store_true",
+                    help="load every image given and mount EVERY one of "
+                         "them, which is the capacity decision 40 decides "
+                         "at Open and no run had ever asked for: the most "
+                         "anything here had mounted at once is two, while "
+                         "a machine with a grown system heap is handed "
+                         "four slots.  Needs --image3 for a third and a "
+                         "fourth.  It never attempts more mounts than "
+                         "there are images, so it never provokes the "
+                         "panel's refusal")
     ap.add_argument("--gallery", action="store_true",
                     help="load every image given and stop, with nothing "
                          "mounted: the list as a list.  Three images of "
@@ -2880,7 +2937,8 @@ def main():
                                    args.delete_image, args.by_hand,
                                    args.both, args.survive, args.drop,
                                    args.gallery, args.arrives,
-                                   args.heap_spike, args.drop_many):
+                                   args.heap_spike, args.drop_many,
+                                   args.fill):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
