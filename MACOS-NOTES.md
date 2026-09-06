@@ -699,7 +699,9 @@ refusal that protects the 1 MB floor is a heap test, and this is not a
 heap failure.
 
 *Eliminated, so the runs are not spent twice:* idle time before the
-click; `SetZone`/`FreeMem`/`MaxBlock` on the system zone before the
+click (25 seconds, with the pause verified to be in the path — the first
+attempt patched it into a step the sequence never calls and proved
+nothing); `SetZone`/`FreeMem`/`MaxBlock` on the system zone before the
 mount; a busy-wait between the capture and `PBMountVol` with interrupts
 live; one `SystemTask()` there. *Not eliminated:* a modal dialog in that
 same place prevents it, twice out of twice, and nothing yet explains why.

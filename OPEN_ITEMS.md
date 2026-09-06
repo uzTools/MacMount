@@ -517,8 +517,9 @@ mount that crashes.
 
 **What is known.** Not memory (75 KB free, four slots taken), not our
 buffer sizes, not the slot count, not RAM size (4 MB dies too), not
-elapsed time, not `SystemTask`, not a Memory Manager call before the
-mount — and **not Apple's extension**: an `INIT` that does nothing but
+elapsed time (25 seconds of it, and the first run of that test was void —
+the pause was in a harness step this sequence never calls), not
+`SystemTask`, not a Memory Manager call before the mount — and **not Apple's extension**: an `INIT` that does nothing but
 carry a `sysz` reproduces it, at 156672 and at 32768. What the crashing
 configurations share is a system heap that was GROWN at boot, which is
 the opposite of the condition the gate tests for.

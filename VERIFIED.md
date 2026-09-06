@@ -2177,7 +2177,10 @@ reach the crash. The refusal that protects the floor protects nothing
 here.
 
 *What was eliminated, so nobody spends the runs again.* The crash is
-**not** prevented by 25 seconds of idle before the click, by
+**not** prevented by 25 seconds of idle before the click — tested twice,
+and the first test did not count: the pause was patched into a harness
+step this sequence never calls, which is a trap worth naming because the
+run looked exactly like a real one and produced a real-looking crash. By
 `SetZone`/`FreeMem`/`MaxBlock` on the system zone before mounting, by a
 two-second `TickCount` busy-wait between the capture and the mount with
 interrupts live, or by a single `SystemTask()` there. It **is** prevented
