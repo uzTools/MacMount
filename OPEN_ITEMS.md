@@ -418,7 +418,32 @@ What is left:
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
 
-### 2.13 System 7 bombs the Finder when the panel is reopened after a Trash
+### 2.13 System 7 bombs the Finder when the panel is reopened after an unmount
+
+> **CORRECTED. The first description of this was wrong in every clause,
+> and it was written from step NAMES rather than from what the machine
+> did.** It said "two volumes mounted, drag one to the Trash, reopen the
+> panel". The driver's ring, read out of the emulator's memory at the
+> Trash step, says:
+>
+> ```
+> open -32 4 / loaded 1 0 / mount 7 1600 / readnow ... / eject 7 0 / unmount 7 0
+> ```
+>
+> **One image loaded, one mounted, one unmounted, and no second mount at
+> all.** The desktop at the Trash step holds the boot disk and MMTest and
+> nothing of ours, so nothing of ours was dragged anywhere. The `load2`
+> step does not load, the `mount2` step does not mount — the panel still
+> reads "Mount" after it — and the drag drags empty desktop. The real
+> state when the Finder bombs is **one image loaded, mounted and then
+> unmounted, and the panel closed and reopened.**
+>
+> *Two things follow.* The second image failing to load on System 7 is a
+> separate defect, unexplained, and possibly the harness's rather than the
+> program's. And the two ablations below were run against this sequence
+> rather than the one they are described against — they remain valid as
+> "this change does not stop the bomb", and invalid as anything about
+> Trashes.
 
 **The most serious thing open here, it is in the SHIPPING build, and it is
 four runs in five.** `tools/vmac/panel.py --system 7` — the ordinary flow,
