@@ -2214,17 +2214,20 @@ nothing; keeping a second name in it would have doubled it.
 
 Two things follow, and both are corrections rather than additions:
 
-- **The row names both, and the sheet leads** — `Disc.cue (Disc.bin)`.
-  Which one leads is the whole of what the row says: the user may well
-  have picked the `.bin`, which is the mistake decision 30a exists to be
-  kind about, and a row that led with the image would show them their own
-  mistake back and never mention the sheet that corrected it. Decision
-  15's rule that a displayed name is never an identity is what makes it
-  free to say both, and either alone is a wrong answer: the image alone
-  says nothing about the file the row now depends on, and the sheet alone
-  is a file the user may never have chosen. It also puts the truncation
-  on the second name, so the file being used is the half that is always
-  whole.
+- **The row names the file being used, which is the sheet** — where
+  before it named whichever file the user happened to pick. The user may
+  well have picked the `.bin`, which is the mistake decision 30a exists to
+  be kind about, and naming the image back at them would never mention the
+  file that corrected it. Decision 15's rule that a displayed name is
+  never an identity is what makes that free.
+
+  **Naming both was tried and taken out on the machine.** `Disc.cue
+  (Disc.bin)` is a good sentence and does not fit: the box is 36
+  characters, and what the photograph came back with was the second name
+  as an ellipsis and the end of the first gone into it too. A name cut in
+  half is worse than a name left out, which is decision 15 meeting its own
+  limit — and the sheet is where the image's name is written down anyway,
+  in a file the user can open.
 - **The locked bit follows the image**, which is what decision 35 always
   meant by "the image file's own locked bit". This was already wrong for a
   picked sheet: loading locked the image and the tick box read the
@@ -2259,7 +2262,7 @@ binary it is booting and refuses a default panel older than its sources,
 while leaving an explicit `--panel` alone — that is how a control run asks
 for another build on purpose.
 
-*Cost:* the cdev is 49768 bytes where `main` measures 49370 — **398 bytes**
+*Cost:* the cdev is 49670 bytes where `main` measures 49370 — **300 bytes**
 of System 6 system heap, at the floor, with the Finder resident.
 `.MacMount` is byte for byte what it was, 5737 bytes: none of this reaches
 the driver. The two 64-byte names are in the panel's storage and in its

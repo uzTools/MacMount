@@ -1745,7 +1745,7 @@ the slot comes back.
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — |
 | a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — "2352-byte CD track, ISO 9660, 46K", "Tracks: 1 data, 2-3 audio, 0:02" | — |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, "Tracks: unknown (choose the .cue file)" | — |
-| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue (cd_mixed_2352…`, "46K" and the track line | — |
+| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue` — the sheet, not the file picked — with "46K" and the track line | — |
 | the same, and the sheet DELETED between two visits | the row is gone when the panel reopens; the ring says `loaded 1` then `loaded 0` | — |
 | a disc ripped one file per track | `cd_split_data.cue` — "Tracks: 1 data, 2-3 audio elsewhere" | — |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — |

@@ -330,15 +330,20 @@ typedef struct {
     Str63       fileName;
     /*
      * And the file the volume's bytes actually come from, which is the
-     * image in both cases: it is what the row is NAMED after, and what
-     * the locked bit beside it is read from.
+     * image in both cases.  It is never drawn — the row names the file it
+     * would pick again, above — and it is here for the LOCKED BIT, which
+     * is a fact about the file a volume comes out of and not about the
+     * text file that describes it (decision 35).  Loading locks the
+     * image, so a box read off the sheet would disagree with what the
+     * load had just done.
      *
      * DERIVED, never remembered.  It is whatever the last capture left in
      * MMCapture.name, so it is absent until a row has been captured —
      * which for a row restored while its volume is mounted is never
      * (decision 41), and there it comes from the open file the driver is
-     * serving instead.  Empty means "not asked yet", and the row falls
-     * back to naming the file it would pick.
+     * serving instead.  Empty means "not asked yet", and row_locked then
+     * reads the row's own file, which is the right answer for every row
+     * that has no sheet and the only one available for the rest.
      */
     Str63       imageName;
 
@@ -1221,23 +1226,6 @@ static Boolean row_mounted(const MMRow *r)
     return (Boolean)(r->volRef != 0);
 }
 
-/* Two file names, byte for byte.  Case is not folded: both of these came
-   out of the same catalog on the same volume within one visit, so a
-   difference in case is a difference in file — and the answer is only
-   ever used to decide whether there are two names worth showing. */
-static Boolean same_name(const unsigned char *a, const unsigned char *b)
-{
-    unsigned char i;
-
-    if (a[0] != b[0])
-        return false;
-    for (i = 1; i <= a[0]; i++) {
-        if (a[i] != b[i])
-            return false;
-    }
-    return true;
-}
-
 /*
  * The file this row's volume comes out of: the image.
  *
@@ -1994,31 +1982,25 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
             pcat(s, "(volume)");
     } else {
         /*
-         * THE FILE BEING USED FIRST, and the image it names after it.
+         * THE FILE BEING USED, and only that one.
          *
-         * For a disc described by a cue sheet those are two files, and
-         * which one leads is the whole of what this row says.  The user
-         * may well have picked the `.bin` — that is the mistake decision
-         * 30a exists to be kind about — and a row that led with the image
-         * would show them their own mistake back and never mention the
-         * sheet that corrected it.  So the sheet is named first, because
-         * it is what the panel is going by.
+         * A disc described by a cue sheet is two files — the sheet the
+         * panel goes by and the image it names — and what this row says
+         * is the SHEET.  The user may well have picked the `.bin`, which
+         * is the mistake decision 30a exists to be kind about, and naming
+         * the image back at them would never mention the file that
+         * corrected it.
          *
-         * Both, because either alone is a wrong answer: the sheet alone
-         * is a file they may never have chosen, and the image alone says
-         * nothing about the file the row now depends on being there.
-         * Decision 15's rule that a displayed name is never the identity
-         * is what makes it free to say both — and it puts the truncation
-         * on the second name, so the file being used is the half that is
-         * always whole.
+         * Naming both was tried and taken out on the machine.  The box is
+         * 36 characters, two names do not fit, and what came back was the
+         * second one as an ellipsis with the end of the first gone into
+         * it as well.  A name cut in half is worse than a name left out,
+         * which is decision 15's rule about a truncated name meeting its
+         * limit: the sheet is where the image's name is written down, and
+         * that is a file the user can open.
          */
         pset(s, "");
         pcatp(s, r->fileName);
-        if (r->imageName[0] != 0 && !same_name(r->imageName, r->fileName)) {
-            pcat(s, " (");
-            pcatp(s, r->imageName);
-            pcat(s, ")");
-        }
     }
     (void)item_handle(dlg, base, kRowItem(slot, kRowName), &box);
     fit_line(s, (short)(box.right - box.left));
