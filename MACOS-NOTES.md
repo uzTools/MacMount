@@ -545,6 +545,55 @@ process that opened the file is gone. `OPEN_ITEMS.md` part 1 has it as a
 limitation rather than a bug, because the alternative is a resident process
 of our own.
 
+### A cdev's `initDev` runs on the Finder's stack, and there is about 3.6 KB of it
+
+**Measured, System 7.0.1 on a Macintosh Plus at 4 MB**, by logging the
+stack pointer and `HeapEnd` into the driver's ring at the moment the
+panel captures an image:
+
+| where the capture runs | bytes between it and the heap |
+|---|---|
+| **the panel OPENING — `initDev`** | **3639** |
+| a Load click, from the panel's event loop | 5985 |
+
+The difference is the Finder's own depth while it opens a control panel,
+and it is 2346 bytes of somebody else's frames.
+
+**`HeapEnd` and `ApplLimit` are the SAME address there**, which is the
+half that makes this fatal rather than merely tight: the Finder's heap
+has already grown to its ceiling, so there is no slack under the stack to
+overrun into. Whatever runs past the end writes into live heap blocks,
+and the machine carries on until the Finder uses one — so the bomb is an
+illegal instruction somewhere else entirely, moments later, with nothing
+pointing back at the panel.
+
+*How to measure it rather than reason about it.* `MM_STK_PROBE` in
+`mac/mm_cdev.c` logs the room; `MM_STK_PAINT` fills that room with `0xA5`
+before the capture and reports the lowest byte that survived, which is
+what the capture actually used. Both are off in every ordinary build.
+Paint only where the capture does not bomb — the ring is in the system
+heap, and a bomb ends the run before MMLog can read it back.
+
+*What it cost before it was found:* the capture used **5429** bytes and
+had 3639, and reopening the panel onto one loaded image bombed the
+Finder seven times in eight. An `MMExtentMap` is 64 extents and about
+1.5 KB, and detection had two of them plus a 1.2 KB partition map as
+ordinary stack locals. They are `MMDetectWork` now, which the caller
+owns, and the capture uses **2465**. `OPEN_ITEMS.md` had it as §2.13.
+
+*And the tier that never bombed says the same thing from the other side.*
+**System 6.0.8 at 1 MB has 30933 bytes** where System 7.0.1 has 3639 —
+the panel is a `cdev` under the Control Panel desk accessory there, not a
+window the Finder is in the middle of opening. So the floor was never at
+risk, and it was never luck. System 7.5.3 has not been measured: the
+harness has no Standard File coordinates for that tier.
+
+**The rule this leaves: anything map-sized is the caller's, never a stack
+local** — on the Mac side and in anything the Mac side calls. It is
+decision 34 with a different heap in it, and the failure mode is worse,
+because a system heap that will not give is an error and a stack that
+runs out is a machine that stops somewhere unrelated.
+
 ### Do not re-read an image file while its own volume is mounted through you
 
 Capturing an image is safe at every moment except one: **while that image
@@ -562,7 +611,17 @@ volumes mounted.
 | capture for unmounted rows only | 6 | 0 |
 
 The second row is the one that matters: **moving it did not help**, so it
-is not where the capture runs or how deep the stack is when it runs.
+is not where the capture runs.
+
+> **THAT LAST CLAUSE USED TO SAY "or how deep the stack is when it runs",
+> AND IT IS WITHDRAWN.** The section above measures the stack, and this
+> table is what it would predict: the capture needed 5429 bytes, `initDev`
+> had 3639 and bombed 4 of 7, the null event had 5985 and bombed 1 of 3 —
+> a fit with 556 bytes to spare is not a safe fit. "Instrumenting it hides
+> it", below, is the same story: 190 bytes of extra call sites move the
+> margin. Whether ANY of this note survives the stack fix is an open
+> question and a run: the guard exists, so the case is no longer
+> reachable, and nobody has taken it out and asked again.
 
 *The mechanism is NOT established*, and the reason is worth knowing before
 trying: **instrumenting it hides it.** A build with the panel's screen

@@ -418,110 +418,6 @@ What is left:
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
 
-### 2.13 System 7 bombs the Finder when the panel is reopened onto a stranded drive queue entry
-
-**In the SHIPPING build, four runs in five, and it is System 7 only for a
-reason rather than by accident.**
-
-*The sequence, from the driver's own ring rather than from step names:*
-
-```
-open -32 4
-loaded 1 0 / mount 7 1600 / reads / eject 7 0 / unmount 7 0   <- panel's Unmount
-loaded 2 0 / mount 7 1600 / reads                             <- second image, drive 7 reused
-                                                              <- Trash: nothing at all
-```
-
-Mount an image; unmount it through the panel; mount a second; drag its
-volume to the Trash; reopen the panel. **The Finder bombs with an illegal
-instruction.** Never two volumes at once — one at a time, and drive 7 is
-reused.
-
-**What the Trash leaves behind is the point.** System 6's Finder issues an
-eject and the drive queue entry goes with it; **System 7's issues nothing**
-(`MACOS-NOTES.md`), so the volume is gone and the drive queue entry is
-not. The panel reopens onto an entry with no volume behind it — what
-`row_stranded` in `mac/mm_cdev.c` exists to recognise — and that is the
-step that dies. Frame 21, the Control Panels folder, is healthy; frame 22,
-the panel, is the alert.
-
-**Why it is System 7 only, which is not a confound.** The floor cannot
-reach this state by any route the panel offers: System 6's Finder holds
-the volume, so the panel's Unmount is refused there even when no volume
-window was ever opened — measured, three runs, ring shows `mount 7 1600`
-and no `eject` at all. And its Trash takes the drive queue entry with it.
-So System 6 has neither half of the sequence.
-
-**Eliminated, five runs each, all against the failing sequence.**
-
-| arm | bombs |
-|---|---|
-| main, as it ships | 4 of 5 |
-| capture guard widened from per-row to any-volume-live | 5 of 5 |
-| `collect_orphans` draining without closing | 5 of 5 |
-| a harness stray click removed (see below) | 4 of 4 |
-| **the same sequence with no Trash in it** | **0 of 6** |
-
-The last row is the one that matters: mount, unmount, close, reopen — with
-and without the volume's window opened — never bombs. The Trash is
-necessary and sufficient to make the difference.
-
-*A harness defect found on the way, and fixed.* The `unmount` step called
-`dismiss()` on every tier. System 6's Unmount is refused so there is a box;
-System 7's succeeds so there is not, and the click landed in the panel —
-which `dismiss`'s own docstring forbids for exactly that reason. It broke
-every later step of every System 7 run, and it is why two earlier
-descriptions of this item were wrong. It is not the cause: without it the
-machine still bombs, 4 of 4.
-
-**And the obvious fix is blocked at the floor, measured.** The reason
-System 7's Finder tells the driver nothing is that we announce the disk
-as NON-ejectable (`diskInPlace = 8`), so a real floppy gets an eject and
-ours does not. Announcing it ejectable does produce the signal — `eject
-7 0` in the ring where there was silence — and it also **stops the floor
-at the drag**:
-
-| `diskInPlace = 2`, nothing else changed | |
-|---|---|
-| System 7.0.1 | the Finder sends `eject`; still bombs |
-| **System 6.0.8, 1 MB** | **bombs at the drag itself, 3 of 3** — ring ends at `eject 7 0`, no `unmount` |
-
-So decision 27's choice of 8 is load-bearing, and for a graver reason
-than it records. It says the ejectable value makes the Trash "do nothing
-at all"; what it does today is stop the machine. Either that measurement
-has rotted, or "nothing happened" was a bomb nobody looked past.
-
-*And a four-step life cycle was tried on top of it and was worse.* Plug
-the drive empty, insert the disk, eject the disk, then unplug the drive —
-the order a real drive does them in, and the order the Finder's own code
-is written for. Seven runs, seven bombs, including the floor. Reverted,
-and the lesson is that it changed two things at once: the value and the
-ordering. The value alone is what breaks System 6, which the follow-up
-isolated.
-
-*Persistent empty drives are NOT the way out either*, and that is a
-decision rather than a measurement. MountImage keeps eight drive queue
-entries plugged in from INIT and only ever inserts and ejects, which
-would sidestep all of this. An empty entry is invisible in the Finder and
-entirely visible to the OS: it holds a drive number, answers Status
-calls, and is offered to every external file system. And the count cannot
-be fixed the way theirs is, because decision 40 makes ours the machine's
-answer — two on a bare floor, fifty on an extension-grown heap. There is
-no number to pre-plug.
-
-*Where to look.* The panel's reopen path handles a stranded entry in
-`reconcile` before `describe_rows` ever runs, and both of the things
-`describe_rows` does are already excluded. `clear_leftover` — the step
-that clears the entry — runs AFTER the bomb, so the panel meets the
-stranded entry before anything tidies it.
-
-*What would close it.* Five runs of the failing sequence distinguish a fix
-from luck at this rate, and the run is nine minutes.
-
-*What it does not affect.* The floor, which cannot reach the state at all,
-and 8.1 and 9.2.2, which have not been asked and whose Finders may behave
-like either.
-
 ### 2.14 A bin/cue pair remembers the wrong file
 
 **`sibling_sheet` derives `Disc.cue` from `Disc.bin` and checks it four
@@ -552,7 +448,8 @@ checking.
 row named `Disc.cue` with no explanation, so the panel should still say
 which file was chosen. Decision 15 cuts both ways here.
 
-*It is not §2.13.* Measured: with the sibling probe compiled out, the
+*It is not the Finder bomb that used to be listed here.* Measured: with
+the sibling probe compiled out, the
 System 7.0.1 bomb still happens on run 1.
 
 ### 2.15 The drive life cycle is two steps where the machine has four

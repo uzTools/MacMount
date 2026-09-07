@@ -2570,6 +2570,73 @@ the same sequence without `--extfs`. The photograph is the frame after the secon
 not help here: they are painted, they show in the frame before, and the
 crash repaints the screen.
 
+## Reopening the panel onto a loaded image: a stack overrun, and the fix
+
+**SOLVED.** Opening the panel, loading one image, closing it and opening
+it again bombed the System 7.0.1 Finder — `panel.py --minrep` with
+`MM_MINREP_NOMOUNT`, **7 runs in 8**. Nothing was ever mounted.
+
+*The ladder that located it.* Each arm its own build in its own worktree,
+the cdev's md5 printed per arm, five runs each, stopping at the first bomb:
+
+| arm | bombs |
+|---|---|
+| Apple's Keyboard control panel, open / close / open | 0 of 4 |
+| ours, nothing loaded | 0 of 4 |
+| **ours, one image loaded and never mounted** | **run 1** |
+| the image left MOUNTED (decision 41 skips the capture) | 0 of 4 |
+| the capture compiled out entirely | 0 of 6 |
+| capture cut before `mm_hfs_file_extents` | 0 of 5 |
+| capture cut before the image is READ through the composed map | **0 of 5** |
+| the same source, full capture, matched control | **5 of 5** |
+| capture cut immediately AFTER that read | run 1 |
+
+One call separates the last clean arm from the first bombing one, and it
+is `mm_detect`.
+
+*What it was, from the machine rather than from reasoning.* `MM_STK_PROBE`
+logs the stack room at the capture; `MM_STK_PAINT` fills it and reports
+what came back used:
+
+| | bytes |
+|---|---|
+| room where the panel opens, System 7.0.1, Plus, 4 MB | **3639** |
+| room on a Load, from the event loop | 5985 |
+| **the full capture used** | **5429** |
+| the same capture cut before `mm_detect` | 1827 |
+| **after the fix** | **2465** |
+| room where the panel opens, **System 6.0.8, 1 MB** | **30933** |
+
+1790 bytes past the end of the stack, into a Finder heap that had already
+grown to `ApplLimit`. `MACOS-NOTES.md` holds the mechanism.
+
+*The fix and its runs.* Detection's two extent maps and its partition map
+become `MMDetectWork`, which the caller owns — the panel keeps one in the
+storage it already allocates in the **application** heap, so nothing
+moves into the System 6 system heap.
+
+| | |
+|---|---|
+| host tests | 405763 checks, 0 failures |
+| m68k frames | `detect_body` 2724 → 264, `detect_524` 1440 → gone, `capture_image` 1736 → 1224 |
+| **the sequence that bombed 7 of 8** | **0 of 5, all five reaching the shutdown** |
+| **System 6.0.8, Plus, 1 MB, the ordinary mount flow** | **0 of 2, `mount 7 1600` / `unmount 7 0` / `mount 7 1600`** |
+
+*Not asked:* Mac OS 8.1 and 9.2.2 — neither harness has a minimal
+open / close / open arm — and System 7.5.3's stack room, which needs
+Standard File coordinates the harness has not got for that tier.
+
+*A harness trap this cost two results to.* A run that never starts
+produces no bomb string, and a counter that reads the absence of one as a
+pass reports a clean sweep from a machine that never booted. It happened
+twice in one night — once when `MMLog.bin` had not been built in a fresh
+worktree, once when the diagnostic defines were passed under a variable
+name an experiment branch had added and main's Makefile does not read, so
+the probe compiled to nothing and the run logged a load with no numbers
+in it. `MAC_DEFS` is the one this tree honours, and it stamps what it was
+given into a file so that changing it forces the rebuild. **Count
+completions, never absences.**
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it

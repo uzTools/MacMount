@@ -961,6 +961,45 @@ and what tells you when a new situation is the same shape.
     moment later. A machine that will not give the driver room simply does
     not remember — the load itself still works.
 
+42. **Anything map-sized is the caller's, never a stack local — and the
+    stack a control panel runs on is somebody else's.** Decision 34 is
+    this rule about the System 6 system heap, where the failure is an
+    allocation that returns null and a panel that says `memFullErr`. On
+    the stack the same overspend is silent: it writes into whatever is
+    below, which on the machine that found this is the Finder's own heap,
+    and the machine stops later, somewhere unrelated, with nothing
+    pointing back.
+
+    *What forced it.* Detection had two `MMExtentMap`s and a
+    `MMPartitionMap` as ordinary locals — 1.5 KB, 1.5 KB and 1.2 KB — and
+    the capture around it a third map. That is 5429 bytes of stack, and a
+    control panel opening on System 7.0.1 has **3639** before the Finder's
+    heap begins. Reopening the panel onto one loaded image bombed the
+    Finder seven times in eight, for sixty milestones, and every earlier
+    attribution was wrong: the drive queue entry, the Trash, the second
+    volume, the mount count, a working directory reference number.
+
+    *The numbers are the decision, and they were read off the machine
+    rather than reasoned about* — `MM_STK_PROBE` and `MM_STK_PAINT` in
+    `mac/mm_cdev.c`, off in every ordinary build, logging into the
+    driver's ring: how much room there is where the capture runs, and how
+    much of it the capture used. `MACOS-NOTES.md` holds them, including
+    the floor's **30933** bytes, which is why the primary machine was
+    never at risk and why it could not have found this.
+
+    *So the working memory comes from the caller*, which is what the cdev
+    rule already said for `mac/` and what `MMDetectWork` now says for the
+    core's detection path. The panel's storage is a `NewHandleClear` in
+    the **application** heap, so moving 2.6 KB there costs the system heap
+    nothing — and the floor was run to say so rather than assumed.
+
+    *The general shape, because it will recur:* a structure sized by
+    `MM_MAX_EXTENTS` is a resident-structure decision wherever it lives,
+    and where it lives has to be chosen. The three places are the driver's
+    block (system heap, sized at Open), the caller's working memory
+    (application heap, per visit) and the stack (borrowed, and the
+    smallest of the three by an order of magnitude).
+
 ## Open questions — flag, do not guess
 
 Where the code depends on one, write the canonical path, add an explicit
