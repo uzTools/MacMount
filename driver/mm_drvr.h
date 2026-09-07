@@ -44,7 +44,7 @@
  *
  * WHICH READS THE SIZE ACTUALLY CHANGES, because "fewer trips" reads as
  * though it were all of them and it is not.  Measured, counting calls
- * into a fake disk driver over an 800K volume (`OPEN_ITEMS.md` §2.11):
+ * into a fake disk driver over an 800K volume (`VERIFIED.md`):
  * an aligned image is IDENTICAL at any size, since whole aligned blocks
  * go straight into the caller's buffer and never come through here; a
  * Disk Copy image is identical too except for 1 KB reads, because after

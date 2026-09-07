@@ -476,7 +476,8 @@ typedef MMPanel **MMPanelHandle;
  * heap and reading it needs MMLog on a machine that is still running, and
  * a bomb takes a restart which clears the heap.  So "the panel never got
  * there" and "the panel got there and did not come back" look identical
- * from outside, which is precisely the state OPEN_ITEMS 2.11 is stuck in.
+ * from outside, which is precisely the state a System 7 bomb leaves the
+ * harness in — `OPEN_ITEMS.md` §2.13.
  *
  * The left edge and the bottom, because that is what a System 7 bomb
  * alert does not cover: it is a centred window drawn over a desktop that
@@ -2335,8 +2336,13 @@ static void row_lost_volume(MMRow *r)
  * rather than reasoned about.  Re-capturing an image whose own volume is
  * up, which is what a reopened panel used to do for every mounted row,
  * stops System 7 with an illegal instruction about half the time when
- * two volumes are mounted — OPEN_ITEMS 2.11 has the runs, including the
+ * two volumes are mounted — `VERIFIED.md` has the runs, including the
  * ones that show it is the capture and not where the capture happens.
+ *
+ * AND THIS GUARD IS PER ROW, WHICH MAY BE THE HOLE.  Put one volume of
+ * two away and its row leaves the mounted state, so it is captured again
+ * while the OTHER volume is still being served — and the Finder bombs,
+ * four runs in five (`OPEN_ITEMS.md` §2.13).
  *
  * It costs nothing, because a mounted row's capture was telling us
  * nothing we did not already have.  Its identity is settled by something

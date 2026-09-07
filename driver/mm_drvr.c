@@ -1183,8 +1183,9 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * .Sony driver copies its own entry here; so does this.
          *
          * Found by dumping MountImage's machine and comparing its answers
-         * with ours field by field (OPEN_ITEMS.md §2.12).  It is not what
-         * that item turned out to be about, and it was wrong regardless.
+         * with ours field by field, chasing what turned out to be the
+         * `_PostEvent` defect (`VERIFIED.md`).  It is not what that hunt
+         * turned out to be about, and it was wrong regardless.
          */
         sts->qLink       = mnt->drive.qLink;
         sts->qType       = mnt->drive.qType;

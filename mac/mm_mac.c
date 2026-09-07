@@ -117,7 +117,8 @@ void mm_mac_device(MMCapture *cap, MMDevice *d)
  * and `diskEvt` is also 7 — the same number whichever register it is
  * read out of.  A volume on drive 8 posted event code 8, which is an
  * ACTIVATE event carrying a WindowPtr of 7, and the Finder made address
- * seven the current port.  That was OPEN_ITEMS 2.12.
+ * seven the current port.  `MACOS-NOTES.md` has the registers and
+ * `VERIFIED.md` the runs.
  *
  * The convention is the ROM's own and there are four callers of $A02F in
  * it, all agreeing; ROM+0x18BCC is Apple posting THIS event —
