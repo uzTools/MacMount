@@ -463,6 +463,35 @@ does. Both of those were asserted here before being checked, on three
 samples that agreed with each other, which is the specific way an
 intermittent fault hides.
 
+**Two ablations, ten runs, and both are eliminations.** Each differs from
+main by one thing and was run five times against the failing sequence:
+
+| arm | bombs |
+|---|---|
+| main, as it ships | 4 of 5 |
+| the capture guard widened from per-row to any-volume-live | **5 of 5** |
+| `collect_orphans` draining the driver's parked references without closing them | **5 of 5** |
+
+At this base rate 5 of 5 means "no effect" rather than "worse". So the two
+things the panel does when it reopens — describing rows, and closing the
+file references the driver parked at teardown — are both excluded. The
+first of those was a good hypothesis with a mechanism, derived
+independently by a second reader, and confirming that the mechanism EXISTS
+in the code is not evidence that it FIRES.
+
+**And the runs already in hand say more than the ablations did.** Every
+System 7 sequence that does not put a volume away is clean —
+`--both` twice today, `--fill` once, `--survive` six times historically —
+and the one that does bombs four in five. **The Trash is the necessary
+ingredient.** The panel's reopen is only where it shows: opening a folder
+at step 21 is light work and survives, and loading a 49 KB code resource
+at step 22 does not.
+
+So the thing to suspect is the **teardown** — the driver's eject when the
+Finder puts the volume away — leaving the heap damaged, with the panel's
+open being the first allocation big enough to fall over it. That is where
+the next arm belongs, and it has not been run.
+
 *What would close it.* The rate is high enough that five runs distinguish
 a fix from luck, and the run is nine minutes. `--survive` should grow an
 arm that trashes one volume before reopening, since that is the case its
