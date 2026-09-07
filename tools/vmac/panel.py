@@ -1240,7 +1240,18 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # volume is still open. Dragging the volume to the Trash unmounts
         # it." It has to go before the Trash drag can be delivered.
         mac.shot("unmount-busy", settle=3.0)
-        dismiss()
+        # ONLY WHERE THERE IS A BOX.  System 6's Finder holds the volume,
+        # so the Unmount is refused and there is one; System 7's does not,
+        # the unmount succeeds -- the driver's ring says `eject 7 0` and
+        # `unmount 7 0` -- and there is nothing to put away.  `dismiss`
+        # may only be called by a step that KNOWS a box is up, because the
+        # OK point is over the panel and a click there presses whatever is
+        # under it.  This called it on every tier, so every System 7 run
+        # of this flow took a stray click into the panel and every step
+        # after it was working on a panel in a state nobody intended --
+        # which is why two descriptions of OPEN_ITEMS 2.13 were wrong.
+        if system in ("4", "6"):
+            dismiss()
 
     def trash():
         """Unmount the way decision 16 says the volume should be unmounted.
