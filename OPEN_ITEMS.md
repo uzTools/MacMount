@@ -418,110 +418,71 @@ What is left:
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
 
-### 2.13 System 7 bombs the Finder when the panel is reopened after an unmount
+### 2.13 System 7 bombs the Finder when the panel is reopened onto a stranded drive queue entry
 
-> **CORRECTED. The first description of this was wrong in every clause,
-> and it was written from step NAMES rather than from what the machine
-> did.** It said "two volumes mounted, drag one to the Trash, reopen the
-> panel". The driver's ring, read out of the emulator's memory at the
-> Trash step, says:
->
-> ```
-> open -32 4 / loaded 1 0 / mount 7 1600 / readnow ... / eject 7 0 / unmount 7 0
-> ```
->
-> **One image loaded, one mounted, one unmounted, and no second mount at
-> all.** The desktop at the Trash step holds the boot disk and MMTest and
-> nothing of ours, so nothing of ours was dragged anywhere. The `load2`
-> step does not load, the `mount2` step does not mount — the panel still
-> reads "Mount" after it — and the drag drags empty desktop. The real
-> state when the Finder bombs is **one image loaded, mounted and then
-> unmounted, and the panel closed and reopened.**
->
-> *Two things follow.* The second image failing to load on System 7 is a
-> separate defect, unexplained, and possibly the harness's rather than the
-> program's. And the two ablations below were run against this sequence
-> rather than the one they are described against — they remain valid as
-> "this change does not stop the bomb", and invalid as anything about
-> Trashes.
+**In the SHIPPING build, four runs in five, and it is System 7 only for a
+reason rather than by accident.**
 
-**The most serious thing open here, it is in the SHIPPING build, and it is
-four runs in five.** `tools/vmac/panel.py --system 7` — the ordinary flow,
-no flags — mounts an image, mounts a second, drags one volume to the
-Trash, and reopens the control panel. On the reopen the Finder stops with
-`"Sorry, a system error occurred. Finder — illegal instruction."` and the
-machine is gone.
+*The sequence, from the driver's own ring rather than from step names:*
 
-*Reproduced on main's own build*, five runs, `--work` under `/tmp/mmruns`:
+```
+open -32 4
+loaded 1 0 / mount 7 1600 / reads / eject 7 0 / unmount 7 0   <- panel's Unmount
+loaded 2 0 / mount 7 1600 / reads                             <- second image, drive 7 reused
+                                                              <- Trash: nothing at all
+```
 
-| run | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|
-| | **bomb** | **bomb** | **bomb** | **bomb** | ok |
+Mount an image; unmount it through the panel; mount a second; drag its
+volume to the Trash; reopen the panel. **The Finder bombs with an illegal
+instruction.** Never two volumes at once — one at a time, and drive 7 is
+reused.
 
-**And all four die on the same frame.** Every screenshot from step 22,
-`panel-after-trash`, is byte-identical to the last — 2610 bytes of the
-same alert — while run 5, which survived, has no repeated frame anywhere.
-So it is not a slow shutdown or a wedged harness: it is one step, and the
-step is the panel being reopened after a volume has been put away.
+**What the Trash leaves behind is the point.** System 6's Finder issues an
+eject and the drive queue entry goes with it; **System 7's issues nothing**
+(`MACOS-NOTES.md`), so the volume is gone and the drive queue entry is
+not. The panel reopens onto an entry with no volume behind it — what
+`row_stranded` in `mac/mm_cdev.c` exists to recognise — and that is the
+step that dies. Frame 21, the Control Panels folder, is healthy; frame 22,
+the panel, is the alert.
 
-**Why decision 41's fix does not cover it, which is the useful part.**
-That decision is about exactly this hazard — "re-reading an image file
-while its own volume is mounted through us stops System 7 with an illegal
-instruction, about half the time with two volumes up" — and what ships is
-`describe_rows` capturing only rows whose volumes are NOT mounted. It was
-verified with `--survive`, which reopens the panel with both volumes still
-up, and went 6 runs with 0 bombs.
+**Why it is System 7 only, which is not a confound.** The floor cannot
+reach this state by any route the panel offers: System 6's Finder holds
+the volume, so the panel's Unmount is refused there even when no volume
+window was ever opened — measured, three runs, ring shows `mount 7 1600`
+and no `eject` at all. And its Trash takes the drive queue entry with it.
+So System 6 has neither half of the sequence.
 
-This sequence sits just outside it. After the Trash there is one volume
-gone and one still up, so the trashed image's row is no longer "mounted"
-and IS captured again — and its file is the one the driver has just torn
-down and parked as an orphan for the panel to close. A capture of a
-reference the driver has already released, or a second close of one the
-panel took through `kMMOrphanRefCode`, is the first place to look. That is
-a hypothesis and not a measurement.
-
-**What it is NOT, because two runs' worth of effort went into each.** It
-is not `MM_DRVR_MAX_MOUNTS`: it bombs with the ceiling at 4, at 64, and
-survived once at 16. It is not an instrument — main carries no
-experimental logging at all and bombs at the same rate as the branch that
-does. Both of those were asserted here before being checked, on three
-samples that agreed with each other, which is the specific way an
-intermittent fault hides.
-
-**Two ablations, ten runs, and both are eliminations.** Each differs from
-main by one thing and was run five times against the failing sequence:
+**Eliminated, five runs each, all against the failing sequence.**
 
 | arm | bombs |
 |---|---|
 | main, as it ships | 4 of 5 |
-| the capture guard widened from per-row to any-volume-live | **5 of 5** |
-| `collect_orphans` draining the driver's parked references without closing them | **5 of 5** |
+| capture guard widened from per-row to any-volume-live | 5 of 5 |
+| `collect_orphans` draining without closing | 5 of 5 |
+| a harness stray click removed (see below) | 4 of 4 |
+| **the same sequence with no Trash in it** | **0 of 6** |
 
-At this base rate 5 of 5 means "no effect" rather than "worse". So the two
-things the panel does when it reopens — describing rows, and closing the
-file references the driver parked at teardown — are both excluded. The
-first of those was a good hypothesis with a mechanism, derived
-independently by a second reader, and confirming that the mechanism EXISTS
-in the code is not evidence that it FIRES.
+The last row is the one that matters: mount, unmount, close, reopen — with
+and without the volume's window opened — never bombs. The Trash is
+necessary and sufficient to make the difference.
 
-**And the runs already in hand say more than the ablations did.** Every
-System 7 sequence that does not put a volume away is clean —
-`--both` twice today, `--fill` once, `--survive` six times historically —
-and the one that does bombs four in five. **The Trash is the necessary
-ingredient.** The panel's reopen is only where it shows: opening a folder
-at step 21 is light work and survives, and loading a 49 KB code resource
-at step 22 does not.
+*A harness defect found on the way, and fixed.* The `unmount` step called
+`dismiss()` on every tier. System 6's Unmount is refused so there is a box;
+System 7's succeeds so there is not, and the click landed in the panel —
+which `dismiss`'s own docstring forbids for exactly that reason. It broke
+every later step of every System 7 run, and it is why two earlier
+descriptions of this item were wrong. It is not the cause: without it the
+machine still bombs, 4 of 4.
 
-So the thing to suspect is the **teardown** — the driver's eject when the
-Finder puts the volume away — leaving the heap damaged, with the panel's
-open being the first allocation big enough to fall over it. That is where
-the next arm belongs, and it has not been run.
+*Where to look.* The panel's reopen path handles a stranded entry in
+`reconcile` before `describe_rows` ever runs, and both of the things
+`describe_rows` does are already excluded. `clear_leftover` — the step
+that clears the entry — runs AFTER the bomb, so the panel meets the
+stranded entry before anything tidies it.
 
-*What would close it.* The rate is high enough that five runs distinguish
-a fix from luck, and the run is nine minutes. `--survive` should grow an
-arm that trashes one volume before reopening, since that is the case its
-own fix was never tested against.
+*What would close it.* Five runs of the failing sequence distinguish a fix
+from luck at this rate, and the run is nine minutes.
 
-*What it does not affect.* The floor. System 6.0.8 at 1 MB has been run
-many times today, including two volumes and a Trash, with no bomb — and
-this is System 7 only so far. 7.5.3, 8.1 and 9.2.2 have not been asked.
+*What it does not affect.* The floor, which cannot reach the state at all,
+and 8.1 and 9.2.2, which have not been asked and whose Finders may behave
+like either.
