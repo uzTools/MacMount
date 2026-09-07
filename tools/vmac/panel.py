@@ -593,12 +593,59 @@ def await_shutdown(dpy, work, timeout=180):
 
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
+def dump_ring(tag, _pid):
+    import re as _re
+
+    tags = (b"open ", b"heap ", b"loaded ", b"mount ", b"unmount ",
+            b"eject ", b"readnow ", b"readasy ", b"readerr ",
+            b"asyncerr ", b"closebusy ", b"nowrite ")
+    try:
+        fh = os.open("/proc/%d/mem" % _pid, os.O_RDONLY)
+    except OSError as exc:
+        print("panel: ring dump (%s): %s" % (tag, exc))
+        return
+    shown = 0
+    try:
+        for line in open("/proc/%d/maps" % _pid):
+            m = _re.match(r"([0-9a-f]+)-([0-9a-f]+) (\S+)", line)
+            if not m or "r" not in m.group(3):
+                continue
+            lo, hi = int(m.group(1), 16), int(m.group(2), 16)
+            if hi - lo > 512 * 1024 * 1024:
+                continue
+            try:
+                os.lseek(fh, lo, os.SEEK_SET)
+                buf = os.read(fh, hi - lo)
+            except OSError:
+                continue
+            for hit in _re.finditer(
+                    rb"(?:open|mount|loaded|heap) -?\d+ -?\d+\n", buf):
+                start = end = hit.start()
+                while end < len(buf) and end - start < 4096:
+                    nl = buf.find(b"\n", end)
+                    if nl < 0:
+                        break
+                    if not any(buf[end:nl].startswith(t) for t in tags):
+                        break
+                    end = nl + 1
+                text = buf[start:end].decode("mac-roman", "replace")
+                if text.count("\n") >= 2:
+                    shown += 1
+                    print("panel: RING (%s) at 0x%x:" % (tag, lo + start))
+                    for one in text.splitlines():
+                        print("panel:   %s" % one)
+    finally:
+        os.close(fh)
+    if shown == 0:
+        print("panel: ring dump (%s): nothing found" % tag)
+
+
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, install_only=False, reactivate_only=False,
              delete_only=False, by_hand=False, both_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
-             fill_only=False):
+             fill_only=False, minrep_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -627,7 +674,16 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # is opened by opening a file, and it gets a window of its own.
         mac.shot("control-panels-folder", settle=4.0)
         if system in CDEV_ICON:
-            mac.click(*CDEV_ICON[system], count=2)
+            # MM_MINREP_OTHERCDEV="x,y": open one of APPLE'S control
+            # panels instead of ours.  If opening a stock panel twice
+            # bombs 7.0.1 too, the defect is Apple's and ours merely
+            # meets it; if only ours does, it is ours.
+            other = os.environ.get("MM_MINREP_OTHERCDEV")
+            if other:
+                ox, oy = (int(v) for v in other.split(","))
+                mac.click(ox, oy, count=2)
+            else:
+                mac.click(*CDEV_ICON[system], count=2)
             mac.shot("control-panel", settle=5.0)
             return
         # ...unless the file is not on the screen.  A stock 7.5.3 System
@@ -1891,8 +1947,15 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # is left alone (decision 40), so all three icons draw the same
         # whichever row is selected.
         steps = [("boot", boot), ("apple", apple_menu),
-                 ("panel", control_panel), ("load", load),
-                 ("drive", pick_drive), ("file", pick_file)]
+                 ("panel", control_panel)]
+        # RUNG 1: open the panel, close it, open it again.  Nothing
+        # loaded, nothing mounted.  If this bombs, none of the rest of
+        # this investigation was ever about images or volumes.
+        if os.environ.get("MM_MINREP_NOLOAD"):
+            return steps + [("close", close_panel), ("again", reopen),
+                            ("shutdown", shut_down)]
+        steps += [("load", load), ("drive", pick_drive),
+                  ("file", pick_file)]
         steps += [("load%d" % (n + 1), load_nth(n))
                   for n in range(1, len(rows))]
         return steps + [("gallery", lambda: mac.shot("gallery", settle=3.0))]
@@ -1919,6 +1982,114 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             steps.append(("load%d" % (n + 1), load_nth(n)))
             steps.append(("mount%d" % (n + 1), mount_nth(n)))
         return steps + [("desktop", all_on_desktop), ("log", log_app)]
+
+    if minrep_only:
+        # The smallest sequences that could bomb System 7 (OPEN_ITEMS
+        # 2.13).  One image, no second one.  Two ways to put the volume
+        # away, and they leave DIFFERENT states behind:
+        #
+        #   the panel's Unmount -- the driver ejects and the drive queue
+        #     entry goes with it.  Nothing left over.
+        #   the Trash          -- System 7's Finder unmounts the volume
+        #     and tells the driver nothing, so the entry survives with no
+        #     volume on it.  That is the stranded state.
+        #
+        # MM_MINREP_TRASH picks the second.  Nothing had ever separated
+        # the two with a single image, so "the Trash is necessary" was
+        # carried alongside a second image that was never shown to matter.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel)]
+        # RUNG 1: open the panel, close it, open it again.  Nothing
+        # loaded, nothing mounted.  If this bombs, none of this was ever
+        # about images or volumes.
+        if os.environ.get("MM_MINREP_NOLOAD"):
+            return steps + [("close", close_panel), ("again", reopen),
+                            ("shutdown", shut_down)]
+        steps += [("load", load), ("drive", pick_drive),
+                  ("file", pick_file)]
+        # MM_MINREP_NOMOUNT: load an image and never mount it, then close
+        # and reopen.  If that bombs, the volume was never the point.
+        if os.environ.get("MM_MINREP_NOMOUNT"):
+            # MM_MINREP_STKLOG: same sequence, but end by READING THE
+            # DRIVER'S RING instead of shutting down, which is how the
+            # stack-headroom probe (MM_STK_PROBE in mac/mm_cdev.c) gets
+            # its numbers off the machine.  Only usable on a build that
+            # does not bomb -- the ring is in the system heap and a bomb
+            # ends the run before MMLog can be launched.
+            if os.environ.get("MM_STK_LOADONLY"):
+                # Two loads and no reopen, so a build that bombs on
+                # reopen still reaches MMLog.  The second load is the
+                # measured one: the first opens the driver, so there is
+                # no ring for it to write to.
+                return steps + [("load2", choose_second),
+                                ("close2", close_panel), ("log", log_app)]
+            if os.environ.get("MM_MINREP_STKLOG"):
+                # A SECOND LOAD after the reopen, so the same capture is
+                # measured from the panel's event loop as well as from
+                # initDev.  The first load cannot be measured: the driver
+                # is opened BY it, so there is no ring to write to yet.
+                return steps + [("close", close_panel), ("again", reopen),
+                                ("load2", choose_second),
+                                ("close2", close_panel), ("log", log_app)]
+            return steps + [("close", close_panel), ("again", reopen),
+                            ("shutdown", shut_down)]
+        steps += [("mount", mount)]
+        # RUNG 3: mounted and LEFT mounted -- close the panel and open it
+        # again with the volume still up.
+        if os.environ.get("MM_MINREP_STAYMOUNTED"):
+            return steps + [("close", close_panel), ("again", reopen),
+                            ("shutdown", shut_down)]
+        steps += [("desktop", desktop)]
+        if os.environ.get("MM_MINREP_OPEN"):
+            steps.append(("open", open_volume))
+        # MM_MINREP_TWO: the second image, mounted after the first has
+        # been unmounted -- so it takes the drive number the first one
+        # gave back.  That reuse is the one thing the eight-step flow has
+        # that neither single-image arm does.
+        # WHERE THE PANEL IS OPEN, tracked rather than assumed.  `desktop`
+        # and `desktop_second` both CLOSE the panel before photographing
+        # the desktop, so a `close_panel` after either of them clicks the
+        # close box with no panel under it -- into the volume window they
+        # just opened.  Every Trash arm had that stray click and no
+        # Unmount arm did, which is exactly the asymmetry the results
+        # showed.  Same defect as `dismiss` being called with no box up.
+        panel_open = False                # `desktop` closed it above
+
+        if os.environ.get("MM_MINREP_REMOUNT"):
+            steps += [("reopen", reopen), ("unmount", unmount),
+                      ("remount", mount), ("desktop2", desktop)]
+            panel_open = False
+        elif os.environ.get("MM_MINREP_TWO"):
+            steps += [("reopen", reopen), ("unmount", unmount),
+                      ("load2", choose_second), ("mount2", mount_second),
+                      ("desktop2", desktop_second)]
+            panel_open = False
+
+        if os.environ.get("MM_MINREP_TRASH"):
+            # MM_MINREP_PANELUP: have the panel OPEN when the volume is
+            # trashed.  `desktop_second` closes it, so by default the
+            # panel never sees the volume go and meets the stranded drive
+            # queue entry cold on a fresh load.  Open, it watches the
+            # drive vanish through its own null-event refresh instead --
+            # a different path through `reconcile` entirely.
+            if os.environ.get("MM_MINREP_PANELUP"):
+                steps += [("beforetrash", reopen)]
+                panel_open = True
+            steps += [("trash", trash)]
+        else:
+            if not panel_open:
+                steps += [("reopen", reopen)]
+            steps += [("unmount", unmount), ("close", close_panel)]
+            panel_open = False
+
+        if panel_open:
+            steps += [("close", close_panel)]
+        # AND A SHUTDOWN, because that is what makes the bomb VISIBLE.
+        # await_shutdown only runs when the sequence contains a `shutdown`
+        # or `log` step, so a flow without one reports rc=0 whatever
+        # happened to the machine.  Every --minrep result before this was
+        # clean for that reason and for no other.
+        return steps + [("again", reopen), ("shutdown", shut_down)]
 
     if both_only:
         # Two images mounted AT ONCE, which is the thing the list exists
@@ -2405,6 +2576,8 @@ def photo_tag(args):
     tag = "sys" + args.system
     if getattr(args, "both", False):
         tag += "-both"
+    if getattr(args, "minrep", False):
+        tag += "-minrep"
     if getattr(args, "fill", False):
         tag += "-fill"
     if getattr(args, "survive", False):
@@ -2505,6 +2678,11 @@ def main():
                          "fourth.  It never attempts more mounts than "
                          "there are images, so it never provokes the "
                          "panel's refusal")
+    ap.add_argument("--minrep", action="store_true",
+                    help="the smallest sequences for OPEN_ITEMS 2.13: one "
+                         "image, mounted, then put away either by the "
+                         "panel's Unmount or -- with MM_MINREP_TRASH=1 -- "
+                         "by the Trash, then the panel closed and opened")
     ap.add_argument("--gallery", action="store_true",
                     help="load every image given and stop, with nothing "
                          "mounted: the list as a list.  Three images of "
@@ -2949,12 +3127,14 @@ def main():
                                    args.both, args.survive, args.drop,
                                    args.gallery, args.arrives,
                                    args.heap_spike, args.drop_many,
-                                   args.fill):
+                                   args.fill, args.minrep):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
             step()
             ran.append(name)
+            if os.environ.get("MM_RINGAT") == name:
+                dump_ring("after " + name, proc.pid)
             if args.until == name:
                 break
 

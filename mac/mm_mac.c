@@ -1219,8 +1219,8 @@ static MMStatus capture_image(short vRefNum, long dirID,
         uint16_t track = 0, sectorSize = 0;
 
         if (mm_detect_cue(&reader, sheet, fileIndex, work->scratch,
-                          sizeof(work->scratch), &track, &sectorSize,
-                          &cap->info) == kMMOk) {
+                          sizeof(work->scratch), &work->detect, &track,
+                          &sectorSize, &cap->info) == kMMOk) {
             /* The last track of this file runs to the end of it, and only
                now is there both a size and a settled sector size to say
                how long that is.  The sector size is the one the sheet's
@@ -1238,24 +1238,28 @@ static MMStatus capture_image(short vRefNum, long dirID,
 
     if (cap->cueState != kMMCueUsed) {
         st = mm_detect(&reader, work->scratch, sizeof(work->scratch),
-                       &cap->info);
+                       &work->detect, &cap->info);
         if (st != kMMOk)
             return st;
     }
 
     /*
-     * The container's map is scratch and lives on the stack: it is wanted
-     * for exactly the compose below, and a copy kept for the life of a
-     * mount is a kilobyte of system heap doing nothing.  See MMCapture.
+     * The container's map is scratch: it is wanted for exactly the
+     * compose below, and a copy kept for the life of a mount is a
+     * kilobyte of system heap doing nothing.  See MMCapture.
+     *
+     * It is the CALLER'S scratch and not a local, because 1.5 KB on the
+     * stack is what 2.13 turned out to be — and detection, which is the
+     * only other user of this field, has finished by here.
      */
     {
-        MMExtentMap virt;
+        MMExtentMap *virt = &work->detect.map;
 
-        st = mm_build_map(&cap->info, &virt);
+        st = mm_build_map(&cap->info, virt);
         if (st != kMMOk)
             return st;
 
-        st = mm_compose_map(&virt, &cap->host, &cap->composed);
+        st = mm_compose_map(virt, &cap->host, &cap->composed);
         if (st != kMMOk)
             return st;
     }

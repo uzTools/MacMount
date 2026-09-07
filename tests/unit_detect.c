@@ -9,6 +9,10 @@
 
 #include "mm_test.h"
 
+/* Detection's working memory is the caller's now (see MMDetectWork).  One
+   for the whole test binary: it is scratch, nothing outlives a call. */
+static MMDetectWork g_dw;
+
 MMStatus detect_fixture(const char *name, MMImageInfo *info,
                         uint32_t *lenOut)
 {
@@ -28,7 +32,7 @@ MMStatus detect_fixture(const char *name, MMImageInfo *info,
     img.reads = 0;
     mem_reader(&img, &r);
 
-    st = mm_detect(&r, scratch, sizeof(scratch), info);
+    st = mm_detect(&r, scratch, sizeof(scratch), &g_dw, info);
     if (lenOut)
         *lenOut = len;
     free(data);
@@ -363,19 +367,19 @@ void test_detect(void)
         img.data = data; img.len = sizeof(data); img.reads = 0;
         mem_reader(&img, &r);
 
-        CHECK_EQ(mm_detect(NULL, scratch, sizeof(scratch), &info),
+        CHECK_EQ(mm_detect(NULL, scratch, sizeof(scratch), &g_dw, &info),
                  kMMErrParam);
-        CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), NULL), kMMErrParam);
+        CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, NULL), kMMErrParam);
 
         /* Scratch smaller than a sector: refused up front rather than
            overflowed, because nothing here allocates its way out. */
-        CHECK_EQ(mm_detect(&r, scratch, 100, &info), kMMErrNoSpace);
+        CHECK_EQ(mm_detect(&r, scratch, 100, &g_dw, &info), kMMErrNoSpace);
 
         r.size = 0;
-        CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &info),
+        CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info),
                  kMMErrTruncated);
         r.size = 511;
-        CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &info),
+        CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info),
                  kMMErrTruncated);
     }
 }
@@ -538,7 +542,7 @@ static void volume_matches(const char *name, const char *reference)
     img.data = data; img.len = len; img.reads = 0;
     mem_reader(&img, &r);
 
-    CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &info), kMMOk);
+    CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
     CHECK_EQ(mm_build_map(&info, &map), kMMOk);
 
     got = (uint8_t *)malloc(map.totalBytes);
@@ -644,7 +648,7 @@ static void sweep_prefixes(const char *name)
         img.data = prefix; img.len = cut; img.reads = 0;
         mem_reader(&img, &r);
 
-        st = mm_detect(&r, scratch, sizeof(scratch), &info);
+        st = mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info);
 
         /* Whatever the verdict, it has to be one of ours. */
         CHECK(st == kMMOk || st == kMMErrNotFound || st == kMMErrTruncated
@@ -753,7 +757,7 @@ static MMStatus detect_with_cue(const char *binName, const char *cueName,
     mem_reader(&img, &r);
 
     st = mm_detect_cue(&r, sheet, fileIndex, scratch, sizeof(scratch),
-                       trackOut, sectorOut, info);
+                       &g_dw, trackOut, sectorOut, info);
     if (lenOut)
         *lenOut = len;
     free(data);
@@ -795,7 +799,7 @@ static void cue_volume_matches(const char *binName, const char *cueName,
     mem_reader(&img, &r);
 
     CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
-                           &track, NULL, &info), kMMOk);
+                           &g_dw, &track, NULL, &info), kMMOk);
     CHECK_EQ(mm_build_map(&info, &map), kMMOk);
     CHECK_EQ(map.totalBytes, refLen);
 
@@ -990,7 +994,7 @@ void test_detect_cue(void)
             CHECK_EQ(mm_cue_parse(kShort, (uint32_t)sizeof(kShort) - 1,
                                   &sheet), kMMOk);
             CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
-                                   &track, NULL, &info), kMMErrRange);
+                                   &g_dw, &track, NULL, &info), kMMErrRange);
             free(data);
         }
     }
@@ -1017,7 +1021,7 @@ void test_detect_cue(void)
             CHECK_EQ(mm_cue_parse(kSheet, (uint32_t)sizeof(kSheet) - 1,
                                   &sheet), kMMOk);
             CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
-                                   &track, &sector, &info), kMMOk);
+                                   &g_dw, &track, &sector, &info), kMMOk);
             CHECK_EQ(info.container, kMMContainerRaw2448);
             CHECK_EQ(info.sectorSize, 2448);
             /* The sheet said 2352 and the file is 2448.  A track length
@@ -1047,7 +1051,7 @@ void test_detect_cue(void)
             CHECK_EQ(mm_cue_parse(kSheet, (uint32_t)sizeof(kSheet) - 1,
                                   &sheet), kMMOk);
             CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
-                                   &track, NULL, &info), kMMErrUnsupported);
+                                   &g_dw, &track, NULL, &info), kMMErrUnsupported);
             CHECK_EQ(info.refused, kMMFormatMode2XA);
             free(data);
         }

@@ -2214,11 +2214,62 @@ static void report_lock(MMPanel *pan, const MMRow *r)
  * the description of a row the panel has just inherited — and the retry
  * is the kind of thing that gets left out of the third copy.
  */
+/*
+ * MM_STK_PROBE is off in every ordinary build and is the instrument that
+ * found 2.13.  It writes into the driver's log ring, at the moment the
+ * capture is about to run, how much stack there is between here and the
+ * Finder's heap; MM_STK_PAINT additionally fills that room with a
+ * pattern and reports afterwards how much of it the capture actually
+ * used.  Together they say whether a capture FITS where it is called
+ * from, which is a question no host test can answer and which cost this
+ * project a week of ablation to ask.
+ *
+ * Paint only where the capture is known not to bomb -- the ring is in
+ * the system heap and a bomb ends the run before it can be read back.
+ */
+#ifndef MM_STK_PROBE
+#define MM_STK_PROBE 0
+#endif
+#ifndef MM_STK_PAINT
+#define MM_STK_PAINT 0
+#endif
+
 static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
                             ConstStr255Param name)
 {
-    MMStatus status = mm_mac_capture(vRefNum, dirID, name,
-                                     &pan->work, &pan->cap, kMMRouteAsk);
+    MMStatus status;
+
+#if MM_STK_PROBE
+    {
+        char  here;
+        long  room = (long)&here - (long)LMGetHeapEnd();
+#if MM_STK_PAINT
+        unsigned char *lo = (unsigned char *)LMGetHeapEnd() + 8;
+        unsigned char *hi = (unsigned char *)&here - 64;
+        unsigned char *p;
+#endif
+
+        mm_mac_log_note(pan->drvrRef, "sp",   (long)&here);
+        mm_mac_log_note(pan->drvrRef, "heap", (long)LMGetHeapEnd());
+        mm_mac_log_note(pan->drvrRef, "alim", (long)LMGetApplLimit());
+        mm_mac_log_note(pan->drvrRef, "room", room);
+#if MM_STK_PAINT
+        for (p = lo; p < hi; p++)
+            *p = 0xA5;
+        status = mm_mac_capture(vRefNum, dirID, name,
+                                &pan->work, &pan->cap, kMMRouteAsk);
+        for (p = lo; p < hi; p++)
+            if (*p != 0xA5)
+                break;
+        mm_mac_log_note(pan->drvrRef, "used",
+                        (long)((char *)&here - (char *)p));
+        return status;
+#endif
+    }
+#endif
+
+    status = mm_mac_capture(vRefNum, dirID, name,
+                            &pan->work, &pan->cap, kMMRouteAsk);
 
     if (status != kMMOk
         && pan->cap.hostRefusal == kMMHostHFSPlus

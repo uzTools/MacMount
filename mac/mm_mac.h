@@ -131,6 +131,23 @@ typedef struct {
      * capture and not for as long as a volume is mounted.
      */
     MMCueSheet  cue;
+    /*
+     * Detection's working memory, and the map the container compiles
+     * down to before it is composed with the host's.
+     *
+     * Here for the reason everything else in this struct is here, with a
+     * measurement behind it: as stack locals they cost 5429 bytes across
+     * one capture, and a control panel opening on System 7.0.1 has 3639
+     * bytes of stack under it before the Finder's heap begins.  The
+     * capture wrote into the heap and the Finder bombed.  OPEN_ITEMS.md
+     * 2.13; the numbers are in MACOS-NOTES.md.
+     *
+     * `detect.map` is reused as the container's own map once detection
+     * has finished with it — sequential, never both at once — because a
+     * second one is 1.5 KB of the panel's storage for a value that lives
+     * two statements.
+     */
+    MMDetectWork detect;
 } MMMacWork;
 
 /* The open image file, as an MMReader context. */

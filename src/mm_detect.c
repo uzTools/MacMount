@@ -193,7 +193,8 @@ static int volume_has_mac_fs(const MMReader *r, const MMExtentMap *map,
  * volume_has_mac_fs.
  */
 static MMStatus detect_524(const MMReader *r, uint32_t base, uint32_t avail,
-                           uint8_t *scratch, MMImageInfo *info)
+                           uint8_t *scratch, MMDetectWork *work,
+                           MMImageInfo *info)
 {
     static const uint16_t kTagAt[2] = { TAG_BYTES, 0 };
     uint32_t sectors = avail / TAG_SECTOR_BYTES;
@@ -202,13 +203,13 @@ static MMStatus detect_524(const MMReader *r, uint32_t base, uint32_t avail,
     if ((avail % TAG_SECTOR_BYTES) != 0 || sectors < 3)
         return kMMErrNotFound;
 
+    /* work->map is the caller's, and it is free here: detect_body has not
+       built its geometry yet, and does that with what this settles. */
     for (i = 0; i < 2; i++) {
-        MMExtentMap map;
-
         if (geom_map(base, sectors * MM_VBLOCK_BYTES, TAG_SECTOR_BYTES,
-                     kTagAt[i], MM_VBLOCK_BYTES, &map) != kMMOk)
+                     kTagAt[i], MM_VBLOCK_BYTES, &work->map) != kMMOk)
             continue;
-        if (!volume_has_mac_fs(r, &map, scratch))
+        if (!volume_has_mac_fs(r, &work->map, scratch))
             continue;
 
         info->container     = kMMContainerRaw524;
@@ -231,7 +232,7 @@ static MMStatus detect_524(const MMReader *r, uint32_t base, uint32_t avail,
  */
 static MMStatus detect_container(const MMReader *r, uint32_t base,
                                  uint32_t avail, uint8_t *scratch,
-                                 MMImageInfo *info)
+                                 MMDetectWork *work, MMImageInfo *info)
 {
     MMDc42Header dc;
     uint32_t     head = (avail < MM_SCRATCH_MIN) ? avail : MM_SCRATCH_MIN;
@@ -287,7 +288,7 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
         return kMMOk;
     }
 
-    if (detect_524(r, base, avail, scratch, info) == kMMOk)
+    if (detect_524(r, base, avail, scratch, work, info) == kMMOk)
         return kMMOk;
 
     /*
@@ -702,27 +703,28 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
  * where the window came from is not consulted again.
  */
 static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
-                            uint8_t *buf, MMImageInfo *info)
+                            uint8_t *buf, MMDetectWork *work,
+                            MMImageInfo *info)
 {
-    MMExtentMap    map;
-    MMPartitionMap pm;
-    MMStatus       st;
+    MMExtentMap    *map = &work->map;
+    MMPartitionMap *pm  = &work->parts;
+    MMStatus        st;
 
-    st = detect_container(r, base, avail, buf, info);
+    st = detect_container(r, base, avail, buf, work, info);
     if (st != kMMOk) {
         info->denial = write_denial(info);
         return st;
     }
 
     st = geom_map(info->payloadOffset, info->payloadBytes, info->sectorSize,
-                  info->dataOffset, info->dataLength, &map);
+                  info->dataOffset, info->dataLength, map);
     if (st != kMMOk)
         return st;
 
     /* A partition map, if there is one, redefines what we expose. */
-    if (read_partition_map(r, &map, buf, &pm) == kMMOk) {
-        uint16_t    chosen;
-        MMImageInfo whole;
+    if (read_partition_map(r, map, buf, pm) == kMMOk) {
+        uint16_t     chosen;
+        MMImageInfo *whole = &work->whole;
 
         /*
          * Probe the container before re-pointing at a partition, and keep
@@ -736,18 +738,18 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
          * inside the chosen partition; this only stops the answer from
          * being "there is no ISO 9660 here" when there plainly is.
          */
-        mm_zero(&whole, (uint32_t)sizeof(whole));
-        probe_filesystems(r, &map, buf, &whole);
-        info->fsFound = whole.fsFound;
+        mm_zero(whole, (uint32_t)sizeof(*whole));
+        probe_filesystems(r, map, buf, whole);
+        info->fsFound = whole->fsFound;
 
         info->hasPartitionMap = 1;
-        info->partCount       = pm.count;
+        info->partCount       = pm->count;
 
-        if (mm_apm_choose(&pm, &chosen) == kMMOk) {
-            const MMPartition *p = &pm.part[chosen];
-            uint32_t startBytes  = p->startBlock * (uint32_t)pm.deviceBlockSize;
-            uint32_t lenBytes    = p->blockCount * (uint32_t)pm.deviceBlockSize;
-            uint32_t volBytes    = map.totalBytes;
+        if (mm_apm_choose(pm, &chosen) == kMMOk) {
+            const MMPartition *p = &pm->part[chosen];
+            uint32_t startBytes  = p->startBlock * (uint32_t)pm->deviceBlockSize;
+            uint32_t lenBytes    = p->blockCount * (uint32_t)pm->deviceBlockSize;
+            uint32_t volBytes    = map->totalBytes;
 
             if (startBytes >= volBytes)
                 return kMMErrCorrupt;
@@ -772,13 +774,13 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
 
             st = geom_map(info->payloadOffset, info->payloadBytes,
                           info->sectorSize, info->dataOffset,
-                          info->dataLength, &map);
+                          info->dataLength, map);
             if (st != kMMOk)
                 return st;
         }
     }
 
-    probe_filesystems(r, &map, buf, info);
+    probe_filesystems(r, map, buf, info);
     info->denial = write_denial(info);
 
     /*
@@ -788,7 +790,7 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
      * of noise is told what they were always told.
      */
     if (info->fs == kMMFSUnknown)
-        return name_refusal(r, &map, base, avail, buf, info);
+        return name_refusal(r, map, base, avail, buf, info);
 
     return kMMOk;
 }
@@ -814,11 +816,14 @@ static MMStatus detect_ready(const MMReader *r, const void *scratch,
 }
 
 MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
-                   MMImageInfo *info)
+                   MMDetectWork *work, MMImageInfo *info)
 {
     uint8_t *buf = (uint8_t *)scratch;
     uint32_t base, avail;
     MMStatus st;
+
+    if (!work)
+        return kMMErrParam;
 
     st = detect_ready(r, scratch, scratchLen, info);
     /*
@@ -843,15 +848,19 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
     if (st != kMMOk)
         return st;
 
-    return detect_body(r, base, avail, buf, info);
+    return detect_body(r, base, avail, buf, work, info);
 }
 
 MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
                           void *scratch, uint32_t scratchLen,
-                          MMImageInfo *info)
+                          MMDetectWork *work, MMImageInfo *info)
 {
-    MMStatus st = detect_ready(r, scratch, scratchLen, info);
+    MMStatus st;
 
+    if (!work)
+        return kMMErrParam;
+
+    st = detect_ready(r, scratch, scratchLen, info);
     if (st != kMMOk)
         return st;
     if (avail < MM_VBLOCK_BYTES)
@@ -860,7 +869,7 @@ MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
         return kMMErrRange;
 
     mm_zero(info, (uint32_t)sizeof(*info));
-    return detect_body(r, base, avail, (uint8_t *)scratch, info);
+    return detect_body(r, base, avail, (uint8_t *)scratch, work, info);
 }
 
 /* ------------------------------------------------------------------ */
@@ -893,12 +902,15 @@ MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
  */
 MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
                        uint16_t fileIndex, void *scratch, uint32_t scratchLen,
-                       uint16_t *trackOut, uint16_t *sectorOut,
-                       MMImageInfo *info)
+                       MMDetectWork *work, uint16_t *trackOut,
+                       uint16_t *sectorOut, MMImageInfo *info)
 {
     uint16_t candidate[2];
     uint16_t nCandidates = 0, i, track = 0;
     MMStatus st;
+
+    if (!work)
+        return kMMErrParam;
 
     st = detect_ready(r, scratch, scratchLen, info);
     if (st != kMMOk)
@@ -940,7 +952,8 @@ MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
             continue;
         }
 
-        attempt = mm_detect_window(r, base, bytes, scratch, scratchLen, info);
+        attempt = mm_detect_window(r, base, bytes, scratch, scratchLen,
+                                   work, info);
 
         if (attempt == kMMOk && candidate[i] >= CD_SECTOR_BYTES
             && info->sectorSize != candidate[i])

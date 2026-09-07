@@ -14,6 +14,10 @@
 
 #include "mm_test.h"
 
+/* Detection's working memory is the caller's now (see MMDetectWork).  One
+   for the whole test binary: it is scratch, nothing outlives a call. */
+static MMDetectWork g_dw;
+
 /* ------------------------------------------------------------------ */
 /* A disk                                                              */
 /* ------------------------------------------------------------------ */
@@ -305,7 +309,7 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
     img.data = data; img.len = len; img.reads = 0;
     mem_reader(&img, &r);
 
-    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk
+    if (mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info) != kMMOk
         || mm_build_map(&info, &virt) != kMMOk) {
         free(data);
         return;
@@ -462,7 +466,7 @@ static uint32_t step_matches_loop(const char *name, int pieces,
     img.data = data; img.len = len; img.reads = 0;
     mem_reader(&img, &r);
 
-    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk
+    if (mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info) != kMMOk
         || mm_build_map(&info, &virt) != kMMOk) {
         free(data);
         return 0;
@@ -648,7 +652,7 @@ static uint32_t seam_round_trip(const char *name, uint32_t splitAt,
     img.data = data; img.len = len; img.reads = 0;
     mem_reader(&img, &r);
 
-    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk
+    if (mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info) != kMMOk
         || mm_build_map(&info, &virt) != kMMOk
         || splitAt == 0 || splitAt >= len) {
         free(data);

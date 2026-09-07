@@ -9,6 +9,10 @@
 
 #include "mm_test.h"
 
+/* Detection's working memory is the caller's now (see MMDetectWork).  One
+   for the whole test binary: it is scratch, nothing outlives a call. */
+static MMDetectWork g_dw;
+
 /* A plausible host volume: an 800K floppy's worth of HFS geometry, with
    the volume starting 64 blocks into the device the way a partitioned
    disk does. */
@@ -528,7 +532,7 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
     img.data = data; img.len = len; img.reads = 0;
     mem_reader(&img, &r);
 
-    if (mm_detect(&r, scratch, sizeof(scratch), &info) != kMMOk) {
+    if (mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info) != kMMOk) {
         mm_test_fail(__FILE__, __LINE__, "%s did not detect", name);
         free(data);
         return;

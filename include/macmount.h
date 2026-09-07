@@ -558,15 +558,40 @@ typedef enum {
 MMMediaKind mm_media_kind(const MMImageInfo *info);
 
 /*
+ * Detection's working memory, and it comes from the caller for the same
+ * reason the driver's does: THESE ARE TOO BIG TO BE STACK LOCALS.
+ *
+ * An MMExtentMap is MM_MAX_EXTENTS extents and about 1.5 KB; a partition
+ * map is another 1.2 KB.  Detection had one of each and a spare
+ * MMImageInfo as ordinary locals, and a second map one call further
+ * down, which cost 2724 bytes of stack in one frame and 5429 across the
+ * capture.  A control panel opening on System 7.0.1 has 3639 bytes of
+ * stack between it and the Finder's heap — measured, on a Macintosh Plus
+ * — so the capture ran off the end of the stack and into the heap, and
+ * the Finder bombed with an illegal instruction some moments later.
+ * OPEN_ITEMS.md 2.13, and MACOS-NOTES.md holds the numbers.
+ *
+ * So the rule this leaves, which is decision 34 with a different heap in
+ * it: ANYTHING MAP-SIZED IS THE CALLER'S, never a local.  A caller on a
+ * Macintosh keeps one of these in the storage it already owns; a test on
+ * the host may put it on the stack, because the host has stack to spare
+ * and that is the one difference between the two.
+ */
+typedef struct MMDetectWork MMDetectWork;   /* defined with the partition
+                                               map, which it holds */
+
+/*
  * Identify an image by content.  Never by extension: a .toast file may be
  * a CD image or a bare HFS partition dump.
  *
  * scratch must be at least MM_SCRATCH_MIN bytes and is not retained.
- * Returns kMMErrNotFound when nothing matched, which is a verdict rather
- * than a failure; info->container is then kMMContainerUnknown.
+ * work is the caller's, is not retained either, and needs no
+ * initialising.  Returns kMMErrNotFound when nothing matched, which is a
+ * verdict rather than a failure; info->container is then
+ * kMMContainerUnknown.
  */
 MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
-                   MMImageInfo *info);
+                   MMDetectWork *work, MMImageInfo *info);
 
 /*
  * The same, over a window of the file rather than over all of it.
@@ -583,7 +608,7 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
  */
 MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
                           void *scratch, uint32_t scratchLen,
-                          MMImageInfo *info);
+                          MMDetectWork *work, MMImageInfo *info);
 
 /* Detection guided by a cue sheet is mm_detect_cue, declared with the
    cue sheet itself below: it needs the type. */
@@ -1365,6 +1390,15 @@ typedef struct {
     MMPartition part[16];
 } MMPartitionMap;
 
+/* Detection's working memory — see mm_detect, which says why it is the
+   caller's and not three stack locals. */
+struct MMDetectWork {
+    MMExtentMap    map;      /* the container's geometry, while probing  */
+    MMPartitionMap parts;    /* the partition map, if the image has one  */
+    MMImageInfo    whole;    /* what the WHOLE image is, before choosing
+                                a partition inside it                    */
+};
+
 /* Read block 0 for the 'ER' driver descriptor record. */
 MMStatus mm_apm_parse_ddr(const uint8_t *buf, uint32_t len,
                           uint16_t *blockSize, uint32_t *blockCount);
@@ -1696,8 +1730,8 @@ const char *mm_cue_state_text(MMCueState state);
  */
 MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
                        uint16_t fileIndex, void *scratch, uint32_t scratchLen,
-                       uint16_t *trackOut, uint16_t *sectorOut,
-                       MMImageInfo *info);
+                       MMDetectWork *work, uint16_t *trackOut,
+                       uint16_t *sectorOut, MMImageInfo *info);
 
 /* ------------------------------------------------------------------ */
 /* Shadow file                                                         */
