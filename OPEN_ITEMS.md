@@ -521,3 +521,73 @@ from luck at this rate, and the run is nine minutes.
 *What it does not affect.* The floor, which cannot reach the state at all,
 and 8.1 and 9.2.2, which have not been asked and whose Finders may behave
 like either.
+
+### 2.14 A bin/cue pair remembers the wrong file
+
+**`sibling_sheet` derives `Disc.cue` from `Disc.bin` and checks it four
+ways** — it must open, read as cue text by content, parse, have a data
+track, and that track's `FILE` must name the very file the user picked
+(decision 30a). What it does NOT do is remember what it found. The row
+stores the **bin**, so the derivation is redone on every capture, for
+ever, including inside the panel's `initDev` where it opens a second file
+by a guessed name.
+
+**The defect that follows is not hypothetical.** Decision 41 validates a
+remembered row by comparing `fileID` and `hostVRefNum` against what the
+location captures to. Those are the **bin's**. So delete the `.cue`
+between one panel visit and the next and the row still validates — and
+then mounts the bin alone, its first track ending wherever the file ends,
+which is the quietly-short volume decision 30a exists to prevent,
+arriving by the route the fix left open.
+
+*What would close it.* Once the sheet has passed all four checks it IS
+the file the user would have picked, so store THAT: `sibling_sheet` hands
+back the location it validated, `load_file` stores the sheet's name and
+identity, and a reopened panel captures a cue sheet as a cue sheet —
+recognised by content, exactly as a picked one is. The derivation becomes
+a one-time act at load, which is where decision 30a already does the
+checking.
+
+*One thing to keep.* The user picked a `.bin` and would otherwise meet a
+row named `Disc.cue` with no explanation, so the panel should still say
+which file was chosen. Decision 15 cuts both ways here.
+
+*It is not §2.13.* Measured: with the sibling probe compiled out, the
+System 7.0.1 bomb still happens on run 1.
+
+### 2.15 The drive life cycle is two steps where the machine has four
+
+**A drive appears with a disk already in it, and vanishes with the disk
+still in it.** `drvr_prime` fills in `diskInPlace`, the size and every
+other field and then `Enqueue`s the entry once; `drvr_eject` unmounts and
+`Dequeue`s it without ever clearing `diskInPlace`. There is no moment
+when the drive exists and the disk does not — a state every real
+Macintosh drive has.
+
+*Why it matters, measured.* We announce the disk **non-ejectable**
+(`diskInPlace = 8`), so System 7's Finder unmounts a trashed volume and
+**sends the driver nothing at all**; a real floppy gets an eject because
+it is ejectable. Announcing ours ejectable does produce the signal —
+`eject 7 0` in the ring where there was silence — and **stops the floor
+at the drag, 3 of 3**. So decision 27's choice of 8 is load-bearing, and
+its own record understates it: it says the ejectable value makes the
+Trash "do nothing at all", and what it does today is stop the machine.
+
+*The ordering alone is safe and buys nothing yet.* Plug the drive empty,
+insert the disk, eject the disk, then unplug the drive — with
+`diskInPlace` left at 8: System 7 unchanged at 4 of 5, floor clean 2 of
+2. So it can be adopted for correctness without risk, and it does not fix
+anything by itself.
+
+*Persistent empty drives are refused, and that is a decision.* MountImage
+keeps eight entries plugged from INIT and only ever inserts and ejects,
+which would sidestep this. An empty drive queue entry is invisible in the
+Finder and entirely visible to the OS — it holds a drive number, answers
+Status calls, and is offered to every external file system — and decision
+40 makes our capacity the machine's answer rather than a constant, so
+there is no fixed number to pre-plug.
+
+*What would close it.* The four steps, with the unplug still conditional
+on the unmount having succeeded (which `drvr_eject` already gets right),
+and a decision about `diskInPlace` that the floor survives. The two have
+only ever been varied together; the value alone is what breaks System 6.
