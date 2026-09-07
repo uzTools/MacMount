@@ -382,9 +382,28 @@ nothing else reached the row — exactly one system ever exercised this.
 Under System 7.0.1, with 8, the Finder asks first, in wording written for
 internal hard disks. The volume does go.
 
+**And 2 is worse than the table above says: it stops the floor.** Measured
+later, on a build with `diskInPlace = 2` and nothing else touched —
+System 7.0.1 gets the eject the value promises (`eject 7 0` in the ring
+where there was silence, which is exactly why the value is tempting), and **System 6.0.8 at 1 MB bombs at the drag itself, 3
+of 3**, its ring ending at `eject 7 0` with no `unmount` after it. So
+either the 6.0.8 row above has rotted or "nothing happens at all" was a
+bomb nobody looked past. Decision 27's choice is load-bearing for a graver
+reason than it records.
+
+**What is NOT part of that is the order the entry is filled in.** The
+drive is plugged in empty and the disk inserted after it, and the disk
+taken out before the drive is unplugged — four steps, `drvr_mount` and
+`drvr_unmount` — and with the value left at 8 that changes nothing
+anybody can see on either system. The two were once varied together, on
+top of 2: seven runs, seven bombs, and the ordering was convicted for the
+value's crime. **Change one of them at a time or the machine answers a
+question nobody asked.**
+
 *Symptom:* with 2, a drag to the Trash that does nothing and reports
-nothing.
-*Where:* `driver/mm_drvr.c`, `drvr_mount` and `mm_drvr_status`.
+nothing — or, on the floor, a machine that stops with the drag half done.
+*Where:* `driver/mm_drvr.c`, `drvr_mount`, `drvr_unmount` and
+`mm_drvr_status`.
 
 ### A System 6 Finder holds a mounted volume's desktop file open
 

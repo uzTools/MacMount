@@ -340,6 +340,25 @@ and what tells you when a new situation is the same shape.
     contradictory, the measurement goes next to the value, or the next
     reader sees `8`, reads it as a violation of decision 16, and changes
     it back.
+
+    *The byte varies now, and the value does not.* A drive is plugged in
+    empty, has a disk put into it, has the disk taken out and is
+    unplugged; ours appeared with a disk already in it and vanished with
+    the disk still in it, which is a life cycle the machine has not got.
+    So `drvr_mount` enqueues the entry with `diskInPlace = 0` and no size
+    and fills both in afterwards, and `drvr_unmount` empties the entry
+    before it dequeues it. **8 is unchanged wherever there IS a disk**,
+    including in the `DrvSts` a Status call hands back — which now reads
+    the byte rather than restating it, because a drive with nothing in it
+    must not answer that it has.
+
+    *The two had only ever been varied together, and that is why this is
+    worth a line.* The four steps were tried once on top of `diskInPlace
+    = 2` and bombed seven runs out of seven; the ordering ALONE changes
+    nothing anybody can see, on either system, and the ejectable value
+    alone stops the floor at the drag. `MACOS-NOTES.md` holds both, and
+    the rule is the general one: change one thing, or a measurement
+    convicts the wrong half.
 28. **The control panel remembers nothing; it asks the machine.** A cdev
     is a code resource thrown away between visits, so there is nowhere to
     keep anything even if it were wise — and it is not, because the state

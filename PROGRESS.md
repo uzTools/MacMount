@@ -2272,3 +2272,75 @@ whole `MMRow` there to ask the File Manager about an open file. That is
 under two per cent of the room decision 42 measured, and the run that
 would find it going wrong is the System 7 one, which is in the list
 above.
+
+## M69 — the drive is plugged in before the disk goes into it
+
+**`OPEN_ITEMS.md` §2.15 is closed, and deleted rather than marked**, so
+that number means nothing after this entry. The drive queue entry was
+filled in completely and enqueued once, and dequeued later with
+`diskInPlace` still saying a disk was in it: a drive that appeared with a
+disk already in it and vanished with the disk still in it, which is a life
+cycle nothing on the machine has. There was no moment when the drive
+existed and the disk did not.
+
+**Four steps where there were two.** `drvr_mount` enqueues the entry
+EMPTY — `diskInPlace = 0`, `dQDrvSz` and `dQDrvSz2` zero, because the size
+is a property of the disk and not of the drive — and then inserts the
+disk: the size first and the byte that says a disk is there last, so
+nothing can read a disk of no size. `drvr_unmount` does the same two
+backwards, taking the disk out before unplugging the drive. **The unplug
+is still conditional on the unmount having succeeded**, and by not
+changing anything: `drvr_eject` returns before it ever reaches
+`drvr_unmount` when `PBUnmountVol` refuses.
+
+**`mm_drvr_status` reads the four bytes instead of restating them.** It
+answered `diskInPlace = 8` unconditionally, which was true while the byte
+was a constant and would now describe a disk in a drive that has not got
+one. `writeProt`, `installed` and `sides` come out of the same array for
+the same reason — one fact in one place.
+
+**What is NOT changed is the value, and that is where all the risk was.**
+8, non-ejectable, wherever there IS a disk. The ordering and the value had
+only ever been varied together — once, on top of `diskInPlace = 2`, seven
+runs and seven bombs — and the follow-up isolated the value as the half
+that breaks System 6: 2 alone stops the floor at the drag, 3 of 3, while
+2 alone is also what makes System 7's Finder send the eject it otherwise
+withholds. Both measurements were in §2.15 and are now in
+`MACOS-NOTES.md`, which is where a fact that costs an afternoon belongs;
+the rule they leave behind is in decision 27.
+
+*Why it is worth doing for no visible gain.* Nothing a user can see
+changes, and that was the result wanted: the entry stops lying about its
+own state for the window between the two calls, and any later work that
+wants the empty-drive moment — a Finder that is told the disk went, an
+eject that is not an unmount — now has somewhere to stand. A capability
+that needs the machine's own model of a drive cannot be built on a model
+the machine does not use.
+
+*Runs:* `panel.py --system 6` on a **Macintosh Plus at the 1 MB floor**,
+the whole sequence: mount, the volume opened, the Trash — `eject 7 0` and
+`unmount 7 0` in the ring — and a second image mounted afterwards **on
+drive 7 again**, which is what says the entry really left the queue.
+`panel.py --system 6 --both`: **two volumes at once**, drives 7 and 8,
+both on the desktop with the boot volume readable behind them.
+`panel.py --system 7` on 7.0.1, and **the control is the same run against
+`main`'s build**: all 34 photographs byte for byte identical, the ring
+identical line for line, and the only difference on the screen anywhere is
+the system heap in MMLog's own header — 87242 bytes free where the control
+had 87254.
+
+`make macprobe` as well — the whole probe matrix, twenty-two screens from
+the Plus at 1 MB and 4 MB through 7.0.1 and 7.5.3, raw and fragmented and
+Disk Copy and MacBinary and tagged and mixed and MFS — ran to completion.
+Four of those screens were read rather than counted: raw HFS at the floor,
+the fragmented one that descends the overflow tree, MFS, and the ISO. The
+first three say `RESULT: mounted and read` with the map agreeing with the
+disk and `unmount 0`; the ISO says `-57` with 46 of 46 blocks compared,
+which is what a machine with nothing to claim an ISO 9660 volume has always
+said here. Host suite green, 405,851 checks.
+
+*Cost:* `.MacMount` is 5763 bytes where `main` measures 5737 — **26 bytes**
+of System 6 system heap. `MMDriver` is unchanged: the four bytes and the
+queue element were already fields, and this only writes them at different
+moments. The cdev is 49670 bytes, byte for byte what it was, because none
+of this is in it.

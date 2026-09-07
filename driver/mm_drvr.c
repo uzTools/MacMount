@@ -792,7 +792,25 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
 
     /*
      * The four bytes the Disk Driver reads at negative offsets from the
-     * queue element.
+     * queue element, and the first two of the four steps a drive lives
+     * through.
+     *
+     * A real drive is PLUGGED IN empty, has a disk PUT INTO it, has the
+     * disk TAKEN OUT, and is UNPLUGGED.  This did two of those: the drive
+     * appeared with a disk already in it and vanished with the disk still
+     * in it, which is a life cycle no drive on the machine has.  So the
+     * entry is enqueued empty — diskInPlace = 0 and no size, because the
+     * size is a property of the disk and not of the drive — and the disk
+     * is inserted into it in a step of its own.  Steps three and four are
+     * in drvr_unmount, in that order and for the same reason.
+     *
+     * What this does NOT change is the value once a disk is in, which is
+     * where the risk was: 8 and only 8.  Announcing ours ejectable
+     * produces the eject call System 7 never sends us, and stops the
+     * floor at the drag, 3 of 3 — measured, in MACOS-NOTES.md under
+     * "Dragging the volume to the Trash needs diskInPlace to say
+     * NON-ejectable".  The ordering and the value have only ever been
+     * varied together, and it is the value that breaks System 6.
      *
      * diskInPlace = 8, "non-ejectable disk in place".  Both values were
      * tried against a System 6 Finder and this is the one that makes
@@ -822,7 +840,7 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      * had backwards until a System 7 run reached the same row.
      */
     mnt->driveFlags[0] = mnt->writeProtected ? 0x80u : 0x00u;
-    mnt->driveFlags[1] = 8;
+    mnt->driveFlags[1] = 0;               /* no disk in it yet */
     mnt->driveFlags[2] = 1;               /* installed        */
     mnt->driveFlags[3] = 0;               /* sides: not a floppy */
 
@@ -831,16 +849,29 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->drive.dQDrive  = mnt->driveNumber;
     mnt->drive.dQRefNum = st->refNum;
     mnt->drive.dQFSID   = 0;              /* the ROM file system: HFS   */
-    /* The drive queue entry counts 512-byte blocks; the map counts bytes.
-       mm_map_validate has already refused a volume that is not a whole
-       number of blocks, so this division is exact. */
-    volBlocks = mnt->map.totalBytes / MM_VBLOCK_BYTES;
-    mnt->drive.dQDrvSz  = (unsigned short)(volBlocks & 0xFFFFu);
-    mnt->drive.dQDrvSz2 = (unsigned short)(volBlocks >> 16);
+    mnt->drive.dQDrvSz  = 0;              /* an empty drive has no size */
+    mnt->drive.dQDrvSz2 = 0;
 
     mnt->inUse = 1;
     drvr_mark(7);
+
+    /* Step one: the drive is plugged in, with nothing in it. */
     Enqueue((QElemPtr)&mnt->drive, &LMGetDrvQHdr());
+
+    /*
+     * Step two: the disk goes in.  The drive queue entry counts 512-byte
+     * blocks; the map counts bytes, and mm_map_validate has already
+     * refused a volume that is not a whole number of blocks, so this
+     * division is exact.
+     *
+     * The size is written before diskInPlace, so that the byte which says
+     * a disk is there is the last thing to change and nothing can read a
+     * disk of no size.
+     */
+    volBlocks = mnt->map.totalBytes / MM_VBLOCK_BYTES;
+    mnt->drive.dQDrvSz  = (unsigned short)(volBlocks & 0xFFFFu);
+    mnt->drive.dQDrvSz2 = (unsigned short)(volBlocks >> 16);
+    mnt->driveFlags[1]  = 8;
 
     mm_log_event(&st->log, "mount", mnt->driveNumber,
                  (int32_t)volBlocks);
@@ -852,10 +883,24 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
     OSErr err;
 
     /*
-     * Remove the drive queue entry, and only then forget the mount.  A
-     * queue the system still walks must never point at a slot we have
-     * declared free.
+     * Steps three and four: take the disk out, and only then unplug the
+     * drive.  The volume itself is already gone — drvr_eject unmounts it
+     * first and returns before reaching here if that failed, and the
+     * panel's Unmount does it on its own side (decision 33) — so what is
+     * left is the drive, and it is emptied before it is removed for the
+     * same reason it was filled after it was added.
+     *
+     * Then remove the drive queue entry, and only then forget the mount.
+     * A queue the system still walks must never point at a slot we have
+     * declared free.  A Dequeue that fails leaves an entry behind that
+     * says it has no disk in it, which is a state a drive can be in;
+     * before there were four steps it would have left one insisting on a
+     * disk that had gone.
      */
+    mnt->driveFlags[1]  = 0;              /* the disk comes out */
+    mnt->drive.dQDrvSz  = 0;
+    mnt->drive.dQDrvSz2 = 0;
+
     err = Dequeue((QElemPtr)&mnt->drive, &LMGetDrvQHdr());
     if (err != noErr) {
         mm_log_event(&st->log, "dequeue", mnt->driveNumber, (int32_t)err);
@@ -1166,14 +1211,18 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * rewriting the master directory block on a volume the user only
          * looked at.
          */
-        sts->writeProt   = mnt->writeProtected ? (SignedByte)0x80
-                                               : (SignedByte)0x00;
-        /* 8: non-ejectable disk in place.  Must agree with
-           driveFlags[1] above, and for the reason set out there — it is
-           the value that makes dragging to the Trash work. */
-        sts->diskInPlace = (SignedByte)8;
-        sts->installed   = (SignedByte)1;
-        sts->sides       = (SignedByte)0;
+        /*
+         * These four are the same four bytes the Disk Driver reads in
+         * front of the queue element, and they are read OUT of them
+         * rather than restated here: diskInPlace varies over the life of
+         * the drive now that the drive is plugged in before the disk goes
+         * in, so a Status call that answered 8 unconditionally would be
+         * describing a disk in a drive that has not got one.
+         */
+        sts->writeProt   = (SignedByte)mnt->driveFlags[0];
+        sts->diskInPlace = (SignedByte)mnt->driveFlags[1];
+        sts->installed   = (SignedByte)mnt->driveFlags[2];
+        sts->sides       = (SignedByte)mnt->driveFlags[3];
         /*
          * The middle of a DrvSts is the drive queue element, and it has
          * to be filled in.  csParam arrives holding whatever the caller

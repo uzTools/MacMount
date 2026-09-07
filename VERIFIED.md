@@ -1025,6 +1025,49 @@ it."**, and pressing Unmount clears it.
 **One `nrct` rectangle serves every system**, and it is the System 6 one —
 four origins measured (6, 7, 7.5, 8.1) and 9.2.2 draws correctly too.
 
+### The drive plugged in empty, and the disk put in afterwards
+
+The four-step life cycle (M69): the entry is enqueued with `diskInPlace =
+0` and no size, the disk is inserted into it, and on the way out the disk
+comes out before the drive is unplugged. `diskInPlace` is 8 wherever there
+IS a disk, which is unchanged and is the half that was ever dangerous.
+
+**Nothing a user can see changes, and that is the claim being made.** So
+the run that carries it is a **control**: the same sequence against
+`main`'s build, from a worktree at `ba59e6c`.
+
+| | this build | `main`, same sequence |
+|---|---|---|
+| System 7.0.1, 4 MB, `panel.py --system 7` | ran through, shut down | ran through, shut down |
+| the 34 photographs | — | **byte for byte identical, all 34** |
+| the driver's ring | 28 lines | **identical, line for line** |
+| the one difference anywhere | MMLog's header: 87242 bytes of system heap free | 87254 |
+| `.MacMount` | 5763 bytes | 5737 |
+
+And the floor, where the value would break if the ordering could:
+
+| System 6.0.8, Macintosh Plus, 1 MB | |
+|---|---|
+| `panel.py --system 6` | the volume mounts, opens, and the **Trash** puts it away — `eject 7 0`, `unmount 7 0` |
+| the second image after it | mounts **on drive 7 again**, which is what says the entry left the queue |
+| MMLog | 18 lines, saved and read off the disk image |
+| `panel.py --system 6 --both` | **two volumes at once**, drives 7 and 8, both on the desktop with the boot volume readable behind them |
+
+`make macprobe` ran the whole probe matrix on this driver — twenty-two
+screens, the Plus at 1 MB and 4 MB through 7.0.1 and 7.5.3 — to
+completion. Four were read rather than counted: raw HFS at the floor, the
+fragmented image that descends the overflow tree, and MFS all say `RESULT:
+mounted and read` with the map agreeing with the disk; the ISO says `-57`
+with 46 of 46 blocks compared, which is what this file already records for
+a machine with nothing on it to claim an ISO 9660 volume.
+
+**What no run here can show is the state itself.** The drive exists with
+no disk in it for the few instructions between `Enqueue` and the byte
+being set, and nothing on the machine looks in that window; what the runs
+say is that filling the entry in two steps rather than one costs nothing,
+which is what was in doubt. The measurements that decided the VALUE are
+in `MACOS-NOTES.md` and were made before this.
+
 ### The list, and more than one image at once
 
 `panel.py --both` exists for one click: the second image's Mount, pressed
