@@ -9,16 +9,20 @@
 # tree, and re-downloading 80 MB because someone cleaned a build is not a
 # reasonable thing to do to anybody.
 #
-# WHAT IT DOES NOT PRODUCE, and the tier that then cannot run:
+# THE ONE FILE WITH NO URL:
 #   System41.img    System 4.1, which panel.py --system 4 wants for the
-#                   drag sender.  Nothing here fetches it and nothing
-#                   records where the one that was here came from.  Every
-#                   other file below can be got again by running this; that
-#                   one cannot, which is worth knowing BEFORE something
-#                   removes vmac/ -- and something did, once, by committing
-#                   a symlink at that path.
-#   mv-1M-watch     the instrumented Mini vMac.  Not lost: its source and
-#                   its rebuild notes are a commit on the heap-exp branch.
+#                   drag sender.  Nothing fetches it and nothing records
+#                   where the one on this machine came from, so it is the
+#                   only artefact here that a wipe of vmac/ could really
+#                   have destroyed -- and one nearly did, by committing a
+#                   symlink at that path.  So it is KEPT: this script
+#                   copies it out to a cache of its own the first time it
+#                   sees one, and copies it back when vmac/ has none.  A
+#                   machine that has never had one is told, and only the
+#                   System 4.1 tier is affected.
+#   mv-1M-watch     the instrumented Mini vMac.  Not fetched and not
+#                   cached: its source and its rebuild notes are a commit
+#                   on the heap-exp branch.
 #
 #   $MM_VMAC_HOME   (default: vmac/ beside this repository's Makefile)
 #     vMac.ROM          128 KB Macintosh Plus ROM (checksum 4D1F8172)
@@ -107,6 +111,26 @@ borrow() {  # borrow <name> <sha256>
     check "$SIBLING/$1" "$2" || return 1
     cp "$SIBLING/$1" "$1"
     echo "copied $1 from the macextract cache"
+}
+
+# System 4.1 has no URL, so what stands in for one is a copy kept OUTSIDE
+# the repository, in this project's own cache rather than in the sibling's:
+# writing into somebody else's cache is what the note above refuses to do
+# with a symlink, and it is no better done with cp.
+OWN=${XDG_CACHE_HOME:-$HOME/.cache}/macmount/vmac
+SYS41_SHA=b163543a4236efd3524f79078ed92a7b604ef3e7f3ee6521407351eed5fdfc5b
+
+keep() {    # keep <name> <sha256> -- cache what cannot be fetched
+    if [ -e "$1" ]; then
+        check "$1" "$2" || { echo "setup: $1 is not the disk this expects; left alone"; return 0; }
+        [ -f "$OWN/$1" ] && return 0
+        mkdir -p "$OWN" && cp "$1" "$OWN/$1" && echo "kept $1 in the macmount cache"
+        return 0
+    fi
+    if [ -f "$OWN/$1" ] && check "$OWN/$1" "$2"; then
+        cp "$OWN/$1" "$1"; echo "restored $1 from the macmount cache"; return 0
+    fi
+    echo "setup: no $1 here and none cached -- panel.py --system 4 cannot run"
 }
 
 fetch() {   # fetch <url> <dest> <sha256>
@@ -210,5 +234,7 @@ build_mv mv-1M 1M a
 # 'z' is authentic 7 MHz, and the only build a timing claim may come from.
 build_mv mv-4M-1x 4M z
 build_mv mv-1M-1x 1M z
+
+keep System41.img "$SYS41_SHA"
 
 echo "setup: ready in $VMAC_HOME"
