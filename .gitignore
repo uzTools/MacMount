@@ -10,7 +10,15 @@ build/
 # tools/vmac/, which holds the harness scripts.  Every one of those had to
 # be force-added, and a new one added the ordinary way was silently not
 # committed at all.
-/vmac/
+#
+# And WITHOUT the trailing slash, which matters for a second reason paid
+# for once: "/vmac/" ignores a directory at that path and NOT a symlink at
+# it.  A worktree cut from main has no vmac/, so one was given a symlink
+# pointing at this one; `git add -A` took it, because nothing ignored it;
+# merging that put the symlink where the directory was and took the ROM,
+# three system disks and four emulator builds with it.  setup.sh fetches
+# them again, which is the only reason that was survivable.
+/vmac
 
 # What tools/bii/setup.sh downloads into bii/: a Quadra ROM and Mac OS 8.1,
 # both Apple's, and a two-gigabyte system volume.  And what
