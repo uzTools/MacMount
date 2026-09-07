@@ -474,6 +474,41 @@ every later step of every System 7 run, and it is why two earlier
 descriptions of this item were wrong. It is not the cause: without it the
 machine still bombs, 4 of 4.
 
+**And the obvious fix is blocked at the floor, measured.** The reason
+System 7's Finder tells the driver nothing is that we announce the disk
+as NON-ejectable (`diskInPlace = 8`), so a real floppy gets an eject and
+ours does not. Announcing it ejectable does produce the signal — `eject
+7 0` in the ring where there was silence — and it also **stops the floor
+at the drag**:
+
+| `diskInPlace = 2`, nothing else changed | |
+|---|---|
+| System 7.0.1 | the Finder sends `eject`; still bombs |
+| **System 6.0.8, 1 MB** | **bombs at the drag itself, 3 of 3** — ring ends at `eject 7 0`, no `unmount` |
+
+So decision 27's choice of 8 is load-bearing, and for a graver reason
+than it records. It says the ejectable value makes the Trash "do nothing
+at all"; what it does today is stop the machine. Either that measurement
+has rotted, or "nothing happened" was a bomb nobody looked past.
+
+*And a four-step life cycle was tried on top of it and was worse.* Plug
+the drive empty, insert the disk, eject the disk, then unplug the drive —
+the order a real drive does them in, and the order the Finder's own code
+is written for. Seven runs, seven bombs, including the floor. Reverted,
+and the lesson is that it changed two things at once: the value and the
+ordering. The value alone is what breaks System 6, which the follow-up
+isolated.
+
+*Persistent empty drives are NOT the way out either*, and that is a
+decision rather than a measurement. MountImage keeps eight drive queue
+entries plugged in from INIT and only ever inserts and ejects, which
+would sidestep all of this. An empty entry is invisible in the Finder and
+entirely visible to the OS: it holds a drive number, answers Status
+calls, and is offered to every external file system. And the count cannot
+be fixed the way theirs is, because decision 40 makes ours the machine's
+answer — two on a bare floor, fifty on an extension-grown heap. There is
+no number to pre-plug.
+
 *Where to look.* The panel's reopen path handles a stranded entry in
 `reconcile` before `describe_rows` ever runs, and both of the things
 `describe_rows` does are already excluded. `clear_leftover` — the step
