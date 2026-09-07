@@ -417,3 +417,57 @@ What is left:
   volume-window defect one level down. Not seen, because a folder read
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
+
+### 2.13 System 7 bombs the Finder when the panel is reopened after a Trash
+
+**The most serious thing open here, it is in the SHIPPING build, and it is
+four runs in five.** `tools/vmac/panel.py --system 7` — the ordinary flow,
+no flags — mounts an image, mounts a second, drags one volume to the
+Trash, and reopens the control panel. On the reopen the Finder stops with
+`"Sorry, a system error occurred. Finder — illegal instruction."` and the
+machine is gone.
+
+*Reproduced on main's own build*, five runs, `--work` under `/tmp/mmruns`:
+
+| run | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| | **bomb** | **bomb** | **bomb** | **bomb** | ok |
+
+**And all four die on the same frame.** Every screenshot from step 22,
+`panel-after-trash`, is byte-identical to the last — 2610 bytes of the
+same alert — while run 5, which survived, has no repeated frame anywhere.
+So it is not a slow shutdown or a wedged harness: it is one step, and the
+step is the panel being reopened after a volume has been put away.
+
+**Why decision 41's fix does not cover it, which is the useful part.**
+That decision is about exactly this hazard — "re-reading an image file
+while its own volume is mounted through us stops System 7 with an illegal
+instruction, about half the time with two volumes up" — and what ships is
+`describe_rows` capturing only rows whose volumes are NOT mounted. It was
+verified with `--survive`, which reopens the panel with both volumes still
+up, and went 6 runs with 0 bombs.
+
+This sequence sits just outside it. After the Trash there is one volume
+gone and one still up, so the trashed image's row is no longer "mounted"
+and IS captured again — and its file is the one the driver has just torn
+down and parked as an orphan for the panel to close. A capture of a
+reference the driver has already released, or a second close of one the
+panel took through `kMMOrphanRefCode`, is the first place to look. That is
+a hypothesis and not a measurement.
+
+**What it is NOT, because two runs' worth of effort went into each.** It
+is not `MM_DRVR_MAX_MOUNTS`: it bombs with the ceiling at 4, at 64, and
+survived once at 16. It is not an instrument — main carries no
+experimental logging at all and bombs at the same rate as the branch that
+does. Both of those were asserted here before being checked, on three
+samples that agreed with each other, which is the specific way an
+intermittent fault hides.
+
+*What would close it.* The rate is high enough that five runs distinguish
+a fix from luck, and the run is nine minutes. `--survive` should grow an
+arm that trashes one volume before reopening, since that is the case its
+own fix was never tested against.
+
+*What it does not affect.* The floor. System 6.0.8 at 1 MB has been run
+many times today, including two volumes and a Trash, with no bomb — and
+this is System 7 only so far. 7.5.3, 8.1 and 9.2.2 have not been asked.
