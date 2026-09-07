@@ -9,6 +9,17 @@
 # tree, and re-downloading 80 MB because someone cleaned a build is not a
 # reasonable thing to do to anybody.
 #
+# WHAT IT DOES NOT PRODUCE, and the tier that then cannot run:
+#   System41.img    System 4.1, which panel.py --system 4 wants for the
+#                   drag sender.  Nothing here fetches it and nothing
+#                   records where the one that was here came from.  Every
+#                   other file below can be got again by running this; that
+#                   one cannot, which is worth knowing BEFORE something
+#                   removes vmac/ -- and something did, once, by committing
+#                   a symlink at that path.
+#   mv-1M-watch     the instrumented Mini vMac.  Not lost: its source and
+#                   its rebuild notes are a commit on the heap-exp branch.
+#
 #   $MM_VMAC_HOME   (default: vmac/ beside this repository's Makefile)
 #     vMac.ROM          128 KB Macintosh Plus ROM (checksum 4D1F8172)
 #     System6.hfv       System 6.0.8 hard-disk image
