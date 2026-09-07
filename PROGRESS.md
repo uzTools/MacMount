@@ -2309,6 +2309,15 @@ withholds. Both measurements were in §2.15 and are now in
 `MACOS-NOTES.md`, which is where a fact that costs an afternoon belongs;
 the rule they leave behind is in decision 27.
 
+*Corrected the same day, and left standing rather than rewritten.* "2
+alone stops the floor" is what every build that had tried it did, and it
+is not the value: branch `eject-contract` found `drvr_eject` calling
+`PBUnmountVol` on a live volume from inside a Control call, and with that
+call gone 2 runs clean on both systems. Nothing above changes — this
+milestone kept the value at 8 and would have either way — but the reason
+it gives for keeping it is one the next session should not inherit
+whole.
+
 *Why it is worth doing for no visible gain.* Nothing a user can see
 changes, and that was the result wanted: the entry stops lying about its
 own state for the window between the two calls, and any later work that

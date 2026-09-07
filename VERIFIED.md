@@ -1061,6 +1061,40 @@ mounted and read` with the map agreeing with the disk; the ISO says `-57`
 with 46 of 46 blocks compared, which is what this file already records for
 a machine with nothing on it to claim an ISO 9660 volume.
 
+### The ejectable value, on a branch — **a record, not a claim**
+
+Branch `eject-contract`, and nothing here is in the shipping build, which
+announces `diskInPlace = 8`. What it settles is why 2 has always killed
+the floor, which the documents had attributed to the value itself.
+
+| variant | System 6.0.8, Plus, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| `8`, eject unmounts and unplugs — **what ships** | Trash puts the volume away; `eject`, `unmount` | Trash reaches the driver **not at all**; entry stranded |
+| `2`, eject unmounts, then leaves the drive plugged | **froze at the drag**, screen intact | not run |
+| `2`, eject empties the drive and unmounts **nothing** | clean **2 of 2**; `eject`, `diskout`, `unmount`; drive 7 reused | clean, and **the Finder sends the eject** |
+| `$48`, eject as shipped | survives, and inert: Trash does nothing, no call, second image lands on drive 8 | not run |
+
+**Where it dies, from the screen of the frozen machine.**
+`MM_DRVR_SCREEN_MARKS` with a mark inside `drvr_eject`: the eject is
+entered and `PBUnmountVol` never returns. Decision 33's deadlock, reached
+through the value — an ejectable drive is put away medium-first, so the
+eject arrives while the volume is live.
+
+**And the Trash with the panel CLOSED**, which is what decides whether an
+offline volume can be left stranded (decision 18): `panel.py --minrep`
+with `MM_MINREP_TRASH=1`, on the third variant — the volume is **gone**
+from the desktop on both systems, no dimmed icon, the reopened panel
+shows the row back at Mount, and both machines shut down.
+
+**What the runs leave**, and why this is not adopted as it stands: between
+the drag and the next panel visit the entry survives as an empty plugged
+drive **and its mount slot stays in use**, since only `kMMCtlUnmount`
+unplugs it. At the floor that is two slots. The fix is what a real drive
+does — a new mount inserts into an empty entry rather than taking another
+— and it is not written. Not measured on this variant at all: Mac OS 8.1,
+9.2.2, and the probe matrix, which matters because Foreign File Access
+mounts on this same entry.
+
 **What no run here can show is the state itself.** The drive exists with
 no disk in it for the few instructions between `Enqueue` and the byte
 being set, and nothing on the machine looks in that window; what the runs

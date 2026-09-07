@@ -355,10 +355,20 @@ and what tells you when a new situation is the same shape.
     *The two had only ever been varied together, and that is why this is
     worth a line.* The four steps were tried once on top of `diskInPlace
     = 2` and bombed seven runs out of seven; the ordering ALONE changes
-    nothing anybody can see, on either system, and the ejectable value
-    alone stops the floor at the drag. `MACOS-NOTES.md` holds both, and
-    the rule is the general one: change one thing, or a measurement
-    convicts the wrong half.
+    nothing anybody can see, on either system.
+
+    *And then the value's own record turned out to be wrong, which is the
+    better lesson.* "The ejectable value stops the floor" was true of
+    every build that had tried it and is not a property of the value:
+    what stopped the floor was `drvr_eject` calling `PBUnmountVol` on a
+    LIVE volume from inside a Control call, which is decision 33, and it
+    arrives there because an ejectable drive is put away medium-first —
+    the eject comes before the Finder has unmounted anything. With the
+    eject merely emptying the drive, 2 runs clean on both systems and
+    System 7 sends the eject it has never sent us. Measured on branch
+    `eject-contract` and NOT adopted: this build announces 8, and the
+    reasons to are now one fewer than they were. `MACOS-NOTES.md` and
+    `VERIFIED.md` hold the runs.
 28. **The control panel remembers nothing; it asks the machine.** A cdev
     is a code resource thrown away between visits, so there is nowhere to
     keep anything even if it were wise — and it is not, because the state
