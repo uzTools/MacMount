@@ -400,6 +400,16 @@ and what tells you when a new situation is the same shape.
     found, map valid — and produces a volume that is quietly short, which
     is decision 19's failure arriving through a text file.
     `MMImageInfo.fsBytes` is what refuses it.
+
+    **And a candidate that has passed stops being a candidate.** What the
+    panel keeps for a row is the file it would PICK AGAIN, so once the
+    sibling has passed all four checks that file is the *sheet*: it is
+    stored, and captured again by content exactly as a picked one is. The
+    derivation happens once, at load, where the checking already is.
+    Keeping the image instead — and re-deriving the name on every visit —
+    is what let a row go on validating after its sheet had been deleted
+    and then mount the image alone, ending wherever the file ends. The
+    same failure as above, arriving through the fix. PROGRESS.md M68.
 31. **Present what a Macintosh CD drive would have presented, and nothing
     more.** The rule the other presentation decisions turn out to be
     instances of. A multisession disc shows its **last** session, because
@@ -977,7 +987,9 @@ and what tells you when a new situation is the same shape.
     heap begins. Reopening the panel onto one loaded image bombed the
     Finder seven times in eight, for sixty milestones, and every earlier
     attribution was wrong: the drive queue entry, the Trash, the second
-    volume, the mount count, a working directory reference number.
+    volume, the mount count, a working directory reference number, and
+    the sibling cue-sheet probe — that last one measured with the probe
+    compiled out, where the bomb still came on run 1.
 
     *The numbers are the decision, and they were read off the machine
     rather than reasoned about* — `MM_STK_PROBE` and `MM_STK_PAINT` in

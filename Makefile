@@ -524,6 +524,28 @@ maccdev: cdev macapp
 	# than "not a recognised disk image".
 	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.cue
+	# And what that found sheet is worth once the panel has been closed
+	# and opened again, which is the only sequence that tells a
+	# remembered row from a re-derived one (PROGRESS.md M68).  The
+	# sheet is deleted in the Finder between the two visits: the row
+	# has to GO, because the file it would pick again is the sheet.  A
+	# panel that had kept the image instead comes back describing the
+	# whole 646K file as the volume, which is decision 19's short
+	# volume arriving through a text file.
+	#
+	# MM_KEEP_SHEET is the control, and it is not optional: a row that
+	# vanished for some other reason photographs identically, so the
+	# same clicks with the sheet left alone have to bring the row back
+	# — naming both files and describing the 46K track.
+	MM_KEEP_SHEET=1 python3 tools/vmac/panel.py --system 6 --no-prime \
+		--delete-sheet \
+		--image fixtures/cd_mixed_2352.bin \
+		--image-name cd_mixed_2352.bin \
+		--companion fixtures/cd_mixed_2352.cue
+	python3 tools/vmac/panel.py --system 6 --no-prime --delete-sheet \
+		--image fixtures/cd_mixed_2352.bin \
+		--image-name cd_mixed_2352.bin \
+		--companion fixtures/cd_mixed_2352.cue
 
 macprobe: macapp
 	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png

@@ -1002,6 +1002,10 @@ static MMStatus capture_image(short vRefNum, long dirID,
        would be a wrong answer rather than a missing one. */
     cap->cueState      = kMMCueAbsent;
     cap->tracks[0]     = '\0';
+    /* Cleared here and written by mm_mac_capture, which is the only thing
+       that knows whether a sheet was used: this function is called two and
+       three times for one capture, and the last call is the image. */
+    cap->cueName[0]    = 0;
     cap->hostRefusal   = kMMHostOk;
     cap->extentSource  = kMMExtentsFCB;
     cap->fileID        = 0;
@@ -1333,12 +1337,20 @@ static int sibling_cue_name(ConstStr255Param name, Str63 out)
  * unknown (choose the .cue file)" while the sheet sat in the same folder.
  *
  * Returns 1 with *fileIndex set when work->cue is a sheet to mount this
- * file with. cap is scratch here — the caller captures again afterwards
- * either way — but the file it opens is always closed.
+ * file with, and with sheetOut holding the name it derived. cap is
+ * scratch here — the caller captures again afterwards either way — but
+ * the file it opens is always closed.
+ *
+ * The name goes back to the caller because a guess that has been CHECKED
+ * is no longer a guess: it is the file the user would have picked, and
+ * the caller is what decides whether to derive it again next time or keep
+ * it (PROGRESS.md M68).  Deriving it a second time in the caller would
+ * be the same arithmetic in two places, which is how the two come to
+ * disagree.
  */
 static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
                          MMMacWork *work, MMCapture *cap,
-                         uint16_t *fileIndex)
+                         uint16_t *fileIndex, unsigned char *sheetOut)
 {
     Str63       sheetName;
     const char *cueName = (const char *)0;
@@ -1364,8 +1376,12 @@ static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
     if (mm_cue_file_name(&work->cue, *fileIndex, &cueName, &cueLen) != kMMOk)
         return 0;
 
-    return name_eq_nocase((const unsigned char *)cueName, cueLen,
-                          &name[1], name[0]);
+    if (!name_eq_nocase((const unsigned char *)cueName, cueLen,
+                        &name[1], name[0]))
+        return 0;
+
+    pstr_copy(sheetOut, sheetName, 63);
+    return 1;
 }
 
 /*
@@ -1389,6 +1405,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
                         MMCaptureRoute route)
 {
     Str63    imageName;
+    Str63    siblingName;
     uint16_t track = 0, fileIndex = 0, i;
     int      wasSheet = 0;
     MMStatus st;
@@ -1399,11 +1416,16 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
      * an image with no sheet beside it, and that must cost one failed
      * open — not a second extent walk over a file already walked.
      */
-    if (sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex)) {
+    if (sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex,
+                      siblingName)) {
         st = capture_image(vRefNum, dirID, name, work, cap, &work->cue,
                            fileIndex, route, &wasSheet);
-        if (!wasSheet && cap->cueState == kMMCueUsed)
+        if (!wasSheet && cap->cueState == kMMCueUsed) {
+            /* The sheet was used, so it is part of the answer: this
+               capture is not reproducible from the image's name alone. */
+            pstr_copy(cap->cueName, siblingName, 63);
             return st;
+        }
         /* The sheet parsed and named this file, and the bytes at the
            offset it gave disagreed with it.  mm_detect_cue has already
            declined it and the capture below is the one without a sheet,
@@ -1465,6 +1487,11 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
 
     st = capture_image(vRefNum, dirID, imageName, work, cap, &work->cue,
                        fileIndex, route, &wasSheet);
+    /* The sheet the USER picked, recorded the same way as one found
+       beside the image: the two are the same fact by the time anything
+       looks at it, which is what keeps the caller free of the
+       distinction. */
+    pstr_copy(cap->cueName, name, 63);
     if (st == kMMErrIO && cap->file.refNum == 0) {
         /*
          * The sheet names a file that would not open — moved, renamed, or

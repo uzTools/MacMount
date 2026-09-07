@@ -243,6 +243,29 @@ typedef struct {
     MMCueState       cueState;
     char             tracks[MM_TRACKS_TEXT_MIN];
 
+    /*
+     * WHICH SHEET this capture went through, or empty.
+     *
+     * The name only — it is in the same folder as `name` by
+     * construction, whether the user picked it or it was found beside the
+     * image (decision 30a).  Empty for every image captured on its own,
+     * which is the ordinary case.
+     *
+     * It is here because a caller that keeps a location has to keep the
+     * location of THE FILE IT WOULD PICK AGAIN, and once a sibling sheet
+     * has passed all four of 30a's checks that file is the sheet.  A
+     * caller that remembered the image instead would redo the derivation
+     * on every capture for ever — and would go on validating after the
+     * sheet had been deleted, then mount the image alone and quietly
+     * short.  Decision 30a, and PROGRESS.md M68 is the defect it
+     * left open and the runs that closed it.
+     *
+     * The capture itself does not care: it composes the same map either
+     * way, and the file it leaves open is the IMAGE in both cases, which
+     * is what `name`, `vRefNum` and `dirID` go on naming.
+     */
+    Str63            cueName;
+
     MMFileExtentList host;             /* where the file's bytes are      */
     MMImageInfo      info;             /* what the image is               */
     /*

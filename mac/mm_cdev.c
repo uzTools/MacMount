@@ -312,7 +312,35 @@ typedef struct {
        mm_mac_capture wants. */
     short       vRefNum;
     long        dirID;
+    /*
+     * The file the panel would PICK AGAIN, which for a disc described by
+     * a cue sheet is the SHEET and not the image.  Whatever is here is
+     * what capture_row is handed, so the row is captured next time the
+     * way it was captured this time — by content, with nothing derived
+     * from anything (decision 30).
+     *
+     * A .bin whose sheet was found beside it (decision 30a) is stored as
+     * that sheet, once, at load.  The derivation is a one-time act where
+     * 30a already does the checking, and what it buys is that a sheet
+     * deleted between two visits makes the row FAIL to capture rather
+     * than quietly fall back to the image alone — a volume ending
+     * wherever the file ends, which is decision 19 arriving through a
+     * text file.  PROGRESS.md M68.
+     */
     Str63       fileName;
+    /*
+     * And the file the volume's bytes actually come from, which is the
+     * image in both cases: it is what the row is NAMED after, and what
+     * the locked bit beside it is read from.
+     *
+     * DERIVED, never remembered.  It is whatever the last capture left in
+     * MMCapture.name, so it is absent until a row has been captured —
+     * which for a row restored while its volume is mounted is never
+     * (decision 41), and there it comes from the open file the driver is
+     * serving instead.  Empty means "not asked yet", and the row falls
+     * back to naming the file it would pick.
+     */
+    Str63       imageName;
 
     /* What the row shows on its second line, already cut to the width
        the row has: it is 203 pixels wide and holds the container, the
@@ -1193,6 +1221,38 @@ static Boolean row_mounted(const MMRow *r)
     return (Boolean)(r->volRef != 0);
 }
 
+/* Two file names, byte for byte.  Case is not folded: both of these came
+   out of the same catalog on the same volume within one visit, so a
+   difference in case is a difference in file — and the answer is only
+   ever used to decide whether there are two names worth showing. */
+static Boolean same_name(const unsigned char *a, const unsigned char *b)
+{
+    unsigned char i;
+
+    if (a[0] != b[0])
+        return false;
+    for (i = 1; i <= a[0]; i++) {
+        if (a[i] != b[i])
+            return false;
+    }
+    return true;
+}
+
+/*
+ * The file this row's volume comes out of: the image.
+ *
+ * Not the same as the file the row would pick again — for a disc with a
+ * cue sheet those are two files — and it is what the locked bit is read
+ * from, because that bit is a fact about the file a volume comes out of
+ * (decision 35).  Falls back to the row's own file while nothing has
+ * captured it yet, which is the only honest answer at that moment and is
+ * the truth for every row that has no sheet.
+ */
+static const unsigned char *row_image_name(const MMRow *r)
+{
+    return r->imageName[0] != 0 ? r->imageName : r->fileName;
+}
+
 /* A drive queue entry with no volume on it: what the Finder leaves when
    it puts a volume away without telling the driver.  Unmount is the only
    thing that takes it back out. */
@@ -1287,6 +1347,11 @@ static Boolean fcb_row(short refNum, MMRow *out)
     out->dirID       = fcb.ioFCBParID;
     out->fileID      = (uint32_t)fcb.ioFCBFlNm;
     pcopy(out->fileName, name, (unsigned char)(sizeof out->fileName - 1));
+    /* The open file the driver is serving IS the image, whatever named
+       it, so this is the one answer that needs no capture — which is what
+       makes it the answer for a mounted row, where decision 41 forbids
+       one. */
+    pcopy(out->imageName, name, (unsigned char)(sizeof out->imageName - 1));
     /*
      * The IDENTITY is what this has to produce, and the name is not part
      * of it.  Requiring a name here cost the whole of what this function
@@ -1928,8 +1993,32 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
         if (s[0] == 0)
             pcat(s, "(volume)");
     } else {
+        /*
+         * THE FILE BEING USED FIRST, and the image it names after it.
+         *
+         * For a disc described by a cue sheet those are two files, and
+         * which one leads is the whole of what this row says.  The user
+         * may well have picked the `.bin` — that is the mistake decision
+         * 30a exists to be kind about — and a row that led with the image
+         * would show them their own mistake back and never mention the
+         * sheet that corrected it.  So the sheet is named first, because
+         * it is what the panel is going by.
+         *
+         * Both, because either alone is a wrong answer: the sheet alone
+         * is a file they may never have chosen, and the image alone says
+         * nothing about the file the row now depends on being there.
+         * Decision 15's rule that a displayed name is never the identity
+         * is what makes it free to say both — and it puts the truncation
+         * on the second name, so the file being used is the half that is
+         * always whole.
+         */
         pset(s, "");
         pcatp(s, r->fileName);
+        if (r->imageName[0] != 0 && !same_name(r->imageName, r->fileName)) {
+            pcat(s, " (");
+            pcatp(s, r->imageName);
+            pcat(s, ")");
+        }
     }
     (void)item_handle(dlg, base, kRowItem(slot, kRowName), &box);
     fit_line(s, (short)(box.right - box.left));
@@ -2141,14 +2230,23 @@ static void collect_orphans(MMPanel *pan)
  */
 static short row_locked(const MMRow *r)
 {
-    CInfoPBRec ci;
-    Str63      name;
-    short      i;
+    CInfoPBRec           ci;
+    const unsigned char *from;
+    Str63                name;
+    short                i;
 
     if (r->adopted)
         return 0;
-    for (i = 0; i <= r->fileName[0]; i++)
-        name[i] = r->fileName[i];
+    /*
+     * The IMAGE's bit, which for a row described by a cue sheet is not
+     * the row's own file: loading locks the image (decision 35 is about
+     * the file a volume would come out of), so reading the sheet's bit
+     * here would show a tick box that disagreed with what the load had
+     * just done.
+     */
+    from = row_image_name(r);
+    for (i = 0; i <= from[0]; i++)
+        name[i] = from[i];
 
     ci.hFileInfo.ioCompletion = 0;
     ci.hFileInfo.ioNamePtr    = name;
@@ -2326,6 +2424,12 @@ static Boolean describe_row(MMPanel *pan, MMRow *r)
     describe_image(pan, status, image);
     fit_line(image, pan->rowWidth);
     pcopy(r->typeText, image, (unsigned char)(sizeof r->typeText - 1));
+    /* Which file the volume would come out of, from the capture that has
+       just said so.  Derived beside the description and thrown away with
+       it, because a row that is captured again may capture a different
+       file — the sheet is free to name another image than it did. */
+    pcopy(r->imageName, pan->cap.name,
+          (unsigned char)(sizeof r->imageName - 1));
     r->kind = (unsigned char)mm_media_kind(&pan->cap.info);
     mm_mac_capture_close(&pan->cap);
     r->fileLocked = row_locked(r);
@@ -2604,7 +2708,24 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
 
     r->vRefNum = vRefNum;
     r->dirID   = dirID;
-    pcopy(r->fileName, nm, (unsigned char)(sizeof r->fileName - 1));
+    /*
+     * The file to pick again, which is the SHEET when the capture went
+     * through one — whether the user picked it or 30a found it beside the
+     * image the user picked.  This is the one moment the derivation
+     * happens, and after it the row is an ordinary cue-sheet row that
+     * nothing has to guess anything about (decision 30a).
+     *
+     * It is also the only name that survives the visit: what the session
+     * keeps is a location and an identity (decision 41), and one name per
+     * row is what that block holds.  The image's name comes back with the
+     * capture, which is why it is the sheet that has to be the one kept.
+     */
+    pcopy(r->fileName,
+          pan->cap.cueName[0] != 0 ? pan->cap.cueName
+                                   : (const unsigned char *)nm,
+          (unsigned char)(sizeof r->fileName - 1));
+    pcopy(r->imageName, pan->cap.name,
+          (unsigned char)(sizeof r->imageName - 1));
 
     /*
      * And which file that location resolved to, which is what a later
@@ -3032,6 +3153,12 @@ static void do_mount(MMPanel *pan, short index)
         return;
     }
 
+    /* The capture is the newest thing anybody knows about which file this
+       row's volume comes out of, and for a cue-sheet row it is free to be
+       a different file than it was at load. */
+    pcopy(r->imageName, pan->cap.name,
+          (unsigned char)(sizeof r->imageName - 1));
+
     /*
      * writable is decided here, passed, and never remembered (decision
      * 5).  Two things have to agree: the image file is not locked, which
@@ -3420,6 +3547,25 @@ static Boolean reconcile(MMPanel *pan)
             }
 
             ref = mm_mac_mount_file_ref(pan->drvrRef, drives[d]);
+            /*
+             * A row matched to its volume, whose image the panel has
+             * never captured: restored from the session's list with the
+             * mount already up, which decision 41 will not let it read.
+             * The open file the driver is serving answers it without any
+             * read at all, and it is a better answer than a re-read would
+             * have been — it is the file the volume is actually coming
+             * out of, rather than the one a capture would find now.
+             *
+             * It matters for a row whose file is a cue SHEET, where the
+             * name to draw and the locked bit to show are the image's and
+             * the sheet cannot supply either.
+             */
+            if (r != 0 && r->imageName[0] == 0 && ref != 0
+                && fcb_row(ref, &found)) {
+                pcopy(r->imageName, found.fileName,
+                      (unsigned char)(sizeof r->imageName - 1));
+                r->fileLocked = row_locked(r);
+            }
             if (r == 0 && ref != 0 && fcb_row(ref, &found)) {
                 if (found.fileName[0] != 0) {
                     /*

@@ -418,40 +418,6 @@ What is left:
   is what fills the ring; written down because the volume case proves
   the assumption can fail.
 
-### 2.14 A bin/cue pair remembers the wrong file
-
-**`sibling_sheet` derives `Disc.cue` from `Disc.bin` and checks it four
-ways** — it must open, read as cue text by content, parse, have a data
-track, and that track's `FILE` must name the very file the user picked
-(decision 30a). What it does NOT do is remember what it found. The row
-stores the **bin**, so the derivation is redone on every capture, for
-ever, including inside the panel's `initDev` where it opens a second file
-by a guessed name.
-
-**The defect that follows is not hypothetical.** Decision 41 validates a
-remembered row by comparing `fileID` and `hostVRefNum` against what the
-location captures to. Those are the **bin's**. So delete the `.cue`
-between one panel visit and the next and the row still validates — and
-then mounts the bin alone, its first track ending wherever the file ends,
-which is the quietly-short volume decision 30a exists to prevent,
-arriving by the route the fix left open.
-
-*What would close it.* Once the sheet has passed all four checks it IS
-the file the user would have picked, so store THAT: `sibling_sheet` hands
-back the location it validated, `load_file` stores the sheet's name and
-identity, and a reopened panel captures a cue sheet as a cue sheet —
-recognised by content, exactly as a picked one is. The derivation becomes
-a one-time act at load, which is where decision 30a already does the
-checking.
-
-*One thing to keep.* The user picked a `.bin` and would otherwise meet a
-row named `Disc.cue` with no explanation, so the panel should still say
-which file was chosen. Decision 15 cuts both ways here.
-
-*It is not the Finder bomb that used to be listed here.* Measured: with
-the sibling probe compiled out, the
-System 7.0.1 bomb still happens on run 1.
-
 ### 2.15 The drive life cycle is two steps where the machine has four
 
 **A drive appears with a disk already in it, and vanishes with the disk

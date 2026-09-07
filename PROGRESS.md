@@ -2174,3 +2174,98 @@ the panel harness's whole sequence to shutdown (`VERIFIED.md`). MMProbe, an
 application, is 73856. Where the file system will live when it is not
 the probe is `OPEN_ITEMS.md` §2.9's third remaining item, and it is not
 simply the driver.
+
+## M68 — a sheet that has been checked is a file to keep, not a name to derive again
+
+Decision 30a lets the panel derive `Disc.cue` from the `Disc.bin` a user
+picked, and makes the guess safe by never believing it: the sibling has to
+open, read as cue text by content, parse, have a data track, and name that
+very file back. What it did **not** do is remember what it found. The row
+stored the **bin**, so the derivation ran again on every capture — at
+load, at Mount, and inside the panel's `initDev` on every visit.
+
+**The defect that follows is not hypothetical, and it is decision 19's.**
+A restored row is validated by comparing `fileID` and `hostVRefNum`
+against what its location captures to (decision 41), and both of those are
+the *bin's*. So deleting the `.cue` between one visit and the next left
+the row validating perfectly and then mounting the bin alone — its first
+track running to the end of the file, which is the quietly short volume
+30a exists to prevent, arriving by the route the fix left open.
+
+**What a row keeps is now the file it would pick again**, which for a disc
+described by a sheet is the sheet. `mm_mac_capture` hands back the sheet
+it went through — `MMCapture.cueName`, set the same way whether the user
+picked it or `sibling_sheet` found it, because by the time anything looks
+they are the same fact — and `load_file` stores that. The derivation
+becomes a one-time act at load, where 30a already does the checking, and a
+reopened panel captures a cue sheet **as a cue sheet**, by content,
+exactly as a picked one is. A sheet that has gone is then a row that
+cannot capture, and a row that cannot capture drops itself.
+
+**One name became two, because the two questions came apart.** The file a
+row picks and the file its volume comes out of are the same file for
+everything without a sheet and different for everything with one. So
+`MMRow` gained `imageName`, and it is **derived, never remembered**: it is
+whatever the last capture left in `MMCapture.name`. That shape is not an
+aesthetic choice — what survives a visit is the driver's block, which
+holds one location and one identity per row (decision 41) and is System 6
+system heap. Keeping the sheet *as the row's file* costs that block
+nothing; keeping a second name in it would have doubled it.
+
+Two things follow, and both are corrections rather than additions:
+
+- **The row names both, and the sheet leads** — `Disc.cue (Disc.bin)`.
+  Which one leads is the whole of what the row says: the user may well
+  have picked the `.bin`, which is the mistake decision 30a exists to be
+  kind about, and a row that led with the image would show them their own
+  mistake back and never mention the sheet that corrected it. Decision
+  15's rule that a displayed name is never an identity is what makes it
+  free to say both, and either alone is a wrong answer: the image alone
+  says nothing about the file the row now depends on, and the sheet alone
+  is a file the user may never have chosen. It also puts the truncation
+  on the second name, so the file being used is the half that is always
+  whole.
+- **The locked bit follows the image**, which is what decision 35 always
+  meant by "the image file's own locked bit". This was already wrong for a
+  picked sheet: loading locked the image and the tick box read the
+  sheet's bit, so the box disagreed with what the load had just done.
+
+**A mounted row still is not re-read** (decision 41), and it did not need
+to be: the driver hands back the reference number of the file it is
+serving, and `PBGetFCBInfo` turns that into the image's name. The file the
+volume is actually coming out of is a better answer than a fresh capture's
+anyway.
+
+*Runs:* `panel.py --delete-sheet`, a new sequence, on **System 6.0.8 at
+the 1 MB floor** — load `cd_mixed_2352.bin` with its sheet beside it,
+close the panel, trash the `.cue`, empty the Trash, reopen. The row is
+gone; the ring says `loaded 1` then `loaded 0`. **The control is the same
+run against the previous build**, where the row comes back reading "646K"
+with Mount live, and it is what makes the first run mean anything. The
+ordinary System 6 mount run and `--survive` cover the rows that have no
+sheet at all. Host suite green throughout.
+
+**The harness gave up two false results on the way, and the control run
+caught both.** The first dragged the second icon in the window, taking it
+for the sheet; the volume carries two images and the sheet, so the second
+icon is an image, and deleting the image empties the list too — the
+photograph after the drag is what caught it, and `panel.py` now works the
+icon out on the host from the volume's own listing. The second ran three
+runs against **`main`'s cdev**, which building the control had left in
+`build/m68k/MacMount.bin` where the default points; the control's own
+photograph is what said so, because its row came back without the second
+name and this build cannot draw it that way. `panel.py` now prints the
+binary it is booting and refuses a default panel older than its sources,
+while leaving an explicit `--panel` alone — that is how a control run asks
+for another build on purpose.
+
+*Cost:* the cdev is 49768 bytes where `main` measures 49370 — **398 bytes**
+of System 6 system heap, at the floor, with the Finder resident.
+`.MacMount` is byte for byte what it was, 5737 bytes: none of this reaches
+the driver. The two 64-byte names are in the panel's storage and in its
+capture, which are the application heap (decision 42) — and 64 bytes of
+them are on the stack while a capture runs, because `reconcile` builds a
+whole `MMRow` there to ask the File Manager about an open file. That is
+under two per cent of the room decision 42 measured, and the run that
+would find it going wrong is the System 7 one, which is in the list
+above.

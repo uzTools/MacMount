@@ -48,6 +48,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+
+# The cdev a run boots unless it is told otherwise, named because two
+# places need to agree about it: the argument's default and the check
+# that it is not older than the code it is supposed to be.
+DEFAULT_PANEL = os.path.join(REPO, "build", "m68k", "MacMount.bin")
 sys.path.insert(0, HERE)
 
 from run import Display                                    # noqa: E402
@@ -645,7 +650,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              delete_only=False, by_hand=False, both_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
-             fill_only=False, minrep_only=False):
+             fill_only=False, minrep_only=False, sheet_only=False,
+             sheet_slot=0):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1135,6 +1141,28 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
                  TRASH[system][0], TRASH[system][1])
         mac.shot("image-in-the-trash", settle=3.0)
+
+    def trash_sheet():
+        """Put the CUE SHEET in the Trash, and leave the image alone.
+
+        WHICH ICON is worked out on the host, from the volume's own
+        listing, because getting it wrong is a run that passes for the
+        wrong reason: dragging the IMAGE away also empties the list, and
+        the photograph of an empty list looks the same either way.  The
+        first attempt did exactly that — the volume carries two images
+        and the sheet, so the sheet is the THIRD icon and the second one
+        is an image — and the shot after the drag is what caught it.
+
+        The Finder lays an unarranged window out in the volume's own
+        order, which for HFS is the sorted one, so the slot is the
+        sheet's position in that sort.  Icons are 62 pixels apart, six to
+        a row in this window; a run with enough files to wrap is refused
+        on the host rather than photographed.
+        """
+        mac.drag(IMAGE_FILE_ICON[system][0] + ICON_PITCH * sheet_slot,
+                 IMAGE_FILE_ICON[system][1],
+                 TRASH[system][0], TRASH[system][1])
+        mac.shot("sheet-in-the-trash", settle=3.0)
 
     def empty_trash():
         """And delete it, which is the question.
@@ -1809,6 +1837,46 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("desktop", desktop), ("open", open_volume),
                 ("log", log_app)]
 
+    if sheet_only:
+        # The sheet DELETED between one panel visit and the next, which is
+        # the only sequence that can tell a remembered row apart from a
+        # re-derived one — decision 30a, PROGRESS.md M68.
+        #
+        # The image is picked on its own and the sheet is found beside it
+        # (decision 30a), so the row is loaded knowing about the whole
+        # disc: "46K" and a track line, rather than the 646K the file is.
+        # Then the panel is closed, the sheet goes in the Trash, and the
+        # panel is opened again.
+        #
+        # What it asks is what the row does about it, and the two answers
+        # are far apart.  A row that kept the IMAGE re-derives the sheet's
+        # name, does not find it, captures the image alone and comes back
+        # describing a 646K volume that ends wherever the file ends —
+        # decision 19's short volume, arriving through a text file.  A row
+        # that kept the SHEET cannot capture at all and drops itself,
+        # which is the visible half of the fix and the reason this run is
+        # a photograph of an EMPTY list.
+        #
+        # Nothing is mounted, deliberately.  The defect is in what a row
+        # remembers and it is entirely visible in the description; a mount
+        # would need Foreign File Access on the disk and would answer
+        # nothing this does not.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("close", close_panel),
+                 ("volwindow", open_image_volume)]
+        # MM_KEEP_SHEET=1: everything except the deletion, which is the
+        # control this run needs and cannot do without.  A row that
+        # vanished on reopening for some OTHER reason — a location that
+        # stopped resolving, a capture that started failing — would
+        # photograph exactly like the row this run is trying to catch
+        # going.  With the sheet left alone the row has to come BACK, and
+        # to come back describing the 46K track rather than the 646K file.
+        if not os.environ.get("MM_KEEP_SHEET"):
+            steps += [("trashsheet", trash_sheet), ("empty", empty_trash)]
+        return steps + [("reopen", reopen), ("log", log_app)]
+
     if delete_only:
         # The image file being let go, which is the one thing the driver
         # handing its reference number back cannot say — PROGRESS.md M48.
@@ -2215,6 +2283,11 @@ DROP_TARGET = {"4": (240, 262), "6": (240, 262), "7": (240, 262),
 # positions into the catalog.
 SECOND_FILE_ICON = {"4": (170, 100), "6": (170, 100), "7": (100, 88),
                     "7.5": (100, 88)}
+# How far apart the Finder puts two unplaced icons in a window, which is
+# the difference between the two tables above and is used to reach the
+# THIRD one and past it.  Six fit across the window this run opens.
+ICON_PITCH = 62
+ICONS_PER_ROW = 6
 ICON_SCREEN = {"4": ((100, 180), (200, 180)),
                "6": ((100, 180), (200, 180)),
                "7": ((100, 180), (200, 180)),
@@ -2628,6 +2701,15 @@ def photo_tag(args):
         # Most of the reactivate run's clicks again, and a different
         # question at the end of them.
         tag += "-delete"
+    if args.delete_sheet:
+        # The same image and the same sheet as the run above it, and the
+        # opposite half of the question: that one asks what a found sheet
+        # buys, this one asks what happens when it is taken away.
+        tag += "-deletesheet"
+        if os.environ.get("MM_KEEP_SHEET"):
+            # And its control, which is the same clicks without the
+            # deletion and the opposite expected answer.
+            tag += "-kept"
     if args.reuse_boot:
         # A different question from the same image: this is the machine
         # AFTER the extensions were installed by clicking, so it must not
@@ -2638,6 +2720,47 @@ def photo_tag(args):
     if args.keep_extras:
         tag += "-stock"
     return tag
+
+
+def check_panel_fresh(args):
+    """Say which cdev is about to be booted, and refuse a stale one.
+
+    Every photograph this program takes is about a particular build, and
+    nothing in the picture says which.  A run against the wrong binary
+    produces a perfectly ordinary screen — it was the CONTROL run's own
+    screenshot that caught the last one, because the control and the
+    subject had been swapped without either looking wrong.
+
+    So the build is printed, and a DEFAULT panel older than the sources it
+    is built from is refused rather than booted.  An explicit --panel is
+    left alone: the one reason to name a path is to boot a build that is
+    deliberately not this working tree's, which is what a control run is.
+    """
+    where = os.path.abspath(args.panel)
+    when = time.strftime("%H:%M:%S", time.localtime(os.path.getmtime(where)))
+    print("panel: booting %s, %d bytes, built %s"
+          % (where, os.path.getsize(where), when))
+    if where != os.path.abspath(DEFAULT_PANEL):
+        print("panel: --panel was given, so its age is the caller's affair")
+        return
+
+    newest, newest_src = 0.0, None
+    for folder, exts in (("mac", (".c", ".h", ".r", ".S")),
+                         ("driver", (".c", ".h", ".S", ".ld")),
+                         ("src", (".c", ".h")),
+                         ("include", (".h",))):
+        for name in os.listdir(os.path.join(REPO, folder)):
+            if not name.endswith(exts):
+                continue
+            path = os.path.join(REPO, folder, name)
+            if os.path.getmtime(path) > newest:
+                newest, newest_src = os.path.getmtime(path), path
+    if newest > os.path.getmtime(where):
+        raise SystemExit(
+            "panel: %s is older than %s — run `make cdev` first.  A run "
+            "against a stale build photographs a screen that looks "
+            "exactly right and is about somebody else's code."
+            % (where, os.path.relpath(newest_src, REPO)))
 
 
 def main():
@@ -2691,8 +2814,7 @@ def main():
                          "mm_media_kind picks between and they can be "
                          "compared without trusting three separate boots to "
                          "have drawn the panel in the same place")
-    ap.add_argument("--panel", default=os.path.join(REPO, "build", "m68k",
-                                                    "MacMount.bin"))
+    ap.add_argument("--panel", default=DEFAULT_PANEL)
     ap.add_argument("--log-app", default=os.path.join(REPO, "build-mac",
                                                       "MMLog.bin"),
                     help="the companion log reader, put at the root of the "
@@ -2792,6 +2914,19 @@ def main():
                          "made — OPEN_ITEMS.md 2.10.  The only run here "
                          "that reaches the panel's loading path without "
                          "Standard File")
+    ap.add_argument("--delete-sheet", action="store_true",
+                    help="load an image whose cue sheet is found beside it "
+                         "(decision 30a), close the panel, DELETE the "
+                         "sheet in the Finder, and open the panel again — "
+                         "PROGRESS.md M68.  The row has to go, because "
+                         "the file it would pick again is the sheet; a "
+                         "panel that had remembered the image instead "
+                         "comes back describing the whole file as the "
+                         "volume.  Needs --companion, and nothing is "
+                         "mounted.  MM_KEEP_SHEET=1 in the environment "
+                         "is its control: the same clicks with the sheet "
+                         "left where it is, where the row has to come "
+                         "back")
     ap.add_argument("--delete-image", action="store_true",
                     help="mount, tear the mount down, and then have the "
                          "Finder DELETE the image file — PROGRESS.md M48.  "
@@ -2863,6 +2998,17 @@ def main():
             "which is 0.  This build mounts everything read-only and the "
             "checkbox this would tick is inactive.")
 
+    # A run that deleted a sheet the image never had would photograph a
+    # panel doing exactly what it should and prove nothing at all, so the
+    # pair is required here rather than discovered in the picture.
+    if args.delete_sheet and not (
+            args.companion and args.companion.lower().endswith(".cue")
+            and not args.image.lower().endswith(".cue")):
+        raise SystemExit(
+            "panel: --delete-sheet needs an IMAGE in --image and its "
+            "sheet in --companion — the sheet is the file it deletes, "
+            "and the point is that the image was picked without it.")
+
     if args.as_floppy:
         # Before the panel checks: this mode needs neither the cdev nor
         # the log reader, and requiring a build to run it would be a
@@ -2880,6 +3026,7 @@ def main():
     if not os.path.exists(args.panel):
         raise SystemExit("panel: no %s — build it with `make cdev`"
                          % args.panel)
+    check_panel_fresh(args)
     if not os.path.exists(args.log_app):
         raise SystemExit("panel: no %s — build it with `make macapp`"
                          % args.log_app)
@@ -3087,6 +3234,24 @@ def main():
                              "one, and the rows would be off by two"
                              % (len(names), sysname))
         rows = image_rows(imgvol, names, invisible=("Desktop",))
+
+    # And WHICH ICON the sheet is, for the run that deletes it.  Off the
+    # volume's own listing rather than off a coordinate table: the window
+    # holds every image this run put there as well as the sheet, so the
+    # sheet's slot moves with the number of images and a table would have
+    # been right once.  Invisible files take no icon, which is what parts
+    # this from the Standard File rows above.
+    sheet_slot = 0
+    if args.delete_sheet:
+        window = sorted(list_files(imgvol), key=lambda s: s.lower())
+        sheet_slot = window.index(os.path.basename(args.companion))
+        if len(window) > ICONS_PER_ROW:
+            raise SystemExit("panel: %d icons in that window and %d fit "
+                             "across it — the sheet is on the second row "
+                             "and this run aims at the first"
+                             % (len(window), ICONS_PER_ROW))
+        print("panel: the sheet is icon %d of %d in the window"
+              % (sheet_slot + 1, len(window)))
     print("panel: %s on rows %s"
           % (", ".join([EXTFS_FILES[0], IMAGE_NAMES[0]]
                        if args.install else names),
@@ -3127,7 +3292,9 @@ def main():
                                    args.both, args.survive, args.drop,
                                    args.gallery, args.arrives,
                                    args.heap_spike, args.drop_many,
-                                   args.fill, args.minrep):
+                                   args.fill, args.minrep,
+                                   args.delete_sheet,
+                                   sheet_slot=sheet_slot):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

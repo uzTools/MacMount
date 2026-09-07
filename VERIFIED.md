@@ -1745,7 +1745,8 @@ the slot comes back.
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — |
 | a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — "2352-byte CD track, ISO 9660, 46K", "Tracks: 1 data, 2-3 audio, 0:02" | — |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, "Tracks: unknown (choose the .cue file)" | — |
-| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — "46K" and the track line | — |
+| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue (cd_mixed_2352…`, "46K" and the track line | — |
+| the same, and the sheet DELETED between two visits | the row is gone when the panel reopens; the ring says `loaded 1` then `loaded 0` | — |
 | a disc ripped one file per track | `cd_split_data.cue` — "Tracks: 1 data, 2-3 audio elsewhere" | — |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — |
 | **a real 1995 floppy image** | `fixtures/real/Lineshare3.2.image.bin` — mounted, Finder opened `LineShare 3.2`: 12 items, 534K in disk, padlocked | — |
@@ -1802,6 +1803,47 @@ mean something is the row above it: the same `.bin`, in a folder with no
 sheet, still says 646K and "Tracks: unknown". Both runs exist because a
 lookup that always fired and one that never fired would photograph
 identically on the second alone.
+
+**And the row under it is what the panel does when the sheet goes away**,
+which is the only sequence that can tell a remembered row from a
+re-derived one. `panel.py --delete-sheet` loads the `.bin` with its sheet
+beside it, closes the panel, drags the `.cue` to the Trash, empties it and
+opens the panel again. The row is gone: what a row keeps is the file it
+would pick again, and once a sibling sheet has passed decision 30a's four
+checks that file is the sheet.
+
+**The control is the same run against the previous build**, and it is the
+half that makes the first mean anything. There the row comes back
+describing *"2352-byte CD track, ISO 9660, 646K"* — the whole file as the
+volume, with Mount live — which is decision 19's short volume arriving
+through a deleted text file. Same clicks, same fixture, opposite results,
+and the ring says it too: the new panel logs `loaded 1` then `loaded 0`
+where the old one logs `loaded 1` and stops.
+
+**Two attempts at that run photographed a plausible screen about the
+wrong thing, and both are recorded rather than tidied away.** They are
+the same failure at two levels, and neither looked wrong.
+
+The first dragged the SECOND icon in the window, which the run's author
+took for the sheet; the volume carries two images and the sheet, so the
+second icon is an image. Deleting the image empties the list too, and the
+photograph of an empty list looks exactly the same either way. The shot
+*after the drag* caught it — two icons left, and the wrong two — and
+`panel.py` now works the slot out on the host from the volume's own
+listing.
+
+The second ran against **the wrong cdev**. Building the control had left
+`main`'s binary in `build/m68k/MacMount.bin`, which is the default, so
+three runs after it were photographs of `main` wearing this branch's
+name. **The control run is what caught that too**: its row came back
+without the second name, which this build cannot do. `panel.py` now
+prints the binary it is about to boot — path, size and build time — and
+refuses a DEFAULT panel older than the sources it is built from. An
+explicit `--panel` is left alone, because naming one is how a control run
+asks for a build that is deliberately not this tree's.
+
+A run that can only go green is not a result (decision 24), and neither
+is one that can go green two ways.
 
 **One run failed and did not fail again, and that is recorded rather than
 tidied away.** The first attempt at `cd_mixed_2352.bin` with its sheet,

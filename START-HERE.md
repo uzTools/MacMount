@@ -56,7 +56,8 @@ proposed and refused for a reason that is not obvious.
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
 §2.4 writing (parked), §2.7 the log reader, §2.8 image formats, §2.9 the MFS
-boundary, §2.10 dragging a file onto the panel.
+boundary, §2.10 dragging a file onto the panel, §2.15 the drive life
+cycle.
 
 So a section there is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in that file will not find it.
@@ -83,9 +84,9 @@ a machine stops with nothing on the screen.
 | the host volume the image sits on, HFS and HFS+ | M36, M42, M43, M44, M45, M53, M54 |
 | ISO 9660 and High Sierra | M10, M19, M22, M24, M35, M50, M51 |
 | MFS | M25, M54, M55, M66, M67 |
-| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57 |
+| the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57, M68 |
 | dragging a file onto the panel | M58, M59, M60 |
-| cue sheets and mixed-mode discs | M21, M23 |
+| cue sheets and mixed-mode discs | M21, M23, M68 |
 | the log ring and MMLog | M15, M17, M55 |
 | writing and the shadow (parked) | M26, M27, M28 |
 | systems and machines above the Plus | M29, M30, M31, M36, M37, M46 |
