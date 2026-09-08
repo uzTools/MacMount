@@ -1,4 +1,4 @@
-From 72816e87b73ec16a581f7bffacb5e307b3ad9a65 Mon Sep 17 00:00:00 2001
+From 50cff14224c6e3472267776fee46056a3ac49356 Mon Sep 17 00:00:00 2001
 From: jarreboum <3386225+jarreboum@users.noreply.github.com>
 Date: Tue, 8 Sep 2026 14:23:16 +0000
 Subject: [PATCH] Add Drag Manager interface definitions
@@ -49,8 +49,8 @@ exactly that for selectors under 128 and every selector here is under
 header produces.
 ---
  cincludes.rb      |   2 +-
- defs/DragMgr.yaml | 965 ++++++++++++++++++++++++++++++++++++++++++++++
- 2 files changed, 966 insertions(+), 1 deletion(-)
+ defs/DragMgr.yaml | 969 ++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 970 insertions(+), 1 deletion(-)
  create mode 100644 defs/DragMgr.yaml
 
 diff --git a/cincludes.rb b/cincludes.rb
@@ -68,10 +68,10 @@ index 3b7e6c7..fc6d53f 100644
                  f << "#include \"Multiverse.h\"\n"
 diff --git a/defs/DragMgr.yaml b/defs/DragMgr.yaml
 new file mode 100644
-index 0000000..c441580
+index 0000000..84e2fab
 --- /dev/null
 +++ b/defs/DragMgr.yaml
-@@ -0,0 +1,965 @@
+@@ -0,0 +1,969 @@
 +# DragMgr.yaml — Drag Manager interface definitions
 +#
 +# The Drag Manager shipped as an extension for System 7.0/7.1 and as part
@@ -106,7 +106,11 @@ index 0000000..c441580
 +# One detail that matters and is easy to get wrong: Apple's inlines use
 +# MOVEQ (0x70nn), which clears the whole of D0.  `selector-location: D0W`
 +# generates exactly that for selectors under 128, and every selector here
-+# is under 128 — the same shape as AliasDispatch in AliasMgr.yaml.
++# is under 128 - the same shape as AliasDispatch in AliasMgr.yaml.
++#
++# COVERAGE: selectors 0x01 to 0x28, 39 functions, with 0x08 not among
++# them.  Each name carries its own selector, so the absence is a function
++# this file does not declare rather than a number out of step.
 +
 +- typedef:
 +    name: DragRef
