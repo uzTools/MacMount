@@ -40,12 +40,22 @@ WORK = os.path.join(REPO, "build", "installer")
 ROW = [(24 + 158, 28 + 54 + 16 * n) for n in range(4)]
 INSTALL = (24 + 380, 28 + 54)
 DONE = (24 + 380, 28 + 266)
+# The tick box under the description, which is MacMount's alone: with it
+# the panel patches two traps so that files can be dragged onto it, and
+# without it the panel patches nothing.
+DRAG_CHECK = (24 + 30, 28 + 280)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMInstaller.bin"))
+    ap.add_argument("--nodrag", action="store_true",
+                    help="take the tick out and install the panel that "
+                         "patches nothing. What this run is really "
+                         "checking is that the tick box CHANGES WHICH "
+                         "RESOURCE is written: without it, a box that did "
+                         "nothing at all would pass every other run here")
     ap.add_argument("--extfs", action="store_true",
                     help="put Apple's three File Access files on a second "
                          "volume, so the run can install one of them too")
@@ -106,6 +116,24 @@ def main():
             mac.click(*panel.LOG_APP_ICON["6"], count=2)
             mac.shot("installer", settle=10.0)
 
+        def untick_and_leave():
+            """Take the tick out and leave it out."""
+            mac.click(*DRAG_CHECK)
+            mac.shot("no-drag", settle=2.0)
+
+        def untick():
+            """Take the tick out, and photograph what it says instead.
+
+            System 6 has no Drag Manager, so the box comes up TICKED --
+            the default is asked of the machine.  Clicking it is the
+            user overriding that, and the line under the name has to say
+            what they have just chosen.
+            """
+            mac.click(*DRAG_CHECK)
+            mac.shot("no-drag", settle=2.0)
+            mac.click(*DRAG_CHECK)
+            mac.shot("drag-again", settle=2.0)
+
         def install_ours():
             """MacMount itself, which is the row the window opens on.
 
@@ -133,6 +161,7 @@ def main():
             mac.shot("boot-volume-after", settle=4.0)
 
         steps = [("boot", boot_step), ("launch", launch),
+                 ("tick", untick_and_leave if args.nodrag else untick),
                  ("install", install_ours)]
         if args.extfs:
             steps.append(("apple", install_apple))
@@ -159,8 +188,13 @@ def main():
     # would leave a file the Finder draws and the Control Panel cannot
     # open, which is the one failure this run exists to catch.
     if "install" in ran:
-        want = os.path.getsize(os.path.join(REPO, "build", "m68k",
-                                            "MacMount.bin"))
+        # WHICH panel the tick box asked for, and this is the check that
+        # gives the box teeth: the two builds differ by 7472 bytes, so a
+        # tick box that did nothing would install the wrong one and be
+        # caught here rather than passing quietly.
+        want = os.path.getsize(os.path.join(
+            REPO, "build", "m68k",
+            "MacMount-nodrag.bin" if args.nodrag else "MacMount.bin"))
         found = None
         for line in folder_listing(boot, "System Folder"):
             print("   ", line)
@@ -193,7 +227,8 @@ def main():
                              "a %d-byte MacBinary -- a fork that arrived "
                              "short is a control panel that does not open"
                              % (rsrc, want))
-        print("installer: the control panel arrived whole")
+        print("installer: the control panel arrived whole, and it is the "
+              "%s build" % ("no-patches" if args.nodrag else "ordinary"))
 
 
 if __name__ == "__main__":

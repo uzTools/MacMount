@@ -62,13 +62,23 @@ add_dependencies(MMProbe_APPL driver_bin defer_bin)
 # drivers are: Rez's $$read resolves relative to where Rez runs.  And the
 # same trap applies — nothing here expresses "this .r depends on that
 # binary", so the top-level Makefile deletes the Rez output every build.
+# BOTH panels: the ordinary one and the one built without the trap
+# patches.  Rez reads them with $$read and dies -- with a segmentation
+# fault rather than a message -- if one is missing, which is how this
+# comment came to be written.
 set(CDEV_BIN ${CMAKE_CURRENT_BINARY_DIR}/MacMount.bin)
+set(CDEV_BIN_NODRAG ${CMAKE_CURRENT_BINARY_DIR}/MacMount-nodrag.bin)
 add_custom_command(
     OUTPUT ${CDEV_BIN}
     COMMAND ${CMAKE_COMMAND} -E copy
             ${CORE_DIR}/build/m68k/MacMount.bin ${CDEV_BIN}
     DEPENDS ${CORE_DIR}/build/m68k/MacMount.bin)
-add_custom_target(cdev_bin DEPENDS ${CDEV_BIN})
+add_custom_command(
+    OUTPUT ${CDEV_BIN_NODRAG}
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CORE_DIR}/build/m68k/MacMount-nodrag.bin ${CDEV_BIN_NODRAG}
+    DEPENDS ${CORE_DIR}/build/m68k/MacMount-nodrag.bin)
+add_custom_target(cdev_bin DEPENDS ${CDEV_BIN} ${CDEV_BIN_NODRAG})
 
 add_application(MMInstaller mm_installer.c mm_install.c ${CORE_SRC}
                 mm_installer.r)

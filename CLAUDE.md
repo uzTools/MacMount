@@ -838,6 +838,23 @@ and what tells you when a new situation is the same shape.
     by definition the ones this installer installs, so an older MacMount
     is replaced.
 
+    *And the one option it offers, which is about the PATCHES rather
+    than the bytes.* The half of `mac/mm_drag.c` that makes dragging work
+    where there is no Drag Manager is two trap patches and a read of the
+    Finder's heap at a calibrated offset — the most invasive thing this
+    program does. So the installer carries a panel built without it and a
+    tick box to choose, defaulted by asking the machine: unticked where
+    `Gestalt('drag')` says the system has its own, since ours could never
+    run there. **What it removes is the patching, not the dragging** —
+    the receiver is in both builds.
+
+    *It is one source and one resource file, not two panels.* Three
+    guarded calls, and `--gc-sections` drops what nothing reaches: 46642
+    bytes of code resource against 39170. A second implementation is what
+    decision 12 forbids; a second LINK of the same code is not one, and
+    the test that keeps it honest is that both builds are made by every
+    `make cdev` and the installer run checks WHICH ONE landed.
+
     *What the panel keeps is the sentence.* A mount refused for want of
     Foreign File Access or MFS File Access names the installer, which is
     decision 3's rule: the reason goes next to the thing that cannot

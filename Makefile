@@ -318,7 +318,66 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 	    -I$(RETRO68)/RIncludes \
 	    $(CURDIR)/mac/mm_cdev.r -o MacMount.bin -t cdev -c MMnt
 
-cdev: $(M68K_BUILD)/MacMount.bin
+# ---- and the same panel with no trap patches in it ----
+#
+# The sender -- the half of mac/mm_drag.c that makes dragging work where
+# there is no Drag Manager -- is two trap patches and a read of the
+# Finder's heap, and it is the most invasive thing this program does.  So
+# the installer carries a build without it and lets the user say which
+# they want (decision 43).
+#
+# Nothing is #if-ed out here beyond three calls: with those gone the
+# sender is unreachable and --gc-sections drops it, which is why this is
+# a second LINK rather than a second implementation.  -Wno-unused-function
+# for this variant only, because a static function nothing calls is
+# exactly what this build is trying to produce; the ordinary build keeps
+# -Werror with no exemption, so a genuinely unused function is still
+# caught there.
+NODRAG = $(M68K_BUILD)/nodrag
+
+$(NODRAG)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h \
+                     $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
+	@mkdir -p $(NODRAG)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) \
+	    -DMM_DRAG_SENDER=0 -Wno-unused-function -c $< -o $@
+
+$(NODRAG)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h | $(M68K_BUILD)
+	@mkdir -p $(NODRAG)
+	$(M68K_CC) -Imac -DMM_DRAG_SENDER=0 -c $< -o $@
+
+NODRAG_OBJ = $(patsubst $(M68K_BUILD)/mm_drag.o,$(NODRAG)/mm_drag.o,\
+             $(patsubst $(M68K_BUILD)/mm_drag_asm.o,$(NODRAG)/mm_drag_asm.o,\
+             $(CDEV_OBJ)))
+
+$(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) mac/cdev.ld
+	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0 --gc-sections \
+	    $(NODRAG_OBJ) -o $(NODRAG)/cdev_at_0.elf
+	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0x40000 --gc-sections \
+	    $(NODRAG_OBJ) -o $(NODRAG)/cdev_at_40000.elf
+	$(M68K_OC) -O binary $(NODRAG)/cdev_at_0.elf $@
+	$(M68K_OC) -O binary $(NODRAG)/cdev_at_40000.elf $(NODRAG)/moved.bin
+	cmp $@ $(NODRAG)/moved.bin \
+	    || (echo "FAIL: the no-drag cdev is not position-independent" \
+	        >&2; exit 1)
+	python3 tools/check_driver.py --code-resource $(NODRAG)/cdev_at_0.elf
+
+# Rez runs in build/m68k, where $$read finds both binaries -- so the
+# variant's code resource is copied to the name mac/mm_cdev.r reads and
+# put back afterwards.  One .r file, two products: the items, the icon
+# and the driver are the same in both, and a second copy of that resource
+# file is a second thing to keep true.
+$(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
+                                   $(M68K_BUILD)/MacMount-nodrag.cdev \
+                                   $(M68K_BUILD)/MacMount.drvr
+	cp $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.cdev.full
+	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(M68K_BUILD)/MacMount.cdev
+	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
+	    -I$(RETRO68)/RIncludes \
+	    $(CURDIR)/mac/mm_cdev.r -o MacMount-nodrag.bin -t cdev -c MMnt
+	mv $(M68K_BUILD)/MacMount.cdev.full $(M68K_BUILD)/MacMount.cdev
+
+cdev: $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-nodrag.bin
+
 
 # The panel, driven by the mouse on an emulated Macintosh Plus.
 #

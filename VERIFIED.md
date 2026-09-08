@@ -1392,7 +1392,30 @@ a 54528-byte MacBinary — the header and the padding are the difference.
 A copy that lost the fork would leave a file the Finder draws and the
 Control Panel cannot open, which is the failure a screenshot cannot see.
 
-*Two things this run does not say.* It has only run on System 6: the
+**And the one option it offers.** `tools/vmac/installer.py --nodrag`, the
+same machine, with the tick taken out of *Include dragging files onto the
+panel*.
+
+| | with the tick | without it |
+|---|---|---|
+| the box comes up **ticked** on a machine with no Drag Manager | ✓ | ✓ |
+| taking the tick out changes the line under the name | — | ✓ |
+| what lands in the System Folder | 54359 bytes | **46887 bytes** |
+
+**The second column is what gives the tick box teeth.** The two panels
+are one source and one resource file apart — three guarded calls, and
+what `--gc-sections` then drops — so a tick box that did nothing at all
+would pass every other row here and be caught only by this one. 7472
+bytes of the panel are the trap patches (46642 against 39170 of code
+resource); the rest of the difference is the driver and the items, which
+both builds carry.
+
+*What the option removes is the PATCHING, not the dragging.* Where the
+system has a Drag Manager the receiver is in both builds and works in
+both. The default is asked of the machine — unticked where
+`Gestalt('drag')` says there is one, since ours could never run there.
+
+*Two things these runs do not say.* They have only run on System 6: the
 Control Panels folder branch of the destination — the one `_FindFolder`
 answers — has never executed anywhere. And nothing has yet mounted an
 image from a panel this installer put in place; that is two runs, and

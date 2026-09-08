@@ -75,6 +75,15 @@
  */
 static uint8_t gBuf[8192];
 
+/*
+ * The two panels this program carries, in mac/mm_installer.r: the
+ * ordinary one, and the one built without the trap patches.  Same
+ * source, same resource file, three guarded calls apart -- 46642 bytes
+ * of code resource against 39170.
+ */
+#define kCdevRsrc         128
+#define kCdevRsrcNoDrag   129
+
 /* ------------------------------------------------------------------ */
 /* Strings, the way mm_probe.c does them                               */
 /* ------------------------------------------------------------------ */
@@ -201,6 +210,15 @@ static void fit_line(unsigned char *s, short width)
     }
 }
 
+static void set_check(DialogPtr dlg, short base, short which, Boolean on)
+{
+    Rect   box;
+    Handle h = item_handle(dlg, base, which, &box);
+
+    if (h != 0)
+        SetControlValue((ControlHandle)h, (short)(on ? 1 : 0));
+}
+
 /*
  * Geneva 9, for the same reason the panel uses it: this window has
  * sentences in it, and the system font fits about half of one.  The list
@@ -253,9 +271,10 @@ static Boolean have_drag_manager(void)
  * like to move — and released afterwards, because the window stays up
  * and there is no reason to hold it.
  */
-static MMInstallOutcome install_ours(OSErr *errOut)
+static MMInstallOutcome install_ours(Boolean sender, OSErr *errOut)
 {
-    Handle           h = GetResource('MMcd', 128);
+    Handle           h = GetResource('MMcd', (short)(sender ? kCdevRsrc
+                                                            : kCdevRsrcNoDrag));
     MMInstallOutcome how;
     SignedByte       state;
 
@@ -295,6 +314,7 @@ static MMInstallOutcome install_ours(OSErr *errOut)
 #define kChoosePara        9
 #define kChooseDest        10
 #define kChooseRing        11
+#define kChooseDrag        12    /* the one option, and MacMount's alone */
 #define kChooseRowHeight   16
 #define kChooseRowsVisible 7
 
@@ -373,6 +393,7 @@ typedef struct {
     short   sel;                     /* the selected row                 */
     Point   hit;                     /* where the last mouse-down was    */
     Boolean said;                    /* a report is up: leave it alone   */
+    Boolean sender;                  /* install the panel WITH the patches */
 } MMInstallScan;
 
 /*
@@ -775,7 +796,27 @@ static void chooser_para(DialogPtr dlg, const MMInstallScan *scan)
     pcat(s, "  ");
 
     if (mm_pkg_is_ours((uint16_t)pkg)) {
-        pcat(s, "Install puts it where this system keeps control panels.");
+        /*
+         * ONE sentence after the description, never two.  The item is
+         * three lines of Geneva 9 and a StaticText draws nothing after
+         * the line it runs out on (MACOS-NOTES.md) -- which it did here,
+         * ending on the word "dragged".
+         *
+         * The one that goes is where the file will be put, because the
+         * line beside the Install button already says that, in the same
+         * window, at the same moment.  What the tick box does is said
+         * nowhere else.
+         */
+        if (!scan->sender) {
+            pcat(s, have_drag_manager()
+                    ? "This system has a Drag Manager, so the panel needs "
+                      "none of its own."
+                    : "Without the tick it patches no traps, and files "
+                      "cannot be dragged onto it.");
+        } else {
+            pcat(s, "Install puts it where this system keeps control "
+                    "panels.");
+        }
     } else if (scan->here[pkg]) {
         pcat(s, "Restart if you have just put it there.");
     } else if (scan->moot[pkg]) {
@@ -837,6 +878,17 @@ static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
 
     set_enabled(dlg, 0, kInstallDoBtn, install_live(scan));
     set_enabled(dlg, 0, kChooseBtn, choose_live(scan));
+
+    /*
+     * The option is MacMount's and nothing else's, so it is grey while
+     * another row is selected rather than hidden: a control that
+     * disappears takes the explanation with it, and the user cannot ask
+     * what it was.
+     */
+    set_check(dlg, 0, kChooseDrag, scan->sender);
+    set_enabled(dlg, 0, kChooseDrag,
+                (Boolean)(scan->sel >= 0
+                          && mm_pkg_is_ours((uint16_t)scan->sel)));
 
     /* The list, the description and the ring all draw from the
        selection, and none of them is a dialog item the Dialog Manager
@@ -952,7 +1004,7 @@ static void chooser_install(DialogPtr dlg, MMInstallScan *scan,
      * copying, and nowhere else -- which is what mm_pkg_is_ours is for.
      */
     if (mm_pkg_is_ours((uint16_t)scan->sel))
-        how = install_ours(&err);
+        how = install_ours(scan->sender, &err);
     else
         how = mm_install_pkg((uint16_t)scan->sel, vRefNum, dirID,
                              gBuf, (long)sizeof gBuf, &err);
@@ -1053,6 +1105,14 @@ static void run_installer(void)
        the Installer does and what stops the description below being an
        empty frame nobody has done anything to deserve. */
     scan.sel    = 0;
+    /*
+     * Ticked unless this machine has a Drag Manager of its own, in which
+     * case ours can never run and the smaller panel is the right one.
+     * The user may say otherwise -- a panel with the patches in it is
+     * correct on any machine, since mmd_install stands aside where the
+     * system has its own.
+     */
+    scan.sender = (Boolean)!have_drag_manager();
     for (i = 0; i < (short)kMMPkgCount; i++) {
         scan.foundVRef[i] = 0;
         scan.foundDir[i]  = 0;
@@ -1095,6 +1155,12 @@ static void run_installer(void)
 
         if (item == kDoneBtn)
             break;
+        if (item == kChooseDrag) {
+            scan.sender = (Boolean)!scan.sender;
+            scan.said   = false;
+            chooser_refresh(box, &scan);
+            continue;
+        }
         if (item == kChooseList) {
             short row = chooser_row_at(box, scan.hit);
 

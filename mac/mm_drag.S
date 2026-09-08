@@ -97,6 +97,15 @@
 	| independent: 0x09D6 is a fixed place in low memory and does not
 	| move when the resource does, so the two link addresses still
 	| produce identical bytes.
+| Whether the trampolines below are assembled at all.  See mm_drag.c:
+| the installer can build a panel that patches nothing, and these two
+| are what would otherwise keep the whole sender alive through
+| mmd_track.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
+| window it names are written by the Drag Manager receiver too.
+#ifndef MM_DRAG_SENDER
+#define MM_DRAG_SENDER 1
+#endif
+
 	.equ	kWindowList, 0x09D6
 
 	| The drop queue: one entry per file, and as many entries as the
@@ -108,6 +117,7 @@
 	.equ	kDrop,  MMD_DROP_BYTES
 	.equ	kDrops, MMD_MAX_DROPS
 
+#if MM_DRAG_SENDER
 MMD_PATCH:
 	| D0 carries the selector and A0 the parameter block, and both have
 	| to reach the real trap untouched.  Everything used here is saved.
@@ -227,6 +237,7 @@ MMD_FW:
 	| the real trap expects them.
 	move.l	MMD_FW_OLD(%pc),-(%sp)
 	rts
+#endif  /* MM_DRAG_SENDER */
 
 	.align	2
 MMD_FW_OLD:

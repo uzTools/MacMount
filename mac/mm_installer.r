@@ -32,6 +32,20 @@ data 'MMcd' (128, "MacMount") {
 };
 
 /*
+ * And the same panel built without the trap patches -- `make cdev`
+ * produces both, from one source and one .r file, differing by three
+ * guarded calls and what --gc-sections then drops (39170 bytes of code
+ * resource against 46642).
+ *
+ * The user chooses between them with the tick box below, and the
+ * default is asked of the machine: a Macintosh with a Drag Manager of
+ * its own can never run the patches anyway.
+ */
+data 'MMcd' (129, "MacMount, no trap patches") {
+    $$read("MacMount-nodrag.bin")
+};
+
+/*
  * The window: Apple's Installer doing a Custom Install, 464 by 292 on a
  * 512 by 342 screen — the Macintosh Plus, which is the machine to design
  * for.  A bigger screen leaves it up and to the left of centre, which is
@@ -84,7 +98,20 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
     /* 10 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
 
     /* The ring round Install.  Last, so it draws over nothing. */
-    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled }
+    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled },
+
+    /*
+     * The one option in this program, and it belongs to the MacMount row
+     * alone -- grey while anything else is selected, because there is
+     * nothing it could mean for a file of Apple's.
+     *
+     * What it removes is the PATCHING and not the dragging: where the
+     * system has a Drag Manager the panel uses it either way.  Ticked or
+     * not to begin with is asked of the machine (mm_installer.c), since
+     * a Macintosh that has its own can never run ours.
+     */
+    /* 12 */ {272,  16, 288, 300}, CheckBox  { enabled,
+                 "Include dragging files onto the panel" }
     }
 };
 

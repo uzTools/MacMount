@@ -55,6 +55,29 @@
 
 #include "mm_drag.h"
 
+/*
+ * ---- whether the SENDER is built at all ----
+ *
+ * The half of this file that patches traps exists for machines with no
+ * Drag Manager, which is System 6 and a stock 7.0 or 7.1.  It is also
+ * the most invasive thing MacMount does: two trap patches and a read of
+ * the Finder's own heap at an offset calibrated at runtime.
+ *
+ * So the installer can leave it out, and this is the switch it builds
+ * with.  Nothing here is `#if`-ed out by hand beyond the three CALLS
+ * below: with those gone the sender is unreachable, `-ffunction-sections`
+ * put every function in a section of its own, and `--gc-sections` drops
+ * the lot.  The trampolines in mm_drag.S go the same way and for the
+ * same reason -- they are what would otherwise keep `mmd_track` alive.
+ *
+ * **The receiver stays either way.**  Where the system has a Drag
+ * Manager, dragging goes on working: what the option removes is the
+ * patching, not the dragging.
+ */
+#ifndef MM_DRAG_SENDER
+#define MM_DRAG_SENDER  1
+#endif
+
 #define kWindowListAddr  0x09D6L
 
 /* ------------------------------------------------------------------ */
@@ -3165,7 +3188,9 @@ void mmd_install(WindowPtr onto)
         }
         return;
     }
+#if MM_DRAG_SENDER
     patch_install();
+#endif
 }
 
 void mmd_remove(WindowPtr onto)
@@ -3193,7 +3218,9 @@ void mmd_remove(WindowPtr onto)
         }
         return;
     }
+#if MM_DRAG_SENDER
     patch_remove();
+#endif
 }
 
 /*
@@ -3395,6 +3422,7 @@ void mmd_diag(short *out)
 
 void mmd_idle(void)
 {
+#if MM_DRAG_SENDER
     WindowPeek w;
     short      vol = 0;
     long       dir = 0;
@@ -3559,6 +3587,7 @@ void mmd_idle(void)
         else
             sel_click(w, vol, dir);
     }
+#endif
 }
 
 /*
