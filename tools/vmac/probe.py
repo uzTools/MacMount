@@ -143,7 +143,7 @@ def main():
     ap.add_argument("--write", action="store_true",
                     help="REFUSED.  Mounted the image for writing into a "
                          "shadow file beside it and checked what a write "
-                         "did — OPEN_ITEMS 2.4.  The shadow is parked and "
+                         "did — PARKED.md 2.4.  The shadow is parked and "
                          "MMProbe no longer has a write mode, so this says "
                          "so rather than booting a Macintosh to find out")
     ap.add_argument("--fragment", action="store_true",
@@ -159,14 +159,14 @@ def main():
     args = ap.parse_args()
 
     # Refused before a volume is built or a machine is booted.  MMProbe's
-    # write mode went with the shadow (OPEN_ITEMS 2.4); without this, the
+    # write mode went with the shadow (PARKED.md 2.4); without this, the
     # Write marker would be put on the test volume, MMProbe would ignore
     # it, and the run would report an ordinary read-only mount as though
     # it had measured a write.  A run that quietly measures something
     # else is worse than one that stops.
     if args.write:
         raise SystemExit(
-            "probe: --write is gone with the shadow (OPEN_ITEMS 2.4).  "
+            "probe: --write is gone with the shadow (PARKED.md 2.4).  "
             "MMProbe has no write mode, and this run would report a "
             "read-only mount as though it had measured a write.")
 

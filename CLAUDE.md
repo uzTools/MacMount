@@ -543,7 +543,7 @@ and what tells you when a new situation is the same shape.
     `src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched and
     still pass; that is the logic, the expensive half to rebuild. What
     went is the wiring, which is the cheap half and the half that rots.
-    `OPEN_ITEMS.md` §2.4 lists what to reconnect, and `panel.py --write`
+    `PARKED.md` §2.4 lists what to reconnect, and `panel.py --write`
     and `probe.py --write` now refuse rather than mislead.
 
     The rule this leaves is decision 34's pointed the other way: anything
@@ -848,8 +848,8 @@ and what tells you when a new situation is the same shape.
     the receiver is in both builds.
 
     *It is one source and one resource file, not two panels.* Three
-    guarded calls, and `--gc-sections` drops what nothing reaches: 46642
-    bytes of code resource against 39170. A second implementation is what
+    guarded calls, and `--gc-sections` drops what nothing reaches: 43436
+    bytes of code resource against 38998. A second implementation is what
     decision 12 forbids; a second LINK of the same code is not one, and
     the test that keeps it honest is that both builds are made by every
     `make cdev` and the installer run checks WHICH ONE landed.
@@ -903,10 +903,14 @@ Enough orientation to stop a cold session rebuilding something:
   payload, and runs found by descending an extents overflow tree more than
   one leaf deep.
 - **There is a control panel, and it is a list**, driven by the mouse on
-  every tier, including dragging files onto it — several in one gesture
-  on every tier, which on a machine with no Drag Manager means reading
-  the Finder's own selection out of its heap at an offset measured at
-  runtime. The list survives the panel being closed and reopened.
+  every tier, including dragging files onto it — several in one gesture,
+  which on a machine with no Drag Manager means reading the Finder's own
+  selection out of its heap. The offsets that takes are **written down**
+  for System 4.1 and 6.0.8, which agree; System 7.0.1 and 7.1 without
+  Apple's Drag and Drop extension therefore load through Standard File
+  and not by dragging (`PARKED.md` §2.16 is what that cost and what
+  rebuilding it needs). The list survives the panel being closed and
+  reopened.
 - **System 4.1 is a tier now**, for the drag sender and nothing else: it
   is the oldest Finder the sender runs on, so a rule about the Finder
   that only works by accident fails there first, and twice it has.
@@ -918,14 +922,15 @@ not fault on a misaligned word, and a G4 is not a 68000 at all. Every
 claim about alignment or about the 1 MB floor comes from the Plus and only
 from the Plus.
 
-The rest is in five files, and **you are not meant to read them all**.
+The rest is in six files, and **you are not meant to read them all**.
 **Read `START-HERE.md` first** — a routing file holding no facts of its
 own, saying which section of which file a task needs, so that this file
 does not have to carry a second copy of that map. `VERIFIED.md` is what
 has actually been run, `MACOS-NOTES.md` the platform facts whose failure
 mode is a machine that stops, `OPEN_ITEMS.md` what is out of scope and
-what is missing, `PROGRESS.md` what each milestone delivered, `README.md`
-how to build and run.
+what is missing, `PARKED.md` what was built and measured and then taken
+back out, `PROGRESS.md` what each milestone delivered, `README.md` how to
+build and run.
 
 Two of those are not task-scoped: check `VERIFIED.md` before claiming
 anything runs, and grep `MACOS-NOTES.md` before touching the driver or the
@@ -975,7 +980,10 @@ expensive.
   onto the panel's own window is a different thing and is built, both
   ways** — `mac/mm_drag.c` is a Drag Manager receiver where there is one
   and a sender that patches two traps where there is not, chosen by
-  `Gestalt('drag')` and nothing else, both ending in the same call.
+  `Gestalt('drag')` and nothing else, both ending in the same call. The
+  sender is for the Finders that lay their item records out the way 4.1
+  and 6.0.8 do, and refuses rather than guesses on any other — do not
+  make it search for those offsets again without reading §2.16 first.
   **Auto-mount at startup is out of scope**, not queued: an `INIT` is
   resident code in the system heap that holds exactly one mounted volume
   at the floor, and remembering which image to mount is the first

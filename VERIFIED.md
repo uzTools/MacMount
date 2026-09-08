@@ -944,7 +944,7 @@ machine before anything is clicked:
 | `MMProbe --write` on System 7 (no Finder) | every check green |
 
 So writing works on System 7 and the desktop-file conversion does not.
-Not diagnosed further and not worked around — `OPEN_ITEMS.md` §2.4.
+Not diagnosed further and not worked around — `PARKED.md` §2.4.
 
 **What has not run:** a merge, on any tier above `link`.
 
@@ -1387,7 +1387,7 @@ no MacMount on the machine.**
 | **the System Folder holds a file that was not there** | ✓ |
 
 The last row is not a photograph. The boot volume is read back with
-`hdir` afterwards: type `cdev`, creator `MMnt`, **54359 bytes of resource fork**, against
+`hdir` afterwards: type `cdev`, creator `MMnt`, **51153 bytes of resource fork**, against
 a 54528-byte MacBinary — the header and the padding are the difference.
 A copy that lost the fork would leave a file the Finder draws and the
 Control Panel cannot open, which is the failure a screenshot cannot see.
@@ -1401,7 +1401,7 @@ recommends, `--nodrag` clicks the other.
 | the window opens with the recommended row selected | ✓ | ✓ |
 | the right-hand slot says **recommended** on one and **patches nothing** on the other | ✓ | ✓ |
 | the description is the same text on every system | ✓ | ✓ |
-| what lands in the System Folder | 54359 bytes | **46887 bytes** |
+| what lands in the System Folder | 51153 bytes | **46715 bytes** |
 
 **The second column is what gives the choice teeth, and it has already
 earned its keep** — as a tick box it was once drawn, tickable from the
@@ -1642,6 +1642,132 @@ step of both runs hold a point on the path rather than the press.
 vector that is a property of the Finder and one that is a property of the
 window it is drawing in look identical from here, and which of the two it
 is decides whether a fix can learn it once — §2.10.
+
+### And the same drag once the rule was restated
+
+The calibration now asks that a placed item's value differ from the
+catalog by a vector every placed item agrees on — zero being a vector,
+and what System 6 and 4.1 give — and `file_at` adds that vector before it
+compares a catalog position with the pointer. `panel.py --placed` again,
+same two boots, same gesture:
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| a still press on the icon calibrates (`dg13`) | −96 | **−82**, where it was 999 |
+| candidate offsets that were explained (`dg11`, `dg21`) | 1 | 2 — the catalog's frame and the drawn one, and the drawn one is taken |
+| the drag loads the image | ✓ | **✓**, where it was refused |
+| which route answered | the catalog's | **the catalog's** — `dg04`/`dg05` 92,62, translated by 28,16 to 120,78, press local 134,92 inside it |
+| and the row is `A Test.img`, `Raw image, HFS, 800K`, locked | ✓ | ✓ |
+
+The last two rows are the ones with teeth. On 7.0.1 no drag had ever been
+answered by the catalog route, and the press that answers is inside a
+rectangle the machine's own measurement moved.
+
+**Then the same two runs on the SHIPPING build**, no `MM_DRAG_DIAG`
+anywhere in it, because what a diagnostic build proves is what a
+diagnostic build does: the image loads on both, and on 6.0.8 that is the
+1 MB floor with the panel 816 bytes bigger than it was.
+
+**And the two runs that must not have changed**, with the same build:
+`panel.py --drop` on 6.0.8 — `off −96`, the file found in the record at
+`dg14`/`dg15` 80,56, loaded and mounted — and on 7.0.1 — `off −82`,
+`dg14`/`dg15` 120,78, loaded and mounted. Both reproduce the M64 row
+above exactly. Nothing in those runs has a position in the catalog, so
+the new rule reduces to the old one and the vector is never learned at
+all.
+
+*What is NOT shown, and could not be.* Whether the vector belongs to the
+Finder or to the window it is drawing in. The run that would say —
+`--placed --in-folder`, which puts two placed icons in a folder's own
+window so that one press measures both windows at once — was built, and
+the calibration ran on the volume root every time, because **that window
+pairs with no folder at all**: the ring the pairing depends on holds what
+the Finder has asked the File Manager about, and a Finder asks nothing
+about a folder whose volume it read at mount time. That is diagnosed
+rather than inferred — 8 ring slots, all 8 nameable, and a bitmask of
+every selector the patch saw reading 9 and 8 and nothing else — in
+`MACOS-NOTES.md` and §2.10.
+
+*A correction to the first version of this section.* It said neither
+press reached `file_at`, which is true, and gave the pairing as the
+reason, which is not: a CLICK never reaches `file_at` on any machine,
+because `mmd_track` returns early when `StillDown()` is false and only
+records the press for the idle calibration. The pairing failure is the
+IDLE walk's, and that is where it was instrumented.
+
+The code does not depend on the answer either way: the vector is
+remembered against the folder it was measured in and used nowhere
+else.
+
+### A drag out of a FOLDER's window
+
+`panel.py --drop --in-folder` on System 4.1 and 6.0.8, both at 1 MB: a
+folder on the images volume with two images in it, opened with the panel
+already running, and one of them dragged onto the panel. This has never
+worked — the window pairs with no folder, so no press in it was ever
+answered (`MACOS-NOTES.md`) — and it was `OPEN_ITEMS.md` §2.10's last
+item.
+
+| | System 4.1, 1 MB | System 6.0.8, 1 MB |
+|---|---|---|
+| the folder is resolved from the ICON's own record, not from the window (`dg12`, `dg13`) | 18 on volume −2 | 18 on volume −2, which is `Inner` |
+| `file_at` walks that folder and finds the icon under the pointer (`dg02`) | 2 items | 2 items |
+| the drop is recorded for the PANEL's window (`dg10`) | 1 | 1 |
+| the row appears — `C Test.img`, `Raw image, HFS, 800K` | ✓ | ✓ |
+| it mounts, and the Finder lists `Read Me` inside the volume | — | ✓ |
+
+And the ordinary drag, out of a volume's own window, is unchanged on both:
+`dg14`/`dg15` 80,56 and the image loaded and mounted. The record route
+only runs when the pairing has answered nothing, so the path that works
+never enters it.
+
+**What makes a number read out of somebody else's heap safe** is that it
+is checked before it is used: the volume must hold a directory of that ID
+whose NAME is what the window is TITLED, and the item's own name must be
+in that folder. A wrong number names a different folder or none, and the
+press is refused exactly as it was before.
+
+*Two things this run found that were the harness's, not the sender's,
+and both were silent.* A drop is recorded for the window the pointer was
+released over, and a window's port includes the scroll-bar strip along
+its bottom edge — so the drop point that works with one Finder window
+open is inside the FOLDER's window when two are, and the gesture
+vanishes. The run closes the volume's window and aims at the panel's own
+column now. The sender had carried the file and drawn its mark in both of
+the failing runs, which is what said the fault was downstream.
+
+### The sender, once it stopped reconciling three Finders
+
+`panel.py --drop` and `--drop-many` after M73, which writes the record
+offsets down (−96 for the position, 118 for the stride, −77 bit 0x02 for
+the selected flag) instead of searching for them, and drops the System 7
+half that made searching necessary.
+
+| | System 4.1, 1 MB | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|---|
+| the press finds the file in the Finder's record (`dg14`, `dg15`) | 80,56 | 80,56 | — |
+| the image loads and the row appears | ✓ | ✓ | **refused** |
+| two selected icons arrive from ONE gesture (`carry`, `loaded`) | 3, 1 and 2 | 3, 1 and 2 | — |
+| and the Finder drags the icon itself instead | — | — | ✓ |
+| the panel is alive afterwards, list empty, Load Image… live | — | — | ✓ |
+
+The 4.1 and 6.0.8 numbers are the ones the search used to produce, from
+the same runs as M64's table: nothing about those two machines changed
+except that nothing is measured any more.
+
+**The System 7 column is the point of the run, not a failure.** With the
+offsets written down, that Finder's records do not read as records: the
+neighbour test — a real record has another one 118 bytes away whose own
+name−96 is a position too — cannot be passed by a Finder that strides
+120, so the press is declined and the Finder does the ordinary thing with
+it. What was checked is that it declines rather than picks up whatever
+happened to read as a square around the pointer, and that the panel is
+still there afterwards.
+
+*Sizes, since this was the reason for doing it:* the sender is 5,470
+bytes where it was 9,694, the cdev 46,106 where it was 50,486, and 120
+bytes of the saving is blob — the candidate-offset arrays — which is
+resident state at the 1 MB floor.
 
 ### The same drag, through the system's own Drag Manager
 

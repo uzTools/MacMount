@@ -20,8 +20,9 @@ cannot see it.
 
 **The numbers in part 2 are identifiers, not an ordering, and the gaps
 are deliberate.** Source comments and the other documents cite `§2.4` and
-`§2.10` by number, so a section keeps its number for life and a deleted one
-leaves a hole. **Never renumber to close a gap** — it would silently
+`§2.10` by number, so a section keeps its number for life — wherever it
+lives, since a parked one moves to `PARKED.md` and takes its number with
+it — and a deleted one leaves a hole. **Never renumber to close a gap** — it would silently
 re-point every citation at a different item, which is precisely the
 failure the paragraph above is about. A new item takes the next unused
 number.
@@ -186,98 +187,9 @@ anybody noticing.
 
 ## 2. Missing, in the order that unblocks the most
 
-### 2.4 Writing — parked, and what bringing it back costs
-
-Writing is **parked** (decision 36), so everything here describes
-something not in the running program. It is an item because it is meant
-to come back, and decisions 6–11, 17 and 32 are what it does when it
-does. `src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched
-and still pass — the logic, the expensive half. What went is the wiring.
-
-*To reconnect:* give `MMMountSpec` its shadow map, geometry and
-reference number back; give `MMDriver` the second map, the bitmap and the
-promotion buffer; put `shadow_io` and the two `MMBlockIO` callbacks back
-in front of `mm_shadow_read` / `mm_shadow_write`; point
-`drvr_setup_device` at `drvr_write_blocks`; restore
-`mm_mac_shadow_create` / `_discard`; set `MM_WRITE_IMPLEMENTED` to 1,
-which is all the panel needs. The commit that parked it is the archive.
-It spends `MM_MAX_EXTENTS` and `MM_DRVR_BOUNCE_BYTES` again, and **it
-needs a run at the 1 MB floor before it is believed**, because failing
-there is what it did the first time.
-
-What is left, in the order it matters:
-
-- **On System 7, a writable image that already has a `Desktop` file
-  stops the machine.** That Finder converts an old-style desktop file to
-  a database when a writable volume appears, and the conversion bombs
-  before anything is clicked. Read-only on 7 is fine, writable on 6 is
-  fine, writable on 7 with no `Desktop` file is fine, and `MMProbe
-  --write` on 7 — same driver, no Finder — was green throughout. So the
-  driver's I/O is not what is wrong. It was **not** worked around:
-  disabling writing on System 7 would mean testing a system version,
-  which decision 13 forbids and which would be wrong anyway. What would
-  close it is a debugger on the machine at the moment it bombs — which
-  means answering this project's one remaining open question.
-
-- **Merging is not built, so changes are discarded at unmount.** The
-  state machine exists and is tested as pure logic; nothing drives it.
-  **Two costs, and they are not the same size.** Merging in a *later
-  session* needs the shadow to survive an unmount: a header with the
-  base's fingerprint (decision 10), the bitmap written into it, a place
-  in the panel. Merging **at unmount**, which is what a user actually
-  wants, needs none of that — the presence bitmap can be read out of
-  `dCtlStorage` while the volume is still mounted, both files are open
-  so both `MMBlockIO`s are File Manager calls, and `mm_merge_step` moves
-  one cluster per call so the panel can show it happening. Do not read
-  the second cost onto the first.
-
-  The shadow being volume-indexed makes merge-to-a-copy produce a **raw
-  image** whatever the base was. Merging back into a Disk Copy 4.2 file
-  means writing through the container's own map and rewriting the
-  header's checksum — both application-context arithmetic, not the
-  driver's problem.
-
-- **Writing straight to the image is possible and deliberately not
-  done.** The code makes it look free: `shadow_io` is generic over which
-  map it is handed, so a direct write needs no shadow file, no bitmap
-  and no second map. What stops it is decision 1's reasoning — a
-  read/write mount dirties the image *even when the user touches
-  nothing*. The shadow is what makes a mount you did not mean cost
-  nothing.
-
-- **Writes take the synchronous path**, and so do the reads of a
-  shadowed mount, because a written block has to read back as what was
-  written and only the bitmap knows which those are. Decision 14 keeps
-  the synchronous path canonical anyway, and a floppy image — the case
-  that matters — is already fast.
-
-- **The bitmap ceiling was 128 MB** and comes back with the bitmap;
-  whoever reconnects it chooses the number again. Raising it is not
-  worth doing, because a 650 MB image also needs 650 MB free beside it,
-  which is the refusal a user meets first.
-
-- **Contiguity is not knowable in advance.** The VCB counts free blocks
-  but nothing says whether any of them are in one run. A shadow in
-  pieces is discovered rather than predicted, which costs nothing since
-  pieces are fine (decision 32).
-
-- **As many writable mounts as the machine gave mount slots** — the
-  bitmap is a field of the mount, so the array grows with the slots
-  `.MacMount` took at Open.
-
-- **Dragging a writable volume to the Trash leaves the drive queue entry
-  behind on System 6.** That Finder ejects *before* it unmounts, so the
-  eject arrives while the volume is live, which `drvr_eject` must refuse
-  rather than deadlock in. The Finder unmounts anyway; what is left is
-  an entry with no volume, which the panel reports and its Unmount
-  button clears. Closing it properly means the driver finishing an
-  unmount without calling the File Manager, which it cannot do.
-
-- **Nothing chooses the constants at Open time.** `MM_MAX_EXTENTS`,
-  `MM_DRVR_BOUNCE_BYTES` and the bitmap are compile-time numbers, so
-  decision 34's trade against the floor is paid by every machine
-  including the ones with room. Decision 12 would want them chosen from
-  `FreeMem` at Open. Cheap, and nothing depends on it.
+**Parked work is in `PARKED.md`**, with its numbers: §2.4 writing, §2.16
+the drag sender's System 7 half — built, measured on the machine, taken
+back out, and kept in the detail a rebuild would need.
 
 ### 2.7 Companion log reader
 
@@ -344,8 +256,13 @@ before that row is believed.
 ### 2.10 Dropping an image file onto the panel
 
 Built both ways — a Drag Manager receiver where there is one, a sender
-that patches two traps where there is not, chosen by `Gestalt('drag')` —
-and driven by the mouse on every tier. What is left:
+that patches two traps where there is not, chosen by `Gestalt('drag')`.
+Driven by the mouse on System 4.1, 6.0.8, 7.5.3, Mac OS 8.1 and 9.2.2;
+**System 7.0.1 and 7.1 without Apple's extension are `PARKED.md`
+§2.16**, where the sender's System 7 half is parked along with the three
+bullets that used to be here — the catalog's frame, the second kind of
+item record, and what a calibration of eight items could not do. What is
+left:
 
 - **The declarations are ours, and should not have to be.** Retro68
   ships no `Drag.h` — the whole 68K interface is one trap with a
@@ -356,63 +273,3 @@ and driven by the mouse on every tier. What is left:
   Executor, Executor never implemented the Drag Manager, and the
   selector numbers exist nowhere but Apple's header. That is the
   maintainer's call and the patch's commit message puts it to them.
-
-- **On System 7 a machine that has been shut down once refuses every
-  drag.** The System 7 Finder writes `fdLocation` in a frame its own
-  record does not use, and the vector is now measured on the machine
-  rather than reasoned about: **v +28, h +16**, from two placed items, at
-  one offset with no second candidate, `panel.py --placed` and
-  `frame_probe` in `mac/mm_drag.c` (`VERIFIED.md`, `MACOS-NOTES.md`).
-  System 6 is the control and its vector is 0,0.
-
-  *The measurement moved the defect.* This bullet used to say a press
-  beside the icon could take the file, which is true and is the smaller
-  half. What a run found is that `calibrate` cannot settle at all once
-  the catalog holds positions: it wants a placed item's heap value to be
-  exactly what the catalog says and wants some item to be under the
-  pointer, those two are stated in different frames, and with every item
-  in the window placed there is none left to carry the offset. A press
-  standing still on the icon calibrates to nothing and the drag is
-  refused. It has never been seen by a user only because the catalog is
-  written at shutdown, so it takes a second boot to reach — which every
-  machine that is turned off and on again has.
-
-  What closes it is one vector, learned the way the offset is: a placed
-  item matches the catalog value OR the catalog value plus a vector every
-  placed item agrees on, and `file_at`'s catalog hit test adds the same
-  vector before comparing. It cannot be a constant — three Finders
-  disagree about every other offset here, and 6.0.8's is 0,0.
-
-  *One thing to measure first.* A vector that belongs to the Finder and
-  one that belongs to the window it is drawing in look identical from a
-  single window, and only the first can be learned once and used
-  everywhere. Two windows on one machine tell them apart.
-
-- **System 7 keeps a second kind of item record, and the sender cannot
-  read it.** An image window's items have their drawn position a fixed 82
-  bytes before the name, which is what `calibrate` measures and
-  `heap_item_at` reads. The Control Panels folder's items are different:
-  a grid position at a fixed distance from the start of a
-  **variable-length** record, so at a different distance from each name,
-  and no offset before the name reads all of them (`MACOS-NOTES.md`).
-  Nothing in that window can be dragged by the sender, the idle
-  calibration on it settles on an impostor that the next drag from a
-  readable window corrects, and which windows get which kind is not known
-  — the boot volume's root window is a third pattern. What would close it
-  is a heap spike with three windows open at once (the boot root, a
-  folder on the boot volume, a folder on another volume) and the record
-  starts found by their grid positions rather than their names. It is
-  safe as it stands: the failure is a refused drag, never a wrong file.
-
-- **A folder of more than eight unplaced items can only calibrate on
-  the first eight.** `calibrate` reads `kCalItems` names before it
-  sweeps, so a drag from the ninth item alphabetically, with the offset
-  not yet final, has nothing under the pointer among the names it knows
-  and is refused — safely, and only until some press from the first
-  eight has fixed the offset.
-
-- **A folder window opened after the panel, on a volume the Finder has
-  already read and cached**, has no answer. Same shape as the
-  volume-window defect one level down. Not seen, because a folder read
-  is what fills the ring; written down because the volume case proves
-  the assumption can fail.

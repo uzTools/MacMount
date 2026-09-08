@@ -78,8 +78,8 @@ static uint8_t gBuf[8192];
 /*
  * The two panels this program carries, in mac/mm_installer.r: the
  * ordinary one, and the one built without the trap patches.  Same
- * source, same resource file, three guarded calls apart -- 46642 bytes
- * of code resource against 39170.
+ * source, same resource file, three guarded calls apart -- 43436 bytes
+ * of code resource against 38998.
  */
 #define kCdevRsrc         128
 #define kCdevRsrcNoDrag   129

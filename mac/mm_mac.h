@@ -317,7 +317,7 @@ typedef struct {
  * (CLAUDE.md decision 35), because the driver was paying System 6 system
  * heap for a shadow nothing could ask it for.  The logic they were built
  * on — src/mm_shadow.c, src/mm_merge.c and their tests — is still here
- * and still passing; what went is the wiring.  OPEN_ITEMS.md 2.4.
+ * and still passing; what went is the wiring.  PARKED.md 2.4.
  */
 
 /*

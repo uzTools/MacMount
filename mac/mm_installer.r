@@ -34,8 +34,8 @@ data 'MMcd' (128, "MacMount") {
 /*
  * And the same panel built without the trap patches -- `make cdev`
  * produces both, from one source and one .r file, differing by three
- * guarded calls and what --gc-sections then drops (39170 bytes of code
- * resource against 46642).
+ * guarded calls and what --gc-sections then drops (38998 bytes of code
+ * resource against 43436).
  *
  * The user chooses between them with the tick box below, and the
  * default is asked of the machine: a Macintosh with a Drag Manager of

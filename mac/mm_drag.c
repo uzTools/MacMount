@@ -176,9 +176,6 @@ extern short         MMD_ENABLE;
 
 extern unsigned char MMD_FW[];
 extern unsigned long MMD_FW_OLD;
-extern short         MMD_OFF;
-extern short         MMD_OFFOK;
-extern short         MMD_OFFNAMED;
 extern short         MMD_REFUSED;
 extern unsigned char MMD_REFUSED_PT[];   /* two bytes past MMD_REFUSED */
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
@@ -193,23 +190,37 @@ extern long          MMD_WIN;      /* the window drops are kept for */
 #ifdef MM_DRAG_DIAG
 extern short         MMD_DG[];
 /*
- * Twenty-four for the sender, and four more for the OTHER door: what the
- * two handler installs answered, and how many times the system called
- * them.  A drag that does nothing looks the same whether the handlers
- * were refused or the Finder never sent one, and those are opposite
- * things to go and fix.
- *
- * And ten more for the frame the catalog is written in — `frame_probe`
- * below, OPEN_ITEMS.md 2.10 — which are the only ones here that need a
- * catalog with positions in it, so they read 999 in every run that has
- * not been shut down and started again.
+ * Which call to `folder_of` is worth a record, set by the caller rather
+ * than passed as an argument: a parameter would be eighteen bytes of the
+ * SHIPPING cdev spent on something only a diagnostic build reads.
  */
-#define kDgWords  40
+extern short         MMD_DGNOTE;
+/*
+ * What is still in here, after M73 took the calibration out: `dg00` to
+ * `dg03` and `dg09`, `dg14`, `dg15` are what one press saw on its way
+ * through `file_at` — the point, the items walked, which of them the
+ * catalog places, whether the folder came from the icon's own record,
+ * and where the heap said the icon was.  `dg24` to `dg29` are the OTHER
+ * door: what the two Drag Manager handler installs answered and how
+ * often the system called them, because a drag that does nothing looks
+ * the same whether the handlers were refused or the Finder never sent
+ * one.  `dg46` to `dg51` are a window that could not be paired with its
+ * folder, and `dg53` a bitmask of every `_HFSDispatch` selector the
+ * patch has seen.
+ *
+ * The gaps are where the calibration's words were and are left as gaps:
+ * `VERIFIED.md` and `PROGRESS.md` quote the old numbers from runs that
+ * happened, and a word that changed meaning would make those wrong
+ * without making them look wrong.
+ */
+#define kDgWords  54
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
 #define DG(i, v)  (MMD_DG[(i)] = (short)(v))
+#define DG_NOTE(v) (MMD_DGNOTE = (short)(v))
 #define DGINC(i)  (MMD_DG[(i)] = (short)(MMD_DG[(i)] + 1))
 #else
 #define DG(i, v)  ((void)0)
+#define DG_NOTE(v) ((void)0)
 #define DGINC(i)  ((void)0)
 #endif
 
@@ -416,12 +427,67 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
  * heuristic worth keeping unchecked, and this one had no check simply
  * because on System 6 it was never seen to be wrong.
  */
+#ifdef MM_DRAG_DIAG
+/*
+ * What a window that could not be paired looked like at the moment it
+ * could not be.
+ *
+ * Two things could be wrong and they are opposite: the ring never held
+ * the folder (the trap patch did not see the Finder read it), or it did
+ * and the name did not equal the window's title.  A count of what was in
+ * the ring, a count of what could be NAMED out of it, and the first four
+ * characters of both the title and the newest entry's name separate
+ * them.  Characters rather than a string because the log carries numbers.
+ *
+ * Only two callers ask for a record, which is what makes it readable: a
+ * press, and the FRONTMOST window of the idle walk.  The walk calls this
+ * for every window on every null event and failed 82 times in one run,
+ * so a record of the last failure was a record of the desktop.  The
+ * front window is the one the user is looking at and the one a press
+ * would land in, and it is where a window that pairs with nothing shows
+ * itself.
+ *
+ * There is no COUNT of failures any more: the idle walk fails on the
+ * front window on every null event, so a counter changed every time and
+ * the panel logs a word when it changes — it filled the driver's ring by
+ * itself and evicted everything the run was for.  What is here changes
+ * only when the answer does.
+ */
+static void note_unpaired(const unsigned char *title, short slots,
+                          short named, const unsigned char *newest,
+                          long newestDir)
+{
+    short two;
+
+    two = (short)(title[0] >= 4
+                  ? (short)(((unsigned short)title[3] << 8) | title[4])
+                  : 0);
+    MMD_DG[46] = (short)(title[0] >= 2
+                         ? (short)(((unsigned short)title[1] << 8) | title[2])
+                         : 0);
+    MMD_DG[47] = two;
+    MMD_DG[48] = slots;
+    MMD_DG[49] = named;
+    MMD_DG[50] = (short)(newest[0] >= 2
+                         ? (short)(((unsigned short)newest[1] << 8) | newest[2])
+                         : 999);
+    MMD_DG[51] = (short)(newestDir & 0xFFFFL);
+}
+#endif
+
 static long folder_of(WindowPeek w, short *vRefNum)
 {
     const unsigned char *title;
     short idx;
     short i;
     Str255 nm;
+#ifdef MM_DRAG_DIAG
+    Str255 newest;
+    long   newestDir = 0;
+    short  slots = 0, named = 0;
+
+    newest[0] = 0;
+#endif
 
     if (w->titleHandle == 0 || *w->titleHandle == 0)
         return 0;
@@ -481,8 +547,21 @@ static long folder_of(WindowPeek w, short *vRefNum)
 
         if (dir == 0 && vol == 0)
             continue;                   /* an empty slot, not a folder */
+#ifdef MM_DRAG_DIAG
+        slots = (short)(slots + 1);
+#endif
         if (name_of_dir(vol, dir, nm, &dir) != noErr)
             continue;
+#ifdef MM_DRAG_DIAG
+        named = (short)(named + 1);
+        if (newest[0] == 0) {
+            short c;
+
+            for (c = 0; c <= (short)nm[0] && c < 256; c++)
+                newest[c] = nm[c];
+            newestDir = dir;
+        }
+#endif
         if (!same_pstr(nm, title))
             continue;
 
@@ -530,6 +609,10 @@ static long folder_of(WindowPeek w, short *vRefNum)
             return kRootDirID;
         }
     }
+#ifdef MM_DRAG_DIAG
+    if (MMD_DGNOTE)
+        note_unpaired(title, slots, named, newest, newestDir);
+#endif
     return 0;
 }
 
@@ -541,28 +624,41 @@ static long folder_of(WindowPeek w, short *vRefNum)
  * An item whose fdLocation is 0,0 has never been placed by a Finder, and
  * the catalog cannot say where its icon is — but the Finder drew it, so
  * it knows. It keeps the position a fixed distance from the item's NAME
- * in its application heap, and the distance differs by Finder: −96 on
- * System 4.1 and 6.0.8, something else on 7.
+ * in its application heap, and that distance is written down here:
+ * **96 bytes before the name**, on System 4.1 and on 6.0.8, which are
+ * the Finders this sender is for.
  *
- * So the distance is calibrated rather than written down. Take items the
- * catalog DOES have positions for, find their names in the heap, and
- * measure back. An offset that fails to reproduce a position the catalog
- * already states is not the offset, and requiring two items to agree
- * makes a coincidence implausible. Only then is it used for the items the
- * catalog is silent about.
+ * It used to be searched for, because a third Finder disagrees: System
+ * 7.0.1 keeps it at −82, keeps a second position four bytes before that
+ * in another frame, puts the selected flag somewhere else and strides
+ * 120 bytes between records rather than 118.  Reconciling the three cost
+ * about half of this file, and it is parked rather than lost —
+ * `PARKED.md` §2.16 is the record of what it was and what rebuilding
+ * it costs.  System 7 without Apple's Drag and Drop extension therefore
+ * has no drag onto the panel; it has the Load button, and installing
+ * that extension brings the drag back through the receiver instead.
  *
- * This is the most Finder-specific thing here and the only part that
- * reads somebody else's structure. What makes it safe is that it is
- * checked against something the wrong answer cannot pass, and that
- * failing the check simply leaves the item undraggable — which is where
- * it was anyway.
+ * **What makes a constant safe is that it is still checked.** A value
+ * read at this offset has to be a position inside a window and not 0,0
+ * (`sel_record_like`), the icon it describes has to be under the
+ * pointer, and — where the window holds more than one item — the record
+ * has to have a NEIGHBOUR a stride away that reads as a record too.
+ * Three records 118 bytes apart is something a Finder that does not lay
+ * its records out this way cannot produce, so a machine this is wrong
+ * about refuses the drag rather than picking up a file the pointer was
+ * never on.  That is the same shape the search's own corroboration had,
+ * at one offset instead of five hundred.
  */
-/* An icon is 32 by 32.  What fdLocation is the corner OF is the thing
-   this run measures rather than assumes, so the rectangle is derived
-   from it and printed next to it. */
+/* An icon is 32 by 32.  What fdLocation is the corner OF was measured
+   rather than assumed, and the rectangle is derived from it. */
 #define kIconSize    32
 
-#define kCalSpan  512
+/* Where the Finder keeps an item's drawn position, and how far apart it
+   keeps one record and the next.  Measured on System 4.1 and 6.0.8, which
+   agree; MACOS-NOTES.md has the run and PARKED.md §2.16 the third
+   Finder that does not. */
+#define kRecPos    (-96)
+#define kRecStride  118
 
 static const unsigned char *heap_start(void)
 {
@@ -586,435 +682,6 @@ static Boolean name_here(const unsigned char *p, const unsigned char *nm)
     }
     return true;
 }
-
-/*
- * Calibrating without needing a lucky icon position.
- *
- * Searching for one item's Point and tallying was not enough: an item at
- * v=0 is searched for as `00 00 00 hh`, which is everywhere, so on a disk
- * whose icons are all in one row three different offsets "fitted" and
- * nothing could choose between them. Requiring a strongly-placed item
- * fixed that by refusing to answer, which is safe and often useless —
- * a single row is a perfectly ordinary way for a folder to look.
- *
- * So use the information that was being thrown away. A candidate offset
- * does not only have to explain ONE item; it has to explain EVERY item in
- * the window at once:
- *
- *   - for an item the catalog places, the value there must equal it;
- *   - for EVERY item, placed or not, the value must be a position inside
- *     the window that is showing it.
- *
- * The second clause is the new one, and it is the one that does the work,
- * because it applies to the unplaced items too — the very ones a lucky
- * position cannot help with. A coincidental offset has to produce a
- * plausible in-window position for all six items simultaneously, which
- * a stray `00 00 00 hh` will not.
- *
- * Three passes and one sweep of the heap: collect the names, sweep once
- * recording where each name occurs, then test candidates against the
- * occurrences in memory. The sweep is the expensive part and it happens
- * once, at the first drag, in application context.
- */
-#define kCalItems 8
-#define kCalOcc   4
-
-/*
- * ...and the click is the constraint that was being thrown away.
- *
- * On a disk whose icons all sit in one row at v=0, the placed items
- * simply do not determine the offset: three different values fit and
- * nothing can choose. But when this runs, the user has just PRESSED ON
- * THE ICON — so its position is known to within 32 pixels, out of a
- * screen of 512 by 342.
- *
- * That is a far stronger constraint than any placed item's, and it is
- * available exactly when it is needed. So the click picks the candidates
- * and the placed items only have to CORROBORATE one: an offset that puts
- * the pressed icon under the pointer and also reproduces a position the
- * catalog states is not a coincidence anybody needs to worry about.
- *
- * Without a click — calibrating early, before any drag — the old rule
- * still applies and wants three items to agree.
- */
-#ifdef MM_DRAG_DIAG
-/* A position read out of the heap byte-wise, if that address is in it. */
-static Boolean pos_at(long base, short d, Point *out)
-{
-    const unsigned char *q = (const unsigned char *)(base + d);
-
-    if (q < heap_start() || q + 4 > heap_end())
-        return false;
-    out->v = (short)(((unsigned short)q[0] << 8) | q[1]);
-    out->h = (short)(((unsigned short)q[2] << 8) | q[3]);
-    return true;
-}
-
-/*
- * The frame the catalog is written in — OPEN_ITEMS.md 2.10, and a
- * measurement rather than anything the sender acts on.
- *
- * A System 6 Finder writes the record's own numbers, so the catalog and
- * the drawing frame are one thing.  A System 7 Finder does not: the
- * record holds the drawn position and a translation of it four bytes
- * apart, and the catalog gets the translation, so `file_at`'s hit test
- * against a catalog position is off by whatever the translation is.
- * Which of the two a comparison with the pointer needs is exactly the
- * sort of thing three Finders disagree about, so nothing here is
- * written down: this reports every offset at which BOTH placed items
- * differ from what the catalog says by the SAME vector, and what that
- * vector is.
- *
- * Zero is one of the answers and is the interesting one on System 6 —
- * it is the offset at which the record repeats the catalog.  Any other
- * is the translation, and it is what a fix would have to add to a
- * catalog position before the hit test meant anything.
- *
- * Two items, and the same vector demanded of both, for the reason
- * `calibrate` wants two: one item alone makes any four bytes in the
- * heap a candidate, while a stray pair that agrees with a second item's
- * to the word is a thirty-two-bit coincidence.
- *
- * It needs a catalog with positions IN it, which is rarer than it
- * sounds: both Finders write fdLocation back at shutdown and not
- * before, so every run that has not been started a second time on the
- * same volume reports 999 here and has measured nothing.
- */
-static void frame_probe(long (*occ)[kCalOcc], const short *nOcc,
-                        const Point *known, const Boolean *placed,
-                        short nItems)
-{
-    short p0 = -1, p1 = -1, d, ka, kb, i;
-    short nSame = 0, nVec = 0;
-
-    for (i = 0; i < nItems; i++) {
-        if (!placed[i] || nOcc[i] == 0)
-            continue;
-        if (p0 < 0)
-            p0 = i;
-        else if (p1 < 0)
-            p1 = i;
-    }
-    DG(30, (p0 >= 0) ? known[p0].v : 999);
-    DG(31, (p0 >= 0) ? known[p0].h : 999);
-    DG(32, (p1 >= 0) ? known[p1].v : 999);
-    DG(33, (p1 >= 0) ? known[p1].h : 999);
-    DG(34, 999);
-    DG(35, 0);
-    DG(36, 999);
-    DG(37, 999);
-    DG(38, 999);
-    DG(39, 0);
-    if (p1 < 0)
-        return;                          /* fewer than two placed items */
-
-    for (d = (short)-kCalSpan; d <= kCalSpan; d = (short)(d + 2)) {
-        for (ka = 0; ka < nOcc[p0]; ka++) {
-            Point a;
-            short av, ah;
-
-            if (!pos_at(occ[p0][ka], d, &a))
-                continue;
-            av = (short)(a.v - known[p0].v);
-            ah = (short)(a.h - known[p0].h);
-            for (kb = 0; kb < nOcc[p1]; kb++) {
-                Point b;
-
-                if (!pos_at(occ[p1][kb], d, &b))
-                    continue;
-                if ((short)(b.v - known[p1].v) != av
-                    || (short)(b.h - known[p1].h) != ah)
-                    continue;
-                if (av == 0 && ah == 0) {
-                    if (nSame == 0)
-                        DG(34, d);
-                    nSame = (short)(nSame + 1);
-                } else {
-                    if (nVec == 0) {
-                        DG(36, d);
-                        DG(37, av);
-                        DG(38, ah);
-                    }
-                    nVec = (short)(nVec + 1);
-                }
-            }
-        }
-    }
-    DG(35, nSame);
-    DG(39, nVec);
-}
-#endif
-
-static void calibrate(const Rect *bound, short vol, long dir, long dir2,
-                      Boolean pressed, Point clickPt)
-{
-    const unsigned char *heap = heap_start();
-    const unsigned char *end  = heap_end();
-    CInfoPBRec ci;
-    unsigned char names[kCalItems][34];
-    Point      known[kCalItems];
-    Boolean    placed[kCalItems];
-    long       occ[kCalItems][kCalOcc];
-    short      nOcc[kCalItems];
-    short      nItems = 0, idx, i, j, k, d;
-    short      pass;
-    Rect       r;
-
-    if (bound == 0)
-        return;
-    r = *bound;
-
-    /*
-     * Pass one: the items, from as many as TWO folders.
-     *
-     * The folder being dragged from supplies the clicked item; it may
-     * hold nothing else at all — a new folder with one new file in it is
-     * exactly the case this is for — so a second folder is read as well,
-     * purely to corroborate. The offset is a property of the Finder, so
-     * any laid-out folder will do, and the volume root is the one most
-     * likely to be laid out.
-     */
-    for (pass = 0; pass < 2; pass++) {
-        long here = (pass == 0) ? dir : dir2;
-
-        if (here == 0 || (pass == 1 && dir2 == dir))
-            continue;
-    for (idx = 1; idx <= 20 && nItems < kCalItems; idx++) {
-        Point fd;
-
-        for (j = 0; j < (short)sizeof(ci); j++)
-            ((char *)&ci)[j] = 0;
-        ci.hFileInfo.ioNamePtr   = (StringPtr)names[nItems];
-        ci.hFileInfo.ioVRefNum   = vol;
-        ci.hFileInfo.ioDirID     = here;
-        ci.hFileInfo.ioFDirIndex = idx;
-        if (PBGetCatInfoSync(&ci) != noErr)
-            break;
-        if (names[nItems][0] == 0 || names[nItems][0] > 31)
-            continue;
-        /* Invisible items are not drawn, so no position of theirs is in
-           a window and they can only mislead. */
-        if (((ci.hFileInfo.ioFlAttrib & 0x10) != 0)
-            ? ((ci.dirInfo.ioDrUsrWds.frFlags & 0x4000) != 0)
-            : ((ci.hFileInfo.ioFlFndrInfo.fdFlags & 0x4000) != 0))
-            continue;
-        fd = ((ci.hFileInfo.ioFlAttrib & 0x10) != 0)
-             ? ci.dirInfo.ioDrUsrWds.frLocation
-             : ci.hFileInfo.ioFlFndrInfo.fdLocation;
-        known[nItems]  = fd;
-        placed[nItems] = (Boolean)(fd.h != 0 || fd.v != 0);
-        nOcc[nItems]   = 0;
-        nItems = (short)(nItems + 1);
-    }
-    }
-    DGINC(20);
-    DG(8, nItems);
-    DG(9, pressed);
-    if (nItems < 2)
-        return;
-
-    /* Pass two: one sweep of the heap, recording where each name is. */
-    for (; heap + 40 <= end; heap++) {
-        for (i = 0; i < nItems; i++) {
-            if (nOcc[i] >= kCalOcc)
-                continue;
-            if (!name_here(heap, names[i]))
-                continue;
-            occ[i][nOcc[i]] = (long)heap;
-            nOcc[i] = (short)(nOcc[i] + 1);
-        }
-    }
-#ifdef MM_DRAG_DIAG
-    {
-        short cidx = 0;
-
-        DG(22, nOcc[0]);
-        DG(23, (nItems > 1) ? nOcc[1] : -1);
-        for (k = 0; k < 2; k++) {
-            const unsigned char *q;
-
-            DG(16 + k * 2, 999);
-            DG(17 + k * 2, 999);
-            if (k >= nOcc[cidx])
-                continue;
-            q = (const unsigned char *)(occ[cidx][k] + kDgProbe);
-            if (q < heap_start() || q + 4 > heap_end())
-                continue;
-            DG(16 + k * 2, (short)(((unsigned short)q[0] << 8) | q[1]));
-            DG(17 + k * 2, (short)(((unsigned short)q[2] << 8) | q[3]));
-        }
-        DG(11, 0);
-        DG(21, 0);
-        DG(12, 999);
-        DG(13, 999);
-    }
-    frame_probe(occ, nOcc, known, placed, nItems);
-#endif
-
-    /* Pass three: candidate offsets, from any item the catalog places. */
-    /*
-     * A candidate must not be CONTRADICTED, and must be corroborated
-     * three times.
-     *
-     * Requiring every item to agree was too strict: an item whose name
-     * does not turn up in the heap at all — and some do not — makes every
-     * offset fail, and the calibration declines on a disk it could have
-     * read. So an item with no occurrence is passed over rather than
-     * treated as a contradiction, while an item that IS found and does
-     * not fit rejects the offset outright.
-     *
-     * Three corroborations rather than two, because the items that
-     * corroborate weakly (a position at v=0, matched by a common byte
-     * pattern) are exactly the ones that need outnumbering.
-     */
-    for (d = (short)-kCalSpan; d <= kCalSpan; d = (short)(d + 2)) {
-        Boolean all = true, varied = false, seen1 = false;
-        short   agreed = 0, firstH = 0, firstV = 0;
-
-        for (i = 0; i < nItems && all; i++) {
-            Boolean got = false;
-
-            if (nOcc[i] == 0)
-                continue;               /* not visible in the heap */
-
-            for (k = 0; k < nOcc[i] && !got; k++) {
-                const unsigned char *q =
-                    (const unsigned char *)(occ[i][k] + d);
-                short v, h;
-
-                if (q < heap_start() || q + 4 > heap_end())
-                    continue;
-                v = (short)(((unsigned short)q[0] << 8) | q[1]);
-                h = (short)(((unsigned short)q[2] << 8) | q[3]);
-
-                if (placed[i]) {
-                    /* It must be exactly what the catalog says. */
-                    if (h == known[i].h && v == known[i].v)
-                        got = true;
-                } else {
-                    /*
-                     * Nothing to compare against, so it must at least be
-                     * a position inside the window that is showing it —
-                     * and not 0,0, which is the ABSENCE of a position
-                     * and is what this whole path exists to work around.
-                     * Without that clause the search settled on name -
-                     * 98 on System 4.1, where two of three items read
-                     * 0,80 and the third read 0,0: constant enough to be
-                     * wrong and varied enough to pass the test above it.
-                     */
-                    if ((h != 0 || v != 0)
-                        && h >= r.left - 16 && h <= r.right
-                        && v >= r.top - 16 && v <= r.bottom)
-                        got = true;
-                }
-                if (got) {
-                    /*
-                     * And it must not be the same for everything.
-                     *
-                     * Two icons cannot be in one place, so an offset
-                     * where every item reads the SAME position is not
-                     * reading positions.  Measured on System 4.1, where
-                     * name - 104 holds 0x0076,0x0000 in every record —
-                     * the stride, and a zero — which is inside any
-                     * window and satisfied the whole of the rule below.
-                     * The search runs from -512 upwards, so it settled
-                     * on that eight bytes before the real one and every
-                     * icon then read as being at the same spot: no drag
-                     * ever found the file it was on.
-                     *
-                     * This is the difference between a check and a
-                     * plausibility test, and it costs two comparisons.
-                     */
-                    if (!seen1) {
-                        seen1  = true;
-                        firstH = h;
-                        firstV = v;
-                    } else if (h != firstH || v != firstV) {
-                        varied = true;
-                    }
-                }
-            }
-            if (got)
-                agreed = (short)(agreed + 1);
-            else
-                all = false;
-        }
-#ifdef MM_DRAG_DIAG
-        if (all)
-            DGINC(21);
-        if (all && varied)
-            DGINC(11);
-#endif
-        if (!varied)
-            continue;                   /* one position for everything */
-        /*
-         * With a point to go on, SOMETHING has to be under it: one item
-         * in the window has to claim a 32-pixel square out of a screen
-         * of 512 by 342, and the impostor offsets do not.  It earns its
-         * place on System 6.0.8, where the weak rule alone settled on
-         * name - 212 -- 94 bytes into the PREVIOUS record, where every
-         * item reads a different plausible in-window position and
-         * nothing below could tell.  Every drag was then refused,
-         * because no icon was where the sender thought.
-         *
-         * Whether the answer is FINAL depends on what the point is.  A
-         * press that has moved (`pressed`) is a drag, and a drag starts
-         * on the icon it carries -- so an offset that puts an item under
-         * it is corroborated by the gesture itself, and file_at then
-         * takes that very item.  A click at idle may have been on empty
-         * space, where the test runs backwards: at the right offset
-         * nothing is under the pointer and an impostor may put something
-         * there.  Measured on System 6.0.8, a click at 60,106 on nothing
-         * chose -370 and locked, and every drag after it was refused.
-         * So a click's answer is provisional and asks for two agreeing
-         * items, and the next drag asks again.
-         *
-         * It used to be asked once per candidate item, by name, from
-         * inside the drag: thirteen heap sweeps for a press in a folder
-         * of thirteen unplaced items, the Finder stopped behind them.
-         * Photographed on System 7.0.1 still running four seconds after
-         * the button came up.  One sweep per press, and any item.
-         */
-        if (all && (clickPt.h != 0 || clickPt.v != 0)) {
-            Boolean under = false;
-
-            for (i = 0; i < nItems && !under; i++) {
-                for (k = 0; k < nOcc[i] && !under; k++) {
-                    const unsigned char *q =
-                        (const unsigned char *)(occ[i][k] + d);
-                    short v, h;
-
-                    if (q < heap_start() || q + 4 > heap_end())
-                        continue;
-                    v = (short)(((unsigned short)q[0] << 8) | q[1]);
-                    h = (short)(((unsigned short)q[2] << 8) | q[3]);
-                    if (clickPt.h >= h && clickPt.h < h + kIconSize
-                        && clickPt.v >= v && clickPt.v < v + kIconSize)
-                        under = true;
-                }
-            }
-            if (under)
-                DG(12, d);
-            if (under && agreed >= (pressed ? 1 : 2)) {
-                MMD_OFF = d;
-                MMD_OFFOK = 1;
-                MMD_OFFNAMED = pressed;
-                DG(13, d);
-                return;
-            }
-            continue;
-        }
-
-        if (all && agreed >= 3) {
-            MMD_OFF = d;
-            MMD_OFFOK = 1;
-            MMD_OFFNAMED = 0;           /* provisional — see below */
-            DG(13, d);
-            return;
-        }
-    }
-}
-
 
 /* ------------------------------------------------------------------ */
 /* Which icons are selected                                            */
@@ -1072,28 +739,7 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
  * existed.
  */
 
-extern long          MMD_SELLO;     /* the records live between these */
-extern long          MMD_SELHI;
-extern long          MMD_SELDIR;    /* ...for this folder */
-extern short         MMD_SELVOL;
-extern short         MMD_CALVOL;    /* the folder idle last swept for, */
-extern long          MMD_CALDIR;    /* ...with no click to go on */
-extern short         MMD_SELSTR;    /* one record to the next */
-extern short         MMD_SELOFF;    /* the flag, relative to the name */
-extern short         MMD_SELMASK;
-extern short         MMD_SELVAL;
-extern short         MMD_SELOK;
-extern short         MMD_SELN;      /* moments that have agreed */
-extern short         MMD_SELSET;    /* what was selected at the last one */
-extern unsigned char MMD_SELCAND[]; /* one bit per offset still standing */
-extern unsigned char MMD_SELMSK[];  /* ...the bit each one says is the flag */
-extern unsigned char MMD_SELVBIT[]; /* ...and whether set means selected */
-extern long          MMD_CLICK;     /* a press waiting to be made sense of */
-extern short         MMD_CLICKSH;
-extern short         MMD_CLICKCAL;
-extern unsigned char MMD_CLICKLAST[];
 extern long          MMD_DRAGMB;  /* the press a drag was made of */
-extern long          MMD_CLICKMB; /* ...and the one waiting to be weighed */
 extern short         MMD_LASTN;   /* what the last gesture carried */
 /*
  * How far the last press got, which is the only window there is into a
@@ -1103,15 +749,13 @@ extern short         MMD_LASTN;   /* what the last gesture carried */
 extern short         MMD_STEP;
 extern short         MMD_SEQ;
 
-#define kSelSpan   96      /* offsets before the name that are searched   */
-#define kSelItems  8       /* items one moment may weigh, and the sweep's */
 #define kSelWalk   64      /* records stepped over from the pressed one   */
 
 /*
  * Does this look like an item record at all?
  *
  * A Pascal string of a length an HFS name can have, with a position
- * MMD_OFF before it that is somewhere on a screen.  It is not proof and
+ * kRecPos before it that is somewhere on a screen.  It is not proof and
  * is not meant to be: what makes a name taken from here safe to act on
  * is the File Manager being asked whether the folder really holds it,
  * which happens before any of them is recorded as a drop.
@@ -1125,7 +769,7 @@ static Boolean sel_record_like(const unsigned char *nm)
         return false;
     if (nm[0] == 0 || nm[0] > 31)
         return false;
-    q = nm + MMD_OFF;                    /* MMD_OFF is negative */
+    q = nm + kRecPos;                    /* kRecPos is negative */
     if (q < heap_start() || q + 4 > heap_end())
         return false;
     v = (short)(((unsigned short)q[0] << 8) | q[1]);
@@ -1139,7 +783,7 @@ static Boolean sel_record_like(const unsigned char *nm)
    coordinates — the same four bytes heap_item_at tests. */
 static void sel_record_pos(const unsigned char *nm, Point *out)
 {
-    const unsigned char *q = nm + MMD_OFF;
+    const unsigned char *q = nm + kRecPos;
 
     out->v = (short)(((unsigned short)q[0] << 8) | q[1]);
     out->h = (short)(((unsigned short)q[2] << 8) | q[3]);
@@ -1177,16 +821,19 @@ static const unsigned char *sel_record(const unsigned char *want,
                                       Point at)
 {
     const unsigned char *p;
-    const unsigned char *lo = (const unsigned char *)MMD_SELLO;
-    const unsigned char *hi = (const unsigned char *)MMD_SELHI;
+    const unsigned char *lo = heap_start();
+    const unsigned char *hi = heap_end();
 
-    if (!MMD_OFFOK || MMD_SELSTR <= 0 || lo == 0 || hi <= lo)
-        return 0;
-    for (p = lo; p <= hi; p += MMD_SELSTR) {
+    /*
+     * One sweep of the heap.  It used to step through a REGION measured
+     * beforehand — where this folder's records were found to live — and
+     * that region was the other half of what the calibration bought.
+     * A sweep costs the same as the one `heap_item_at` already makes and
+     * needs nothing to have happened first.
+     */
+    for (p = lo; p + 34 <= hi; p++) {
         Point pos;
 
-        if (p < heap_start() || p + 34 > heap_end())
-            continue;
         if (!name_here(p, want) || !sel_record_like(p))
             continue;
         sel_record_pos(p, &pos);
@@ -1198,349 +845,32 @@ static const unsigned char *sel_record(const unsigned char *want,
     return 0;
 }
 
-/* What the calibrated byte says about this record. */
+/*
+ * Whether the Finder has this item selected.
+ *
+ * 77 bytes before the name, bit 0x02, on System 4.1 and 6.0.8 alike —
+ * written down here for the same reason the position is, and measured
+ * the same way (`MACOS-NOTES.md`, the twelve heap dumps).  There is no
+ * selection list anywhere else: the fact is in the item's own record.
+ *
+ * System 7.0.1 puts it 63 bytes before the name as bit 0x08 of a byte
+ * that is otherwise 0x80, which is why this used to be learned from a
+ * click and a shift-click rather than written down — `PARKED.md`
+ * §2.16.
+ */
+#define kSelOff  (-77)
+#define kSelBit  0x02
+
 static Boolean sel_is_set(const unsigned char *nm)
 {
     const unsigned char *q;
 
-    if (!MMD_SELOK || nm == 0)
+    if (nm == 0)
         return false;
-    q = nm + MMD_SELOFF;
+    q = nm + kSelOff;
     if (q < heap_start() || q >= heap_end())
         return false;
-    return (Boolean)((short)(*q & (unsigned char)MMD_SELMASK) == MMD_SELVAL);
-}
-
-/*
- * Where this folder's records are, and how far apart they are.
- *
- * One sweep of the heap for as many names as kSelItems, which is
- * calibrate's pass two in a different hat and for the same reason: a
- * sweep per name is a sweep too many.  It runs at IDLE and only when the
- * folder is not the one it ran for last.
- *
- * The stride is measured rather than assumed — 118 on two Finders and
- * 120 on a third — as the smallest gap between two records found, and it
- * is refused unless every record found sits a whole number of strides
- * from the first.  A stride that cannot say where all of them are is not
- * the stride.
- */
-static void sel_region(short vol, long dirID)
-{
-    CInfoPBRec ci;
-    unsigned char names[kSelItems][34];
-    long          found[kSelItems];
-    const unsigned char *heap = heap_start();
-    const unsigned char *end  = heap_end();
-    short idx, i, j, n = 0, got = 0;
-    long  lo = 0, hi = 0, stride = 0, span;
-
-    MMD_SELLO = 0;
-    MMD_SELHI = 0;
-    MMD_SELSTR = 0;
-    MMD_SELVOL = vol;
-    MMD_SELDIR = dirID;
-    if (!MMD_OFFOK || dirID == 0)
-        return;
-
-    for (idx = 1; idx <= 40 && n < kSelItems; idx++) {
-        for (j = 0; j < (short)sizeof(ci); j++)
-            ((char *)&ci)[j] = 0;
-        ci.hFileInfo.ioNamePtr   = (StringPtr)names[n];
-        ci.hFileInfo.ioVRefNum   = vol;
-        ci.hFileInfo.ioDirID     = dirID;
-        ci.hFileInfo.ioFDirIndex = idx;
-        if (PBGetCatInfoSync(&ci) != noErr)
-            break;
-        if (names[n][0] == 0 || names[n][0] > 31)
-            continue;
-        if (((ci.hFileInfo.ioFlAttrib & 0x10) != 0)
-            ? ((ci.dirInfo.ioDrUsrWds.frFlags & 0x4000) != 0)
-            : ((ci.hFileInfo.ioFlFndrInfo.fdFlags & 0x4000) != 0))
-            continue;                     /* invisible: never drawn */
-        found[n] = 0;
-        n = (short)(n + 1);
-    }
-    if (n < 2)
-        return;                           /* nothing to measure a stride on */
-
-    for (; heap + 34 <= end; heap++) {
-        for (i = 0; i < n; i++) {
-            if (found[i] != 0)
-                continue;
-            if (!name_here(heap, names[i]) || !sel_record_like(heap))
-                continue;
-            /*
-             * No comparison with the catalog here, and that is not
-             * laziness: the Finder writes an icon's position back to the
-             * catalog when it feels like it, which is why heap_item_at
-             * exists at all, so during a session the catalog is very often 0,0
-             * for an icon the user has just moved.  What checks this set
-             * is the STRIDE below — records that are not a whole number
-             * of strides apart are not one array — and what keeps a decoy
-             * out of it is sel_record_like refusing a position of 0,0.
-             */
-            found[i] = (long)heap;
-            got = (short)(got + 1);
-        }
-    }
-    if (got < 2)
-        return;
-
-    for (i = 0; i < n; i++) {
-        if (found[i] == 0)
-            continue;
-        if (lo == 0 || found[i] < lo)
-            lo = found[i];
-        if (found[i] > hi)
-            hi = found[i];
-    }
-    for (i = 0; i < n; i++) {
-        long d;
-
-        if (found[i] == 0)
-            continue;
-        d = found[i] - lo;
-        if (d > 0 && (stride == 0 || d < stride))
-            stride = d;
-    }
-    if (stride <= 0 || stride > 1024)
-        return;
-    /*
-     * Every record found has to sit a whole number of strides from the
-     * first, or the gap measured is not the gap.
-     *
-     * By subtraction rather than by a remainder: `%` on a long is
-     * __modsi3, which lives in libgcc, which this code resource does not
-     * link and could not safely link — the same reason the decimal
-     * printing here is done in shorts.  The same goes for the span
-     * below, which is added up rather than multiplied.
-     */
-    for (i = 0; i < n; i++) {
-        long d = found[i] - lo;
-
-        if (found[i] == 0)
-            continue;
-        while (d >= stride)
-            d -= stride;
-        if (d != 0)
-            return;                       /* not one array, or not that gap */
-    }
-
-    span = 0;
-    for (i = 0; i < kSelWalk; i++)
-        span += stride;
-
-    /*
-     * The bounds stay ON the grid — a whole number of strides either side
-     * of a record that is certainly one — because sel_record steps the
-     * grid from MMD_SELLO and a few bytes of slack would put every step
-     * between two records instead of on one.
-     */
-    MMD_SELSTR = (short)stride;
-    MMD_SELLO  = lo - span;
-    MMD_SELHI  = hi + span;
-}
-
-/*
- * One moment: the items believed selected are known, so the flag is
- * whichever offset agrees.
- *
- * Agreement is asked BITWISE rather than of the whole byte, because on
- * System 7 the flag is one bit of a byte whose other bits are set.  A
- * bit qualifies if it is the same across every selected item, the same
- * across every unselected one, and different between the two.
- *
- * And it must be ONE bit.  Two bits moving together is more likely to be
- * half a coordinate than a flag — it is what a position at v=80 looks
- * like when the two selected icons happen to share a row — and the cost
- * of refusing a real flag that used more than one bit is the drag we
- * already have.
- */
-static void sel_moment(const unsigned char **recs, short n, unsigned short set)
-{
-    short k, i, alive = 0, only = -1;
-
-    /*
-     * Once the flag is known, no further moment is weighed — and this is
-     * the rule that makes the calibration survive a session rather than
-     * any of the care taken over which presses become moments.
-     *
-     * A moment can only ever narrow the field, so after the field is one
-     * offset wide there is nothing left for a true one to do; all a
-     * further moment can do is disagree, and disagreeing throws the
-     * answer away.  **The disagreeing ones are the ones that arrive.**
-     * Measured on all three Finders: the press that becomes a drag is
-     * seen as a click, before the drag on System 6.0.8 and 7.0.1 and
-     * after it on all three, and the moment it makes says the icon under
-     * the pointer is the whole selection when the Finder still has two
-     * inverted.  Each guard against that held on the tier it was written
-     * for and let another tier through — `Button` reported the button up
-     * with a finger on it, `StillDown` answers about the queue, and the
-     * Finder's repeat asks do not agree about the point.
-     *
-     * So the question is turned round.  A moment that agrees with nothing
-     * at all is likelier to be a bad moment than proof that two agreeing
-     * moments were both wrong, and treating it as proof is what emptied
-     * the candidate set a second after it filled.  The offset is a
-     * property of the FINDER and does not change while it is running,
-     * so there is nothing to re-learn.
-     */
-    if (MMD_SELOK)
-        return;
-
-    if (MMD_SELN == 0) {
-        for (k = 0; k < (short)(kSelSpan / 8); k++) {
-            MMD_SELCAND[k] = 0xFF;
-            MMD_SELVBIT[k] = 0;
-        }
-        for (k = 0; k < kSelSpan; k++)
-            MMD_SELMSK[k] = 0;
-    }
-
-    for (k = 0; k < kSelSpan; k++) {
-        short off = (short)(k - kSelSpan);       /* -96 .. -1 */
-        unsigned char andS = 0xFF, orS = 0, andU = 0xFF, orU = 0;
-        Boolean haveS = false, haveU = false, kill = false;
-        unsigned char m;
-
-        if ((MMD_SELCAND[k >> 3] & (unsigned char)(1u << (k & 7))) == 0)
-            continue;                            /* already ruled out */
-
-        for (i = 0; i < n; i++) {
-            const unsigned char *q;
-            unsigned char b;
-
-            if (recs[i] == 0)
-                continue;
-            q = recs[i] + off;
-            if (q < heap_start() || q >= heap_end()) {
-                kill = true;
-                break;
-            }
-            b = *q;
-            if ((set & (unsigned short)(1u << i)) != 0) {
-                andS = (unsigned char)(andS & b);
-                orS  = (unsigned char)(orS | b);
-                haveS = true;
-            } else {
-                andU = (unsigned char)(andU & b);
-                orU  = (unsigned char)(orU | b);
-                haveU = true;
-            }
-        }
-
-        if (!kill && haveS && haveU) {
-            /*
-             * Both kinds present, so this moment can SAY which bit the
-             * flag is: one that is the same across every selected item,
-             * the same across every unselected one, and different
-             * between the two.
-             */
-            m = (unsigned char)(~(andS ^ orS) & ~(andU ^ orU)
-                                & (andS ^ andU));
-            if (m == 0 || (m & (unsigned char)(m - 1)) != 0) {
-                kill = true;                     /* nothing, or not one bit */
-            } else {
-                unsigned char was = MMD_SELMSK[k];
-                short         vb  = (short)((andS & m) ? 1 : 0);
-                short         old = (MMD_SELVBIT[k >> 3]
-                                     & (unsigned char)(1u << (k & 7))) ? 1 : 0;
-
-                if (was != 0 && (was != m || old != vb)) {
-                    kill = true;                 /* it said otherwise before */
-                } else {
-                    MMD_SELMSK[k] = m;
-                    if (vb)
-                        MMD_SELVBIT[k >> 3] =
-                            (unsigned char)(MMD_SELVBIT[k >> 3]
-                                            | (unsigned char)(1u << (k & 7)));
-                    else
-                        MMD_SELVBIT[k >> 3] =
-                            (unsigned char)(MMD_SELVBIT[k >> 3]
-                                            & ~(unsigned char)(1u << (k & 7)));
-                }
-            }
-        } else if (!kill) {
-            /*
-             * Everything selected, or nothing.  Such a moment cannot say
-             * which bit the flag is — but it is still a CONSTRAINT, and
-             * on a folder of two items it is the one that decides.
-             *
-             * The natural way to pick two files is a click and then a
-             * shift-click, and after the shift-click there is no
-             * unselected item left to compare against.  Treating that as
-             * teaching nothing cost the calibration the whole two-item
-             * case; treating it as "every item must now read the same,
-             * and read SELECTED" takes the five candidates the click
-             * leaves down to one.  Measured against the heap dumps on
-             * System 4.1 and 7.0.1 before it was written: five to one,
-             * and three to one.
-             */
-            unsigned char first = 0;
-            Boolean       got = false;
-            short         want = (set != 0) ? 1 : 0;
-
-            for (i = 0; i < n && !kill; i++) {
-                const unsigned char *q;
-                unsigned char b;
-
-                if (recs[i] == 0)
-                    continue;
-                q = recs[i] + off;
-                if (q < heap_start() || q >= heap_end()) {
-                    kill = true;
-                    break;
-                }
-                b = *q;
-                if (MMD_SELMSK[k] != 0) {
-                    short vb = (short)((b & MMD_SELMSK[k]) ? 1 : 0);
-                    short sv = (MMD_SELVBIT[k >> 3]
-                                & (unsigned char)(1u << (k & 7))) ? 1 : 0;
-
-                    if ((vb == sv) != (want != 0))
-                        kill = true;
-                } else if (!got) {
-                    first = b;
-                    got = true;
-                } else if (b != first) {
-                    kill = true;             /* not all reading the same */
-                }
-            }
-        }
-
-        if (kill)
-            MMD_SELCAND[k >> 3] =
-                (unsigned char)(MMD_SELCAND[k >> 3]
-                                & ~(unsigned char)(1u << (k & 7)));
-    }
-
-    MMD_SELN = (short)(MMD_SELN + 1);
-
-    for (k = 0; k < kSelSpan; k++) {
-        if ((MMD_SELCAND[k >> 3] & (unsigned char)(1u << (k & 7))) != 0) {
-            alive = (short)(alive + 1);
-            only  = k;
-        }
-    }
-    if (alive == 0) {
-        MMD_SELN  = 0;                   /* nothing explains it: start again */
-        MMD_SELOK = 0;
-        return;
-    }
-    /*
-     * One offset left, two moments to have left it, and one of those
-     * moments must have NAMED the bit: two one-group moments can narrow
-     * the field without ever saying what selected reads as.
-     */
-    if (alive == 1 && MMD_SELN >= 2 && MMD_SELMSK[only] != 0) {
-        MMD_SELOFF  = (short)(only - kSelSpan);
-        MMD_SELMASK = (short)MMD_SELMSK[only];
-        MMD_SELVAL  = (MMD_SELVBIT[only >> 3]
-                       & (unsigned char)(1u << (only & 7)))
-                      ? (short)MMD_SELMSK[only] : 0;
-        MMD_SELOK   = 1;
-    }
+    return (Boolean)((*q & (unsigned char)kSelBit) != 0);
 }
 
 /*
@@ -1604,9 +934,9 @@ static short carry_records(const unsigned char *rec0, const Rect *wr,
         const unsigned char *p = rec0;
 
         for (i = 1; i <= kSelWalk; i++) {
-            /* Stepped rather than multiplied out, for the reason
-               sel_region adds its span up: no 32-bit multiply. */
-            p = (step < 0) ? (p - MMD_SELSTR) : (p + MMD_SELSTR);
+            /* Stepped rather than multiplied out: no 32-bit multiply,
+               which a code resource does not link. */
+            p = (step < 0) ? (p - kRecStride) : (p + kRecStride);
 
             if (!sel_record_like(p))
                 break;
@@ -1682,15 +1012,120 @@ static Boolean sel_name_of(const unsigned char *rec, short vRefNum,
  * the drag.  Asking "what is under the point" once is both cheaper and
  * righter than asking "where is this name" thirteen times.
  */
+/*
+ * ...and the record has a NEIGHBOUR, which is what stands in for the
+ * corroboration the search used to provide.
+ *
+ * The records are an array a fixed stride apart, so a real one has
+ * another one 118 bytes away in one direction or the other, and four
+ * bytes 96 before THAT name read as a position too.  A Finder that lays
+ * its records out differently — System 7 strides 120 — cannot produce
+ * that by accident, so a machine this file is wrong about refuses the
+ * drag instead of picking up whatever happened to read as a square
+ * around the pointer.
+ *
+ * Asked only where the window holds more than one item, because a folder
+ * with one file in it has no neighbour to show and is a case worth
+ * keeping (`PARKED.md` §2.16 has what a search bought that this does
+ * not).
+ */
+static Boolean has_neighbour(const unsigned char *rec)
+{
+    return (Boolean)(sel_record_like(rec - kRecStride)
+                     || sel_record_like(rec + kRecStride));
+}
+
+/*
+ * Which folder the icon under the pointer is IN, asked of the icon.
+ *
+ * The window-to-folder pairing above cannot answer for a folder whose
+ * volume the Finder read before this code existed — it watches the
+ * Finder ask the File Manager about a folder, and a Finder asks nothing
+ * about a window it opens out of its own cache.  Measured, with the ring
+ * full and every entry in it nameable and none of them the folder
+ * (`OPEN_ITEMS.md` §2.10, and the run that took it apart).
+ *
+ * So this asks the item instead.  A Finder's record for an item holds
+ * the **directory ID of the folder it is in**, twelve bytes before the
+ * name: measured on System 6.0.8 across three heap dumps, two folders
+ * and four items — 18 for the two in a subfolder of that ID and 2 for
+ * the two at the volume root — as the only offset in 320 that explains
+ * all four (`tools/heap_parent.py`, and MACOS-NOTES.md has the run).
+ *
+ * **A number read out of somebody else's heap is a candidate, not an
+ * answer.** What makes it safe is the same check the ring's candidates
+ * had to pass: the volume must hold a directory of that ID whose NAME is
+ * what this window is TITLED.  A wrong number names a different folder
+ * or no folder at all, and either way this returns 0 and the press is
+ * refused exactly as it was before.  The item's own name is then checked
+ * against that folder downstream, by `sel_name_of`, which is a second
+ * File Manager call that a wrong answer cannot pass either.
+ */
+#define kRecParent  (-12)   /* the folder an item is in, from its name */
+
+static long folder_from_record(WindowPeek w, Point local, short *vRefNum)
+{
+    const unsigned char *p;
+    const unsigned char *lo = heap_start();
+    const unsigned char *hi = heap_end();
+    const unsigned char *title;
+    Str255 nm;
+
+    if (w->titleHandle == 0 || *w->titleHandle == 0)
+        return 0;
+    title = (const unsigned char *)*w->titleHandle;
+
+    for (p = lo; p + 34 <= hi; p++) {
+        Point pos;
+        long  parent;
+        short v;
+
+        if (!sel_record_like(p))
+            continue;
+        sel_record_pos(p, &pos);
+        if (local.h < pos.h || local.h >= (short)(pos.h + kIconSize)
+            || local.v < pos.v || local.v >= (short)(pos.v + kIconSize))
+            continue;
+        if (!has_neighbour(p))
+            continue;
+        if (p + kRecParent < lo)
+            continue;
+        /* Byte-wise: the name sits at whatever offset it sits at, so
+           this address may be odd and a long read would be an address
+           error on a 68000. */
+        parent = blob_long(p + kRecParent);
+        if (parent < (long)kRootDirID)
+            continue;
+
+        for (v = 1; v <= kMaxVols; v++) {
+            HParamBlockRec pb;
+            short k;
+
+            for (k = 0; k < (short)sizeof(pb); k++)
+                ((char *)&pb)[k] = 0;
+            pb.volumeParam.ioNamePtr  = nm;
+            pb.volumeParam.ioVolIndex = v;
+            if (PBHGetVInfoSync(&pb) != noErr)
+                break;                   /* no more volumes */
+            if (name_of_dir(pb.volumeParam.ioVRefNum, parent, nm,
+                            (long *)0) != noErr)
+                continue;
+            if (!same_pstr(nm, title))
+                continue;
+            *vRefNum = pb.volumeParam.ioVRefNum;
+            return parent;
+        }
+    }
+    return 0;
+}
+
 static Boolean heap_item_at(short vRefNum, long dirID, Point local,
-                            unsigned char *out, Point *where)
+                            short nSeen, unsigned char *out, Point *where)
 {
     const unsigned char *p;
     const unsigned char *lo = heap_start();
     const unsigned char *hi = heap_end();
 
-    if (!MMD_OFFOK)
-        return false;
     for (p = lo; p + 34 <= hi; p++) {
         Point pos;
 
@@ -1699,6 +1134,8 @@ static Boolean heap_item_at(short vRefNum, long dirID, Point local,
         sel_record_pos(p, &pos);
         if (local.h < pos.h || local.h >= (short)(pos.h + kIconSize)
             || local.v < pos.v || local.v >= (short)(pos.v + kIconSize))
+            continue;
+        if (nSeen > 1 && !has_neighbour(p))
             continue;
         if (!sel_name_of(p, vRefNum, dirID, out))
             continue;
@@ -1834,6 +1271,7 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
     CInfoPBRec ci;
     short idx, i;
     Boolean any = false;
+    short   nSeen = 0;                   /* visible items in the folder */
 
     DG(0, local.v);
     DG(1, local.h);
@@ -1872,6 +1310,7 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
             continue;
         }
         any = true;
+        nSeen = (short)(nSeen + 1);
         DG(2, idx);
         if (idx <= 2) {
             DG(2 + idx * 2, fd.v);
@@ -1888,6 +1327,13 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
          */
         if (fd.h == 0 && fd.v == 0)
             continue;
+        /*
+         * The catalog's frame and the Finder's own are one thing on both
+         * of these Finders, so what the catalog says is where the icon
+         * is drawn.  A System 7 Finder writes a different frame and this
+         * comparison is off by 28,16 there — one of the reasons the
+         * sender no longer claims that machine (`PARKED.md` §2.16).
+         */
         if (local.h >= fd.h && local.h < fd.h + kIconSize
             && local.v >= fd.v && local.v < fd.v + kIconSize) {
             if (where != 0)
@@ -1899,23 +1345,12 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
         return false;                    /* an empty folder */
 
     /*
-     * The heap, and the offset first if it is not yet known -- or known
-     * only provisionally.  `MMD_OFFOK` is what stops the calibration
-     * being retried, so an offset accepted by a weaker rule LOCKS:
-     * measured on System 6.0.8, `panel.py --drop` settled on -370 from
-     * a pending click that was in the window but on no icon, and then
-     * every drag was refused, `step 97`, three runs out of three.  A
-     * press that has moved is the corroboration a click cannot give
-     * (calibrate says why), so it is asked once per such press until
-     * one is final, and after that the sweep stays out of the drag.
+     * ...and then the Finder's own records, at the offset this file
+     * writes down rather than searches for.  One sweep of the heap per
+     * press, and nothing before it: the search that used to run here
+     * cost a sweep of its own and is gone with the Finder it was for.
      */
-    if (!MMD_OFFOK || !MMD_OFFNAMED) {
-        Rect anyRect;
-
-        SetRect(&anyRect, -16, -16, 640, 480);
-        calibrate(&anyRect, vRefNum, dirID, 2L, true, local);
-    }
-    if (!heap_item_at(vRefNum, dirID, local, out, where)) {
+    if (!heap_item_at(vRefNum, dirID, local, nSeen, out, where)) {
         DG(14, 999);
         DG(15, 999);
         return false;
@@ -2060,36 +1495,6 @@ static void drop_pop(void)
     set_drops_queued((short)(n - 1));
 }
 
-/*
- * A press with the button up is a CLICK, and this is where one is kept
- * for the panel's next null event to make sense of.
- *
- * ONE press is noted ONCE, whichever of the two callers sees it first,
- * and that is the whole point of doing it here rather than at each of
- * them.  A press arrives about eight times over; the shift key is read
- * from the keyboard rather than from an event, because _FindWindow has
- * no event; so the earliest look is the truest one and every later look
- * at the same press can only be wronger.  Measured, twice over: a
- * shift-click seen again after the key had been let go was recorded as a
- * plain click, and the moment it produced then contradicted the correct
- * one from a moment earlier — the panel calibrated the flag exactly
- * right and threw the answer away in the same second.
- */
-static Boolean note_click(long packed)
-{
-    KeyMapBytes km;
-
-    if (packed == blob_long(MMD_CLICKLAST))
-        return false;
-    GetKeys(km);
-    set_blob_long(MMD_CLICKLAST, packed);
-    MMD_CLICK    = packed;
-    MMD_CLICKMB  = *(long *)kMBTicksAddr;
-    MMD_CLICKSH  = (short)((((km[0x38 >> 3] >> (0x38 & 7)) & 1) != 0) ? 1 : 0);
-    MMD_CLICKCAL = 0;
-    return true;
-}
-
 void mmd_track(long packed);
 
 void mmd_track(long packed)
@@ -2197,9 +1602,9 @@ void mmd_track(long packed)
          * 32-pixel icon.  A comparison against the press point let one
          * through, and one is enough.
          */
-        if (since >= 0 && since <= kClickFresh && !MMD_REFUSED
-            && mb != MMD_DRAGMB)
-            MMD_STEP = note_click(packed) ? 93 : 94;
+        (void)since;
+        (void)mb;
+        MMD_STEP = 94;
         MMD_REFUSED = 0;                 /* the gesture is over */
         return;
     }
@@ -2432,7 +1837,24 @@ void mmd_track(long packed)
             InvertRect(&r);
 
             MMD_ENABLE = 0;
+            DG_NOTE(1);
             dirID = folder_of(w, &vol);
+            if (dirID == 0) {
+                /*
+                 * The window pairs with nothing, which is what a folder
+                 * window does when its volume was read before this code
+                 * existed.  Ask the ICON instead — its own record says
+                 * which folder it is in, and the window's title is what
+                 * checks the answer (`folder_from_record`).
+                 *
+                 * Here rather than first because it costs a sweep of the
+                 * heap and the pairing costs a table lookup: this is the
+                 * expensive answer to a question the cheap one usually
+                 * has.
+                 */
+                dirID = folder_from_record(w, local, &vol);
+                DG(9, (short)(dirID != 0 ? 1 : 0));
+            }
             /*
              * No calibration here: file_at asks for one itself, once,
              * and only after the catalog has failed to answer.  Two
@@ -2471,7 +1893,7 @@ void mmd_track(long packed)
              */
             MMD_STEP = 4;
             mark[0] = r;
-            if (MMD_SELOK && MMD_SELSTR > 0) {
+            {
                 const unsigned char *rec0 = sel_record(name, icon);
 
                 if (rec0 != 0 && sel_is_set(rec0)) {
@@ -2541,7 +1963,7 @@ void mmd_track(long packed)
          * which has the time to work out which icon it was and what the
          * Finder will have done with it (sel_click).
          */
-        MMD_STEP = note_click(packed) ? 92 : 95;
+        MMD_STEP = 92;
         return;
     }
 
@@ -2628,6 +2050,13 @@ void mmd_track(long packed)
          */
         MMD_STEP  = 5;
         MMD_LASTN = (short)(nCarry + 1);
+        /* Which window the drop was recorded FOR, and the folder it was
+           recorded with: a drop against a window the panel never asks
+           about is a gesture that vanishes, and it looks exactly like a
+           press that was never answered. */
+        DG(10, (short)((long)dw == MMD_WIN ? 1 : 0));
+        DG(12, (short)(dirID & 0xFFFFL));
+        DG(13, vol);
         if (nCarry > 1) {
             short   before = drops_queued();
             Boolean ok = (Boolean)(nCarry <= (short)(kMMDropQueue - before));
@@ -3223,193 +2652,42 @@ void mmd_remove(WindowPtr onto)
 #endif
 }
 
-/*
- * Idle work, and it belongs at idle rather than in the drag.
- *
- * Two things happen here.  A pairing the patch has half made is
- * finished — the rule needs a look at the window list AFTER the Finder
- * has created the window, and System 4.1's Finder makes no File Manager
- * call at that moment, so waiting for one meant never pairing there at
- * all.  And the offset used for items the catalog places nowhere is
- * calibrated, which sweeps the whole application heap: a megabyte on the
- * floor target and several on a larger machine.  Doing that inside the
- * drag, holding the mouse with the Finder stopped behind it, is what
- * stopped the drag working on System 7.0.1 while it still worked on
- * System 6 — the same rule as every other expensive thing here.  Do not
- * do heavy work while you have the machine.
- */
-/*
- * A click, made sense of after the fact.
- *
- * The press itself only remembers a point: working out which icon it was
- * on is a folder walk and a look at the heap, and mmd_track is holding
- * the machine.  Here there is time, and the Finder has by now done what
- * the click asked — so this is the moment at which the selected set is
- * known, which is the whole basis of the calibration.
- *
- * A click on nothing is not thrown away: it is the Finder deselecting
- * everything in that window, so it is recorded as such.  What it cannot
- * be is a moment to calibrate ON, since a moment with nothing selected
- * says nothing about which byte means selected.
- */
-static void sel_click(WindowPeek w, short vol, long dirID)
-{
-    CInfoPBRec    ci;
-    unsigned char names[kSelItems][34];
-    const unsigned char *recs[kSelItems];
-    Point          global, local;
-    long           packed = MMD_CLICK;
-    short          idx, i, n = 0, hit = -1;
-    unsigned short set;
-
-    MMD_CLICK = -1L;
-    global.v = (short)((packed >> 16) & 0xFFFFL);
-    global.h = (short)(packed & 0xFFFFL);
-    MMD_STEP = 20;
-    if (finder_window(global, &local) != w)
-        return;                          /* not this window's business */
-    MMD_STEP = 21;
-
-    for (idx = 1; idx <= 40 && n < kSelItems; idx++) {
-        for (i = 0; i < (short)sizeof(ci); i++)
-            ((char *)&ci)[i] = 0;
-        ci.hFileInfo.ioNamePtr   = (StringPtr)names[n];
-        ci.hFileInfo.ioVRefNum   = vol;
-        ci.hFileInfo.ioDirID     = dirID;
-        ci.hFileInfo.ioFDirIndex = idx;
-        if (PBGetCatInfoSync(&ci) != noErr)
-            break;
-        if (names[n][0] == 0 || names[n][0] > 31)
-            continue;
-        if (((ci.hFileInfo.ioFlAttrib & 0x10) != 0)
-            ? ((ci.dirInfo.ioDrUsrWds.frFlags & 0x4000) != 0)
-            : ((ci.hFileInfo.ioFlFndrInfo.fdFlags & 0x4000) != 0))
-            continue;
-        recs[n] = 0;
-        n = (short)(n + 1);
-    }
-
-    /*
-     * The record the click landed ON, found by ONE sweep of the heap and
-     * identified by the click itself.
-     *
-     * This is `calibrate`'s trick, which is here for the same reason it
-     * is there: the user has just pressed on the icon, so its position
-     * is known to within 32 pixels out of a screen of 512 by 342, and
-     * that is a far stronger constraint than any name match.  A decoy
-     * copy of the name — and there are some, measured — will not also be
-     * carrying a position that contains the pointer.
-     *
-     * Everything else hangs off it.  The records are an array, so once
-     * one of them is certainly real the others are a whole number of
-     * strides away, and the grid can be re-anchored on it rather than on
-     * whatever sel_region happened to find first.
-     */
-    {
-        const unsigned char *p;
-        const unsigned char *lim = heap_end();
-
-        for (p = heap_start(); p + 34 <= lim && hit < 0; p++) {
-            Point pos;
-
-            if (!sel_record_like(p))
-                continue;
-            sel_record_pos(p, &pos);
-
-            if (local.h < pos.h || local.h >= (short)(pos.h + kIconSize)
-                || local.v < pos.v || local.v >= (short)(pos.v + kIconSize))
-                continue;
-            for (i = 0; i < n; i++) {
-                if (name_here(p, names[i])) {
-                    hit     = i;
-                    recs[i] = p;
-                    break;
-                }
-            }
-        }
-    }
-    if (hit >= 0 && MMD_SELSTR > 0) {
-        long span = 0;
-
-        for (i = 0; i < kSelWalk; i++)
-            span += MMD_SELSTR;
-        MMD_SELLO = (long)recs[hit] - span;
-        MMD_SELHI = (long)recs[hit] + span;
-        for (i = 0; i < n; i++) {
-            Point any;
-
-            if (i == hit)
-                continue;
-            any.h = 0;
-            any.v = 0;
-            recs[i] = sel_record(names[i], any);
-        }
-    }
-
-    MMD_STEP = (short)(22 + n);
-    if (hit < 0) {
-        MMD_SELSET = 0;                  /* clicked on nothing: none left */
-        return;
-    }
-
-    /*
-     * And the anchor has to have COMPANY: at least one other item of
-     * this folder found on the grid from it.
-     *
-     * Without that, a decoy passes.  The sweep above takes the first
-     * record-shaped thing carrying one of these names whose icon
-     * contains the pointer, and the Finder keeps copies of a name in
-     * more than one place — measured on System 6.0.8, where a click on
-     * EMPTY SPACE was attributed to an icon, which then said an item was
-     * selected when nothing was.  A moment like that does not merely
-     * teach nothing: it contradicts the real ones and empties the
-     * candidate set.
-     *
-     * A real record is one of an array, so the other items are a whole
-     * number of strides away; an impostor is on its own.  It is also the
-     * condition a moment needs anyway — one record cannot distinguish
-     * anything from anything.
-     */
-    {
-        short have = 0;
-
-        for (i = 0; i < n; i++)
-            if (recs[i] != 0)
-                have = (short)(have + 1);
-        if (have < 2) {
-            MMD_STEP = 29;
-            return;
-        }
-    }
-    MMD_STEP = (short)(30 + hit);
-    set = (unsigned short)(1u << hit);
-    if (MMD_CLICKSH)
-        set = (unsigned short)(set | (unsigned short)MMD_SELSET);
-    MMD_SELSET = (short)set;
-    sel_moment(recs, n, set);
-}
 
 /*
- * ONE sweep of the heap per null event at the most, and that is the
- * ordering rule this function is built around rather than a detail:
- * both calibrations walk all of the application heap, the panel is
- * getting null events while the Finder is busy, and two sweeps in one
- * event is the shape of thing that stopped the sender working on System
- * 7 when it lived inside the drag.
+ * No sweep of the heap here at all any more.
+ *
+ * This used to make one per null event at the most — the ordering rule
+ * the function was built around — because both calibrations walked the
+ * whole application heap.  Neither exists: the position offset, the
+ * record stride and the selected flag are written down (kRecPos,
+ * kRecStride, kSelOff), so what is left is the window-to-folder pairing,
+ * which is a walk of the window list and a File Manager call.
+ *
+ * The pairing is still worth doing at idle rather than only at the
+ * press: the ring the patch fills holds eight folders, and pairing a
+ * window early is what catches its folder before the Finder's own
+ * housekeeping pushes it out (OPEN_ITEMS.md 2.10).
  */
 void mmd_diag(short *out)
 {
-    out[0] = MMD_SELOK;
-    out[1] = MMD_SELN;
-    out[2] = MMD_SELSTR;
-    out[3] = MMD_SELOFF;
-    out[4] = MMD_SELSET;
-    out[5] = MMD_LASTN;
-    out[6] = (short)((MMD_SELHI - MMD_SELLO) >> 6);
-    out[7] = (short)(MMD_SEQ * 100 + MMD_STEP);
-    out[8] = MMD_OFFOK ? MMD_OFF : 0;
-    out[9]  = (short)((MMD_CLICK >> 16) & 0xFFFFL);
-    out[10] = (short)(MMD_CLICK & 0xFFFFL);
+    /*
+     * Six of these eleven words used to report what the calibration had
+     * worked out, and there is no calibration: the three numbers are
+     * written down (kRecPos, kRecStride, kSelOff) and the words that
+     * reported them would report constants.  What is left is what a
+     * gesture DID.
+     */
+    out[0] = kRecPos;
+    out[1] = kRecStride;
+    out[2] = kSelOff;
+    out[3] = MMD_LASTN;
+    out[4] = (short)(MMD_SEQ * 100 + MMD_STEP);
+    out[5] = 0;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = 0;
+    out[9] = 0;
+    out[10] = 0;
 #ifdef MM_DRAG_DIAG
     {
         short k;
@@ -3427,167 +2705,23 @@ void mmd_idle(void)
     short      vol = 0;
     long       dir = 0;
 
+    /* The front window is the only one worth a diagnostic and it is the
+       first this loop reaches, so the flag is set once and cleared after
+       the first look: see note_unpaired.  Both of these vanish in an
+       ordinary build. */
+    DG_NOTE(1);
     for (w = *(WindowPeek *)kWindowListAddr; w != 0;
          w = (WindowPeek)w->nextWindow) {
         if (w->windowKind < 8 || w->refCon == 0)
             continue;
         dir = folder_of(w, &vol);
+        DG_NOTE(0);
         if (dir != 0)
             break;
     }
-    if (dir == 0)
-        return;
-
-    /*
-     * A pending click is the best constraint there is on where the
-     * position sits in a record, so it is spent on that before anything
-     * else — and again for each click, until the flag itself is
-     * calibrated and the offset has been proved by something other than
-     * plausibility.
-     *
-     * Measured: without this the panel settles on an offset that merely
-     * looks like a position on both System 4.1 and 6.0.8, and every drag
-     * from a window whose icons the Finder placed is then refused.
-     *
-     * Each click is spent on this ONCE.  A click on empty space has no
-     * icon under it, so no offset can satisfy it and the calibration
-     * simply does not happen — and without the mark, that click would be
-     * retried at every null event for ever and sel_click below would
-     * never get a turn.
-     */
-    /*
-     * ...and not once the offset is FINAL.  A drag has proved it (see
-     * calibrate); a click can only re-ask by plausibility, and a click
-     * on empty space is the anti-constraint that chose -370 once.  So
-     * an idle re-ask stops where `sel_moment` stops weighing moments:
-     * when the answer is one an impostor cannot have given.
-     *
-     * And a sweep with NOTHING to go on -- no click pending -- is made
-     * once per folder.  It either finds three placed items agreeing on
-     * the first pass or it never will, and a folder of two, which is
-     * what an image window usually is, cannot satisfy it at all: on
-     * System 6.0.8 that was a sweep of 840 KB on every null event for
-     * the whole visit, with the Finder feeling every one.  A click
-     * re-asks, because a click is new information.
-     */
-    if (!MMD_OFFOK || (!MMD_OFFNAMED && MMD_CLICK != -1L && !MMD_CLICKCAL
-                       && !MMD_SELOK)) {
-        Point      pt;
-        short      was = MMD_OFF;
-        Boolean    hadOff = (Boolean)(MMD_OFFOK != 0);
-        WindowPeek cw;
-
-        pt.h = 0;
-        pt.v = 0;
-        if (MMD_CLICK != -1L) {
-            Point global;
-
-            global.v = (short)((MMD_CLICK >> 16) & 0xFFFFL);
-            global.h = (short)(MMD_CLICK & 0xFFFFL);
-            cw = finder_window(global, &pt);
-            if (cw != w) {
-                pt.h = 0;
-                pt.v = 0;
-            }
-        }
-        if (pt.h == 0 && pt.v == 0) {
-            if (MMD_CALVOL == vol && MMD_CALDIR == dir && MMD_CLICK == -1L)
-                return;                  /* asked already, nothing new */
-            MMD_CALVOL = vol;
-            MMD_CALDIR = dir;
-        }
-        MMD_CLICKCAL = 1;                /* spent, whatever it produced */
-        calibrate(&w->port.portRect, vol, dir, 2L, false, pt);
-        if (!hadOff || MMD_OFF != was) {
-            /*
-             * The records were found with the old offset, so where they
-             * are is no longer known — and neither is anything the flag
-             * calibration thought it had learned.  A moment weighed at
-             * an offset that turned out to be wrong is not evidence; it
-             * is noise that outlives the mistake, and on System 6.0.8 it
-             * was exactly what emptied the candidate set two moments
-             * later and left the drag carrying one file.
-             */
-            MMD_SELSTR = 0;
-            MMD_SELLO  = 0;
-            MMD_SELHI  = 0;
-            MMD_SELN   = 0;
-            MMD_SELOK  = 0;
-            MMD_SELSET = 0;
-        }
-        return;
-    }
-
-    /*
-     * Where this folder's records are.  Found again when the window in
-     * front is showing a different folder, because the answer is about
-     * the folder and not about the machine.
-     */
-    if (MMD_SELVOL != vol || MMD_SELDIR != dir || MMD_SELSTR == 0) {
-        sel_region(vol, dir);
-        return;
-    }
-
-    /*
-     * One press, two questions, and they do not have the same answer —
-     * which is why this comes AFTER the calibration above rather than
-     * before it.
-     *
-     * `calibrate` asks whether an icon was under the pointer when the
-     * press was made, and a press that goes on to become a drag answers
-     * that exactly as well as a click does.  `panel.py --drop` is the run
-     * that depends on it: its only gesture IS the drag, so the press that
-     * makes it is the only constraint the offset will ever get, and an
-     * offset calibrated with no click under it settles on something that
-     * is not a position — which is a drag refused and an empty list.
-     *
-     * A SELECTION moment asks what the Finder has acted on, and there a
-     * press spent on a drag answers falsely.  So the press is spent on
-     * the offset first and weighed as a moment only if it was a click.
-     *
-     * This is the half of the rule the drag cannot enforce for itself,
-     * because by the time it knows it is a drag the damage has been
-     * done.  `StillDown` answers about the event QUEUE,
-     * so the Finder's first look at a press that arrives while the
-     * PREVIOUS gesture's mouse-up is still queued reads as a press with
-     * the button up — a quick click, which is what the gate in `mmd_track`
-     * records it as.  The Finder then eats that stale up, gives the panel
-     * a null event, and the moment is weighed against a gesture that has
-     * not happened yet.
-     *
-     * Measured on System 6.0.8, and it is not the cosmetic defect it was
-     * written down as: the press was on one of two selected icons, the
-     * moment it made said that icon alone was selected, and it emptied
-     * the candidate set — so `selok` was 0 by the time the drag it came
-     * from was tracked, and a two-file gesture carried one file.  The
-     * calibration was destroyed by the very press that was about to need
-     * it.
-     *
-     * A press a drag was made of is dropped, by `MBTicks` against the tick
-     * the drag wrote down as it committed: the gate in `mmd_track`
-     * refuses to note those, and this is the same question asked at the
-     * other end, because a note already made cannot be un-made there.
-     * What it is worth is one less bad moment during the calibration; it
-     * is not what keeps a finished calibration, which is `sel_moment`'s
-     * first line.
-     *
-     * **Two rules were tried here and are gone**, both of them attempts
-     * to decide from outside whether a press was really a click, and both
-     * measured: asking whether the button is still down (`Button` said up
-     * with a finger on it, on System 6.0.8 and on 7.0.1), and dropping a
-     * click a later press had overtaken (which threw away the shift-click
-     * a two-file drag was about to need, because a press the sender is
-     * still tracking is one the FINDER has not acted on).  The lesson is
-     * in `sel_moment`: do not try to be sure a moment is good, make a bad
-     * one cost nothing.
-     */
-    if (MMD_CLICK != -1L) {
-        if (MMD_CLICKMB == MMD_DRAGMB)
-            MMD_CLICK = -1L;             /* the press was spent on a drag */
-        else
-            sel_click(w, vol, dir);
-    }
-#endif
+    (void)dir;
+    (void)vol;
+#endif  /* MM_DRAG_SENDER: with no sender there is nothing to do at idle */
 }
 
 /*

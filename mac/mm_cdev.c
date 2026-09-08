@@ -449,7 +449,7 @@ typedef struct {
      */
     Boolean     restorePending;
 #ifdef MM_DRAG_DIAG
-    short       diag[51];         /* the drag sender's state, last logged */
+    short       diag[65];         /* the drag sender's state, last logged */
 #endif
 
 #ifdef MM_DRAG_SPIKE
@@ -3648,7 +3648,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                  * resource — `make m68k` links it twice and compares the
                  * bytes, so it says so.
                  */
-                short now[51], i;
+                short now[65], i;
 
                 /*
                  * The ring lives in the driver, so a run that never
@@ -3660,7 +3660,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                     (void)mm_mac_open_driver(&pan->drvrRef);
 
                 mmd_diag(now);
-                for (i = 0; i < 51; i++) {
+                for (i = 0; i < 65; i++) {
                     if (now[i] == pan->diag[i])
                         continue;
                     pan->diag[i] = now[i];
@@ -3671,40 +3671,34 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                            a code resource does not link. */
                         char  nm[5];
                         short k = (short)(i - 11);
-                        short tens = (short)((k >= 30) ? 3 : (k >= 20) ? 2
-                                             : (k >= 10) ? 1 : 0);
+                        short tens = 0, ones = k;
+
+                        while (ones >= 10) {
+                            ones = (short)(ones - 10);
+                            tens = (short)(tens + 1);
+                        }
 
                         nm[0] = 'd';
                         nm[1] = 'g';
                         nm[2] = (char)('0' + tens);
-                        nm[3] = (char)('0' + (k - tens * 10));
+                        nm[3] = (char)('0' + ones);
                         nm[4] = 0;
                         mm_mac_log_note(pan->drvrRef, nm, (long)now[i]);
                         continue;
                     }
                     switch (i) {
-                    case 0: mm_mac_log_note(pan->drvrRef, "selok",
+                    case 0: mm_mac_log_note(pan->drvrRef, "recpos",
                                             (long)now[i]); break;
-                    case 1: mm_mac_log_note(pan->drvrRef, "seln",
+                    case 1: mm_mac_log_note(pan->drvrRef, "stride",
                                             (long)now[i]); break;
-                    case 2: mm_mac_log_note(pan->drvrRef, "stride",
+                    case 2: mm_mac_log_note(pan->drvrRef, "seloff",
                                             (long)now[i]); break;
-                    case 3: mm_mac_log_note(pan->drvrRef, "seloff",
+                    case 3: mm_mac_log_note(pan->drvrRef, "carry",
                                             (long)now[i]); break;
-                    case 4: mm_mac_log_note(pan->drvrRef, "selset",
+                    case 4: mm_mac_log_note(pan->drvrRef, "step",
                                             (long)now[i]); break;
-                    case 5: mm_mac_log_note(pan->drvrRef, "carry",
-                                            (long)now[i]); break;
-                    case 6: mm_mac_log_note(pan->drvrRef, "region",
-                                            (long)now[i]); break;
-                    case 7: mm_mac_log_note(pan->drvrRef, "step",
-                                            (long)now[i]); break;
-                    case 8: mm_mac_log_note(pan->drvrRef, "off",
-                                            (long)now[i]); break;
-                    case 9: mm_mac_log_note(pan->drvrRef, "clickv",
-                                            (long)now[i]); break;
-                    default: mm_mac_log_note(pan->drvrRef, "clickh",
-                                             (long)now[i]); break;
+                    default: break;      /* the rest went with the
+                                            calibration -- mmd_diag */
                     }
                 }
             }

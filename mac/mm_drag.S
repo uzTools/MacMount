@@ -51,35 +51,11 @@
 	.globl	MMD_FW
 	.globl	MMD_FW_OLD
 	.globl	MMD_BUSY
-	.globl	MMD_OFF
-	.globl	MMD_OFFOK
-	.globl	MMD_OFFNAMED
 	.globl	MMD_REFUSED
 	.globl	MMD_REFUSED_PT
 	.globl	MMD_RECV
 	.globl	MMD_WIN
-	.globl	MMD_SELLO
-	.globl	MMD_SELHI
-	.globl	MMD_SELDIR
-	.globl	MMD_SELVOL
-	.globl	MMD_CALVOL
-	.globl	MMD_CALDIR
-	.globl	MMD_SELSTR
-	.globl	MMD_SELOFF
-	.globl	MMD_SELMASK
-	.globl	MMD_SELVAL
-	.globl	MMD_SELOK
-	.globl	MMD_SELN
-	.globl	MMD_SELSET
-	.globl	MMD_SELCAND
-	.globl	MMD_SELMSK
-	.globl	MMD_SELVBIT
-	.globl	MMD_CLICK
-	.globl	MMD_CLICKSH
-	.globl	MMD_CLICKCAL
-	.globl	MMD_CLICKLAST
 	.globl	MMD_DRAGMB
-	.globl	MMD_CLICKMB
 	.globl	MMD_LASTN
 	.globl	MMD_STEP
 	.globl	MMD_SEQ
@@ -152,6 +128,33 @@ MMD_PATCH:
 	| folder read is a run of calls naming the same folder, and without
 	| this the ring would hold one folder eight times over.
 
+#ifdef MM_DRAG_DIAG
+	| Which selectors are seen at all, as a bitmask: bit n for selector
+	| n, 0 to 15.  A folder whose window has just been opened does not
+	| turn up in the ring at all (OPEN_ITEMS.md 2.10), and the question
+	| that answers is whether the call that would have named it is one
+	| this patch never looks at.
+	move.w	%d0,%d2
+	cmp.w	#16,%d2
+	bcc	4f
+	lea	MMD_DG(%pc),%a1
+	cmp.w	#8,%d2
+	bcs	3f
+	sub.w	#8,%d2
+	bset	%d2,106(%a1)          | selectors 8 to 15, the high byte
+	bra	4f
+3:
+	bset	%d2,107(%a1)          | selectors 0 to 7, the low byte
+4:
+#endif
+
+	| Only PBGetCatInfo.  PBOpenWD was tried — a Finder opening a
+	| window for a folder might be expected to open a working directory
+	| for it first, and its parameter block puts the directory at the
+	| same offset — and it is not called at all: on System 7.0.1 the
+	| only selectors that ever reach this patch are 9 and 8, and on
+	| 6.0.8 and 4.1 selector 1 appears only while the PANEL is the one
+	| asking.  MACOS-NOTES.md has the run and the bitmask it read.
 	cmp.w	#kSelGetCatInfo,%d0
 	bne	1f
 	move.l	oDirID(%a0),%d1       | the folder
@@ -245,77 +248,19 @@ MMD_FW_OLD:
 
 MMD_BUSY:
 	.word	0                     | inside mmd_track already
-MMD_OFF:
-	.word	0                     | calibrated: name -> position, in bytes
-MMD_OFFOK:
-	.word	0                     | 0 until the calibration has agreed
-MMD_OFFNAMED:
-	.word	0                     | ...and whether a NAMED item under the
-	                              | pointer is what corroborated it, which
-	                              | is the only rule that cannot be passed
-	                              | by an offset that is not a position
 MMD_REFUSED:
 	.word	0                     | this press has already been refused
 MMD_REFUSED_PT:
 	.long	-1                    | ...and which press it was
 
 /*
- * What the Finder's own record for an item says about it, and where
- * those records are.
- *
- * Every one of these is MEASURED at runtime and none is written down,
- * for the reason MMD_OFF above is: two Finders already disagree.  System
- * 4.1 and 6.0.8 put the selected flag 77 bytes before the item's name
- * and set it to 0x02; System 7.0.1 puts it 63 bytes before and sets bit
- * 0x08 of a byte that is otherwise 0x80.  The stride between one record
- * and the next is 118 bytes on the first two and 120 on the third.
- * MACOS-NOTES.md has the run that measured them.
+ * What the Finder's own record for an item says about it is WRITTEN DOWN
+ * now, in mm_drag.c: kRecPos, kRecStride and kSelOff, measured on System
+ * 4.1 and 6.0.8, which agree with each other.  Everything that used to
+ * measure them at runtime — the candidate offsets, the moments weighed
+ * against a known selection, the region the records live in — went with
+ * the third Finder it existed to reconcile.  OPEN_ITEMS.md 2.16.
  */
-	.align	2
-MMD_SELLO:
-	.long	0                     | the records live between these two
-MMD_SELHI:
-	.long	0
-MMD_SELDIR:
-	.long	0                     | ...for this folder
-MMD_SELVOL:
-	.word	0                     | ...on this volume
-MMD_CALVOL:
-	.word	0                     | the folder the idle calibration last
-MMD_CALDIR:                           | swept the heap for with no click to
-	.long	0                     | go on, so it is not swept again for
-	                              | the same folder and the same nothing
-MMD_SELSTR:
-	.word	0                     | one record to the next, in bytes
-MMD_SELOFF:
-	.word	0                     | the flag, relative to the name
-MMD_SELMASK:
-	.word	0                     | the bit that says selected
-MMD_SELVAL:
-	.word	0                     | ...and its value when it does
-MMD_SELOK:
-	.word	0                     | 0 until two moments have agreed
-MMD_SELN:
-	.word	0                     | how many moments have agreed so far
-MMD_SELSET:
-	.word	0                     | which items were selected at the last
-MMD_SELCAND:
-	.space	12                    | one bit per offset still in the running
-MMD_SELMSK:
-	.space	96                    | ...and the bit that offset says is the flag
-MMD_SELVBIT:
-	.space	12                    | ...and whether SET is what selected means
-MMD_CLICK:
-	.long	-1                    | a press waiting to be made sense of
-MMD_CLICKSH:
-	.word	0                     | ...with shift held down
-MMD_CLICKCAL:
-	.word	0                     | ...and whether it has been spent on
-	                              | the offset already
-	.align	2
-MMD_CLICKLAST:
-	.long	-1                    | the last press noted, so one press is
-	                              | noted once
 	.align	2
 MMD_DRAGMB:
 	.long	0                     | MBTicks of the press a drag was made
@@ -399,8 +344,11 @@ MMD_PAIRS:
  * flag, and the Makefile passes it to both halves of the sender.
  */
 #ifdef MM_DRAG_DIAG
+	.globl	MMD_DGNOTE
 	.globl	MMD_DG
 	.align	2
+MMD_DGNOTE:
+	.word	0                     | record the next folder_of failure
 MMD_DG:
-	.space	2 * 40
+	.space	2 * 54
 #endif

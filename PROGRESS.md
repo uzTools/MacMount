@@ -2411,3 +2411,217 @@ resource an ordinary `make cdev` produces is byte for byte identical to
 the one before this — checked against a worktree at the previous commit,
 where the only file that differs is the MacBinary wrapper and only in its
 date stamp.
+
+## M71 — the two rules restated so that both Finders can meet them
+
+**`OPEN_ITEMS.md` §2.10's second bullet is closed and deleted**, and what
+is left of it is a different question with its own bullet: whether the
+vector M70 measured belongs to the Finder or to the window it is drawing
+in.
+
+**The defect.** `calibrate` wanted two things at once: a placed item's
+value must be exactly what the catalog says, and some item must be under
+the pointer. On a System 7 Finder that has written its positions down —
+which is any machine that has been shut down once — those are stated in
+different frames and cannot both be met. At name − 86 the values are the
+catalog's and no icon is under the pointer; at name − 82 an icon is under
+the pointer and the values are 28,16 away from the catalog; and with
+every item in the window placed there is none left to carry the offset.
+The calibration settled on nothing and every drag was refused.
+
+**The rule.** A placed item's value must differ from the catalog by a
+vector that EVERY placed item agrees on. Zero is a vector and is what
+System 6.0.8 and 4.1 give, so nothing changes there. The candidates are
+not searched for: there is one per occurrence of the first placed item,
+because whatever the vector is, that item's own record shows it — and a
+non-zero one needs two placed items to say the same thing, since one item
+can always explain itself. Where both a zero and a non-zero vector are
+accepted, the non-zero one is preferred: a Finder that keeps both
+positions writes the catalog's copy into one of them and draws from the
+other, so the field that repeats the catalog is by elimination not the
+one it draws from. That decides the 4-by-16 corner where the two squares
+overlap and both offsets have an icon under the pointer, which is the one
+place the restated rule could have turned a refusal into a wrong file.
+
+**And `file_at` adds the vector before it compares.** A catalog position
+is not a position in the frame the pointer is in until a calibration has
+said how the two relate, so until then that route is silent and the heap
+answers — one sweep, on the first press of a session. Silent rather than
+approximate on purpose: testing the pointer against an untranslated
+square is what picks up a file whose icon is 28 pixels from the press,
+and that is a wrong answer where a refusal costs a sweep.
+
+**The vector is remembered against the FOLDER it was measured in.**
+Nothing says one vector holds for every window, and the run that would
+have said — `--placed --in-folder`, two placed icons in a folder's own
+window so that one press measures two windows at once — was built and
+could not answer, because that window pairs with no folder at all (M72
+takes that apart). So the code
+stops depending on it. Elsewhere the catalog route stays silent and the
+heap answers, which is what happens everywhere today. `OPEN_ITEMS.md`
+§2.10 has both of those, the second corrected from "not seen" to seen.
+
+*Runs:* `panel.py --placed` on 6.0.8 at 1 MB and 7.0.1 at 4 MB — the
+drag loads the image on both, where 7.0.1 refused it, and on 7.0.1 the
+CATALOG route is what answers, through a rectangle the machine's own
+measurement moved. Then both again on the SHIPPING build, no
+`MM_DRAG_DIAG` in it, because what a diagnostic build proves is what a
+diagnostic build does. And `--drop` on both, which must not have changed
+and has not: the M64 numbers exactly, since nothing in those runs has a
+position in the catalog and the new rule reduces to the old one.
+
+*Cost:* the cdev is 50486 bytes where it was 49670 — **816 bytes**, and
+under System 6 that is a desk accessory's code in the system heap, so it
+was run at the 1 MB floor before being believed (decision 34). Six bytes
+of that is the blob: the vector, and the folder it belongs to. The
+driver is untouched.
+
+
+## M72 — why a folder's window pairs with nothing, and two ways out that are not
+
+**A diagnosis, and the shipping cdev is byte for byte what it was.**
+`OPEN_ITEMS.md` §2.10 said a folder window opened on a volume the Finder
+had already read would have no answer, and carried it as unseen. M71 met
+it, and this takes it apart.
+
+**Which half fails.** `folder_of` keeps the last eight folders the Finder
+asked the File Manager about and matches one against the window's title.
+Instrumenting both halves — how many slots hold a folder, how many can be
+NAMED, the title's first four characters and the newest entry's — says it
+is not the comparison: at a press in a window titled `Inne…` the ring held
+**8** folders and **all 8** could be named. There was nothing to match.
+
+**Why there was nothing.** A bitmask of every `_HFSDispatch` selector the
+patch saw over a whole session reads 0x0300 on 7.0.1 — selectors 9 and 8,
+and no others ever. Opening the folder's window put not one call into the
+ring. It is the volume-window fact one level down: the Finder reads the
+catalog when it MOUNTS the volume, before the panel exists, and draws a
+window opened afterwards from what it already has. For a disk's own
+window the volume-name fallback hides this; a folder has no fallback.
+
+**Two ways out, both tried on the machine, both refused by it.**
+`PBOpenWD` looked right — a Finder opening a window might open a working
+directory for it, and that parameter block puts `ioWDDirID` at the same
+offset `CInfoPBRec` puts `ioDirID`, so one piece of code would catch both
+— and it is **never called at all** on 7.0.1; on 6.0.8 and 4.1 selectors
+1 and 7 appear only while the panel itself is asking. And the ring is not
+being consumed by our own calls: hushing the patch through the whole of
+the panel's null-event work left the same entries arriving at the same
+cadence, so they are the Finder's housekeeping. Both attempts were taken
+back out, and what they measured is in `MACOS-NOTES.md`.
+
+*And a correction, because it was written into three documents first.*
+"Neither press reached `file_at`" is true and the reason given for it was
+wrong. A CLICK never reaches `file_at` on any machine: `mmd_track`
+returns early when `StillDown()` is false — the Finder asks which window
+a quick press was in only after the mouse-up — and that path records the
+press for the idle calibration and returns (`step 94`; `step 92` is a
+press that was seen and never moved). A run that clicks an icon and
+concludes something about pairing has measured its own gesture. The
+pairing failure is the IDLE walk's, and that is where the instrument
+finally went.
+
+*Cost:* nothing. The diagnostic words, the selector bitmask and the
+switch that decides which `folder_of` call is worth recording all live
+behind `MM_DRAG_DIAG` — the switch in the blob rather than as a parameter,
+which is what keeps it out of the shipping build — and `make cdev`
+produces a cdev whose bytes are identical to M71's, checked by hash
+against a stashed tree.
+
+## M73 — the sender stops reconciling three Finders and writes two down
+
+**`PARKED.md` §2.16 was written first**, on purpose: it is the record
+of what this deletes and what rebuilding it would cost, so that the
+System 7 half is parked rather than lost (decision 36's shape).
+
+**What forced it.** Nothing broke. The drag identification was about
+twice the size and several times the subtlety it needed to be, and the
+reason was one fact: System 4.1 and 6.0.8 agree on every number in the
+Finder-record table and System 7.0.1 differs on all of them. Reconciling
+three Finders meant SEARCHING for the position offset, the record stride
+and the selected flag at runtime, and most of that code was not the
+search but the defences the search needed against its own false
+positives.
+
+**What replaces it.** `kRecPos` −96, `kRecStride` 118, `kSelOff` −77 bit
+0x02 — measured on both Finders, cited to `MACOS-NOTES.md`, and written
+down. `calibrate`, `sel_region`, `sel_moment`, `sel_click` and
+`note_click` are gone with the candidate arrays in the blob; `mmd_idle`
+no longer sweeps the heap at all and keeps only the window-to-folder
+pairing.
+
+**What keeps a constant honest.** The value read at the offset still has
+to be a position inside a window and not 0,0, the icon it describes still
+has to be under the pointer, and — where the window holds more than one
+item — the record has to have a **neighbour** a stride away that reads as
+a record too. That last one is new and is what makes a machine this file
+is wrong about refuse instead of guess: a Finder that strides 120 cannot
+produce three records 118 apart. It is the search's own corroboration at
+one offset instead of five hundred.
+
+**Two System 7 lessons stayed**, because they are right on both:
+`StillDown()` rather than the `MBState` byte, and remembering a refused
+press by its GESTURE rather than its point.
+
+*Runs:* `--drop` on 4.1 and 6.0.8 — the file found at 80,56 in the
+record, loaded, mounted, the volume's window listed — and `--drop-many`
+on both, two files from one gesture. Then `--drop` on 7.0.1, which is the
+run that matters: the drag is **refused**, the Finder drags the icon
+itself, and the panel is alive afterwards with an empty list. Declining
+was the requirement; picking up a file the pointer was not on would have
+been the failure.
+
+*Cost, in reverse:* the sender is 5,470 bytes where it was 9,694 and the
+cdev 46,106 where it was 50,486 — **4,380 bytes**, of which 120 is blob
+and therefore resident. Under System 6 a cdev is a desk accessory's code
+in the system heap, so that is 4 KB back at the 1 MB floor, which is half
+of what decision 34's crisis was about.
+
+## M74 — the icon says which folder it is in, so the window need not
+
+**`OPEN_ITEMS.md` §2.10's last item is closed and deleted.** A drag out of
+a folder's own window was refused on every machine, and M72 diagnosed
+why: the sender pairs a window with a folder by watching the Finder ask
+the File Manager about it, and a Finder asks nothing about a folder whose
+volume it read before the panel existed. Two ways round it were tried and
+refused by the machine.
+
+**The way in was a measurement, not a workaround.** A Finder's item
+record holds the **directory ID of the folder the item is in**, twelve
+bytes before the name. Measured with the heap spike on System 6.0.8 and
+4.1: six dumps each, two folders, four items — 18 for the two in a
+subfolder of that ID and 2 for the two at the volume root — and searching
+every offset within 160 bytes either side of the name for one that
+explains all four returns **−12 and nothing else**, on each machine
+independently. `tools/heap_parent.py` is the instrument and
+`MACOS-NOTES.md` the entry; it is a fourth number beside the position,
+the stride and the selected flag, and the two Finders agree on it as they
+agree on those.
+
+**So a press asks the icon instead of the window.** `folder_from_record`
+sweeps for the record under the pointer, reads the directory ID out of
+it, and — because a number read out of somebody else's heap is a
+candidate and not an answer — requires the volume to hold a directory of
+that ID whose NAME is what the window is TITLED, with the item's own name
+checked against that folder downstream by `sel_name_of`. A wrong number
+names a different folder or none at all, and the press is refused exactly
+as it was before. It runs only when the pairing has answered nothing, so
+the path that already worked does not change.
+
+*Runs:* `--drop --in-folder` on 4.1 and 6.0.8 — the folder resolved to
+directory 18 on the images volume, the drop recorded for the panel's own
+window, the row `C Test.img` loaded, and on 6.0.8 mounted with the
+Finder listing what is inside it. And `--drop` on 6.0.8 unchanged.
+
+*Two defects this found were the harness's, and both were silent.* A drop
+is recorded for the window the pointer was released over, and a window's
+port includes the scroll-bar strip along its bottom edge — so a drop
+point that lands on the panel with one Finder window open is inside the
+FOLDER's window when two are, and the gesture vanishes with no error
+anywhere. The sender had carried the file and drawn its mark in both
+failing runs, which is what said the fault was downstream of it.
+
+*Cost:* the cdev is 46,464 bytes where M73 left it at 46,106 — **358
+bytes**, and no new resident state: the route is a heap sweep and two
+File Manager calls, made once per press and only where the cheap answer
+has failed.

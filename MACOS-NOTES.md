@@ -1999,9 +1999,12 @@ machine and no second candidate in a thousand bytes: on 7.0.1, name − 82,
 vector **v +28, h +16**; on 6.0.8, no such offset at all, and the record
 repeats the catalog at name − 96. `VERIFIED.md` has the run.
 
-**What it costs is not a mis-hit; it is the whole drag.** On 7.0.1, with
-the positions written, a press standing still ON the icon calibrates to
-nothing (`dg13` 999) and the drag is refused — the Finder drags the icon
+**What it costs is not a mis-hit; it is the whole drag** — and what
+closes it is one rule, `PROGRESS.md` M71: a placed item's value must
+differ from the catalog by a vector every placed item agrees on, zero
+being the vector these two Finders give. Before that, on 7.0.1 with the
+positions written, a press standing still ON the icon calibrated to
+nothing (`dg13` 999) and the drag was refused — the Finder drags the icon
 itself. `calibrate` requires a placed item's heap value to be exactly what
 the catalog says AND some item to be under the pointer, and those are
 stated in two different frames: name − 86 satisfies the first and fails
@@ -2022,6 +2025,91 @@ a folder of thirteen unplaced items ran thirteen calibrations and
 thirteen sweeps, and the photograph four seconds after the button came
 up still showed the sender's mark on the screen with the machine inside
 it. One calibration and one sweep per press now (`heap_item_at`).
+
+### A Finder's item record says which folder the item is in
+
+*Found on:* System 6.0.8 and System 4.1, Macintosh Plus.
+
+Twelve bytes before an item's name, four bytes, big-endian: the
+**directory ID of the folder that item is in**. On both machines, and
+across six heap dumps each, the two items in a subfolder read 18 — the
+directory ID that folder was given — and the two at the volume root read
+2. Searching every offset within 160 bytes either side of the name for
+one that explains all four, on each machine independently, returns
+**−12 and nothing else**.
+
+That is a fourth number for the record beside the position (−96), the
+selected flag (−77, bit 0x02) and the stride (118), and the two Finders
+agree on it as they agree on the others.
+
+**What it is worth:** a press no longer needs its window paired with a
+folder. The pairing watches the Finder ask the File Manager about a
+folder and cannot answer for one read before the panel existed (the entry
+below), which is what made a drag out of a folder's own window refuse.
+Asking the icon instead has no such hole — and a number read out of
+somebody else's heap is checked before it is believed: the volume must
+hold a directory of that ID whose NAME is what the window is TITLED, and
+the item's own name must be in it.
+
+*How to make the run again:* `make cdev MAC_DEFS=-DMM_DRAG_SPIKE`, then
+`python3 tools/vmac/panel.py --system 6 --heap-spike --in-folder`, then
+`python3 tools/heap_parent.py build/vmac-.../heapdump.hfv
+build/vmac-.../paneltest.hfv`. The tool takes the dumps, finds the
+records by name, and reports the offsets that explain items in two
+folders at once.
+
+### A Finder does not ask the File Manager about a folder whose window it opens
+
+*Found on:* System 7.0.1, and the selectors on 6.0.8 and 4.1 as well.
+
+`mac/mm_drag.c` pairs a window with the folder it is showing by watching
+`_HFSDispatch` for `PBGetCatInfo` and keeping the last eight folders in a
+ring, then matching one of them against the window's title. It works for
+the Control Panels folder and it never worked for a folder made by the
+harness, so the two halves were instrumented: how many ring slots held a
+folder, how many of those could be NAMED, and the first four characters
+of the window's title and of the newest entry.
+
+**The ring is full and healthy and the folder is not in it.** At a press
+in a window titled `Inne…`, the ring held **8** folders and **all 8**
+could be named — so the name comparison was reached on every one of them
+and there was simply nothing to match. The newest was `MM…`, directory 2,
+the volume's root.
+
+**What the Finder does instead is nothing.** A bitmask of every
+`_HFSDispatch` selector the patch saw over a whole session reads
+**0x0300 on 7.0.1 — selectors 9 and 8, `PBGetCatInfo` and
+`PBGetFCBInfo`, and no others ever**. Opening the folder's window put not
+one call into it. This is the same fact as "opening a VOLUME's window
+asks the File Manager nothing" one level down: the Finder reads the
+catalog when it MOUNTS the volume, which is before the panel exists, and
+a window opened later is drawn from what it already has.
+
+*Two ways out were tried on the machine and neither is one.*
+`PBOpenWD` — a Finder might be expected to open a working directory for
+a window, and that block puts `ioWDDirID` at offset 48 where
+`CInfoPBRec` puts `ioDirID`, so one piece of code would have caught both
+— **is never called at all** on 7.0.1, and on 6.0.8 and 4.1 selectors 1
+and 7 light up only while the PANEL is the one asking the File Manager
+(they appear after a load, never before). And the ring is not being
+filled by our own calls: hushing the patch through the whole of the
+panel's null-event work left the same entries arriving at the same
+cadence, so `MM…`/2 and `Ex…`/21 are the Finder's own housekeeping.
+
+*How to make the run again:* `make cdev MAC_DEFS=-DMM_DRAG_DIAG` and
+`python3 tools/vmac/panel.py --system 7 --placed --in-folder`. `dg46`
+and `dg47` are the title's first four characters, `dg48` the ring slots,
+`dg49` how many could be named, `dg50`/`dg51` the newest entry, and
+`dg53` the selector bitmask.
+
+*And one thing about the gestures, because it cost two runs.* A CLICK
+never reaches any of this. `mmd_track` returns early when `StillDown()`
+is false — on System 7 the Finder asks which window a quick press was in
+only after the mouse-up — and that path records the click for the idle
+calibration and nothing else (`step 94`, and `step 92` for a press that
+was seen but never moved). So a run that clicks an icon and concludes
+anything about pairing has measured its own gesture. The pairing failure
+above is the IDLE walk's, which is where it was finally instrumented.
 
 ### Retro68 has no `Drag.h`, and the selectors must be transcribed
 

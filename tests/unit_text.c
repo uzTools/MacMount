@@ -93,7 +93,7 @@ void test_text(void)
     }
 
     /*
-     * There is no write path yet (OPEN_ITEMS 2.4), so this is the reason
+     * There is no write path yet (PARKED.md 2.4), so this is the reason
      * the panel actually shows, every time.  It is checked by name rather
      * than by index because the day writing exists, this is the line that
      * should stop appearing.
