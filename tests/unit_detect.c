@@ -957,6 +957,27 @@ void test_detect_cue(void)
     mm_cue_summary(&sheet, track, text, sizeof text);
     CHECK_STR(text, "1 data, 2-40 audio elsewhere");
 
+    /*
+     * And the same disc with more tracks on it than a disc can have: a
+     * hundred and five, where Red Book stops at ninety-nine.  The point
+     * is not the parse — unit_parsers covers that against text built in
+     * the test — but that the whole panel path survives a sheet it has
+     * to cut short: the file is still recognised, the data track is
+     * still track 1, the volume is still the whole of it, and the
+     * sentence beside it drops every claim the dropped tracks would
+     * have been part of.
+     */
+    CHECK_EQ(detect_with_cue("cd_over99_data.bin", "cd_over99.cue",
+                             1, &sheet, &track, &sector, &info,
+                             &len), kMMOk);
+    CHECK_EQ(sheet.trackCount, MM_MAX_TRACKS);
+    CHECK_EQ(sheet.truncated, 1);
+    CHECK_EQ(track, 0);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    mm_cue_summary(&sheet, track, text, sizeof text);
+    CHECK_STR(text, "1 data, 2-99 audio, and more");
+
     /* ---- a sheet that does not describe this file ---- */
 
     /*

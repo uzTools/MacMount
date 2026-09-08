@@ -1024,6 +1024,22 @@ def main():
     write(out_dir, "cd_manytracks_data.bin", wrap_2352(iso, mode=1))
     write(out_dir, "cd_manytracks.cue", cue_sheet(many, titles=True))
 
+    # 5. A sheet describing a disc that cannot be pressed: a hundred and
+    #    five tracks, where Red Book stops at ninety-nine.  Nothing legal
+    #    reaches MM_MAX_TRACKS, so the only way the truncation path runs
+    #    anywhere but in a unit test is a fixture that pretends — and
+    #    what it is for is the SENTENCE, which no Macintosh had seen.
+    #
+    #    Track numbers repeat past 99 because a cue sheet's are two
+    #    digits: that is what a sheet with more tracks than the format
+    #    allows has to do, and it is not the fixture being sloppy.
+    over = [("cd_over99_data.bin", [(1, "MODE1/2352", None, 0)])]
+    for n in range(2, 106):
+        over.append(("cd_over99_t%03d.bin" % n,
+                     [(((n - 1) % 99) + 1, "AUDIO", None, 0)]))
+    write(out_dir, "cd_over99_data.bin", wrap_2352(iso, mode=1))
+    write(out_dir, "cd_over99.cue", cue_sheet(over))
+
     # -- Floppies ---------------------------------------------------- #
 
     if hfs_tools_present():

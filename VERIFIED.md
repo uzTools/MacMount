@@ -2124,7 +2124,8 @@ the slot comes back.
 | a MacBinary wrapper | `macbin_hfs_800k.bin` — "MacBinary, Raw image, HFS, 800K" | — |
 | tagged sectors | `tag524_800k.img` — "524-byte tagged sectors, HFS, 800K" | — |
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — |
-| a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — "2352-byte CD track, ISO 9660, 46K", "Tracks: 1 data, 2-3 audio, 0:02" | — |
+| a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — the row reads "2352-byte CD track, ISO 9660, 46K, …" and the track sentence is **cut off** (OPEN_ITEMS §2.17) | — |
+| a sheet with more tracks than a disc can have | `cd_over99.cue` — 105 tracks, kept as 99: loads, and the row is the one above character for character | — |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, "Tracks: unknown (choose the .cue file)" | — |
 | the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue` — the sheet, not the file picked — with "46K" and the track line | — |
 | the same, and the sheet DELETED between two visits | the row is gone when the panel reopens; the ring says `loaded 1` then `loaded 0` | — |
@@ -2134,6 +2135,13 @@ the slot comes back.
 | **a real StuffIt archive** | `fixtures/real/SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image. Nothing was loaded." | — |
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported." | — |
 | **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file round a real MFS volume: `BCS•Utilities 3`, 11 items, 382K in disk, padlocked | — |
+
+**The other three track quotes in this table are older than the list and
+have not been re-photographed.** They were read off the single-image
+panel, where the sentence had a line of its own; the two rows above were
+re-run on 6.0.8 after the list arrived and both came back cut at the same
+place, so read the rest of the "Tracks:" quotes here as what the panel
+composes rather than as what a row shows.
 
 **The last four rows are the first files in front of the panel that this
 repository did not write.** `tools/get_real_samples.py` fetches them by

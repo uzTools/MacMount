@@ -804,10 +804,16 @@ static void fit_line(unsigned char *s, short width)
  * produced whenever the image is a CD track, and when no sheet was found
  * it says so, with what to pick instead.
  *
- * It goes on the VOLUME line rather than beside the description, and
- * only when that line has room for a second sentence — see report_load.
  * Nothing here is a decision: capture settled all of it, once, and this
  * is the sentence it wrote.
+ *
+ * WHERE IT GOES IS NOW A DEFECT AND NOT A CHOICE.  It had the volume
+ * line to itself when the panel held one image; the list took that line
+ * away, so describe_image appends it to the row's own and fit_line cuts
+ * it off — on System 6.0.8 a CD row ends "46K, …" and the audio is never
+ * mentioned.  Photographed on the machine, both for a three-track disc
+ * and for a hundred-and-five-track one, so it is not a length the
+ * sentence could get under.  OPEN_ITEMS.md 2.17.
  */
 static void describe_tracks(MMPanel *pan, unsigned char *out)
 {
@@ -838,7 +844,10 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
  * Both callers have just run a capture into pan->cap, which is the only
  * time this can be answered at all: a row does not keep one (see MMRow),
  * so this text is built at the moment of the action and cut to the row's
- * middle line, which is 203 pixels and holds all of it.
+ * middle line.  That line is 183 pixels — x=114 to x=297 in mac/mm_cdev.r,
+ * the 203 of the column being what is left after the icon — and it does
+ * NOT hold all of it: "2352-byte CD track, ISO 9660, 46K" fills it, and
+ * the track sentence appended below is cut away every time.
  */
 static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 {
@@ -904,10 +913,12 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
     }
 
     /*
-     * And what else is on the disc, on the same line, because that line
-     * is 203 pixels wide and it is the only place a list can say it.
-     * CLAUDE.md asks for a disc's audio tracks to be counted and
-     * displayed; this is where they are displayed.
+     * And what else is on the disc, on the same line, because it is the
+     * only line a list left to say it on.  CLAUDE.md asks for a disc's
+     * audio tracks to be counted and displayed, and this is where they
+     * would be — but 183 pixels is not enough room and on the floor they
+     * are cut off instead.  Left appended rather than dropped: the
+     * sentence is the answer, the width is the bug (OPEN_ITEMS.md 2.17).
      */
     {
         Str255 tracks;
