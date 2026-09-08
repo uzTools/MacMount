@@ -1,4 +1,4 @@
-From 50cff14224c6e3472267776fee46056a3ac49356 Mon Sep 17 00:00:00 2001
+From 15bc88669dd6874f66e3a15067a3655bf52a1103 Mon Sep 17 00:00:00 2001
 From: jarreboum <3386225+jarreboum@users.noreply.github.com>
 Date: Tue, 8 Sep 2026 14:23:16 +0000
 Subject: [PATCH] Add Drag Manager interface definitions
@@ -49,8 +49,8 @@ exactly that for selectors under 128 and every selector here is under
 header produces.
 ---
  cincludes.rb      |   2 +-
- defs/DragMgr.yaml | 969 ++++++++++++++++++++++++++++++++++++++++++++++
- 2 files changed, 970 insertions(+), 1 deletion(-)
+ defs/DragMgr.yaml | 979 ++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 980 insertions(+), 1 deletion(-)
  create mode 100644 defs/DragMgr.yaml
 
 diff --git a/cincludes.rb b/cincludes.rb
@@ -68,10 +68,10 @@ index 3b7e6c7..fc6d53f 100644
                  f << "#include \"Multiverse.h\"\n"
 diff --git a/defs/DragMgr.yaml b/defs/DragMgr.yaml
 new file mode 100644
-index 0000000..84e2fab
+index 0000000..b112b88
 --- /dev/null
 +++ b/defs/DragMgr.yaml
-@@ -0,0 +1,969 @@
+@@ -0,0 +1,979 @@
 +# DragMgr.yaml — Drag Manager interface definitions
 +#
 +# The Drag Manager shipped as an extension for System 7.0/7.1 and as part
@@ -108,9 +108,19 @@ index 0000000..84e2fab
 +# generates exactly that for selectors under 128, and every selector here
 +# is under 128 - the same shape as AliasDispatch in AliasMgr.yaml.
 +#
-+# COVERAGE: selectors 0x01 to 0x28, 39 functions, with 0x08 not among
-+# them.  Each name carries its own selector, so the absence is a function
-+# this file does not declare rather than a number out of step.
++# COVERAGE, and checked rather than asserted.  This file declares 39 trap
++# functions, which is every one Apple's Drag.h declares, and the two were
++# compared mechanically: name, selector, return type and argument count
++# all agree, 39 for 39.  The selectors run 0x01 to 0x28 with 0x08 absent,
++# and that gap is Apple's own numbering rather than something missing
++# here.
++#
++# The comparison is reproducible where Universal Interfaces is present:
++# generate the headers, extract every TWOWORDINLINE(0x70nn, 0xABED) from
++# Apple's Drag.h and every M68K_INLINE from the generated Multiverse.h,
++# and match them by name.  Generated code was checked the same way -- a
++# wrapper for each of the 39, compiled for m68k and disassembled, emits
++# `moveq #n,d0` and the 0xABED trap, with n as declared.
 +
 +- typedef:
 +    name: DragRef
