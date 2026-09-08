@@ -3499,6 +3499,319 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                          short privateValue, EventRecord *event,
                          long cdevValue, DialogPtr dlg);
 
+/*
+ * A click landed on one of the panel's own items.  False means the
+ * click changed nothing and the panel does not need redrawing.
+ */
+static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
+                        short numItems, EventRecord *event)
+{
+        short which = (short)(item - numItems);
+
+        if (which == kLoadBtn)
+            do_load(pan);
+        else if (which == kScrollBar)
+            scroll_hit(pan, dlg, numItems, event);
+        else if (which == kListHit) {
+            /*
+             * A click in the list picks a row, and which row is
+             * arithmetic on the mouse: the item's own rectangle says
+             * where the list starts and how tall a row is, so nothing
+             * here repeats a number that lives in the DITL.
+             *
+             * Past the last image it selects nothing rather than the
+             * nearest thing, because a click on white space is not a
+             * click on an image.
+             */
+            Rect  box;
+            Point pt;
+            short slot = -1;
+
+            (void)item_handle(dlg, numItems, kListHit, &box);
+            if (event != 0) {
+                GrafPtr save;
+
+                GetPort(&save);
+                SetPort(dlg);
+                pt = event->where;
+                GlobalToLocal(&pt);
+                SetPort(save);
+
+                /*
+                 * Which row, by counting rather than dividing: a
+                 * 32-bit divide is a call to __divsi3 and there is no
+                 * libgcc in this link — the whole cdev is freestanding
+                 * and links against nothing.  Five comparisons cost
+                 * less than the routine would anyway.
+                 */
+                {
+                    short y    = (short)(pt.v - box.top);
+                    short edge = kRowHeight;
+
+                    for (slot = 0; slot < kRowsVisible; slot++) {
+                        if (y < edge)
+                            break;
+                        edge = (short)(edge + kRowHeight);
+                    }
+                    if (slot >= kRowsVisible)
+                        slot = -1;
+                }
+            }
+            if (slot >= 0 && slot < kRowsVisible
+                && (short)(pan->first + slot) < pan->nRows)
+                pan->sel = (short)(pan->first + slot);
+        }
+        else if (which == kUnloadBtn)
+            do_unload(pan, pan->sel);
+        else if (which == kMountBtn) {
+            if (pan->sel >= 0 && pan->sel < pan->nRows
+                && (row_mounted(&pan->row[pan->sel])
+                    || row_stranded(&pan->row[pan->sel])))
+                do_unmount(pan, pan->sel);
+            else
+                do_mount(pan, pan->sel);
+        }
+        else
+            return false;
+
+    return true;
+}
+
+/*
+ * A null event: the drag sender's idle work, and any files a gesture
+ * has left waiting.  Everything here is the panel's own housekeeping,
+ * done several times a second, so nothing in it touches the disk.
+ */
+static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
+{
+        short   dropVol;
+        long    dropDir;
+        Str255  dropName;
+        Boolean dropped = false;
+
+        /*
+         * The drag sender's idle work — finishing a pairing the trap
+         * patch has half made, and calibrating — both of which sweep
+         * memory and so must not happen while a drag is holding the
+         * machine.  mmd_idle does nothing at all where the system has
+         * its own Drag Manager, because nothing was installed.
+         */
+        mmd_idle();
+    #ifdef MM_DRAG_DIAG
+        {
+            /*
+             * A switch and not a table of pointers: an array of
+             * string literals needs a relocation, and this is a code
+             * resource — `make m68k` links it twice and compares the
+             * bytes, so it says so.
+             */
+            short now[MMD_DIAG_WORDS], i;
+
+            /*
+             * The ring lives in the driver, so a run that never
+             * loads an image has nowhere to write — which is the
+             * exact run this diagnostic is for.  So the diagnostic
+             * build opens the driver as soon as the panel does.
+             */
+            if (pan->drvrRef == 0)
+                (void)mm_mac_open_driver(&pan->drvrRef);
+
+            mmd_diag(now);
+            for (i = 0; i < MMD_DIAG_WORDS; i++) {
+                if (now[i] == pan->diag[i])
+                    continue;
+                pan->diag[i] = now[i];
+                if (i >= 11) {
+                    /* "dgNN": the MMD_DG_WORDS the sender's file_at
+                       and its callers leave behind.  No
+                       division: a 32-bit divide is libgcc, which
+                       a code resource does not link. */
+                    char  nm[5];
+                    short k = (short)(i - 11);
+                    short tens = 0, ones = k;
+
+                    while (ones >= 10) {
+                        ones = (short)(ones - 10);
+                        tens = (short)(tens + 1);
+                    }
+
+                    nm[0] = 'd';
+                    nm[1] = 'g';
+                    nm[2] = (char)('0' + tens);
+                    nm[3] = (char)('0' + ones);
+                    nm[4] = 0;
+                    mm_mac_log_note(pan->drvrRef, nm, (long)now[i]);
+                    continue;
+                }
+                switch (i) {
+                case 0: mm_mac_log_note(pan->drvrRef, "recpos",
+                                        (long)now[i]); break;
+                case 1: mm_mac_log_note(pan->drvrRef, "stride",
+                                        (long)now[i]); break;
+                case 2: mm_mac_log_note(pan->drvrRef, "seloff",
+                                        (long)now[i]); break;
+                case 3: mm_mac_log_note(pan->drvrRef, "carry",
+                                        (long)now[i]); break;
+                case 4: mm_mac_log_note(pan->drvrRef, "step",
+                                        (long)now[i]); break;
+                default: break;      /* the rest went with the
+                                        calibration -- mmd_diag */
+                }
+            }
+        }
+    #endif
+    #ifdef MM_DRAG_SPIKE
+        /*
+         * A dump every few seconds, up to six, and the harness does
+         * its clicking in between: the alignment is read back off
+         * the ticks in the files rather than predicted here.
+         */
+        if (pan->spikeStep < kSpikeDumps
+            && (pan->spikeLast == 0
+                || (long)TickCount() - pan->spikeLast >= kSpikeGap)) {
+            spike_dump(pan->spikeStep);
+            pan->spikeLast = (long)TickCount();
+            pan->spikeStep = (short)(pan->spikeStep + 1);
+        }
+    #endif
+        /*
+         * And a file dropped on this panel is loaded exactly as one
+         * chosen in Standard File: the sender hands back a volume, a
+         * directory and a name, which is all load_file wants.  There
+         * is one loading path, and this is a second door to it.
+         *
+         * A drag of SEVERAL files is several drops, taken here in the
+         * order the user picked them up and loaded one at a time —
+         * which is what makes a multiple drop the same thing as
+         * several loads rather than a second way of loading.  A file
+         * that cannot be loaded refuses itself by name as it always
+         * did, and the ones behind it still arrive.
+         */
+        while (mmd_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
+                             dropName)) {
+            use_panel_font(dlg);
+            dropped = true;
+            /*
+             * The list filling up part-way through a drag: what is
+             * left is given up and said ONCE, with a number in it.
+             * load_file would refuse each of them silently — the Load
+             * button is greyed when the list is full, so nothing can
+             * reach it that way — and a drag has no button to grey.
+             */
+            if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
+                Str255 msg;
+                short  left;
+
+                left = (short)(1 + mmd_forget_drops((WindowPtr)dlg));
+                pset(msg, "The list holds six images, so ");
+                if (left == 1)
+                    pcat(msg, "one of the files dropped was not "
+                              "loaded. Unload one and drag it again.");
+                else {
+                    pcatnum(msg, (long)left);
+                    pcat(msg, " of the files dropped were not loaded. "
+                              "Unload one and drag them again.");
+                }
+                say(pan, msg);
+                break;
+            }
+            load_file(pan, dropVol, dropDir, dropName);
+        }
+        if (dropped)
+            refresh(pan, dlg, numItems);
+}
+
+/*
+ * What the machine says it has, asked again: the session's list of
+ * loaded images on the first null event of a visit, and the volumes
+ * mounted, every time.  Decision 28 -- the panel remembers nothing.
+ */
+static void cdev_sync_rows(MMPanel *pan, DialogPtr dlg, short numItems)
+{
+        /*
+         * The port FIRST, and then reconcile — not the other way round.
+         *
+         * reconcile can build a row for a volume it has just found, and
+         * describing that row measures text (fit_line -> StringWidth),
+         * which is a QuickDraw call against whatever port happens to be
+         * current.  On a null event that is not this dialog: it is
+         * whatever the Control Panel or the Finder last set, and a cdev
+         * has no business measuring in somebody else's port.  Nothing
+         * before this milestone drew or measured anything from a null
+         * event, which is why the order was safe until it was not.
+         */
+        use_panel_font(dlg);
+        /*
+         * The first null event of a visit is where the panel finds out
+         * what it is looking at: the session's list of loaded images
+         * first (decision 41), then the volumes already mounted, matched
+         * against it — in that order, so that a mounted volume lands back
+         * on the row its image came from rather than on a nameless one of
+         * its own.
+         */
+        if (pan->restorePending) {
+            Boolean dropped;
+
+            pan->restorePending = false;
+            dropped = restore_loaded(pan);
+            mm_cdev_mark(9);
+            /*
+             * reconcile BEFORE describe_rows, because which rows may be
+             * captured is decided by which of them are mounted, and that
+             * is what reconcile works out.
+             */
+            (void)reconcile(pan);
+            mm_cdev_mark(10);
+            if (describe_rows(pan))
+                dropped = true;
+            if (dropped)
+                save_loaded(pan);   /* the pruned list, said once */
+            refresh(pan, dlg, numItems);
+        }
+        else if (reconcile(pan)) {
+            /* A volume may have just gone, which makes its row ordinary
+               again and worth describing. */
+            if (describe_rows(pan))
+                save_loaded(pan);
+            refresh(pan, dlg, numItems);
+        }
+}
+
+/*
+ * On activation, the image files' locked bits read off the files again.
+ */
+static void cdev_reread_locks(MMPanel *pan, DialogPtr dlg, short numItems)
+{
+        /*
+         * And on activation, the image files' locked bits, read off the
+         * files again.
+         *
+         * Being brought to the front is when the user has come back from
+         * the Finder's Get Info, which is the one place those bits can be
+         * changed — so a panel that kept what it saw at load time would
+         * show a stale tick after exactly the action it told them to
+         * take.  Decision 28 arriving somewhere new: ask the machine.
+         *
+         * Here rather than in the null handler above, which runs several
+         * times a second: these are File Manager calls and the queue walk
+         * is not.
+         */
+        {
+            short i;
+            short was = 0, now = 0;
+
+            for (i = 0; i < pan->nRows; i++)
+                was = (short)(was + pan->row[i].fileLocked);
+            reread_locks(pan);
+            for (i = 0; i < pan->nRows; i++)
+                now = (short)(now + pan->row[i].fileLocked);
+            if (was != now) {
+                use_panel_font(dlg);
+                refresh(pan, dlg, numItems);
+            }
+        }
+}
+
 pascal long mm_cdev_main(short message, short item, short numItems,
                          short privateValue, EventRecord *event,
                          long cdevValue, DialogPtr dlg)
@@ -3557,75 +3870,8 @@ pascal long mm_cdev_main(short message, short item, short numItems,
 
     switch (message) {
     case hitDev:
-        {
-            short which = (short)(item - numItems);
-
-            if (which == kLoadBtn)
-                do_load(pan);
-            else if (which == kScrollBar)
-                scroll_hit(pan, dlg, numItems, event);
-            else if (which == kListHit) {
-                /*
-                 * A click in the list picks a row, and which row is
-                 * arithmetic on the mouse: the item's own rectangle says
-                 * where the list starts and how tall a row is, so nothing
-                 * here repeats a number that lives in the DITL.
-                 *
-                 * Past the last image it selects nothing rather than the
-                 * nearest thing, because a click on white space is not a
-                 * click on an image.
-                 */
-                Rect  box;
-                Point pt;
-                short slot = -1;
-
-                (void)item_handle(dlg, numItems, kListHit, &box);
-                if (event != 0) {
-                    GrafPtr save;
-
-                    GetPort(&save);
-                    SetPort(dlg);
-                    pt = event->where;
-                    GlobalToLocal(&pt);
-                    SetPort(save);
-
-                    /*
-                     * Which row, by counting rather than dividing: a
-                     * 32-bit divide is a call to __divsi3 and there is no
-                     * libgcc in this link — the whole cdev is freestanding
-                     * and links against nothing.  Five comparisons cost
-                     * less than the routine would anyway.
-                     */
-                    {
-                        short y    = (short)(pt.v - box.top);
-                        short edge = kRowHeight;
-
-                        for (slot = 0; slot < kRowsVisible; slot++) {
-                            if (y < edge)
-                                break;
-                            edge = (short)(edge + kRowHeight);
-                        }
-                        if (slot >= kRowsVisible)
-                            slot = -1;
-                    }
-                }
-                if (slot >= 0 && slot < kRowsVisible
-                    && (short)(pan->first + slot) < pan->nRows)
-                    pan->sel = (short)(pan->first + slot);
-            }
-            else if (which == kUnloadBtn)
-                do_unload(pan, pan->sel);
-            else if (which == kMountBtn) {
-                if (pan->sel >= 0 && pan->sel < pan->nRows
-                    && (row_mounted(&pan->row[pan->sel])
-                        || row_stranded(&pan->row[pan->sel])))
-                    do_unmount(pan, pan->sel);
-                else
-                    do_mount(pan, pan->sel);
-            }
-            else
-                return cdevValue;
-        }
+        if (!cdev_hit(pan, dlg, item, numItems, event))
+            return cdevValue;
         refresh(pan, dlg, numItems);
         break;
 
@@ -3637,143 +3883,8 @@ pascal long mm_cdev_main(short message, short item, short numItems,
 
     case nulDev:
     case activDev:
-        if (message == nulDev) {
-            short   dropVol;
-            long    dropDir;
-            Str255  dropName;
-            Boolean dropped = false;
-
-            /*
-             * The drag sender's idle work — finishing a pairing the trap
-             * patch has half made, and calibrating — both of which sweep
-             * memory and so must not happen while a drag is holding the
-             * machine.  mmd_idle does nothing at all where the system has
-             * its own Drag Manager, because nothing was installed.
-             */
-            mmd_idle();
-#ifdef MM_DRAG_DIAG
-            {
-                /*
-                 * A switch and not a table of pointers: an array of
-                 * string literals needs a relocation, and this is a code
-                 * resource — `make m68k` links it twice and compares the
-                 * bytes, so it says so.
-                 */
-                short now[MMD_DIAG_WORDS], i;
-
-                /*
-                 * The ring lives in the driver, so a run that never
-                 * loads an image has nowhere to write — which is the
-                 * exact run this diagnostic is for.  So the diagnostic
-                 * build opens the driver as soon as the panel does.
-                 */
-                if (pan->drvrRef == 0)
-                    (void)mm_mac_open_driver(&pan->drvrRef);
-
-                mmd_diag(now);
-                for (i = 0; i < MMD_DIAG_WORDS; i++) {
-                    if (now[i] == pan->diag[i])
-                        continue;
-                    pan->diag[i] = now[i];
-                    if (i >= 11) {
-                        /* "dgNN": the MMD_DG_WORDS the sender's file_at
-                           and its callers leave behind.  No
-                           division: a 32-bit divide is libgcc, which
-                           a code resource does not link. */
-                        char  nm[5];
-                        short k = (short)(i - 11);
-                        short tens = 0, ones = k;
-
-                        while (ones >= 10) {
-                            ones = (short)(ones - 10);
-                            tens = (short)(tens + 1);
-                        }
-
-                        nm[0] = 'd';
-                        nm[1] = 'g';
-                        nm[2] = (char)('0' + tens);
-                        nm[3] = (char)('0' + ones);
-                        nm[4] = 0;
-                        mm_mac_log_note(pan->drvrRef, nm, (long)now[i]);
-                        continue;
-                    }
-                    switch (i) {
-                    case 0: mm_mac_log_note(pan->drvrRef, "recpos",
-                                            (long)now[i]); break;
-                    case 1: mm_mac_log_note(pan->drvrRef, "stride",
-                                            (long)now[i]); break;
-                    case 2: mm_mac_log_note(pan->drvrRef, "seloff",
-                                            (long)now[i]); break;
-                    case 3: mm_mac_log_note(pan->drvrRef, "carry",
-                                            (long)now[i]); break;
-                    case 4: mm_mac_log_note(pan->drvrRef, "step",
-                                            (long)now[i]); break;
-                    default: break;      /* the rest went with the
-                                            calibration -- mmd_diag */
-                    }
-                }
-            }
-#endif
-#ifdef MM_DRAG_SPIKE
-            /*
-             * A dump every few seconds, up to six, and the harness does
-             * its clicking in between: the alignment is read back off
-             * the ticks in the files rather than predicted here.
-             */
-            if (pan->spikeStep < kSpikeDumps
-                && (pan->spikeLast == 0
-                    || (long)TickCount() - pan->spikeLast >= kSpikeGap)) {
-                spike_dump(pan->spikeStep);
-                pan->spikeLast = (long)TickCount();
-                pan->spikeStep = (short)(pan->spikeStep + 1);
-            }
-#endif
-            /*
-             * And a file dropped on this panel is loaded exactly as one
-             * chosen in Standard File: the sender hands back a volume, a
-             * directory and a name, which is all load_file wants.  There
-             * is one loading path, and this is a second door to it.
-             *
-             * A drag of SEVERAL files is several drops, taken here in the
-             * order the user picked them up and loaded one at a time —
-             * which is what makes a multiple drop the same thing as
-             * several loads rather than a second way of loading.  A file
-             * that cannot be loaded refuses itself by name as it always
-             * did, and the ones behind it still arrive.
-             */
-            while (mmd_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
-                                 dropName)) {
-                use_panel_font(dlg);
-                dropped = true;
-                /*
-                 * The list filling up part-way through a drag: what is
-                 * left is given up and said ONCE, with a number in it.
-                 * load_file would refuse each of them silently — the Load
-                 * button is greyed when the list is full, so nothing can
-                 * reach it that way — and a drag has no button to grey.
-                 */
-                if (pan->nRows >= MM_PANEL_MAX_IMAGES) {
-                    Str255 msg;
-                    short  left;
-
-                    left = (short)(1 + mmd_forget_drops((WindowPtr)dlg));
-                    pset(msg, "The list holds six images, so ");
-                    if (left == 1)
-                        pcat(msg, "one of the files dropped was not "
-                                  "loaded. Unload one and drag it again.");
-                    else {
-                        pcatnum(msg, (long)left);
-                        pcat(msg, " of the files dropped were not loaded. "
-                                  "Unload one and drag them again.");
-                    }
-                    say(pan, msg);
-                    break;
-                }
-                load_file(pan, dropVol, dropDir, dropName);
-            }
-            if (dropped)
-                refresh(pan, dlg, numItems);
-        }
+        if (message == nulDev)
+            cdev_idle(pan, dlg, numItems);
 
         /*
          * A volume can go away without the panel being touched.  Dragging
@@ -3786,81 +3897,9 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * One queue walk on a null event, over a queue with a handful of
          * entries.  Cheaper than being wrong.
          */
-        /*
-         * The port FIRST, and then reconcile — not the other way round.
-         *
-         * reconcile can build a row for a volume it has just found, and
-         * describing that row measures text (fit_line -> StringWidth),
-         * which is a QuickDraw call against whatever port happens to be
-         * current.  On a null event that is not this dialog: it is
-         * whatever the Control Panel or the Finder last set, and a cdev
-         * has no business measuring in somebody else's port.  Nothing
-         * before this milestone drew or measured anything from a null
-         * event, which is why the order was safe until it was not.
-         */
-        use_panel_font(dlg);
-        /*
-         * The first null event of a visit is where the panel finds out
-         * what it is looking at: the session's list of loaded images
-         * first (decision 41), then the volumes already mounted, matched
-         * against it — in that order, so that a mounted volume lands back
-         * on the row its image came from rather than on a nameless one of
-         * its own.
-         */
-        if (pan->restorePending) {
-            Boolean dropped;
-
-            pan->restorePending = false;
-            dropped = restore_loaded(pan);
-            mm_cdev_mark(9);
-            /*
-             * reconcile BEFORE describe_rows, because which rows may be
-             * captured is decided by which of them are mounted, and that
-             * is what reconcile works out.
-             */
-            (void)reconcile(pan);
-            mm_cdev_mark(10);
-            if (describe_rows(pan))
-                dropped = true;
-            if (dropped)
-                save_loaded(pan);   /* the pruned list, said once */
-            refresh(pan, dlg, numItems);
-        }
-        else if (reconcile(pan)) {
-            /* A volume may have just gone, which makes its row ordinary
-               again and worth describing. */
-            if (describe_rows(pan))
-                save_loaded(pan);
-            refresh(pan, dlg, numItems);
-        }
-        /*
-         * And on activation, the image files' locked bits, read off the
-         * files again.
-         *
-         * Being brought to the front is when the user has come back from
-         * the Finder's Get Info, which is the one place those bits can be
-         * changed — so a panel that kept what it saw at load time would
-         * show a stale tick after exactly the action it told them to
-         * take.  Decision 28 arriving somewhere new: ask the machine.
-         *
-         * Here rather than in the null handler above, which runs several
-         * times a second: these are File Manager calls and the queue walk
-         * is not.
-         */
-        if (message == activDev) {
-            short i;
-            short was = 0, now = 0;
-
-            for (i = 0; i < pan->nRows; i++)
-                was = (short)(was + pan->row[i].fileLocked);
-            reread_locks(pan);
-            for (i = 0; i < pan->nRows; i++)
-                now = (short)(now + pan->row[i].fileLocked);
-            if (was != now) {
-                use_panel_font(dlg);
-                refresh(pan, dlg, numItems);
-            }
-        }
+        cdev_sync_rows(pan, dlg, numItems);
+        if (message == activDev)
+            cdev_reread_locks(pan, dlg, numItems);
         break;
 
     case closeDev:
