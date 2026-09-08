@@ -325,6 +325,34 @@ static MMInstallOutcome install_ours(Boolean sender, OSErr *errOut)
 #define kChooseRowsVisible 5
 
 /*
+ * ---- the divider in the list ----
+ *
+ * Apple's Installer rules a dotted line across its list to group what is
+ * in it, and the grouping here is the one the sentence at the top of the
+ * window states in words: **MacMount is carried in this program, and
+ * everything under the line comes off a disk of the user's.**  Two ways
+ * of saying it, which agree because both are derived from
+ * mm_pkg_is_ours.
+ *
+ * It takes a ROW of its own, as Apple's does, which is why a package's
+ * slot is not its index: ours is slot 0, the line is slot 1, and the
+ * rest follow.  Five slots hold one, a line, and three.
+ */
+#define kChooseDividerSlot 1
+
+static short pkg_slot(short pkg)
+{
+    return (short)(mm_pkg_is_ours((uint16_t)pkg) ? pkg : pkg + 1);
+}
+
+static short slot_pkg(short slot)
+{
+    if (slot == kChooseDividerSlot)
+        return -1;                      /* the line is not a package */
+    return (short)(slot < kChooseDividerSlot ? slot : slot - 1);
+}
+
+/*
  * Seven slots and no scroll bar, so a package past the seventh would
  * exist and be undrawable.  A build failure rather than a row nobody can
  * see: the day it fires, the panel's own list has the arithmetic to
@@ -560,6 +588,24 @@ static Boolean choose_live(const MMInstallScan *scan)
 }
 
 /*
+ * Fifty per cent grey, which on a one-bit screen is a dotted line.
+ *
+ * A Pattern of our own rather than QuickDraw's `qd.gray`: this is an
+ * application and the global would be legal here, but the constant says
+ * what it is at the point it is used and costs eight bytes.
+ */
+static void dotted_pen(void)
+{
+    Pattern grey;
+    short   i;
+
+    for (i = 0; i < 8; i++)
+        grey.pat[i] = (unsigned char)((i & 1) ? 0x55 : 0xAA);
+    PenNormal();
+    PenPat(&grey);
+}
+
+/*
  * The list: the frame, the names, and the selected row inverted.
  *
  * The rows are drawn rather than being dialog items, and the FONT is the
@@ -600,7 +646,8 @@ static pascal void draw_choose_rows(WindowPtr wp, short item)
 
         row.left   = (short)(frame.left + 1);
         row.right  = (short)(frame.right - 1);
-        row.top    = (short)(frame.top + 2 + pkg * kChooseRowHeight);
+        row.top    = (short)(frame.top + 2
+                             + pkg_slot(pkg) * kChooseRowHeight);
         row.bottom = (short)(row.top + kChooseRowHeight);
 
         TextFont(systemFont);
@@ -625,29 +672,27 @@ static pascal void draw_choose_rows(WindowPtr wp, short item)
             InvertRect(&row);
     }
 
+    /*
+     * And the line, across the slot nothing occupies.  Dotted, like the
+     * frame below the list and like Apple's own.
+     */
+    {
+        short y = (short)(frame.top + 2
+                          + kChooseDividerSlot * kChooseRowHeight
+                          + kChooseRowHeight / 2);
+
+        dotted_pen();
+        MoveTo((short)(frame.left + 5), y);
+        LineTo((short)(frame.right - 6), y);
+        PenNormal();
+    }
+
     /* Put back what the rest of the box draws in: the items after this
        one are static text and they will use whatever is left here. */
     TextFont(kFontIDGeneva);
     TextSize(9);
 }
 
-/*
- * Fifty per cent grey, which on a one-bit screen is a dotted line.
- *
- * A Pattern of our own rather than QuickDraw's `qd.gray`: this is an
- * application and the global would be legal here, but the constant says
- * what it is at the point it is used and costs eight bytes.
- */
-static void dotted_pen(void)
-{
-    Pattern grey;
-    short   i;
-
-    for (i = 0; i < 8; i++)
-        grey.pat[i] = (unsigned char)((i & 1) ? 0x55 : 0xAA);
-    PenNormal();
-    PenPat(&grey);
-}
 
 /* A small document, for the box below the list.  Drawn rather than an
    ICON resource: six calls against a resource, a handle and a load. */
@@ -1040,13 +1085,20 @@ static short chooser_row_at(DialogPtr dlg, Point global)
 
         if (y < 0)
             return -1;
-        for (row = 0; row < (short)kMMPkgCount; row++) {
-            if (y < edge)
-                return row;
+        for (row = 0; row < kChooseRowsVisible; row++) {
+            if (y < edge) {
+                short pkg = slot_pkg(row);
+
+                /* A click on the line, or past the last package, selects
+                   nothing rather than the nearest thing -- which is what
+                   a list does and what stops a click landing on a row
+                   the user did not aim at. */
+                return (pkg >= 0 && pkg < (short)kMMPkgCount) ? pkg : -1;
+            }
             edge = (short)(edge + kChooseRowHeight);
         }
     }
-    return -1;                          /* an empty row below the last */
+    return -1;
 }
 
 /*

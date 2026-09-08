@@ -84,8 +84,14 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
      * Seven slots of 16 pixels for four packages, which is what the
      * Installer's own list looks like with a short list in it.
      */
-    /*  5 */ { 44,  16, 124, 300}, UserItem  { enabled },
-    /*  6 */ { 44,  16, 124, 300}, UserItem  { disabled },
+    /*
+     * 84 pixels, not 80, and the four are not spare: five slots of
+     * sixteen start two below the top, so the last row ends at 82 and a
+     * frame of 80 had "Macintosh Drag and Drop" drawing its descenders
+     * through its own bottom border.
+     */
+    /*  5 */ { 44,  16, 128, 300}, UserItem  { enabled },
+    /*  6 */ { 44,  16, 128, 300}, UserItem  { disabled },
 
     /*
      * The description of the selected one, in a DOTTED frame -- which is

@@ -37,7 +37,10 @@ WORK = os.path.join(REPO, "build", "installer")
 # (mac/mm_installer.r), so its top left plus a local point is a screen
 # point.  Rows are 16 pixels from local y=46; the buttons are down the
 # right at local x=320..440.
-ROW = [(24 + 158, 28 + 54 + 16 * n) for n in range(4)]
+# A package's row is not its index: the dotted divider takes a slot of
+# its own after MacMount, as Apple's Installer's does, so the three that
+# come off a disk are slots 2, 3 and 4.
+ROW = [(24 + 158, 28 + 54 + 16 * (n if n == 0 else n + 1)) for n in range(4)]
 INSTALL = (24 + 380, 28 + 54)
 DONE = (24 + 380, 28 + 266)
 # The tick box under the description, which is MacMount's alone: with it
@@ -187,7 +190,19 @@ def main():
     # against a number written down here -- a copy that lost the fork
     # would leave a file the Finder draws and the Control Panel cannot
     # open, which is the one failure this run exists to catch.
-    if "install" in ran:
+    # ONLY WHEN THE RUN GOT TO THE END, and this is not caution for its
+    # own sake: the boot volume is written back to the host image when
+    # the Finder has had the machine again, and killing the emulator at
+    # the install step leaves the file on a volume that was never
+    # flushed.  `--until install` then reported "no MacMount in the
+    # System Folder" about a machine whose own window said it had
+    # installed one, which is the worst kind of red -- a true statement
+    # about the host and a false one about the program.
+    if "install" in ran and "look" not in ran:
+        print("installer: stopped before the volume was flushed, so the "
+              "disk is not read back.  What this run has is the window's "
+              "own report, which is not the same thing.")
+    elif "install" in ran:
         # WHICH panel the tick box asked for, and this is the check that
         # gives the box teeth: the two builds differ by 7472 bytes, so a
         # tick box that did nothing would install the wrong one and be
