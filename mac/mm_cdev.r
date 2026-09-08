@@ -445,7 +445,15 @@ resource 'BNDL' (128, purgeable) {
     }
 };
 
+/*
+ * The version.  MM_VERSION in include/macmount.h is the source of truth
+ * and tools/check_docs.py fails when this disagrees with it.
+ *
+ * `beta` rather than `release`, and the reason is in VERIFIED.md: three
+ * emulators, no metal.  A stage is a claim about confidence, and this
+ * program has never run on a physical Macintosh.
+ */
 resource 'vers' (1, purgeable) {
-    0x00, 0x10, development, 0x00, verUS, "0.1d1",
-    "MacMount 0.1d1"
+    0x00, 0x10, beta, 0x00, verUS, "0.1.0",
+    "MacMount 0.1.0"
 };

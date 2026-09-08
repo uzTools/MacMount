@@ -868,6 +868,49 @@ and what tells you when a new situation is the same shape.
     decision 3's rule: the reason goes next to the thing that cannot
     happen.
 
+## Cutting a release
+
+**Never tag one unasked.** Committing and pushing needs no permission;
+cutting a release does, every time — it publishes a download under the
+maintainer's name, and this machine cannot see the result.
+
+Pushing a `v*` tag publishes a GitHub release with the four artifacts
+attached (`.github/workflows/release.yml`, the runner's own
+`GITHUB_TOKEN`). The repository is pushed to with a deploy key, which
+cannot reach the Releases API at all, which is why the workflow does it
+rather than this machine.
+
+```sh
+# bump MM_VERSION in include/macmount.h FIRST
+sh tools/make_dist.sh          # rebuilds dist/ from current source
+# commit dist/ + docs, ./ci.sh green, push main FIRST
+git tag -a v0.1.0 -m "..."     # annotated; the message is the tag's
+git push origin v0.1.0
+```
+
+Five things bite, and the sibling project paid for each one:
+
+- **`MM_VERSION` is the source of truth.** `make_dist.sh` writes it into
+  `dist/README.txt`, both `vers` resources state it, and
+  `tools/check_docs.py` fails when any of them disagrees. The sibling
+  shipped four releases with its constant stuck at an old number because
+  nothing read it.
+- **Push `main` before tagging.** Actions reads the workflow from the ref
+  that was pushed, so a tag on a commit predating `release.yml` publishes
+  nothing, silently.
+- **`dist/` must be current.** The workflow publishes what is committed;
+  it does not build, and it cannot tell that an asset is three versions
+  old. Rebuild it alongside any change to `mac/`, `src/` or `driver/`.
+- **The release notes are `dist/README.txt`, verbatim** — a download
+  page, not a changelog. Re-read it before tagging, and check what it
+  claims against `VERIFIED.md`: no physical Macintosh has ever run this.
+- **This machine cannot see the release page.** Confirm the TAG with
+  `git ls-remote --tags origin`, report that, and leave the page to
+  somebody who can load it. Report a tag pushed, never a release
+  published — the difference is the whole of what this machine can know.
+  If the page does not show it, re-push the same tag object:
+  `git push origin :refs/tags/vX.Y.Z && git push origin vX.Y.Z`.
+
 ## Open questions — flag, do not guess
 
 Where the code depends on one, write the canonical path, add an explicit

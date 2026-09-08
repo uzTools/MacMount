@@ -149,10 +149,12 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
     }
 };
 
+/* MM_VERSION in include/macmount.h is the source of truth; see
+   mac/mm_cdev.r for why the stage is beta. */
 resource 'vers' (1) {
-    0x01, 0x00, beta, 0x01, 0,
-    "0.1b1",
-    "MacMount Installer 0.1b1"
+    0x00, 0x10, beta, 0x00, verUS,
+    "0.1.0",
+    "MacMount Installer 0.1.0"
 };
 
 /*

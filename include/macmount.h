@@ -64,6 +64,21 @@ const char *mm_status_text(MMStatus st);
 #define MM_SCRATCH_MIN      2048
 
 /*
+ * The version, and it is the SOURCE OF TRUTH for it.
+ *
+ * Three other places say it — the `vers` resource in `mac/mm_cdev.r`, the
+ * one in `mac/mm_installer.r`, and `dist/README.txt` — and
+ * `tools/check_docs.py` fails the build when any of them disagrees with
+ * this line. The sibling project shipped four releases with its constant
+ * stuck at an old number because nothing read it; a check is cheaper than
+ * remembering.
+ *
+ * Bump it BEFORE running `tools/make_dist.sh`, which writes it into the
+ * download's own notes.
+ */
+#define MM_VERSION  "0.1.0"
+
+/*
  * Every format in scope for v1 compiles to a single extent.  The cap is
  * not about formats: it is about fragmentation.  Once a map has been
  * composed against where the image file physically lives on the host

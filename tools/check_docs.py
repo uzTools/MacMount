@@ -164,6 +164,36 @@ def main():
                     problems.append("%s names milestone M%s, which "
                                     "PROGRESS.md does not have" % (ROUTER, m))
 
+    # ---- the version, which four files state and one owns ----
+    #
+    # MM_VERSION in include/macmount.h is the source of truth.  The two
+    # `vers` resources are what a user sees in Get Info, and
+    # dist/README.txt is the release's own notes.  The sibling project
+    # shipped four releases with its constant stuck at an old number
+    # because nothing read it; this is that check.
+    header = open(os.path.join(REPO, "include", "macmount.h"),
+                  encoding="utf-8").read()
+    m = re.search(r'#define\s+MM_VERSION\s+"([^"]+)"', header)
+    if not m:
+        problems.append("include/macmount.h has no MM_VERSION")
+    else:
+        version = m.group(1)
+        for rsrc in ("mac/mm_cdev.r", "mac/mm_installer.r"):
+            text = open(os.path.join(REPO, rsrc), encoding="utf-8").read()
+            said = re.findall(r"resource 'vers'.*?\"([0-9][^\"]*)\"",
+                              text, re.S)
+            if not said:
+                problems.append("%s has no 'vers' resource" % rsrc)
+            elif said[0] != version:
+                problems.append("%s says version %s where MM_VERSION is %s"
+                                % (rsrc, said[0], version))
+        notes = os.path.join(REPO, "dist", "README.txt")
+        if os.path.exists(notes):
+            first = open(notes, encoding="utf-8").read()
+            if version not in first.split("\n")[0]:
+                problems.append("dist/README.txt does not open with version "
+                                "%s -- run tools/make_dist.sh" % version)
+
     index = open(os.path.join(REPO, INDEX), encoding="utf-8").read()
     for doc in markdown_files():
         if doc != INDEX and ("`%s`" % doc) not in index:

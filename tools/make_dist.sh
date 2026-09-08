@@ -1,0 +1,171 @@
+#!/bin/sh
+# make_dist.sh — assemble the download.
+#
+# Produces, under dist/:
+#   MacMount-Installer.bin  the installer as uncompressed MacBinary. It
+#                           carries the control panel and puts it where
+#                           each System keeps one.  The ordinary download.
+#   MacMount.bin            the bare control panel, for somebody who would
+#                           rather drag it into the System Folder themselves
+#   MacMount-dragging.bin   the same panel built with the System 6 drag
+#                           sender, which is the other row in the installer
+#   MacMount.dsk            an 800K HFS floppy holding all three, to write
+#                           to a real floppy or mount in an emulator
+#   README.txt              the release notes, published verbatim
+#
+# Builds first rather than picking up whatever is lying around: the
+# sibling project's first version of this script copied an existing
+# build/ and shipped a distribution that was a whole rewrite out of date.
+#
+# NOT REPRODUCIBLE, and that is not a bug: MacBinary carries the file's
+# dates, so two runs over identical code differ at offsets 93-98 and in
+# the header CRC.  Everything from offset 128 on is byte-identical, so a
+# diff in dist/ is not evidence that anything changed -- compare the
+# payload.
+set -e
+cd "$(dirname "$0")/.."
+
+VERSION=$(sed -n 's/^#define MM_VERSION  *"\(.*\)"/\1/p' include/macmount.h)
+[ -n "$VERSION" ] || { echo "make_dist: no MM_VERSION in include/macmount.h" >&2; exit 1; }
+
+make cdev
+make macapp
+
+for f in build/m68k/MacMount.bin build/m68k/MacMount-nodrag.bin \
+         build-mac/MMInstaller.bin; do
+    [ -s "$f" ] || { echo "make_dist: no $f -- a Retro68 toolchain is required" >&2; exit 1; }
+done
+
+mkdir -p dist
+# The two panels keep the names the installer knows them by: the one that
+# patches nothing is the plain download, because it is the one that is
+# right on every system without anything else being installed.
+cp build/m68k/MacMount-nodrag.bin dist/MacMount.bin
+cp build/m68k/MacMount.bin        dist/MacMount-dragging.bin
+cp build-mac/MMInstaller.bin      dist/MacMount-Installer.bin
+
+# The floppy, with all three on it under the names a Macintosh should see
+# them by.  800K because the floor target reads 400K and 800K GCR floppies
+# and nothing else, and because this program's own subject is disk images.
+python3 - "$VERSION" <<'PY'
+import sys, os
+sys.path.insert(0, os.path.join("tools", "vmac"))
+from hfsvol import make_volume
+make_volume("dist/MacMount.dsk", 800, "MacMount %s" % sys.argv[1],
+            [("dist/MacMount-Installer.bin", "MacMount Installer"),
+             ("dist/MacMount.bin",           "MacMount"),
+             ("dist/MacMount-dragging.bin",  "MacMount with dragging")],
+            macbinary=True)
+PY
+
+cat > dist/README.txt <<TXT
+MacMount $VERSION
+=============
+
+Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
+hard disk appears as a volume on the desktop, and the Finder opens it
+like any other disk. One program, the same on every machine from a
+Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
+
+WHAT TO DOWNLOAD
+
+  MacMount-Installer.bin   The ordinary choice. It carries the control
+                           panel and puts it where your System keeps one
+                           -- the Control Panels folder where there is
+                           one, the System Folder where there is not --
+                           and offers the optional extras beside it.
+
+  MacMount.bin             The bare control panel, if you would rather
+                           drag it in yourself.
+
+  MacMount-dragging.bin    The same panel, plus dragging image files onto
+                           its window on System 6, which costs two trap
+                           patches. The installer offers this as its
+                           second row and recommends between them.
+
+  MacMount.dsk             An 800K HFS floppy holding all three. Write it
+                           to a real 800K floppy, or mount it in Mini vMac,
+                           Basilisk II or SheepShaver.
+
+The .bin files are uncompressed MacBinary: transfer one with any
+MacBinary-aware method and the wrapper unpacks to the real file on
+arrival. No unarchiver needed at the other end.
+
+WHAT IT MOUNTS
+
+Raw floppy images (.dsk/.img, 400K, 800K, 1.4M), Disk Copy 4.2, raw
+ISO/CDR, raw HFS images, .bin/.cue Mode 1/2352 and Mode 1/2448, 524-byte
+sector floppy dumps, and any of those inside a MacBinary wrapper. A
+mixed-mode disc mounts as its data track through its cue sheet. What is
+inside can be HFS, MFS, ISO 9660 or High Sierra.
+
+It reads what is in the file rather than what the file is called, so a
+.toast holding an HFS partition mounts as one, and an image with an Apple
+Partition Map gives you the partition rather than the whole file.
+
+Every mount is READ-ONLY. Writing into a shadow file beside the image was
+built and measured and is not in this version.
+
+WHAT YOU MAY ALSO NEED
+
+ISO 9660 and High Sierra discs are read by Apple's Foreign File Access
+and its two modules, which this project cannot ship because they are
+Apple's. System 6 and 7.0.1 do not have them; 7.5 and later do. If you
+have a Macintosh that ever had a CD-ROM drive you have them on a disk
+somewhere, and the installer will find them on it and copy them in.
+
+MFS floppies read natively through System 7. Mac OS 8 removed MFS, and
+MFS File Access -- a separate program -- puts it back; the installer
+copies that in too if you have it.
+
+BEFORE YOU COMMIT A FLOPPY TO IT
+
+Verified on emulators only: System 4.1, 6.0.8, 7.0.1 and 7.5.3 on a
+Macintosh Plus at the 1 MB floor under Mini vMac, Mac OS 8.1 on a Quadra
+650 under Basilisk II, and Mac OS 9.2.2 on a Power Macintosh G4 under
+QEMU. NO PHYSICAL MACINTOSH HAS EVER RUN IT.
+
+The floor target is a 1 MB Macintosh Plus, and how many images can be
+mounted at once is decided by asking that machine at startup rather than
+by a constant: two on the floor, four on a machine with a larger system
+heap.
+TXT
+
+echo "make_dist: dist/ for MacMount $VERSION"
+ls -l dist/
+
+# Cheap proof that the floppy carries the same files as the .bin
+# downloads: each one round-trips back out of the image and its resource
+# fork -- which is the whole of a cdev and most of the installer -- has to
+# match byte for byte.
+python3 - <<'PY'
+import os, subprocess, sys, tempfile
+pairs = [("MacMount Installer", "dist/MacMount-Installer.bin"),
+         ("MacMount", "dist/MacMount.bin"),
+         ("MacMount with dragging", "dist/MacMount-dragging.bin")]
+if not subprocess.run(["which", "hmount"], capture_output=True).returncode == 0:
+    print("make_dist: no hfsutils, the .dsk is unchecked")
+    sys.exit(0)
+home = os.environ["HOME"]
+tmp = tempfile.mkdtemp()
+os.environ["HOME"] = tmp
+try:
+    subprocess.run(["hmount", "dist/MacMount.dsk"], capture_output=True, check=True)
+    for mac, host in pairs:
+        out = os.path.join(tmp, "rt.bin")
+        subprocess.run(["hcopy", "-m", "MacMount %s:%s"
+                        % (open("include/macmount.h").read().split(
+                            'MM_VERSION  "')[1].split('"')[0], mac), out],
+                       capture_output=True, check=True)
+        a = open(out, "rb").read()
+        b = open(host, "rb").read()
+        rl = int.from_bytes(b[87:91], "big")
+        same = a[128:128 + rl] == b[128:128 + rl]
+        print("make_dist: %-24s %7d B resource fork, %s"
+              % (mac, rl, "identical" if same else "DIFFERENT"))
+        if not same:
+            sys.exit(1)
+    subprocess.run(["humount"], capture_output=True)
+finally:
+    os.environ["HOME"] = home
+PY
