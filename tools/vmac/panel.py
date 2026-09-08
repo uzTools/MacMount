@@ -59,7 +59,7 @@ from run import Display                                    # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry, list_files, file_flags,
                     extents_overflow, file_runs, folder_listing,
-                    add_file)
+                    add_file, fd_location)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from ditl import alert_ok, centre, rects, SAY_LOG_ALERT    # noqa: E402
@@ -321,6 +321,58 @@ def prime_floppy(boot, image, mem, work, system, tag="prime"):
         mac.drag(PRIMED_DISK[0], PRIMED_DISK[1],
                  TRASH[system][0], TRASH[system][1])
         mac.shot("put-away", settle=4.0)
+    finally:
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        dpy.close()
+
+
+def place_and_flush(boot, imgvol, mem, work, system, tag="placed"):
+    """Move both icons, then shut the machine down so the catalog gets them.
+
+    The first of `--placed`'s two boots, and everything it does is the
+    Finder's: it opens the image volume's window, drags the two icons to
+    known places, and shuts down.
+
+    The shutdown is the whole point.  A Finder writes fdLocation back when
+    it feels like it and measurably not during the session (MACOS-NOTES,
+    "System 7's catalog fdLocation is not the position its Finder draws
+    from"), so a run that places icons and goes straight on to a drag has
+    a catalog that still says 0,0 — which is every drag run there has ever
+    been here, and why the catalog half of `file_at` has never once been
+    the half that answered.
+
+    The panel is never opened, so the sender is never installed.  With it
+    installed the sender takes this drag and the Finder never sees it, and
+    then nothing gets placed at all.
+    """
+    dpy = Display()
+    proc = None
+    try:
+        proc = subprocess.Popen([emulator(mem), "-r", rom(), boot, imgvol],
+                                env=dpy.env(), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+        mac = Mac(dpy, work, tag)
+        time.sleep(24)
+        mac.shot("desktop", settle=0)
+        mac.click(*IMAGE_DISK[system], count=2)
+        mac.shot("window", settle=4.0)
+        mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
+                 ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1])
+        mac.drag(SECOND_FILE_ICON[system][0], SECOND_FILE_ICON[system][1],
+                 ICON_SCREEN[system][1][0], ICON_SCREEN[system][1][1])
+        mac.shot("icons-placed", settle=3.0)
+        mac.press(*SPECIAL_MENU[system])
+        mac.move(SPECIAL_MENU[system][0], SPECIAL_MENU[system][1] + 30)
+        mac.shot("special-menu", settle=1.0, park=False)
+        mac.release(*SHUT_DOWN[system])
+        mac.shot("shut-down", settle=6.0)
+        await_shutdown(dpy, work)
     finally:
         if proc and proc.poll() is None:
             proc.terminate()
@@ -651,7 +703,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
-             sheet_slot=0):
+             placed_only=False, sheet_slot=0):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -901,6 +953,25 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
                  DROP_TARGET[system][0], DROP_TARGET[system][1])
         mac.shot("fresh-image-dropped", settle=4.0)
+
+    def click_placed_icon():
+        """Press on the icon and let go, with no drag after it.
+
+        The diagnostic words are sampled by the panel on a null event and
+        hold what the LAST press made of itself, and a System 7 Finder
+        dragging an icon calls _FindWindow again and again on the way
+        across the screen — so the drag's own mouse-down is overwritten,
+        by points that are over nothing, before the panel next runs.
+        Measured: the drag below left dg00 and dg01 holding a point on
+        the path rather than the press.
+
+        A click stands still.  What the sender made of a press that IS on
+        an icon is then what gets logged, which is the whole question
+        here, and the Finder selecting the icon is a photograph of where
+        the pointer really was.
+        """
+        mac.click(*ICON_SCREEN[system][0])
+        mac.shot("icon-clicked", settle=8.0)
 
     def drop_image():
         """Drag the image file out of the Finder's window and onto the panel.
@@ -1804,6 +1875,30 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("two", spike_select_two),
                 ("shutdown", shut_down)]
 
+    if placed_only:
+        # The same drag, from a window whose icons the CATALOG places —
+        # OPEN_ITEMS.md 2.10, the second bullet.
+        #
+        # There is no `place` step because the boot before this one did
+        # the placing and then shut the machine down, which is what makes
+        # the catalog say anything at all.  So this is the only run here
+        # in which `file_at`'s first route has something to answer with,
+        # and the only one that can measure what a catalog position means
+        # in the frame the pointer is in.
+        #
+        # It stops at the drag rather than going on to a mount.  What is
+        # being asked is which file the press finds and where the sender
+        # thinks it is, and the log is where both of those are; a mount
+        # would add six steps that answer neither.
+        return [("boot", boot),
+                ("volwindow", open_image_volume),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("front", image_window_front),
+                ("click", click_placed_icon),
+                ("drop", drop_image),
+                ("reactivate", panel_front_by_strip),
+                ("log", log_app)]
+
     if drop_only and FRESH:
         # The same, from a window nobody has arranged: no `place` step,
         # and the press is where the Finder put the icon by itself.
@@ -2659,6 +2754,8 @@ def photo_tag(args):
         tag += "-drop"
         if getattr(args, "fresh", False):
             tag += "-fresh"
+    if getattr(args, "placed", False):
+        tag += "-placed"
     # The whole name, extension and all.  A .bin and the .cue beside it
     # share a stem, and a run of each is a run of two different things —
     # one mounts and one is refused by name — so a tag made from the stem
@@ -2914,6 +3011,18 @@ def main():
                          "made — OPEN_ITEMS.md 2.10.  The only run here "
                          "that reaches the panel's loading path without "
                          "Standard File")
+    ap.add_argument("--placed", action="store_true",
+                    help="TWO boots: the first places the two icons and "
+                         "shuts the machine down, which is what makes a "
+                         "Finder write fdLocation into the catalog; the "
+                         "second drags one of them onto the panel with "
+                         "the catalog now saying where they are — "
+                         "OPEN_ITEMS.md 2.10.  Every other drag run here "
+                         "has a catalog of 0,0, so this is the only one "
+                         "in which the catalog half of file_at is the "
+                         "half that answers.  Needs a panel built "
+                         "MAC_DEFS=-DMM_DRAG_DIAG to say anything: the "
+                         "measurement is in the log")
     ap.add_argument("--delete-sheet", action="store_true",
                     help="load an image whose cue sheet is found beside it "
                          "(decision 30a), close the panel, DELETE the "
@@ -3257,6 +3366,39 @@ def main():
                        if args.install else names),
              ", ".join(str(r) for r in rows)))
 
+    # The FIRST of --placed's two boots, and the catalog it writes.
+    #
+    # Read off the host between the boots rather than after both of them,
+    # because it is a precondition and not a result: a second boot whose
+    # catalog still says 0,0 measures nothing at all, and it would do it
+    # while looking exactly like the runs that have always passed.
+    #
+    # The two positions are also the check on what the machine says next.
+    # The sender reports the same two numbers out of its own PBGetCatInfo
+    # (dg30 to dg33), so a disagreement between these and those is one of
+    # the two readers being wrong about where fdLocation is — and nothing
+    # downstream of it would be worth reading.
+    if args.placed:
+        if len(names) < 2:
+            raise SystemExit("panel: --placed needs two images, because the "
+                             "vector it measures is only believable when "
+                             "two items agree on it")
+        place_and_flush(boot, imgvol, args.mem, work, args.system,
+                        photo_tag(args) + "-first")
+        placed_at = [fd_location(imgvol, n) for n in names[:2]]
+        for n, at in zip(names[:2], placed_at):
+            print("panel: the catalog puts %s at v=%d h=%d" % (n, at[0], at[1]))
+        if placed_at[0] == (0, 0) or placed_at[1] == (0, 0):
+            raise SystemExit(
+                "panel: the Finder did not write a position for one of "
+                "them, so the second boot would meet the same 0,0 catalog "
+                "every other drag run here meets and would measure "
+                "nothing")
+        if placed_at[0] == placed_at[1]:
+            raise SystemExit(
+                "panel: both icons are at the same place in the catalog, "
+                "so a vector agreeing on both of them agrees on one")
+
     # A volume of its own for the heap dumps, so that nothing is written
     # to the volume whose window the icons being clicked are in.
     spike_disk = []
@@ -3293,7 +3435,7 @@ def main():
                                    args.gallery, args.arrives,
                                    args.heap_spike, args.drop_many,
                                    args.fill, args.minrep,
-                                   args.delete_sheet,
+                                   args.delete_sheet, args.placed,
                                    sheet_slot=sheet_slot):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"

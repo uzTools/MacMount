@@ -329,16 +329,36 @@ and driven by the mouse on every tier. What is left:
   selector numbers exist nowhere but Apple's header. That is the
   maintainer's call and the patch's commit message puts it to them.
 
-- **On System 7 a placed icon can be picked up from beside itself.**
-  The System 7 Finder writes `fdLocation` in a frame its own record does
-  not use (`MACOS-NOTES.md` has the two vectors). `file_at` asks the
-  catalog first, so a press inside that shifted square but off the drawn
-  icon takes the file; a press on the drawn icon outside it falls through
-  to the heap and is answered right. Not seen in a run, because neither
-  Finder writes the position back during the session. What would close it
-  is measuring the vector from two placed items when the offset is
-  calibrated and applying it to the catalog test, or asking the heap
-  first once it is known, at the cost of a sweep per press.
+- **On System 7 a machine that has been shut down once refuses every
+  drag.** The System 7 Finder writes `fdLocation` in a frame its own
+  record does not use, and the vector is now measured on the machine
+  rather than reasoned about: **v +28, h +16**, from two placed items, at
+  one offset with no second candidate, `panel.py --placed` and
+  `frame_probe` in `mac/mm_drag.c` (`VERIFIED.md`, `MACOS-NOTES.md`).
+  System 6 is the control and its vector is 0,0.
+
+  *The measurement moved the defect.* This bullet used to say a press
+  beside the icon could take the file, which is true and is the smaller
+  half. What a run found is that `calibrate` cannot settle at all once
+  the catalog holds positions: it wants a placed item's heap value to be
+  exactly what the catalog says and wants some item to be under the
+  pointer, those two are stated in different frames, and with every item
+  in the window placed there is none left to carry the offset. A press
+  standing still on the icon calibrates to nothing and the drag is
+  refused. It has never been seen by a user only because the catalog is
+  written at shutdown, so it takes a second boot to reach — which every
+  machine that is turned off and on again has.
+
+  What closes it is one vector, learned the way the offset is: a placed
+  item matches the catalog value OR the catalog value plus a vector every
+  placed item agrees on, and `file_at`'s catalog hit test adds the same
+  vector before comparing. It cannot be a constant — three Finders
+  disagree about every other offset here, and 6.0.8's is 0,0.
+
+  *One thing to measure first.* A vector that belongs to the Finder and
+  one that belongs to the window it is drawing in look identical from a
+  single window, and only the first can be learned once and used
+  everywhere. Two windows on one machine tell them apart.
 
 - **System 7 keeps a second kind of item record, and the sender cannot
   read it.** An image window's items have their drawn position a fixed 82

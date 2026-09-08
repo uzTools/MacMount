@@ -1521,6 +1521,59 @@ the Finder lays a window out its own way whatever `fdLocation` says, so
 the harness places its icons by dragging them — before the panel exists,
 or the sender takes that drag too.
 
+### The same drag on a machine that has been shut down once
+
+`panel.py --placed`, System 6.0.8 at 1 MB and System 7.0.1 at 4 MB, the
+panel built `MAC_DEFS=-DMM_DRAG_DIAG`. Two boots: the first places both
+icons and shuts the machine down, which is when a Finder writes
+`fdLocation` back, and the second drags one of them with the catalog
+finally saying where they are. Every other drag run here — every one
+since the sender existed — has met a catalog of 0,0, so this is the only
+one in which `file_at`'s first route has anything to answer with.
+
+The catalog is read off the host's copy of the volume between the boots,
+and the machine reports what its own `PBGetCatInfo` returned beside it,
+so the two numbers below come from two readers that share no code.
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| the Finder writes both positions at Shut Down (host, off the `.hfv`) | v80 h56 / v80 h158 | v92 h62 / v92 h164 |
+| and the machine says the same (`dg30`–`dg33`) | ✓ | ✓ |
+| offsets where the record REPEATS the catalog (`dg34`, `dg35`) | −96, one only | −86, one only |
+| offsets where both items differ by ONE shared vector (`dg36`, `dg39`) | none | −82, one only |
+| **the vector** (`dg37`, `dg38`) | — | **v +28, h +16** |
+| a press standing still ON the icon calibrates (`dg13`) | −96 | **999 — nothing** |
+| the drag loads the image | ✓, by the CATALOG route | **refused; the Finder drags the icon itself** |
+
+**The vector is measured rather than inferred**, which is what `OPEN_ITEMS.md`
+§2.10 asked for: one offset in a thousand-byte window where both items
+differ from the catalog by the same amount, and no second candidate on
+either machine. System 6 is the control and its vector is 0,0 — that
+Finder writes the record's own numbers, which is why none of this has
+ever mattered before.
+
+**And 7.0.1 does not mis-hit; it stops.** The second row from the bottom
+is the one to read: a press that is standing still on the icon, with the
+Finder selecting it in the same photograph, calibrates to nothing at all.
+The two rules `calibrate` applies are stated in different frames and
+cannot both be met once positions exist — at −86 the values are exactly
+what the catalog says and nothing is under the pointer, at −82 something
+is under the pointer and the values are 28,16 away from the catalog, and
+with every item in the window placed there is none left to carry the
+offset. `MMD_OFF` keeps whatever the idle calibration settled on (−98,
+the Control Panels folder impostor) and the drag is refused.
+
+The still press is in the run for a reason: a System 7 Finder dragging an
+icon calls `_FindWindow` over and over on the way across the screen, and
+the diagnostic holds the last press, so the drag's own mouse-down was
+overwritten by points that are over nothing. `dg00`/`dg01` in the drag
+step of both runs hold a point on the path rather than the press.
+
+*What this does not say.* One window, on one volume, on each machine. A
+vector that is a property of the Finder and one that is a property of the
+window it is drawing in look identical from here, and which of the two it
+is decides whether a fix can learn it once — §2.10.
+
 ### The same drag, through the system's own Drag Manager
 
 `tools/bii/panel.py --drop` on **Mac OS 8.1** and `tools/vmac/panel.py

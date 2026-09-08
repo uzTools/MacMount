@@ -208,6 +208,28 @@ def file_flags(volume, name):
     return data[_catalog_file_record(data, name, volume) + 2]
 
 
+def fd_location(volume, name):
+    """The position a Finder wrote into a file's catalog record, as (v, h).
+
+    fdLocation sits ten bytes into the FInfo, which is four bytes into the
+    file record — the same record `file_flags` reads the locked bit out of,
+    found the same way and with the same four checks on it.
+
+    0,0 is not a position: it is "nobody has placed this", which is what a
+    file copied on by hfsutils has and what a Finder leaves until it feels
+    like writing one down.  Both Finders here write it at SHUT DOWN, so
+    this only ever says anything about a volume a run has shut a machine
+    down on — which is what the two boots of `--placed` are for.
+
+    A Point is v then h, in that order in memory, and signed: an icon
+    scrolled above a window's top edge has a negative one.
+    """
+    data = open(volume, "rb").read()
+    fi = _catalog_file_record(data, name, volume) + 4
+    return (int.from_bytes(data[fi + 10:fi + 12], "big", signed=True),
+            int.from_bytes(data[fi + 12:fi + 14], "big", signed=True))
+
+
 def _catalog_file_record(data, name, volume):
     """Offset of a file's catalog record in `data`, found by its key."""
     want = bytes([len(name)]) + name.encode("mac-roman")

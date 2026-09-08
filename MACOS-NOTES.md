@@ -1928,10 +1928,32 @@ the idle calibration on that folder settled on an impostor (−98) and
 why nothing in that window could be dragged by the sender. Which windows
 get which kind is not yet known — `OPEN_ITEMS.md` §2.10.
 
-**The timing.** In neither run did the catalog hold a position at the
-moment of the drag: `dg03`, the mask of items `file_at` found placed, was
-0 on 6.0.8 and on 7.0.1, for icons the harness had dragged a minute
-earlier. Both Finders write `fdLocation` back later — at shutdown here.
+**The vector, measured at the moment of the drag rather than worked out
+from a flushed catalog afterwards.** `panel.py --placed` boots twice: the
+first boot places the icons and shuts down, so the second one meets a
+catalog that says where they are. `frame_probe` in `mac/mm_drag.c` then
+asks the heap for every offset at which BOTH placed items differ from
+what the catalog says by the SAME vector. There is exactly one on each
+machine and no second candidate in a thousand bytes: on 7.0.1, name − 82,
+vector **v +28, h +16**; on 6.0.8, no such offset at all, and the record
+repeats the catalog at name − 96. `VERIFIED.md` has the run.
+
+**What it costs is not a mis-hit; it is the whole drag.** On 7.0.1, with
+the positions written, a press standing still ON the icon calibrates to
+nothing (`dg13` 999) and the drag is refused — the Finder drags the icon
+itself. `calibrate` requires a placed item's heap value to be exactly what
+the catalog says AND some item to be under the pointer, and those are
+stated in two different frames: name − 86 satisfies the first and fails
+the second, name − 82 the other way about, and with every item in the
+window placed there is none left to carry the offset. The same run on
+6.0.8 calibrates to −96 and loads the image through the CATALOG route,
+which nothing here had ever reached.
+
+**The timing.** In neither of the two runs that found the frame did the
+catalog hold a position at the moment of the drag: `dg03`, the mask of
+items `file_at` found placed, was 0 on 6.0.8 and on 7.0.1, for icons the
+harness had dragged a minute earlier. Both Finders write `fdLocation`
+back later — at shutdown, which is what the two boots above are for.
 So during a session **the heap is the ordinary route and the catalog is
 the exception**, the opposite of how the code read. Which is why a heap
 lookup per item inside the drag was not a rare cost: on 7.0.1 a press in

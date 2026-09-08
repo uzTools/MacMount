@@ -175,8 +175,13 @@ extern short         MMD_DG[];
  * them.  A drag that does nothing looks the same whether the handlers
  * were refused or the Finder never sent one, and those are opposite
  * things to go and fix.
+ *
+ * And ten more for the frame the catalog is written in — `frame_probe`
+ * below, OPEN_ITEMS.md 2.10 — which are the only ones here that need a
+ * catalog with positions in it, so they read 999 in every run that has
+ * not been shut down and started again.
  */
-#define kDgWords  30
+#define kDgWords  40
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
 #define DG(i, v)  (MMD_DG[(i)] = (short)(v))
 #define DGINC(i)  (MMD_DG[(i)] = (short)(MMD_DG[(i)] + 1))
@@ -609,6 +614,114 @@ static Boolean name_here(const unsigned char *p, const unsigned char *nm)
  * Without a click — calibrating early, before any drag — the old rule
  * still applies and wants three items to agree.
  */
+#ifdef MM_DRAG_DIAG
+/* A position read out of the heap byte-wise, if that address is in it. */
+static Boolean pos_at(long base, short d, Point *out)
+{
+    const unsigned char *q = (const unsigned char *)(base + d);
+
+    if (q < heap_start() || q + 4 > heap_end())
+        return false;
+    out->v = (short)(((unsigned short)q[0] << 8) | q[1]);
+    out->h = (short)(((unsigned short)q[2] << 8) | q[3]);
+    return true;
+}
+
+/*
+ * The frame the catalog is written in — OPEN_ITEMS.md 2.10, and a
+ * measurement rather than anything the sender acts on.
+ *
+ * A System 6 Finder writes the record's own numbers, so the catalog and
+ * the drawing frame are one thing.  A System 7 Finder does not: the
+ * record holds the drawn position and a translation of it four bytes
+ * apart, and the catalog gets the translation, so `file_at`'s hit test
+ * against a catalog position is off by whatever the translation is.
+ * Which of the two a comparison with the pointer needs is exactly the
+ * sort of thing three Finders disagree about, so nothing here is
+ * written down: this reports every offset at which BOTH placed items
+ * differ from what the catalog says by the SAME vector, and what that
+ * vector is.
+ *
+ * Zero is one of the answers and is the interesting one on System 6 —
+ * it is the offset at which the record repeats the catalog.  Any other
+ * is the translation, and it is what a fix would have to add to a
+ * catalog position before the hit test meant anything.
+ *
+ * Two items, and the same vector demanded of both, for the reason
+ * `calibrate` wants two: one item alone makes any four bytes in the
+ * heap a candidate, while a stray pair that agrees with a second item's
+ * to the word is a thirty-two-bit coincidence.
+ *
+ * It needs a catalog with positions IN it, which is rarer than it
+ * sounds: both Finders write fdLocation back at shutdown and not
+ * before, so every run that has not been started a second time on the
+ * same volume reports 999 here and has measured nothing.
+ */
+static void frame_probe(long (*occ)[kCalOcc], const short *nOcc,
+                        const Point *known, const Boolean *placed,
+                        short nItems)
+{
+    short p0 = -1, p1 = -1, d, ka, kb, i;
+    short nSame = 0, nVec = 0;
+
+    for (i = 0; i < nItems; i++) {
+        if (!placed[i] || nOcc[i] == 0)
+            continue;
+        if (p0 < 0)
+            p0 = i;
+        else if (p1 < 0)
+            p1 = i;
+    }
+    DG(30, (p0 >= 0) ? known[p0].v : 999);
+    DG(31, (p0 >= 0) ? known[p0].h : 999);
+    DG(32, (p1 >= 0) ? known[p1].v : 999);
+    DG(33, (p1 >= 0) ? known[p1].h : 999);
+    DG(34, 999);
+    DG(35, 0);
+    DG(36, 999);
+    DG(37, 999);
+    DG(38, 999);
+    DG(39, 0);
+    if (p1 < 0)
+        return;                          /* fewer than two placed items */
+
+    for (d = (short)-kCalSpan; d <= kCalSpan; d = (short)(d + 2)) {
+        for (ka = 0; ka < nOcc[p0]; ka++) {
+            Point a;
+            short av, ah;
+
+            if (!pos_at(occ[p0][ka], d, &a))
+                continue;
+            av = (short)(a.v - known[p0].v);
+            ah = (short)(a.h - known[p0].h);
+            for (kb = 0; kb < nOcc[p1]; kb++) {
+                Point b;
+
+                if (!pos_at(occ[p1][kb], d, &b))
+                    continue;
+                if ((short)(b.v - known[p1].v) != av
+                    || (short)(b.h - known[p1].h) != ah)
+                    continue;
+                if (av == 0 && ah == 0) {
+                    if (nSame == 0)
+                        DG(34, d);
+                    nSame = (short)(nSame + 1);
+                } else {
+                    if (nVec == 0) {
+                        DG(36, d);
+                        DG(37, av);
+                        DG(38, ah);
+                    }
+                    nVec = (short)(nVec + 1);
+                }
+            }
+        }
+    }
+    DG(35, nSame);
+    DG(39, nVec);
+}
+#endif
+
 static void calibrate(const Rect *bound, short vol, long dir, long dir2,
                       Boolean pressed, Point clickPt)
 {
@@ -712,6 +825,7 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
         DG(12, 999);
         DG(13, 999);
     }
+    frame_probe(occ, nOcc, known, placed, nItems);
 #endif
 
     /* Pass three: candidate offsets, from any item the catalog places. */

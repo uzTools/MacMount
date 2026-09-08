@@ -2352,3 +2352,56 @@ of System 6 system heap. `MMDriver` is unchanged: the four bytes and the
 queue element were already fields, and this only writes them at different
 moments. The cdev is 49670 bytes, byte for byte what it was, because none
 of this is in it.
+
+## M70 — the frame the catalog is written in, measured
+
+**A measurement, not a fix.** `OPEN_ITEMS.md` §2.10's second bullet asked
+for one number and it now has it: the vector between the position a
+System 7 Finder writes into the catalog and the position it draws from is
+**v +28, h +16**. It is measured on the machine, at the moment of a
+press, from two items that have to agree on it, at one offset with no
+second candidate in a thousand bytes — and on System 6, run as the
+control, there is no such offset and the record repeats the catalog.
+`VERIFIED.md` has the table and `MACOS-NOTES.md` the entry.
+
+**Why nothing had ever measured it.** Both Finders write `fdLocation`
+back at SHUT DOWN and not during the session, so every drag run here has
+met a catalog of 0,0 and the catalog half of `file_at` has never been the
+half that answered. So `panel.py --placed` boots twice: the first boot
+places the two icons and shuts the machine down, the host reads both
+positions straight out of `paneltest.hfv` (`hfsvol.fd_location`) and
+refuses to go on if they are still 0,0, and the second boot drags one of
+them with the catalog finally saying where they are. The machine reports
+what its own `PBGetCatInfo` returned beside it, so the numbers come from
+two readers sharing no code, and they agree.
+
+`frame_probe` in `mac/mm_drag.c` is the instrument, `MM_DRAG_DIAG` only
+and ten new diagnostic words. It asks for every offset at which BOTH
+placed items differ from the catalog by the SAME vector, which is the
+rule that makes an answer worth having: one item alone makes any four
+bytes in the heap a candidate, and a stray pair that agrees with a second
+item's to the word is a thirty-two-bit coincidence.
+
+**The measurement moved the defect, which is why it was worth making.**
+The bullet said a press beside the icon could take the file. What the run
+found is that on 7.0.1, once the positions are written, `calibrate` cannot
+settle at all: a press standing still ON the icon — the Finder selecting
+it in the same photograph — calibrates to nothing, and the drag is
+refused. The two rules are stated in different frames and with every item
+in the window placed there is none left to carry the offset. The same run
+on 6.0.8 loads the image through the catalog route, which nothing here had
+ever reached. A user meets this on the second boot of any machine they
+have turned off.
+
+*Also found, and it is why the run has a step that only clicks:* a System
+7 Finder dragging an icon calls `_FindWindow` again and again on the way
+across the screen, so the diagnostic — which holds the last press — had
+the drag's own mouse-down overwritten by points over nothing. A press
+that stands still is the one gesture that cannot be overwritten.
+
+*Cost:* nothing in an ordinary build. `frame_probe`, the ten words and
+the wider `diag` array are all inside `MM_DRAG_DIAG`, and the cdev
+resource an ordinary `make cdev` produces is byte for byte identical to
+the one before this — checked against a worktree at the previous commit,
+where the only file that differs is the MacBinary wrapper and only in its
+date stamp.

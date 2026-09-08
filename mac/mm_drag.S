@@ -391,5 +391,5 @@ MMD_PAIRS:
 	.globl	MMD_DG
 	.align	2
 MMD_DG:
-	.space	2 * 30
+	.space	2 * 40
 #endif
