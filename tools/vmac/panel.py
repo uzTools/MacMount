@@ -2785,13 +2785,21 @@ def check_panel_fresh(args):
         print("panel: --panel was given, so its age is the caller's affair")
         return
 
+    # What the PANEL is built from, which is not everything in mac/ any
+    # more: the installer application lives there too and has nothing to
+    # do with this binary.  A check that included it sent the user to
+    # `make cdev`, which cannot make the complaint go away, twice.
+    NOT_THE_PANEL = ("mm_installer.c", "mm_installer.r",
+                     "mm_install.c", "mm_install.h",
+                     "mm_logapp.c", "mm_probe.c")
+
     newest, newest_src = 0.0, None
     for folder, exts in (("mac", (".c", ".h", ".r", ".S")),
                          ("driver", (".c", ".h", ".S", ".ld")),
                          ("src", (".c", ".h")),
                          ("include", (".h",))):
         for name in os.listdir(os.path.join(REPO, folder)):
-            if not name.endswith(exts):
+            if not name.endswith(exts) or name in NOT_THE_PANEL:
                 continue
             path = os.path.join(REPO, folder, name)
             if os.path.getmtime(path) > newest:
@@ -3308,15 +3316,29 @@ def main():
                                 stderr=subprocess.DEVNULL,
                                 start_new_session=True)
         mac = Mac(dpy, work, photo_tag(args))
-        for name, step in sequence(mac, args.system, rows, args.write,
-                                   args.unload, args.getinfo,
-                                   False, args.reactivate,
-                                   args.delete_image, False,
-                                   args.both, args.survive, args.drop,
-                                   args.gallery, args.arrives,
-                                   args.heap_spike, args.drop_many,
-                                   args.fill, args.minrep,
-                                   args.delete_sheet, args.placed,
+        # BY KEYWORD, every one of them.  These were positional, and
+        # removing one parameter from sequence() shifted the sixteen
+        # after it by one -- which python reported as "multiple values
+        # for argument 'sheet_slot'" and would not have reported at all
+        # if the count had happened to work out.  A run that took the
+        # wrong branch would have photographed a plausible screen.
+        for name, step in sequence(mac, args.system, rows,
+                                   write=args.write,
+                                   unload_only=args.unload,
+                                   getinfo_only=args.getinfo,
+                                   reactivate_only=args.reactivate,
+                                   delete_only=args.delete_image,
+                                   both_only=args.both,
+                                   survive_only=args.survive,
+                                   drop_only=args.drop,
+                                   gallery_only=args.gallery,
+                                   arrives=args.arrives,
+                                   spike_only=args.heap_spike,
+                                   many_only=args.drop_many,
+                                   fill_only=args.fill,
+                                   minrep_only=args.minrep,
+                                   sheet_only=args.delete_sheet,
+                                   placed_only=args.placed,
                                    sheet_slot=sheet_slot):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"

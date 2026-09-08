@@ -1399,10 +1399,18 @@ panel*.
 | | with the tick | without it |
 |---|---|---|
 | the box comes up **ticked** on a machine with no Drag Manager | ✓ | ✓ |
-| taking the tick out changes the line under the name | — | ✓ |
+| clicking it takes the tick out, inside the dotted description box | — | ✓ |
+| the line under the name changes with it | — | ✓ |
 | what lands in the System Folder | 54359 bytes | **46887 bytes** |
 
-**The second column is what gives the tick box teeth.** The two panels
+**The second column is what gives the tick box teeth, and it has already
+earned its keep.** A layout change left the tick box drawn, tickable from
+the code, and unclickable — the frame it sits in was hit-tested first and
+swallowed every click (`MACOS-NOTES.md`). The ordinary run passed anyway,
+because a tick box that cannot be unticked installs exactly what that run
+expects. This one failed.
+
+**The second column, then.** The two panels
 are one source and one resource file apart — three guarded calls, and
 what `--gc-sections` then drops — so a tick box that did nothing at all
 would pass every other row here and be caught only by this one. 7472

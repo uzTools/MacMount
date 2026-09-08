@@ -84,34 +84,62 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
      * Seven slots of 16 pixels for four packages, which is what the
      * Installer's own list looks like with a short list in it.
      */
-    /*  5 */ { 44,  16, 160, 300}, UserItem  { enabled },
-    /*  6 */ { 44,  16, 160, 300}, UserItem  { disabled },
+    /*  5 */ { 44,  16, 124, 300}, UserItem  { enabled },
+    /*  6 */ { 44,  16, 124, 300}, UserItem  { disabled },
 
-    /* The description of the selected one: the frame, the document and
-       the name in bold are drawn; the two paragraphs are static text. */
-    /*  7 */ {168,  16, 268, 300}, UserItem  { disabled },
-    /*  8 */ {192,  26, 220, 292}, StaticText{ disabled, "" },
-    /*  9 */ {222,  26, 262, 292}, StaticText{ disabled, "" },
+    /*
+     * The description of the selected one, in a DOTTED frame -- which is
+     * Apple's Installer, where the box under the list is drawn in a grey
+     * pattern rather than a solid line.  The frame, the document, the
+     * name in bold and the dotted line in the button column are all
+     * drawn (items 7 and 13); the two paragraphs and the tick box are
+     * ordinary dialog items inside it.
+     *
+     * It is TALLER than it was, and the list is shorter by the same
+     * amount: five rows for four packages, which is enough, and the room
+     * goes to the box that now holds an option as well as two
+     * paragraphs.
+     */
+    /*
+     * FIRST OF WHAT IS INSIDE THE BOX, and that is not a style choice:
+     * the Dialog Manager hit-tests in item order and stops at the first
+     * rectangle containing the click, and a DISABLED item still swallows
+     * it.  The frame below covers this rectangle, so with the frame
+     * first the tick box could be drawn, could be ticked from the code,
+     * and could not be clicked -- which is exactly what it did.  Same
+     * rule as the panel's own list item, met from the other side.
+     */
+    /*  7 */ {236,  26, 254, 292}, CheckBox  { enabled,
+                 "Include dragging files onto the panel" },
+
+    /*  8 */ {132,  16, 268, 300}, UserItem  { disabled },
+    /*  9 */ {158,  26, 186, 292}, StaticText{ disabled, "" },
+    /* 10 */ {188,  26, 228, 292}, StaticText{ disabled, "" },
 
     /* Where the files will go, which is what Apple's Installer put a
        disk icon and a name beside its Install button for. */
-    /* 10 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
+    /* 11 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
 
-    /* The ring round Install.  Last, so it draws over nothing. */
-    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled },
+    /* The ring round Install.  Drawn, not an item of its own. */
+    /* 12 */ { 40, 316,  68, 444}, UserItem  { disabled },
 
     /*
-     * The one option in this program, and it belongs to the MacMount row
-     * alone -- grey while anything else is selected, because there is
-     * nothing it could mean for a file of Apple's.
+     * The one option in this program, and it is INSIDE the description
+     * box: it belongs to the package the box is describing, and a tick
+     * box floating under the frame read as though it belonged to the
+     * window.  Grey while anything but MacMount is selected, because
+     * there is nothing it could mean for a file of Apple's.
      *
      * What it removes is the PATCHING and not the dragging: where the
      * system has a Drag Manager the panel uses it either way.  Ticked or
-     * not to begin with is asked of the machine (mm_installer.c), since
-     * a Macintosh that has its own can never run ours.
+     * not to begin with is asked of the machine (mm_installer.c).
      */
-    /* 12 */ {272,  16, 288, 300}, CheckBox  { enabled,
-                 "Include dragging files onto the panel" }
+
+    /* The dotted rule down the right, between the destination and the
+       two buttons under it -- Apple's Installer has one in the same
+       place, for the same reason: the group above it is about what is
+       being installed and the group below is about the window. */
+    /* 13 */ {214, 316, 216, 456}, UserItem  { disabled }
     }
 };
 

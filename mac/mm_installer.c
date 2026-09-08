@@ -309,14 +309,20 @@ static MMInstallOutcome install_ours(Boolean sender, OSErr *errOut)
 #define kChooseHead        4
 #define kChooseList        5     /* enabled, and it catches every click  */
 #define kChooseRows        6     /* disabled, and it draws them          */
-#define kChooseDesc        7     /* the frame, the icon, the name        */
-#define kChooseFacts       8
-#define kChoosePara        9
-#define kChooseDest        10
-#define kChooseRing        11
-#define kChooseDrag        12    /* the one option, and MacMount's alone */
+/*
+ * The tick box comes BEFORE the box it sits in, because the Dialog
+ * Manager hit-tests in item order and a disabled item still swallows the
+ * click.  See mac/mm_installer.r.
+ */
+#define kChooseDrag        7     /* the one option, and MacMount's alone */
+#define kChooseDesc        8     /* the frame, the icon, the name        */
+#define kChooseFacts       9
+#define kChoosePara        10
+#define kChooseDest        11
+#define kChooseRing        12
+#define kChooseRule        13    /* the dotted rule in the button column */
 #define kChooseRowHeight   16
-#define kChooseRowsVisible 7
+#define kChooseRowsVisible 5
 
 /*
  * Seven slots and no scroll bar, so a package past the seventh would
@@ -625,6 +631,24 @@ static pascal void draw_choose_rows(WindowPtr wp, short item)
     TextSize(9);
 }
 
+/*
+ * Fifty per cent grey, which on a one-bit screen is a dotted line.
+ *
+ * A Pattern of our own rather than QuickDraw's `qd.gray`: this is an
+ * application and the global would be legal here, but the constant says
+ * what it is at the point it is used and costs eight bytes.
+ */
+static void dotted_pen(void)
+{
+    Pattern grey;
+    short   i;
+
+    for (i = 0; i < 8; i++)
+        grey.pat[i] = (unsigned char)((i & 1) ? 0x55 : 0xAA);
+    PenNormal();
+    PenPat(&grey);
+}
+
 /* A small document, for the box below the list.  Drawn rather than an
    ICON resource: six calls against a resource, a handle and a load. */
 static void draw_pkg_icon(const Rect *where)
@@ -659,15 +683,40 @@ static pascal void draw_choose_desc(WindowPtr wp, short item)
     (void)item_handle(dlg, 0, kChooseDesc, &frame);
 
     /*
-     * Erased for the same reason, and here the failure is louder: the
-     * name is drawn by this procedure, so a selection change drew the
-     * new one ON TOP of the old and produced "MfSFileAcbcAsscess".  The
-     * two static items inside this rectangle are drawn AFTER it — item
-     * order — so erasing the whole thing takes nothing else with it.
+     * ERASED, BUT ONLY THE BAND THIS PROCEDURE DRAWS IN.
+     *
+     * The name is drawn here, so something has to be erased or a
+     * selection change puts the new name on top of the old --
+     * "MfSFileAcbcAsscess", which is what it did.  Erasing the whole
+     * rectangle fixed that and broke something else: **the Dialog
+     * Manager draws a dialog's CONTROLS before it calls its user
+     * items**, so the tick box inside this rectangle was drawn and then
+     * erased, every time.  Every other control in this window is outside
+     * this rectangle, which is why they were all fine and it was not.
+     *
+     * So this erases the icon and the name and nothing else.  The two
+     * static texts erase their own rectangles when they draw, and the
+     * tick box is left where the Dialog Manager put it.
      */
-    PenNormal();
-    EraseRect(&frame);
+    /*
+     * DOTTED, which is Apple's Installer: the box under its list is
+     * drawn in a grey pattern and not a solid line, and it is the one
+     * piece of that window's look that is not just a rectangle in the
+     * right place.
+     */
+    {
+        Rect band = frame;
+
+        band.top    = (short)(frame.top + 1);
+        band.bottom = (short)(frame.top + 28);
+        band.left   = (short)(frame.left + 1);
+        band.right  = (short)(frame.right - 1);
+        PenNormal();
+        EraseRect(&band);
+    }
+    dotted_pen();
     FrameRect(&frame);
+    PenNormal();
     if (scan == 0 || scan->sel < 0 || scan->sel >= (short)kMMPkgCount)
         return;
 
@@ -902,6 +951,26 @@ static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
 }
 
 /*
+ * The dotted rule down the right, between the line saying where the
+ * files go and the two buttons under it.  Apple's Installer has one in
+ * the same place and it does the same work: above it is about what is
+ * being installed, below it is about the window.
+ */
+static pascal void draw_choose_rule(WindowPtr wp, short item)
+{
+    DialogPtr dlg = (DialogPtr)wp;
+    Rect      r;
+
+    (void)item;
+    (void)item_handle(dlg, 0, kChooseRule, &r);
+    EraseRect(&r);
+    dotted_pen();
+    MoveTo(r.left, r.top);
+    LineTo((short)(r.right - 1), r.top);
+    PenNormal();
+}
+
+/*
  * The box's own moment of thought, and the one key it understands.
  *
  * A disk arriving redraws the box and leaves it up: this box is a thing
@@ -1086,6 +1155,10 @@ static void chooser_draw_procs(DialogPtr box)
     u.proc = draw_choose_ring;
     GetDialogItem(box, kChooseRing, &kind, &h, &r);
     SetDialogItem(box, kChooseRing, kind, u.h, &r);
+
+    u.proc = draw_choose_rule;
+    GetDialogItem(box, kChooseRule, &kind, &h, &r);
+    SetDialogItem(box, kChooseRule, kind, u.h, &r);
 }
 
 static void run_installer(void)

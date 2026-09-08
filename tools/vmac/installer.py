@@ -43,7 +43,7 @@ DONE = (24 + 380, 28 + 266)
 # The tick box under the description, which is MacMount's alone: with it
 # the panel patches two traps so that files can be dragged onto it, and
 # without it the panel patches nothing.
-DRAG_CHECK = (24 + 30, 28 + 280)
+DRAG_CHECK = (24 + 40, 28 + 245)
 
 
 def main():

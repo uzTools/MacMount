@@ -1384,6 +1384,37 @@ returns an error and cannot be stale either.
 
 *Where:* `mac/mm_mac.c`, at the top of the host-volume read.
 
+### A user item over a control draws after it, and hit-tests before it
+
+*Found on:* System 6.0.8, in the installer's description box. Two
+failures, one cause, and the cause is item ORDER.
+
+**Drawing: the Dialog Manager draws a dialog's CONTROLS before it calls
+its user items.** So a user item that erases its own rectangle — which
+the entry above says it must — erases any control inside that rectangle,
+every time. The tick box inside the description frame was drawn, then
+wiped, and every other control in the window was fine because every
+other control is outside that frame. The fix is to erase only the band
+the procedure actually draws in, not the whole item.
+
+**Hit-testing: a DISABLED item still swallows the click.** The Dialog
+Manager stops at the first item whose rectangle contains the point and
+then discards the hit if that item is disabled — so the disabled frame,
+listed before the tick box, took every click aimed at it. The tick box
+drew correctly, ticked correctly from the code, and could not be
+clicked. Putting it BEFORE the frame in the DITL fixes it, which is the
+same rule `mac/mm_cdev.r` states for the panel's list item, met from the
+other side.
+
+**And the run went green while it was broken.** The install still
+happened, still installed the ordinary panel, and still passed — because
+the tick box's default is what that run expected. `installer.py
+--nodrag` is the one that fails, because it is the only run whose
+expected result depends on the click having worked.
+
+*Where:* `mac/mm_installer.r`, items 7 and 8; `draw_choose_desc` in
+`mac/mm_installer.c`.
+
 ### A user item's rectangle is not erased before its procedure runs
 
 *Found on:* System 6.0.8, Macintosh Plus, in the install box's list.
