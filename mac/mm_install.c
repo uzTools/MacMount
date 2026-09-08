@@ -640,6 +640,37 @@ Boolean mm_install_find_pkg(short vRefNum, uint16_t pkg, long *dirOut)
  * from there too: a control panel written out without its bundle bit is
  * a file the Finder draws as a blank document and will not open.
  */
+/*
+ * How long the installed control panel's resource fork is, or -1 for no
+ * such file.
+ *
+ * The two builds write the same file name, so "which one have I got" is
+ * a question about its SIZE -- and the answer is exact rather than a
+ * guess, because the installer carries both and each MacBinary header
+ * says what its fork weighs.  Asked of the disk at every redraw, like
+ * everything else in that window.
+ */
+long mm_install_ours_length(void)
+{
+    CInfoPBRec cpb;
+    Str255     name;
+    short      vRef = 0;
+    long       dir  = 0;
+
+    if (install_destination((uint16_t)kMMPkgMacMount, &vRef, &dir) != noErr)
+        return -1L;
+    extfs_name((uint16_t)kMMPkgMacMount, 0, name);
+
+    cpb.hFileInfo.ioCompletion = 0;
+    cpb.hFileInfo.ioNamePtr    = name;
+    cpb.hFileInfo.ioVRefNum    = vRef;
+    cpb.hFileInfo.ioDirID      = dir;
+    cpb.hFileInfo.ioFDirIndex  = 0;
+    if (PBGetCatInfoSync(&cpb) != noErr)
+        return -1L;
+    return cpb.hFileInfo.ioFlRLgLen;
+}
+
 MMInstallOutcome mm_install_ours(const uint8_t *macbin, uint32_t len,
                                  uint8_t *buf, long bufLen, OSErr *errOut)
 {

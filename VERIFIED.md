@@ -1392,36 +1392,41 @@ a 54528-byte MacBinary — the header and the padding are the difference.
 A copy that lost the fork would leave a file the Finder draws and the
 Control Panel cannot open, which is the failure a screenshot cannot see.
 
-**And the one option it offers.** `tools/vmac/installer.py --nodrag`, the
-same machine, with the tick taken out of *Include dragging files onto the
-panel*.
+**And the choice, which is two rows rather than an option.** The list
+holds both builds of MacMount: `installer.py` takes the one the window
+recommends, `--nodrag` clicks the other.
 
-| | with the tick | without it |
+| | recommended row | standard row |
 |---|---|---|
-| the box comes up **ticked** on a machine with no Drag Manager | ✓ | ✓ |
-| clicking it takes the tick out, inside the dotted description box | — | ✓ |
-| the line under the name changes with it | — | ✓ |
+| the window opens with the recommended row selected | ✓ | ✓ |
+| the right-hand slot says **recommended** on one and **patches nothing** on the other | ✓ | ✓ |
+| the description is the same text on every system | ✓ | ✓ |
 | what lands in the System Folder | 54359 bytes | **46887 bytes** |
 
-**The second column is what gives the tick box teeth, and it has already
-earned its keep.** A layout change left the tick box drawn, tickable from
-the code, and unclickable — the frame it sits in was hit-tested first and
-swallowed every click (`MACOS-NOTES.md`). The ordinary run passed anyway,
-because a tick box that cannot be unticked installs exactly what that run
-expects. This one failed.
+**The second column is what gives the choice teeth, and it has already
+earned its keep** — as a tick box it was once drawn, tickable from the
+code and unclickable, and the ordinary run passed throughout because a
+control that cannot be changed installs exactly what that run expects
+(`MACOS-NOTES.md`). Only the run that asks for the other file fails.
 
-**The second column, then.** The two panels
-are one source and one resource file apart — three guarded calls, and
-what `--gc-sections` then drops — so a tick box that did nothing at all
-would pass every other row here and be caught only by this one. 7472
-bytes of the panel are the trap patches (46642 against 39170 of code
-resource); the rest of the difference is the driver and the items, which
-both builds carry.
+**The row's right-hand slot holds one of three things** — installed,
+recommended, or what the package is for — and one at a time is not a
+saving of pixels: the name takes most of 224 and there is no width at
+which two of them fit beside a long one. `tests/unit_text.c` measures
+the pair against that budget with the average character widths read off
+these screenshots.
 
-*What the option removes is the PATCHING, not the dragging.* Where the
-system has a Drag Manager the receiver is in both builds and works in
-both. The default is asked of the machine — unticked where
-`Gestalt('drag')` says there is one, since ours could never run there.
+*Which of the two is installed is answered exactly*, by the length of
+the resource fork on disk against the two the installer carries: both
+write a file called MacMount, so "installed" alone would be a half-truth
+on whichever row the user did not pick.
+
+*What the second build adds is the PATCHING, not the dragging.* The Drag
+Manager receiver is in both and works in both. Which row is recommended
+is asked of the machine — `Gestalt('drag')` for a Drag Manager and
+`_OSDispatch` for the Finder the patches were measured against — and it
+is the only thing in that window that varies with the system. The
+descriptions do not.
 
 *Two things these runs do not say.* They have only run on System 6: the
 Control Panels folder branch of the destination — the one `_FindFolder`

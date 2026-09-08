@@ -262,6 +262,54 @@ static Boolean have_drag_manager(void)
 }
 
 /*
+ * Is this a Finder the sender's patches were measured against?
+ *
+ * Two questions, and neither is a version test.  Has the system a Drag
+ * Manager of its own -- in which case ours would stand aside anyway.
+ * And is the Process Manager there, which `mac/mm_mac.c` already asks
+ * for a different purpose: where it is, this is not the Finder those
+ * patches were worked out on, and Apple's module is the answer for that
+ * machine rather than our patches.
+ *
+ * It decides one word beside one row.  The DESCRIPTIONS say the same
+ * thing on every system.
+ */
+#define kTrapUnimplemented  0x9Fu
+#define kTrapOSDispatch     0x8Fu
+
+static int old_finder(void)
+{
+    if (have_drag_manager())
+        return 0;
+    return (GetToolTrapAddress(kTrapOSDispatch)
+            == GetToolTrapAddress(kTrapUnimplemented)) ? 1 : 0;
+}
+
+/*
+ * How long one carried build's resource fork is, off its own MacBinary
+ * header -- which is the number the file on disk will have once it is
+ * written, so comparing the two says which build is installed.
+ */
+static long carried_length(short id)
+{
+    Handle            h = GetResource('MMcd', id);
+    MMMacBinaryHeader hdr;
+    long              len = -1L;
+    SignedByte        state;
+
+    if (h == 0 || *h == 0)
+        return -1L;
+    state = HGetState(h);
+    HLock(h);
+    if (mm_macbinary_parse((const uint8_t *)*h, (uint32_t)GetHandleSize(h),
+                           (uint32_t)GetHandleSize(h), &hdr) == kMMOk)
+        len = (long)hdr.rsrcLength;
+    HSetState(h, state);
+    ReleaseResource(h);
+    return len;
+}
+
+/*
  * The control panel, out of this program's own resource fork and into
  * the folder this System keeps control panels in.
  *
@@ -271,10 +319,11 @@ static Boolean have_drag_manager(void)
  * like to move — and released afterwards, because the window stays up
  * and there is no reason to hold it.
  */
-static MMInstallOutcome install_ours(Boolean sender, OSErr *errOut)
+static MMInstallOutcome install_ours(short pkg, OSErr *errOut)
 {
-    Handle           h = GetResource('MMcd', (short)(sender ? kCdevRsrc
-                                                            : kCdevRsrcNoDrag));
+    Handle           h = GetResource('MMcd',
+                                     (short)((pkg == kMMPkgMacMountDrag)
+                                             ? kCdevRsrc : kCdevRsrcNoDrag));
     MMInstallOutcome how;
     SignedByte       state;
 
@@ -309,20 +358,14 @@ static MMInstallOutcome install_ours(Boolean sender, OSErr *errOut)
 #define kChooseHead        4
 #define kChooseList        5     /* enabled, and it catches every click  */
 #define kChooseRows        6     /* disabled, and it draws them          */
-/*
- * The tick box comes BEFORE the box it sits in, because the Dialog
- * Manager hit-tests in item order and a disabled item still swallows the
- * click.  See mac/mm_installer.r.
- */
-#define kChooseDrag        7     /* the one option, and MacMount's alone */
-#define kChooseDesc        8     /* the frame, the icon, the name        */
-#define kChooseFacts       9
-#define kChoosePara        10
-#define kChooseDest        11
-#define kChooseRing        12
-#define kChooseRule        13    /* the dotted rule in the button column */
+#define kChooseDesc        7     /* the frame, the icon, the name        */
+#define kChooseFacts       8
+#define kChoosePara        9
+#define kChooseDest        10
+#define kChooseRing        11
+#define kChooseRule        12    /* the dotted rule in the button column */
 #define kChooseRowHeight   16
-#define kChooseRowsVisible 5
+#define kChooseRowsVisible 6
 
 /*
  * ---- the divider in the list ----
@@ -338,7 +381,7 @@ static MMInstallOutcome install_ours(Boolean sender, OSErr *errOut)
  * slot is not its index: ours is slot 0, the line is slot 1, and the
  * rest follow.  Five slots hold one, a line, and three.
  */
-#define kChooseDividerSlot 1
+#define kChooseDividerSlot 2
 
 static short pkg_slot(short pkg)
 {
@@ -427,7 +470,9 @@ typedef struct {
     short   sel;                     /* the selected row                 */
     Point   hit;                     /* where the last mouse-down was    */
     Boolean said;                    /* a report is up: leave it alone   */
-    Boolean sender;                  /* install the panel WITH the patches */
+    int     oldFinder;               /* the machine's answer, asked once  */
+    long    oursLen;                 /* the installed panel's fork, or -1 */
+    long    carried[2];              /* what each build's fork weighs     */
 } MMInstallScan;
 
 /*
@@ -656,13 +701,27 @@ static pascal void draw_choose_rows(WindowPtr wp, short item)
         MoveTo((short)(row.left + 5), (short)(row.top + 12));
         DrawString(s);
 
-        /* "installed", small and at the right: the one fact somebody
-           scanning the list wants, and the alternative is clicking every
-           row to find out which are done. */
+        /*
+         * ---- the slot at the right, which holds ONE of three things ----
+         *
+         * installed, then recommended, then what the thing is for.  One
+         * at a time is not a saving of pixels, it is what makes the
+         * arithmetic work: the name takes most of 224 pixels and there
+         * is no width at which two of these fit beside a long one.
+         *
+         * The order is the order of what a reader needs.  "installed"
+         * ends the question.  "recommended" answers it.  The purpose is
+         * for the rows where neither applies.
+         */
         TextFont(kFontIDGeneva);
         TextSize(9);
-        if (scan->here[pkg]) {
+        if (scan->here[pkg])
             pset(s, "installed");
+        else if (mm_pkg_recommended((uint16_t)pkg, scan->oldFinder))
+            pset(s, "recommended");
+        else
+            pset(s, mm_pkg_note((uint16_t)pkg));
+        if (s[0] != 0) {
             MoveTo((short)(row.right - 5 - StringWidth(s)),
                    (short)(row.top + 12));
             DrawString(s);
@@ -846,9 +905,19 @@ static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
     pcat(s, (n == 1) ? " file. " : " files. ");
 
     if (mm_pkg_is_ours((uint16_t)pkg)) {
-        pcat(s, scan->here[pkg]
-                ? "Installed. This copy replaces it."
-                : "Carried in this installer.");
+        /*
+         * WHICH of the two is on the disk, by the length of its resource
+         * fork against the two this program carries.  Both write a file
+         * called MacMount, so "installed" on its own would be a
+         * half-truth on whichever row the user did not choose -- and the
+         * exact answer costs one File Manager call.
+         */
+        if (scan->oursLen < 0)
+            pcat(s, "Carried in this installer.");
+        else if (scan->oursLen == scan->carried[pkg])
+            pcat(s, "Installed. This copy replaces it.");
+        else
+            pcat(s, "The other one is installed.");
     } else if (scan->here[pkg]) {
         pcat(s, "In the System Folder already.");
     } else if (scan->moot[pkg]) {
@@ -865,13 +934,12 @@ static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
 }
 
 /*
- * What it does, and what to do about it.
+ * What the package is, and what to do about it.
  *
- * The second half is the reason beside a disabled control, which
- * decision 3 asks for and which this box needs three of -- Install is
- * grey because the thing is already in, because the system has its own,
- * or because nothing has been found to copy from, and those want
- * different sentences.
+ * THE SAME ON EVERY SYSTEM.  What varies with the machine is one word
+ * beside one row -- "recommended" -- and not this: a description that
+ * changed with the system would mean two users comparing notes were
+ * reading different text, and nothing written down could quote it.
  *
  * `said` is what stops it overwriting a report.  After an install this
  * paragraph says what happened, and a disk arriving on the next tick
@@ -880,55 +948,13 @@ static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
  */
 static void chooser_para(DialogPtr dlg, const MMInstallScan *scan)
 {
-    Str255 s, vol;
+    Str255 s;
     short  pkg = scan->sel;
 
     if (scan->said || pkg < 0)
         return;
 
     pset(s, mm_pkg_what((uint16_t)pkg));
-    pcat(s, "  ");
-
-    if (mm_pkg_is_ours((uint16_t)pkg)) {
-        /*
-         * ONE sentence after the description, never two.  The item is
-         * three lines of Geneva 9 and a StaticText draws nothing after
-         * the line it runs out on (MACOS-NOTES.md) -- which it did here,
-         * ending on the word "dragged".
-         *
-         * The one that goes is where the file will be put, because the
-         * line beside the Install button already says that, in the same
-         * window, at the same moment.  What the tick box does is said
-         * nowhere else.
-         */
-        if (!scan->sender) {
-            pcat(s, have_drag_manager()
-                    ? "This system has a Drag Manager, so the panel needs "
-                      "none of its own."
-                    : "Without the tick it patches no traps, and files "
-                      "cannot be dragged onto it.");
-        } else {
-            pcat(s, "Install puts it where this system keeps control "
-                    "panels.");
-        }
-    } else if (scan->here[pkg]) {
-        pcat(s, "Restart if you have just put it there.");
-    } else if (scan->moot[pkg]) {
-        pcat(s, "There is nothing to install.");
-    } else if (scan->foundVRef[pkg] != 0
-               && mm_install_volume_name(scan->foundVRef[pkg], vol)) {
-        pcat(s, "Install copies it in from \xD2");
-        pcatp(s, vol);
-        pcat(s, "\xD3. Restart afterwards.");
-    } else {
-        pcat(s, "Insert the disk it is on and MacMount will find it");
-        if (mm_pkg_disk_name((uint16_t)pkg)[0] != '\0') {
-            pcat(s, " \xD0 Apple\xD5s is labelled \xD2");
-            pcat(s, mm_pkg_disk_name((uint16_t)pkg));
-            pcat(s, "\xD3");
-        }
-        pcat(s, ". Or Choose\xC9 to point at it.");
-    }
     set_text(dlg, 0, kChoosePara, s);
 }
 
@@ -973,16 +999,6 @@ static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
     set_enabled(dlg, 0, kInstallDoBtn, install_live(scan));
     set_enabled(dlg, 0, kChooseBtn, choose_live(scan));
 
-    /*
-     * The option is MacMount's and nothing else's, so it is grey while
-     * another row is selected rather than hidden: a control that
-     * disappears takes the explanation with it, and the user cannot ask
-     * what it was.
-     */
-    set_check(dlg, 0, kChooseDrag, scan->sender);
-    set_enabled(dlg, 0, kChooseDrag,
-                (Boolean)(scan->sel >= 0
-                          && mm_pkg_is_ours((uint16_t)scan->sel)));
 
     /* The list, the description and the ring all draw from the
        selection, and none of them is a dialog item the Dialog Manager
@@ -1125,11 +1141,12 @@ static void chooser_install(DialogPtr dlg, MMInstallScan *scan,
      * copying, and nowhere else -- which is what mm_pkg_is_ours is for.
      */
     if (mm_pkg_is_ours((uint16_t)scan->sel))
-        how = install_ours(scan->sender, &err);
+        how = install_ours(scan->sel, &err);
     else
         how = mm_install_pkg((uint16_t)scan->sel, vRefNum, dirID,
                              gBuf, (long)sizeof gBuf, &err);
     scan->here[scan->sel] = mm_install_pkg_installed((uint16_t)scan->sel);
+    scan->oursLen         = mm_install_ours_length();
 
     scan->said = false;
     chooser_refresh(dlg, scan);
@@ -1229,15 +1246,22 @@ static void run_installer(void)
     /* The first row is selected before the box is drawn, which is what
        the Installer does and what stops the description below being an
        empty frame nobody has done anything to deserve. */
-    scan.sel    = 0;
     /*
-     * Ticked unless this machine has a Drag Manager of its own, in which
-     * case ours can never run and the smaller panel is the right one.
-     * The user may say otherwise -- a panel with the patches in it is
-     * correct on any machine, since mmd_install stands aside where the
-     * system has its own.
+     * What the machine can say for itself, asked once: which Finder this
+     * is, how long each carried build's resource fork is, and how long
+     * the installed one's is if there is one.
+     *
+     * The selection starts on the row this machine is recommended --
+     * which is the whole point of working it out, and what stops the
+     * user having to understand the difference before they can act.
      */
-    scan.sender = (Boolean)!have_drag_manager();
+    scan.oldFinder  = old_finder();
+    scan.carried[kMMPkgMacMount]     = carried_length(kCdevRsrcNoDrag);
+    scan.carried[kMMPkgMacMountDrag] = carried_length(kCdevRsrc);
+    scan.oursLen    = mm_install_ours_length();
+    scan.sel = (short)(mm_pkg_recommended((uint16_t)kMMPkgMacMountDrag,
+                                          scan.oldFinder)
+                       ? kMMPkgMacMountDrag : kMMPkgMacMount);
     for (i = 0; i < (short)kMMPkgCount; i++) {
         scan.foundVRef[i] = 0;
         scan.foundDir[i]  = 0;
@@ -1280,12 +1304,6 @@ static void run_installer(void)
 
         if (item == kDoneBtn)
             break;
-        if (item == kChooseDrag) {
-            scan.sender = (Boolean)!scan.sender;
-            scan.said   = false;
-            chooser_refresh(box, &scan);
-            continue;
-        }
         if (item == kChooseList) {
             short row = chooser_row_at(box, scan.hit);
 

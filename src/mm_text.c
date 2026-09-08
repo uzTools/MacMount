@@ -348,13 +348,18 @@ static const char *pkg_files_macmount(uint16_t index)
 
 int mm_pkg_is_ours(uint16_t pkg)
 {
-    return (pkg == (uint16_t)kMMPkgMacMount) ? 1 : 0;
+    return (pkg == (uint16_t)kMMPkgMacMount
+            || pkg == (uint16_t)kMMPkgMacMountDrag) ? 1 : 0;
 }
 
 const char *mm_pkg_file_name(uint16_t pkg, uint16_t index)
 {
     switch (pkg) {
-    case kMMPkgMacMount:          return pkg_files_macmount(index);
+    /* BOTH of ours write the same file, because they are the same
+       program built two ways.  Which one is on the disk is a question
+       about its size, and mm_install.c answers it. */
+    case kMMPkgMacMount:
+    case kMMPkgMacMountDrag:      return pkg_files_macmount(index);
     case kMMPkgForeignFileAccess: return pkg_files_ffa(index);
     case kMMPkgMFSFileAccess:     return pkg_files_mfs(index);
     case kMMPkgDragAndDrop:       return pkg_files_drag(index);
@@ -373,6 +378,7 @@ const char *mm_pkg_title(uint16_t pkg)
 {
     switch (pkg) {
     case kMMPkgMacMount:          return "MacMount";
+    case kMMPkgMacMountDrag:      return "MacMount, with dragging";
     case kMMPkgForeignFileAccess: return "Foreign File Access";
     case kMMPkgMFSFileAccess:     return "MFS File Access";
     case kMMPkgDragAndDrop:       return "Macintosh Drag and Drop";
@@ -380,11 +386,58 @@ const char *mm_pkg_title(uint16_t pkg)
     }
 }
 
+/*
+ * The few words at the right of a row.
+ *
+ * Measured against the space they have: the list is 284 pixels, a name
+ * in the system font runs about 7 pixels a character, and what is left
+ * is this.  "Macintosh Drag and Drop" is 163 of them, so its note gets
+ * 61 -- which is why it says "for 7.0 and 7.1" and not "Apple's, for
+ * System 7.0 and 7.1".
+ *
+ * MFS's note says WHEN YOU NEED IT rather than what it is: System 6 and
+ * 7 read MFS in ROM, so a user only wants the sibling on Mac OS 8 and 9,
+ * and "400K floppies" would send the wrong half of them looking for it.
+ */
+const char *mm_pkg_note(uint16_t pkg)
+{
+    switch (pkg) {
+    case kMMPkgMacMount:          return "patches nothing";
+    case kMMPkgMacMountDrag:      return "System 6";
+    case kMMPkgDragAndDrop:       return "7.0 and 7.1";
+    case kMMPkgForeignFileAccess: return "for CD-ROM discs";
+    case kMMPkgMFSFileAccess:     return "MFS on Mac OS 8 and 9";
+    default:                      return "";
+    }
+}
+
+int mm_pkg_recommended(uint16_t pkg, int oldFinder)
+{
+    if (oldFinder)
+        return (pkg == (uint16_t)kMMPkgMacMountDrag) ? 1 : 0;
+    return (pkg == (uint16_t)kMMPkgMacMount) ? 1 : 0;
+}
+
 const char *mm_pkg_what(uint16_t pkg)
 {
     switch (pkg) {
+    /*
+     * THE SAME ON EVERY SYSTEM, which is why both of these name the
+     * systems they are talking about rather than saying "this one".
+     * A description that changed with the machine would mean two users
+     * comparing notes were reading different text, and nothing written
+     * down anywhere could quote it.
+     */
     case kMMPkgMacMount:
-        return "The control panel itself. Mounts disk images.";
+        return "Mounts disk images. It patches nothing, so files can be "
+               "dragged onto it only where the system has a Drag Manager "
+               "of its own \xD0 System 7.5 and later, or 7.0 and 7.1 with "
+               "Apple\xD5s module.";
+    case kMMPkgMacMountDrag:
+        return "The same panel, plus dragging files onto it where the "
+               "system has no Drag Manager \xD0 System 6. It patches two "
+               "traps to do that, and stands aside on any system that has "
+               "one.";
     case kMMPkgForeignFileAccess:
         return "Apple's. Mounts ISO 9660 and High Sierra discs.";
     case kMMPkgMFSFileAccess:

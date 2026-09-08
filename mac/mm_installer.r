@@ -90,8 +90,15 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
      * frame of 80 had "Macintosh Drag and Drop" drawing its descenders
      * through its own bottom border.
      */
-    /*  5 */ { 44,  16, 128, 300}, UserItem  { enabled },
-    /*  6 */ { 44,  16, 128, 300}, UserItem  { disabled },
+    /*
+     * Six slots of sixteen from two below the top: two MacMounts, the
+     * dotted divider, and the three that come off a disk.  100 pixels,
+     * which is the 96 they occupy plus a margin at each end -- a frame
+     * that fitted its rows exactly had the last one's descenders through
+     * its own bottom border.
+     */
+    /*  5 */ { 44,  16, 144, 300}, UserItem  { enabled },
+    /*  6 */ { 44,  16, 144, 300}, UserItem  { disabled },
 
     /*
      * The description of the selected one, in a DOTTED frame -- which is
@@ -107,27 +114,20 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
      * paragraphs.
      */
     /*
-     * FIRST OF WHAT IS INSIDE THE BOX, and that is not a style choice:
-     * the Dialog Manager hit-tests in item order and stops at the first
-     * rectangle containing the click, and a DISABLED item still swallows
-     * it.  The frame below covers this rectangle, so with the frame
-     * first the tick box could be drawn, could be ticked from the code,
-     * and could not be clicked -- which is exactly what it did.  Same
-     * rule as the panel's own list item, met from the other side.
+     * The description, which is taller now that the tick box has gone:
+     * the choice it used to carry is two rows in the list, so this is
+     * four lines of paragraph under two of fact.
      */
-    /*  7 */ {236,  26, 254, 292}, CheckBox  { enabled,
-                 "Include dragging files onto the panel" },
-
-    /*  8 */ {132,  16, 268, 300}, UserItem  { disabled },
-    /*  9 */ {158,  26, 186, 292}, StaticText{ disabled, "" },
-    /* 10 */ {188,  26, 228, 292}, StaticText{ disabled, "" },
+    /*  7 */ {148,  16, 268, 300}, UserItem  { disabled },
+    /*  8 */ {174,  26, 202, 292}, StaticText{ disabled, "" },
+    /*  9 */ {204,  26, 260, 292}, StaticText{ disabled, "" },
 
     /* Where the files will go, which is what Apple's Installer put a
        disk icon and a name beside its Install button for. */
-    /* 11 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
+    /* 10 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
 
     /* The ring round Install.  Drawn, not an item of its own. */
-    /* 12 */ { 40, 316,  68, 444}, UserItem  { disabled },
+    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled },
 
     /*
      * The one option in this program, and it is INSIDE the description
@@ -145,7 +145,7 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
        two buttons under it -- Apple's Installer has one in the same
        place, for the same reason: the group above it is about what is
        being installed and the group below is about the window. */
-    /* 13 */ {214, 316, 216, 456}, UserItem  { disabled }
+    /* 12 */ {214, 316, 216, 456}, UserItem  { disabled }
     }
 };
 

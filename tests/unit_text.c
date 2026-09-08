@@ -293,12 +293,44 @@ void test_text(void)
             } else {
                 mm_test_checks++;
             }
-            if (strlen(what) > 64) {
+            /*
+             * The description is FOUR LINES of Geneva 9 in 266 pixels,
+             * which is about 56 characters a line.  Past that it wraps
+             * off the bottom of the item and a StaticText draws nothing
+             * after the line it runs out on.
+             */
+            if (strlen(what) > 224) {
                 mm_test_fail(__FILE__, __LINE__,
-                             "package line is %zu characters: \"%s\"",
-                             strlen(what), what);
+                             "package description is %zu characters: "
+                             "\"%s\"", strlen(what), what);
             } else {
                 mm_test_checks++;
+            }
+
+            /*
+             * And the ROW: a name in the system font and a note in
+             * Geneva 9, in the 224 pixels left after the margins.
+             *
+             * The Mac measures with StringWidth and a host test has no
+             * fonts, so this uses the average widths read off the
+             * screenshots -- 7.1 pixels a character for Chicago 12, 4.7
+             * for Geneva 9 -- in tenths, to stay in integers.  It is a
+             * proxy and it is deliberately tight: what it protects is a
+             * note running under the "installed" marker that shares its
+             * slot.
+             */
+            {
+                size_t wide = strlen(title) * 71
+                            + strlen(mm_pkg_note((uint16_t)p)) * 47;
+
+                if (wide > 2240) {
+                    mm_test_fail(__FILE__, __LINE__,
+                                 "row is about %zu pixels of 224: "
+                                 "\"%s\" + \"%s\"", wide / 10, title,
+                                 mm_pkg_note((uint16_t)p));
+                } else {
+                    mm_test_checks++;
+                }
             }
 
             /* Every package has at least one file to look for: a

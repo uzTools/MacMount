@@ -401,13 +401,65 @@ const char *mm_extfs_disk_name(void);
  * download or on a disk of the user's own, and naming one would be the
  * unbounded catalogue mm_extfs_disk_name already refused to become.
  */
+/*
+ * The order is the order of the rows, and it is not arbitrary: Apple's
+ * drag module comes straight under the two MacMounts because that is
+ * what the first one's description sends a System 7.0 or 7.1 user to.
+ * A list whose answer is four rows below the question is a list that has
+ * to be read twice.
+ */
 typedef enum {
     kMMPkgMacMount = 0,
+    kMMPkgMacMountDrag,
+    kMMPkgDragAndDrop,
     kMMPkgForeignFileAccess,
     kMMPkgMFSFileAccess,
-    kMMPkgDragAndDrop,
     kMMPkgCount
 } MMPackage;
+
+/*
+ * TWO MACMOUNTS, and they write the same file.
+ *
+ * One patches nothing; the other carries the code that lets a file be
+ * dragged onto the panel where the system has no Drag Manager of its
+ * own, which costs two trap patches.  They are the same program
+ * otherwise and they mount images identically.
+ *
+ * They are two ROWS rather than one row and an option because the choice
+ * is about the machine rather than about a preference: on a System 6
+ * Finder the second is what makes dragging work at all, and on anything
+ * newer its patches are not used.  A list is what a Macintosh uses for
+ * "which of these fits you".
+ */
+
+/*
+ * Which of the two fits this machine, which is the ONE thing here that
+ * varies with the machine.
+ *
+ * The descriptions do not: a package says the same thing on every
+ * system, so that what a user reads is what another user reads and what
+ * this program's documents say.  What the machine decides is a marker
+ * beside a row -- one word, derived when the box is drawn -- and not the
+ * prose.
+ *
+ * `oldFinder` is true where the system has no Drag Manager of its own
+ * AND its Finder is the one the patches were measured against.  The
+ * installer probes for it; nothing here tests a version.
+ *
+ * Nonzero for exactly one package, and only ever for one of the two
+ * MacMounts: the other three are extras a user may or may not want, and
+ * a program that recommended one of them would be guessing at what they
+ * have.
+ */
+int mm_pkg_recommended(uint16_t pkg, int oldFinder);
+
+/*
+ * The few words at the right of a row, when it is neither installed nor
+ * recommended -- what the thing is FOR.  Short because that slot is what
+ * is left of 284 pixels after the name, and it holds one of three things:
+ * "installed", "recommended", or this.
+ */
+const char *mm_pkg_note(uint16_t pkg);
 
 /*
  * MacMount is FIRST, and it is the one package that does not come off a

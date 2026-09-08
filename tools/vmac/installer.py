@@ -38,15 +38,15 @@ WORK = os.path.join(REPO, "build", "installer")
 # point.  Rows are 16 pixels from local y=46; the buttons are down the
 # right at local x=320..440.
 # A package's row is not its index: the dotted divider takes a slot of
-# its own after MacMount, as Apple's Installer's does, so the three that
-# come off a disk are slots 2, 3 and 4.
-ROW = [(24 + 158, 28 + 54 + 16 * (n if n == 0 else n + 1)) for n in range(4)]
+# its own after the two MacMounts, as Apple's Installer's does, so the
+# three that come off a disk are slots 3, 4 and 5.
+ROW = [(24 + 158, 28 + 54 + 16 * (n if n < 2 else n + 1)) for n in range(5)]
 INSTALL = (24 + 380, 28 + 54)
 DONE = (24 + 380, 28 + 266)
 # The tick box under the description, which is MacMount's alone: with it
 # the panel patches two traps so that files can be dragged onto it, and
 # without it the panel patches nothing.
-DRAG_CHECK = (24 + 40, 28 + 245)
+
 
 
 def main():
@@ -54,11 +54,12 @@ def main():
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMInstaller.bin"))
     ap.add_argument("--nodrag", action="store_true",
-                    help="take the tick out and install the panel that "
-                         "patches nothing. What this run is really "
-                         "checking is that the tick box CHANGES WHICH "
-                         "RESOURCE is written: without it, a box that did "
-                         "nothing at all would pass every other run here")
+                    help="pick the MacMount row that patches nothing, "
+                         "rather than the one this machine is recommended. "
+                         "What this run is really checking is that the "
+                         "choice of ROW changes which resource is written: "
+                         "a list that installed the same file either way "
+                         "would pass every other run here")
     ap.add_argument("--extfs", action="store_true",
                     help="put Apple's three File Access files on a second "
                          "volume, so the run can install one of them too")
@@ -119,23 +120,16 @@ def main():
             mac.click(*panel.LOG_APP_ICON["6"], count=2)
             mac.shot("installer", settle=10.0)
 
-        def untick_and_leave():
-            """Take the tick out and leave it out."""
-            mac.click(*DRAG_CHECK)
-            mac.shot("no-drag", settle=2.0)
+        def pick_standard():
+            """The row that patches nothing.
 
-        def untick():
-            """Take the tick out, and photograph what it says instead.
-
-            System 6 has no Drag Manager, so the box comes up TICKED --
-            the default is asked of the machine.  Clicking it is the
-            user overriding that, and the line under the name has to say
-            what they have just chosen.
+            The window opens on whichever row it recommends, which on
+            this machine -- System 6, no Drag Manager -- is the one WITH
+            the patches.  So this run is the user overriding that, and
+            the frame is what the other row says for itself.
             """
-            mac.click(*DRAG_CHECK)
-            mac.shot("no-drag", settle=2.0)
-            mac.click(*DRAG_CHECK)
-            mac.shot("drag-again", settle=2.0)
+            mac.click(*ROW[0])
+            mac.shot("standard-row", settle=2.0)
 
         def install_ours():
             """MacMount itself, which is the row the window opens on.
@@ -164,8 +158,9 @@ def main():
             mac.shot("boot-volume-after", settle=4.0)
 
         steps = [("boot", boot_step), ("launch", launch),
-                 ("tick", untick_and_leave if args.nodrag else untick),
                  ("install", install_ours)]
+        if args.nodrag:
+            steps.insert(2, ("pick", pick_standard))
         if args.extfs:
             steps.append(("apple", install_apple))
         steps += [("done", done), ("look", look)]

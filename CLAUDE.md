@@ -838,8 +838,7 @@ and what tells you when a new situation is the same shape.
     by definition the ones this installer installs, so an older MacMount
     is replaced.
 
-    *And the one option it offers, which is about the PATCHES rather
-    than the bytes.* The half of `mac/mm_drag.c` that makes dragging work
+    *And the choice it offers, which is two rows rather than an option.* The half of `mac/mm_drag.c` that makes dragging work
     where there is no Drag Manager is two trap patches and a read of the
     Finder's heap at a calibrated offset — the most invasive thing this
     program does. So the installer carries a panel built without it and a
@@ -854,6 +853,15 @@ and what tells you when a new situation is the same shape.
     decision 12 forbids; a second LINK of the same code is not one, and
     the test that keeps it honest is that both builds are made by every
     `make cdev` and the installer run checks WHICH ONE landed.
+
+    *Two rows and not a tick box, because the choice is about the machine
+    rather than about a preference:* on a System 6 Finder the second is
+    what makes dragging work at all, and on anything newer its patches
+    are not used. A list is what a Macintosh uses for "which of these
+    fits you". **The machine decides one WORD** — `recommended`, beside
+    one row, derived when the box is drawn — and the descriptions say the
+    same thing on every system, so that what one user reads is what
+    another reads and what these documents can quote.
 
     *What the panel keeps is the sentence.* A mount refused for want of
     Foreign File Access or MFS File Access names the installer, which is

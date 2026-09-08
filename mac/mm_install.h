@@ -58,6 +58,10 @@ MMInstallOutcome mm_install_ours(const uint8_t *macbin, uint32_t len,
  */
 Boolean mm_install_pkg_installed(uint16_t pkg);
 
+/* And which of the two MacMounts is there, answered by the length of its
+   resource fork against the two the installer carries.  -1 for no file. */
+long mm_install_ours_length(void);
+
 /*
  * Where a package would go, in words: the folder's name and the volume's.
  * It is the Extensions folder on one system and the System Folder itself
