@@ -501,6 +501,23 @@ static Boolean pkg_moot(uint16_t pkg)
     return false;
 }
 
+/*
+ * Is THIS package installed -- not "is something of that name there".
+ *
+ * The distinction is only ours, and it is the whole reason the installer
+ * measures both builds: `here[]` is a test on the file NAME, and both
+ * MacMounts write the same one, so on a machine that already has either
+ * of them both rows would claim to be installed.  The length of the
+ * resource fork tells them apart exactly.
+ */
+static Boolean pkg_here(const MMInstallScan *scan, short pkg)
+{
+    if (mm_pkg_is_ours((uint16_t)pkg))
+        return (Boolean)(scan->oursLen >= 0
+                         && scan->oursLen == scan->carried[pkg]);
+    return scan->here[pkg];
+}
+
 /* What is in the System Folder, and what the system has of its own. */
 static void scan_machine(MMInstallScan *scan)
 {
@@ -715,7 +732,7 @@ static pascal void draw_choose_rows(WindowPtr wp, short item)
          */
         TextFont(kFontIDGeneva);
         TextSize(9);
-        if (scan->here[pkg])
+        if (pkg_here(scan, pkg))
             pset(s, "installed");
         else if (mm_pkg_recommended((uint16_t)pkg, scan->oldFinder))
             pset(s, "recommended");

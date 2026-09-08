@@ -152,6 +152,21 @@ def main():
             mac.click(*DONE)
             mac.shot("quit", settle=12.0)
 
+        def again():
+            """Launch it a second time, on a machine that now has one.
+
+            The state every returning user sees, and the one that needs
+            the size comparison: both rows write a file called MacMount,
+            so a list that only asked whether the NAME was there would
+            claim both were installed.
+            """
+            mac.click(*panel.BOOT_DISK, count=2)
+            mac.shot("boot-volume-again", settle=4.0)
+            mac.click(*panel.LOG_APP_ICON["6"], count=2)
+            mac.shot("second-visit", settle=10.0)
+            mac.click(*DONE)
+            mac.shot("quit-again", settle=12.0)
+
         def look():
             """The System Folder, with something in it that was not."""
             mac.click(*panel.BOOT_DISK, count=2)
@@ -163,7 +178,7 @@ def main():
             steps.insert(2, ("pick", pick_standard))
         if args.extfs:
             steps.append(("apple", install_apple))
-        steps += [("done", done), ("look", look)]
+        steps += [("done", done), ("again", again), ("look", look)]
 
         for name, step in steps:
             if proc.poll() is not None:

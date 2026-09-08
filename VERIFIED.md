@@ -1418,8 +1418,12 @@ these screenshots.
 
 *Which of the two is installed is answered exactly*, by the length of
 the resource fork on disk against the two the installer carries: both
-write a file called MacMount, so "installed" alone would be a half-truth
-on whichever row the user did not pick.
+write a file called MacMount, so a test on the NAME would have both rows
+claiming it. The run launches the installer **a second time**, on the
+machine it has just installed to, and photographs the answer — the row
+that was installed says `installed`, the other says what it is for.
+That state is what every returning user sees and no other step reaches
+it.
 
 *What the second build adds is the PATCHING, not the dragging.* The Drag
 Manager receiver is in both and works in both. Which row is recommended
