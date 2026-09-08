@@ -1181,6 +1181,1010 @@ static const uint8_t *fcb_extents(short refNum)
     return (const uint8_t *)(array + refNum) + MM_FCB_EXTREC_OFFSET;
 }
 
+/*
+ * Both drivers' counters, read out of their dCtlStorage rather than asked
+ * for, and then whether the request ever came back.  False means it did
+ * not, and nothing below is worth reading.
+ */
+static Boolean probe_say_late_counters(short drvrRef, ParamBlockRec *apb)
+{
+
+
+    /*
+     * Counters first, and only then anything that reads again.
+     * A request left outstanding means the next read finds the
+     * shim busy and its one parameter block in use, and the
+     * report dies with it — which is how the first run of this
+     * lost every number it had gone to the trouble of gathering.
+     */
+    /*
+     * Both drivers, read out of their dCtlStorage rather than
+     * asked.
+     *
+     * Asking is what does not work here: a Status call is queued,
+     * and a driver with a request outstanding never gets to it —
+     * PBStatusSync simply never returns, which is how the first
+     * attempt at this lost every number it had gone to the
+     * trouble of gathering.  Looking works because both keep
+     * their state in a non-relocatable block and this is
+     * application context.
+     */
+    if (gDeferRef != 0) {
+        DCtlPtr mdce = mm_mac_dce_for(drvrRef);
+        DCtlPtr ddce = mm_mac_dce_for(gDeferRef);
+
+        if (mdce != 0 && mdce->dCtlStorage != 0) {
+            const MMDriver *ms = (const MMDriver *)mdce->dCtlStorage;
+            const MMMount  *mt = &ms->mount[0];
+
+            say2("late: steps     ", (long)mt->nSteps);
+            say2("late: sync      ", (long)mt->nSync);
+            say2("late: inline    ", (long)mt->nInline);
+            say2("late: deferred  ", (long)mt->nDeferred);
+            say2("late: comps     ", (long)mt->nComps);
+            say2("late: notbusy   ", (long)mt->nCompNotBusy);
+            say2("late: inissue   ", (long)mt->nCompInIssue);
+            say2("late: settles   ", (long)mt->nSettles);
+            say2("late: busy      ", (long)mt->busy);
+            say2("late: result    ", (long)mt->done.result);
+        }
+        if (ddce != 0 && ddce->dCtlStorage != 0) {
+            const MMDeferPublic *ds =
+                (const MMDeferPublic *)ddce->dCtlStorage;
+
+            /* The instrument first: if this is not 'MMDf' then
+               the struct below it is being read at the wrong
+               offsets and every number here is fiction. */
+            say2("shim: magic     ", (long)ds->magic);
+            say2("shim: late      ", (long)ds->nDeferred);
+            say2("shim: at once   ", (long)ds->nInline);
+            say2("shim: busy      ", (long)ds->busy);
+        }
+
+        /*
+         * Only a request still hanging ends the run here.  On
+         * success the ordinary checks below are the point: the
+         * bytes compared against a read that took the plain
+         * path, and the counters through the driver's own
+         * Status call — which answers now, precisely because
+         * nothing is outstanding any more.
+         */
+        if (apb->ioParam.ioResult > 0) {
+            say("RESULT: the late branch did not finish");
+            return false;
+        }
+}
+    return true;
+}
+
+/*
+ * Which path actually ran.  Correct bytes do not say: a synchronous read
+ * and an asynchronous one that finished before Prime returned look the
+ * same from out here.
+ */
+static void probe_say_paths(short drvrRef, short driveNum)
+{
+    /*
+     * And which path actually ran.  Correct bytes do not say:
+     * a synchronous read and an asynchronous one that finished
+     * before Prime returned look the same from out here.
+     */
+    {
+        CntrlParam     spb;
+        const uint8_t *c;
+
+        spb.ioCompletion = 0;
+        spb.ioNamePtr    = 0;
+        spb.ioVRefNum    = driveNum;
+        spb.ioCRefNum    = drvrRef;
+        spb.csCode       = 1001;          /* kMMPathsCode */
+        if (PBStatusSync((ParmBlkPtr)&spb) != noErr) {
+            say("paths status failed");
+        } else {
+            c = (const uint8_t *)&spb.csParam[0];
+            say2("paths sync       ", (long)mm_be32(c +  0));
+            say2("paths inline     ", (long)mm_be32(c +  4));
+            say2("paths deferred   ", (long)mm_be32(c +  8));
+            say2("paths steps      ", (long)mm_be32(c + 12));
+        }
+
+        /*
+         * And what the shim did, which is the control: if it
+         * answered everything at once then it was not deferring
+         * and "paths deferred" would be measuring nothing.
+         */
+        if (gDeferRef != 0) {
+            CntrlParam dpb;
+
+            dpb.ioCompletion = 0;
+            dpb.ioNamePtr    = 0;
+            dpb.ioVRefNum    = 0;
+            dpb.ioCRefNum    = gDeferRef;
+            dpb.csCode       = kMMDeferCountsCode;
+            if (PBStatusSync((ParmBlkPtr)&dpb) != noErr) {
+                say("defer status failed");
+            } else {
+                c = (const uint8_t *)&dpb.csParam[0];
+                say2("defer late       ", (long)mm_be32(c + 0));
+                say2("defer at once    ", (long)mm_be32(c + 4));
+            }
+        }
+}
+}
+
+/*
+ * ---- an asynchronous read, straight at the driver ----
+ *
+ * PBReadAsync to .MacMount: the Device Manager, with the File
+ * Manager nowhere in it.  What is being checked is that the call
+ * comes back before the work is done — ioResult 1, in progress —
+ * and that the work then finishes on its own and the bytes are
+ * right.  A driver that quietly did the read synchronously would
+ * return with ioResult already 0 and look identical otherwise.
+ *
+ * The spin is bounded.  If the completion never fires, this says
+ * so and moves on; the alternative is a Macintosh that stops with
+ * nothing on the screen, which is not a test result.
+ */
+static Boolean probe_async_read(short drvrRef, short driveNum,
+                                MMCapture *cap, const MMDevice *dev,
+                                uint8_t *bounce, uint32_t bounceLen)
+{
+    ParamBlockRec  apb;
+    static uint8_t asyncBuf[512];
+    static uint8_t syncBuf[512];
+    long           spins = 0, waited = 0;
+    uint32_t       asyncBlock = 0;
+    short          attempt = 0, atOnce = 0;
+    OSErr          ae;
+    short          k, differ = 0;
+
+    for (k = 0; k < 512; k++) {
+        asyncBuf[k] = 0;
+        syncBuf[k]  = 0;
+    }
+
+    apb.ioParam.ioCompletion = 0;
+    apb.ioParam.ioRefNum     = drvrRef;
+    apb.ioParam.ioVRefNum    = driveNum;   /* a DRIVE number */
+    apb.ioParam.ioBuffer     = (Ptr)asyncBuf;
+    apb.ioParam.ioReqCount   = 512;
+    apb.ioParam.ioPosMode    = fsFromStart;
+    apb.ioParam.ioPosOffset  = 0;
+    apb.ioParam.ioResult     = 1;
+
+    if (gDeferRef != 0) {
+        say("--- and now with a host that answers late ---");
+        say2("arm defer err   ", (long)probe_arm_defer(gDeferRef, true));
+    }
+
+    say("--- asynchronous read ---");
+
+    /*
+     * Not block zero, or not only block zero.
+     *
+     * Block zero is the most-read block on the volume and the
+     * likeliest to be sitting in the host driver's own cache, so
+     * asking for it is asking for the answer that comes back at
+     * once — which is what three Mac OS 9 runs got, on a tier
+     * whose counters said in the same photograph that the driver
+     * had deferred other reads three times.  What this section
+     * exists to catch is an answer arriving while nothing but a
+     * spin loop is running, so it walks a few blocks spread
+     * across the volume and keeps the FIRST that comes back in
+     * progress.  Decision 24: derive the input that exercises it
+     * from the data rather than hoping the common one does.
+     *
+     * With the deferring shim armed the first attempt defers by
+     * construction and the loop ends there.  On a host that
+     * completes inline every attempt returns 0, the last one is
+     * measured exactly as before, and `async tries` says so.
+     */
+    {
+        uint32_t volBlks = cap->composed.totalBytes / 512u;
+        uint32_t step    = (volBlks > 8u) ? (volBlks / 8u) : 0u;
+
+        for (attempt = 0; attempt < 6; attempt++) {
+            asyncBlock = (uint32_t)attempt * step;
+
+            apb.ioParam.ioResult    = 1;
+            apb.ioParam.ioPosOffset = (long)(asyncBlock * 512u);
+            ae = PBReadAsync(&apb);
+            if (ae < noErr) {
+                say2("PBReadAsync err ", (long)ae);
+                break;
+            }
+            /*
+             * A POSITIVE return is `in progress`, not an error:
+             * the Device Manager says 1 on System 6 and noErr
+             * for the same state on Mac OS 9.  Breaking out on
+             * it, as this did, left `ioResult at once` unset and
+             * reported 0 for a request that was outstanding.
+             *
+             * And the value is KEPT rather than read again for
+             * the report.  A deferred answer lands on its own,
+             * so a re-reading two drawn lines later says 0 for a
+             * request that WAS outstanding when this loop chose
+             * it — a Mac OS 9 run said `async tries 3` and
+             * `ioResult at once 0` in one photograph, which
+             * cannot both be true and cost a run to interpret.
+             * The report prints what the decision was made on.
+             */
+            atOnce = apb.ioParam.ioResult;
+            if (atOnce > 0)
+                break;                  /* genuinely outstanding */
+        }
+    }
+
+    /*
+     * And wait for it HERE, where no shim is armed.
+     *
+     * Nothing in this program answers the request in that case:
+     * the host does, from outside, which is the whole claim.
+     * Drawing the three lines below takes long enough that the
+     * answer often lands while they are being drawn, and the
+     * wait then reports `spins waiting 0` — losing the one thing
+     * this section exists to say, on a run that had caught
+     * exactly what it was hunting for.  So the spin comes first
+     * where the answer can only come from the outside, and the
+     * count is turns of an empty loop taken with the request
+     * still outstanding.
+     *
+     * With the shim armed the answer cannot arrive until the
+     * probe delivers it, so the wait there stays below the
+     * finishes, where it was.
+     */
+    if (gDeferRef == 0)
+        waited = probe_spin_until_done(&apb, &spins);
+
+    say2("async block     ", (long)asyncBlock);
+    say2("async tries     ", (long)(attempt + 1));
+    say2("ioResult at once", (long)atOnce);
+
+    /*
+     * ---- the log, read out of a driver that cannot answer ----
+     *
+     * This is the one moment any harness produces it: .MacMount
+     * is holding a request the shim has not answered, so a
+     * Status call would be queued behind that request and would
+     * never return.  mm_mac_log_read notices and reads the ring
+     * straight out of dCtlStorage instead, which is the branch
+     * that exists for exactly this and could not otherwise be
+     * reached.
+     *
+     * `direct` is the measurement, not `bytes`.  If the shim had
+     * answered inline the driver would be idle, the ordinary
+     * Status call would run, and a positive byte count would say
+     * nothing about the branch this is here to exercise — a
+     * green result that could not have gone red.
+     */
+    if (gDeferRef != 0) {
+        static char logBuf[MM_DRVR_LOG_BYTES];
+        long        avail = 0, size = 0, got;
+        int         direct = 0;
+        uint32_t    lines = 0;
+
+        got = mm_mac_log_read(drvrRef, logBuf, (long)sizeof(logBuf),
+                              &avail, &size, &direct);
+        mm_log_tail(logBuf, (uint32_t)got,
+                    (got < avail) || (size > 0 && avail >= size),
+                    0, &lines);
+        say2("log direct      ", (long)direct);
+        say2("log bytes       ", got);
+        say2("log of ring     ", size);
+        say2("log lines       ", (long)lines);
+    }
+
+    /*
+     * With a host that answers late, deliver the answers.  Prime
+     * has already returned without finishing, which is the state
+     * the deferred path exists for; each finish is the answer
+     * arriving afterwards, from outside Prime.  A loop because a
+     * multi-step transfer defers once per step: .MacMount's
+     * completion issues the next read to the shim from inside
+     * the previous one's finish, the shim holds it, and the
+     * request as a whole stays at ioResult 1 until the last
+     * step's answer lands.
+     */
+    if (gDeferRef != 0) {
+        long finishes = 0;
+
+        while (apb.ioParam.ioResult > 0 && finishes < 80) {
+            if (!probe_defer_finish(gDeferRef))
+                break;
+            finishes++;
+        }
+        say2("finishes        ", finishes);
+        /* Disarmed before anything else reads: the comparison
+           below goes through the same shim, synchronously. */
+        say2("disarm err      ", (long)probe_arm_defer(gDeferRef, false));
+    }
+
+    /*
+     * And the shim's wait, after its answers have been
+     * delivered.  Where no shim is armed this already ran, up
+     * above, before anything was drawn.
+     */
+    if (gDeferRef != 0)
+        waited = probe_spin_until_done(&apb, &spins);
+    say2("waited ticks    ", waited);
+    say2("spins waiting   ", spins);
+    say2("ioResult after  ", (long)apb.ioParam.ioResult);
+    say2("ioActCount      ", (long)apb.ioParam.ioActCount);
+
+    if (!probe_say_late_counters(drvrRef, &apb))
+        return false;
+
+    /* The same block the ordinary way, to compare against —
+       the one the loop above settled on, not block zero. */
+    if (mm_transfer_read(&cap->composed, dev, asyncBlock, 1, syncBuf,
+                         bounce, bounceLen) != kMMOk) {
+        say("could not read the async block for comparison");
+    } else {
+        for (k = 0; k < 512; k++) {
+            if (asyncBuf[k] != syncBuf[k]) {
+                differ = 1;
+                break;
+            }
+        }
+        say2("async mismatches", (long)differ);
+    }
+
+    probe_say_paths(drvrRef, driveNum);
+return true;
+}
+
+/* What the system thinks it has just mounted, and what it lists. */
+static void probe_show_volume(short volRef)
+{
+    /* What does the system think it has? */
+    {
+        HParamBlockRec  hp;
+        static Str255   volName;
+
+        hp.volumeParam.ioCompletion = 0;
+        hp.volumeParam.ioNamePtr    = volName;
+        hp.volumeParam.ioVRefNum    = volRef;
+        hp.volumeParam.ioVolIndex   = 0;
+        if (PBHGetVInfoSync(&hp) == noErr) {
+            next_line();
+            DrawString((ConstStr255Param)"\pvolume name    ");
+            DrawString(volName);
+            say2("blocks on it    ", (long)hp.volumeParam.ioVNmAlBlks);
+        }
+    }
+
+    /*
+     * The proof: open a file INSIDE the mounted image and read it.
+     * Every byte of that goes File Manager -> our driver -> the host
+     * disk's driver, and the File Manager never learns that the
+     * volume is a file on another volume.
+     */
+    /*
+     * First, what the volume says is on it, by index rather than by
+     * name.  On an HFS image this is a formality; on an ISO 9660 one
+     * it is the measurement — the names come out of the image through
+     * whatever claimed the volume, and a translator that mounted a
+     * volume and then showed an empty root would otherwise read as a
+     * success.
+     */
+    {
+        ParamBlockRec pb;
+        static Str255 nm;
+        short         idx;
+
+        for (idx = 1; idx <= 8; idx++) {
+            pb.fileParam.ioCompletion = 0;
+            pb.fileParam.ioNamePtr    = nm;
+            pb.fileParam.ioVRefNum    = volRef;
+            pb.fileParam.ioFVersNum   = 0;
+            pb.fileParam.ioFDirIndex  = idx;
+            if (PBGetFInfoSync(&pb) != noErr)
+                break;
+            next_line();
+            DrawString((ConstStr255Param)"\proot item      ");
+            DrawString(nm);
+        }
+        if (idx == 1)
+            say("root listed nothing");
+    }
+}
+
+/*
+ * Read one file out of the mounted volume, which is the proof that the
+ * whole stack works: File Manager to our driver to the host disk's.
+ */
+static void probe_read_file(short volRef)
+{
+    /*
+     * Then read one out.  Three candidate names, because the file
+     * names are not ours to choose: an HFS image made by hfsutils
+     * has "Read Me", and an ISO 9660 one has README.TXT under
+     * whichever spelling the translator presents — with the version
+     * suffix the standard requires, or without it.  Which one opened
+     * is not printed, because the listing above has just shown what
+     * is there.
+     *
+     * Both of these are the flat calls rather than the HFS ones, and
+     * that is not a style choice.  PBGetCatInfo and PBHOpen with
+     * ioDirID = 2 answered -120 on a volume Foreign File Access had
+     * just mounted: an external file system serves the calls it
+     * chooses to serve, and a directory ID is an HFS idea. The name
+     * and the volume reference are all any of them need.
+     */
+    {
+        ParamBlockRec  pb;
+        short          inner = 0;
+        static char    text[64];
+        long           want = 27;
+        const unsigned char *names[3];
+        short          which;
+        OSErr          e;
+
+        names[0] = (const unsigned char *)"\pRead Me";
+        names[1] = (const unsigned char *)"\pREADME.TXT";
+        names[2] = (const unsigned char *)"\pREADME.TXT;1";
+
+        e = fnfErr;
+        for (which = 0; which < 3 && e != noErr; which++) {
+            pb.ioParam.ioCompletion = 0;
+            pb.ioParam.ioNamePtr    = (StringPtr)names[which];
+            pb.ioParam.ioVRefNum    = volRef;
+            pb.ioParam.ioVersNum    = 0;
+            pb.ioParam.ioPermssn    = fsRdPerm;
+            pb.ioParam.ioMisc       = 0;
+            e = PBOpenSync(&pb);
+        }
+
+        if (e != noErr) {
+            say2("open Read Me    ", (long)e);
+        } else {
+            inner = pb.ioParam.ioRefNum;
+            if (file_read_ref(inner, 0, text, (uint32_t)want) == kMMOk) {
+                text[want] = 0;
+                say("--- read through the mounted volume ---");
+                say(text);
+            } else {
+                say("could not read Read Me");
+            }
+            FSClose(inner);
+        }
+    }
+}
+
+/*
+ * Put .MMDefer between .MacMount and the real disk where the harness
+ * asked for it, so that a host read is still outstanding when Prime
+ * returns.  Does nothing at all otherwise.
+ */
+static void probe_setup_defer(MMCapture *cap)
+{
+    /*
+     * Mount, with a stub in ToExtFS across the call, so that it also
+     * answers whether an external file system would ever get a look
+     * at this drive.  Restored immediately afterwards: leaving a
+     * pointer into an application's code in a low-memory hook is a
+     * stopped machine as soon as the application quits.
+     *
+     * The hook has to go round mm_mac_mount rather than inside it.
+     * The panel does not install one, and a measurement rig living in
+     * the shared path would be a second thing to keep working.
+     */
+    /*
+     * Put the deferring test driver between .MacMount
+     * and the real disk, so that a host read is still outstanding when
+     * Prime returns.
+     *
+     * Nothing else changes — .MMDefer forwards every read to the
+     * driver named here and the bytes still come off the same disk —
+     * so the volume that mounts is the same volume, read through one
+     * more queue.  Without this the branch cannot run at all on Mini
+     * vMac, whose emulated .Sony finishes inside PBReadAsync every
+     * time.
+     */
+    OSErr e;
+
+    if (gUseDefer) {
+        short deferRef = 0;
+
+        e = probe_open_defer(cap->disk.drvrRefNum, &deferRef);
+        say2("defer refNum    ", (long)deferRef);
+        if (e != noErr) {
+            say2("defer open err  ", (long)e);
+        } else {
+            /*
+             * One read straight through the shim before anything is
+             * mounted, so that "the trigger machinery is broken" and
+             * "the mount's deferred path is broken" are different
+             * answers rather than the same bomb.  Asynchronous, and
+             * the sequence IS the deferral: Prime returns with
+             * ioResult still 1, then the probe delivers the answer,
+             * and only then is the request finished.  If ioResult
+             * goes to 0 without "held 1", nothing deferred and the
+             * run proves nothing.
+             */
+            static char deferBuf[512];
+            ParamBlockRec rpb;
+
+            rpb.ioParam.ioCompletion = 0;
+            rpb.ioParam.ioRefNum     = deferRef;
+            rpb.ioParam.ioVRefNum    = cap->disk.driveNum;
+            rpb.ioParam.ioBuffer     = deferBuf;
+            rpb.ioParam.ioReqCount   = 512;
+            rpb.ioParam.ioPosMode    = fsFromStart;
+            rpb.ioParam.ioPosOffset  = 0;
+            rpb.ioParam.ioActCount   = 0;
+            say("defer: one read straight at the shim");
+            (void)probe_arm_defer(deferRef, true);
+            say2("defer read err  ", (long)PBReadAsync(&rpb));
+            say2("defer held      ", (long)rpb.ioParam.ioResult);
+            say2("defer finished  ", (long)probe_defer_finish(deferRef));
+            say2("defer result    ", (long)rpb.ioParam.ioResult);
+            say2("defer read got  ", (long)rpb.ioParam.ioActCount);
+
+            /*
+             * Disarmed again for the mount.  Mounting is the File
+             * Manager reading synchronously, and a deferral it never
+             * gets back from stops the machine with nothing left to
+             * read the reason out of — which is exactly what the
+             * first attempt at this did.
+             */
+            say2("defer disarm err", (long)probe_arm_defer(deferRef, false));
+
+            cap->disk.drvrRefNum = deferRef;
+            gDeferRef = deferRef;
+        }
+    }
+
+    if (gDeferRef != 0)
+        say("defer: mounting through the shim");
+}
+
+/* Which foreign file systems the machine has, where it has an FSM. */
+static void probe_say_fsm(void)
+{
+    /*
+     * What the File System Manager has, on a machine that has one.
+     *
+     * Not a stub of ours any more -- see the note where one used to
+     * be installed.  What this answers now is which foreign file
+     * systems are on the machine at all, which is Foreign File
+     * Access on 8.1 and 9, and MFS File Access when the user has
+     * installed it.  It draws nothing where there is no FSM, which
+     * is every System the floor target runs, so the Plus's screen
+     * budget is untouched.
+     *
+     * The drive queue entry is exactly what the driver always
+     * builds -- dQFSID zero, nothing told to FSM.  Measured: FSM
+     * dispatches to an enabled file system anyway, after the ROM
+     * and Foreign File Access have both declined.  Marking the drive
+     * fsmGenericFSID also works and skips the ROM; that is a choice
+     * for a real file system, not a requirement, so nothing in the
+     * driver or the mount path carries it (VERIFIED.md, 8.1).
+     */
+    long    fsmv = 0;
+    Boolean fsmOn = (Gestalt('fsm ', &fsmv) == noErr);
+
+    if (fsmOn)
+        say_fsm_list();
+}
+
+/*
+ * Every sampled block read twice — once through the File Manager, once
+ * through the host disk's driver at the offset the map composes — and
+ * compared.  Then the blocks that straddle a seam, explicitly, because
+ * sampling misses every one of them (decision 24).
+ *
+ * False means the two disagree somewhere, and nothing past it is worth
+ * running.
+ */
+static Boolean probe_two_way_read(MMCapture *cap, MMExtentMap *virt,
+                                  const MMDevice *dev, uint8_t *viaFile,
+                                  uint8_t *viaDisk, uint8_t *bounce,
+                                  uint32_t bounceLen)
+{
+    uint32_t i, volBlocks, checked = 0, mismatches = 0;
+
+    /*
+     * Sample across the whole volume rather than the first few blocks: a
+     * mistake in the extent arithmetic shows up at the far end, and one
+     * in the skew shows up everywhere.
+     */
+    volBlocks = cap->composed.totalBytes / 512;
+    for (i = 0; i < volBlocks; i += (volBlocks / 64) + 1) {
+        int agree = block_agrees(cap, virt, dev, i, viaFile, viaDisk,
+                                 bounce, bounceLen);
+
+        if (agree < 0) {
+            say2("transfer failed at block ", (long)i);
+            say2("  disk driver err=", (long)cap->disk.lastErr);
+            break;
+        }
+        checked++;
+        if (agree == 0) {
+            if (mismatches == 0)
+                say2("first mismatch at block ", (long)i);
+            mismatches++;
+        }
+    }
+
+    say2("blocks compared ", (long)checked);
+
+    /*
+     * Now the blocks that straddle a seam, explicitly.
+     *
+     * Sixty-two samples across sixteen hundred blocks will miss all six
+     * seams of a fragmented Disk Copy image, and those are precisely the
+     * blocks that are assembled from two places on the disk — the case
+     * the byte-addressed map exists for.  Sampling would report success
+     * without ever having read one.
+     *
+     * A seam falls inside a block whenever an extent begins at a volume
+     * offset that is not a multiple of 512.  For a raw image that never
+     * happens and this reports zero, which is also worth seeing.
+     */
+    {
+        uint32_t e, seams = 0, seamBad = 0, seamFail = 0;
+
+        for (e = 1; e < cap->composed.count; e++) {
+            uint32_t at = cap->composed.extent[e].virtOffset;
+            int      agree;
+
+            if ((at % 512u) == 0)
+                continue;
+
+            seams++;
+            agree = block_agrees(cap, virt, dev, at / 512u, viaFile,
+                                 viaDisk, bounce, bounceLen);
+            if (agree < 0)
+                seamFail++;
+            else if (agree == 0)
+                seamBad++;
+        }
+
+                    say2("seam blocks     ", (long)seams);
+
+        /*
+         * And how far into a sector's payload the deepest seam fell.  For
+         * a raw or Disk Copy image this is always zero — those have no
+         * inter-payload gaps.  For a 2352-byte track a non-zero value is
+         * the proof that this run exercised sectorSkew at all, rather
+         * than happening to break in an ECC field where no skew is
+         * needed.
+         */
+        {
+            uint32_t e2, maxSkew = 0;
+
+            for (e2 = 0; e2 < cap->composed.count; e2++) {
+                if (cap->composed.extent[e2].sectorSkew > maxSkew)
+                    maxSkew = cap->composed.extent[e2].sectorSkew;
+            }
+                            say2("deepest skew    ", (long)maxSkew);
+        }
+        if (seamBad != 0 || seamFail != 0) {
+            say2("SEAM MISMATCHES ", (long)seamBad);
+            say2("seam read fails ", (long)seamFail);
+            say("RESULT: a block spanning two runs reads wrong");
+            return false;
+        }
+    }
+    if (mismatches != 0 || checked == 0) {
+        say2("MISMATCHES      ", (long)mismatches);
+        say("RESULT: map does not agree with the disk");
+        return false;
+    }
+    say("map agrees with the disk");
+    return true;
+}
+
+/*
+ * The harness talks to this program by leaving files at the root of the
+ * image volume, that being the only channel a screen-drawing application
+ * with no Finder has.  False means one of them said to do something else
+ * and it has been done.
+ */
+static Boolean probe_read_markers(short vRefNum, MMCaptureRoute *route)
+{
+    {
+        HParamBlockRec fpb;
+
+        fpb.fileParam.ioCompletion = 0;
+        fpb.fileParam.ioNamePtr    = (StringPtr)DEFER_MARKER;
+        fpb.fileParam.ioVRefNum    = vRefNum;
+        fpb.fileParam.ioFDirIndex  = 0;
+        fpb.fileParam.ioDirID      = 2L;      /* fsRtDirID */
+        gUseDefer = (PBHGetFInfoSync(&fpb) == noErr);
+        if (gUseDefer)
+            say("--- deferring host driver requested ---");
+
+        fpb.fileParam.ioNamePtr   = (StringPtr)EXTFS_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        gExtFSInstalled = (PBHGetFInfoSync(&fpb) == noErr);
+        /* MountDrive: mount the harness's inserted disk and stop.  The
+           index and directory are set again because a lookup that
+           SUCCEEDS hands back the file's number in ioDirID -- which is
+           how this check silently failed on a run with --extfs. */
+        fpb.fileParam.ioNamePtr   = (StringPtr)"\pMountDrive";
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        if (PBHGetFInfoSync(&fpb) == noErr) {
+            mount_extra_drive();
+            return false;
+        }
+        if (gExtFSInstalled)
+            say("--- Foreign File Access installed ---");
+
+        fpb.fileParam.ioNamePtr   = (StringPtr)CATALOG_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        if (PBHGetFInfoSync(&fpb) == noErr) {
+            *route = kMMRouteCatalog;
+            say("--- catalog route requested ---");
+        }
+
+    }
+    return true;
+}
+
+/* Everything the probe has to say about a capture that succeeded. */
+static void probe_report_capture(MMCapture *cap, MMMacWork *work)
+{
+    say2("file bytes      ", (long)cap->fileBytes);
+    say2("host runs       ", (long)cap->host.count);
+
+    /*
+     * Which route said where the file's first three runs are, and then
+     * the other route asked for the same answer.
+     *
+     * 0 is the file control block array, which is what every system from
+     * 6.0.8 to Mac OS 8.1 gives; 1 is the host volume's catalog, which is
+     * what Mac OS 9 leaves.  The catalog walk is asked for either way,
+     * because a route taken only where nothing else works is a route
+     * nothing checks — the same reason this program reads every block
+     * twice.  Three descriptors, compared: `catalog agrees` is 1 when the
+     * structure on the disk and the structure in memory say the same
+     * thing about this file, and that is the whole point of the line.
+     */
+    say2("extents from    ", (long)cap->extentSource);
+    say2("host is HFS+    ", (long)cap->hostPlus);
+    {
+        MMHfsExtent  fromCat[MM_HFSPLUS_EXTENTS_PER_RECORD];
+        uint32_t     nCat = 0;
+        MMStatus     cst  = mm_mac_catalog_extents(cap, work, fromCat,
+                                                   &nCat);
+
+        const uint8_t *fcbRec = fcb_extents(cap->file.refNum);
+
+        if (cst != kMMOk) {
+            say2("catalog st=     ", (long)cst);
+        } else if (fcbRec == (const uint8_t *)0 || cap->hostPlus) {
+            /*
+             * Nothing to compare against, and the catalog IS the
+             * capture's answer: comparing it with itself would be a
+             * check that could not fail.  Two ways to get here — Mac OS
+             * 9, whose control block array is not a shape we read, and
+             * an HFS+ host, whose forks three 16-bit descriptors could
+             * not describe whatever shape the array were in.
+             */
+            say("catalog is the source");
+        } else {
+            /*
+             * Both answers exist, so both are asked for — including on a
+             * run where the marker made the catalog the source anyway.
+             * That run is the one where the comparison says the most:
+             * the map underneath the two-way read below was composed
+             * from these descriptors, and the control blocks are still
+             * there to say whether they were the right ones.
+             */
+            MMHfsExtent    fromFcb[MM_HFS_EXTENTS_PER_RECORD];
+            int            agree = 0;
+
+            if (mm_hfs_parse_extent_record(fcbRec, 12, fromFcb) == kMMOk) {
+                int k;
+
+                agree = 1;
+                for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
+                    if (fromFcb[k].startBlock != fromCat[k].startBlock
+                        || fromFcb[k].blockCount != fromCat[k].blockCount)
+                        agree = 0;
+            }
+            say2("catalog agrees  ", (long)agree);
+        }
+    }
+    if (cap->overflowRuns != 0) {
+        say2("overflow runs   ", (long)cap->overflowRuns);
+        /*
+         * And how deep the tree they came out of was.  1 is a root that
+         * is also the only leaf, which is what a volume with one
+         * fragmented image on it gives; 2 or more means the walk
+         * descended through an index node to reach the records, which is
+         * a different branch of mm_btree.c and the one that had never
+         * run on a machine until PROGRESS.md M33.
+         */
+        say2("xt tree depth   ", (long)cap->overflowDepth);
+    }
+    say2("composed extents", (long)cap->composed.count);
+    say2("volume blocks   ", (long)(cap->composed.totalBytes / 512));
+    /*
+     * Why writing would be refused, decided by the same code the panel's
+     * disabled checkbox displays.  Zero is kMMWriteOk and means the image
+     * and the machine both allow it — which is not the same as MacMount
+     * having a write path, and does not claim to be.
+     */
+            say2("write denial    ", (long)cap->denial);
+
+    /*
+     * And what the cue sheet said, when the file MMProbe opened was one.
+     * The state is a number here rather than a sentence because the
+     * probe's screen is eight characters and a long, and the sentence is
+     * the panel's job; what matters on this side is that the capture
+     * followed the sheet to another file at all — which needs the File
+     * Manager and the same directory reference the sheet was named with.
+     * 0 is "no sheet", 1 is "used".
+     */
+            say2("cue state       ", (long)cap->cueState);
+    if (cap->cueState == kMMCueUsed)
+        say(cap->tracks);
+
+}
+
+/*
+ * Mount the image and read from it: the driver, the volume the File
+ * Manager makes of it, a file read back out, and the driver's own
+ * asynchronous path.
+ */
+static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
+                                 uint8_t *bounce, uint32_t bounceLen)
+{
+    static MMMountSpec  spec;
+    short              drvrRef = 0;
+    short              driveNum = 0, volRef = 0;
+    CntrlParam         cpb;
+    OSErr              e;
+
+    /*
+     * OpenDriver finds the .MacMount resource in this application's
+     * own resource fork, loads it into the system heap and gives it a
+     * unit table entry.  mm_mac_open_driver then detaches it, which
+     * matters not at all here — this application never quits — and
+     * matters a great deal in the control panel, whose resource file
+     * is closed the moment the user picks a different panel.
+     */
+    e = mm_mac_open_driver(&drvrRef);
+    if (e != noErr) {
+        say2("OpenDriver err= ", (long)e);
+        return;
+    }
+    say2("driver refNum   ", (long)drvrRef);
+    /*
+     * Which driver actually serves the reads.  Ours goes to this one
+     * at absolute block addresses, so it is the thing that decides
+     * whether a read can complete later rather than inline, which
+     * Apple's do and no emulated disk below them does — MACOS-NOTES,
+     * "Mac OS 9's disk drivers defer".  By name as well as by
+     * number, because the number moves between runs and the name is
+     * what says the two numbers are one driver: see say_drvr.
+     */
+    say_drvr("host disk drvr  ", cap->disk.drvrRefNum);
+
+    /* Is the driver reachable at all? */
+    cpb.ioCompletion = 0;
+    cpb.ioNamePtr    = 0;
+    cpb.ioVRefNum    = 0;
+    cpb.ioCRefNum    = drvrRef;
+    cpb.csCode       = 1999;              /* kMMCtlPing */
+    e = PBControlSync((ParmBlkPtr)&cpb);
+    if (e != noErr)
+        say2("ping result     ", (long)e);
+
+    probe_setup_defer(cap);
+
+    probe_say_fsm();
+
+    if (gExtFSInstalled) {
+        /*
+         * Apple's external file system is the thing being tested, so
+         * nothing of ours goes in front of it.  The stub answers one
+         * question — is our drive offered to the hook at all — and
+         * that question is settled (VERIFIED.md); asking it again
+         * here would cost the answer to this one, because a stub
+         * that returns extFSErr is a volume nobody claims.
+         */
+        gExtFSCalls = -1;
+        e = mm_mac_mount(cap, drvrRef, false, &spec,
+                         &driveNum, &volRef);
+    } else {
+        Ptr savedExtFS = LMGetToExtFS();
+
+        gExtFSCalls = 0;
+        LMSetToExtFS((Ptr)MMExtFSHook);
+
+        /*
+         * Read-only unless the harness asked otherwise with a marker
+         * file, which is the probe's only way of being told anything
+         * (decision 1: read-only is the default, and opting out is
+         * explicit).
+         */
+        e = mm_mac_mount(cap, drvrRef, false, &spec,
+                         &driveNum, &volRef);
+
+        LMSetToExtFS(savedExtFS);
+    }
+
+    if (gExtFSCalls >= 0)
+        say2("extfs calls     ", gExtFSCalls);
+    if (gExtFSCalls > 0) {
+        say2("extfs selector  ", gExtFSSelector);
+        say2("extfs ioTrap    ", gExtFSTrap);
+        say2("extfs drive     ", gExtFSDrive);
+    }
+
+    if (e != noErr) {
+        say2("mount err=      ", (long)e);
+        /*
+         * The blocks the driver was asked for, even though nothing
+         * mounted.  On a refused MFS volume this is what says who
+         * read the volume before giving up, and in what order: the
+         * ROM's own attempt, Foreign File Access's, and then -- once
+         * the stub above is enabled -- FSM asking us.  It is how the
+         * order of those three was learned (VERIFIED.md, 8.1).
+         */
+        say_asked_blocks(drvrRef);
+        return;
+    }
+    say2("mounted vRefNum ", (long)volRef);
+
+    probe_show_volume(volRef);
+    probe_read_file(volRef);
+
+    /*
+     * And the same mount from the other side: the blocks the file
+     * system asked us for, in order.  Read here rather than at the
+     * end, because everything below issues reads of its own and they
+     * would bury the ones this is about.
+     */
+    say_asked_blocks(drvrRef);
+
+    /* The driver's own asynchronous path, with the File Manager
+       nowhere in it.  False means a request never came back, and
+       nothing below it is worth reading. */
+    if (!probe_async_read(drvrRef, driveNum, cap, dev,
+                          bounce, bounceLen))
+        return;
+
+    /*
+     * The image file the driver was carrying, and what happens to it
+     * when the mount goes.
+     *
+     * The driver cannot close a file — that is a File Manager call
+     * and a driver may be entered at interrupt time — so it carries
+     * the reference number and parks it on teardown for something
+     * that may.  Checked here rather than only through the panel
+     * because this half lives in the driver: that the number
+     * survives the mount, that tearing the mount down parks it, and
+     * that asking twice yields it once.
+     *
+     * "orphan, again 0" is the half worth having.  A number handed
+     * out twice is a file closed twice, and by the second time it
+     * names whatever opened next.
+     */
+    if (driveNum != 0) {
+        OSErr uerr;
+
+        say("--- the image file the driver carried ---");
+        say2("our file refNum  ", (long)cap->file.refNum);
+        uerr = mm_mac_unmount(drvrRef, driveNum);
+        say2("unmount          ", (long)uerr);
+        if (uerr == noErr) {
+            say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef));
+            say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef));
+        }
+    }
+
+    say("RESULT: mounted and read");
+}
+
 static void run(void)
 {
     static MMMacWork work;
@@ -1207,8 +2211,6 @@ static void run(void)
     VCB             *imgVcb;
     MMStatus         st;
     MMCaptureRoute   route = kMMRouteAsk;
-    Boolean          fsmOn = false;
-    uint32_t         i, volBlocks, checked = 0, mismatches = 0;
 
     say("MacMount probe: host extent capture");
     say_deferred_task();
@@ -1241,45 +2243,8 @@ static void run(void)
     if (!vcb_named(imgVcb, (const unsigned char *)IMAGE_VOLUME))
         say_pstr("image volume    ", imgVcb->vcbVN);
 
-    {
-        HParamBlockRec fpb;
-
-        fpb.fileParam.ioCompletion = 0;
-        fpb.fileParam.ioNamePtr    = (StringPtr)DEFER_MARKER;
-        fpb.fileParam.ioVRefNum    = imgVcb->vcbVRefNum;
-        fpb.fileParam.ioFDirIndex  = 0;
-        fpb.fileParam.ioDirID      = 2L;      /* fsRtDirID */
-        gUseDefer = (PBHGetFInfoSync(&fpb) == noErr);
-        if (gUseDefer)
-            say("--- deferring host driver requested ---");
-
-        fpb.fileParam.ioNamePtr   = (StringPtr)EXTFS_MARKER;
-        fpb.fileParam.ioFDirIndex = 0;
-        fpb.fileParam.ioDirID     = 2L;
-        gExtFSInstalled = (PBHGetFInfoSync(&fpb) == noErr);
-        /* MountDrive: mount the harness's inserted disk and stop.  The
-           index and directory are set again because a lookup that
-           SUCCEEDS hands back the file's number in ioDirID -- which is
-           how this check silently failed on a run with --extfs. */
-        fpb.fileParam.ioNamePtr   = (StringPtr)"\pMountDrive";
-        fpb.fileParam.ioFDirIndex = 0;
-        fpb.fileParam.ioDirID     = 2L;
-        if (PBHGetFInfoSync(&fpb) == noErr) {
-            mount_extra_drive();
-            return;
-        }
-        if (gExtFSInstalled)
-            say("--- Foreign File Access installed ---");
-
-        fpb.fileParam.ioNamePtr   = (StringPtr)CATALOG_MARKER;
-        fpb.fileParam.ioFDirIndex = 0;
-        fpb.fileParam.ioDirID     = 2L;
-        if (PBHGetFInfoSync(&fpb) == noErr) {
-            route = kMMRouteCatalog;
-            say("--- catalog route requested ---");
-        }
-
-    }
+    if (!probe_read_markers(imgVcb->vcbVRefNum, &route))
+        return;
 
     work.bigNode    = bigNode;
     work.bigNodeLen = (uint32_t)sizeof(bigNode);
@@ -1333,870 +2298,18 @@ static void run(void)
         mm_mac_capture_close(&cap);
         return;
     }
-
-    say2("file bytes      ", (long)cap.fileBytes);
-    say2("host runs       ", (long)cap.host.count);
-
-    /*
-     * Which route said where the file's first three runs are, and then
-     * the other route asked for the same answer.
-     *
-     * 0 is the file control block array, which is what every system from
-     * 6.0.8 to Mac OS 8.1 gives; 1 is the host volume's catalog, which is
-     * what Mac OS 9 leaves.  The catalog walk is asked for either way,
-     * because a route taken only where nothing else works is a route
-     * nothing checks — the same reason this program reads every block
-     * twice.  Three descriptors, compared: `catalog agrees` is 1 when the
-     * structure on the disk and the structure in memory say the same
-     * thing about this file, and that is the whole point of the line.
-     */
-    say2("extents from    ", (long)cap.extentSource);
-    say2("host is HFS+    ", (long)cap.hostPlus);
-    {
-        MMHfsExtent  fromCat[MM_HFSPLUS_EXTENTS_PER_RECORD];
-        uint32_t     nCat = 0;
-        MMStatus     cst  = mm_mac_catalog_extents(&cap, &work, fromCat,
-                                                   &nCat);
-
-        const uint8_t *fcbRec = fcb_extents(cap.file.refNum);
-
-        if (cst != kMMOk) {
-            say2("catalog st=     ", (long)cst);
-        } else if (fcbRec == (const uint8_t *)0 || cap.hostPlus) {
-            /*
-             * Nothing to compare against, and the catalog IS the
-             * capture's answer: comparing it with itself would be a
-             * check that could not fail.  Two ways to get here — Mac OS
-             * 9, whose control block array is not a shape we read, and
-             * an HFS+ host, whose forks three 16-bit descriptors could
-             * not describe whatever shape the array were in.
-             */
-            say("catalog is the source");
-        } else {
-            /*
-             * Both answers exist, so both are asked for — including on a
-             * run where the marker made the catalog the source anyway.
-             * That run is the one where the comparison says the most:
-             * the map underneath the two-way read below was composed
-             * from these descriptors, and the control blocks are still
-             * there to say whether they were the right ones.
-             */
-            MMHfsExtent    fromFcb[MM_HFS_EXTENTS_PER_RECORD];
-            int            agree = 0;
-
-            if (mm_hfs_parse_extent_record(fcbRec, 12, fromFcb) == kMMOk) {
-                int k;
-
-                agree = 1;
-                for (k = 0; k < MM_HFS_EXTENTS_PER_RECORD; k++)
-                    if (fromFcb[k].startBlock != fromCat[k].startBlock
-                        || fromFcb[k].blockCount != fromCat[k].blockCount)
-                        agree = 0;
-            }
-            say2("catalog agrees  ", (long)agree);
-        }
-    }
-    if (cap.overflowRuns != 0) {
-        say2("overflow runs   ", (long)cap.overflowRuns);
-        /*
-         * And how deep the tree they came out of was.  1 is a root that
-         * is also the only leaf, which is what a volume with one
-         * fragmented image on it gives; 2 or more means the walk
-         * descended through an index node to reach the records, which is
-         * a different branch of mm_btree.c and the one that had never
-         * run on a machine until PROGRESS.md M33.
-         */
-        say2("xt tree depth   ", (long)cap.overflowDepth);
-    }
-    say2("composed extents", (long)cap.composed.count);
-    say2("volume blocks   ", (long)(cap.composed.totalBytes / 512));
-    /*
-     * Why writing would be refused, decided by the same code the panel's
-     * disabled checkbox displays.  Zero is kMMWriteOk and means the image
-     * and the machine both allow it — which is not the same as MacMount
-     * having a write path, and does not claim to be.
-     */
-            say2("write denial    ", (long)cap.denial);
-
-    /*
-     * And what the cue sheet said, when the file MMProbe opened was one.
-     * The state is a number here rather than a sentence because the
-     * probe's screen is eight characters and a long, and the sentence is
-     * the panel's job; what matters on this side is that the capture
-     * followed the sheet to another file at all — which needs the File
-     * Manager and the same directory reference the sheet was named with.
-     * 0 is "no sheet", 1 is "used".
-     */
-            say2("cue state       ", (long)cap.cueState);
-    if (cap.cueState == kMMCueUsed)
-        say(cap.tracks);
-
+    probe_report_capture(&cap, &work);
     /* ---- the two-way read ---- */
 
-    /*
-     * Sample across the whole volume rather than the first few blocks: a
-     * mistake in the extent arithmetic shows up at the far end, and one
-     * in the skew shows up everywhere.
-     */
-    volBlocks = cap.composed.totalBytes / 512;
-    for (i = 0; i < volBlocks; i += (volBlocks / 64) + 1) {
-        int agree = block_agrees(&cap, &virt, &dev, i, viaFile, viaDisk,
-                                 bounce, sizeof(bounce));
-
-        if (agree < 0) {
-            say2("transfer failed at block ", (long)i);
-            say2("  disk driver err=", (long)cap.disk.lastErr);
-            break;
-        }
-        checked++;
-        if (agree == 0) {
-            if (mismatches == 0)
-                say2("first mismatch at block ", (long)i);
-            mismatches++;
-        }
-    }
-
-    say2("blocks compared ", (long)checked);
-
-    /*
-     * Now the blocks that straddle a seam, explicitly.
-     *
-     * Sixty-two samples across sixteen hundred blocks will miss all six
-     * seams of a fragmented Disk Copy image, and those are precisely the
-     * blocks that are assembled from two places on the disk — the case
-     * the byte-addressed map exists for.  Sampling would report success
-     * without ever having read one.
-     *
-     * A seam falls inside a block whenever an extent begins at a volume
-     * offset that is not a multiple of 512.  For a raw image that never
-     * happens and this reports zero, which is also worth seeing.
-     */
-    {
-        uint32_t e, seams = 0, seamBad = 0, seamFail = 0;
-
-        for (e = 1; e < cap.composed.count; e++) {
-            uint32_t at = cap.composed.extent[e].virtOffset;
-            int      agree;
-
-            if ((at % 512u) == 0)
-                continue;
-
-            seams++;
-            agree = block_agrees(&cap, &virt, &dev, at / 512u, viaFile,
-                                 viaDisk, bounce, sizeof(bounce));
-            if (agree < 0)
-                seamFail++;
-            else if (agree == 0)
-                seamBad++;
-        }
-
-                    say2("seam blocks     ", (long)seams);
-
-        /*
-         * And how far into a sector's payload the deepest seam fell.  For
-         * a raw or Disk Copy image this is always zero — those have no
-         * inter-payload gaps.  For a 2352-byte track a non-zero value is
-         * the proof that this run exercised sectorSkew at all, rather
-         * than happening to break in an ECC field where no skew is
-         * needed.
-         */
-        {
-            uint32_t e2, maxSkew = 0;
-
-            for (e2 = 0; e2 < cap.composed.count; e2++) {
-                if (cap.composed.extent[e2].sectorSkew > maxSkew)
-                    maxSkew = cap.composed.extent[e2].sectorSkew;
-            }
-                            say2("deepest skew    ", (long)maxSkew);
-        }
-        if (seamBad != 0 || seamFail != 0) {
-            say2("SEAM MISMATCHES ", (long)seamBad);
-            say2("seam read fails ", (long)seamFail);
-            say("RESULT: a block spanning two runs reads wrong");
-            return;
-        }
-    }
-    if (mismatches != 0 || checked == 0) {
-        say2("MISMATCHES      ", (long)mismatches);
-        say("RESULT: map does not agree with the disk");
+    if (!probe_two_way_read(&cap, &virt, &dev, viaFile, viaDisk,
+                            bounce, sizeof(bounce))) {
+        mm_mac_capture_close(&cap);
         return;
     }
-    say("map agrees with the disk");
 
     /* ---- and now mount it ---- */
 
-    {
-        static MMMountSpec  spec;
-        short              drvrRef = 0;
-        short              driveNum = 0, volRef = 0;
-        CntrlParam         cpb;
-        OSErr              e;
-
-        /*
-         * OpenDriver finds the .MacMount resource in this application's
-         * own resource fork, loads it into the system heap and gives it a
-         * unit table entry.  mm_mac_open_driver then detaches it, which
-         * matters not at all here — this application never quits — and
-         * matters a great deal in the control panel, whose resource file
-         * is closed the moment the user picks a different panel.
-         */
-        e = mm_mac_open_driver(&drvrRef);
-        if (e != noErr) {
-            say2("OpenDriver err= ", (long)e);
-            return;
-        }
-        say2("driver refNum   ", (long)drvrRef);
-        /*
-         * Which driver actually serves the reads.  Ours goes to this one
-         * at absolute block addresses, so it is the thing that decides
-         * whether a read can complete later rather than inline, which
-         * Apple's do and no emulated disk below them does — MACOS-NOTES,
-         * "Mac OS 9's disk drivers defer".  By name as well as by
-         * number, because the number moves between runs and the name is
-         * what says the two numbers are one driver: see say_drvr.
-         */
-        say_drvr("host disk drvr  ", cap.disk.drvrRefNum);
-
-        /* Is the driver reachable at all? */
-        cpb.ioCompletion = 0;
-        cpb.ioNamePtr    = 0;
-        cpb.ioVRefNum    = 0;
-        cpb.ioCRefNum    = drvrRef;
-        cpb.csCode       = 1999;              /* kMMCtlPing */
-        e = PBControlSync((ParmBlkPtr)&cpb);
-        if (e != noErr)
-            say2("ping result     ", (long)e);
-
-        /*
-         * Mount, with a stub in ToExtFS across the call, so that it also
-         * answers whether an external file system would ever get a look
-         * at this drive.  Restored immediately afterwards: leaving a
-         * pointer into an application's code in a low-memory hook is a
-         * stopped machine as soon as the application quits.
-         *
-         * The hook has to go round mm_mac_mount rather than inside it.
-         * The panel does not install one, and a measurement rig living in
-         * the shared path would be a second thing to keep working.
-         */
-        /*
-         * Put the deferring test driver between .MacMount
-         * and the real disk, so that a host read is still outstanding when
-         * Prime returns.
-         *
-         * Nothing else changes — .MMDefer forwards every read to the
-         * driver named here and the bytes still come off the same disk —
-         * so the volume that mounts is the same volume, read through one
-         * more queue.  Without this the branch cannot run at all on Mini
-         * vMac, whose emulated .Sony finishes inside PBReadAsync every
-         * time.
-         */
-        if (gUseDefer) {
-            short deferRef = 0;
-
-            e = probe_open_defer(cap.disk.drvrRefNum, &deferRef);
-            say2("defer refNum    ", (long)deferRef);
-            if (e != noErr) {
-                say2("defer open err  ", (long)e);
-            } else {
-                /*
-                 * One read straight through the shim before anything is
-                 * mounted, so that "the trigger machinery is broken" and
-                 * "the mount's deferred path is broken" are different
-                 * answers rather than the same bomb.  Asynchronous, and
-                 * the sequence IS the deferral: Prime returns with
-                 * ioResult still 1, then the probe delivers the answer,
-                 * and only then is the request finished.  If ioResult
-                 * goes to 0 without "held 1", nothing deferred and the
-                 * run proves nothing.
-                 */
-                static char deferBuf[512];
-                ParamBlockRec rpb;
-
-                rpb.ioParam.ioCompletion = 0;
-                rpb.ioParam.ioRefNum     = deferRef;
-                rpb.ioParam.ioVRefNum    = cap.disk.driveNum;
-                rpb.ioParam.ioBuffer     = deferBuf;
-                rpb.ioParam.ioReqCount   = 512;
-                rpb.ioParam.ioPosMode    = fsFromStart;
-                rpb.ioParam.ioPosOffset  = 0;
-                rpb.ioParam.ioActCount   = 0;
-                say("defer: one read straight at the shim");
-                (void)probe_arm_defer(deferRef, true);
-                say2("defer read err  ", (long)PBReadAsync(&rpb));
-                say2("defer held      ", (long)rpb.ioParam.ioResult);
-                say2("defer finished  ", (long)probe_defer_finish(deferRef));
-                say2("defer result    ", (long)rpb.ioParam.ioResult);
-                say2("defer read got  ", (long)rpb.ioParam.ioActCount);
-
-                /*
-                 * Disarmed again for the mount.  Mounting is the File
-                 * Manager reading synchronously, and a deferral it never
-                 * gets back from stops the machine with nothing left to
-                 * read the reason out of — which is exactly what the
-                 * first attempt at this did.
-                 */
-                say2("defer disarm err", (long)probe_arm_defer(deferRef, false));
-
-                cap.disk.drvrRefNum = deferRef;
-                gDeferRef = deferRef;
-            }
-        }
-
-        if (gDeferRef != 0)
-            say("defer: mounting through the shim");
-
-        /*
-         * What the File System Manager has, on a machine that has one.
-         *
-         * Not a stub of ours any more -- see the note where one used to
-         * be installed.  What this answers now is which foreign file
-         * systems are on the machine at all, which is Foreign File
-         * Access on 8.1 and 9, and MFS File Access when the user has
-         * installed it.  It draws nothing where there is no FSM, which
-         * is every System the floor target runs, so the Plus's screen
-         * budget is untouched.
-         *
-         * The drive queue entry is exactly what the driver always
-         * builds -- dQFSID zero, nothing told to FSM.  Measured: FSM
-         * dispatches to an enabled file system anyway, after the ROM
-         * and Foreign File Access have both declined.  Marking the drive
-         * fsmGenericFSID also works and skips the ROM; that is a choice
-         * for a real file system, not a requirement, so nothing in the
-         * driver or the mount path carries it (VERIFIED.md, 8.1).
-         */
-        {
-            long fsmv = 0;
-
-            fsmOn = (Gestalt('fsm ', &fsmv) == noErr);
-        }
-        if (fsmOn)
-            say_fsm_list();
-
-        if (gExtFSInstalled) {
-            /*
-             * Apple's external file system is the thing being tested, so
-             * nothing of ours goes in front of it.  The stub answers one
-             * question — is our drive offered to the hook at all — and
-             * that question is settled (VERIFIED.md); asking it again
-             * here would cost the answer to this one, because a stub
-             * that returns extFSErr is a volume nobody claims.
-             */
-            gExtFSCalls = -1;
-            e = mm_mac_mount(&cap, drvrRef, false, &spec,
-                             &driveNum, &volRef);
-        } else {
-            Ptr savedExtFS = LMGetToExtFS();
-
-            gExtFSCalls = 0;
-            LMSetToExtFS((Ptr)MMExtFSHook);
-
-            /*
-             * Read-only unless the harness asked otherwise with a marker
-             * file, which is the probe's only way of being told anything
-             * (decision 1: read-only is the default, and opting out is
-             * explicit).
-             */
-            e = mm_mac_mount(&cap, drvrRef, false, &spec,
-                             &driveNum, &volRef);
-
-            LMSetToExtFS(savedExtFS);
-        }
-
-        if (gExtFSCalls >= 0)
-            say2("extfs calls     ", gExtFSCalls);
-        if (gExtFSCalls > 0) {
-            say2("extfs selector  ", gExtFSSelector);
-            say2("extfs ioTrap    ", gExtFSTrap);
-            say2("extfs drive     ", gExtFSDrive);
-        }
-
-        if (e != noErr) {
-            say2("mount err=      ", (long)e);
-            /*
-             * The blocks the driver was asked for, even though nothing
-             * mounted.  On a refused MFS volume this is what says who
-             * read the volume before giving up, and in what order: the
-             * ROM's own attempt, Foreign File Access's, and then -- once
-             * the stub above is enabled -- FSM asking us.  It is how the
-             * order of those three was learned (VERIFIED.md, 8.1).
-             */
-            say_asked_blocks(drvrRef);
-            return;
-        }
-        say2("mounted vRefNum ", (long)volRef);
-
-        /* What does the system think it has? */
-        {
-            HParamBlockRec  hp;
-            static Str255   volName;
-
-            hp.volumeParam.ioCompletion = 0;
-            hp.volumeParam.ioNamePtr    = volName;
-            hp.volumeParam.ioVRefNum    = volRef;
-            hp.volumeParam.ioVolIndex   = 0;
-            if (PBHGetVInfoSync(&hp) == noErr) {
-                next_line();
-                DrawString((ConstStr255Param)"\pvolume name    ");
-                DrawString(volName);
-                say2("blocks on it    ", (long)hp.volumeParam.ioVNmAlBlks);
-            }
-        }
-
-        /*
-         * The proof: open a file INSIDE the mounted image and read it.
-         * Every byte of that goes File Manager -> our driver -> the host
-         * disk's driver, and the File Manager never learns that the
-         * volume is a file on another volume.
-         */
-        /*
-         * First, what the volume says is on it, by index rather than by
-         * name.  On an HFS image this is a formality; on an ISO 9660 one
-         * it is the measurement — the names come out of the image through
-         * whatever claimed the volume, and a translator that mounted a
-         * volume and then showed an empty root would otherwise read as a
-         * success.
-         */
-        {
-            ParamBlockRec pb;
-            static Str255 nm;
-            short         idx;
-
-            for (idx = 1; idx <= 8; idx++) {
-                pb.fileParam.ioCompletion = 0;
-                pb.fileParam.ioNamePtr    = nm;
-                pb.fileParam.ioVRefNum    = volRef;
-                pb.fileParam.ioFVersNum   = 0;
-                pb.fileParam.ioFDirIndex  = idx;
-                if (PBGetFInfoSync(&pb) != noErr)
-                    break;
-                next_line();
-                DrawString((ConstStr255Param)"\proot item      ");
-                DrawString(nm);
-            }
-            if (idx == 1)
-                say("root listed nothing");
-        }
-
-        /*
-         * Then read one out.  Three candidate names, because the file
-         * names are not ours to choose: an HFS image made by hfsutils
-         * has "Read Me", and an ISO 9660 one has README.TXT under
-         * whichever spelling the translator presents — with the version
-         * suffix the standard requires, or without it.  Which one opened
-         * is not printed, because the listing above has just shown what
-         * is there.
-         *
-         * Both of these are the flat calls rather than the HFS ones, and
-         * that is not a style choice.  PBGetCatInfo and PBHOpen with
-         * ioDirID = 2 answered -120 on a volume Foreign File Access had
-         * just mounted: an external file system serves the calls it
-         * chooses to serve, and a directory ID is an HFS idea. The name
-         * and the volume reference are all any of them need.
-         */
-        {
-            ParamBlockRec  pb;
-            short          inner = 0;
-            static char    text[64];
-            long           want = 27;
-            const unsigned char *names[3];
-            short          which;
-
-            names[0] = (const unsigned char *)"\pRead Me";
-            names[1] = (const unsigned char *)"\pREADME.TXT";
-            names[2] = (const unsigned char *)"\pREADME.TXT;1";
-
-            e = fnfErr;
-            for (which = 0; which < 3 && e != noErr; which++) {
-                pb.ioParam.ioCompletion = 0;
-                pb.ioParam.ioNamePtr    = (StringPtr)names[which];
-                pb.ioParam.ioVRefNum    = volRef;
-                pb.ioParam.ioVersNum    = 0;
-                pb.ioParam.ioPermssn    = fsRdPerm;
-                pb.ioParam.ioMisc       = 0;
-                e = PBOpenSync(&pb);
-            }
-
-            if (e != noErr) {
-                say2("open Read Me    ", (long)e);
-            } else {
-                inner = pb.ioParam.ioRefNum;
-                if (file_read_ref(inner, 0, text, (uint32_t)want) == kMMOk) {
-                    text[want] = 0;
-                    say("--- read through the mounted volume ---");
-                    say(text);
-                } else {
-                    say("could not read Read Me");
-                }
-                FSClose(inner);
-            }
-        }
-
-        /*
-         * And the same mount from the other side: the blocks the file
-         * system asked us for, in order.  Read here rather than at the
-         * end, because everything below issues reads of its own and they
-         * would bury the ones this is about.
-         */
-        say_asked_blocks(drvrRef);
-
-        /*
-         * ---- an asynchronous read, straight at the driver ----
-         *
-         * PBReadAsync to .MacMount: the Device Manager, with the File
-         * Manager nowhere in it.  What is being checked is that the call
-         * comes back before the work is done — ioResult 1, in progress —
-         * and that the work then finishes on its own and the bytes are
-         * right.  A driver that quietly did the read synchronously would
-         * return with ioResult already 0 and look identical otherwise.
-         *
-         * The spin is bounded.  If the completion never fires, this says
-         * so and moves on; the alternative is a Macintosh that stops with
-         * nothing on the screen, which is not a test result.
-         */
-        {
-            ParamBlockRec  apb;
-            static uint8_t asyncBuf[512];
-            static uint8_t syncBuf[512];
-            long           spins = 0, waited = 0;
-            uint32_t       asyncBlock = 0;
-            short          attempt = 0, atOnce = 0;
-            OSErr          ae;
-            short          k, differ = 0;
-
-            for (k = 0; k < 512; k++) {
-                asyncBuf[k] = 0;
-                syncBuf[k]  = 0;
-            }
-
-            apb.ioParam.ioCompletion = 0;
-            apb.ioParam.ioRefNum     = drvrRef;
-            apb.ioParam.ioVRefNum    = driveNum;   /* a DRIVE number */
-            apb.ioParam.ioBuffer     = (Ptr)asyncBuf;
-            apb.ioParam.ioReqCount   = 512;
-            apb.ioParam.ioPosMode    = fsFromStart;
-            apb.ioParam.ioPosOffset  = 0;
-            apb.ioParam.ioResult     = 1;
-
-            if (gDeferRef != 0) {
-                say("--- and now with a host that answers late ---");
-                say2("arm defer err   ", (long)probe_arm_defer(gDeferRef, true));
-            }
-
-            say("--- asynchronous read ---");
-
-            /*
-             * Not block zero, or not only block zero.
-             *
-             * Block zero is the most-read block on the volume and the
-             * likeliest to be sitting in the host driver's own cache, so
-             * asking for it is asking for the answer that comes back at
-             * once — which is what three Mac OS 9 runs got, on a tier
-             * whose counters said in the same photograph that the driver
-             * had deferred other reads three times.  What this section
-             * exists to catch is an answer arriving while nothing but a
-             * spin loop is running, so it walks a few blocks spread
-             * across the volume and keeps the FIRST that comes back in
-             * progress.  Decision 24: derive the input that exercises it
-             * from the data rather than hoping the common one does.
-             *
-             * With the deferring shim armed the first attempt defers by
-             * construction and the loop ends there.  On a host that
-             * completes inline every attempt returns 0, the last one is
-             * measured exactly as before, and `async tries` says so.
-             */
-            {
-                uint32_t volBlks = cap.composed.totalBytes / 512u;
-                uint32_t step    = (volBlks > 8u) ? (volBlks / 8u) : 0u;
-
-                for (attempt = 0; attempt < 6; attempt++) {
-                    asyncBlock = (uint32_t)attempt * step;
-
-                    apb.ioParam.ioResult    = 1;
-                    apb.ioParam.ioPosOffset = (long)(asyncBlock * 512u);
-                    ae = PBReadAsync(&apb);
-                    if (ae < noErr) {
-                        say2("PBReadAsync err ", (long)ae);
-                        break;
-                    }
-                    /*
-                     * A POSITIVE return is `in progress`, not an error:
-                     * the Device Manager says 1 on System 6 and noErr
-                     * for the same state on Mac OS 9.  Breaking out on
-                     * it, as this did, left `ioResult at once` unset and
-                     * reported 0 for a request that was outstanding.
-                     *
-                     * And the value is KEPT rather than read again for
-                     * the report.  A deferred answer lands on its own,
-                     * so a re-reading two drawn lines later says 0 for a
-                     * request that WAS outstanding when this loop chose
-                     * it — a Mac OS 9 run said `async tries 3` and
-                     * `ioResult at once 0` in one photograph, which
-                     * cannot both be true and cost a run to interpret.
-                     * The report prints what the decision was made on.
-                     */
-                    atOnce = apb.ioParam.ioResult;
-                    if (atOnce > 0)
-                        break;                  /* genuinely outstanding */
-                }
-            }
-
-            /*
-             * And wait for it HERE, where no shim is armed.
-             *
-             * Nothing in this program answers the request in that case:
-             * the host does, from outside, which is the whole claim.
-             * Drawing the three lines below takes long enough that the
-             * answer often lands while they are being drawn, and the
-             * wait then reports `spins waiting 0` — losing the one thing
-             * this section exists to say, on a run that had caught
-             * exactly what it was hunting for.  So the spin comes first
-             * where the answer can only come from the outside, and the
-             * count is turns of an empty loop taken with the request
-             * still outstanding.
-             *
-             * With the shim armed the answer cannot arrive until the
-             * probe delivers it, so the wait there stays below the
-             * finishes, where it was.
-             */
-            if (gDeferRef == 0)
-                waited = probe_spin_until_done(&apb, &spins);
-
-            say2("async block     ", (long)asyncBlock);
-            say2("async tries     ", (long)(attempt + 1));
-            say2("ioResult at once", (long)atOnce);
-
-            /*
-             * ---- the log, read out of a driver that cannot answer ----
-             *
-             * This is the one moment any harness produces it: .MacMount
-             * is holding a request the shim has not answered, so a
-             * Status call would be queued behind that request and would
-             * never return.  mm_mac_log_read notices and reads the ring
-             * straight out of dCtlStorage instead, which is the branch
-             * that exists for exactly this and could not otherwise be
-             * reached.
-             *
-             * `direct` is the measurement, not `bytes`.  If the shim had
-             * answered inline the driver would be idle, the ordinary
-             * Status call would run, and a positive byte count would say
-             * nothing about the branch this is here to exercise — a
-             * green result that could not have gone red.
-             */
-            if (gDeferRef != 0) {
-                static char logBuf[MM_DRVR_LOG_BYTES];
-                long        avail = 0, size = 0, got;
-                int         direct = 0;
-                uint32_t    lines = 0;
-
-                got = mm_mac_log_read(drvrRef, logBuf, (long)sizeof(logBuf),
-                                      &avail, &size, &direct);
-                mm_log_tail(logBuf, (uint32_t)got,
-                            (got < avail) || (size > 0 && avail >= size),
-                            0, &lines);
-                say2("log direct      ", (long)direct);
-                say2("log bytes       ", got);
-                say2("log of ring     ", size);
-                say2("log lines       ", (long)lines);
-            }
-
-            /*
-             * With a host that answers late, deliver the answers.  Prime
-             * has already returned without finishing, which is the state
-             * the deferred path exists for; each finish is the answer
-             * arriving afterwards, from outside Prime.  A loop because a
-             * multi-step transfer defers once per step: .MacMount's
-             * completion issues the next read to the shim from inside
-             * the previous one's finish, the shim holds it, and the
-             * request as a whole stays at ioResult 1 until the last
-             * step's answer lands.
-             */
-            if (gDeferRef != 0) {
-                long finishes = 0;
-
-                while (apb.ioParam.ioResult > 0 && finishes < 80) {
-                    if (!probe_defer_finish(gDeferRef))
-                        break;
-                    finishes++;
-                }
-                say2("finishes        ", finishes);
-                /* Disarmed before anything else reads: the comparison
-                   below goes through the same shim, synchronously. */
-                say2("disarm err      ", (long)probe_arm_defer(gDeferRef, false));
-            }
-
-            /*
-             * And the shim's wait, after its answers have been
-             * delivered.  Where no shim is armed this already ran, up
-             * above, before anything was drawn.
-             */
-            if (gDeferRef != 0)
-                waited = probe_spin_until_done(&apb, &spins);
-
-            say2("waited ticks    ", waited);
-            say2("spins waiting   ", spins);
-            say2("ioResult after  ", (long)apb.ioParam.ioResult);
-            say2("ioActCount      ", (long)apb.ioParam.ioActCount);
-
-            /*
-             * Counters first, and only then anything that reads again.
-             * A request left outstanding means the next read finds the
-             * shim busy and its one parameter block in use, and the
-             * report dies with it — which is how the first run of this
-             * lost every number it had gone to the trouble of gathering.
-             */
-            /*
-             * Both drivers, read out of their dCtlStorage rather than
-             * asked.
-             *
-             * Asking is what does not work here: a Status call is queued,
-             * and a driver with a request outstanding never gets to it —
-             * PBStatusSync simply never returns, which is how the first
-             * attempt at this lost every number it had gone to the
-             * trouble of gathering.  Looking works because both keep
-             * their state in a non-relocatable block and this is
-             * application context.
-             */
-            if (gDeferRef != 0) {
-                DCtlPtr mdce = mm_mac_dce_for(drvrRef);
-                DCtlPtr ddce = mm_mac_dce_for(gDeferRef);
-
-                if (mdce != 0 && mdce->dCtlStorage != 0) {
-                    const MMDriver *ms = (const MMDriver *)mdce->dCtlStorage;
-                    const MMMount  *mt = &ms->mount[0];
-
-                    say2("late: steps     ", (long)mt->nSteps);
-                    say2("late: sync      ", (long)mt->nSync);
-                    say2("late: inline    ", (long)mt->nInline);
-                    say2("late: deferred  ", (long)mt->nDeferred);
-                    say2("late: comps     ", (long)mt->nComps);
-                    say2("late: notbusy   ", (long)mt->nCompNotBusy);
-                    say2("late: inissue   ", (long)mt->nCompInIssue);
-                    say2("late: settles   ", (long)mt->nSettles);
-                    say2("late: busy      ", (long)mt->busy);
-                    say2("late: result    ", (long)mt->done.result);
-                }
-                if (ddce != 0 && ddce->dCtlStorage != 0) {
-                    const MMDeferPublic *ds =
-                        (const MMDeferPublic *)ddce->dCtlStorage;
-
-                    /* The instrument first: if this is not 'MMDf' then
-                       the struct below it is being read at the wrong
-                       offsets and every number here is fiction. */
-                    say2("shim: magic     ", (long)ds->magic);
-                    say2("shim: late      ", (long)ds->nDeferred);
-                    say2("shim: at once   ", (long)ds->nInline);
-                    say2("shim: busy      ", (long)ds->busy);
-                }
-
-                /*
-                 * Only a request still hanging ends the run here.  On
-                 * success the ordinary checks below are the point: the
-                 * bytes compared against a read that took the plain
-                 * path, and the counters through the driver's own
-                 * Status call — which answers now, precisely because
-                 * nothing is outstanding any more.
-                 */
-                if (apb.ioParam.ioResult > 0) {
-                    say("RESULT: the late branch did not finish");
-                    mm_mac_capture_close(&cap);
-                    return;
-                }
-            }
-
-            /* The same block the ordinary way, to compare against —
-               the one the loop above settled on, not block zero. */
-            if (mm_transfer_read(&cap.composed, &dev, asyncBlock, 1, syncBuf,
-                                 bounce, sizeof(bounce)) != kMMOk) {
-                say("could not read the async block for comparison");
-            } else {
-                for (k = 0; k < 512; k++) {
-                    if (asyncBuf[k] != syncBuf[k]) {
-                        differ = 1;
-                        break;
-                    }
-                }
-                say2("async mismatches", (long)differ);
-            }
-
-            /*
-             * And which path actually ran.  Correct bytes do not say:
-             * a synchronous read and an asynchronous one that finished
-             * before Prime returned look the same from out here.
-             */
-            {
-                CntrlParam     spb;
-                const uint8_t *c;
-
-                spb.ioCompletion = 0;
-                spb.ioNamePtr    = 0;
-                spb.ioVRefNum    = driveNum;
-                spb.ioCRefNum    = drvrRef;
-                spb.csCode       = 1001;          /* kMMPathsCode */
-                if (PBStatusSync((ParmBlkPtr)&spb) != noErr) {
-                    say("paths status failed");
-                } else {
-                    c = (const uint8_t *)&spb.csParam[0];
-                    say2("paths sync       ", (long)mm_be32(c +  0));
-                    say2("paths inline     ", (long)mm_be32(c +  4));
-                    say2("paths deferred   ", (long)mm_be32(c +  8));
-                    say2("paths steps      ", (long)mm_be32(c + 12));
-                }
-
-                /*
-                 * And what the shim did, which is the control: if it
-                 * answered everything at once then it was not deferring
-                 * and "paths deferred" would be measuring nothing.
-                 */
-                if (gDeferRef != 0) {
-                    CntrlParam dpb;
-
-                    dpb.ioCompletion = 0;
-                    dpb.ioNamePtr    = 0;
-                    dpb.ioVRefNum    = 0;
-                    dpb.ioCRefNum    = gDeferRef;
-                    dpb.csCode       = kMMDeferCountsCode;
-                    if (PBStatusSync((ParmBlkPtr)&dpb) != noErr) {
-                        say("defer status failed");
-                    } else {
-                        c = (const uint8_t *)&dpb.csParam[0];
-                        say2("defer late       ", (long)mm_be32(c + 0));
-                        say2("defer at once    ", (long)mm_be32(c + 4));
-                    }
-                }
-            }
-        }
-
-        /*
-         * The image file the driver was carrying, and what happens to it
-         * when the mount goes.
-         *
-         * The driver cannot close a file — that is a File Manager call
-         * and a driver may be entered at interrupt time — so it carries
-         * the reference number and parks it on teardown for something
-         * that may.  Checked here rather than only through the panel
-         * because this half lives in the driver: that the number
-         * survives the mount, that tearing the mount down parks it, and
-         * that asking twice yields it once.
-         *
-         * "orphan, again 0" is the half worth having.  A number handed
-         * out twice is a file closed twice, and by the second time it
-         * names whatever opened next.
-         */
-        if (driveNum != 0) {
-            OSErr uerr;
-
-            say("--- the image file the driver carried ---");
-            say2("our file refNum  ", (long)cap.file.refNum);
-            uerr = mm_mac_unmount(drvrRef, driveNum);
-            say2("unmount          ", (long)uerr);
-            if (uerr == noErr) {
-                say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef));
-                say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef));
-            }
-        }
-
-        say("RESULT: mounted and read");
-    }
+    probe_mount_and_read(&cap, &dev, bounce, sizeof(bounce));
 
     say_flock_spike(&cap);
 
