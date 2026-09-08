@@ -316,8 +316,12 @@ Nothing is open on the file system axis. On the container axis:
 ### 2.10 Dropping an image file onto the panel
 
 Built both ways — a Drag Manager receiver where there is one, a sender
-that patches two traps where there is not, chosen by `Gestalt('drag')` —
-and driven by the mouse on every tier. What is left:
+that patches two traps where there is not, chosen by `Gestalt('drag')`.
+Driven by the mouse on System 4.1, 6.0.8, 7.5.3, Mac OS 8.1 and 9.2.2;
+**System 7.0.1 and 7.1 without Apple's extension are §2.16**, where the
+sender's System 7 half is parked along with the three bullets that used
+to be here — the catalog's frame, the second kind of item record, and
+what a calibration of eight items could not do. What is left:
 
 - **The declarations are ours, and should not have to be.** Retro68
   ships no `Drag.h` — the whole 68K interface is one trap with a
@@ -328,52 +332,6 @@ and driven by the mouse on every tier. What is left:
   Executor, Executor never implemented the Drag Manager, and the
   selector numbers exist nowhere but Apple's header. That is the
   maintainer's call and the patch's commit message puts it to them.
-
-- **Whether the catalog's frame belongs to the Finder or to the window.**
-  What was here was a System 7 Finder writing `fdLocation` in a frame its
-  own record does not use; that is measured (v +28, h +16) and the
-  calibration now learns it from the placed items themselves, so the
-  drag that a machine which had been shut down once used to refuse is
-  loaded (`PROGRESS.md` M71). What is not known is whether one vector
-  holds for every window on the machine.
-
-  *It is not known because the run that would say it cannot be made yet.*
-  `panel.py --placed --in-folder` puts two placed icons in a folder's own
-  window, so that one press inside it measures that window and the volume
-  root at once. The calibration ran on the volume root every time, because
-  that window pairs with no folder at all — the bullet below, now
-  diagnosed. The harness and the second six diagnostic words are in place
-  for whoever fixes that.
-
-  *So the code does not depend on the answer.* The vector is remembered
-  against the folder that produced it and used nowhere else; in any other
-  window the catalog route stays silent and the heap answers, which is
-  what happens everywhere today. What it costs if the vector turns out to
-  be the Finder's is one heap sweep in a second window, and if it turns
-  out to be the window's, nothing at all.
-
-- **System 7 keeps a second kind of item record, and the sender cannot
-  read it.** An image window's items have their drawn position a fixed 82
-  bytes before the name, which is what `calibrate` measures and
-  `heap_item_at` reads. The Control Panels folder's items are different:
-  a grid position at a fixed distance from the start of a
-  **variable-length** record, so at a different distance from each name,
-  and no offset before the name reads all of them (`MACOS-NOTES.md`).
-  Nothing in that window can be dragged by the sender, the idle
-  calibration on it settles on an impostor that the next drag from a
-  readable window corrects, and which windows get which kind is not known
-  — the boot volume's root window is a third pattern. What would close it
-  is a heap spike with three windows open at once (the boot root, a
-  folder on the boot volume, a folder on another volume) and the record
-  starts found by their grid positions rather than their names. It is
-  safe as it stands: the failure is a refused drag, never a wrong file.
-
-- **A folder of more than eight unplaced items can only calibrate on
-  the first eight.** `calibrate` reads `kCalItems` names before it
-  sweeps, so a drag from the ninth item alphabetically, with the offset
-  not yet final, has nothing under the pointer among the names it knows
-  and is refused — safely, and only until some press from the first
-  eight has fixed the offset.
 
 - **A folder's window pairs with nothing when its volume was mounted
   before the panel opened, and it is now diagnosed rather than

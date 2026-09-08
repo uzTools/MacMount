@@ -831,10 +831,14 @@ Enough orientation to stop a cold session rebuilding something:
   payload, and runs found by descending an extents overflow tree more than
   one leaf deep.
 - **There is a control panel, and it is a list**, driven by the mouse on
-  every tier, including dragging files onto it — several in one gesture
-  on every tier, which on a machine with no Drag Manager means reading
-  the Finder's own selection out of its heap at an offset measured at
-  runtime. The list survives the panel being closed and reopened.
+  every tier, including dragging files onto it — several in one gesture,
+  which on a machine with no Drag Manager means reading the Finder's own
+  selection out of its heap. The offsets that takes are **written down**
+  for System 4.1 and 6.0.8, which agree; System 7.0.1 and 7.1 without
+  Apple's Drag and Drop extension therefore load through Standard File
+  and not by dragging (`OPEN_ITEMS.md` §2.16 is what that cost and what
+  rebuilding it needs). The list survives the panel being closed and
+  reopened.
 - **System 4.1 is a tier now**, for the drag sender and nothing else: it
   is the oldest Finder the sender runs on, so a rule about the Finder
   that only works by accident fails there first, and twice it has.
@@ -898,7 +902,10 @@ expensive.
   onto the panel's own window is a different thing and is built, both
   ways** — `mac/mm_drag.c` is a Drag Manager receiver where there is one
   and a sender that patches two traps where there is not, chosen by
-  `Gestalt('drag')` and nothing else, both ending in the same call.
+  `Gestalt('drag')` and nothing else, both ending in the same call. The
+  sender is for the Finders that lay their item records out the way 4.1
+  and 6.0.8 do, and refuses rather than guesses on any other — do not
+  make it search for those offsets again without reading §2.16 first.
   **Auto-mount at startup is out of scope**, not queued: an `INIT` is
   resident code in the system heap that holds exactly one mounted volume
   at the floor, and remembering which image to mount is the first

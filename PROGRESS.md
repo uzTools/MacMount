@@ -2521,3 +2521,52 @@ behind `MM_DRAG_DIAG` — the switch in the blob rather than as a parameter,
 which is what keeps it out of the shipping build — and `make cdev`
 produces a cdev whose bytes are identical to M71's, checked by hash
 against a stashed tree.
+
+## M73 — the sender stops reconciling three Finders and writes two down
+
+**`OPEN_ITEMS.md` §2.16 was written first**, on purpose: it is the record
+of what this deletes and what rebuilding it would cost, so that the
+System 7 half is parked rather than lost (decision 36's shape).
+
+**What forced it.** Nothing broke. The drag identification was about
+twice the size and several times the subtlety it needed to be, and the
+reason was one fact: System 4.1 and 6.0.8 agree on every number in the
+Finder-record table and System 7.0.1 differs on all of them. Reconciling
+three Finders meant SEARCHING for the position offset, the record stride
+and the selected flag at runtime, and most of that code was not the
+search but the defences the search needed against its own false
+positives.
+
+**What replaces it.** `kRecPos` −96, `kRecStride` 118, `kSelOff` −77 bit
+0x02 — measured on both Finders, cited to `MACOS-NOTES.md`, and written
+down. `calibrate`, `sel_region`, `sel_moment`, `sel_click` and
+`note_click` are gone with the candidate arrays in the blob; `mmd_idle`
+no longer sweeps the heap at all and keeps only the window-to-folder
+pairing.
+
+**What keeps a constant honest.** The value read at the offset still has
+to be a position inside a window and not 0,0, the icon it describes still
+has to be under the pointer, and — where the window holds more than one
+item — the record has to have a **neighbour** a stride away that reads as
+a record too. That last one is new and is what makes a machine this file
+is wrong about refuse instead of guess: a Finder that strides 120 cannot
+produce three records 118 apart. It is the search's own corroboration at
+one offset instead of five hundred.
+
+**Two System 7 lessons stayed**, because they are right on both:
+`StillDown()` rather than the `MBState` byte, and remembering a refused
+press by its GESTURE rather than its point.
+
+*Runs:* `--drop` on 4.1 and 6.0.8 — the file found at 80,56 in the
+record, loaded, mounted, the volume's window listed — and `--drop-many`
+on both, two files from one gesture. Then `--drop` on 7.0.1, which is the
+run that matters: the drag is **refused**, the Finder drags the icon
+itself, and the panel is alive afterwards with an empty list. Declining
+was the requirement; picking up a file the pointer was not on would have
+been the failure.
+
+*Cost, in reverse:* the sender is 5,470 bytes where it was 9,694 and the
+cdev 46,106 where it was 50,486 — **4,380 bytes**, of which 120 is blob
+and therefore resident. Under System 6 a cdev is a desk accessory's code
+in the system heap, so that is 4 KB back at the 1 MB floor, which is half
+of what decision 34's crisis was about.

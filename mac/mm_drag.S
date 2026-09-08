@@ -51,40 +51,11 @@
 	.globl	MMD_FW
 	.globl	MMD_FW_OLD
 	.globl	MMD_BUSY
-	.globl	MMD_OFF
-	.globl	MMD_OFFOK
-	.globl	MMD_OFFNAMED
-	.globl	MMD_VECV
-	.globl	MMD_VECH
-	.globl	MMD_VECOK
-	.globl	MMD_VECDIR
-	.globl	MMD_VECVOL
 	.globl	MMD_REFUSED
 	.globl	MMD_REFUSED_PT
 	.globl	MMD_RECV
 	.globl	MMD_WIN
-	.globl	MMD_SELLO
-	.globl	MMD_SELHI
-	.globl	MMD_SELDIR
-	.globl	MMD_SELVOL
-	.globl	MMD_CALVOL
-	.globl	MMD_CALDIR
-	.globl	MMD_SELSTR
-	.globl	MMD_SELOFF
-	.globl	MMD_SELMASK
-	.globl	MMD_SELVAL
-	.globl	MMD_SELOK
-	.globl	MMD_SELN
-	.globl	MMD_SELSET
-	.globl	MMD_SELCAND
-	.globl	MMD_SELMSK
-	.globl	MMD_SELVBIT
-	.globl	MMD_CLICK
-	.globl	MMD_CLICKSH
-	.globl	MMD_CLICKCAL
-	.globl	MMD_CLICKLAST
 	.globl	MMD_DRAGMB
-	.globl	MMD_CLICKMB
 	.globl	MMD_LASTN
 	.globl	MMD_STEP
 	.globl	MMD_SEQ
@@ -266,101 +237,19 @@ MMD_FW_OLD:
 
 MMD_BUSY:
 	.word	0                     | inside mmd_track already
-MMD_OFF:
-	.word	0                     | calibrated: name -> position, in bytes
-MMD_OFFOK:
-	.word	0                     | 0 until the calibration has agreed
-MMD_OFFNAMED:
-	.word	0                     | ...and whether a NAMED item under the
-	                              | pointer is what corroborated it, which
-	                              | is the only rule that cannot be passed
-	                              | by an offset that is not a position
-
-/*
- * How the frame the CATALOG is written in relates to the frame the
- * Finder draws in — measured, like everything else here, and 0,0 on the
- * two Finders where the two are one thing.
- *
- * A System 7 Finder keeps both positions in the item's own record, four
- * bytes apart, and writes the one it does not draw from into the
- * catalog: measured v +28, h +16 apart, on two items, at one offset with
- * no second candidate (MACOS-NOTES.md).  Until a calibration has said
- * what the relation is, MMD_VECOK is 0 and a catalog position is not
- * treated as a position at all.
- */
-MMD_VECV:
-	.word	0                     | catalog position + this = drawn
-MMD_VECH:
-	.word	0
-MMD_VECOK:
-	.word	0                     | 0 until a PLACED item has said so
-MMD_VECVOL:
-	.word	0                     | ...and the folder it was measured in,
-	.align	2                     | because a vector measured in one
-MMD_VECDIR:                           | window is not known to hold in
-	.long	0                     | another one (OPEN_ITEMS.md 2.10)
 MMD_REFUSED:
 	.word	0                     | this press has already been refused
 MMD_REFUSED_PT:
 	.long	-1                    | ...and which press it was
 
 /*
- * What the Finder's own record for an item says about it, and where
- * those records are.
- *
- * Every one of these is MEASURED at runtime and none is written down,
- * for the reason MMD_OFF above is: two Finders already disagree.  System
- * 4.1 and 6.0.8 put the selected flag 77 bytes before the item's name
- * and set it to 0x02; System 7.0.1 puts it 63 bytes before and sets bit
- * 0x08 of a byte that is otherwise 0x80.  The stride between one record
- * and the next is 118 bytes on the first two and 120 on the third.
- * MACOS-NOTES.md has the run that measured them.
+ * What the Finder's own record for an item says about it is WRITTEN DOWN
+ * now, in mm_drag.c: kRecPos, kRecStride and kSelOff, measured on System
+ * 4.1 and 6.0.8, which agree with each other.  Everything that used to
+ * measure them at runtime — the candidate offsets, the moments weighed
+ * against a known selection, the region the records live in — went with
+ * the third Finder it existed to reconcile.  OPEN_ITEMS.md 2.16.
  */
-	.align	2
-MMD_SELLO:
-	.long	0                     | the records live between these two
-MMD_SELHI:
-	.long	0
-MMD_SELDIR:
-	.long	0                     | ...for this folder
-MMD_SELVOL:
-	.word	0                     | ...on this volume
-MMD_CALVOL:
-	.word	0                     | the folder the idle calibration last
-MMD_CALDIR:                           | swept the heap for with no click to
-	.long	0                     | go on, so it is not swept again for
-	                              | the same folder and the same nothing
-MMD_SELSTR:
-	.word	0                     | one record to the next, in bytes
-MMD_SELOFF:
-	.word	0                     | the flag, relative to the name
-MMD_SELMASK:
-	.word	0                     | the bit that says selected
-MMD_SELVAL:
-	.word	0                     | ...and its value when it does
-MMD_SELOK:
-	.word	0                     | 0 until two moments have agreed
-MMD_SELN:
-	.word	0                     | how many moments have agreed so far
-MMD_SELSET:
-	.word	0                     | which items were selected at the last
-MMD_SELCAND:
-	.space	12                    | one bit per offset still in the running
-MMD_SELMSK:
-	.space	96                    | ...and the bit that offset says is the flag
-MMD_SELVBIT:
-	.space	12                    | ...and whether SET is what selected means
-MMD_CLICK:
-	.long	-1                    | a press waiting to be made sense of
-MMD_CLICKSH:
-	.word	0                     | ...with shift held down
-MMD_CLICKCAL:
-	.word	0                     | ...and whether it has been spent on
-	                              | the offset already
-	.align	2
-MMD_CLICKLAST:
-	.long	-1                    | the last press noted, so one press is
-	                              | noted once
 	.align	2
 MMD_DRAGMB:
 	.long	0                     | MBTicks of the press a drag was made

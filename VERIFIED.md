@@ -1630,6 +1630,39 @@ The code does not depend on the answer either way: the vector is
 remembered against the folder it was measured in and used nowhere
 else.
 
+### The sender, once it stopped reconciling three Finders
+
+`panel.py --drop` and `--drop-many` after M73, which writes the record
+offsets down (−96 for the position, 118 for the stride, −77 bit 0x02 for
+the selected flag) instead of searching for them, and drops the System 7
+half that made searching necessary.
+
+| | System 4.1, 1 MB | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|---|
+| the press finds the file in the Finder's record (`dg14`, `dg15`) | 80,56 | 80,56 | — |
+| the image loads and the row appears | ✓ | ✓ | **refused** |
+| two selected icons arrive from ONE gesture (`carry`, `loaded`) | 3, 1 and 2 | 3, 1 and 2 | — |
+| and the Finder drags the icon itself instead | — | — | ✓ |
+| the panel is alive afterwards, list empty, Load Image… live | — | — | ✓ |
+
+The 4.1 and 6.0.8 numbers are the ones the search used to produce, from
+the same runs as M64's table: nothing about those two machines changed
+except that nothing is measured any more.
+
+**The System 7 column is the point of the run, not a failure.** With the
+offsets written down, that Finder's records do not read as records: the
+neighbour test — a real record has another one 118 bytes away whose own
+name−96 is a position too — cannot be passed by a Finder that strides
+120, so the press is declined and the Finder does the ordinary thing with
+it. What was checked is that it declines rather than picks up whatever
+happened to read as a square around the pointer, and that the panel is
+still there afterwards.
+
+*Sizes, since this was the reason for doing it:* the sender is 5,470
+bytes where it was 9,694, the cdev 46,106 where it was 50,486, and 120
+bytes of the saving is blob — the candidate-offset arrays — which is
+resident state at the 1 MB floor.
+
 ### The same drag, through the system's own Drag Manager
 
 `tools/bii/panel.py --drop` on **Mac OS 8.1** and `tools/vmac/panel.py
