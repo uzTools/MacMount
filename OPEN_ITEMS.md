@@ -337,16 +337,13 @@ and driven by the mouse on every tier. What is left:
   loaded (`PROGRESS.md` M71). What is not known is whether one vector
   holds for every window on the machine.
 
-  *It is not known because the run that would say it cannot be made.*
+  *It is not known because the run that would say it cannot be made yet.*
   `panel.py --placed --in-folder` puts two placed icons in a folder's own
   window, so that one press inside it measures that window and the volume
-  root at once. Run twice, with the folder opened before the panel and
-  after it, **neither press reached `file_at`**: a folder's window is
-  paired with its folder by the trap patch watching the Finder read that
-  folder, and in both orders no pairing was made, so the calibration ran
-  on the volume root both times. The harness and the second six
-  diagnostic words are in place for whoever gets a folder window to
-  pair — which is the bullet below this one.
+  root at once. The calibration ran on the volume root every time, because
+  that window pairs with no folder at all — the bullet below, now
+  diagnosed. The harness and the second six diagnostic words are in place
+  for whoever fixes that.
 
   *So the code does not depend on the answer.* The vector is remembered
   against the folder that produced it and used nowhere else; in any other
@@ -378,16 +375,30 @@ and driven by the mouse on every tier. What is left:
   and is refused — safely, and only until some press from the first
   eight has fixed the offset.
 
-- **A folder's window may not pair with its folder at all, and it is not
-  only the cached case.** This said a folder window opened after the
-  panel on an already-read volume would have no answer, and was written
-  down as unseen. It is seen: a folder made for `--placed --in-folder`
-  and opened with the panel running paired with nothing, so no press in
-  it ever reached `file_at`, and the same folder opened BEFORE the panel
-  did not pair either — which the volume-name fallback hides for a disk's
-  own window and nothing hides for a folder's. Which of the two halves
-  failed is not known: the ring never held the folder, or `name_of_dir`
-  and the window title disagreed. One diagnostic word for what
-  `folder_of` walked would say, and no run has one. The Control Panels
-  folder DID pair on 7.0.1 in M64, thirteen items walked, so this is not
-  "folders never pair".
+- **A folder's window pairs with nothing when its volume was mounted
+  before the panel opened, and it is now diagnosed rather than
+  suspected.** This said a folder window opened on an already-read volume
+  would have no answer and was written down as unseen. It is seen and
+  taken apart (`MACOS-NOTES.md`): at a press in that window the ring held
+  8 folders and **all 8 could be named**, so the name comparison was
+  reached and there was nothing to match, and a bitmask of every
+  `_HFSDispatch` selector the patch saw all session reads 9 and 8 and
+  nothing else. Opening the window put not one call into the ring,
+  because the Finder read that catalog when it MOUNTED the volume —
+  which is the volume-window fact one level down, and the volume-name
+  fallback is what hides it for a disk's own window.
+
+  *Two ways out were tried and neither is one.* `PBOpenWD` is never
+  called on 7.0.1 at all, and hushing the patch through the panel's own
+  null-event work left the ring's contents unchanged, so they are the
+  Finder's and not ours. What is left is a different mechanism
+  altogether: asking the File Manager for a folder of that name rather
+  than waiting to be told one — a candidate whose only check is the name,
+  which is the weakness the ring path already carries and states — or
+  reading the folder out of the Finder's own window record, which is
+  somebody else's structure and would need a check that a wrong answer
+  cannot pass. Neither is built.
+
+  *The Control Panels folder DID pair on 7.0.1 in M64*, thirteen items
+  walked, so this is not "folders never pair" — it is folders on a volume
+  nobody has read since the panel started.

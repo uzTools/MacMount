@@ -1610,14 +1610,25 @@ all.
 *What is NOT shown, and could not be.* Whether the vector belongs to the
 Finder or to the window it is drawing in. The run that would say —
 `--placed --in-folder`, which puts two placed icons in a folder's own
-window so that one press measures both windows at once — was built and
-run twice, with the folder opened before the panel and after it, and
-**neither press reached `file_at`**: a folder's window is paired with its
-folder by the trap patch watching the Finder read it, and in both orders
-the pairing was never made, so the calibration ran on the volume root
-both times. §2.10 carries what that leaves. The code does not depend on
-the answer: the vector is remembered against the folder it was measured
-in and used nowhere else.
+window so that one press measures both windows at once — was built, and
+the calibration ran on the volume root every time, because **that window
+pairs with no folder at all**: the ring the pairing depends on holds what
+the Finder has asked the File Manager about, and a Finder asks nothing
+about a folder whose volume it read at mount time. That is diagnosed
+rather than inferred — 8 ring slots, all 8 nameable, and a bitmask of
+every selector the patch saw reading 9 and 8 and nothing else — in
+`MACOS-NOTES.md` and §2.10.
+
+*A correction to the first version of this section.* It said neither
+press reached `file_at`, which is true, and gave the pairing as the
+reason, which is not: a CLICK never reaches `file_at` on any machine,
+because `mmd_track` returns early when `StillDown()` is false and only
+records the press for the idle calibration. The pairing failure is the
+IDLE walk's, and that is where it was instrumented.
+
+The code does not depend on the answer either way: the vector is
+remembered against the folder it was measured in and used nowhere
+else.
 
 ### The same drag, through the system's own Drag Manager
 

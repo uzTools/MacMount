@@ -2448,9 +2448,9 @@ and that is a wrong answer where a refusal costs a sweep.
 **The vector is remembered against the FOLDER it was measured in.**
 Nothing says one vector holds for every window, and the run that would
 have said — `--placed --in-folder`, two placed icons in a folder's own
-window so that one press measures two windows at once — was built and run
-twice and could not answer: a folder's window did not pair with its
-folder in either order, so neither press reached `file_at`. So the code
+window so that one press measures two windows at once — was built and
+could not answer, because that window pairs with no folder at all (M72
+takes that apart). So the code
 stops depending on it. Elsewhere the catalog route stays silent and the
 heap answers, which is what happens everywhere today. `OPEN_ITEMS.md`
 §2.10 has both of those, the second corrected from "not seen" to seen.
@@ -2469,3 +2469,55 @@ under System 6 that is a desk accessory's code in the system heap, so it
 was run at the 1 MB floor before being believed (decision 34). Six bytes
 of that is the blob: the vector, and the folder it belongs to. The
 driver is untouched.
+
+
+## M72 — why a folder's window pairs with nothing, and two ways out that are not
+
+**A diagnosis, and the shipping cdev is byte for byte what it was.**
+`OPEN_ITEMS.md` §2.10 said a folder window opened on a volume the Finder
+had already read would have no answer, and carried it as unseen. M71 met
+it, and this takes it apart.
+
+**Which half fails.** `folder_of` keeps the last eight folders the Finder
+asked the File Manager about and matches one against the window's title.
+Instrumenting both halves — how many slots hold a folder, how many can be
+NAMED, the title's first four characters and the newest entry's — says it
+is not the comparison: at a press in a window titled `Inne…` the ring held
+**8** folders and **all 8** could be named. There was nothing to match.
+
+**Why there was nothing.** A bitmask of every `_HFSDispatch` selector the
+patch saw over a whole session reads 0x0300 on 7.0.1 — selectors 9 and 8,
+and no others ever. Opening the folder's window put not one call into the
+ring. It is the volume-window fact one level down: the Finder reads the
+catalog when it MOUNTS the volume, before the panel exists, and draws a
+window opened afterwards from what it already has. For a disk's own
+window the volume-name fallback hides this; a folder has no fallback.
+
+**Two ways out, both tried on the machine, both refused by it.**
+`PBOpenWD` looked right — a Finder opening a window might open a working
+directory for it, and that parameter block puts `ioWDDirID` at the same
+offset `CInfoPBRec` puts `ioDirID`, so one piece of code would catch both
+— and it is **never called at all** on 7.0.1; on 6.0.8 and 4.1 selectors
+1 and 7 appear only while the panel itself is asking. And the ring is not
+being consumed by our own calls: hushing the patch through the whole of
+the panel's null-event work left the same entries arriving at the same
+cadence, so they are the Finder's housekeeping. Both attempts were taken
+back out, and what they measured is in `MACOS-NOTES.md`.
+
+*And a correction, because it was written into three documents first.*
+"Neither press reached `file_at`" is true and the reason given for it was
+wrong. A CLICK never reaches `file_at` on any machine: `mmd_track`
+returns early when `StillDown()` is false — the Finder asks which window
+a quick press was in only after the mouse-up — and that path records the
+press for the idle calibration and returns (`step 94`; `step 92` is a
+press that was seen and never moved). A run that clicks an icon and
+concludes something about pairing has measured its own gesture. The
+pairing failure is the IDLE walk's, and that is where the instrument
+finally went.
+
+*Cost:* nothing. The diagnostic words, the selector bitmask and the
+switch that decides which `folder_of` call is worth recording all live
+behind `MM_DRAG_DIAG` — the switch in the blob rather than as a parameter,
+which is what keeps it out of the shipping build — and `make cdev`
+produces a cdev whose bytes are identical to M71's, checked by hash
+against a stashed tree.

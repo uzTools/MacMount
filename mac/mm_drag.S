@@ -147,6 +147,33 @@ MMD_PATCH:
 	| folder read is a run of calls naming the same folder, and without
 	| this the ring would hold one folder eight times over.
 
+#ifdef MM_DRAG_DIAG
+	| Which selectors are seen at all, as a bitmask: bit n for selector
+	| n, 0 to 15.  A folder whose window has just been opened does not
+	| turn up in the ring at all (OPEN_ITEMS.md 2.10), and the question
+	| that answers is whether the call that would have named it is one
+	| this patch never looks at.
+	move.w	%d0,%d2
+	cmp.w	#16,%d2
+	bcc	4f
+	lea	MMD_DG(%pc),%a1
+	cmp.w	#8,%d2
+	bcs	3f
+	sub.w	#8,%d2
+	bset	%d2,106(%a1)          | selectors 8 to 15, the high byte
+	bra	4f
+3:
+	bset	%d2,107(%a1)          | selectors 0 to 7, the low byte
+4:
+#endif
+
+	| Only PBGetCatInfo.  PBOpenWD was tried — a Finder opening a
+	| window for a folder might be expected to open a working directory
+	| for it first, and its parameter block puts the directory at the
+	| same offset — and it is not called at all: on System 7.0.1 the
+	| only selectors that ever reach this patch are 9 and 8, and on
+	| 6.0.8 and 4.1 selector 1 appears only while the PANEL is the one
+	| asking.  MACOS-NOTES.md has the run and the bitmask it read.
 	cmp.w	#kSelGetCatInfo,%d0
 	bne	1f
 	move.l	oDirID(%a0),%d1       | the folder
@@ -417,8 +444,11 @@ MMD_PAIRS:
  * flag, and the Makefile passes it to both halves of the sender.
  */
 #ifdef MM_DRAG_DIAG
+	.globl	MMD_DGNOTE
 	.globl	MMD_DG
 	.align	2
+MMD_DGNOTE:
+	.word	0                     | record the next folder_of failure
 MMD_DG:
-	.space	2 * 46
+	.space	2 * 54
 #endif

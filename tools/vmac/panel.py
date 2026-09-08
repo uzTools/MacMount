@@ -987,6 +987,29 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*INNER_SCREEN[system][0])
         mac.shot("inner-icon-clicked", settle=8.0)
 
+    def drop_inner_image():
+        """Drag an icon out of the FOLDER's window and onto the panel.
+
+        A click cannot ask this question and the run before this one
+        found out why: `mmd_track` returns early for a press whose button
+        is already up — `StillDown` is false by the time the Finder asks
+        which window the press was in — and all it does then is record
+        the click for the idle calibration to use later.  It never
+        resolves the window to a folder at all.  `step 94` in that run's
+        log is that path, twice.
+
+        A drag holds the button down, so the press goes the whole way:
+        the window is resolved, the folder behind it is looked up, and
+        `file_at` walks it.  Which is also the gesture the sender exists
+        for.
+        """
+        mac.drag(INNER_SCREEN[system][0][0], INNER_SCREEN[system][0][1],
+                 DROP_TARGET[system][0], DROP_TARGET[system][1],
+                 midshot="over-the-panel")
+        mac.shot("inner-dropped", settle=4.0)
+        mac.click(*DROP_TARGET[system])
+        mac.shot("panel-after-inner", settle=4.0)
+
     def click_placed_icon():
         """Press on the icon and let go, with no drag after it.
 
@@ -1942,6 +1965,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                     ("front", image_window_front),
                     ("inner", open_inner_window),
                     ("click", click_inner_icon),
+                    ("drop", drop_inner_image),
                     ("log", log_app)]
         return [("boot", boot),
                 ("volwindow", open_image_volume),

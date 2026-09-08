@@ -175,11 +175,24 @@ extern long          MMD_WIN;      /* the window drops are kept for */
 #ifdef MM_DRAG_DIAG
 extern short         MMD_DG[];
 /*
+ * Which call to `folder_of` is worth a record, set by the caller rather
+ * than passed as an argument: a parameter would be eighteen bytes of the
+ * SHIPPING cdev spent on something only a diagnostic build reads.
+ */
+extern short         MMD_DGNOTE;
+/*
  * Twenty-four for the sender, and four more for the OTHER door: what the
  * two handler installs answered, and how many times the system called
  * them.  A drag that does nothing looks the same whether the handlers
  * were refused or the Finder never sent one, and those are opposite
  * things to go and fix.
+ *
+ * And eight beyond those for a window that could not be paired with the
+ * folder it is showing: which window, what the ring held at the time,
+ * and how far down `folder_of` got — OPEN_ITEMS.md 2.10 again, where a
+ * folder's window pairs with nothing and no press in it is ever
+ * answered.  Latched on the FIRST failure, because the presses that
+ * follow one are on the desktop and would overwrite it.
  *
  * And sixteen more for the frame the catalog is written in —
  * `frame_probe` below, OPEN_ITEMS.md 2.10 — which are the only ones here
@@ -188,12 +201,14 @@ extern short         MMD_DG[];
  * the same measurement made on the SECOND folder, which is what says
  * whether the frame belongs to the Finder or to the window.
  */
-#define kDgWords  46
+#define kDgWords  54
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
 #define DG(i, v)  (MMD_DG[(i)] = (short)(v))
+#define DG_NOTE(v) (MMD_DGNOTE = (short)(v))
 #define DGINC(i)  (MMD_DG[(i)] = (short)(MMD_DG[(i)] + 1))
 #else
 #define DG(i, v)  ((void)0)
+#define DG_NOTE(v) ((void)0)
 #define DGINC(i)  ((void)0)
 #endif
 
@@ -400,12 +415,67 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
  * heuristic worth keeping unchecked, and this one had no check simply
  * because on System 6 it was never seen to be wrong.
  */
+#ifdef MM_DRAG_DIAG
+/*
+ * What a window that could not be paired looked like at the moment it
+ * could not be.
+ *
+ * Two things could be wrong and they are opposite: the ring never held
+ * the folder (the trap patch did not see the Finder read it), or it did
+ * and the name did not equal the window's title.  A count of what was in
+ * the ring, a count of what could be NAMED out of it, and the first four
+ * characters of both the title and the newest entry's name separate
+ * them.  Characters rather than a string because the log carries numbers.
+ *
+ * Only two callers ask for a record, which is what makes it readable: a
+ * press, and the FRONTMOST window of the idle walk.  The walk calls this
+ * for every window on every null event and failed 82 times in one run,
+ * so a record of the last failure was a record of the desktop.  The
+ * front window is the one the user is looking at and the one a press
+ * would land in, and it is where a window that pairs with nothing shows
+ * itself.
+ *
+ * There is no COUNT of failures any more: the idle walk fails on the
+ * front window on every null event, so a counter changed every time and
+ * the panel logs a word when it changes — it filled the driver's ring by
+ * itself and evicted everything the run was for.  What is here changes
+ * only when the answer does.
+ */
+static void note_unpaired(const unsigned char *title, short slots,
+                          short named, const unsigned char *newest,
+                          long newestDir)
+{
+    short two;
+
+    two = (short)(title[0] >= 4
+                  ? (short)(((unsigned short)title[3] << 8) | title[4])
+                  : 0);
+    MMD_DG[46] = (short)(title[0] >= 2
+                         ? (short)(((unsigned short)title[1] << 8) | title[2])
+                         : 0);
+    MMD_DG[47] = two;
+    MMD_DG[48] = slots;
+    MMD_DG[49] = named;
+    MMD_DG[50] = (short)(newest[0] >= 2
+                         ? (short)(((unsigned short)newest[1] << 8) | newest[2])
+                         : 999);
+    MMD_DG[51] = (short)(newestDir & 0xFFFFL);
+}
+#endif
+
 static long folder_of(WindowPeek w, short *vRefNum)
 {
     const unsigned char *title;
     short idx;
     short i;
     Str255 nm;
+#ifdef MM_DRAG_DIAG
+    Str255 newest;
+    long   newestDir = 0;
+    short  slots = 0, named = 0;
+
+    newest[0] = 0;
+#endif
 
     if (w->titleHandle == 0 || *w->titleHandle == 0)
         return 0;
@@ -465,8 +535,21 @@ static long folder_of(WindowPeek w, short *vRefNum)
 
         if (dir == 0 && vol == 0)
             continue;                   /* an empty slot, not a folder */
+#ifdef MM_DRAG_DIAG
+        slots = (short)(slots + 1);
+#endif
         if (name_of_dir(vol, dir, nm, &dir) != noErr)
             continue;
+#ifdef MM_DRAG_DIAG
+        named = (short)(named + 1);
+        if (newest[0] == 0) {
+            short c;
+
+            for (c = 0; c <= (short)nm[0] && c < 256; c++)
+                newest[c] = nm[c];
+            newestDir = dir;
+        }
+#endif
         if (!same_pstr(nm, title))
             continue;
 
@@ -514,6 +597,10 @@ static long folder_of(WindowPeek w, short *vRefNum)
             return kRootDirID;
         }
     }
+#ifdef MM_DRAG_DIAG
+    if (MMD_DGNOTE)
+        note_unpaired(title, slots, named, newest, newestDir);
+#endif
     return 0;
 }
 
@@ -2596,6 +2683,7 @@ void mmd_track(long packed)
             InvertRect(&r);
 
             MMD_ENABLE = 0;
+            DG_NOTE(1);
             dirID = folder_of(w, &vol);
             /*
              * No calibration here: file_at asks for one itself, once,
@@ -3586,11 +3674,17 @@ void mmd_idle(void)
     short      vol = 0;
     long       dir = 0;
 
+    /* The front window is the only one worth a diagnostic and it is the
+       first this loop reaches, so the flag is set once and cleared after
+       the first look: see note_unpaired.  Both of these vanish in an
+       ordinary build. */
+    DG_NOTE(1);
     for (w = *(WindowPeek *)kWindowListAddr; w != 0;
          w = (WindowPeek)w->nextWindow) {
         if (w->windowKind < 8 || w->refCon == 0)
             continue;
         dir = folder_of(w, &vol);
+        DG_NOTE(0);
         if (dir != 0)
             break;
     }

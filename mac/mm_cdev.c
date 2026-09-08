@@ -469,7 +469,7 @@ typedef struct {
      */
     Boolean     restorePending;
 #ifdef MM_DRAG_DIAG
-    short       diag[57];         /* the drag sender's state, last logged */
+    short       diag[65];         /* the drag sender's state, last logged */
 #endif
 
 #ifdef MM_DRAG_SPIKE
@@ -3916,7 +3916,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                  * resource — `make m68k` links it twice and compares the
                  * bytes, so it says so.
                  */
-                short now[57], i;
+                short now[65], i;
 
                 /*
                  * The ring lives in the driver, so a run that never
@@ -3928,7 +3928,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                     (void)mm_mac_open_driver(&pan->drvrRef);
 
                 mmd_diag(now);
-                for (i = 0; i < 57; i++) {
+                for (i = 0; i < 65; i++) {
                     if (now[i] == pan->diag[i])
                         continue;
                     pan->diag[i] = now[i];

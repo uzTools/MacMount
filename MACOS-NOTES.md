@@ -1965,6 +1965,59 @@ thirteen sweeps, and the photograph four seconds after the button came
 up still showed the sender's mark on the screen with the machine inside
 it. One calibration and one sweep per press now (`heap_item_at`).
 
+### A Finder does not ask the File Manager about a folder whose window it opens
+
+*Found on:* System 7.0.1, and the selectors on 6.0.8 and 4.1 as well.
+
+`mac/mm_drag.c` pairs a window with the folder it is showing by watching
+`_HFSDispatch` for `PBGetCatInfo` and keeping the last eight folders in a
+ring, then matching one of them against the window's title. It works for
+the Control Panels folder and it never worked for a folder made by the
+harness, so the two halves were instrumented: how many ring slots held a
+folder, how many of those could be NAMED, and the first four characters
+of the window's title and of the newest entry.
+
+**The ring is full and healthy and the folder is not in it.** At a press
+in a window titled `Inne…`, the ring held **8** folders and **all 8**
+could be named — so the name comparison was reached on every one of them
+and there was simply nothing to match. The newest was `MM…`, directory 2,
+the volume's root.
+
+**What the Finder does instead is nothing.** A bitmask of every
+`_HFSDispatch` selector the patch saw over a whole session reads
+**0x0300 on 7.0.1 — selectors 9 and 8, `PBGetCatInfo` and
+`PBGetFCBInfo`, and no others ever**. Opening the folder's window put not
+one call into it. This is the same fact as "opening a VOLUME's window
+asks the File Manager nothing" one level down: the Finder reads the
+catalog when it MOUNTS the volume, which is before the panel exists, and
+a window opened later is drawn from what it already has.
+
+*Two ways out were tried on the machine and neither is one.*
+`PBOpenWD` — a Finder might be expected to open a working directory for
+a window, and that block puts `ioWDDirID` at offset 48 where
+`CInfoPBRec` puts `ioDirID`, so one piece of code would have caught both
+— **is never called at all** on 7.0.1, and on 6.0.8 and 4.1 selectors 1
+and 7 light up only while the PANEL is the one asking the File Manager
+(they appear after a load, never before). And the ring is not being
+filled by our own calls: hushing the patch through the whole of the
+panel's null-event work left the same entries arriving at the same
+cadence, so `MM…`/2 and `Ex…`/21 are the Finder's own housekeeping.
+
+*How to make the run again:* `make cdev MAC_DEFS=-DMM_DRAG_DIAG` and
+`python3 tools/vmac/panel.py --system 7 --placed --in-folder`. `dg46`
+and `dg47` are the title's first four characters, `dg48` the ring slots,
+`dg49` how many could be named, `dg50`/`dg51` the newest entry, and
+`dg53` the selector bitmask.
+
+*And one thing about the gestures, because it cost two runs.* A CLICK
+never reaches any of this. `mmd_track` returns early when `StillDown()`
+is false — on System 7 the Finder asks which window a quick press was in
+only after the mouse-up — and that path records the click for the idle
+calibration and nothing else (`step 94`, and `step 92` for a press that
+was seen but never moved). So a run that clicks an icon and concludes
+anything about pairing has measured its own gesture. The pairing failure
+above is the IDLE walk's, which is where it was finally instrumented.
+
 ### Retro68 has no `Drag.h`, and the selectors must be transcribed
 
 The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,
