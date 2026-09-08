@@ -1,10 +1,9 @@
 /*
  * mm_drvr.c — the .MacMount device driver.
  *
- * A skeleton: it compiles, installs, keeps its state where a driver must,
- * and answers Control and Status correctly.  It does not mount anything
- * yet, and the places where the transfer path will go are marked rather
- * than guessed at.
+ * Presents an image file as a drive: a drive queue entry the File Manager
+ * can mount, and a Prime that serves its blocks by reading the host disk
+ * at the offsets the extent map composes.
  *
  * The rules this file lives under, none of which are style preferences:
  *
@@ -56,21 +55,9 @@
 #define kMMOrphanRefCode 1002   /* the image file of a mount that went */
 
 /*
- * The volume is presented in 512-byte blocks, because that is what the
- * File Manager expects and what HFS uses.
- *
- * This used to be a TODO(spike): an ISO 9660 volume has 2048-byte logical
- * blocks, and whether Apple's Foreign File Access would want them from us
- * decided whether ISO 9660 was a cheap reuse of Apple's stack or a full
- * external file system.  It is answered, on the machine: with Foreign
- * File Access and ISO 9660 File Access installed, an ISO 9660 volume
- * mounts on this drive queue entry and the File Manager reads a file out
- * of it, with the presentation below unchanged.  A 2048-byte logical
- * block is four of ours, so a translator asking for whole ones is already
- * asking for something we can serve.  VERIFIED.md has the runs.
- *
- * It stays a named constant anyway.  It costs nothing, and the next
- * translator to meet this driver may not be that one.
+ * The volume is presented in 512-byte blocks: what the File Manager
+ * expects and what HFS uses.  A translator wanting 2048-byte logical
+ * blocks, as ISO 9660 does, is asking for four of ours.
  */
 #define kMMPresentedBlockSize  MM_VBLOCK_BYTES
 
@@ -83,9 +70,8 @@
  * to it needs nothing at all.  Mark number `which` is a block down
  * the right-hand edge.
  *
- * This is scaffolding, and it is here rather than in a comment because
- * "the driver was never called" and "the driver never returned" look
- * identical from the far side of a machine that has stopped.
+ * Scaffolding: "the driver was never called" and "the driver never
+ * returned" look identical from the far side of a stopped machine.
  */
 #if MM_DRVR_SCREEN_MARKS
 static void drvr_mark(short which)
@@ -178,10 +164,9 @@ static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
  * until the machine is restarted, which is what this whole mechanism
  * exists to prevent.
  *
- * A number that will not fit is dropped rather than allowed to overwrite
- * one already waiting.  It cannot happen — there are as many slots as
- * mounts and a mount must be torn down to fill one — and if it ever does,
- * leaking a reference number beats closing somebody else's file.
+ * A number that will not fit is dropped rather than overwriting one
+ * already waiting: leaking a reference number beats closing somebody
+ * else's file.  There are as many slots as mounts, so it cannot happen.
  */
 static void drvr_park_orphan(MMDriver *st, int16_t refNum)
 {
@@ -249,22 +234,15 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
     /*
      * How many mounts this machine gets, decided by asking it.
      *
-     * Every slot is a whole composed extent map, so four of them are
-     * about four kilobytes of System 6 system heap that is spent at Open
-     * whether or not anybody mounts anything (decision 34: an unreachable
-     * field is not free, because the block is made once and never grown).
-     * A Macintosh Plus at the 1 MB floor shares that heap with the Finder
-     * and the control panel and may not have it.
+     * Every slot is a whole composed extent map, so the slots are
+     * kilobytes of System 6 system heap spent at Open whether or not
+     * anybody mounts anything, and the floor shares that heap with the
+     * Finder.  So the count is not a constant and not a version test and
+     * not FreeMem, which reports the zone it feels like rather than the
+     * one NewPtrSysClear will use: ask for the block, and come down by one
+     * if the heap says no (decision 13).
      *
-     * So the count is not a constant and not a version test and not
-     * FreeMem, which reports the zone it feels like rather than the one
-     * NewPtrSysClear will use: the block is simply asked for, and if the
-     * heap says no the request comes down by one and is asked again.  That
-     * is decision 13 in its plainest form — the machine answers, and a
-     * machine with room for one mount gets exactly what shipped before
-     * this.
-     *
-     * It also survives the failure that is not exhaustion: the system heap
+     * Asking also survives the failure that is not exhaustion — the heap
      * fragments, so a smaller block can succeed where a larger one failed
      * with the same free total (MACOS-NOTES.md).
      */
@@ -275,12 +253,11 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
             Ptr spare;
 
             /*
-             * Room for the slots is not the question.  The question is
-             * whether taking them leaves the File Manager enough to mount
-             * a volume in, and the way to ask is to ask FOR it: one
-             * allocation of the reserve, given straight back.  NewPtrSys
-             * rather than FreeMem or MaxBlock, because those report a
-             * zone and this reports the answer.
+             * Room for the slots is not the question; whether taking them
+             * leaves the File Manager enough to mount a volume in is.  Ask
+             * for the reserve and give it straight back — NewPtrSys rather
+             * than FreeMem or MaxBlock, which report a zone rather than an
+             * answer.
              */
             if (slots == 1)
                 break;
@@ -349,19 +326,17 @@ short mm_drvr_close(ParmBlkPtr pb, DCtlPtr dce)
  * Toolbox.
  *
  * The work is in mm_transfer.c rather than here, because there it can be
- * run — over real images, scattered across a synthetic disk, with every
- * byte checked.  What is left in this file is the parameter block and the
- * one call into the host disk's driver.
+ * run over real images with every byte checked.  What is left in this
+ * file is the parameter block and the one call into the host's driver.
  */
 /*
- * The one call into the host disk's own driver: whole blocks at a block
- * number, which is all a disk driver offers and all the transfer engine
- * asks for.  A Device Manager call, never a File Manager one — the File
- * Manager is not reentrant and we are inside it.
+ * That one call: whole blocks at a block number, which is all a disk
+ * driver offers and all the transfer engine asks for.  A Device Manager
+ * call, never a File Manager one — the File Manager is not reentrant and
+ * we are inside it.
  *
  * ioVRefNum carries the DRIVE number.  One driver serves several drives,
- * and leaving it unset reads from whichever the stack happened to name;
- * that cost an afternoon on the emulator before it cost anything worse.
+ * so leaving it unset reads from whichever the stack happened to name.
  */
 static void drvr_fill_host_pb(MMMount *mnt, const MMReadRequest *req,
                               const void *buffer)
@@ -410,9 +385,8 @@ static MMStatus drvr_read_blocks(void *ctx, uint32_t firstBlock,
  * The device, rebuilt on every Prime.
  *
  * It points at the mount, which is where the host driver's reference
- * numbers live, so it cannot be built once at mount time and kept — or
- * rather it could, and the reason it is not is that it was not before
- * either, and one place that fills it in is one place to get it wrong.
+ * numbers live.  One place fills it in, which is one place to get it
+ * wrong.
  */
 static void drvr_setup_device(MMMount *mnt)
 {
@@ -434,16 +408,14 @@ static void drvr_setup_device(MMMount *mnt)
 /*
  * The asynchronous form.
  *
- * Written because a synchronous call is wrong the moment the driver is
- * entered at interrupt time: it spins forever waiting for a completion
- * that cannot run.  It is also wrong in a quieter way — a caller who asks
- * for an asynchronous read is blocked anyway.
+ * A synchronous call is wrong the moment the driver is entered at
+ * interrupt time: it spins forever waiting for a completion that cannot
+ * run.
  *
- * There is no Deferred Task Manager to finish in.  `_DTInstall` resolves
- * to `_Unimplemented` on a Macintosh Plus under System 6.0.8, probed on
- * the machine rather than inferred from a ROM version (`MACOS-NOTES.md`).
- * So the completion routine does the work itself and calls IODone, which
- * is legal at interrupt time and is what IODone is for.
+ * There is no Deferred Task Manager to finish in — `_DTInstall` resolves
+ * to `_Unimplemented` on a Macintosh Plus under System 6.0.8
+ * (`MACOS-NOTES.md`).  So the completion routine does the work itself and
+ * calls IODone, which is legal at interrupt time and is what it is for.
  */
 /*
  * Declared as an object rather than a function, which is what it is: an
@@ -514,18 +486,11 @@ static long drvr_pump(MMMount *mnt)
         mnt->inIssue  = 0;
 
         /*
-         * A POSITIVE result is not a failure.  It is ioInProgress, and it
-         * is what a host driver returns when it has taken the request and
-         * will finish it later — which is the whole of the case this
-         * branch exists for.
-         *
-         * Treating it as an error settled our own request with 1 as its
-         * result, and 1 is what a caller spinning on ioResult reads as
-         * "not finished yet": the read never completed, the machine hung,
-         * and the driver believed it had done its job — `busy` back to 0
-         * and `nDeferred` still 0.  Nothing on Mini vMac could show this,
-         * because nothing there defers; it took a host written to answer
-         * late (testdrvr/mm_defer.c) to reach it at all.
+         * A POSITIVE result is not a failure.  It is ioInProgress: the
+         * host driver has taken the request and will finish it later,
+         * which is the whole of the case this branch exists for.
+         * (ARCHAEOLOGY.md — treating it as an error hung the machine
+         * while the driver believed it had finished.)
          */
         if (err < noErr)
             return drvr_settle(mnt, err, 0);
@@ -754,10 +719,8 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     /*
      * Every mount is write-protected, and one that asks not to be is
      * refused here rather than quietly becoming read/write on the user's
-     * image.  That is what makes "the driver cannot write to the base" a
-     * property of the code rather than of everybody remembering it, and
-     * it is the same refusal that used to read "a writable mount must
-     * arrive with a shadow": the shadow is parked, the refusal is not.
+     * image.  That makes "the driver cannot write to the base" a property
+     * of the code rather than of everybody remembering it.
      */
     if (spec->writeProtected == 0)
         return (short)paramErr;
@@ -793,51 +756,20 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     /*
      * The four bytes the Disk Driver reads at negative offsets from the
      * queue element, and the first two of the four steps a drive lives
-     * through.
+     * through: plugged in empty, disk put in, disk taken out, unplugged.
+     * Steps three and four are in drvr_unmount, in that order.
      *
-     * A real drive is PLUGGED IN empty, has a disk PUT INTO it, has the
-     * disk TAKEN OUT, and is UNPLUGGED.  This did two of those: the drive
-     * appeared with a disk already in it and vanished with the disk still
-     * in it, which is a life cycle no drive on the machine has.  So the
-     * entry is enqueued empty — diskInPlace = 0 and no size, because the
-     * size is a property of the disk and not of the drive — and the disk
-     * is inserted into it in a step of its own.  Steps three and four are
-     * in drvr_unmount, in that order and for the same reason.
+     * So the entry is enqueued with diskInPlace = 0 and no size — a size
+     * is a property of the disk, not of the drive — and the disk goes in
+     * below.
      *
-     * What this does NOT change is the value once a disk is in, which is
-     * where the risk was: 8 and only 8.  Announcing ours ejectable
-     * produces the eject call System 7 never sends us, and stops the
-     * floor at the drag, 3 of 3 — measured, in MACOS-NOTES.md under
-     * "Dragging the volume to the Trash needs diskInPlace to say
-     * NON-ejectable".  The ordering and the value have only ever been
-     * varied together, and it is the value that breaks System 6.
-     *
-     * diskInPlace = 8, "non-ejectable disk in place".  Both values were
-     * tried against a System 6 Finder and this is the one that makes
-     * decision 16 come true, which is the opposite of what its name
-     * suggests:
-     *
-     *   8   dragging the volume to the Trash unmounts it.
-     *   2   dragging the volume to the Trash does nothing at all.  The
-     *       volume stays exactly where it was.
-     *
-     * So the gesture decision 16 asks for works only with 8.  What
-     * reaches this driver afterwards is a separate question, it is not
-     * the same on the two systems, and both halves are measured:
-     *
-     *   System 6.0.8   the Trash produces an eject control call, so
-     *                  drvr_eject runs and takes the drive queue entry
-     *                  out.  Nothing is left over.
-     *   System 7.0.1   nothing reaches the driver at all.  The volume
-     *                  goes and the entry survives with no volume on it,
-     *                  which is what the panel reports and what its
-     *                  Unmount button then clears.
-     *
-     * Which is why drvr_eject treats nsvErr as success: by the time an
-     * eject arrives the volume may already be gone, and refusing to
-     * remove the entry then would strand the one mount slot there is.
-     * MACOS-NOTES.md has the measurements, including the one this comment
-     * had backwards until a System 7 run reached the same row.
+     * ONCE A DISK IS IN, the value is 8, "non-ejectable disk in place",
+     * and it reads as a violation of decision 16 without being one: with
+     * 8 the Finder's Trash unmounts the volume, and with 2, the ejectable
+     * value, the drag does nothing at all.  Both were measured on a
+     * System 6 Finder (MACOS-NOTES.md, "Dragging the volume to the Trash
+     * needs diskInPlace to say NON-ejectable"); ARCHAEOLOGY.md has what
+     * each system does afterwards.  Do not change it to 2.
      */
     mnt->driveFlags[0] = mnt->writeProtected ? 0x80u : 0x00u;
     mnt->driveFlags[1] = 0;               /* no disk in it yet */
@@ -883,19 +815,14 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
     OSErr err;
 
     /*
-     * Steps three and four: take the disk out, and only then unplug the
-     * drive.  The volume itself is already gone — drvr_eject unmounts it
-     * first and returns before reaching here if that failed, and the
-     * panel's Unmount does it on its own side (decision 33) — so what is
-     * left is the drive, and it is emptied before it is removed for the
-     * same reason it was filled after it was added.
+     * Steps three and four: take the disk out, then unplug the drive.
+     * The volume is already gone — drvr_eject unmounts it first, and the
+     * panel's Unmount does it on its own side (decision 33).
      *
-     * Then remove the drive queue entry, and only then forget the mount.
-     * A queue the system still walks must never point at a slot we have
-     * declared free.  A Dequeue that fails leaves an entry behind that
-     * says it has no disk in it, which is a state a drive can be in;
-     * before there were four steps it would have left one insisting on a
-     * disk that had gone.
+     * Remove the queue entry before forgetting the mount: a queue the
+     * system still walks must never point at a slot we have declared
+     * free.  A Dequeue that fails then leaves an entry saying it has no
+     * disk in it, which is a state a drive can legitimately be in.
      */
     mnt->driveFlags[1]  = 0;              /* the disk comes out */
     mnt->drive.dQDrvSz  = 0;
@@ -929,12 +856,13 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
 /*
  * Eject and unmount are not the same thing, and conflating them strands
  * the user.  Ejecting a real floppy leaves the volume offline — dimmed
- * icon, and the system demanding the disk back on the next access — and
- * that state is meaningless for a virtual volume with no way out of it.
+ * icon, and the system demanding the disk back — which is meaningless for
+ * a virtual volume and has no way out of it.
  *
- * So an eject control call genuinely unmounts: it removes the drive queue
+ * So an eject control call genuinely unmounts, removes the drive queue
  * entry and leaves nothing behind.  If a file on the volume is still open
- * the unmount fails, and we report that rather than half-tearing-down.
+ * the unmount fails, and that answer is passed straight back rather than
+ * half-tearing-down.
  */
 static short drvr_eject(MMDriver *st, MMMount *mnt)
 {
@@ -943,35 +871,12 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
     mm_log_event(&st->log, "eject", mnt->driveNumber, 0);
 
     /*
-     * Genuinely unmount: tell the File Manager to let the volume go, then
-     * remove the drive queue entry and leave nothing behind.  Ejecting a
-     * real floppy would instead leave the volume offline — dimmed icon,
-     * and the system asking for a disk back — which is a state a virtual
-     * volume has no way out of.
-     *
-     * If a file on the volume is still open UnmountVol says so, and that
-     * answer is passed straight back rather than half-torn-down.
-     */
-    /*
-     * There used to be a refusal in front of this — a volume still
-     * mounted AND writable came back fBsyErr — and it went with the
-     * shadow (decision 36), because it was only ever about a writable
-     * volume.
-     *
-     * The hazard it guarded is decision 33 and has not gone away: the
-     * File Manager writes the master directory block on the way out of a
-     * DIRTY volume, and that write is a Prime request to this driver
-     * while this driver is inside a Control call, so the Device Manager
-     * queues it behind the Control that is waiting for it.  Measured on a
-     * Macintosh Plus under System 6.0.8, as a machine that stops with the
-     * report half drawn.
-     *
-     * Nothing this driver serves is writable now, so nothing is dirty,
-     * so there is nothing to wait for.  Put the refusal back with the
-     * shadow — and note that "is a volume mounted here" was answered by
-     * reading the VCB queue out of low memory, which is a read and not a
-     * File Manager call, and is legal here where PBUnmountVol only
-     * conditionally is.
+     * PBUnmountVol from inside a Control call is only safe while nothing
+     * this driver serves is writable.  The File Manager writes the master
+     * directory block on the way out of a DIRTY volume, and that write is
+     * a Prime request to a driver already inside a Control — the deadlock
+     * decision 33 is about.  A writable mount needs the guard that went
+     * with the shadow put back (ARCHAEOLOGY.md).
      */
     {
         ParamBlockRec pb;
@@ -1102,27 +1007,21 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
      *  +12   long   bytes the ring holds now           (out)
      *  +16   long   the size of the ring               (out)
      *
-     * Copied out rather than handed back as a pointer into dCtlStorage,
-     * for two reasons that are both about the caller's safety: the ring
-     * is written from a completion routine at interrupt time, so anything
-     * read straight out of it is a moving target; and the block is in the
-     * system heap, where an application has no business pointing.
+     * Copied out rather than handed back as a pointer into dCtlStorage:
+     * the ring is written from a completion routine at interrupt time, so
+     * anything read straight out of it is a moving target, and the block
+     * is in the system heap where an application has no business
+     * pointing.
      *
-     * Reading does NOT clear the ring.  A diagnostic that empties itself
-     * when looked at cannot be looked at twice, and the second look is
-     * usually the one that is being compared against something.
+     * Reading does NOT clear the ring — a diagnostic that empties itself
+     * when looked at cannot be looked at twice.  The last two numbers let
+     * the app say "showing 512 of 2048"; mm_log_read gives the NEWEST
+     * bytes when the caller's buffer is smaller, so a short buffer loses
+     * the beginning.
      *
-     * The last two numbers are what let the app say "showing 512 of 2048"
-     * rather than presenting the tail of a wrapped ring as the whole
-     * story.  mm_log_read gives the NEWEST bytes when the caller's buffer
-     * is the smaller one, so a short buffer loses the beginning, which is
-     * the end a reader can most afford to lose.
-     *
-     * A torn line is possible, and accepted: a completion routine may
-     * write into the ring between the length being taken and the bytes
-     * being copied.  Masking interrupts around the copy would make a
-     * diagnostic call change the timing of the thing being diagnosed,
-     * which is a worse bargain than an occasional broken line.
+     * A torn line is possible and accepted: masking interrupts around the
+     * copy would make a diagnostic change the timing of the thing being
+     * diagnosed.
      */
     if (csCode == kMMLogReadCode) {
         uint8_t *p   = (uint8_t *)&pb->cntrlParam.csParam[0];
@@ -1146,23 +1045,18 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
      * a reference number handed out twice is one that gets closed twice,
      * and by then it names somebody else's file.
      *
-     * ONE PER CALL, and 0 when there are no more.  With several volumes
-     * up there can be several waiting — the Finder can put them all away
-     * with nobody running to notice — so the caller asks again until it
-     * gets 0 rather than once and stopping.
-     *
-     * No mount is looked up first, deliberately — the drive this
-     * belonged to is gone, which is the whole reason there is anything
-     * to collect.
+     * ONE PER CALL, and 0 when there are no more: with several volumes up
+     * there can be several waiting, so the caller asks again until it gets
+     * 0.  No mount is looked up first — the drive this belonged to is
+     * gone, which is why there is anything to collect.
      */
     if (csCode == kMMOrphanRefCode) {
         uint8_t *p = (uint8_t *)&pb->cntrlParam.csParam[0];
 
-        /* Two longs, like the counters below: there is no 16-bit writer
-           in mm_bytes.h and two uses do not earn one.  The second was the
-           shadow file of a writable mount and is now always 0 — kept in
-           the reply so a caller written against either version reads the
-           same two longs and closes the same one file. */
+        /* Two longs: there is no 16-bit writer in mm_bytes.h and two uses
+           do not earn one.  The second was the shadow file of a writable
+           mount and is always 0 now, kept so that a caller written against
+           either version reads the same two longs. */
         mm_put_be32(p + 0, (uint32_t)(int32_t)drvr_take_orphan(st));
         mm_put_be32(p + 4, 0);
         return (short)noErr;
@@ -1172,11 +1066,9 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
      * Which read paths have actually run.  Four longs into csParam, which
      * is 22 bytes and holds them.
      *
-     * This exists because correct bytes prove nothing about which path
-     * produced them: a synchronous read and an asynchronous one that
-     * finished before Prime returned look identical from outside.  A
-     * probe that could not tell them apart would report success without
-     * having exercised what it was written for.
+     * Correct bytes prove nothing about which path produced them: a
+     * synchronous read and an asynchronous one that finished before Prime
+     * returned look identical from outside.
      */
     if (csCode == kMMPathsCode) {
         uint8_t *p;
@@ -1224,17 +1116,12 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
         sts->installed   = (SignedByte)mnt->driveFlags[2];
         sts->sides       = (SignedByte)mnt->driveFlags[3];
         /*
-         * The middle of a DrvSts is the drive queue element, and it has
-         * to be filled in.  csParam arrives holding whatever the caller
-         * last had in those 22 bytes, so leaving these five alone hands
-         * back a QUEUE LINK made of somebody else's stack — and qLink is
-         * a pointer that a caller walking the answer would follow.  The
-         * .Sony driver copies its own entry here; so does this.
-         *
-         * Found by dumping MountImage's machine and comparing its answers
-         * with ours field by field, chasing what turned out to be the
-         * `_PostEvent` defect (`VERIFIED.md`).  It is not what that hunt
-         * turned out to be about, and it was wrong regardless.
+         * The middle of a DrvSts is the drive queue element and has to be
+         * filled in.  csParam arrives holding whatever the caller last had
+         * in those 22 bytes, so leaving these five alone hands back a
+         * QUEUE LINK made of somebody else's stack — and qLink is a
+         * pointer a caller walking the answer would follow.  The .Sony
+         * driver copies its own entry here; so does this.
          */
         sts->qLink       = mnt->drive.qLink;
         sts->qType       = mnt->drive.qType;

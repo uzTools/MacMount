@@ -965,15 +965,17 @@ not fault on a misaligned word, and a G4 is not a 68000 at all. Every
 claim about alignment or about the 1 MB floor comes from the Plus and only
 from the Plus.
 
-The rest is in six files, and **you are not meant to read them all**.
+The rest is in seven files, and **you are not meant to read them all**.
 **Read `START-HERE.md` first** — a routing file holding no facts of its
 own, saying which section of which file a task needs, so that this file
 does not have to carry a second copy of that map. `VERIFIED.md` is what
 has actually been run, `MACOS-NOTES.md` the platform facts whose failure
 mode is a machine that stops, `OPEN_ITEMS.md` what is out of scope and
 what is missing, `PARKED.md` what was built and measured and then taken
-back out, `PROGRESS.md` what each milestone delivered, `README.md` how to
-build and run.
+back out, `PROGRESS.md` what each milestone delivered, `ARCHAEOLOGY.md`
+the run that measured a number or the approach that was abandoned — what
+used to sit inside a function and does not have to be read to understand
+it — and `README.md` how to build and run.
 
 Two of those are not task-scoped: check `VERIFIED.md` before claiming
 anything runs, and grep `MACOS-NOTES.md` before touching the driver or the
