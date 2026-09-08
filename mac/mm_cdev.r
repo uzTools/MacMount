@@ -368,37 +368,46 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
 };
 
 /* ------------------------------------------------------------------ */
-/* The disk to insert                                                  */
+/* What can be installed                                               */
 /* ------------------------------------------------------------------ */
 
 /*
- * What Install puts up when it has NOT found the files anywhere: which
- * files it wants, and one disk they came on, so that a user who has to
- * go and fetch one knows what they are fetching.
+ * The box the Install... button puts up: the things MacMount can copy
+ * into the System Folder for you, one row each, with what each one is
+ * for and where it is right now.
  *
- * It appears only in that case.  If the files are already installed, or
- * are on any volume that is mounted, the button does the work and this
- * box is never drawn — which is why its text asks for a disk to be put
- * in rather than for a file to be pointed at.
+ * ---- why it is a box at all now ----
  *
- * A DLOG and not an ALRT, and that is the change.  An alert is displayed
- * and waited on; this box keeps looking while it is up, and the way a
- * modal box does anything at all is ModalDialog handing null events to a
- * filter.  Alert has nowhere to put the filter's state.
+ * There used to be one thing to install, so the button installed it and
+ * this box appeared only when the files could not be found — a prompt to
+ * go and fetch a disk.  There are three things now, and no click can
+ * mean three; the user has to say which.  So the box IS the interface
+ * rather than a failure of it, and it stays up while several are
+ * installed one after another.
+ *
+ * ---- and it still keeps looking while it is up ----
+ *
+ * A DLOG and not an ALRT, unchanged and for the unchanged reason: an
+ * alert is displayed and waited on, while this box watches for a disk
+ * being put in, and the way a modal box does anything at all is
+ * ModalDialog handing null events to a filter.  Alert has nowhere to put
+ * the filter's state.
  *
  * The rectangle is in GLOBAL coordinates and it is placed on a 512 by
  * 342 screen: that is the Macintosh Plus, which is the machine to design
  * for.  A bigger screen leaves it up and to the left of centre, which is
  * where a Macintosh of the period put its dialogs anyway.
  *
- * The two variable parts arrive by ParamText — ^0 the file names, ^1 the
- * disk — and ^0 is built by mm_extfs_file_list in the core, where a test
- * can measure it.  The fixed words are here because that is where dialog
- * text belongs.
- *
  * ID 4064 rather than -4064: the negative one is the Control Panel's own
  * convention for the five resources it looks for by that number, and
  * putting an unrelated dialog there would be inviting the wrong lookup.
+ *
+ * Invisible in the DLOG and shown by the panel, which is not a detail:
+ * the rows are Geneva 9 (there are three lines of text per row and the
+ * system font fits about half of one), and the Dialog Manager draws
+ * static text in whatever font the port has AT THE MOMENT IT DRAWS.  A
+ * visible DLOG draws inside GetNewDialog, before anything can set the
+ * font.
  *
  * No default-button ring is drawn, and nothing is lost by it: a cdev is
  * called with initDev, hitDev and nulDev and never sees a keystroke, so
@@ -406,29 +415,109 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
  * (MACOS-NOTES.md, "A cdev has no keyboard").
  */
 resource 'DLOG' (4064, "MacMount install", purgeable) {
-    {86, 76, 276, 436},
-    dBoxProc, visible, noGoAway, 0x0, 4064, "", noAutoCenter
+    {70, 66, 298, 446},
+    dBoxProc, invisible, noGoAway, 0x0, 4064, "", noAutoCenter
 };
 
+/*
+ * ---- the shape, and why it is this one ----
+ *
+ * A list of things that can be installed, one row each, with the row's
+ * name, one line saying what it does, and what its state on THIS machine
+ * is.  Click a row; the buttons under the list act on it.
+ *
+ * That is Apple's Installer doing a Custom Install, reduced to what
+ * three items need — which is the period's answer to "several optional
+ * pieces, install the ones you want", and it is also the shape the
+ * panel behind this box already uses (decision 40).  The user has
+ * learned it once.
+ *
+ * NOT TICK BOXES, and the reason is one this program has already
+ * settled once: a tick box on a Macintosh shows a STATE that is on or
+ * off — the panel's own Locked box shows the image file's locked bit
+ * (decision 35) — and a tick box here would mean "please do this", two
+ * feet from one that means "this is so".  Worse, the state a user would
+ * read into it is the one the row already reports: installed or not.
+ * The Installer's own Custom Install used selection for exactly this
+ * reason.
+ *
+ * ---- what each row's three items are ----
+ *
+ * The name and the line under it are EMPTY here and written by the panel
+ * from the core's table (mm_pkg_title, mm_pkg_what).  That is the one
+ * fact in one place rule: the same table names the files the copy will
+ * look for, so a row cannot describe something the search is not going
+ * to want.  Fixed words in a DITL would be a second statement of it.
+ *
+ * The state at the right of the name is derived on the spot, every time
+ * the box redraws — decision 28 — and never remembered: the disk holding
+ * the files may be inserted while this box is up, which is the whole
+ * reason the box has a filter.
+ *
+ * ---- the numbers ----
+ *
+ * Three rows of 34 pixels from y=38, so the list ends at 140.  A fourth
+ * package means a fourth row HERE as well as in MMPackage, or a scroll
+ * bar and the panel's own arithmetic; the panel checks the two agree at
+ * the point it fills them in.
+ *
+ * The box is 380 by 228 on a 512 by 342 screen — the Macintosh Plus,
+ * which is the machine to design for.
+ */
 resource 'DITL' (4064, "MacMount install", purgeable) {
     {
+    /*  1 */ {182, 126, 202, 206}, Button    { enabled, "Choose\0xC9" },
+    /*  2 */ {182, 298, 202, 368}, Button    { enabled, "Done" },
+    /*  3 */ {182, 212, 202, 292}, Button    { enabled, "Install" },
+
     /*
-     * Both text items are given more lines than the text needs, because
-     * the thing that grows is inside them: ^0 is a list of three file
-     * names.  The first version of this box was two lines tall and ended
-     * "then find any file", with "on it." on a line that was never drawn
-     * — the same failure item 3 of the panel's own DITL is two lines
-     * deep to avoid, met again by the same route.
+     * Two lines, and they carry the one thing a user has to be told
+     * before they press anything: none of this is MacMount's, and
+     * MacMount has not got it — they supply the disk.
      */
-    /*  1 */ {153, 268,  173, 338}, Button    { enabled, "Choose\0xC9" },
-    /*  2 */ {153, 178,  173, 248}, Button    { enabled, "Cancel" },
-    /*  3 */ { 10,  20,   72, 340}, StaticText{ disabled,
-                 "MacMount needs three files that come with Apple's "
-                 "CD-ROM software:  ^0" },
-    /*  4 */ { 76,  20,  145, 340}, StaticText{ disabled,
-                 "Insert the disk they are on \0xD0 Apple\0xD5s is "
-                 "labelled \0xD2^1\0xD3 \0xD0 and MacMount will find "
-                 "them. Or click Choose\0xC9 to point at them yourself." }
+    /*  4 */ {  8,  12,  34, 368}, StaticText{ disabled,
+                 "None of these is part of MacMount. It copies them in "
+                 "from a disk of yours." },
+
+    /*
+     * The list's own item: ENABLED and BEFORE the rows, so that it
+     * catches every click inside the list including the ones that land
+     * on a row's text.  Which row is arithmetic on the mouse, which the
+     * modal filter keeps for it.  Same construction as the panel's
+     * kListHit, for the same reason.
+     */
+    /*  5 */ { 38,  12, 140, 368}, UserItem  { enabled },
+
+    /* ---- row 0, at y=38 ---- */
+    /*  6 */ { 41,  18,  54, 208}, StaticText{ disabled, "" },
+    /*  7 */ { 41, 212,  54, 362}, StaticText{ disabled, "" },
+    /*  8 */ { 55,  18,  68, 362}, StaticText{ disabled, "" },
+    /* ---- row 1, at y=72 ---- */
+    /*  9 */ { 75,  18,  88, 208}, StaticText{ disabled, "" },
+    /* 10 */ { 75, 212,  88, 362}, StaticText{ disabled, "" },
+    /* 11 */ { 89,  18, 102, 362}, StaticText{ disabled, "" },
+    /* ---- row 2, at y=106 ---- */
+    /* 12 */ {109,  18, 122, 208}, StaticText{ disabled, "" },
+    /* 13 */ {109, 212, 122, 362}, StaticText{ disabled, "" },
+    /* 14 */ {123,  18, 136, 362}, StaticText{ disabled, "" },
+
+    /*
+     * The line that changes: what to do about the row that is selected,
+     * and after a click, what the click did.  Two lines, because the
+     * longest of them names a disk in quotation marks and a StaticText
+     * that is handed more than it holds draws NOTHING after the wrap
+     * (MACOS-NOTES.md).
+     */
+    /* 15 */ {146,  12, 172, 368}, StaticText{ disabled, "" },
+
+    /*
+     * The frame, the rules between the rows, and the inversion of the
+     * selected one.  LAST, which is what lets it invert: items are drawn
+     * in item order, so this runs after the rows' text and inverting
+     * gives white on black.  Disabled, so it catches none of the clicks
+     * item 5 exists to catch.
+     */
+    /* 16 */ { 38,  12, 140, 368}, UserItem  { disabled }
     }
 };
 

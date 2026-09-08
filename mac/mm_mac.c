@@ -2254,9 +2254,9 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  * Two lists would be one list and a way for the prompt to send the user
  * after a file this code is not looking for.
  */
-static void extfs_name(short i, Str255 out)
+static void extfs_name(uint16_t pkg, short i, Str255 out)
 {
-    const char *c = mm_extfs_file_name((uint16_t)i);
+    const char *c = mm_pkg_file_name(pkg, (uint16_t)i);
     unsigned char n = 0;
 
     while (c[n] != '\0' && n < 63)
@@ -2501,8 +2501,8 @@ static OSErr extfs_destination(short *vRefOut, long *dirOut)
     return noErr;
 }
 
-MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
-                                      MMMacWork *work, OSErr *errOut)
+MMInstallOutcome mm_mac_install_pkg(uint16_t pkg, short vRefNum, long dirID,
+                                    MMMacWork *work, OSErr *errOut)
 {
     short dstVRef = 0;
     long  dstDir   = 0;
@@ -2527,12 +2527,12 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
     /* Walked to its end rather than counted against a constant: the list
        is the core's, and a constant here would be a second statement of
        how long it is. */
-    for (i = 0; mm_extfs_file_name((uint16_t)i)[0] != '\0'; i++) {
+    for (i = 0; mm_pkg_file_name(pkg, (uint16_t)i)[0] != '\0'; i++) {
         Str255 name;
         OSErr  err;
 
         wanted++;
-        extfs_name(i, name);
+        extfs_name(pkg, i, name);
 
         /* Already there: left exactly as it is.  A newer copy on the
            user's disk is not a reason to replace a working extension
@@ -2582,28 +2582,28 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
  * candidate is found by looking, and then it has to survive a test that
  * has nothing to do with how it was found.
  */
-static Boolean extfs_set_here(short vRefNum, long dirID)
+static Boolean extfs_set_here(short vRefNum, long dirID, uint16_t pkg)
 {
     short i;
 
-    for (i = 0; mm_extfs_file_name((uint16_t)i)[0] != '\0'; i++) {
+    for (i = 0; mm_pkg_file_name(pkg, (uint16_t)i)[0] != '\0'; i++) {
         Str255 name;
 
-        extfs_name(i, name);
+        extfs_name(pkg, i, name);
         if (extfs_finfo(vRefNum, dirID, name, 0) != noErr)
             return false;
     }
     return true;
 }
 
-Boolean mm_mac_extfs_installed(void)
+Boolean mm_mac_pkg_installed(uint16_t pkg)
 {
     short vRef = 0;
     long  dir  = 0;
 
     if (extfs_destination(&vRef, &dir) != noErr)
         return false;
-    return extfs_set_here(vRef, dir);
+    return extfs_set_here(vRef, dir, pkg);
 }
 
 Boolean mm_mac_volume_index(short index, short *vRefOut)
@@ -2621,6 +2621,38 @@ Boolean mm_mac_volume_index(short index, short *vRefOut)
         return false;
     *vRefOut = hpb.volumeParam.ioVRefNum;
     return true;
+}
+
+/*
+ * What a volume is called, asked by reference number rather than by
+ * index.
+ *
+ * The box that installs things keeps the reference number of the volume
+ * a package's files were found on, and shows the NAME in the row --
+ * "On \"Macintosh CD-ROM Setup\"" is what a user can compare against
+ * the disk in their hand, and a number is not.  Asked again at every
+ * redraw rather than kept beside the number, because a name is a
+ * description and this program does not remember descriptions (decision
+ * 28); it also costs one File Manager call in application context, at
+ * the moment somebody is reading the box.
+ *
+ * ioVolIndex 0 with a reference number is the form that means "this
+ * volume", where a positive index means "the nth".  A volume that has
+ * gone away answers with an error, which is the caller's cue that the
+ * disk it found the files on has been ejected.
+ */
+Boolean mm_mac_volume_name(short vRefNum, StringPtr nameOut)
+{
+    HParamBlockRec hpb;
+
+    if (nameOut == 0)
+        return false;
+    nameOut[0] = 0;
+    hpb.volumeParam.ioCompletion = 0;
+    hpb.volumeParam.ioNamePtr    = nameOut;
+    hpb.volumeParam.ioVRefNum    = vRefNum;
+    hpb.volumeParam.ioVolIndex   = 0;
+    return (Boolean)(PBHGetVInfoSync(&hpb) == noErr);
 }
 
 /*
@@ -2648,7 +2680,7 @@ Boolean mm_mac_volume_index(short index, short *vRefOut)
 #define kExtfsRootDirID  2L      /* fsRtDirID: the root of an HFS volume */
 #define kExtfsDirBit     0x10    /* ioFlAttrib bit 4: this entry is one  */
 
-Boolean mm_mac_find_extfs(short vRefNum, long *dirOut)
+Boolean mm_mac_find_pkg(short vRefNum, uint16_t pkg, long *dirOut)
 {
     long  dir[kExtfsScanDepth];
     short idx[kExtfsScanDepth];
@@ -2660,7 +2692,7 @@ Boolean mm_mac_find_extfs(short vRefNum, long *dirOut)
 
     dir[0] = kExtfsRootDirID;
     idx[0] = 1;
-    if (extfs_set_here(vRefNum, dir[0])) {
+    if (extfs_set_here(vRefNum, dir[0], pkg)) {
         *dirOut = dir[0];
         return true;
     }
@@ -2686,7 +2718,7 @@ Boolean mm_mac_find_extfs(short vRefNum, long *dirOut)
             continue;                   /* a file; only folders are walked */
         if (++walked > kExtfsScanDirs)
             return false;
-        if (extfs_set_here(vRefNum, cpb.dirInfo.ioDrDirID)) {
+        if (extfs_set_here(vRefNum, cpb.dirInfo.ioDrDirID, pkg)) {
             *dirOut = cpb.dirInfo.ioDrDirID;
             return true;
         }

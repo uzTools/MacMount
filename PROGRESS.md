@@ -892,7 +892,8 @@ cap that is the wrong ruler for a two-line item.
 
 **The button.** MacMount cannot ship Apple's three files, so it does what
 every period installer that said "insert Disk 2" did.
-`mm_mac_install_extfs` copies in application context, allocating nothing,
+`mm_mac_install_pkg` (named for Apple's files alone until the box
+became a list) copies in application context, allocating nothing,
 both forks with type and creator intact; `extfs_destination` asks whether
 `_FindFolder` is there rather than what the system version is.
 
@@ -1303,9 +1304,12 @@ other is to run it.
 
 The box was asking somebody to go and find something the program could
 recognise on sight, in a folder structure it could walk itself. Now it
-walks it: `mm_mac_find_extfs` searches one volume for a directory holding
+walks it: `mm_mac_find_pkg` searches one volume for a directory holding
 the set, `mm_mac_volume_index` walks the volumes, and
-`mm_mac_extfs_installed` asks the question that comes first. Three
+`mm_mac_pkg_installed` asks the question that comes first. (All three
+took a package argument later, when there was more than one thing to
+install; they are named here as they are now, because a name that is not
+in the tree sends a reader looking for code that is not there.) Three
 behaviours, and only the last has a box in it.
 
 **The check is the whole design.** A folder is taken only if it holds all

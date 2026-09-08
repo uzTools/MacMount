@@ -248,41 +248,43 @@ const char *mm_install_text(MMInstallOutcome o)
 {
     switch (o) {
     case kMMInstallDone:
-        return "Installed. Restart to use them.";
+        return "Installed. Restart to use it.";
     case kMMInstallPresent:
-        return "All three are installed already.";
+        return "It is installed already.";
     case kMMInstallPartial:
-        return "Only some were there. Restart, then find the rest.";
+        return "Only some of it was there. Restart, then find the rest.";
     case kMMInstallNotFound:
-        return "Those three files are not on that disk.";
+        return "Its files are not on that disk.";
     default:
         return "";
     }
 }
 
 /*
- * The three files, in the order the panel names them and the order the
- * copy tries them.  One list, read by mac/mm_mac.c as well, so that what
- * the user is told to go and find is what will actually be looked for.
+ * ---- the packages, and why there is a table rather than a list ----
  *
- * **MFS FILE ACCESS DOES NOT BELONG IN THIS LIST**, and it was going to
- * be added until the list was read rather than remembered.  Every reader
- * walks it to the end and requires ALL of it: `extfs_set_here` takes a
- * folder only if every name is in it, which is decision 39 and is what
- * makes finding the files safe rather than a guess.  A fourth name that
- * is not on Apple's disk would make Apple's disk fail that test — the
- * automatic search would refuse the one folder it exists to find — and
- * `mm_mac_extfs_installed` would report false on a machine that has all
- * three installed.
+ * Every one of these is somebody else's file that MacMount can copy into
+ * the System Folder, and every one is a SET OF NAMES ALL OF WHICH MUST
+ * BE PRESENT.  That test is what makes the search safe rather than a
+ * guess (decision 39): a folder holding one of Apple's three is a
+ * fragment of an installer, and taking it would install out of the wrong
+ * folder.
  *
- * The distinction underneath: these three are APPLE'S, they arrive
- * together on a disk the user already has, and the panel copies them
- * because the user cannot be expected to know their names.  MFS File
- * Access is a separate product that arrives separately.  The panel names
- * it in the sentence a refused MFS mount produces (`mm_mount_hint_text`)
- * and does not go looking for it.
+ * **This is where MFS File Access came in from, and the argument that
+ * kept it out is the argument for the table.**  It could not be a fourth
+ * name beside Apple's three: every reader walks the list to the end and
+ * requires all of it, so a fourth name would have made Apple's own disk
+ * fail the test, the automatic search would have refused the one folder
+ * it exists to find, and a machine with all three installed would have
+ * reported false.  None of that is true of a second PACKAGE, whose test
+ * Apple's disk is never asked to pass.  The unit was wrong, not the
+ * membership.
+ *
+ * The order is the order of the rows in the box, and it is the order the
+ * user meets the problems in: a CD that will not mount, then an MFS
+ * floppy, then a drag that could be Apple's rather than ours.
  */
-const char *mm_extfs_file_name(uint16_t index)
+static const char *pkg_files_ffa(uint16_t index)
 {
     switch (index) {
     case 0:  return "Foreign File Access";
@@ -293,30 +295,139 @@ const char *mm_extfs_file_name(uint16_t index)
 }
 
 /*
- * The disk those three are known to arrive on, by the label written on
- * it — which is the thing a user can look at while holding one.
+ * Ours, and it is still not built or shipped with this program: the
+ * panel copies a file the user already has, exactly as it does Apple's,
+ * and knows nothing else about it.  One file, so the all-present test is
+ * a test on one name — which is weaker than Apple's three, and that is
+ * the honest position rather than a defect: a file of this name that is
+ * not the extension installs an inert file, which is what the paragraph
+ * above mm_mac_install_pkg says about Apple's too.
+ */
+static const char *pkg_files_mfs(uint16_t index)
+{
+    switch (index) {
+    case 0:  return "MFS File Access";
+    default: return "";
+    }
+}
+
+/*
+ * Apple's drag extension for System 7.0 and 7.1.
  *
- * ONE NAME, and there is no list behind it any more.  There was, with a
- * worklist for filling in every disk Apple ever shipped these files on,
- * and it was retracted: the panel finds the files itself now, on every
- * mounted volume and on anything inserted while its box is up, so
+ * TODO(spike): THE NAME IS THE WHOLE OF THIS PACKAGE AND IT IS NOT YET
+ * MEASURED.  It is here as one name because that is what the release is
+ * remembered as installing; if it also drops a second file, the set is
+ * wrong and the failure is silent in the direction that matters — the
+ * search finds a folder holding the one name and installs half a
+ * product.  Read the names off a copy of the disk before this is
+ * believed, and add what is there.  Until then the row is honest about
+ * what it will copy, because the box shows the names it is looking for.
+ */
+static const char *pkg_files_drag(uint16_t index)
+{
+    switch (index) {
+    case 0:  return "Macintosh Drag and Drop";
+    default: return "";
+    }
+}
+
+const char *mm_pkg_file_name(uint16_t pkg, uint16_t index)
+{
+    switch (pkg) {
+    case kMMPkgForeignFileAccess: return pkg_files_ffa(index);
+    case kMMPkgMFSFileAccess:     return pkg_files_mfs(index);
+    case kMMPkgDragAndDrop:       return pkg_files_drag(index);
+    default:                      return "";
+    }
+}
+
+/*
+ * The row's two lines.  The title is what the thing is called on the
+ * disk it comes on — a user hunting for it has to recognise it — and the
+ * line under it says what having it does, in the terms this program's
+ * user has the problem in: a disc that will not mount, a floppy that
+ * will not mount, a drag that works by patching traps.
+ */
+const char *mm_pkg_title(uint16_t pkg)
+{
+    switch (pkg) {
+    case kMMPkgForeignFileAccess: return "Foreign File Access";
+    case kMMPkgMFSFileAccess:     return "MFS File Access";
+    case kMMPkgDragAndDrop:       return "Macintosh Drag and Drop";
+    default:                      return "";
+    }
+}
+
+const char *mm_pkg_what(uint16_t pkg)
+{
+    switch (pkg) {
+    case kMMPkgForeignFileAccess:
+        return "Apple's. Mounts ISO 9660 and High Sierra discs.";
+    case kMMPkgMFSFileAccess:
+        return "Mounts MFS floppies on Mac OS 8 and 9.";
+    case kMMPkgDragAndDrop:
+        return "Apple's, for System 7.0 and 7.1: a real Drag Manager.";
+    default:
+        return "";
+    }
+}
+
+/*
+ * The disk a package is known to arrive on, by the label written on it —
+ * and "" where there is none to name, which is every package that is not
+ * Apple's.
+ *
+ * ONE NAME AND NEVER A LIST, and that is unchanged from when this
+ * answered for Apple's three alone: the panel finds the files itself, on
+ * every mounted volume and on anything inserted while its box is up, so
  * nothing is keyed on this name and nothing is decided by it.  It is one
  * example of the disk to go and find, for the user who has none of them
- * mounted and has to fetch one out of a drawer.  Naming every other disk
- * would be an unbounded list nothing reads.
+ * mounted and has to fetch one out of a drawer.
  *
- * Measured rather than remembered: it is the volume name of the 800K
- * image `tools/vmac/setup.sh` fetches, read off the disk — Apple's
- * CD-ROM software 5.0.1, December 1993, with the three files in a folder
- * called "CD-ROM Software" on it.  If it is ever replaced, replace it
- * with a volume name read off a disk the same way and not with the name
- * of an installer, of a folder inside one, or of the product on the box:
- * those three differ from it, and the volume name is the only one a user
- * can read off a disk they have mounted.
+ * Apple's was measured rather than remembered: it is the volume name of
+ * the 800K image `tools/vmac/setup.sh` fetches, read off the disk —
+ * Apple's CD-ROM software 5.0.1, December 1993, with the three files in
+ * a folder called "CD-ROM Software" on it.  If it is ever replaced,
+ * replace it with a volume name read off a disk the same way and not
+ * with the name of an installer, of a folder inside one, or of the
+ * product on the box: those three differ from it, and the volume name is
+ * the only one a user can read off a disk they have mounted.
+ *
+ * The empty ones are not gaps to be filled in later.  MFS File Access is
+ * a separate product that arrives on its own, and what a user has it on
+ * is their business; a name here would be a guess presented as a fact.
+ * The box says "insert the disk it is on" without naming one, which is
+ * the true sentence, and Choose... is the way through for a copy the
+ * scan does not reach.
+ *
+ * It must never become a table keyed on the system version either:
+ * Foreign File Access came with Apple's CD-ROM *drive* software and not
+ * with the System, so which disk a user has does not follow from what
+ * they are running.  That is decision 13's reasoning, and it is why the
+ * panel asks the disks rather than the version.
  */
+const char *mm_pkg_disk_name(uint16_t pkg)
+{
+    switch (pkg) {
+    case kMMPkgForeignFileAccess: return "Macintosh CD-ROM Setup";
+    default:                      return "";
+    }
+}
+
+/*
+ * What the rest of the program still calls Apple's three by.  One line
+ * each, delegating: the box that names the files it is looking for is
+ * built from the table above, and these exist so that a caller which
+ * only ever means Apple's does not have to say so twice.
+ */
+const char *mm_extfs_file_name(uint16_t index)
+{
+    return mm_pkg_file_name((uint16_t)kMMPkgForeignFileAccess, index);
+}
+
 const char *mm_extfs_disk_name(void)
 {
-    return "Macintosh CD-ROM Setup";
+    return mm_pkg_disk_name((uint16_t)kMMPkgForeignFileAccess);
 }
 
 /*

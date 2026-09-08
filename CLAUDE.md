@@ -81,7 +81,7 @@ System 6 to Mac OS 9.
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. Under System 6 without MultiFinder, launching an application quits the current one, so a cdev is the only viable form; from System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. One rectangle starting at x=87 serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, in `VERIFIED.md`. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of loaded images, one row each, with Unload and Mount, and what the state actually is. How many may be mounted at once is the machine's answer rather than ours — decision 40. |
-| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and does not install. Still no code of ours in this program for it, which is the point. ISO 9660 and **High Sierra** go through Apple's Foreign File Access — settled and run, on our synthetic drive queue entry, on a Macintosh Plus at the 1 MB floor. The "write our own external file system" fallback is cancelled; do not start it. |
+| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and offers to COPY IN from a disk of the user's, beside Apple's own files and by the same code (decision 43). Still no source of ours in this program for it, and still not built, shipped or versioned with it — carrying somebody else's file the last few inches is not sharing a library. ISO 9660 and **High Sierra** go through Apple's Foreign File Access — settled and run, on our synthetic drive queue entry, on a Macintosh Plus at the 1 MB floor. The "write our own external file system" fallback is cancelled; do not start it. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under Mac OS 9.2.2's own 68K emulator on a G4 — measured, not claimed. No native PPC driver: mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38). Writes go through the same map — synchronously — and never to the image; the shadow file they went to is **parked** (decision 36). |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -795,6 +795,39 @@ and what tells you when a new situation is the same shape.
     block (system heap, sized at Open), the caller's working memory
     (application heap, per visit) and the stack (borrowed, and the
     smallest of the three by an order of magnitude).
+
+43. **A button that installs one thing installs it; a button that
+    installs three has to ask which, and the asking is a list.** The
+    Install button copied Apple's three File Access files and put a box
+    up only when it could not find them. There are three packages now —
+    Apple's, MFS File Access, Apple's drag extension for System 7.0 and
+    7.1 — so the box is the way in rather than the failure of one, and it
+    is a **list with a selection**, the same shape as the panel behind it
+    (decision 40) and the shape Apple's own Installer used for a Custom
+    Install.
+
+    *Not tick boxes, and the reason is decision 35's.* A tick box on a
+    Macintosh shows a state that is on or off, and this panel already has
+    one that does — the image file's locked bit. A second one meaning
+    "please do this" would compete with the thing each row already
+    reports, which is whether the package is installed.
+
+    *What made three of them affordable is that the UNIT was wrong, not
+    the membership.* MFS File Access could not be a fourth name beside
+    Apple's three, because every reader requires ALL the names and a
+    fourth would have made Apple's own disk fail its own test. As a
+    second package with a name list of its own, it costs a table entry:
+    one search, one copy, one function asking one question about its
+    input (decision 23).
+
+    *And the rows say nothing they cannot ask the machine.* Installed,
+    the system has its own, found on a named disk, or not found — derived
+    at every redraw, because the disk may be inserted while the box is
+    up. Only the drag package can answer the second of those, from the
+    `Gestalt('drag')` `mac/mm_drag.c` already asks; MFS gets no such
+    claim, because the cheap ways to make it are version tests and a
+    wrong "you do not need this" talks a user out of the thing that would
+    have mounted their disk.
 
 ## Open questions — flag, do not guess
 

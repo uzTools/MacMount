@@ -635,10 +635,17 @@ short mm_mac_our_drives(short drvrRef, short *drives, short max);
 short mm_mac_volume_on_drive(short driveNum);
 
 /*
- * Copy Apple's three File Access files out of a disk the user picked and
- * into the System Folder.
+ * Copy one PACKAGE — the files of it that are not already there — out of
+ * a disk the user picked and into the System Folder.
  *
- * MacMount ships none of Apple's software and this does not change that:
+ * The package is an index into the core's table (MMPackage): Apple's
+ * three File Access files, MFS File Access, Apple's drag extension.  One
+ * function for all three, because the difference between them is a list
+ * of names and nothing else — a property of the data branching one
+ * function, which is decision 23 and not the duplication decision 12
+ * forbids.
+ *
+ * MacMount ships none of this software and this does not change that:
  * the user supplies their own copy — Apple's CD-ROM drive software — and
  * this carries it the last few inches, which is what every period
  * installer that said "insert Disk 2" was doing.  README.md has why
@@ -655,8 +662,8 @@ short mm_mac_volume_on_drive(short driveNum);
  * disk", which is not an error but an answer.  The copy takes the
  * caller's scratch and allocates nothing.
  */
-MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
-                                      MMMacWork *work, OSErr *errOut);
+MMInstallOutcome mm_mac_install_pkg(uint16_t pkg, short vRefNum, long dirID,
+                                    MMMacWork *work, OSErr *errOut);
 
 /*
  * And the half that means the user does not have to point at anything.
@@ -668,24 +675,29 @@ MMInstallOutcome mm_mac_install_extfs(short vRefNum, long dirID,
  * looks: every mounted volume, and anything the user inserts while the
  * box is up.
  *
- * mm_mac_extfs_installed asks the question first — are they already
- * where they would be copied to? — so that the common case answers
- * without a box at all.
+ * mm_mac_pkg_installed asks the question first — is this package
+ * already where it would be copied to? — which is what a row in the box
+ * says about itself before anybody presses anything.
  *
  * mm_mac_volume_index walks the mounted volumes, 1 upwards, and returns
  * false when there is no such volume, which is how a caller knows it has
  * seen them all.  A disk inserted later gets a reference number that was
- * not there before, which is how a caller notices it.
+ * not there before, which is how a caller notices it.  mm_mac_volume_name
+ * answers the same question by reference number instead of by index,
+ * which is what lets a row say WHICH disk its files were found on rather
+ * than only that they were.
  *
- * mm_mac_find_extfs searches ONE volume for a directory holding all
- * three, and all three is the point: a folder with one of the names in
- * it is not evidence of anything.  It allocates nothing, bounds both its
- * depth and the number of directories it will look at, and takes no
- * scratch — the names are asked for by name, three calls per directory.
+ * mm_mac_find_pkg searches ONE volume for a directory holding ALL of one
+ * package's names, and all of them is the point: a folder with one of
+ * the names in it is not evidence of anything.  It allocates nothing,
+ * bounds both its depth and the number of directories it will look at,
+ * and takes no scratch — the names are asked for by name, a call each
+ * per directory.
  */
-Boolean mm_mac_extfs_installed(void);
+Boolean mm_mac_pkg_installed(uint16_t pkg);
 Boolean mm_mac_volume_index(short index, short *vRefOut);
-Boolean mm_mac_find_extfs(short vRefNum, long *dirOut);
+Boolean mm_mac_volume_name(short vRefNum, StringPtr nameOut);
+Boolean mm_mac_find_pkg(short vRefNum, uint16_t pkg, long *dirOut);
 
 /* Whether the image file this panel holds open stays open after the
    panel closes -- false where the panel is a process of its own, which

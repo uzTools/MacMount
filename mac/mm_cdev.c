@@ -213,20 +213,47 @@
 #define MM_PANEL_LOG_EVENTS  3
 
 /*
- * The box Install puts up when it has NOT found the files, in
- * mac/mm_cdev.r.  ID 4064 rather than -4064: the negative number is the
- * Control Panel's own convention for the five resources it looks up by
- * it, and an unrelated dialog there would be inviting the wrong lookup.
+ * The box the Install button puts up, in mac/mm_cdev.r: a list of the
+ * things MacMount can copy into the System Folder, one row each.
  *
- * A DLOG and not an ALRT any more, and the reason is the whole change:
- * an alert is a thing that is displayed and waited on, and this box has
- * to keep working while it is up — it watches for a disk being put in.
+ * ID 4064 rather than -4064: the negative number is the Control Panel's
+ * own convention for the five resources it looks up by it, and an
+ * unrelated dialog there would be inviting the wrong lookup.
+ *
+ * A DLOG and not an ALRT, and the reason is the whole change: an alert
+ * is a thing that is displayed and waited on, and this box has to keep
+ * working while it is up — it watches for a disk being put in.
  * ModalDialog with a filter is how a modal box gets a null event, and
  * Alert cannot give the filter anywhere to keep what it has seen.
+ *
+ * ONE ROW PER PACKAGE, and the count is MMPackage's.  A row is three
+ * items — the name, what it is for, and what it is on this machine —
+ * and the rectangles are in the DITL, so a package added to the core
+ * needs a row added there in the same commit.  The check below is what
+ * makes that a build failure rather than a fourth package with nowhere
+ * to draw itself.
  */
-#define kInstallDlog      4064
-#define kInstallChooseBtn 1
-#define kInstallCancelBtn 2
+#define kChooseDlog       4064
+#define kChooseBtn        1      /* Choose\xC9, the manual route        */
+#define kDoneBtn          2
+#define kInstallDoBtn     3
+#define kChooseHead       4
+#define kChooseList       5      /* enabled, and before the rows        */
+#define kChooseRowBase    6
+#define kChooseRowItems   3
+#define kChooseRowName    0
+#define kChooseRowState   1
+#define kChooseRowWhat    2
+#define kChooseRowHeight  34
+#define kChooseItem(pkg, which) \
+    ((short)(kChooseRowBase + (pkg) * kChooseRowItems + (which)))
+#define kChooseSay        (short)(kChooseRowBase \
+                                  + kChooseRowItems * (short)kMMPkgCount)
+#define kChooseFrame      (short)(kChooseSay + 1)
+
+/* The DITL holds three rows.  A fourth package with no row would draw
+   nothing and be uninstallable, silently, which is why this is here. */
+typedef char mm_choose_row_count_check[(kMMPkgCount == 3) ? 1 : -1];
 
 /*
  * How many mounted volumes the scan remembers having looked at.  Past
@@ -2848,53 +2875,100 @@ static void do_unload(MMPanel *pan, short index)
 }
 
 /*
- * Copy Apple's three File Access files out of a disk of the user's into
- * the System Folder.  Why this is legitimate where bundling them is
- * not: nothing of Apple's is shipped, the user supplies their own copy,
- * and this carries it the last few inches.
+ * ---- the box, and why there is one now ----
  *
- * WHAT THE USER DOES IS INSERT A DISK.  That is the whole of it, and
- * usually not even that.  The panel knows the three names exactly, so
- * asking a user to go and find them — in somebody else's folder
- * structure, through Standard File, for files they have never heard of —
- * was work handed over for no reason.  So:
+ * There used to be one thing to install — Apple's three File Access
+ * files — so the button installed it, and a box appeared only when they
+ * could not be found.  There are three things now, so a click cannot say
+ * which, and the box IS the way in rather than a failure of it.  It
+ * stays up while several are installed one after another, which is what
+ * a user setting a machine up actually does.
  *
- *   already in place        nothing happens but the report; no box
- *   on something mounted    found and copied; no box
- *   on nothing mounted      the box, and it keeps looking while it is up
+ * ---- what the shape is, and what it is not ----
  *
- * The box names the three files and one disk they came on, because a
- * user who has to go and fetch one needs to know what they are fetching.
- * Cancel is the way out for whoever pressed the button to find out what
- * it did, and Choose… is the old route kept whole: Standard File, any
- * file on the disk, and the three looked for beside it.  It is what
- * answers a copy buried deeper than the scan will go, or on a volume
- * past the twelfth.
+ * A list of rows, a selection, and buttons under it that act on the
+ * selected one.  That is Apple's Installer doing a Custom Install,
+ * reduced to what three items need, and it is the shape the panel behind
+ * this box already uses (decision 40): the user has learned it once.
  *
- * A scan can be wrong in one direction only.  It accepts a folder that
- * holds ALL THREE names and nothing less (mm_mac_find_extfs), so what it
- * can do is miss — and missing lands the user exactly where the old
- * button left them, in front of the box, with Choose… under the pointer.
+ * It is not tick boxes.  A tick box on a Macintosh shows a state that is
+ * on or off — the panel's own shows the image file's locked bit — and a
+ * box here would mean "please do this" two feet from one that means
+ * "this is so".  It would also compete with the thing the row already
+ * reports, which is whether the package is installed.
+ *
+ * ---- everything in it is derived, every time ----
+ *
+ * Decision 28, and it has teeth here: the disk holding the files may be
+ * inserted while this box is up, and a row that had remembered "not
+ * found" would go on saying it.  So each row asks the machine — is it in
+ * the System Folder, does the system have its own, is it on something
+ * mounted — and the filter goes on asking while the box is open.
+ *
+ * ---- one package per null event ----
+ *
+ * The search walks up to kExtfsScanDirs directories of one volume
+ * looking for one package's set of names, and there are three sets.
+ * Doing all three at once, on a hard disk, would stop the box dead for
+ * as long as it took.  So a tick does ONE package on ONE volume and
+ * comes back, which is what keeps a modal box that is thinking from
+ * looking like a modal box that has hung.
  */
 typedef struct {
-    short seen[kInstallSeenVols];    /* volumes already looked at        */
-    short nSeen;
-    short foundVRef;                 /* 0 until the set is found         */
-    long  foundDir;
+    short   seen[kInstallSeenVols];  /* volumes finished with            */
+    short   nSeen;
+    short   atPkg;                   /* which package the next tick does */
+    short   foundVRef[kMMPkgCount];  /* 0 until that package is found    */
+    long    foundDir[kMMPkgCount];
+    Boolean here[kMMPkgCount];       /* already in the System Folder     */
+    Boolean moot[kMMPkgCount];       /* the system has its own           */
+    short   sel;                     /* the selected row, -1 for none    */
+    Point   hit;                     /* where the last mouse-down was    */
+    Boolean said;                    /* a report is up: leave it alone   */
 } MMInstallScan;
 
 /*
- * Every volume that has appeared since the last call, looked at once.
+ * Does this machine already have this, from somewhere that is not the
+ * folder we would copy into?
  *
- * Once is what the `seen` table buys: a volume that has been walked is
- * not walked again, so the cost of holding the box open is nothing until
- * a disk goes in, and a disk going in is a reference number that was not
- * there before.
+ * ONE package can answer, and the rest say nothing rather than guess.
+ * Apple's drag extension provides a Drag Manager, and whether there is
+ * one is a Gestalt call away — the same call mmd_install makes to decide
+ * whether to patch anything, asked in one place so that the two cannot
+ * disagree.
+ *
+ * TODO(spike): MFS has no probe of this shape and so has none here.  A
+ * System 6 or System 7 machine reads MFS in ROM and needs MFS File
+ * Access no more than it needs a second File Manager — but the cheap
+ * ways to find that out are version tests, which decision 13 forbids,
+ * and the honest test is to mount an MFS volume, which needs one.  A
+ * wrong "you do not need this" is worse than no claim at all: it is the
+ * panel telling a user not to install the thing that would have made
+ * their disk mount.  So the row says what the package does and lets them
+ * decide.
  */
-static Boolean scan_new_volumes(MMInstallScan *scan)
+static Boolean pkg_moot(uint16_t pkg)
 {
-    short index;
-    short vRef = 0;
+    if (pkg == (uint16_t)kMMPkgDragAndDrop)
+        return mmd_have_drag_manager();
+    return false;
+}
+
+/* What is in the System Folder, and what the system has of its own. */
+static void scan_machine(MMInstallScan *scan)
+{
+    short p;
+
+    for (p = 0; p < (short)kMMPkgCount; p++) {
+        scan->here[p] = mm_mac_pkg_installed((uint16_t)p);
+        scan->moot[p] = pkg_moot((uint16_t)p);
+    }
+}
+
+/* Is there a mounted volume this has not finished looking at? */
+static Boolean scan_done(const MMInstallScan *scan)
+{
+    short index, vRef = 0;
 
     for (index = 1; mm_mac_volume_index(index, &vRef); index++) {
         Boolean known = false;
@@ -2906,166 +2980,377 @@ static Boolean scan_new_volumes(MMInstallScan *scan)
                 break;
             }
         }
+        if (!known)
+            return (Boolean)(scan->nSeen >= kInstallSeenVols);
+    }
+    return true;
+}
+
+/*
+ * One package, on one volume, and then back.
+ *
+ * The volume is the first mounted one this has not finished with; the
+ * package is atPkg, which advances every call and takes the volume off
+ * the list when it wraps.  So a disk put in while the box is up is
+ * picked up on the tick after it appears, and a volume already looked at
+ * is never looked at twice — the cost of holding the box open is nothing
+ * until something changes.
+ *
+ * It returns true only when it FOUND something, which is the caller's
+ * cue to redraw.  Having merely done some work is not news.
+ */
+static Boolean scan_step(MMInstallScan *scan)
+{
+    short index, vRef = 0;
+
+    for (index = 1; mm_mac_volume_index(index, &vRef); index++) {
+        Boolean  known = false;
+        short    i;
+        long     dir = 0;
+        uint16_t pkg;
+
+        for (i = 0; i < scan->nSeen; i++) {
+            if (scan->seen[i] == vRef) {
+                known = true;
+                break;
+            }
+        }
         if (known)
             continue;
+        /*
+         * Past what it will look at.  Nothing here has ever met a
+         * Macintosh with twelve volumes mounted, and Choose… is the way
+         * out if one exists.
+         */
         if (scan->nSeen >= kInstallSeenVols)
-            continue;
-        scan->seen[scan->nSeen++] = vRef;
+            return false;
 
-        if (mm_mac_find_extfs(vRef, &scan->foundDir)) {
-            scan->foundVRef = vRef;
+        pkg = (uint16_t)scan->atPkg;
+        scan->atPkg++;
+        if (scan->atPkg >= (short)kMMPkgCount) {
+            scan->atPkg = 0;
+            scan->seen[scan->nSeen++] = vRef;
+        }
+        /* Nothing to look for: it is installed, the system has its own,
+           or it has already been found somewhere. */
+        if (scan->here[pkg] || scan->moot[pkg] || scan->foundVRef[pkg] != 0)
+            return false;
+        if (mm_mac_find_pkg(vRef, pkg, &dir)) {
+            scan->foundVRef[pkg] = vRef;
+            scan->foundDir[pkg]  = dir;
             return true;
         }
+        return false;
     }
     return false;
+}
+
+/*
+ * What one row says about itself, at the right of its name.
+ *
+ * Four states and no fifth: it is in, the system has its own, it is on a
+ * disk that is in the machine, or it has not been seen.  The third one
+ * NAMES THE DISK, because "on a disk somewhere" is not something a user
+ * can act on and "on Macintosh CD-ROM Setup" is — and the name is asked
+ * of the volume rather than kept, so a disk ejected since says so by
+ * failing.
+ */
+static void pkg_state_text(const MMInstallScan *scan, short pkg,
+                           unsigned char *out, short width)
+{
+    Str255 vol;
+
+    if (scan->here[pkg]) {
+        pset(out, "Installed.");
+        return;
+    }
+    if (scan->moot[pkg]) {
+        pset(out, "You have it.");
+        return;
+    }
+    if (scan->foundVRef[pkg] != 0
+        && mm_mac_volume_name(scan->foundVRef[pkg], vol)) {
+        /*
+         * The quotes and the "On " cost about 34 pixels, so the NAME is
+         * cut to what is left rather than the whole line being cut —
+         * which would take the closing quote off and leave a sentence
+         * reading as though the name went on.
+         */
+        fit_line(vol, (short)(width - 34));
+        pset(out, "On \xD2");
+        pcatp(out, vol);
+        pcat(out, "\xD3");
+        return;
+    }
+    pset(out, "Not found.");
+}
+
+/*
+ * The line under the list: what to do about the selected row.
+ *
+ * It is the reason beside a disabled control, which decision 3 asks for
+ * and which this box needs three of — Install is grey because the thing
+ * is already in, because the system has its own, or because nothing has
+ * been found to copy from, and those want different sentences.
+ *
+ * `said` is what stops it overwriting a report.  After an install the
+ * line says what happened, and a disk arriving on the next tick must not
+ * wipe that away before it has been read; the next click on a row clears
+ * it.
+ */
+static void chooser_say(DialogPtr dlg, const MMInstallScan *scan)
+{
+    Str255 s, vol;
+    short  pkg = scan->sel;
+
+    if (scan->said)
+        return;
+
+    if (pkg < 0) {
+        pset(s, "Click one of them, then Install.");
+    } else if (scan->here[pkg]) {
+        pset(s, "It is in the System Folder already. Restart if you have "
+                "just put it there.");
+    } else if (scan->moot[pkg]) {
+        pset(s, "This system has one of its own, so there is nothing to "
+                "install.");
+    } else if (scan->foundVRef[pkg] != 0
+               && mm_mac_volume_name(scan->foundVRef[pkg], vol)) {
+        pset(s, "Install copies it in from \xD2");
+        pcatp(s, vol);
+        pcat(s, "\xD3. Restart afterwards.");
+    } else {
+        pset(s, "Insert the disk it is on and MacMount will find it");
+        if (mm_pkg_disk_name((uint16_t)pkg)[0] != '\0') {
+            pcat(s, " \xD0 Apple\xD5s is labelled \xD2");
+            pcat(s, mm_pkg_disk_name((uint16_t)pkg));
+            pcat(s, "\xD3");
+        }
+        pcat(s, ". Or Choose\xC9 to point at it.");
+    }
+    set_text(dlg, 0, kChooseSay, s);
+}
+
+/*
+ * Everything the box shows, from the machine, in one place.
+ *
+ * The two fixed lines of a row come from the core's table — the same one
+ * the copy takes its file names from, so a row cannot describe something
+ * the search is not going to look for.  They are written from here
+ * rather than sitting in the DITL for exactly that reason.
+ */
+static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
+{
+    Rect   frame;
+    Str255 s;
+    short  pkg, width;
+
+    (void)item_handle(dlg, 0, kChooseItem(0, kChooseRowState), &frame);
+    width = (short)(frame.right - frame.left);
+
+    for (pkg = 0; pkg < (short)kMMPkgCount; pkg++) {
+        pset(s, mm_pkg_title((uint16_t)pkg));
+        set_text(dlg, 0, kChooseItem(pkg, kChooseRowName), s);
+        pset(s, mm_pkg_what((uint16_t)pkg));
+        set_text(dlg, 0, kChooseItem(pkg, kChooseRowWhat), s);
+        pkg_state_text(scan, pkg, s, width);
+        set_text(dlg, 0, kChooseItem(pkg, kChooseRowState), s);
+    }
+
+    /*
+     * Install is for a package that is not in, that the system has no
+     * answer of its own for, and that has been FOUND: with nothing found
+     * there is nowhere to copy from, and Choose… is the route.  Both
+     * greyed reasons are in the line above it.
+     */
+    {
+        Boolean live = (Boolean)(scan->sel >= 0
+                                 && !scan->here[scan->sel]
+                                 && !scan->moot[scan->sel]);
+
+        set_enabled(dlg, 0, kInstallDoBtn,
+                    (Boolean)(live && scan->foundVRef[scan->sel] != 0));
+        set_enabled(dlg, 0, kChooseBtn, live);
+    }
+
+    chooser_say(dlg, scan);
+
+    /* And the selection, which is the frame item's business: invalidate
+       the list and the rows redraw in item order with the frame last,
+       which is what lets it invert what has already been drawn. */
+    (void)item_handle(dlg, 0, kChooseFrame, &frame);
+    InvalRect(&frame);
+}
+
+/*
+ * The frame, the rules between the rows, and the inversion of the
+ * selected one.  It is the LAST item in the DITL, so by the time it runs
+ * the Dialog Manager has drawn the rows' text and inverting gives white
+ * on black.
+ *
+ * What it knows comes out of the dialog's refCon, which is where this
+ * box keeps the one structure it has: a code resource has no globals,
+ * and a drawing procedure is handed a window and an item number and
+ * nothing else.
+ */
+static pascal void draw_chooser(WindowPtr wp, short item)
+{
+    DialogPtr      dlg  = (DialogPtr)wp;
+    MMInstallScan *scan = (MMInstallScan *)GetWRefCon(wp);
+    Rect           frame, row;
+    short          pkg;
+
+    (void)item;
+    (void)item_handle(dlg, 0, kChooseFrame, &frame);
+
+    PenNormal();
+    FrameRect(&frame);
+    for (pkg = 1; pkg < (short)kMMPkgCount; pkg++) {
+        short y = (short)(frame.top + pkg * kChooseRowHeight);
+
+        MoveTo((short)(frame.left + 1), y);
+        LineTo((short)(frame.right - 2), y);
+    }
+
+    if (scan == 0 || scan->sel < 0 || scan->sel >= (short)kMMPkgCount)
+        return;
+
+    row = frame;
+    row.top    = (short)(frame.top + scan->sel * kChooseRowHeight + 1);
+    row.bottom = (short)(row.top + kChooseRowHeight - 2);
+    InsetRect(&row, 1, 0);
+    InvertRect(&row);
 }
 
 /*
  * The box's own moment of thought.  ModalDialog hands the filter every
  * event including the null one, which is the only way a modal box gets
  * to do anything at all, and the state it works on comes out of the
- * dialog's refCon — a cdev has no globals to keep it in (decision 28's
- * neighbour: no A5 world, so nothing static), and the window is the one
- * thing both this and its caller can see.
+ * dialog's refCon.
  *
- * It reports "found" by leaving foundVRef set rather than by the item
- * number it returns, so no pseudo-item has to be invented and the caller
- * cannot confuse a disk arriving with a button being pressed.
+ * It never reports an item.  A disk arriving redraws the box and leaves
+ * it up, which is the change of shape: this box is a thing to work in
+ * rather than a question to answer.
  */
-static pascal Boolean install_filter(DialogPtr dlg, EventRecord *ev,
+static pascal Boolean chooser_filter(DialogPtr dlg, EventRecord *ev,
                                      short *item)
 {
     MMInstallScan *scan;
 
-    if (ev == 0 || ev->what != nullEvent)
+    (void)item;
+    if (ev == 0)
         return false;
     scan = (MMInstallScan *)GetWRefCon((WindowPtr)dlg);
-    if (scan == 0 || scan->foundVRef != 0)
-        return false;
-    if (!scan_new_volumes(scan))
+    if (scan == 0)
         return false;
 
-    *item = kInstallCancelBtn;      /* any item: foundVRef is the answer */
-    return true;
+    /* Where the click was, kept for the list: ModalDialog reports the
+       item and not the point, and which row is arithmetic on the
+       point. */
+    if (ev->what == mouseDown) {
+        scan->hit = ev->where;
+        return false;
+    }
+    if (ev->what != nullEvent)
+        return false;
+    if (scan_done(scan))
+        return false;
+    if (scan_step(scan))
+        chooser_refresh(dlg, scan);
+    return false;
+}
+
+/* Which row a click landed in, or -1 for none. */
+static short chooser_row_at(DialogPtr dlg, Point global)
+{
+    Rect  frame;
+    Point pt = global;
+    short row;
+
+    SetPort(dlg);
+    GlobalToLocal(&pt);
+    (void)item_handle(dlg, 0, kChooseFrame, &frame);
+    if (!PtInRect(pt, &frame))
+        return -1;
+
+    /*
+     * By counting rather than dividing: a 32-bit divide is a call to
+     * __divsi3 and there is no libgcc in this link — the whole cdev is
+     * freestanding and links against nothing.  Three comparisons cost
+     * less than the routine would anyway, which is the same trade the
+     * panel's own list makes.
+     */
+    {
+        short y    = (short)(pt.v - frame.top);
+        short edge = kChooseRowHeight;
+
+        for (row = 0; row < (short)kMMPkgCount; row++) {
+            if (y < edge)
+                return row;
+            edge = (short)(edge + kChooseRowHeight);
+        }
+    }
+    return -1;
 }
 
 /*
- * What Install did, said in the volume line: the mount state has not
- * changed and the rows above still say what it is, so this is the only
- * place the click has to report itself.  Any other action overwrites it,
- * which is right — a panel still saying "Installed." after a mount would
- * be answering a question nobody had just asked.
+ * Copy the selected package in, and say what came of it.
+ *
+ * The report replaces the line that was telling the user what to do,
+ * because it is the answer to the thing they have just done, and `said`
+ * keeps it there until they click something else.  The row above it
+ * changes too — mm_mac_pkg_installed is asked again rather than inferred
+ * from the outcome, which is the rule everywhere else here.
  */
-static void install_report(MMPanel *pan, MMInstallOutcome how, OSErr err)
-{
-    Str255 s;
-
-    pset(s, "");
-    if (how == kMMInstallFailed) {
-        pcat(s, "Could not install: error ");
-        pcatnum(s, (long)err);
-    } else {
-        pcat(s, mm_install_text(how));
-    }
-    say(pan, s);
-}
-
-static void install_from(MMPanel *pan, short vRefNum, long dirID)
+static void chooser_install(DialogPtr dlg, MMPanel *pan, MMInstallScan *scan,
+                            short vRefNum, long dirID)
 {
     OSErr            err = noErr;
-    MMInstallOutcome how = mm_mac_install_extfs(vRefNum, dirID, &pan->work,
-                                                &err);
+    MMInstallOutcome how;
+    Str255           s;
 
-    install_report(pan, how, err);
+    if (scan->sel < 0)
+        return;
+
+    how = mm_mac_install_pkg((uint16_t)scan->sel, vRefNum, dirID,
+                             &pan->work, &err);
+    scan->here[scan->sel] = mm_mac_pkg_installed((uint16_t)scan->sel);
+
+    scan->said = false;
+    chooser_refresh(dlg, scan);
+
+    if (how == kMMInstallFailed) {
+        pset(s, "Could not install: error ");
+        pcatnum(s, (long)err);
+    } else {
+        pset(s, mm_install_text(how));
+    }
+    set_text(dlg, 0, kChooseSay, s);
+    scan->said = true;
 }
 
-static void do_install(MMPanel *pan)
+/*
+ * Standard File, for a copy the search did not reach.
+ *
+ * It stays for the reason decision 39 gives: the walk is four levels
+ * deep and stops at twelve volumes, so it can MISS, and missing has to
+ * land the user somewhere rather than nowhere.  It asks for a FILE and
+ * takes the folder that file is in, because System 6's Standard File
+ * cannot ask for a folder — the user may point at any of the package's
+ * files, or at anything else in that folder, and be right.
+ *
+ * No type list, for the same reason do_load has none: these files have
+ * their own types and a user's copy may have lost them in transit, and a
+ * filter that hid the file the user came to point at would be the one
+ * failure this button cannot explain.
+ */
+static void chooser_by_hand(DialogPtr dlg, MMPanel *pan, MMInstallScan *scan)
 {
-    MMInstallScan scan;
-    DialogPtr     box;          /* the modal box, not the panel */
-    SFReply       reply;
-    SFTypeList    types;
-    Point         where;
-    GrafPtr       save;
-    Str255        files, disk;
-    char          text[MM_EXTFS_TEXT_MIN];
-    short         item = 0;
-    Boolean       byHand = false;
+    SFReply    reply;
+    SFTypeList types;
+    Point      where;
+    GrafPtr    save;
 
-    /*
-     * Already where they would be copied to.  Asked before anything is
-     * drawn, because the answer to "install these?" is sometimes "they
-     * are installed", and a box that appears in order to say so is a box
-     * that should not have appeared.
-     */
-    if (mm_mac_extfs_installed()) {
-        install_report(pan, kMMInstallPresent, noErr);
-        return;
-    }
-
-    scan.nSeen     = 0;
-    scan.foundVRef = 0;
-    scan.foundDir  = 0;
-
-    /* Everything already mounted, before the box: the disk is usually in
-       the machine by the time anybody presses this. */
-    if (scan_new_volumes(&scan)) {
-        install_from(pan, scan.foundVRef, scan.foundDir);
-        return;
-    }
-
-    /*
-     * Both halves of the prompt come from the core, which is also where
-     * mm_mac.c gets the names it looks for — so the box cannot name a
-     * file the search is not going to want.
-     */
-    mm_extfs_file_list(text, (uint32_t)sizeof text);
-    pset(files, text);
-    pset(disk, mm_extfs_disk_name());
-
-    GetPort(&save);
-    ParamText(files, disk, (ConstStr255Param)"\p", (ConstStr255Param)"\p");
-    box = GetNewDialog(kInstallDlog, (Ptr)0, (WindowPtr)-1L);
-    if (box == 0) {
-        SetPort(save);
-        return;
-    }
-    SetWRefCon((WindowPtr)box, (long)&scan);
-    ShowWindow((WindowPtr)box);
-
-    for (;;) {
-        ModalDialog((ModalFilterUPP)install_filter, &item);
-        if (scan.foundVRef != 0)
-            break;
-        if (item == kInstallChooseBtn) {
-            byHand = true;
-            break;
-        }
-        if (item == kInstallCancelBtn)
-            break;
-    }
-    DisposeDialog(box);
-    SetPort(save);
-
-    if (scan.foundVRef != 0) {
-        install_from(pan, scan.foundVRef, scan.foundDir);
-        return;
-    }
-    if (!byHand)
-        return;                     /* cancelled: nothing to report */
-
-    /*
-     * Standard File asks for a FILE and the three are looked for beside
-     * it, which is a folder chosen by pointing at something in it:
-     * System 6's Standard File cannot ask for a folder, and this way the
-     * user may pick any of the three, or anything else on the disk, and
-     * be right.
-     *
-     * No type list, for the same reason do_load has none: these files
-     * have Apple's types and a user's copy may have lost them in
-     * transit, and a filter that hid the file the user came to point at
-     * would be the one failure this button cannot explain.
-     */
     where.h = 60;
     where.v = 80;
 
@@ -3076,14 +3361,105 @@ static void do_install(MMPanel *pan)
 
     if (!reply.good)
         return;
+    /* Standard File hands back a working directory reference number under
+       System 6, which stands for a volume and a directory together and is
+       used with ioDirID zero. */
+    chooser_install(dlg, pan, scan, reply.vRefNum, 0L);
+}
+
+static void do_install(MMPanel *pan)
+{
+    MMInstallScan scan;
+    DialogPtr     box;          /* the modal box, not the panel */
+    GrafPtr       save;
+    short         item = 0;
+    short         i;
+
+    scan.nSeen  = 0;
+    scan.atPkg  = 0;
+    scan.sel    = -1;
+    scan.said   = false;
+    scan.hit.h  = 0;
+    scan.hit.v  = 0;
+    for (i = 0; i < (short)kMMPkgCount; i++) {
+        scan.foundVRef[i] = 0;
+        scan.foundDir[i]  = 0;
+    }
 
     /*
-     * Standard File hands back a working directory reference number under
-     * System 6, which stands for a volume and a directory together and is
-     * used with ioDirID zero — the same pair do_load passes to the
-     * capture.
+     * Everything the machine can say, before it is drawn.  The disk is
+     * usually already in by the time anybody presses this, and a box that
+     * appeared saying "Not found." and corrected itself a second later
+     * would be reporting its own progress rather than the state of the
+     * machine.
      */
-    install_from(pan, reply.vRefNum, 0L);
+    scan_machine(&scan);
+    while (!scan_done(&scan))
+        (void)scan_step(&scan);
+
+    GetPort(&save);
+    box = GetNewDialog(kChooseDlog, (Ptr)0, (WindowPtr)-1L);
+    if (box == 0) {
+        SetPort(save);
+        return;
+    }
+    SetWRefCon((WindowPtr)box, (long)&scan);
+
+    /*
+     * Geneva 9 before it is shown, which is why the DLOG is invisible:
+     * the Dialog Manager draws static text in whatever font the port has
+     * at the moment it draws, and a visible DLOG draws inside
+     * GetNewDialog.
+     */
+    use_panel_font(box);
+
+    /*
+     * The frame's drawing procedure.  The cast goes through a union
+     * because a function pointer is not an object pointer and -pedantic
+     * is right to say so; the address itself is program-counter-relative,
+     * which is the only kind a code resource may take of itself.
+     */
+    {
+        union { UserItemProcPtr proc; Handle h; } u;
+        Rect   r;
+        Handle h;
+        short  kind;
+
+        u.proc = draw_chooser;
+        GetDialogItem(box, kChooseFrame, &kind, &h, &r);
+        SetDialogItem(box, kChooseFrame, kind, u.h, &r);
+    }
+
+    chooser_refresh(box, &scan);
+    ShowWindow((WindowPtr)box);
+
+    for (;;) {
+        ModalDialog((ModalFilterUPP)chooser_filter, &item);
+
+        if (item == kDoneBtn)
+            break;
+        if (item == kChooseList) {
+            short row = chooser_row_at(box, scan.hit);
+
+            if (row >= 0 && row != scan.sel) {
+                scan.sel  = row;
+                scan.said = false;      /* a new question retires the answer */
+                chooser_refresh(box, &scan);
+            }
+            continue;
+        }
+        if (scan.sel < 0)
+            continue;                   /* both buttons are grey anyway */
+        if (item == kInstallDoBtn && scan.foundVRef[scan.sel] != 0) {
+            chooser_install(box, pan, &scan, scan.foundVRef[scan.sel],
+                            scan.foundDir[scan.sel]);
+        } else if (item == kChooseBtn) {
+            chooser_by_hand(box, pan, &scan);
+        }
+    }
+
+    DisposeDialog(box);
+    SetPort(save);
 }
 
 static void do_mount(MMPanel *pan, short index)

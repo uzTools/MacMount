@@ -703,7 +703,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
-             placed_only=False, sheet_slot=0):
+             placed_only=False, sheet_slot=0, chooser=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1075,6 +1075,54 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("install-asks-for-the-disk", settle=3.0)
         mac.click(*INSTALL_CHOOSE)
         mac.shot("install-standard-file", settle=3.0)
+
+    # ---- the install box, which is a list now ----
+    #
+    # The box is a DLOG at global {70, 66, 298, 446} (mac/mm_cdev.r), so
+    # its own coordinates ARE screen coordinates on a 512 by 342 screen
+    # and every point below is that rectangle's top left plus a local
+    # one.  Rows are 34 pixels apart from local y=38; the buttons are
+    # where the DITL puts them.
+    # (x, y), which is the order click() takes -- the DITL states its
+    # rectangles the other way round (top, left, bottom, right) and
+    # copying them across in that order is a click that lands nowhere.
+    CHOOSER_ROW = [(66 + 190, 70 + 38 + 17 + 34 * n) for n in range(3)]
+    CHOOSER_INSTALL = (66 + 252, 70 + 192)
+    CHOOSER_DONE = (66 + 333, 70 + 192)
+
+    def chooser_open():
+        """The Install... button, which now always puts the box up.
+
+        It used to install without a box whenever it could see what to
+        copy.  With three packages a click cannot say which, so the box
+        is the way in rather than the failure of one -- and the first
+        photograph is the whole design: three rows, each saying what it
+        is for and where it is on THIS machine.
+        """
+        mac.click(*INSTALL_BTN[system])
+        mac.shot("chooser-open", settle=3.0)
+
+    def chooser_pick():
+        # Apple's three, which are on the other volume: the row says so
+        # by name, and Install comes alive because there is somewhere to
+        # copy from.  Nothing is copied yet.
+        mac.click(*CHOOSER_ROW[0])
+        mac.shot("chooser-selected", settle=2.0)
+
+    def chooser_copy():
+        mac.click(*CHOOSER_INSTALL)
+        mac.shot("chooser-installed", settle=3.0)
+
+    def chooser_other():
+        # A row with nothing behind it: not installed, and not on any
+        # disk in the machine, so Install is grey and the line under the
+        # list says what to do about it.  Decision 3, in a box.
+        mac.click(*CHOOSER_ROW[1])
+        mac.shot("chooser-not-found", settle=2.0)
+
+    def chooser_done():
+        mac.click(*CHOOSER_DONE)
+        mac.shot("chooser-closed", settle=2.0)
 
     def installed():
         # The frame the run exists for: the panel's report of what it did,
@@ -1784,6 +1832,19 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                       ("after", after_write_trash)]
 
         return steps + [("log", log_app)]
+
+    if install_only and chooser:
+        # The box itself, photographed in every state it has: a row that
+        # can be installed, the report after it was, and a row that
+        # cannot be because nothing has been found for it.  It ends with
+        # Done rather than a Shut Down, because what this run is for is
+        # on the screen and not on the disk -- `--install` without this
+        # flag is the one that reads the files back off the boot volume.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("chooser", chooser_open),
+                ("pick", chooser_pick), ("copy", chooser_copy),
+                ("other", chooser_other), ("done", chooser_done),
+                ("close", close_panel)]
 
     if install_only:
         # Install, and nothing else: the disk holding Apple's three files
@@ -2785,6 +2846,8 @@ def photo_tag(args):
         tag += "-toomany"
     if args.install:
         tag += "-install"
+    if args.chooser:
+        tag += "-chooser"
     if args.by_hand:
         # The box and Standard File, on a disk the scan has to refuse.
         # A different question from the run above and its own photographs.
@@ -2967,6 +3030,13 @@ def main():
                          "is that they end up in the System Folder with "
                          "their resource forks and their type and creator "
                          "intact.  Nothing is mounted.")
+    ap.add_argument("--chooser", action="store_true",
+                    help="with --install: photograph the install BOX rather "
+                         "than reading the copied files back off the disk. "
+                         "The box is a list of the things MacMount can "
+                         "install, one row each, and this run puts it up, "
+                         "picks a row, installs it, picks one that cannot "
+                         "be installed, and closes it")
     ap.add_argument("--getinfo", action="store_true",
                     help="load an image, unlock it in the Finder's Get "
                          "Info, and come back to the panel.  The run that "
@@ -3129,6 +3199,11 @@ def main():
                    tag=photo_tag(args) + "-romfloppy")
         return
 
+    if args.chooser and not args.install:
+        raise SystemExit("panel: --chooser is a variant of --install and "
+                         "needs it: the box it photographs is the one that "
+                         "button puts up, and the volume holding Apple's "
+                         "files is what --install puts on the machine")
     if args.by_hand and not args.install:
         raise SystemExit("panel: --by-hand is a variant of --install and "
                          "means nothing without it")
@@ -3436,7 +3511,8 @@ def main():
                                    args.heap_spike, args.drop_many,
                                    args.fill, args.minrep,
                                    args.delete_sheet, args.placed,
-                                   sheet_slot=sheet_slot):
+                                   sheet_slot=sheet_slot,
+                                   chooser=args.chooser):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)

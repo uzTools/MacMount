@@ -374,6 +374,46 @@ const char *mm_extfs_file_name(uint16_t index);
 const char *mm_extfs_disk_name(void);
 
 /*
+ * ---- and the same question asked three times ----
+ *
+ * The panel used to install one thing, so one list of names was the
+ * whole of what it needed.  It now installs three, and the difference is
+ * not three lists: it is that "a list of file names, all of which must
+ * be present" turns out to be the UNIT.  Apple's Foreign File Access is
+ * three files, MFS File Access is one, and Apple's drag extension is one
+ * — and the rule that makes the search safe (decision 39: a folder is
+ * taken only if it holds ALL the names) is a rule about one package
+ * rather than about the program.
+ *
+ * That is also the retraction of the paragraph beside mm_extfs_file_name
+ * in mm_text.c.  MFS File Access was kept out of the list because a
+ * fourth name would have made Apple's own disk fail the all-present
+ * test.  It is not a fourth name; it is a second package, with a test of
+ * its own that Apple's disk is never asked to pass.
+ *
+ * mm_pkg_title and mm_pkg_what are what a row shows: the name of the
+ * thing, and one line saying what having it does.  They are here beside
+ * the file names for the same reason the file names are here — the panel
+ * cannot describe a package the copy is not going to look for.
+ *
+ * mm_pkg_disk_name is "" where there is no disk to name, which is the
+ * ordinary case for anything that is not Apple's: it arrives as a
+ * download or on a disk of the user's own, and naming one would be the
+ * unbounded catalogue mm_extfs_disk_name already refused to become.
+ */
+typedef enum {
+    kMMPkgForeignFileAccess = 0,
+    kMMPkgMFSFileAccess,
+    kMMPkgDragAndDrop,
+    kMMPkgCount
+} MMPackage;
+
+const char *mm_pkg_title(uint16_t pkg);
+const char *mm_pkg_what(uint16_t pkg);
+const char *mm_pkg_file_name(uint16_t pkg, uint16_t index);
+const char *mm_pkg_disk_name(uint16_t pkg);
+
+/*
  * The list of file names, as one string, for the box the panel puts up
  * when it has not found them anywhere.  Assembled here rather than in
  * the cdev because a sentence built out of a list is a thing that can

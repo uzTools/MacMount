@@ -1369,6 +1369,33 @@ one.** `extfs_destination` asks whether `_FindFolder` is there rather than
 what the system version is, and until this run only one of its branches
 had ever executed.
 
+**And the box itself, which is a list now.** `panel.py --install
+--chooser`, on **System 6.0.8 at the 1 MB floor**. Apple's three are on
+the other volume, so the run meets a row that can be installed and two
+that cannot.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| the box draws: three rows, each with what it is for and where it is | ✓ |
+| Foreign File Access says **On "MMTest"**, the volume it was found on | ✓ |
+| the other two say **Not found.**, and Install and Choose… are grey | ✓ |
+| clicking a row inverts it and brings both buttons up | ✓ |
+| Install copies, the row becomes **Installed.**, the line says restart | ✓ |
+| a row that is in has both buttons grey again, with the reason beside | ✓ |
+| a **Not found.** row leaves Choose… live and Install grey | ✓ |
+| Done closes it and leaves the panel behind it whole | ✓ |
+
+The line under the list is the reason beside the disabled control, and it
+is a different sentence for each of the three ways Install can be grey.
+The disk is NAMED in it — "Install copies it in from "MMTest"" — which is
+the volume the files were actually found on rather than the one this
+program expects.
+
+*What this run does not say:* the files are not read back off the boot
+volume here, because the run ends at Done rather than at a Shut Down.
+`--install` without `--chooser` is the one that checks the copy, and it
+still does.
+
 **And the disk the scan has to refuse**, the only run that sees the box at
 all: `--install --by-hand` on 6.0.8 at 1 MB puts **two** of the three
 files on the volume. Two is not the set, so the folder is refused.

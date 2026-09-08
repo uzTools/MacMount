@@ -231,7 +231,7 @@ static void set_blob_long(unsigned char *p, long v)
  * guard a call like this got it wrong on System 4.1 and took the whole
  * Control Panel down with an ID = 12.
  */
-static Boolean drag_manager_present(void)
+Boolean mmd_have_drag_manager(void)
 {
     register long d0 __asm__("d0") = 0x64726167L;   /* 'drag' */
     register long a0 __asm__("a0");
@@ -270,7 +270,7 @@ static void patch_install(void)
      * two senders would be worse than installing none, and there is
      * nothing here that the supported one does not do better.
      */
-    if (drag_manager_present())
+    if (mmd_have_drag_manager())
         return;
 
     if (MMD_OLD != 0UL)                 /* already on: do not chain twice */
@@ -3146,7 +3146,7 @@ void mmd_install(WindowPtr onto)
      * same question and returns without doing anything, so this is the
      * one place the choice is made and it is made by asking the machine.
      */
-    if (drag_manager_present()) {
+    if (mmd_have_drag_manager()) {
         if (onto != 0) {
             OSErr te = InstallTrackingHandler(mmd_tracking, onto,
                                               (void *)0);
@@ -3186,7 +3186,7 @@ void mmd_remove(WindowPtr onto)
      * a code resource that is about to be unloaded, which is the same
      * hazard a trap patch left installed would be.
      */
-    if (drag_manager_present()) {
+    if (mmd_have_drag_manager()) {
         if (onto != 0) {
             (void)RemoveTrackingHandler(mmd_tracking, onto);
             (void)RemoveReceiveHandler(mmd_receive, onto);

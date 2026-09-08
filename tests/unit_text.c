@@ -266,6 +266,64 @@ void test_text(void)
     }
 
     /*
+     * The packages the install box lists, and the two lines each row
+     * shows.  The box is wider than the panel — 190 pixels for a name
+     * and 344 for the line under it, in Geneva 9 — so these have rulers
+     * of their own rather than the panel's 44 characters.
+     *
+     * What is being measured is the same property as everywhere else: a
+     * line that does not fit does not overflow, it WRAPS, and a
+     * StaticText draws nothing after the wrap.  A description that
+     * vanished would leave a row that is a name and a state with no
+     * statement of what the thing is for.
+     */
+    {
+        int p, n;
+
+        for (p = 0; p < (int)kMMPkgCount; p++) {
+            const char *title = mm_pkg_title((uint16_t)p);
+            const char *what  = mm_pkg_what((uint16_t)p);
+
+            CHECK(strlen(title) > 0);
+            CHECK(strlen(what) > 0);
+            if (strlen(title) > 36) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "package title is %zu characters: \"%s\"",
+                             strlen(title), title);
+            } else {
+                mm_test_checks++;
+            }
+            if (strlen(what) > 64) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "package line is %zu characters: \"%s\"",
+                             strlen(what), what);
+            } else {
+                mm_test_checks++;
+            }
+
+            /* Every package has at least one file to look for: a
+               package with none would report itself installed on every
+               machine, because "all of nothing is here" is true. */
+            for (n = 0; mm_pkg_file_name((uint16_t)p,
+                                         (uint16_t)n)[0] != '\0'; n++)
+                fits("package file name", mm_pkg_file_name((uint16_t)p,
+                                                           (uint16_t)n));
+            CHECK(n > 0);
+        }
+
+        /* Apple's is still Apple's three, under the new name. */
+        CHECK_STR(mm_pkg_file_name((uint16_t)kMMPkgForeignFileAccess, 0),
+                  "Foreign File Access");
+        CHECK_STR(mm_pkg_disk_name((uint16_t)kMMPkgForeignFileAccess),
+                  "Macintosh CD-ROM Setup");
+        /* And the ones with no disk to name say so with an empty string
+           rather than with a guess. */
+        CHECK_STR(mm_pkg_disk_name((uint16_t)kMMPkgMFSFileAccess), "");
+        CHECK_STR(mm_pkg_disk_name((uint16_t)kMMPkgCount), "");
+        CHECK_STR(mm_pkg_title((uint16_t)kMMPkgCount), "");
+    }
+
+    /*
      * It is measured in composition and never on its own, which is why
      * there is no fits() call here.  The hint never reaches the panel by
      * itself: it is appended to the number the system gave, on item 11 of

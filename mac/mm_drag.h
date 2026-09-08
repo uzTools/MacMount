@@ -45,6 +45,20 @@
  * does.  One signature serves both, because which of the two runs is not
  * the caller's business.
  */
+/*
+ * Whether the system has a Drag Manager of its own.
+ *
+ * Exported because the install box has to say so: Apple's drag extension
+ * is one of the things it offers to copy in, and on a machine that
+ * already has one there is nothing to install and the row says that
+ * instead of offering it.  ONE probe, asked here, rather than a second
+ * copy of the Gestalt call in the panel — the answer decides both what
+ * mmd_install does and what the row says, and two of them could disagree
+ * (decision 13 is about asking the machine; this is about asking it
+ * once).
+ */
+Boolean mmd_have_drag_manager(void);
+
 void    mmd_install(WindowPtr onto);
 void    mmd_remove(WindowPtr onto);
 void    mmd_idle(void);
