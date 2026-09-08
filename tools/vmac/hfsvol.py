@@ -160,6 +160,25 @@ def add_file(volume, path, name, macbinary=False):
         subprocess.run(["humount", volume], capture_output=True)
 
 
+def add_folder(volume, folder, files):
+    """A folder on a volume that already exists, with files copied into it.
+
+    For the one question that needs TWO Finder windows on one machine:
+    whether the frame a Finder writes catalog positions in belongs to the
+    Finder or to the window it is drawing (`OPEN_ITEMS.md` §2.10).  A
+    folder is the cheapest second window there is — it is on the same
+    volume, so one press inside it makes `calibrate` read both its items
+    and the volume root's.
+    """
+    run("hmount", volume)
+    try:
+        run("hmkdir", ":" + folder)
+        for path, name in files:
+            run("hcopy", "-r", path, ":%s:%s" % (folder, name))
+    finally:
+        subprocess.run(["humount", volume], capture_output=True)
+
+
 def folder_listing(volume, folder):
     """One folder's contents, as hdir prints them, off the disk image.
 
@@ -208,7 +227,7 @@ def file_flags(volume, name):
     return data[_catalog_file_record(data, name, volume) + 2]
 
 
-def fd_location(volume, name):
+def fd_location(volume, name, parent=2):
     """The position a Finder wrote into a file's catalog record, as (v, h).
 
     fdLocation sits ten bytes into the FInfo, which is four bytes into the
@@ -223,14 +242,20 @@ def fd_location(volume, name):
 
     A Point is v then h, in that order in memory, and signed: an icon
     scrolled above a window's top edge has a negative one.
+
+    `parent` is the directory the file is in, 2 being the root.  None
+    accepts any, which is for a file inside a FOLDER whose directory ID
+    nothing on the host knows: the name still has to be a catalog key and
+    the record still has to be a file record, so what is given up is one
+    check of four rather than all of them.
     """
     data = open(volume, "rb").read()
-    fi = _catalog_file_record(data, name, volume) + 4
+    fi = _catalog_file_record(data, name, volume, parent) + 4
     return (int.from_bytes(data[fi + 10:fi + 12], "big", signed=True),
             int.from_bytes(data[fi + 12:fi + 14], "big", signed=True))
 
 
-def _catalog_file_record(data, name, volume):
+def _catalog_file_record(data, name, volume, parent=2):
     """Offset of a file's catalog record in `data`, found by its key."""
     want = bytes([len(name)]) + name.encode("mac-roman")
     at = data.find(want)
@@ -238,11 +263,12 @@ def _catalog_file_record(data, name, volume):
         ks = at - 6                       # back over parentID and the two
         if ks >= 0 and data[ks + 1] == 0:  # length/reserved bytes
             klen = data[ks]
-            parent = int.from_bytes(data[ks + 2:ks + 6], "big")
+            parentID = int.from_bytes(data[ks + 2:ks + 6], "big")
             rec = ks + 1 + klen
             if rec % 2:
                 rec += 1
-            if (klen >= 6 + len(name) and parent == 2
+            if (klen >= 6 + len(name)
+                    and (parent is None or parentID == parent)
                     and rec + 3 <= len(data) and data[rec] == 2):
                 return rec
         at = data.find(want, at + 1)

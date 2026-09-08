@@ -156,6 +156,11 @@ extern unsigned long MMD_FW_OLD;
 extern short         MMD_OFF;
 extern short         MMD_OFFOK;
 extern short         MMD_OFFNAMED;
+extern short         MMD_VECV;      /* catalog position + this = drawn */
+extern short         MMD_VECH;
+extern short         MMD_VECOK;     /* 0 until a placed item has said so */
+extern short         MMD_VECVOL;    /* ...and the folder it was measured in */
+extern long          MMD_VECDIR;
 extern short         MMD_REFUSED;
 extern unsigned char MMD_REFUSED_PT[];   /* two bytes past MMD_REFUSED */
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
@@ -176,12 +181,14 @@ extern short         MMD_DG[];
  * were refused or the Finder never sent one, and those are opposite
  * things to go and fix.
  *
- * And ten more for the frame the catalog is written in — `frame_probe`
- * below, OPEN_ITEMS.md 2.10 — which are the only ones here that need a
- * catalog with positions in it, so they read 999 in every run that has
- * not been shut down and started again.
+ * And sixteen more for the frame the catalog is written in —
+ * `frame_probe` below, OPEN_ITEMS.md 2.10 — which are the only ones here
+ * that need a catalog with positions in it, so they read 999 in every
+ * run that has not been shut down and started again.  Six of them are
+ * the same measurement made on the SECOND folder, which is what says
+ * whether the frame belongs to the Finder or to the window.
  */
-#define kDgWords  40
+#define kDgWords  46
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
 #define DG(i, v)  (MMD_DG[(i)] = (short)(v))
 #define DGINC(i)  (MMD_DG[(i)] = (short)(MMD_DG[(i)] + 1))
@@ -614,7 +621,6 @@ static Boolean name_here(const unsigned char *p, const unsigned char *nm)
  * Without a click — calibrating early, before any drag — the old rule
  * still applies and wants three items to agree.
  */
-#ifdef MM_DRAG_DIAG
 /* A position read out of the heap byte-wise, if that address is in it. */
 static Boolean pos_at(long base, short d, Point *out)
 {
@@ -627,6 +633,7 @@ static Boolean pos_at(long base, short d, Point *out)
     return true;
 }
 
+#ifdef MM_DRAG_DIAG
 /*
  * The frame the catalog is written in — OPEN_ITEMS.md 2.10, and a
  * measurement rather than anything the sender acts on.
@@ -657,14 +664,14 @@ static Boolean pos_at(long base, short d, Point *out)
  * before, so every run that has not been started a second time on the
  * same volume reports 999 here and has measured nothing.
  */
-static void frame_probe(long (*occ)[kCalOcc], const short *nOcc,
-                        const Point *known, const Boolean *placed,
-                        short nItems)
+static void frame_pair(long (*occ)[kCalOcc], const short *nOcc,
+                       const Point *known, const Boolean *placed,
+                       short lo, short hi, short base)
 {
     short p0 = -1, p1 = -1, d, ka, kb, i;
     short nSame = 0, nVec = 0;
 
-    for (i = 0; i < nItems; i++) {
+    for (i = lo; i < hi; i++) {
         if (!placed[i] || nOcc[i] == 0)
             continue;
         if (p0 < 0)
@@ -672,16 +679,12 @@ static void frame_probe(long (*occ)[kCalOcc], const short *nOcc,
         else if (p1 < 0)
             p1 = i;
     }
-    DG(30, (p0 >= 0) ? known[p0].v : 999);
-    DG(31, (p0 >= 0) ? known[p0].h : 999);
-    DG(32, (p1 >= 0) ? known[p1].v : 999);
-    DG(33, (p1 >= 0) ? known[p1].h : 999);
-    DG(34, 999);
-    DG(35, 0);
-    DG(36, 999);
-    DG(37, 999);
-    DG(38, 999);
-    DG(39, 0);
+    MMD_DG[base + 0] = 999;              /* where the record repeats it */
+    MMD_DG[base + 1] = 0;
+    MMD_DG[base + 2] = 999;              /* and where it translates it */
+    MMD_DG[base + 3] = 999;
+    MMD_DG[base + 4] = 999;
+    MMD_DG[base + 5] = 0;
     if (p1 < 0)
         return;                          /* fewer than two placed items */
 
@@ -704,23 +707,89 @@ static void frame_probe(long (*occ)[kCalOcc], const short *nOcc,
                     continue;
                 if (av == 0 && ah == 0) {
                     if (nSame == 0)
-                        DG(34, d);
+                        MMD_DG[base + 0] = d;
                     nSame = (short)(nSame + 1);
                 } else {
                     if (nVec == 0) {
-                        DG(36, d);
-                        DG(37, av);
-                        DG(38, ah);
+                        MMD_DG[base + 2] = d;
+                        MMD_DG[base + 3] = av;
+                        MMD_DG[base + 4] = ah;
                     }
                     nVec = (short)(nVec + 1);
                 }
             }
         }
     }
-    DG(35, nSame);
-    DG(39, nVec);
+    MMD_DG[base + 1] = nSame;
+    MMD_DG[base + 5] = nVec;
+}
+
+/*
+ * The two folders separately, because one answer cannot tell them apart.
+ *
+ * `calibrate` reads the folder the press was in and the volume root, and
+ * a vector that is a property of the FINDER and one that is a property
+ * of the WINDOW it is drawing in look identical from a single window.
+ * Two windows on one machine tell them apart, and the second six words
+ * are what say so.
+ */
+static void frame_probe(long (*occ)[kCalOcc], const short *nOcc,
+                        const Point *known, const Boolean *placed,
+                        short nItems, short nFirst)
+{
+    short p0 = -1, p1 = -1, i;
+
+    for (i = 0; i < nFirst; i++) {
+        if (!placed[i] || nOcc[i] == 0)
+            continue;
+        if (p0 < 0)
+            p0 = i;
+        else if (p1 < 0)
+            p1 = i;
+    }
+    DG(30, (p0 >= 0) ? known[p0].v : 999);
+    DG(31, (p0 >= 0) ? known[p0].h : 999);
+    DG(32, (p1 >= 0) ? known[p1].v : 999);
+    DG(33, (p1 >= 0) ? known[p1].h : 999);
+    frame_pair(occ, nOcc, known, placed, 0, nFirst, 34);
+    frame_pair(occ, nOcc, known, placed, nFirst, nItems, 40);
 }
 #endif
+
+/*
+ * The offset the search has settled on, carried rather than returned.
+ *
+ * The loop used to take the first candidate that passed and return from
+ * inside itself.  It cannot any more: an offset explained by a non-zero
+ * vector is better than one explained by zero (the comment in the loop
+ * says why), and the two are met in whatever order the addresses fall
+ * in.  So a zero-vector candidate is remembered and the search goes on;
+ * a non-zero one is taken and ends it; and a second zero-vector
+ * candidate never displaces the first, which keeps the old behaviour
+ * exactly where no vector is in play.
+ */
+typedef struct {
+    Boolean ok;
+    Boolean named;
+    short   d;
+    short   dv, dh;
+    short   nPlaced;
+} MMDCal;
+
+static void take(MMDCal *best, short d, short dv, short dh, short nPlaced,
+                 Boolean named, Boolean *final)
+{
+    if (best->ok && dv == 0 && dh == 0)
+        return;                         /* the first zero-vector one wins */
+    best->ok      = true;
+    best->named   = named;
+    best->d       = d;
+    best->dv      = dv;
+    best->dh      = dh;
+    best->nPlaced = nPlaced;
+    if (dv != 0 || dh != 0)
+        *final = true;                  /* nothing better to look for */
+}
 
 static void calibrate(const Rect *bound, short vol, long dir, long dir2,
                       Boolean pressed, Point clickPt)
@@ -733,9 +802,18 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
     Boolean    placed[kCalItems];
     long       occ[kCalItems][kCalOcc];
     short      nOcc[kCalItems];
-    short      nItems = 0, idx, i, j, k, d;
-    short      pass;
+    short      nItems = 0, nFirst = 0, idx, i, j, k, d;
+    short      pass, first;
+    Boolean    final = false;
+    MMDCal     best;
     Rect       r;
+
+    best.ok      = false;
+    best.named   = false;
+    best.d       = 0;
+    best.dv      = 0;
+    best.dh      = 0;
+    best.nPlaced = 0;
 
     if (bound == 0)
         return;
@@ -783,6 +861,12 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
         nOcc[nItems]   = 0;
         nItems = (short)(nItems + 1);
     }
+    /* Where the press's own folder ends and the corroborating one
+       begins.  The rule below does not care — it requires every placed
+       item to agree whichever folder it came from — but the FOLDER a
+       vector is then remembered against does. */
+    if (pass == 0)
+        nFirst = nItems;
     }
     DGINC(20);
     DG(8, nItems);
@@ -825,7 +909,7 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
         DG(12, 999);
         DG(13, 999);
     }
-    frame_probe(occ, nOcc, known, placed, nItems);
+    frame_probe(occ, nOcc, known, placed, nItems, nFirst);
 #endif
 
     /* Pass three: candidate offsets, from any item the catalog places. */
@@ -844,9 +928,66 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
      * corroborate weakly (a position at v=0, matched by a common byte
      * pattern) are exactly the ones that need outnumbering.
      */
-    for (d = (short)-kCalSpan; d <= kCalSpan; d = (short)(d + 2)) {
+    /*
+     * ...and the frame a placed item's position is written IN, which is
+     * not always the frame the Finder draws in.
+     *
+     * The rule above was "a placed item's value must be exactly what the
+     * catalog says", and on a System 7 Finder that has written its
+     * positions down it cannot be met at the same time as the rule below
+     * it.  That Finder keeps two positions per item, four bytes apart:
+     * one it draws from and one it writes to the catalog, v 28 and h 16
+     * apart, measured on the machine (MACOS-NOTES.md).  So the offset
+     * that satisfies the catalog has no icon under the pointer, the
+     * offset with an icon under the pointer disagrees with the catalog,
+     * and a machine that had been shut down once refused every drag.
+     *
+     * So the rule is restated in the only form both Finders can meet: a
+     * placed item's value must differ from the catalog by a vector that
+     * EVERY placed item agrees on.  Zero is a vector and is what System
+     * 6.0.8 and 4.1 give, so nothing changes there.
+     *
+     * The candidate vectors are not searched for: there is one per
+     * occurrence of the first placed item, because whatever the vector
+     * is, that item's own record shows it.  A non-zero one needs TWO
+     * placed items to say the same thing, since one item can always
+     * explain itself.
+     *
+     * And a non-zero vector is PREFERRED over zero where both are
+     * accepted, which decides the corner where the two squares overlap
+     * and both offsets have an icon under the pointer.  A Finder that
+     * keeps both positions writes the catalog's copy in one of them and
+     * draws from the other, so the field that repeats the catalog is by
+     * elimination not the one it draws from.  Where a Finder keeps only
+     * one, no non-zero vector is ever accepted and there is nothing to
+     * choose: measured, no offset in a thousand bytes on 6.0.8.
+     */
+    first = -1;
+    for (i = 0; i < nItems; i++) {
+        if (placed[i] && nOcc[i] > 0) {
+            first = i;
+            break;
+        }
+    }
+
+    for (d = (short)-kCalSpan; d <= kCalSpan && !final; d = (short)(d + 2)) {
+      short cand, nCand = (short)((first >= 0) ? nOcc[first] + 1 : 1);
+
+      for (cand = 0; cand < nCand && !final; cand++) {
         Boolean all = true, varied = false, seen1 = false;
         short   agreed = 0, firstH = 0, firstV = 0;
+        short   dv = 0, dh = 0, nPlaced = 0;
+        Point   p;
+
+        if (cand > 0) {
+            /* The vector this occurrence of the first placed item implies. */
+            if (!pos_at(occ[first][cand - 1], d, &p))
+                continue;
+            dv = (short)(p.v - known[first].v);
+            dh = (short)(p.h - known[first].h);
+            if (dv == 0 && dh == 0)
+                continue;               /* cand 0 has already tried it */
+        }
 
         for (i = 0; i < nItems && all; i++) {
             Boolean got = false;
@@ -855,18 +996,18 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
                 continue;               /* not visible in the heap */
 
             for (k = 0; k < nOcc[i] && !got; k++) {
-                const unsigned char *q =
-                    (const unsigned char *)(occ[i][k] + d);
                 short v, h;
 
-                if (q < heap_start() || q + 4 > heap_end())
+                if (!pos_at(occ[i][k], d, &p))
                     continue;
-                v = (short)(((unsigned short)q[0] << 8) | q[1]);
-                h = (short)(((unsigned short)q[2] << 8) | q[3]);
+                v = p.v;
+                h = p.h;
 
                 if (placed[i]) {
-                    /* It must be exactly what the catalog says. */
-                    if (h == known[i].h && v == known[i].v)
+                    /* It must be what the catalog says, in the frame
+                       every other placed item is being read in. */
+                    if (v == (short)(known[i].v + dv)
+                        && h == (short)(known[i].h + dh))
                         got = true;
                 } else {
                     /*
@@ -911,10 +1052,13 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
                     }
                 }
             }
-            if (got)
+            if (got) {
                 agreed = (short)(agreed + 1);
-            else
+                if (placed[i])
+                    nPlaced = (short)(nPlaced + 1);
+            } else {
                 all = false;
+            }
         }
 #ifdef MM_DRAG_DIAG
         if (all)
@@ -924,6 +1068,8 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
 #endif
         if (!varied)
             continue;                   /* one position for everything */
+        if ((dv != 0 || dh != 0) && nPlaced < 2)
+            continue;                   /* one item explaining itself */
         /*
          * With a point to go on, SOMETHING has to be under it: one item
          * in the window has to claim a 32-pixel square out of a screen
@@ -957,38 +1103,59 @@ static void calibrate(const Rect *bound, short vol, long dir, long dir2,
 
             for (i = 0; i < nItems && !under; i++) {
                 for (k = 0; k < nOcc[i] && !under; k++) {
-                    const unsigned char *q =
-                        (const unsigned char *)(occ[i][k] + d);
-                    short v, h;
-
-                    if (q < heap_start() || q + 4 > heap_end())
+                    if (!pos_at(occ[i][k], d, &p))
                         continue;
-                    v = (short)(((unsigned short)q[0] << 8) | q[1]);
-                    h = (short)(((unsigned short)q[2] << 8) | q[3]);
-                    if (clickPt.h >= h && clickPt.h < h + kIconSize
-                        && clickPt.v >= v && clickPt.v < v + kIconSize)
+                    if (clickPt.h >= p.h && clickPt.h < p.h + kIconSize
+                        && clickPt.v >= p.v && clickPt.v < p.v + kIconSize)
                         under = true;
                 }
             }
             if (under)
                 DG(12, d);
-            if (under && agreed >= (pressed ? 1 : 2)) {
-                MMD_OFF = d;
-                MMD_OFFOK = 1;
-                MMD_OFFNAMED = pressed;
-                DG(13, d);
-                return;
-            }
+            if (under && agreed >= (pressed ? 1 : 2))
+                take(&best, d, dv, dh, nPlaced, pressed, &final);
             continue;
         }
 
-        if (all && agreed >= 3) {
-            MMD_OFF = d;
-            MMD_OFFOK = 1;
-            MMD_OFFNAMED = 0;           /* provisional — see below */
-            DG(13, d);
-            return;
+        if (all && agreed >= 3)
+            take(&best, d, dv, dh, nPlaced, 0, &final);
+      }
+    }
+
+    if (best.ok) {
+        MMD_OFF = best.d;
+        MMD_OFFOK = 1;
+        MMD_OFFNAMED = best.named;
+        /*
+         * The vector is only known if a PLACED item is what explained
+         * the offset.  In a window where the catalog places nothing —
+         * which is most of them, since a Finder writes fdLocation at
+         * shutdown — nothing here has been told how the two frames
+         * relate, and file_at leaves the catalog alone until it has.
+         */
+        if (best.nPlaced > 0) {
+            MMD_VECV = best.dv;
+            MMD_VECH = best.dh;
+            /*
+             * ...and which folder it was measured in, because nothing
+             * says it holds in another one.  A frame that belongs to the
+             * Finder and one that belongs to the window it is drawing in
+             * look identical from a single window, and the run that
+             * would have told them apart could not be made: a folder's
+             * window does not pair with its folder here, in either
+             * order, so no press in one reaches this at all
+             * (OPEN_ITEMS.md 2.10).
+             *
+             * So the vector is remembered against the folder that
+             * produced it and file_at uses it nowhere else.  Where it
+             * does not apply, the catalog route stays silent and the
+             * heap answers, which is what happens everywhere today.
+             */
+            MMD_VECDIR = (first < nFirst) ? dir : dir2;
+            MMD_VECVOL = vol;
+            MMD_VECOK = 1;
         }
+        DG(13, best.d);
     }
 }
 
@@ -1865,6 +2032,26 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
          */
         if (fd.h == 0 && fd.v == 0)
             continue;
+        /*
+         * ...and a catalog position is not a position in the frame the
+         * POINTER is in until the machine has said how the two relate.
+         *
+         * On System 7 they differ, by a vector `calibrate` measures from
+         * the placed items themselves; on System 6 and 4.1 they are the
+         * same thing and the vector is 0,0.  Until some calibration has
+         * said which, this route is silent and the heap below answers —
+         * one sweep, on the first press of a session, and after that
+         * this is exactly as fast as it ever was.
+         *
+         * It is silent rather than approximate on purpose.  Testing the
+         * pointer against an untranslated square is what would pick up a
+         * file whose icon is 28 pixels away from the press, which is a
+         * wrong answer where a refusal costs a sweep.
+         */
+        if (!MMD_VECOK || MMD_VECVOL != vRefNum || MMD_VECDIR != dirID)
+            continue;
+        fd.v = (short)(fd.v + MMD_VECV);
+        fd.h = (short)(fd.h + MMD_VECH);
         if (local.h >= fd.h && local.h < fd.h + kIconSize
             && local.v >= fd.v && local.v < fd.v + kIconSize) {
             if (where != 0)

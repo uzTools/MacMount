@@ -54,6 +54,11 @@
 	.globl	MMD_OFF
 	.globl	MMD_OFFOK
 	.globl	MMD_OFFNAMED
+	.globl	MMD_VECV
+	.globl	MMD_VECH
+	.globl	MMD_VECOK
+	.globl	MMD_VECDIR
+	.globl	MMD_VECVOL
 	.globl	MMD_REFUSED
 	.globl	MMD_REFUSED_PT
 	.globl	MMD_RECV
@@ -243,6 +248,30 @@ MMD_OFFNAMED:
 	                              | pointer is what corroborated it, which
 	                              | is the only rule that cannot be passed
 	                              | by an offset that is not a position
+
+/*
+ * How the frame the CATALOG is written in relates to the frame the
+ * Finder draws in — measured, like everything else here, and 0,0 on the
+ * two Finders where the two are one thing.
+ *
+ * A System 7 Finder keeps both positions in the item's own record, four
+ * bytes apart, and writes the one it does not draw from into the
+ * catalog: measured v +28, h +16 apart, on two items, at one offset with
+ * no second candidate (MACOS-NOTES.md).  Until a calibration has said
+ * what the relation is, MMD_VECOK is 0 and a catalog position is not
+ * treated as a position at all.
+ */
+MMD_VECV:
+	.word	0                     | catalog position + this = drawn
+MMD_VECH:
+	.word	0
+MMD_VECOK:
+	.word	0                     | 0 until a PLACED item has said so
+MMD_VECVOL:
+	.word	0                     | ...and the folder it was measured in,
+	.align	2                     | because a vector measured in one
+MMD_VECDIR:                           | window is not known to hold in
+	.long	0                     | another one (OPEN_ITEMS.md 2.10)
 MMD_REFUSED:
 	.word	0                     | this press has already been refused
 MMD_REFUSED_PT:
@@ -391,5 +420,5 @@ MMD_PAIRS:
 	.globl	MMD_DG
 	.align	2
 MMD_DG:
-	.space	2 * 40
+	.space	2 * 46
 #endif

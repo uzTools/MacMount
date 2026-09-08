@@ -329,36 +329,31 @@ and driven by the mouse on every tier. What is left:
   selector numbers exist nowhere but Apple's header. That is the
   maintainer's call and the patch's commit message puts it to them.
 
-- **On System 7 a machine that has been shut down once refuses every
-  drag.** The System 7 Finder writes `fdLocation` in a frame its own
-  record does not use, and the vector is now measured on the machine
-  rather than reasoned about: **v +28, h +16**, from two placed items, at
-  one offset with no second candidate, `panel.py --placed` and
-  `frame_probe` in `mac/mm_drag.c` (`VERIFIED.md`, `MACOS-NOTES.md`).
-  System 6 is the control and its vector is 0,0.
+- **Whether the catalog's frame belongs to the Finder or to the window.**
+  What was here was a System 7 Finder writing `fdLocation` in a frame its
+  own record does not use; that is measured (v +28, h +16) and the
+  calibration now learns it from the placed items themselves, so the
+  drag that a machine which had been shut down once used to refuse is
+  loaded (`PROGRESS.md` M71). What is not known is whether one vector
+  holds for every window on the machine.
 
-  *The measurement moved the defect.* This bullet used to say a press
-  beside the icon could take the file, which is true and is the smaller
-  half. What a run found is that `calibrate` cannot settle at all once
-  the catalog holds positions: it wants a placed item's heap value to be
-  exactly what the catalog says and wants some item to be under the
-  pointer, those two are stated in different frames, and with every item
-  in the window placed there is none left to carry the offset. A press
-  standing still on the icon calibrates to nothing and the drag is
-  refused. It has never been seen by a user only because the catalog is
-  written at shutdown, so it takes a second boot to reach — which every
-  machine that is turned off and on again has.
+  *It is not known because the run that would say it cannot be made.*
+  `panel.py --placed --in-folder` puts two placed icons in a folder's own
+  window, so that one press inside it measures that window and the volume
+  root at once. Run twice, with the folder opened before the panel and
+  after it, **neither press reached `file_at`**: a folder's window is
+  paired with its folder by the trap patch watching the Finder read that
+  folder, and in both orders no pairing was made, so the calibration ran
+  on the volume root both times. The harness and the second six
+  diagnostic words are in place for whoever gets a folder window to
+  pair — which is the bullet below this one.
 
-  What closes it is one vector, learned the way the offset is: a placed
-  item matches the catalog value OR the catalog value plus a vector every
-  placed item agrees on, and `file_at`'s catalog hit test adds the same
-  vector before comparing. It cannot be a constant — three Finders
-  disagree about every other offset here, and 6.0.8's is 0,0.
-
-  *One thing to measure first.* A vector that belongs to the Finder and
-  one that belongs to the window it is drawing in look identical from a
-  single window, and only the first can be learned once and used
-  everywhere. Two windows on one machine tell them apart.
+  *So the code does not depend on the answer.* The vector is remembered
+  against the folder that produced it and used nowhere else; in any other
+  window the catalog route stays silent and the heap answers, which is
+  what happens everywhere today. What it costs if the vector turns out to
+  be the Finder's is one heap sweep in a second window, and if it turns
+  out to be the window's, nothing at all.
 
 - **System 7 keeps a second kind of item record, and the sender cannot
   read it.** An image window's items have their drawn position a fixed 82
@@ -383,8 +378,16 @@ and driven by the mouse on every tier. What is left:
   and is refused — safely, and only until some press from the first
   eight has fixed the offset.
 
-- **A folder window opened after the panel, on a volume the Finder has
-  already read and cached**, has no answer. Same shape as the
-  volume-window defect one level down. Not seen, because a folder read
-  is what fills the ring; written down because the volume case proves
-  the assumption can fail.
+- **A folder's window may not pair with its folder at all, and it is not
+  only the cached case.** This said a folder window opened after the
+  panel on an already-read volume would have no answer, and was written
+  down as unseen. It is seen: a folder made for `--placed --in-folder`
+  and opened with the panel running paired with nothing, so no press in
+  it ever reached `file_at`, and the same folder opened BEFORE the panel
+  did not pair either — which the volume-name fallback hides for a disk's
+  own window and nothing hides for a folder's. Which of the two halves
+  failed is not known: the ring never held the folder, or `name_of_dir`
+  and the window title disagreed. One diagnostic word for what
+  `folder_of` walked would say, and no run has one. The Control Panels
+  folder DID pair on 7.0.1 in M64, thirteen items walked, so this is not
+  "folders never pair".

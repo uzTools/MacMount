@@ -2405,3 +2405,67 @@ resource an ordinary `make cdev` produces is byte for byte identical to
 the one before this — checked against a worktree at the previous commit,
 where the only file that differs is the MacBinary wrapper and only in its
 date stamp.
+
+## M71 — the two rules restated so that both Finders can meet them
+
+**`OPEN_ITEMS.md` §2.10's second bullet is closed and deleted**, and what
+is left of it is a different question with its own bullet: whether the
+vector M70 measured belongs to the Finder or to the window it is drawing
+in.
+
+**The defect.** `calibrate` wanted two things at once: a placed item's
+value must be exactly what the catalog says, and some item must be under
+the pointer. On a System 7 Finder that has written its positions down —
+which is any machine that has been shut down once — those are stated in
+different frames and cannot both be met. At name − 86 the values are the
+catalog's and no icon is under the pointer; at name − 82 an icon is under
+the pointer and the values are 28,16 away from the catalog; and with
+every item in the window placed there is none left to carry the offset.
+The calibration settled on nothing and every drag was refused.
+
+**The rule.** A placed item's value must differ from the catalog by a
+vector that EVERY placed item agrees on. Zero is a vector and is what
+System 6.0.8 and 4.1 give, so nothing changes there. The candidates are
+not searched for: there is one per occurrence of the first placed item,
+because whatever the vector is, that item's own record shows it — and a
+non-zero one needs two placed items to say the same thing, since one item
+can always explain itself. Where both a zero and a non-zero vector are
+accepted, the non-zero one is preferred: a Finder that keeps both
+positions writes the catalog's copy into one of them and draws from the
+other, so the field that repeats the catalog is by elimination not the
+one it draws from. That decides the 4-by-16 corner where the two squares
+overlap and both offsets have an icon under the pointer, which is the one
+place the restated rule could have turned a refusal into a wrong file.
+
+**And `file_at` adds the vector before it compares.** A catalog position
+is not a position in the frame the pointer is in until a calibration has
+said how the two relate, so until then that route is silent and the heap
+answers — one sweep, on the first press of a session. Silent rather than
+approximate on purpose: testing the pointer against an untranslated
+square is what picks up a file whose icon is 28 pixels from the press,
+and that is a wrong answer where a refusal costs a sweep.
+
+**The vector is remembered against the FOLDER it was measured in.**
+Nothing says one vector holds for every window, and the run that would
+have said — `--placed --in-folder`, two placed icons in a folder's own
+window so that one press measures two windows at once — was built and run
+twice and could not answer: a folder's window did not pair with its
+folder in either order, so neither press reached `file_at`. So the code
+stops depending on it. Elsewhere the catalog route stays silent and the
+heap answers, which is what happens everywhere today. `OPEN_ITEMS.md`
+§2.10 has both of those, the second corrected from "not seen" to seen.
+
+*Runs:* `panel.py --placed` on 6.0.8 at 1 MB and 7.0.1 at 4 MB — the
+drag loads the image on both, where 7.0.1 refused it, and on 7.0.1 the
+CATALOG route is what answers, through a rectangle the machine's own
+measurement moved. Then both again on the SHIPPING build, no
+`MM_DRAG_DIAG` in it, because what a diagnostic build proves is what a
+diagnostic build does. And `--drop` on both, which must not have changed
+and has not: the M64 numbers exactly, since nothing in those runs has a
+position in the catalog and the new rule reduces to the old one.
+
+*Cost:* the cdev is 50486 bytes where it was 49670 — **816 bytes**, and
+under System 6 that is a desk accessory's code in the system heap, so it
+was run at the 1 MB floor before being believed (decision 34). Six bytes
+of that is the blob: the vector, and the folder it belongs to. The
+driver is untouched.

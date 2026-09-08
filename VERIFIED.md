@@ -1574,6 +1574,51 @@ vector that is a property of the Finder and one that is a property of the
 window it is drawing in look identical from here, and which of the two it
 is decides whether a fix can learn it once — §2.10.
 
+### And the same drag once the rule was restated
+
+The calibration now asks that a placed item's value differ from the
+catalog by a vector every placed item agrees on — zero being a vector,
+and what System 6 and 4.1 give — and `file_at` adds that vector before it
+compares a catalog position with the pointer. `panel.py --placed` again,
+same two boots, same gesture:
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| a still press on the icon calibrates (`dg13`) | −96 | **−82**, where it was 999 |
+| candidate offsets that were explained (`dg11`, `dg21`) | 1 | 2 — the catalog's frame and the drawn one, and the drawn one is taken |
+| the drag loads the image | ✓ | **✓**, where it was refused |
+| which route answered | the catalog's | **the catalog's** — `dg04`/`dg05` 92,62, translated by 28,16 to 120,78, press local 134,92 inside it |
+| and the row is `A Test.img`, `Raw image, HFS, 800K`, locked | ✓ | ✓ |
+
+The last two rows are the ones with teeth. On 7.0.1 no drag had ever been
+answered by the catalog route, and the press that answers is inside a
+rectangle the machine's own measurement moved.
+
+**Then the same two runs on the SHIPPING build**, no `MM_DRAG_DIAG`
+anywhere in it, because what a diagnostic build proves is what a
+diagnostic build does: the image loads on both, and on 6.0.8 that is the
+1 MB floor with the panel 816 bytes bigger than it was.
+
+**And the two runs that must not have changed**, with the same build:
+`panel.py --drop` on 6.0.8 — `off −96`, the file found in the record at
+`dg14`/`dg15` 80,56, loaded and mounted — and on 7.0.1 — `off −82`,
+`dg14`/`dg15` 120,78, loaded and mounted. Both reproduce the M64 row
+above exactly. Nothing in those runs has a position in the catalog, so
+the new rule reduces to the old one and the vector is never learned at
+all.
+
+*What is NOT shown, and could not be.* Whether the vector belongs to the
+Finder or to the window it is drawing in. The run that would say —
+`--placed --in-folder`, which puts two placed icons in a folder's own
+window so that one press measures both windows at once — was built and
+run twice, with the folder opened before the panel and after it, and
+**neither press reached `file_at`**: a folder's window is paired with its
+folder by the trap patch watching the Finder read it, and in both orders
+the pairing was never made, so the calibration ran on the volume root
+both times. §2.10 carries what that leaves. The code does not depend on
+the answer: the vector is remembered against the folder it was measured
+in and used nowhere else.
+
 ### The same drag, through the system's own Drag Manager
 
 `tools/bii/panel.py --drop` on **Mac OS 8.1** and `tools/vmac/panel.py

@@ -469,7 +469,7 @@ typedef struct {
      */
     Boolean     restorePending;
 #ifdef MM_DRAG_DIAG
-    short       diag[51];         /* the drag sender's state, last logged */
+    short       diag[57];         /* the drag sender's state, last logged */
 #endif
 
 #ifdef MM_DRAG_SPIKE
@@ -3916,7 +3916,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                  * resource — `make m68k` links it twice and compares the
                  * bytes, so it says so.
                  */
-                short now[51], i;
+                short now[57], i;
 
                 /*
                  * The ring lives in the driver, so a run that never
@@ -3928,7 +3928,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                     (void)mm_mac_open_driver(&pan->drvrRef);
 
                 mmd_diag(now);
-                for (i = 0; i < 51; i++) {
+                for (i = 0; i < 57; i++) {
                     if (now[i] == pan->diag[i])
                         continue;
                     pan->diag[i] = now[i];
@@ -3939,13 +3939,17 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                            a code resource does not link. */
                         char  nm[5];
                         short k = (short)(i - 11);
-                        short tens = (short)((k >= 30) ? 3 : (k >= 20) ? 2
-                                             : (k >= 10) ? 1 : 0);
+                        short tens = 0, ones = k;
+
+                        while (ones >= 10) {
+                            ones = (short)(ones - 10);
+                            tens = (short)(tens + 1);
+                        }
 
                         nm[0] = 'd';
                         nm[1] = 'g';
                         nm[2] = (char)('0' + tens);
-                        nm[3] = (char)('0' + (k - tens * 10));
+                        nm[3] = (char)('0' + ones);
                         nm[4] = 0;
                         mm_mac_log_note(pan->drvrRef, nm, (long)now[i]);
                         continue;

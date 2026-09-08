@@ -1938,9 +1938,12 @@ machine and no second candidate in a thousand bytes: on 7.0.1, name − 82,
 vector **v +28, h +16**; on 6.0.8, no such offset at all, and the record
 repeats the catalog at name − 96. `VERIFIED.md` has the run.
 
-**What it costs is not a mis-hit; it is the whole drag.** On 7.0.1, with
-the positions written, a press standing still ON the icon calibrates to
-nothing (`dg13` 999) and the drag is refused — the Finder drags the icon
+**What it costs is not a mis-hit; it is the whole drag** — and what
+closes it is one rule, `PROGRESS.md` M71: a placed item's value must
+differ from the catalog by a vector every placed item agrees on, zero
+being the vector these two Finders give. Before that, on 7.0.1 with the
+positions written, a press standing still ON the icon calibrated to
+nothing (`dg13` 999) and the drag was refused — the Finder drags the icon
 itself. `calibrate` requires a placed item's heap value to be exactly what
 the catalog says AND some item to be under the pointer, and those are
 stated in two different frames: name − 86 satisfies the first and fails
