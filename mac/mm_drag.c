@@ -173,25 +173,22 @@ extern short         MMD_DG[];
  */
 extern short         MMD_DGNOTE;
 /*
- * Twenty-four for the sender, and four more for the OTHER door: what the
- * two handler installs answered, and how many times the system called
- * them.  A drag that does nothing looks the same whether the handlers
- * were refused or the Finder never sent one, and those are opposite
- * things to go and fix.
+ * What is still in here, after M73 took the calibration out: `dg00` to
+ * `dg03` and `dg09`, `dg14`, `dg15` are what one press saw on its way
+ * through `file_at` — the point, the items walked, which of them the
+ * catalog places, whether the folder came from the icon's own record,
+ * and where the heap said the icon was.  `dg24` to `dg29` are the OTHER
+ * door: what the two Drag Manager handler installs answered and how
+ * often the system called them, because a drag that does nothing looks
+ * the same whether the handlers were refused or the Finder never sent
+ * one.  `dg46` to `dg51` are a window that could not be paired with its
+ * folder, and `dg53` a bitmask of every `_HFSDispatch` selector the
+ * patch has seen.
  *
- * And eight beyond those for a window that could not be paired with the
- * folder it is showing: which window, what the ring held at the time,
- * and how far down `folder_of` got — OPEN_ITEMS.md 2.10 again, where a
- * folder's window pairs with nothing and no press in it is ever
- * answered.  Latched on the FIRST failure, because the presses that
- * follow one are on the desktop and would overwrite it.
- *
- * And sixteen more for the frame the catalog is written in —
- * `frame_probe` below, OPEN_ITEMS.md 2.10 — which are the only ones here
- * that need a catalog with positions in it, so they read 999 in every
- * run that has not been shut down and started again.  Six of them are
- * the same measurement made on the SECOND folder, which is what says
- * whether the frame belongs to the Finder or to the window.
+ * The gaps are where the calibration's words were and are left as gaps:
+ * `VERIFIED.md` and `PROGRESS.md` quote the old numbers from runs that
+ * happened, and a word that changed meaning would make those wrong
+ * without making them look wrong.
  */
 #define kDgWords  54
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
@@ -1015,6 +1012,90 @@ static Boolean has_neighbour(const unsigned char *rec)
                      || sel_record_like(rec + kRecStride));
 }
 
+/*
+ * Which folder the icon under the pointer is IN, asked of the icon.
+ *
+ * The window-to-folder pairing above cannot answer for a folder whose
+ * volume the Finder read before this code existed — it watches the
+ * Finder ask the File Manager about a folder, and a Finder asks nothing
+ * about a window it opens out of its own cache.  Measured, with the ring
+ * full and every entry in it nameable and none of them the folder
+ * (`OPEN_ITEMS.md` §2.10, and the run that took it apart).
+ *
+ * So this asks the item instead.  A Finder's record for an item holds
+ * the **directory ID of the folder it is in**, twelve bytes before the
+ * name: measured on System 6.0.8 across three heap dumps, two folders
+ * and four items — 18 for the two in a subfolder of that ID and 2 for
+ * the two at the volume root — as the only offset in 320 that explains
+ * all four (`tools/heap_parent.py`, and MACOS-NOTES.md has the run).
+ *
+ * **A number read out of somebody else's heap is a candidate, not an
+ * answer.** What makes it safe is the same check the ring's candidates
+ * had to pass: the volume must hold a directory of that ID whose NAME is
+ * what this window is TITLED.  A wrong number names a different folder
+ * or no folder at all, and either way this returns 0 and the press is
+ * refused exactly as it was before.  The item's own name is then checked
+ * against that folder downstream, by `sel_name_of`, which is a second
+ * File Manager call that a wrong answer cannot pass either.
+ */
+#define kRecParent  (-12)   /* the folder an item is in, from its name */
+
+static long folder_from_record(WindowPeek w, Point local, short *vRefNum)
+{
+    const unsigned char *p;
+    const unsigned char *lo = heap_start();
+    const unsigned char *hi = heap_end();
+    const unsigned char *title;
+    Str255 nm;
+
+    if (w->titleHandle == 0 || *w->titleHandle == 0)
+        return 0;
+    title = (const unsigned char *)*w->titleHandle;
+
+    for (p = lo; p + 34 <= hi; p++) {
+        Point pos;
+        long  parent;
+        short v;
+
+        if (!sel_record_like(p))
+            continue;
+        sel_record_pos(p, &pos);
+        if (local.h < pos.h || local.h >= (short)(pos.h + kIconSize)
+            || local.v < pos.v || local.v >= (short)(pos.v + kIconSize))
+            continue;
+        if (!has_neighbour(p))
+            continue;
+        if (p + kRecParent < lo)
+            continue;
+        /* Byte-wise: the name sits at whatever offset it sits at, so
+           this address may be odd and a long read would be an address
+           error on a 68000. */
+        parent = blob_long(p + kRecParent);
+        if (parent < (long)kRootDirID)
+            continue;
+
+        for (v = 1; v <= kMaxVols; v++) {
+            HParamBlockRec pb;
+            short k;
+
+            for (k = 0; k < (short)sizeof(pb); k++)
+                ((char *)&pb)[k] = 0;
+            pb.volumeParam.ioNamePtr  = nm;
+            pb.volumeParam.ioVolIndex = v;
+            if (PBHGetVInfoSync(&pb) != noErr)
+                break;                   /* no more volumes */
+            if (name_of_dir(pb.volumeParam.ioVRefNum, parent, nm,
+                            (long *)0) != noErr)
+                continue;
+            if (!same_pstr(nm, title))
+                continue;
+            *vRefNum = pb.volumeParam.ioVRefNum;
+            return parent;
+        }
+    }
+    return 0;
+}
+
 static Boolean heap_item_at(short vRefNum, long dirID, Point local,
                             short nSeen, unsigned char *out, Point *where)
 {
@@ -1735,6 +1816,22 @@ void mmd_track(long packed)
             MMD_ENABLE = 0;
             DG_NOTE(1);
             dirID = folder_of(w, &vol);
+            if (dirID == 0) {
+                /*
+                 * The window pairs with nothing, which is what a folder
+                 * window does when its volume was read before this code
+                 * existed.  Ask the ICON instead — its own record says
+                 * which folder it is in, and the window's title is what
+                 * checks the answer (`folder_from_record`).
+                 *
+                 * Here rather than first because it costs a sweep of the
+                 * heap and the pairing costs a table lookup: this is the
+                 * expensive answer to a question the cheap one usually
+                 * has.
+                 */
+                dirID = folder_from_record(w, local, &vol);
+                DG(9, (short)(dirID != 0 ? 1 : 0));
+            }
             /*
              * No calibration here: file_at asks for one itself, once,
              * and only after the catalog has failed to answer.  Two
@@ -1930,6 +2027,13 @@ void mmd_track(long packed)
          */
         MMD_STEP  = 5;
         MMD_LASTN = (short)(nCarry + 1);
+        /* Which window the drop was recorded FOR, and the folder it was
+           recorded with: a drop against a window the panel never asks
+           about is a gesture that vanishes, and it looks exactly like a
+           press that was never answered. */
+        DG(10, (short)((long)dw == MMD_WIN ? 1 : 0));
+        DG(12, (short)(dirID & 0xFFFFL));
+        DG(13, vol);
         if (nCarry > 1) {
             short   before = drops_queued();
             Boolean ok = (Boolean)(nCarry <= (short)(kMMDropQueue - before));

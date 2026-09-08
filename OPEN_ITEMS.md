@@ -230,10 +230,11 @@ Nothing is open on the file system axis. On the container axis:
 Built both ways — a Drag Manager receiver where there is one, a sender
 that patches two traps where there is not, chosen by `Gestalt('drag')`.
 Driven by the mouse on System 4.1, 6.0.8, 7.5.3, Mac OS 8.1 and 9.2.2;
-**System 7.0.1 and 7.1 without Apple's extension are `PARKED.md` §2.16**, where the
-sender's System 7 half is parked along with the three bullets that used
-to be here — the catalog's frame, the second kind of item record, and
-what a calibration of eight items could not do. What is left:
+**System 7.0.1 and 7.1 without Apple's extension are `PARKED.md`
+§2.16**, where the sender's System 7 half is parked along with the three
+bullets that used to be here — the catalog's frame, the second kind of
+item record, and what a calibration of eight items could not do. What is
+left:
 
 - **The declarations are ours, and should not have to be.** Retro68
   ships no `Drag.h` — the whole 68K interface is one trap with a
@@ -244,31 +245,3 @@ what a calibration of eight items could not do. What is left:
   Executor, Executor never implemented the Drag Manager, and the
   selector numbers exist nowhere but Apple's header. That is the
   maintainer's call and the patch's commit message puts it to them.
-
-- **A folder's window pairs with nothing when its volume was mounted
-  before the panel opened, and it is now diagnosed rather than
-  suspected.** This said a folder window opened on an already-read volume
-  would have no answer and was written down as unseen. It is seen and
-  taken apart (`MACOS-NOTES.md`): at a press in that window the ring held
-  8 folders and **all 8 could be named**, so the name comparison was
-  reached and there was nothing to match, and a bitmask of every
-  `_HFSDispatch` selector the patch saw all session reads 9 and 8 and
-  nothing else. Opening the window put not one call into the ring,
-  because the Finder read that catalog when it MOUNTED the volume —
-  which is the volume-window fact one level down, and the volume-name
-  fallback is what hides it for a disk's own window.
-
-  *Two ways out were tried and neither is one.* `PBOpenWD` is never
-  called on 7.0.1 at all, and hushing the patch through the panel's own
-  null-event work left the ring's contents unchanged, so they are the
-  Finder's and not ours. What is left is a different mechanism
-  altogether: asking the File Manager for a folder of that name rather
-  than waiting to be told one — a candidate whose only check is the name,
-  which is the weakness the ring path already carries and states — or
-  reading the folder out of the Finder's own window record, which is
-  somebody else's structure and would need a check that a wrong answer
-  cannot pass. Neither is built.
-
-  *The Control Panels folder DID pair on 7.0.1 in M64*, thirteen items
-  walked, so this is not "folders never pair" — it is folders on a volume
-  nobody has read since the panel started.

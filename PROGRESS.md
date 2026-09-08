@@ -2570,3 +2570,52 @@ cdev 46,106 where it was 50,486 — **4,380 bytes**, of which 120 is blob
 and therefore resident. Under System 6 a cdev is a desk accessory's code
 in the system heap, so that is 4 KB back at the 1 MB floor, which is half
 of what decision 34's crisis was about.
+
+## M74 — the icon says which folder it is in, so the window need not
+
+**`OPEN_ITEMS.md` §2.10's last item is closed and deleted.** A drag out of
+a folder's own window was refused on every machine, and M72 diagnosed
+why: the sender pairs a window with a folder by watching the Finder ask
+the File Manager about it, and a Finder asks nothing about a folder whose
+volume it read before the panel existed. Two ways round it were tried and
+refused by the machine.
+
+**The way in was a measurement, not a workaround.** A Finder's item
+record holds the **directory ID of the folder the item is in**, twelve
+bytes before the name. Measured with the heap spike on System 6.0.8 and
+4.1: six dumps each, two folders, four items — 18 for the two in a
+subfolder of that ID and 2 for the two at the volume root — and searching
+every offset within 160 bytes either side of the name for one that
+explains all four returns **−12 and nothing else**, on each machine
+independently. `tools/heap_parent.py` is the instrument and
+`MACOS-NOTES.md` the entry; it is a fourth number beside the position,
+the stride and the selected flag, and the two Finders agree on it as they
+agree on those.
+
+**So a press asks the icon instead of the window.** `folder_from_record`
+sweeps for the record under the pointer, reads the directory ID out of
+it, and — because a number read out of somebody else's heap is a
+candidate and not an answer — requires the volume to hold a directory of
+that ID whose NAME is what the window is TITLED, with the item's own name
+checked against that folder downstream by `sel_name_of`. A wrong number
+names a different folder or none at all, and the press is refused exactly
+as it was before. It runs only when the pairing has answered nothing, so
+the path that already worked does not change.
+
+*Runs:* `--drop --in-folder` on 4.1 and 6.0.8 — the folder resolved to
+directory 18 on the images volume, the drop recorded for the panel's own
+window, the row `C Test.img` loaded, and on 6.0.8 mounted with the
+Finder listing what is inside it. And `--drop` on 6.0.8 unchanged.
+
+*Two defects this found were the harness's, and both were silent.* A drop
+is recorded for the window the pointer was released over, and a window's
+port includes the scroll-bar strip along its bottom edge — so a drop
+point that lands on the panel with one Finder window open is inside the
+FOLDER's window when two are, and the gesture vanishes with no error
+anywhere. The sender had carried the file and drawn its mark in both
+failing runs, which is what said the fault was downstream of it.
+
+*Cost:* the cdev is 46,464 bytes where M73 left it at 46,106 — **358
+bytes**, and no new resident state: the route is a heap sweep and two
+File Manager calls, made once per press and only where the cheap answer
+has failed.

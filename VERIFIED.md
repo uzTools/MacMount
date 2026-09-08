@@ -1630,6 +1630,43 @@ The code does not depend on the answer either way: the vector is
 remembered against the folder it was measured in and used nowhere
 else.
 
+### A drag out of a FOLDER's window
+
+`panel.py --drop --in-folder` on System 4.1 and 6.0.8, both at 1 MB: a
+folder on the images volume with two images in it, opened with the panel
+already running, and one of them dragged onto the panel. This has never
+worked — the window pairs with no folder, so no press in it was ever
+answered (`MACOS-NOTES.md`) — and it was `OPEN_ITEMS.md` §2.10's last
+item.
+
+| | System 4.1, 1 MB | System 6.0.8, 1 MB |
+|---|---|---|
+| the folder is resolved from the ICON's own record, not from the window (`dg12`, `dg13`) | 18 on volume −2 | 18 on volume −2, which is `Inner` |
+| `file_at` walks that folder and finds the icon under the pointer (`dg02`) | 2 items | 2 items |
+| the drop is recorded for the PANEL's window (`dg10`) | 1 | 1 |
+| the row appears — `C Test.img`, `Raw image, HFS, 800K` | ✓ | ✓ |
+| it mounts, and the Finder lists `Read Me` inside the volume | — | ✓ |
+
+And the ordinary drag, out of a volume's own window, is unchanged on both:
+`dg14`/`dg15` 80,56 and the image loaded and mounted. The record route
+only runs when the pairing has answered nothing, so the path that works
+never enters it.
+
+**What makes a number read out of somebody else's heap safe** is that it
+is checked before it is used: the volume must hold a directory of that ID
+whose NAME is what the window is TITLED, and the item's own name must be
+in that folder. A wrong number names a different folder or none, and the
+press is refused exactly as it was before.
+
+*Two things this run found that were the harness's, not the sender's,
+and both were silent.* A drop is recorded for the window the pointer was
+released over, and a window's port includes the scroll-bar strip along
+its bottom edge — so the drop point that works with one Finder window
+open is inside the FOLDER's window when two are, and the gesture
+vanishes. The run closes the volume's window and aims at the panel's own
+column now. The sender had carried the file and drawn its mark in both of
+the failing runs, which is what said the fault was downstream.
+
 ### The sender, once it stopped reconciling three Finders
 
 `panel.py --drop` and `--drop-many` after M73, which writes the record

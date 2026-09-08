@@ -255,6 +255,38 @@ def fd_location(volume, name, parent=2):
             int.from_bytes(data[fi + 12:fi + 14], "big", signed=True))
 
 
+def dir_id(volume, name, parent=2):
+    """The directory ID a folder was given when it was created.
+
+    Found the way `fd_location` finds a file's record and checked the same
+    way — a catalog key is a length byte, a reserved byte, a four-byte
+    parent and the name — except that the record is a DIRECTORY record,
+    cdrType 1, and what is wanted is `dirDirID` six bytes into it.
+
+    It is what the host knows and the Macintosh has to work out for
+    itself: the number a Finder window's title would have to be resolved
+    to before a press in that window can be answered (`OPEN_ITEMS.md`
+    §2.10).
+    """
+    data = open(volume, "rb").read()
+    want = bytes([len(name)]) + name.encode("mac-roman")
+    at = data.find(want)
+    while at >= 0:
+        ks = at - 6
+        if ks >= 0 and data[ks + 1] == 0:
+            klen = data[ks]
+            parentID = int.from_bytes(data[ks + 2:ks + 6], "big")
+            rec = ks + 1 + klen
+            if rec % 2:
+                rec += 1
+            if (klen >= 6 + len(name) and parentID == parent
+                    and rec + 10 <= len(data) and data[rec] == 1):
+                return int.from_bytes(data[rec + 6:rec + 10], "big")
+        at = data.find(want, at + 1)
+    raise SystemExit("hfsvol: no directory record for %r in %s"
+                     % (name, volume))
+
+
 def _catalog_file_record(data, name, volume, parent=2):
     """Offset of a file's catalog record in `data`, found by its key."""
     want = bytes([len(name)]) + name.encode("mac-roman")

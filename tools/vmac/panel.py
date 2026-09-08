@@ -966,6 +966,25 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                  DROP_TARGET[system][0], DROP_TARGET[system][1])
         mac.shot("fresh-image-dropped", settle=4.0)
 
+    def close_volume_window():
+        """Put the volume's own window away, leaving the folder's.
+
+        Not tidiness.  The drop is resolved by asking which window the
+        pointer was let go over, and with both windows open the volume's
+        reaches further down the screen than the folder's does — so the
+        strip the drop aims at belongs to the FINDER, the drop is
+        recorded against a window the panel never asks about, and the
+        gesture vanishes silently.  Measured: the sender carried the file
+        and drew its mark, and no row appeared.
+
+        The title bar first, because a click on an inactive window's
+        close box only activates it.
+        """
+        mac.click(*IMAGE_VOL_TITLE[system])
+        mac.shot("volume-raised", settle=2.0)
+        mac.click(*IMAGE_VOL_CLOSE[system])
+        mac.shot("volume-closed", settle=2.5)
+
     def open_inner_window():
         """Open the folder, so its window has records in the heap too."""
         mac.click(*INNER_ICON[system], count=2)
@@ -987,7 +1006,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*INNER_SCREEN[system][0])
         mac.shot("inner-icon-clicked", settle=8.0)
 
-    def drop_inner_image():
+    def drop_inner_image(at):
         """Drag an icon out of the FOLDER's window and onto the panel.
 
         A click cannot ask this question and the run before this one
@@ -1003,11 +1022,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         `file_at` walks it.  Which is also the gesture the sender exists
         for.
         """
-        mac.drag(INNER_SCREEN[system][0][0], INNER_SCREEN[system][0][1],
-                 DROP_TARGET[system][0], DROP_TARGET[system][1],
+        target = INNER_DROP.get(system, DROP_TARGET[system])
+        mac.drag(at[0], at[1], target[0], target[1],
                  midshot="over-the-panel")
         mac.shot("inner-dropped", settle=4.0)
-        mac.click(*DROP_TARGET[system])
+        mac.click(*target)
         mac.shot("panel-after-inner", settle=4.0)
 
     def click_placed_icon():
@@ -1923,6 +1942,19 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # because a cdev is the one thing that runs while the System 6
         # Finder is still up, and the dumps are written from its null
         # events (spike_dump in mac/mm_cdev.c, MM_DRAG_SPIKE only).
+        if in_folder:
+            # The same dumps with a FOLDER's window open, which is the
+            # only way to see what a Finder's item record says about the
+            # folder it is IN — the question §2.10's pairing turns on.
+            # No `place` step: the records are found by NAME here, and
+            # what is being looked for is a directory ID, not a position.
+            return [("boot", boot),
+                    ("volwindow", open_image_volume),
+                    ("apple", apple_menu), ("panel", control_panel),
+                    ("front", image_window_front),
+                    ("inner", open_inner_window),
+                    ("settle", lambda: mac.shot("inner-open", settle=20.0)),
+                    ("shutdown", shut_down)]
         return [("boot", boot),
                 ("volwindow", open_image_volume), ("place", place_icons),
                 ("apple", apple_menu), ("panel", control_panel),
@@ -1965,7 +1997,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                     ("front", image_window_front),
                     ("inner", open_inner_window),
                     ("click", click_inner_icon),
-                    ("drop", drop_inner_image),
+                    ("drop", lambda: drop_inner_image(INNER_SCREEN[system][0])),
                     ("log", log_app)]
         return [("boot", boot),
                 ("volwindow", open_image_volume),
@@ -1985,6 +2017,23 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("front", image_window_front),
                 ("drop", drop_fresh_image),
                 ("reactivate", panel_front_by_strip),
+                ("mount", mount),
+                ("desktop", desktop), ("open", open_volume),
+                ("log", log_app)]
+
+    if drop_only and in_folder:
+        # The same drag, out of a FOLDER's window rather than a disk's
+        # own — OPEN_ITEMS.md §2.10's last open item, which is that such
+        # a window pairs with no folder and every press in it is refused.
+        # Nothing is placed: the press is where the Finder laid the icon
+        # out, which is what a user meets.
+        return [("boot", boot),
+                ("volwindow", open_image_volume),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("front", image_window_front),
+                ("inner", open_inner_window),
+                ("closevol", close_volume_window),
+                ("drop", lambda: drop_inner_image(INNER_ITEM[system][0])),
                 ("mount", mount),
                 ("desktop", desktop), ("open", open_volume),
                 ("log", log_app)]
@@ -2477,9 +2526,27 @@ INNER_FOLDER = "Inner"
 # The folder's window opens exactly over the volume's and lays its two
 # icons out in the same two slots, which is why these repeat the numbers
 # above them.
-INNER_ICON = {"7": (160, 88)}
-INNER_ITEM = {"7": ((38, 88), (100, 88))}
+# A System 6 Finder sorts FOLDERS first, so "Inner" is the leftmost icon
+# in that window and not the third one; System 7 sorts it by name among
+# the files.  Read off panel-sys6-05-window-front.png and the System 7
+# photograph beside it, like every other coordinate here — the first
+# guess for System 6 landed on "B Test.img" and the Finder put up an
+# alert the run then could not shut down past.
+INNER_ICON = {"4": (46, 105), "6": (46, 105), "7": (160, 88)}
+# As the Finder lays them out in the folder's own window, read off
+# panel-sys6-06-inner-window.png and the System 7 one beside it.
+INNER_ITEM = {"4": ((110, 125), (180, 125)),
+              "6": ((110, 125), (180, 125)),
+              "7": ((38, 88), (100, 88))}
 INNER_SCREEN = {"7": ((120, 190), (220, 190))}
+# Where a drag out of the FOLDER's window is let go.  Not DROP_TARGET:
+# with the folder's window open, that point is inside ITS port — the
+# scroll-bar strip along the bottom is part of a window's port rect — so
+# the drop is recorded against the Finder and the panel never hears of
+# it.  Measured, twice: the sender carried the file, drew its mark, and
+# no row appeared.  This is the panel's own left-hand column, which is
+# inside its window and holds no control that a later click could press.
+INNER_DROP = {"4": (130, 285), "6": (130, 285), "7": (240, 262)}
 
 
 def item_centre(system, top, left, bottom, right):
@@ -2660,7 +2727,10 @@ GET_INFO_CLOSE = {"6": (21, 37), "7": (20, 36)}
 # And the close box of the MMTest window itself, which has to go before
 # the panel is looked at: it covers everything above the panel's last two
 # lines, including the checkbox this run exists to photograph.
-IMAGE_VOL_CLOSE = {"6": (30, 52), "7": (20, 36)}
+IMAGE_VOL_CLOSE = {"4": (30, 52), "6": (30, 52), "7": (20, 36)}
+# ...and a point on its title bar, which is what a click has to land on
+# first: the close box of an INACTIVE window only activates it.
+IMAGE_VOL_TITLE = {"4": (220, 47), "6": (220, 47), "7": (220, 31)}
 
 # The volume MacMount mounts, as the third disk down the right-hand edge,
 # and the close box of the window the Finder opens on it.
@@ -3416,7 +3486,7 @@ def main():
     # them: what the folder holds does not matter, only that the Finder
     # lays out two icons in a window of its own and writes their
     # positions down beside the root window's.
-    if args.placed and args.in_folder:
+    if args.in_folder:
         add_folder(imgvol, INNER_FOLDER,
                    [(images[0], "C Test.img"), (images[1], "D Test.img")])
         print("panel: %s holds %s with two more images in it"
@@ -3458,7 +3528,7 @@ def main():
                              "System 7 adds the desktop database to a big "
                              "one, and the rows would be off by two"
                              % (len(names), sysname))
-        if args.placed and args.in_folder:
+        if args.in_folder:
             # Nothing in that run opens Standard File, so there are no
             # rows to click — and the volume has a FOLDER on it, which
             # the row arithmetic does not model and `list_files` does not

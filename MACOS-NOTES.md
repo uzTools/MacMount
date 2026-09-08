@@ -1965,6 +1965,38 @@ thirteen sweeps, and the photograph four seconds after the button came
 up still showed the sender's mark on the screen with the machine inside
 it. One calibration and one sweep per press now (`heap_item_at`).
 
+### A Finder's item record says which folder the item is in
+
+*Found on:* System 6.0.8 and System 4.1, Macintosh Plus.
+
+Twelve bytes before an item's name, four bytes, big-endian: the
+**directory ID of the folder that item is in**. On both machines, and
+across six heap dumps each, the two items in a subfolder read 18 — the
+directory ID that folder was given — and the two at the volume root read
+2. Searching every offset within 160 bytes either side of the name for
+one that explains all four, on each machine independently, returns
+**−12 and nothing else**.
+
+That is a fourth number for the record beside the position (−96), the
+selected flag (−77, bit 0x02) and the stride (118), and the two Finders
+agree on it as they agree on the others.
+
+**What it is worth:** a press no longer needs its window paired with a
+folder. The pairing watches the Finder ask the File Manager about a
+folder and cannot answer for one read before the panel existed (the entry
+below), which is what made a drag out of a folder's own window refuse.
+Asking the icon instead has no such hole — and a number read out of
+somebody else's heap is checked before it is believed: the volume must
+hold a directory of that ID whose NAME is what the window is TITLED, and
+the item's own name must be in it.
+
+*How to make the run again:* `make cdev MAC_DEFS=-DMM_DRAG_SPIKE`, then
+`python3 tools/vmac/panel.py --system 6 --heap-spike --in-folder`, then
+`python3 tools/heap_parent.py build/vmac-.../heapdump.hfv
+build/vmac-.../paneltest.hfv`. The tool takes the dumps, finds the
+records by name, and reports the offsets that explain items in two
+folders at once.
+
 ### A Finder does not ask the File Manager about a folder whose window it opens
 
 *Found on:* System 7.0.1, and the selectors on 6.0.8 and 4.1 as well.
