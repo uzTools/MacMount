@@ -2524,7 +2524,7 @@ against a stashed tree.
 
 ## M73 — the sender stops reconciling three Finders and writes two down
 
-**`OPEN_ITEMS.md` §2.16 was written first**, on purpose: it is the record
+**`PARKED.md` §2.16 was written first**, on purpose: it is the record
 of what this deletes and what rebuilding it would cost, so that the
 System 7 half is parked rather than lost (decision 36's shape).
 

@@ -59,7 +59,7 @@ MacMount. The checkbox beside the name is that bit, read off the file
 rather than remembered, and MacMount never clears it; Get Info is where it
 changes back, and the panel says so. Writing into a shadow file beside the
 image was built and measured on real hardware, and is **parked** because
-it cost the 1 MB floor system heap it could not spare: `OPEN_ITEMS.md`
+it cost the 1 MB floor system heap it could not spare: `PARKED.md`
 §2.4.
 
 No code in MacMount is selected by system version, by machine or by file

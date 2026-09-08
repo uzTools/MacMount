@@ -3158,7 +3158,7 @@ def main():
     ap.add_argument("--write", action="store_true",
                     help="tick the write checkbox before mounting, then make "
                          "a folder on the mounted volume from the Finder's "
-                         "File menu — OPEN_ITEMS 2.4.  A short sequence of "
+                         "File menu — PARKED.md 2.4.  A short sequence of "
                          "its own, ending at the Trash, which is what "
                          "discards the shadow.  REFUSED while the panel "
                          "does not offer writing: MM_WRITE_IMPLEMENTED in "

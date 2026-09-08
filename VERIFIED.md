@@ -944,7 +944,7 @@ machine before anything is clicked:
 | `MMProbe --write` on System 7 (no Finder) | every check green |
 
 So writing works on System 7 and the desktop-file conversion does not.
-Not diagnosed further and not worked around — `OPEN_ITEMS.md` §2.4.
+Not diagnosed further and not worked around — `PARKED.md` §2.4.
 
 **What has not run:** a merge, on any tier above `link`.
 

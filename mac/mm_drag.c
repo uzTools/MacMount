@@ -613,7 +613,7 @@ static long folder_of(WindowPeek w, short *vRefNum)
  * in another frame, puts the selected flag somewhere else and strides
  * 120 bytes between records rather than 118.  Reconciling the three cost
  * about half of this file, and it is parked rather than lost —
- * `OPEN_ITEMS.md` §2.16 is the record of what it was and what rebuilding
+ * `PARKED.md` §2.16 is the record of what it was and what rebuilding
  * it costs.  System 7 without Apple's Drag and Drop extension therefore
  * has no drag onto the panel; it has the Load button, and installing
  * that extension brings the drag back through the receiver instead.
@@ -635,7 +635,7 @@ static long folder_of(WindowPeek w, short *vRefNum)
 
 /* Where the Finder keeps an item's drawn position, and how far apart it
    keeps one record and the next.  Measured on System 4.1 and 6.0.8, which
-   agree; MACOS-NOTES.md has the run and OPEN_ITEMS.md §2.16 the third
+   agree; MACOS-NOTES.md has the run and PARKED.md §2.16 the third
    Finder that does not. */
 #define kRecPos    (-96)
 #define kRecStride  118
@@ -835,7 +835,7 @@ static const unsigned char *sel_record(const unsigned char *want,
  *
  * System 7.0.1 puts it 63 bytes before the name as bit 0x08 of a byte
  * that is otherwise 0x80, which is why this used to be learned from a
- * click and a shift-click rather than written down — `OPEN_ITEMS.md`
+ * click and a shift-click rather than written down — `PARKED.md`
  * §2.16.
  */
 #define kSelOff  (-77)
@@ -1006,7 +1006,7 @@ static Boolean sel_name_of(const unsigned char *rec, short vRefNum,
  *
  * Asked only where the window holds more than one item, because a folder
  * with one file in it has no neighbour to show and is a case worth
- * keeping (`OPEN_ITEMS.md` §2.16 has what a search bought that this does
+ * keeping (`PARKED.md` §2.16 has what a search bought that this does
  * not).
  */
 static Boolean has_neighbour(const unsigned char *rec)
@@ -1228,7 +1228,7 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
          * of these Finders, so what the catalog says is where the icon
          * is drawn.  A System 7 Finder writes a different frame and this
          * comparison is off by 28,16 there — one of the reasons the
-         * sender no longer claims that machine (`OPEN_ITEMS.md` §2.16).
+         * sender no longer claims that machine (`PARKED.md` §2.16).
          */
         if (local.h >= fd.h && local.h < fd.h + kIconSize
             && local.v >= fd.v && local.v < fd.v + kIconSize) {

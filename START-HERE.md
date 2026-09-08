@@ -55,8 +55,18 @@ proposed and refused for a reason that is not obvious.
 
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
-§2.4 writing (parked), §2.7 the log reader, §2.8 image formats, §2.10
-dragging a file onto the panel.
+§2.7 the log reader, §2.8 image formats, §2.10 dragging a file onto the
+panel.
+
+`PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` —
+the shadow file and the merge: built, measured on the machine, wired out.
+Read it before proposing to write to an image, and before deleting
+anything in `src/mm_shadow.c` or `src/mm_merge.c`.
+
+`PARKED.md` § `2.16 The drag sender on System 7 — parked, and what rebuilding it costs`
+— why dragging onto the panel works on System 4.1 and 6.0.8 and not on a
+System 7 without Apple's extension, and what the missing half was. Read it
+before making `mac/mm_drag.c` measure a Finder's record layout again.
 
 So a section there is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in that file will not find it.
