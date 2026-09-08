@@ -1517,44 +1517,24 @@ void mmd_track(long packed)
     /*
      * The button first, and before anything expensive.
      *
-     * A run without this counted 10747 drags: _FindWindow is called by
-     * event loops that are not handling a press at all — the panel's own
-     * among them — so a press point arrives constantly with the button
-     * up. Every one of them resolved to a file and was recorded as a drag
-     * from a point to the same point. The trap is not the event; the
-     * button is what says this one is.
-     */
-    /*
-     * MBState is the byte the Event Manager keeps, and bit 7 SET means
-     * UP — the opposite of the way it reads.
-     *
      * A run without this guard counted 10747 drags: _FindWindow is called
-     * by event loops that are not handling a press, the panel's own among
-     * them, so a press point arrives constantly with the button up.  The
-     * trap is not the event; the button is what says this one is.
+     * by event loops that are not handling a press at all — the panel's
+     * own among them — so a press point arrives constantly with the
+     * button up, and every one of them resolved to a file and was
+     * recorded as a drag from a point to the same point.  The trap is not
+     * the event; the button is what says this one is.
      *
-     * The diagnostic build also counted how often each of MBState and
-     * Button() said down, because when this guard first went in it
-     * reported no drags at all and there was no way to tell a button that
-     * was genuinely up from a trap answering wrongly.  They agreed, 25
-     * and 25, so the counters have gone and the cheaper reading stayed.
-     */
-    /*
-     * StillDown, not the MBState byte.
-     *
-     * MBState is what this read first, because it is one instruction and
-     * it works on System 6.  On System 7 it does not: the gate spun 62675
-     * times against a frozen byte, never saw the button come up, and held
-     * the machine for the whole tick bound on the first press anywhere —
-     * and since MMD_REFUSED is only cleared by SEEING the button up, one
-     * refusal then disabled the sender for the rest of the session.
-     * Pumping the Event Manager with EventAvail did not fix it either.
-     *
-     * StillDown asks the right question instead of a cheaper one: is this
-     * press still down, meaning has no mouse-up turned up in the event
-     * queue. That is what a tracking loop actually wants, it is what
-     * every Toolbox tracking loop uses, and it does not depend on any
-     * byte being refreshed by somebody who is not running.
+     * StillDown rather than the MBState byte, which is what this read
+     * first because it is one instruction and works on System 6.  On
+     * System 7 it does not: the gate spun 62675 times against a frozen
+     * byte, never saw the button come up, and held the machine for the
+     * whole tick bound on the first press anywhere — and since
+     * MMD_REFUSED is only cleared by SEEING the button up, one refusal
+     * then disabled the sender for the rest of the session.  Pumping the
+     * Event Manager with EventAvail did not fix it either.  StillDown
+     * asks what a tracking loop actually wants — has a mouse-up turned up
+     * in the event queue — and does not depend on a byte being refreshed
+     * by somebody who is not running.
      */
     if (!StillDown()) {
         /*
