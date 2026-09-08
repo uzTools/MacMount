@@ -2625,3 +2625,59 @@ failing runs, which is what said the fault was downstream of it.
 bytes**, and no new resident state: the route is a heap sweep and two
 File Manager calls, made once per press and only where the cheap answer
 has failed.
+
+## M75 — installing is an application, and it carries the panel
+
+The Install button grew a box when there were three things to install,
+and then left the control panel altogether. Setting a machine up is done
+once, by somebody willing to quit the Finder for a minute; mounting an
+image is done every day. Apple drew the same line, and the thing that
+settles it is what an installer can do that a panel cannot: **put the
+panel in place.**
+
+`MacMount Installer` carries the cdev inside itself as the MacBinary file
+`make cdev` produces, and writes it where each System keeps control
+panels. So the file a user takes to five machines is the installer, and
+"one file, one identical interface everywhere" is intact — the one file
+is that one.
+
+*What the panel lost:* the button, the box, the package table, the search
+and the copy engine — 49,670 bytes of code resource down to 46,652 at the
+time, all of it resident in the Control Panel's own space for the length
+of a visit. The driver was byte-for-byte unchanged, because none of it
+was ever system heap.
+
+*The window is Apple's Installer doing a Custom Install:* an instruction,
+a list of names with a dotted divider through it, a dotted description
+box under the list, and a column of buttons with Install at the top and a
+ring round it. The rows are drawn rather than being dialog items, which
+is what lets them be the system font while the rest is Geneva 9.
+
+*Two builds of the panel, two rows.* One patches nothing; the other adds
+dragging where the system has no Drag Manager, which costs two trap
+patches. One source and one resource file — three guarded calls, and
+`--gc-sections` drops what nothing reaches. The machine decides one word,
+`recommended`, and the descriptions read the same on every system.
+
+*The right-hand slot holds one of three things* — installed, recommended,
+or what the package is for — because a name takes most of the 224 pixels
+and there is no width at which two of them fit beside a long one.
+`tests/unit_text.c` measures the pair against that budget.
+
+*The core's MacBinary parser reads the carried panel*, which cost it one
+rule: a data fork of zero was refused there, and "there is no image in
+this wrapper" is a statement about images that `mm_detect.c` already
+makes, more strongly. One parser, two readers.
+
+*Runs:* `tools/vmac/installer.py` on **System 6.0.8 at the 1 MB floor**,
+on a machine with no MacMount on it. The recommended row lands 51,153
+bytes of resource fork in the System Folder, `--nodrag` lands 46,715 —
+read off the disk with `hdir`, not off our own window. A second launch
+photographs the state a returning user sees.
+
+*Four platform facts, all in `MACOS-NOTES.md`:* a user item's rectangle is
+not erased before its procedure runs; the Dialog Manager draws controls
+before user items, so erasing a user item erases any control inside it; a
+disabled item still swallows the click; and a default ring is honest here
+because this window runs its own `ModalDialog` and the Return key does
+arrive.

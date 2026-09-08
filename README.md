@@ -9,6 +9,13 @@ Toast and Virtual CD/DVD-ROM Utility already cover Mac OS 8 and 9; what
 none of them offer is one file that works identically on all five of your
 machines. Uniformity of use is the product.
 
+**One file to carry: the installer.** `MacMount Installer` holds the
+control panel and puts it where each System keeps one — the Control
+Panels folder where there is one, the System Folder where there is not —
+and offers the optional pieces beside it: Apple's Foreign File Access for
+CD-ROM discs, MFS File Access for MFS floppies on Mac OS 8 and 9, and
+Apple's drag extension for System 7.0 and 7.1.
+
 MacMount is a sibling to MacExtract, an unarchiver for the same
 platforms; the two are meant to read as one family.
 
@@ -77,7 +84,7 @@ recognised disk image".
 | | meaning |
 |---|---|
 | ✅ | mounts as it stands, nothing to install |
-| 🟠 | mounts once Apple's File Access modules are there, which these systems do not ship — the panel's Install… button is for exactly this |
+| 🟠 | mounts once Apple's File Access modules are there, which these systems do not ship — the installer is for exactly this |
 | ❌ | does not mount, for the reason under the table |
 
 **File systems**
@@ -112,7 +119,7 @@ are Apple's. Which Systems already have them was checked one at a time:
 **6.0.8 no, 7.0.1 no, 7.5.3 yes, 7.6.1 yes, 8.1 yes.** So the orange
 cells are System 6 and 7.0.1, and what turns them green is either a
 Macintosh that ever had a CD-ROM drive — the software came with the
-drive — or the panel's Install… button, below.
+drive — or the installer, below.
 
 **MFS on Mac OS 8 and 9 is Apple's removal, not ours.** MFS writing went
 in 7.6.1 and MFS itself in 8.0, so those systems have nothing that can
@@ -145,7 +152,9 @@ and several of these columns are thinner there than here.
 make test     # host tests over the committed fixtures
 make m68ktest # the same suite on big-endian m68k, under qemu-m68k
 make m68k     # cross-compile the core, the .MacMount driver and the cdev
-make cdev     # the control panel, as a Control Panel document
+make cdev     # the control panel, as a Control Panel document -- both
+              # builds of it: with the System 6 drag sender and without
+make macapp   # MMLog, MMProbe, and the installer that carries the cdev
 make check    # all three
 ./ci.sh       # everything, plus sanitizers and a 32-bit build
 ```
@@ -182,6 +191,9 @@ for `make test`.
 | `mac/mm_cdev.c` | the control panel |
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
 | `mac/mm_drag.c` | dropping a file onto the panel, both with and without a Drag Manager |
+| `mac/mm_installer.c` | the installer: the window, and the cdev it carries |
+| `mac/mm_installer.r` | its items, and both builds of the panel as MacBinary |
+| `mac/mm_install.c` | the copy engine: packages, the search, both forks |
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
@@ -189,11 +201,12 @@ for `make test`.
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `tools/ditl.py` | the panel's item rectangles, read out of `mac/mm_cdev.r` so that three harnesses cannot disagree with the panel or each other |
 | `tools/vmac/` | Mini vMac: the probe, the panel harness, and the test volumes |
+| `tools/vmac/installer.py` | the installer, driven on a machine with no MacMount on it |
 | `tools/bii/` | Basilisk II: the same two on Mac OS 8.1 |
 | `tools/qemu/` | QEMU `mac99`: the same two on Mac OS 9.2.2, plus `mkdisk.py` |
 | `fixtures/` | committed test images |
 
-The five Markdown files, and what each is for, are in `START-HERE.md`.
+The Markdown files, and what each is for, are in `START-HERE.md`.
 
 ## The central contract
 
@@ -310,21 +323,41 @@ Manager cannot make sense of, and the **ISO 9660** and **High Sierra**
 File Access modules, which read the volume. They came with Apple's CD-ROM
 drive software, and with the System from 7.5 on.
 
-**The panel carries your own copy the last few inches.** Put the disk in
-and press **Install…**. MacMount knows the three names, so it looks for
-them itself — every mounted volume, and anything you insert while its box
-is up — and copies them where they go, both forks, type and creator
-intact: the System Folder on System 6, Extensions on System 7 and later,
-decided by asking whether `FindFolder` is there. Then restart, which is
-the only thing that loads an extension, and the panel says so.
+**The installer carries your own copy the last few inches.** Run
+`MacMount Installer`, pick the row, and press **Install**. MacMount knows
+the three names, so it looks for them itself — every mounted volume, and
+anything you insert while its window is up — and copies them where they
+go, both forks, type and creator intact: the System Folder on System 6,
+Extensions on System 7 and later, decided by asking whether `FindFolder`
+is there. Then restart, which is the only thing that loads an extension,
+and the window says so.
 
-Usually there is no box: if the files are installed already, or are on a
-mounted disk, pressing the button does the work and reports it. The box
-appears when MacMount has looked and not found them, and it keeps looking
-while it is up. **Choose…** is there for the copy it cannot find. A
-folder is accepted only if it holds **all three** names — one on its own
-is not evidence — so the search can miss, and missing leaves you in front
-of the box, but it cannot install out of the wrong folder.
+A row says what it is for until it is installed, and then says
+`installed`. **Choose…** is there for a copy the search cannot find: it
+walks four folders deep on up to twelve mounted volumes, so it can miss.
+A folder is accepted only if it holds **all three** names — one on its
+own is not evidence — so missing leaves you pointing at the disk
+yourself, and it cannot install out of the wrong folder.
+
+### The installer, and the two panels it carries
+
+It is the one file to take to a machine. It puts the control panel where
+that System keeps one, and it carries **two builds of it**:
+
+| row | what it is |
+|---|---|
+| `MacMount` | mounts disk images, and patches nothing |
+| `MacMount, with dragging` | the same, plus dragging files onto the panel where the system has no Drag Manager — System 6. Two trap patches, and it stands aside on any system that has one |
+
+The window marks one of them `recommended`, asked of the machine rather
+than of a version: `Gestalt('drag')` for a Drag Manager, and whether the
+Process Manager is there for the Finder those patches were measured
+against. That single word is the only thing in the window that varies
+with the system — the descriptions read the same everywhere.
+
+Both write a file called `MacMount`, so which one is installed is
+answered by the length of its resource fork against the two the installer
+carries, and the description says which one is there.
 
 ## On a real Macintosh
 

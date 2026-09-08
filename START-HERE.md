@@ -17,6 +17,7 @@ finding the rest without reading all of it.
 | answering a question about status | nothing more — `CLAUDE.md`'s "Where things stand", then `VERIFIED.md` for a specific claim |
 | changing the core (`src/`, parsing, detection, the map) | the `OPEN_ITEMS.md` item for that area, and the `PROGRESS.md` milestone that built it |
 | touching the driver, `mac/`, or anything that runs on a Macintosh | the relevant `MACOS-NOTES.md` entries — **always**, and see below for how to find them without reading the file |
+| touching the installer (`mac/mm_installer.*`, `mac/mm_install.*`) | `CLAUDE.md` decision 43, then `README.md` "The installer, and the two panels it carries" for what a user sees |
 | running or changing a harness (`tools/`) | `README.md` "On a real Macintosh", plus the `MACOS-NOTES.md` entries for that emulator |
 | about to claim something works | `VERIFIED.md`, the section for that tier. Nothing may be marked run there that has not been run |
 | picking up new work | `OPEN_ITEMS.md` part 2, which is ordered by what unblocks the most |
@@ -56,7 +57,7 @@ proposed and refused for a reason that is not obvious.
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
 §2.7 the log reader, §2.8 image formats, §2.10 dragging a file onto the
-panel.
+panel, §2.14 the installer above the floor.
 
 `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` —
 the shadow file and the merge: built, measured on the machine, wired out.
@@ -73,6 +74,12 @@ and `PROGRESS.md`, and looking for it in that file will not find it.
 
 `README.md` § `The central contract` — the extent map and the address
 formula, if you need them in prose rather than from `include/macmount.h`.
+
+`README.md` § `The installer, and the two panels it carries` — what the
+user runs, what it puts where, and which of the two builds of the panel
+it installs. Read it before changing anything a row or a description
+says: the wording is decided in `src/mm_text.c` and measured by
+`tests/unit_text.c` against the pixels it has.
 
 `README.md` § `On a real Macintosh` — the three emulators, which machine
 and system each one is, and what only the Plus can answer.
