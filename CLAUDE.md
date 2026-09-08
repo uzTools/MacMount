@@ -247,7 +247,8 @@ for itself (decision 30).
     name as an identifier, and show the full name alongside the truncated
     one.
 16. **Present the volume as ejectable**, so dragging to the Trash and "Put
-    Away" unmount it the way MountImage behaved.
+    Away" unmount it the way MountImage behaved. *The byte that produces
+    this is not the ejectable one — decision 27.*
 17. **Writing matters far more for floppy images than for CD images.**
     Nobody edits a CD; everybody wants to save into an 800K image. A
     shadow file for a 1.4 MB image costs nothing, so shadow mode is the
@@ -261,7 +262,8 @@ for itself (decision 30).
     of it. On an eject control call, genuinely unmount and remove the
     drive queue entry. If a file on the volume is still open the unmount
     fails with `fBsyErr`; report that explicitly rather than
-    half-tearing-down.
+    half-tearing-down. *Narrowed by decision 33: the driver does the
+    teardown, but it may not call `PBUnmountVol` itself.*
 
 ### Forced by the machine
 
@@ -337,38 +339,21 @@ and what tells you when a new situation is the same shape.
     2, *ejectable*, makes the drag do nothing at all. Both were tried on
     the machine. So the behaviour is the decision and the value is an
     implementation detail to be measured — and where the two read as
-    contradictory, the measurement goes next to the value, or the next
+    contradictory, **the measurement goes next to the value**, or the next
     reader sees `8`, reads it as a violation of decision 16, and changes
     it back.
 
-    *The byte varies now, and the value does not.* A drive is plugged in
-    empty, has a disk put into it, has the disk taken out and is
-    unplugged; ours appeared with a disk already in it and vanished with
-    the disk still in it, which is a life cycle the machine has not got.
-    So `drvr_mount` enqueues the entry with `diskInPlace = 0` and no size
-    and fills both in afterwards, and `drvr_unmount` empties the entry
-    before it dequeues it. **8 is unchanged wherever there IS a disk**,
-    including in the `DrvSts` a Status call hands back — which now reads
-    the byte rather than restating it, because a drive with nothing in it
-    must not answer that it has.
-
-    *The two had only ever been varied together, and that is why this is
-    worth a line.* The four steps were tried once on top of `diskInPlace
-    = 2` and bombed seven runs out of seven; the ordering ALONE changes
-    nothing anybody can see, on either system.
-
-    *And then the value's own record turned out to be wrong, which is the
-    better lesson.* "The ejectable value stops the floor" was true of
-    every build that had tried it and is not a property of the value:
-    what stopped the floor was `drvr_eject` calling `PBUnmountVol` on a
-    LIVE volume from inside a Control call, which is decision 33, and it
-    arrives there because an ejectable drive is put away medium-first —
-    the eject comes before the Finder has unmounted anything. With the
-    eject merely emptying the drive, 2 runs clean on both systems and
-    System 7 sends the eject it has never sent us. Measured on branch
-    `eject-contract` and NOT adopted: this build announces 8, and the
-    reasons to are now one fewer than they were. `MACOS-NOTES.md` and
-    `VERIFIED.md` hold the runs.
+    *The byte varies; the value does not.* A drive is plugged in empty,
+    has a disk put into it, has it taken out, and is unplugged. So
+    `drvr_mount` enqueues with `diskInPlace = 0` and no size and fills
+    both in afterwards, and `drvr_unmount` empties the entry before it
+    dequeues it. **8 is unchanged wherever there IS a disk**, including in
+    the `DrvSts` a Status call hands back — which reads the byte rather
+    than restating it, because a drive with nothing in it must not answer
+    that it has. One reason to announce 8 was later retracted: "the
+    ejectable value stops the floor" was a property of `drvr_eject`
+    calling `PBUnmountVol` on a live volume (decision 33), not of the
+    value.
 28. **The control panel remembers nothing; it asks the machine.** A cdev
     is a code resource thrown away between visits, so there is nowhere to
     keep anything even if it were wise — and it is not, because the state
@@ -380,19 +365,27 @@ and what tells you when a new situation is the same shape.
     panel that read the drive queue alone would offer to unmount something
     already gone. The same rule is why the driver has to be detached from
     the panel's resource file, and why the write choice cannot be sticky.
-    *Narrowed by decision 41: the panel now inherits the list of images
-    that have been LOADED, because nothing on the machine holds those.
-    What it inherits is a location and an identity — never a description,
-    never a mount status — and every row is captured again before it is
-    drawn. What is DISPLAYED is still derived, on the spot.*
+    *Narrowed by decision 41: the panel inherits the list of images that
+    have been LOADED, because nothing on the machine holds those. What it
+    inherits is a location and an identity — never a description, never a
+    mount status. What is DISPLAYED is still derived, on the spot.*
 29. **When the model changes, this file changes in the same commit.** The
     `VExtent` above is printed here and every session is told to build
     against it. A stale comment gets ignored; a stale instruction sheet
     gets *obeyed* — the next session resolves a disagreement in this
     file's favour and writes the old model back. `tools/check_docs.py`
-    catches a renamed path, not a wrong idea. Nothing else in this file is
-    allowed to track state, for the same reason: `VERIFIED.md`,
-    `PROGRESS.md` and `OPEN_ITEMS.md` exist so that it does not have to.
+    catches a renamed path, not a wrong idea.
+
+    **Nothing else in this file is allowed to track state**, for the same
+    reason — and that is also this file's size limit, because it is loaded
+    in full at the start of every session whether or not the task touches
+    any of it. A decision states the behaviour, what forced it, and any
+    value that reads as a violation of another decision. The run that
+    measured it, the hypothesis that was wrong on the way, and the
+    milestone that built it belong in `VERIFIED.md`, `MACOS-NOTES.md` and
+    `PROGRESS.md`, which exist so that this file does not carry them. A
+    decision that has grown a page of archaeology is not more settled for
+    it; it is only more expensive, every session, for ever.
 30. **A sidecar is never looked for. The user picks the cue sheet, and the
     sheet names its image.** The direction is the whole decision. Going
     the other way — the user picks a `.bin` and we hunt for `Disc.cue`
@@ -404,41 +397,28 @@ and what tells you when a new situation is the same shape.
     track worth mounting, and `mm_mac_capture` opens *that*.
 
 30a. **And one look the other way, which narrows 30 rather than reversing
-    it.** A lone image used to be detected as itself, full stop — for a
-    mixed-mode disc, its first track with no idea where the track stops,
-    while `Disc.cue` sat in the same folder. `sibling_sheet` in
-    `mac/mm_mac.c` now derives `Disc.cue` from `Disc.bin` and tries it.
+    it.** `sibling_sheet` in `mac/mm_mac.c` derives `Disc.cue` from a
+    picked `Disc.bin` and tries it, because otherwise a mixed-mode disc
+    mounts as its first track with no idea where that track stops.
 
     **What makes the guess safe is that it is never believed.** The
     sibling has to open, read as cue text by content, parse, have a data
     track — and that track's `FILE` has to name *the very file the user
-    picked*. A sheet for a different disc, or for the split-track rip of
-    this one, fails that last test and is dropped. What it then claims
-    still goes through `mm_detect_cue` against the bytes, exactly as a
-    picked sheet does. So the worst a wrong guess can do is nothing.
+    picked*. What it then claims still goes through `mm_detect_cue`
+    against the bytes. So the worst a wrong guess can do is nothing, and
+    the distinction 30 is really drawing is **guessing versus checking**:
+    deriving a name finds a *candidate*, it does not decide anything. The
+    direction still matters where no check is available — a `.ccd` cannot
+    name its image, so nothing derives one for it.
 
-    **The distinction 30 is really drawing is guessing versus checking.**
-    Deriving a name is how you find a *candidate*; it is not how you
-    decide anything. And the direction still matters for the case with no
-    check available — a `.ccd` cannot name its image, so nothing derives
-    one for it.
-
-    Everything a sheet claims is checked against the bytes. The check that
-    matters is the size: a sheet whose track starts in the right place and
-    stops early passes everything else — sync pattern present, file system
-    found, map valid — and produces a volume that is quietly short, which
-    is decision 19's failure arriving through a text file.
-    `MMImageInfo.fsBytes` is what refuses it.
-
-    **And a candidate that has passed stops being a candidate.** What the
-    panel keeps for a row is the file it would PICK AGAIN, so once the
-    sibling has passed all four checks that file is the *sheet*: it is
-    stored, and captured again by content exactly as a picked one is. The
-    derivation happens once, at load, where the checking already is.
-    Keeping the image instead — and re-deriving the name on every visit —
-    is what let a row go on validating after its sheet had been deleted
-    and then mount the image alone, ending wherever the file ends. The
-    same failure as above, arriving through the fix. PROGRESS.md M68.
+    Two things follow. The check that matters is the **size**, because a
+    sheet whose track starts in the right place and stops early passes
+    everything else and produces a volume that is quietly short — decision
+    19 arriving through a text file, and `MMImageInfo.fsBytes` refuses it.
+    And **a candidate that has passed stops being a candidate:** the row
+    keeps the *sheet*, not the image. Keeping the image and re-deriving
+    the name every visit is what let a row go on validating after its
+    sheet was deleted, then mount the image alone.
 31. **Present what a Macintosh CD drive would have presented, and nothing
     more.** The rule the other presentation decisions turn out to be
     instances of. A multisession disc shows its **last** session, because
@@ -455,29 +435,22 @@ and what tells you when a new situation is the same shape.
     as a window and the result lists correctly and reads garbage out of
     the older files — decision 19 by yet another route.
 32. **The shadow is preallocated; it is not necessarily contiguous, and it
-    is the size of the volume rather than of the file.**
+    is the size of the volume rather than of the file.** The driver
+    addresses volume bytes and nothing else, so "virtual block N lives at
+    block N of the shadow" can only mean the volume's block N; a
+    file-indexed shadow would need the container's map as well as the
+    host's, on the write path, in driver context. So the shadow holds a
+    raw image of the volume whatever the container was — which also makes
+    merge-to-a-copy produce a raw image, a feature rather than a
+    compromise.
 
-    *The size.* The driver addresses volume bytes and nothing else, so
-    "virtual block N lives at block N of the shadow" can only mean the
-    volume's block N. A Disk Copy image's file is 84 bytes longer than its
-    volume; a file-indexed shadow would need the container's map as well
-    as the host's, on the write path, in driver context. What the shadow
-    holds is therefore a raw image of the volume whatever the container
-    was — which also makes merge-to-a-copy produce a raw image, a feature
-    rather than a compromise.
-
-    *The contiguity.* It was there so the shadow would need no map. It
-    needs one anyway: the driver may not ask the File Manager where a
-    file's bytes are, so every file it touches is an `MMExtentMap` of
-    device offsets and one more costs nothing already spent. Insisting on
-    contiguity means refusing to write to an image on a fragmented volume
-    — and a fragmented volume is exactly where the image is fragmented
-    too, so the remedy fails in the same conditions as the problem, which
-    is decision 25 one layer up. Measured: the probe's `--fragment` volume
-    has half its space free and no 800K of it in a row. So
-    `PBAllocContig` first, an ordinary `PBAllocate` after it, and the
-    extents overflow B-tree walked for the shadow exactly as for the
-    image.
+    *The contiguity* was there so the shadow would need no map. It needs
+    one anyway, since the driver may not ask the File Manager where a
+    file's bytes are. And insisting on it means refusing to write to an
+    image on a fragmented volume — where the image is fragmented too, so
+    the remedy fails in the same conditions as the problem, which is
+    decision 25 one layer up. So `PBAllocContig` first, an ordinary
+    `PBAllocate` after it.
 
     **What decision 7 was actually buying is the preallocation**, and that
     is kept without exception: nothing grows while a write is being
@@ -498,26 +471,22 @@ and what tells you when a new situation is the same shape.
     So whoever asks for the unmount does it in application context first,
     and the eject that follows finds no volume and removes the drive queue
     entry. That is what the Finder already produces, which is why the
-    driver's eject has always treated `nsvErr` as the ordinary case.
-
-    The general rule underneath: a driver's Prime, Control and Status
-    share one queue, so anything a driver calls that comes back round to
-    itself is a deadlock and not a slow path.
+    driver's eject has always treated `nsvErr` as the ordinary case. The
+    general rule underneath: a driver's Prime, Control and Status share
+    one queue, so anything a driver calls that comes back round to itself
+    is a deadlock and not a slow path.
 34. **The floor target is a budget, and a new feature spends it.** The
-    write path cost about eight kilobytes: a second extent map in the
-    driver, a presence bitmap, a promotion buffer, and the code for all of
-    it. On a System 6 machine that is eight kilobytes of *system heap* —
-    fixed at boot, not growing with RAM. `.MacMount` stopped installing at
+    write path cost about eight kilobytes across the driver, the mac layer
+    and the panel — and on a System 6 machine that is *system heap*, fixed
+    at boot and not growing with RAM. `.MacMount` stopped installing at
     the 1 MB floor with the Finder resident, and the panel said
-    `memFullErr` with no driver behind it.
-
-    Three constants paid for it, and the choice of which is the decision:
-    `MM_MAX_EXTENTS` 64 → 48, `MM_DRVR_BOUNCE_BYTES` 2048 → 1024,
-    presence bitmap 512 → 256 (that one no longer exists — decision 36).
-    Read-ahead gave first, because giving costs speed and nothing else.
-    Two structures the panel kept for the life of a mount turned out to be
-    scratch and moved to the stack, which cost nothing at all and is the
-    first thing to look for.
+    `memFullErr` with no driver behind it. Constants paid for it, and the
+    choice of which is the decision: `MM_MAX_EXTENTS`,
+    `MM_DRVR_BOUNCE_BYTES` and a presence bitmap were all cut, read-ahead
+    giving first because giving costs speed and nothing else. Two
+    structures the panel kept for the life of a mount turned out to be
+    scratch and moved to the stack, which is the first thing to look for —
+    though see decision 42 for where the stack is not free either.
 
     **The rule: anything that grows a resident structure gets a run at the
     floor before it is believed.** It fails intermittently before it fails
@@ -527,12 +496,9 @@ and what tells you when a new situation is the same shape.
     held for the length of a mount. What replaced it is smaller and harder
     to get wrong: there is no preference. The checkbox shows bit 0 of the
     image file's `ioFlAttrib` — the bit Get Info shows — read off the file
-    rather than remembered, and loading an image sets it.
-
-    *Why the bit rather than a flag of ours.* One fact in one place. Two
-    mechanisms that could disagree became one that cannot. And it survives
-    what a session preference does not — a crash, the power switch, the
-    disk being carried to the next machine.
+    rather than remembered, and loading an image sets it. One fact in one
+    place: two mechanisms that could disagree became one that cannot, and
+    it survives what a session preference does not.
 
     *It is never unlocked by us.* Loading locks; unloading does not
     unlock, and neither does unmounting or closing the panel. The bit
@@ -540,20 +506,17 @@ and what tells you when a new situation is the same shape.
     it would silently undo a lock the user had set themselves — and, a
     cdev being thrown away between visits, it could not tell the two cases
     apart. Get Info is the way back, and the line beside the checkbox says
-    so.
+    so. The panel re-reads the bit rather than caching it, on load and on
+    activation, the second because being brought to the front is when the
+    user has come back from Get Info.
 
     *The panel does not offer to change it*, which is `MM_WRITE_IMPLEMENTED`
     being 0 in `mac/mm_cdev.c`. Every mount this build makes is read-only.
     `do_mount` still asks the question it will always ask, so the line
     that allows writing is written the way it will stay and is simply
-    never true.
-
-    *This does not make decision 5 sticky.* The bit is not the write
-    choice; it is a property of the file that the write choice consults.
-    The panel re-reads it rather than caching it — on load, and on
-    activation, the second because being brought to the front is when the
-    user has come back from Get Info. Measured: a Control Panel does
-    deliver `activDev` to a cdev, on both systems.
+    never true. *This does not make decision 5 sticky:* the bit is not the
+    write choice, it is a property of the file that the write choice
+    consults.
 
     *And the limit, said once so it is not rediscovered as a bug.*
     `fLock` is a File Manager convention and stops nothing MacMount does:
@@ -565,41 +528,23 @@ and what tells you when a new situation is the same shape.
     costs is the floor.** Decision 35 turned writing off at the panel. The
     machinery stayed, and that looked like the careful choice — it was
     built, measured on real hardware, and deleting working code to save
-    nothing is vandalism.
-
-    It was not saving nothing. `MMDriver` is one allocation out of a
-    System 6 system heap, made at Open and never grown, so every field in
-    it is spent whether or not any path reaches it. And a `DRVR` is loaded
-    into that same heap, so its code is spent the same way. **Here, unlike
-    almost anywhere else, unreachable code is not free either.**
-
-    | | before | after | freed |
-    |---|---|---|---|
-    | `DRVR` resource, code | 8234 | 5436 | 2798 |
-    | `MMDriver`, state | 6130 | 5648 | 482 |
-
-    **3280 bytes of System 6 system heap, and not the eight kilobytes
-    decision 34 names** — that figure was the cost of *adding* the write
-    path across the driver, the mac layer and the panel together, and
-    quoting it back for what the driver alone returns would have been an
-    estimate wearing a measurement's clothes.
-
-    The state block gave up 1826 bytes gross and kept 482, because 1344
-    went straight back out on capability: `MM_MAX_EXTENTS` 48 → 64 and
-    `MM_DRVR_BOUNCE_BYTES` 1024 → 2048. That is decision 34's trade run in
-    reverse, and the extent count is the half a user can feel, because it
+    nothing is vandalism. It was not saving nothing: `MMDriver` is one
+    allocation out of a System 6 system heap, made at Open and never
+    grown, so every field in it is spent whether or not any path reaches
+    it, and a `DRVR` is loaded into that same heap, so its code is spent
+    the same way. **Here, unlike almost anywhere else, unreachable code is
+    not free either.** Removing the wiring returned 3280 bytes, of which
+    1344 went straight back out on capability — `MM_MAX_EXTENTS` 48 → 64
+    and `MM_DRVR_BOUNCE_BYTES` 1024 → 2048, decision 34's trade run in
+    reverse, and the extent count is the half a user can feel because it
     decides whether a fragmented image is refused.
 
     *Parked, not deleted, and the difference is which half was kept.*
     `src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched and
     still pass; that is the logic, the expensive half to rebuild. What
     went is the wiring, which is the cheap half and the half that rots.
-    `OPEN_ITEMS.md` §2.4 lists what to reconnect.
-
-    *Two harnesses now refuse rather than mislead.* `panel.py --write` and
-    `probe.py --write` would each still have run: built a volume, booted a
-    Macintosh, mounted read-only, and reported it. Both stop before
-    anything is built or booted.
+    `OPEN_ITEMS.md` §2.4 lists what to reconnect, and `panel.py --write`
+    and `probe.py --write` now refuse rather than mislead.
 
     The rule this leaves is decision 34's pointed the other way: anything
     that *shrinks* a resident structure gets a run at the floor too — not
@@ -614,46 +559,36 @@ and what tells you when a new situation is the same shape.
     which is what every disk mounter of the period did. `FSFCBLen` is 4 on
     Mac OS 9.2.2 and 94 on System 6.0.8 through Mac OS 8.1, so on Mac OS 9
     there is nothing in memory left to ask. What it was refusing for want
-    of is on the disk: the catalog record the FCB was copied *from*. So it
-    is read through the host disk's own driver at composed device offsets,
-    exactly as the extents overflow tree already was, and the route is
-    chosen by asking the machine rather than by testing a version.
-    `FSFCBLen` says which, and nothing else does.
+    of is on the disk: the catalog record the FCB was copied *from*, read
+    through the host disk's own driver at composed device offsets, exactly
+    as the extents overflow tree already was. `FSFCBLen` chooses the
+    route, and nothing else does — asking the machine, not testing a
+    version.
 
     *The second half is how the record is found.* A catalog key is a
-    parent directory ID and a name, ordered by a case-folding table, and a
+    parent directory ID and a name ordered by a case-folding table, and a
     descent that reproduces that table imperfectly lands in a plausible
     wrong subtree and returns another file's extents. It is avoidable
-    entirely: the file's CNID is already in hand from `PBGetFCBInfo`, it
-    is unique on the volume, and the leaves are a linked list. So the walk
-    compares numbers and never a key. **A comparison that cannot be got
-    wrong beats a faster one that can**, and the cost is a read per leaf
-    rather than one per level, once, at mount time, in application
-    context.
-
-    *And the record is checked against what the File Manager said.* Its
-    CNID and its data-fork length both come from `PBGetFCBInfo`, so the
-    disk and the File Manager have to agree about the file before anything
-    is composed out of either. A record found with the wrong length is
+    entirely: the file's CNID is in hand from `PBGetFCBInfo`, it is unique
+    on the volume, and the leaves are a linked list, so the walk compares
+    numbers and never a key. **A comparison that cannot be got wrong beats
+    a faster one that can**, at a read per leaf rather than one per level,
+    once, at mount time, in application context. The record is then
+    checked against what the File Manager said — CNID and data-fork length
+    both come from `PBGetFCBInfo` — so a record with the wrong length is
     `kMMErrCorrupt`, never a map.
 
     *One thing came free, and it closed a hole open since the first
     mount.* The catalog is found through the host volume's master
     directory block, which nothing here read before — and that block is
-    also what says `volStartBlock = 0` is true. It had been an assumption
-    with a comment on it. Now block 2 of the drive is read and required to
-    be *this volume's* MDB, agreeing with the VCB about allocation block
-    size, start and count. It cannot agree if the two block zeros are
-    different places. Measured on Mac OS 9.2.2, where the disk really is
-    partitioned and Apple's ATA driver really does offset per partition.
-
-    *What it does not do is HFS+.* A Mac OS Extended host volume is
-    refused by name, and that refusal is part of this and not a follow-up:
-    without it, lifting the FCB guard would read an HFS-shaped VCB the
-    HFS+ File Manager fakes and compose a map naming somebody else's
-    blocks. Measured on a disk Drive Setup initialised the way it does
-    when nobody stops it — HFS+ inside an HFS *wrapper*, so the refusal
-    comes from `drEmbedSigWord` and not from a signature.
+    also what says `volStartBlock = 0` is true, which had been an
+    assumption with a comment on it. Block 2 of the drive is now read and
+    required to be *this volume's* MDB, agreeing with the VCB about
+    allocation block size, start and count. It cannot agree if the two
+    block zeros are different places. *An HFS+ host volume was refused by
+    name here, and that guard is what made decision 38 safe to add: without
+    it, lifting the FCB guard would read an HFS-shaped VCB the HFS+ File
+    Manager fakes and compose a map naming somebody else's blocks.*
 38. **HFS+ is in scope as a HOST volume, and nowhere else.** This reverses
     "do not add HFS+ support", which stood from the first commit, and the
     reversal is narrow enough to state in one line: the volume the image
@@ -667,16 +602,18 @@ and what tells you when a new situation is the same shape.
     alternative on offer — tell the user to keep a Mac OS Standard
     partition for images — is not using MacMount, it is working around it.
 
-    *Why it cost far less than the old rule assumed.* The rule was written
-    when the fear was a second catalog ordered by a Unicode case-folding
-    table nobody wants to reproduce. Decision 37 had already removed that:
-    a catalog record is found **by file number** along the leaf chain, so
-    nothing compares a name and nothing needs Unicode. What was left is a
-    volume header, a record layout, eight descriptors instead of three,
-    and a two-byte key length — and the node walk, `mm_btree_record` and
-    `mm_fork_read_node` are used unchanged. Both file systems reduce to
-    the same three facts (geometry, catalog fork, extents fork), so the
-    capture is written once and only the record parser differs.
+    *Why it cost far less than the old rule assumed.* The fear was a
+    second catalog ordered by a Unicode case-folding table nobody wants to
+    reproduce, and decision 37 had already removed it: a record is found
+    **by file number** along the leaf chain, so nothing compares a name.
+    What was left is a volume header, a record layout, eight descriptors
+    instead of three, and a two-byte key length. Both file systems reduce
+    to the same three facts — geometry, catalog fork, extents fork — so
+    the capture is written once and only the record parser differs, and
+    `src/mm_btree.c` carries the five numbers the two trees differ in as
+    one layout constant (decision 23). What is refused is a file in more
+    runs than `MM_MAX_EXTENTS`, on either host file system, which is
+    decision 19 and not an HFS+ limit.
 
     *The one place it costs.* An HFS+ catalog uses four-kilobyte nodes
     where every HFS tree here uses 512. That buffer is not kept in the
@@ -686,23 +623,13 @@ and what tells you when a new situation is the same shape.
     nothing. Decision 34 obeyed by making the cost conditional rather than
     by refusing the feature.
 
-    *And the ninth extent is not refused either.* A file needing more than
-    the eight descriptors its catalog record holds was to be
-    `kMMErrFragmented`; the walker was then written, as a parameter rather
-    than a second walker (decision 23): `src/mm_btree.c` carries the five
-    numbers the two trees differ in as one layout constant, and the
-    descent, the continuation check and the record loop are shared. What
-    is refused now is a file in more runs than `MM_MAX_EXTENTS`, on either
-    host file system, which is decision 19 and not an HFS+ limit.
-
     *And the limit that keeps the old rule's point alive.* An HFS+ path
-    can never run on the floor target — the Plus cannot mount one — so it
-    is the first thing here the primary machine cannot check. What stands
-    in for it is a disk **Drive Setup wrote and the Finder copied a file
-    onto**, walked on the host by the same C functions
-    (`tests/unit_hfsplus_real.c`), reading all 800K back through the
-    extents it found. Synthetic nodes prove the parser agrees with us;
-    that disk is what says we agree with Apple.
+    can never run on the floor target, so it is the first thing here the
+    primary machine cannot check. What stands in for it is a disk **Drive
+    Setup wrote and the Finder copied a file onto**, walked on the host by
+    the same C functions (`tests/unit_hfsplus_real.c`). Synthetic nodes
+    prove the parser agrees with us; that disk is what says we agree with
+    Apple.
 39. **When the program knows exactly what it is looking for, it looks —
     and what makes that safe is a check the wrong thing cannot pass.** The
     Install button used to name three files and a disk and hand the user
@@ -717,12 +644,10 @@ and what tells you when a new situation is the same shape.
     decision 30a's shape arriving somewhere new. The consequence is the
     good one: the search can *miss*, and missing lands the user in front
     of the box with **Choose…** under the pointer, exactly where the old
-    button left them. It cannot install out of the wrong folder.
-
-    *So the manual route stays, and is not a vestige.* It answers a copy
-    deeper than the walk goes or on a volume past the twelfth, and it is
-    the only path that reaches Standard File, so it is run on the machine:
-    a disk holding two of the three, which the scan has to refuse.
+    button left them. It cannot install out of the wrong folder. So the
+    manual route stays and is not a vestige: it answers a copy deeper than
+    the walk goes or on a volume past the twelfth, and it is the only path
+    that reaches Standard File.
 
     *And the disk-name list is retracted with it.* It existed to tell a
     user what to hunt for, nothing hunts any more, and a catalogue keyed
@@ -730,276 +655,112 @@ and what tells you when a new situation is the same shape.
     an example for the user who has no copy mounted at all — and it must
     never become a table keyed on the system version, since which disk
     somebody has does not follow from what they are running.
-
-    *Measured, because it is a code resource in the System 6 system heap:*
-    the cdev grew 1008 bytes, `.MacMount` did not move, and the run is at
-    the 1 MB floor.
 40. **The panel is a list, and how many of its images may be mounted at
     once is the machine's answer rather than ours.**
 
     *The list.* One row per loaded image — a small floppy, the name, and
-    what the image is — and the controls under the list act on whichever
-    row is **selected**: Unload, Mount (retitled Unmount), and the tick
-    box showing that image's locked bit. Five rows are visible; the sixth
+    what the image is — and the controls under it act on whichever row is
+    **selected**: Unload, Mount (retitled Unmount), and the tick box
+    showing that image's locked bit. Five rows are visible; the sixth
     image brings the scroll bar to life. Unload is grey while the selected
     image's volume is up, because the open image file is what stops the
-    image being deleted out from under a mounted volume.
-
-    *Buttons in the rows were built first, and selection replaced them.*
-    Per-row buttons need no index and cannot be aimed at the wrong image;
-    what they cost is the row — 70 pixels of width and 40 of height — and
-    with them gone a row is two lines of 36 characters and there are five
-    instead of three. The one failure selection has that a button has not
-    is a click aimed at something the user cannot see, and `refresh`
-    scrolls the selection into view before it draws.
-
-    *The index is not the state decision 28 is about.* Which row a user
-    clicked is not a fact about the machine that could be asked for again;
-    it is validated against the list on every refresh, because a volume
-    dragged to the Trash takes its row with it.
-
-    *And the mechanism, because it is not obvious.* A click on a row's
-    text reports nothing: static text is disabled and a disabled item
-    reports nothing. So the list has an item of its own, enabled and FIRST
-    inside it, which catches every click in the list; the row is
-    arithmetic on the mouse. The highlight is drawn by a second user item
-    placed LAST, because items are drawn in item order and inverting has
-    to happen after the Dialog Manager has drawn the text. That item
-    learns which row is selected from the scroll bar's refCon, which is
-    the one field in somebody else's dialog that is ours.
+    image being deleted out from under a mounted volume. Selection
+    replaced per-row buttons, which could not be aimed at the wrong image
+    but cost 70 pixels of width and 40 of height per row; the one failure
+    selection has that a button has not is a click aimed at something the
+    user cannot see, so `refresh` scrolls the selection into view before
+    it draws. The index is **not** the state decision 28 forbids: it is
+    validated against the list on every refresh, because a volume dragged
+    to the Trash takes its row with it.
 
     *A row is not a capture, and that is what makes six of them
     affordable.* An `MMCapture` carries a whole `MMExtentMap` and is the
-    better part of two kilobytes; six would be six kilobytes of system
-    heap held for a visit. So a row keeps only where the file is — about
-    150 bytes — and **Mount captures again**. That is cheaper and it is
-    also righter: the file may have moved, been replaced or been made
+    better part of two kilobytes. So a row keeps only where the file is —
+    about 150 bytes — and **Mount captures again**. That is cheaper and it
+    is also righter: the file may have moved, been replaced or been made
     unreadable since it was loaded.
 
     *The capacity is asked for, once, and never assumed.* A mounted volume
-    costs the system heap far more than the driver's own slot: the File
-    Manager's control blocks and buffers come out of the same fixed heap,
-    and it does not check every allocation it makes. So `.MacMount` takes
-    a mount slot at Open only if the heap will still give up
+    costs the system heap far more than the driver's own slot, because the
+    File Manager's control blocks and buffers come out of the same fixed
+    heap and it does not check every allocation it makes. So `.MacMount`
+    takes a mount slot at Open only if the heap will still give up
     `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for and handed
     straight back — and a mount past what it took is refused with
-    `fBsyErr`, which the panel says as "Cannot mount any more images.
-    Unmount one first and try again."
+    `fBsyErr`, in **one message with no number in it**: the capacity
+    varies (the floor gets two slots, a grown heap four), so the message
+    reporting it must not state it, and there is not to be a second.
 
-    *One refusal, and no number in it.* That sentence used to say the
-    machine had room for one volume at a time — true at the floor, where
-    Open gets one slot, and false above it, where it gets four: a fifth
-    mount on System 7 told the user to unmount "the other one" with four
-    volumes up. The capacity is the machine's answer and it varies, so
-    the message that reports it must not state it. There is one message
-    for this and there is not to be a second.
-
-    *A free-space threshold was tried instead and was judged wrong —
-    and THAT JUDGEMENT IS RETRACTED, because its evidence was the
-    `_PostEvent` defect.* What it said was this: refusing a mount when
-    the largest free block was under 4 KB looked like the same idea and
-    is not, since the mount that crashed the machine had 2118 bytes free
-    and the mount that succeeded — same machine, first volume unmounted
-    — had 2732, a few hundred bytes apart and opposite in meaning.
-
-    **Both numbers are explained by the drive number and neither by the
-    heap.** The crashing mount was a second SIMULTANEOUS volume, so it
-    landed on drive 8; the succeeding one came after an unmount and
-    reused drive 7. The threshold was condemned for failing to predict a
-    crash that was not about memory, which no threshold could have done.
-
-    So a heap check at mount time is an open question again rather than
-    a closed one, and it is the natural companion to raising the slot
-    count: a slot costs 1530 bytes of block at Open whether or not
-    anything is mounted in it, so the count has to stay modest, while
-    what the File Manager can actually be fed is only knowable when the
-    mount is asked for. Measured, with the ceiling lifted: a 1 MB Plus
-    with an extension installed takes **50 slots and is left 3244
-    bytes** — capacity it cannot feed. `VERIFIED.md` has the numbers.
-
-    *Measured, because the failure it prevents is a machine that stops.*
-    On a Plus at the 1 MB floor with one volume mounted the system heap
-    had 4482 bytes free and a largest block of 3196, and a second
-    `PBMountVol` filled the screen with stripes: no error, no log, nothing
-    to report. **More RAM does not help** — the same run at 4 MB died
-    identically, because that heap is sized at boot — while System 7.0.1,
-    whose heap grows, mounts both volumes on the same machine and build.
-    So the floor gets one mount and a sentence saying why, and it gets
-    1.5 KB back as well, because a slot the machine cannot afford is not
-    taken.
-
-    *One is what this program can afford, not what the machine can hold,
-    and the difference was measured by running somebody else's.*
-    MountImage 1.2ß2 mounts **seven** 800K volumes on the same emulated
-    Plus, the same System 6.0.8 and the same 1 MB, and the eighth is
-    refused by the Finder rather than by a crash (`VERIFIED.md`). The
-    stock machine has 15180 bytes of system heap free; MountImage leaves
-    12416 of it and `.MacMount` leaves 4318, because the `DRVR` is 5707
-    bytes of code and `MMDriver` about 6.1 KB of state while their whole
-    INIT is 2764. A mounted volume costs about 310 bytes.
-
-    So the gate stays and **the number it yields is a budget, not a
-    wall** — but the wall turned out to be the gate's own reserve, and it
-    was never measured. `MM_DRVR_HEAP_RESERVE` was 12288 because a second
-    mount at the floor filled the screen with stripes; that was
-    `_PostEvent` with its arguments the wrong way round, and nothing
-    about it was memory. 12288 is about three times the free system heap
-    the floor HAS once one slot is taken, so it could not be satisfied
-    and the floor was held at one volume for no reason.
-
-    *What the machine says, now that it is being asked properly.* The
-    reserve is 2048, taken from the heap the floor actually has, and the
-    floor mounts **two volumes on today's constants** — nothing halved,
-    `MM_DRVR_BOUNCE_BYTES` still 2048 and `MM_MAX_EXTENTS` still 64:
-
-    | | slots | free | largest |
-    |---|---|---|---|
-    | System 6.0.8, Plus, 1 MB, bare | 2 | 4192 | 3924 |
-    | the same with any `sysz` INIT | 4 | 138912 | 136532 |
-    | System 7.0.1 | 4 | 98614 | 91954 |
-
-    **And what caps the floor is the ALLOCATION rather than the reserve**,
-    which is the shape this decision wanted: a third slot needs 9180 bytes
-    contiguous and the floor's largest block is under that, so Open comes
-    down to two on its own. Set the reserve to 1024 and the answer is
-    still two.
-
-    *So the trade that used to be the price of this is not owed.* Halving
-    the bounce buffer was measured to buy a second volume at the floor,
-    and it is not needed to buy one — which also retires the question of
-    whether a floor user would rather have the read speed. Nobody has to
-    choose.
-
-    *One thing the run corrected on the way.* The mount that killed the
-    machine had 2198 bytes contiguous; the mount that SUCCEEDED in the
-    smaller build had 2198 as well, and a kilobyte more free in total. So
-    the largest block was never the predictor either — the File Manager
-    wants several blocks and the total matters — which is one more reason
-    the gate is a slot count decided at Open rather than any threshold
-    read at mount time.
-
-    *And for a long time a second volume killed any machine whose system
-    heap had been grown, which looked like a hole in this decision and was
-    not one.* It was `_PostEvent` called with its two arguments the wrong
-    way round: the code belongs in A0 and the message in D0, and the
-    second volume gets **drive 8**, which as an event code is
-    `activateEvt`. The Finder took the message — 7 — as a `WindowPtr` and
-    made address seven the current port. It hid behind the floor for sixty
-    milestones because the FIRST volume gets drive 7 and `diskEvt` is also
-    7, the same number whichever register it comes out of. Fixed;
-    `MACOS-NOTES.md` holds the registers and `VERIFIED.md` the runs.
-
-    **The lesson for this decision is that neither condition was the
-    cause.** It took a second mount only because the second volume is the
-    one numbered 8, and a grown heap only because that is what makes the
-    gate hand out a second slot. A bug that needs two of a thing to show
-    itself is not therefore about the second one — biased so the FIRST
-    mount lands on drive 8, the machine dies at the first click. The gate
-    itself is unchanged and still measured; what is retracted is "more
-    system heap is what breaks it".
-
-    *This is decision 12 with a number in it.* Simultaneous mounts were
-    always going to be an addition gated by capability, and the gate
-    turned out to be measurable at runtime — better than a version test
-    and better than a constant, because it is also right on the machine
-    nobody has tried.
+    *What caps the floor is the ALLOCATION rather than the reserve*, which
+    is the shape this decision wanted: a third slot needs more contiguous
+    heap than the floor's largest free block, so Open comes down to two on
+    its own and halving the reserve changes nothing. It is why the gate is
+    a slot count decided at Open rather than a free-space threshold read
+    at mount time — the total matters as much as the largest block, and
+    neither predicted the failure that turned out to be a register bug.
+    **This is decision 12 with a number in it:** a capability gate
+    measurable at runtime, better than a version test and better than a
+    constant, because it is also right on the machine nobody has tried.
 41. **The list of LOADED images outlives a visit, and the session is what
     holds it. Nothing displayed is remembered — every row is captured
     again before it is drawn.**
 
     *What forced it is decision 40 meeting the floor.* While the panel
     held one image, "ask the machine" was the whole answer. Then the panel
-    became a list of six — and the floor mounts **one**, so five of those
-    six rows can only ever be images loaded and not mounted, and a loaded
-    row holds no open file by design. Nothing on the machine held them.
-    Closing the panel wiped the list to a single row, and under System 6
-    the panel is a desk accessory you close to get back to work: "mount,
-    close, use it, come back, unmount, mount the next" is the only
-    sequence the machine allows.
-
-    *And the row that survived came back anonymous*, which was the worse
-    half and is fixed by asking rather than by remembering. A volume found
-    on the drive queue could only be shown as `(volume)`, with no name, no
-    description and nowhere to go once unmounted. But the driver has
-    carried that mount's image file reference number since the first
-    mount; reading it while the mount is up — `mm_mac_mount_file_ref` —
-    turns into a whole row through `PBGetFCBInfo`. That half is pure
-    decision 28.
+    became a list of six, most of whose rows can only ever be images
+    loaded and not mounted — and a loaded row holds no open file by
+    design, so nothing on the machine held them. Closing the panel wiped
+    the list, and under System 6 the panel is a desk accessory you close
+    to get back to work: "mount, close, use it, come back, unmount, mount
+    the next" is the only sequence the machine allows.
 
     *Where it lives: the driver, because the driver is the only thing here
-    with a session's lifetime.* It is in the unit table from the first
-    Open until the machine restarts — exactly the lifetime this asks for
-    and no longer. A `cdev` has nowhere of its own, and a file would
-    outlive the session and be the wrong lifetime in the other direction.
+    with a session's lifetime* — in the unit table from the first Open
+    until the machine restarts, exactly the lifetime this asks for and no
+    longer. A `cdev` has nowhere of its own, and a file would outlive the
+    session and be the wrong lifetime in the other direction. So loading
+    an image now opens `.MacMount` if it is not open; a machine that will
+    not give the driver room simply does not remember, and the load itself
+    still works. The cost is a **field** in `MMDriver` rather than an
+    allocation made when the first image is loaded, so the block is sized
+    once at Open, when the heap is at its emptiest and decision 40's
+    reserve check already decides what the machine can afford.
 
     *What is kept is a location and an identity, and nothing that could be
-    displayed:* where the file is, and which file that is — the volume's
-    reference number and the file's catalog node ID. Every entry is
-    **captured again** when the panel comes back. So an image replaced,
-    moved or made unreadable in between says so rather than being
-    described out of a memory of what it used to be.
-
-    *The check is what makes a remembered location safe, and it is the
-    reason an identity is kept at all.* Under System 6 Standard File hands
-    back a working directory reference number, which is a table entry with
-    a lifetime of its own; a location resolved a quarter of an hour ago is
-    not promised to still mean the same folder. A location that had come
-    to mean somewhere else would capture a different file and put its
-    description in the row the user loaded — a plausible wrong answer. So
-    the capture's `fileID` and `hostVRefNum` are compared against the
-    entry's, and one that fails is dropped and never drawn. The same
-    comparison matches a mounted volume to its row, by number rather than
-    by name.
+    displayed:* where the file is, the volume's reference number, and the
+    file's catalog node ID. **The identity is what makes the location
+    safe.** Under System 6 Standard File hands back a working directory
+    reference number, a table entry with a lifetime of its own, so a
+    location resolved a quarter of an hour ago is not promised to still
+    mean the same folder — and one that had come to mean somewhere else
+    would describe a different file in the row the user loaded, a
+    plausible wrong answer. The capture's `fileID` and `hostVRefNum` are
+    compared against the entry's, and one that fails is dropped and never
+    drawn. The same comparison matches a mounted volume to its row, by
+    number rather than by name, and `mm_mac_mount_file_ref` plus
+    `PBGetFCBInfo` turn the driver's own file reference number into a
+    whole row — so a row that came back anonymous is fixed by asking.
 
     *The panel reaches that block DIRECTLY, and does not go through a
     Control or Status call to get at it.* Prime, Control and Status share
     one request queue, so a Status call reaches a driver with a read
-    outstanding only after that read has finished. The moments the panel
-    asks these questions are when it OPENS and on every null event, which
-    are exactly the moments the Finder is reading the volumes already
-    mounted. And there is nothing for a queued call to serialise against —
-    the driver never reads the list and never writes it. So `drvr_block`
-    in `mac/mm_mac.c` takes the same route `mm_mac_log_read` takes when
-    the driver is busy, and takes it always. **This is state the driver
-    hosts, not state it owns.**
-
-    *The first version went through a Control call and two Status calls,
-    and it was changed for the reason above and not because it fixed
-    anything.* It was suspected of causing an intermittent Finder bomb on
-    System 7.0.1 with two volumes mounted; removing it did **not** stop
-    that, and the bomb was found elsewhere. What the change is worth on
-    its own is the hazard it removes and the 341 bytes of driver code it
-    gives back. Recorded this way on purpose: a plausible cause that a run
-    disproves is worth more written down than quietly dropped.
-
-    *The cost, and where it is paid.* 458 bytes of system heap in
-    `MMDriver`, plus the code either side. It is a **field rather than an
-    allocation made when the first image is loaded**: the block is sized
-    once, at Open, when the heap is at its emptiest and decision 40's
-    reserve check already decides what the machine can afford — a Plus
-    that cannot spare it takes a mount slot fewer, through machinery
-    already there. A later allocation would come out of a heap that may by
-    then have a volume mounted in it, which is where a System 6 allocation
-    failing is a machine that stops rather than an error.
+    outstanding only after that read has finished — and the panel asks
+    when it OPENS and on every null event, which are exactly the moments
+    the Finder is reading the volumes already mounted. There is nothing to
+    serialise against: the driver never reads the list and never writes
+    it. **This is state the driver hosts, not state it owns**, and
+    `drvr_block` in `mac/mm_mac.c` is where it lives.
 
     *A ROW WHOSE VOLUME IS MOUNTED IS NOT CAPTURED AGAIN, and that is the
     one exception.* Re-reading an image file while its own volume is being
-    served from it stops System 7 with an illegal instruction — about half
-    the time with two volumes up, found by ablation and measured four ways
+    served from it stops System 7 with an illegal instruction
     (`MACOS-NOTES.md`). It was doing no work anyway: a mounted row's
     identity comes from the driver handing back the reference number of
-    the file it is serving, and `PBGetFCBInfo` turns that into a file
-    number, which is a better answer than a re-read. So such a row says
-    "Mounted." until its volume goes. `describe_rows` in `mac/mm_cdev.c`
-    is where that choice lives, and it runs after `reconcile` because
-    which rows may be captured is decided by which are mounted.
-
-    *One side effect, named because it is a change of when:* loading an
-    image now opens `.MacMount` if it is not open, since the driver is the
-    only place a session can keep anything. It used to happen at Mount, a
-    moment later. A machine that will not give the driver room simply does
-    not remember — the load itself still works.
-
+    the file it is serving, which is a better answer than a re-read. So
+    such a row says "Mounted." until its volume goes. `describe_rows` in
+    `mac/mm_cdev.c` is where that choice lives, and it runs after
+    `reconcile` because which rows may be captured is decided by which are
+    mounted.
 42. **Anything map-sized is the caller's, never a stack local — and the
     stack a control panel runs on is somebody else's.** Decision 34 is
     this rule about the System 6 system heap, where the failure is an
@@ -1010,29 +771,23 @@ and what tells you when a new situation is the same shape.
     pointing back.
 
     *What forced it.* Detection had two `MMExtentMap`s and a
-    `MMPartitionMap` as ordinary locals — 1.5 KB, 1.5 KB and 1.2 KB — and
-    the capture around it a third map. That is 5429 bytes of stack, and a
-    control panel opening on System 7.0.1 has **3639** before the Finder's
-    heap begins. Reopening the panel onto one loaded image bombed the
-    Finder seven times in eight, for sixty milestones, and every earlier
-    attribution was wrong: the drive queue entry, the Trash, the second
-    volume, the mount count, a working directory reference number, and
-    the sibling cue-sheet probe — that last one measured with the probe
-    compiled out, where the bomb still came on run 1.
-
-    *The numbers are the decision, and they were read off the machine
-    rather than reasoned about* — `MM_STK_PROBE` and `MM_STK_PAINT` in
-    `mac/mm_cdev.c`, off in every ordinary build, logging into the
-    driver's ring: how much room there is where the capture runs, and how
-    much of it the capture used. `MACOS-NOTES.md` holds them, including
-    the floor's **30933** bytes, which is why the primary machine was
-    never at risk and why it could not have found this.
+    `MMPartitionMap` as ordinary locals, and the capture around it a third
+    map — 5429 bytes of stack, where a control panel opening on System
+    7.0.1 has 3639 before the Finder's heap begins. Reopening the panel
+    onto one loaded image bombed the Finder seven times in eight, for
+    sixty milestones, and every earlier attribution was wrong: the drive
+    queue entry, the Trash, the second volume, the mount count, a working
+    directory reference number, and the sibling cue-sheet probe. The
+    numbers were read off the machine rather than reasoned about, by
+    `MM_STK_PROBE` and `MM_STK_PAINT` in `mac/mm_cdev.c`, off in every
+    ordinary build; the floor's figure is far larger, which is why the
+    primary machine was never at risk and could not have found this.
 
     *So the working memory comes from the caller*, which is what the cdev
     rule already said for `mac/` and what `MMDetectWork` now says for the
     core's detection path. The panel's storage is a `NewHandleClear` in
-    the **application** heap, so moving 2.6 KB there costs the system heap
-    nothing — and the floor was run to say so rather than assumed.
+    the **application** heap, so moving it there costs the system heap
+    nothing.
 
     *The general shape, because it will recur:* a structure sized by
     `MM_MAX_EXTENTS` is a resident-structure decision wherever it lives,
@@ -1070,11 +825,11 @@ Enough orientation to stop a cold session rebuilding something:
   panel also runs on System 4.1, which nothing had asked before.
 - **Four file systems on the same drive queue entry, with no code selected
   by file system:** HFS, MFS, ISO 9660 and High Sierra.
-- **The container axis is filled in:** raw, Disk Copy 4.2, MacBinary, Mode
-  1/2352, Mode 1/2448, 524-byte tagged floppy dumps, and mixed-mode discs
-  through a cue sheet. Fragmented images mount, including seams inside a
-  volume block and inside a sector's payload, and runs found by descending
-  an extents overflow tree more than one leaf deep.
+- **The container axis is filled in** — every format listed in scope
+  above, including mixed-mode discs through a cue sheet. Fragmented images
+  mount, including seams inside a volume block and inside a sector's
+  payload, and runs found by descending an extents overflow tree more than
+  one leaf deep.
 - **There is a control panel, and it is a list**, driven by the mouse on
   every tier, including dragging files onto it — several in one gesture
   on every tier, which on a machine with no Drag Manager means reading
@@ -1092,17 +847,13 @@ claim about alignment or about the 1 MB floor comes from the Plus and only
 from the Plus.
 
 The rest is in five files, and **you are not meant to read them all**.
-**Read `START-HERE.md` first** — it is a routing file holding no facts of
-its own, saying which section of which file a task needs.
-
-| file | holds | read it |
-|---|---|---|
-| `START-HERE.md` | where everything is, and nothing else | first, and instead of the four below |
-| `VERIFIED.md` | **what has actually been run, and where** — a table, with the gaps as empty cells | **before believing any claim**, whatever the task |
-| `MACOS-NOTES.md` | platform facts that cost hours and whose failure mode is a machine that stops | before touching the driver or anything on the Mac — grep the headings, they *are* the facts |
-| `OPEN_ITEMS.md` | what is deliberately out of scope, then what is missing and what would close each | the item for the area you are working in |
-| `PROGRESS.md` | what each milestone delivered and what checked it | the milestone that built the thing you are changing |
-| `README.md` | how to build and run, including the three emulators | for the build, the harnesses, or the contract in prose |
+**Read `START-HERE.md` first** — a routing file holding no facts of its
+own, saying which section of which file a task needs, so that this file
+does not have to carry a second copy of that map. `VERIFIED.md` is what
+has actually been run, `MACOS-NOTES.md` the platform facts whose failure
+mode is a machine that stops, `OPEN_ITEMS.md` what is out of scope and
+what is missing, `PROGRESS.md` what each milestone delivered, `README.md`
+how to build and run.
 
 Two of those are not task-scoped: check `VERIFIED.md` before claiming
 anything runs, and grep `MACOS-NOTES.md` before touching the driver or the

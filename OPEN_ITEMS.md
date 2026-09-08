@@ -18,6 +18,19 @@ section number, because a pointer that still resolves but now means
 something else is worse than a dangling one and `tools/check_docs.py`
 cannot see it.
 
+**The numbers in part 2 are identifiers, not an ordering, and the gaps
+are deliberate.** Source comments and the other documents cite `§2.4` and
+`§2.9` by number, so a section keeps its number for life and a deleted one
+leaves a hole. **Never renumber to close a gap** — it would silently
+re-point every citation at a different item, which is precisely the
+failure the paragraph above is about. A new item takes the next unused
+number.
+
+**An item says what is missing.** What has been built belongs in
+`PROGRESS.md` and what has been run in `VERIFIED.md`, so an entry that
+opens by describing working software is an entry that has closed without
+anybody noticing.
+
 ---
 
 ## 1. Out of scope, on purpose
@@ -41,8 +54,7 @@ cannot see it.
   a mounted row restored across a visit reads *"Mounted. Only its lock
   protects it."* — and which system that is comes from asking the Process
   Manager whether the process is ours, never from a version
-  (`mm_mac_file_outlives_panel`). Measured on the three tiers that can
-  answer differently; `VERIFIED.md` has them.
+  (`mm_mac_file_outlives_panel`).
 
   What neither the open file nor the lock ever stopped is a disk
   optimiser moving the file's blocks under a mounted volume, which is
@@ -71,14 +83,12 @@ cannot see it.
   `.ccd` uniquely adds is subchannel data and session structure, and
   MacMount presents neither.
 
-  Checked against real discs rather than reasoned about: eight `.ccd`
-  files read out of Internet Archive redumps of Macintosh CD-ROMs (they
-  are in each item's `[LOGS]` zip, 769 bytes each). Two format facts for
-  whoever is tempted — a `.ccd` has **no filename field at all**, so it
-  cannot name its image; and its `PLBA` is meaningless on `Point=0xa0`
-  and `0xa1` entries, where the payload is a track *number*, so reading
-  it as an address gives a track starting thousands of sectors into the
-  disc.
+  Two format facts for whoever is tempted, checked against eight real
+  `.ccd` files rather than reasoned about: a `.ccd` has **no filename
+  field at all**, so it cannot name its image; and its `PLBA` is
+  meaningless on `Point=0xa0` and `0xa1` entries, where the payload is a
+  track *number*, so reading it as an address gives a track starting
+  thousands of sectors into the disc.
 
 - **Multi-session discs.** Not missing work — work with almost nothing
   behind it. A rip is made *per session*, because the lead-in holding a
@@ -110,24 +120,30 @@ cannot see it.
   image stays out: it would be a second file system in the layer that
   presents volumes.
 
+- **Reading an MFS volume on a system that removed it.** MacMount
+  presents the drive; the volume on it is the File Manager's business, and
+  above System 7.6.1 there is no MFS in the File Manager to do it. What
+  closes that is **MFS File Access**, a separate product the user
+  installs. The boundary between the two is §2.9.
+
 - **A second image-access engine for modern systems.** The System 6 path
   is correct and sufficient on 9.2.2.
 
 - **Double-click to mount, drag-onto-icon, type/creator claiming.**
   Deferred ergonomics. (Dragging a file onto the panel's own *window* is
-  a different thing and is built — §2.10.)
+  a different thing and is built; what is left of it is §2.10.)
 
 - **Auto-mount at startup.** It was in part 2 for four milestones on the
   strength of one observation — System 6 never blocked it — which is a
   feasibility note standing in for a value argument nobody made.
 
   **What it spends is the floor.** An `INIT` is resident code in the
-  System 6 system heap, the heap that has room for one mounted volume
-  and no more (decision 40). Auto-mount spends that heap, and one of the
-  mount slots, so the user need not click: it trades the thing that was
-  hard to get for the thing that was never hard. **And it would be the
-  first persistent state in the program** — a path can be wrong in every
-  way a path can, and each of those has to be resolved at boot with
+  System 6 system heap, the heap that has room for one or two mounted
+  volumes and no more (decision 40). Auto-mount spends that heap, and one
+  of the mount slots, so the user need not click: it trades the thing
+  that was hard to get for the thing that was never hard. **And it would
+  be the first persistent state in the program** — a path can be wrong in
+  every way a path can, and each of those has to be resolved at boot with
   nobody in front of the machine and no channel to report it.
 
   The one thing it would buy that clicking does not is a volume up
@@ -173,11 +189,8 @@ cannot see it.
 Writing is **parked** (decision 36), so everything here describes
 something not in the running program. It is an item because it is meant
 to come back, and decisions 6–11, 17 and 32 are what it does when it
-does.
-
-*Still here, untouched and still passing:* `src/mm_shadow.c`,
-`src/mm_merge.c` and their tests. That is the logic, the expensive half
-to rebuild. What went is the wiring.
+does. `src/mm_shadow.c`, `src/mm_merge.c` and their tests are untouched
+and still pass — the logic, the expensive half. What went is the wiring.
 
 *To reconnect:* give `MMMountSpec` its shadow map, geometry and
 reference number back; give `MMDriver` the second map, the bitmap and the
@@ -227,9 +240,8 @@ What is left, in the order it matters:
   map it is handed, so a direct write needs no shadow file, no bitmap
   and no second map. What stops it is decision 1's reasoning — a
   read/write mount dirties the image *even when the user touches
-  nothing*, because HFS rewrites the master directory block and the
-  Finder writes window positions. The shadow is what makes a mount you
-  did not mean cost nothing.
+  nothing*. The shadow is what makes a mount you did not mean cost
+  nothing.
 
 - **Writes take the synchronous path**, and so do the reads of a
   shadowed mount, because a written block has to read back as what was
@@ -249,7 +261,7 @@ What is left, in the order it matters:
 
 - **As many writable mounts as the machine gave mount slots** — the
   bitmap is a field of the mount, so the array grows with the slots
-  `.MacMount` took at Open. At the floor that is one.
+  `.MacMount` took at Open.
 
 - **Dragging a writable volume to the Trash leaves the drive queue entry
   behind on System 6.** That Finder ejects *before* it unmounts, so the
@@ -294,12 +306,6 @@ Nothing is open on the file system axis but §2.9. On the container axis:
   searching the same ones again. Whoever simply *has* one should point
   the panel at it.
 
-  Three real files written by other people's software do go through the
-  suite — a 1995 DiskDup+ MacBinary wrapper, a StuffIt 5 archive and a
-  UDIF `.dmg`, fetched by `tools/get_real_samples.py`. All three passed
-  first time, which is what the exercise was for: a shape test that only
-  ever sees files this repository wrote proves it agrees with itself.
-
 - **The truncated-sheet case has not run on a Macintosh**, since no disc
   has more than ninety-nine tracks and no fixture pretends to. The
   sentence it produces is held to the panel's width by
@@ -307,60 +313,36 @@ Nothing is open on the file system axis but §2.9. On the container axis:
 
 ### 2.9 An MFS image, on an MFS-less system
 
-MFS mounts and reads on every System a Macintosh Plus can run, and not on
-Mac OS 8: Apple took MFS out of the File Manager. The window exactly:
-**7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and
-later nothing.** Mac OS 7.6 needs a 68030, so every System the floor
-target can run is inside the read/write window.
-
-Above it, what reads an MFS volume is **MFS File Access**, a separate
-product the user installs. MacMount presents the drive; that mounts the
-volume on it. Both halves have run together on **Mac OS 8.1 and 9.2.2**
-— the two systems that removed MFS — and the results are in
-`VERIFIED.md`, so nothing on this axis is open — the entry
-stays only to say where the boundary is, because it is the one place
-MacMount depends on software that is not MacMount:
+**This section is where the MacMount / MFS File Access boundary is
+written down**, and it is cited by number from `src/mm_text.c`,
+`mac/mm_probe.c` and `CLAUDE.md`. Both halves have run together on Mac OS
+8.1 and 9.2.2, so what is open here is the last bullet only — the rest is
+the boundary, kept because it is the one place MacMount depends on
+software that is not MacMount:
 
 - MacMount reads an MFS **master directory block** and nothing else, to
   name the volume in a row. `src/mm_mfs.c` is that and no more.
-- Everything after the mount is the File Manager's and the file
-  system's. No file, no build step and no version is shared.
+- Everything after the mount is the File Manager's and the file system's.
+  No file, no build step and no version is shared.
 - Without it the panel refuses in words — *"The system refused: error
-  -58. Mac OS 8 removed MFS. Install MFS File Access."* — which is also
-  measured.
+  -58. Mac OS 8 removed MFS. Install MFS File Access."*
+- The window exactly, because it decides which machines need anything:
+  **7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and
+  later nothing.** Mac OS 7.6 needs a 68030, so every System the floor
+  target can run is inside the read/write window.
 
-And one smaller thing: **fragmentation has not been run on an MFS
-image**, and there is reason to think it need not be — a host file's
-runs are a property of the host volume, not of what is inside the image.
-Cheap to run if it is ever doubted.
+Open:
+
+- **Fragmentation has not been run on an MFS image**, and there is reason
+  to think it need not be — a host file's runs are a property of the host
+  volume, not of what is inside the image. Cheap to run if it is ever
+  doubted.
 
 ### 2.10 Dropping an image file onto the panel
 
-**Built, both ways, and it installs at the floor.** Where the system has
-a Drag Manager, `mac/mm_drag.c` registers tracking and receive handlers
-on the panel's window and the Finder does the sending; where it has
-none — which includes the floor target — the same file is a *sender*
-that patches `_HFSDispatch` and `_FindWindow`, works out which file a
-press landed on, and hands the panel a volume, a directory and a name.
-Which one runs is `Gestalt('drag')` and nothing else, and both end in
-`load_file`, so the panel cannot tell them apart. **A drag may carry
-several files either way**: through the Drag Manager the Finder says how
-many, and through the sender it is read out of the Finder's own record
-for each icon, at an offset measured on the machine (`MACOS-NOTES.md`).
-The queue is six deep, the list's own capacity, and a selection larger
-than that is refused whole.
-
-**And it is driven by the mouse on System 7.5.3**, the lowest system
-with a Drag Manager as standard — which was the last thing this item
-asked for and was not the coordinate table it was called. The receiver
-had never taken a drop below Mac OS 8.1, and on 7.5.3 it took none: an
-`HFSFlavor` ends in a `Str63` and that Finder sends only as much of the
-name as the name has, 28 bytes rather than 80, which our size check
-refused. The fix is in `mac/mm_drag.c` and the measurement is in
-`VERIFIED.md`. **A tier that had never been run is why it was found**,
-and the estimate of what adding one costs is why it had not been.
-
-What is left:
+Built both ways — a Drag Manager receiver where there is one, a sender
+that patches two traps where there is not, chosen by `Gestalt('drag')` —
+and driven by the mouse on every tier. What is left:
 
 - **The declarations are ours, and should not have to be.** Retro68
   ships no `Drag.h` — the whole 68K interface is one trap with a
@@ -374,36 +356,30 @@ What is left:
 
 - **On System 7 a placed icon can be picked up from beside itself.**
   The System 7 Finder writes `fdLocation` in a frame its own record does
-  not use — 92,62 in the catalog for an icon the record draws at 120,78,
-  both files 28,16 apart (`MACOS-NOTES.md`). `file_at` asks the catalog
-  first, so a press inside that shifted square but off the drawn icon
-  takes the file; a press on the drawn icon outside it falls through to
-  the heap and is answered right. Not seen in a run, because neither
-  Finder writes the position back during the session — on 6.0.8 and
-  7.0.1 alike the catalog still said 0,0 at the drag, and the heap is
-  the route that actually ran. What would close it is measuring the
-  vector from two placed items when the offset is calibrated and
-  applying it to the catalog test, or asking the heap first once it is
-  known, at the cost of a sweep per press.
+  not use (`MACOS-NOTES.md` has the two vectors). `file_at` asks the
+  catalog first, so a press inside that shifted square but off the drawn
+  icon takes the file; a press on the drawn icon outside it falls through
+  to the heap and is answered right. Not seen in a run, because neither
+  Finder writes the position back during the session. What would close it
+  is measuring the vector from two placed items when the offset is
+  calibrated and applying it to the catalog test, or asking the heap
+  first once it is known, at the cost of a sweep per press.
 
 - **System 7 keeps a second kind of item record, and the sender cannot
-  read it.** In the 7.0.1 heap dump the image window's items have their
-  drawn position a fixed 82 bytes before the name, which is what
-  `calibrate` measures and `heap_item_at` reads — and that holds for an
-  image the Finder laid out by itself in a window nobody had arranged
-  (`panel.py --drop --fresh`, mounts). The Control Panels folder's items
-  in the same dump are different: a grid position at a fixed distance
-  from the start of a **variable-length** record, so at a different
-  distance from each name, and no offset before the name reads all of
-  them (`MACOS-NOTES.md`). Nothing in that window can be dragged by the
-  sender, the idle calibration on it settles on an impostor (−98) that
-  the next drag from a readable window corrects, and which windows get
-  which kind is not known — the boot volume's root window is a third
-  pattern. What would close it is a heap spike with three windows open
-  at once (the boot root, a folder on the boot volume, a folder on
-  another volume) and the record starts found by their grid positions
-  rather than their names. It is safe as it stands: the failure is a
-  refused drag, never a wrong file.
+  read it.** An image window's items have their drawn position a fixed 82
+  bytes before the name, which is what `calibrate` measures and
+  `heap_item_at` reads. The Control Panels folder's items are different:
+  a grid position at a fixed distance from the start of a
+  **variable-length** record, so at a different distance from each name,
+  and no offset before the name reads all of them (`MACOS-NOTES.md`).
+  Nothing in that window can be dragged by the sender, the idle
+  calibration on it settles on an impostor that the next drag from a
+  readable window corrects, and which windows get which kind is not known
+  — the boot volume's root window is a third pattern. What would close it
+  is a heap spike with three windows open at once (the boot root, a
+  folder on the boot volume, a folder on another volume) and the record
+  starts found by their grid positions rather than their names. It is
+  safe as it stands: the failure is a refused drag, never a wrong file.
 
 - **A folder of more than eight unplaced items can only calibrate on
   the first eight.** `calibrate` reads `kCalItems` names before it

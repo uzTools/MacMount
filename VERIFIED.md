@@ -2385,6 +2385,21 @@ or a grown one, where it has 135 KB spare and four volumes cost it about
 four-volume run would test is the panel and the Finder rather than the
 heap.
 
+*What a slot costs, and what the ceiling would be if nothing capped it.*
+A mount slot is **1530 bytes** of the driver's block at Open whether or not
+anything is ever mounted in it, which is why the count stays modest. With
+the ceiling lifted, a 1 MB Plus with an extension installed takes **50
+slots and is left 3244 bytes** — capacity it cannot feed, and the reason
+the gate is a count decided at Open rather than a threshold read at mount
+time.
+
+*And what the session list of loaded images costs, measured when it moved
+into that block.* **458 bytes** of system heap in `MMDriver`, sized once at
+Open; reaching it directly rather than through a Control call and two
+Status calls gave back **341 bytes** of driver code. Both figures were in
+`CLAUDE.md` decision 41 and are here now, because a measurement belongs in
+the file that holds measurements.
+
 ## A second volume kills a machine whose system heap has been GROWN — and the cause was one register
 
 **SOLVED, and the answer is a line of ours.** `_PostEvent` takes the event
