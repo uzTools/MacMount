@@ -313,12 +313,12 @@ Nothing is open on the file system axis but §2.9. On the container axis:
 
 ### 2.9 An MFS image, on an MFS-less system
 
-**This section is where the MacMount / MFS File Access boundary is
-written down**, and it is cited by number from `src/mm_text.c`,
-`mac/mm_probe.c` and `CLAUDE.md`. Both halves have run together on Mac OS
-8.1 and 9.2.2, so what is open here is the last bullet only — the rest is
-the boundary, kept because it is the one place MacMount depends on
-software that is not MacMount:
+**Nothing here is missing. This section is where the MacMount / MFS File
+Access boundary is written down**, and it is cited by number from
+`src/mm_text.c`, `mac/mm_probe.c` and `CLAUDE.md` — which is why it keeps
+its number rather than moving to part 1. Both halves have run together on
+Mac OS 8.1 and 9.2.2. It is kept because it is the one place MacMount
+depends on software that is not MacMount:
 
 - MacMount reads an MFS **master directory block** and nothing else, to
   name the volume in a row. `src/mm_mfs.c` is that and no more.
@@ -330,13 +330,6 @@ software that is not MacMount:
   **7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and
   later nothing.** Mac OS 7.6 needs a 68030, so every System the floor
   target can run is inside the read/write window.
-
-Open:
-
-- **Fragmentation has not been run on an MFS image**, and there is reason
-  to think it need not be — a host file's runs are a property of the host
-  volume, not of what is inside the image. Cheap to run if it is ever
-  doubted.
 
 ### 2.10 Dropping an image file onto the panel
 

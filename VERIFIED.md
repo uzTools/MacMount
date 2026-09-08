@@ -755,6 +755,7 @@ passes `kMMRouteAsk` at all four of its call sites.
 | `dc42_800k.image` — Disk Copy 4.2 | 7 | 1 | 62/62, 1M | 6/6 | 0 | ✓ 1M | ✓ |
 | `cd_mode1_2352.bin` — Mode 1 CD track | 5 | 1 | 46/46, 1M | 2/2 | 1568 | `-57` | — |
 | `dc42_800k.image`, **deep tree** | 26, 23 from the tree | **2** | 62/62, 1M | 25/25 | 0 | ✓ 1M | ✓ |
+| `mfs_400k.img` — raw MFS | 4 | 1 | 62/62, 4M | 0 | 0 | ✓ 4M, 1M | ✓ |
 
 Three shapes of seam, and they fail in three different places.
 
@@ -780,6 +781,40 @@ through index nodes had never run anywhere but the host; `--deep-tree`
 puts five more fragmented files on the volume purely to fill that leaf.
 `depth 2` is what says the descent happened; 23 runs out of the tree and
 25 agreeing seam blocks are what say it descended to the right leaf.
+
+**The MFS row is the one that was missing**, and it is `OPEN_ITEMS.md`
+§2.9's last bullet: every fragmented run above had an HFS volume inside
+the image, so nothing said what happened when the volume inside was one
+the File Manager reaches through a different part of itself. Four runs,
+three out of the catalog record and the fourth out of the overflow tree,
+composed into four extents; `volume blocks 800` is the whole 400K, which
+is what says the map covers all four rather than stopping at the third
+(decision 19). Its two zeroes are raw HFS's zeroes for raw HFS's reason —
+MFS runs begin on 512-byte boundaries, so no block is assembled from two
+places.
+
+**And it says the thing the bullet predicted, which is that there was
+nothing here to find.** A host file's runs are a property of the host
+volume; the capture composes them without ever reading inside the image,
+and what is inside only starts to matter after the mount, where it is
+Apple's code and not ours. Four file systems on one drive queue entry did
+not become four on a fragmented one.
+
+*What the mounted volume did NOT do is cross a run boundary.* The
+fixture's only file is a 28-byte "Read Me" near the front, so the Finder's
+reads — blocks 2 to 15 and 18, off `MMLog` — all landed inside the first
+run, which ends at block 256; the seams at 256, 512 and 768 are
+unreachable through that volume however long it is left mounted. What
+reaches them is the probe's sampling, `i += volBlocks / 64 + 1`, which
+compares 62 blocks two ways across all four extents. The panel tier says
+the volume mounts and is usable; the probe tier is the half that could
+have gone red.
+
+**On the floor, by the mouse.** System 6.0.8 on a Plus at 1 MB, the same
+image on the same deliberately fragmented volume: the row reads *"Raw
+image, MFS, 400K, 4 pieces"*, `MFS Disk` appears on the desktop with
+`Read Me` in its window, the Trash puts it away — `eject 7 0`, `unmount 7
+0` — and the second image mounts in the slot it freed.
 
 **"seam blocks 6/6" means all six were read and compared, not sampled.**
 The probe finds them from the composed map and checks each explicitly,
