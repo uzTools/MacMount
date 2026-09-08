@@ -213,7 +213,7 @@ extern short         MMD_DGNOTE;
  * happened, and a word that changed meaning would make those wrong
  * without making them look wrong.
  */
-#define kDgWords  54
+#define kDgWords  MMD_DG_WORDS
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
 #define DG(i, v)  (MMD_DG[(i)] = (short)(v))
 #define DG_NOTE(v) (MMD_DGNOTE = (short)(v))

@@ -449,7 +449,7 @@ typedef struct {
      */
     Boolean     restorePending;
 #ifdef MM_DRAG_DIAG
-    short       diag[65];         /* the drag sender's state, last logged */
+    short       diag[MMD_DIAG_WORDS];  /* the sender's state, last logged */
 #endif
 
 #ifdef MM_DRAG_SPIKE
@@ -3659,7 +3659,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                  * resource — `make m68k` links it twice and compares the
                  * bytes, so it says so.
                  */
-                short now[65], i;
+                short now[MMD_DIAG_WORDS], i;
 
                 /*
                  * The ring lives in the driver, so a run that never
@@ -3671,13 +3671,13 @@ pascal long mm_cdev_main(short message, short item, short numItems,
                     (void)mm_mac_open_driver(&pan->drvrRef);
 
                 mmd_diag(now);
-                for (i = 0; i < 65; i++) {
+                for (i = 0; i < MMD_DIAG_WORDS; i++) {
                     if (now[i] == pan->diag[i])
                         continue;
                     pan->diag[i] = now[i];
                     if (i >= 11) {
-                        /* "dgNN": the twenty-four words the sender's
-                           file_at and calibrate leave behind.  No
+                        /* "dgNN": the MMD_DG_WORDS the sender's file_at
+                           and its callers leave behind.  No
                            division: a 32-bit divide is libgcc, which
                            a code resource does not link. */
                         char  nm[5];

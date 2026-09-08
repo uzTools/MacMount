@@ -33,6 +33,17 @@
 #define MMD_MAX_DROPS  6
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
+/*
+ * And the diagnostic words' count, up here for the same reason: the
+ * storage is in mm_drag.S, the C half fills it, and the panel's buffer
+ * has to be as long as both.  MMD_DIAG_WORDS is the most mmd_diag will
+ * write and the only number a caller needs; it was three separate
+ * literals,
+ * and the fourth copy — this header's prose — was stale.
+ */
+#define MMD_DG_WORDS   54
+#define MMD_DIAG_WORDS (11 + MMD_DG_WORDS)
+
 #ifndef __ASSEMBLER__
 
 #include <Dialogs.h>
@@ -66,18 +77,22 @@ void    mmd_idle(void);
 
 /*
  * Eleven numbers about the sender, for a diagnostic build to put in the
- * driver's log: calibrated, moments, stride, the flag's offset, the set
- * believed selected, what the last gesture carried, the size of the
- * region the records are in, how far the last press got, the offset
- * `calibrate` settled on, and the pending click's point -- and, when the
- * sender itself is built MM_DRAG_DIAG, twenty-eight more behind them
- * (`MMD_DG`): twenty-four for what the last press saw on its way
- * through file_at and calibrate, and four for the other door — what the
- * Drag Manager answered when the two handlers were installed, and how
- * many times it has called them.  Nothing reads any of it in an ordinary build, and it is
- * the only window there is into a trap patch: it found the two
- * calibration defects PROGRESS.md M61 is mostly about, and the window
- * M64 found the press landing in.
+ * driver's log: the record position offset, the stride, the selected
+ * flag's offset, what the last gesture carried, and how far the last
+ * press got.  The other six are zero and are left as gaps rather than
+ * reused — they reported what the calibration had worked out, M73 took
+ * the calibration out, and VERIFIED.md and PROGRESS.md quote those runs
+ * by word number.
+ *
+ * Behind them, when the sender itself is built MM_DRAG_DIAG, come
+ * `MMD_DG`'s words.  What each one holds is written down in mm_drag.c,
+ * beside the code that fills it and moving with it; all a caller needs
+ * is that the buffer is MMD_DIAG_WORDS long.
+ *
+ * Nothing reads any of it in an ordinary build, and it is the only
+ * window there is into a trap patch: it found the two calibration
+ * defects PROGRESS.md M61 is mostly about, and the window M64 found the
+ * press landing in.
  */
 void    mmd_diag(short *out);
 

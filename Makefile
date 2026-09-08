@@ -341,9 +341,16 @@ $(NODRAG)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h \
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) \
 	    -DMM_DRAG_SENDER=0 -Wno-unused-function -c $< -o $@
 
-$(NODRAG)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h | $(M68K_BUILD)
+# MAC_DEFS here too, and the stamp with it.  The C half of this variant
+# gets both a rule above; the assembly half did not, so a diagnostic
+# build put MMD_DG's references in one object and left its storage out of
+# the other, and the no-drag link failed on an undefined symbol while the
+# ordinary one succeeded.  The two halves of the sender are built with
+# the same flags or they are not the same sender.
+$(NODRAG)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h \
+                         $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) -Imac -DMM_DRAG_SENDER=0 -c $< -o $@
+	$(M68K_CC) $(MAC_DEFS) -Imac -DMM_DRAG_SENDER=0 -c $< -o $@
 
 NODRAG_OBJ = $(patsubst $(M68K_BUILD)/mm_drag.o,$(NODRAG)/mm_drag.o,\
              $(patsubst $(M68K_BUILD)/mm_drag_asm.o,$(NODRAG)/mm_drag_asm.o,\

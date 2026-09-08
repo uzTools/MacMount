@@ -350,5 +350,5 @@ MMD_PAIRS:
 MMD_DGNOTE:
 	.word	0                     | record the next folder_of failure
 MMD_DG:
-	.space	2 * 54
+	.space	2 * MMD_DG_WORDS
 #endif
