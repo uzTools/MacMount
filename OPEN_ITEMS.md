@@ -20,7 +20,7 @@ cannot see it.
 
 **The numbers in part 2 are identifiers, not an ordering, and the gaps
 are deliberate.** Source comments and the other documents cite `§2.4` and
-`§2.9` by number, so a section keeps its number for life and a deleted one
+`§2.10` by number, so a section keeps its number for life and a deleted one
 leaves a hole. **Never renumber to close a gap** — it would silently
 re-point every citation at a different item, which is precisely the
 failure the paragraph above is about. A new item takes the next unused
@@ -124,7 +124,9 @@ anybody noticing.
   presents the drive; the volume on it is the File Manager's business, and
   above System 7.6.1 there is no MFS in the File Manager to do it. What
   closes that is **MFS File Access**, a separate product the user
-  installs. The boundary between the two is §2.9.
+  installs. The boundary between the two is in `MACOS-NOTES.md`, under
+  the Mac OS 8 note — MacMount reads a master directory block to name the
+  volume in a row, and shares no file, build step or version with it.
 
 - **A second image-access engine for modern systems.** The System 6 path
   is correct and sufficient on 9.2.2.
@@ -291,7 +293,7 @@ What is left, in the order it matters:
 
 ### 2.8 Image formats
 
-Nothing is open on the file system axis but §2.9. On the container axis:
+Nothing is open on the file system axis. On the container axis:
 
 - **No real DART archive has been through it**, which is the format a
   user is most likely to be holding, so that refusal is still checked
@@ -310,26 +312,6 @@ Nothing is open on the file system axis but §2.9. On the container axis:
   has more than ninety-nine tracks and no fixture pretends to. The
   sentence it produces is held to the panel's width by
   `tests/unit_text.c` instead.
-
-### 2.9 An MFS image, on an MFS-less system
-
-**Nothing here is missing. This section is where the MacMount / MFS File
-Access boundary is written down**, and it is cited by number from
-`src/mm_text.c`, `mac/mm_probe.c` and `CLAUDE.md` — which is why it keeps
-its number rather than moving to part 1. Both halves have run together on
-Mac OS 8.1 and 9.2.2. It is kept because it is the one place MacMount
-depends on software that is not MacMount:
-
-- MacMount reads an MFS **master directory block** and nothing else, to
-  name the volume in a row. `src/mm_mfs.c` is that and no more.
-- Everything after the mount is the File Manager's and the file system's.
-  No file, no build step and no version is shared.
-- Without it the panel refuses in words — *"The system refused: error
-  -58. Mac OS 8 removed MFS. Install MFS File Access."*
-- The window exactly, because it decides which machines need anything:
-  **7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and
-  later nothing.** Mac OS 7.6 needs a 68030, so every System the floor
-  target can run is inside the read/write window.
 
 ### 2.10 Dropping an image file onto the panel
 

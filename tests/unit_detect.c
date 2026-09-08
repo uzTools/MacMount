@@ -1180,7 +1180,7 @@ void test_detect_real(void)
      * put them.  And the file system: nothing on Linux writes MFS at
      * all, so mfs_400k.img is built from the format as documented and
      * "MFS mounts" has meant "the MFS volume we can write mounts"
-     * (OPEN_ITEMS 2.9).  This is somebody else's answer to both.
+     * (MACOS-NOTES.md).  This is somebody else's answer to both.
      */
     if (fixture_exists("real/BCSUtilities3.image")) {
         CHECK_EQ(detect_fixture("real/BCSUtilities3.image", &info, &len),

@@ -3173,7 +3173,7 @@ static void do_mount(MMPanel *pan, short index)
          * Both halves are needed to know WHICH refusal this is.  The
          * error alone is not enough — Mac OS 8 refuses an MFS volume
          * with the same extFSErr, and the extension to install for that
-         * one is a different program (OPEN_ITEMS 2.9) — and the file system
+         * one is a different program (MACOS-NOTES.md) — and the file system
          * alone is not either, since an ISO image that failed for want
          * of memory would then be answered with an extension.  So the
          * pair chooses the sentence, and mm_mount_hint_text writes it:

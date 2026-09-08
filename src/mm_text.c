@@ -198,7 +198,7 @@ const char *mm_mount_hint_text(MMFilesystem fs)
  * the protection holds after it is closed.  **On Mac OS 9.2.2 the panel
  * is its own process**, so closing it quits that process and the File
  * Manager closes every file it had open, this one included
- * (MACOS-NOTES.md, OPEN_ITEMS 2.9 -- and it is a limitation of that
+ * (MACOS-NOTES.md -- and it is a limitation of that
  * system rather than a defect, because the alternative is a resident
  * process of ours, which decision 40 and the auto-mount refusal both
  * rule out).

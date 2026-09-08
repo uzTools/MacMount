@@ -233,7 +233,7 @@ translator.
 Asked because every route back to mounting MFS here goes through
 `ToExtFS`, and nothing had established that Mac OS 8.1 consults it for our
 synthetic drive queue entry rather than deciding against the volume first
-(`OPEN_ITEMS.md` §2.9). Two runs, same machine, same build, only the file
+(`MACOS-NOTES.md`). Two runs, same machine, same build, only the file
 system different:
 
 | image | `extfs calls` | what else the stub recorded |
@@ -782,8 +782,8 @@ puts five more fragmented files on the volume purely to fill that leaf.
 `depth 2` is what says the descent happened; 23 runs out of the tree and
 25 agreeing seam blocks are what say it descended to the right leaf.
 
-**The MFS row is the one that was missing**, and it is `OPEN_ITEMS.md`
-§2.9's last bullet: every fragmented run above had an HFS volume inside
+**The MFS row is the one that was missing**, and it is what closed the
+last open question about the MFS boundary: every fragmented run above had an HFS volume inside
 the image, so nothing said what happened when the volume inside was one
 the File Manager reaches through a different part of itself. Four runs,
 three out of the catalog record and the fourth out of the overflow tree,

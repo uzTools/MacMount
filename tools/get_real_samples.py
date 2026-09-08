@@ -67,7 +67,7 @@ SAMPLES = [
         # tools/make_fixtures.py builds mfs_400k.img from the format as
         # documented, and until this file arrived "MFS mounts" meant "the
         # MFS volume we can write mounts", which is one claim short of the
-        # one worth making (OPEN_ITEMS 2.9).  The tags matter too: our own
+        # one worth making (MACOS-NOTES.md).  The tags matter too: our own
         # tagged fixture is one we wrote, and 12 bytes per sector in the
         # wrong place is a volume that reads as noise.
     ),

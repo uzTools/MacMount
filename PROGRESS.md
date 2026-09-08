@@ -2085,13 +2085,13 @@ path — and one longer than the volume has blocks has looped and says so.
 reader does not (`drAlBlSt`, `drNmFls`, `drFreeBks`, `drCrDate`,
 `drAtrb`), and the by-index lookup counts from 1 because `ioFDirIndex`
 does.  *(All of that is MFS File Access's now, and this repository keeps
-only the master directory block — see OPEN_ITEMS 2.9.)* What says the format is Apple's rather than ours is
+only the master directory block — see MACOS-NOTES.md.)* What says the format is Apple's rather than ours is
 `fixtures/real/BCSUtilities3.image`, a 1986 user-group floppy: its own
 header says 27 entries, the walk finds 27, by index as well as in
 sequence, and every fork's chain covers its length.
 
 **And Apple's File System Manager will ask a file system of ours about a
-volume on our drive.** `OPEN_ITEMS.md` §2.9 had two routes back to MFS on
+volume on our drive.** There were two routes back to MFS on
 Mac OS 8 and 9, both hand-patched hooks. Looking for the interface to one
 turned up FSM instead — Apple's documented mechanism, with a published
 SDK — and `Gestalt('fsm ')` answers 512 on 8.1, 528 on 9.2.2 and −1 on
@@ -2172,8 +2172,7 @@ and the floor run decision 34 asks for has been made: System 6.0.8 at
 1 MB installs the grown cdev, mounts `mfs_400k.img` through it, and runs
 the panel harness's whole sequence to shutdown (`VERIFIED.md`). MMProbe, an
 application, is 73856. Where the file system will live when it is not
-the probe is `OPEN_ITEMS.md` §2.9's third remaining item, and it is not
-simply the driver.
+the probe was an open question then, and it is not simply the driver.
 
 ## M68 — a sheet that has been checked is a file to keep, not a name to derive again
 

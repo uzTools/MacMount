@@ -1021,8 +1021,20 @@ Same boot, same emulator, same keystrokes; only the file system differs.
 is refused before a volume exists for the Finder to react to, and the probe
 says `map agrees with the disk` over 62 blocks in the same photograph. What
 it argued for was saying so **by name**: "The system refused: error -58.
-Mac OS 8 removed MFS. System 7 or earlier reads it." Nothing asks what
-system it is on — the mount attempt is the probe.
+Mac OS 8 removed MFS. Install MFS File Access." Nothing asks what system it
+is on — the mount attempt is the probe.
+
+**The window exactly, because it decides which machines need anything:**
+7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and later
+nothing. Mac OS 7.6 needs a 68030, so every System the floor target can run
+is inside the read/write window and needs no help at all.
+
+**What the sentence names is a separate program, and the boundary is the
+point.** MacMount reads an MFS **master directory block** and nothing else,
+to name the volume in a row — `src/mm_mfs.c` is that and no more.
+Everything after the mount is the File Manager's and the file system's, and
+what puts MFS back on Mac OS 8 and 9 is **MFS File Access**, which shares
+no file, no build step and no version with this repository.
 
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.

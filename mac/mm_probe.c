@@ -456,7 +456,7 @@ void mm_extfs_seen(void *pb, long selector)
  * drive queue entry, is a foreign file system offered it?
  *
  * FSM is the documented way to add a file system to a Macintosh, and MFS
- * is the one this program can read and Mac OS 8 cannot (OPEN_ITEMS 2.9).
+ * is the one this program can read and Mac OS 8 cannot (MACOS-NOTES.md).
  * Every route that ends in an MFS volume on the desktop there begins with
  * this being yes, and nothing about the Gestalt selector answering says
  * that it is: FSM being PRESENT and FSM offering us a volume are two
@@ -928,7 +928,7 @@ static void say_deferred_task(void)
  *
  * Asked because it is the documented way to add a file system to a
  * Macintosh, and MFS is the one this program can read and the system
- * cannot (OPEN_ITEMS 2.9).  A route that needs FSM is a route that needs
+ * cannot (MACOS-NOTES.md).  A route that needs FSM is a route that needs
  * FSM to BE there, and the answer is a Gestalt selector rather than a
  * system version -- decision 13, and the floor answers it correctly by
  * saying no.
