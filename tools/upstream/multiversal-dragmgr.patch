@@ -1,6 +1,6 @@
-From 68c500441c218930f4f3c2890bda9f4d329b0f77 Mon Sep 17 00:00:00 2001
+From 72816e87b73ec16a581f7bffacb5e307b3ad9a65 Mon Sep 17 00:00:00 2001
 From: jarreboum <3386225+jarreboum@users.noreply.github.com>
-Date: Thu, 3 Sep 2026 16:06:16 +0000
+Date: Tue, 8 Sep 2026 14:23:16 +0000
 Subject: [PATCH] Add Drag Manager interface definitions
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -68,7 +68,7 @@ index 3b7e6c7..fc6d53f 100644
                  f << "#include \"Multiverse.h\"\n"
 diff --git a/defs/DragMgr.yaml b/defs/DragMgr.yaml
 new file mode 100644
-index 0000000..3f95704
+index 0000000..c441580
 --- /dev/null
 +++ b/defs/DragMgr.yaml
 @@ -0,0 +1,965 @@
@@ -121,7 +121,7 @@ index 0000000..3f95704
 +    name: DragItemRef
 +    type: UInt32
 +    comment: |
-+      One item within a drag.  Not an index — GetDragItemReferenceNumber
++      One item within a drag.  Not an index: GetDragItemReferenceNumber
 +      turns a one-based index into one of these.
 +
 +# ####
