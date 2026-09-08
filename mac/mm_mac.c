@@ -958,20 +958,21 @@ static int picked_cue_sheet(MMCapture *cap, MMMacWork *work,
  *
  * route is kMMRouteAsk everywhere but MMProbe; see mm_mac.h.
  */
-static MMStatus capture_image(short vRefNum, long dirID,
-                              ConstStr255Param name, MMMacWork *work,
-                              MMCapture *cap, MMCueSheet *sheet,
-                              uint16_t fileIndex, MMCaptureRoute route,
-                              int *wasSheet)
+/*
+ * Where the image file's runs are on the host volume.
+ *
+ * Two routes to the first three descriptors and a tree for the rest, and
+ * which route is taken is decided by the machine rather than by a version
+ * number (decision 13).  The caller wants one answer and does not care
+ * which door it came through, so the choosing lives here rather than in
+ * the middle of the pipeline.
+ */
+static MMStatus host_file_runs(MMCapture *cap, MMMacWork *work,
+                               const MMHostVol *hv, const MMDevice *dev,
+                               const MMHfsGeometry *geom,
+                               MMCaptureRoute route)
 {
-    HParamBlockRec hpb;
-    FCBPBRec       fcb;
-    VCB           *vcb;
     const uint8_t *extRec;
-    MMHostVol      hv;
-    MMHfsGeometry  geom;
-    MMReader       reader;
-    MMDevice       dev;
     uint32_t       extCount = MM_HFS_EXTENTS_PER_RECORD;
     /*
      * How many allocation blocks the record's own descriptors covered,
@@ -981,6 +982,97 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * system and silently wrong for the other.
      */
     uint32_t       covered = 0;
+    MMStatus       st;
+
+    /*
+     * Where the image file's first three runs are.  Two routes to one
+     * answer, and which one is taken is decided by the machine rather
+     * than by a version number (decision 13).
+     *
+     * The file control block array is the fast one and the one every
+     * system from 6.0.8 to 8.1 gives: three descriptors already in
+     * memory, no reads at all.  When FSFCBLen says the array is not that
+     * shape — it is 4 on Mac OS 9.2.2 and 94 on every system below — the
+     * same three descriptors are read out of the volume's catalog, which
+     * is the structure the FCB was copied FROM and is therefore not a
+     * second opinion but the original one.
+     *
+     * This used to be where the capture stopped, and stopping was correct
+     * at the time: reading a structure whose shape we did not recognise
+     * is exactly what decision 19 forbids.  What changed is that there is
+     * now somewhere else to look, not that the guard was wrong.
+     */
+    extRec = (hv->isPlus || route == kMMRouteCatalog)
+             ? (const uint8_t *)0 : fcb_at(cap->file.refNum);
+    if (extRec != 0) {
+        cap->extentSource = kMMExtentsFCB;
+        st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
+                                        work->ext);
+    } else {
+        /*
+         * The catalog, either because the File Manager's control blocks
+         * cannot be read — Mac OS 9 — or because the volume is HFS+, in
+         * which case an FCB's three 16-bit descriptors could not describe
+         * it whatever shape the array were in, or because the caller
+         * asked for this route on a machine where the array was fine.
+         * The third is MMProbe and only MMProbe: what it buys is this
+         * code composing a map and a volume being read through it
+         * somewhere other than the one tier that has no choice.
+         */
+        cap->extentSource = kMMExtentsCatalog;
+        st = catalog_extents(hv, dev, cap->fileID, cap->fileBytes,
+                             work, work->ext, &extCount);
+        if (st == kMMErrNoSpace)
+            cap->hostRefusal = kMMHostHFSPlus;   /* no big node buffer */
+        else if (st != kMMOk)
+            cap->hostRefusal = kMMHostCatalog;
+    }
+    if (st != kMMOk)
+        return capture_fail(cap, cap->disk.lastErr, st);
+
+    st = mm_hfs_file_extents(geom, work->ext, extCount, cap->fileBytes,
+                             &cap->host);
+
+    /*
+     * Three descriptors that do not cover the file means the rest are in
+     * the extents overflow tree.  That is the ordinary case, not the
+     * exotic one: a stock System 6 volume splits an 800K image into four
+     * runs, and an FCB holds three.
+     */
+    if (st == kMMErrFragmented) {
+        uint32_t k;
+
+        for (k = 0; k < extCount; k++)
+            covered += work->ext[k].blockCount;
+
+        st = overflow_extents(hv, dev, cap->fileID,
+                              covered, work, &extCount,
+                              &cap->overflowDepth);
+        if (st != kMMOk)
+            return capture_fail(cap, cap->disk.lastErr, st);
+        cap->overflowRuns = extCount - MM_HFS_EXTENTS_PER_RECORD;
+
+
+        st = mm_hfs_file_extents(geom, work->ext, extCount, cap->fileBytes,
+                                 &cap->host);
+    }
+
+    return st;
+}
+
+static MMStatus capture_image(short vRefNum, long dirID,
+                              ConstStr255Param name, MMMacWork *work,
+                              MMCapture *cap, MMCueSheet *sheet,
+                              uint16_t fileIndex, MMCaptureRoute route,
+                              int *wasSheet)
+{
+    HParamBlockRec hpb;
+    FCBPBRec       fcb;
+    VCB           *vcb;
+    MMHostVol      hv;
+    MMHfsGeometry  geom;
+    MMReader       reader;
+    MMDevice       dev;
     MMStatus       st;
 
     /*
@@ -1129,78 +1221,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
      */
     geom = hv.geom;
 
-    /*
-     * Where the image file's first three runs are.  Two routes to one
-     * answer, and which one is taken is decided by the machine rather
-     * than by a version number (decision 13).
-     *
-     * The file control block array is the fast one and the one every
-     * system from 6.0.8 to 8.1 gives: three descriptors already in
-     * memory, no reads at all.  When FSFCBLen says the array is not that
-     * shape — it is 4 on Mac OS 9.2.2 and 94 on every system below — the
-     * same three descriptors are read out of the volume's catalog, which
-     * is the structure the FCB was copied FROM and is therefore not a
-     * second opinion but the original one.
-     *
-     * This used to be where the capture stopped, and stopping was correct
-     * at the time: reading a structure whose shape we did not recognise
-     * is exactly what decision 19 forbids.  What changed is that there is
-     * now somewhere else to look, not that the guard was wrong.
-     */
-    extRec = (hv.isPlus || route == kMMRouteCatalog)
-             ? (const uint8_t *)0 : fcb_at(cap->file.refNum);
-    if (extRec != 0) {
-        cap->extentSource = kMMExtentsFCB;
-        st = mm_hfs_parse_extent_record(extRec + MM_FCB_EXTREC_OFFSET, 12,
-                                        work->ext);
-    } else {
-        /*
-         * The catalog, either because the File Manager's control blocks
-         * cannot be read — Mac OS 9 — or because the volume is HFS+, in
-         * which case an FCB's three 16-bit descriptors could not describe
-         * it whatever shape the array were in, or because the caller
-         * asked for this route on a machine where the array was fine.
-         * The third is MMProbe and only MMProbe: what it buys is this
-         * code composing a map and a volume being read through it
-         * somewhere other than the one tier that has no choice.
-         */
-        cap->extentSource = kMMExtentsCatalog;
-        st = catalog_extents(&hv, &dev, cap->fileID, cap->fileBytes,
-                             work, work->ext, &extCount);
-        if (st == kMMErrNoSpace)
-            cap->hostRefusal = kMMHostHFSPlus;   /* no big node buffer */
-        else if (st != kMMOk)
-            cap->hostRefusal = kMMHostCatalog;
-    }
-    if (st != kMMOk)
-        return capture_fail(cap, cap->disk.lastErr, st);
-
-    st = mm_hfs_file_extents(&geom, work->ext, extCount, cap->fileBytes,
-                             &cap->host);
-
-    /*
-     * Three descriptors that do not cover the file means the rest are in
-     * the extents overflow tree.  That is the ordinary case, not the
-     * exotic one: a stock System 6 volume splits an 800K image into four
-     * runs, and an FCB holds three.
-     */
-    if (st == kMMErrFragmented) {
-        uint32_t k;
-
-        for (k = 0; k < extCount; k++)
-            covered += work->ext[k].blockCount;
-
-        st = overflow_extents(&hv, &dev, cap->fileID,
-                              covered, work, &extCount,
-                              &cap->overflowDepth);
-        if (st != kMMOk)
-            return capture_fail(cap, cap->disk.lastErr, st);
-        cap->overflowRuns = extCount - MM_HFS_EXTENTS_PER_RECORD;
-
-
-        st = mm_hfs_file_extents(&geom, work->ext, extCount, cap->fileBytes,
-                                 &cap->host);
-    }
+    st = host_file_runs(cap, work, &hv, &dev, &geom, route);
     if (st != kMMOk)
         return st;
 
