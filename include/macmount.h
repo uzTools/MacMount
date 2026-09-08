@@ -402,11 +402,27 @@ const char *mm_extfs_disk_name(void);
  * unbounded catalogue mm_extfs_disk_name already refused to become.
  */
 typedef enum {
-    kMMPkgForeignFileAccess = 0,
+    kMMPkgMacMount = 0,
+    kMMPkgForeignFileAccess,
     kMMPkgMFSFileAccess,
     kMMPkgDragAndDrop,
     kMMPkgCount
 } MMPackage;
+
+/*
+ * MacMount is FIRST, and it is the one package that does not come off a
+ * disk of the user's: the installer carries it.  That is what makes the
+ * installer the file somebody takes to five machines — the control panel
+ * arrives inside it and is put where each System keeps control panels,
+ * which is a different folder on System 6 and on System 7.
+ *
+ * mm_pkg_is_ours is the one bit that distinguishes them, and it is here
+ * rather than in the installer because the same table decides what a row
+ * SAYS: "carried in this installer" against "insert the disk it is on"
+ * is a different sentence, and the two must not be able to disagree
+ * about which package is which.
+ */
+int mm_pkg_is_ours(uint16_t pkg);
 
 const char *mm_pkg_title(uint16_t pkg);
 const char *mm_pkg_what(uint16_t pkg);
@@ -1401,6 +1417,7 @@ typedef struct {
     uint8_t  nameLen;
     char     type[5];              /* four characters, NUL-terminated      */
     char     creator[5];
+    uint16_t finderFlags;          /* the bundle bit and its neighbours    */
     uint8_t  hasSignature;         /* 'mBIN' present: MacBinary III        */
     uint8_t  crcChecked;           /* the CRC was present and it matched   */
 } MMMacBinaryHeader;

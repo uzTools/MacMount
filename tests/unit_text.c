@@ -239,7 +239,7 @@ void test_text(void)
 
         for (n = 0; mm_extfs_file_name((uint16_t)n)[0] != '\0'; n++)
             fits("extfs file name", mm_extfs_file_name((uint16_t)n));
-        CHECK_EQ(n, 3);
+        CHECK_EQ(n, 3);   /* Apple's three, which is package 1 now */
         CHECK_STR(mm_extfs_file_name(0), "Foreign File Access");
 
         /* One disk name, not a list: the panel finds the files itself

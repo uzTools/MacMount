@@ -1,0 +1,122 @@
+#include "Multiverse.r"
+
+/*
+ * mm_installer.r — the installer's window, and the control panel it
+ * carries.
+ *
+ * ---- the cdev, inside this program ----
+ *
+ * `MacMount.bin` is what `make cdev` produces: a MacBinary file, type
+ * 'cdev', creator 'MMnt', with the whole control panel — the code
+ * resource, the items, the icon and the .MacMount driver — in its
+ * resource fork.  $$read puts those bytes here whole, and
+ * mm_install_ours writes them back out as a file.
+ *
+ * Kept as MacBinary rather than unpacked into resources of our own,
+ * because the core already has a MacBinary parser: it exists so the
+ * mounter can see through a wrapper round a disk image, and this is its
+ * second reader.  Unpacking here would be a second implementation of the
+ * same 128 bytes, and one of them would be the one without host tests.
+ *
+ * NOT purgeable and NOT preloaded: it is 60 KB, it is wanted once, and
+ * mm_installer.c loads it, locks it for the copy and releases it.
+ *
+ * $$read resolves relative to where Rez runs, which is why CMake copies
+ * MacMount.bin next to this file first — the same dance mm_driver.r does
+ * for the driver, and the same trap: the top-level Makefile deletes the
+ * Rez output every build, because nothing CMake understands expresses
+ * "this .r depends on that binary".
+ */
+data 'MMcd' (128, "MacMount") {
+    $$read("MacMount.bin")
+};
+
+/*
+ * The window: Apple's Installer doing a Custom Install, 464 by 292 on a
+ * 512 by 342 screen — the Macintosh Plus, which is the machine to design
+ * for.  A bigger screen leaves it up and to the left of centre, which is
+ * where a Macintosh of the period put its dialogs anyway.
+ *
+ * Invisible, and shown by the code: the rows are Geneva 9 and the Dialog
+ * Manager draws static text in whatever font the port has AT THE MOMENT
+ * IT DRAWS, so a visible DLOG would draw itself inside GetNewDialog
+ * before anything could set one.
+ */
+resource 'DLOG' (4064, "MacMount install", purgeable) {
+    {28, 24, 320, 488},
+    dBoxProc, invisible, noGoAway, 0x0, 4064, "", noAutoCenter
+};
+
+resource 'DITL' (4064, "MacMount install", purgeable) {
+    {
+    /*
+     * Install first, because item 1 is what the Return key means and
+     * what the ring is drawn round.
+     */
+    /*  1 */ { 44, 320,  64, 440}, Button    { enabled, "Install" },
+    /*  2 */ {228, 320, 248, 440}, Button    { enabled, "Choose\0xC9" },
+    /*  3 */ {256, 320, 276, 440}, Button    { enabled, "Done" },
+
+    /*  4 */ { 10,  16,  38, 300}, StaticText{ disabled,
+                 "Click the one you want. MacMount is carried in here; "
+                 "the others come from a disk of yours." },
+
+    /*
+     * The list: an ENABLED item that catches every click in it, and a
+     * disabled one over the same rectangle that draws the whole thing.
+     * The rows are not dialog items at all, which is what lets them be
+     * drawn in the system font while the rest of the window is Geneva 9.
+     *
+     * Seven slots of 16 pixels for four packages, which is what the
+     * Installer's own list looks like with a short list in it.
+     */
+    /*  5 */ { 44,  16, 160, 300}, UserItem  { enabled },
+    /*  6 */ { 44,  16, 160, 300}, UserItem  { disabled },
+
+    /* The description of the selected one: the frame, the document and
+       the name in bold are drawn; the two paragraphs are static text. */
+    /*  7 */ {168,  16, 268, 300}, UserItem  { disabled },
+    /*  8 */ {192,  26, 220, 292}, StaticText{ disabled, "" },
+    /*  9 */ {222,  26, 262, 292}, StaticText{ disabled, "" },
+
+    /* Where the files will go, which is what Apple's Installer put a
+       disk icon and a name beside its Install button for. */
+    /* 10 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
+
+    /* The ring round Install.  Last, so it draws over nothing. */
+    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled }
+    }
+};
+
+resource 'vers' (1) {
+    0x01, 0x00, beta, 0x01, 0,
+    "0.1b1",
+    "MacMount Installer 0.1b1"
+};
+
+/*
+ * A big enough partition to hold a 60 KB resource while it is being
+ * copied, and to leave the File Manager room around it.  The floor
+ * target has this much once the Finder is out of the way, which is what
+ * launching an application does under System 6.
+ */
+resource 'SIZE' (-1) {
+    reserved,
+    acceptSuspendResumeEvents,
+    reserved,
+    canBackground,
+    needsActivateOnFGSwitch,
+    backgroundAndForeground,
+    dontGetFrontClicks,
+    ignoreChildDiedEvents,
+    is32BitCompatible,
+    notHighLevelEventAware,
+    onlyLocalHLEvents,
+    notStationeryAware,
+    dontUseTextEditServices,
+    notDisplayManagerAware,
+    reserved,
+    reserved,
+    384 * 1024,
+    384 * 1024
+};

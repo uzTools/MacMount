@@ -1369,45 +1369,36 @@ one.** `extfs_destination` asks whether `_FindFolder` is there rather than
 what the system version is, and until this run only one of its branches
 had ever executed.
 
-**And the box itself, which is a list now.** `panel.py --install
---chooser`, on **System 6.0.8 at the 1 MB floor**. Apple's three are on
-the other volume, so the run meets a row that can be installed and two
-that cannot.
+**The installer, which is where installing lives now.**
+`tools/vmac/installer.py`, on **System 6.0.8 at the 1 MB floor**. The
+boot disk holds a stock System, a Finder and one application: **there is
+no MacMount on the machine.**
 
 | | System 6.0.8, 1 MB |
 |---|---|
-| the box draws: a list of names, a description under it, buttons right | ✓ |
-| the first row is selected before anything is clicked, as the Installer does | ✓ |
-| the description names it in bold and says **3 files. Not installed. Found on "MMTest".** | ✓ |
+| the application launches and draws its window at the floor | ✓ |
+| four rows: MacMount, and the three that come off a disk | ✓ |
+| MacMount says **1 file. Carried in this installer.** | ✓ |
 | the destination line says **Into "System Folder" on "Macintosh"** | ✓ |
-| clicking a row inverts it and the description follows the selection | ✓ |
+| Choose… is grey for it — there is nowhere to point it at | ✓ |
 | **the Return key presses Install**, which is what the ring promises | ✓ |
-| the row then says **installed** and the ring goes | ✓ |
-| a row with nothing found leaves Choose… live and Install grey | ✓ |
-| Done closes it and leaves the panel behind it whole | ✓ |
+| it then says **Installed. Restart to use it.**, and the row says installed | ✓ |
+| Done quits and the Finder comes back | ✓ |
+| **the System Folder holds a file that was not there** | ✓ |
 
-The destination line is the one place a user can see which branch
-`extfs_destination` took: it says "System Folder" here and would say
-"Extensions" on a system with `_FindFolder`.
+The last row is not a photograph. The boot volume is read back with
+`hdir` afterwards: type `cdev`, creator `MMnt`, **54359 bytes of resource fork**, against
+a 54528-byte MacBinary — the header and the padding are the difference.
+A copy that lost the fork would leave a file the Finder draws and the
+Control Panel cannot open, which is the failure a screenshot cannot see.
 
-**The Return key is the row worth the run.** A cdev never sees a
-keystroke, so the panel may not draw a default ring — but this box runs
-its own `ModalDialog`, which calls `GetNextEvent` itself, and the key
-arrives. The ring is drawn only while Install would do something, and
-the filter maps the key on the same condition, so neither can promise
-what the other will not do.
+*Two things this run does not say.* It has only run on System 6: the
+Control Panels folder branch of the destination — the one `_FindFolder`
+answers — has never executed anywhere. And nothing has yet mounted an
+image from a panel this installer put in place; that is two runs, and
+only the first exists.
 
-*And two bugs this run's predecessor found*, both from the Dialog
-Manager not erasing a user item's rectangle: a selected row drawn twice
-came out blank, and a changed selection drew one name on top of another.
-`MACOS-NOTES.md` has them.
-
-*What this run does not say:* the files are not read back off the boot
-volume here, because the run ends at Done rather than at a Shut Down.
-`--install` without `--chooser` is the one that checks the copy, and it
-still does.
-
-**And the disk the scan has to refuse**, the only run that sees the box at
+**And the disk the scan has to refuse****And the disk the scan has to refuse**, the only run that sees the box at
 all: `--install --by-hand` on 6.0.8 at 1 MB puts **two** of the three
 files on the volume. Two is not the set, so the folder is refused.
 

@@ -55,6 +55,25 @@ add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC}
                 mm_driver.r mm_defer.r)
 add_dependencies(MMProbe_APPL driver_bin defer_bin)
 
+# The installer: an application that carries the control panel in its own
+# resource fork and puts it where each System keeps control panels.
+#
+# The cdev binary is copied next to the .r file for the same reason the
+# drivers are: Rez's $$read resolves relative to where Rez runs.  And the
+# same trap applies — nothing here expresses "this .r depends on that
+# binary", so the top-level Makefile deletes the Rez output every build.
+set(CDEV_BIN ${CMAKE_CURRENT_BINARY_DIR}/MacMount.bin)
+add_custom_command(
+    OUTPUT ${CDEV_BIN}
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CORE_DIR}/build/m68k/MacMount.bin ${CDEV_BIN}
+    DEPENDS ${CORE_DIR}/build/m68k/MacMount.bin)
+add_custom_target(cdev_bin DEPENDS ${CDEV_BIN})
+
+add_application(MMInstaller mm_installer.c mm_install.c ${CORE_SRC}
+                mm_installer.r)
+add_dependencies(MMInstaller_APPL cdev_bin)
+
 include_directories(${CORE_DIR}/driver)
 
 # -Wno-array-bounds: the low-memory globals are dereferences of literal

@@ -287,7 +287,7 @@ RETRO68_CMAKE = $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
 # does.  So a rebuilt driver silently stays out of the application, which
 # is a mistake you make once and then spend an hour disbelieving the
 # evidence for.  Removing the two products is cheap; wondering is not.
-macapp: m68k
+macapp: m68k cdev
 	mkdir -p build-mac
 	cd build-mac && cmake ../mac \
 	    -DCMAKE_TOOLCHAIN_FILE=$(RETRO68_CMAKE) >/dev/null
@@ -300,7 +300,8 @@ macapp: m68k
 	# driver.  That happened twice with .MMDefer, and cost eight runs
 	# and four wrong conclusions before the second time was noticed.
 	rm -f build-mac/mm_driver.r.rsrc.bin build-mac/mm_defer.r.rsrc.bin \
-	      build-mac/MMProbe.bin
+	      build-mac/mm_installer.r.rsrc.bin \
+	      build-mac/MMProbe.bin build-mac/MMInstaller.bin
 	$(MAKE) -C build-mac
 
 # What the host tests cannot answer: where the image file physically is.

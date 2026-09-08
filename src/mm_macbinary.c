@@ -23,7 +23,9 @@
 #define MB_OFF_NAME         2
 #define MB_OFF_TYPE        65
 #define MB_OFF_CREATOR     69
+#define MB_OFF_FLAGS_HI    73     /* Finder flags, bits 15..8              */
 #define MB_OFF_ZERO_74     74     /* must be zero                          */
+#define MB_OFF_FLAGS_LO   101     /* bits 7..0, MacBinary II and later      */
 #define MB_OFF_ZERO_82     82     /* must be zero                          */
 #define MB_OFF_DATALEN     83
 #define MB_OFF_RSRCLEN     87
@@ -109,8 +111,22 @@ MMStatus mm_macbinary_parse(const uint8_t *buf, uint32_t len,
     if (secondary != 0)
         return kMMErrUnsupported;
 
-    if (dataLen == 0)
-        return kMMErrNotFound;
+    /*
+     * A DATA FORK OF ZERO IS NOT AN ERROR HERE, and it used to be.
+     *
+     * "There is no image in this wrapper" is a statement about images,
+     * and it belongs with the code that is looking for one:
+     * `mm_detect.c` already refuses a data fork shorter than a volume
+     * block, which is the same rule and a stronger one.  Refusing it
+     * here as well made this parser unusable for the other file that
+     * arrives wrapped in MacBinary — the CONTROL PANEL the installer
+     * carries, which is a resource fork and nothing else.
+     *
+     * The alternative was a second reader of these 128 bytes, which is
+     * how two readers of one format come to disagree.  This way there is
+     * one parser, host-tested, and the policy sits with whoever asks the
+     * question.
+     */
     if (dataLen > MM_MAX_IMAGE_BYTES || rsrcLen > MM_MAX_IMAGE_BYTES)
         return kMMErrRange;
 
@@ -170,6 +186,15 @@ MMStatus mm_macbinary_parse(const uint8_t *buf, uint32_t len,
     out->name[nameLen] = '\0';
     copy_ostype(out->type, buf + MB_OFF_TYPE);
     copy_ostype(out->creator, buf + MB_OFF_CREATOR);
+    /*
+     * The Finder flags, in the two bytes MacBinary splits them across.
+     * The low byte is MacBinary II's, and a MacBinary I file has zero
+     * there — which is the right answer for it, because the flags that
+     * matter to whoever writes this file back out (the bundle bit, the
+     * invisible bit) are all in the high byte.
+     */
+    out->finderFlags = (uint16_t)(((uint16_t)buf[MB_OFF_FLAGS_HI] << 8)
+                                  | (uint16_t)buf[MB_OFF_FLAGS_LO]);
 
     return kMMOk;
 }

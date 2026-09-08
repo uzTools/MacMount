@@ -528,10 +528,48 @@ void test_macbinary(void)
         }
     }
 
+    /*
+     * A wrapper with NO DATA FORK parses: it is what an extension or a
+     * control panel looks like, and the installer reads one with this
+     * very function.  "No image in it" is mm_detect.c's rule and is
+     * measured there.
+     */
+    mb_header(h, 0u, 54375u);
+    CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 54400u, &mb), kMMOk);
+    CHECK_EQ(mb.dataLength, 0u);
+    CHECK_EQ(mb.rsrcLength, 54375u);
+
     /* A file the header describes exactly: 128 + the two padded forks. */
     mb_header(h, 819200u, 300u);
     CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 384u, &mb),
              kMMOk);
+
+    /*
+     * The Finder flags, which MacBinary splits across two bytes: 73 is
+     * the high half and 101 the low, and the installer needs them
+     * because a control panel written out without its bundle bit is a
+     * file the Finder draws as a blank document.
+     */
+    {
+        uint16_t crc;
+
+        h[73]  = 0x20;                  /* the bundle bit, bit 13     */
+        h[101] = 0x02;
+        /* Both bytes are inside the range the CRC covers, so a writer
+           that set them would compute it afterwards -- and a test that
+           did not would be measuring the CRC check instead. */
+        crc = mb_crc(h, 124);
+        h[124] = (uint8_t)(crc >> 8);
+        h[125] = (uint8_t)crc;
+        CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 384u, &mb),
+                 kMMOk);
+        CHECK_EQ(mb.finderFlags, 0x2002u);
+
+        mb_header(h, 819200u, 300u);    /* and back to no flags at all */
+        CHECK_EQ(mm_macbinary_parse(h, sizeof(h), 128u + 819200u + 384u, &mb),
+                 kMMOk);
+        CHECK_EQ(mb.finderFlags, 0u);
+    }
 
     /* A writer that stopped at the last byte of the resource fork rather
        than padding it.  Every reader accepts that, so this one does. */

@@ -180,8 +180,16 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
     /*  1 */ {  2,  89,  30, 318}, StaticText{ disabled,
                  "Load an image and mount it: its volume appears, "
                  "read-only. Get Info unlocks it." },
+    /*
+     * Load, and it is the only button up here now.  Install went with
+     * the installer application, which is also what puts this control
+     * panel in place -- see mac/mm_install.c.  The item number is not
+     * reused: item 3 is gone and the list starts at 4 as it always did,
+     * because renumbering a DITL renumbers every constant in
+     * mac/mm_cdev.c that counts from it.
+     */
     /*  2 */ { 36,  89,  56, 199}, Button    { enabled,  "Load Image\0xC9" },
-    /*  3 */ { 36, 255,  56, 318}, Button    { enabled,  "Install\0xC9" },
+    /*  3 */ { 36, 255,  56, 318}, StaticText{ disabled, "" },
 
     /*
      * The list's own item, and the whole of how a row is chosen.
@@ -364,145 +372,6 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
      * mode asks for.
      */
     /*  4 */ { 94,  20, 146, 300}, StaticText{ disabled, "^2" }
-    }
-};
-
-/* ------------------------------------------------------------------ */
-/* What can be installed                                               */
-/* ------------------------------------------------------------------ */
-
-/*
- * The box the Install... button puts up: the things MacMount can copy
- * into the System Folder for you, one row each, with what each one is
- * for and where it is right now.
- *
- * ---- why it is a box at all now ----
- *
- * There used to be one thing to install, so the button installed it and
- * this box appeared only when the files could not be found — a prompt to
- * go and fetch a disk.  There are three things now, and no click can
- * mean three; the user has to say which.  So the box IS the interface
- * rather than a failure of it, and it stays up while several are
- * installed one after another.
- *
- * ---- and it still keeps looking while it is up ----
- *
- * A DLOG and not an ALRT, unchanged and for the unchanged reason: an
- * alert is displayed and waited on, while this box watches for a disk
- * being put in, and the way a modal box does anything at all is
- * ModalDialog handing null events to a filter.  Alert has nowhere to put
- * the filter's state.
- *
- * The rectangle is in GLOBAL coordinates and it is placed on a 512 by
- * 342 screen: that is the Macintosh Plus, which is the machine to design
- * for.  A bigger screen leaves it up and to the left of centre, which is
- * where a Macintosh of the period put its dialogs anyway.
- *
- * ID 4064 rather than -4064: the negative one is the Control Panel's own
- * convention for the five resources it looks for by that number, and
- * putting an unrelated dialog there would be inviting the wrong lookup.
- *
- * Invisible in the DLOG and shown by the panel, which is not a detail:
- * the rows are Geneva 9 (there are three lines of text per row and the
- * system font fits about half of one), and the Dialog Manager draws
- * static text in whatever font the port has AT THE MOMENT IT DRAWS.  A
- * visible DLOG draws inside GetNewDialog, before anything can set the
- * font.
- *
- * No default-button ring is drawn, and nothing is lost by it: a cdev is
- * called with initDev, hitDev and nulDev and never sees a keystroke, so
- * a ring here would promise a Return key that does not arrive
- * (MACOS-NOTES.md, "A cdev has no keyboard").
- */
-resource 'DLOG' (4064, "MacMount install", purgeable) {
-    {28, 24, 320, 488},
-    dBoxProc, invisible, noGoAway, 0x0, 4064, "", noAutoCenter
-};
-
-/*
- * ---- the shape, and where it comes from ----
- *
- * Apple's Installer doing a Custom Install, which is the period's answer
- * to "several optional pieces, install the ones you want": an
- * instruction at the top, a scrolling list of NAMES ONLY, a framed
- * description of the selected one under it, and a column of buttons down
- * the right with Install at the top of it.
- *
- * **None of that is a system component.**  Standard File is — it is a
- * package in the System file and the same dialog everywhere — but there
- * is no call that puts up a chooser like this one.  The Installer drew
- * its own out of ordinary dialog items, and so does this.
- *
- * ---- why the list holds names alone ----
- *
- * It was a name, a state and a line of description per row, and the
- * description moved down into the box below for the reason the Installer
- * had it there: three lines to a row means a row is a paragraph, and a
- * list of paragraphs cannot be read at a glance.  What is left in a row
- * is the name in the system font, plus the one word a user scanning the
- * list wants — "installed" — on the rows where it is true.
- *
- * ---- the numbers ----
- *
- * 464 by 292 on a 512 by 342 screen, which is the Macintosh Plus and the
- * machine to design for.  Seven rows of 16 pixels: three packages and
- * four empty rows, which is what the Installer's own list looks like
- * with a short list in it.
- *
- * NO SCROLL BAR, unlike the Installer's.  Seven slots and three
- * packages, so a bar could never do anything, and the panel's own reason
- * for keeping an inactive one — it is where a user looks to find out
- * whether there is more — argues the other way when there cannot BE
- * more.  The day a fourth and fifth package make it more than seven, the
- * panel's list has the arithmetic to copy.
- */
-resource 'DITL' (4064, "MacMount install", purgeable) {
-    {
-    /*
-     * Install first, because item 1 is what the Return key means and
-     * what the ring is drawn round.  A cdev never sees a keystroke, but
-     * this box is not the cdev: it runs its own ModalDialog, which calls
-     * GetNextEvent itself, so the key arrives here where it does not
-     * arrive there.
-     */
-    /*  1 */ { 44, 320,  64, 440}, Button    { enabled, "Install" },
-    /*  2 */ {228, 320, 248, 440}, Button    { enabled, "Choose\0xC9" },
-    /*  3 */ {256, 320, 276, 440}, Button    { enabled, "Done" },
-
-    /*  4 */ { 10,  16,  38, 300}, StaticText{ disabled,
-                 "Click the one you want. None of these is part of "
-                 "MacMount \0xD0 it copies them in from a disk of yours." },
-
-    /*
-     * The list: an ENABLED item that catches every click in it, and a
-     * disabled one over the same rectangle that draws the whole thing.
-     * The rows are not dialog items at all, which is what lets them be
-     * drawn in the system font while the rest of the box is Geneva 9 —
-     * the Dialog Manager draws static text in whatever the port has, and
-     * a user item is the one place a different font can be chosen and
-     * put back.
-     */
-    /*  5 */ { 44,  16, 160, 300}, UserItem  { enabled },
-    /*  6 */ { 44,  16, 160, 300}, UserItem  { disabled },
-
-    /*
-     * The description of the selected one.  The frame, the icon and the
-     * name in bold are drawn (item 7); the facts and the paragraph are
-     * ordinary static text, so that the code that writes them is the
-     * code that writes every other line in this program.
-     */
-    /*  7 */ {168,  16, 268, 300}, UserItem  { disabled },
-    /*  8 */ {192,  26, 220, 292}, StaticText{ disabled, "" },
-    /*  9 */ {222,  26, 262, 292}, StaticText{ disabled, "" },
-
-    /* Where the files will go, which is the thing the Installer put a
-       disk icon and a name beside its own Install button for.  It is not
-       decoration: it is System Folder on one machine and Extensions on
-       another, decided by asking whether _FindFolder is there. */
-    /* 10 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
-
-    /* The ring round Install.  Last, so it draws over nothing. */
-    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled }
     }
 };
 

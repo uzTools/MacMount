@@ -635,70 +635,11 @@ short mm_mac_our_drives(short drvrRef, short *drives, short max);
 short mm_mac_volume_on_drive(short driveNum);
 
 /*
- * Copy one PACKAGE — the files of it that are not already there — out of
- * a disk the user picked and into the System Folder.
- *
- * The package is an index into the core's table (MMPackage): Apple's
- * three File Access files, MFS File Access, Apple's drag extension.  One
- * function for all three, because the difference between them is a list
- * of names and nothing else — a property of the data branching one
- * function, which is decision 23 and not the duplication decision 12
- * forbids.
- *
- * MacMount ships none of this software and this does not change that:
- * the user supplies their own copy — Apple's CD-ROM drive software — and
- * this carries it the last few inches, which is what every period
- * installer that said "insert Disk 2" was doing.  README.md has why
- * bundling them is a different act: they are Apple's, and this project
- * distributes none of it.
- *
- * vRefNum and dirID are any file's parent, as Standard File hands them
- * back: the user picks a file on the disk and the three are looked for
- * beside it.  A name that is already in the System Folder is left alone
- * rather than overwritten — a working extension is not something to
- * replace on a guess, and the outcome says which case it was.
- *
- * errOut is the first error that was not "this file is not on that
- * disk", which is not an error but an answer.  The copy takes the
- * caller's scratch and allocates nothing.
+ * Installing things is not here any anywhere near here.  See
+ * `mac/mm_install.h`: it is the installer application's, because
+ * installing is a once-per-machine act and because an installer can put
+ * the control panel itself in place, which the control panel cannot.
  */
-MMInstallOutcome mm_mac_install_pkg(uint16_t pkg, short vRefNum, long dirID,
-                                    MMMacWork *work, OSErr *errOut);
-
-/*
- * And the half that means the user does not have to point at anything.
- *
- * The panel used to open a box, name three files and a disk, and hand
- * the user to Standard File to go and find them.  That is a hunt through
- * somebody else's folder structure for files they have never heard of,
- * to satisfy a program that knows exactly what it is looking for.  So it
- * looks: every mounted volume, and anything the user inserts while the
- * box is up.
- *
- * mm_mac_pkg_installed asks the question first — is this package
- * already where it would be copied to? — which is what a row in the box
- * says about itself before anybody presses anything.
- *
- * mm_mac_volume_index walks the mounted volumes, 1 upwards, and returns
- * false when there is no such volume, which is how a caller knows it has
- * seen them all.  A disk inserted later gets a reference number that was
- * not there before, which is how a caller notices it.  mm_mac_volume_name
- * answers the same question by reference number instead of by index,
- * which is what lets a row say WHICH disk its files were found on rather
- * than only that they were.
- *
- * mm_mac_find_pkg searches ONE volume for a directory holding ALL of one
- * package's names, and all of them is the point: a folder with one of
- * the names in it is not evidence of anything.  It allocates nothing,
- * bounds both its depth and the number of directories it will look at,
- * and takes no scratch — the names are asked for by name, a call each
- * per directory.
- */
-Boolean mm_mac_pkg_installed(uint16_t pkg);
-Boolean mm_mac_install_where(StringPtr folderOut, StringPtr volOut);
-Boolean mm_mac_volume_index(short index, short *vRefOut);
-Boolean mm_mac_volume_name(short vRefNum, StringPtr nameOut);
-Boolean mm_mac_find_pkg(short vRefNum, uint16_t pkg, long *dirOut);
 
 /* Whether the image file this panel holds open stays open after the
    panel closes -- false where the panel is a process of its own, which

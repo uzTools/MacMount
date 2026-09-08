@@ -51,7 +51,7 @@ _ITEM = re.compile(
 # What a harness clicks.  Named here so that a rename in the resource file
 # fails loudly with the list of what IS there, rather than quietly
 # producing a click at (0, 0).
-WANTED = ("Load Image", "Install", "Unload", "Mount", "Locked")
+WANTED = ("Load Image", "Unload", "Mount", "Locked")
 
 
 def _body(text, resource, ident):
@@ -92,10 +92,13 @@ def rects(ident=PANEL_DITL):
     return found
 
 
-# The box the panel speaks through, and the one it puts up when Install
-# has not found the files.  Both are noAutoCenter with rectangles in
-# GLOBAL coordinates, so they land in the same place on every system —
-# which is why a harness can click them without measuring anything.
+# The box the panel speaks through.  noAutoCenter with a rectangle in
+# GLOBAL coordinates, so it lands in the same place on every system —
+# which is why a harness can click it without measuring anything.
+#
+# The install box is no longer among these: installing moved to an
+# application of its own (mac/mm_installer.c), and tools/vmac/installer.py
+# has its coordinates.
 SAY_ALERT = 4065
 # And the taller one, which is the same box with the driver's log under
 # the sentence.  A mount that fails speaks through THIS one, so its OK is

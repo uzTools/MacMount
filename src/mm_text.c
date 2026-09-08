@@ -176,9 +176,9 @@ const char *mm_mount_hint_text(MMFilesystem fs)
     switch (fs) {
     case kMMFSISO9660:
     case kMMFSHighSierra:
-        return "Install Apple's Foreign File Access and its modules.";
+        return "The MacMount Installer adds Foreign File Access.";
     case kMMFSMFS:
-        return "Mac OS 8 removed MFS. Install MFS File Access.";
+        return "The MacMount Installer adds MFS File Access.";
     default:
         return "";
     }
@@ -331,9 +331,30 @@ static const char *pkg_files_drag(uint16_t index)
     }
 }
 
+/*
+ * Ours, and the only one whose bytes are already in hand.  The file name
+ * is what the control panel is CALLED once it is installed, and it is
+ * also what the installer looks for to find out whether it is there
+ * already -- one name, both jobs, which is why it is in this table with
+ * the rest rather than a literal in the installer.
+ */
+static const char *pkg_files_macmount(uint16_t index)
+{
+    switch (index) {
+    case 0:  return "MacMount";
+    default: return "";
+    }
+}
+
+int mm_pkg_is_ours(uint16_t pkg)
+{
+    return (pkg == (uint16_t)kMMPkgMacMount) ? 1 : 0;
+}
+
 const char *mm_pkg_file_name(uint16_t pkg, uint16_t index)
 {
     switch (pkg) {
+    case kMMPkgMacMount:          return pkg_files_macmount(index);
     case kMMPkgForeignFileAccess: return pkg_files_ffa(index);
     case kMMPkgMFSFileAccess:     return pkg_files_mfs(index);
     case kMMPkgDragAndDrop:       return pkg_files_drag(index);
@@ -351,6 +372,7 @@ const char *mm_pkg_file_name(uint16_t pkg, uint16_t index)
 const char *mm_pkg_title(uint16_t pkg)
 {
     switch (pkg) {
+    case kMMPkgMacMount:          return "MacMount";
     case kMMPkgForeignFileAccess: return "Foreign File Access";
     case kMMPkgMFSFileAccess:     return "MFS File Access";
     case kMMPkgDragAndDrop:       return "Macintosh Drag and Drop";
@@ -361,6 +383,8 @@ const char *mm_pkg_title(uint16_t pkg)
 const char *mm_pkg_what(uint16_t pkg)
 {
     switch (pkg) {
+    case kMMPkgMacMount:
+        return "The control panel itself. Mounts disk images.";
     case kMMPkgForeignFileAccess:
         return "Apple's. Mounts ISO 9660 and High Sierra discs.";
     case kMMPkgMFSFileAccess:
