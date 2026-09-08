@@ -41,6 +41,10 @@ WORK = os.path.join(REPO, "build", "installer")
 # its own after the two MacMounts, as Apple's Installer's does, so the
 # three that come off a disk are slots 3, 4 and 5.
 ROW = [(24 + 158, 28 + 54 + 16 * (n if n < 2 else n + 1)) for n in range(5)]
+
+# The package indices this file clicks on, in include/macmount.h's order:
+# the two MacMounts, Apple's drag module, Apple's File Access, MFS.
+PKG_STANDARD, PKG_DRAGGING, PKG_APPLE_DRAG, PKG_FOREIGN, PKG_MFS = range(5)
 INSTALL = (24 + 380, 28 + 54)
 DONE = (24 + 380, 28 + 266)
 # The tick box under the description, which is MacMount's alone: with it
@@ -128,7 +132,7 @@ def main():
             the patches.  So this run is the user overriding that, and
             the frame is what the other row says for itself.
             """
-            mac.click(*ROW[0])
+            mac.click(*ROW[PKG_STANDARD])
             mac.shot("standard-row", settle=2.0)
 
         def install_ours():
@@ -142,7 +146,16 @@ def main():
             mac.shot("installed", settle=4.0)
 
         def install_apple():
-            mac.click(*ROW[1])
+            """Foreign File Access, which is row FOUR.
+
+            Not row two: MacMount became two rows when the drag sender
+            became a choice, and the dotted divider takes a slot of its
+            own after them.  ROW[] maps a package to its slot, and this
+            is the package index rather than a number counted off a
+            screenshot -- which is what stops it moving again the next
+            time the list does.
+            """
+            mac.click(*ROW[PKG_FOREIGN])
             mac.shot("apple-selected", settle=2.0)
             mac.click(*INSTALL)
             mac.shot("apple-installed", settle=6.0)
@@ -200,6 +213,51 @@ def main():
     # against a number written down here -- a copy that lost the fork
     # would leave a file the Finder draws and the Control Panel cannot
     # open, which is the one failure this run exists to catch.
+    # Apple's three, against the disk they came from.
+    #
+    # This check came out of panel.py with the Install button and was
+    # nearly lost in the move: a copy that drops the resource fork or the
+    # type leaves three files the Finder draws and the system loads
+    # nothing out of, which no photograph shows and which the window
+    # itself would report as a success.
+    #
+    # Compared against the SOURCE VOLUME rather than against numbers
+    # written down here, so that a disk which lost a file for some other
+    # reason cannot quietly pass.
+    if "apple" in ran:
+        folder = "System Folder"          # System 6; 7 and later use
+                                          # Extensions, and installer.py
+                                          # has only been run on 6 so far
+        want = {}
+        for line in folder_listing(apple, ""):
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0] == "f":
+                want[f[7]] = (f[1], f[2], f[3])
+        got = {}
+        for line in folder_listing(boot, folder):
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0] == "f":
+                got[f[7]] = (f[1], f[2], f[3])
+        expect = [n for n in panel.EXTFS_FILES if n in want]
+        if len(expect) != 3:
+            raise SystemExit("installer: the source volume holds %d of "
+                             "Apple's three" % len(expect))
+        for name in expect:
+            if name not in got:
+                raise SystemExit(
+                    "installer: %s is not in the %s afterwards -- the "
+                    "window said it installed something that is not there"
+                    % (name, folder))
+            if got[name] != want[name]:
+                raise SystemExit(
+                    "installer: %s arrived as %s where the source disk has "
+                    "%s (type/creator, resource bytes, data bytes).  A copy "
+                    "that loses the resource fork or the type installs a "
+                    "file the system loads nothing out of."
+                    % (name, got[name], want[name]))
+        print("installer: %d of Apple's files copied with their forks, "
+              "types and creators intact" % len(expect))
+
     # ONLY WHEN THE RUN GOT TO THE END, and this is not caution for its
     # own sake: the boot volume is written back to the host image when
     # the Finder has had the machine again, and killing the emulator at

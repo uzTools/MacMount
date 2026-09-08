@@ -113,7 +113,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | the image file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the shadow file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
-| Apple's File Access modules, installed by the panel | — | — | ✓ | ✓ |
+| Apple's File Access modules, installed by the installer | — | — | ✓ | ✓ |
 | the log ring, written | ✓ | ✓ | ✓ | ✓ |
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
@@ -1345,6 +1345,13 @@ a 1 MB Plus with the Finder resident.
 
 ### Install, and Load and Unload
 
+**The Install button this section drove is gone** — installing moved to
+an application of its own at M75, and `tools/vmac/installer.py` is what
+covers it now (see *The installer*, below). What is kept here is the
+measurement, because the copy engine is the same code in its new home:
+both forks, type and creator intact, and the destination decided by
+asking whether `_FindFolder` is there.
+
 `panel.py --install`, on **System 6.0.8 at the 1 MB floor** and **7.0.1 at
 4 MB**. The other volume holds Apple's three File Access files instead of
 disk images — the disk a user would be holding.
@@ -1431,6 +1438,20 @@ is asked of the machine — `Gestalt('drag')` for a Drag Manager and
 `_OSDispatch` for the Finder the patches were measured against — and it
 is the only thing in that window that varies with the system. The
 descriptions do not.
+
+**And Apple's three, through the same window.** `installer.py --extfs`,
+System 6.0.8 at the 1 MB floor, with Apple's disk in the machine:
+Foreign File Access is row four, it says **3 files. Not installed. Found
+on "MMTest"**, and Install copies all three. Read back off the boot
+volume afterwards and compared against the SOURCE disk rather than
+against numbers written here: type INIT creator ufox and 34692 bytes of
+resource fork for Foreign File Access, type thng and 17699 and 18089 for
+the two modules, data forks empty. A copy that lost a resource fork would leave
+three files the Finder draws and the system loads nothing out of, which
+the window itself would report as a success.
+
+*That check came out of `panel.py` with the Install button and was nearly
+lost in the move.* It is `installer.py`'s now.
 
 *Two things these runs do not say.* They have only run on System 6: the
 Control Panels folder branch of the destination — the one `_FindFolder`

@@ -412,34 +412,26 @@ maccdev: cdev macapp
 	# image file, unloading does NOT unlock it, and the box says so
 	# both times, because the bit belongs to the file rather than to
 	# the visit.
-	# The Install button, which is not about an image at all: Apple's
-	# three File Access files are on the other volume instead of disk
-	# images, the panel FINDS them there — no box, no Standard File,
-	# one click — and what the run checks afterwards is the boot disk
-	# itself: same type, same creator, same resource fork as the source.
+	# INSTALLING, which is not the panel's any more: it is an
+	# application of its own (M75), and it carries the control panel
+	# as well as offering Apple's files.  These runs start on a
+	# machine with NO MacMount on it, which is the case no panel run
+	# can reach.
 	#
-	# Then the same machine started again on the disk that run wrote,
-	# which is what a restart is here (Mini vMac ejects its images on
-	# a Restart), mounting the ISO that answered -57 before it.
-	python3 tools/vmac/panel.py --install --system 6 \
-	    --image fixtures/iso_basic.iso
+	# The two of them are the two MacMount rows, and the second is the
+	# one that could go red: a list that installed the same file
+	# whichever row was picked would pass the first and fail this.
+	# What each checks afterwards is the boot disk itself -- type,
+	# creator, and a resource fork the size of the build that was
+	# asked for.
+	python3 tools/vmac/installer.py
+	python3 tools/vmac/installer.py --nodrag
+	# And Apple's three File Access files, found on a disk that is in
+	# the machine, copied with both forks -- then the same machine
+	# started again on the disk that run wrote, mounting the ISO that
+	# answered -57 before it.
+	python3 tools/vmac/installer.py --extfs
 	python3 tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso \
-	    --reuse-boot --no-prime --until open
-	# And the disk the scan has to REFUSE: two of the three files on it,
-	# which is not the set, so the box appears and Choose... takes the
-	# old route through Standard File.  It is the only run that
-	# photographs the box, and the only one that reaches the partial
-	# outcome.
-	python3 tools/vmac/panel.py --install --by-hand --system 6 \
-	    --image fixtures/iso_basic.iso
-	# And the same pair on System 7, which is the other branch of
-	# extfs_destination: System 6 falls through to SysEnvirons and the
-	# files land loose in the System Folder, System 7 gets an Extensions
-	# folder out of FindFolder and they land in that.  One code path, two
-	# destinations, and neither of them a version test.
-	python3 tools/vmac/panel.py --install --system 7 \
-	    --image fixtures/iso_basic.iso
-	python3 tools/vmac/panel.py --system 7 --image fixtures/iso_basic.iso \
 	    --reuse-boot --no-prime --until open
 	python3 tools/vmac/panel.py --system 6 --no-prime --unload
 	python3 tools/vmac/panel.py --system 7 --no-prime --unload
