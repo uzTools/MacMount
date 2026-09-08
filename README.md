@@ -472,3 +472,18 @@ queue entry, an ISO volume wants 512-byte logical blocks from us, the
 Deferred Task Manager is not on the Plus under 6.0.8 though it is under
 7.0.1 on the same hardware, and a period-style cdev does behave under
 9.2.2's Appearance Manager.
+
+## Licence
+
+`LICENSE` is the BSD Zero Clause Licence: do whatever you want with this
+code. Use it, share it, change it, publish your changes or don't, sell it
+if you like. There is no attribution requirement — credit is welcome and
+never owed.
+
+Nothing here is transcribed from anybody else's implementation, which is
+what makes that grant possible to give. The one thing that came from
+outside is the handful of Drag Manager routine selectors in
+`mac/mm_drag.c`, read out of Apple's `Drag.h`: numbers rather than code,
+and named as such where they are used. Apple's headers are not in this
+repository and are not needed to build it — the toolchain's own generated
+interfaces are.
