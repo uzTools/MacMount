@@ -2501,6 +2501,45 @@ static OSErr extfs_destination(short *vRefOut, long *dirOut)
     return noErr;
 }
 
+/*
+ * Where a package would be copied to, in words.
+ *
+ * The box shows it beside its Install button, which is what Apple's
+ * Installer put a disk icon and a volume name there for -- and it is not
+ * decoration here either: it is the Extensions folder on one system and
+ * the System Folder itself on another, and which one is a question
+ * extfs_destination answers by asking whether _FindFolder is there.
+ * This is the only place a user can see which answer their machine gave.
+ *
+ * ioFDirIndex -1 with a directory ID is the form that means "tell me
+ * about THIS directory" rather than about the nth thing in it, and it
+ * fills in the name.  On System 6 the reference number is a working
+ * directory and the ID is zero, which is the same call and the same
+ * answer.
+ */
+Boolean mm_mac_install_where(StringPtr folderOut, StringPtr volOut)
+{
+    CInfoPBRec cpb;
+    short      vRef = 0;
+    long       dir  = 0;
+
+    if (extfs_destination(&vRef, &dir) != noErr)
+        return false;
+    if (volOut != 0)
+        (void)mm_mac_volume_name(vRef, volOut);
+    if (folderOut != 0) {
+        folderOut[0] = 0;
+        cpb.dirInfo.ioCompletion = 0;
+        cpb.dirInfo.ioNamePtr    = folderOut;
+        cpb.dirInfo.ioVRefNum    = vRef;
+        cpb.dirInfo.ioDrDirID    = dir;
+        cpb.dirInfo.ioFDirIndex  = -1;
+        if (PBGetCatInfoSync(&cpb) != noErr)
+            folderOut[0] = 0;
+    }
+    return true;
+}
+
 MMInstallOutcome mm_mac_install_pkg(uint16_t pkg, short vRefNum, long dirID,
                                     MMMacWork *work, OSErr *errOut)
 {

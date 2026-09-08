@@ -553,6 +553,18 @@ class Mac:
                        env=self.dpy.env(), capture_output=True)
         time.sleep(0.5)
 
+    def key(self, name):
+        """One named key, for the keys a dialog understands.
+
+        xdotool's own name for it -- "Return", "Escape" -- rather than a
+        character, because those are the two this box may ever want and
+        neither has a character to type.  Same delay as click() and
+        type_text(): Mini vMac samples the host once an emulated frame.
+        """
+        subprocess.run(["xdotool", "key", name],
+                       env=self.dpy.env(), capture_output=True)
+        time.sleep(0.5)
+
     def shift_click(self, x, y):
         """A click with shift held down, which is how a second icon joins
         the Finder's selection.
@@ -1086,9 +1098,15 @@ def sequence(mac, system, rows, write=False, unload_only=False,
     # (x, y), which is the order click() takes -- the DITL states its
     # rectangles the other way round (top, left, bottom, right) and
     # copying them across in that order is a click that lands nowhere.
-    CHOOSER_ROW = [(66 + 190, 70 + 38 + 17 + 34 * n) for n in range(3)]
-    CHOOSER_INSTALL = (66 + 252, 70 + 192)
-    CHOOSER_DONE = (66 + 333, 70 + 192)
+    #
+    # The box is a DLOG at global {28, 24, 320, 488} (mac/mm_cdev.r), so
+    # its rectangle's top left plus a local point IS a screen point on a
+    # 512 by 342 screen.  Rows are 16 pixels from local y=46; the buttons
+    # are down the right at local x=320..440.
+    CHOOSER_ROW = [(24 + 158, 28 + 54 + 16 * n) for n in range(3)]
+    CHOOSER_INSTALL = (24 + 380, 28 + 54)
+    CHOOSER_CHOOSE = (24 + 380, 28 + 238)
+    CHOOSER_DONE = (24 + 380, 28 + 266)
 
     def chooser_open():
         """The Install... button, which now always puts the box up.
@@ -1110,7 +1128,17 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("chooser-selected", settle=2.0)
 
     def chooser_copy():
-        mac.click(*CHOOSER_INSTALL)
+        """RETURN, not the button, and that is the point of this step.
+
+        The box draws the heavy ring round Install, which on a Macintosh
+        is a promise that Return presses it.  The panel itself cannot
+        keep such a promise -- a cdev is called with initDev and nulDev
+        and never sees a keystroke (MACOS-NOTES.md) -- but this box runs
+        its own ModalDialog, which calls GetNextEvent itself.  Whether
+        the key actually arrives is the sort of thing this project
+        measures rather than reasons about, so the run presses it.
+        """
+        mac.key("Return")
         mac.shot("chooser-installed", settle=3.0)
 
     def chooser_other():

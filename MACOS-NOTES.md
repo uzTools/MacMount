@@ -1384,6 +1384,36 @@ returns an error and cannot be stale either.
 
 *Where:* `mac/mm_mac.c`, at the top of the host-volume read.
 
+### A user item's rectangle is not erased before its procedure runs
+
+*Found on:* System 6.0.8, Macintosh Plus, in the install box's list.
+
+The Dialog Manager erases and redraws a StaticText item for you. It does
+not do it for a **user item**: it calls the procedure and leaves whatever
+was there. So a drawing procedure has to be idempotent, and two shapes of
+failure follow from its not being.
+
+**Draw-then-invert stops being draw-then-invert the second time.** The
+list draws each name and then `InvertRect`s the selected row: pass one
+leaves a black bar with white glyphs, and pass two draws the same glyphs
+BLACK onto that black bar and inverts the lot — a row that is blank
+rather than selected. The name had not been lost; it had been drawn
+twice.
+
+**And anything drawn from a selection overdraws its predecessor.** The
+description box draws the selected package's name itself, so changing the
+selection put the new name on top of the old one:
+`MfSFileAcbcAsscess`, which is "MFS File Access" and "Foreign File
+Access" in the same pixels.
+
+`EraseRect` on the item's own rectangle, first thing, fixes both. Where
+the rectangle contains something that must survive — the default ring
+surrounds the Install button — erase is the wrong tool and `PenMode
+(patBic)` takes away exactly the pixels the shape occupies.
+
+*Where:* `mac/mm_cdev.c`, `draw_choose_rows`, `draw_choose_desc` and
+`draw_choose_ring`.
+
 ### Standard File is driven from the keyboard, not the mouse
 
 *Found on:* Mac OS 9.2.2, and it cost a run that looked like a result.

@@ -233,27 +233,29 @@
  * makes that a build failure rather than a fourth package with nowhere
  * to draw itself.
  */
-#define kChooseDlog       4064
-#define kChooseBtn        1      /* Choose\xC9, the manual route        */
-#define kDoneBtn          2
-#define kInstallDoBtn     3
-#define kChooseHead       4
-#define kChooseList       5      /* enabled, and before the rows        */
-#define kChooseRowBase    6
-#define kChooseRowItems   3
-#define kChooseRowName    0
-#define kChooseRowState   1
-#define kChooseRowWhat    2
-#define kChooseRowHeight  34
-#define kChooseItem(pkg, which) \
-    ((short)(kChooseRowBase + (pkg) * kChooseRowItems + (which)))
-#define kChooseSay        (short)(kChooseRowBase \
-                                  + kChooseRowItems * (short)kMMPkgCount)
-#define kChooseFrame      (short)(kChooseSay + 1)
+#define kChooseDlog        4064
+#define kInstallDoBtn      1     /* item 1: the ring, and the Return key */
+#define kChooseBtn         2     /* Choose\xC9, the manual route         */
+#define kDoneBtn           3
+#define kChooseHead        4
+#define kChooseList        5     /* enabled, and it catches every click  */
+#define kChooseRows        6     /* disabled, and it draws them          */
+#define kChooseDesc        7     /* the frame, the icon, the name        */
+#define kChooseFacts       8
+#define kChoosePara        9
+#define kChooseDest        10
+#define kChooseRing        11
+#define kChooseRowHeight   16
+#define kChooseRowsVisible 7
 
-/* The DITL holds three rows.  A fourth package with no row would draw
-   nothing and be uninstallable, silently, which is why this is here. */
-typedef char mm_choose_row_count_check[(kMMPkgCount == 3) ? 1 : -1];
+/*
+ * Seven slots and no scroll bar, so a package past the seventh would
+ * exist and be undrawable.  A build failure rather than a row nobody can
+ * see: what closes it is the panel's own list arithmetic, copied here,
+ * and this is the line that says when to go and do it.
+ */
+typedef char mm_choose_row_count_check
+    [(kMMPkgCount <= kChooseRowsVisible) ? 1 : -1];
 
 /*
  * How many mounted volumes the scan remembers having looked at.  Past
@@ -2875,35 +2877,39 @@ static void do_unload(MMPanel *pan, short index)
 }
 
 /*
- * ---- the box, and why there is one now ----
+ * ---- the box, and where its shape comes from ----
  *
- * There used to be one thing to install — Apple's three File Access
- * files — so the button installed it, and a box appeared only when they
- * could not be found.  There are three things now, so a click cannot say
- * which, and the box IS the way in rather than a failure of it.  It
- * stays up while several are installed one after another, which is what
- * a user setting a machine up actually does.
+ * Apple's Installer doing a Custom Install: an instruction, a list of
+ * names, a framed description of the selected one, and a column of
+ * buttons with Install at the top.  It is the period's answer to
+ * "several optional pieces, install the ones you want", and it is the
+ * shape the panel behind this box already uses (decision 40) -- a
+ * selection, and controls that act on it.
  *
- * ---- what the shape is, and what it is not ----
+ * **Nothing here is a system component, and that is worth saying once.**
+ * Standard File is one: it lives in the System file, every program that
+ * calls it gets the same dialog, and that is why a user recognises it.
+ * There is no such call for a chooser.  The Installer drew its own out
+ * of ordinary dialog items and so does this -- the list is two user
+ * items, one to catch clicks and one to draw, and the rows are not
+ * dialog items at all.
  *
- * A list of rows, a selection, and buttons under it that act on the
- * selected one.  That is Apple's Installer doing a Custom Install,
- * reduced to what three items need, and it is the shape the panel behind
- * this box already uses (decision 40): the user has learned it once.
+ * ---- what a row holds, and what moved out of it ----
  *
- * It is not tick boxes.  A tick box on a Macintosh shows a state that is
- * on or off — the panel's own shows the image file's locked bit — and a
- * box here would mean "please do this" two feet from one that means
- * "this is so".  It would also compete with the thing the row already
- * reports, which is whether the package is installed.
+ * A row was a name, a state and a line of description.  Three lines to a
+ * row makes a list of paragraphs, which cannot be read at a glance, so
+ * the description moved into the box below -- which is where the
+ * Installer had it, for the same reason.  What stays in a row is the
+ * name in the system font and, where it is true, the one word somebody
+ * scanning the list is looking for.
  *
  * ---- everything in it is derived, every time ----
  *
  * Decision 28, and it has teeth here: the disk holding the files may be
  * inserted while this box is up, and a row that had remembered "not
- * found" would go on saying it.  So each row asks the machine — is it in
- * the System Folder, does the system have its own, is it on something
- * mounted — and the filter goes on asking while the box is open.
+ * found" would go on saying it.  So each row asks the machine -- is it
+ * in the System Folder, does the system have its own, is it on something
+ * mounted -- and the filter goes on asking while the box is open.
  *
  * ---- one package per null event ----
  *
@@ -2922,7 +2928,7 @@ typedef struct {
     long    foundDir[kMMPkgCount];
     Boolean here[kMMPkgCount];       /* already in the System Folder     */
     Boolean moot[kMMPkgCount];       /* the system has its own           */
-    short   sel;                     /* the selected row, -1 for none    */
+    short   sel;                     /* the selected row                 */
     Point   hit;                     /* where the last mouse-down was    */
     Boolean said;                    /* a report is up: leave it alone   */
 } MMInstallScan;
@@ -2933,19 +2939,18 @@ typedef struct {
  *
  * ONE package can answer, and the rest say nothing rather than guess.
  * Apple's drag extension provides a Drag Manager, and whether there is
- * one is a Gestalt call away — the same call mmd_install makes to decide
- * whether to patch anything, asked in one place so that the two cannot
- * disagree.
+ * one is a Gestalt call away -- the same call mmd_install makes to
+ * decide whether to patch anything, asked in one place so that the two
+ * cannot disagree.
  *
  * TODO(spike): MFS has no probe of this shape and so has none here.  A
  * System 6 or System 7 machine reads MFS in ROM and needs MFS File
- * Access no more than it needs a second File Manager — but the cheap
+ * Access no more than it needs a second File Manager -- but the cheap
  * ways to find that out are version tests, which decision 13 forbids,
  * and the honest test is to mount an MFS volume, which needs one.  A
  * wrong "you do not need this" is worse than no claim at all: it is the
  * panel telling a user not to install the thing that would have made
- * their disk mount.  So the row says what the package does and lets them
- * decide.
+ * their disk mount.
  */
 static Boolean pkg_moot(uint16_t pkg)
 {
@@ -2993,8 +2998,7 @@ static Boolean scan_done(const MMInstallScan *scan)
  * package is atPkg, which advances every call and takes the volume off
  * the list when it wraps.  So a disk put in while the box is up is
  * picked up on the tick after it appears, and a volume already looked at
- * is never looked at twice — the cost of holding the box open is nothing
- * until something changes.
+ * is never looked at twice.
  *
  * It returns true only when it FOUND something, which is the caller's
  * cue to redraw.  Having merely done some work is not news.
@@ -3017,11 +3021,9 @@ static Boolean scan_step(MMInstallScan *scan)
         }
         if (known)
             continue;
-        /*
-         * Past what it will look at.  Nothing here has ever met a
-         * Macintosh with twelve volumes mounted, and Choose… is the way
-         * out if one exists.
-         */
+        /* Past what it will look at.  Nothing here has ever met a
+           Macintosh with twelve volumes mounted, and Choose... is the
+           way out if one exists. */
         if (scan->nSeen >= kInstallSeenVols)
             return false;
 
@@ -3031,8 +3033,6 @@ static Boolean scan_step(MMInstallScan *scan)
             scan->atPkg = 0;
             scan->seen[scan->nSeen++] = vRef;
         }
-        /* Nothing to look for: it is installed, the system has its own,
-           or it has already been found somewhere. */
         if (scan->here[pkg] || scan->moot[pkg] || scan->foundVRef[pkg] != 0)
             return false;
         if (mm_mac_find_pkg(vRef, pkg, &dir)) {
@@ -3046,81 +3046,283 @@ static Boolean scan_step(MMInstallScan *scan)
 }
 
 /*
- * What one row says about itself, at the right of its name.
+ * Is there anything for Install to do to the selected package?
  *
- * Four states and no fifth: it is in, the system has its own, it is on a
- * disk that is in the machine, or it has not been seen.  The third one
- * NAMES THE DISK, because "on a disk somewhere" is not something a user
- * can act on and "on Macintosh CD-ROM Setup" is — and the name is asked
- * of the volume rather than kept, so a disk ejected since says so by
- * failing.
+ * Asked in three places -- the button's state, the ring round it, and
+ * what the Return key means -- which is why it is a function and not
+ * three copies of one condition.  A ring drawn round a button that would
+ * do nothing is the same lie as a key that does nothing.
  */
-static void pkg_state_text(const MMInstallScan *scan, short pkg,
-                           unsigned char *out, short width)
+static Boolean install_live(const MMInstallScan *scan)
 {
-    Str255 vol;
+    short pkg = scan->sel;
 
-    if (scan->here[pkg]) {
-        pset(out, "Installed.");
-        return;
-    }
-    if (scan->moot[pkg]) {
-        pset(out, "You have it.");
-        return;
-    }
-    if (scan->foundVRef[pkg] != 0
-        && mm_mac_volume_name(scan->foundVRef[pkg], vol)) {
-        /*
-         * The quotes and the "On " cost about 34 pixels, so the NAME is
-         * cut to what is left rather than the whole line being cut —
-         * which would take the closing quote off and leave a sentence
-         * reading as though the name went on.
-         */
-        fit_line(vol, (short)(width - 34));
-        pset(out, "On \xD2");
-        pcatp(out, vol);
-        pcat(out, "\xD3");
-        return;
-    }
-    pset(out, "Not found.");
+    if (pkg < 0 || pkg >= (short)kMMPkgCount)
+        return false;
+    return (Boolean)(!scan->here[pkg] && !scan->moot[pkg]
+                     && scan->foundVRef[pkg] != 0);
+}
+
+/* The same question without the "and we have found it" half, which is
+   what Choose... exists to supply. */
+static Boolean choose_live(const MMInstallScan *scan)
+{
+    short pkg = scan->sel;
+
+    if (pkg < 0 || pkg >= (short)kMMPkgCount)
+        return false;
+    return (Boolean)(!scan->here[pkg] && !scan->moot[pkg]);
 }
 
 /*
- * The line under the list: what to do about the selected row.
+ * The list: the frame, the names, and the selected row inverted.
  *
- * It is the reason beside a disabled control, which decision 3 asks for
- * and which this box needs three of — Install is grey because the thing
- * is already in, because the system has its own, or because nothing has
- * been found to copy from, and those want different sentences.
- *
- * `said` is what stops it overwriting a report.  After an install the
- * line says what happened, and a disk arriving on the next tick must not
- * wipe that away before it has been read; the next click on a row clears
- * it.
+ * The rows are drawn rather than being dialog items, and the FONT is the
+ * reason.  The Installer's list is in the system font; the rest of this
+ * box is Geneva 9 because it has sentences in it; and the Dialog Manager
+ * draws every static item in whatever the port has at the moment it
+ * draws, so a per-item font is not something a DITL can ask for.  A user
+ * item is the one place it can be chosen and put back.
  */
-static void chooser_say(DialogPtr dlg, const MMInstallScan *scan)
+static pascal void draw_choose_rows(WindowPtr wp, short item)
+{
+    DialogPtr      dlg  = (DialogPtr)wp;
+    MMInstallScan *scan = (MMInstallScan *)GetWRefCon(wp);
+    Rect           frame;
+    short          pkg;
+
+    (void)item;
+    (void)item_handle(dlg, 0, kChooseRows, &frame);
+
+    /*
+     * ERASED FIRST, and it is not tidiness.  The Dialog Manager does not
+     * erase a user item's rectangle before calling its procedure, so
+     * drawing here has to be idempotent: this one draws text and then
+     * INVERTS the selected row, and a second pass over what the first
+     * left behind draws black glyphs onto a black bar and inverts the
+     * lot back to white — a row that is blank rather than selected.
+     * That is what it did (MACOS-NOTES.md).
+     */
+    PenNormal();
+    EraseRect(&frame);
+    FrameRect(&frame);
+    if (scan == 0)
+        return;
+
+    for (pkg = 0; pkg < (short)kMMPkgCount; pkg++) {
+        Str255 s;
+        Rect   row;
+
+        row.left   = (short)(frame.left + 1);
+        row.right  = (short)(frame.right - 1);
+        row.top    = (short)(frame.top + 2 + pkg * kChooseRowHeight);
+        row.bottom = (short)(row.top + kChooseRowHeight);
+
+        TextFont(systemFont);
+        TextSize(12);
+        pset(s, mm_pkg_title((uint16_t)pkg));
+        MoveTo((short)(row.left + 5), (short)(row.top + 12));
+        DrawString(s);
+
+        /* "installed", small and at the right: the one fact somebody
+           scanning the list wants, and the alternative is clicking every
+           row to find out which are done. */
+        TextFont(kFontIDGeneva);
+        TextSize(9);
+        if (scan->here[pkg]) {
+            pset(s, "installed");
+            MoveTo((short)(row.right - 5 - StringWidth(s)),
+                   (short)(row.top + 12));
+            DrawString(s);
+        }
+
+        if (pkg == scan->sel)
+            InvertRect(&row);
+    }
+
+    /* Put back what the rest of the box draws in: the items after this
+       one are static text and they will use whatever is left here. */
+    TextFont(kFontIDGeneva);
+    TextSize(9);
+}
+
+/* A small document, for the box below the list.  Drawn rather than an
+   ICON resource: six calls against a resource, a handle and a load. */
+static void draw_pkg_icon(const Rect *where)
+{
+    Rect r = *where;
+
+    r.right = (short)(r.right - 2);
+    PenNormal();
+    FrameRect(&r);
+    MoveTo((short)(r.left + 3), (short)(r.top + 5));
+    LineTo((short)(r.right - 4), (short)(r.top + 5));
+    MoveTo((short)(r.left + 3), (short)(r.top + 8));
+    LineTo((short)(r.right - 4), (short)(r.top + 8));
+    MoveTo((short)(r.left + 3), (short)(r.top + 11));
+    LineTo((short)(r.right - 6), (short)(r.top + 11));
+}
+
+/*
+ * The description of the selected package: the frame, the document, and
+ * the name in bold.  The two paragraphs inside it are ordinary static
+ * items, written by chooser_refresh, because the code that writes a line
+ * of text in this program is the same everywhere.
+ */
+static pascal void draw_choose_desc(WindowPtr wp, short item)
+{
+    DialogPtr      dlg  = (DialogPtr)wp;
+    MMInstallScan *scan = (MMInstallScan *)GetWRefCon(wp);
+    Rect           frame, icon;
+    Str255         s;
+
+    (void)item;
+    (void)item_handle(dlg, 0, kChooseDesc, &frame);
+
+    /*
+     * Erased for the same reason, and here the failure is louder: the
+     * name is drawn by this procedure, so a selection change drew the
+     * new one ON TOP of the old and produced "MfSFileAcbcAsscess".  The
+     * two static items inside this rectangle are drawn AFTER it — item
+     * order — so erasing the whole thing takes nothing else with it.
+     */
+    PenNormal();
+    EraseRect(&frame);
+    FrameRect(&frame);
+    if (scan == 0 || scan->sel < 0 || scan->sel >= (short)kMMPkgCount)
+        return;
+
+    SetRect(&icon, (short)(frame.left + 10), (short)(frame.top + 8),
+                   (short)(frame.left + 26), (short)(frame.top + 24));
+    draw_pkg_icon(&icon);
+
+    TextFont(systemFont);
+    TextSize(12);
+    TextFace(bold);
+    pset(s, mm_pkg_title((uint16_t)scan->sel));
+    MoveTo((short)(icon.right + 10), (short)(frame.top + 20));
+    DrawString(s);
+    TextFace(normal);
+    TextFont(kFontIDGeneva);
+    TextSize(9);
+}
+
+/*
+ * The ring round Install, which is what the Return key means.
+ *
+ * Drawn only while Install would DO something.  A default ring is a
+ * promise about a key, and MACOS-NOTES.md has the panel making one it
+ * could not keep -- but that is about the cdev, which is called with
+ * initDev and nulDev and never sees an event of its own.  This box runs
+ * its own ModalDialog, which calls GetNextEvent itself, so the key
+ * arrives here where it does not arrive there.
+ */
+static pascal void draw_choose_ring(WindowPtr wp, short item)
+{
+    DialogPtr      dlg  = (DialogPtr)wp;
+    MMInstallScan *scan = (MMInstallScan *)GetWRefCon(wp);
+    Rect           r;
+
+    (void)item;
+    if (scan == 0)
+        return;
+    (void)item_handle(dlg, 0, kChooseRing, &r);
+
+    /*
+     * Drawn every time, and TAKEN AWAY with patBic rather than by not
+     * drawing: nothing erases this rectangle either (see draw_choose_rows),
+     * so a ring that stopped being drawn would stay on the screen until
+     * something else happened to cover it.  EraseRect is not the answer
+     * because the button is inside this rectangle and would go with it;
+     * patBic clears exactly the pixels the ring occupies.
+     *
+     * The 3-pixel pen draws inside the rectangle, which is 4 pixels
+     * outside the button on every side, so the two never touch.
+     */
+    PenNormal();
+    PenSize(3, 3);
+    if (!install_live(scan))
+        PenMode(patBic);
+    FrameRoundRect(&r, 16, 16);
+    PenNormal();
+}
+
+/*
+ * The facts about the selected package, in the order somebody reads
+ * them: how many files it is, whether it is in, and where it would come
+ * from.  It is the Installer's Size / Date / Version block, holding what
+ * this program actually knows.
+ *
+ * Sentences rather than a labelled table, and no line breaks of our own:
+ * a StaticText wraps at a space by itself, and inserting returns would
+ * be this panel guessing at a width the font decides (MACOS-NOTES.md).
+ */
+static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
+{
+    Str255   s, vol;
+    short    pkg = scan->sel;
+    uint16_t n   = 0;
+
+    if (pkg < 0)
+        return;
+    while (mm_pkg_file_name((uint16_t)pkg, n)[0] != '\0')
+        n++;
+
+    pset(s, "");
+    pcatnum(s, (long)n);
+    pcat(s, (n == 1) ? " file. " : " files. ");
+
+    if (scan->here[pkg]) {
+        pcat(s, "In the System Folder already.");
+    } else if (scan->moot[pkg]) {
+        pcat(s, "This system has one of its own.");
+    } else if (scan->foundVRef[pkg] != 0
+               && mm_mac_volume_name(scan->foundVRef[pkg], vol)) {
+        pcat(s, "Not installed. Found on \xD2");
+        pcatp(s, vol);
+        pcat(s, "\xD3.");
+    } else {
+        pcat(s, "Not installed, and not on any disk in the machine.");
+    }
+    set_text(dlg, 0, kChooseFacts, s);
+}
+
+/*
+ * What it does, and what to do about it.
+ *
+ * The second half is the reason beside a disabled control, which
+ * decision 3 asks for and which this box needs three of -- Install is
+ * grey because the thing is already in, because the system has its own,
+ * or because nothing has been found to copy from, and those want
+ * different sentences.
+ *
+ * `said` is what stops it overwriting a report.  After an install this
+ * paragraph says what happened, and a disk arriving on the next tick
+ * must not wipe that away before it has been read; clicking another row
+ * clears it.
+ */
+static void chooser_para(DialogPtr dlg, const MMInstallScan *scan)
 {
     Str255 s, vol;
     short  pkg = scan->sel;
 
-    if (scan->said)
+    if (scan->said || pkg < 0)
         return;
 
-    if (pkg < 0) {
-        pset(s, "Click one of them, then Install.");
-    } else if (scan->here[pkg]) {
-        pset(s, "It is in the System Folder already. Restart if you have "
-                "just put it there.");
+    pset(s, mm_pkg_what((uint16_t)pkg));
+    pcat(s, "  ");
+
+    if (scan->here[pkg]) {
+        pcat(s, "Restart if you have just put it there.");
     } else if (scan->moot[pkg]) {
-        pset(s, "This system has one of its own, so there is nothing to "
-                "install.");
+        pcat(s, "There is nothing to install.");
     } else if (scan->foundVRef[pkg] != 0
                && mm_mac_volume_name(scan->foundVRef[pkg], vol)) {
-        pset(s, "Install copies it in from \xD2");
+        pcat(s, "Install copies it in from \xD2");
         pcatp(s, vol);
         pcat(s, "\xD3. Restart afterwards.");
     } else {
-        pset(s, "Insert the disk it is on and MacMount will find it");
+        pcat(s, "Insert the disk it is on and MacMount will find it");
         if (mm_pkg_disk_name((uint16_t)pkg)[0] != '\0') {
             pcat(s, " \xD0 Apple\xD5s is labelled \xD2");
             pcat(s, mm_pkg_disk_name((uint16_t)pkg));
@@ -3128,117 +3330,69 @@ static void chooser_say(DialogPtr dlg, const MMInstallScan *scan)
         }
         pcat(s, ". Or Choose\xC9 to point at it.");
     }
-    set_text(dlg, 0, kChooseSay, s);
+    set_text(dlg, 0, kChoosePara, s);
 }
 
 /*
- * Everything the box shows, from the machine, in one place.
+ * Where the files would go, which is the line the Installer put a disk
+ * icon and a volume name beside its own Install button for.
  *
- * The two fixed lines of a row come from the core's table — the same one
- * the copy takes its file names from, so a row cannot describe something
- * the search is not going to look for.  They are written from here
- * rather than sitting in the DITL for exactly that reason.
+ * It is not decoration.  It is the Extensions folder on one system and
+ * the System Folder itself on another, decided by asking whether
+ * _FindFolder is there rather than what the version is -- and this is
+ * the only place a user can see which answer their machine gave.
  */
+static void chooser_dest(DialogPtr dlg)
+{
+    Str255 s, folder, vol;
+
+    if (!mm_mac_install_where(folder, vol)) {
+        pset(s, "");
+        set_text(dlg, 0, kChooseDest, s);
+        return;
+    }
+    pset(s, "Into \xD2");
+    pcatp(s, folder);
+    pcat(s, "\xD3 on \xD2");
+    pcatp(s, vol);
+    pcat(s, "\xD3");
+    set_text(dlg, 0, kChooseDest, s);
+}
+
+/* Everything the box shows, from the machine, in one place. */
 static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
 {
-    Rect   frame;
-    Str255 s;
-    short  pkg, width;
+    Rect r;
 
-    (void)item_handle(dlg, 0, kChooseItem(0, kChooseRowState), &frame);
-    width = (short)(frame.right - frame.left);
+    chooser_facts(dlg, scan);
+    chooser_para(dlg, scan);
 
-    for (pkg = 0; pkg < (short)kMMPkgCount; pkg++) {
-        pset(s, mm_pkg_title((uint16_t)pkg));
-        set_text(dlg, 0, kChooseItem(pkg, kChooseRowName), s);
-        pset(s, mm_pkg_what((uint16_t)pkg));
-        set_text(dlg, 0, kChooseItem(pkg, kChooseRowWhat), s);
-        pkg_state_text(scan, pkg, s, width);
-        set_text(dlg, 0, kChooseItem(pkg, kChooseRowState), s);
-    }
+    set_enabled(dlg, 0, kInstallDoBtn, install_live(scan));
+    set_enabled(dlg, 0, kChooseBtn, choose_live(scan));
 
-    /*
-     * Install is for a package that is not in, that the system has no
-     * answer of its own for, and that has been FOUND: with nothing found
-     * there is nowhere to copy from, and Choose… is the route.  Both
-     * greyed reasons are in the line above it.
-     */
-    {
-        Boolean live = (Boolean)(scan->sel >= 0
-                                 && !scan->here[scan->sel]
-                                 && !scan->moot[scan->sel]);
-
-        set_enabled(dlg, 0, kInstallDoBtn,
-                    (Boolean)(live && scan->foundVRef[scan->sel] != 0));
-        set_enabled(dlg, 0, kChooseBtn, live);
-    }
-
-    chooser_say(dlg, scan);
-
-    /* And the selection, which is the frame item's business: invalidate
-       the list and the rows redraw in item order with the frame last,
-       which is what lets it invert what has already been drawn. */
-    (void)item_handle(dlg, 0, kChooseFrame, &frame);
-    InvalRect(&frame);
+    /* The list, the description and the ring all draw from the
+       selection, and none of them is a dialog item the Dialog Manager
+       will invalidate for us. */
+    (void)item_handle(dlg, 0, kChooseRows, &r);
+    InvalRect(&r);
+    (void)item_handle(dlg, 0, kChooseDesc, &r);
+    InvalRect(&r);
+    (void)item_handle(dlg, 0, kChooseRing, &r);
+    InvalRect(&r);
 }
 
 /*
- * The frame, the rules between the rows, and the inversion of the
- * selected one.  It is the LAST item in the DITL, so by the time it runs
- * the Dialog Manager has drawn the rows' text and inverting gives white
- * on black.
+ * The box's own moment of thought, and the one key it understands.
  *
- * What it knows comes out of the dialog's refCon, which is where this
- * box keeps the one structure it has: a code resource has no globals,
- * and a drawing procedure is handed a window and an item number and
- * nothing else.
- */
-static pascal void draw_chooser(WindowPtr wp, short item)
-{
-    DialogPtr      dlg  = (DialogPtr)wp;
-    MMInstallScan *scan = (MMInstallScan *)GetWRefCon(wp);
-    Rect           frame, row;
-    short          pkg;
-
-    (void)item;
-    (void)item_handle(dlg, 0, kChooseFrame, &frame);
-
-    PenNormal();
-    FrameRect(&frame);
-    for (pkg = 1; pkg < (short)kMMPkgCount; pkg++) {
-        short y = (short)(frame.top + pkg * kChooseRowHeight);
-
-        MoveTo((short)(frame.left + 1), y);
-        LineTo((short)(frame.right - 2), y);
-    }
-
-    if (scan == 0 || scan->sel < 0 || scan->sel >= (short)kMMPkgCount)
-        return;
-
-    row = frame;
-    row.top    = (short)(frame.top + scan->sel * kChooseRowHeight + 1);
-    row.bottom = (short)(row.top + kChooseRowHeight - 2);
-    InsetRect(&row, 1, 0);
-    InvertRect(&row);
-}
-
-/*
- * The box's own moment of thought.  ModalDialog hands the filter every
- * event including the null one, which is the only way a modal box gets
- * to do anything at all, and the state it works on comes out of the
- * dialog's refCon.
- *
- * It never reports an item.  A disk arriving redraws the box and leaves
- * it up, which is the change of shape: this box is a thing to work in
- * rather than a question to answer.
+ * A disk arriving redraws the box and leaves it up: this box is a thing
+ * to work in rather than a question to answer.
  */
 static pascal Boolean chooser_filter(DialogPtr dlg, EventRecord *ev,
                                      short *item)
 {
     MMInstallScan *scan;
 
-    (void)item;
-    if (ev == 0)
+    if (ev == 0 || item == 0)
         return false;
     scan = (MMInstallScan *)GetWRefCon((WindowPtr)dlg);
     if (scan == 0)
@@ -3249,6 +3403,18 @@ static pascal Boolean chooser_filter(DialogPtr dlg, EventRecord *ev,
        point. */
     if (ev->what == mouseDown) {
         scan->hit = ev->where;
+        return false;
+    }
+    if (ev->what == keyDown || ev->what == autoKey) {
+        unsigned char c = (unsigned char)(ev->message & charCodeMask);
+
+        /* Return and Enter, and only while the ring is drawn: a key that
+           did something the ring had not promised would be worse than no
+           key at all. */
+        if ((c == 13 || c == 3) && install_live(scan)) {
+            *item = kInstallDoBtn;
+            return true;
+        }
         return false;
     }
     if (ev->what != nullEvent)
@@ -3269,38 +3435,38 @@ static short chooser_row_at(DialogPtr dlg, Point global)
 
     SetPort(dlg);
     GlobalToLocal(&pt);
-    (void)item_handle(dlg, 0, kChooseFrame, &frame);
+    (void)item_handle(dlg, 0, kChooseRows, &frame);
     if (!PtInRect(pt, &frame))
         return -1;
 
     /*
      * By counting rather than dividing: a 32-bit divide is a call to
-     * __divsi3 and there is no libgcc in this link — the whole cdev is
-     * freestanding and links against nothing.  Three comparisons cost
-     * less than the routine would anyway, which is the same trade the
-     * panel's own list makes.
+     * __divsi3 and there is no libgcc in this link -- the whole cdev is
+     * freestanding and links against nothing.  It is also the same trade
+     * the panel's own list makes.
      */
     {
-        short y    = (short)(pt.v - frame.top);
+        short y    = (short)(pt.v - frame.top - 2);
         short edge = kChooseRowHeight;
 
+        if (y < 0)
+            return -1;
         for (row = 0; row < (short)kMMPkgCount; row++) {
             if (y < edge)
                 return row;
             edge = (short)(edge + kChooseRowHeight);
         }
     }
-    return -1;
+    return -1;                          /* an empty row below the last */
 }
 
 /*
  * Copy the selected package in, and say what came of it.
  *
- * The report replaces the line that was telling the user what to do,
- * because it is the answer to the thing they have just done, and `said`
- * keeps it there until they click something else.  The row above it
- * changes too — mm_mac_pkg_installed is asked again rather than inferred
- * from the outcome, which is the rule everywhere else here.
+ * The report replaces the paragraph that was telling the user what to
+ * do, because it is the answer to the thing they have just done.  The
+ * row above it changes too -- mm_mac_pkg_installed is asked again rather
+ * than inferred from the outcome, which is the rule everywhere here.
  */
 static void chooser_install(DialogPtr dlg, MMPanel *pan, MMInstallScan *scan,
                             short vRefNum, long dirID)
@@ -3325,7 +3491,7 @@ static void chooser_install(DialogPtr dlg, MMPanel *pan, MMInstallScan *scan,
     } else {
         pset(s, mm_install_text(how));
     }
-    set_text(dlg, 0, kChooseSay, s);
+    set_text(dlg, 0, kChoosePara, s);
     scan->said = true;
 }
 
@@ -3336,8 +3502,7 @@ static void chooser_install(DialogPtr dlg, MMPanel *pan, MMInstallScan *scan,
  * deep and stops at twelve volumes, so it can MISS, and missing has to
  * land the user somewhere rather than nowhere.  It asks for a FILE and
  * takes the folder that file is in, because System 6's Standard File
- * cannot ask for a folder — the user may point at any of the package's
- * files, or at anything else in that folder, and be right.
+ * cannot ask for a folder.
  *
  * No type list, for the same reason do_load has none: these files have
  * their own types and a user's copy may have lost them in transit, and a
@@ -3367,6 +3532,34 @@ static void chooser_by_hand(DialogPtr dlg, MMPanel *pan, MMInstallScan *scan)
     chooser_install(dlg, pan, scan, reply.vRefNum, 0L);
 }
 
+/*
+ * The three drawing procedures, hung on their user items.
+ *
+ * The cast goes through a union because a function pointer is not an
+ * object pointer and -pedantic is right to say so; the address itself is
+ * program-counter-relative, which is the only kind a code resource may
+ * take of itself.
+ */
+static void chooser_draw_procs(DialogPtr box)
+{
+    union { UserItemProcPtr proc; Handle h; } u;
+    Rect   r;
+    Handle h;
+    short  kind;
+
+    u.proc = draw_choose_rows;
+    GetDialogItem(box, kChooseRows, &kind, &h, &r);
+    SetDialogItem(box, kChooseRows, kind, u.h, &r);
+
+    u.proc = draw_choose_desc;
+    GetDialogItem(box, kChooseDesc, &kind, &h, &r);
+    SetDialogItem(box, kChooseDesc, kind, u.h, &r);
+
+    u.proc = draw_choose_ring;
+    GetDialogItem(box, kChooseRing, &kind, &h, &r);
+    SetDialogItem(box, kChooseRing, kind, u.h, &r);
+}
+
 static void do_install(MMPanel *pan)
 {
     MMInstallScan scan;
@@ -3377,10 +3570,13 @@ static void do_install(MMPanel *pan)
 
     scan.nSeen  = 0;
     scan.atPkg  = 0;
-    scan.sel    = -1;
     scan.said   = false;
     scan.hit.h  = 0;
     scan.hit.v  = 0;
+    /* The first row is selected before the box is drawn, which is what
+       the Installer does and what stops the description below being an
+       empty frame nobody has done anything to deserve. */
+    scan.sel    = 0;
     for (i = 0; i < (short)kMMPkgCount; i++) {
         scan.foundVRef[i] = 0;
         scan.foundDir[i]  = 0;
@@ -3389,9 +3585,9 @@ static void do_install(MMPanel *pan)
     /*
      * Everything the machine can say, before it is drawn.  The disk is
      * usually already in by the time anybody presses this, and a box that
-     * appeared saying "Not found." and corrected itself a second later
-     * would be reporting its own progress rather than the state of the
-     * machine.
+     * appeared saying "not on any disk in the machine" and corrected
+     * itself a second later would be reporting its own progress rather
+     * than the state of the machine.
      */
     scan_machine(&scan);
     while (!scan_done(&scan))
@@ -3409,27 +3605,12 @@ static void do_install(MMPanel *pan)
      * Geneva 9 before it is shown, which is why the DLOG is invisible:
      * the Dialog Manager draws static text in whatever font the port has
      * at the moment it draws, and a visible DLOG draws inside
-     * GetNewDialog.
+     * GetNewDialog.  The list picks the system font up for its own rows
+     * and puts this back.
      */
     use_panel_font(box);
-
-    /*
-     * The frame's drawing procedure.  The cast goes through a union
-     * because a function pointer is not an object pointer and -pedantic
-     * is right to say so; the address itself is program-counter-relative,
-     * which is the only kind a code resource may take of itself.
-     */
-    {
-        union { UserItemProcPtr proc; Handle h; } u;
-        Rect   r;
-        Handle h;
-        short  kind;
-
-        u.proc = draw_chooser;
-        GetDialogItem(box, kChooseFrame, &kind, &h, &r);
-        SetDialogItem(box, kChooseFrame, kind, u.h, &r);
-    }
-
+    chooser_draw_procs(box);
+    chooser_dest(box);
     chooser_refresh(box, &scan);
     ShowWindow((WindowPtr)box);
 
@@ -3448,12 +3629,10 @@ static void do_install(MMPanel *pan)
             }
             continue;
         }
-        if (scan.sel < 0)
-            continue;                   /* both buttons are grey anyway */
-        if (item == kInstallDoBtn && scan.foundVRef[scan.sel] != 0) {
+        if (item == kInstallDoBtn && install_live(&scan)) {
             chooser_install(box, pan, &scan, scan.foundVRef[scan.sel],
                             scan.foundDir[scan.sel]);
-        } else if (item == kChooseBtn) {
+        } else if (item == kChooseBtn && choose_live(&scan)) {
             chooser_by_hand(box, pan, &scan);
         }
     }

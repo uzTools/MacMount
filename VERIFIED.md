@@ -1376,20 +1376,31 @@ that cannot.
 
 | | System 6.0.8, 1 MB |
 |---|---|
-| the box draws: three rows, each with what it is for and where it is | ✓ |
-| Foreign File Access says **On "MMTest"**, the volume it was found on | ✓ |
-| the other two say **Not found.**, and Install and Choose… are grey | ✓ |
-| clicking a row inverts it and brings both buttons up | ✓ |
-| Install copies, the row becomes **Installed.**, the line says restart | ✓ |
-| a row that is in has both buttons grey again, with the reason beside | ✓ |
-| a **Not found.** row leaves Choose… live and Install grey | ✓ |
+| the box draws: a list of names, a description under it, buttons right | ✓ |
+| the first row is selected before anything is clicked, as the Installer does | ✓ |
+| the description names it in bold and says **3 files. Not installed. Found on "MMTest".** | ✓ |
+| the destination line says **Into "System Folder" on "Macintosh"** | ✓ |
+| clicking a row inverts it and the description follows the selection | ✓ |
+| **the Return key presses Install**, which is what the ring promises | ✓ |
+| the row then says **installed** and the ring goes | ✓ |
+| a row with nothing found leaves Choose… live and Install grey | ✓ |
 | Done closes it and leaves the panel behind it whole | ✓ |
 
-The line under the list is the reason beside the disabled control, and it
-is a different sentence for each of the three ways Install can be grey.
-The disk is NAMED in it — "Install copies it in from "MMTest"" — which is
-the volume the files were actually found on rather than the one this
-program expects.
+The destination line is the one place a user can see which branch
+`extfs_destination` took: it says "System Folder" here and would say
+"Extensions" on a system with `_FindFolder`.
+
+**The Return key is the row worth the run.** A cdev never sees a
+keystroke, so the panel may not draw a default ring — but this box runs
+its own `ModalDialog`, which calls `GetNextEvent` itself, and the key
+arrives. The ring is drawn only while Install would do something, and
+the filter maps the key on the same condition, so neither can promise
+what the other will not do.
+
+*And two bugs this run's predecessor found*, both from the Dialog
+Manager not erasing a user item's rectangle: a selected row drawn twice
+came out blank, and a changed selection drew one name on top of another.
+`MACOS-NOTES.md` has them.
 
 *What this run does not say:* the files are not read back off the boot
 volume here, because the run ends at Done rather than at a Shut Down.

@@ -695,6 +695,7 @@ MMInstallOutcome mm_mac_install_pkg(uint16_t pkg, short vRefNum, long dirID,
  * per directory.
  */
 Boolean mm_mac_pkg_installed(uint16_t pkg);
+Boolean mm_mac_install_where(StringPtr folderOut, StringPtr volOut);
 Boolean mm_mac_volume_index(short index, short *vRefOut);
 Boolean mm_mac_volume_name(short vRefNum, StringPtr nameOut);
 Boolean mm_mac_find_pkg(short vRefNum, uint16_t pkg, long *dirOut);

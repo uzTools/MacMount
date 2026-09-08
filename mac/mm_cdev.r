@@ -415,109 +415,94 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
  * (MACOS-NOTES.md, "A cdev has no keyboard").
  */
 resource 'DLOG' (4064, "MacMount install", purgeable) {
-    {70, 66, 298, 446},
+    {28, 24, 320, 488},
     dBoxProc, invisible, noGoAway, 0x0, 4064, "", noAutoCenter
 };
 
 /*
- * ---- the shape, and why it is this one ----
+ * ---- the shape, and where it comes from ----
  *
- * A list of things that can be installed, one row each, with the row's
- * name, one line saying what it does, and what its state on THIS machine
- * is.  Click a row; the buttons under the list act on it.
+ * Apple's Installer doing a Custom Install, which is the period's answer
+ * to "several optional pieces, install the ones you want": an
+ * instruction at the top, a scrolling list of NAMES ONLY, a framed
+ * description of the selected one under it, and a column of buttons down
+ * the right with Install at the top of it.
  *
- * That is Apple's Installer doing a Custom Install, reduced to what
- * three items need — which is the period's answer to "several optional
- * pieces, install the ones you want", and it is also the shape the
- * panel behind this box already uses (decision 40).  The user has
- * learned it once.
+ * **None of that is a system component.**  Standard File is — it is a
+ * package in the System file and the same dialog everywhere — but there
+ * is no call that puts up a chooser like this one.  The Installer drew
+ * its own out of ordinary dialog items, and so does this.
  *
- * NOT TICK BOXES, and the reason is one this program has already
- * settled once: a tick box on a Macintosh shows a STATE that is on or
- * off — the panel's own Locked box shows the image file's locked bit
- * (decision 35) — and a tick box here would mean "please do this", two
- * feet from one that means "this is so".  Worse, the state a user would
- * read into it is the one the row already reports: installed or not.
- * The Installer's own Custom Install used selection for exactly this
- * reason.
+ * ---- why the list holds names alone ----
  *
- * ---- what each row's three items are ----
- *
- * The name and the line under it are EMPTY here and written by the panel
- * from the core's table (mm_pkg_title, mm_pkg_what).  That is the one
- * fact in one place rule: the same table names the files the copy will
- * look for, so a row cannot describe something the search is not going
- * to want.  Fixed words in a DITL would be a second statement of it.
- *
- * The state at the right of the name is derived on the spot, every time
- * the box redraws — decision 28 — and never remembered: the disk holding
- * the files may be inserted while this box is up, which is the whole
- * reason the box has a filter.
+ * It was a name, a state and a line of description per row, and the
+ * description moved down into the box below for the reason the Installer
+ * had it there: three lines to a row means a row is a paragraph, and a
+ * list of paragraphs cannot be read at a glance.  What is left in a row
+ * is the name in the system font, plus the one word a user scanning the
+ * list wants — "installed" — on the rows where it is true.
  *
  * ---- the numbers ----
  *
- * Three rows of 34 pixels from y=38, so the list ends at 140.  A fourth
- * package means a fourth row HERE as well as in MMPackage, or a scroll
- * bar and the panel's own arithmetic; the panel checks the two agree at
- * the point it fills them in.
+ * 464 by 292 on a 512 by 342 screen, which is the Macintosh Plus and the
+ * machine to design for.  Seven rows of 16 pixels: three packages and
+ * four empty rows, which is what the Installer's own list looks like
+ * with a short list in it.
  *
- * The box is 380 by 228 on a 512 by 342 screen — the Macintosh Plus,
- * which is the machine to design for.
+ * NO SCROLL BAR, unlike the Installer's.  Seven slots and three
+ * packages, so a bar could never do anything, and the panel's own reason
+ * for keeping an inactive one — it is where a user looks to find out
+ * whether there is more — argues the other way when there cannot BE
+ * more.  The day a fourth and fifth package make it more than seven, the
+ * panel's list has the arithmetic to copy.
  */
 resource 'DITL' (4064, "MacMount install", purgeable) {
     {
-    /*  1 */ {182, 126, 202, 206}, Button    { enabled, "Choose\0xC9" },
-    /*  2 */ {182, 298, 202, 368}, Button    { enabled, "Done" },
-    /*  3 */ {182, 212, 202, 292}, Button    { enabled, "Install" },
+    /*
+     * Install first, because item 1 is what the Return key means and
+     * what the ring is drawn round.  A cdev never sees a keystroke, but
+     * this box is not the cdev: it runs its own ModalDialog, which calls
+     * GetNextEvent itself, so the key arrives here where it does not
+     * arrive there.
+     */
+    /*  1 */ { 44, 320,  64, 440}, Button    { enabled, "Install" },
+    /*  2 */ {228, 320, 248, 440}, Button    { enabled, "Choose\0xC9" },
+    /*  3 */ {256, 320, 276, 440}, Button    { enabled, "Done" },
+
+    /*  4 */ { 10,  16,  38, 300}, StaticText{ disabled,
+                 "Click the one you want. None of these is part of "
+                 "MacMount \0xD0 it copies them in from a disk of yours." },
 
     /*
-     * Two lines, and they carry the one thing a user has to be told
-     * before they press anything: none of this is MacMount's, and
-     * MacMount has not got it — they supply the disk.
+     * The list: an ENABLED item that catches every click in it, and a
+     * disabled one over the same rectangle that draws the whole thing.
+     * The rows are not dialog items at all, which is what lets them be
+     * drawn in the system font while the rest of the box is Geneva 9 —
+     * the Dialog Manager draws static text in whatever the port has, and
+     * a user item is the one place a different font can be chosen and
+     * put back.
      */
-    /*  4 */ {  8,  12,  34, 368}, StaticText{ disabled,
-                 "None of these is part of MacMount. It copies them in "
-                 "from a disk of yours." },
+    /*  5 */ { 44,  16, 160, 300}, UserItem  { enabled },
+    /*  6 */ { 44,  16, 160, 300}, UserItem  { disabled },
 
     /*
-     * The list's own item: ENABLED and BEFORE the rows, so that it
-     * catches every click inside the list including the ones that land
-     * on a row's text.  Which row is arithmetic on the mouse, which the
-     * modal filter keeps for it.  Same construction as the panel's
-     * kListHit, for the same reason.
+     * The description of the selected one.  The frame, the icon and the
+     * name in bold are drawn (item 7); the facts and the paragraph are
+     * ordinary static text, so that the code that writes them is the
+     * code that writes every other line in this program.
      */
-    /*  5 */ { 38,  12, 140, 368}, UserItem  { enabled },
+    /*  7 */ {168,  16, 268, 300}, UserItem  { disabled },
+    /*  8 */ {192,  26, 220, 292}, StaticText{ disabled, "" },
+    /*  9 */ {222,  26, 262, 292}, StaticText{ disabled, "" },
 
-    /* ---- row 0, at y=38 ---- */
-    /*  6 */ { 41,  18,  54, 208}, StaticText{ disabled, "" },
-    /*  7 */ { 41, 212,  54, 362}, StaticText{ disabled, "" },
-    /*  8 */ { 55,  18,  68, 362}, StaticText{ disabled, "" },
-    /* ---- row 1, at y=72 ---- */
-    /*  9 */ { 75,  18,  88, 208}, StaticText{ disabled, "" },
-    /* 10 */ { 75, 212,  88, 362}, StaticText{ disabled, "" },
-    /* 11 */ { 89,  18, 102, 362}, StaticText{ disabled, "" },
-    /* ---- row 2, at y=106 ---- */
-    /* 12 */ {109,  18, 122, 208}, StaticText{ disabled, "" },
-    /* 13 */ {109, 212, 122, 362}, StaticText{ disabled, "" },
-    /* 14 */ {123,  18, 136, 362}, StaticText{ disabled, "" },
+    /* Where the files will go, which is the thing the Installer put a
+       disk icon and a name beside its own Install button for.  It is not
+       decoration: it is System Folder on one machine and Extensions on
+       another, decided by asking whether _FindFolder is there. */
+    /* 10 */ { 76, 316, 116, 456}, StaticText{ disabled, "" },
 
-    /*
-     * The line that changes: what to do about the row that is selected,
-     * and after a click, what the click did.  Two lines, because the
-     * longest of them names a disk in quotation marks and a StaticText
-     * that is handed more than it holds draws NOTHING after the wrap
-     * (MACOS-NOTES.md).
-     */
-    /* 15 */ {146,  12, 172, 368}, StaticText{ disabled, "" },
-
-    /*
-     * The frame, the rules between the rows, and the inversion of the
-     * selected one.  LAST, which is what lets it invert: items are drawn
-     * in item order, so this runs after the rows' text and inverting
-     * gives white on black.  Disabled, so it catches none of the clicks
-     * item 5 exists to catch.
-     */
-    /* 16 */ { 38,  12, 140, 368}, UserItem  { disabled }
+    /* The ring round Install.  Last, so it draws over nothing. */
+    /* 11 */ { 40, 316,  68, 444}, UserItem  { disabled }
     }
 };
 
