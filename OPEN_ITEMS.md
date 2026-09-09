@@ -221,8 +221,8 @@ repeated, and one of its lines is marked incomplete.
 not work on the tier we have.* DART 1.5.3 is in hand and runs: the
 `.image` inside `DART-153.sit` is a Disk Copy 4.2 file, so stripping its
 84-byte header gives a raw 800K floppy, and `hcopy -m` puts the
-application (`APPL/DART`, 134604 bytes of resource fork, 27 September
-1993) onto a boot volume. It launches under Mini vMac, and its window
+application — type `APPL`, creator `DART`, 134604 bytes of resource fork,
+27 September 1993 — onto a boot volume. It launches under Mini vMac, and its window
 offers `○ Fast ● Best` with Best already selected.
 
 **It cannot see Mini vMac's disks as drives.** Four things say so, and
