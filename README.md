@@ -55,9 +55,10 @@ it to the Trash to put it away. Unload lets go of the image.
 
 The panel is a **list**, one row per loaded image, with Unload and Mount
 acting on the selected row. How many may be mounted *at once* is what the
-machine can afford rather than a number we chose — two at a time on
-System 7, one on a Macintosh Plus at the 1 MB floor, which the panel says
-in advance instead of finding out.
+machine can afford rather than a number we chose — up to eight on a
+Macintosh Plus at the 1 MB floor. It is not a capacity the program
+states: it asks the machine at startup, and a mount past what that
+machine will hold is refused when it is asked for.
 
 **Every mount is read-only, and loading an image locks it.** Loading sets
 the file's own locked bit — the one the Finder's Get Info shows — so the

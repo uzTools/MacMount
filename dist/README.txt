@@ -66,5 +66,6 @@ QEMU. NO PHYSICAL MACINTOSH HAS EVER RUN IT.
 
 The floor target is a 1 MB Macintosh Plus, and how many images can be
 mounted at once is decided by asking that machine at startup rather than
-by a constant: two on the floor, four on a machine with a larger system
-heap.
+by a constant.  Up to eight at the 1 MB floor, measured; a machine that
+can afford fewer is told so when it runs out, rather than being given a
+number in advance that may not be true of it.

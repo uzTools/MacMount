@@ -2782,8 +2782,12 @@ distance is a measurement rather than a budget: six bytes of `sysz`, a
 ceiling taken off the machine instead of out of this file, and a gate
 that still decides.
 
-**EIGHT is where the machine stops, and the thing that stops it is the
-FINDER.** With everything at 16 — `MM_DRVR_MAX_MOUNTS`,
+**UP TO EIGHT, and the thing that stops the ninth is the FINDER.** The
+count is a number this set of volumes reached and not a capacity: the
+alert names the disk it was working with, so a different set may stop
+somewhere else. Nothing in the program states it — it is asked for at
+Open and refused at the point of action, with no number in the message
+(decision 40). With everything at 16 — `MM_DRVR_MAX_MOUNTS`,
 `MM_DRVR_MAX_LOADED`, the panel and the drop queue — and a `sysz` of
 65536, `open -32 16`: sixteen slots granted, and the run mounted eight.
 The ninth put up the Finder's own alert,

@@ -844,7 +844,7 @@ a window drawn over the whole desktop — with no error and nothing in the
 log, on a machine with plenty of heap.
 *Where:* `mm_post_event` in `mac/mm_mac.c`; `VERIFIED.md` for the runs.
 
-### The System 6 system heap holds FIVE MacMount volumes at the 1 MB floor, and what caps it is what this program asked the machine for
+### The 1 MB floor holds UP TO EIGHT MacMount volumes, and what caps it is not the system heap
 
 **The heading has said "one volume" and before that "one mounted volume",
 and the machine has denied both.** MountImage 1.2ß2 mounts SEVEN 800K
@@ -869,15 +869,21 @@ System 7.0.1                                4    98614    91954
 
 and two volumes mount on every one of them.
 
-**AND THE HEADING IS NOW WRONG IN THE OTHER DIRECTION, which is the
-third time.** The bare floor answers two only when nothing has asked it
-for room. `mac/mm_cdev.r` carries a `sysz` of its own (the entry above),
-so the shipped build answers **four** on a System Folder holding nothing
-but System, Finder and MacMount — `open -32 4`, run on main. And with
-the ceiling raised to 8 for the measurement, the same floor **mounted
-five volumes at once** and reached the shutdown screen: drives 7 to 11,
-800K raw, Disk Copy 4.2, 1.4M raw, 800K raw and MFS 400K, reads
-serviced on all five.
+**AND THE HEADING HAS NOW BEEN WRONG IN BOTH DIRECTIONS, which is the
+fourth time it has moved.** The bare floor answers two slots only when
+nothing has asked it for room. `mac/mm_cdev.r` carries a `sysz` of its
+own (the entry above), so the shipped build answers **seven** on a
+System Folder holding nothing but System, Finder and MacMount, and the
+machine mounted **eight volumes** with the ceiling raised for the
+measurement — drives 7 to 14, reads serviced on every one, and one of
+them opened in the Finder to show it is readable.
+
+**Read "up to eight" and never "eight".** The alert that stops the ninth
+names the disk it was working with, so the number depends on what is
+being mounted, and a different set of volumes may stop somewhere else.
+The program is not to state a capacity anywhere: it asks at Open, it
+refuses at the point of action, and the message carries no number
+(decision 40).
 
 *So what the floor holds was never a property of the machine.* It was a
 property of what this program had asked it for, and every number above
