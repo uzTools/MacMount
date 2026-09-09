@@ -202,6 +202,42 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.17 The sixth row is believed mounted before it is
+
+**Reproduced twice, on main's own panel, at the 1 MB floor.** With five
+volumes up, a sixth image is loaded and drawn correctly — `Unload` and
+`Mount`, nothing mounted. One row-click later the same row shows
+`Unload` greyed and `Unmount`, with no mount having happened, and the
+next click therefore tries to unmount and fails: *"A file on the volume
+is still open."* So `reconcile` has matched a freshly loaded row to a
+volume that is not its own.
+
+**Why it matters more than a display fault.** The buttons act on the
+selected row, so a row wrongly believed mounted offers the user an
+Unmount aimed at somebody else's volume — decision 40's stated hazard,
+that a click can be aimed at something the user cannot see, arriving
+through the state rather than through the scrolling.
+
+**What it is not.** Not the heap: the same floor mounts five volumes and
+shuts down cleanly (`VERIFIED.md`), and the driver had eight slots free.
+Not a stale branch either — it was found on `cap-exp` and then
+reproduced on main's panel with the ceiling raised.
+
+Matching is by identity, `mm_mac_mount_identity` giving a volume
+reference and a file number and `row_for_file` looking it up — by number
+and never by name, which is decision 37's rule and is normally exactly
+right. Two things to look at first, in this order: whether
+`mm_mac_mount_identity` can return true having left 0 and 0 behind, in
+which case `row_for_file` matches the first row carrying a zero
+identity; and whether anything in `reconcile` is sized for fewer drives
+than a five-volume machine has in its queue.
+
+**What closes it:** `panel.py --fill` with six images on a build whose
+ceiling is at least 6, reaching the shutdown screen with six icons — and
+the same run with the sixth image on a *different* host volume, which
+would say whether the identity that collides is the file number or the
+volume reference.
+
 ### 2.14 The installer, above the floor
 
 `MacMount Installer` (`mac/mm_installer.c`) has been run on **System

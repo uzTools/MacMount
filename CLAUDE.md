@@ -705,8 +705,19 @@ and what tells you when a new situation is the same shape.
     `MM_DRVR_HEAP_RESERVE` afterwards — an allocation asked for and handed
     straight back — and a mount past what it took is refused with
     `fBsyErr`, in **one message with no number in it**: the capacity
-    varies (the floor gets two slots, a grown heap four), so the message
-    reporting it must not state it, and there is not to be a second.
+    varies with the machine and with what has been asked of it, so the
+    message reporting it must not state it, and there is not to be a
+    second.
+
+    *And the machine's answer can be ASKED FOR, which is where this
+    decision turned out to be half of one.* The System 6 system heap is
+    fixed at boot, so what the floor affords was settled before the panel
+    ran — and the Start Manager grows it for any file carrying a `sysz`,
+    including a `cdev`. So `mac/mm_cdev.r` carries one, and the bare
+    floor answers four slots instead of two for six bytes of resource
+    (the heap grows by the value minus 16384, and a request under that
+    grows it by nothing — `MACOS-NOTES.md`). Asking the machine stands;
+    what changed is that we no longer take the machine as we find it.
 
     *What caps the floor is the ALLOCATION rather than the reserve*, which
     is the shape this decision wanted: a third slot needs more contiguous

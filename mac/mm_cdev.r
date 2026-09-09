@@ -500,6 +500,63 @@ data 'ICN#' (128, "MacMount", purgeable) {
 };
 
 /* ------------------------------------------------------------------ */
+/* What this file asks the machine for at boot                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * How many volumes .MacMount can hold at once is decided at Open, by
+ * asking the system heap for the slots and coming down when it says no
+ * (decision 40).  On System 6 that heap is fixed at boot, so the answer
+ * is settled before the panel ever runs: a bare System Folder at the
+ * 1 MB floor gives TWO mount slots, and a machine with Apple's Foreign
+ * File Access installed gives FOUR.
+ *
+ * What makes the difference is not the extension.  It is the 'sysz' the
+ * extension carries: the Start Manager grows the system heap by it
+ * before loading an INIT out of a file that asks.  A file of type 'cdev'
+ * is scanned by that same code, wherever the installer put it, so this
+ * file can ask on its own behalf -- and the floor's capacity stops
+ * depending on whether the user happens to have installed somebody
+ * else's extension.
+ *
+ * MEASURED, on the emulated Plus at 1 MB, reading the system zone back
+ * through the driver's own log: the heap grows by the value here MINUS
+ * 16384, flat, at every value tried including Apple's.  8192 grows it by
+ * NOTHING, 32768 by 16384, 65536 by 49152, and Foreign File Access's
+ * 156672 by 140288 (VERIFIED.md).  So the number below is what we want
+ * plus a toll, and asking for less than the toll asks for nothing at
+ * all.
+ *
+ * WHAT WE WANT IS SMALL, and the number is a margin rather than a
+ * measurement.  The floor answers FOUR slots on a growth of 16384, of
+ * 8192 and of 4096 alike, and TWO on a growth of nothing — so anything
+ * over about three kilobytes buys the whole of what this build can use,
+ * MM_DRVR_MAX_MOUNTS being 4.  8192 is asked for because the growth a
+ * given machine needs is a property of ITS heap layout, which varies
+ * with the ROM, the System and whatever else is installed, and the
+ * failure mode of asking too little is silent: one mount slot fewer,
+ * with nothing said.  Asking for MORE than this buys capacity the
+ * driver would refuse, and spends the application zone the Finder
+ * lives in to do it.
+ *
+ * The 'INIT' is one RTS.  It is here because the loader reads 'sysz' off
+ * a file it is about to load an INIT out of, and a file with no INIT
+ * resource is never opened for one -- so the two go together or neither
+ * does anything.  Nothing of ours stays resident, which is what makes
+ * this a different thing from the startup code CLAUDE.md rules out:
+ * auto-mounting at boot is resident code holding a volume and a memory
+ * of which image to mount, and this is six bytes that run once, return,
+ * and leave nothing behind.
+ */
+data 'sysz' (0) {
+    $"0000 6000"                /* 24576: 8192 for us, 16384 the toll  */
+};
+
+data 'INIT' (0, "MacMount heap", purgeable) {
+    $"4E75"                     /* RTS */
+};
+
+/* ------------------------------------------------------------------ */
 /* The Finder's view of the file                                       */
 /* ------------------------------------------------------------------ */
 

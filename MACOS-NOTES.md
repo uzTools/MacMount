@@ -752,9 +752,40 @@ files installed. Five times as much, from three files.
 
 *The mechanism is a resource, and it is Apple's own.* `Foreign File
 Access` carries a **`sysz`** resource whose value is **156672** — the
-Start Manager grows the system heap by that much before loading the
-INIT — and an `STSZ` of 8192 beside it. So an extension does not merely
-consume the system heap; one that asks can enlarge it.
+Start Manager grows the system heap before loading the INIT — and an
+`STSZ` of 8192 beside it. So an extension does not merely consume the
+system heap; one that asks can enlarge it.
+
+**And a file of type `cdev` is scanned by the same loader, so this
+program asks for itself.** `mac/mm_cdev.r` carries a `sysz` and an
+`INIT` that is one `RTS`; the INIT is there because the loader reads
+`sysz` off a file it is about to load an INIT out of, and a file with no
+INIT resource is never opened for one. Six bytes, nothing resident, and
+the floor's capacity stops depending on whether the user installed
+somebody else's extension.
+
+**THE HEAP GROWS BY THE VALUE MINUS 16384, and a request at or below
+that grows it by nothing at all.** Measured on the emulated Plus at
+1 MB, reading `LMGetSysZone` back through the driver's own log, on a
+System Folder with nothing else in it:
+
+| `sysz` | system zone | growth |
+|---|---|---|
+| none | 142272 | — |
+| 8192 | **142272** | **0** |
+| 24576 | 150464 | 8192 |
+| 32768 | 158656 | 16384 |
+| 65536 | 191424 | 49152 |
+| 156672 (Foreign File Access) | 282560 | 140288 |
+
+Five values including Apple's own, all on the same rule, and the 65536
+row was run as a prediction to break it. What the 16384 IS was not
+established. **The failure mode is the reason this is written down:** a
+request under the toll is not refused and not reported, it simply does
+nothing, and what the machine then says is one mount slot fewer with no
+error anywhere. 8192 looks like a modest ask and is a no-op.
+
+*Where:* the `sysz` in `mac/mm_cdev.r`; `VERIFIED.md` for the runs.
 
 Two things follow, and the second is the one that bites:
 
@@ -813,7 +844,7 @@ a window drawn over the whole desktop — with no error and nothing in the
 log, on a machine with plenty of heap.
 *Where:* `mm_post_event` in `mac/mm_mac.c`; `VERIFIED.md` for the runs.
 
-### The System 6 system heap holds TWO MacMount volumes at the 1 MB floor, and what caps it is the largest free block at Open
+### The System 6 system heap holds FIVE MacMount volumes at the 1 MB floor, and what caps it is what this program asked the machine for
 
 **The heading has said "one volume" and before that "one mounted volume",
 and the machine has denied both.** MountImage 1.2ß2 mounts SEVEN 800K
@@ -837,6 +868,20 @@ System 7.0.1                                4    98614    91954
 ```
 
 and two volumes mount on every one of them.
+
+**AND THE HEADING IS NOW WRONG IN THE OTHER DIRECTION, which is the
+third time.** The bare floor answers two only when nothing has asked it
+for room. `mac/mm_cdev.r` carries a `sysz` of its own (the entry above),
+so the shipped build answers **four** on a System Folder holding nothing
+but System, Finder and MacMount — `open -32 4`, run on main. And with
+the ceiling raised to 8 for the measurement, the same floor **mounted
+five volumes at once** and reached the shutdown screen: drives 7 to 11,
+800K raw, Disk Copy 4.2, 1.4M raw, 800K raw and MFS 400K, reads
+serviced on all five.
+
+*So what the floor holds was never a property of the machine.* It was a
+property of what this program had asked it for, and every number above
+that reads as a limit is a budget somebody chose.
 
 **What decides the floor is the ALLOCATION, not the reserve.** A third
 slot needs 9180 bytes contiguous and the floor's largest free block is

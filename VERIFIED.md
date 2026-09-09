@@ -2705,7 +2705,52 @@ second mount, and the machine shuts down cleanly. A buffer too short
 would not have refused here — it would have read the wrong bytes at a
 seam, which is why this run rather than a smaller one.
 
-## The 1 MB floor mounts TWO volumes, on the shipping constants
+## The 1 MB floor mounts FOUR volumes on the shipping build, and FIVE when the ceiling is raised — because the cdev now asks for the heap
+
+**The floor was never the machine's answer. It was ours**, and the whole
+of the change is six bytes of resource: `mac/mm_cdev.r` carries a `sysz`
+and an `INIT` that is one `RTS`, so the Start Manager grows the System 6
+system heap before the panel ever runs. A file of type `cdev` is scanned
+by the loader that reads `sysz`, wherever the installer put it, so this
+needs no second installed file and no Apple extension.
+
+**On main as it stands, System 6.0.8, Macintosh Plus, 1 MB, a System
+Folder holding System, Finder and MacMount and nothing else:**
+
+| | `open` | outcome |
+|---|---|---|
+| before this change | `-32 2` | two volumes, a third refused by name |
+| **with the `sysz`** | **`-32 4`** | **mounted, read, clean shutdown** |
+| System 7.0.1, same build | `-32 4` | unchanged — the INIT resource costs that tier nothing |
+
+**FOUR volumes at once on the shipped ceiling**, with Apple's File
+Access installed rather than our own `sysz` — `--fill` with four images,
+`open -32 4`, `mount 7 1600`, `mount 8 1600`, `mount 9 2880`, `mount 10
+1600`, four icons on the desktop, reads on all four, shutdown screen.
+Nothing here had ever had four volumes up on any tier.
+
+**FIVE volumes at once**, on a build with `MM_DRVR_MAX_MOUNTS` raised to
+8 for the measurement and the cdev's own `sysz`, on a **bare** System
+Folder: `open -32 8`, drives 7 to 11 — 800K raw, Disk Copy 4.2, 1.4M
+raw, 800K raw, MFS 400K — reads serviced on every one, clean shutdown.
+So the floor can FEED five, and the two it used to answer was a budget
+rather than a wall.
+
+*The value shipped is 24576, and it is a margin rather than a
+measurement.* Four slots come back on a growth of 16384, of 8192 and of
+4096 alike, and two on a growth of nothing — so anything over about
+three kilobytes buys the whole of what `MM_DRVR_MAX_MOUNTS` can use. It
+is not shaved to the measured minimum because the growth a given machine
+needs is a property of its own heap layout, and asking too little fails
+silently: one slot fewer, nothing reported.
+
+*What is NOT claimed.* Six volumes was attempted twice and did not run —
+the panel misidentifies the sixth row before it can be mounted
+(`OPEN_ITEMS.md`), so five is what has been fed and six is untested
+rather than refused. And every number here is the emulated Plus; no
+physical Macintosh has run any of it.
+
+## The 1 MB floor mounts TWO volumes, on the shipping constants (superseded above)
 
 **What this closes is a trade nobody has to make.** A second volume at the
 floor was going to cost `MM_DRVR_BOUNCE_BYTES` 2048 → 1024, and the open
