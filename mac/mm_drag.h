@@ -12,6 +12,8 @@
 #ifndef MM_DRAG_H
 #define MM_DRAG_H
 
+#include "mm_images.h"
+
 /*
  * The drop queue's shape, and it is up here — before the Toolbox
  * headers and outside the C half — because mm_drag.S includes this file
@@ -22,10 +24,11 @@
  * MMD_MAX_DROPS is how many files one gesture may bring, and it is how
  * many images the panel HOLDS rather than how many rows are visible: the
  * list shows five at a time and scrolls to reach the sixth, so the
- * number that matters here is the capacity.  mm_cdev.c checks it against
- * MM_PANEL_MAX_IMAGES, which is in turn checked against the driver's
- * MM_DRVR_MAX_LOADED — so if the list ever holds more, this follows it
- * and the build says so if it does not.
+ * number that matters here is the capacity.  It is therefore a NAME for
+ * MM_MAX_IMAGES (include/mm_images.h) and not a number of its own —
+ * change the capacity in that one place.  mm_cdev.c still asserts it
+ * against MM_PANEL_MAX_IMAGES, which guards the case this cannot: a
+ * literal written back over one of the three.
  *
  * A drag of more files than this is refused whole: the extra ones could
  * not have been loaded whatever the list looked like.
@@ -44,7 +47,7 @@
  * is not split in two.  If a longer list is ever wanted, this is the
  * measurement to take first and `MM_STK_PROBE` is what takes it.
  */
-#define MMD_MAX_DROPS  24
+#define MMD_MAX_DROPS  MM_MAX_IMAGES
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
 /*

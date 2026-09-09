@@ -18,7 +18,7 @@ BUILD   ?= build
 
 CORE_SRC = $(wildcard src/*.c)
 CORE_OBJ = $(patsubst src/%.c,$(BUILD)/%.o,$(CORE_SRC))
-CORE_HDR = include/macmount.h $(wildcard src/*.h)
+CORE_HDR = include/macmount.h include/mm_images.h $(wildcard src/*.h)
 
 TEST_SRC = $(wildcard tests/unit_*.c)
 TEST_BIN = $(BUILD)/unit_tests
@@ -234,9 +234,9 @@ $(M68K_BUILD)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h \
 # preprocessor, and the header's C half is guarded with __ASSEMBLER__.
 # One number, in one place, for a queue whose depth is the panel's
 # capacity and will move when that does.
-$(M68K_BUILD)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h \
+$(M68K_BUILD)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h include/mm_images.h \
                              $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(MAC_DEFS) -Imac -c $< -o $@
+	$(M68K_CC) $(MAC_DEFS) -Imac -Iinclude -c $< -o $@
 
 # mm_log.o is pulled to the FRONT of the core objects, and that is not
 # cosmetic: it is what makes this link.
@@ -347,10 +347,10 @@ $(NODRAG)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h \
 # the other, and the no-drag link failed on an undefined symbol while the
 # ordinary one succeeded.  The two halves of the sender are built with
 # the same flags or they are not the same sender.
-$(NODRAG)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h \
+$(NODRAG)/mm_drag_asm.o: mac/mm_drag.S mac/mm_drag.h include/mm_images.h \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_DEFS) -Imac -DMM_DRAG_SENDER=0 -c $< -o $@
+	$(M68K_CC) $(MAC_DEFS) -Imac -Iinclude -DMM_DRAG_SENDER=0 -c $< -o $@
 
 NODRAG_OBJ = $(patsubst $(M68K_BUILD)/mm_drag.o,$(NODRAG)/mm_drag.o,\
              $(patsubst $(M68K_BUILD)/mm_drag_asm.o,$(NODRAG)/mm_drag_asm.o,\

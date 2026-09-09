@@ -16,6 +16,7 @@
 #define MM_DRVR_H
 
 #include "macmount.h"
+#include "mm_images.h"
 
 #include <Devices.h>
 
@@ -168,7 +169,7 @@
  * driver, which is how six came to bound four without anybody choosing
  * it.  You can only mount a row you have loaded.
  */
-#define MM_DRVR_MAX_LOADED 24
+#define MM_DRVR_MAX_LOADED MM_MAX_IMAGES
 
 /*
  * The list may not be shorter than the mounts.  A typedef rather than a
