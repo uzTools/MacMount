@@ -99,6 +99,11 @@
  * on every one and the shutdown screen (`VERIFIED.md`).  So four was
  * this file's guess and not the Plus's answer.
  *
+ * IT IS THE SAME NUMBER ON EVERY MACHINE — no System test, no RAM test,
+ * nothing larger on a G4 (decision 40).  A bigger machine would afford
+ * more and the gate would grant it; what that would cost is a second
+ * capacity to test on every tier, for a case nobody has.
+ *
  * It stays BOUNDED, and that is the whole of the caution.  Lift the
  * ceiling altogether and the floor takes 50 slots and is left 3244
  * bytes — capacity the File Manager cannot feed, because a volume costs

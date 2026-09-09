@@ -737,6 +737,20 @@ and what tells you when a new situation is the same shape.
     **This is decision 12 with a number in it:** a capability gate
     measurable at runtime, better than a version test and better than a
     constant, because it is also right on the machine nobody has tried.
+
+    *And the CEILING is one number on every machine:* **8 mounts, 24
+    loaded rows** (`MM_MAX_IMAGES`), from a Macintosh Plus at the floor
+    to a G4, not scaled by the System and not scaled by RAM. A bigger
+    machine could afford more and the gate would hand it over — and
+    finding out how many would be a second capacity to test on every
+    tier, in service of a case nobody has. Eight is what the floor grants
+    and feeds, which makes it the number that has been *run* rather than
+    the number some larger machine would tolerate; uniformity of use is
+    the product, and that is as true of how many volumes a user gets as
+    of what the panel looks like. What still varies is what a SMALL
+    machine gets, because the gate comes down where the block will not
+    allocate. Asking the machine decides how far *down* to go, never how
+    far up.
 41. **The list of LOADED images outlives a visit, and the session is what
     holds it. Nothing displayed is remembered — every row is captured
     again before it is drawn.**
