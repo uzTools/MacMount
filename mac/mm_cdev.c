@@ -196,6 +196,15 @@
  */
 #define kListFrame      (kScrollBar + 4)
 
+/*
+ * The line under the buttons: what else is on the disc the SELECTED row
+ * is an image of, which is the one thing about a row that will not fit on
+ * one.  After the frame, which the frame does not mind — it has to be the
+ * last item INSIDE the list so that it inverts the selection after the
+ * Dialog Manager has drawn the rows' text, and this is outside it.
+ */
+#define kInfoLine       (kScrollBar + 5)
+
 #define kMMSayAlert     4065
 /*
  * The same box, one field taller, for a failure the driver had a hand in:
@@ -328,9 +337,30 @@ typedef struct {
     Str63       imageName;
 
     /* What the row shows on its second line, already cut to the width
-       the row has: it is 203 pixels wide and holds the container, the
-       file system, the size and a mixed-mode disc's track count. */
+       the row has: it is 183 pixels wide and holds the container, the
+       file system and the size. */
     Str63       typeText;
+
+    /*
+     * And what else is on the disc, for the line under the list: "Tracks:
+     * 1 data, 2-3 audio, 0:02", cut to THAT line's width, which is the
+     * panel's whole 229 pixels.
+     *
+     * It is here rather than on the row's own line because it does not
+     * fit there — the description already fills 183 pixels — and it is
+     * here rather than in the capture because a row keeps no capture
+     * (decision 40): the sentence exists only while a capture does, so it
+     * is copied out at the same moment the description is.
+     *
+     * Sixty-four bytes a row and six rows, in the panel's storage, which
+     * is a NewHandleClear in the APPLICATION heap (decision 42).  The
+     * floor's system heap pays nothing for it.
+     *
+     * Empty for everything that is not a CD track, and empty for a row
+     * whose volume is mounted across a visit, which decision 41 forbids
+     * capturing again.  Both are the same rule as typeText's beside it.
+     */
+    Str63       trackText;
 
     /*
      * WHICH FILE the three above name, as opposed to where it is.
@@ -432,6 +462,13 @@ typedef struct {
      * here, so a layout change still moves it.
      */
     short       rowWidth;
+    /*
+     * And how wide the line under the buttons is, read off its own item
+     * at the same moment and for the same reason: the two places that
+     * write a track sentence have a capture in hand and no dialog, and
+     * the number belongs to mac/mm_cdev.r rather than to a constant here.
+     */
+    short       infoWidth;
     /*
      * The panel has not yet worked out what it is looking at.
      *
@@ -807,13 +844,15 @@ static void fit_line(unsigned char *s, short width)
  * Nothing here is a decision: capture settled all of it, once, and this
  * is the sentence it wrote.
  *
- * WHERE IT GOES IS NOW A DEFECT AND NOT A CHOICE.  It had the volume
- * line to itself when the panel held one image; the list took that line
- * away, so describe_image appends it to the row's own and fit_line cuts
- * it off — on System 6.0.8 a CD row ends "46K, …" and the audio is never
- * mentioned.  Photographed on the machine, both for a three-track disc
- * and for a hundred-and-five-track one, so it is not a length the
- * sentence could get under.  OPEN_ITEMS.md 2.17.
+ * WHERE IT GOES IS ITS OWN LINE, kInfoLine, under the buttons and across
+ * the whole panel.  It had the volume line to itself when the panel held
+ * one image; the list (decision 40) took that line away and this was
+ * appended to the row's own instead, where fit_line cut it off every
+ * time — on System 6.0.8 a CD row ended "46K, …" and the audio was never
+ * mentioned, photographed both for a three-track disc and for a
+ * hundred-and-five-track one, so it was not a length the sentence could
+ * have got under.  183 pixels do not hold both sentences and 229 hold
+ * this one, which is the whole of why the line is where it is.
  */
 static void describe_tracks(MMPanel *pan, unsigned char *out)
 {
@@ -844,10 +883,10 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
  * Both callers have just run a capture into pan->cap, which is the only
  * time this can be answered at all: a row does not keep one (see MMRow),
  * so this text is built at the moment of the action and cut to the row's
- * middle line.  That line is 183 pixels — x=114 to x=297 in mac/mm_cdev.r,
- * the 203 of the column being what is left after the icon — and it does
- * NOT hold all of it: "2352-byte CD track, ISO 9660, 46K" fills it, and
- * the track sentence appended below is cut away every time.
+ * middle line.  That line is 183 pixels — x=114 to x=297 in
+ * mac/mm_cdev.r — and "2352-byte CD track, ISO 9660, 46K" fills them,
+ * which is why what else is on the disc is NOT here: describe_tracks
+ * says that, on a line of its own where there is room for it.
  */
 static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 {
@@ -911,24 +950,34 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
         pcat(out, " of ");
         pcatnum(out, (long)info->partCount);
     }
+}
 
-    /*
-     * And what else is on the disc, on the same line, because it is the
-     * only line a list left to say it on.  CLAUDE.md asks for a disc's
-     * audio tracks to be counted and displayed, and this is where they
-     * would be — but 183 pixels is not enough room and on the floor they
-     * are cut off instead.  Left appended rather than dropped: the
-     * sentence is the answer, the width is the bug (OPEN_ITEMS.md 2.17).
-     */
-    {
-        Str255 tracks;
+/*
+ * The two lines a row has to leave the panel with, from the capture that
+ * is in hand: what the image is, and what else is on the disc.
+ *
+ * Together, because they are one moment and not two.  The capture is
+ * scratch — the next action overwrites it and describe_row closes it
+ * immediately afterwards — so this is the only point at which either
+ * sentence can be had, and a caller that took one and forgot the other
+ * would leave a row whose two halves came from different captures.
+ *
+ * Each is cut here rather than every time it is drawn, and each to the
+ * width of the line it will be drawn on: those two widths are different,
+ * they both live in mac/mm_cdev.r, and both were read off the items
+ * themselves at initDev.
+ */
+static void describe_row_text(MMPanel *pan, MMStatus status, MMRow *r)
+{
+    Str255 s;
 
-        describe_tracks(pan, tracks);
-        if (tracks[0] != 0) {
-            pcat(out, ", ");
-            pcatp(out, tracks);
-        }
-    }
+    describe_image(pan, status, s);
+    fit_line(s, pan->rowWidth);
+    pcopy(r->typeText, s, (unsigned char)(sizeof r->typeText - 1));
+
+    describe_tracks(pan, s);
+    fit_line(s, pan->infoWidth);
+    pcopy(r->trackText, s, (unsigned char)(sizeof r->trackText - 1));
 }
 
 /*
@@ -2146,6 +2195,30 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     set_check(dlg, base, kLockCheck,
               (Boolean)(sel != 0 && sel->fileLocked == 1));
     set_enabled(dlg, base, kLockCheck, false);
+
+    /*
+     * And what else is on the disc the selected row is an image of, which
+     * moves with the selection like the three controls above it.
+     *
+     * Blank rather than absent for the rows that have nothing to say —
+     * every floppy image, and a row whose volume was mounted before this
+     * visit began (decision 41 forbids capturing it again).  A line that
+     * is empty because there are no audio tracks and a line that is empty
+     * because nobody asked look the same, and that is the honest pair:
+     * neither of them is entitled to say "no audio".
+     *
+     * Already cut to the width, at the moment the capture existed.  This
+     * measures nothing, which matters because refresh runs from the null
+     * event.
+     */
+    {
+        Str63 line;
+
+        line[0] = 0;
+        if (sel != 0)
+            pcopy(line, sel->trackText, (unsigned char)(sizeof line - 1));
+        set_text(dlg, base, kInfoLine, line);
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2381,7 +2454,6 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
 static Boolean describe_row(MMPanel *pan, MMRow *r)
 {
     MMStatus status;
-    Str255   image;
 
     status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
     if (status != kMMOk) {
@@ -2394,9 +2466,7 @@ static Boolean describe_row(MMPanel *pan, MMRow *r)
         return false;
     }
 
-    describe_image(pan, status, image);
-    fit_line(image, pan->rowWidth);
-    pcopy(r->typeText, image, (unsigned char)(sizeof r->typeText - 1));
+    describe_row_text(pan, status, r);
     /* Which file the volume would come out of, from the capture that has
        just said so.  Derived beside the description and thrown away with
        it, because a row that is captured again may capture a different
@@ -2450,10 +2520,11 @@ static Boolean describe_row(MMPanel *pan, MMRow *r)
  */
 static void row_lost_volume(MMRow *r)
 {
-    r->driveNum    = 0;
-    r->volRef      = 0;
-    r->typeText[0] = 0;
-    r->kind        = (unsigned char)kMMMediaUnknown;
+    r->driveNum     = 0;
+    r->volRef       = 0;
+    r->typeText[0]  = 0;
+    r->trackText[0] = 0;
+    r->kind         = (unsigned char)kMMMediaUnknown;
 }
 
 /*
@@ -2710,22 +2781,11 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
     r->fileID      = pan->cap.fileID;
 
     /*
-     * The row's own line, cut to the row's width here rather than every
-     * time it is drawn: the description is built from the capture and the
-     * capture is scratch, so this is the only moment it exists.
+     * The row's own two lines, taken here rather than every time they are
+     * drawn: both are built from the capture, and the capture is scratch.
      */
-    {
-        Str255 t;
-
-        pcopy(t, image, (unsigned char)(sizeof t - 1));
-        /* Cut to the width of the line it will be drawn on, which was
-           taken off the item at initDev: the DITL in mac/mm_cdev.r is
-           where that number lives, and a copy of it here would go on
-           being the old one after a layout change. */
-        fit_line(t, pan->rowWidth);
-        pcopy(r->typeText, t, (unsigned char)(sizeof r->typeText - 1));
-        r->kind = (unsigned char)mm_media_kind(&pan->cap.info);
-    }
+    describe_row_text(pan, status, r);
+    r->kind = (unsigned char)mm_media_kind(&pan->cap.info);
 
     /*
      * And lock it, which is what "loaded" means here: the image the panel
@@ -3467,14 +3527,17 @@ static long panel_init(DialogPtr dlg, short base)
     }
 
     /*
-     * How wide a row's second line is, off the item itself, once.  The
-     * three places that write one need it and only this one has the
-     * dialog; the number lives in mac/mm_cdev.r and this is a copy taken
-     * from the item rather than a constant repeated in the code.
+     * How wide a row's second line is, and how wide the line under the
+     * buttons is, both off the items themselves, once.  The places that
+     * write either one need the number and only this one has the dialog;
+     * the numbers live in mac/mm_cdev.r and these are copies taken from
+     * the items rather than constants repeated in the code.
      */
     GetDialogItem(dlg, (short)(base + kRowItem(0, kRowType)), &kind, &item,
                   &box);
     pan->rowWidth = (short)(box.right - box.left);
+    GetDialogItem(dlg, (short)(base + kInfoLine), &kind, &item, &box);
+    pan->infoWidth = (short)(box.right - box.left);
 
     /*
      * What the session already knows, before what the machine already

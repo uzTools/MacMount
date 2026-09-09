@@ -2681,3 +2681,65 @@ before user items, so erasing a user item erases any control inside it; a
 disabled item still swallows the click; and a default ring is honest here
 because this window runs its own `ModalDialog` and the Return key does
 arrive.
+
+## M76 — the track sentence gets a line of its own
+
+**`OPEN_ITEMS.md` §2.17 is closed, and deleted rather than marked.** A
+disc's track sentence — "Tracks: 1 data, 2-3 audio, 0:02" — was appended
+to the row's own middle line, which is 183 pixels and which "2352-byte CD
+track, ISO 9660, 46K" already fills, so `fit_line` cut the whole sentence
+away and every CD row on System 6.0.8 ended `46K, …`. CLAUDE.md asks for
+a disc's audio tracks to be counted **and displayed**, and only the first
+half was true.
+
+**It is a line of its own, item 20, across the whole 229 pixels, and it
+belongs to the SELECTION.** That is the part that makes it not the three
+report lines this panel used to have across the bottom: those said what
+had last happened, which in a list is a sentence about none of the rows,
+and this says what else is on the disc the row under the pointer is an
+image of. It is blank for a floppy image, and blank for a row whose
+volume was already up when the panel opened, because decision 41 will not
+let that row be captured again — two ways of having nothing to say, and
+neither of them is entitled to say "no audio".
+
+**The other three places it could have gone were all one word short.** A
+third line in each row needs 65 pixels the rectangle has not got — five
+rows of 31 in 253 pixels, with decision 40 fixing the five. The empty
+item at DITL 3 is 63 pixels wide and reaches 113 at the most, against a
+sentence that takes about 180. And shortening the description is the same
+wall one word further along: the description alone fills the row.
+
+**A row now keeps two strings, cut to two different widths**, and
+`describe_row_text` takes both from one capture — the capture is scratch,
+so a caller that took one and forgot the other would leave a row whose
+halves came from different reads of the file. Both widths are read off
+their own items at `initDev`; neither number is repeated in the code.
+
+*Runs:* `panel.py --gallery` on **System 6.0.8 at the 1 MB floor**, three
+images loaded one after the other so that each is selected in turn:
+`cd_mixed_2352.cue`, with "Tracks: 1 data, 2-3 audio, 0:02"; the same
+disc's `.bin` with no sheet beside it, with "Tracks: unknown (choose the
+.cue file)", which is the longest form the sentence has and fits in the
+line with room to spare; and `hfs_800k.img`, where the line is blank.
+Every row above them ends at "46K" or "800K" with no ellipsis, which is
+the other half of it. **The same run on System 7.0.1**, two rows of the
+three, because that is where this line is the last thing inside the
+panel's own window rather than inside the Control Panel's — whole on
+both, with white under it on both. `./ci.sh` green, 405,919 checks.
+
+*Cost:* 13 pixels, of which 12 were spare at the foot of the panel and
+two came from moving the buttons up — the gap between the list and the
+buttons is now two rather than four, and nothing else in the layout
+moved. The code resource is **43870 bytes against 43484**, and the panel
+built without the drag sender 39432 against 39046: 386 bytes either way,
+measured against a clean build of `main` rather than against the number
+in a document. A row is 64 bytes wider in the panel's storage, which is a
+`NewHandleClear` in the **application** heap (decision 42). `.MacMount`
+is untouched, byte for byte: none of this is in the driver, so the 1 MB
+floor's system heap pays nothing.
+
+*And the seam the open item said was visible in the comments is gone
+with it.* The header of `mac/mm_cdev.r` still described the panel M52
+replaced — three rows of 64 pixels, three lines each, a button and a tick
+box inside every row — which is what let the row go on being described as
+203 pixels wide long after it was 183.

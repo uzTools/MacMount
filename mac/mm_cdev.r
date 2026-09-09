@@ -125,16 +125,18 @@ data 'CNTL' (4064, "MacMount list", purgeable) {
  * ---- the shape ----
  *
  * Two lines of explanation, the button that loads an image, and then the
- * list, which is the rest of the panel: one row per loaded image, three
- * rows of it visible, and a scroll bar when there are more.  A row is 64
- * pixels and three lines: a small floppy and the name, then what the
- * image is across the full width, then the read-only tick box with the
- * one button that says Mount or Unmount.
+ * list, which is most of the panel: one row per loaded image, five rows
+ * of it visible, and a scroll bar when there are more.  A row is 31
+ * pixels and two lines — a small floppy and the name, then what the image
+ * is across the row's whole width — and it holds no controls at all.
+ * Under the list are the three that act on whichever row is SELECTED,
+ * Unload, Mount and the tick box, and under those one line saying what
+ * else is on the disc that row is an image of.
  *
- * The rows are VIEWPORTS and not images.  There are four of them
+ * The rows are VIEWPORTS and not images.  There are five of them
  * whatever happens; which image each shows is pan->first plus its slot,
  * and an unoccupied row is hidden rather than blanked, because a hidden
- * control cannot be clicked and a blank one can.
+ * item is out of the frame's way and a blank one is not.
  *
  * ---- what is NOT here ----
  *
@@ -148,24 +150,27 @@ data 'CNTL' (4064, "MacMount list", purgeable) {
  * than a report, that every mount is read-only (decision 3), is in the
  * sentence at the top.
  *
- * The 56 pixels that freed went into the rows rather than into a fourth
- * one: 44 pixels to 64, which is what buys the full-width middle line.
- * Four cramped rows would have left that line 21 characters, which does
- * not hold "Disk Copy 4.2, HFS, 800K".
+ * The 56 pixels that freed went into the rows, which is what buys a
+ * middle line the width of the whole row.
+ *
+ * The ONE line that came back is item 20, and it is not a report of the
+ * last action: it says what else is on the disc the SELECTED row is an
+ * image of, which is a thing about that row and moves when the selection
+ * does.  That is precisely what the three could not be.
  *
  * ---- why the numbers are what they are ----
  *
- * A row's columns never overlap: the icon and the name run from x=94 to
- * x=219 and the buttons from x=227 to x=297, while the middle line has
- * the row to itself and runs 94 to 297.  The buttons are 20 pixels
- * tall and 70 wide because a control's title is drawn in the SYSTEM
- * font, not the panel's Geneva 9: "Unmount" in Chicago 12 is about 61
- * pixels, which is what sets the width of the button column and
- * therefore of the text column beside it.
+ * A row's two lines both run from x=114 to x=297, which is 183 pixels;
+ * the floppy in front of the name sits in the 20 to their left and is
+ * drawn rather than being an item (draw_media_icon in mac/mm_cdev.c).
+ * The buttons under the list are 20 pixels tall and 68 wide because a
+ * control's title is drawn in the SYSTEM font, not the panel's Geneva 9:
+ * "Unmount" in Chicago 12 is about 61 pixels.
  *
- * The icon is drawn rather than being an item — draw_floppy in
- * mac/mm_cdev.c — so its 16 pixels are taken out of the text column
- * here and nowhere else.
+ * The vertical is the part with no slack in it.  253 pixels hold two
+ * lines of explanation, a button, five 31-pixel rows, the controls and
+ * item 20, and the last of those was paid for by moving the buttons up
+ * two — there was nothing else to take.
  */
 resource 'DITL' (-4064, "MacMount", purgeable) {
     {
@@ -240,16 +245,23 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * are inactive with nothing selected — which is what stops the one
      * failure a selectable list has that a button in a row does not: a
      * button aimed at nothing, or at something the user cannot see.
+     *
+     * Two pixels higher than they were, and that is the whole cost of the
+     * line at the foot of the panel: it needs thirteen, twelve were spare
+     * below the buttons, and the gap between the list and the buttons is
+     * now two pixels rather than four.  Nothing else moved — this
+     * rectangle is System 6.0.8's, measured, and there was never any
+     * spare room in it.
      */
-    /* 16 */ {221,  89, 241, 157}, Button    { enabled,  "Unload" },
-    /* 17 */ {221, 165, 241, 233}, Button    { enabled,  "Mount" },
+    /* 16 */ {219,  89, 239, 157}, Button    { enabled,  "Unload" },
+    /* 17 */ {219, 165, 239, 233}, Button    { enabled,  "Mount" },
     /*
      * "Locked" rather than "Read-only", because the space left beside two
      * buttons is 77 pixels and because it is the more accurate word: what
      * the box shows is bit 0 of the file's ioFlAttrib, which is the bit
      * the Finder's Get Info calls Locked.
      */
-    /* 18 */ {223, 241, 239, 318}, CheckBox  { enabled,  "Locked" },
+    /* 18 */ {221, 241, 237, 318}, CheckBox  { enabled,  "Locked" },
 
     /*
      * The frame, the divider, the small floppies, a box around each
@@ -262,7 +274,32 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * would give black text on a black field.  Disabled, so that it
      * catches none of the clicks item 4 exists to catch.
      */
-    /* 19 */ { 32,  89, 217, 318}, UserItem  { disabled }
+    /* 19 */ { 32,  89, 217, 318}, UserItem  { disabled },
+
+    /*
+     * WHAT ELSE IS ON THE DISC, for whichever row is selected.
+     *
+     * It used to be appended to the row's own middle line, where it was
+     * cut off every time: that line is 183 pixels and "2352-byte CD
+     * track, ISO 9660, 46K" already fills them, so every CD row on
+     * System 6.0.8 ended "46K, …" and the audio tracks CLAUDE.md asks to
+     * be counted AND DISPLAYED were counted and not displayed.
+     *
+     * Here it has the panel's whole width, 229 pixels — forty-odd
+     * characters of Geneva 9, which is what the longest form of the
+     * sentence takes.  There was nowhere inside a row for it to go: five
+     * rows and a fixed rectangle leave no third line, and a description
+     * short enough to make room is the same wall one word further along.
+     *
+     * It belongs to the SELECTION, like the three controls above it, and
+     * that is what makes it different from the three report lines this
+     * panel used to have across the bottom.  Those described the last
+     * thing that happened, which in a list is about none of the rows;
+     * this one is about the row the user is pointing at, and it is blank
+     * when that row is not a disc — a floppy image has no tracks, and a
+     * line about them would be a line about nothing.
+     */
+    /* 20 */ {240,  89, 253, 318}, StaticText{ disabled, "" }
     }
 };
 

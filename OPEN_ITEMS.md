@@ -222,32 +222,7 @@ Nothing is open on the file system axis. On the container axis:
 
 - The truncated-sheet case has run: `cd_over99.cue` describes a hundred
   and five tracks, `tools/make_fixtures.py` writes it, and it loaded on
-  System 6.0.8 at the floor. Nothing about the sheet is open any more —
-  what the run found is §2.17 below, and it is not about cue sheets.
-
-### 2.17 The track sentence does not fit on a row
-
-`describe_tracks` builds "1 data, 2-3 audio, 0:02" and `describe_image`
-appends it to the row's middle line, which is **183 pixels** — and the
-description in front of it ("2352-byte CD track, ISO 9660, 46K") already
-fills them, so `fit_line` cuts the whole sentence away. Every CD row on
-System 6.0.8 ends `46K, …`, and CLAUDE.md's "audio tracks are counted and
-**displayed**" is true of the first half only.
-
-It is a regression and the seam is visible in the comments: the sentence
-had the volume line to itself while the panel held one image, and the
-list (decision 40) took that line away without anybody re-reading the
-row. `VERIFIED.md` went on quoting the old panel's two lines for four
-milestones, which is what let it stand.
-
-What would close it: somewhere for the sentence to go that a row's width
-does not decide. The choices, none of them costed — a third line per row
-at 31 pixels each against five rows and a fixed panel rectangle; the
-sentence on selection, in the item at DITL 3 that is empty and 63 pixels
-wide; or shortening the description, which is the same wall one word
-further along. Whatever it becomes, the thing to photograph is a
-mixed-mode disc's row on the floor, because that is where the width bites
-and where a host test cannot see it.
+  System 6.0.8 at the floor. Nothing about the sheet is open any more.
 
 ### 2.14 The installer, above the floor
 

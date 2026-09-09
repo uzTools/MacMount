@@ -136,8 +136,9 @@ an **HFS+** one, since Drive Setup makes Mac OS Extended by default, so a
 real Mac OS 9 disk works and you can keep your images wherever you like.
 
 **Mixed-mode discs are read as discs — pick the `.cue` file.** The sheet
-names its image, the volume ends where the audio begins, and the panel
-says what else is on the disc: "Tracks: 1 data, 2-3 audio, 0:02". The
+names its image, the volume ends where the audio begins, and the line
+under the list says what else is on the disc the selected row is an image
+of: "Tracks: 1 data, 2-3 audio, 0:02". The
 sheet is a hint, never an instruction — everything it claims is checked
 against the bytes. A lone `.bin` mounts as its first track. Audio tracks
 are described and never presented; nothing plays or extracts them.

@@ -2124,7 +2124,7 @@ the slot comes back.
 | a MacBinary wrapper | `macbin_hfs_800k.bin` — "MacBinary, Raw image, HFS, 800K" | — |
 | tagged sectors | `tag524_800k.img` — "524-byte tagged sectors, HFS, 800K" | — |
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — |
-| a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — the row reads "2352-byte CD track, ISO 9660, 46K, …" and the track sentence is **cut off** (OPEN_ITEMS §2.17) | — |
+| a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — the row reads "2352-byte CD track, ISO 9660, 46K" and the line under the list "Tracks: 1 data, 2-3 audio, 0:02", whole (M76) | — |
 | a sheet with more tracks than a disc can have | `cd_over99.cue` — 105 tracks, kept as 99: loads, and the row is the one above character for character | — |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, "Tracks: unknown (choose the .cue file)" | — |
 | the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue` — the sheet, not the file picked — with "46K" and the track line | — |
@@ -2136,12 +2136,29 @@ the slot comes back.
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported." | — |
 | **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file round a real MFS volume: `BCS•Utilities 3`, 11 items, 382K in disk, padlocked | — |
 
-**The other three track quotes in this table are older than the list and
-have not been re-photographed.** They were read off the single-image
-panel, where the sentence had a line of its own; the two rows above were
-re-run on 6.0.8 after the list arrived and both came back cut at the same
-place, so read the rest of the "Tracks:" quotes here as what the panel
-composes rather than as what a row shows.
+**The track sentence has a line of its own again, and two of these rows
+have been re-photographed on it.** It had one on the single-image panel,
+lost it to the list — where it was appended to a row and cut off every
+time — and has one under the buttons since M76. One `--gallery` run on
+**System 6.0.8 at the 1 MB floor** holds all three states, each row
+selected in turn as it was loaded: `cd_mixed_2352.cue` with "Tracks: 1
+data, 2-3 audio, 0:02", the same disc's `.bin` with no sheet beside it
+with "Tracks: unknown (choose the .cue file)" — the longest form there
+is, and it fits — and `hfs_800k.img` with the line **blank**, which is
+what a floppy image has to say about its tracks.
+
+**And the same run on System 7.0.1**, two of the three rows, which is
+where the bottom edge is worth photographing: System 6 draws our items
+inside the Control Panel's own window, while System 7 gives the panel a
+window sized from the `nrct` and this line is the last thing in it.
+Whole on both, with white under it on both — one rectangle, two systems,
+which is the claim the `nrct` makes and the thing a line at y=240 could
+have broken.
+
+**The other three "Tracks:" quotes in this table were read off a ROW and
+have not been re-photographed since.** They date from between the two
+lines, so read them as what the panel composes rather than as what a user
+saw.
 
 **The last four rows are the first files in front of the panel that this
 repository did not write.** `tools/get_real_samples.py` fetches them by
