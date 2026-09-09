@@ -1438,6 +1438,53 @@ static MMRow *row_for_file(MMPanel *pan, short hostVRefNum, uint32_t fileID)
 }
 
 /*
+ * The row that already holds the file the user has just picked, which is
+ * how a second load of one image is refused.
+ *
+ * The identity above is not enough on its own, and the reason is cue
+ * sheets: `fileID` is the IMAGE's catalog node ID — the file the volume
+ * comes out of — so two different sheets naming one `.bin` share it.
+ * They are not the same row and must not be treated as one: a sheet says
+ * where a track starts and stops, and two sheets are two windows onto
+ * the same bytes (decision 30a).
+ *
+ * So the identity says "the same image" and the picked NAME says "the
+ * same way in", and a duplicate is both.  The name is a discriminator
+ * here and never the identity — it is only ever compared against another
+ * row in the same list, made by the same panel, in the same visit.
+ */
+static Boolean pequal(const unsigned char *a, const unsigned char *b)
+{
+    short i;
+
+    if (a[0] != b[0])
+        return false;
+    for (i = 1; i <= (short)a[0]; i++)
+        if (a[i] != b[i])
+            return false;
+    return true;
+}
+
+static MMRow *row_already_holding(MMPanel *pan, short hostVRefNum,
+                                  uint32_t fileID,
+                                  const unsigned char *picked)
+{
+    short i;
+
+    if (fileID == 0)
+        return 0;
+    for (i = 0; i < pan->nRows; i++) {
+        MMRow *r = &pan->row[i];
+
+        if (!r->adopted && r->fileID == fileID
+            && r->hostVRefNum == hostVRefNum
+            && pequal(r->fileName, picked))
+            return r;
+    }
+    return 0;
+}
+
+/*
  * A row made out of an open file, which is how a volume the panel did
  * not mount gets a name.
  *
@@ -2866,6 +2913,37 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
         }
         say(pan, image);
         return;
+    }
+
+    /*
+     * Already in the list, which is the one thing a second load of the
+     * same file can be.  Refused, and the row it is already on is
+     * SELECTED — the user asked for that image to be available and it is,
+     * so this is a non-event rather than an error.
+     *
+     * What it prevents is not untidiness.  Two rows carrying one identity
+     * break the matching everything downstream does by number: row_for_file
+     * returns the first, so the second row's volume would be attributed to
+     * the first — a row shown mounted on a drive it did not mount, and the
+     * other still offering Mount.  Decision 41's restore has it worse,
+     * since the driver's list would hold two identical entries and
+     * PBGetFCBInfo cannot tell them apart either.  "By number rather than
+     * by name" stops being safe the moment the number is not unique.
+     */
+    {
+        const unsigned char *picked =
+            pan->cap.cueName[0] != 0 ? pan->cap.cueName
+                                     : (const unsigned char *)nm;
+        MMRow *have = row_already_holding(pan, pan->cap.hostVRefNum,
+                                          pan->cap.fileID, picked);
+
+        if (have != 0) {
+            mm_mac_capture_close(&pan->cap);
+            pan->sel = (short)(have - pan->row);
+            say_c(pan, "That image is already loaded. "
+                       "Its row is selected.");
+            return;
+        }
     }
 
     r = row_add(pan);

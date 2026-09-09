@@ -883,6 +883,42 @@ serviced on all five.
 property of what this program had asked it for, and every number above
 that reads as a limit is a budget somebody chose.
 
+**WHAT STOPS IT NOW IS THE FINDER, AND THAT CHANGES WHERE TO LOOK.**
+Given sixteen slots and sixteen images, the floor mounts EIGHT and the
+ninth raises the Finder's own alert — *"There isn't enough Finder memory
+to work with the disk"* — after which the machine runs on. It is the
+same alert, word for word, that stopped MountImage at seven volumes on
+this machine. So the next volume is not bought with system heap, extent
+maps or reserve; it is bought with the Finder's memory, which this
+program does not own.
+
+**AND IT IS NOT THE AMOUNT OF MEMORY, which is what the alert's own
+wording invites you to conclude.** On System 6 without MultiFinder the
+Finder is simply the running application, so its heap is the application
+zone — which says a bigger machine should hold more volumes. It does
+not. The same build and the same sixteen images at **4 MB** stop at
+eight, with the same alert naming the same disk. Three extra megabytes
+bought nothing, and the hypothesis was written here before the run and
+is left in ruins by it on purpose: the reading is plausible, and the
+next person will have it too.
+
+*So the limit is fixed at boot, and what it is has not been
+established.* The candidate with arithmetic behind it is the **FCB
+table** — the System file's `'fcb '` resource, sized at boot and
+independent of RAM — because every mounted volume costs TWO open files:
+the image file `.MacMount` holds for the length of the mount, and the
+Desktop file the Finder opens on the volume. Eight volumes is sixteen
+FCBs, on top of the System, the Finder and anything else open. A guess,
+not a measurement. What would settle it is a boot disk with a larger
+`'fcb '`, and whether the ninth volume then arrives.
+
+*What this does NOT license is raising `sysz` to buy more volumes.* The
+system heap is not what the ninth mount ran out of, and growing it takes
+from the application zone for no gain.
+
+*Where:* the `sysz` in `mac/mm_cdev.r`; `VERIFIED.md` for the runs and
+for the volume window that shows eight mounted volumes are readable.
+
 **What decides the floor is the ALLOCATION, not the reserve.** A third
 slot needs 9180 bytes contiguous and the floor's largest free block is
 under that, so `NewPtrSysClear` refuses and Open comes down to two on its

@@ -2782,6 +2782,48 @@ distance is a measurement rather than a budget: six bytes of `sysz`, a
 ceiling taken off the machine instead of out of this file, and a gate
 that still decides.
 
+**EIGHT is where the machine stops, and the thing that stops it is the
+FINDER.** With everything at 16 — `MM_DRVR_MAX_MOUNTS`,
+`MM_DRVR_MAX_LOADED`, the panel and the drop queue — and a `sysz` of
+65536, `open -32 16`: sixteen slots granted, and the run mounted eight.
+The ninth put up the Finder's own alert,
+
+> There isn't enough Finder memory to work with the disk "Nineteen Char
+> Name!"
+
+and the machine ran on. That is **verbatim the alert that stopped
+MountImage at seven** in the differential above. So this program is now
+against somebody else's limit rather than its own: not the extent maps,
+not `MMDriver`, not the reserve.
+
+**And the volumes are READABLE with all eight up**, which is the half an
+icon does not prove: `Test Volume` opened in the Finder — padlock, *1
+item, 7K in disk, 778K available*, `Read Me` in the window — drawn from
+bytes read through `.MacMount` out of a file on another disk, at device
+offsets composed before the volume existed.
+
+*Which makes `MM_DRVR_MAX_MOUNTS` 8 well placed rather than cautious:*
+it is one below the number at which the floor's Finder objects, and a
+slot costs 1530 bytes of system heap whether anything mounts in it or
+not (decision 34).
+
+**AND IT IS NOT THE AMOUNT OF MEMORY, which was the obvious reading and
+is wrong.** "The Finder is the application zone on System 6, so a bigger
+machine holds more volumes" predicts that the ceiling moves with RAM.
+The same build and the same sixteen images were run at **4 MB**: eight
+volumes again, and the ninth again refused with the same alert naming
+the same disk. Three extra megabytes bought nothing.
+
+*So the limit is fixed at boot rather than sized from RAM*, and what it
+is has NOT been established. The leading candidate is the FCB table —
+the System file's `'fcb '` resource, which is RAM-independent, and every
+mount costs two open files: the image file `.MacMount` holds for the
+length of the mount, and the Desktop file the Finder opens on the
+volume. Eight volumes is sixteen, on top of the System, the Finder and
+whatever else is open. That is a guess with arithmetic behind it and not
+a measurement; what would settle it is a boot disk whose `'fcb '` is
+larger, and seeing whether the ninth volume arrives.
+
 *What is NOT claimed.* Every number here is the emulated Plus; no
 physical Macintosh has run any of it. And the eight-volume run used a
 `sysz` of 32768 where the shipped value is 24576, so what the shipping

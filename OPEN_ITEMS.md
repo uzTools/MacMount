@@ -238,6 +238,38 @@ already loaded, and it ends in the same loader.
 *Not the cause of 2.17* — those runs used two different files — but the
 same class of fault, an identity that stops discriminating.
 
+### 2.19 Greying Mount at capacity, instead of a box
+
+Today a mount past what the driver granted is refused at the point of
+action: `fBsyErr` comes back and the panel says *"Cannot mount any more
+images. Unmount one first and try again."* — one message with no number
+in it, which is decision 40's rule because the capacity varies.
+
+The alternative is to grey Mount when the selected row is unmounted and
+no slot is free, which is the panel's own idiom — Unload is already grey
+while the selected row's volume is up — and what the Human Interface
+Guidelines ask for. **It is a UI decision that has not been made**, and
+it is here rather than in the code so that it is not made by accident.
+
+What it would take, if it is made:
+
+- **The count comes from the driver, not from the rows.** The panel
+  reaches `dCtlStorage` directly (decision 41), so `maxMounts` and the
+  in-use slots are one read and nothing remembered. Counting its own
+  mounted rows would be a different number — volumes put up by MMProbe or
+  inherited from an earlier visit hold slots the panel has no row for.
+- **The reason goes beside the control** (decision 3) and carries no
+  number (decision 40). "Unmount one first" is the whole sentence.
+- **The box stays.** A slot is only one way a mount fails: the File
+  Manager can run out building the volume, the capture can fail, the file
+  can have moved. Greying removes the one refusal the panel can predict.
+
+And one thing it would buy the harness: `--fill` was built never to
+provoke the refusal, because `dismiss` may only be called by a step that
+knows a box is up. A greyed button makes a click past the limit do
+nothing instead of raising a modal, so a capacity run could keep clicking
+and photograph where it stopped.
+
 ### 2.14 The installer, above the floor
 
 `MacMount Installer` (`mac/mm_installer.c`) has been run on **System

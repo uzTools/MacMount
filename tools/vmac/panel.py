@@ -85,7 +85,9 @@ IMAGE_VOLUME = "MMTest"
 IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img",
                "D Test.img", "E Test.img", "F Test.img",
                "G Test.img", "H Test.img", "I Test.img",
-               "J Test.img", "K Test.img", "L Test.img")
+               "J Test.img", "K Test.img", "L Test.img",
+               "M Test.img", "N Test.img", "O Test.img",
+               "P Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target
@@ -1706,7 +1708,18 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         def step():
             mac.click(*LOAD_BTN[system])
             mac.shot("standard-file-%d" % (n + 1), settle=2.5)
-            mac.click(*sf_row(system, rows[n]), count=2)
+            if rows[n] < SF_VISIBLE_ROWS:
+                mac.click(*sf_row(system, rows[n]), count=2)
+            else:
+                # Past the rows the list shows.  Standard File selects on
+                # what is typed and scrolls it into view, the same answer
+                # type_text already gives for a System Folder of
+                # forty-three control panels -- and unlike a coordinate it
+                # does not care how many files the volume holds.  One
+                # letter is enough: the images are named to be unique in
+                # their first character.
+                mac.type_text(IMAGE_NAMES[n][0])
+                mac.key("Return")
             mac.shot("loaded-%d" % (n + 1), settle=3.0)
         return step
 
@@ -2364,7 +2377,13 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         for n in range(1, len(rows)):
             steps.append(("load%d" % (n + 1), load_nth(n)))
             steps.append(("mount%d" % (n + 1), mount_nth(n)))
-        return steps + [("desktop", all_on_desktop), ("log", log_app)]
+        # And OPEN one of them, because "mounted" is an icon and
+        # "readable" is a window: everything the Finder draws in it came
+        # through .MacMount, out of a file on another disk, at device
+        # offsets composed before the volume existed.  With every other
+        # volume still up, which is the whole point of doing it here.
+        return steps + [("desktop", all_on_desktop),
+                        ("volume", open_volume), ("log", log_app)]
 
     if minrep_only:
         # The smallest sequences that could bomb System 7 (OPEN_ITEMS
@@ -2772,7 +2791,7 @@ def sf_row(system, n):
 SF_VISIBLE_ROWS = 9
 
 
-def image_rows(volume, names=IMAGE_NAMES, invisible=()):
+def image_rows(volume, names=IMAGE_NAMES, invisible=(), typed=False):
     """Which rows of Standard File's list the images will be on.
 
     Derived from what is on the volume rather than written down, and the
@@ -2807,7 +2826,13 @@ def image_rows(volume, names=IMAGE_NAMES, invisible=()):
     # the image it belongs to — "A Test.cue" before "A Test.img" — so the
     # rows are looked up rather than counted off.  They still have to be
     # on the screen without scrolling.
-    if max(rows) >= SF_VISIBLE_ROWS:
+    # A row past the last visible one cannot be CLICKED, and a click
+    # computed for it lands on whatever is below the list -- which is the
+    # mistake row_click made in the panel's own list and cost four runs.
+    # `typed` says the caller will find the file by typing its name
+    # instead, which is Standard File's own answer and does not care how
+    # long the folder is.
+    if not typed and max(rows) >= SF_VISIBLE_ROWS:
         raise SystemExit("panel: %s is row %d, past the %d the list shows"
                          % (names[rows.index(max(rows))], max(rows),
                             SF_VISIBLE_ROWS))
@@ -3750,7 +3775,10 @@ def main():
         # on this volume would have to count the folder.
         rows = [0, 1]
     else:
-        rows = image_rows(imgvol, names, invisible=("Desktop",))
+        # `typed` once there are more images than Standard File shows:
+        # load_nth types the name for those rows instead of clicking.
+        rows = image_rows(imgvol, names, invisible=("Desktop",),
+                          typed=len(names) > SF_VISIBLE_ROWS)
 
     # And WHICH ICON the sheet is, for the run that deletes it.  Off the
     # volume's own listing rather than off a coordinate table: the window
