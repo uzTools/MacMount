@@ -2127,7 +2127,7 @@ the slot comes back.
 | a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — the row reads "2352-byte CD track, ISO 9660, 46K" and the line under the list "Tracks: 1 data, 2-3 audio, 0:02", whole (M76) | — |
 | a sheet with more tracks than a disc can have | `cd_over99.cue` — 105 tracks, kept as 99: loads, and the row is the one above character for character | — |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, "Tracks: unknown (choose the .cue file)" | — |
-| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue` — the sheet, not the file picked — with "46K" and the track line | — |
+| the same disc, sheet found beside it | `cd_mixed_2352.bin` picked alone — the row reads `cd_mixed_2352.cue` — the sheet, not the file picked — with "2352-byte CD track, ISO 9660, 46K", and the line under the list "Tracks: 1 data, 2-3 audio, 0:02" (M76) | — |
 | the same, and the sheet DELETED between two visits | the row is gone when the panel reopens; the ring says `loaded 1` then `loaded 0` | — |
 | a disc ripped one file per track | `cd_split_data.cue` — "Tracks: 1 data, 2-3 audio elsewhere" | — |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — |
@@ -2137,16 +2137,29 @@ the slot comes back.
 | **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file round a real MFS volume: `BCS•Utilities 3`, 11 items, 382K in disk, padlocked | — |
 | **a real DART archive** | `fixtures/real/Studio8_Program.dart` — "DART: compressed, cannot be mounted. Nothing was loaded." | — |
 
-**The track sentence has a line of its own again, and two of these rows
-have been re-photographed on it.** It had one on the single-image panel,
-lost it to the list — where it was appended to a row and cut off every
-time — and has one under the buttons since M76. One `--gallery` run on
-**System 6.0.8 at the 1 MB floor** holds all three states, each row
-selected in turn as it was loaded: `cd_mixed_2352.cue` with "Tracks: 1
-data, 2-3 audio, 0:02", the same disc's `.bin` with no sheet beside it
-with "Tracks: unknown (choose the .cue file)" — the longest form there
-is, and it fits — and `hfs_800k.img` with the line **blank**, which is
-what a floppy image has to say about its tracks.
+**The track sentence has a line of its own again, and three of these
+rows have been re-photographed on it.** It had one on the single-image
+panel, lost it to the list — where it was appended to a row and cut off
+every time — and has one under the buttons since M76. One `--gallery`
+run on **System 6.0.8 at the 1 MB floor** holds all three states, each
+row selected in turn as it was loaded: `cd_mixed_2352.cue` with "Tracks:
+1 data, 2-3 audio, 0:02"; the same disc's `.bin` with **no sheet its
+name could reach**, with "Tracks: unknown (choose the .cue file)", which
+is the longest form there is and fits with room to spare; and
+`hfs_800k.img` with the line **blank**, which is what a floppy image has
+to say about its tracks.
+
+*That middle row is the "without its sheet" case and not a failure of
+decision 30a, which is a distinction worth writing down because it is
+invisible in the photograph.* The sheet beside an image is found by
+NAME — `sibling_cue_name` puts `.cue` on the picked file's stem — and
+this harness lays its images down as `A Test.img` and `B Test.img`, so
+the derived `B Test.cue` is not there and the row gets the whole 646K
+file as its first track. **The 30a case was run separately and is the
+row above:** `--image-name cd_mixed_2352.bin` with `cd_mixed_2352.cue`
+beside it under its own name, where the derivation lands, the sheet
+names that very file back, and the row comes up called
+`cd_mixed_2352.cue` with 46K and the track line whole.
 
 **And the same run on System 7.0.1**, two of the three rows, which is
 where the bottom edge is worth photographing: System 6 draws our items
@@ -2156,7 +2169,7 @@ Whole on both, with white under it on both — one rectangle, two systems,
 which is the claim the `nrct` makes and the thing a line at y=240 could
 have broken.
 
-**The other three "Tracks:" quotes in this table were read off a ROW and
+**The other two "Tracks:" quotes in this table were read off a ROW and
 have not been re-photographed since.** They date from between the two
 lines, so read them as what the panel composes rather than as what a user
 saw.

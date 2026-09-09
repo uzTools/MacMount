@@ -2718,11 +2718,15 @@ their own items at `initDev`; neither number is repeated in the code.
 *Runs:* `panel.py --gallery` on **System 6.0.8 at the 1 MB floor**, three
 images loaded one after the other so that each is selected in turn:
 `cd_mixed_2352.cue`, with "Tracks: 1 data, 2-3 audio, 0:02"; the same
-disc's `.bin` with no sheet beside it, with "Tracks: unknown (choose the
-.cue file)", which is the longest form the sentence has and fits in the
-line with room to spare; and `hfs_800k.img`, where the line is blank.
-Every row above them ends at "46K" or "800K" with no ellipsis, which is
-the other half of it. **The same run on System 7.0.1**, two rows of the
+disc's `.bin` under a name no sheet on the volume answers to, with
+"Tracks: unknown (choose the .cue file)", which is the longest form the
+sentence has and fits in the line with room to spare; and
+`hfs_800k.img`, where the line is blank. Every row above them ends at
+"46K" or "800K" with no ellipsis, which is the other half of it. And a
+fourth run for decision 30a, since that middle row is not it: the `.bin`
+picked under **its own name** with `cd_mixed_2352.cue` beside it, where
+`sibling_cue_name`'s derivation lands and the row comes up named for the
+sheet, 46K, with the track line whole. **The same run on System 7.0.1**, two rows of the
 three, because that is where this line is the last thing inside the
 panel's own window rather than inside the Control Panel's — whole on
 both, with white under it on both. `./ci.sh` green, 405,919 checks.
