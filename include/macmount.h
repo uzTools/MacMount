@@ -1520,6 +1520,32 @@ typedef struct {
 MMStatus mm_dart_parse(const uint8_t *buf, uint32_t len, uint32_t avail,
                        MMDartHeader *out);
 
+/*
+ * One block of DART's "fast" method, expanded into a buffer the caller
+ * owns.  A stream of signed 16-bit counts: positive n means n literal
+ * words follow, negative n means the next word repeated -n times.  The
+ * unit is the word, here and in the block table, and it is NOT the word
+ * for the "best" method — see ARCHAEOLOGY.md.
+ *
+ * WHERE THIS MAY RUN, because it is the first decoder in the program and
+ * the rule has to be stated once.  It expands at MOUNT, in application
+ * context, into memory the caller allocated: never in driver context,
+ * where there is no allocating, and never on the read path, where an
+ * unbounded amount of work inside a Prime call is a File Manager kept
+ * waiting.  The map gains no decode step and mm_map_locate is unchanged —
+ * what comes out is laid out exactly as a stored archive's payload is, 40
+ * sectors then their 40 tags, so the VExtent that describes one describes
+ * the other.
+ *
+ * Both ends are exact.  dstLen bytes are produced and srcLen consumed, or
+ * the block is refused: kMMErrTruncated where the stream runs out,
+ * kMMErrCorrupt where it overruns, leaves bytes over, or carries a zero
+ * count.  A partial expansion is decision 19's failure arriving through a
+ * codec — it would mount and look like a working volume.
+ */
+MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
+                            uint8_t *dst, uint32_t dstLen);
+
 /* ------------------------------------------------------------------ */
 /* MacBinary                                                           */
 /* ------------------------------------------------------------------ */

@@ -618,6 +618,219 @@ void test_dart(void)
 
 /* ------------------------------------------------------------------ */
 
+/* A signed count, big-endian, into a stream under construction. */
+static uint32_t rle_count(uint8_t *p, int32_t n)
+{
+    uint32_t v = (uint32_t)((n < 0) ? (n + 65536) : n);
+
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)(v & 0xFFu);
+    return 2u;
+}
+
+/*
+ * DART's "fast" method.
+ *
+ * The synthetic half is the cases that almost pass — a stream that stops
+ * one word short, one that runs one word long, one that leaves bytes over
+ * — because those are what a partial expansion would come from, and a
+ * partial expansion mounts and looks like a working volume.
+ *
+ * The real half is the only thing that says this codec is DART's rather
+ * than ours: 40 blocks of an 800K program disk from 1990, every one of
+ * which must produce exactly 20960 bytes and consume exactly its table
+ * entry, with the archive consumed to its last byte.  The oracle for the
+ * CONTENT is HFS itself — "BD" at byte 1024, where the master directory
+ * block has to be — because a decoder that is merely self-consistent
+ * produces the right number of wrong bytes.
+ */
+void test_dart_rle(void)
+{
+    uint8_t   src[64], dst[64];
+    uint8_t  *big, *out, *raw;
+    uint32_t  n, len, i, off;
+
+    /* ---- Literals. ---- */
+    n = rle_count(src, 3);
+    memcpy(src + n, "abcdef", 6);
+    n += 6u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 6), kMMOk);
+    CHECK(memcmp(dst, "abcdef", 6) == 0);
+
+    /* ---- A repeat, and the word is the unit. ---- */
+    n = rle_count(src, -4);
+    memcpy(src + n, "xy", 2);
+    n += 2u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 8), kMMOk);
+    CHECK(memcmp(dst, "xyxyxyxy", 8) == 0);
+
+    /* ---- Both, in one stream. ---- */
+    n  = rle_count(src, 1);
+    memcpy(src + n, "ab", 2);
+    n += 2u;
+    n += rle_count(src + n, -2);
+    memcpy(src + n, "cd", 2);
+    n += 2u;
+    n += rle_count(src + n, 1);
+    memcpy(src + n, "ef", 2);
+    n += 2u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 8), kMMOk);
+    CHECK(memcmp(dst, "abcdcdef", 8) == 0);
+
+    /* ---- Short: the stream stops inside its own literal run. ---- */
+    n = rle_count(src, 3);
+    memcpy(src + n, "abcd", 4);
+    n += 4u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 6), kMMErrTruncated);
+
+    /* ---- Short: a repeat count with no word after it. ---- */
+    n = rle_count(src, -4);
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 8), kMMErrTruncated);
+
+    /* ---- Short: the destination is not filled and the source is out. ---- */
+    n = rle_count(src, 1);
+    memcpy(src + n, "ab", 2);
+    n += 2u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 8), kMMErrTruncated);
+
+    /* ---- Long: one word more than the block holds. ---- */
+    n = rle_count(src, 4);
+    memcpy(src + n, "abcdefgh", 8);
+    n += 8u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 6), kMMErrCorrupt);
+
+    /* ---- Long: the block is filled and the entry says there is more. ---- */
+    n = rle_count(src, 3);
+    memcpy(src + n, "abcdef", 6);
+    n += 6u;
+    n += rle_count(src + n, 1);
+    memcpy(src + n, "gh", 2);
+    n += 2u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 6), kMMErrCorrupt);
+
+    /* ---- A zero count: two bytes in, nothing out, and it would spin. ---- */
+    n  = rle_count(src, 0);
+    n += rle_count(src + n, 3);
+    memcpy(src + n, "abcdef", 6);
+    n += 6u;
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 6), kMMErrCorrupt);
+
+    /* ---- Odd lengths, which is what a table read in bytes produces. ---- */
+    n = rle_count(src, 3);
+    memcpy(src + n, "abcdef", 6);
+    n += 6u;
+    CHECK_EQ(mm_dart_rle_expand(src, n - 1u, dst, 6), kMMErrParam);
+    CHECK_EQ(mm_dart_rle_expand(src, n, dst, 5), kMMErrParam);
+    CHECK_EQ(mm_dart_rle_expand(0, n, dst, 6), kMMErrParam);
+    CHECK_EQ(mm_dart_rle_expand(src, n, 0, 6), kMMErrParam);
+
+    /*
+     * The largest count there is.  0x8000 is -32768, which is the one
+     * value where negating the count in 16 bits gives the count back, so
+     * it is the case a decoder gets wrong by being written the obvious
+     * way — and it asks for 65536 bytes, which is more than a DART block
+     * and therefore refused for THAT reason at a real block size.
+     */
+    big = (uint8_t *)malloc(65536);
+    CHECK(big != 0);
+    if (big) {
+        n = rle_count(src, -32768);
+        memcpy(src + n, "zw", 2);
+        n += 2u;
+        CHECK_EQ(mm_dart_rle_expand(src, n, big, 65536), kMMOk);
+        CHECK(big[0] == 'z' && big[1] == 'w');
+        CHECK(big[65534] == 'z' && big[65535] == 'w');
+        CHECK_EQ(mm_dart_rle_expand(src, n, big, MM_DART_BLOCK_BYTES),
+                 kMMErrCorrupt);
+        free(big);
+    }
+
+    /* ---- And the archive nobody here wrote. ---- */
+    if (!fixture_exists("real/Studio8_Program.dart"))
+        return;
+
+    raw = fixture_load("real/Studio8_Program.dart", &len);
+    if (!raw)
+        return;
+
+    {
+        MMDartHeader h;
+
+        CHECK_EQ(mm_dart_parse(raw, len < 256u ? len : 256u, len, &h), kMMOk);
+        CHECK_EQ(h.compression, (uint8_t)kMMDartFast);
+        CHECK_EQ(h.diskKB, 800);
+        CHECK_EQ(h.blocks, 40);
+        CHECK_EQ(h.allStored, 0);
+
+        out = (uint8_t *)malloc((size_t)h.blocks * MM_DART_BLOCK_BYTES);
+        CHECK(out != 0);
+        if (out) {
+            off = h.headerBytes;
+            for (i = 0; i < h.blocks; i++) {
+                uint32_t entry = ((uint32_t)raw[4u + 2u * i] << 8)
+                               | (uint32_t)raw[5u + 2u * i];
+                uint8_t *slot  = out + (uint32_t)i * MM_DART_BLOCK_BYTES;
+                uint32_t bytes;
+
+                if (entry == MM_DART_STORED || entry == MM_DART_BLOCK_BYTES) {
+                    bytes = MM_DART_BLOCK_BYTES;
+                    CHECK(len - off >= bytes);
+                    memcpy(slot, raw + off, bytes);
+                } else {
+                    /* Words, not bytes.  This is the reading the
+                       arithmetic closed on — ARCHAEOLOGY.md. */
+                    bytes = entry * 2u;
+                    CHECK(len - off >= bytes);
+                    CHECK_EQ(mm_dart_rle_expand(raw + off, bytes, slot,
+                                                MM_DART_BLOCK_BYTES), kMMOk);
+                }
+                off += bytes;
+            }
+
+            /* Consumed to the last byte: the table and the stream agree
+               about the whole archive, not merely about each block. */
+            CHECK_EQ(off, len);
+
+            /* The master directory block, where HFS has to have put it. */
+            CHECK(out[1024] == 0x42 && out[1025] == 0x44);
+
+            /*
+             * And against the spike's own output, where it is still on
+             * the disk: 40 sectors of data then their 40 tags, per block,
+             * which is the layout a stored archive has and therefore the
+             * layout the existing VExtent already describes.
+             */
+            if (fixture_exists("real/Studio8_Program.dart.data")
+                && fixture_exists("real/Studio8_Program.dart.tags")) {
+                uint32_t dlen, tlen;
+                uint8_t *data = fixture_load("real/Studio8_Program.dart.data",
+                                             &dlen);
+                uint8_t *tags = fixture_load("real/Studio8_Program.dart.tags",
+                                             &tlen);
+
+                if (data && tags) {
+                    CHECK_EQ(dlen, (uint32_t)h.blocks * MM_DART_BLOCK_DATA);
+                    CHECK_EQ(tlen, (uint32_t)h.blocks * 480u);
+                    for (i = 0; i < h.blocks; i++) {
+                        uint8_t *slot = out + (uint32_t)i * MM_DART_BLOCK_BYTES;
+
+                        CHECK(memcmp(slot, data + (uint32_t)i * MM_DART_BLOCK_DATA,
+                                     MM_DART_BLOCK_DATA) == 0);
+                        CHECK(memcmp(slot + MM_DART_BLOCK_DATA,
+                                     tags + (uint32_t)i * 480u, 480u) == 0);
+                    }
+                }
+                free(data);
+                free(tags);
+            }
+            free(out);
+        }
+    }
+    free(raw);
+}
+
+/* ------------------------------------------------------------------ */
+
 void test_macbinary(void)
 {
     uint8_t           h[MM_MACBINARY_HEADER_BYTES];
