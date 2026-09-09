@@ -145,8 +145,13 @@
  * `drvr_block` in mac/mm_mac.c, and MACOS-NOTES.md for what that
  * failure is.
  *
- * TWELVE, and it is chosen for SWAPPING rather than for capacity — the
- * two numbers are independent and this one must never be the smaller.
+ * TWENTY-FOUR, and it is chosen for SWAPPING rather than for capacity —
+ * the two numbers are independent and this one must never be the
+ * smaller.  Three times MM_DRVR_MAX_MOUNTS, which is a ratio and not a
+ * measurement; what was measured is that it costs nothing, since the
+ * floor still grants all eight slots with the list at this size
+ * (`VERIFIED.md`) — 24 entries are 1824 bytes against twelve's 912, and
+ * a slot is 1530.
  * A loaded row is a location and an identity, 76 bytes; a mount slot is
  * a whole MMExtentMap, 1530.  So the thing that saves the user a trip
  * through Standard File costs a twentieth of the thing that puts a
@@ -163,7 +168,7 @@
  * driver, which is how six came to bound four without anybody choosing
  * it.  You can only mount a row you have loaded.
  */
-#define MM_DRVR_MAX_LOADED 12
+#define MM_DRVR_MAX_LOADED 24
 
 /*
  * The list may not be shorter than the mounts.  A typedef rather than a

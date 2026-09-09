@@ -2770,12 +2770,20 @@ from the resource file, beside the pitch it already derived, and
 scrolls the selection into view, so it sits at the last visible slot.
 
 **And what the SHIPPING build answers, with all of it in place** —
-`MM_DRVR_MAX_MOUNTS` 8, the cdev's own `sysz` of 24576, a System Folder
-holding System, Finder and MacMount: **`open -32 7`**. It asks for
-eight, the block for eight is 16830 bytes, and Open comes down one
-rather than leave the heap without the reserve — the gate doing exactly
-what decision 40 built it to do, on its own, with no constant naming
-the number. Mounted, read, clean shutdown.
+`MM_DRVR_MAX_MOUNTS` 8, `MM_DRVR_MAX_LOADED` 24, the cdev's own `sysz`
+of 32768, a System Folder holding System, Finder and MacMount:
+**`open -32 8`**, and **eight volumes mounted** — drives 7 to 14, one of
+them opened in the Finder with the other seven up, clean shutdown.
+
+*The value of the `sysz` is that eighth slot and nothing else.* A growth
+of 8192 grants seven and a growth of 16384 grants eight, so 32768 is
+16384 wanted plus the 16384 toll. It was 24576 for part of a day, which
+granted seven — the gate coming down on its own rather than failing,
+which is what it is for.
+
+*And 24 rows cost nothing*, which is what decision 34 asks to be shown
+rather than assumed: the list went 12 → 24, the block's base grew by 912
+bytes, and the floor still granted all eight slots.
 
 Seven where the floor answered two this morning, and every step of the
 distance is a measurement rather than a budget: six bytes of `sysz`, a

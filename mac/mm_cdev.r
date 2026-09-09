@@ -527,17 +527,25 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * plus a toll, and asking for less than the toll asks for nothing at
  * all.
  *
- * WHAT WE WANT IS SMALL, and the number is a margin rather than a
- * measurement.  The floor answers FOUR slots on a growth of 16384, of
- * 8192 and of 4096 alike, and TWO on a growth of nothing — so anything
- * over about three kilobytes buys the whole of what this build can use,
- * MM_DRVR_MAX_MOUNTS being 4.  8192 is asked for because the growth a
- * given machine needs is a property of ITS heap layout, which varies
- * with the ROM, the System and whatever else is installed, and the
- * failure mode of asking too little is silent: one mount slot fewer,
- * with nothing said.  Asking for MORE than this buys capacity the
- * driver would refuse, and spends the application zone the Finder
- * lives in to do it.
+ * WHAT IT IS FOR is the eighth mount slot, and the value is that and
+ * nothing more.  A slot block of n is 4590 + 1530n, so eight is 16830
+ * and has to leave MM_DRVR_HEAP_RESERVE behind it; measured at the 1 MB
+ * floor, a growth of 16384 grants eight and a growth of 8192 grants
+ * seven.  32768 is therefore 16384 asked for and 16384 paid in toll.
+ *
+ * ASKING FOR MORE BUYS NOTHING, and that is measured rather than
+ * assumed.  It cannot buy slots: MM_DRVR_MAX_MOUNTS is 8 and Open never
+ * asks for more.  And it cannot buy VOLUMES — the ninth mount at the
+ * floor is refused by the Finder ("There isn't enough Finder memory to
+ * work with the disk"), which is not our heap and does not move with
+ * RAM: the same run at 4 MB stops at eight too (MACOS-NOTES.md).  So a
+ * bigger number here would spend the application zone for nothing.
+ *
+ * ASKING FOR LESS FAILS SILENTLY, which is why there is a margin at
+ * all: the growth a given machine needs is a property of ITS heap
+ * layout — the ROM, the System, whatever else is installed — and a
+ * request that falls short is not refused or reported.  It is one mount
+ * slot fewer, with nothing said.
  *
  * The 'INIT' is one RTS.  It is here because the loader reads 'sysz' off
  * a file it is about to load an INIT out of, and a file with no INIT
@@ -549,7 +557,7 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * and leave nothing behind.
  */
 data 'sysz' (0) {
-    $"0000 6000"                /* 24576: 8192 for us, 16384 the toll  */
+    $"0000 8000"                /* 32768: 16384 for us, 16384 the toll */
 };
 
 data 'INIT' (0, "MacMount heap", purgeable) {
