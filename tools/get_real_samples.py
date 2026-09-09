@@ -224,15 +224,17 @@ SAMPLES = [
         # rips of one real disc have to produce the SAME VOLUME BYTES, and
         # that is a claim about the format rather than about us.
         #
-        # AND TODAY IT IS REFUSED, which is why it is worth having.  The
-        # partition starts at byte 4608 because this disc's map counts in
-        # 512-byte device blocks, and 4608 is not a multiple of the 2048
-        # bytes of payload a 2352-byte sector carries — so detection takes
-        # the alignment branch in mm_detect.c and returns kMMErrUnsupported
-        # for a disc whose flat rip mounts.  The comment there reasons that
-        # "a CD's device block size is 2048, which divides its payload
-        # exactly"; this disc says otherwise, and VExtent.sectorSkew was
-        # built to describe exactly this.  OPEN_ITEMS.md has it.
+        # AND IT WAS REFUSED WHEN IT ARRIVED, which is why it is worth
+        # having.  The partition starts at byte 4608 because this disc's
+        # map counts in 512-byte device blocks, and 4608 is not a multiple
+        # of the 2048 bytes of payload a 2352-byte sector carries — so
+        # detection took an alignment branch and returned kMMErrUnsupported
+        # for a disc whose flat rip mounts.  The comment there reasoned
+        # that "a CD's device block size is 2048, which divides its payload
+        # exactly"; this disc said otherwise.  It emits the remainder as
+        # VExtent.sectorSkew now, which is what that field was built for,
+        # and test_detect_real compares the whole volume through both rips
+        # — 213093 blocks, no mismatches.
     ),
     (
         "imac-cards-casino.cue",

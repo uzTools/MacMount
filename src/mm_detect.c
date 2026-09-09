@@ -78,7 +78,8 @@ static MMStatus read_logical(const MMReader *r, const MMExtentMap *map,
 
 static MMStatus geom_map(uint32_t fileOffset, uint32_t payloadBytes,
                          uint16_t sectorSize, uint16_t dataOffset,
-                         uint16_t dataLength, MMExtentMap *map)
+                         uint16_t dataLength, uint16_t skew,
+                         MMExtentMap *map)
 {
     MMImageInfo tmp;
 
@@ -88,6 +89,7 @@ static MMStatus geom_map(uint32_t fileOffset, uint32_t payloadBytes,
     tmp.sectorSize    = sectorSize;
     tmp.dataOffset    = dataOffset;
     tmp.dataLength    = dataLength;
+    tmp.payloadSkew   = skew;
     return mm_build_map(&tmp, map);
 }
 
@@ -207,7 +209,7 @@ static MMStatus detect_524(const MMReader *r, uint32_t base, uint32_t avail,
        built its geometry yet, and does that with what this settles. */
     for (i = 0; i < 2; i++) {
         if (geom_map(base, sectors * MM_VBLOCK_BYTES, TAG_SECTOR_BYTES,
-                     kTagAt[i], MM_VBLOCK_BYTES, &work->map) != kMMOk)
+                     kTagAt[i], MM_VBLOCK_BYTES, 0, &work->map) != kMMOk)
             continue;
         if (!volume_has_mac_fs(r, &work->map, scratch))
             continue;
@@ -829,7 +831,7 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
     }
 
     st = geom_map(info->payloadOffset, info->payloadBytes, info->sectorSize,
-                  info->dataOffset, info->dataLength, map);
+                  info->dataOffset, info->dataLength, 0, map);
     if (st != kMMOk)
         return st;
 
@@ -869,24 +871,38 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
                 lenBytes = volBytes - startBytes;
 
             /*
-             * The partition has to begin on a sector boundary in the
-             * file.  For a raw image that is free; for a 2352-byte track
-             * it holds because a CD's device block size is 2048, which
-             * divides its payload exactly.  Refusing the alternative
-             * beats emitting an extent whose fileOffset lands in the
-             * middle of an ECC field.
+             * Where the partition begins, which need not be on a payload
+             * boundary and used to have to be.
+             *
+             * A partition map counts in the DEVICE block size its driver
+             * descriptor record declares, and that is the disc's own
+             * number rather than the ripper's: Toast 3.0 wrote 512 on a
+             * disc whose sectors are 2048 of payload inside 2352, so
+             * `Apple_HFS` at block 9 is byte 4608 and 4608 % 2048 is 512.
+             * The refusal that stood here read that as an alignment we
+             * could not express — and decision 20 changed the map's unit
+             * to bytes precisely so that all three cases are describable:
+             * a boundary on a block, inside a block, or inside a payload.
+             * This is the third, arriving on a real disc.
+             *
+             * So the address splits in two.  payloadOffset moves by whole
+             * SECTORS to the one containing the first byte, and what is
+             * left over is the skew — how far into that payload the
+             * volume starts, which is exactly what VExtent.sectorSkew is
+             * for.  What must not happen instead is rounding the offset
+             * down to the payload below: that hands back a volume
+             * beginning 512 bytes early, which is decision 19 with the
+             * sign flipped.
              */
-            if ((startBytes % info->dataLength) != 0)
-                return kMMErrUnsupported;
-
             info->partIndex     = chosen;
             info->payloadOffset += (startBytes / info->dataLength)
                                  * (uint32_t)info->sectorSize;
+            info->payloadSkew   = (uint16_t)(startBytes % info->dataLength);
             info->payloadBytes  = lenBytes;
 
             st = geom_map(info->payloadOffset, info->payloadBytes,
                           info->sectorSize, info->dataOffset,
-                          info->dataLength, map);
+                          info->dataLength, info->payloadSkew, map);
             if (st != kMMOk)
                 return st;
         }

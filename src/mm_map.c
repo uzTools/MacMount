@@ -27,6 +27,10 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
         return kMMErrParam;
     if (info->payloadBytes < MM_VBLOCK_BYTES)
         return kMMErrParam;
+    /* A skew is a position INSIDE a payload.  At dataLength it is the next
+       payload's first byte and the caller has done the division wrong. */
+    if (info->payloadSkew >= info->dataLength)
+        return kMMErrParam;
 
     blocks = info->payloadBytes / MM_VBLOCK_BYTES;
     if (blocks == 0)
@@ -49,13 +53,27 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
     /* fileOffset is the extent's first byte, so it is the first PAYLOAD
        byte — past the sync and header of a 2352-byte sector, not the
        start of the sector.  dataOffset is kept for what it says about the
-       format; the read arithmetic has already absorbed it. */
+       format; the read arithmetic has already absorbed it.  The skew is
+       part of that address either way: it is how far into the payload the
+       volume starts. */
     map->extent[0].fileOffset = info->payloadOffset
-                              + (uint32_t)info->dataOffset;
+                              + (uint32_t)info->dataOffset
+                              + (uint32_t)info->payloadSkew;
     map->extent[0].sectorSize = info->sectorSize;
     map->extent[0].dataOffset = info->dataOffset;
     map->extent[0].dataLength = info->dataLength;
-    map->extent[0].sectorSkew = 0;      /* one extent, so it starts aligned */
+    /*
+     * And the skew is REMEMBERED only where there are gaps for it to
+     * count against.  mm_map_locate divides sectorSkew + rel by dataLength
+     * to find how many sync-header-ECC gaps have been crossed; where the
+     * payload is the whole sector there are none, the gap term is zero,
+     * and the skew has already been spent in fileOffset above.  Carrying
+     * it as well would be two maps describing one volume, which is what
+     * mm_map_validate rejects a flat extent's non-zero skew for.
+     */
+    map->extent[0].sectorSkew =
+        (info->dataOffset == 0 && info->dataLength == info->sectorSize)
+            ? 0 : info->payloadSkew;
     map->count      = 1;
     map->totalBytes = blocks * MM_VBLOCK_BYTES;
 

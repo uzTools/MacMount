@@ -731,6 +731,100 @@ void test_detect_geometry(void)
     volume_matches("cd_mode1_2448.bin", "iso_basic.iso");
 }
 
+/*
+ * The same comparison between two files neither of which will fit in a
+ * buffer, read through both maps at once.
+ *
+ * volume_matches proves a geometry against a reference this repository
+ * laid out, which is a check that can only agree with itself about what a
+ * disc IS.  This one takes two rips of ONE REAL DISC — the same pressing,
+ * read flat and read whole-sector — and requires the volume to come out
+ * byte for byte the same through both.  Nothing synthetic can make that
+ * claim: it is about the format rather than about us.
+ *
+ * Streamed rather than loaded for the reason file_read exists at all: the
+ * pair is 235 MB, and the suite runs 32-bit and inside qemu-m68k where
+ * the whole address space is 32 bits.  Nothing is held but two buffers.
+ */
+static void volume_matches_big(const char *name, const char *reference)
+{
+    static uint8_t   bufA[8192], bufB[8192];
+    static MMExtentMap mapA, mapB;
+    uint8_t     scratch[MM_SCRATCH_MIN];
+    FileImage   ia, ib;
+    MMReader    ra, rb;
+    MMImageInfo info;
+    uint32_t    done;
+    int         ok = 1;
+
+    if (!file_reader_open(&ia, name, &ra))
+        return;
+    if (!file_reader_open(&ib, reference, &rb)) {
+        file_reader_close(&ia);
+        return;
+    }
+
+    CHECK_EQ(mm_detect(&ra, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+    CHECK_EQ(mm_build_map(&info, &mapA), kMMOk);
+    CHECK_EQ(mm_detect(&rb, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+    CHECK_EQ(mm_build_map(&info, &mapB), kMMOk);
+
+    /* Two rips of one disc expose one volume, so this is the first thing
+       that has to agree: a shorter volume through one of them is decision
+       19 arriving as a rip rather than as a map. */
+    CHECK_EQ(mapA.totalBytes, mapB.totalBytes);
+
+    for (done = 0; ok && done < mapA.totalBytes && done < mapB.totalBytes; ) {
+        uint32_t offA, offB, contigA, contigB, take;
+
+        if (mm_map_locate(&mapA, done, &offA, &contigA) != kMMOk
+            || mm_map_locate(&mapB, done, &offB, &contigB) != kMMOk) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "%s against %s: no extent at %lu", name, reference,
+                         (unsigned long)done);
+            ok = 0;
+            break;
+        }
+
+        take = (contigA < contigB) ? contigA : contigB;
+        if (take > sizeof bufA)
+            take = (uint32_t)sizeof bufA;
+        if (take > mapA.totalBytes - done)
+            take = mapA.totalBytes - done;
+
+        if (take == 0
+            || file_read(&ia, offA, bufA, take) != kMMOk
+            || file_read(&ib, offB, bufB, take) != kMMOk) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "%s against %s: read failed at %lu", name,
+                         reference, (unsigned long)done);
+            ok = 0;
+            break;
+        }
+
+        if (memcmp(bufA, bufB, take) != 0) {
+            uint32_t b;
+
+            for (b = 0; b * 512u < take; b++) {
+                if (memcmp(bufA + b * 512u, bufB + b * 512u, 512u) != 0)
+                    break;
+            }
+            mm_test_fail(__FILE__, __LINE__,
+                         "%s against %s: volume block %lu differs", name,
+                         reference, (unsigned long)((done / 512u) + b));
+            ok = 0;
+            break;
+        }
+        done += take;
+    }
+
+    if (ok)
+        mm_test_checks++;
+
+    file_reader_close(&ib);
+    file_reader_close(&ia);
+}
+
 /* ------------------------------------------------------------------ */
 
 /*
@@ -1489,34 +1583,71 @@ void test_detect_real(void)
      * itself, where two rips of one real disc have to produce the same
      * volume.
      *
-     * AND TODAY IT DOES NOT GET THAT FAR.  Detection reads the whole CD
-     * sector correctly — 2352 with 2048 of payload at offset 16 — and
-     * finds the same two-entry map and the same total, then refuses:
-     * the HFS partition starts at byte 4608, this disc's map counts in
-     * 512-byte device blocks, and 4608 is not a multiple of 2048.  The
-     * branch that says so reasons that "a CD's device block size is 2048,
-     * which divides its payload exactly", and this disc is the
-     * counter-example.
+     * IT USED TO BE REFUSED HERE, and the refusal was the last alignment
+     * refusal in the program.  Detection reads the whole CD sector
+     * correctly — 2352 with 2048 of payload at offset 16 — and finds the
+     * same two-entry map; then the partition branch required the
+     * partition to begin on a whole payload, reasoning that "a CD's
+     * device block size is 2048, which divides its payload exactly".
+     * This disc is the counter-example: Toast 3.0 wrote a map counting in
+     * 512-byte device blocks, so Apple_HFS begins at byte 4608 and
+     * 4608 % 2048 is 512.
      *
-     * The refusal is asserted rather than skipped because it is the
-     * behaviour that ships, and VExtent.sectorSkew is what would change
-     * it — a deliberate change, which this test should then be made to
-     * fail by.  OPEN_ITEMS.md carries it.
+     * What it emits now is that 512 as the skew.  payloadOffset is the
+     * sector CONTAINING byte 4608 — sector 2, at file byte 4704 — and the
+     * extent's first byte is 4704 + 16 + 512.  Decision 20 changed the
+     * map's unit to bytes so that a boundary inside a payload is
+     * describable, and this is the first real disc to need it.
      */
     if (fixture_exists("real/imac-cards-casino.bin")) {
         CHECK_EQ(detect_fixture_big("real/imac-cards-casino.bin", &info,
-                                    &len), kMMErrUnsupported);
+                                    &len), kMMOk);
         CHECK_EQ(info.container, kMMContainerRaw2352);
+        CHECK_EQ(info.fs, kMMFSHFS);
         CHECK_EQ(info.sectorSize, 2352);
         CHECK_EQ(info.dataOffset, 16);
         CHECK_EQ(info.dataLength, 2048);
         CHECK_EQ(info.hasPartitionMap, 1);
         CHECK_EQ(info.partCount, 2);
-        /* The disc is the same one: its payload is the .iso, exactly. */
-        CHECK_EQ(info.payloadBytes, 109727744uL);
+        CHECK_EQ(info.partIndex, 1);
+        /* Sector 2 of the track, and 512 bytes into its payload. */
+        CHECK_EQ(info.payloadOffset, 2u * 2352u);
+        CHECK_EQ(info.payloadSkew, 512);
+        /* The same partition the flat rip exposes, to the byte. */
+        CHECK_EQ(info.payloadBytes, 109103616uL);
         CHECK_EQ(len, 126015456uL);
-        /* Recognised and out of scope, not mistaken for something else. */
+        CHECK_STR(info.volName, "Cards & Casino Games");
         CHECK_EQ(info.refused, kMMFormatUnknown);
+    }
+
+    /*
+     * And the claim the corpus was bought for: the two rips of that disc
+     * must present the SAME VOLUME, byte for byte.
+     *
+     * Everything else about the 2352 geometry is checked against fixtures
+     * this repository laid out and then parsed, which proves the gap
+     * arithmetic agrees with itself.  This is the one comparison in the
+     * suite where both sides came off somebody else's pressing plant: a
+     * skew of 512 that is off by one payload, a dataOffset that counted
+     * the sync into the payload, or a gap term applied one sector early
+     * all produce a volume that mounts and reports the right size, and
+     * only the bytes say so.
+     *
+     * Every one of the 213093 volume blocks, not a sample (decision 24),
+     * and what that buys here is the ADDRESS ARITHMETIC across 53273
+     * sector gaps rather than a split block: with 512 bytes of skew into
+     * a 2048-byte payload the boundaries land at volume offsets 1536,
+     * 3584, ... which are all multiples of 512, so no volume block of
+     * this disc is split between two CD sectors.  A skew dropped
+     * altogether is wrong at the first block; a gap term counted from
+     * rel instead of from sectorSkew + rel is right until volume byte
+     * 1536 and wrong for the 109 MB after it, which is what a comparison
+     * of the whole volume and nothing less will catch.
+     */
+    if (fixture_exists("real/imac-cards-casino.bin")
+        && fixture_exists("real/imac-cards-casino.iso")) {
+        volume_matches_big("real/imac-cards-casino.bin",
+                           "real/imac-cards-casino.iso");
     }
 
     /*

@@ -3125,3 +3125,70 @@ line, because what is missing here is not a decoder but bytes.
 `OPEN_ITEMS.md` 2.22 is now the one half that is left: an NDIF sitting
 unwrapped on a Macintosh has its resource fork beside it where nothing in
 the core can reach, so it is refused correctly and still not named.
+
+## M81 — the last alignment refusal, and the disc that had to be met to lose it
+
+`fixtures/real/imac-cards-casino.bin` is a hybrid Macintosh CD-ROM of the
+iMac era, ripped whole-sector, and detection refused it while the same
+disc's flat rip mounted. One line did it:
+
+```c
+if ((startBytes % info->dataLength) != 0)
+    return kMMErrUnsupported;
+```
+
+reasoning, in the comment above it, that "for a 2352-byte track it holds
+because a CD's device block size is 2048, which divides its payload
+exactly". **An Apple Partition Map counts in the device block size its
+own driver descriptor record declares**, which is the disc's number and
+not the ripper's: Toast 3.0 wrote 512 — the partition carries the name
+"Toast 3.0 PPC HFS Builder" — so `Apple_HFS` begins at block 9, which is
+byte 4608, and 4608 % 2048 is 512.
+
+**Decision 20 had already paid for this and the refusal was collecting
+anyway.** The map's unit was changed to bytes so that a boundary may fall
+on a block boundary, inside a block, or inside a payload, and all three
+are describable; `sectorSkew` is "how far into its payload the first byte
+sits". This is the third case arriving on a real disc, and detection was
+refusing before the map was ever asked.
+
+So the address splits in two. `payloadOffset` moves by whole SECTORS to
+the one containing byte 4608 — sector 2, at file byte 4704 — and the
+remainder is carried as the skew, so the extent's first byte is
+4704 + 16 + 512. What it must not do instead is round down to the payload
+below and hand back a volume beginning 512 bytes early, which is decision
+19 with the sign flipped.
+
+**`MMImageInfo` grew the field rather than `VExtent`**, which already had
+it. `mm_build_map` spends the skew in `fileOffset` either way and
+REMEMBERS it only where there are gaps to count against: a flat extent's
+payload is the whole sector, the gap term is zero, and a skew carried
+there as well would be two maps describing one volume — which is what
+`mm_map_validate` rejects a flat extent's non-zero skew for. One function
+branching on a property of its input, which is decision 23 and not the
+duplication decision 12 forbids.
+
+**The check is the two rips, and it is the one comparison in the suite
+where both sides came off somebody else's pressing plant.** 213093 volume
+blocks read through both maps and compared, streamed rather than loaded
+because the pair is 235 MB and the suite runs 32-bit and inside
+qemu-m68k. Zero mismatches.
+
+*What it actually catches, since the obvious answer is wrong.* With 512
+bytes of skew into a 2048-byte payload the boundaries fall at volume
+offsets 1536, 3584, … — all multiples of 512 — so **no volume block of
+this disc is split between two CD sectors**, and the split-block case is
+still only exercised by the synthetic fixtures. What the comparison buys
+is the arithmetic across 53273 sector gaps. Both mutations were run
+rather than reasoned about: the skew dropped is wrong at block 2, and a
+gap term counted from `rel` instead of from `sectorSkew + rel` is right
+until volume byte 1536 and wrong for the 109 MB after it, reported at
+block 3. A green result that could not have gone red is not a result
+(decision 24).
+
+`OPEN_ITEMS.md` 2.21 is deleted rather than marked closed. **Neither rip
+of this disc has been in front of a Finder** — the emulator runs mount
+the synthetic fixtures, and `VERIFIED.md` is where to check that rather
+than here. What the suite says is narrower and is the thing that was
+missing: the volume the whole-sector rip presents is byte for byte the
+volume the flat rip presents.

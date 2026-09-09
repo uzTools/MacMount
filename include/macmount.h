@@ -629,6 +629,16 @@ typedef struct {
     uint16_t      sectorSize;
     uint16_t      dataOffset;
     uint16_t      dataLength;
+    /*
+     * How far into that sector's payload the volume begins, which is
+     * VExtent.sectorSkew arriving one layer up.  Zero for a container
+     * exposed whole, and non-zero when a partition begins part-way
+     * through a payload — an Apple Partition Map counting in 512-byte
+     * device blocks on a disc ripped as 2352-byte sectors, which is what
+     * Toast wrote.  payloadOffset is then the sector CONTAINING the first
+     * byte, and this is the rest of the address.
+     */
+    uint16_t      payloadSkew;
 
     uint8_t       hasPartitionMap;
     uint16_t      partIndex;       /* which map entry we exposed           */
