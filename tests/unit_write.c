@@ -94,7 +94,7 @@ static void mark_touched(const MMExtentMap *map, uint32_t volOffset,
     while (done < bytes) {
         uint32_t at, contig, take, i;
 
-        if (mm_map_locate(map, volOffset + done, &at, &contig) != kMMOk)
+        if (mm_map_locate(MM_MAPREF(map), volOffset + done, &at, &contig) != kMMOk)
             return;
         take = (contig < bytes - done) ? contig : bytes - done;
         for (i = 0; i < take && at + i < diskBytes; i++)
@@ -149,11 +149,11 @@ static void write_and_check(const char *what, const MMExtentMap *map,
 
     mark_touched(map, vblock * 512u, blocks * 512u, touched, diskBytes);
 
-    CHECK_EQ(mm_transfer_write(map, dev, vblock, blocks, pattern, scratch,
+    CHECK_EQ(mm_transfer_write(MM_MAPREF(map), dev, vblock, blocks, pattern, scratch,
                                scratchLen), kMMOk);
 
     memset(back, 0, blocks * 512u);
-    CHECK_EQ(mm_transfer_read(map, dev, vblock, blocks, back, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(map), dev, vblock, blocks, back, scratch,
                               scratchLen), kMMOk);
     if (memcmp(back, pattern, blocks * 512u) != 0) {
         for (i = 0; i < blocks * 512u; i++) {
@@ -227,7 +227,7 @@ void test_transfer_write(void)
                     23, 512);
 
     /* And less than one block is refused rather than overrun. */
-    CHECK_EQ(mm_transfer_write(&map, &dev, 0, 16, buf, scratch, 511),
+    CHECK_EQ(mm_transfer_write(MM_MAPREF(&map), &dev, 0, 16, buf, scratch, 511),
              kMMErrNoSpace);
 
     /* ---- Across a break in the host file. ---- */
@@ -289,16 +289,16 @@ void test_transfer_write(void)
         ro.writeBlocks = 0;
         /* A device nobody may write to says so before any of the transfer
            is issued.  Half a write is worse than none. */
-        CHECK_EQ(mm_transfer_write(&map, &ro, 0, 1, buf, scratch,
+        CHECK_EQ(mm_transfer_write(MM_MAPREF(&map), &ro, 0, 1, buf, scratch,
                                    sizeof(scratch)), kMMErrParam);
-        CHECK_EQ(mm_transfer_write(&map, &ro, 0, 0, buf, scratch,
+        CHECK_EQ(mm_transfer_write(MM_MAPREF(&map), &ro, 0, 0, buf, scratch,
                                    sizeof(scratch)), kMMErrParam);
     }
 
     /* Past the end of the volume, before anything is written. */
-    CHECK_EQ(mm_transfer_write(&map, &dev, 7, 4, buf, scratch,
+    CHECK_EQ(mm_transfer_write(MM_MAPREF(&map), &dev, 7, 4, buf, scratch,
                                sizeof(scratch)), kMMErrRange);
-    CHECK_EQ(mm_transfer_write(&map, &dev, 8, 1, buf, scratch,
+    CHECK_EQ(mm_transfer_write(MM_MAPREF(&map), &dev, 8, 1, buf, scratch,
                                sizeof(scratch)), kMMErrRange);
 }
 
@@ -327,7 +327,7 @@ static MMStatus mapio_read(void *ctx, uint32_t offset, void *buf,
 
     if ((offset % 512u) != 0 || (len % 512u) != 0)
         return kMMErrParam;
-    return mm_transfer_read(m->map, m->dev, offset / 512u, len / 512u, buf,
+    return mm_transfer_read(MM_MAPREF(m->map), m->dev, offset / 512u, len / 512u, buf,
                             m->scratch, m->scratchLen);
 }
 
@@ -338,7 +338,7 @@ static MMStatus mapio_write(void *ctx, uint32_t offset, const void *buf,
 
     if ((offset % 512u) != 0 || (len % 512u) != 0)
         return kMMErrParam;
-    return mm_transfer_write(m->map, m->dev, offset / 512u, len / 512u, buf,
+    return mm_transfer_write(MM_MAPREF(m->map), m->dev, offset / 512u, len / 512u, buf,
                              m->scratch, m->scratchLen);
 }
 

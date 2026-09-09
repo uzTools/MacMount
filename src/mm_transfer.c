@@ -35,7 +35,7 @@
  * from a completion routine at interrupt time.
  */
 
-static MMStatus transfer_setup(MMTransfer *t, const MMExtentMap *map,
+static MMStatus transfer_setup(MMTransfer *t, const MMMapRef *map,
                                const MMDevice *dev, uint32_t vblock,
                                uint32_t blockCount, void *scratch,
                                uint32_t scratchLen)
@@ -60,7 +60,7 @@ static MMStatus transfer_setup(MMTransfer *t, const MMExtentMap *map,
         && (vblock >= volBlocks || blockCount > volBlocks - vblock))
         return kMMErrRange;
 
-    t->map        = map;
+    t->map        = *map;
     t->dev        = dev;
     t->scratch    = (uint8_t *)scratch;
     t->scratchLen = scratchLen;
@@ -69,7 +69,7 @@ static MMStatus transfer_setup(MMTransfer *t, const MMExtentMap *map,
     return kMMOk;
 }
 
-MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
+MMStatus mm_transfer_begin(MMTransfer *t, const MMMapRef *map,
                            const MMDevice *dev, uint32_t vblock,
                            uint32_t blockCount, void *dest,
                            void *scratch, uint32_t scratchLen)
@@ -87,7 +87,7 @@ MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
     return kMMOk;
 }
 
-MMStatus mm_transfer_begin_write(MMTransfer *t, const MMExtentMap *map,
+MMStatus mm_transfer_begin_write(MMTransfer *t, const MMMapRef *map,
                                  const MMDevice *dev, uint32_t vblock,
                                  uint32_t blockCount, const void *src,
                                  void *scratch, uint32_t scratchLen)
@@ -119,7 +119,7 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
     uint32_t bs, deviceOffset, contig, chunk, first, skew, blocks;
     MMStatus st;
 
-    if (!t || !req || !more || !t->map || !t->dev)
+    if (!t || !req || !more || !t->map.extent || !t->dev)
         return kMMErrParam;
 
     *more = 0;
@@ -134,7 +134,7 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
      * of an extent, so this follows the image across a 2352-byte track's
      * ECC fields and across a seam inside a single 512-byte block.
      */
-    st = mm_map_locate(t->map, t->volOffset + t->done, &deviceOffset,
+    st = mm_map_locate(&t->map, t->volOffset + t->done, &deviceOffset,
                        &contig);
     if (st != kMMOk)
         return st;
@@ -235,7 +235,7 @@ MMStatus mm_transfer_finish(MMTransfer *t)
     return kMMOk;
 }
 
-MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
+MMStatus mm_transfer_read(const MMMapRef *map, const MMDevice *dev,
                           uint32_t vblock, uint32_t blockCount, void *dest,
                           void *scratch, uint32_t scratchLen)
 {
@@ -271,7 +271,7 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
     }
 }
 
-MMStatus mm_transfer_write(const MMExtentMap *map, const MMDevice *dev,
+MMStatus mm_transfer_write(const MMMapRef *map, const MMDevice *dev,
                            uint32_t vblock, uint32_t blockCount,
                            const void *src, void *scratch,
                            uint32_t scratchLen)

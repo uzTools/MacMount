@@ -277,6 +277,9 @@ static MMStatus compose_extent(const MMExtentMap *virt, uint32_t index,
 {
     const VExtent *v = &virt->extent[index];
     uint32_t done = 0;
+    MMMapRef ref;
+
+    mm_map_ref(virt, &ref);
 
     while (done < v->byteCount) {
         uint32_t fileOffset, contigFile, deviceOffset, runBytes;
@@ -286,7 +289,7 @@ static MMStatus compose_extent(const MMExtentMap *virt, uint32_t index,
         /* Ask the uncomposed map itself rather than repeating its
            arithmetic here; there is one address formula in this library
            and it lives in mm_map_locate. */
-        st = mm_map_locate(virt, v->virtOffset + done, &fileOffset,
+        st = mm_map_locate(&ref, v->virtOffset + done, &fileOffset,
                            &contigFile);
         if (st != kMMOk)
             return st;

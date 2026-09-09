@@ -193,10 +193,10 @@ void test_compose(void)
 
     /* Volume byte 0 is now at a device offset, and mm_map_locate does
        not know or care that the meaning of the field changed. */
-    CHECK_EQ(mm_map_locate(&out, 0, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 0, &off, &contig), kMMOk);
     CHECK_EQ(off, 1000000u);
     CHECK_EQ(contig, 800u * 1024u);
-    CHECK_EQ(mm_map_locate(&out, 1599u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 1599u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 1000000u + 1599u * 512u);
 
     /* ---- The same image in three pieces. ---- */
@@ -221,10 +221,10 @@ void test_compose(void)
     CHECK_EQ(out.extent[2].fileOffset, 2000000u);
 
     /* The block either side of a seam resolves to the right disk. */
-    CHECK_EQ(mm_map_locate(&out, 511u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 511u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 5000000u + 511u * 512u);
     CHECK_EQ(contig, 512);                    /* the run ends here */
-    CHECK_EQ(mm_map_locate(&out, 512u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 512u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 9000000u);
 
     /* ---- Runs that abut on the disk are merged back together. ---- */
@@ -285,17 +285,17 @@ void test_compose(void)
     /* The straddling block: 428 bytes here, and mm_map_locate says so by
        returning a count shorter than a block, which is what the driver's
        read loop is written to expect. */
-    CHECK_EQ(mm_map_locate(&out, 799u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 799u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 5000000u + MM_DC42_HEADER_BYTES + 799u * 512u);
     CHECK_EQ(contig, 428);
 
     /* The other 84 bytes of that same block, four megabytes away. */
-    CHECK_EQ(mm_map_locate(&out, 799u * 512u + 428u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 799u * 512u + 428u, &off, &contig), kMMOk);
     CHECK_EQ(off, 9000000u);
     CHECK_EQ(contig, 819200u - 409516u);
 
     /* And the next block is whole again. */
-    CHECK_EQ(mm_map_locate(&out, 800u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 800u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 9000000u + 84u);
 
     /* The same file, contiguous, is still one extent. */
@@ -347,10 +347,10 @@ void test_compose(void)
 
     CHECK_EQ(mm_compose_map(&virt, &host, &out), kMMOk);
     CHECK_EQ(out.count, 1);
-    CHECK_EQ(mm_map_locate(&out, 0, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 0, &off, &contig), kMMOk);
     CHECK_EQ(off, 3000000u + 16u);
     CHECK_EQ(contig, 2048);
-    CHECK_EQ(mm_map_locate(&out, 4u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 4u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 3000000u + 2352u + 16u);
 
     /* ---- A 2352-byte track split on a sector boundary. ---- */
@@ -364,7 +364,7 @@ void test_compose(void)
     CHECK_EQ(out.extent[1].virtOffset, 200u * 512u);
     CHECK_EQ(out.extent[1].fileOffset, 8000000u + 16u);   /* first payload */
     CHECK_EQ(out.extent[1].sectorSkew, 0);                /* on a boundary */
-    CHECK_EQ(mm_map_locate(&out, 200u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 200u * 512u, &off, &contig), kMMOk);
     CHECK_EQ(off, 8000000u + 16u);
 
     /*
@@ -399,19 +399,19 @@ void test_compose(void)
     CHECK_EQ(out.extent[1].sectorSkew, 1248u);
 
     /* The last byte before the seam is the last byte of the first run. */
-    CHECK_EQ(mm_map_locate(&out, 89311u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 89311u, &off, &contig), kMMOk);
     CHECK_EQ(off, 3000000u + 102400u - 1u);
     CHECK_EQ(contig, 1);
 
     /* Its continuation is five megabytes away, and what is left of that
        payload is 800 bytes — a short count inside a sector, which is
        exactly what could not be expressed before. */
-    CHECK_EQ(mm_map_locate(&out, 89312u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 89312u, &off, &contig), kMMOk);
     CHECK_EQ(off, 8000000u);
     CHECK_EQ(contig, 2048u - 1248u);
 
     /* And the payload after the seam steps over one lot of ECC. */
-    CHECK_EQ(mm_map_locate(&out, 89312u + 800u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&out), 89312u + 800u, &off, &contig), kMMOk);
     CHECK_EQ(off, 8000000u + 800u + (2352u - 2048u));
     CHECK_EQ(contig, 2048);
 
@@ -584,9 +584,9 @@ static void end_to_end(const char *name, uint32_t deviceBase, int pieces)
         uint32_t devOff, cDevContig, fileOff, vContig;
         uint32_t j, recovered = 0xFFFFFFFFu;
 
-        CHECK_EQ(mm_map_locate(&composed, i * MM_VBLOCK_BYTES,
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&composed), i * MM_VBLOCK_BYTES,
                                &devOff, &cDevContig), kMMOk);
-        CHECK_EQ(mm_map_locate(&virt, i * MM_VBLOCK_BYTES,
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i * MM_VBLOCK_BYTES,
                                &fileOff, &vContig), kMMOk);
 
         for (j = 0; j < host.count; j++) {

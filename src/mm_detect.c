@@ -50,16 +50,19 @@ static MMStatus read_logical(const MMReader *r, const MMExtentMap *map,
 {
     uint8_t *out = (uint8_t *)buf;
     uint32_t done = 0;
+    MMMapRef ref;
 
     if ((logicalOffset % MM_VBLOCK_BYTES) != 0
         || (len % MM_VBLOCK_BYTES) != 0)
         return kMMErrParam;
 
+    mm_map_ref(map, &ref);
+
     while (done < len) {
         uint32_t fileOffset, contig, take;
         MMStatus st;
 
-        st = mm_map_locate(map, logicalOffset + done, &fileOffset, &contig);
+        st = mm_map_locate(&ref, logicalOffset + done, &fileOffset, &contig);
         if (st != kMMOk)
             return st;
 

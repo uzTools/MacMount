@@ -206,12 +206,27 @@ MMStatus mm_map_validate(const MMExtentMap *map)
     return kMMOk;
 }
 
-MMStatus mm_map_locate(const MMExtentMap *map, uint32_t volOffset,
+void mm_map_ref(const MMExtentMap *map, MMMapRef *out)
+{
+    if (!out)
+        return;
+    if (!map) {
+        out->extent     = 0;
+        out->count      = 0;
+        out->totalBytes = 0;
+        return;
+    }
+    out->extent     = map->extent;
+    out->count      = map->count;
+    out->totalBytes = map->totalBytes;
+}
+
+MMStatus mm_map_locate(const MMMapRef *map, uint32_t volOffset,
                        uint32_t *fileOffset, uint32_t *contigBytes)
 {
     uint32_t i;
 
-    if (!map || !fileOffset || !contigBytes)
+    if (!map || !map->extent || !fileOffset || !contigBytes)
         return kMMErrParam;
 
     for (i = 0; i < map->count; i++) {

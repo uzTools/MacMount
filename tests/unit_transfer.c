@@ -94,7 +94,7 @@ void test_transfer(void)
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
     memset(got, 0, sizeof(got));
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, got, scratch,
                               sizeof(scratch)), kMMOk);
     CHECK_EQ(memcmp(got, disk + 4096, 16 * 512), 0);
 
@@ -106,7 +106,7 @@ void test_transfer(void)
 
     /* A single block from the middle. */
     fd.reads = 0;
-    CHECK_EQ(mm_transfer_read(&map, &dev, 7, 1, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 7, 1, got, scratch,
                               sizeof(scratch)), kMMOk);
     CHECK_EQ(memcmp(got, disk + 4096 + 7 * 512, 512), 0);
     CHECK_EQ(fd.reads, 1);
@@ -123,7 +123,7 @@ void test_transfer(void)
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
     memset(got, 0, sizeof(got));
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, got, scratch,
                               sizeof(scratch)), kMMOk);
     CHECK_EQ(memcmp(got, disk + 4096 + 84, 16 * 512), 0);
 
@@ -131,7 +131,7 @@ void test_transfer(void)
     for (i = 0; i < 512; i++) {
         map.extent[0].fileOffset = 8192 + i;
         memset(got, 0, sizeof(got));
-        CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, got, scratch,
                                   sizeof(scratch)), kMMOk);
         if (memcmp(got, disk + 8192 + i, 16 * 512) != 0) {
             mm_test_fail(__FILE__, __LINE__, "skew %lu read wrong bytes",
@@ -148,7 +148,7 @@ void test_transfer(void)
      */
     map.extent[0].fileOffset = 4096 + 511;
     memset(got, 0, sizeof(got));
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch, 512), kMMOk);
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, got, scratch, 512), kMMOk);
     CHECK_EQ(memcmp(got, disk + 4096 + 511, 16 * 512), 0);
 
     /* And the same data comes back whatever the buffer size. */
@@ -156,13 +156,13 @@ void test_transfer(void)
         uint8_t small[8192];
 
         memset(small, 0, sizeof(small));
-        CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, small, scratch, 1024),
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, small, scratch, 1024),
                  kMMOk);
         CHECK_EQ(memcmp(small, got, 16 * 512), 0);
     }
 
     /* Less than one block is refused rather than overrun. */
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch, 511),
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, got, scratch, 511),
              kMMErrNoSpace);
 
     /* ---- Across a break in the host file. ---- */
@@ -183,14 +183,14 @@ void test_transfer(void)
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
     memset(got, 0, sizeof(got));
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 8, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 8, got, scratch,
                               sizeof(scratch)), kMMOk);
     CHECK_EQ(memcmp(got, disk + 20480, 4 * 512), 0);
     CHECK_EQ(memcmp(got + 4 * 512, disk + 40960, 4 * 512), 0);
 
     /* A read that starts in the second piece. */
     memset(got, 0, sizeof(got));
-    CHECK_EQ(mm_transfer_read(&map, &dev, 5, 2, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 5, 2, got, scratch,
                               sizeof(scratch)), kMMOk);
     CHECK_EQ(memcmp(got, disk + 40960 + 512, 2 * 512), 0);
 
@@ -207,7 +207,7 @@ void test_transfer(void)
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
     memset(got, 0, sizeof(got));
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 8, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 8, got, scratch,
                               sizeof(scratch)), kMMOk);
     /* The two payloads, and nothing from between them. */
     CHECK_EQ(memcmp(got, disk + 16, 2048), 0);
@@ -226,42 +226,42 @@ void test_transfer(void)
     /* Past the end of the volume — refused before a single block is
        issued, because a half-serviced read leaves the File Manager with a
        buffer it believes is full. */
-    CHECK_EQ(mm_transfer_read(&map, &dev, 16, 1, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 16, 1, got, scratch,
                               sizeof(scratch)), kMMErrRange);
-    CHECK_EQ(mm_transfer_read(&map, &dev, 14, 4, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 14, 4, got, scratch,
                               sizeof(scratch)), kMMErrRange);
 
     fd.reads = 0;
-    CHECK_EQ(mm_transfer_read(&map, &dev, 100, 1, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 100, 1, got, scratch,
                               sizeof(scratch)), kMMErrRange);
     CHECK_EQ(fd.reads, 0);
 
     /* Zero blocks is a no-op, not an error: the File Manager does ask. */
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 0, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 0, got, scratch,
                               sizeof(scratch)), kMMOk);
 
     /* Past the end of the disk itself, which is a different failure from
        past the end of the volume. */
     map.extent[0].fileOffset = kDiskBytes - 1024;
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 16, got, scratch,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 16, got, scratch,
                               sizeof(scratch)), kMMErrRange);
 
     map.extent[0].fileOffset = 4096;
     CHECK_EQ(mm_transfer_read(NULL, &dev, 0, 1, got, scratch, 2048),
              kMMErrParam);
-    CHECK_EQ(mm_transfer_read(&map, NULL, 0, 1, got, scratch, 2048),
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), NULL, 0, 1, got, scratch, 2048),
              kMMErrParam);
-    CHECK_EQ(mm_transfer_read(&map, &dev, 0, 1, NULL, scratch, 2048),
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &dev, 0, 1, NULL, scratch, 2048),
              kMMErrParam);
 
     {
         MMDevice bad = dev;
 
         bad.blockSize = 0;
-        CHECK_EQ(mm_transfer_read(&map, &bad, 0, 1, got, scratch, 2048),
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &bad, 0, 1, got, scratch, 2048),
                  kMMErrParam);
         bad.blockSize = 700;
-        CHECK_EQ(mm_transfer_read(&map, &bad, 0, 1, got, scratch, 2048),
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &bad, 0, 1, got, scratch, 2048),
                  kMMErrParam);
     }
 
@@ -270,7 +270,7 @@ void test_transfer(void)
         MMDevice bad = dev;
 
         bad.blockCount = 2;
-        CHECK_EQ(mm_transfer_read(&map, &bad, 0, 16, got, scratch, 2048),
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&map), &bad, 0, 16, got, scratch, 2048),
                  kMMErrRange);
     }
 }
@@ -373,7 +373,7 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
         while (done < 512u) {
             uint32_t fileOff, contig, take;
 
-            CHECK_EQ(mm_map_locate(&virt, i * 512u + done, &fileOff, &contig),
+            CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i * 512u + done, &fileOff, &contig),
                      kMMOk);
             take = (contig < 512u - done) ? contig : 512u - done;
             memcpy(expect + i * 512u + done, data + fileOff, take);
@@ -383,7 +383,7 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
 
     /* The whole volume in one call. */
     memset(got, 0, composed.totalBytes);
-    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, volBlocks, got,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, 0, volBlocks, got,
                               bounceBuf, bounce), kMMOk);
     if (memcmp(got, expect, composed.totalBytes) != 0) {
         uint32_t b;
@@ -406,7 +406,7 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
         uint8_t one[512];
 
         memset(one, 0, sizeof(one));
-        if (mm_transfer_read(&composed, &dev, i, 1, one, bounceBuf,
+        if (mm_transfer_read(MM_MAPREF(&composed), &dev, i, 1, one, bounceBuf,
                              bounce) != kMMOk) {
             mm_test_fail(__FILE__, __LINE__, "%s: single-block read %lu failed",
                          name, (unsigned long)i);
@@ -517,12 +517,12 @@ static uint32_t step_matches_loop(const char *name, int pieces,
     memset(viaLoop, 0, composed.totalBytes);
     memset(viaStep, 0, composed.totalBytes);
 
-    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, volBlocks, viaLoop,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, 0, volBlocks, viaLoop,
                               bounceA, bounce), kMMOk);
 
     /* The same request, one device read at a time, with the caller
        issuing each one — which is what the completion routine does. */
-    CHECK_EQ(mm_transfer_begin(&t, &composed, &dev, 0, volBlocks, viaStep,
+    CHECK_EQ(mm_transfer_begin(&t, MM_MAPREF(&composed), &dev, 0, volBlocks, viaStep,
                                bounceB, bounce), kMMOk);
     for (;;) {
         MMReadRequest req;
@@ -709,14 +709,14 @@ static uint32_t seam_round_trip(const char *name, uint32_t splitAt,
     for (i = 0; i < volBytes; ) {
         uint32_t fileOff, contig, take;
 
-        CHECK_EQ(mm_map_locate(&virt, i, &fileOff, &contig), kMMOk);
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i, &fileOff, &contig), kMMOk);
         take = (contig < volBytes - i) ? contig : volBytes - i;
         memcpy(expect + i, data + fileOff, take);
         i += take;
     }
 
     memset(got, 0, volBytes);
-    CHECK_EQ(mm_transfer_read(&composed, &dev, 0, volBytes / 512u, got,
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, 0, volBytes / 512u, got,
                               bounceBuf, bounce), kMMOk);
     if (memcmp(got, expect, volBytes) != 0) {
         for (i = 0; i < volBytes; i++) {

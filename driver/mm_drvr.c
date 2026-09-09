@@ -561,6 +561,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     MMDriver *st;
     MMMount  *mnt;
     MMStatus  status;
+    MMMapRef  mapRef;
     uint32_t  vblock, blocks;
     long      count;
     int       writing;
@@ -572,6 +573,12 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     mnt = drvr_mount_for_drive(st, pb->ioParam.ioVRefNum);
     if (mnt == (MMMount *)0)
         return (short)nsvErr;
+
+    /* The map, as the reading side takes it: where the extents are, how
+       many, and how long the volume is.  The slot holds a whole map
+       today and a run of a shared pool tomorrow; neither the transfer
+       nor this function can tell the difference. */
+    mm_map_ref(&mnt->map, &mapRef);
 
     /* The Device Manager puts the trap word in ioTrap; the low byte
        distinguishes a read from a write. */
@@ -629,7 +636,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 
         long settled;
 
-        status = mm_transfer_begin(&mnt->xfer, &mnt->map, &mnt->dev, vblock,
+        status = mm_transfer_begin(&mnt->xfer, &mapRef, &mnt->dev, vblock,
                                    blocks, pb->ioParam.ioBuffer, st->bounce,
                                    MM_DRVR_BOUNCE_BYTES);
         if (status != kMMOk) {
@@ -667,7 +674,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     }
 
     mnt->nSync++;
-    status = mm_transfer_read(&mnt->map, &mnt->dev, vblock, blocks,
+    status = mm_transfer_read(&mapRef, &mnt->dev, vblock, blocks,
                               pb->ioParam.ioBuffer, st->bounce,
                               MM_DRVR_BOUNCE_BYTES);
 

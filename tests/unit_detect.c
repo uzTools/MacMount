@@ -654,7 +654,7 @@ static void volume_matches(const char *name, const char *reference)
     for (done = 0; done < map.totalBytes; ) {
         uint32_t fileOff, contig, take;
 
-        CHECK_EQ(mm_map_locate(&map, done, &fileOff, &contig), kMMOk);
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig), kMMOk);
         take = contig;
         if (take > map.totalBytes - done)
             take = map.totalBytes - done;
@@ -777,8 +777,8 @@ static void volume_matches_big(const char *name, const char *reference)
     for (done = 0; ok && done < mapA.totalBytes && done < mapB.totalBytes; ) {
         uint32_t offA, offB, contigA, contigB, take;
 
-        if (mm_map_locate(&mapA, done, &offA, &contigA) != kMMOk
-            || mm_map_locate(&mapB, done, &offB, &contigB) != kMMOk) {
+        if (mm_map_locate(MM_MAPREF(&mapA), done, &offA, &contigA) != kMMOk
+            || mm_map_locate(MM_MAPREF(&mapB), done, &offB, &contigB) != kMMOk) {
             mm_test_fail(__FILE__, __LINE__,
                          "%s against %s: no extent at %lu", name, reference,
                          (unsigned long)done);
@@ -1021,7 +1021,7 @@ static void cue_volume_matches(const char *binName, const char *cueName,
     for (done = 0; done < map.totalBytes; ) {
         uint32_t fileOff, contig, take;
 
-        CHECK_EQ(mm_map_locate(&map, done, &fileOff, &contig), kMMOk);
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig), kMMOk);
         take = contig;
         if (take > map.totalBytes - done)
             take = map.totalBytes - done;

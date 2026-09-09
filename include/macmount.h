@@ -186,6 +186,41 @@ typedef struct {
     VExtent  extent[MM_MAX_EXTENTS];
 } MMExtentMap;
 
+/*
+ * The same map, as the thing that READS one sees it: where the extents
+ * are, how many there are, and how long the volume is.
+ *
+ * It exists because an MMExtentMap is MM_MAX_EXTENTS extents whether the
+ * volume needs one of them or all of them, and the driver holds one per
+ * mount slot in a block it takes out of a System 6 system heap at Open
+ * and never gives back.  Sixty-four extents is what a fragmented host
+ * file needs; a raw floppy image needs one.  So the driver keeps its
+ * extents in one shared pool and each mount refers to a run of it, and
+ * this is what a run of it looks like.
+ *
+ * It is NOT a second structure beside the map, which is what decision 20
+ * forbids: there is nothing in it that is not in the map already, nothing
+ * consults it as well as the extents, and it carries no state of its own.
+ * It is the map's own contents, addressed by base and count instead of by
+ * value -- which is the same move decision 20 made when the map's unit
+ * became bytes rather than blocks.
+ *
+ * The extents it points at are the caller's and must outlive it.  In the
+ * driver that is the block Open reserved, which is non-relocatable and
+ * outlives every mount in it; everywhere else it is a whole MMExtentMap
+ * the caller owns.
+ */
+typedef struct {
+    const VExtent *extent;
+    uint32_t       count;
+    uint32_t       totalBytes;         /* sum of byteCount, cached */
+} MMMapRef;
+
+/* The whole of a map, as a reference to it.  A function rather than a
+   cast, because the two types are not layout-compatible and never will
+   be: this one has a pointer where that one has the extents. */
+void mm_map_ref(const MMExtentMap *map, MMMapRef *out);
+
 /* ------------------------------------------------------------------ */
 /* Injected I/O                                                        */
 /* ------------------------------------------------------------------ */
@@ -798,7 +833,7 @@ MMStatus mm_map_validate(const MMExtentMap *map);
  * Pure, allocation-free and reentrant; this is the one function that runs
  * in driver context.
  */
-MMStatus mm_map_locate(const MMExtentMap *map, uint32_t volOffset,
+MMStatus mm_map_locate(const MMMapRef *map, uint32_t volOffset,
                        uint32_t *fileOffset, uint32_t *contigBytes);
 
 /* ------------------------------------------------------------------ */
@@ -955,7 +990,7 @@ typedef struct MMDevice {
  * Where the offset happens to be aligned, the transfer goes straight into
  * the caller's buffer and the bounce buffer is not touched.
  */
-MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
+MMStatus mm_transfer_read(const MMMapRef *map, const MMDevice *dev,
                           uint32_t vblock, uint32_t blockCount, void *dest,
                           void *scratch, uint32_t scratchLen);
 
@@ -969,7 +1004,7 @@ MMStatus mm_transfer_read(const MMExtentMap *map, const MMDevice *dev,
  * the volume, or to another file entirely, and writing the block without
  * them is the MountImage failure of decision 19 with the sign flipped.
  */
-MMStatus mm_transfer_write(const MMExtentMap *map, const MMDevice *dev,
+MMStatus mm_transfer_write(const MMMapRef *map, const MMDevice *dev,
                            uint32_t vblock, uint32_t blockCount,
                            const void *src, void *scratch,
                            uint32_t scratchLen);
@@ -1009,8 +1044,12 @@ typedef struct {
 } MMReadRequest;
 
 typedef struct {
-    const MMExtentMap *map;
-    const MMDevice    *dev;
+    /* By value, not by pointer: the cursor outlives the call that made it
+       -- it lives in the driver's mount slot across an asynchronous read
+       -- and twelve bytes there is cheaper than a rule about what the
+       caller must keep alive. */
+    MMMapRef        map;
+    const MMDevice *dev;
     uint8_t       *dest;       /* a read fills this                    */
     const uint8_t *src;        /* a write sends this                   */
     uint8_t  *scratch;
@@ -1026,7 +1065,7 @@ typedef struct {
     uint8_t   writing;         /* the direction, fixed at begin        */
 } MMTransfer;
 
-MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
+MMStatus mm_transfer_begin(MMTransfer *t, const MMMapRef *map,
                            const MMDevice *dev, uint32_t vblock,
                            uint32_t blockCount, void *dest,
                            void *scratch, uint32_t scratchLen);
@@ -1040,7 +1079,7 @@ MMStatus mm_transfer_begin(MMTransfer *t, const MMExtentMap *map,
  * way the bytes move through the bounce buffer.  Decision 23 — a property
  * may branch a function, it may not fork into two implementations.
  */
-MMStatus mm_transfer_begin_write(MMTransfer *t, const MMExtentMap *map,
+MMStatus mm_transfer_begin_write(MMTransfer *t, const MMMapRef *map,
                                  const MMDevice *dev, uint32_t vblock,
                                  uint32_t blockCount, const void *src,
                                  void *scratch, uint32_t scratchLen);

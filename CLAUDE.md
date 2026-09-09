@@ -126,6 +126,14 @@ out of extents.
 
 A format is supported if and only if it compiles down to this map.
 
+**What READS the map takes a base and a count** — `MMMapRef`, being a
+pointer to extents, how many there are, and how long the volume is.
+`mm_map_locate` and the transfer engine take one of those rather than a
+whole `MMExtentMap`, so that the driver can keep every mount's extents in
+one shared pool instead of a worst-case map per slot. It is the map
+addressed differently and not a structure beside it, which is the same
+move decision 20 made when the unit became bytes.
+
 **Writes use the same map and the same formula**, with the bytes going the
 other way and a read-modify-write wherever a step does not cover whole
 device blocks. `MMDevice` carries a `writeBlocks` beside its `readBlocks`,

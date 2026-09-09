@@ -99,6 +99,18 @@ void     file_reader_close(FileImage *img);
 
 /* ------------------------------------------------------------------ */
 
+/*
+ * A whole map, as the reference the reading side takes.
+ *
+ * The driver keeps its extents in one shared pool and each mount refers
+ * to a run of it; a test holds a whole MMExtentMap and wants all of it.
+ * A compound literal rather than a local in every function, and rather
+ * than one static shared by them: two of these in one expression are two
+ * different objects, which is what the pair of maps in a two-rip
+ * comparison needs.
+ */
+#define MM_MAPREF(m)  (&(MMMapRef){ (m)->extent, (m)->count, (m)->totalBytes })
+
 extern const char *mm_fixture_dir;
 
 /* Load a fixture; returns NULL and counts a failure if it is missing. */
