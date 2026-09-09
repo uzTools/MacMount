@@ -251,55 +251,87 @@ a misaligned word, so such a tier buys this project nothing else.
 *And it blocks nothing today.* The decoder it would check is not
 written, and the refusal a compressed DART gets is correct and named.
 
-### 2.22 A volume larger than the file holding it is mounted, not refused
+### 2.22 NDIF is not recognised at all, so a sparse one mounts as a raw image
 
-`mm_detect` computes `MMImageInfo.fsBytes` — what the volume's own
-superblock says it is — and **nothing compares it against
-`payloadBytes` except the cue-sheet path.** So a file whose first
-kilobytes read as a healthy HFS volume is accepted whatever the rest of
-it is, and the driver then presents a volume the size of the FILE while
-the volume's own MDB describes something bigger.
+NDIF is on `CLAUDE.md`'s out-of-scope list, and **`MMFormatId` has no
+value for it** — the only entry on that list without one, against a rule
+in the same paragraph that says anything added there is added to the enum
+in the same commit. UDIF got `kMMFormatUDIF`. `grep -rn NDIF include/
+src/` finds one comment and no code. So an NDIF is not refused by name;
+it is not refused.
 
-*The file that found it is a real NDIF*,
-`fixtures/real/DiskCopy6.2.smi.bin` — Apple's own Disk Copy 6.2 as a
-self-mounting image, MacBinary type `rohd`, creator `ddsk`, with a
-`bcem` block map in its resource fork. Detection steps over the wrapper,
-finds `BD` at byte 1024 of the data fork, reads the name "Disk Copy 6.2"
-out of it and returns `kMMOk`:
+*The file that found it*, `fixtures/real/DiskCopy6.2.smi.bin` — Apple's
+own Disk Copy 6.2 as a self-mounting image, MacBinary type `rohd`,
+creator `ddsk`, 633 bytes of resource fork holding a `bcem` block map.
+Detection steps over the wrapper, finds `BD` at byte 1024 of the data
+fork, reads the name "Disk Copy 6.2" out of it and returns `kMMOk` for a
+raw image holding HFS. `payloadBytes` is 954368 and `fsBytes` is
+2070528.
 
-| | |
-|---|---|
-| `payloadBytes` — what is in the file | 954368 |
-| `fsBytes` — what the MDB says the volume is | 2070528 |
+*The first reading of this entry was that half the volume is missing
+from the file, and that is wrong.* The `bcem` chunk table decodes to six
+12-byte entries — `(startSector << 8) | type`, then fork offset and
+length:
 
-**More than half the volume is not in the file.** The `bcem` resource
-says so independently of the MDB: version 10, the image named "Disk Copy
-6.2", and 4050 blocks of 512 — 2073600 bytes, which is the MDB's 4044
-allocation blocks plus the four in front of them and the two behind. An
-NDIF's data fork is chunks described by that resource, and what makes the
-wrong answer *plausible* rather than obvious is that the fork begins with
-the volume's own first bytes, so the boot blocks and the MDB read exactly
-as they would from a raw image.
+| sectors | type | fork offset | length |
+|---|---|---|---|
+| 0–3 | 2, stored | 0 | 2048 |
+| 4–1862 | 2, stored | 2048 | 951808 |
+| 1863–4047 | **0, zero fill** | — | 0 |
+| 4048 | 2, stored | 953856 | 512 |
+| 4049 | 0, zero fill | — | 0 |
+| 4050 | 0xff, end | | |
 
-*This is decision 19 arriving through a container we do not parse.* The
-rule is that a capture which cannot be complete refuses by name and never
-truncates, and the three things named there all hold — the extent map is
-honest, `mm_map_locate` refuses past its end, the driver takes the volume
-size from the map. They are all downstream. Nothing asked the volume
-whether the file was big enough to hold it.
+2048 + 951808 + 512 is 954368, the data fork exactly. The zero run is
+2185 sectors and the MDB's `drFreeBks` is 2185; the stored run is 951808
+bytes and `(4044 − 2185) × 512` is 951808. **Nothing the disc had is
+absent from the file.** A zero-fill chunk is how NDIF stores empty
+space, so this file is not damaged or unusual — it is what the format
+does, and every NDIF of a disk that is not full has them.
 
-*The fix is one comparison, in the place the cue path already has it:*
-`fsBytes > payloadBytes` is `kMMErrRange`. `fsBytes` is documented as a
-LOWER bound — the MDB counts allocation blocks and not the boot blocks
-and bitmap in front of them — so the test is conservative in the right
-direction: it can only fire when the volume genuinely does not fit.
+*So it mounts by luck of layout.* The image was built rather than
+copied, so its used blocks are one run at the front: volume bytes 0 to
+953855 are the identity map onto the fork, and every real file's bytes
+genuinely are where we look for them. Five hundred and twelve bytes are
+already wrong — volume offset 953856 is the first free block, and flat
+reading hands back the alternate MDB, because that is what chunk 3 put
+at that fork offset. An NDIF of a disk that has been USED has interior
+zero runs, and then everything past the first one is shifted: wrong
+bytes at the right offsets, which is worse than a short volume rather
+than better.
 
-*What has to be decided with it* is what the user is told. "Not a
-recognised disk image" is wrong, and so is silence. This is the second
-call for a named refusal that describes the FILE rather than the format
-— see 2.21 — and an NDIF is a format `MMFormatId` does not have a value
-for, though the resource fork it needs to say so for certain is not read
-here (`OPEN_ITEMS.md` §1).
+*It stays out of scope, and for a cleaner reason than the list gives.*
+What `CLAUDE.md` puts out is a COMPRESSED NDIF, and this one is not
+compressed — its chunks are stored. It still cannot be mounted, and the
+reason is the contract rather than a decoder: a zero-fill chunk has no
+bytes anywhere in the file, and `VExtent` says where volume bytes LIVE.
+DART's line is that it is in scope where it needs no decoder; this is
+not that line, because what is missing here is not a decoder but bytes.
+**A fill extent is not to be added.** The only NDIF that can mount is
+one with no holes in it, which is a raw image with a resource fork on
+it, and that mounts today.
+
+*What would close it: a value and a signature check*, which is the
+"recognise in order to refuse" rule and costs nothing else. There are
+two routes to the name and both are content. Wrapped, as here:
+`mm_macbinary_parse` already fills in `type`, `creator` and
+`rsrcLength`, and the resource fork is inside the bytes we were handed,
+so reading it for `bcem` is not metadata. Unwrapped, on a real
+Macintosh: the file is a data fork with a resource fork beside it and
+`mm_mac_capture` has the catalog entry.
+
+*And `fsBytes > payloadBytes` is `kMMErrRange` alongside it*, in the
+place the cue path already has it (`src/mm_detect.c:961`) — the
+catch-all for a container with holes we have not learned to name. It
+catches every sparse NDIF, since any zero chunk shrinks the fork below
+the volume, and it is conservative in the right direction because
+`fsBytes` is a documented LOWER bound. What its message must not say is
+that the file is too small to hold the volume: that is the sentence this
+entry started with, and it is not true of a format that stores its empty
+space as gaps.
+
+`tests/unit_detect.c` asserts the acceptance, so closing this fails a
+test on purpose.
 
 ### 2.21 A real hybrid CD ripped at 2352 is refused for its alignment
 

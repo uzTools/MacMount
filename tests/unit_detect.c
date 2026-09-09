@@ -1339,12 +1339,18 @@ void test_detect_real(void)
      * chunk of an NDIF data fork is stored rather than compressed, so
      * 'BD' lands at byte 1024, the name reads out, and detection returns
      * kMMOk for a raw image holding HFS.  The MDB then says the volume is
-     * 2070528 bytes where the file has 954368 — more than half of it is
-     * not there.
+     * 2070528 bytes where the file has 954368.
+     *
+     * The difference is NOT missing data: the file's 'bcem' chunk table
+     * has a zero-fill chunk of 2185 sectors against the MDB's drFreeBks
+     * of 2185, which is how NDIF stores empty space.  So the defect is
+     * that NDIF is not recognised, and the size gap is the symptom that
+     * a container we do not parse went by unnamed — OPEN_ITEMS.md 2.22
+     * has the whole table and why a fill extent is not the answer.
      *
      * The last CHECK is the defect stated as an assertion, so that adding
-     * the fsBytes guard OPEN_ITEMS.md 2.22 asks for fails this test on
-     * purpose rather than quietly changing what it means.
+     * the fsBytes guard 2.22 asks for fails this test on purpose rather
+     * than quietly changing what it means.
      */
     if (fixture_exists("real/DiskCopy6.2.smi.bin")) {
         CHECK_EQ(detect_fixture("real/DiskCopy6.2.smi.bin", &info, &len),
