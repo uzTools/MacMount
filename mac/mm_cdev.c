@@ -2828,9 +2828,10 @@ static Boolean restore_loaded(MMPanel *pan)
 static void load_file(MMPanel *pan, short vRefNum, long dirID,
                       ConstStr255Param nm)
 {
-    MMStatus status;
-    MMRow   *r;
-    Str255   image;
+    MMStatus    status;
+    MMRow      *r;
+    Str255      image;
+    const char *hint;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return;
@@ -2850,6 +2851,19 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
          */
         pstop(image);
         pcat(image, " Nothing was loaded.");
+        /*
+         * And the way out, for the one format that has one.  A DART
+         * archive is refused for being compressed, which without this
+         * reads as "this program does not do DART" — and it does: an
+         * uncompressed one mounts, and the user cannot know that from a
+         * refusal.  mm_format_hint_text is empty for everything else, so
+         * nothing else grows a second sentence.
+         */
+        hint = mm_format_hint_text(pan->cap.info.refused);
+        if (hint[0] != '\0') {
+            pcat(image, " ");
+            pcat(image, hint);
+        }
         say(pan, image);
         return;
     }

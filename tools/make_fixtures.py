@@ -553,22 +553,62 @@ def wrap_524(raw_bytes, tags_first=True):
 # ------------------------------------------------------------------ #
 
 
-def build_dart(kb=800, compression=1, src_type=1):
-    """The header of an Apple DART archive, and nothing else that is real.
+DART_BLOCK_DATA = 40 * 512          # the payload of one DART block
+DART_BLOCK_BYTES = 40 * 524         # the same, with the sectors' tags
 
-    DART is compressed, which puts it out of scope for good (CLAUDE.md),
-    and it is the format a user of these machines is most likely to be
-    holding.  So what the fixture has to exercise is the refusal being by
-    name, and for that the header is the whole of the evidence: a
-    compression byte, a source-device byte and the size in kilobytes.
-    The block lengths after it are filler, and are marked as such."""
-    h = bytearray()
-    h += bytes([compression, src_type])
-    h += struct.pack(">H", kb)
-    blocks = 40 if kb <= 800 else 72
-    h += b"".join(struct.pack(">h", 2048) for _ in range(blocks))
+
+def dart_header(kb, compression, src_type, lengths):
+    """DART's header: three fields and then the block-length table.
+
+    The table has forty entries for a 400K or 800K disk and seventy-two
+    for a 1.4 MB one — so the header is 84 bytes or 148 — and the slots
+    past the end of the disk are zero.  Getting that length wrong moves
+    the payload, so both halves are written from `kb` rather than from a
+    constant."""
+    slots = 40 if kb <= 800 else 72
+    h = bytes([compression, src_type]) + struct.pack(">H", kb)
+    h += b"".join(struct.pack(">H", n) for n in lengths)
+    return h + b"\x00\x00" * (slots - len(lengths))
+
+
+def build_dart(kb=800, compression=1, src_type=1):
+    """A COMPRESSED DART archive, which is refused by name.
+
+    Nothing past the header is real: a compressed DART cannot be mounted
+    at any price — the volume's bytes are not in the file until a decoder
+    puts them there — so what the fixture has to exercise is the refusal,
+    and for that the header is the whole of the evidence.  The block
+    lengths are filler, and are marked as such by not being a stored
+    block's length.
+
+    `compression` is the point of the two of these: 0 is DART's
+    word-oriented RLE and 1 its LZHUF, and the refusal names which."""
+    blocks = kb * 1024 // DART_BLOCK_DATA
+    h = dart_header(kb, compression, src_type, [2048] * blocks)
     body = bytes((i * 89 + 7) & 0xFF for i in range(4096))
-    return bytes(h) + body
+    return h + body
+
+
+def build_dart_stored(raw, src_type=1):
+    """An UNCOMPRESSED DART archive, which mounts.
+
+    Compression 2 — DART's "not" — writes every block whole: forty
+    512-byte sectors and then their forty 12-byte tags, block after
+    block.  That is a raw image with a gap every 20480 bytes, which the
+    extent map says in one extent, so this fixture is here to be MOUNTED
+    rather than refused.
+
+    The tags are 0xA5 rather than zero on purpose: they are the bytes the
+    map has to step over, and a map that read them as volume data would
+    produce an HFS volume with 480 bytes of noise every forty sectors —
+    which fails loudly, where zeroes might not."""
+    kb = len(raw) // 1024
+    blocks = len(raw) // DART_BLOCK_DATA
+    out = bytearray(dart_header(kb, 2, src_type, [0xFFFF] * blocks))
+    for i in range(blocks):
+        out += raw[i * DART_BLOCK_DATA:(i + 1) * DART_BLOCK_DATA]
+        out += b"\xA5" * (DART_BLOCK_BYTES - DART_BLOCK_DATA)
+    return bytes(out)
 
 
 def build_udif(payload_kb=8):
@@ -1059,6 +1099,10 @@ def main():
                           800 * 1024, "Twenty Seven Character Name")
         print("  %-34s %9d bytes" % ("hfs_maxname.img", len(raw27)))
 
+        # The one DART that mounts: every block stored, so it is the same
+        # HFS volume as hfs_800k.img behind a header and a tag run.
+        write(out_dir, "dart_800k_stored.dart", build_dart_stored(raw800))
+
         write(out_dir, "dc42_800k.image", build_dc42("Test Volume", raw800))
         write(out_dir, "dc42_800k_notags.image",
               build_dc42("Test Volume", raw800, tags=False))
@@ -1151,6 +1195,7 @@ def main():
     # the same sentence garbage.bin gets.  What is tested is that they are
     # named, not that anything can be done with them.
     write(out_dir, "dart_800k.dart", build_dart(kb=800))
+    write(out_dir, "dart_800k_rle.dart", build_dart(kb=800, compression=0))
     write(out_dir, "udif_trailer.dmg", build_udif())
     write(out_dir, "udf_disc.img", build_udf())
     write(out_dir, "stuffit.sit",

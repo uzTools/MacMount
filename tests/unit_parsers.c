@@ -489,6 +489,135 @@ static void mb_header(uint8_t *h, uint32_t dataLen, uint32_t rsrcLen)
     h[125] = (uint8_t)crc;
 }
 
+/* ------------------------------------------------------------------ */
+
+/*
+ * DART, where one parser answers two questions.
+ *
+ * Everything here is about `allStored`, because that is the difference
+ * between a container and a refusal.  The header has no signature — a
+ * compression byte, a device byte and a size — so the tests that matter
+ * are the ones where something almost passes: a size that is not a
+ * floppy, a device nothing writes, and above all a table whose length
+ * the size did not predict.  Getting the table's length wrong moves the
+ * payload, and a payload at the wrong offset is a volume that mounts and
+ * reads as noise.
+ */
+static void dart_fill(uint8_t *buf, uint16_t kb, uint8_t comp,
+                      uint8_t src, uint16_t entry)
+{
+    uint32_t slots  = (kb <= 800u) ? 40u : 72u;
+    uint32_t blocks = ((uint32_t)kb * 1024u) / MM_DART_BLOCK_DATA;
+    uint32_t i;
+
+    buf[0] = comp;
+    buf[1] = src;
+    buf[2] = (uint8_t)(kb >> 8);
+    buf[3] = (uint8_t)(kb & 0xFFu);
+    for (i = 0; i < slots; i++) {
+        uint16_t v = (i < blocks) ? entry : 0u;
+
+        buf[4 + 2 * i]     = (uint8_t)(v >> 8);
+        buf[4 + 2 * i + 1] = (uint8_t)(v & 0xFFu);
+    }
+}
+
+void test_dart(void)
+{
+    uint8_t      buf[256];
+    MMDartHeader h;
+
+    /* ---- The one that mounts: 800K, every block stored. ---- */
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 1, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 84, 84u + 40u * MM_DART_BLOCK_BYTES, &h),
+             kMMOk);
+    CHECK_EQ(h.allStored, 1);
+    CHECK_EQ(h.headerBytes, 84);
+    CHECK_EQ(h.blocks, 40);
+    CHECK_EQ(h.volumeBytes, 819200);
+    CHECK_EQ(h.compression, kMMDartNot);
+
+    /* A stored block may say its full length instead of 0xFFFF. */
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 1,
+              (uint16_t)MM_DART_BLOCK_BYTES);
+    CHECK_EQ(mm_dart_parse(buf, 84, 84u + 40u * MM_DART_BLOCK_BYTES, &h),
+             kMMOk);
+    CHECK_EQ(h.allStored, 1);
+
+    /* The file has to be long enough to hold what the table promises.  A
+       short one is refused rather than mapped: a map over bytes that are
+       not there is the failure a short map produces, arriving through a
+       header instead of through an extent. */
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 1, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 84, 84u + 40u * MM_DART_BLOCK_BYTES - 1u, &h),
+             kMMErrTruncated);
+
+    /* ---- The ones that are refused, and still parse. ---- */
+    dart_fill(buf, 800, (uint8_t)kMMDartFast, 1, 2048);
+    CHECK_EQ(mm_dart_parse(buf, 84, 4096, &h), kMMOk);
+    CHECK_EQ(h.allStored, 0);
+    CHECK_EQ(h.compression, kMMDartFast);
+
+    /* One compressed block among thirty-nine stored ones is not a
+       container: the thirty-nine are addressable and the fortieth is
+       not, and a map covering only the readable part is exactly the
+       partial map this project refuses to build. */
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 1, MM_DART_STORED);
+    buf[4 + 2 * 17]     = 0x08;
+    buf[4 + 2 * 17 + 1] = 0x00;
+    CHECK_EQ(mm_dart_parse(buf, 84, 84u + 40u * MM_DART_BLOCK_BYTES, &h),
+             kMMOk);
+    CHECK_EQ(h.allStored, 0);
+
+    /* ---- The table's length follows the disk size, not a constant. ---- */
+    dart_fill(buf, 1440, (uint8_t)kMMDartNot, 16, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 148, 148u + 72u * MM_DART_BLOCK_BYTES, &h),
+             kMMOk);
+    CHECK_EQ(h.headerBytes, 148);
+    CHECK_EQ(h.blocks, 72);
+    CHECK_EQ(h.volumeBytes, 1474560);
+
+    /* 84 bytes is enough for an 800K header and not for a 1.4 MB one. */
+    dart_fill(buf, 1440, (uint8_t)kMMDartNot, 16, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 84, 1474560, &h), kMMErrTruncated);
+
+    /* A 400K disk uses twenty of a forty-entry table, and the twenty
+       slots past the end of it must be zero.  That is what stops
+       something else with a plausible first four bytes from arriving
+       here and being mapped. */
+    dart_fill(buf, 400, (uint8_t)kMMDartNot, 1, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 84, 84u + 20u * MM_DART_BLOCK_BYTES, &h),
+             kMMOk);
+    CHECK_EQ(h.headerBytes, 84);
+    CHECK_EQ(h.blocks, 20);
+    CHECK_EQ(h.volumeBytes, 409600);
+
+    buf[4 + 2 * 25] = 0x01;             /* a slot past the end of the disk */
+    CHECK_EQ(mm_dart_parse(buf, 84, 84u + 20u * MM_DART_BLOCK_BYTES, &h),
+             kMMErrCorrupt);
+
+    /* ---- Three fields, and all three are the test. ---- */
+    dart_fill(buf, 800, 3, 1, MM_DART_STORED);          /* no such method */
+    CHECK_EQ(mm_dart_parse(buf, 84, 838484, &h), kMMErrNotFound);
+
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 4, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 84, 838484, &h), kMMErrNotFound);
+
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 1, MM_DART_STORED);
+    buf[2] = 0x02;                       /* 600K: not a floppy DART writes */
+    buf[3] = 0x58;
+    CHECK_EQ(mm_dart_parse(buf, 84, 838484, &h), kMMErrNotFound);
+
+    /* ---- Truncation, and the arguments nothing may be done with. ---- */
+    dart_fill(buf, 800, (uint8_t)kMMDartNot, 1, MM_DART_STORED);
+    CHECK_EQ(mm_dart_parse(buf, 3, 838484, &h), kMMErrTruncated);
+    CHECK_EQ(mm_dart_parse(buf, 83, 838484, &h), kMMErrTruncated);
+    CHECK_EQ(mm_dart_parse(0, 84, 838484, &h), kMMErrParam);
+    CHECK_EQ(mm_dart_parse(buf, 84, 838484, 0), kMMErrParam);
+}
+
+/* ------------------------------------------------------------------ */
+
 void test_macbinary(void)
 {
     uint8_t           h[MM_MACBINARY_HEADER_BYTES];

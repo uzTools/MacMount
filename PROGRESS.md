@@ -2928,3 +2928,68 @@ BACK, because choosing between the two sentences cost more than storing
 both. A row is 64 bytes wider in the panel's storage, which is
 application heap (decision 42). `.MacMount` untouched, byte for byte,
 for the fourth milestone running.
+
+## M78 — the DART that needs no decoder
+
+M77 found a real DART archive and settled that the refusal was right.
+This splits the format in two, because only half of it was ever the
+problem.
+
+**An uncompressed DART now mounts.** DART's third method — "not" — writes
+each block whole: forty 512-byte sectors followed by their forty 12-byte
+tags, block after block. That is a raw image with a gap every 20480
+bytes, which the extent map already says in one `VExtent`: `sectorSize`
+20960 against `dataLength` 20480, and the gap term in `mm_map_locate`
+steps over the tags exactly as it steps over the ECC of a 2352-byte CD
+sector. **No new code below detection**, and `.MacMount` is unchanged
+byte for byte — checked by building the driver from `HEAD` and comparing
+(`--gc-sections` drops `mm_dart.o`, because the driver never calls
+detection). The whole feature costs the 1 MB floor's system heap nothing
+and the panel 640 bytes of application heap.
+
+**A compressed one is refused, and the refusal now names the method** —
+"DART: RLE-compressed, cannot be mounted" or "LZH-compressed" — with a
+second line the panel puts in the box: "Expand it first: an uncompressed
+DART mounts." Without that line "cannot be mounted" reads as *this
+program does not do DART*, which stopped being true in this commit and
+is the one thing a user cannot guess.
+
+**The line between them is not how expensive the codec is.** It is
+whether the volume's bytes are in the file. RLE is fifteen lines and LZH
+is a known LZHUF, and neither helps: to read volume byte *b* you must
+decode from the start of its 20480-byte block, the map has no decode
+step, and the 20960-byte buffer that would need cannot be allocated in
+driver context. `mm_dart_parse` answers both questions from one header,
+and `allStored` is which — decision 23's one function asking one question
+about its input.
+
+*A mixed file gets the refusal, not half a map.* Our real sample has ten
+stored blocks among thirty compressed ones; mapping the ten readable ones
+would be a partial map that mounts and looks like a working volume, which
+is decision 19 exactly.
+
+**What the table's length costs if it is wrong.** The header is four
+bytes and then forty entries for a 400K or 800K disk, seventy-two for a
+1.4 MB one — 84 bytes or 148 — with slots past the end of the disk left
+zero. Getting that wrong moves the payload, and a payload at the wrong
+offset is a volume that mounts and reads as noise. So the length is
+derived from the size rather than assumed, every slot is checked
+including the unused ones, and a stored archive must be long enough to
+hold what its table promises.
+
+*Evidence, in the order it was taken.* `volume_matches` reads the volume
+out of `dart_800k_stored.dart` and requires it to be `hfs_800k.img` byte
+for byte — which it can only be if the map stepped over all forty tag
+runs. `test_dart` puts the header through the cases that almost pass: a
+600K disk, a device nothing writes, a compression method that does not
+exist, a 1.4 MB table read as an 800K one, and a non-zero slot past the
+end of a 400K disk. And both halves ran on **System 6.0.8 at the 1 MB
+floor**.
+
+*And what was refused.* Expanding a compressed DART into a scratch file
+was worked out in full and rejected: a temporary file is persistent state
+outliving a panel that remembers nothing (decision 28), it needs
+800K-1.4M of hard disk the floor may not have, and unpacking an archive
+belongs to **MacExtract** — which already carries the LZHUF family that
+DART's "best" mode is a variant of. `ARCHAEOLOGY.md` has the format as
+decoded, so nobody re-derives it.

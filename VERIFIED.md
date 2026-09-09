@@ -69,6 +69,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a MacBinary wrapper, and every other fixture refusing to be one | ✓ | ✓ | ✓ | ✓ |
 | 2448-byte sectors, found from where the next sync pattern falls | ✓ | ✓ | ✓ | ✓ |
 | 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
+| an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | cue sheets: several `FILE`s, track lengths, pregaps | ✓ | ✓ | ✓ | ✓ |
 | a picked file recognised as cue text, by content | ✓ | ✓ | ✓ | ✓ |
 | the image the sheet names, opened and mounted | — | — | ✓ | ✓ |
@@ -76,7 +77,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a volume that ends before the file does | ✓ | ✓ | ✓ | ✓ |
 | a sheet refused because the volume does not fit its window | ✓ | ✓ | ✓ | · |
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
-| a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART |
+| a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
 | the external file system hook is offered our drive | — | — | — | ✓ |
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
@@ -2131,11 +2132,13 @@ the slot comes back.
 | the same, and the sheet DELETED between two visits | the row is gone when the panel reopens; the ring says `loaded 1` then `loaded 0` | — |
 | a disc ripped one file per track | `cd_split_data.cue` — "Tracks: 1 data, 2-3 audio elsewhere" | — |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — |
+| an uncompressed DART | `dart_800k_stored.dart` — mounted, Finder opened `Test Volume`: 1 item, 778K available, padlocked | — |
+| a compressed DART | `dart_800k.dart` — "DART: LZH-compressed, cannot be mounted. Nothing was loaded. Expand it first: an uncompressed DART mounts." | — |
 | **a real 1995 floppy image** | `fixtures/real/Lineshare3.2.image.bin` — mounted, Finder opened `LineShare 3.2`: 12 items, 534K in disk, padlocked | — |
 | **a real StuffIt archive** | `fixtures/real/SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image. Nothing was loaded." | — |
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported." | — |
 | **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file round a real MFS volume: `BCS•Utilities 3`, 11 items, 382K in disk, padlocked | — |
-| **a real DART archive** | `fixtures/real/Studio8_Program.dart` — "DART: compressed, cannot be mounted. Nothing was loaded." | — |
+| **a real DART archive** | `fixtures/real/Studio8_Program.dart` — "DART: RLE-compressed, cannot be mounted. Nothing was loaded. Expand it first: an uncompressed DART mounts." | — |
 
 **The track sentence has a line of its own again, and three of these
 rows have been re-photographed on it.** It had one on the single-image
@@ -2206,6 +2209,16 @@ two sides out of `mac/mm_cdev.r`.
 have not been re-photographed since.** They date from between the two
 lines, so read them as what the panel composes rather than as what a user
 saw.
+
+**The DART that mounts was primed by hand**, and the reason is a limit of
+the harness rather than of the program: `prime_desktop_file` gives an
+image a `Desktop` file so a System 6 Finder will open a read-only volume,
+and it only understands a raw image or a Disk Copy 4.2 one. Handed a
+DART it primes nothing, the volume mounts — the button reads Unmount and
+the tick box is on — and the Finder then says it could not create the
+desktop file. So the run above wrapped an already-primed `hfs_800k.img`
+in a stored DART and used `--no-prime`. Both runs mounted; only the
+second could be photographed with the window open.
 
 **The last five rows are the first files in front of the panel that this
 repository did not write.** `tools/get_real_samples.py` fetches them by
@@ -3226,6 +3239,17 @@ completions, never absences.**
   `extfs_destination` have run — 6.0.8 into the System Folder and 7.0.1
   into Extensions — and above those there is nothing to install, because
   8.1 and 9 ship all three.
+- **A real UNCOMPRESSED DART.** The one that mounts is
+  `dart_800k_stored.dart`, which `tools/make_fixtures.py` writes, and the
+  real archive in `fixtures/real` is compressed and therefore refused. So
+  the container that mounts has only ever been checked against a header
+  this repository writes — the exact weakness `tools/find_dart.py` exists
+  to complain about, arriving on the other side of the format. What the
+  fixture does carry is a real HFS volume and real geometry, and the
+  block layout it is built from was measured off the real archive's ten
+  stored blocks. **Makeable rather than findable:** DART 1.5.3 runs on
+  every system here at 224K, so an archive written with its "not" method
+  under Mini vMac would be a real specimen, and nothing else would.
 - **A UDF disc, refused by name on a machine.** `udf_disc.img` is
   recognised on the host and under qemu; nothing has put it in front of
   the panel, and no real UDF disc has been in front of anything here.

@@ -158,6 +158,7 @@ static const struct TestCase kTests[] = {
     { "iso9660",    test_iso9660    },
     { "hfs",        test_hfs        },
     { "dc42",       test_dc42       },
+    { "dart",       test_dart       },
     { "macbinary",  test_macbinary  },
     { "apm",        test_apm        },
     { "cue",        test_cue         },

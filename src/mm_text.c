@@ -44,6 +44,7 @@ const char *mm_container_text(MMContainer c)
     case kMMContainerDiskCopy42: return "Disk Copy 4.2";
     case kMMContainerRaw2352:    return "2352-byte CD track";
     case kMMContainerRaw2448:    return "2448-byte CD track";
+    case kMMContainerDART:       return "DART image, uncompressed";
     case kMMContainerRaw524:     return "524-byte tagged sectors";
     default:                     return "Unknown format";
     }
@@ -72,8 +73,18 @@ const char *mm_wrapper_text(MMWrapper w)
 const char *mm_format_text(MMFormatId id)
 {
     switch (id) {
+    /*
+     * Three DART refusals, and the method is in two of them because
+     * "compressed" does not say which tool expands it — and because an
+     * uncompressed DART now mounts, so the word on its own would read as
+     * a statement about DART rather than about this file.
+     */
     case kMMFormatDART:
         return "DART: compressed, cannot be mounted";
+    case kMMFormatDARTFast:
+        return "DART: RLE-compressed, cannot be mounted";
+    case kMMFormatDARTBest:
+        return "DART: LZH-compressed, cannot be mounted";
     case kMMFormatUDIF:
         return "Apple .dmg: compressed, not supported";
     case kMMFormatStuffIt:
@@ -110,6 +121,30 @@ const char *mm_format_text(MMFormatId id)
         return "Cue sheet: too many tracks to read";
     default:
         return "Format not supported";
+    }
+}
+
+/*
+ * The second line of a refusal, where there is anything to do about it.
+ *
+ * Separate from mm_format_text because that one replaces the status line
+ * and has a row's width to fit in; this runs in the box that says
+ * nothing was loaded, where there is room for the way out.
+ *
+ * DART is the only format with one worth printing, and it says two
+ * things: expand it, and — the part a user cannot guess — that MacMount
+ * does read DART, just not a compressed one.  Without the second half
+ * "cannot be mounted" reads as "this program does not do DART".
+ */
+const char *mm_format_hint_text(MMFormatId id)
+{
+    switch (id) {
+    case kMMFormatDART:
+    case kMMFormatDARTFast:
+    case kMMFormatDARTBest:
+        return "Expand it first: an uncompressed DART mounts.";
+    default:
+        return "";
     }
 }
 

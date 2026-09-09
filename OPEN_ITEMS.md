@@ -61,13 +61,24 @@ anybody noticing.
   optimiser moving the file's blocks under a mounted volume, which is
   true everywhere.
 
-- **Compressed images** — NDIF, UDIF/`.dmg` and **DART**. Chunked
-  decompression breaks random access without a cache, and NDIF's block
-  map lives in the resource fork. DART is named rather than left
+- **Compressed images** — NDIF, UDIF/`.dmg`, and a **compressed DART**.
+  Chunked decompression breaks random access without a cache, and NDIF's
+  block map lives in the resource fork. DART is named rather than left
   unmentioned because it is the format a user of these machines is most
   likely to be holding — it was Apple's own floppy archive format. Being
   out of scope is not the same as being unexpected; it is refused by
-  name.
+  name, and the name says which method, because that is the one useful
+  thing left to say about a file nothing here can read.
+
+  **An UNCOMPRESSED DART is not out of scope: it mounts.** DART's third
+  method writes each block whole — forty sectors and then their tags —
+  which is a raw image with a gap every 20480 bytes, so it compiles to
+  one extent and needs no decoder at all. What separates the two is not
+  how expensive the codec is but whether the volume's bytes are in the
+  file: they are, or they are not. Expanding a compressed one into a
+  scratch file was measured, worked, and was refused — it is persistent
+  state outliving a panel that remembers nothing (decision 28), and
+  unpacking an archive belongs to **MacExtract**.
 
 - **CD image containers authored elsewhere** — `.nrg`, `.cdi`,
   `.mdf`/`.mds`, `.ccd`/`.sub`. Each is a proprietary descriptor beside

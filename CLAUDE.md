@@ -138,9 +138,24 @@ it got there. In the driver today `writeBlocks` is null on every mount.*
 **In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M),
 Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
-subchannel), a 524-byte-sector floppy dump, and a **MacBinary wrapper** in
-front of any of them (the container inside is detected as if it were
-alone).
+subchannel), a 524-byte-sector floppy dump, an **uncompressed DART**, and
+a **MacBinary wrapper** in front of any of them (the container inside is
+detected as if it were alone).
+
+**DART is in scope only where it needs no decoder, and the line is the
+contract rather than a preference.** DART cuts a floppy into blocks of
+forty sectors; a block written with compression "not" is its 40 × 512
+bytes of data followed by its 40 × 12 of tags, so an archive whose every
+block is stored is a raw image with a gap — one `VExtent`, `sectorSize`
+20960 against `dataLength` 20480, and the gap term steps over the tags
+exactly as it does for a CD sector's ECC. No new code below detection,
+and the driver is unchanged byte for byte. A block that is compressed
+cannot be addressed at any price: the byte is not in the file until
+something decodes it, the map has no decode step, and the buffer a
+decoder needs cannot be allocated in driver context. Expanding to a
+scratch file was considered and refused — it is persistent state
+outliving a panel that remembers nothing (decision 28), and unpacking an
+archive is **MacExtract**'s job, not this program's.
 
 A **mixed-mode disc** is in scope as its data track, and the way in is the
 `.cue` sheet: the user picks it, it names its image, and it says where the
@@ -154,14 +169,16 @@ a single extent; a Disk Copy 4.2 image is a single extent past its header.
 **Do not add a "small image fits in RAM" path** — one extent map for every
 size, or the duplication this design exists to avoid comes back.
 
-**Explicitly out of scope:** compressed NDIF and UDIF/`.dmg`. Both need
-chunked decompression, which breaks random access without a cache, and
-NDIF's block map lives in the resource fork.
+**Explicitly out of scope:** compressed NDIF, UDIF/`.dmg`, and a
+**compressed DART**. All need chunked decompression, which breaks random
+access without a cache, and NDIF's block map lives in the resource fork.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel
-says "DART: compressed, cannot be mounted" rather than "Not a recognised
-disk image", which is what a user holding 64 KB of noise is told.
+says "DART: LZH-compressed, cannot be mounted" rather than "Not a
+recognised disk image", which is what a user holding 64 KB of noise is
+told. The method is named because "compressed" alone would now read as a
+statement about DART, and an uncompressed one mounts.
 Recognising a format in order to refuse it costs a signature check and
 turns "this program does not work" into "this program does not do that".
 Anything added to the out-of-scope list is added to `MMFormatId` in the

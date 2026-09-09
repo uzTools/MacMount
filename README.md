@@ -78,8 +78,8 @@ version number.
 
 Two axes — what is inside the image, and what the image arrives in — and
 no code anywhere selected by either. Anything MacMount will not mount is
-refused *by name*: "DART: compressed, cannot be mounted", never "not a
-recognised disk image".
+refused *by name*: "DART: LZH-compressed, cannot be mounted", never "not
+a recognised disk image".
 
 | | meaning |
 |---|---|
@@ -109,6 +109,7 @@ volume inside them is then somebody else's to read.
 | raw CD image (1988) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 1/2352, whole CD sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Disk Copy 4.2 (1993) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| DART, uncompressed (1993) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 

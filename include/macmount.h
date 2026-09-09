@@ -226,7 +226,8 @@ typedef enum {
     kMMContainerDiskCopy42,    /* 84-byte header, tag bytes past the data  */
     kMMContainerRaw2352,       /* .bin, sync + header + payload + ECC      */
     kMMContainerRaw2448,       /* the same, plus 96 bytes of subchannel    */
-    kMMContainerRaw524         /* floppy dump with each sector's tag bytes */
+    kMMContainerRaw524,        /* floppy dump with each sector's tag bytes */
+    kMMContainerDART           /* DART, every block stored: header + tags  */
 } MMContainer;
 
 /*
@@ -258,7 +259,16 @@ const char *mm_wrapper_text(MMWrapper w);
  */
 typedef enum {
     kMMFormatUnknown = 0,
-    kMMFormatDART,          /* Apple's compressed floppy archive           */
+    /*
+     * DART, and the three of them are one refusal with the method named.
+     * An UNCOMPRESSED DART is not here at all — it mounts, and is a
+     * container rather than a refusal.  These are the ones carrying a
+     * block nothing here can decode, and the method is in the sentence
+     * because "compressed" alone does not say which tool expands it.
+     */
+    kMMFormatDART,          /* a DART we cannot read: method unknown       */
+    kMMFormatDARTFast,      /* run-length encoded                          */
+    kMMFormatDARTBest,      /* LZHUF                                       */
     kMMFormatUDIF,          /* .dmg, 'koly' trailer                        */
     kMMFormatStuffIt,
     kMMFormatBinHex,
@@ -301,6 +311,10 @@ typedef enum {
 /* A whole short sentence, not just a name: it is what the panel shows in
    place of the status text, and one line is all it has. */
 const char *mm_format_text(MMFormatId id);
+
+/* The second line of a refusal: what to do about it, where there is
+   anything to do.  Empty for the formats there is no answer for. */
+const char *mm_format_hint_text(MMFormatId id);
 
 /* What is inside it.  Read-only-ness follows this, never the container
    and never the extension — see decision 4. */
@@ -1457,6 +1471,54 @@ MMStatus mm_dc42_parse(const uint8_t *buf, uint32_t len, uint32_t fileSize,
    words.  Verifying it on a Plus costs a pass over the whole image, so the
    caller decides when to pay for it. */
 uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed);
+
+/* ------------------------------------------------------------------ */
+/* DART                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Apple's Disk Archive/Retrieval Tool: a floppy in blocks of forty
+ * sectors, each block compressed on its own and preceded by a table of
+ * their lengths.
+ *
+ * TWO ANSWERS COME OUT OF ONE PARSER, and that is the whole shape of
+ * DART support.  A block held UNCOMPRESSED is 512 bytes of data for each
+ * of forty sectors followed by their forty twelve-byte tags, so a file
+ * whose every block is stored is a raw image behind a header and a run
+ * of tags: it compiles to one VExtent with sectorSize 20960 and
+ * dataLength 20480, and the gap term in mm_map_locate steps over the
+ * tags exactly as it does for a 2352-byte CD sector.  A file with any
+ * compressed block cannot be addressed at all — the byte is not in the
+ * file until something decodes it — and is refused BY NAME.
+ *
+ * The header is four bytes and then the table.  The table has forty
+ * entries for a 400K or 800K disk and seventy-two for a 1.4 MB one, so
+ * the header is 84 bytes or 148, and entries past the end of the disk
+ * are zero.  A stored block is marked 0xFFFF or by its full length.
+ */
+
+#define MM_DART_BLOCK_DATA    20480u   /* 40 sectors of 512                */
+#define MM_DART_BLOCK_BYTES   20960u   /* the same, plus 40 tags of 12     */
+#define MM_DART_STORED        0xFFFFu  /* a block written uncompressed     */
+
+typedef enum {
+    kMMDartFast = 0,          /* word-oriented run-length encoding        */
+    kMMDartBest = 1,          /* a modified Yoshizaki/Okumura LZHUF       */
+    kMMDartNot  = 2           /* stored, and the only one that mounts     */
+} MMDartCompression;
+
+typedef struct {
+    uint8_t  compression;          /* MMDartCompression                   */
+    uint8_t  srcType;              /* the drive it was copied from        */
+    uint16_t diskKB;               /* 400, 800 or 1440                    */
+    uint16_t headerBytes;          /* 84, or 148 for a 1.4 MB disk        */
+    uint16_t blocks;               /* blocks the disk actually uses       */
+    uint32_t volumeBytes;          /* diskKB * 1024                       */
+    uint8_t  allStored;            /* every one of them held uncompressed */
+} MMDartHeader;
+
+MMStatus mm_dart_parse(const uint8_t *buf, uint32_t len, uint32_t avail,
+                       MMDartHeader *out);
 
 /* ------------------------------------------------------------------ */
 /* MacBinary                                                           */

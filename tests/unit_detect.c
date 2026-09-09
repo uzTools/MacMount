@@ -322,9 +322,43 @@ void test_detect(void)
      * same for all of them; what the panel shows is info.refused, so that
      * is what these check.
      */
+    /* dart_800k.dart is written with compression 1, so the refusal names
+       LZH rather than "compressed": which decoder it would take is the
+       one useful thing left to say about a file nothing here can read. */
     CHECK_EQ(detect_fixture("dart_800k.dart", &info, NULL), kMMErrUnsupported);
-    CHECK_EQ(info.refused, kMMFormatDART);
+    CHECK_EQ(info.refused, kMMFormatDARTBest);
     CHECK(strlen(mm_format_text(info.refused)) > 0);
+    CHECK(strlen(mm_format_hint_text(info.refused)) > 0);
+
+    /* The same archive run-length encoded, which is the other refusal and
+       the one the real sample in fixtures/real is. */
+    CHECK_EQ(detect_fixture("dart_800k_rle.dart", &info, NULL),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatDARTFast);
+
+    /*
+     * ---- And the DART that is NOT a refusal. ----
+     *
+     * Compression 2 writes every block whole, so the archive is forty
+     * sectors of data and then their tags, over and over: a raw image
+     * with a gap, which is one extent.  This is the container that costs
+     * no decoder, and the geometry is the whole of it — sectorSize 20960
+     * against dataLength 20480 is what steps over the tags.
+     */
+    if (fixture_exists("dart_800k_stored.dart")) {
+        CHECK_EQ(detect_fixture("dart_800k_stored.dart", &info, &len), kMMOk);
+        CHECK_EQ(info.container, kMMContainerDART);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_STR(info.volName, "Test Volume");
+        CHECK_EQ(info.payloadOffset, 84);
+        CHECK_EQ(info.payloadBytes, 819200);
+        CHECK_EQ(info.sectorSize, 20960);
+        CHECK_EQ(info.dataOffset, 0);
+        CHECK_EQ(info.dataLength, 20480);
+        CHECK_EQ(len, 838484);          /* 84 + 40 * 20960, to the byte */
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+    }
 
     CHECK_EQ(detect_fixture("udif_trailer.dmg", &info, NULL),
              kMMErrUnsupported);
@@ -454,6 +488,9 @@ void test_detect_false_positives(void)
         { "garbage.bin",              kMMContainerUnknown    },
         { "iso_badblocksize.iso",     kMMContainerUnknown    },
         { "dart_800k.dart",           kMMContainerUnknown    },
+        { "dart_800k_rle.dart",       kMMContainerUnknown    },
+        /* The one DART that is a container rather than a refusal. */
+        { "dart_800k_stored.dart",    kMMContainerDART       },
         { "udif_trailer.dmg",         kMMContainerUnknown    },
         { "stuffit.sit",              kMMContainerUnknown    },
         { "binhex.hqx",               kMMContainerUnknown    }
@@ -467,6 +504,7 @@ void test_detect_false_positives(void)
         "dc42_800k_notags.image", "dc42_truncated.image", "dc42_oddsize.image",
         "tag524_800k.img", "tag524_800k_datafirst.img", "apm_hfs.img",
         "hybrid_apm_iso.img", "mfs_400k.img", "dart_800k.dart",
+        "dart_800k_rle.dart", "dart_800k_stored.dart",
         "udif_trailer.dmg", "stuffit.sit", "binhex.hqx", "garbage.bin"
     };
     MMImageInfo info;
@@ -606,6 +644,13 @@ void test_detect_geometry(void)
         volume_matches("tag524_800k.img", "hfs_800k.img");
     if (fixture_exists("tag524_800k_datafirst.img"))
         volume_matches("tag524_800k_datafirst.img", "hfs_800k.img");
+
+    /* An uncompressed DART, which is the whole of the claim that it
+       mounts: the volume inside must be hfs_800k.img exactly, which it
+       can only be if the map stepped over the 480 tag bytes at the end
+       of every one of the forty blocks. */
+    if (fixture_exists("dart_800k_stored.dart"))
+        volume_matches("dart_800k_stored.dart", "hfs_800k.img");
 
     /* And the CD sector sizes: both tracks were made from the same ISO,
        so both must read back as it.  This is the check that would fail if
@@ -1254,7 +1299,7 @@ void test_detect_real(void)
         CHECK(detect_fixture("real/Studio8_Program.dart", &info, &len)
               != kMMOk);
         CHECK_EQ(info.wrapper, kMMWrapperNone);
-        CHECK_EQ(info.refused, kMMFormatDART);
+        CHECK_EQ(info.refused, kMMFormatDARTFast);
         CHECK(strlen(mm_format_text(info.refused)) > 0);
         CHECK_EQ(len, 811586);
     }

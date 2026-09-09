@@ -110,3 +110,64 @@ field by field, chasing what turned out to be the `_PostEvent` defect
 was wrong regardless: `csParam` arrives holding whatever the caller last
 had in those 22 bytes, so leaving the five fields alone hands back a queue
 link made of somebody else's stack.
+
+---
+
+## src/mm_dart.c
+
+### How the block table was read, and the two readings that were wrong
+
+The header has no signature and the block-length table is the whole of
+it, so the layout was settled against a real archive —
+`fixtures/real/Studio8_Program.dart`, an 800K program disk from 1990 —
+by requiring the arithmetic to close to the byte. Two readings did not:
+
+| reading | total | against 811,586 |
+|---|---|---|
+| entries are byte lengths, `-1` blocks stored at 20960 | 510,635 | short by 300,951 |
+| entries are byte lengths, no stored allowance | 301,025 | short by 510,561 |
+| **entries are WORD lengths, `-1` stored at 20960** | **811,586** | **exact** |
+
+The first miss is the instructive one: it was short by exactly the sum of
+the positive entries, which is what says the entries are half the size
+they are being read as rather than that something else is missing. The
+largest entry in the file is 10,480 — exactly 20,960 / 2 — because no
+block may compress to more than its own size, and that cap is a second,
+independent confirmation of the unit.
+
+**The unit is not the same for every method**, which is the trap this
+would have walked into: DART writes RLE lengths in words and LZH lengths
+in *bytes*. One file cannot tell you that, and assuming the unit
+generalises produces a plausible wrong offset rather than an obvious
+failure. It came from ciderpress2's format notes, which agreed with the
+reconciliation above on every point the file could test.
+
+### The decoder that proved the container, and is not in the program
+
+Compression 0 is a word-oriented RLE — a signed count, positive meaning
+*n* literal words and negative meaning the next word repeated *-n* times.
+A Python spike decoded all forty blocks of the real archive: every block
+produced exactly 20,960 bytes, every compressed block consumed exactly
+its table entry, and the archive was consumed to its last byte. The
+oracle for the content was HFS itself, `4244` — "BD" — landing at byte
+1024 of block 0, where the master directory block has to be.
+
+The expanded 819,200 bytes went through `mm_detect` (Raw image, HFS, the volume
+named "Studio/8"), through `hfsutils` (five files, dates 1988-1990, 6,656 bytes
+free), and through the 478K application's resource fork, whose map closed
+exactly at both ends and listed 31 valid resource types. Then it mounted
+on **System 6.0.8 at the 1 MB floor**, and the Finder drew the
+application's own `BNDL` icons — which it could only do by reading
+resources back through the driver.
+
+**None of that is in MacMount, and the decoder is why.** The spike proved
+the format, not a feature: mounting a compressed DART needs the volume's
+bytes to exist somewhere, and the only place they can go is a file. That
+was worked out in full — expand at Mount into a preallocated file, mount
+it read-only, discard at Unmount, with `PBHGetVInfo` gating on the exact
+size the header states — and refused. A scratch file is persistent state
+outliving a panel that remembers nothing (decision 28), so a crash leaves
+an 800K orphan with nothing on the machine that knows it is rubbish; it
+needs a hard disk the floor may not have; and unpacking an archive is
+**MacExtract**'s job. What survived into the program is the half that
+needs no decoder at all.

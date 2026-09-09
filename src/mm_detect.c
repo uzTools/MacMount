@@ -235,6 +235,7 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
                                  MMDetectWork *work, MMImageInfo *info)
 {
     MMDc42Header dc;
+    MMDartHeader dart;
     uint32_t     head = (avail < MM_SCRATCH_MIN) ? avail : MM_SCRATCH_MIN;
     uint8_t      mode;
     MMStatus     st;
@@ -250,6 +251,24 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
         info->sectorSize    = MM_VBLOCK_BYTES;
         info->dataOffset    = 0;
         info->dataLength    = MM_VBLOCK_BYTES;
+        return kMMOk;
+    }
+
+    /*
+     * DART, and only the kind that needs no decoder.  A file whose every
+     * block is stored is forty sectors of data and then their tags, over
+     * and over — the same shape as a 524-byte tagged floppy at a larger
+     * stride, so it costs one extent and nothing below this line knows
+     * the difference.  Anything with a compressed block is left alone
+     * here and named by name_refusal further down.
+     */
+    if (mm_dart_parse(scratch, head, avail, &dart) == kMMOk && dart.allStored) {
+        info->container     = kMMContainerDART;
+        info->payloadOffset = base + dart.headerBytes;
+        info->payloadBytes  = dart.volumeBytes;
+        info->sectorSize    = (uint16_t)MM_DART_BLOCK_BYTES;
+        info->dataOffset    = 0;
+        info->dataLength    = (uint16_t)MM_DART_BLOCK_DATA;
         return kMMOk;
     }
 
@@ -353,39 +372,6 @@ static MMStatus detect_wrapper(const MMReader *r, uint8_t *scratch,
 /* Naming a refusal                                                    */
 /* ------------------------------------------------------------------ */
 
-/*
- * DART, Apple's compressed floppy archive.  Out of scope (chunked
- * decompression breaks random access) and the format a user of these
- * machines is most likely to be holding, which is exactly the combination
- * that has to be refused by name rather than as "not a recognised disk
- * image".
- *
- * There is no signature: a compression byte, a source-device byte and the
- * size in kilobytes are the whole of the header before the block lengths
- * start, so all three are checked together.
- */
-static int is_dart(const uint8_t *h, uint32_t len)
-{
-    uint16_t kb;
-
-    if (len < 4)
-        return 0;
-    if (h[0] > 2)                       /* RLE, LZH, or stored              */
-        return 0;
-
-    kb = mm_be16(h + 2);
-    if (kb != 400u && kb != 800u && kb != 1440u)
-        return 0;
-
-    switch (h[1]) {                     /* what it was copied from          */
-    case 1:  case 2:  case 3:           /* Macintosh, Lisa, Apple II        */
-    case 16: case 17: case 18:          /* high density, and the MS-DOS two */
-        return 1;
-    default:
-        return 0;
-    }
-}
-
 /* Is the window cue-sheet text?  Read through the caller's buffer, which
    is at least one sector, and that is as much of a sheet as anybody needs
    to see to recognise one. */
@@ -446,7 +432,10 @@ static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
                              uint32_t base, uint32_t avail,
                              uint8_t *scratch, MMImageInfo *info)
 {
-    uint32_t head = (avail < 64u) ? avail : 64u;
+    MMDartHeader dart;
+    /* 192 rather than 64 because DART has no signature: what identifies
+       it is its whole block-length table, 148 bytes on a 1.4 MB disk. */
+    uint32_t head = (avail < 192u) ? avail : 192u;
 
     if (avail >= 512u
         && r->read(r->ctx, base + avail - 512u, scratch, 512u) == kMMOk
@@ -474,8 +463,19 @@ static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
         info->refused = kMMFormatArchive;
         return kMMErrUnsupported;
     }
-    if (is_dart(scratch, head)) {
-        info->refused = kMMFormatDART;
+    /*
+     * DART, with the method in the sentence.  An uncompressed one never
+     * arrives here — detect_container mounted it — so everything that
+     * does is carrying a block nothing here can decode, and which
+     * decoder it would take is the one useful thing left to say.
+     */
+    if (mm_dart_parse(scratch, head, avail, &dart) == kMMOk) {
+        if (dart.compression == (uint8_t)kMMDartFast)
+            info->refused = kMMFormatDARTFast;
+        else if (dart.compression == (uint8_t)kMMDartBest)
+            info->refused = kMMFormatDARTBest;
+        else
+            info->refused = kMMFormatDART;
         return kMMErrUnsupported;
     }
 
