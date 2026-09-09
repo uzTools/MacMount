@@ -340,42 +340,6 @@ which is sector 2 at byte 4096, and the remaining 512 carried as
 it. `test_detect_real` asserts the refusal so that fixing it fails a
 test on purpose.
 
-### 2.18 Loading the same image twice is not refused
-
-Nothing on the load path compares the file being loaded against the rows
-already there: `row_add` appends and zeroes, and `load_file` fills the
-row in. So two rows can carry the same `(hostVRefNum, fileID)` — and
-that pair is the identity everything downstream matches on.
-
-`row_for_file` returns the FIRST match, so the second row's volume is
-attributed to the first: the panel would show a row mounted on a drive
-it did not mount, and the other still offering Mount. Decision 41's
-restore has it worse, since the driver's list would hold two identical
-entries and `PBGetFCBInfo` cannot tell them apart either — "by number
-rather than by name" stops being safe the moment the number is not
-unique. And the mount itself is a second drive queue entry serving one
-file: two volumes with the same name, same creation date, same
-everything, which is a state a Macintosh has no reason to be in.
-
-**What it should do: refuse, and select the row that already holds it.**
-The check is the identity the capture has just computed, against the
-rows — a loop over `nRows` and no new state. Refusing by name is the
-house style, and selecting the existing row makes it a non-event rather
-than an error: the user asked for that image to be available, and it is.
-
-*One case must keep working, and it falls out for free.* A row keeps the
-cue SHEET, not the image (decision 30a), so two sheets naming one `.bin`
-are two different picked files with two different identities, and both
-rows stay legal — which is right, because they describe different
-tracks. The comparison has to be on the file the row holds and never on
-the image it resolves to.
-
-The drag path needs the same guard: a drop can bring a file that is
-already loaded, and it ends in the same loader.
-
-*Not the cause of 2.17* — those runs used two different files — but the
-same class of fault, an identity that stops discriminating.
-
 ### 2.19 Greying Mount at capacity, instead of a box
 
 Today a mount past what the driver granted is refused at the point of
