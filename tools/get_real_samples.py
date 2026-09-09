@@ -105,7 +105,8 @@ SAMPLES = [
     ),
     (
         "Studio8_Program.dart",
-        "http://gardenmirror.oldapplestuff.com/apps/Studio8_Program.dart_.zip",
+        "https://archive.org/download/Macintosh_Garden_Apps_S_2019/"
+        "Studio8_Program.dart_.zip",
         "1ea7efbad235398274d24dc4b0ca60348fc4a8f5a32c036bcc78a3ae31413c27",
         "Studio:8 Program.dart",
         # A real DART archive: the 800K program disk of Studio/8,
@@ -117,14 +118,24 @@ SAMPLES = [
         # the exact shape of check tools/find_dart.py exists to complain
         # about.  It says the same four bytes: 0, 1, 0x0320.
         #
-        # THE ONE THAT IS NOT ON THE INTERNET ARCHIVE, and the URL says
-        # so.  tools/find_dart.py asked 1206 files there for their first
-        # bytes and found none; what has one is a zip on a Macintosh
-        # Garden mirror, and there is no loose .dart anywhere this could
-        # reach.  So this entry is the only one that takes a MEMBER out of
-        # an archive, and the SHA-256 is of the member rather than of the
+        # IT IS ON THE INTERNET ARCHIVE AFTER ALL, and this entry used to
+        # say it was not.  What was true is that no LOOSE .dart is
+        # reachable: tools/find_dart.py asked 1206 files for their first
+        # bytes and found none, so this was pinned to a zip on a Macintosh
+        # Garden mirror.  A later scan of all 518 Macintosh_Garden_* items
+        # found the same zip on archive.org, byte for byte — the member's
+        # SHA-256 is unchanged — so the URL moved to the host less likely
+        # to go away.  find_dart.py's header records the whole search.
+        #
+        # So this entry is the only one that takes a MEMBER out of an
+        # archive, and the SHA-256 is of the member rather than of the
         # zip — what is pinned is the sample, so a rezipped download with
         # the same bytes inside it still passes.
+        #
+        # AND IT IS THE "FAST" METHOD, WHICH IS THE HALF WE CAN DECODE.
+        # mm_dart_rle.c expands this archive's forty blocks and is checked
+        # against it.  A "best"/LZHUF archive is what would check the
+        # other half, and there is not one to be had — see find_dart.py.
     ),
     (
         "DiskCopy6.2.smi.bin",

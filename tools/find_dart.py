@@ -45,7 +45,49 @@ this is a search heuristic in Python outside the C build, and wiring the
 core into it would be a build dependency for a script that may never find
 anything.  Three fields, and if they ever diverge the C is right.
 
-WHAT IT HAS FOUND SO FAR: nothing, over 476 items and 1206 files —
+WHAT IS WANTED NOW IS NARROWER THAN A DART ARCHIVE.  There is one:
+`fixtures/real/Studio8_Program.dart`, and it is compression method 0,
+"fast", a word-oriented RLE that `src/mm_dart_rle.c` expands and is
+checked against.  Method 1, "best", is a modified LZHUF, and no archive
+in that method has been found — so the day somebody writes that decoder,
+the only thing it can be checked against is our own handwriting, which
+is the exact shape of check this file exists to avoid.
+
+WHERE THAT HAS BEEN LOOKED FOR, AND WHAT CAME BACK.  Add to this rather
+than repeating it.
+
+- **Macintosh Garden's mirror on the Internet Archive, all 518
+  `Macintosh_Garden_*` items, BY NAME.** One hit in the lot:
+  `Macintosh_Garden_Apps_S_2019/Studio8_Program.dart_.zip` — the archive
+  already pinned, found on a second host, which is why
+  `get_real_samples.py` now fetches it from there instead of from the
+  mirror it was discovered on.
+
+  *A name scan is worth running THERE and almost nowhere else*, because
+  Garden's naming keeps the inner filename in front of the wrapper's:
+  `LAN_Lit.img_.sit`, `LCS.cpt_.sit`, `Studio8_Program.dart_.zip`.  So a
+  DART archive on Garden says `.dart` in the name of whatever holds it,
+  and one hit across 518 items is close to a proof of absence rather
+  than a failed guess.
+
+  *And the header scan adds nothing there*, for the same reason: Garden
+  stores everything inside `.sit`, `.hqx` and `.zip`, so `candidates`
+  finds on the order of one bare file per item.  Reaching a DART inside
+  an archive whose name does not mention one means downloading and
+  unpacking thousands of archives, which is where this stops being a
+  search and becomes a mirror.
+
+- **`fixtures/real/PDROM_F95.toast`** — the BMUG PD-ROM of autumn 1995,
+  664 MB of real user-group Macintosh software, walked file by file with
+  `hfsutils`.  **Zero** files typed `DART` and zero named `.dart`.  A
+  1995 disc is late for the format, which is the likeliest reason.
+
+- **DART's own distribution**, `DART-153.sit` and `DARTtm_1.52.sit`.
+  The tempting one is `DART™ 1.5.3.image` inside the first, and it is a
+  Disk Copy 4.2 file: a Pascal name at byte 0 and 84 + 819200 bytes.
+  Not every `.image` an archive of DART holds is a DART archive.
+
+WHAT IT HAD FOUND BEFORE THAT: nothing, over 476 items and 1206 files —
 `ClassicMacImages` (all 863 candidates), `all-mac-os-system-6-disk-images`
 (all 49) and every item in `collection:softwarelibrary_mac` (474 items,
 294 candidates).  Every one of them was asked through the wrapper, the
