@@ -78,6 +78,26 @@ void     memfile_blockio(MemFile *f, MMBlockIO *io);
 /* ------------------------------------------------------------------ */
 /* Fixtures                                                            */
 /* ------------------------------------------------------------------ */
+/* A reader over a file left on the disk                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * For the samples that will not fit in a buffer — the CD-ROMs in
+ * fixtures/real are up to 664 MB, and the suite runs 32-bit and inside
+ * qemu-m68k as well as here.  Same bounds contract as mem_reader, same
+ * kMMErrTruncated, against a FILE.
+ */
+typedef struct {
+    FILE    *f;
+    uint32_t len;
+    uint32_t reads;              /* how many times the core came back */
+} FileImage;
+
+MMStatus file_read(void *ctx, uint32_t offset, void *buf, uint32_t len);
+int      file_reader_open(FileImage *img, const char *name, MMReader *r);
+void     file_reader_close(FileImage *img);
+
+/* ------------------------------------------------------------------ */
 
 extern const char *mm_fixture_dir;
 
@@ -97,6 +117,10 @@ int fixture_exists(const char *name);
  */
 MMStatus detect_fixture(const char *name, MMImageInfo *info,
                         uint32_t *lenOut);
+
+/* The same over a FileImage, for the samples too large to load. */
+MMStatus detect_fixture_big(const char *name, MMImageInfo *info,
+                            uint32_t *lenOut);
 
 /* ------------------------------------------------------------------ */
 /* Test entry points                                                   */

@@ -202,6 +202,62 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.21 A real hybrid CD ripped at 2352 is refused for its alignment
+
+`fixtures/real/imac-cards-casino.bin` is a Macintosh CD-ROM of the iMac
+era, ripped whole-sector, and `mm_detect` returns `kMMErrUnsupported` on
+it. **The same disc's flat rip mounts** — `imac-cards-casino.iso`, byte
+for byte the same volume — so this is not a disc we cannot read.
+
+*What stops it is one line.* `src/mm_detect.c` requires a partition to
+begin on a whole payload:
+
+```c
+if ((startBytes % info->dataLength) != 0)
+    return kMMErrUnsupported;
+```
+
+and reasons, in the comment above it, that "for a 2352-byte track it
+holds because a CD's device block size is 2048, which divides its payload
+exactly". **This disc's Apple Partition Map counts in 512-byte device
+blocks**, not 2048: its `Apple_HFS` entry starts at block 9, which is
+byte 4608, and 4608 % 2048 is 512. Toast 3.0 wrote it that way — the
+partition carries the name "Toast 3.0 PPC HFS Builder" — so it is what a
+period authoring tool produced rather than an oddity of the ripper.
+
+*The refusal is safe and it is also the case the map was rebuilt to
+stop having.* `VExtent.sectorSkew` is "how far into its payload the first
+byte sits", and decision 20 changed the map's unit to bytes precisely so
+that "there is no alignment reason left to refuse an image": a boundary
+may fall on a block boundary, inside a block, or inside a payload, and
+all three are describable. This is the third one, arriving on a real
+disc, and detection refuses before the map is ever asked.
+
+*What it needs* is for the partition branch to emit the skew instead of
+requiring it to be zero — `payloadOffset` to the sector that CONTAINS
+byte 4608, with the remainder carried as the extent's `sectorSkew` —
+and `mm_compose_map` already takes one. What it must not do is round the
+offset down and hand back a volume that starts 512 bytes early, which is
+decision 19 with the sign flipped.
+
+*How it is checked, and this is the part the corpus bought.* The two
+rips have to produce **the same volume bytes**: read the volume through
+each map and compare. That is a claim about the format rather than about
+us, and it is not available from a synthetic fixture, because we would be
+laying out both sides.
+
+**It has been run, outside the suite, and they are identical.** 462
+512-byte volume blocks taken from both rips — every one that straddles a
+2048-byte payload boundary within the first four megabytes, the first and
+last blocks of the volume, and 400 more at random — with zero
+mismatches, and `BD` at volume byte 1024 in both. So the disc is
+readable through the 2352 rip today by exactly the arithmetic the map
+already describes: `payloadOffset` at the sector CONTAINING byte 4608,
+which is sector 2 at byte 4096, and the remaining 512 carried as
+`sectorSkew`. What is missing is only detection's willingness to emit
+it. `test_detect_real` asserts the refusal so that fixing it fails a
+test on purpose.
+
 ### 2.18 Loading the same image twice is not refused
 
 Nothing on the load path compares the file being loaded against the rows

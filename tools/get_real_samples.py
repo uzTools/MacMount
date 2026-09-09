@@ -11,12 +11,26 @@ and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
 So these are the other half: a handful of files made by period software
-with no knowledge of this project, pinned by SHA-256.  Four are off the
-Internet Archive; the fifth is a member of a zip on somebody's mirror,
+with no knowledge of this project, pinned by SHA-256.  Eight are off the
+Internet Archive; the ninth is a member of a zip on somebody's mirror,
 because a real DART archive is not to be had any other way.  They are NOT
 committed — they are somebody else's software, and they are large — so
 tests that use them run only when they are here and are skipped when they
 are not, exactly like the HFS fixtures hformat is needed for.
+
+AND FOUR OF THEM ARE CD-ROMS, which is most of the 890 MB this fetches.
+The floppy samples are here to check a parser against somebody else's
+bytes; the discs are here to answer a question the small ones cannot,
+which is what SIZE does.  Every other fixture in this repository is under
+a megabyte, so nothing had ever put a real 664 MB volume through the
+extent map, and "file offsets are signed 32-bit" had never been exercised
+by anything within two orders of magnitude of the ceiling.
+
+Three of the four are ONE DISC in two rips plus its sheet, and that is
+deliberate: the same volume, flat at 2048 and again inside 2352-byte
+sectors, is a cross-check nothing synthetic can be — the two have to
+produce the same volume bytes, and if they do not, one of them is wrong
+in a way only a disc nobody here authored could show.
 
     python3 tools/get_real_samples.py            # into fixtures/real
     python3 tools/get_real_samples.py <dir>
@@ -112,43 +126,177 @@ SAMPLES = [
         # zip — what is pinned is the sample, so a rezipped download with
         # the same bytes inside it still passes.
     ),
+    (
+        "PDROM_F95.toast",
+        "https://archive.org/download/cdrom-bmug-pdrom-f95/"
+        "PD-ROM%20F95.toast",
+        "015017b20bacc1248e7a232f92563184bf48016dca585e758c1765d9c7780478",
+        None,
+        # A real .toast file: the BMUG PD-ROM of autumn 1995, 696627200
+        # bytes, written by Toast and never near this project.
+        #
+        # It is here for two things at once.  The first is the sentence
+        # that has been in mm_detect.c since the first commit and in
+        # CLAUDE.md beside it — "a .toast file may be a CD image or a bare
+        # HFS partition dump" — which was an argument for detecting by
+        # content, made without a .toast file to hand.  This one is the
+        # second half of that sentence: no partition map, no ISO 9660
+        # descriptor, 'BD' at byte 1024, and mm_detect calls it a raw
+        # image holding HFS and names the volume PD-ROM F95.
+        #
+        # The second is SIZE, and it is the only sample here for that.
+        # 340150 sectors is 664 MB, where every other fixture is under a
+        # megabyte and the previous largest real one was 800K.  MM_MAX_
+        # IMAGE_BYTES is 0x7FFFFFFF and nothing had ever come within two
+        # orders of magnitude of it; this is a third of the way.
+    ),
+    (
+        "imac-cards-casino.iso",
+        "https://archive.org/download/cdrom-imac-cards-casino/Image.iso",
+        "72f6f30245523b5d930f142234c8aff5cd21f6319cf02885fc3956ec58169774",
+        None,
+        # A hybrid Macintosh CD-ROM of the iMac era, flat at 2048 bytes a
+        # sector, and THE FILE IS NAMED .iso AND IS NOT ISO 9660.  It
+        # opens 'ER': an Apple Partition Map, 512-byte device blocks, two
+        # entries, the second an Apple_HFS running from byte 4608 and
+        # named — by the disc's author, not by us — "Toast 3.0 PPC HFS
+        # Builder".
+        #
+        # Which makes it the case the extension rule was written for,
+        # arriving as a real file rather than as an argument.  mm_detect
+        # exposes partition 1 of 2 and names the volume "Cards & Casino
+        # Games"; a program that had trusted the name on the icon would
+        # have looked for a primary volume descriptor at 32768 and found
+        # somebody's directory data.
+    ),
+    (
+        "imac-cards-casino.bin",
+        "https://archive.org/download/cdrom-imac-cards-casino/"
+        "imac-cards-casino.bin",
+        "6628f16ea1822951ccc5d268591751bdc03f53f5a596891a2534981f7068af74",
+        None,
+        # THE SAME DISC, ripped again at 2352 bytes a sector: 53578
+        # sectors either way, and 126015456 bytes against the .iso's
+        # 109727744.  Whole CD sectors, sync and header and ECC, from a
+        # ripper with no knowledge of this project.
+        #
+        # It is the cross-check the synthetic fixtures cannot be.  Our own
+        # cd_mode1_2352.bin is a disc this repository laid out and then
+        # parsed, so it proves the gap arithmetic is self-consistent; two
+        # rips of one real disc have to produce the SAME VOLUME BYTES, and
+        # that is a claim about the format rather than about us.
+        #
+        # AND TODAY IT IS REFUSED, which is why it is worth having.  The
+        # partition starts at byte 4608 because this disc's map counts in
+        # 512-byte device blocks, and 4608 is not a multiple of the 2048
+        # bytes of payload a 2352-byte sector carries — so detection takes
+        # the alignment branch in mm_detect.c and returns kMMErrUnsupported
+        # for a disc whose flat rip mounts.  The comment there reasons that
+        # "a CD's device block size is 2048, which divides its payload
+        # exactly"; this disc says otherwise, and VExtent.sectorSkew was
+        # built to describe exactly this.  OPEN_ITEMS.md has it.
+    ),
+    (
+        "imac-cards-casino.cue",
+        "https://archive.org/download/cdrom-imac-cards-casino/"
+        "imac-cards-casino.cue",
+        "e760dc7db986ed88759314751d9fc932f2820359c2267e1766b10d4d91701369",
+        None,
+        # The sheet that came with it, 106 bytes, and the first real one
+        # here: CATALOG, one FILE, one TRACK 01 MODE1/2352, INDEX 01 at
+        # 00:00:00.  Everything mm_cue has ever parsed was written by
+        # tools/make_fixtures.py from the format as documented.
+        #
+        # THE NAME IS NOT OURS TO TIDY.  The sheet says FILE
+        # "imac-cards-casino.bin", and decision 30 is that the sheet names
+        # its image and mm_mac_capture opens THAT — so the .bin beside it
+        # has to keep the name the sheet uses.  Rename either and the pair
+        # stops being a test of the only path a mixed-mode disc has.
+    ),
 ]
+
+
+CHUNK = 1 << 20
+
+
+def sha256_of(path):
+    """The digest of a file on disk, a megabyte at a time.
+
+    Streamed rather than read whole because a CD-ROM sample is two thirds
+    of a gigabyte, and this runs on every invocation for every sample
+    already present.
+    """
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(CHUNK)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
 
 
 def fetch(out_dir, name, url, want, member):
     path = os.path.join(out_dir, name)
     if os.path.exists(path):
-        with open(path, "rb") as f:
-            got = hashlib.sha256(f.read()).hexdigest()
-        if got == want:
+        if sha256_of(path) == want:
             print("  have %s" % name)
             return True
         print("  %s: wrong SHA-256, fetching again" % name)
 
     print("  fetching %s" % name)
+    # A browser's User-Agent, because one of the two hosts answers 403 to
+    # anything that looks like a script and this is a public download
+    # either way.
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+
+    #
+    # STREAMED TO A PART FILE, and the part file is the point rather than
+    # the streaming.  A CD-ROM sample does not fit in a comfortable amount
+    # of RAM, and an interrupted download that landed under the sample's
+    # own name would be picked up as the sample by every test that guards
+    # on the file merely existing.  So the name appears only once the
+    # bytes behind it are the pinned ones.
+    #
+    part = path + ".part"
     try:
-        # A browser's User-Agent, because one of the two hosts answers 403
-        # to anything that looks like a script and this is a public
-        # download either way.
-        req = urllib.request.Request(url,
-                                     headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            data = r.read()
-        if member is not None:
+        if member is None:
+            h = hashlib.sha256()
+            size = 0
+            with urllib.request.urlopen(req, timeout=600) as r, \
+                    open(part, "wb") as f:
+                while True:
+                    b = r.read(CHUNK)
+                    if not b:
+                        break
+                    f.write(b)
+                    h.update(b)
+                    size += len(b)
+            got = h.hexdigest()
+        else:
+            # A member has to be read whole to be unzipped; the two
+            # archives this applies to are small.
+            with urllib.request.urlopen(req, timeout=600) as r:
+                data = r.read()
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 data = z.read(member)
+            got = hashlib.sha256(data).hexdigest()
+            size = len(data)
+            with open(part, "wb") as f:
+                f.write(data)
     except Exception as exc:                       # noqa: BLE001
         print("  FAILED %s: %s" % (name, exc))
+        if os.path.exists(part):
+            os.remove(part)
         return False
 
-    got = hashlib.sha256(data).hexdigest()
     if got != want:
         print("  FAILED %s: SHA-256 %s, expected %s" % (name, got, want))
+        os.remove(part)
         return False
 
-    with open(path, "wb") as f:
-        f.write(data)
-    print("  %s: %d bytes" % (name, len(data)))
+    os.replace(part, path)
+    print("  %s: %d bytes" % (name, size))
     return True
 
 

@@ -95,6 +95,89 @@ void memfile_blockio(MemFile *f, MMBlockIO *io)
 }
 
 /* ------------------------------------------------------------------ */
+/* A reader over a file left on the disk                               */
+/* ------------------------------------------------------------------ */
+
+static void fixture_path(char *out, size_t outLen, const char *name);
+
+/*
+ * Everything else here goes through mem_reader, with the image in a
+ * buffer whose exact length the reader enforces — which is the harness's
+ * whole point, because a parser that computes an offset past the end gets
+ * kMMErrTruncated instead of reading whatever follows the buffer.
+ *
+ * THE CD-ROM SAMPLES CANNOT GO THAT WAY.  fixtures/real/PDROM_F95.toast
+ * is 664 MB; malloc'ing it three times over — once under the address
+ * sanitizer, once 32-bit, once inside qemu-m68k, where the whole address
+ * space is 32 bits and the emulator is in it too — is not a check of
+ * anything, and the middle one is where it would fail.
+ *
+ * So this is the same contract against a FILE: the same bounds test, in
+ * the same place, returning the same kMMErrTruncated, with fseek and
+ * fread where the other has memcpy.  It is also closer to what the Mac
+ * does, which reads through PBRead at an offset and never has the image
+ * in memory at all.
+ */
+MMStatus file_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
+{
+    FileImage *img = (FileImage *)ctx;
+
+    img->reads++;
+    if (offset > img->len || len > img->len - offset)
+        return kMMErrTruncated;
+    if (fseek(img->f, (long)offset, SEEK_SET) != 0)
+        return kMMErrIO;
+    if (fread(buf, 1, (size_t)len, img->f) != (size_t)len)
+        return kMMErrIO;
+    return kMMOk;
+}
+
+int file_reader_open(FileImage *img, const char *name, MMReader *r)
+{
+    char path[512];
+    long size;
+
+    fixture_path(path, sizeof(path), name);
+    img->f     = fopen(path, "rb");
+    img->len   = 0;
+    img->reads = 0;
+    if (!img->f) {
+        mm_test_fail(__FILE__, __LINE__, "missing fixture %s", path);
+        return 0;
+    }
+    if (fseek(img->f, 0, SEEK_END) != 0 || (size = ftell(img->f)) < 0) {
+        mm_test_fail(__FILE__, __LINE__, "could not size %s", path);
+        fclose(img->f);
+        img->f = NULL;
+        return 0;
+    }
+    /*
+     * Past the ceiling is a failure of the fixture rather than of the
+     * code under test: file offsets are signed 32-bit throughout classic
+     * Mac OS, so a sample this size could never be one.
+     */
+    if ((unsigned long)size > MM_MAX_IMAGE_BYTES) {
+        mm_test_fail(__FILE__, __LINE__, "%s is past MM_MAX_IMAGE_BYTES",
+                     path);
+        fclose(img->f);
+        img->f = NULL;
+        return 0;
+    }
+    img->len = (uint32_t)size;
+    r->ctx   = img;
+    r->size  = img->len;
+    r->read  = file_read;
+    return 1;
+}
+
+void file_reader_close(FileImage *img)
+{
+    if (img->f)
+        fclose(img->f);
+    img->f = NULL;
+}
+
+/* ------------------------------------------------------------------ */
 
 static void fixture_path(char *out, size_t outLen, const char *name)
 {

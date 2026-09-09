@@ -39,6 +39,30 @@ MMStatus detect_fixture(const char *name, MMImageInfo *info,
     return st;
 }
 
+/*
+ * The same, over a file left where it is.  For the CD-ROM samples, which
+ * are up to 664 MB: see FileImage in mm_test.h for why they may not be
+ * loaded, and note that the bounds contract is identical, so a parser
+ * that reads past the end fails here exactly as it does above.
+ */
+MMStatus detect_fixture_big(const char *name, MMImageInfo *info,
+                            uint32_t *lenOut)
+{
+    uint8_t   scratch[MM_SCRATCH_MIN];
+    FileImage img;
+    MMReader  r;
+    MMStatus  st;
+
+    if (!file_reader_open(&img, name, &r))
+        return kMMErrIO;
+
+    st = mm_detect(&r, scratch, sizeof(scratch), &g_dw, info);
+    if (lenOut)
+        *lenOut = img.len;
+    file_reader_close(&img);
+    return st;
+}
+
 void test_detect(void)
 {
     MMImageInfo info;
@@ -1302,5 +1326,138 @@ void test_detect_real(void)
         CHECK_EQ(info.refused, kMMFormatDARTFast);
         CHECK(strlen(mm_format_text(info.refused)) > 0);
         CHECK_EQ(len, 811586);
+    }
+
+    /* ---- The CD-ROMs, which are here to answer what SIZE does. ---- */
+
+    /*
+     * A real .toast file: the BMUG PD-ROM of autumn 1995, 664 MB.
+     *
+     * The sentence it settles has been in mm_detect.c since the first
+     * commit and in CLAUDE.md beside it — "a .toast file may be a CD
+     * image or a bare HFS partition dump" — and it was an argument for
+     * detecting by content made with no .toast file to hand.  This is the
+     * second half of it: no partition map, no primary volume descriptor,
+     * 'BD' at byte 1024, and one extent covering the lot.
+     *
+     * And it is the SIZE test, the only one there is.  Every other
+     * fixture is under a megabyte and the largest real one before this
+     * was 800K, so 696627200 bytes is the first thing here to exercise
+     * 32-bit offsets at a scale where getting them wrong shows: a third
+     * of the way to MM_MAX_IMAGE_BYTES, where the previous best was a
+     * two-thousandth.
+     */
+    if (fixture_exists("real/PDROM_F95.toast")) {
+        CHECK_EQ(detect_fixture_big("real/PDROM_F95.toast", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.hasPartitionMap, 0);
+        CHECK_EQ(info.payloadOffset, 0);
+        CHECK_EQ(info.payloadBytes, 696627200uL);
+        CHECK_EQ(len, 696627200uL);
+        CHECK_STR(info.volName, "PD-ROM F95");
+        /* 340150 whole 2048-byte sectors, and the payload is all of it. */
+        CHECK_EQ(info.payloadBytes % 2048u, 0);
+    }
+
+    /*
+     * A hybrid Macintosh CD-ROM of the iMac era — AND THE FILE IS NAMED
+     * .iso AND IS NOT ISO 9660.  It opens 'ER': an Apple Partition Map,
+     * 512-byte device blocks, two entries, the second an Apple_HFS from
+     * byte 4608 that its author named "Toast 3.0 PPC HFS Builder".
+     *
+     * So it is the extension rule arriving as a real file rather than as
+     * an argument.  A program that trusted the name would have looked for
+     * a volume descriptor at 32768 and found somebody's directory data.
+     */
+    if (fixture_exists("real/imac-cards-casino.iso")) {
+        CHECK_EQ(detect_fixture_big("real/imac-cards-casino.iso", &info,
+                                    &len), kMMOk);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.hasPartitionMap, 1);
+        CHECK_EQ(info.partCount, 2);
+        CHECK_EQ(info.partIndex, 1);
+        CHECK_EQ(info.payloadOffset, 4608);      /* block 9 of 512 */
+        CHECK_EQ(info.payloadBytes, 109103616uL);
+        CHECK_EQ(len, 109727744uL);
+        CHECK_STR(info.volName, "Cards & Casino Games");
+    }
+
+    /*
+     * THE SAME DISC, ripped again at 2352 bytes a sector: 53578 sectors
+     * either way.  What it is for is the cross-check nothing synthetic
+     * can be — our own cd_mode1_2352.bin is a disc this repository laid
+     * out and then parsed, so it proves the gap arithmetic agrees with
+     * itself, where two rips of one real disc have to produce the same
+     * volume.
+     *
+     * AND TODAY IT DOES NOT GET THAT FAR.  Detection reads the whole CD
+     * sector correctly — 2352 with 2048 of payload at offset 16 — and
+     * finds the same two-entry map and the same total, then refuses:
+     * the HFS partition starts at byte 4608, this disc's map counts in
+     * 512-byte device blocks, and 4608 is not a multiple of 2048.  The
+     * branch that says so reasons that "a CD's device block size is 2048,
+     * which divides its payload exactly", and this disc is the
+     * counter-example.
+     *
+     * The refusal is asserted rather than skipped because it is the
+     * behaviour that ships, and VExtent.sectorSkew is what would change
+     * it — a deliberate change, which this test should then be made to
+     * fail by.  OPEN_ITEMS.md carries it.
+     */
+    if (fixture_exists("real/imac-cards-casino.bin")) {
+        CHECK_EQ(detect_fixture_big("real/imac-cards-casino.bin", &info,
+                                    &len), kMMErrUnsupported);
+        CHECK_EQ(info.container, kMMContainerRaw2352);
+        CHECK_EQ(info.sectorSize, 2352);
+        CHECK_EQ(info.dataOffset, 16);
+        CHECK_EQ(info.dataLength, 2048);
+        CHECK_EQ(info.hasPartitionMap, 1);
+        CHECK_EQ(info.partCount, 2);
+        /* The disc is the same one: its payload is the .iso, exactly. */
+        CHECK_EQ(info.payloadBytes, 109727744uL);
+        CHECK_EQ(len, 126015456uL);
+        /* Recognised and out of scope, not mistaken for something else. */
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+    }
+
+    /*
+     * And the sheet that came with it, 106 bytes: the first real cue in
+     * this repository.  Everything mm_cue had parsed until now was
+     * written by tools/make_fixtures.py from the format as documented,
+     * which is the shape of check that only ever agrees with itself.
+     */
+    if (fixture_exists("real/imac-cards-casino.cue")) {
+        MMCueSheet  sheet;
+        const char *fname = 0;
+        uint8_t     nameLen = 0;
+        uint8_t    *text;
+        uint32_t    tlen;
+
+        text = fixture_load("real/imac-cards-casino.cue", &tlen);
+        if (text) {
+            CHECK_EQ(tlen, 106);
+            CHECK(mm_cue_looks_like((const char *)text, tlen));
+            CHECK_EQ(mm_cue_parse((const char *)text, tlen, &sheet), kMMOk);
+            CHECK_EQ(sheet.trackCount, 1);
+            CHECK_EQ(sheet.fileCount, 1);
+            CHECK_EQ(sheet.truncated, 0);
+            CHECK_EQ(sheet.track[0].sectorSize, 2352);
+            CHECK_EQ(sheet.track[0].dataLength, 2048);
+            CHECK_EQ(sheet.track[0].indexSector, 0);
+            /*
+             * The name is the sheet's own and not ours to tidy: decision
+             * 30 is that the sheet names its image and the capture opens
+             * THAT, so the .bin beside it keeps this name.
+             */
+            CHECK_EQ(mm_cue_file_name(&sheet, sheet.track[0].fileIndex,
+                                      &fname, &nameLen), kMMOk);
+            CHECK_EQ(nameLen, 21);
+            CHECK_STR(fname, "imac-cards-casino.bin");
+            free(text);
+        }
     }
 }
