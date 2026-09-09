@@ -169,9 +169,16 @@ a single extent; a Disk Copy 4.2 image is a single extent past its header.
 **Do not add a "small image fits in RAM" path** — one extent map for every
 size, or the duplication this design exists to avoid comes back.
 
-**Explicitly out of scope:** compressed NDIF, UDIF/`.dmg`, and a
-**compressed DART**. All need chunked decompression, which breaks random
-access without a cache, and NDIF's block map lives in the resource fork.
+**Explicitly out of scope:** **NDIF** — what Disk Copy 6 writes —
+UDIF/`.dmg`, and a **compressed DART**. Two of them need chunked
+decompression, which breaks random access without a cache. NDIF is out
+whether or not it is compressed, and that is not the DART line moved:
+NDIF stores a disc's empty space as a chunk with **no bytes in the file
+at all**, so there is nothing for a `VExtent` to point at, and an
+uncompressed one mounts correctly up to its first gap and reads somebody
+else's data after it. A fill extent is not the answer. Its block map is
+in the **resource fork**, which is where it is recognised in order to be
+refused.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel

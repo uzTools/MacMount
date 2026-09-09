@@ -3048,3 +3048,80 @@ the top of the second column. `" bytes"` is what went.
 `.MacMount` is unchanged byte for byte and the panel's code resource is
 too — the change is MMLog's, and MMLog is an application. `OPEN_ITEMS.md`
 2.7 is deleted rather than marked closed; `VERIFIED.md` has the two runs.
+
+## M80 — the container that mounted correctly right up to its first gap
+
+NDIF has been on the out-of-scope list since the first commit and had no
+`MMFormatId` value, which the rule in that same paragraph forbids. It was
+not a missing name: it was a missing REFUSAL. An NDIF's first chunk is
+stored rather than compressed, so `BD` lands at byte 1024 of the data
+fork, the volume name reads out, and detection returned `kMMOk` for a raw
+image holding HFS.
+
+**What the file actually is**, from `fixtures/real/DiskCopy6.2.smi.bin` —
+Apple's own Disk Copy 6.2 as a self-mounting image, so both forks
+survived a download. The `'bcem'` resource decodes to six 12-byte
+entries, `(startSector << 8) | type` and then a fork offset and a length:
+
+| sectors | type | fork offset | length |
+|---|---|---|---|
+| 0–3 | 2, stored | 0 | 2048 |
+| 4–1862 | 2, stored | 2048 | 951808 |
+| 1863–4047 | **0, zero fill** | — | 0 |
+| 4048 | 2, stored | 953856 | 512 |
+| 4049 | 0, zero fill | — | 0 |
+| 4050 | 0xff, end | | |
+
+2048 + 951808 + 512 is 954368, the data fork exactly; the zero run is
+2185 sectors against the MDB's `drFreeBks` of 2185. **Nothing the disc
+had is absent from the file.** That was the first reading of this and it
+was wrong — the file is not short, it stores its empty space as a gap,
+which is what the format does and what every NDIF of a disk that is not
+full looks like.
+
+**So it mounted by luck of layout.** This image was built rather than
+copied, so its used blocks are one run at the front and volume bytes 0 to
+953855 genuinely are where we looked for them. Five hundred and twelve
+were already wrong — volume offset 953856 is the first free block and
+flat reading hands back the alternate MDB, because that is what the
+fourth chunk put at that fork offset. An NDIF of a disk that has been
+USED has interior gaps, and then everything past the first one is
+shifted: wrong bytes at right offsets, which is worse than a short volume
+rather than better. Decision 19 by yet another route.
+
+**The name comes out of the resource fork, and that is why the wrapper is
+read for a second thing now.** A MacBinary file carries both forks as
+bytes of one file, so `detect_wrapper` hands `detect_body` where the
+resource fork is, and `is_ndif` walks the resource map's type list
+looking for `'bcem'`. A type list rather than a search for four
+characters: the difference is a file that HAS a `'bcem'` and one that
+merely contains those bytes, and `fixtures/macbin_rsrc_800k.bin` is the
+negative that makes it a test — a real resource fork of other types,
+which mounts. `fixtures/ndif_800k.bin` is the positive and differs from
+it in the four characters and nothing else, so what refuses it cannot be
+anything but the fork.
+
+**And a catch-all beside it, for the container with holes nobody has
+named yet:** a volume larger than the payload behind it is `kMMErrRange`,
+which is where `mm_detect_cue` already had it for a cue sheet's window.
+It catches every sparse NDIF, since a stored-as-empty chunk shrinks the
+fork below the volume, and it is conservative in the right direction
+because `fsBytes` is a documented LOWER bound. `mm_status_text` had to
+change with it: "Image is larger than 2 GB" is false about a file whose
+bytes are all present and not all addressable, and the sentence must not
+say the file is too small either — which is the sentence this whole item
+started as.
+
+**What is given up, said plainly:** an NDIF of a disk with no free blocks
+at all has no gaps, is byte for byte a raw image, and used to mount. It
+is now refused with the rest. A format is supported if and only if it
+compiles down to the extent map, and mounting one because its free space
+happened to be nil is the kind of answer this project refuses on purpose.
+
+**A fill extent is not the answer and is not to be built.** A zero-fill
+chunk has no bytes anywhere in the file; `VExtent` says where volume
+bytes LIVE. DART is in scope where it needs no decoder — this is not that
+line, because what is missing here is not a decoder but bytes.
+`OPEN_ITEMS.md` 2.22 is now the one half that is left: an NDIF sitting
+unwrapped on a Macintosh has its resource fork beside it where nothing in
+the core can reach, so it is refused correctly and still not named.

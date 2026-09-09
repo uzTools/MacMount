@@ -292,6 +292,48 @@ void test_detect(void)
         CHECK_STR(info.volName, "Test Volume");
     }
 
+    /*
+     * The same wrapper, carrying a resource fork that is a real one:
+     * header, data area, map, type list, reference lists.  It has to
+     * mount, and it is here so that "has a resource fork" and "is an
+     * NDIF" cannot be the same test — the check below walks a type list
+     * and this is the file that proves it walks it rather than searching
+     * the fork for four characters.
+     */
+    if (fixture_exists("macbin_rsrc_800k.bin")) {
+        CHECK_EQ(detect_fixture("macbin_rsrc_800k.bin", &info, NULL), kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.payloadOffset, MM_MACBINARY_HEADER_BYTES);
+        CHECK_EQ(info.payloadBytes, 800u * 1024u);
+        CHECK_STR(info.volName, "Test Volume");
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+    }
+
+    /*
+     * And the same file again with one resource type changed to 'bcem',
+     * which is an NDIF.
+     *
+     * Its data fork is the whole 800K volume and would mount — the two
+     * fixtures differ in four characters of resource type and nothing
+     * else — so the refusal can only be coming from the resource fork.
+     * That is the case the real Disk Copy 6.2 image cannot make on its
+     * own: that one has a size gap as well, and either could be what
+     * caught it.
+     *
+     * The container and the file system are still reported, because they
+     * are still true: what is wrong with an NDIF is not what detection
+     * found but what it cannot see — the chunks the file stores as gaps.
+     */
+    if (fixture_exists("ndif_800k.bin")) {
+        CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL),
+                 kMMErrUnsupported);
+        CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+        CHECK_EQ(info.refused, kMMFormatNDIF);
+        CHECK_EQ(info.fs, kMMFSHFS);
+    }
+
     /* ---- A 2448-byte track: 2352 and its subchannel. ---- */
 
     /*
@@ -661,6 +703,11 @@ void test_detect_geometry(void)
     /* The wrapper: the volume inside is the unwrapped file, exactly. */
     if (fixture_exists("macbin_hfs_800k.bin"))
         volume_matches("macbin_hfs_800k.bin", "hfs_800k.img");
+    /* The wrapper with a resource fork behind the image: the fork is past
+       the data fork's padding, so it must change nothing about where the
+       volume is or how long it is. */
+    if (fixture_exists("macbin_rsrc_800k.bin"))
+        volume_matches("macbin_rsrc_800k.bin", "hfs_800k.img");
 
     /* Both tag orders describe the same 800K volume, and it is the same
        800K volume the raw image is. */
@@ -756,6 +803,10 @@ void test_truncation(void)
            geometry that no longer divides the file are both ways of
            reading past the end of a buffer. */
         "macbin_hfs_800k.bin", "macbin_dc42_800k.bin",
+        /* And one whose wrapper claims a resource fork: a prefix of it is
+           a header saying where a fork is and a file that stops before
+           it, which is the read the NDIF check makes. */
+        "ndif_800k.bin",
         "tag524_800k.img", "tag524_800k_datafirst.img",
         "dart_800k.dart", "udif_trailer.dmg", "stuffit.sit", "binhex.hqx"
     };
@@ -1329,41 +1380,47 @@ void test_detect_real(void)
     }
 
     /*
-     * A real NDIF — Apple's Disk Copy 6 format, and the one container
-     * this project names as out of scope without ever having met one.
-     * Disk Copy 6.2 itself, shipped as a self-mounting image inside a
-     * MacBinary wrapper, so both forks survived: type 'rohd', creator
-     * 'ddsk', and a 'bcem' block map in 633 bytes of resource fork.
+     * A real NDIF — Apple's Disk Copy 6 format, and the container that
+     * had to be met before it could be refused.  Disk Copy 6.2 itself,
+     * shipped as a self-mounting image inside a MacBinary wrapper, so
+     * both forks survived: type 'rohd', creator 'ddsk', and a 'bcem'
+     * block map in 633 bytes of resource fork.
      *
-     * THE POINT IS THAT IT IS ACCEPTED, AND SHOULD NOT BE.  The first
-     * chunk of an NDIF data fork is stored rather than compressed, so
-     * 'BD' lands at byte 1024, the name reads out, and detection returns
-     * kMMOk for a raw image holding HFS.  The MDB then says the volume is
-     * 2070528 bytes where the file has 954368.
+     * IT USED TO MOUNT, and that is what this is here to stop.  The
+     * first chunk of an NDIF data fork is stored rather than compressed,
+     * so 'BD' lands at byte 1024, the name reads out, and detection
+     * returned kMMOk for a raw image holding HFS — right about the bytes
+     * it had looked at and wrong about everything past the file's first
+     * gap.  The MDB says the volume is 2070528 bytes where the file has
+     * 954368.
      *
      * The difference is NOT missing data: the file's 'bcem' chunk table
      * has a zero-fill chunk of 2185 sectors against the MDB's drFreeBks
-     * of 2185, which is how NDIF stores empty space.  So the defect is
-     * that NDIF is not recognised, and the size gap is the symptom that
-     * a container we do not parse went by unnamed — OPEN_ITEMS.md 2.22
-     * has the whole table and why a fill extent is not the answer.
+     * of 2185, which is how NDIF stores empty space.  So what was wrong
+     * was that NDIF was not recognised — OPEN_ITEMS.md 2.22 has the
+     * whole table and why a fill extent is not the answer.
      *
-     * The last CHECK is the defect stated as an assertion, so that adding
-     * the fsBytes guard 2.22 asks for fails this test on purpose rather
-     * than quietly changing what it means.
+     * Refused BY NAME, from the resource fork's type list, which is why
+     * the wrapper still has to be read: this is the only route to a
+     * resource fork that does not go through a Macintosh.
      */
     if (fixture_exists("real/DiskCopy6.2.smi.bin")) {
         CHECK_EQ(detect_fixture("real/DiskCopy6.2.smi.bin", &info, &len),
-                 kMMOk);
+                 kMMErrUnsupported);
         CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
-        CHECK_EQ(info.container, kMMContainerRaw);
-        CHECK_EQ(info.fs, kMMFSHFS);
-        CHECK_EQ(info.payloadOffset, 128);
-        CHECK_EQ(info.payloadBytes, 954368);
+        CHECK_EQ(info.refused, kMMFormatNDIF);
+        CHECK(strlen(mm_format_text(info.refused)) > 0);
         CHECK_EQ(len, 955136);
-        CHECK_STR(info.volName, "Disk Copy 6.2");
+        /*
+         * What it would have said, still true and now unreachable: the
+         * volume is more than twice the payload.  Kept as the reason the
+         * refusal matters — the size gap is what a mounted one would have
+         * read past — and as the input the catch-all in detect_body would
+         * have caught this file with, had it not been named first.
+         */
+        CHECK_EQ(info.payloadBytes, 954368);
         CHECK_EQ(info.fsBytes, 2070528);
-        CHECK(info.fsBytes > info.payloadBytes);   /* 2.22: not refused */
+        CHECK(info.fsBytes > info.payloadBytes);
     }
 
     /* ---- The CD-ROMs, which are here to answer what SIZE does. ---- */

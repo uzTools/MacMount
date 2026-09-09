@@ -337,13 +337,17 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
  */
 static MMStatus detect_wrapper(const MMReader *r, uint8_t *scratch,
                                MMImageInfo *info, uint32_t *base,
-                               uint32_t *avail)
+                               uint32_t *avail, uint32_t *rsrcAt,
+                               uint32_t *rsrcLen)
 {
     MMMacBinaryHeader mb;
     MMStatus          st;
+    uint32_t          at;
 
-    *base  = 0;
-    *avail = r->size;
+    *base    = 0;
+    *avail   = r->size;
+    *rsrcAt  = 0;
+    *rsrcLen = 0;
 
     if (r->size < MM_MACBINARY_HEADER_BYTES + MM_VBLOCK_BYTES)
         return kMMOk;
@@ -365,6 +369,25 @@ static MMStatus detect_wrapper(const MMReader *r, uint8_t *scratch,
     info->wrapper = kMMWrapperMacBinary;
     *base  = MM_MACBINARY_HEADER_BYTES;
     *avail = mb.dataLength;
+
+    /*
+     * And where the resource fork is, which is the one other thing this
+     * wrapper is asked for: NDIF keeps its block map there, and inside a
+     * MacBinary file it is bytes of the same file rather than a fork only
+     * a Macintosh can reach.  Each fork is padded to a multiple of 128.
+     *
+     * Bounded against the file here even though mm_macbinary_parse has
+     * already checked the lengths against it: a fork length that survived
+     * that check and a padding arithmetic that overflows are different
+     * questions, and this is the one that decides what gets read.
+     */
+    at = MM_MACBINARY_HEADER_BYTES
+       + ((mb.dataLength + 127u) & ~127u);
+    if (mb.rsrcLength != 0 && at < r->size
+        && mb.rsrcLength <= r->size - at) {
+        *rsrcAt  = at;
+        *rsrcLen = mb.rsrcLength;
+    }
     return kMMOk;
 }
 
@@ -498,6 +521,95 @@ static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
     }
 
     return kMMErrNotFound;
+}
+
+/* ------------------------------------------------------------------ */
+/* NDIF                                                                */
+/* ------------------------------------------------------------------ */
+
+/* A resource fork's header and map, at the two offsets this needs of
+   them.  Everything else in a resource fork is somebody else's business:
+   what is asked here is only which TYPES the fork holds. */
+#define RSRC_MAP_OFF        4      /* in the 16-byte fork header         */
+#define RSRC_MAPLEN_OFF    12
+#define RSRC_TYPELIST_OFF  24      /* in the map, relative to the map    */
+#define RSRC_MAP_MIN       30      /* a map with an empty type list      */
+#define RSRC_TYPE_BYTES     8      /* type, count - 1, offset            */
+
+/* As much of a resource map as is read.  The type list sits directly
+   behind the map's 28-byte header in every fork Apple's Resource Manager
+   ever wrote, so this is 60 types' worth of room for a fork that holds
+   four.  A type list that begins past it is not searched and the file is
+   not refused, which is the safe direction: the alternative is refusing
+   an image because its resource fork is laid out unusually. */
+#define RSRC_MAP_READ     512
+
+/*
+ * NDIF — the format Disk Copy 6 writes — recognised in order to refuse
+ * it, which is the rule for everything on the out-of-scope list.
+ *
+ * It is the one entry on that list that was not refused at all, and the
+ * reason is that an NDIF does not announce itself in its data fork: the
+ * first chunk of one is stored rather than compressed, so an HFS master
+ * directory block lands at byte 1024 where one belongs and detection
+ * finds a raw image holding a volume.  It then mounts, correctly, right
+ * up to the first chunk the file stores as a gap — after which every
+ * byte is somebody else's, at an offset that looks right.  What says so
+ * is the block map, and NDIF keeps it in the RESOURCE fork, as a 'bcem'
+ * resource.
+ *
+ * So this reads the resource map's type list and looks for that type.
+ * That is content and not metadata: the wrapper's type and creator are a
+ * claim anybody can copy onto a file, and a fork holding a 'bcem' is the
+ * thing itself.  Nothing here decodes the map — a fill chunk has no
+ * bytes in the file at all, so there is nothing for a VExtent to point
+ * at, and that is why the answer is a refusal rather than a parser.
+ *
+ * Read through the reader at file offsets, because a resource fork is
+ * only inside the bytes we were handed when the file is wrapped.  On a
+ * real Macintosh an unwrapped NDIF has its fork beside it where nothing
+ * here can see it, and what catches that one is the size comparison in
+ * detect_body.
+ */
+static int is_ndif(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
+                   uint8_t *scratch)
+{
+    uint32_t mapOff, mapLen, take, at;
+    uint16_t listOff, i, last;
+
+    if (rsrcLen < 16u + RSRC_MAP_MIN)
+        return 0;
+    if (r->read(r->ctx, rsrcAt, scratch, 16u) != kMMOk)
+        return 0;
+
+    mapOff = mm_be32(scratch + RSRC_MAP_OFF);
+    mapLen = mm_be32(scratch + RSRC_MAPLEN_OFF);
+    if (mapLen < RSRC_MAP_MIN || mapOff > rsrcLen
+        || mapLen > rsrcLen - mapOff)
+        return 0;
+
+    take = (mapLen < RSRC_MAP_READ) ? mapLen : RSRC_MAP_READ;
+    if (r->read(r->ctx, rsrcAt + mapOff, scratch, take) != kMMOk)
+        return 0;
+
+    listOff = mm_be16(scratch + RSRC_TYPELIST_OFF);
+    if ((uint32_t)listOff + 2u > take)
+        return 0;
+
+    /* The count is stored one less than it is, so 0xFFFF is a fork with
+       no types in it at all rather than 65536 of them. */
+    last = mm_be16(scratch + listOff);
+    if (last == 0xFFFFu)
+        return 0;
+
+    for (i = 0; i <= last; i++) {
+        at = (uint32_t)listOff + 2u + (uint32_t)i * RSRC_TYPE_BYTES;
+        if (at + 4u > take)
+            return 0;
+        if (mm_eq(scratch + at, "bcem", 4))
+            return 1;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -703,8 +815,8 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
  * where the window came from is not consulted again.
  */
 static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
-                            uint8_t *buf, MMDetectWork *work,
-                            MMImageInfo *info)
+                            uint32_t rsrcAt, uint32_t rsrcLen, uint8_t *buf,
+                            MMDetectWork *work, MMImageInfo *info)
 {
     MMExtentMap    *map = &work->map;
     MMPartitionMap *pm  = &work->parts;
@@ -784,6 +896,19 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
     info->denial = write_denial(info);
 
     /*
+     * NDIF, asked before anything else is decided, because it is the one
+     * refusal here that has to overrule a SUCCESS: an NDIF's first chunk
+     * is stored, so everything above this has just found a raw image
+     * holding a volume, and it is right about the bytes it looked at and
+     * wrong about the rest.  A format is supported if and only if it
+     * compiles down to the extent map, and this one does not.
+     */
+    if (rsrcLen != 0 && is_ndif(r, rsrcAt, rsrcLen, buf)) {
+        info->refused = kMMFormatNDIF;
+        return kMMErrUnsupported;
+    }
+
+    /*
      * Nothing mountable.  Before saying so, look for the formats that are
      * out of scope rather than unrecognisable — a user holding a DART
      * archive or a .dmg is told which one it is, and a user holding 64 KB
@@ -791,6 +916,22 @@ static MMStatus detect_body(const MMReader *r, uint32_t base, uint32_t avail,
      */
     if (info->fs == kMMFSUnknown)
         return name_refusal(r, map, base, avail, buf, info);
+
+    /*
+     * The volume has to fit in the payload, and this is the catch-all for
+     * a container with holes in it that we have not learned to name.  It
+     * is the check mm_detect_cue makes of a cue sheet's window, arriving
+     * here for the same reason: a volume that is bigger than the bytes
+     * behind it mounts, looks like a working volume, and reads somebody
+     * else's data at every offset past the first gap — decision 19.
+     *
+     * Conservative in the right direction, because fsBytes is a LOWER
+     * bound on what the volume claims.  What it must not be read as
+     * saying is that the file is too small: an NDIF has every byte the
+     * disc had, stored so that we cannot address them.
+     */
+    if (info->fsBytes > info->payloadBytes)
+        return kMMErrRange;
 
     return kMMOk;
 }
@@ -819,7 +960,7 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
                    MMDetectWork *work, MMImageInfo *info)
 {
     uint8_t *buf = (uint8_t *)scratch;
-    uint32_t base, avail;
+    uint32_t base, avail, rsrcAt, rsrcLen;
     MMStatus st;
 
     if (!work)
@@ -844,11 +985,11 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
 
     mm_zero(info, (uint32_t)sizeof(*info));
 
-    st = detect_wrapper(r, buf, info, &base, &avail);
+    st = detect_wrapper(r, buf, info, &base, &avail, &rsrcAt, &rsrcLen);
     if (st != kMMOk)
         return st;
 
-    return detect_body(r, base, avail, buf, work, info);
+    return detect_body(r, base, avail, rsrcAt, rsrcLen, buf, work, info);
 }
 
 MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
@@ -868,8 +1009,13 @@ MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
     if (base >= r->size || avail > r->size - base)
         return kMMErrRange;
 
+    /*
+     * No resource fork: a caller with a window has resolved where the
+     * container starts and no wrapper was looked for, so there is nothing
+     * here that could say where a fork of this file is.
+     */
     mm_zero(info, (uint32_t)sizeof(*info));
-    return detect_body(r, base, avail, (uint8_t *)scratch, work, info);
+    return detect_body(r, base, avail, 0, 0, (uint8_t *)scratch, work, info);
 }
 
 /* ------------------------------------------------------------------ */

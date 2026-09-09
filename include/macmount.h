@@ -270,6 +270,15 @@ typedef enum {
     kMMFormatDARTFast,      /* run-length encoded                          */
     kMMFormatDARTBest,      /* LZHUF                                       */
     kMMFormatUDIF,          /* .dmg, 'koly' trailer                        */
+    /*
+     * NDIF, which is Disk Copy 6's own format and the only thing on the
+     * out-of-scope list that MOUNTED rather than being refused: its first
+     * chunk is stored, so an HFS master directory block lands where one
+     * belongs and detection finds a raw image.  What is out of scope is
+     * not a decoder but the contract — a zero-fill chunk has no bytes
+     * anywhere in the file, and VExtent says where volume bytes LIVE.
+     */
+    kMMFormatNDIF,          /* Disk Copy 6, 'bcem' block map in the fork   */
     kMMFormatStuffIt,
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
@@ -1553,8 +1562,10 @@ MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
 /*
  * A 128-byte header carrying the Finder information, then the data fork,
  * then the resource fork, each padded to a multiple of 128.  For us it is
- * a way of finding the data fork, and nothing else: the resource fork is
- * where an NDIF image keeps its block map, and NDIF is out of scope.
+ * a way of finding the data fork — and of finding the resource fork, for
+ * the one question asked of it: an NDIF image keeps its block map there,
+ * so 'bcem' in the resource map is how a container that would otherwise
+ * mount by luck of layout is refused by name (kMMFormatNDIF).
  *
  * MacBinary has no magic number.  A MacBinary III file has 'mBIN' at
  * offset 102 and a MacBinary I file has nothing at all, so the check is

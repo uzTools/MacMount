@@ -410,6 +410,51 @@ def macbinary_crc(data):
     return crc
 
 
+def build_resource_fork(resources):
+    """A resource fork holding one resource of each type given, as
+    (type, body) pairs.
+
+    Written out properly rather than faked, because what reads it is a
+    parser that walks the resource MAP: header, data area, map header,
+    type list, reference lists.  A blob of bytes with the four characters
+    somewhere in it would pass a search and fail a walk, and the walk is
+    what mm_detect.c does.
+
+    The offsets are the Resource Manager's own: the data area starts at
+    256, every resource is a four-byte length and its bytes, and the type
+    list sits 28 bytes into the map, directly behind the map header."""
+    data = b""
+    entries = []                       # (type, offset into the data area)
+    for rtype, body in resources:
+        assert len(rtype) == 4
+        entries.append((rtype, len(data)))
+        data += struct.pack(">I", len(body)) + body
+
+    type_list = struct.pack(">H", len(entries) - 1)
+    ref_lists = b""
+    # Each type's reference list follows the whole type list, and the
+    # offset to it is measured from the start of the type list.
+    ref_at = 2 + len(entries) * 8
+    for i, (rtype, at) in enumerate(entries):
+        type_list += rtype + struct.pack(">HH", 0, ref_at + i * 12)
+        # ID, no name, no attributes, a THREE-byte offset, and the
+        # handle the Resource Manager fills in at run time.
+        ref_lists += struct.pack(">HHB", 128, 0xFFFF, 0) \
+            + bytes(((at >> 16) & 0xFF, (at >> 8) & 0xFF, at & 0xFF)) \
+            + struct.pack(">I", 0)
+
+    map_body = type_list + ref_lists
+    name_list_off = 28 + len(map_body)
+    map_len = name_list_off               # no names, so it ends there
+    map_off = 256 + len(data)
+
+    header = struct.pack(">IIII", 256, map_off, len(data), map_len)
+    rmap = header + struct.pack(">IHHHH", 0, 0, 0, 28, name_list_off) \
+        + map_body
+    assert len(rmap) == map_len
+    return header + b"\x00" * 240 + data + rmap
+
+
 def build_macbinary(name, data, ftype=b"dImg", creator=b"dCpy", rsrc=b""):
     """A MacBinary III wrapper: 128 bytes of Finder information, the data
     fork, the resource fork, each padded to a multiple of 128.
@@ -1117,6 +1162,42 @@ def main():
               build_macbinary("Test Volume.image",
                               build_dc42("Test Volume", raw800),
                               rsrc=b"\x00" * 300))
+
+        # An NDIF, which is what Disk Copy 6 writes, and the only entry
+        # on the out-of-scope list that used to MOUNT: the first chunk of
+        # one is stored, so the data fork opens with a real HFS volume and
+        # detection finds a raw image.  What says otherwise is the 'bcem'
+        # block map, and NDIF keeps that in the RESOURCE fork.
+        #
+        # The data fork here is the whole 800K volume rather than a
+        # sparse one, deliberately: this file WOULD mount, and would mount
+        # correctly, so nothing but the resource fork can be what refuses
+        # it.  The real thing is fixtures/real/DiskCopy6.2.smi.bin, where
+        # the fork is Apple's and the chunk table has holes in it.
+        #
+        # The 'bcem' body is not a chunk table and does not need to be:
+        # nothing decodes one.  A fill chunk has no bytes in the file at
+        # all, so there is nothing for a VExtent to point at, which is
+        # why the answer is a refusal rather than a parser.
+        write(out_dir, "ndif_800k.bin",
+              build_macbinary("Disk Copy 6 Image", raw800,
+                              ftype=b"rohd", creator=b"ddsk",
+                              rsrc=build_resource_fork([
+                                  (b"bcem", b"\x00" * 12),
+                                  (b"vers", b"\x00" * 8),
+                              ])))
+
+        # And the negative, which is the whole of what makes the check
+        # above a check: a wrapped image whose resource fork is a real
+        # one, walked the same way, holding types that are not 'bcem'.
+        # It has to mount.  Without it, "has a resource fork" and "is an
+        # NDIF" are the same test.
+        write(out_dir, "macbin_rsrc_800k.bin",
+              build_macbinary("Test Volume.img", raw800,
+                              rsrc=build_resource_fork([
+                                  (b"STR ", b"\x0bTest Volume"),
+                                  (b"vers", b"\x00" * 8),
+                              ])))
 
         # A dump that kept its tag bytes: 12 in front of every 512, the
         # order the drive delivers them in.

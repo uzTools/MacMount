@@ -22,7 +22,17 @@ const char *mm_status_text(MMStatus st)
     case kMMErrNotFound:    return "Not a recognised disk image";
     case kMMErrCorrupt:     return "Image structure is damaged";
     case kMMErrUnsupported: return "Format recognised but not supported";
-    case kMMErrRange:       return "Image is larger than 2 GB";
+    /*
+     * Two things arrive here and the sentence has to be true of both.
+     * One is a file past MM_MAX_IMAGE_BYTES, which is the 2 GB in it.
+     * The other is a volume larger than the payload the container holds
+     * — a truncated download, or a container that stores its empty space
+     * as a gap — and what that must NOT say is that the file is too
+     * small to hold the volume: an NDIF's bytes are all present and
+     * simply not all addressable, so "disagree" is as far as this can go
+     * without making a claim about which number is wrong.
+     */
+    case kMMErrRange:       return "Image is over 2 GB, or its sizes disagree";
     case kMMErrNoSpace:     return "Buffer too small";
     case kMMErrFragmented:  return "Image file is too fragmented to mount";
     case kMMErrIO:          return "Could not read the image file";
@@ -87,6 +97,14 @@ const char *mm_format_text(MMFormatId id)
         return "DART: LZH-compressed, cannot be mounted";
     case kMMFormatUDIF:
         return "Apple .dmg: compressed, not supported";
+    /*
+     * NDIF names the application rather than the format, because "NDIF"
+     * is a word Apple never showed a user: the file came out of Disk Copy
+     * 6 and that is what the user has to go back to.  The four letters
+     * are in brackets for the one who has met them.
+     */
+    case kMMFormatNDIF:
+        return "Disk Copy 6 image (NDIF), not supported";
     case kMMFormatStuffIt:
         return "StuffIt archive, not a disk image";
     case kMMFormatBinHex:
