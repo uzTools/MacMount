@@ -90,6 +90,14 @@
  */
 #define CATALOG_MARKER "\pCatalog"
 
+/*
+ * And the fourth: put a pass-through tap in ToExtFS and report which
+ * calls the File Manager routed there.  It implies the ExtFS marker --
+ * a tap in front of nobody measures nothing -- and the harness writes
+ * both.
+ */
+#define SELECT_MARKER "\pSelectors"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
@@ -444,6 +452,170 @@ void mm_extfs_seen(void *pb, long selector)
        else laid out: ioTrap at 6, ioVRefNum at 22. */
     gExtFSTrap  = (long)(((unsigned long)p[6] << 8) | p[7]);
     gExtFSDrive = (long)(short)(((unsigned short)p[22] << 8) | p[23]);
+}
+
+/* ------------------------------------------------------------------ */
+/* The pass-through tap, and the call surface it measures              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * How big would an external file system of ours have to be?  Not in
+ * bytes -- in CALLS.  Apple's ISO 9660 module is 18304 bytes of file on
+ * top of a 34944-byte framework, and the only fact anybody here has
+ * about what is INSIDE that is one measurement: PBGetCatInfo with
+ * ioDirID = 2 answers -120, so the translator declines the hierarchical
+ * calls (MACOS-NOTES.md).  One data point is not a surface.
+ *
+ * So MMExtFSTap goes in front of Foreign File Access, records every call
+ * the File Manager routes to the hook, hands it on, and records what
+ * came back.  Two columns come out of that and both are the point: the
+ * selectors ours would have to SERVE, and the ones Apple's own declines
+ * and ours therefore need not.
+ *
+ * WHAT THIS CANNOT SEE, said here because the number would otherwise
+ * read as the whole answer: mm_extfs_tap_note is C, it reaches this
+ * table through A5, and A5 in the middle of the File Manager is
+ * whoever's application made the call.  That is MMProbe for every call
+ * below and nobody else -- so what is measured is the surface of a
+ * MOUNT and of the walk this program does, not of the Finder browsing
+ * the volume.  The Finder's is the bigger half and needs a hook that
+ * outlives an application, which is a resident thing in the system heap
+ * and a different piece of work.
+ *
+ * AND WHAT D0 IS, because the obvious reading is wrong.  It is not a
+ * routine selector: six different traps arrive with D0 = -58 in every
+ * one, on System 6.0.8 and on System 7.0.1.  The File Manager hands the
+ * hook the result it would otherwise return -- extFSErr, "nobody knows
+ * this volume" -- and the hook either replaces it or leaves it.  WHICH
+ * CALL it is comes from ioTrap in the parameter block and from nowhere
+ * else, which is why that is the column this table is keyed on.
+ */
+typedef struct {
+    short d0in;     /* what arrived in D0 -- extFSErr, always */
+    short trap;     /* ioTrap, because a selector alone is
+                       ambiguous between a trap's low byte
+                       and an _HFSDispatch routine selector  */
+    short count;
+    short last;     /* what the chained hook answered        */
+} MMExtFSSlot;
+
+#define MM_TAP_SLOTS 28
+
+static MMExtFSSlot gTap[MM_TAP_SLOTS];
+static short       gTapUsed;
+static long        gTapCalls;
+static long        gTapLost;
+static Boolean     gTapWanted;
+
+extern char MMExtFSTap[];
+void  mm_extfs_tap_set_prev(long prev);
+void *mm_extfs_tap_note(void *pb, long selector);
+
+/*
+ * Called from the tap with the parameter block and the selector, and
+ * answering with the slot the result should be written into.  Aggregates
+ * rather than tracing: a trace would be a hundred lines and the screen
+ * holds two columns of thirty (VERIFIED.md is where a sequence would go
+ * if the set turns out to need one).
+ */
+void *mm_extfs_tap_note(void *pb, long selector)
+{
+    const unsigned char *p = (const unsigned char *)pb;
+    short  d0in = (short)selector;
+    short  trap = 0;
+    short  i;
+
+    gTapCalls++;
+    if (p != 0)
+        trap = (short)(((unsigned short)p[6] << 8) | p[7]);
+
+    for (i = 0; i < gTapUsed; i++) {
+        if (gTap[i].d0in == d0in && gTap[i].trap == trap) {
+            if (gTap[i].count < 32767)
+                gTap[i].count++;
+            return &gTap[i];
+        }
+    }
+    if (gTapUsed >= MM_TAP_SLOTS) {
+        gTapLost++;
+        return 0;
+    }
+    gTap[gTapUsed].d0in  = d0in;
+    gTap[gTapUsed].trap  = trap;
+    gTap[gTapUsed].count = 1;
+    gTap[gTapUsed].last  = 0;
+    gTapUsed++;
+    return &gTap[gTapUsed - 1];
+}
+
+/* Put the tap in, remembering whoever was there to hand the calls on. */
+static Ptr gTapSaved;
+
+static void tap_install(void)
+{
+    if (!gTapWanted)
+        return;
+    gTapSaved = LMGetToExtFS();
+    mm_extfs_tap_set_prev((long)gTapSaved);
+    LMSetToExtFS((Ptr)MMExtFSTap);
+}
+
+/*
+ * And take it out.  The saved hook goes back rather than nil: the
+ * volume is still mounted when this runs, and on a machine with Foreign
+ * File Access nil would leave it with nobody to serve it.
+ */
+static void tap_remove(void)
+{
+    if (!gTapWanted)
+        return;
+    LMSetToExtFS(gTapSaved);
+}
+
+/*
+ * One line a slot: selector, trap, how many, what came back.  Four
+ * numbers on a line because twenty-eight lines of one number each is
+ * the whole screen.
+ */
+static void say_tap_slot(const MMExtFSSlot *sl)
+{
+    unsigned char p[64];
+    unsigned char num[32];
+    short         n = 0, i, f;
+    long          vals[4];
+
+    vals[0] = (long)sl->d0in;
+    vals[1] = (long)(unsigned short)sl->trap;
+    vals[2] = (long)sl->count;
+    vals[3] = (long)sl->last;
+
+    for (f = 0; f < 4; f++) {
+        NumToString(vals[f], num);
+        /* Right-align in six, so the columns read as columns. */
+        for (i = num[0]; i < 6 && n < 60; i++)
+            p[++n] = ' ';
+        for (i = 1; i <= num[0] && n < 60; i++)
+            p[++n] = num[i];
+    }
+    p[0] = (unsigned char)n;
+    next_line();
+    DrawString(p);
+}
+
+static void say_tap_report(void)
+{
+    short i;
+
+    if (!gTapWanted)
+        return;
+
+    say("--- ToExtFS call surface ---");
+    say2("calls           ", gTapCalls);
+    say2("distinct        ", (long)gTapUsed);
+    say_if("lost (no slot)  ", gTapLost);
+    say("  d0in  trap count  last");
+    for (i = 0; i < gTapUsed; i++)
+        say_tap_slot(&gTap[i]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1923,6 +2095,13 @@ static Boolean probe_read_markers(short vRefNum, MMCaptureRoute *route)
             say("--- catalog route requested ---");
         }
 
+        fpb.fileParam.ioNamePtr   = (StringPtr)SELECT_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        gTapWanted = (PBHGetFInfoSync(&fpb) == noErr);
+        if (gTapWanted)
+            say("--- ToExtFS tap requested ---");
+
     }
     return true;
 }
@@ -2092,6 +2271,12 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
          * that returns extFSErr is a volume nobody claims.
          */
         gExtFSCalls = -1;
+        /*
+         * ... unless the harness asked for the tap, which is the one
+         * thing that CAN go in front of Apple's without costing the
+         * volume, because it hands the call on.
+         */
+        tap_install();
         e = mm_mac_mount(cap, drvrRef, false, &spec,
                          &driveNum, &volRef);
     } else {
@@ -2137,6 +2322,15 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
 
     probe_show_volume(volRef);
     probe_read_file(volRef);
+
+    /*
+     * The tap comes out AFTER the walk, not after the mount: the calls
+     * worth counting are the ones a listing and an open make, and a tap
+     * removed at the mount would report the smaller half and look like
+     * an answer.
+     */
+    tap_remove();
+    say_tap_report();
 
     /*
      * And the same mount from the other side: the blocks the file
