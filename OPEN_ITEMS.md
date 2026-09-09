@@ -202,6 +202,56 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.22 A volume larger than the file holding it is mounted, not refused
+
+`mm_detect` computes `MMImageInfo.fsBytes` — what the volume's own
+superblock says it is — and **nothing compares it against
+`payloadBytes` except the cue-sheet path.** So a file whose first
+kilobytes read as a healthy HFS volume is accepted whatever the rest of
+it is, and the driver then presents a volume the size of the FILE while
+the volume's own MDB describes something bigger.
+
+*The file that found it is a real NDIF*,
+`fixtures/real/DiskCopy6.2.smi.bin` — Apple's own Disk Copy 6.2 as a
+self-mounting image, MacBinary type `rohd`, creator `ddsk`, with a
+`bcem` block map in its resource fork. Detection steps over the wrapper,
+finds `BD` at byte 1024 of the data fork, reads the name "Disk Copy 6.2"
+out of it and returns `kMMOk`:
+
+| | |
+|---|---|
+| `payloadBytes` — what is in the file | 954368 |
+| `fsBytes` — what the MDB says the volume is | 2070528 |
+
+**More than half the volume is not in the file.** The `bcem` resource
+says so independently of the MDB: version 10, the image named "Disk Copy
+6.2", and 4050 blocks of 512 — 2073600 bytes, which is the MDB's 4044
+allocation blocks plus the four in front of them and the two behind. An
+NDIF's data fork is chunks described by that resource, and what makes the
+wrong answer *plausible* rather than obvious is that the fork begins with
+the volume's own first bytes, so the boot blocks and the MDB read exactly
+as they would from a raw image.
+
+*This is decision 19 arriving through a container we do not parse.* The
+rule is that a capture which cannot be complete refuses by name and never
+truncates, and the three things named there all hold — the extent map is
+honest, `mm_map_locate` refuses past its end, the driver takes the volume
+size from the map. They are all downstream. Nothing asked the volume
+whether the file was big enough to hold it.
+
+*The fix is one comparison, in the place the cue path already has it:*
+`fsBytes > payloadBytes` is `kMMErrRange`. `fsBytes` is documented as a
+LOWER bound — the MDB counts allocation blocks and not the boot blocks
+and bitmap in front of them — so the test is conservative in the right
+direction: it can only fire when the volume genuinely does not fit.
+
+*What has to be decided with it* is what the user is told. "Not a
+recognised disk image" is wrong, and so is silence. This is the second
+call for a named refusal that describes the FILE rather than the format
+— see 2.21 — and an NDIF is a format `MMFormatId` does not have a value
+for, though the resource fork it needs to say so for certain is not read
+here (`OPEN_ITEMS.md` §1).
+
 ### 2.21 A real hybrid CD ripped at 2352 is refused for its alignment
 
 `fixtures/real/imac-cards-casino.bin` is a Macintosh CD-ROM of the iMac

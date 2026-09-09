@@ -1328,6 +1328,38 @@ void test_detect_real(void)
         CHECK_EQ(len, 811586);
     }
 
+    /*
+     * A real NDIF — Apple's Disk Copy 6 format, and the one container
+     * this project names as out of scope without ever having met one.
+     * Disk Copy 6.2 itself, shipped as a self-mounting image inside a
+     * MacBinary wrapper, so both forks survived: type 'rohd', creator
+     * 'ddsk', and a 'bcem' block map in 633 bytes of resource fork.
+     *
+     * THE POINT IS THAT IT IS ACCEPTED, AND SHOULD NOT BE.  The first
+     * chunk of an NDIF data fork is stored rather than compressed, so
+     * 'BD' lands at byte 1024, the name reads out, and detection returns
+     * kMMOk for a raw image holding HFS.  The MDB then says the volume is
+     * 2070528 bytes where the file has 954368 — more than half of it is
+     * not there.
+     *
+     * The last CHECK is the defect stated as an assertion, so that adding
+     * the fsBytes guard OPEN_ITEMS.md 2.22 asks for fails this test on
+     * purpose rather than quietly changing what it means.
+     */
+    if (fixture_exists("real/DiskCopy6.2.smi.bin")) {
+        CHECK_EQ(detect_fixture("real/DiskCopy6.2.smi.bin", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.payloadOffset, 128);
+        CHECK_EQ(info.payloadBytes, 954368);
+        CHECK_EQ(len, 955136);
+        CHECK_STR(info.volName, "Disk Copy 6.2");
+        CHECK_EQ(info.fsBytes, 2070528);
+        CHECK(info.fsBytes > info.payloadBytes);   /* 2.22: not refused */
+    }
+
     /* ---- The CD-ROMs, which are here to answer what SIZE does. ---- */
 
     /*

@@ -127,6 +127,33 @@ SAMPLES = [
         # the same bytes inside it still passes.
     ),
     (
+        "DiskCopy6.2.smi.bin",
+        "http://gardenmirror.oldapplestuff.com/apps/DiskCopy6.2.smi_.bin",
+        "efd9b6d7c4db97f982f7a3625a192e718f01994c8686f7742645eb2fe3247fa4",
+        None,
+        # A real NDIF, which is Apple's own Disk Copy 6 image format and
+        # the one thing missing from the container axis: Disk Copy 6.2
+        # itself, shipped as a self-mounting image, inside a MacBinary
+        # wrapper so that BOTH FORKS survived the trip.  That is the whole
+        # difficulty of NDIF — the block map is a 'bcem' resource, so a
+        # copy that lost its resource fork is not a sample of anything —
+        # and this one has it: MacBinary type 'rohd', creator 'ddsk', 633
+        # bytes of resource fork carrying 'bcem' and 'vers'.
+        #
+        # NDIF IS OUT OF SCOPE AND THIS FILE IS WHY THAT MATTERS.  The
+        # data fork's first chunk is stored rather than compressed, so
+        # 'BD' is at byte 1024 where HFS puts it, the volume name reads
+        # out as "Disk Copy 6.2", and mm_detect returns kMMOk for a raw
+        # image holding HFS.  It is wrong: payloadBytes is 954368 and the
+        # MDB's own fsBytes is 2070528, so more than half the volume is
+        # not in the file.  OPEN_ITEMS.md 2.22 has it.
+        #
+        # Which is the argument for a corpus in one file.  The refusal
+        # this format needs was reasoned about for a long time on the
+        # premise that a compressed NDIF would look like noise and fall
+        # out on its own.  It does not.  It looks like a working volume.
+    ),
+    (
         "PDROM_F95.toast",
         "https://archive.org/download/cdrom-bmug-pdrom-f95/"
         "PD-ROM%20F95.toast",
