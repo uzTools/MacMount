@@ -2169,6 +2169,25 @@ Whole on both, with white under it on both — one rectangle, two systems,
 which is the claim the `nrct` makes and the thing a line at y=240 could
 have broken.
 
+**And the line carries the ROW's tail too, since M77.** A row is 183
+pixels and a description with a wrapper, a piece count or a partition
+index in it does not fit either. One `--gallery --fragment` run on
+**System 6.0.8 at the 1 MB floor** has the three widest fixtures, each
+selected in turn:
+
+| the row, cut | the line under the buttons |
+|---|---|
+| `MacBinary, Disk Copy 4.2, HFS, 800K…` | `…, 800K, 7 pieces` |
+| `524-byte tagged sectors, HFS, 800K, …` | `…, 7 pieces` |
+| `Raw image, HFS, 800K, 8 pieces, part…` | `…, partition 2 of 2` |
+
+The tail starts at the last clause boundary the row still shows, so the
+clause is printed twice — which is how a continued line is read, and the
+alternative was `…ition 2 of 2`. **Where a row has both a tail and a
+track sentence the tracks win**, and the same `--system 7` run as above
+re-photographed on M77's layout says so: `cd_mixed_2352.cue`'s
+description fits, so the line is the track sentence, unchanged.
+
 **The other two "Tracks:" quotes in this table were read off a ROW and
 have not been re-photographed since.** They date from between the two
 lines, so read them as what the panel composes rather than as what a user

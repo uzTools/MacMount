@@ -2804,3 +2804,66 @@ at archive.org, and the entry says why — there was nowhere else to point.
 *And the check was made to go red before it was believed.* Asserting
 811587 bytes where the file has 811586 fails the run, so `real ok` is a
 result rather than a fixture that is quietly absent (decision 24).
+
+## M77 — the line takes what the row could not hold, and the gaps paid for it
+
+M76 gave the track sentence a line of its own and left the rest of the
+question open: **a row is 183 pixels and a description with a wrapper, a
+piece count or a partition index in it does not fit either.** Three
+formats out of three came back cut on a fragmented volume at the floor —
+`MacBinary, Disk Copy 4.2, HFS, 800K…`, `524-byte tagged sectors, HFS,
+800K, …`, `Raw image, HFS, 800K, 8 pieces, part…` — and the two clauses
+being lost are the two that are *diagnostics*: the piece count is what
+explains a refusal for want of extents, and the partition index is what
+says which of them the volume came out of.
+
+**So the line under the buttons takes the tail as well**, and
+`split_line` is the whole of it: `fit_line` cuts the row's copy as
+before, and what fell off is rebuilt from the last clause boundary that
+survived — `…, partition 2 of 2` rather than `…ition 2 of 2`. The clause
+is therefore printed twice on a wide row, which is the right way round,
+because repeating a clause is how a continued line is read.
+
+**When both want the line, the tracks win.** A wrapped CD track on a
+fragmented volume has a tail and a track sentence at once and 229 pixels
+will not hold the pair. The audio is said nowhere else in the program,
+while the tail is the end of a sentence whose beginning is on the row
+above **with an ellipsis on it** — so its absence is at least visible.
+Neither is ever cut to make room for the other.
+
+**And the room came from the gaps.** Every gap in the panel was four
+pixels and is two; the explanation at the top was 28 pixels for two
+13-pixel lines and is 26, which is two 13-pixel lines exactly. That is
+six pixels, and with the twelve that were spare at the foot it makes the
+line 16 pixels tall with two below it, where M76 had 13 flush against the
+window edge. The buttons are eight pixels higher than before either
+milestone; nothing else moved, and the rows are still five at a pitch of
+31.
+
+*A second line under the buttons is not available at any price, and the
+arithmetic is written into `mac/mm_cdev.r` so that nobody spends an
+afternoon looking for it.* It wants 26 more pixels, the panel has none
+left, and the only two places holding that much are a row of the list —
+five is decision 40 — and the second line of the explanation at the top.
+
+*Runs:* `panel.py --gallery --fragment` on **System 6.0.8 at the 1 MB
+floor**, the three widest fixtures loaded and each selected in turn:
+`macbin_dc42_800k.bin` with `…, 800K, 7 pieces` under it,
+`tag524_800k.img`, and `hybrid_apm_iso.img` with `…, partition 2 of 2`.
+`panel.py --system 7` with `cd_mixed_2352.cue`, where the description
+fits and the line is the track sentence, unchanged from M76. Every one of
+those five quotes is read off a photograph. `./ci.sh` green, 405,919
+checks.
+
+*Cost:* the code resource 44046 bytes against M76's 43870 — 176 bytes for
+`split_line` and the choice above it. `.MacMount` is untouched, byte for
+byte, for the third milestone running: none of this is in the driver.
+
+*One run was thrown away and it is worth saying why.* The first attempt
+photographed **somebody else's control panel** — DragAnyWindow 2.0, on an
+unstripped System Folder — because `hfsutils` keeps its current volume in
+a single `~/.hcwd` for the whole user, and a second session using it at
+the same moment redirects `hdel` at a volume this run never asked for.
+`strip_system_folder` checks that System and Finder SURVIVED and not that
+everything else went, so it passed. Nothing here is changed for it; the
+photographs are what caught it, which is what they are for.

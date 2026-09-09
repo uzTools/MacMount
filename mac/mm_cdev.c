@@ -197,11 +197,12 @@
 #define kListFrame      (kScrollBar + 4)
 
 /*
- * The line under the buttons: what else is on the disc the SELECTED row
- * is an image of, which is the one thing about a row that will not fit on
- * one.  After the frame, which the frame does not mind — it has to be the
- * last item INSIDE the list so that it inverts the selection after the
- * Dialog Manager has drawn the rows' text, and this is outside it.
+ * The line under the buttons: what the SELECTED row could not fit on
+ * itself — what else is on the disc, or the end of a description the
+ * row's 183 pixels cut off.  After the frame, which the frame does not
+ * mind: it has to be the last item INSIDE the list so that it inverts
+ * the selection after the Dialog Manager has drawn the rows' text, and
+ * this is outside it.
  */
 #define kInfoLine       (kScrollBar + 5)
 
@@ -342,25 +343,26 @@ typedef struct {
     Str63       typeText;
 
     /*
-     * And what else is on the disc, for the line under the list: "Tracks:
-     * 1 data, 2-3 audio, 0:02", cut to THAT line's width, which is the
-     * panel's whole 229 pixels.
+     * What the line under the list says about this row, cut to THAT
+     * line's width — the panel's whole 229 pixels rather than the row's
+     * 183.  Two things end up here and both are things the row cannot
+     * hold: what else is on the disc ("Tracks: 1 data, 2-3 audio, 0:02"),
+     * and, when the description above had to be cut, the clauses that
+     * were cut off it.
      *
-     * It is here rather than on the row's own line because it does not
-     * fit there — the description already fills 183 pixels — and it is
-     * here rather than in the capture because a row keeps no capture
-     * (decision 40): the sentence exists only while a capture does, so it
-     * is copied out at the same moment the description is.
+     * It is here rather than in the capture because a row keeps no
+     * capture (decision 40): both sentences exist only while a capture
+     * does, so they are settled at the same moment the description is.
      *
      * Sixty-four bytes a row and six rows, in the panel's storage, which
      * is a NewHandleClear in the APPLICATION heap (decision 42).  The
      * floor's system heap pays nothing for it.
      *
-     * Empty for everything that is not a CD track, and empty for a row
+     * Empty for a row with nothing extra to say, and empty for a row
      * whose volume is mounted across a visit, which decision 41 forbids
      * capturing again.  Both are the same rule as typeText's beside it.
      */
-    Str63       trackText;
+    Str63       infoText;
 
     /*
      * WHICH FILE the three above name, as opposed to where it is.
@@ -816,7 +818,9 @@ static MMWriteDenial panel_denial(const MMPanel *pan)
  * fits cannot wrap, and one that cannot wrap cannot vanish.
  *
  * The ellipsis is 0xC9, which is what the Macintosh character set puts
- * there and what every period application used.
+ * there and what every period application used — and split_line below
+ * reads it back off the result, so it is load bearing rather than
+ * decoration.
  */
 static void fit_line(unsigned char *s, short width)
 {
@@ -828,6 +832,61 @@ static void fit_line(unsigned char *s, short width)
         if (StringWidth(s) <= width)
             return;
         s[0]--;                      /* drop the ellipsis and one more */
+    }
+}
+
+/*
+ * The same cut, and what fell off it.
+ *
+ * A row is 183 pixels, and a description with a wrapper, a piece count or
+ * a partition index in it does not fit: three formats out of three came
+ * back cut on a fragmented volume at the floor, and the clauses being
+ * lost are the two that are diagnostics — the piece count is what
+ * explains a refusal for want of extents, and the partition index is
+ * what says which of them the volume came out of.  So the tail goes on
+ * the line under the list instead of nowhere.
+ *
+ * FROM THE LAST CLAUSE BOUNDARY THAT SURVIVED, not from where the cut
+ * landed.  fit_line stops mid-word, and "…ition 1 of 2" is a worse
+ * sentence than no sentence; backing up to the comma before it costs a
+ * scan of at most 63 bytes and gives "…, 8 pieces, partition 1 of 2",
+ * which reads as the end of the line above it.  The clause is therefore
+ * printed twice on a wide row, which is the right way round: repeating a
+ * clause is how a continued line is read.
+ *
+ * `full` is the whole description and is not touched; `line` comes out
+ * cut to `width`, and `tail` is empty when nothing had to be cut.
+ */
+static void split_line(const unsigned char *full, short width,
+                       unsigned char *line, unsigned char *tail)
+{
+    short kept, i, from;
+
+    pcopy(line, full, 63);
+    tail[0] = 0;
+    if (StringWidth(line) <= width)
+        return;
+
+    fit_line(line, width);
+    if (line[0] < 2)
+        return;                      /* nothing survived; nothing to join */
+
+    /* What fit_line kept of the original: its length, less the ellipsis
+       it put in place of the last character. */
+    kept = (short)(line[0] - 1);
+    from = kept;
+    for (i = kept; i >= 1; i--) {
+        if (full[i] == ',') {
+            from = (short)(i - 1);   /* the comma itself starts the tail */
+            break;
+        }
+    }
+
+    tail[0] = 1;
+    tail[1] = 0xC9;
+    for (i = (short)(from + 1); i <= (short)full[0] && tail[0] < 62; i++) {
+        tail[0]++;
+        tail[tail[0]] = full[i];
     }
 }
 
@@ -887,6 +946,11 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
  * mac/mm_cdev.r — and "2352-byte CD track, ISO 9660, 46K" fills them,
  * which is why what else is on the disc is NOT here: describe_tracks
  * says that, on a line of its own where there is room for it.
+ *
+ * The whole sentence is composed here whatever its length, and where it
+ * gets cut is split_line's business rather than this function's.  A
+ * clause left out to make the line fit would be one nothing could put
+ * back; a clause cut off the end is on the line below.
  */
 static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 {
@@ -954,30 +1018,41 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 
 /*
  * The two lines a row has to leave the panel with, from the capture that
- * is in hand: what the image is, and what else is on the disc.
+ * is in hand: what the image is, and whatever would not fit beside it.
  *
  * Together, because they are one moment and not two.  The capture is
  * scratch — the next action overwrites it and describe_row closes it
- * immediately afterwards — so this is the only point at which either
- * sentence can be had, and a caller that took one and forgot the other
- * would leave a row whose two halves came from different captures.
+ * immediately afterwards — so this is the only point at which any of it
+ * can be had, and a caller that took one sentence and forgot the other
+ * would leave a row whose halves came from different captures.
  *
  * Each is cut here rather than every time it is drawn, and each to the
  * width of the line it will be drawn on: those two widths are different,
  * they both live in mac/mm_cdev.r, and both were read off the items
  * themselves at initDev.
+ *
+ * WHAT WINS WHEN BOTH WANT THE LINE.  A row can have a tail and a track
+ * sentence at once — a MacBinary-wrapped CD track on a fragmented volume
+ * does — and 229 pixels will not hold the two of them.  The tracks win,
+ * for the reason the line was built in the first place: the audio is
+ * said nowhere else in the program, while the tail is the end of a
+ * sentence whose beginning is on the row above with an ellipsis on it,
+ * so its absence is at least VISIBLE.  Neither is ever cut to make room
+ * for the other; the whole one is shown and the other is dropped.
  */
 static void describe_row_text(MMPanel *pan, MMStatus status, MMRow *r)
 {
-    Str255 s;
+    Str255 full;
+    Str63  tail;
 
-    describe_image(pan, status, s);
-    fit_line(s, pan->rowWidth);
-    pcopy(r->typeText, s, (unsigned char)(sizeof r->typeText - 1));
+    describe_image(pan, status, full);
+    split_line(full, pan->rowWidth, r->typeText, tail);
 
-    describe_tracks(pan, s);
-    fit_line(s, pan->infoWidth);
-    pcopy(r->trackText, s, (unsigned char)(sizeof r->trackText - 1));
+    describe_tracks(pan, full);
+    if (full[0] == 0)
+        pcopy(full, tail, (unsigned char)(sizeof tail - 1));
+    fit_line(full, pan->infoWidth);
+    pcopy(r->infoText, full, (unsigned char)(sizeof r->infoText - 1));
 }
 
 /*
@@ -2197,15 +2272,15 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     set_enabled(dlg, base, kLockCheck, false);
 
     /*
-     * And what else is on the disc the selected row is an image of, which
-     * moves with the selection like the three controls above it.
+     * And whatever the selected row could not say on itself, which moves
+     * with the selection like the three controls above it.
      *
-     * Blank rather than absent for the rows that have nothing to say —
-     * every floppy image, and a row whose volume was mounted before this
-     * visit began (decision 41 forbids capturing it again).  A line that
-     * is empty because there are no audio tracks and a line that is empty
-     * because nobody asked look the same, and that is the honest pair:
-     * neither of them is entitled to say "no audio".
+     * Blank rather than absent for the rows with nothing extra — a floppy
+     * image whose description fits, and a row whose volume was mounted
+     * before this visit began (decision 41 forbids capturing it again).
+     * A line that is empty because there is nothing to add and a line
+     * that is empty because nobody asked look the same, and that is the
+     * honest pair: neither of them is entitled to say "no audio".
      *
      * Already cut to the width, at the moment the capture existed.  This
      * measures nothing, which matters because refresh runs from the null
@@ -2216,7 +2291,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 
         line[0] = 0;
         if (sel != 0)
-            pcopy(line, sel->trackText, (unsigned char)(sizeof line - 1));
+            pcopy(line, sel->infoText, (unsigned char)(sizeof line - 1));
         set_text(dlg, base, kInfoLine, line);
     }
 }
@@ -2523,7 +2598,7 @@ static void row_lost_volume(MMRow *r)
     r->driveNum     = 0;
     r->volRef       = 0;
     r->typeText[0]  = 0;
-    r->trackText[0] = 0;
+    r->infoText[0]  = 0;
     r->kind         = (unsigned char)kMMMediaUnknown;
 }
 
