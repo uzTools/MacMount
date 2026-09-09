@@ -187,3 +187,24 @@ def row_band(ident=PANEL_DITL):
         raise SystemExit("ditl: %s has fewer than two rows of text in the "
                          "list" % SOURCE)
     return hit[0], inside[2][0] - inside[0][0], hit[1], hit[3]
+
+
+def row_slots(ident=PANEL_DITL):
+    """How many rows of the list are VISIBLE at once.
+
+    Two StaticTexts to a row, so it is half of what row_band counted --
+    and it is here rather than in a harness for the reason the rest of
+    this file exists: it was a 5 nobody wrote down, and a click computed
+    for a row past the last visible slot lands BELOW THE LIST, on the
+    buttons.  That cost four runs and an OPEN_ITEMS entry describing a
+    panel defect that was never there: the click pressed Mount, the row
+    mounted, and the panel was photographed telling the truth about it.
+    """
+    got = items(ident)
+    hit = next((r for r, kind, _ in got if kind == "UserItem"), None)
+    if hit is None:
+        raise SystemExit("ditl: %s has no UserItem for the list" % SOURCE)
+    inside = [r for r, kind, t in got
+              if kind == "StaticText" and not t
+              and r[0] >= hit[0] and r[2] <= hit[2]]
+    return len(inside) // 2

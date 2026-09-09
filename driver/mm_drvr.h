@@ -83,13 +83,29 @@
  * number and the allocation: the lookups were already searches over an
  * array, because the array was always going to arrive.
  *
- * Four because each slot is a whole MMExtentMap — about 1.4 KB — and the
- * floor target is a Macintosh Plus with a 1 MB system heap it shares with
- * the Finder and the control panel (decision 34).  A machine that cannot
- * spare four gets fewer, and one that cannot spare two gets one, which is
- * exactly what shipped before this.
+ * A slot is a whole MMExtentMap, 1530 bytes, taken at Open whether or
+ * not anything is ever mounted in it — and the floor target is a
+ * Macintosh Plus with a 1 MB system heap it shares with the Finder and
+ * the control panel (decision 34).  A machine that cannot spare eight
+ * gets fewer, and one that cannot spare two gets one, which is exactly
+ * what shipped before any of this.
+ *
+ * EIGHT, and the number came off the machine rather than out of a
+ * budget.  It was four, chosen when the floor answered two slots and
+ * nobody had had more than one volume up.  With the cdev asking for its
+ * own system heap (`mac/mm_cdev.r`), the 1 MB floor granted eight and
+ * FED eight: drives 7 to 14, eight icons on the desktop, reads serviced
+ * on every one and the shutdown screen (`VERIFIED.md`).  So four was
+ * this file's guess and not the Plus's answer.
+ *
+ * It stays BOUNDED, and that is the whole of the caution.  Lift the
+ * ceiling altogether and the floor takes 50 slots and is left 3244
+ * bytes — capacity the File Manager cannot feed, because a volume costs
+ * it control blocks out of the same heap and it does not check every
+ * allocation it makes.  Eight is a number the machine has been shown to
+ * feed; the gate below is what makes a smaller machine say less.
  */
-#define MM_DRVR_MAX_MOUNTS 4
+#define MM_DRVR_MAX_MOUNTS 8
 
 /*
  * The loaded list, and why a driver is holding one.
@@ -142,12 +158,20 @@
  *
  * mm_cdev.c asserts MM_PANEL_MAX_IMAGES against this, and mm_drag.h's
  * MMD_MAX_DROPS against that, so the three move together or the build
- * fails.  What is NOT yet asserted is this against MM_DRVR_MAX_MOUNTS,
- * and it should be: a list shorter than the mounts a machine affords is
- * a panel that caps its own driver, which is how six came to bound four
- * without anybody choosing it.
+ * fails.  And the assert below keeps it above MM_DRVR_MAX_MOUNTS: a list
+ * shorter than the mounts a machine affords is a panel that caps its own
+ * driver, which is how six came to bound four without anybody choosing
+ * it.  You can only mount a row you have loaded.
  */
 #define MM_DRVR_MAX_LOADED 12
+
+/*
+ * The list may not be shorter than the mounts.  A typedef rather than a
+ * run-time check, for the reason mm_cdev.c gives for its own: the failure
+ * this guards is a build, not a machine.
+ */
+typedef char mm_drvr_list_holds_mounts[
+    MM_DRVR_MAX_LOADED >= MM_DRVR_MAX_MOUNTS ? 1 : -1];
 
 typedef struct {
     /*

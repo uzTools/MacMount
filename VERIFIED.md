@@ -2750,11 +2750,42 @@ slots it answers at 6, so the extra 456 bytes in `MMDriver` cost no
 capacity. Eight images load, scroll and draw on the floor with nothing
 mounted (`--gallery`), which is the most rows anything here has had.
 
-*What is NOT claimed.* Six volumes was attempted twice and did not run —
-the panel misidentifies the sixth row before it can be mounted
-(`OPEN_ITEMS.md`), so five is what has been fed and six is untested
-rather than refused. And every number here is the emulated Plus; no
-physical Macintosh has run any of it.
+**EIGHT volumes at once**, same floor, same bare System Folder, on a
+build with `MM_DRVR_MAX_MOUNTS` at 8: `open -32 8` and then drives 7, 8,
+9, 10, 11, 12, 13 and 14 — 800K raw, Disk Copy 4.2, 1.4M raw, 800K raw,
+MFS 400K, and three more — eight icons on the desktop beside the boot
+volume and the image volume, reads serviced on every one, clean
+shutdown. **Eight asked for, eight granted, eight fed**, which is what
+says the flat reserve is not over-granting at that size.
+
+*Four runs said five, and they were wrong for a reason worth keeping.*
+`row_click` in the harness took a visible SLOT and was handed a row
+INDEX; five rows are visible, so an index of 5 computed a point below
+the list, on the buttons. The click pressed Mount, the sixth image
+mounted, and the panel was then photographed correctly reporting a
+mount the test had made by accident — read as the panel believing a
+fresh row was mounted. `tools/ditl.py` now derives the visible count
+from the resource file, beside the pitch it already derived, and
+`row_click` clamps: the row aimed at has just been loaded and `refresh`
+scrolls the selection into view, so it sits at the last visible slot.
+
+**And what the SHIPPING build answers, with all of it in place** —
+`MM_DRVR_MAX_MOUNTS` 8, the cdev's own `sysz` of 24576, a System Folder
+holding System, Finder and MacMount: **`open -32 7`**. It asks for
+eight, the block for eight is 16830 bytes, and Open comes down one
+rather than leave the heap without the reserve — the gate doing exactly
+what decision 40 built it to do, on its own, with no constant naming
+the number. Mounted, read, clean shutdown.
+
+Seven where the floor answered two this morning, and every step of the
+distance is a measurement rather than a budget: six bytes of `sysz`, a
+ceiling taken off the machine instead of out of this file, and a gate
+that still decides.
+
+*What is NOT claimed.* Every number here is the emulated Plus; no
+physical Macintosh has run any of it. And the eight-volume run used a
+`sysz` of 32768 where the shipped value is 24576, so what the shipping
+build grants at the floor is its own line above and not this one.
 
 ## The 1 MB floor mounts TWO volumes, on the shipping constants (superseded above)
 

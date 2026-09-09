@@ -202,68 +202,6 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.17 The sixth row is believed mounted before it is
-
-**Reproduced twice, on main's own panel, at the 1 MB floor.** With five
-volumes up, a sixth image is loaded and drawn correctly — `Unload` and
-`Mount`, nothing mounted. One row-click later the same row shows
-`Unload` greyed and `Unmount`, with no mount having happened, and the
-next click therefore tries to unmount and fails: *"A file on the volume
-is still open."* So `reconcile` has matched a freshly loaded row to a
-volume that is not its own.
-
-**Why it matters more than a display fault.** The buttons act on the
-selected row, so a row wrongly believed mounted offers the user an
-Unmount aimed at somebody else's volume — decision 40's stated hazard,
-that a click can be aimed at something the user cannot see, arriving
-through the state rather than through the scrolling.
-
-**What it is not**, and each of these cost a run:
-
-- *Not the heap.* The same floor mounts five volumes and shuts down
-  cleanly (`VERIFIED.md`), with the driver holding eight slots.
-- *Not a stale branch.* Found on `cap-exp`, reproduced on main's panel.
-- *Not the list being full.* It was six of six when it was first seen,
-  which was the obvious answer. With `MM_DRVR_MAX_LOADED` at **12** the
-  sixth row fails identically.
-- *Not the image.* The sixth image was a MacBinary wrapper around the
-  same volume as the first, which was the second obvious answer. Run
-  again with the order swapped — that file first, an ordinary raw image
-  sixth — and the box appears at the same step on the other file.
-- *Not the row index, and not any array bound.* **Eight** images load
-  clean with nothing mounted: eight rows, scroll bar live, Load still
-  offered. `drives[]` is `MM_PANEL_MAX_IMAGES` deep and holds five.
-
-**So the trigger is the number of MOUNTED VOLUMES, and it is five.**
-Loading a sixth row with four volumes up is what every earlier run did
-and it works; with five up it does not.
-
-*The sharpest thing known about it.* `row_mounted` is `r->volRef != 0`,
-and `volRef` has exactly ONE assignment in the panel — inside
-`reconcile`'s first loop, in a branch reached only by a row that already
-has a `driveNum`. `load_file` builds its row with `row_add`, which zeroes
-it. So a row that cannot reach that branch acquires a volume reference
-between the load and the next click, and reading the code has not
-explained how. It wants the driver's log or a stack probe, not another
-reading: `refresh` and `reconcile` both run on the null events in
-between, and `row_remove` shifts the array under `pan->sel` without
-adjusting it, which is the one place indices and identities meet.
-
-Matching is by identity, `mm_mac_mount_identity` giving a volume
-reference and a file number and `row_for_file` looking it up — by number
-and never by name, which is decision 37's rule and is normally exactly
-right. Two things to look at first, in this order: whether
-`mm_mac_mount_identity` can return true having left 0 and 0 behind, in
-which case `row_for_file` matches the first row carrying a zero
-identity; and whether anything in `reconcile` is sized for fewer drives
-than a five-volume machine has in its queue.
-
-**What closes it:** `panel.py --fill` with six images on a build whose
-ceiling is at least 6, reaching the shutdown screen with six icons — and
-the same run with the sixth image on a *different* host volume, which
-would say whether the identity that collides is the file number or the
-volume reference.
-
 ### 2.18 Loading the same image twice is not refused
 
 Nothing on the load path compares the file being loaded against the rows

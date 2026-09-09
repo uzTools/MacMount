@@ -63,7 +63,7 @@ from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     add_file, add_folder, fd_location)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from ditl import (alert_ok, centre, rects, row_band,        # noqa: E402
+from ditl import (alert_ok, centre, rects, row_band, row_slots,  # noqa: E402
                   SAY_LOG_ALERT)
 from make_fixtures import dc42_checksum                    # noqa: E402
 
@@ -78,7 +78,7 @@ IMAGE_VOLUME = "MMTest"
 # file there is one the Finder put there.  What the Finder puts there is
 # not fixed — see below — so the images are put where it cannot matter.
 #
-# Six of them, because six is what the panel holds
+# Twelve of them, because twelve is what the panel holds
 # (MM_PANEL_MAX_IMAGES), and filling the list is the only way to reach
 # the state where Load has nothing left to do.  A run that uses two uses
 # the first two.
@@ -2682,10 +2682,27 @@ _ITEM = rects()
 # moved up six pixels and their pitch is 29.  A click computed from a
 # stale pitch lands in the row above or below the one the sequence means.
 ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = row_band()
+ROW_SLOTS = row_slots()
 
 
-def row_click(system, slot):
-    """The middle of row `slot`, which is how a row is chosen."""
+def row_click(system, index):
+    """The middle of the row holding image `index`, which is how it is chosen.
+
+    THE INDEX IS NOT THE SLOT, and the difference is the whole of this
+    function.  Five rows are visible and the list scrolls; an index past
+    the last slot computes a point BELOW THE LIST, which is where the
+    Unload and Mount buttons are.  A run that meant to select the sixth
+    image pressed Mount instead, the image mounted, and every photograph
+    after it was of a panel correctly reporting a mount the harness had
+    made by accident -- four runs and an OPEN_ITEMS entry for a defect
+    that was not there.
+
+    What makes the clamp right rather than a guess: `refresh` scrolls the
+    selection into view before it draws (decision 40), and the row this
+    is aimed at has just been loaded and is therefore selected.  So it
+    sits at the LAST visible slot whenever the list has scrolled at all.
+    """
+    slot = index if index < ROW_SLOTS else ROW_SLOTS - 1
     top = ROW_TOP + slot * ROW_HEIGHT
     return item_centre(system, top, ROW_LEFT, top + ROW_HEIGHT,
                        ROW_RIGHT)
