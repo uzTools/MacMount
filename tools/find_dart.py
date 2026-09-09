@@ -70,10 +70,18 @@ than repeating it.
   and one hit across 518 items is close to a proof of absence rather
   than a failed guess.
 
-  *And the header scan adds nothing there*, for the same reason: Garden
-  stores everything inside `.sit`, `.hqx` and `.zip`, so `candidates`
-  finds on the order of one bare file per item.  Reaching a DART inside
-  an archive whose name does not mention one means downloading and
+  *The header scan over the same items found nothing either*, and it is
+  the one entry here that is INCOMPLETE: 131 items and 474 files asked,
+  no DART, and the run was stopped by its own timeout rather than by
+  running out of items.  So roughly 260 items have not been asked, and a
+  rerun wants a longer bound than 3300 seconds — the cost is not the
+  four-byte reads but a full metadata fetch per item, which is what
+  `candidates` does before it can ask anything.
+
+  Garden stores nearly everything inside `.sit`, `.hqx` and `.zip`, so
+  the bare files a header scan can reach are a small minority — about
+  three and a half per item across those 131.  Reaching a DART inside an
+  archive whose name does not mention one means downloading and
   unpacking thousands of archives, which is where this stops being a
   search and becomes a mirror.
 
