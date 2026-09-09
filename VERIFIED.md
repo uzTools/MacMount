@@ -2785,6 +2785,18 @@ which is what it is for.
 rather than assumed: the list went 12 → 24, the block's base grew by 912
 bytes, and the floor still granted all eight slots.
 
+*Nor would far more.* The same floor grants eight slots with the list at
+**48** and at **96** — `sizeof(MMDriver)` is `4142 + 76L` and the
+eight-slot block is that plus 12240, so 96 rows ask for 23678 bytes and
+still get them. **So the driver's block is not what limits the list**,
+and the number should be chosen from the other three places a row is
+spent: ~150 bytes of panel storage (application heap), 50 bytes of code
+resource (`mm_drag.S`'s drop queue, inside the cdev), and **12 bytes of
+the panel's borrowed STACK** through `mark[]` and `carry[]` in
+`mm_drag.c`. The last is the one decision 42 is about — 96 rows would
+take ~1160 bytes of the 3639 a System 7.0.1 panel has before the
+Finder's heap, and overspending it does not fail, it corrupts.
+
 Seven where the floor answered two this morning, and every step of the
 distance is a measurement rather than a budget: six bytes of `sysz`, a
 ceiling taken off the machine instead of out of this file, and a gate
