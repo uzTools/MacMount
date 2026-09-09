@@ -125,11 +125,12 @@ Macintosh Plus at the 1 MB floor under Mini vMac, Mac OS 8.1 on a Quadra
 650 under Basilisk II, and Mac OS 9.2.2 on a Power Macintosh G4 under
 QEMU. NO PHYSICAL MACINTOSH HAS EVER RUN IT.
 
-The floor target is a 1 MB Macintosh Plus, and how many images can be
-mounted at once is decided by asking that machine at startup rather than
-by a constant.  Up to eight at the 1 MB floor, measured; a machine that
-can afford fewer is told so when it runs out, rather than being given a
-number in advance that may not be true of it.
+Up to 24 images loaded in the panel and 8 mounted at once, on every
+machine.  A machine too small for eight is told when it runs out.
+
+RESTART AFTER INSTALLING.  MacMount asks the System for the memory those
+mounts need as the machine starts up, so until the first restart it holds
+fewer.
 TXT
 
 echo "make_dist: dist/ for MacMount $VERSION"

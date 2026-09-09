@@ -54,11 +54,12 @@ appears on the desktop: open it in the Finder, read what is inside, drag
 it to the Trash to put it away. Unload lets go of the image.
 
 The panel is a **list**, one row per loaded image, with Unload and Mount
-acting on the selected row. How many may be mounted *at once* is what the
-machine can afford rather than a number we chose — up to eight on a
-Macintosh Plus at the 1 MB floor. It is not a capacity the program
-states: it asks the machine at startup, and a mount past what that
-machine will hold is refused when it is asked for.
+acting on the selected row. Up to **24 images loaded** and **8 mounted at
+once**, on every machine.
+
+**Restart after installing.** MacMount asks the System for the memory
+those mounts need as the machine starts up, so until the first restart it
+holds fewer.
 
 **Every mount is read-only, and loading an image locks it.** Loading sets
 the file's own locked bit — the one the Finder's Get Info shows — so the
