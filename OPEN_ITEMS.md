@@ -270,6 +270,66 @@ knows a box is up. A greyed button makes a click past the limit do
 nothing instead of raising a modal, so a capacity run could keep clicking
 and photograph where it stopped.
 
+### 2.20 The driver's block is mostly extent maps
+
+`MMDriver` is **18206 bytes** of System 6 system heap at eight slots and
+twenty-four rows, allocated at first Open and held until the machine
+restarts (decision 41 needs that lifetime).  It does not come back when
+the panel closes — the panel's own memory does, which is application
+space, and the two get confused.  What it is made of, from the m68k
+compiler:
+
+| | bytes | |
+|---|---|---|
+| extent maps, 8 × `MMExtentMap` | **10304** | **57%** |
+| the rest of the eight slots | 1936 | cursor, device, ParamBlockRec, counters |
+| `logBuf` | 2048 | |
+| `bounce` | 2048 | |
+| `loaded[24]` | 1824 | 76 bytes an entry |
+
+**The maps are the whole of it.** `MM_MAX_EXTENTS` is 64 and a slot
+carries a whole map, so 1288 of a slot's 1530 bytes is worst-case
+capacity that almost nothing uses: a raw floppy image is ONE extent, a
+Disk Copy 4.2 image one past its header, an uncompressed DART one. Sixty-
+four is a fragmented host file and it is paid eight times over.
+
+*What would replace it:* one shared pool of extents, with a slot keeping
+a base and a count. A slot's residue is 242 bytes, so eight slots plus a
+96-extent pool is 1936 + 1928 against 10304 + 1936 — **9830 for the whole
+block against 18206**.
+
+**And that number is why this is worth doing rather than merely tidy.**
+The bare floor allocated 7650 and failed at 9180 before any of this, so a
+9830 block is within sight of what an UNGROWN machine can give. If the
+arena lands and the floor takes its eight slots with no `sysz` at all,
+then the heap growth goes away, the application zone keeps its 16384
+bytes, and the restart instruction comes out of both READMEs — which is
+the only user-visible friction this capacity work added.
+
+*The rest, ranked, and none of them are the maps:*
+
+- `MM_DRVR_BOUNCE_BYTES` 2048 → 1024 saves 1024 and costs speed on 1 KB
+  reads of skewed images and CD sector formats, and nothing else. It was
+  1024 before; the measurement is in `driver/mm_drvr.h`.
+- `MM_DRVR_LOG_BYTES` 2048 → 1024 saves 1024 and costs diagnostic depth,
+  which is what has found most of the faults on the machine.
+- `MMLoadedImage` is 76 bytes of which 64 are a `Str63`. An HFS name is
+  at most 31 characters, so `Str31` would save 768 bytes at 24 rows —
+  **but** a row re-captures by NAME, and decision 38 allows an HFS+ host
+  volume where a name may be longer. Check that before believing it is a
+  saving rather than a truncation.
+
+**What closes it**, and the order matters: the arena changes the central
+contract, since `mm_map_locate` would take a base and a count where it
+now takes a map (decision 20's rule is that the map's UNIT may change but
+no structure may appear beside it — a pool indexed by the same map is
+still one structure, a seam table is not). It needs a fragmentation story
+across mount and unmount cycles, and a refusal by name when a run will
+not fit, which is decision 19 arriving in a new place. And it needs a run
+at the floor before it is believed, because decision 36's rule points
+both ways: the room a shrink gives back is the whole reason for doing it,
+and an unmeasured saving is a guess.
+
 ### 2.14 The installer, above the floor
 
 `MacMount Installer` (`mac/mm_installer.c`) has been run on **System
