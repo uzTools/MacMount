@@ -29,6 +29,20 @@
  *
  * A drag of more files than this is refused whole: the extra ones could
  * not have been loaded whatever the list looked like.
+ *
+ * IT STAYS EQUAL TO THE LIST, and the alternative was looked at and
+ * turned down rather than never considered.  This number is what sizes
+ * `mark[]` and `carry[]` in mm_drag.c — twelve bytes of the panel's
+ * BORROWED stack per entry, on a stack that had 3639 bytes before the
+ * Finder's heap on System 7.0.1 (decision 42) — so a long list makes the
+ * drag path expensive in the one place where overspending corrupts
+ * rather than fails.  Relaxing the check to `<=` would let the list grow
+ * while this stayed small, and what it would cost is the promise: a
+ * gesture that brings fewer files than the list could hold, for a reason
+ * the user cannot see.  At 24 the drag path takes about 290 bytes of
+ * that stack, which is affordable, so the promise is kept and the number
+ * is not split in two.  If a longer list is ever wanted, this is the
+ * measurement to take first and `MM_STK_PROBE` is what takes it.
  */
 #define MMD_MAX_DROPS  24
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
