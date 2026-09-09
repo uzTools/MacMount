@@ -2183,10 +2183,24 @@ selected in turn:
 
 The tail starts at the last clause boundary the row still shows, so the
 clause is printed twice — which is how a continued line is read, and the
-alternative was `…ition 2 of 2`. **Where a row has both a tail and a
-track sentence the tracks win**, and the same `--system 7` run as above
-re-photographed on M77's layout says so: `cd_mixed_2352.cue`'s
-description fits, so the line is the track sentence, unchanged.
+alternative was `…ition 2 of 2`.
+
+**Since M78 there are two lines and a row with both says both.** The one
+combination that needs them is a CD track whose description has grown a
+clause, and it has been photographed on **System 6.0.8 at the 1 MB
+floor**: `cd_mixed_2352.bin` picked with its sheet beside it (decision
+30a) on a **fragmented** volume, where the row reads `2352-byte CD
+track, ISO 9660, 46K, …` with `Tracks: 1 data, 2-3 audio, 0:02` on the
+first line and `…, 6 pieces` on the second. Before M78 one of the two
+was discarded, so this is a picture that could not have been taken.
+
+**And the rows are 29 pixels apart since M78, which is a click and not
+just a drawing.** `panel.py --fill` on the same machine: row 0 loaded,
+selected and mounted, then **row 1 clicked** — the photograph shows the
+selection on row 1 and Unload greyed — and mounted beside it, two
+volumes up at the 1 MB floor. The three harnesses no longer hold the
+pitch: `tools/ditl.py`'s `row_band()` reads it, the list's top and its
+two sides out of `mac/mm_cdev.r`.
 
 **The other two "Tracks:" quotes in this table were read off a ROW and
 have not been re-photographed since.** They date from between the two

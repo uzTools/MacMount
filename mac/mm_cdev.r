@@ -107,7 +107,7 @@ data 'mach' (-4064, "MacMount", purgeable) {
  * a Pascal string for the title.
  */
 data 'CNTL' (4064, "MacMount list", purgeable) {
-    $"0036 012E 00D3 013E"      /* {54, 302, 211, 318}                 */
+    $"0036 012E 00C9 013E"      /* {54, 302, 201, 318}                 */
     $"0000"                     /* value: the top of the list          */
     $"0100"                     /* visible, and the fill byte after it */
     $"0000"                     /* maximum, set from the image count   */
@@ -167,22 +167,32 @@ data 'CNTL' (4064, "MacMount list", purgeable) {
  * control's title is drawn in the SYSTEM font, not the panel's Geneva 9:
  * "Unmount" in Chicago 12 is about 61 pixels.
  *
- * The vertical is the part with no slack in it, and it is now spent to
- * the pixel.  253 hold two lines of explanation, a button, five 31-pixel
- * rows, the controls and item 20, with two pixels between each of them
- * and two at the foot.  Every gap was four and is two; the explanation
- * was 28 pixels for two 13-pixel lines and is 26, which is two 13-pixel
- * lines exactly.  That is where item 20's sixteen came from.
+ * The vertical is the part with no slack in it.  253 hold two lines of
+ * explanation, a button, five 29-pixel rows, the controls and the two
+ * lines at the foot, with two pixels between each of them and four at
+ * the bottom.  Every gap was four and is two.
  *
- * **A SECOND line under the buttons is not available at any price**, and
- * the arithmetic is worth writing down so that nobody spends an afternoon
- * looking for it: it would want 26 more pixels, the panel has none, and
- * the only two places holding that much are a row of the list (five is
- * decision 40) and the second line of the explanation at the top.  So
- * what does not fit on item 20 is dropped by fit_line and not wrapped —
- * a StaticText that wraps in a box too short for it draws NOTHING after
- * the wrap (MACOS-NOTES.md), which is the one outcome worse than a
- * sentence that stops.
+ * WHERE THE SECOND LINE CAME FROM, said here because this file declared
+ * it impossible one milestone before it was built.  The claim was that
+ * it wanted 26 pixels the panel had not got; the mistake was in the
+ * font.  **Geneva 9 draws its lines twelve pixels apart** — measured off
+ * the two lines of explanation above, in a photograph, rather than
+ * assumed — and every text item in the list had been given thirteen.
+ * Ten items, ten spare pixels; two lines of twelve want 24 where the
+ * foot already had 16.  So the list gave up a pixel a line and lost
+ * nothing anybody can see: a row is 29 rather than 31, five of them
+ * still show, and the box around each is a pixel closer to its text.
+ *
+ * The lesson is not about pixels.  A number that decided this layout sat
+ * in this file for six milestones without anybody asking the font what
+ * it needed, and "there is no room" was believed because the arithmetic
+ * was consistent with itself.  The screen had the answer in it all
+ * along.
+ *
+ * TWO ITEMS and not one item two lines tall: a StaticText wraps at a
+ * space by itself and draws nothing after a wrap it has no room for
+ * (MACOS-NOTES.md), so one box holding two sentences would break them
+ * wherever the Dialog Manager liked and lose the end of the second.
  */
 resource 'DITL' (-4064, "MacMount", purgeable) {
     {
@@ -224,7 +234,7 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * item of its own and a rectangle that swallowed its clicks would
      * make it dead.
      */
-    /*  4 */ { 55,  90, 210, 301}, UserItem  { enabled },
+    /*  4 */ { 55,  90, 200, 301}, UserItem  { enabled },
 
     /*
      * Five rows of two lines.  No buttons and no tick box in them: they
@@ -234,22 +244,22 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * there were three.
      */
     /* ---- row 0, at y=55 ---- */
-    /*  5 */ { 58, 114,  71, 297}, StaticText{ disabled, "" },
-    /*  6 */ { 71, 114,  84, 297}, StaticText{ disabled, "" },
-    /* ---- row 1, at y=86 ---- */
-    /*  7 */ { 89, 114, 102, 297}, StaticText{ disabled, "" },
-    /*  8 */ {102, 114, 115, 297}, StaticText{ disabled, "" },
-    /* ---- row 2, at y=117 ---- */
-    /*  9 */ {120, 114, 133, 297}, StaticText{ disabled, "" },
-    /* 10 */ {133, 114, 146, 297}, StaticText{ disabled, "" },
-    /* ---- row 3, at y=148 ---- */
-    /* 11 */ {151, 114, 164, 297}, StaticText{ disabled, "" },
-    /* 12 */ {164, 114, 177, 297}, StaticText{ disabled, "" },
-    /* ---- row 4, at y=179 ---- */
-    /* 13 */ {182, 114, 195, 297}, StaticText{ disabled, "" },
-    /* 14 */ {195, 114, 208, 297}, StaticText{ disabled, "" },
+    /*  5 */ { 58, 114,  70, 297}, StaticText{ disabled, "" },
+    /*  6 */ { 70, 114,  82, 297}, StaticText{ disabled, "" },
+    /* ---- row 1, at y=84 ---- */
+    /*  7 */ { 87, 114,  99, 297}, StaticText{ disabled, "" },
+    /*  8 */ { 99, 114, 111, 297}, StaticText{ disabled, "" },
+    /* ---- row 2, at y=113 ---- */
+    /*  9 */ {116, 114, 128, 297}, StaticText{ disabled, "" },
+    /* 10 */ {128, 114, 140, 297}, StaticText{ disabled, "" },
+    /* ---- row 3, at y=142 ---- */
+    /* 11 */ {145, 114, 157, 297}, StaticText{ disabled, "" },
+    /* 12 */ {157, 114, 169, 297}, StaticText{ disabled, "" },
+    /* ---- row 4, at y=171 ---- */
+    /* 13 */ {174, 114, 186, 297}, StaticText{ disabled, "" },
+    /* 14 */ {186, 114, 198, 297}, StaticText{ disabled, "" },
 
-    /* 15 */ { 54, 302, 211, 318}, Control   { enabled,  4064 },
+    /* 15 */ { 54, 302, 201, 318}, Control   { enabled,  4064 },
 
     /*
      * The controls, under the list and acting on the selection.  Mount is
@@ -258,23 +268,24 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * failure a selectable list has that a button in a row does not: a
      * button aimed at nothing, or at something the user cannot see.
      *
-     * Eight pixels higher than they were before item 20 existed, which is
-     * what that line is made of: twelve were spare at the foot of the
-     * panel, and the other six came from taking every gap in the panel
-     * from four pixels to two and the explanation at the top from 28 to
-     * 26.  This rectangle is System 6.0.8's, measured, and there was
-     * never any spare room in it — so the room is gaps, and there are no
-     * more of them.
+     * Eighteen pixels higher than they were before there were any lines
+     * at the foot at all, and that is what the two of them are made of:
+     * twelve were spare below the buttons, six came from taking every
+     * gap in the panel from four pixels to two, and ten more from the
+     * list, which had been giving each of its ten text lines a pixel the
+     * font does not use.  This rectangle is System 6.0.8's, measured,
+     * and there was never any spare room in it — every pixel here was
+     * taken from somewhere that was not using it.
      */
-    /* 16 */ {213,  89, 233, 157}, Button    { enabled,  "Unload" },
-    /* 17 */ {213, 165, 233, 233}, Button    { enabled,  "Mount" },
+    /* 16 */ {203,  89, 223, 157}, Button    { enabled,  "Unload" },
+    /* 17 */ {203, 165, 223, 233}, Button    { enabled,  "Mount" },
     /*
      * "Locked" rather than "Read-only", because the space left beside two
      * buttons is 77 pixels and because it is the more accurate word: what
      * the box shows is bit 0 of the file's ioFlAttrib, which is the bit
      * the Finder's Get Info calls Locked.
      */
-    /* 18 */ {215, 241, 231, 318}, CheckBox  { enabled,  "Locked" },
+    /* 18 */ {205, 241, 221, 318}, CheckBox  { enabled,  "Locked" },
 
     /*
      * The frame, the divider, the small floppies, a box around each
@@ -287,7 +298,7 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * would give black text on a black field.  Disabled, so that it
      * catches none of the clicks item 4 exists to catch.
      */
-    /* 19 */ { 30,  89, 211, 318}, UserItem  { disabled },
+    /* 19 */ { 30,  89, 201, 318}, UserItem  { disabled },
 
     /*
      * WHAT ELSE IS ON THE DISC, for whichever row is selected.
@@ -310,18 +321,24 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
      * thing that happened, which in a list is about none of the rows;
      * this one is about the row the user is pointing at.
      *
-     * AND IT CARRIES THE ROW'S OWN TAIL TOO.  A row is 183 pixels and a
-     * description with a wrapper, a piece count or a partition index in
-     * it does not fit: "Raw image, HFS, 800K, 8 pieces, part…" is what a
-     * fragmented hybrid disc came back as on the floor, and the two
-     * clauses being lost are the two that are diagnostics — the piece
-     * count explains a refusal for want of extents, and the partition
-     * index says which of them you are looking at.  So describe_row_text
-     * puts what did not fit here, from the last clause boundary that
-     * survived, and the line is blank only when a row has nothing extra
-     * to say at all.
+     * AND THE SECOND ONE CARRIES THE ROW'S OWN TAIL.  A row is 183
+     * pixels and a description with a wrapper, a piece count or a
+     * partition index in it does not fit: "Raw image, HFS, 800K, 8
+     * pieces, part…" is what a fragmented hybrid disc came back as on
+     * the floor, and the two clauses being lost are the two that are
+     * diagnostics — the piece count explains a refusal for want of
+     * extents, and the partition index says which of them you are
+     * looking at.  So describe_row_text puts what did not fit here, from
+     * the last clause boundary that survived.
+     *
+     * A LINE EACH, so that neither has to give way.  While there was one
+     * of these the two competed — a MacBinary-wrapped CD track on a
+     * fragmented volume has both — and the loser was dropped whole.
+     * Tracks take the first line because a tail reads as a continuation
+     * of the row above it wherever it sits.
      */
-    /* 20 */ {235,  89, 251, 318}, StaticText{ disabled, "" }
+    /* 20 */ {225,  89, 237, 318}, StaticText{ disabled, "" },
+    /* 21 */ {237,  89, 249, 318}, StaticText{ disabled, "" }
     }
 };
 

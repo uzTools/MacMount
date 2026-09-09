@@ -62,7 +62,8 @@ from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     add_file, add_folder, fd_location)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
-from ditl import alert_ok, centre, rects, SAY_LOG_ALERT    # noqa: E402
+from ditl import (alert_ok, centre, rects, row_band,        # noqa: E402
+                  SAY_LOG_ALERT)
 from make_fixtures import dc42_checksum                    # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
@@ -2518,13 +2519,18 @@ def item_centre(system, top, left, bottom, right):
 # spent two milestones clicking a disabled item — which reports nothing,
 # so the runs photographed a panel nobody had pressed and exited 0.
 _ITEM = rects()
-ROW_TOP, ROW_HEIGHT = 61, 31
+# ...and so do these two, for the same reason and by the same route.  They
+# were a hand-copied 61 and 31, and they had gone stale again: the rows
+# moved up six pixels and their pitch is 29.  A click computed from a
+# stale pitch lands in the row above or below the one the sequence means.
+ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = row_band()
 
 
 def row_click(system, slot):
     """The middle of row `slot`, which is how a row is chosen."""
     top = ROW_TOP + slot * ROW_HEIGHT
-    return item_centre(system, top, 90, top + ROW_HEIGHT, 301)
+    return item_centre(system, top, ROW_LEFT, top + ROW_HEIGHT,
+                       ROW_RIGHT)
 
 
 LOAD_BTN = {s: centre(CP_ORIGIN[s], _ITEM["Load Image"]) for s in CP_ORIGIN}

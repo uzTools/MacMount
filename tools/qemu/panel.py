@@ -47,7 +47,7 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 
 from bootcd import PARTITION, build, hfs                   # noqa: E402
 from disk import template_path                             # noqa: E402
-from ditl import alert_ok, centre, rects                   # noqa: E402
+from ditl import alert_ok, centre, rects, row_band         # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
 # Where an item's DITL rectangle lands on screen, measured off the
@@ -164,7 +164,7 @@ GALLERY_NAMES = ("ATest.img", "BTest.img", "CTest.img")
 # five pairs the panel hides and shows — so this is the same arithmetic
 # tools/vmac/panel.py and tools/bii/panel.py do, against this tier's
 # origin.
-ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = 61, 31, 90, 301
+ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = row_band()
 
 
 def row_click(slot):

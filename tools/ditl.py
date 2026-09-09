@@ -152,3 +152,38 @@ def item_rect(index, ident=PANEL_DITL):
 if __name__ == "__main__":
     for rect, kind, title in items():
         print("%-10s %-16s %s" % (kind, title or "-", rect))
+
+
+def row_band(ident=PANEL_DITL):
+    """The list's clickable band: its top, the row pitch, and its sides.
+
+    Both out of the resource file, because both were copied into
+    All four were hand-copied into all THREE harnesses as `ROW_TOP,
+    ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = 61, 31, 90, 301`, and all three had
+    gone stale together — which is exactly the failure this file exists
+    to prevent, in the one table that was never converted.  A click
+    computed from a stale pitch lands in the row above or below the one
+    the sequence means, and every photograph after it is of a panel aimed
+    at the wrong image.
+
+    The band is the LIST'S OWN hit item, which is what `hitDev` measures
+    from — the first enabled UserItem, ahead of the frame — and the pitch
+    is the distance between two rows' first lines.  `mac/mm_cdev.c` does
+    the same arithmetic from the same two numbers.
+    """
+    got = items(ident)
+    hit = next((r for r, kind, _ in got
+                if kind == "UserItem"), None)
+    if hit is None:
+        raise SystemExit("ditl: %s has no UserItem for the list" % SOURCE)
+
+    # The rows are the StaticTexts inside the list, two to a row, in item
+    # order: the pitch is the first line of row 0 to the first line of
+    # row 1, which is two items along.
+    inside = [r for r, kind, t in got
+              if kind == "StaticText" and not t
+              and r[0] >= hit[0] and r[2] <= hit[2]]
+    if len(inside) < 4:
+        raise SystemExit("ditl: %s has fewer than two rows of text in the "
+                         "list" % SOURCE)
+    return hit[0], inside[2][0] - inside[0][0], hit[1], hit[3]

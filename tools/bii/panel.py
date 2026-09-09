@@ -45,7 +45,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools"))
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 
-from ditl import centre, rects                             # noqa: E402
+from ditl import centre, rects, row_band                   # noqa: E402
 from hfsvol import make_volume, list_files                 # noqa: E402
 from quadra import BII_HOME, Machine, SCREEN_W, SCREEN_H   # noqa: E402
 
@@ -160,7 +160,7 @@ MACMOUNT_ITEM = (300, 251)
 # row and not a picture.  The rows are not named items in the DITL — they
 # are five pairs the panel hides and shows — so the geometry is the same
 # arithmetic tools/vmac/panel.py does, against this tier's origin.
-ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = 61, 31, 90, 301
+ROW_TOP, ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = row_band()
 
 
 def row_click(slot):

@@ -137,9 +137,17 @@
 
 /*
  * How far apart the rows are, which the click arithmetic needs and the
- * DITL decides: rows start at y=61 and the next one starts 31 below.
+ * DITL decides: a row is two 12-pixel lines, the box around it is one
+ * pixel clear of them on each side, and one pixel separates two boxes.
+ *
+ * TWELVE AND NOT THIRTEEN, which is the font's own figure rather than a
+ * guess: Geneva 9 draws its lines 12 apart, photographed off the two
+ * lines of the explanation at the top of the panel and counted in
+ * pixels.  Every text item in this list was 13 for a font that needs 12,
+ * and the ten spare pixels are what the second line under the buttons is
+ * made of.
  */
-#define kRowHeight      31
+#define kRowHeight      29
 
 #define kRowName        0
 #define kRowType        1
@@ -197,14 +205,26 @@
 #define kListFrame      (kScrollBar + 4)
 
 /*
- * The line under the buttons: what the SELECTED row could not fit on
- * itself — what else is on the disc, or the end of a description the
- * row's 183 pixels cut off.  After the frame, which the frame does not
- * mind: it has to be the last item INSIDE the list so that it inverts
- * the selection after the Dialog Manager has drawn the rows' text, and
- * this is outside it.
+ * The two lines under the buttons: what the SELECTED row could not fit
+ * on itself — what else is on the disc, and the end of a description the
+ * row's 183 pixels cut off.  Both at once, which is what the second line
+ * bought: before it they competed for one line and the loser was
+ * dropped.
+ *
+ * TWO ITEMS AND NOT ONE ITEM TWO LINES TALL.  A StaticText wraps at a
+ * space by itself and draws nothing after a wrap it has no room for
+ * (MACOS-NOTES.md), so a box holding two sentences would break them
+ * wherever the Dialog Manager liked and lose the end of the second.
+ * Each of these holds one sentence, cut to the width by fit_line, which
+ * is the arrangement the rest of the panel already uses.
+ *
+ * After the frame, which the frame does not mind: it has to be the last
+ * item INSIDE the list so that it inverts the selection after the Dialog
+ * Manager has drawn the rows' text, and these are outside it.
  */
+#define kInfoLines      2
 #define kInfoLine       (kScrollBar + 5)
+#define kInfoItem(n)    ((short)(kInfoLine + (n)))
 
 #define kMMSayAlert     4065
 /*
@@ -343,12 +363,13 @@ typedef struct {
     Str63       typeText;
 
     /*
-     * What the line under the list says about this row, cut to THAT
-     * line's width — the panel's whole 229 pixels rather than the row's
+     * What the two lines under the list say about this row, each cut to
+     * THEIR width — the panel's whole 229 pixels rather than the row's
      * 183.  Two things end up here and both are things the row cannot
-     * hold: what else is on the disc ("Tracks: 1 data, 2-3 audio, 0:02"),
-     * and, when the description above had to be cut, the clauses that
-     * were cut off it.
+     * hold: what else is on the disc ("Tracks: 1 data, 2-3 audio,
+     * 0:02"), and, when the description above had to be cut, the clauses
+     * that were cut off it.  One line each, so neither has to give way
+     * to the other.
      *
      * It is here rather than in the capture because a row keeps no
      * capture (decision 40): both sentences exist only while a capture
@@ -362,7 +383,7 @@ typedef struct {
      * whose volume is mounted across a visit, which decision 41 forbids
      * capturing again.  Both are the same rule as typeText's beside it.
      */
-    Str63       infoText;
+    Str63       infoText[kInfoLines];
 
     /*
      * WHICH FILE the three above name, as opposed to where it is.
@@ -1031,28 +1052,38 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
  * they both live in mac/mm_cdev.r, and both were read off the items
  * themselves at initDev.
  *
- * WHAT WINS WHEN BOTH WANT THE LINE.  A row can have a tail and a track
- * sentence at once — a MacBinary-wrapped CD track on a fragmented volume
- * does — and 229 pixels will not hold the two of them.  The tracks win,
- * for the reason the line was built in the first place: the audio is
- * said nowhere else in the program, while the tail is the end of a
- * sentence whose beginning is on the row above with an ellipsis on it,
- * so its absence is at least VISIBLE.  Neither is ever cut to make room
- * for the other; the whole one is shown and the other is dropped.
+ * BOTH OF THEM, ON A LINE EACH, and that is what the second line was
+ * taken out of the list for.  A row can have a tail and a track sentence
+ * at once — a MacBinary-wrapped CD track on a fragmented volume does —
+ * and while there was one line the two competed and the loser was
+ * dropped.  The tracks come first of the two, because a tail is the end
+ * of a sentence whose beginning is on the row above with an ellipsis on
+ * it and can be read as a continuation of it wherever it sits, while
+ * "Tracks:" is a sentence of its own.
  */
 static void describe_row_text(MMPanel *pan, MMStatus status, MMRow *r)
 {
     Str255 full;
     Str63  tail;
+    short  at = 0;
 
     describe_image(pan, status, full);
     split_line(full, pan->rowWidth, r->typeText, tail);
 
+    r->infoText[0][0] = 0;
+    r->infoText[1][0] = 0;
+
     describe_tracks(pan, full);
-    if (full[0] == 0)
-        pcopy(full, tail, (unsigned char)(sizeof tail - 1));
-    fit_line(full, pan->infoWidth);
-    pcopy(r->infoText, full, (unsigned char)(sizeof r->infoText - 1));
+    if (full[0] != 0) {
+        fit_line(full, pan->infoWidth);
+        pcopy(r->infoText[at++], full,
+              (unsigned char)(sizeof r->infoText[0] - 1));
+    }
+    if (tail[0] != 0) {
+        fit_line(tail, pan->infoWidth);
+        pcopy(r->infoText[at], tail,
+              (unsigned char)(sizeof r->infoText[0] - 1));
+    }
 }
 
 /*
@@ -2288,11 +2319,15 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      */
     {
         Str63 line;
+        short n;
 
-        line[0] = 0;
-        if (sel != 0)
-            pcopy(line, sel->infoText, (unsigned char)(sizeof line - 1));
-        set_text(dlg, base, kInfoLine, line);
+        for (n = 0; n < kInfoLines; n++) {
+            line[0] = 0;
+            if (sel != 0)
+                pcopy(line, sel->infoText[n],
+                      (unsigned char)(sizeof line - 1));
+            set_text(dlg, base, kInfoItem(n), line);
+        }
     }
 }
 
@@ -2597,8 +2632,9 @@ static void row_lost_volume(MMRow *r)
 {
     r->driveNum     = 0;
     r->volRef       = 0;
-    r->typeText[0]  = 0;
-    r->infoText[0]  = 0;
+    r->typeText[0]     = 0;
+    r->infoText[0][0]  = 0;
+    r->infoText[1][0]  = 0;
     r->kind         = (unsigned char)kMMMediaUnknown;
 }
 
@@ -3611,7 +3647,7 @@ static long panel_init(DialogPtr dlg, short base)
     GetDialogItem(dlg, (short)(base + kRowItem(0, kRowType)), &kind, &item,
                   &box);
     pan->rowWidth = (short)(box.right - box.left);
-    GetDialogItem(dlg, (short)(base + kInfoLine), &kind, &item, &box);
+    GetDialogItem(dlg, (short)(base + kInfoItem(0)), &kind, &item, &box);
     pan->infoWidth = (short)(box.right - box.left);
 
     /*

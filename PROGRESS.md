@@ -2867,3 +2867,64 @@ the same moment redirects `hdel` at a volume this run never asked for.
 `strip_system_folder` checks that System and Finder SURVIVED and not that
 everything else went, so it passed. Nothing here is changed for it; the
 photographs are what caught it, which is what they are for.
+
+## M78 — the font's own figure, and a second line out of the list's spare pixels
+
+**M77 said a second line under the buttons was "not available at any
+price". It was wrong, and the error was in the font.** The claim rested
+on a line being 13 pixels tall, which is what every text item in this
+panel had been given since the list was built. **Geneva 9 draws its
+lines twelve pixels apart** — measured off the two lines of the
+explanation at the top of the panel, in a photograph, by counting the
+rows of ink between the two baselines. Every one of the list's ten text
+items was a pixel taller than the font needs.
+
+So the arithmetic was never 26. Two lines of twelve want 24, the foot of
+the panel already had 16, and the ten spare pixels in the list covered
+the eight that were missing with two to spare. **A row is 29 pixels
+rather than 31, five of them still show, and nothing else about the list
+changed** — the box around each row is a pixel closer to its text and
+the icon still sits inside it.
+
+**Both sentences now have a line each, and nothing is dropped.** M77 had
+to choose between what else is on the disc and what the row's
+description could not fit; a MacBinary-wrapped or fragmented CD track
+has both, and the loser was thrown away whole. The tracks take the
+first line, because a tail reads as a continuation of the row above it
+wherever it sits.
+
+*Two items rather than one item two lines tall*, because a StaticText
+wraps at a space by itself and draws nothing after a wrap it has no room
+for (`MACOS-NOTES.md`). One sentence each, `fit_line` on both, and the
+Dialog Manager is never asked to decide where a break goes.
+
+**And the three harnesses were clicking at a table.** `ROW_TOP,
+ROW_HEIGHT, ROW_LEFT, ROW_RIGHT = 61, 31, 90, 301` was hand-copied into
+`tools/vmac/panel.py`, `tools/bii/panel.py` and `tools/qemu/panel.py`,
+and all three had gone stale together — the rows had moved six pixels up
+in M77 and their pitch is now 29. The clicks still landed, by luck, while the
+list was 155 pixels of 31-pixel rows: every stale centre fell inside the
+row it meant. This milestone is where the luck runs out — with the rows
+29 apart, the stale table puts row 4's centre at y=200, which is the
+first pixel *outside* the list, where a disabled item swallows the click
+and reports nothing. That is the exact failure `tools/ditl.py` was
+written to end, in the one table nobody had converted, so `row_band()`
+reads all four numbers out of `mac/mm_cdev.r` and no harness keeps a copy
+of any of them.
+
+*Runs:* `panel.py --gallery --fragment` on **System 6.0.8 at the 1 MB
+floor** for the new geometry, and the case both lines exist for:
+`cd_mixed_2352.bin` picked with its sheet beside it on a fragmented
+volume, where the row reads `2352-byte CD track, ISO 9660, 46K, …` with
+**"Tracks: 1 data, 2-3 audio, 0:02" on the first line and "…, 6 pieces"
+on the second**. That combination could not have been photographed
+before this milestone, because one of the two was always discarded.
+`panel.py --fill` for the click arithmetic, which is what the row pitch
+decides: row 0 mounted, then **row 1 clicked** and mounted beside it, two
+volumes up at the floor. `./ci.sh` green, 405,919 checks.
+
+*Cost:* the code resource 44040 bytes against M77's 44046 — six bytes
+BACK, because choosing between the two sentences cost more than storing
+both. A row is 64 bytes wider in the panel's storage, which is
+application heap (decision 42). `.MacMount` untouched, byte for byte,
+for the fourth milestone running.
