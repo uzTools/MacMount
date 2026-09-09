@@ -221,6 +221,25 @@ typedef struct {
    be: this one has a pointer where that one has the extents. */
 void mm_map_ref(const MMExtentMap *map, MMMapRef *out);
 
+/*
+ * One array of extents, shared by every mount a driver holds.
+ *
+ * Taking is a bump and giving compacts, so the used extents are always a
+ * prefix and nothing fragments however many times a volume comes and
+ * goes.  The price is that giving a run back MOVES the runs above it, so
+ * every reference into the pool has to be handed to mm_pool_give to be
+ * corrected — one that is not corrected names another volume's extents,
+ * at offsets that look right.
+ *
+ * kMMErrNoSpace is the refusal, and the caller decides what to say about
+ * it.  No allocation, nothing called, no globals: this runs in driver
+ * context.  src/mm_pool.c.
+ */
+MMStatus mm_pool_take(VExtent *pool, uint16_t capacity, uint16_t *used,
+                      const MMExtentMap *src, MMMapRef *out);
+void     mm_pool_give(VExtent *pool, uint16_t *used, MMMapRef *const *refs,
+                      uint16_t nRefs, MMMapRef *give);
+
 /* ------------------------------------------------------------------ */
 /* Injected I/O                                                        */
 /* ------------------------------------------------------------------ */

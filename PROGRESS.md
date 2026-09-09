@@ -3254,3 +3254,74 @@ installer. They did, the first time, and photographed it happily.
 
 `OPEN_ITEMS.md` 2.14 is now one paragraph about a fact nobody here can
 check: whether Apple's drag extension ships as one file or two.
+
+## M83 — one pool of extents, and the floor reaches the ceiling
+
+`MMDriver` is one allocation out of a System 6 system heap, made at Open
+and never given back, and 57% of it was extent maps: a slot carried a
+whole `MMExtentMap`, MM_MAX_EXTENTS extents, whether the volume needed
+one of them or all of them. A raw floppy image is one extent. Sixty-four
+is a fragmented host file, and it was paid eight times over.
+
+**A slot is 262 bytes now and the block is 9984 against 18206**, off the
+m68k compiler, and at the 1 MB floor the driver's own ring says
+`open -32 8` where the same machine granted four. The floor is at the
+ceiling; there are only eight (decision 40).
+
+*What reads the map takes a base and a count*, which was the commit
+before this one: `MMMapRef` is a pointer to extents, a count and the
+volume's length, and it is the map addressed differently rather than a
+structure beside it (decision 20).
+
+**Taking is a bump and giving compacts**, so the pool is always a prefix
+with no holes and there is no fragmentation story to tell: the pool after
+any sequence of mounts and unmounts holds what it would hold if the
+mounts still standing had been made in order. The price is that giving a
+run back MOVES the runs above it, so every reference has to be handed in
+to be corrected — one that is not corrected names another volume's
+extents, at offsets that look right.
+
+*Why moving another mount's extents under it is safe*, which is the
+whole of the argument and is written where the pool is declared: it
+happens inside a Control call, and a driver's Prime, Control and Status
+share one request queue (decision 33). An outstanding asynchronous read
+holds that queue until our own completion routine calls `IODone`, so no
+read of any mount can be in flight.
+
+*The refusal is fBsyErr, deliberately.* A run that will not fit gets the
+same answer as a mount with no slot free, because decision 40 allows one
+capacity message with no number in it and says there is not to be a
+second. It is also exactly true: `MM_DRVR_POOL_EXTENTS` is 96 against a
+`MM_MAX_EXTENTS` of 64, so any single image fits an empty pool and
+"unmount one first" is always the way out.
+
+**It lives in `src/mm_pool.c`**, for the reason `mm_transfer.c` does:
+there it can be run. `tests/unit_pool.c` takes and gives in every
+rotation of eight runs and compares every surviving reference's extents
+against the map it was given, which is the check that fails when a
+compaction is not fixed up. Three mutations were run rather than reasoned
+about — no fix-up, a fix-up of the wrong distance, and a copy off by one
+— and the third is the one that reports "reference 1 extent 1 is not its
+own", which is the sentence the test exists for.
+
+**And on the machine**, `panel.py --system 7 --pool`: two volumes mounted
+at once, the FIRST unmounted while the second is up, then the survivor's
+window opened and the `Read Me` inside it opened after that. The window
+alone proves nothing — the Finder had the directory cached from before
+the unmount, and the ring shows no read between — so the file is what
+had to go to the disk. SimpleText draws "MacMount 800K HFS fixture."
+
+*The hope this started with is dead, and that is the measurement.*
+`OPEN_ITEMS.md` 2.20 wanted the block small enough to drop the `sysz`
+altogether. The pool is a fixed 1920 bytes paid whether one slot is taken
+or eight, so the MINIMUM block went UP — 8150 against 7496 — and with no
+heap growth the floor now grants ONE slot where it granted two. The
+growth stays. What it can be is far smaller: 2048 buys all eight,
+measured, against the 16384 the resource asks for, and the margin is kept
+for the heap layouts nobody here has. All three figures are in
+`mac/mm_cdev.r`.
+
+*One thing this found on the way, and it is not in the driver.*
+`make macapp` is not in `ci.sh`, so `mac/mm_probe.c` broke on the
+signature change and nothing said so until the installer was built by
+hand.

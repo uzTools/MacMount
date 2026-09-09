@@ -792,7 +792,7 @@ def dump_ring(tag, _pid):
 
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, reactivate_only=False,
-             delete_only=False, both_only=False,
+             delete_only=False, both_only=False, pool_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
@@ -1808,6 +1808,46 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*MOUNT_BTN[system])
         mac.shot("icon-arrives", settle=4.0)
 
+    def unmount_row_0():
+        """Unmount row 0, whose volume is the one BELOW the survivor in
+        the pool.  The button says Unmount when the selected row's volume
+        is up, so this is the same control as Mount."""
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("first-unmounted", settle=4.0)
+
+    def open_survivor():
+        """Open the volume that is still mounted, after the compaction.
+
+        The SECOND mounted position rather than the first: System 7 does
+        not re-flow desktop icons when one goes, so the survivor stays
+        where it was put.  If the pool's fix-up were wrong this window
+        would draw somebody else's directory, or nothing at all.
+        """
+        mac.click(*SECOND_MOUNTED_DISK[system], count=2)
+        mac.shot("survivor-window", settle=5.0)
+
+    def open_survivor_file():
+        """Open the document INSIDE the surviving volume.
+
+        Because the window on its own does not prove what it looks like
+        it proves: the Finder had that directory in the File Manager's
+        cache before the compaction, and drew it from there -- the
+        driver's log shows no read between the unmount and the window.
+        Opening the file is what has to go to the disk: SimpleText reads
+        it through .MacMount, out of extents that moved when the other
+        mount was given back, and the text on the screen is the bytes
+        that came out.
+        """
+        mac.click(*SURVIVOR_FILE[system], count=2)
+        mac.shot("no-creator", settle=4.0)
+        # "The document could not be opened, because the application
+        # program that created it could not be found.  Do you want to
+        # open it using SimpleText?"  It is the right answer for the
+        # wrong-looking reason: the file was written by a script on
+        # Linux and has no creator on this machine.
+        mac.click(*SIMPLETEXT_OK[system])
+        mac.shot("survivor-file", settle=12.0)
+
     def select_first_row():
         """Click the row that is only loaded, in a panel that has just
         opened.
@@ -2528,6 +2568,34 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("load2", choose_second), ("mount2", mount_second_row),
                 ("desktop", both_on_desktop), ("log", log_app)]
 
+    if pool_only:
+        # The driver keeps every mount's extents in one pool, and giving a
+        # run back COMPACTS it: the extents of every mount above the one
+        # that went move down, and each of those mounts has to be told.  A
+        # mount left pointing at where its extents used to be reads
+        # another volume's blocks, at offsets that look right -- which is
+        # a volume that mounts, draws and lies.
+        #
+        # So: two mounted at once, the FIRST one unmounted while the
+        # second is still up, and then the second's window opened.  Every
+        # icon and every name in that window is read through .MacMount
+        # after the compaction, out of extents that have moved.
+        #
+        # The host tests take the pool apart in every order (unit_pool.c).
+        # What only this run can say is that the move happens where the
+        # driver believes it is safe -- inside a Control call, with no
+        # read of any mount in flight -- on a Finder that is doing its own
+        # thing at the time.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("mount", mount),
+                ("load2", choose_second), ("mount2", mount_second_row),
+                ("first", select_first_row), ("unmount", unmount_row_0),
+                ("desktop", both_on_desktop),
+                ("survivor", open_survivor),
+                ("read", open_survivor_file)]
+
     if unload_only:
         # Load an image and let it go again, which is the whole of what
         # Unload does and needs nothing mounted to show it.  Short because
@@ -2892,6 +2960,22 @@ IMAGE_VOL_TITLE = {"4": (220, 47), "6": (220, 47), "7": (220, 31)}
 # and the close box of the window the Finder opens on it.
 MOUNTED_DISK = {"4": (470, 172), "6": (470, 172), "7": (470, 175),
                 "7.5": (470, 175)}
+# And the second one, below it: the volumes stack down the right-hand
+# edge in the order they are mounted, and one that goes leaves its place
+# empty rather than moving the others.
+#
+# Read off panel-sys7-16-both-on-desktop.png, where the icon spans y
+# 185..215 -- NOT the 66-pixel step the disks above it sit at, which is
+# what it was guessed at first and it missed.  System 7 only: --pool
+# needs two volumes at once and the panel's own Unmount, which a System 6
+# Finder refuses while it holds the volume's desktop file open.
+SECOND_MOUNTED_DISK = {"7": (471, 200), "7.5": (471, 200)}
+# The Read Me inside that volume's window, which is the first icon in it.
+# Read off panel-sys7-17-survivor-window.png.
+SURVIVOR_FILE = {"7": (40, 88), "7.5": (40, 88)}
+# And the OK of the box the Finder puts up about it, read off
+# panel-sys7-18-survivor-file.png: x 371..435, y 148..171.
+SIMPLETEXT_OK = {"7": (403, 160), "7.5": (403, 160)}
 # The two systems open that window in different places, and this said
 # (37, 72) for both until a run needed the window actually gone: System
 # 7 puts it thirty-six pixels higher, so the System 7 clicks were landing
@@ -3396,6 +3480,14 @@ def main():
                          "boot in less")
     ap.add_argument("--both", action="store_true",
                     help="load two images and mount BOTH, at the same time")
+    ap.add_argument("--pool", action="store_true",
+                    help="mount two images, then unmount the FIRST while "
+                         "the second is still up, and open the second's "
+                         "window afterwards.  What it targets is the "
+                         "driver's shared extent pool: giving a run back "
+                         "COMPACTS it, so the surviving mount's extents "
+                         "move under it, and a volume that reads after "
+                         "that is the answer nothing else asks for")
     ap.add_argument("--survive", action="store_true",
                     help="load two images, mount the second, CLOSE the "
                          "Control Panel and open it again.  What it asks "
@@ -3910,6 +4002,7 @@ def main():
                                    reactivate_only=args.reactivate,
                                    delete_only=args.delete_image,
                                    both_only=args.both,
+                                   pool_only=args.pool,
                                    survive_only=args.survive,
                                    drop_only=args.drop,
                                    gallery_only=args.gallery,

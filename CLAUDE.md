@@ -713,8 +713,9 @@ and what tells you when a new situation is the same shape.
     moved, been replaced or been made unreadable since it was loaded.
 
     *How many rows is a separate question from how many mounts, and the
-    list must never be the smaller.* A row costs a twentieth of a mount
-    slot, so the number is chosen for SWAPPING — every image already in
+    list must never be the smaller.* A row costs less than a third of a
+    mount slot — a twentieth, until the mounts stopped each holding a
+    whole map — so the number is chosen for SWAPPING — every image already in
     the list is a Standard File visit the user does not make, which
     matters most on the machine that mounts fewest. `MM_DRVR_MAX_LOADED`
     is 12 against a `MM_DRVR_MAX_MOUNTS` of 4; when six bounded four it

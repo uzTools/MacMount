@@ -1055,13 +1055,17 @@ static int block_agrees(MMCapture *cap, const MMExtentMap *virt,
                         uint8_t *bounce, uint32_t bounceLen)
 {
     uint32_t fileOffset, contig;
+    MMMapRef ref, composed;
     short    k;
 
-    if (mm_map_locate(virt, blk * 512u, &fileOffset, &contig) != kMMOk)
+    mm_map_ref(virt, &ref);
+    mm_map_ref(&cap->composed, &composed);
+
+    if (mm_map_locate(&ref, blk * 512u, &fileOffset, &contig) != kMMOk)
         return -1;
     if (file_read_ref(cap->file.refNum, fileOffset, viaFile, 512) != kMMOk)
         return -1;
-    if (mm_transfer_read(&cap->composed, dev, blk, 1, viaDisk,
+    if (mm_transfer_read(&composed, dev, blk, 1, viaDisk,
                          bounce, bounceLen) != kMMOk)
         return -1;
 
@@ -1331,6 +1335,7 @@ static Boolean probe_async_read(short drvrRef, short driveNum,
                                 uint8_t *bounce, uint32_t bounceLen)
 {
     ParamBlockRec  apb;
+    MMMapRef       composed;
     static uint8_t asyncBuf[512];
     static uint8_t syncBuf[512];
     long           spins = 0, waited = 0;
@@ -1517,7 +1522,8 @@ static Boolean probe_async_read(short drvrRef, short driveNum,
 
     /* The same block the ordinary way, to compare against —
        the one the loop above settled on, not block zero. */
-    if (mm_transfer_read(&cap->composed, dev, asyncBlock, 1, syncBuf,
+    mm_map_ref(&cap->composed, &composed);
+    if (mm_transfer_read(&composed, dev, asyncBlock, 1, syncBuf,
                          bounce, bounceLen) != kMMOk) {
         say("could not read the async block for comparison");
     } else {

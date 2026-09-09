@@ -561,7 +561,6 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     MMDriver *st;
     MMMount  *mnt;
     MMStatus  status;
-    MMMapRef  mapRef;
     uint32_t  vblock, blocks;
     long      count;
     int       writing;
@@ -573,12 +572,6 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     mnt = drvr_mount_for_drive(st, pb->ioParam.ioVRefNum);
     if (mnt == (MMMount *)0)
         return (short)nsvErr;
-
-    /* The map, as the reading side takes it: where the extents are, how
-       many, and how long the volume is.  The slot holds a whole map
-       today and a run of a shared pool tomorrow; neither the transfer
-       nor this function can tell the difference. */
-    mm_map_ref(&mnt->map, &mapRef);
 
     /* The Device Manager puts the trap word in ioTrap; the low byte
        distinguishes a read from a write. */
@@ -636,7 +629,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 
         long settled;
 
-        status = mm_transfer_begin(&mnt->xfer, &mapRef, &mnt->dev, vblock,
+        status = mm_transfer_begin(&mnt->xfer, &mnt->map, &mnt->dev, vblock,
                                    blocks, pb->ioParam.ioBuffer, st->bounce,
                                    MM_DRVR_BOUNCE_BYTES);
         if (status != kMMOk) {
@@ -674,7 +667,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     }
 
     mnt->nSync++;
-    status = mm_transfer_read(&mapRef, &mnt->dev, vblock, blocks,
+    status = mm_transfer_read(&mnt->map, &mnt->dev, vblock, blocks,
                               pb->ioParam.ioBuffer, st->bounce,
                               MM_DRVR_BOUNCE_BYTES);
 
@@ -703,6 +696,40 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
  * of the system is concerned: the File Manager mounts drives, not files,
  * and PBMountVol takes a drive number.
  */
+/* ------------------------------------------------------------------ */
+/* The extent pool                                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Give a mount's run of the pool back.
+ *
+ * The arithmetic is mm_pool_give's, in src/ where the host tests can
+ * reach it; what is here is the one thing this file knows and that one
+ * does not, which is where the references live.  Every slot's is handed
+ * in, because compacting moves the runs above the freed one and a
+ * reference left uncorrected would name another volume's extents at
+ * offsets that look right.
+ *
+ * It runs inside a Control call, and that is what makes moving another
+ * mount's extents under it safe: a driver's Prime, Control and Status
+ * share one request queue (decision 33), and an outstanding asynchronous
+ * read holds that queue until our own completion routine calls IODone.
+ * So no read of any mount can be in flight here.  See MMDriver.pool.
+ */
+static void drvr_pool_give(MMDriver *st, MMMount *mnt)
+{
+    MMMapRef *refs[MM_DRVR_MAX_MOUNTS];
+    int       j;
+
+    if (st == (MMDriver *)0 || mnt == (MMMount *)0)
+        return;
+    for (j = 0; j < st->maxMounts; j++)
+        refs[j] = &st->mount[j].map;
+
+    mm_pool_give(st->pool, &st->poolUsed, refs, (uint16_t)st->maxMounts,
+                 &mnt->map);
+}
+
 static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
 {
     MMMount *mnt;
@@ -758,7 +785,21 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->stepDone       = 0;
     mnt->done.pb        = 0;
     mnt->done.dce       = 0;
-    mnt->map            = *spec->map;
+
+    /*
+     * The extents, out of the shared pool.  Refused with fBsyErr when
+     * the pool cannot take the run -- the same answer as no slot free,
+     * because it is the same fact from the user's side and decision 40
+     * allows one capacity message and no number in it.  Unmounting
+     * anything is always a way out: MM_DRVR_POOL_EXTENTS is more than
+     * one map can hold.
+     */
+    if (mm_pool_take(st->pool, (uint16_t)MM_DRVR_POOL_EXTENTS,
+                     &st->poolUsed, spec->map, &mnt->map) != kMMOk) {
+        mm_log_event(&st->log, "poolful", (int32_t)spec->map->count,
+                     (int32_t)st->poolUsed);
+        return (short)fBsyErr;
+    }
 
     /*
      * The four bytes the Disk Driver reads at negative offsets from the
@@ -854,6 +895,14 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      */
     drvr_park_orphan(st, mnt->imageRefNum);
     mnt->imageRefNum    = 0;
+
+    /*
+     * And the extents, after the drive queue entry is out: nothing can
+     * ask for a block of this volume once the entry is gone, and the
+     * compaction moves other mounts' extents under them.  See
+     * MMDriver.pool for why that is safe here and nowhere else.
+     */
+    drvr_pool_give(st, mnt);
 
     mnt->inUse = 0;
     mnt->driveNumber = 0;

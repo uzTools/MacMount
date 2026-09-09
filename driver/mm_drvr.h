@@ -84,8 +84,9 @@
  * number and the allocation: the lookups were already searches over an
  * array, because the array was always going to arrive.
  *
- * A slot is a whole MMExtentMap, 1530 bytes, taken at Open whether or
- * not anything is ever mounted in it — and the floor target is a
+ * A slot is 262 bytes, taken at Open whether or not anything is ever
+ * mounted in it — it was 1530, being a whole MMExtentMap, until the
+ * extents moved into the pool below — and the floor target is a
  * Macintosh Plus with a 1 MB system heap it shares with the Finder and
  * the control panel (decision 34).  A machine that cannot spare eight
  * gets fewer, and one that cannot spare two gets one, which is exactly
@@ -112,6 +113,41 @@
  * feed; the gate below is what makes a smaller machine say less.
  */
 #define MM_DRVR_MAX_MOUNTS 8
+
+/*
+ * How many extents all the mounts share, and why one number serves them
+ * all.
+ *
+ * MM_MAX_EXTENTS is 64 and that is what ONE image may need: a host file
+ * in more pieces than that is refused by name (`include/macmount.h`).
+ * What almost every image needs is one, or two -- the pieces come from
+ * the host volume's fragmentation, and the fragmented cases that mount
+ * run from five runs to twenty-six.  So a slot holding its own worst
+ * case was buying eight worst cases at once and using about eight
+ * extents of them.
+ *
+ * NINETY-SIX rather than eight times sixty-four, and the shape of the
+ * number is the decision: it is comfortably more than MM_MAX_EXTENTS, so
+ * any single image mounts on an empty pool whatever state its host
+ * volume is in, and it is what eight ordinary mounts and one badly
+ * fragmented one come to together.  The mount that will not fit is
+ * refused with fBsyErr and told to unmount one first, which is always a
+ * way out and is decision 40's single capacity message.
+ *
+ * It does not scale with the slot count, and that is deliberate: a
+ * machine that could afford only two slots is exactly the machine where
+ * refusing a fragmented image for want of extents would be worst, and
+ * 1920 bytes buys it the same answer a G4 gets.  Uniformity of use.
+ */
+#define MM_DRVR_POOL_EXTENTS 96
+
+/*
+ * The pool must hold any one image, or a mount could be refused on an
+ * empty driver -- which no message here would be true about.  A typedef
+ * rather than a run-time check, for the reason the one below gives.
+ */
+typedef char mm_drvr_pool_holds_one_image[
+    MM_DRVR_POOL_EXTENTS >= MM_MAX_EXTENTS ? 1 : -1];
 
 /*
  * The loaded list, and why a driver is holding one.
@@ -156,12 +192,13 @@
  * smaller.  Three times MM_DRVR_MAX_MOUNTS, which is a ratio and not a
  * measurement; what was measured is that it costs nothing, since the
  * floor still grants all eight slots with the list at this size
- * (`VERIFIED.md`) — 24 entries are 1824 bytes against twelve's 912, and
- * a slot is 1530.
- * A loaded row is a location and an identity, 76 bytes; a mount slot is
- * a whole MMExtentMap, 1530.  So the thing that saves the user a trip
- * through Standard File costs a twentieth of the thing that puts a
- * volume on the desktop, and sizing the cheap one to match the
+ * (`VERIFIED.md`) — 24 entries are 1824 bytes against twelve's 912.
+ * A loaded row is a location and an identity, 76 bytes; a mount slot
+ * was a whole MMExtentMap at 1530 and is 262 with the pool above, so
+ * the ratio that made this easy is a third of what it was and the
+ * conclusion is unchanged: the thing that saves the user a trip
+ * through Standard File costs less than a third of the thing that puts
+ * a volume on the desktop, and sizing the cheap one to match the
  * expensive one was backwards.  It matters most where the machine
  * mounts fewest: "mount, close the panel, use it, come back, unmount,
  * mount the next" is the floor's own sequence, and every image already
@@ -321,8 +358,15 @@ typedef struct {
      * mm_compose_map answers it once at mount time, in application
      * context, and the arithmetic in mm_map_locate is identical either
      * way.
+     *
+     * A RUN OF THE POOL rather than a map of its own, and that is what
+     * this block is mostly not made of any more.  A whole MMExtentMap is
+     * MM_MAX_EXTENTS extents whether the volume needs one or all of
+     * them: 1288 of a slot's 1530 bytes, taken at Open, paid for every
+     * slot, for capacity a raw floppy image never uses.  The extents
+     * live in MMDriver.pool and this says which of them are ours.
      */
-    MMExtentMap map;
+    MMMapRef    map;
 
     /*
      * The drive queue entry, and the four bytes of flags that must sit
@@ -452,7 +496,8 @@ typedef struct MMDriver {
      * through the reserve check that is already there.  The floor was run
      * at twelve and still answers four slots (`VERIFIED.md`), which is
      * decision 34's rule and not an assumption: an entry is a location
-     * and an identity, and a whole one costs a twentieth of a mount slot.  That is the reason it is a field
+     * and an identity, and a whole one costs less than a third of a
+     * mount slot.  That is the reason it is a field
      * rather than something allocated when the first image is loaded —
      * a later allocation would come out of a heap that may by then have
      * a volume mounted in it, which is decision 40's measurement and the
@@ -460,6 +505,42 @@ typedef struct MMDriver {
      */
     int16_t  nLoaded;
     MMLoadedImage loaded[MM_DRVR_MAX_LOADED];
+    /*
+     * Every mount's extents, in one place.
+     *
+     * The alternative is a whole MMExtentMap in each slot, which is what
+     * this was: 10304 bytes of an 18206-byte block at eight slots, 57% of
+     * it, and almost all of that the worst case nothing reaches -- a raw
+     * floppy image is one extent, a Disk Copy 4.2 image one past its
+     * header, an uncompressed DART one.  Sixty-four is a fragmented host
+     * file, and it was paid eight times over.
+     *
+     * ALLOCATION IS A BUMP AND FREEING COMPACTS, so the pool is always a
+     * prefix with no holes in it and there is no fragmentation story to
+     * tell.  What that costs is moving the extents above a freed run down
+     * and fixing up the mounts that own them, which is a few hundred
+     * bytes of copying at unmount and nothing at all on the read path.
+     *
+     * WHY THAT IS SAFE, which is the whole of the argument: the move
+     * happens in a Control call, and a driver's Prime, Control and Status
+     * share one request queue (decision 33).  An asynchronous read that
+     * is outstanding holds that queue -- our completion routine is what
+     * calls IODone -- so no Control call can start while any read of any
+     * mount is in flight, and nothing can be walking the pool while it
+     * moves.  The panel reaches this block directly (decision 41), but
+     * only ever for `loaded`, which is not here.
+     *
+     * A run that will not fit is refused with fBsyErr, the same answer as
+     * a mount with no slot free, deliberately: decision 40 says the
+     * capacity varies with the machine and with what has been asked of
+     * it, that the message must not state a number, and that there is not
+     * to be a second message.  It is also exactly true -- every single
+     * image fits an empty pool, since MM_MAX_EXTENTS is the most one map
+     * can hold and it is less than this -- so "unmount one first" is
+     * always the way out.
+     */
+    VExtent  pool[MM_DRVR_POOL_EXTENTS];
+    uint16_t poolUsed;                 /* always a prefix of pool[]      */
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];

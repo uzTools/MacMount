@@ -1377,6 +1377,63 @@ one.** `extfs_destination` asks whether `_FindFolder` is there rather than
 what the system version is, and until this run only one of its branches
 had ever executed.
 
+**The shared extent pool, and what the floor grants because of it.**
+`MMDriver` is one allocation out of the System 6 system heap, made at
+Open and held until the machine restarts, and the mounts used to carry a
+whole `MMExtentMap` each — MM_MAX_EXTENTS extents whether the volume
+needed one of them or all of them. Off the m68k compiler:
+
+| | before | after |
+|---|---|---|
+| a mount slot | 1530 | **262** |
+| the block, eight slots | 18206 | **9984** |
+| the block, two slots | 9026 | 8412 |
+| the block, one slot | 7496 | 8150 |
+
+The last row is the one to read twice: the pool is a fixed 1920 bytes,
+paid whether one slot is taken or eight, so the MINIMUM block is bigger
+than it was. It is a saving at every count above two and a cost at one.
+
+*What that buys, at the 1 MB floor, on System 6.0.8:* `open -32 8` in the
+driver's own ring, where the same machine granted **four** before. The
+floor is at the ceiling — there are only eight (decision 40).
+
+*And what it does not buy, which was the hope this work started with.*
+The `sysz` cannot go: with no heap growth at all the floor grants **one**
+slot, worse than the two it granted before the pool, for the reason the
+table gives. The growth can be far smaller — 2048 is enough for all eight,
+measured, against the 16384 the resource asks for — and it is kept at
+16384 as margin for the heap layouts nobody here has. `mac/mm_cdev.r`
+carries all three figures.
+
+| | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
+|---|---|---|
+| slots granted at Open | ✓ eight | ✓ eight |
+| a volume mounted, read, unmounted, and another mounted after it | ✓ | ✓ |
+| **two mounted at once, the FIRST unmounted under the second** | — | ✓ |
+| **the survivor's file OPENED afterwards** | — | ✓ |
+
+The last two rows are `panel.py --system 7 --pool`, and they are the
+compaction: giving a run back moves the extents of every mount above it
+down, and a mount left pointing where its extents used to be would read
+another volume's blocks at offsets that look right. The log shows
+`mount 7`, `mount 8`, then `eject 7` and `unmount 7` with drive 8 still
+up; the Finder then opens drive 8's window and SimpleText opens the
+`Read Me` inside it, which reads **"MacMount 800K HFS fixture."**
+
+*The file rather than the window, and the difference is the whole point.*
+The window proves nothing on its own: the Finder had that directory in
+the File Manager's cache from before the unmount and drew it from there,
+and the ring shows no read between the unmount and the window. Nothing
+had read the file's DATA fork, so opening it had to go to the disk —
+through `.MacMount`, out of extents that had moved.
+
+*What the floor cannot say here.* Two volumes at once needs the panel's
+own Unmount, and a System 6 Finder holds the volume's desktop file open
+and refuses it. The compaction itself is covered on every tier by
+`tests/unit_pool.c`, which takes and gives in every rotation and compares
+every surviving reference's extents against the map it was given.
+
 **The installer, which is where installing lives now.**
 `tools/vmac/installer.py`, on **System 6.0.8 at the 1 MB floor**. The
 boot disk holds a stock System, a Finder and one application: **there is

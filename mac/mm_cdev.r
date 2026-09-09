@@ -508,8 +508,9 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * asking the system heap for the slots and coming down when it says no
  * (decision 40).  On System 6 that heap is fixed at boot, so the answer
  * is settled before the panel ever runs: a bare System Folder at the
- * 1 MB floor gives TWO mount slots, and a machine with Apple's Foreign
- * File Access installed gives FOUR.
+ * 1 MB floor gives ONE mount slot, and this file's own growth takes it
+ * to EIGHT, which is all there are.  (Before the extent pool the same
+ * two numbers were two and four.)
  *
  * What makes the difference is not the extension.  It is the 'sysz' the
  * extension carries: the Start Manager grows the system heap by it
@@ -518,6 +519,19 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * file can ask on its own behalf -- and the floor's capacity stops
  * depending on whether the user happens to have installed somebody
  * else's extension.
+ *
+ * MEASURED AGAIN once the mounts stopped each carrying a whole extent
+ * map (M83).  The driver's block went from 18206 bytes to 9984 at eight
+ * slots, and what the floor answers changed with it: the same 1 MB
+ * machine that granted FOUR slots grants EIGHT, which is the ceiling.
+ * The value here can now be far smaller and still buy that -- 2048 of
+ * growth is enough, measured -- and it is kept at 16384 anyway, because
+ * the growth a given machine needs is a property of ITS heap layout and
+ * this is one layout.  What the margin is for is the machine nobody
+ * here has.  Asking for NOTHING is what does not work: with no growth
+ * at all the floor grants ONE slot, which is worse than before the pool,
+ * since the pool is a fixed 1920 bytes paid whether one slot is taken or
+ * eight.
  *
  * MEASURED, on the emulated Plus at 1 MB, reading the system zone back
  * through the driver's own log: the heap grows by the value here MINUS
