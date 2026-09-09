@@ -83,7 +83,9 @@ IMAGE_VOLUME = "MMTest"
 # the state where Load has nothing left to do.  A run that uses two uses
 # the first two.
 IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img",
-               "D Test.img", "E Test.img", "F Test.img")
+               "D Test.img", "E Test.img", "F Test.img",
+               "G Test.img", "H Test.img", "I Test.img",
+               "J Test.img", "K Test.img", "L Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target

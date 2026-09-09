@@ -690,12 +690,20 @@ and what tells you when a new situation is the same shape.
     validated against the list on every refresh, because a volume dragged
     to the Trash takes its row with it.
 
-    *A row is not a capture, and that is what makes six of them
+    *A row is not a capture, and that is what makes a dozen of them
     affordable.* An `MMCapture` carries a whole `MMExtentMap` and is the
     better part of two kilobytes. So a row keeps only where the file is —
-    about 150 bytes — and **Mount captures again**. That is cheaper and it
-    is also righter: the file may have moved, been replaced or been made
-    unreadable since it was loaded.
+    about 150 bytes, and 76 in the driver's block — and **Mount captures
+    again**. That is cheaper and it is also righter: the file may have
+    moved, been replaced or been made unreadable since it was loaded.
+
+    *How many rows is a separate question from how many mounts, and the
+    list must never be the smaller.* A row costs a twentieth of a mount
+    slot, so the number is chosen for SWAPPING — every image already in
+    the list is a Standard File visit the user does not make, which
+    matters most on the machine that mounts fewest. `MM_DRVR_MAX_LOADED`
+    is 12 against a `MM_DRVR_MAX_MOUNTS` of 4; when six bounded four it
+    was an accident nobody had chosen.
 
     *The capacity is asked for, once, and never assumed.* A mounted volume
     costs the system heap far more than the driver's own slot, because the
@@ -735,7 +743,7 @@ and what tells you when a new situation is the same shape.
 
     *What forced it is decision 40 meeting the floor.* While the panel
     held one image, "ask the machine" was the whole answer. Then the panel
-    became a list of six, most of whose rows can only ever be images
+    became a list of a dozen, most of whose rows can only ever be images
     loaded and not mounted — and a loaded row holds no open file by
     design, so nothing on the machine held them. Closing the panel wiped
     the list, and under System 6 the panel is a desk accessory you close

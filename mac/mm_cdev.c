@@ -275,7 +275,7 @@
  * mount them one at a time; what stops the seventh is this, and what
  * stops the fifth MOUNT is the driver saying so.
  */
-#define MM_PANEL_MAX_IMAGES  6
+#define MM_PANEL_MAX_IMAGES  12
 
 /*
  * And it must be the number the driver keeps a slot for, because the

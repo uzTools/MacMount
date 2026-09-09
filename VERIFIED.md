@@ -2744,6 +2744,12 @@ is not shaved to the measured minimum because the growth a given machine
 needs is a property of its own heap layout, and asking too little fails
 silently: one slot fewer, nothing reported.
 
+*The list holds TWELVE, and the floor was run at that size.* `open -32
+4` on the bare floor with `MM_DRVR_MAX_LOADED` at 12 — the same four
+slots it answers at 6, so the extra 456 bytes in `MMDriver` cost no
+capacity. Eight images load, scroll and draw on the floor with nothing
+mounted (`--gallery`), which is the most rows anything here has had.
+
 *What is NOT claimed.* Six volumes was attempted twice and did not run —
 the panel misidentifies the sixth row before it can be mounted
 (`OPEN_ITEMS.md`), so five is what has been fed and six is untested

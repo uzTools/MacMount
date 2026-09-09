@@ -128,8 +128,26 @@
  * would buy nothing and cost the one failure the queue can produce.
  * `drvr_block` in mac/mm_mac.c, and MACOS-NOTES.md for what that
  * failure is.
+ *
+ * TWELVE, and it is chosen for SWAPPING rather than for capacity — the
+ * two numbers are independent and this one must never be the smaller.
+ * A loaded row is a location and an identity, 76 bytes; a mount slot is
+ * a whole MMExtentMap, 1530.  So the thing that saves the user a trip
+ * through Standard File costs a twentieth of the thing that puts a
+ * volume on the desktop, and sizing the cheap one to match the
+ * expensive one was backwards.  It matters most where the machine
+ * mounts fewest: "mount, close the panel, use it, come back, unmount,
+ * mount the next" is the floor's own sequence, and every image already
+ * in the list is a Standard File visit the user does not make.
+ *
+ * mm_cdev.c asserts MM_PANEL_MAX_IMAGES against this, and mm_drag.h's
+ * MMD_MAX_DROPS against that, so the three move together or the build
+ * fails.  What is NOT yet asserted is this against MM_DRVR_MAX_MOUNTS,
+ * and it should be: a list shorter than the mounts a machine affords is
+ * a panel that caps its own driver, which is how six came to bound four
+ * without anybody choosing it.
  */
-#define MM_DRVR_MAX_LOADED 6
+#define MM_DRVR_MAX_LOADED 12
 
 typedef struct {
     /*
@@ -393,10 +411,13 @@ typedef struct MMDriver {
      * here — see MMLoadedImage above for why the driver is what holds
      * it, and decision 41 for why anything does.
      *
-     * The cost is 458 bytes of System 6 system heap and it is paid at
-     * Open, which is the one moment this block is sized: a machine that
-     * cannot afford it takes a mount slot fewer, through the reserve
-     * check that is already there.  That is the reason it is a field
+     * The cost is 76 bytes an entry — 914 at twelve, where it was 458 at
+     * six — and it is paid at Open, which is the one moment this block is
+     * sized: a machine that cannot afford it takes a mount slot fewer,
+     * through the reserve check that is already there.  The floor was run
+     * at twelve and still answers four slots (`VERIFIED.md`), which is
+     * decision 34's rule and not an assumption: an entry is a location
+     * and an identity, and a whole one costs a twentieth of a mount slot.  That is the reason it is a field
      * rather than something allocated when the first image is loaded —
      * a later allocation would come out of a heap that may by then have
      * a volume mounted in it, which is decision 40's measurement and the

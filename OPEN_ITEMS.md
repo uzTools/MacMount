@@ -218,10 +218,36 @@ Unmount aimed at somebody else's volume — decision 40's stated hazard,
 that a click can be aimed at something the user cannot see, arriving
 through the state rather than through the scrolling.
 
-**What it is not.** Not the heap: the same floor mounts five volumes and
-shuts down cleanly (`VERIFIED.md`), and the driver had eight slots free.
-Not a stale branch either — it was found on `cap-exp` and then
-reproduced on main's panel with the ceiling raised.
+**What it is not**, and each of these cost a run:
+
+- *Not the heap.* The same floor mounts five volumes and shuts down
+  cleanly (`VERIFIED.md`), with the driver holding eight slots.
+- *Not a stale branch.* Found on `cap-exp`, reproduced on main's panel.
+- *Not the list being full.* It was six of six when it was first seen,
+  which was the obvious answer. With `MM_DRVR_MAX_LOADED` at **12** the
+  sixth row fails identically.
+- *Not the image.* The sixth image was a MacBinary wrapper around the
+  same volume as the first, which was the second obvious answer. Run
+  again with the order swapped — that file first, an ordinary raw image
+  sixth — and the box appears at the same step on the other file.
+- *Not the row index, and not any array bound.* **Eight** images load
+  clean with nothing mounted: eight rows, scroll bar live, Load still
+  offered. `drives[]` is `MM_PANEL_MAX_IMAGES` deep and holds five.
+
+**So the trigger is the number of MOUNTED VOLUMES, and it is five.**
+Loading a sixth row with four volumes up is what every earlier run did
+and it works; with five up it does not.
+
+*The sharpest thing known about it.* `row_mounted` is `r->volRef != 0`,
+and `volRef` has exactly ONE assignment in the panel — inside
+`reconcile`'s first loop, in a branch reached only by a row that already
+has a `driveNum`. `load_file` builds its row with `row_add`, which zeroes
+it. So a row that cannot reach that branch acquires a volume reference
+between the load and the next click, and reading the code has not
+explained how. It wants the driver's log or a stack probe, not another
+reading: `refresh` and `reconcile` both run on the null events in
+between, and `row_remove` shifts the array under `pan->sel` without
+adjusting it, which is the one place indices and identities meet.
 
 Matching is by identity, `mm_mac_mount_identity` giving a volume
 reference and a file number and `row_for_file` looking it up — by number
@@ -237,6 +263,42 @@ ceiling is at least 6, reaching the shutdown screen with six icons — and
 the same run with the sixth image on a *different* host volume, which
 would say whether the identity that collides is the file number or the
 volume reference.
+
+### 2.18 Loading the same image twice is not refused
+
+Nothing on the load path compares the file being loaded against the rows
+already there: `row_add` appends and zeroes, and `load_file` fills the
+row in. So two rows can carry the same `(hostVRefNum, fileID)` — and
+that pair is the identity everything downstream matches on.
+
+`row_for_file` returns the FIRST match, so the second row's volume is
+attributed to the first: the panel would show a row mounted on a drive
+it did not mount, and the other still offering Mount. Decision 41's
+restore has it worse, since the driver's list would hold two identical
+entries and `PBGetFCBInfo` cannot tell them apart either — "by number
+rather than by name" stops being safe the moment the number is not
+unique. And the mount itself is a second drive queue entry serving one
+file: two volumes with the same name, same creation date, same
+everything, which is a state a Macintosh has no reason to be in.
+
+**What it should do: refuse, and select the row that already holds it.**
+The check is the identity the capture has just computed, against the
+rows — a loop over `nRows` and no new state. Refusing by name is the
+house style, and selecting the existing row makes it a non-event rather
+than an error: the user asked for that image to be available, and it is.
+
+*One case must keep working, and it falls out for free.* A row keeps the
+cue SHEET, not the image (decision 30a), so two sheets naming one `.bin`
+are two different picked files with two different identities, and both
+rows stay legal — which is right, because they describe different
+tracks. The comparison has to be on the file the row holds and never on
+the image it resolves to.
+
+The drag path needs the same guard: a drop can bring a file that is
+already loaded, and it ends in the same loader.
+
+*Not the cause of 2.17* — those runs used two different files — but the
+same class of fault, an identity that stops discriminating.
 
 ### 2.14 The installer, above the floor
 

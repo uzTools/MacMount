@@ -30,7 +30,7 @@
  * A drag of more files than this is refused whole: the extra ones could
  * not have been loaded whatever the list looked like.
  */
-#define MMD_MAX_DROPS  6
+#define MMD_MAX_DROPS  12
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
 /*
