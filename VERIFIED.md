@@ -2135,6 +2135,7 @@ the slot comes back.
 | **a real StuffIt archive** | `fixtures/real/SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image. Nothing was loaded." | — |
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported." | — |
 | **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file round a real MFS volume: `BCS•Utilities 3`, 11 items, 382K in disk, padlocked | — |
+| **a real DART archive** | `fixtures/real/Studio8_Program.dart` — "DART: compressed, cannot be mounted. Nothing was loaded." | — |
 
 **The track sentence has a line of its own again, and two of these rows
 have been re-photographed on it.** It had one on the single-image panel,
@@ -2160,7 +2161,7 @@ have not been re-photographed since.** They date from between the two
 lines, so read them as what the panel composes rather than as what a user
 saw.
 
-**The last four rows are the first files in front of the panel that this
+**The last five rows are the first files in front of the panel that this
 repository did not write.** `tools/get_real_samples.py` fetches them by
 URL and SHA-256, uncommitted, so a machine without them cannot run these.
 Every one behaved on the first run. The mount is the one worth stating in
@@ -2177,6 +2178,18 @@ own `DeskTop` file from about 1986 still on it, under the custom icon
 somebody drew for it. *And it found something:* the two refusals used to
 read "…not a disk image Nothing was loaded." — two sentences with no full
 stop between them. `pstop` in `mac/mm_cdev.c`.
+
+**And the fifth is the one this project had to go looking for.**
+`Studio8_Program.dart` is an 800K program disk compressed with Apple's
+own tool in 1990, and until it arrived the DART refusal had only ever
+been shown a header `tools/make_fixtures.py` writes — the panel had said
+the name on a machine, but over four bytes of our own. It says the same
+four: compression 0, source device 1, 800 kilobytes. *It is not on the
+Internet Archive:* `tools/find_dart.py` has asked 1206 files across 476
+items there and found none, and this one is a member of a zip on a
+Macintosh Garden mirror, which is why it is the only sample
+`tools/get_real_samples.py` extracts rather than downloads whole
+(`PROGRESS.md` M77).
 
 **The panel reads the driver's log now, and the ISO row is where it
 shows.** A refused mount is the one failure `.MacMount` had a hand in:
@@ -3170,10 +3183,6 @@ completions, never absences.**
 - **A UDF disc, refused by name on a machine.** `udf_disc.img` is
   recognised on the host and under qemu; nothing has put it in front of
   the panel, and no real UDF disc has been in front of anything here.
-- **A real DART archive**, which is the format a user of these machines is
-  most likely to be holding. The panel *has* shown the name on a machine —
-  "DART: compressed, cannot be mounted", at the 1 MB floor — but it was a
-  fixture's header it read. `OPEN_ITEMS.md` §2.8.
 - **524-byte sectors with the tags after the data**, on a Macintosh. Both
   orders are covered on the host and under qemu; the machine run is the
   tag-first one, which is the order the drive delivers.

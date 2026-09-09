@@ -2743,3 +2743,60 @@ with it.* The header of `mac/mm_cdev.r` still described the panel M52
 replaced — three rows of 64 pixels, three lines each, a button and a tick
 box inside every row — which is what let the row go on being described as
 203 pixels wide long after it was 183.
+
+## M77 — the format nobody has, in front of the panel
+
+`OPEN_ITEMS.md` §2.8 had one item on the container axis and it had stood
+since M40: **no real DART archive had ever been through this.** DART is
+the format a user of these machines is most likely to be holding and the
+one MacMount refuses *by name*, and that refusal had only ever met four
+bytes `tools/make_fixtures.py` writes — a shape test checked against a
+header written from the same reading of the format that the test applies.
+
+**It has now met `Studio:8 Program.dart`**, an 800K program disk somebody
+compressed with Apple's own tool in 1990. Its header is `00 01 03 20`:
+compression 0, source device 1, 800 kilobytes — the same three fields, in
+the same places, from software that has never heard of this project. On
+the host `test_detect_real` refuses it as `kMMFormatDART`, and on **System
+6.0.8 at the 1 MB floor** the panel says "DART: compressed, cannot be
+mounted. Nothing was loaded." (`VERIFIED.md`). Both halves of the item
+closed at once, so §2.8 is gone rather than annotated.
+
+**The search that existed could not have found it, and that is the
+finding.** `tools/find_dart.py` asks candidate files on the Internet
+Archive for their first bytes, because filenames are not indexed there,
+DART is commonly named `.image`, and the format has no magic number. It
+has now asked **1206 files across 476 items** — `ClassicMacImages` all
+863 candidates, `all-mac-os-system-6-disk-images` all 49, and the 474
+items `collection:softwarelibrary_mac` returns — and found **nothing**.
+There is no loose DART archive on the Internet Archive that this can
+reach.
+
+What found one was the other end of the same problem. A format with no
+magic number and no extension of its own is invisible to a byte test
+*unless somebody has said what it is* — and somebody had: Macintosh
+Garden pages describe their downloads in prose, and searching that site
+for "DART format" returns 112 of them. One is a zip whose single member
+is the archive. **The index that could answer was a sentence a person
+wrote, not a filename**, which is the same shape as the reason the byte
+test had to exist.
+
+**The searcher got two things out of the run** and neither is the file.
+It resumes (`--skip`) rather than re-asking the 300 files the last search
+already asked, and it now reads **132 bytes rather than 4**, because
+`mm_detect.c` steps over a MacBinary wrapper before it tests anything and
+a Macintosh file that survived on somebody else's server arrives wrapped
+— exactly the copy the four-byte test would have missed. The 912 files
+asked before that were re-asked through it, and still say nothing.
+Neither change found this file; both are what the next search will
+want.
+
+*The sample is the first that is not a file of its own.*
+`tools/get_real_samples.py` fetches a zip and takes one member out of it,
+and pins the SHA-256 **of the member**, so a rezipped download with the
+same bytes inside still passes. Its URL is the first that does not point
+at archive.org, and the entry says why — there was nowhere else to point.
+
+*And the check was made to go red before it was believed.* Asserting
+811587 bytes where the file has 811586 fails the run, so `real ok` is a
+result rather than a fixture that is quietly absent (decision 24).

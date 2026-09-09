@@ -1141,11 +1141,13 @@ void test_detect_cue(void)
  * a wrapper that is not there, and that difficulty is invisible in a file
  * we wrote.
  *
- * So these three come off the Internet Archive, made by period software
- * with no knowledge of this project, and are fetched by
- * tools/get_real_samples.py rather than committed.  When they are absent
- * this says so instead of passing quietly: a check that cannot fail is
- * not a check.
+ * So these were made by period software with no knowledge of this
+ * project, and are fetched by tools/get_real_samples.py rather than
+ * committed — four off the Internet Archive and one, the DART archive,
+ * out of a zip on somebody's mirror because there is no loose copy of
+ * that format anywhere this could reach.  When they are absent this says
+ * so instead of passing quietly: a check that cannot fail is not a
+ * check.
  */
 void test_detect_real(void)
 {
@@ -1229,5 +1231,31 @@ void test_detect_real(void)
         CHECK(detect_fixture("real/RealZoomosx12.dmg", &info, NULL) != kMMOk);
         CHECK_EQ(info.wrapper, kMMWrapperNone);
         CHECK_EQ(info.refused, kMMFormatUDIF);
+    }
+
+    /*
+     * A real DART archive — the one this project went looking for.
+     *
+     * DART is the format a user of these machines is most likely to be
+     * holding and the one MacMount refuses by name, and until this file
+     * arrived that refusal had only ever met a header
+     * tools/make_fixtures.py writes: four bytes chosen from the format as
+     * documented, tested by the code that chose them.  This is an 800K
+     * program disk somebody compressed with Apple's own tool in 1990,
+     * and it says the same four bytes.
+     *
+     * The header is the whole test and there is nothing else to check:
+     * a DART archive is compressed, so it has no volume to name and no
+     * payload to measure.  What matters is that it is refused BY NAME —
+     * "DART: compressed, cannot be mounted" rather than "not a recognised
+     * disk image" — which is a sentence about a format we recognised.
+     */
+    if (fixture_exists("real/Studio8_Program.dart")) {
+        CHECK(detect_fixture("real/Studio8_Program.dart", &info, &len)
+              != kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.refused, kMMFormatDART);
+        CHECK(strlen(mm_format_text(info.refused)) > 0);
+        CHECK_EQ(len, 811586);
     }
 }

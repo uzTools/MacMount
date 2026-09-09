@@ -900,7 +900,7 @@ macos9: macapp cdev
 #
 #     python3 tools/get_real_samples.py
 #
-# One mounts and two are refused by name, which is the pair of answers
+# Two mount and three are refused by name, which is the pair of answers
 # worth having from a real file.  The MacBinary one is --no-prime and it
 # matters: the 800K floppy inside it came with its own Desktop file in
 # 1995, so nothing here touches a byte of it.
@@ -920,6 +920,13 @@ macreal: cdev macapp
 	# came with its own DeskTop file in about 1986.
 	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/BCSUtilities3.image --until open
+	# And the one this project went looking for: a real DART archive,
+	# an 800K program disk somebody compressed with Apple's own tool in
+	# 1990.  DART is the format a user of these machines is most likely
+	# to be holding, and until this file the panel had only ever said
+	# its name over four bytes make_fixtures.py writes.
+	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	    --image fixtures/real/Studio8_Program.dart --until file
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #

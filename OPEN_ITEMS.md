@@ -203,27 +203,6 @@ back out, and kept in the detail a rebuild would need.
   a dozen mount-and-unmount cycles of clicking, for a branch a unit test
   already covers. Not worth a run yet; worth knowing the number.
 
-### 2.8 Image formats
-
-Nothing is open on the file system axis. On the container axis:
-
-- **No real DART archive has been through it**, which is the format a
-  user is most likely to be holding, so that refusal is still checked
-  against a header `tools/make_fixtures.py` writes. You cannot search
-  for one — archive.org does not index filenames, DART is commonly named
-  `.image`, and the format has no magic number — but archive.org serves
-  range requests, so `tools/find_dart.py` asks each candidate for its
-  first four bytes and applies the same three-field test
-  `src/mm_detect.c` does. Looked through, nothing found:
-  `all-mac-os-system-6-disk-images` (49 candidates, all of them) and
-  `ClassicMacImages` (300 of 863). Add to that list rather than
-  searching the same ones again. Whoever simply *has* one should point
-  the panel at it.
-
-- The truncated-sheet case has run: `cd_over99.cue` describes a hundred
-  and five tracks, `tools/make_fixtures.py` writes it, and it loaded on
-  System 6.0.8 at the floor. Nothing about the sheet is open any more.
-
 ### 2.14 The installer, above the floor
 
 `MacMount Installer` (`mac/mm_installer.c`) has been run on **System
