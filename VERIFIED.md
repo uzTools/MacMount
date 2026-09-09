@@ -3172,6 +3172,74 @@ in it. `MAC_DEFS` is the one this tree honours, and it stamps what it was
 given into a file so that changing it forces the rebuild. **Count
 completions, never absences.**
 
+## A log ring that has come round, read back on the machine
+
+The last question the companion log reader had. `mm_log_tail` has two
+branches that a full ring is the only way to reach — the half event a
+wrap cuts at the seam, which is dropped because an event with its tag
+gone reads as a different event, and the "showing the last N of M lines"
+header — and 2048 bytes was a long way from the 224 the longest run had
+produced. Both have now been drawn on a Macintosh screen.
+
+`panel.py --log-wrap` is what produces them: one image, loaded once, then
+mounted and unmounted until the ring comes round, and MMLog launched on
+the driver that has just been doing it.
+
+| | System 6.0.8, Plus, 1 MB | System 7.0.1, Plus, 4 MB |
+|---|---|---|
+| cycles to fill 2048 bytes | 21 | 19 |
+| what the ring then held | 167 whole events | 169 |
+| MMLog's header | `log 2048 of 2048` | `log 2048 of 2048` |
+| and the line under it | `showing the last 45 of 167 lines` | `...45 of 169 lines` |
+| the newest event, at the foot of the second column | `unmount 7 0` | `unmount 7 0` |
+| dropped at the seam | 2 bytes | 1 byte |
+| the saved log against the ring | **byte for byte** | **byte for byte** |
+
+(`build/vmac/panel-sys6-logwrap-71-log.png`,
+`panel-sys7-logwrap-48-log.png`.)
+
+**The comparison is the result, and the photograph is not.** A screen of
+plausible events is what a wrong tail arithmetic also produces, so the
+ring is read straight out of the emulator's memory at the moment MMLog
+has read it — no driver, no panel, no MMLog in that path — and the file
+MMLog's Save wrote is required to be that ring, rotated to its head, with
+the fragment at the seam dropped and the line endings translated.
+Nothing else is accepted: the rotation is searched for rather than
+computed, every saved line has to parse as an event, and a ring that has
+not wrapped fails the run rather than passing it quietly. The two
+fragments above are what says the wrap really did cut a line in half
+rather than landing on a boundary.
+
+**Why cycles rather than one large file copied off a mounted volume.**
+`drvr_prime` writes one line per *request*, not per block, so what a copy
+is worth depends on the size of buffer the File Manager happens to read
+with — unknown, and a generator whose yield is unknown either wastes an
+hour or stops short. A mount and an unmount is a fixed shape, and the
+measured rate is **98 bytes a cycle at the floor and 109 on 7.0.1**: the
+driver's two events plus the File Manager's reads of the volume it is
+mounting. Nothing guesses at it anyway — the ring is measured after every
+cycle and the loop stops on the wrap itself.
+
+**And it found the bug it was built to look for**, which is the argument
+for having run it at all. `draw_all` computed its capacity as the screen
+less the two header lines, but the line the "showing the last N of M"
+message sits on is spent whether or not the message is drawn. On a Plus
+that is 48 slots against 45 lines and two headers — one too many — and
+because the tail is drawn oldest first, the line that fell off the end
+was **the newest event**, silently, which is the whole reason for showing
+a tail rather than a beginning. The `unmount 7 0` at the foot of the
+second column in both photographs is that line, present. A second, purely
+cosmetic fault came off the first photograph in the same run: the header
+line was 44 characters against a column of 40, so it was drawn straight
+through the top of the second column, and `" bytes"` is what went.
+
+**What these runs do not say.** They are an emulated Plus on both tiers,
+which is the right machine for the question — the arithmetic is the
+screen's, and 512 by 342 is 512 by 342 — but no physical Macintosh has
+displayed a wrapped ring either. And the branch was never in doubt on the
+host: `test_log_tail` has covered it since the ring was written, which is
+why that arithmetic lives in `src/mm_log.c` and not in the app.
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it
@@ -3279,9 +3347,6 @@ completions, never absences.**
   two attempts at the drag landed twenty-five pixels wide of the Trash.
   What is unexercised is this tier's pointer over a small target, which is
   a fact about the harness rather than about MacMount.
-- **A log ring that has wrapped, on a Macintosh.** 224 bytes of 2048 is
-  the longest a run has produced. `mm_log_tail` is tested on the host and
-  under qemu and has never been seen on a machine.
 - **A cue sheet with more tracks than fit, on a Macintosh**, and nothing
   can produce one: the limit is 99, which is Red Book's own.
 - **An image chosen through the panel on a volume that is not the one

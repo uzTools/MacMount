@@ -356,16 +356,23 @@ static void draw_all(void)
         return;
     }
 
-    /* One header line: which driver answered, and how much of its ring
-       is being shown.  "512 of 2048" is the difference between a log
-       that starts at the beginning and one whose beginning is gone. */
+    /*
+     * One header line: which driver answered, and how much of its ring
+     * is being shown.  "512 of 2048" is the difference between a log
+     * that starts at the beginning and one whose beginning is gone.
+     *
+     * COL_CHARS wide at most, like every other line here, and it is a
+     * header rather than a column entry so nothing truncates it for us:
+     * the tail's second column begins at the top of the area, so a
+     * header wider than one column is drawn straight through it.  " bytes"
+     * was what did it, in the first photograph of a wrapped ring.
+     */
     pstr_set(p, ".MacMount refNum ");
     pstr_num(p, (long)gDrvrRef);
     pstr_cat(p, ", log ");
     pstr_num(p, gAvail);
     pstr_cat(p, " of ");
     pstr_num(p, gSize);
-    pstr_cat(p, " bytes");
     MoveTo(col, y);
     DrawString(p);
     y += LINE_H;
@@ -389,9 +396,26 @@ static void draw_all(void)
 
     perCol   = (area.bottom - (area.top + LINE_H)) / LINE_H + 1;
     columns  = (area.right - col) / COL_W + 1;
-    /* Less the header lines already drawn, so the tail below starts
-       where it will actually fit. */
-    capacity = perCol * columns - (gDirect ? 3 : 2);
+    /*
+     * Less the header lines already drawn, so the tail below starts where
+     * it will actually fit — and less the line the "showing the last N of
+     * M" message sits on, which is spent whether or not the message is
+     * drawn, because the y += LINE_H below it is unconditional.
+     *
+     * Counting that line is not tidiness.  The tail is drawn oldest
+     * first, so a screen one line short loses the LAST one — the newest
+     * event, which is the whole reason for showing a tail rather than a
+     * beginning — and it loses it silently, since draw_line's job at the
+     * end of the columns is to stop rather than to complain.  On a Plus
+     * this is 48 slots against 45 lines and two headers.
+     *
+     * Never below one, because 0 means "everything" to mm_log_tail and a
+     * window too small to hold a tail must not be answered with a whole
+     * log.
+     */
+    capacity = perCol * columns - (gDirect ? 3 : 2) - 1;
+    if (capacity < 1)
+        capacity = 1;
 
     /*
      * The newest lines, when there are more than the screen holds.  The

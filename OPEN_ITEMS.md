@@ -202,18 +202,6 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.7 Companion log reader
-
-- **A wrapped ring has never been displayed on a Macintosh.** The
-  longest log a run has produced is 224 bytes of 2048, so neither the
-  dropped leading fragment nor the "showing the last N of M lines" tail
-  has been seen there. Both are `mm_log_tail`, in the core, covered by
-  `test_log_tail` on the host and under qemu — which is why that
-  arithmetic is in `src/mm_log.c` and not in the app. Reaching it on a
-  Macintosh means about 157 log lines where the longest run produces 18:
-  a dozen mount-and-unmount cycles of clicking, for a branch a unit test
-  already covers. Not worth a run yet; worth knowing the number.
-
 ### 2.14 The installer, above the floor
 
 `MacMount Installer` (`mac/mm_installer.c`) has been run on **System

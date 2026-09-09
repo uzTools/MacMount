@@ -2993,3 +2993,58 @@ outliving a panel that remembers nothing (decision 28), it needs
 belongs to **MacExtract** — which already carries the LZHUF family that
 DART's "best" mode is a variant of. `ARCHAEOLOGY.md` has the format as
 decoded, so nobody re-derives it.
+
+## M79 — the log ring comes round, and the newest line stops falling off
+
+The last question the companion log reader had, and the smallest one left
+anywhere: `mm_log_tail` has two branches a full ring is the only way to
+reach, and nothing on a Macintosh had ever reached them. A run had to
+produce 2048 bytes of events where the longest one on record produced
+224.
+
+**`panel.py --log-wrap`** is what produces them. One image, loaded once,
+then mounted and unmounted until the ring wraps — 21 cycles at the 1 MB
+floor, 19 on 7.0.1 — and MMLog launched afterwards on the driver that has
+just been doing it. The gesture differs by system exactly as the main
+sequence's does: a System 6 Finder holds the volume, so the Trash is what
+unmounts it and the panel is brought back to the front between cycles; a
+System 7 Finder does not, so the panel's own Unmount serves and a cycle
+is two clicks in one window.
+
+**Cycles rather than one large file copied off a volume**, and the reason
+is the driver: `drvr_prime` logs one line per *request*, not per block,
+so a copy is worth however large a buffer the File Manager happened to
+read with. That is not knowable here, and a generator whose yield is
+unknown either wastes an hour or stops short. A mount and an unmount is a
+fixed shape — 98 bytes a cycle at the floor, 109 on 7.0.1 — and nothing
+relies on the figure anyway: the ring is read out of the emulator's
+memory after every cycle and the loop stops on the wrap itself.
+
+**The photograph is not the result.** A wrong tail draws a plausible
+column of events, so the ring is taken straight out of the emulator's
+memory at the moment MMLog has read it — nothing of the driver, the panel
+or MMLog in that path — and what MMLog's Save wrote is required to be
+that ring, rotated to its head, with the seam's fragment dropped and the
+line endings translated. Byte for byte, on both tiers, with two bytes cut
+at the seam at the floor and one on 7.0.1: the fragment was real rather
+than a wrap that happened to land on a boundary.
+
+**And it found the defect it was built to look for.** `draw_all` took its
+capacity as the screen less the two header lines, but the line the
+"showing the last N of M" message sits on is spent whether or not the
+message is drawn. On a Plus that is 48 slots against 45 lines and two
+headers, and because the tail draws oldest first, the line that fell off
+the end was **the newest event** — the one thing a tail exists to show —
+and it fell off silently, because `draw_line`'s job at the end of the
+columns is to stop rather than to complain. `capacity` now counts that
+line and is never less than one, since zero means "everything" to
+`mm_log_tail`. The `unmount 7 0` at the foot of the second column in both
+photographs is the line that used to go.
+
+A second fault came off the first photograph the run produced: the header
+line was 44 characters against a column of 40, so it was drawn through
+the top of the second column. `" bytes"` is what went.
+
+`.MacMount` is unchanged byte for byte and the panel's code resource is
+too — the change is MMLog's, and MMLog is an application. `OPEN_ITEMS.md`
+2.7 is deleted rather than marked closed; `VERIFIED.md` has the two runs.

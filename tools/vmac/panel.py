@@ -41,6 +41,7 @@ this tier produces that is not a photograph somebody has to read.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -675,21 +676,45 @@ def await_shutdown(dpy, work, timeout=180):
 
 # The sequence, as (name, function) pairs so that --until can stop anywhere
 # and every stopping point still leaves a photograph behind.
-def dump_ring(tag, _pid):
-    import re as _re
+def drvr_log_bytes():
+    """MM_DRVR_LOG_BYTES, read out of the header rather than repeated here.
 
-    tags = (b"open ", b"heap ", b"loaded ", b"mount ", b"unmount ",
-            b"eject ", b"readnow ", b"readasy ", b"readerr ",
-            b"asyncerr ", b"closebusy ", b"nowrite ")
+    Same rule as max_extents, and the same failure if it were copied: the
+    log-wrap run below decides it is finished by comparing what it has
+    found in the emulator's memory against the size of the ring, so a
+    stale copy of that number here would report a wrap that had not
+    happened, or go on clicking after one that had.
+    """
+    header = os.path.join(REPO, "driver", "mm_drvr.h")
+    for line in open(header):
+        if line.startswith("#define MM_DRVR_LOG_BYTES"):
+            return int(line.split()[2])
+    raise SystemExit("panel: no MM_DRVR_LOG_BYTES in %s" % header)
+
+
+# One event, as the driver writes it: a short lower-case tag and two
+# signed decimals.  mm_log_event has no format parser, so this is the
+# whole grammar, and a line that does not match it is either a fragment
+# of one that was overwritten or something that is not the ring at all.
+RING_LINE = re.compile(rb"^[a-z]+ -?\d+ -?\d+$")
+
+
+def _process_memory(pid):
+    """Every readable mapping of a process, as (address, bytes).
+
+    The emulator keeps the Macintosh's RAM in an ordinary host array, so
+    the driver's ring is in here somewhere with its bytes in the order
+    the 68000 wrote them — which is what makes the ring readable from the
+    host at all, and byte order does not enter into it.
+    """
     try:
-        fh = os.open("/proc/%d/mem" % _pid, os.O_RDONLY)
+        fh = os.open("/proc/%d/mem" % pid, os.O_RDONLY)
     except OSError as exc:
-        print("panel: ring dump (%s): %s" % (tag, exc))
+        print("panel: cannot read the emulator's memory: %s" % exc)
         return
-    shown = 0
     try:
-        for line in open("/proc/%d/maps" % _pid):
-            m = _re.match(r"([0-9a-f]+)-([0-9a-f]+) (\S+)", line)
+        for line in open("/proc/%d/maps" % pid):
+            m = re.match(r"([0-9a-f]+)-([0-9a-f]+) (\S+)", line)
             if not m or "r" not in m.group(3):
                 continue
             lo, hi = int(m.group(1), 16), int(m.group(2), 16)
@@ -700,26 +725,65 @@ def dump_ring(tag, _pid):
                 buf = os.read(fh, hi - lo)
             except OSError:
                 continue
-            for hit in _re.finditer(
-                    rb"(?:open|mount|loaded|heap) -?\d+ -?\d+\n", buf):
-                start = end = hit.start()
-                while end < len(buf) and end - start < 4096:
-                    nl = buf.find(b"\n", end)
-                    if nl < 0:
-                        break
-                    if not any(buf[end:nl].startswith(t) for t in tags):
-                        break
-                    end = nl + 1
-                text = buf[start:end].decode("mac-roman", "replace")
-                if text.count("\n") >= 2:
-                    shown += 1
-                    print("panel: RING (%s) at 0x%x:" % (tag, lo + start))
-                    for one in text.splitlines():
-                        print("panel:   %s" % one)
+            yield lo, buf
     finally:
         os.close(fh)
-    if shown == 0:
+
+
+def ring_spans(pid, least=256):
+    """Where the driver's log is in the emulator's memory, longest first.
+
+    A run of bytes drawn only from the alphabet mm_log_event can write,
+    nearly all of whose lines parse as events.  That is a much narrower
+    thing than it looks: ordinary Macintosh text in the same memory has
+    capitals and punctuation in it, so a span of hundreds of bytes with
+    neither is the ring or nothing.
+
+    The length is the measurement this exists for.  Before the ring has
+    wrapped it is exactly how much has been written — the rest of the
+    buffer is still the zeroes NewPtrSysClear left — so the run below can
+    watch the ring fill and stop clicking the moment it is full, rather
+    than guessing at a number of mounts from a line count somebody
+    measured once.
+    """
+    spans = []
+    for lo, buf in _process_memory(pid):
+        for m in re.finditer(rb"[a-z0-9 \n-]{%d,}" % least, buf):
+            body = m.group(0)
+            lines = body.split(b"\n")
+            whole = [ln for ln in lines[1:-1] if RING_LINE.match(ln)]
+            # All but the two ends, which a span is free to cut through,
+            # and at least a handful: half a dozen well-formed events is
+            # the ring, and four lines of something else is not.
+            if len(whole) >= 6 and len(whole) >= len(lines) - 4:
+                spans.append((lo + m.start(), body))
+    spans.sort(key=lambda s: -len(s[1]))
+    return spans
+
+
+def ring_len(pid):
+    """How many bytes of the ring have been written, as the host sees it."""
+    spans = ring_spans(pid)
+    return len(spans[0][1]) if spans else 0
+
+
+def dump_ring(tag, _pid):
+    spans = ring_spans(_pid)
+    if not spans:
         print("panel: ring dump (%s): nothing found" % tag)
+        return
+    for addr, body in spans[:2]:
+        text = body.decode("mac-roman", "replace")
+        lines = text.splitlines()
+        print("panel: RING (%s) at 0x%x, %d bytes, %d lines:"
+              % (tag, addr, len(body), len(lines)))
+        head = lines if len(lines) <= 40 else lines[:20]
+        for one in head:
+            print("panel:   %s" % one)
+        if len(lines) > 40:
+            print("panel:   ... %d more ..." % (len(lines) - 40))
+            for one in lines[-20:]:
+                print("panel:   %s" % one)
 
 
 def sequence(mac, system, rows, write=False, unload_only=False,
@@ -728,7 +792,9 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
-             placed_only=False, in_folder=False, sheet_slot=0):
+             placed_only=False, in_folder=False, sheet_slot=0,
+             logwrap_only=False, cycles=0, ring_probe=None,
+             ring_grab=None):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1350,6 +1416,66 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted", settle=3.0)
 
+    def mount_cycles():
+        """Mount and unmount until the driver's log ring has WRAPPED.
+
+        The run that got a wrapped ring onto a Macintosh screen
+        (VERIFIED.md).  Two branches of mm_log_tail are unreachable until
+        the ring is FULL — the leading fragment a wrap cuts in half,
+        which is dropped because half an event with its tag gone reads as
+        a different event, and the "showing the last N of M lines" header
+        — and 2048 bytes was a long way from the 224 bytes the longest
+        run had produced.
+
+        WHY CYCLES, and not one large file copied off a mounted volume.
+        drvr_prime writes one line per REQUEST rather than per block, so
+        what a copy is worth depends on the size of buffer the File
+        Manager happens to read with, which is not ours to know.  A
+        generator whose yield is unknown either wastes an hour or stops
+        short.  A mount and an unmount is a fixed shape: the driver's own
+        two events, plus the File Manager's reads of the volume it is
+        mounting.
+
+        And it COUNTS rather than assuming.  The ring is read out of the
+        emulator's memory after every cycle, so the loop stops on the
+        wrap itself; --cycles is where it gives up, not how far it goes.
+        """
+        size = drvr_log_bytes()
+        for n in range(1, cycles + 1):
+            mac.click(*MOUNT_BTN[system])
+            mac.shot("cycle%02d-mounted" % n, settle=3.0)
+            if system in ("4", "6"):
+                # System 6's Finder holds the volume, so the panel's
+                # Unmount is refused and the Trash is the gesture that
+                # unmounts it — the main sequence above and decision 18.
+                # No volume window is closed first because this flow
+                # never opens one, which is also what keeps the icon
+                # where the desktop put it.
+                mac.drag(MOUNTED_DISK[system][0], MOUNTED_DISK[system][1],
+                         TRASH[system][0], TRASH[system][1])
+                mac.shot("cycle%02d-trashed" % n, settle=4.0)
+                # The drag left the FINDER in front, and a click on the
+                # panel's Mount button with the Finder in front presses
+                # nothing at all.  Twice on the title bar, as after_trash
+                # does it.
+                mac.click(*CP_TITLE[system])
+                time.sleep(0.8)
+                mac.click(*CP_TITLE[system])
+                mac.shot("cycle%02d-panel-front" % n, settle=2.5)
+            else:
+                mac.click(*UNMOUNT_BTN[system])
+                mac.shot("cycle%02d-unmounted" % n, settle=3.5)
+            have = ring_probe() if ring_probe is not None else 0
+            print("panel: cycle %d of at most %d — the ring holds %d of %d "
+                  "bytes" % (n, cycles, have, size))
+            if have >= size:
+                print("panel: the ring has come round, so that is enough "
+                      "clicking")
+                return
+        print("panel: %d cycles and the ring has not wrapped.  The log step "
+              "still runs — what says the run fell short is the check after "
+              "it, not this message." % cycles)
+
     def desktop():
         # Close the Control Panel and look at the desktop: a mounted volume
         # is a thing with an icon on it, and that is the only place the
@@ -1760,6 +1886,19 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("boot-volume", settle=4.0)
         mac.click(*LOG_APP_ICON[system], count=2)
         mac.shot("log", settle=10.0)
+
+        # The host's own copy of the ring, taken HERE and nowhere else.
+        #
+        # MMLog read the ring once, at launch, and nothing writes to it
+        # while it draws — so this is the one moment at which the bytes on
+        # the screen, the bytes the Save below is about to write, and the
+        # bytes in the emulator's memory are the same three things.  A
+        # grab after the Save would be a grab after the Quit and the Shut
+        # Down, and shutting down unmounts the volume, which puts two more
+        # events in the ring and makes an exact comparison fail for a
+        # reason that has nothing to do with the reader.
+        if ring_grab is not None:
+            ring_grab()
         if system in CONTROL_STRIP_TAB:
             # System 7.5 draws the Control Strip along the bottom left of
             # the screen, in a window that floats over every application,
@@ -2333,6 +2472,23 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # clean for that reason and for no other.
         return steps + [("again", reopen), ("shutdown", shut_down)]
 
+    if logwrap_only:
+        # The only run in this file whose subject is MMLog rather than
+        # the panel: a log LONGER THAN THE RING, read back on a
+        # Macintosh.  The panel is here only because it is what
+        # produces the events — one image, loaded once, mounted and
+        # unmounted until the ring comes round.
+        if system == "4":
+            raise SystemExit(
+                "panel: --log-wrap needs CP_TITLE to bring the panel back "
+                "between cycles, and that is measured for 6 and 7 only.  "
+                "System 4.1 is a tier for the drag sender, and what this "
+                "run is about is not the Finder.")
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("cycles", mount_cycles), ("log", log_app)]
+
     if both_only:
         # Two images mounted AT ONCE, which is the thing the list exists
         # for and the one claim no earlier run could make: every sequence
@@ -2853,6 +3009,126 @@ def collect_saved_log(boot, work, tag):
     return out
 
 
+# What draw_all fits on a Macintosh Plus screen, from the arithmetic in
+# mac/mm_logapp.c: twenty-four lines to a column, two columns, less the
+# two header lines and less the line the "showing the last N of M"
+# message itself sits on.  Printed rather than checked, because the thing
+# that draws it is a photograph — this is the number somebody compares
+# the photograph against.
+LOG_LINES_ON_SCREEN = 24 * 2 - 2 - 1
+
+
+def check_wrapped_log(saved, ring_path, cycles):
+    """The log MMLog saved, against the ring it was read out of.
+
+    A photograph of a wrapped log proves nothing on its own: whatever mm_log_tail did, the screen shows a column of plausible
+    events.  So the ring is taken out of the emulator's memory at the
+    moment MMLog has read it, and what MMLog wrote is required to be that
+    ring, rotated to its head, with the fragment at the seam dropped and
+    the line endings translated.  Nothing about that can pass by accident.
+
+    Each of these can go red, and each of them is the run failing rather
+    than the check being awkward.
+    """
+    size = drvr_log_bytes()
+    if not os.path.exists(ring_path):
+        raise SystemExit(
+            "panel: the ring was never found in the emulator's memory, so "
+            "there is nothing for MMLog's log to be compared against and "
+            "this run says nothing")
+    ring = open(ring_path, "rb").read()
+    print("panel: the ring, out of the emulator's memory: %d of %d bytes"
+          % (len(ring), size))
+
+    # 1.  It has to have WRAPPED.  Everything this run is for is on the
+    #     far side of the ring being full, and a run that stopped short
+    #     would otherwise report the ordinary case as a success.
+    if len(ring) < size:
+        raise SystemExit(
+            "panel: the ring holds %d of %d bytes after %d cycles, so it "
+            "never came round and neither branch this run exists for was "
+            "reachable.  Run it again with more --cycles."
+            % (len(ring), size, cycles))
+
+    raw = open(saved, "rb").read()
+    text = raw.replace(b"\r", b"\n")
+    body = text[:-1] if text.endswith(b"\n") else text
+    lines = body.split(b"\n")
+
+    # 2.  Every line a whole event.  This is the fragment check: half an
+    #     event with its tag cut off — "ount 7 0" — parses as nothing, and
+    #     a reader that kept the fragment fails here on its first line.
+    bad = [ln for ln in lines if not RING_LINE.match(ln)]
+    if bad:
+        raise SystemExit(
+            "panel: %d of the %d saved lines are not events, the first of "
+            "them %r.  A line that is not an event is the fragment at the "
+            "seam being kept instead of dropped, which is the whole of what "
+            "lostStart is for." % (len(bad), len(lines), bad[0]))
+    print("panel: %d whole events, %d bytes; first %r, last %r"
+          % (len(lines), len(raw), lines[0], lines[-1]))
+
+    # 3.  The saved text IS the ring, rotated to its head with the seam's
+    #     fragment dropped.  The rotation is searched for rather than
+    #     computed, because where the head is is the driver's business and
+    #     the only candidates are the positions a line can begin at.
+    found = None
+    for head in range(size):
+        if head != 0 and ring[head - 1:head] != b"\n":
+            continue
+        rot = ring[head:] + ring[:head]
+        cut = rot.find(b"\n")
+        if cut < 0:
+            continue
+        if rot[cut + 1:] == text:
+            found = (head, rot[:cut])
+            break
+    if found is None:
+        raise SystemExit(
+            "panel: what MMLog saved is not the ring rotated to any line "
+            "boundary with its first fragment dropped.  Either the tail "
+            "arithmetic took the wrong bytes or the file is not the whole "
+            "of what was on the screen: %d bytes saved against %d in the "
+            "ring." % (len(raw), len(ring)))
+    head, fragment = found
+    print("panel: byte for byte, the saved log is the ring from its head at "
+          "%d with %d bytes dropped at the seam: %r"
+          % (head, len(fragment), fragment))
+
+    # 4.  And the fragment has to have been a REAL one.  A wrap that
+    #     happened to land on a line boundary drops nothing, passes
+    #     everything above, and exercises the branch trivially — so it is
+    #     said out loud rather than counted as the same result.
+    if not fragment:
+        print("panel: the wrap landed exactly on a line boundary, so no "
+              "half event was there to drop.  The tail is proved; the "
+              "fragment is not, and another run would land differently.")
+
+    # 5.  The header branch: there have to be more lines than the screen
+    #     holds, or the photograph shows a log that merely fitted.
+    if len(lines) <= LOG_LINES_ON_SCREEN:
+        raise SystemExit(
+            "panel: %d whole events against %d lines of screen, so MMLog "
+            "had nothing to leave out and drew no header.  That branch is "
+            "still unreached." % (len(lines), LOG_LINES_ON_SCREEN))
+    print("panel: MMLog's header must read \"showing the last %d of %d "
+          "lines\" — that is what the photograph is read against"
+          % (LOG_LINES_ON_SCREEN, len(lines)))
+
+    # 6.  And the tail is the END of the run rather than some window into
+    #     the middle of it, which is what the events themselves say: the
+    #     cycles were mounts and unmounts, and the last thing this machine
+    #     did before MMLog was launched was an unmount.
+    mounts = sum(1 for ln in lines if ln.startswith(b"mount "))
+    unmounts = sum(1 for ln in lines if ln.startswith(b"unmount "))
+    print("panel: the tail holds %d mounts and %d unmounts of the %d cycles "
+          "this run clicked" % (mounts, unmounts, cycles))
+    if mounts < 2:
+        raise SystemExit(
+            "panel: %d mount events in a tail this long is not the end of a "
+            "run of mount-and-unmount cycles, whatever else it is" % mounts)
+
+
 def photo_tag(args):
     """What this run's photographs are called.
 
@@ -2867,6 +3143,8 @@ def photo_tag(args):
         tag += "-minrep"
     if getattr(args, "fill", False):
         tag += "-fill"
+    if getattr(args, "log_wrap", False):
+        tag += "-logwrap"
     if getattr(args, "survive", False):
         tag += "-survive"
     if getattr(args, "drop", False):
@@ -3021,6 +3299,23 @@ def main():
                          "fourth.  It never attempts more mounts than "
                          "there are images, so it never provokes the "
                          "panel's refusal")
+    ap.add_argument("--log-wrap", action="store_true",
+                    help="mount and unmount one image until the driver's "
+                         "log ring has WRAPPED, and then read it back with "
+                         "MMLog.  The two branches of mm_log_tail that "
+                         "nothing on a Macintosh had reached are on the "
+                         "far side of a full ring: the "
+                         "half event at the seam, which is dropped, and "
+                         "the \"showing the last N of M lines\" header.  "
+                         "The run stops clicking the moment the ring comes "
+                         "round, and what MMLog saved is then compared, "
+                         "byte for byte, against the ring taken out of the "
+                         "emulator's memory")
+    ap.add_argument("--cycles", type=int, default=16,
+                    help="with --log-wrap: how many mount-and-unmount "
+                         "cycles to give up after.  Not how many it runs — "
+                         "the ring is measured after every one and the "
+                         "loop stops on the wrap")
     ap.add_argument("--minrep", action="store_true",
                     help="the smallest sequences for OPEN_ITEMS 2.13: one "
                          "image, mounted, then put away either by the "
@@ -3522,6 +3817,12 @@ def main():
     dpy = Display()
     proc = None
     ran = []
+    # Where the host's own copy of the ring goes, and it is removed first:
+    # a copy left by an earlier run would be checked as though it were
+    # this one's, and it would pass.
+    ring_path = os.path.join(work, "panel-%s-ring.bin" % photo_tag(args))
+    if os.path.exists(ring_path):
+        os.unlink(ring_path)
     try:
         proc = subprocess.Popen([emulator(args.mem), "-r", rom(), boot,
                                  imgvol] + spike_disk,
@@ -3530,6 +3831,25 @@ def main():
                                 stderr=subprocess.DEVNULL,
                                 start_new_session=True)
         mac = Mac(dpy, work, photo_tag(args))
+
+        def grab_ring():
+            """The ring, out of the emulator's memory, for the host to check.
+
+            Not a second way of reading the log — nothing here goes
+            through the driver, the panel or MMLog — which is the point:
+            it is the answer MMLog's screen is compared against.
+            """
+            spans = ring_spans(proc.pid)
+            if not spans:
+                print("panel: the ring is not in the emulator's memory, so "
+                      "there will be nothing to check the saved log against")
+                return
+            addr, bodyb = spans[0]
+            with open(ring_path, "wb") as f:
+                f.write(bodyb)
+            print("panel: the ring at 0x%x, %d bytes, into %s"
+                  % (addr, len(bodyb), ring_path))
+
         # BY KEYWORD, every one of them.  These were positional, and
         # removing one parameter from sequence() shifted the sixteen
         # after it by one -- which python reported as "multiple values
@@ -3554,7 +3874,13 @@ def main():
                                    sheet_only=args.delete_sheet,
                                    placed_only=args.placed,
                                    in_folder=args.in_folder,
-                                   sheet_slot=sheet_slot):
+                                   sheet_slot=sheet_slot,
+                                   logwrap_only=args.log_wrap,
+                                   cycles=args.cycles,
+                                   ring_probe=((lambda: ring_len(proc.pid))
+                                               if args.log_wrap else None),
+                                   ring_grab=(grab_ring if args.log_wrap
+                                              else None)):
             if proc.poll() is not None:
                 raise SystemExit("panel: emulator exited early (rc=%s)"
                                  % proc.returncode)
@@ -3590,7 +3916,9 @@ def main():
     # After the emulator has stopped, so that nothing is still writing to
     # the disk image while it is read.
     if "log" in ran:
-        collect_saved_log(boot, work, photo_tag(args))
+        saved = collect_saved_log(boot, work, photo_tag(args))
+        if args.log_wrap:
+            check_wrapped_log(saved, ring_path, args.cycles)
 
     # And the one thing the photographs cannot settle: whether loading the
     # image actually locked the FILE, on the disk, rather than somewhere

@@ -231,8 +231,7 @@
  * The same box, one field taller, for a failure the driver had a hand in:
  * the last few things `.MacMount` logged go under the sentence and the
  * path.  Chosen at the moment of speaking rather than always, because a
- * box sized for a log is the wrong size for every message that has none
- * (OPEN_ITEMS 2.7).
+ * box sized for a log is the wrong size for every message that has none.
  */
 #define kMMSayLogAlert  4066
 
@@ -1126,7 +1125,8 @@ static void say(MMPanel *pan, const unsigned char *message)
  * only MMLog ever read it — a separate application, launched afterwards,
  * on a driver that is still installed.  A refused mount is the moment
  * those events explain something, and the moment somebody is looking, so
- * they go in the box (OPEN_ITEMS 2.7).
+ * they go in the box — decision 3's rule about a reason and the thing it
+ * is a reason for, applied to a log.
  *
  * THE BUFFER IS SMALL ON PURPOSE and that is not a saving of bytes: it is
  * how the newest events are asked for.  `mm_log_read` hands back the tail
