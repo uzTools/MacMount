@@ -1395,8 +1395,8 @@ no MacMount on the machine.**
 | **the System Folder holds a file that was not there** | ✓ |
 
 The last row is not a photograph. The boot volume is read back with
-`hdir` afterwards: type `cdev`, creator `MMnt`, **51153 bytes of resource fork**, against
-a 54528-byte MacBinary — the header and the padding are the difference.
+`hdir` afterwards: type `cdev`, creator `MMnt`, **54105 bytes of resource fork**, against
+a 54272-byte MacBinary — the header and the padding are the difference.
 A copy that lost the fork would leave a file the Finder draws and the
 Control Panel cannot open, which is the failure a screenshot cannot see.
 
@@ -1409,7 +1409,7 @@ recommends, `--nodrag` clicks the other.
 | the window opens with the recommended row selected | ✓ | ✓ |
 | the right-hand slot says **recommended** on one and **patches nothing** on the other | ✓ | ✓ |
 | the description is the same text on every system | ✓ | ✓ |
-| what lands in the System Folder | 51153 bytes | **46715 bytes** |
+| what lands in the System Folder | 54105 bytes | **49667 bytes** |
 
 **The second column is what gives the choice teeth, and it has already
 earned its keep** — as a tick box it was once drawn, tickable from the
@@ -1454,13 +1454,61 @@ the window itself would report as a success.
 *That check came out of `panel.py` with the Install button and was nearly
 lost in the move.* It is `installer.py`'s now.
 
-*Two things these runs do not say.* They have only run on System 6: the
-Control Panels folder branch of the destination — the one `_FindFolder`
-answers — has never executed anywhere. And nothing has yet mounted an
-image from a panel this installer put in place; that is two runs, and
-only the first exists.
+**And the other branch of the destination, which is System 7.0.1.**
+`installer.py --system 7`, a 4 MB Macintosh Plus, the same stock-System
+boot disk with no MacMount on it. Until this run the INSTALLER's
+`install_destination` had only ever been asked on a machine without
+`_FindFolder` — and its **Control Panels** answer had never executed
+anywhere at all, in the panel's Install button or after it. The
+Extensions answer is the one the section above ran on 7.0.1 before M75
+moved installing out of the panel; what is new here is that the
+installer's own copy of the question gives it.
 
-**And the disk the scan has to refuse****And the disk the scan has to refuse**, the only run that sees the box at
+| | System 7.0.1, 4 MB |
+|---|---|
+| the destination line says **Into "Control Panels" on "System_7_0_1"** | ✓ |
+| the row this machine is recommended is **MacMount**, the one that patches nothing | ✓ |
+| Return presses Install, and it says **Installed. Restart to use it.** | ✓ |
+| **`System Folder:Control Panels` holds it** — type `cdev`, creator `MMnt`, 49667 bytes of resource fork | ✓ |
+| it is the **no-patches** build, which is the one recommended here | ✓ |
+| `--extfs`: the line says **Into "Extensions" on "System_7_0_1"** | ✓ |
+| **`System Folder:Extensions` holds Apple's three**, forks and types intact | ✓ |
+
+*The build is checked and not assumed, and this is where that mattered.*
+Both rows write a file called MacMount, so the run compares the resource
+fork on disk against the two the installer carries — and the FIRST System
+7 run was red on exactly that, against a harness that expected System 6's
+answer. `old_finder()` is no Drag Manager AND no Process Manager, so
+7.0.1 is recommended the plain build where 6.0.8 is recommended the
+dragging one; `installer.py` now asks the same question the program does.
+`--nodrag` on 6.0.8 installs 49667 bytes and the recommended row installs
+54105, which is the same pair of files by the two routes.
+
+**And a panel this installer placed, mounting an image.**
+`panel.py --system 7 --reuse-boot --until clear` against the disk the run
+above wrote — no `mkboot`, nothing put in place by the harness, the
+Control Panels folder holding thirteen items where a stock 7.0.1 has
+twelve. The panel opens from that folder, loads `A Test.img`, mounts it —
+Finder window, `Test Volume`, 1 item, 784K available, padlocked — is
+closed and reopened with the row still saying **Mounted.**, unmounts by
+the Trash, mounts a second image and lets it go. That is the ordinary
+sequence, on a panel nothing here installed.
+
+*It stops at `clear` for a reason worth writing down:* the disk has no
+MMLog on it — the installer carries a control panel and nothing else — so
+the log steps that follow would click whatever is in MMLog's place, which
+on this disk is the installer itself. It did, the first time.
+
+*And the Shut Down at the end of `installer.py` was found by these two
+runs meeting.* The first System 7 install reported success and the disk
+afterwards had no MacMount in the Control Panels folder, that folder's
+modification date untouched: nothing was wrong with the install, and
+what a run leaves in the host's image is only what was flushed. Shut
+Down ejects the disks and therefore closes them. System 6 had reached
+the end without it, which is why it was never noticed — `panel.py` had
+already learnt the same thing about MMLog's saved log.
+
+**And the disk the scan has to refuse**, the only run that sees the box at
 all: `--install --by-hand` on 6.0.8 at 1 MB puts **two** of the three
 files on the volume. Two is not the set, so the folder is refused.
 

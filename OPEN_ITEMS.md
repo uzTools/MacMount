@@ -376,30 +376,16 @@ at the floor before it is believed, because decision 36's rule points
 both ways: the room a shrink gives back is the whole reason for doing it,
 and an unmeasured saving is a guess.
 
-### 2.14 The installer, above the floor
+### 2.14 The file names for Apple's drag extension are a guess
 
-`MacMount Installer` (`mac/mm_installer.c`) has been run on **System
-6.0.8 at the 1 MB floor** and nowhere else. Two things follow, and the
-first is the one that bites.
+*What is left of this item.* The installer has now been run on 7.0.1 as
+well as at the floor — both branches of `install_destination`, and an
+image mounted from the panel it placed (`VERIFIED.md`). This is the one
+part no run here can settle, because it is a fact about somebody else's
+disk.
 
-**The Control Panels folder branch has never executed.** `install_destination`
-asks whether `_FindFolder` is there and puts a control panel in the
-Control Panels folder where it is; on System 6 it is not, so every run so
-far took the other branch and put MacMount loose in the System Folder —
-which is right *there* and wrong everywhere else. What closes it: the
-same run on 7.0.1, and `hdir` on `System Folder:Control Panels`
-afterwards.
-
-**And nothing has yet mounted an image from a panel the installer put
-there.** The install is verified off the disk (`VERIFIED.md`), which says
-the bytes arrived; it does not say the Control Panel opens it. What
-closes it is a second boot of the disk the installer wrote, with
-`panel.py --reuse-boot` pointed at it — the shape already used for
-Apple's File Access files.
-
-**The file names for Apple's drag extension are a guess.** `pkg_files_drag`
-in `src/mm_text.c` has one name, "Macintosh Drag and Drop", and carries a
-`TODO(spike)` saying so. If the release also drops a second file, the
+`pkg_files_drag` in `src/mm_text.c` has one name, "Macintosh Drag and
+Drop", and carries a `TODO(spike)` saying so. If the release also drops a second file, the
 package's all-present test passes on a folder holding one of them and the
 installer copies half a product. Read the names off a copy of the disk
 before that row is believed.

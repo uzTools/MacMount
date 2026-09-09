@@ -3192,3 +3192,65 @@ the synthetic fixtures, and `VERIFIED.md` is where to check that rather
 than here. What the suite says is narrower and is the thing that was
 missing: the volume the whole-sector rip presents is byte for byte the
 volume the flat rip presents.
+
+## M82 — the branch that had never executed, and the panel that came out of it
+
+`install_destination` asks whether `_FindFolder` is there and puts a
+control panel where that system keeps control panels. Every run of the
+installer had been System 6.0.8 at the floor, where the call is not
+there — so the branch that answers **Control Panels** had never executed
+anywhere, in the panel's old Install button or after M75 moved installing
+into an application of its own.
+
+`tools/vmac/installer.py` grew a `--system` and it has now. On 7.0.1 the
+window says **Into "Control Panels" on "System_7_0_1"**, the file arrives
+there as type `cdev` creator `MMnt` with its resource fork whole, and
+`--extfs` puts Apple's three into **Extensions** by the other half of the
+same question. `VERIFIED.md` has both tables.
+
+**And the panel it placed mounts an image**, which is the half the disk
+readback cannot say: `panel.py --system 7 --reuse-boot` against the disk
+the installer wrote, with nothing put in place by the harness. Thirteen
+control panels where a stock 7.0.1 has twelve, `A Test.img` loaded and
+mounted, the Finder opening `Test Volume` — 1 item, 784K available,
+padlocked — the panel closed and reopened with the row still saying
+Mounted, then the Trash, then a second image.
+
+*Three things the runs found, and none of them was in the program.*
+
+**The volume is what Shut Down flushes.** The first System 7 install
+reported success and the disk afterwards had no MacMount in the Control
+Panels folder, with that folder's modification date untouched. Nothing
+was wrong with the install: what a run leaves in the host's image is only
+what was written back, and terminating the emulator loses whatever the
+System still had in hand. `installer.py` ends with Special → Shut Down on
+every system now. System 6 had reached the end without it, which is why
+it was never noticed — and `panel.py` had already learnt the same thing
+about MMLog's saved log, which is the shape of a lesson that has to be
+learnt twice because it was written down in the wrong place.
+
+**A harness that knew one machine's answer.** The run checks WHICH build
+landed by the length of the resource fork, and it expected the dragging
+one — System 6's answer, hard-coded. `old_finder()` is no Drag Manager
+AND no Process Manager, so 7.0.1 is recommended the plain build; the run
+was red on a correct install. It asks the same question the program does
+now, and `--nodrag` on 6.0.8 installing 49667 bytes against the
+recommended row's 54105 is the same pair of files reached by the two
+routes.
+
+**A window left open is saved with the disk.** The installer's last step
+opens the boot volume to show what is in it, and a System 7 Finder puts
+that window along the bottom of the screen — exactly over the Trash. The
+panel run that inherited the disk dragged a volume to the Trash, dropped
+it into that window instead, and got "An item named 'Test Volume' already
+exists in this location". The step closes the window again, and the
+reason is written beside the coordinate rather than in a commit message.
+
+*Where the composition stops, and why it is not a defect.* The panel run
+ends at `--until clear`: the installer's disk carries a control panel and
+nothing else, so there is no MMLog on it, and the log steps that follow
+would click whatever sits in MMLog's place — which on that disk is the
+installer. They did, the first time, and photographed it happily.
+
+`OPEN_ITEMS.md` 2.14 is now one paragraph about a fact nobody here can
+check: whether Apple's drag extension ships as one file or two.
