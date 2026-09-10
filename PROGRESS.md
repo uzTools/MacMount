@@ -3322,6 +3322,7 @@ for the heap layouts nobody here has. All three figures are in
 `mac/mm_cdev.r`.
 
 *One thing this found on the way, and it is not in the driver.*
-`make macapp` is not in `ci.sh`, so `mac/mm_probe.c` broke on the
+`make macapp` was not in `ci.sh`, so `mac/mm_probe.c` broke on the
 signature change and nothing said so until the installer was built by
-hand.
+hand. It is a CI stage of its own now — six seconds, cold — and the
+break was reproduced against it before it was believed.

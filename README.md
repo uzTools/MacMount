@@ -160,7 +160,7 @@ make cdev     # the control panel, as a Control Panel document -- both
               # builds of it: with the System 6 drag sender and without
 make macapp   # MMLog, MMProbe, and the installer that carries the cdev
 make check    # all three
-./ci.sh       # everything, plus sanitizers and a 32-bit build
+./ci.sh       # everything: sanitizers, a 32-bit build, m68k, the apps
 ```
 
 The cross build needs [Retro68](https://github.com/autc04/Retro68), which
@@ -439,7 +439,7 @@ the framebuffer as it passes chosen points. `MACOS-NOTES.md` has both.
 
 ## Testing
 
-`make test` runs 405,000 checks over 40 committed fixtures. The five that
+`make test` runs 399,000 checks over 47 committed fixtures. The five that
 carry the most weight:
 
 - **The truncation sweep.** Every fixture, cut off at every prefix
@@ -449,6 +449,10 @@ carry the most weight:
 - **The alignment sanitizer**, in `ci.sh`. x86 does not care about
   misaligned access and the 68000 does, so this is the only thing on a
   development machine that fails the way the target would.
+- **The Macintosh applications, compiled.** `ci.sh` builds MMProbe, MMLog
+  and the installer, because nothing else does: they are the only callers
+  of some of the core, and a signature change that broke one of them was
+  green on every other check here.
 - **The whole suite on m68k**, under `qemu-m68k`: big-endian and 32-bit,
   which x86 is neither. It found a `memset` that called itself.
 - **The panel's strings against the panel's boxes.** Every string the

@@ -10,6 +10,7 @@
 #   4. the whole suite on big-endian 32-bit m68k, under qemu-m68k
 #   5. the m68k cross build: the driver, its invariants, and a link of
 #      the whole core against nothing at all
+#   6. the Macintosh applications, which nothing else here compiles
 #
 # The alignment sanitizer is not optional here.  The 68000 raises an
 # address error on a misaligned word or long access, and x86 does not, so
@@ -63,6 +64,24 @@ fi
 
 echo "=== m68k cross build ==="
 make m68k || fail "m68k build"
+
+# The three applications -- MMProbe, MMLog and the installer -- are built
+# by CMake out of mac/, and until this line nothing in CI compiled them.
+# A change to a core signature therefore broke mm_probe.c and said
+# nothing: the host tests were green, the cross build was green, and the
+# breakage surfaced an hour later when an installer was wanted for a
+# machine run.  Six seconds, cold, against that.
+#
+# `make macapp` builds `m68k` and `cdev` first, so it is the last step
+# rather than a replacement for the one above: that one has the driver's
+# invariant checks and prints them.
+echo "=== the Macintosh applications ==="
+make macapp >/dev/null || fail "the Macintosh applications"
+for app in build-mac/MMProbe.bin build-mac/MMLog.bin \
+           build-mac/MMInstaller.bin; do
+    [ -s "$app" ] || fail "$app is missing or empty"
+done
+echo "    MMProbe, MMLog and MacMount Installer built"
 
 echo
 echo "CI: all green"
