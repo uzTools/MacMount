@@ -98,6 +98,15 @@
  */
 #define SELECT_MARKER "\pSelectors"
 
+/*
+ * And the fifth: the same tap, but resident and read back on a second
+ * launch, so that what it records is the FINDER browsing the volume
+ * rather than this program mounting it.  The run leaves the volume
+ * mounted and quits; the harness drives the Finder and launches this
+ * again.
+ */
+#define RESIDENT_MARKER "\pResident"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
@@ -616,6 +625,143 @@ static void say_tap_report(void)
     say("  d0in  trap count  last");
     for (i = 0; i < gTapUsed; i++)
         say_tap_slot(&gTap[i]);
+}
+
+/* ------------------------------------------------------------------ */
+/* The resident tap, and the half the transient one cannot see         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Everything above measures MMProbe's own calls.  The question that
+ * matters is what the FINDER does to a foreign volume -- browsing it
+ * rather than mounting it -- and the Finder is a different application,
+ * so a tap that reaches its table through A5 cannot record it and must
+ * not try.
+ *
+ * mm_extfs.S carries a second tap with no C in it: code and table in one
+ * region, reached PC-relatively, copied into the system heap and left
+ * there.  MMProbe installs it, quits to the Finder, and is launched a
+ * second time to read it back.  The block is found again through ToExtFS
+ * itself -- the hook address plus a fixed distance is the data area, and
+ * its first long is a magic -- because after the quit there is nowhere
+ * else a pointer could have been kept.
+ */
+extern char MMResTapCode[];
+extern char MMResTapData[];
+extern char MMResTapCallOp[];
+extern char MMResTapNone[];
+extern char MMResTapEnd[];
+
+#define MM_RES_MAGIC 0x4D4D5450L        /* 'MMTP' */
+
+static Boolean gResidentWanted;
+
+/* Byte-wise, because everything else that reads a laid-out structure
+   here is, and because it costs nothing to keep the habit. */
+static long res_get_long(const char *p)
+{
+    return (long)(((unsigned long)(unsigned char)p[0] << 24) |
+                  ((unsigned long)(unsigned char)p[1] << 16) |
+                  ((unsigned long)(unsigned char)p[2] << 8) |
+                  (unsigned long)(unsigned char)p[3]);
+}
+
+static short res_get_word(const char *p)
+{
+    return (short)(((unsigned short)(unsigned char)p[0] << 8) |
+                   (unsigned short)(unsigned char)p[1]);
+}
+
+static void res_put_long(char *p, long v)
+{
+    p[0] = (char)((v >> 24) & 0xFF);
+    p[1] = (char)((v >> 16) & 0xFF);
+    p[2] = (char)((v >> 8) & 0xFF);
+    p[3] = (char)(v & 0xFF);
+}
+
+/*
+ * The data area of an installed block, or null.  ToExtFS is the only
+ * thing consulted: what it points at is either our entry point, in which
+ * case the magic is where the magic goes, or somebody else's hook, in
+ * which case it is not and nothing is claimed.
+ */
+static char *res_data(void)
+{
+    char *hook = (char *)LMGetToExtFS();
+
+    if (hook == 0)
+        return 0;
+    hook += (MMResTapData - MMResTapCode);
+    if (res_get_long(hook) != MM_RES_MAGIC)
+        return 0;
+    return hook;
+}
+
+static Boolean resident_install(void)
+{
+    long  len  = MMResTapEnd - MMResTapCode;
+    long  dOff = MMResTapData - MMResTapCode;
+    Ptr   prev = LMGetToExtFS();
+    Ptr   blk;
+
+    if (res_data() != 0)                /* already in, from an earlier run */
+        return true;
+
+    blk = NewPtrSysClear(len);
+    if (blk == 0) {
+        say2("resident tap    ", (long)MemError());
+        return false;
+    }
+    BlockMove(MMResTapCode, blk, len);
+
+    /*
+     * Whoever was in ToExtFS, or -- if nobody was -- the two
+     * instructions in the block that answer extFSErr.  It has to be the
+     * copy in the block rather than the one in this application: the
+     * application is about to quit.
+     */
+    if (prev == 0)
+        prev = blk + (MMResTapNone - MMResTapCode);
+    res_put_long(blk + (MMResTapCallOp - MMResTapCode) + 2, (long)prev);
+    res_put_long(blk + dOff, MM_RES_MAGIC);
+
+    LMSetToExtFS(blk);
+    say2("resident tap at ", (long)blk);
+    say2("  bytes         ", len);
+    return true;
+}
+
+/*
+ * What the block has collected, whenever it was collected and by
+ * whatever application caused it.  Answers false when there is no block,
+ * which is how the first launch tells itself apart from the second.
+ */
+static Boolean resident_report(void)
+{
+    char *d = res_data();
+    short used, i;
+
+    if (d == 0)
+        return false;
+
+    say("--- ToExtFS call surface, resident ---");
+    say2("calls           ", res_get_long(d + 4));
+    say_if("lost (no slot)  ", res_get_long(d + 8));
+    used = res_get_word(d + 12);
+    say2("distinct        ", (long)used);
+    say("  d0in  trap count  last");
+    for (i = 0; i < used; i++) {
+        MMExtFSSlot sl;
+        const char *e = d + 16 + (long)i * 8;
+
+        sl.d0in  = res_get_word(e);
+        sl.trap  = res_get_word(e + 2);
+        sl.count = res_get_word(e + 4);
+        sl.last  = res_get_word(e + 6);
+        say_tap_slot(&sl);
+    }
+    return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2102,6 +2248,17 @@ static Boolean probe_read_markers(short vRefNum, MMCaptureRoute *route)
         if (gTapWanted)
             say("--- ToExtFS tap requested ---");
 
+        fpb.fileParam.ioNamePtr   = (StringPtr)RESIDENT_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        if (PBHGetFInfoSync(&fpb) == noErr) {
+            /* The two are one tap in two forms, and running both would
+               put ours in front of ours. */
+            gResidentWanted = true;
+            gTapWanted      = false;
+            say("--- resident tap requested ---");
+        }
+
     }
     return true;
 }
@@ -2276,7 +2433,10 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
          * thing that CAN go in front of Apple's without costing the
          * volume, because it hands the call on.
          */
-        tap_install();
+        if (gResidentWanted)
+            resident_install();
+        else
+            tap_install();
         e = mm_mac_mount(cap, drvrRef, false, &spec,
                          &driveNum, &volRef);
     } else {
@@ -2363,6 +2523,17 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
      * out twice is a file closed twice, and by the second time it
      * names whatever opened next.
      */
+    /*
+     * The resident run stops here with the volume still up.  Tearing it
+     * down is the point of the ordinary run and the opposite of this
+     * one's: what happens next is the Finder being handed a foreign
+     * volume, and there has to be one.
+     */
+    if (gResidentWanted) {
+        say("RESULT: mounted, tap resident, leaving it up");
+        return;
+    }
+
     if (driveNum != 0) {
         OSErr uerr;
 
@@ -2505,6 +2676,14 @@ static void run(void)
 
     probe_mount_and_read(&cap, &dev, bounce, sizeof(bounce));
 
+    /*
+     * Both of these are skipped when the volume is being left up: the
+     * fLock spike writes to the image file, and closing it takes the
+     * bytes out from under a mount that the Finder is about to read.
+     */
+    if (gResidentWanted)
+        return;
+
     say_flock_spike(&cap);
 
     mm_mac_capture_close(&cap);
@@ -2531,7 +2710,28 @@ int main(void)
        which silently eats one line of the report. */
     gLine = 24;
 
+    /*
+     * A block already in ToExtFS means this is the SECOND launch of a
+     * resident run: the mount happened last time, the Finder has had the
+     * volume since, and all that is left is to read the table.  Nothing
+     * is captured and nothing is mounted -- doing either would add this
+     * program's own calls to the Finder's and there would be no telling
+     * them apart.
+     */
+    if (resident_report()) {
+        for (;;)
+            SystemTask();
+    }
+
     run();
+
+    /*
+     * The resident run goes back to the Finder, which is the whole
+     * point: the volume is up, the tap is in, and what happens next
+     * happens in an application this one is not.
+     */
+    if (gResidentWanted)
+        ExitToShell();
 
     /* A real call, so the loop cannot be optimised away.  There is no
        Finder to return to and falling out of main is a system error. */
