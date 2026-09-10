@@ -2124,6 +2124,26 @@ Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
     return false;
 }
 
+Boolean mm_mac_mounts_full(short drvrRef)
+{
+    const MMDriver *st = drvr_block(drvrRef);
+    short           i;
+
+    /*
+     * No driver to ask is not a full driver.  The answer this returns is
+     * shown as a greyed control, which is a claim that a mount WILL be
+     * refused, so it may only be true where the driver has said so.
+     */
+    if (st == (const MMDriver *)0)
+        return false;
+
+    for (i = 0; i < st->maxMounts; i++) {
+        if (!st->mount[i].inUse)
+            return false;
+    }
+    return true;
+}
+
 short mm_mac_mount_file_ref(short drvrRef, short driveNum)
 {
     const MMDriver *st = drvr_block(drvrRef);

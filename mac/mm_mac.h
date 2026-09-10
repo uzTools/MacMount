@@ -550,6 +550,33 @@ Boolean mm_mac_mount_identity(short drvrRef, short driveNum,
                               short *vRefNum, uint32_t *fileID);
 
 /*
+ * Whether the driver has no room for another mount: every slot it took at
+ * Open is in use.  What the panel asks so that Mount can be grey rather
+ * than the user finding out from a box.
+ *
+ * TRUE ONLY WHERE IT IS CERTAIN, and that is the whole of the contract.
+ * With no free slot mm_drvr_mount returns fBsyErr unconditionally, so the
+ * refusal is a fact rather than a forecast.  Everything else answers
+ * FALSE — no driver, no storage, a reference number that is not ours —
+ * because an enabled button claims nothing beyond "you may try", and a
+ * mount that then fails for want of File Manager heap breaks no promise
+ * and gets its number from the box.  A greyed one does make a claim, so
+ * it may only be shown where the answer cannot change the other way.
+ *
+ * The count is NOT derivable from the panel's own rows: a volume put up
+ * by MMProbe, or by a visit before this one, holds a slot the panel has
+ * no row for.  So it comes from the driver's block and nowhere else
+ * (decision 41), which is one read of a word written in Control context
+ * and untearable on a 68000.
+ *
+ * How many slots there are is deliberately not returned.  It varies with
+ * the machine and with what has been asked of it, and any value above
+ * zero would be a promise about a mount the File Manager has not been
+ * asked about yet (decision 40).
+ */
+Boolean mm_mac_mounts_full(short drvrRef);
+
+/*
  * One line into the driver's log ring, from application context.
  *
  * The ring outlives every panel visit — it is in the system heap and the

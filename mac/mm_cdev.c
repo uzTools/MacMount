@@ -2322,7 +2322,29 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      */
     set_enabled(dlg, base, kUnloadBtn,
                 (Boolean)(sel != 0 && !mounted && !stranded && !sel->adopted));
-    set_enabled(dlg, base, kMountBtn, (Boolean)(sel != 0));
+    /*
+     * Mount is grey when the driver has no slot left, which is the same
+     * idiom one line up: a control that acts on the selection is grey
+     * when the selection cannot be acted on.  Unmount never is — giving a
+     * slot back is what the user is being sent to do.
+     *
+     * The count comes from the driver and never from the rows above.  A
+     * volume put up by MMProbe, or inherited from a visit before this
+     * one, holds a slot the panel has no row for, so counting its own
+     * mounted rows would grey the button late.
+     *
+     * THE BOX AT do_mount STAYS.  A slot is one of the ways a mount
+     * fails and the only one the panel can see coming: the File Manager
+     * can run out of heap building the volume, the capture can fail, the
+     * file can have moved.  What this changes is that the capacity
+     * refusal stops being reachable by the ordinary route and becomes
+     * what it should be — the answer to a slot taken between the last
+     * refresh and the click, by something that is not this panel.
+     */
+    set_enabled(dlg, base, kMountBtn,
+                (Boolean)(sel != 0 &&
+                          (mounted || stranded ||
+                           !mm_mac_mounts_full(pan->drvrRef))));
 
     h = item_handle(dlg, base, kMountBtn, &box);
     if (h != 0) {
@@ -3216,6 +3238,12 @@ static void do_mount(MMPanel *pan, short index)
              * up.  One refusal, worded so that it is right on every
              * machine, rather than a count the panel would have to fetch
              * out of the driver's block and keep true.
+             *
+             * And it is now the BACKSTOP rather than the mechanism:
+             * refresh greys Mount when the driver is full, so reaching
+             * this means a slot went between the last null event and the
+             * click — something that is not this panel putting a volume
+             * up.  Rare, and not impossible, which is why it stays.
              */
             pset(s, "Cannot mount any more images. Unmount one first and "
                     "try again.");

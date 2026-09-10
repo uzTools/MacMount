@@ -284,37 +284,55 @@ because what is missing here is not a decoder but bytes. The whole chunk
 table is in `PROGRESS.md` M80 and the reasoning in `CLAUDE.md`'s
 out-of-scope paragraph.
 
-### 2.19 Greying Mount at capacity, instead of a box
+### 2.19 The reason beside a greyed Mount
 
-Today a mount past what the driver granted is refused at the point of
-action: `fBsyErr` comes back and the panel says *"Cannot mount any more
-images. Unmount one first and try again."* — one message with no number
-in it, which is decision 40's rule because the capacity varies.
+**The greying itself is decided and built.** `refresh` in `mac/mm_cdev.c`
+greys Mount when `mm_mac_mounts_full` says every slot the driver took at
+Open is in use, which is the panel's own idiom — Unload is already grey
+while the selected row's volume is up. The count comes from the driver's
+block and never from the panel's rows: a volume put up by MMProbe, or
+inherited from a visit before this one, holds a slot the panel has no row
+for. The box at `do_mount` stays and is now the backstop, for a slot taken
+between the last null event and the click.
 
-The alternative is to grey Mount when the selected row is unmounted and
-no slot is free, which is the panel's own idiom — Unload is already grey
-while the selected row's volume is up — and what the Human Interface
-Guidelines ask for. **It is a UI decision that has not been made**, and
-it is here rather than in the code so that it is not made by accident.
+What the greying claims is only ever negative, and that is the contract
+`mm_mac_mounts_full` is written to: with no free slot `mm_drvr_mount`
+returns `fBsyErr` unconditionally, so the refusal is a fact. Anything it
+cannot establish — no driver, no storage — answers "not full", because an
+enabled button claims nothing beyond "you may try" and a mount that then
+fails for want of File Manager heap breaks no promise. For the same
+reason there is no count anywhere: any value above zero would be a
+promise about a mount the File Manager has not been asked about yet, and
+the capacity varies with the machine and with what has been asked of it
+(decision 40).
 
-What it would take, if it is made:
+**What is left is where the reason goes.** Decision 3 wants it beside the
+disabled control, and a greyed button is silent — clicking one gives no
+beep, no box and no explanation, so a user who has not read a line
+somewhere is left with a dead control and no answer.
 
-- **The count comes from the driver, not from the rows.** The panel
-  reaches `dCtlStorage` directly (decision 41), so `maxMounts` and the
-  in-use slots are one read and nothing remembered. Counting its own
-  mounted rows would be a different number — volumes put up by MMProbe or
-  inherited from an earlier visit hold slots the panel has no row for.
-- **The reason goes beside the control** (decision 3) and carries no
-  number (decision 40). "Unmount one first" is the whole sentence.
-- **The box stays.** A slot is only one way a mount fails: the File
-  Manager can run out building the volume, the capture can fail, the file
-  can have moved. Greying removes the one refusal the panel can predict.
+Two places, and neither is free in the same currency:
 
-And one thing it would buy the harness: `--fill` was built never to
-provoke the refusal, because `dismiss` may only be called by a step that
-knows a box is up. A greyed button makes a click past the limit do
-nothing instead of raising a modal, so a capacity run could keep clicking
-and photograph where it stopped.
+- **The shared `say` line** (`mac/mm_cdev.c:1108`) costs no pixels, and
+  everything else writes into it — load results, lock failures, mount
+  errors. So the sentence is there when the greying happens and gone by
+  the time the user looks.
+- **A line of its own beside the button**, the way the locked tick box
+  has one (decision 35), is persistent and costs layout in the one
+  rectangle sized for System 6 and carried forward to four other systems.
+
+The sentence itself is settled either way: *"Unmount one first"*, no
+number. When it lands in a second place it moves into `src/mm_text.c`
+beside `mm_write_denial_text`, which is the same thing — a reason beside a
+disabled control — rather than staying a literal at the `fBsyErr` branch.
+
+And one thing the greying already bought the harness: `--fill` was built
+never to provoke the refusal, because `dismiss` may only be called by a
+step that knows a box is up. A click on a greyed Mount does nothing, so a
+capacity run can now be given more images than the machine has slots and
+photograph where it stopped. The cost, said so it is not discovered: the
+`fBsyErr` branch becomes hard to reach deliberately, so what used to
+exercise that sentence no longer does.
 
 ### 2.14 The file names for Apple's drag extension are a guess
 
