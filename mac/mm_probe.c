@@ -242,6 +242,32 @@ static void say_drvr(const char *label, short refNum)
 
 /* A label and a Pascal string — a volume name, which the report needs
    only when it is not the one this tier asked for. */
+/*
+ * A four-character code, as four characters.
+ *
+ * It exists for one question: an ISO 9660 volume's files have a type and
+ * a creator only if the disc carries Apple's `AA` extension AND the
+ * translator reads it.  The number would answer that too, but not in a
+ * form anybody can check against the fixture at a glance.
+ */
+static void say_ostype(const char *label, unsigned long code)
+{
+    unsigned char p[64];
+    short         n = 0, i;
+
+    while (label[n] != '\0' && n < 48) {
+        p[n + 1] = (unsigned char)label[n];
+        n++;
+    }
+    for (i = 3; i >= 0; i--) {
+        unsigned char c = (unsigned char)((code >> (i * 8)) & 0xFF);
+        p[++n] = (c >= 32 && c < 127) ? c : (unsigned char)'.';
+    }
+    p[0] = (unsigned char)n;
+    next_line();
+    DrawString(p);
+}
+
 static void say_pstr(const char *label, const unsigned char *str)
 {
     unsigned char p[256];
@@ -1902,6 +1928,19 @@ static void probe_show_volume(short volRef)
             next_line();
             DrawString((ConstStr255Param)"\proot item      ");
             DrawString(nm);
+            /*
+             * And what the volume says the file IS.  On an HFS image
+             * this comes out of the catalog and is a formality; on an
+             * ISO 9660 one it is the measurement, because the only
+             * place it could have come from is an Apple `AA` entry in
+             * the directory record's System Use area -- so a code here
+             * says the translator READ the extension, and blanks say it
+             * did not.
+             */
+            say_ostype("  type/creator ",
+                       (unsigned long)pb.fileParam.ioFlFndrInfo.fdType);
+            say_ostype("                ",
+                       (unsigned long)pb.fileParam.ioFlFndrInfo.fdCreator);
         }
         if (idx == 1)
             say("root listed nothing");
