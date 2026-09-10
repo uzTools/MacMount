@@ -3326,3 +3326,43 @@ for the heap layouts nobody here has. All three figures are in
 signature change and nothing said so until the installer was built by
 hand. It is a CI stage of its own now — six seconds, cold — and the
 break was reproduced against it before it was believed.
+
+## M84 — the growth asked for is a quarter of what it was, and the curve is a slot at a time
+
+M83 left the `sysz` at 16384 with a note that 2048 would do. That note
+was calibrated on one point. The floor was run at four more, and the
+slot count read out of the driver's own ring each time:
+
+| heap growth asked | 0 | 1024 | 1536 | 2048 | 4096 and up |
+|---|---|---|---|---|---|
+| slots granted | 1 | 5 | 7 | 8 | 8 |
+
+**A slot is 262 bytes, so the curve is arithmetic:** one slot to eight is
+7 × 262 = 1834, and the machine hands them back one at a time as the
+growth rises. Asking too little is therefore graded rather than a cliff —
+mounts fewer, and nothing said, which is what makes the margin worth
+having at all.
+
+**2048 clears 1834 by 214 bytes, which is less than one slot.** A machine
+whose bare heap has a quarter-kilobyte less free than this one would hand
+back seven and say nothing. 4096 clears it by 2262 — about eight slots of
+slack — and costs 2 KB more of application zone than the exact figure
+would. That is the value now: **20480, being 4096 asked for and 16384
+paid in toll**, against 32768 before. Twelve kilobytes back to the
+application zone on every System 6 machine, for nothing.
+
+*And the machine that needs it is the BARE one, which is the opposite of
+the intuition.* The same floor **with Apple's three File Access files
+installed grants all eight slots with no growth from us at all**: those
+extensions carry their own `sysz` and grow the heap for everybody, so a
+System Folder with more in it is better off rather than worse. This
+resource is insurance for the emptiest possible machine, and that is the
+only one that ever needed it.
+
+*Which is also what closed the other question.* Shrinking
+`MM_DRVR_BOUNCE_BYTES` and `MM_DRVR_LOG_BYTES` to 1024 each would take
+the block to 7936 and, by the model the runs above confirm, buy all eight
+slots on a bare floor with no `sysz` at all. It is not worth it: it
+spends read speed on CD images and half the diagnostic ring — the channel
+that has found most of the faults on the machine — to serve the one
+configuration a two-kilobyte resource request already serves.

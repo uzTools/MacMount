@@ -522,16 +522,28 @@ data 'ICN#' (128, "MacMount", purgeable) {
  *
  * MEASURED AGAIN once the mounts stopped each carrying a whole extent
  * map (M83).  The driver's block went from 18206 bytes to 9984 at eight
- * slots, and what the floor answers changed with it: the same 1 MB
- * machine that granted FOUR slots grants EIGHT, which is the ceiling.
- * The value here can now be far smaller and still buy that -- 2048 of
- * growth is enough, measured -- and it is kept at 16384 anyway, because
- * the growth a given machine needs is a property of ITS heap layout and
- * this is one layout.  What the margin is for is the machine nobody
- * here has.  Asking for NOTHING is what does not work: with no growth
- * at all the floor grants ONE slot, which is worse than before the pool,
- * since the pool is a fixed 1920 bytes paid whether one slot is taken or
- * eight.
+ * slots, so the growth this has to ask for fell with it, and the whole
+ * curve was read off the floor rather than reasoned about -- the slot
+ * count comes out of the driver's own ring, `open -32 n`:
+ *
+ *     growth       0    1024    1536    2048    4096 and up
+ *     slots        1       5       7       8       8
+ *
+ * WHICH EXPLAINS ITSELF: a slot is 262 bytes.  One slot to eight is
+ * 7 x 262 = 1834, and the machine hands them back one at a time as the
+ * growth rises.  So 2048 is the first value that buys all eight, and it
+ * clears what it needs by 214 bytes -- less than one slot.  4096 clears
+ * it by 2262, which is about eight slots of slack, and that is what the
+ * value below asks for.  It was 32768 while a slot was a whole extent
+ * map and the block was 18206.
+ *
+ * AND THE MACHINE THAT NEEDS IT IS THE BARE ONE, which is the opposite
+ * of the intuition and is also measured: the same floor with Apple's
+ * three File Access files installed grants all eight with NO growth from
+ * us at all.  Those extensions carry their own 'sysz' and grow the heap
+ * for everybody, so a System Folder with more in it is better off rather
+ * than worse.  This resource is insurance for the emptiest possible
+ * machine, which is the only one that ever needed it.
  *
  * MEASURED, on the emulated Plus at 1 MB, reading the system zone back
  * through the driver's own log: the heap grows by the value here MINUS
@@ -541,11 +553,10 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * plus a toll, and asking for less than the toll asks for nothing at
  * all.
  *
- * WHAT IT IS FOR is the eighth mount slot, and the value is that and
- * nothing more.  A slot block of n is 4590 + 1530n, so eight is 16830
- * and has to leave MM_DRVR_HEAP_RESERVE behind it; measured at the 1 MB
- * floor, a growth of 16384 grants eight and a growth of 8192 grants
- * seven.  32768 is therefore 16384 asked for and 16384 paid in toll.
+ * WHAT IT IS FOR is the eighth mount slot, and the value is that and a
+ * margin.  MM_DRVR_BYTES(8) is 9984 and has to leave
+ * MM_DRVR_HEAP_RESERVE behind it; 20480 is therefore 4096 asked for and
+ * 16384 paid in toll.
  *
  * ASKING FOR MORE BUYS NOTHING, and that is measured rather than
  * assumed.  It cannot buy slots: MM_DRVR_MAX_MOUNTS is 8 and Open never
@@ -558,8 +569,9 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * ASKING FOR LESS FAILS SILENTLY, which is why there is a margin at
  * all: the growth a given machine needs is a property of ITS heap
  * layout — the ROM, the System, whatever else is installed — and a
- * request that falls short is not refused or reported.  It is one mount
- * slot fewer, with nothing said.
+ * request that falls short is not refused or reported.  It is mount
+ * slots fewer, with nothing said, and the table above is what that
+ * looks like: one slot per 262 bytes, all the way down to one.
  *
  * The 'INIT' is one RTS.  It is here because the loader reads 'sysz' off
  * a file it is about to load an INIT out of, and a file with no INIT
@@ -571,7 +583,7 @@ data 'ICN#' (128, "MacMount", purgeable) {
  * and leave nothing behind.
  */
 data 'sysz' (0) {
-    $"0000 8000"                /* 32768: 16384 for us, 16384 the toll */
+    $"0000 5000"                /* 20480: 4096 for us, 16384 the toll */
 };
 
 data 'INIT' (0, "MacMount heap", purgeable) {

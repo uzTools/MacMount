@@ -1401,14 +1401,37 @@ floor is at the ceiling — there are only eight (decision 40).
 *And what it does not buy, which was the hope this work started with.*
 The `sysz` cannot go: with no heap growth at all the floor grants **one**
 slot, worse than the two it granted before the pool, for the reason the
-table gives. The growth can be far smaller — 2048 is enough for all eight,
-measured, against the 16384 the resource asks for — and it is kept at
-16384 as margin for the heap layouts nobody here has. `mac/mm_cdev.r`
-carries all three figures.
+table gives.
+
+*What it CAN be is much smaller, and the whole curve was read off the
+floor* — the slot count out of the driver's own ring, `open -32 n`, one
+run per row:
+
+| heap growth asked | 0 | 1024 | 1536 | 2048 | 4096 | 8192 | 16384 |
+|---|---|---|---|---|---|---|---|
+| slots granted | 1 | 5 | 7 | **8** | 8 | 8 | 8 |
+
+**A slot is 262 bytes, and that is the whole shape of it:** one slot to
+eight is 7 × 262 = 1834, and the machine hands them back one at a time as
+the growth rises. So the answer to asking too little is graded rather
+than a cliff — mounts fewer, silently. 2048 is the first value that buys
+all eight and clears what it needs by 214 bytes, less than one slot;
+**4096 clears it by 2262**, about eight slots of slack, and that is what
+`mac/mm_cdev.r` now asks for. It asked 16384 while a slot was a whole
+extent map.
+
+*And the machine that needs it is the BARE one*, which is the opposite of
+the intuition: the same floor **with Apple's three File Access files
+installed grants all eight with no growth from us at all**. Those
+extensions carry their own `sysz` and grow the heap for everybody, so a
+fuller System Folder is better off rather than worse. It is the same
+effect the pre-pool note recorded — bare gave two slots, File Access
+installed gave four.
 
 | | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
 |---|---|---|
 | slots granted at Open | ✓ eight | ✓ eight |
+| the same, with Apple's File Access installed and no growth asked | ✓ eight | — |
 | a volume mounted, read, unmounted, and another mounted after it | ✓ | ✓ |
 | **two mounted at once, the FIRST unmounted under the second** | — | ✓ |
 | **the survivor's file OPENED afterwards** | — | ✓ |
