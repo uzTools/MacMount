@@ -106,6 +106,82 @@ def path_table(root_lba, big):
     return bytes(rec)
 
 
+def path_table_multi(entries, big):
+    """A path table with more than the root in it.
+
+    `entries` is [(lba, parent, name)] and the ORDER is part of the
+    format rather than a convenience: the parent a record carries is the
+    one-based index of its parent in this very table, so the root has to
+    be first and every directory has to follow the one that holds it.
+    """
+    out = bytearray()
+    for lba, parent, name in entries:
+        rec, l, par = path_table_record(lba, parent, name)
+        rec = bytearray(rec)
+        struct.pack_into(">I" if big else "<I", rec, 2, l)
+        struct.pack_into(">H" if big else "<H", rec, 6, par)
+        out += rec
+    return bytes(out)
+
+
+def build_iso_nested(volume_id, root_files, dir_name, dir_files):
+    """An ISO 9660 volume with a directory in it, which is the one thing
+    every other ISO fixture here has never had.
+
+    They are all built by build_iso, whose path table describes a volume
+    whose only directory is the root -- so nothing on this machine has
+    ever made a reader WALK INTO anything, and what a Finder asks for
+    when it opens a folder on a foreign volume was unmeasured because
+    there was no folder to open.
+    """
+    lpt_lba = 18
+    mpt_lba = 19
+    root_lba = 20
+    sub_lba = 21
+    data_lba = 22
+
+    dname = dir_name if isinstance(dir_name, bytes) else dir_name.encode()
+
+    root = bytearray()
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x00")   # "."
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x01")   # ".."
+    root += dir_record(sub_lba, SECTOR, 0x02, dname)
+
+    lba = data_lba
+    for name, content in root_files:
+        root += dir_record(lba, len(content), 0x00, name)
+        lba += (len(content) + SECTOR - 1) // SECTOR
+
+    sub = bytearray()
+    sub += dir_record(sub_lba, SECTOR, 0x02, b"\x00")     # "."
+    sub += dir_record(root_lba, SECTOR, 0x02, b"\x01")    # ".." -- the root
+    for name, content in dir_files:
+        sub += dir_record(lba, len(content), 0x00, name)
+        lba += (len(content) + SECTOR - 1) // SECTOR
+
+    root += b"\x00" * (SECTOR - len(root))
+    sub += b"\x00" * (SECTOR - len(sub))
+
+    # The root is entry 1 and is its own parent; the directory is entry 2
+    # and its parent is 1.
+    entries = [(root_lba, 1, b"\x00"), (sub_lba, 1, dname)]
+    lpt = path_table_multi(entries, False)
+    mpt = path_table_multi(entries, True)
+
+    out = bytearray()
+    out += b"\x00" * (16 * SECTOR)
+    out += pvd(volume_id, lba, root_lba, SECTOR,
+               pt_size=len(lpt), lpt_lba=lpt_lba, mpt_lba=mpt_lba)
+    out += terminator()
+    out += lpt + b"\x00" * (SECTOR - len(lpt))
+    out += mpt + b"\x00" * (SECTOR - len(mpt))
+    out += bytes(root)
+    out += bytes(sub)
+    for _name, content in list(root_files) + list(dir_files):
+        out += content + b"\x00" * ((-len(content)) % SECTOR)
+    return bytes(out)
+
+
 def pvd(volume_id, space_blocks, root_lba, root_len,
         block_size=SECTOR, msb_space=None, version=1,
         pt_size=0, lpt_lba=0, mpt_lba=0):
@@ -970,6 +1046,16 @@ def main():
         (b"DATA.BIN;1", bytes(range(256)) * 8),
     ])
     write(out_dir, "iso_basic.iso", iso)
+
+    # A directory to walk into.  Every fixture above has a path table
+    # describing a volume whose only directory is the root, so no reader
+    # here has ever been asked to enter one.
+    write(out_dir, "iso_nested.iso",
+          build_iso_nested("MACMOUNT NEST",
+                           [(b"README.TXT;1", b"MacMount nested fixture.\n")],
+                           b"FOLDER",
+                           [(b"INNER.TXT;1", b"inside the folder\n"),
+                            (b"DEEP.BIN;1", bytes(range(256)) * 4)]))
 
     # A volume identifier that uses all 32 bytes.  An HFS volume name is
     # 27 characters, so mounting this must shorten the displayed name, and
