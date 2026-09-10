@@ -908,6 +908,17 @@ bought nothing, and the hypothesis was written here before the run and
 is left in ruins by it on purpose: the reading is plausible, and the
 next person will have it too.
 
+**An HFS volume's name is written in FOUR places, and `hvol` reads the
+one the Macintosh does not.** Renaming a fixture by patching `drVN` in
+the master directory block and its alternate copy makes `hvol` report
+the new name and the Finder report the old one: the name the Macintosh
+draws comes from the CATALOG — the root directory's record and its
+thread, which is the same string a third and fourth time. Cost an
+afternoon's worth of confusion on a run that looked like twenty-four
+drives all serving one file, when the driver had been right throughout.
+Patch all four, keeping the length identical so the B-tree keys do not
+move.
+
 **SO THE LIMIT IS THE FILE CONTROL BLOCK TABLE, AND IT IS NOW
 MEASURED.** The guess that used to be here named the right structure and
 the wrong place to look for it and the wrong arithmetic, so all three are

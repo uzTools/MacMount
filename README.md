@@ -64,14 +64,18 @@ holds fewer.
 ![Twenty-four volumes mounted at once on a Macintosh Plus](docs/screenshots/desktop-24-volumes.png)
 
 **That is a Macintosh Plus at the 1 MB floor with twenty-four mounted
-volumes on it**, every one of them an image file on the disk in the
-corner, served through one `DRVR`. It is not what MacMount ships: the
-eight above is a limit of the SYSTEM rather than of this program — a
-mounted volume costs one open file, and the boot blocks of a stock System
-6 allow ten in total, which the System and the Finder have two of. That
-picture is the same machine with the count raised, and it is here because
-where the eight comes from is worth knowing. `MACOS-NOTES.md` has the
-measurement.
+volumes on it** — `Test Vol. A` through `Test Vol. X`, every one an image
+file on the disk in the corner, served through one `DRVR`. The names are
+the point: each is read out of that image's own catalog through its own
+extent map, so twenty-four different names is twenty-four drives serving
+twenty-four files.
+
+It is not what MacMount ships. The eight above is a limit of the SYSTEM
+rather than of this program — a mounted volume costs one open file, and
+the boot blocks of a stock System 6 allow ten in total, of which the
+System and the Finder hold two. That picture is the same machine with the
+count raised, and it is here because where the eight comes from is worth
+knowing. `MACOS-NOTES.md` has the measurement.
 
 **Every mount is read-only, and loading an image locks it.** Loading sets
 the file's own locked bit — the one the Finder's Get Info shows — so the

@@ -1406,6 +1406,15 @@ twenty-four images: **twenty-four volumes at once on the floor**, drives
 volume, the image volume and the Trash among them.
 `docs/screenshots/desktop-24-volumes.png` is that screen.
 
+*Each of them its OWN volume*, which is what the picture is really for:
+the twenty-four images carry twenty-four names, `Test Vol. A` to
+`Test Vol. X`, and the Finder draws each one — a name it reads out of
+that image's catalog through that drive's extent map. Crossed maps, or
+every drive serving one file, would draw the same name twenty-four times.
+One of them was opened as well: `Test Vol. A`, 1 item, 7K in disk, 778K
+available, its `Read Me` inside. The other twenty-three are named, not
+opened.
+
 *Nothing shipping changed.* `MM_DRVR_MAX_MOUNTS` is 8 and the `sysz` is
 20480, as before: the number in those boot blocks belongs to the user's
 System, and decision 40's ceiling is a choice about uniformity rather
