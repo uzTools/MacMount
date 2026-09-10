@@ -908,19 +908,50 @@ bought nothing, and the hypothesis was written here before the run and
 is left in ruins by it on purpose: the reading is plausible, and the
 next person will have it too.
 
-*So the limit is fixed at boot, and what it is has not been
-established.* The candidate with arithmetic behind it is the **FCB
-table** — the System file's `'fcb '` resource, sized at boot and
-independent of RAM — because every mounted volume costs TWO open files:
-the image file `.MacMount` holds for the length of the mount, and the
-Desktop file the Finder opens on the volume. Eight volumes is sixteen
-FCBs, on top of the System, the Finder and anything else open. A guess,
-not a measurement. What would settle it is a boot disk with a larger
-`'fcb '`, and whether the ninth volume then arrives.
+**SO THE LIMIT IS THE FILE CONTROL BLOCK TABLE, AND IT IS NOW
+MEASURED.** The guess that used to be here named the right structure and
+the wrong place to look for it and the wrong arithmetic, so all three are
+corrected together.
+
+*Where the number lives.* Not an `'fcb '` resource — a stock System 6
+System file has none. It is **`cntFCBs`, a word at offset 122 of the
+BOOT BLOCKS**, the first 1024 bytes of the volume, mirrored by the
+`'boot'` resource in the System file. On `vmac/System6.hfv` it reads
+**10**, which is the documented default, and it is sized at boot and
+independent of RAM — which is why three extra megabytes bought nothing.
+
+*The arithmetic, corrected.* A mounted volume costs **ONE** open file,
+not two: the image file `.MacMount` holds for the length of the mount.
+The Desktop file the Finder opens is not held. So the System, the Finder
+and eight mounts are 1 + 1 + 8 = **10**, which is the whole table, and
+the ninth mount is the one there is no FCB for.
+
+*The measurement.* `cntFCBs` patched from 10 to **30** on a copy of the
+boot disk, everything else identical, `MM_DRVR_MAX_MOUNTS` at 16 so the
+driver would not be the limit: the same Macintosh Plus at the **1 MB
+floor** mounted **SIXTEEN** volumes, drives 7 to 22, all sixteen drawn
+on the desktop and one opened in the Finder — 1 item, 778K available.
+Sixteen was the harness's ceiling, not the machine's. `VERIFIED.md` has
+the run.
+
+*What that means for the alert.* "There isn't enough Finder memory to
+work with the disk" is what the Finder says when a file will not open,
+and it is not about memory at all. The same wording stopped MountImage
+at seven on this machine, which is one FCB earlier — consistent with
+MountImage holding one more file open than we do.
 
 *What this does NOT license is raising `sysz` to buy more volumes.* The
 system heap is not what the ninth mount ran out of, and growing it takes
 from the application zone for no gain.
+
+*And what it does NOT license is patching somebody's boot blocks.* The
+number is in the user's System, not in anything we ship, and writing to
+it would be modifying their machine to buy our own capacity. What the
+measurement licenses is ASKING: the table's length is reachable at run
+time through `FCBSPtr`, so a driver could count the free entries and gate
+its slots on them, which is decision 40's method rather than a new one.
+Whether the answer should differ from machine to machine is decision 40's
+other half, and that one is a choice rather than a measurement.
 
 *Where:* the `sysz` in `mac/mm_cdev.r`; `VERIFIED.md` for the runs and
 for the volume window that shows eight mounted volumes are readable.

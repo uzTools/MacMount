@@ -1377,6 +1377,35 @@ one.** `extfs_destination` asks whether `_FindFolder` is there rather than
 what the system version is, and until this run only one of its branches
 had ever executed.
 
+**Sixteen volumes on a Macintosh Plus, and what the eight was.**
+`MACOS-NOTES.md` had the eight-volume ceiling as the Finder's and its
+cause as a guess. It is the boot blocks' **`cntFCBs`**, a word at offset
+122 of the volume's first 1024 bytes, and on the stock System 6 disk it
+reads **10** — the documented default.
+
+| | System 6.0.8, 1 MB |
+|---|---|
+| stock disk, `cntFCBs` 10 | 8 volumes, the ninth refused by the Finder |
+| the same disk with `cntFCBs` patched to **30** | **16 volumes**, drives 7 to 22 |
+
+Everything else identical, `MM_DRVR_MAX_MOUNTS` raised to 16 so the
+driver could not be the limit — `open -32 16` in the ring, sixteen
+`mount` events, sixteen `Test Volume` icons drawn on the desktop beside
+the boot volume and the image volume, and one of them opened in the
+Finder: 1 item, 7K in disk, 778K available, padlocked. **Sixteen was the
+harness's ceiling, not the machine's.**
+
+*The arithmetic that predicted it.* A mount costs ONE open file — the
+image file `.MacMount` holds — so the System, the Finder and eight mounts
+are exactly the ten the table has. The Desktop file is not held open,
+which is where the old guess of two per volume went wrong.
+
+*Nothing shipping changed.* `MM_DRVR_MAX_MOUNTS` is 8 and the `sysz` is
+20480, as before: the number in those boot blocks belongs to the user's
+System, and decision 40's ceiling is a choice about uniformity rather
+than a limit we had measured wrongly. What the run establishes is that
+the ceiling is now ours to move rather than the machine's.
+
 **The shared extent pool, and what the floor grants because of it.**
 `MMDriver` is one allocation out of the System 6 system heap, made at
 Open and held until the machine restarts, and the mounts used to carry a
