@@ -3366,3 +3366,63 @@ slots on a bare floor with no `sysz` at all. It is not worth it: it
 spends read speed on CD images and half the diagnostic ring — the channel
 that has found most of the faults on the machine — to serve the one
 configuration a two-kilobyte resource request already serves.
+
+## M85 — the refusal the panel can see coming
+
+`OPEN_ITEMS.md` 2.19 had held a UI decision open on purpose: grey Mount
+when the driver has no slot left, or keep the box that says so at the
+point of action. The answer is both, and what settles which one does
+what is not taste — it is which of them can be certain.
+
+**A greyed control makes a claim; an enabled one does not.** An enabled
+button on a Macintosh means "you may try", so a mount that then fails for
+want of File Manager heap breaks no promise and gets its number from the
+box. Grey means "this will fail", and there is exactly one refusal here
+that can be known in advance: with no free slot `mm_drvr_mount` returns
+`fBsyErr` unconditionally. So `mm_mac_mounts_full` answers TRUE only
+where the driver has said so, and answers FALSE for everything it cannot
+establish — no driver, no storage, a reference number that is not ours.
+Speak where it is certain, stay silent everywhere else.
+
+*Which is also the whole of why no COUNT is shown.* "Three left" is a
+positive claim about mounts the File Manager has not been asked about
+yet, and the slots are not what a volume costs: the control blocks and
+buffers come out of the same fixed heap and it does not check its
+allocations. The one value that could be displayed honestly is zero, and
+at zero the greyed button has already said it. The arithmetic is right
+exactly where it adds nothing, and speculative everywhere it would be
+read.
+
+*And the count comes from the driver, never from the rows.* A volume put
+up by MMProbe, or inherited from a visit before this one, holds a slot
+the panel has no row for. Counting its own mounted rows would grey the
+button late — which is the failure mode that matters, since late means a
+button that promises a mount the driver will refuse.
+
+**What it cost, measured rather than assumed:** 42 bytes of 68K text in
+`mm_cdev.o` and 76 in `mm_mac.o`. No system heap and no field in
+`MMDriver` — `maxMounts` and `mount[].inUse` were already there and
+already read from the panel's side of the fence (decision 41), so this
+is a third walk of an array nothing had to grow.
+
+**Run at the floor, on a build asking for no heap growth**, which hands
+Open one slot and makes "full" reachable in a two-image run rather than
+an eight-volume one. The ring says `open -32 1`, one `mount`, then
+`loaded 2` and no second mount: the click on the greyed button did
+nothing and raised nothing. `VERIFIED.md` has the three states and the
+two identical photographs either side of that click.
+
+*What is left, and it is in 2.19 rather than here.* A greyed button is
+SILENT — no beep, no box, no explanation — and decision 3 wants the
+reason beside the control. The shared `say` line costs no pixels and is
+transient; a line of its own is persistent and costs layout in the one
+rectangle sized for System 6. That is a display question and it is open.
+
+*One thing the greying bought immediately.* `--fill` was written never to
+provoke the refusal, because `dismiss` may only be called by a step that
+knows a box is up and the OK point sits over the panel. A click on a
+greyed Mount does nothing, so a capacity run can now be given more images
+than the machine has slots and photograph where it stopped. The cost, so
+that it is not discovered later as a gap: the `fBsyErr` branch is now
+hard to reach on purpose, and what used to exercise that sentence no
+longer does.

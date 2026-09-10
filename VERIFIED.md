@@ -3516,6 +3516,58 @@ displayed a wrapped ring either. And the branch was never in doubt on the
 host: `test_log_tail` has covered it since the ring was written, which is
 why that arithmetic lives in `src/mm_log.c` and not in the app.
 
+## Mount is grey when the driver is full, on the floor
+
+`panel.py --system 6 --fill` with two images, on a Macintosh Plus at the
+1 MB floor, against a build asking for **no heap growth at all** — the
+`sysz` at 16384, which is the toll and nothing over it. The measured
+curve above says that hands Open one slot, and the driver's own ring says
+it did:
+
+```
+open -32 1          one mount slot
+loaded 1 0
+mount 7 1600        A Test.img, raw HFS 800K, on drive 7
+readnow ...         the Finder reading the volume
+loaded 2 0          B Test.img loaded
+readnow 29 0
+```
+
+**There is no second `mount` line, and that is the result.** The run
+clicks Mount on row 1 with the driver full, and nothing happened —
+no mount, and no alert.
+
+Three states, one run:
+
+| the selected row | slot free? | the button |
+|---|---|---|
+| loaded, not mounted | yes | **Mount**, black |
+| the mounted one | no | **Unmount**, black — the direction that gives a slot back is never grey |
+| loaded, not mounted | no | **Mount**, grey |
+
+The photographs either side of the click are byte-identical apart from
+nothing: `panel-sys6-fill-10-row-1-selected.png` and `-11-mounted-2.png`
+show the same panel, so the click on the greyed button neither mounted
+nor raised the box. Before this change that click produced the "Cannot
+mount any more images" alert, which is the state `--fill` was written to
+avoid provoking.
+
+*What this run did NOT do is reach the full state the shipping build
+reaches it at.* The shipped `sysz` asks 4096 and the floor grants eight
+slots, so filling it means eight volumes on a 1 MB machine — which is a
+different question, and `OPEN_ITEMS.md` still has it. The growth was
+lowered to reach "full" cheaply, because what the greying reads is
+`maxMounts` against `inUse` and neither cares what the number is. One
+slot is the same predicate as eight with eight in use, and it is the only
+one the floor can reach in a run of this length.
+
+*And the case that could have gone red did.* A build that greyed Mount
+unconditionally would have failed at the FIRST mount, which succeeded;
+one that never greyed it would have left the alert in shot 11, and shot
+11 is shot 10.
+
+---
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it
