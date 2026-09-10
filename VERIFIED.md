@@ -1400,6 +1400,12 @@ image file `.MacMount` holds — so the System, the Finder and eight mounts
 are exactly the ten the table has. The Desktop file is not held open,
 which is where the old guess of two per volume went wrong.
 
+*And with the panel's whole list mounted*, `MM_DRVR_MAX_MOUNTS` at 24 and
+twenty-four images: **twenty-four volumes at once on the floor**, drives
+7 to 30, which is the desktop full — five columns of five, the boot
+volume, the image volume and the Trash among them.
+`docs/screenshots/desktop-24-volumes.png` is that screen.
+
 *Nothing shipping changed.* `MM_DRVR_MAX_MOUNTS` is 8 and the `sysz` is
 20480, as before: the number in those boot blocks belongs to the user's
 System, and decision 40's ceiling is a choice about uniformity rather

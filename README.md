@@ -61,6 +61,18 @@ once**, on every machine.
 those mounts need as the machine starts up, so until the first restart it
 holds fewer.
 
+![Twenty-four volumes mounted at once on a Macintosh Plus](docs/screenshots/desktop-24-volumes.png)
+
+**That is a Macintosh Plus at the 1 MB floor with twenty-four mounted
+volumes on it**, every one of them an image file on the disk in the
+corner, served through one `DRVR`. It is not what MacMount ships: the
+eight above is a limit of the SYSTEM rather than of this program — a
+mounted volume costs one open file, and the boot blocks of a stock System
+6 allow ten in total, which the System and the Finder have two of. That
+picture is the same machine with the count raised, and it is here because
+where the eight comes from is worth knowing. `MACOS-NOTES.md` has the
+measurement.
+
 **Every mount is read-only, and loading an image locks it.** Loading sets
 the file's own locked bit — the one the Finder's Get Info shows — so the
 image is protected against everything on the machine, not only against

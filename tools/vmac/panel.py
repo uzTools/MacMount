@@ -82,12 +82,18 @@ IMAGE_VOLUME = "MMTest"
 # (MM_PANEL_MAX_IMAGES), and filling the list is the only way to reach
 # the state where Load has nothing left to do.  A run that uses two uses
 # the first two.
+# Twenty-four, which is MM_MAX_IMAGES: the panel's list holds that many
+# rows and the harness could only ever fill sixteen of them.  One letter
+# each and all distinct, because load_nth types the first character to
+# select a row once there are more images than Standard File shows.
 IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img",
                "D Test.img", "E Test.img", "F Test.img",
                "G Test.img", "H Test.img", "I Test.img",
                "J Test.img", "K Test.img", "L Test.img",
                "M Test.img", "N Test.img", "O Test.img",
-               "P Test.img")
+               "P Test.img", "Q Test.img", "R Test.img",
+               "S Test.img", "T Test.img", "U Test.img",
+               "V Test.img", "W Test.img", "X Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target
