@@ -61,21 +61,22 @@ once**, on every machine.
 those mounts need as the machine starts up, so until the first restart it
 holds fewer.
 
-![Twenty-four volumes mounted at once on a Macintosh Plus](docs/screenshots/desktop-24-volumes.png)
+![Thirty-six volumes mounted at once on a Macintosh Plus](docs/screenshots/desktop-full-of-volumes.png)
 
-**That is a Macintosh Plus at the 1 MB floor with twenty-four mounted
-volumes on it** — `Test Vol. A` through `Test Vol. X`, every one an image
-file on the disk in the corner, served through one `DRVR`. The names are
-the point: each is read out of that image's own catalog through its own
-extent map, so twenty-four different names is twenty-four drives serving
-twenty-four files.
+**That is a Macintosh Plus at the 1 MB floor with thirty-six mounted
+volumes on it**, every one an image file on the disk in the corner,
+served through one `DRVR`. The names are the point: each is read out of
+that image's own catalog through its own extent map, so thirty-six
+different names is thirty-six drives serving thirty-six files. The last
+one mounted was opened afterwards and a file copied off it — the bytes
+that landed on the boot disk were that volume's own.
 
-It is not what MacMount ships. The eight above is a limit of the SYSTEM
-rather than of this program — a mounted volume costs one open file, and
-the boot blocks of a stock System 6 allow ten in total, of which the
-System and the Finder hold two. That picture is the same machine with the
-count raised, and it is here because where the eight comes from is worth
-knowing. `MACOS-NOTES.md` has the measurement.
+It is not what MacMount ships, and the eight above is not this program's
+limit either. A mounted volume costs one open file; the boot blocks of a
+stock System 6 allow ten in all, of which the System and the Finder hold
+two. That picture is the same machine with the count raised, and
+thirty-six is where the *harness* stopped rather than the Macintosh.
+`MACOS-NOTES.md` has the measurement.
 
 **Every mount is read-only, and loading an image locks it.** Loading sets
 the file's own locked bit — the one the Finder's Get Info shows — so the

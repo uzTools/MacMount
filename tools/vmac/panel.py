@@ -93,7 +93,11 @@ IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img",
                "M Test.img", "N Test.img", "O Test.img",
                "P Test.img", "Q Test.img", "R Test.img",
                "S Test.img", "T Test.img", "U Test.img",
-               "V Test.img", "W Test.img", "X Test.img")
+               "V Test.img", "W Test.img", "X Test.img",
+               "Y Test.img", "Z Test.img", "0 Test.img",
+               "1 Test.img", "2 Test.img", "3 Test.img",
+               "4 Test.img", "5 Test.img", "6 Test.img",
+               "7 Test.img", "8 Test.img", "9 Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
 # in by default.  System 6 gets 1 MB because that is the floor target
@@ -457,6 +461,22 @@ TRASH = {"4": (478, 312), "6": (478, 312), "7": (463, 300),
          "7.5": (463, 300)}
 
 
+def max_images():
+    """MM_MAX_IMAGES, read out of the header rather than repeated here.
+
+    How many rows the panel holds, and therefore how many images a run
+    may lay down: you can only mount a row you have loaded.  IMAGE_NAMES
+    is longer than this on purpose -- the --wall run raises the constant
+    to find out what a machine can hold -- so this is what says a run has
+    asked for more than the build it is driving can take.
+    """
+    header = os.path.join(REPO, "include", "mm_images.h")
+    for line in open(header):
+        if line.startswith("#define MM_MAX_IMAGES"):
+            return int(line.split()[2])
+    raise SystemExit("panel: no MM_MAX_IMAGES in %s" % header)
+
+
 def max_extents():
     """MM_MAX_EXTENTS, read out of the header rather than repeated here.
 
@@ -799,6 +819,7 @@ def dump_ring(tag, _pid):
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, reactivate_only=False,
              delete_only=False, both_only=False, pool_only=False,
+             wall_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
@@ -1405,7 +1426,24 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             mac.shot("image-volume", settle=2.0)
 
     def pick_file():
-        mac.click(*sf_row(system, rows[0]), count=2)
+        """Choose the first image, by row where the list shows it and by
+        NAME where it does not.
+
+        load_nth has done it this way from the start and this one had not,
+        which was invisible while the images sorted to the top of the
+        volume: the first row was always row 0.  Give them names that sort
+        after something else -- digits, which Standard File puts first --
+        and the click lands past the end of a nine-row list, the box stays
+        open, and every step after it aims at a panel behind it.  The run
+        recovers, because the next step types a name into the box that is
+        still there, so what it costs is exactly one image: the first one,
+        loaded never, and a locked-bit check at the end saying so.
+        """
+        if rows[0] < SF_VISIBLE_ROWS:
+            mac.click(*sf_row(system, rows[0]), count=2)
+        else:
+            mac.type_text(IMAGE_NAMES[0][0])
+            mac.key("Return")
         mac.shot("chosen", settle=3.0)
 
     def write_check():
@@ -1813,6 +1851,37 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("restored-before-unmount", settle=1.0)
         mac.click(*MOUNT_BTN[system])
         mac.shot("icon-arrives", settle=4.0)
+
+    def open_last_mounted():
+        """Open the volume that was mounted LAST, through the File menu.
+
+        Through the MENU rather than by double-clicking a coordinate,
+        because which coordinate that is depends on how many volumes the
+        Finder has laid out and in what order -- and the one thing that
+        is certain is that the volume just mounted is the SELECTED one.
+        File -> Open acts on the selection, so this asks for "the last
+        one" without knowing where it landed.
+        """
+        mac.press(*FILE_MENU[system])
+        mac.move(FILE_MENU[system][0], FILE_MENU[system][1] + 20)
+        mac.shot("file-menu", settle=1.0, park=False)
+        mac.release(*FILE_OPEN[system])
+        mac.shot("last-volume-window", settle=5.0)
+
+    def copy_off_last():
+        """Drag the file out of that window and onto the boot disk.
+
+        The window listing proves the CATALOG was read through this
+        drive's map. The file's own bytes are a different question, and
+        this is what asks it: the Finder reads the data fork through
+        .MacMount and writes it to the boot volume, where the host can
+        read it off the disk image afterwards and compare it with the
+        image the volume was mounted from. Every image carries its own
+        sentence, so what lands says WHICH volume it came out of.
+        """
+        mac.drag(READ_ME_IN_WINDOW[system][0], READ_ME_IN_WINDOW[system][1],
+                 BOOT_DISK[0], BOOT_DISK[1])
+        mac.shot("copied-off", settle=8.0)
 
     def unmount_row_0():
         """Unmount row 0, whose volume is the one BELOW the survivor in
@@ -2574,6 +2643,26 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("load2", choose_second), ("mount2", mount_second_row),
                 ("desktop", both_on_desktop), ("log", log_app)]
 
+    if wall_only:
+        # How many volumes this machine can hold, and whether the last one
+        # is as good as the first.
+        #
+        # Every image loaded and mounted in turn, and no dismiss: a
+        # machine that refuses leaves a modal box, and every step after it
+        # photographs that box, which is this run reporting the wall
+        # rather than hiding it.
+        steps = [("boot", boot), ("apple", apple_menu),
+                 ("panel", control_panel), ("load", load),
+                 ("drive", pick_drive), ("file", pick_file),
+                 ("mount", mount)]
+        for n in range(1, len(rows)):
+            steps.append(("load%d" % (n + 1), load_nth(n)))
+            steps.append(("mount%d" % (n + 1), mount_nth(n)))
+        return steps + [("desktop", all_on_desktop),
+                        ("last", open_last_mounted),
+                        ("copy", copy_off_last),
+                        ("shutdown", shut_down)]
+
     if pool_only:
         # The driver keeps every mount's extents in one pool, and giving a
         # run back COMPACTS it: the extents of every mount above the one
@@ -3054,7 +3143,16 @@ FILE_MENU = {"6": (44, 10), "7": (44, 10), "7.5": (44, 10)}
 NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
 # Open, the second item in that menu, under New Folder.  Read off
 # panel-sys7.5-drop-06-file-menu.
-FILE_OPEN = {"7.5": (44, 46)}
+FILE_OPEN = {"7.5": (44, 46), "6": (44, 46), "7": (44, 46)}
+# The Read Me inside a mounted volume's window, which --wall drags out of
+# it and onto the boot disk.  Read off panel-sys6-fill-*-volume-window.
+# It MOVES between runs -- the window opens where the volume's own
+# Desktop file says, and that is under the volume's icon, which is
+# wherever the Finder put it among however many volumes are up.  Measured
+# at 36 mounted; at 3 it is (140, 164).  A coordinate for the icon in a
+# window whose position is somebody else's arithmetic is the fragile step
+# in this run, and the photograph after it is what says whether it landed.
+READ_ME_IN_WINDOW = {"6": (150, 185), "7": (150, 185)}
 
 # The Finder's Special menu, and Shut Down in it.  Both read off
 # panel-*-special-menu.
@@ -3486,6 +3584,13 @@ def main():
                          "boot in less")
     ap.add_argument("--both", action="store_true",
                     help="load two images and mount BOTH, at the same time")
+    ap.add_argument("--wall", action="store_true",
+                    help="load and mount EVERY image, then open the LAST "
+                         "volume mounted and copy a file off it onto the "
+                         "boot disk.  What it is for is the number nobody "
+                         "has: how many volumes a Macintosh can hold at "
+                         "once, and whether the last one up is as readable "
+                         "as the first")
     ap.add_argument("--pool", action="store_true",
                     help="mount two images, then unmount the FIRST while "
                          "the second is still up, and open the second's "
@@ -3721,8 +3826,13 @@ def main():
     if args.image3:
         sources.extend(args.image3)
     if len(sources) > len(IMAGE_NAMES):
-        raise SystemExit("panel: %d images, and the panel holds %d"
-                         % (len(sources), len(IMAGE_NAMES)))
+        raise SystemExit("panel: %d images, and this file has %d names for "
+                         "them" % (len(sources), len(IMAGE_NAMES)))
+    if len(sources) > max_images():
+        raise SystemExit("panel: %d images, and the panel this run is "
+                         "driving holds %d (MM_MAX_IMAGES) — a row is the "
+                         "only way to mount one"
+                         % (len(sources), max_images()))
     for n, src in enumerate(sources):
         dst = os.path.join(work, "panel-image-%d%s"
                            % (n + 1, os.path.splitext(src)[1]))
@@ -4009,6 +4119,7 @@ def main():
                                    delete_only=args.delete_image,
                                    both_only=args.both,
                                    pool_only=args.pool,
+                                   wall_only=args.wall,
                                    survive_only=args.survive,
                                    drop_only=args.drop,
                                    gallery_only=args.gallery,

@@ -1400,20 +1400,32 @@ image file `.MacMount` holds — so the System, the Finder and eight mounts
 are exactly the ten the table has. The Desktop file is not held open,
 which is where the old guess of two per volume went wrong.
 
-*And with the panel's whole list mounted*, `MM_DRVR_MAX_MOUNTS` at 24 and
-twenty-four images: **twenty-four volumes at once on the floor**, drives
-7 to 30, which is the desktop full — five columns of five, the boot
-volume, the image volume and the Trash among them.
-`docs/screenshots/desktop-24-volumes.png` is that screen.
+*And with the list raised to match*, `MM_MAX_IMAGES` and
+`MM_DRVR_MAX_MOUNTS` at 36 and `cntFCBs` at 48: **thirty-six volumes at
+once on the 1 MB floor** — seven columns of five, the boot volume, the
+image volume and the Trash among them.
+`docs/screenshots/desktop-full-of-volumes.png` is that screen, and
+**thirty-six is where the harness stopped, not the machine**: the images
+are named for one unique first character each so Standard File's
+type-select can reach them, and there are thirty-six of those.
 
 *Each of them its OWN volume*, which is what the picture is really for:
-the twenty-four images carry twenty-four names, `Test Vol. A` to
-`Test Vol. X`, and the Finder draws each one — a name it reads out of
-that image's catalog through that drive's extent map. Crossed maps, or
-every drive serving one file, would draw the same name twenty-four times.
-One of them was opened as well: `Test Vol. A`, 1 item, 7K in disk, 778K
-available, its `Read Me` inside. The other twenty-three are named, not
-opened.
+the images carry thirty-six names, `Test Vol. A` to `Test Vol. Z` and
+`Test Vol. 0` to `Test Vol. 9`, and the Finder draws each one — a name it
+reads out of that image's catalog through that drive's extent map.
+Crossed maps, or every drive serving one file, would draw the same name
+thirty-six times.
+
+**And the LAST one mounted is as readable as the first**, which is the
+half a picture of icons cannot show. `panel.py --wall` opens it through
+File → Open — the menu acts on the selection, so it asks for "the one
+just mounted" without knowing where the Finder put it — and it is
+`Test Vol. 9`, 1 item, 7K in disk, 778K available, its `Read Me` inside.
+Then that file is dragged onto the boot disk, and the host reads it back
+off the disk image afterwards: **27 bytes, `MacMount volume 9 fixture.`**
+Every image carries its own sentence, so what landed says which volume it
+came out of — and a file's data fork is a read the Finder had not already
+cached, which the window listing on its own would not prove.
 
 *Nothing shipping changed.* `MM_DRVR_MAX_MOUNTS` is 8 and the `sysz` is
 20480, as before: the number in those boot blocks belongs to the user's
