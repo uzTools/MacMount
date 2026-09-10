@@ -45,8 +45,19 @@ TEST_DISK = (470, 100)
 ISO_DISK = (470, 156)
 
 # MMProbe at the root of the boot volume, in the window that opens when
-# the boot disk is double-clicked.  Two items: the System Folder and it.
-APP_ICON = (108, 104)
+# the boot disk is double-clicked.  Where that window opens, and what
+# else is at the root, is the System's business and not ours -- these are
+# installer.py's own numbers for the same job.
+APP_ICON = {"6": (108, 104), "7": (415, 310)}
+
+# README.TXT in the volume's own window, which opens in a different place
+# on each System -- and a double-click on empty space is not a failure
+# that shows up anywhere except as a smaller table.
+FILE_ICON = {"6": (52, 122), "7": (35, 88)}
+
+# The ringed OK of "the application is busy or missing".  Return does not
+# dismiss it on System 6.
+OK_BUTTON = {"6": (113, 168), "7": (256, 200)}
 
 
 def main():
@@ -123,7 +134,7 @@ def main():
         #    mount's.
         mac.click(*BOOT_DISK, count=2)
         mac.shot("boot-window", settle=4.0)
-        mac.click(*APP_ICON, count=2)
+        mac.click(*APP_ICON[args.system], count=2)
         mac.shot("probe-phase1", settle=30.0)
 
         # 2. Back at the Finder, with a foreign volume on the desktop.
@@ -134,20 +145,20 @@ def main():
         mac.shot("iso-window", settle=8.0)
 
         if args.open_file:
-            mac.click(52, 122, count=2)
+            mac.click(*FILE_ICON[args.system], count=2)
             mac.shot("iso-file", settle=8.0)
             # The Finder reads the file's type and creator, finds no
             # application for it, and says so -- which is a set of calls
             # and then a modal alert.  Escape does not dismiss it; the
             # ringed OK does, and clicking it is what a hand would do.
             mac.key("Return")
-            mac.click(113, 168)
+            mac.click(*OK_BUTTON[args.system])
             mac.shot("iso-file-dismissed", settle=3.0)
 
         # 4. And read the table back.
         mac.click(*BOOT_DISK, count=2)
         mac.shot("boot-window-2", settle=4.0)
-        mac.click(*APP_ICON, count=2)
+        mac.click(*APP_ICON[args.system], count=2)
         mac.shot("probe-phase2", settle=12.0)
     finally:
         if proc is not None:
