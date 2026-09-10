@@ -964,6 +964,51 @@ its slots on them, which is decision 40's method rather than a new one.
 Whether the answer should differ from machine to machine is decision 40's
 other half, and that one is a choice rather than a measurement.
 
+**HOW MANY A 1 MB PLUS COULD ACTUALLY HOLD IS NOT MEASURED**, and this
+is the arithmetic, the estimate and the run that would settle it. Thirty-
+six have been mounted at once (`VERIFIED.md`); nothing was near giving up.
+
+*What a mounted volume costs the system heap*, which is the term that
+decides it. Structurally at least 800 bytes: an FCB is 94, a System 6 VCB
+is 178, the volume buffer is 512, and our own mount slot is 262. From the
+two runs, each an upper bound because neither was at its wall — 24 mounts
+under 49152 bytes of growth with a 14176-byte block is 1457 a volume, and
+36 under 81920 with 17320 is 1794. Call it a kilobyte and a quarter.
+
+*Three ceilings, and ours is not among them:*
+
+- **about forty, which is the SCREEN.** Thirty-six volumes plus the two
+  disks and the Trash filled seven columns of five on 512 x 342. This one
+  is measured and it is the only one that is. It limits what can be SHOWN
+  and not what can be mounted — nothing in the mounting path needs the
+  desktop, since Standard File reaches images by typed name.
+- **somewhere in the low hundreds, which is the FINDER.** The `sysz`
+  growth comes out of the application zone, where the Finder lives and
+  keeps a record per volume, so every volume is paid for twice out of two
+  pools shrinking toward each other. 150 to 250 is a guess with the cost
+  above behind it and nothing else.
+- **about 342, which is the FORMAT.** A file reference number is a signed
+  16-bit offset into the FCB table and an FCB is 94 bytes, so the table
+  cannot pass 32767: 348 entries, less the System's and the Finder's.
+  That is where the classic "342 open files" comes from. Not measured
+  here, and quoted as arithmetic rather than as ours.
+
+*The run that would settle it:* `cntFCBs` at 100, `sysz` at a few hundred
+kilobytes, `MM_MAX_IMAGES` and `MM_DRVR_MAX_MOUNTS` raised to match, and
+`panel.py --wall` mounting until something says no. **It works past the
+screen**, which is the part worth writing down: `--wall` opens the last
+volume through **File -> Open**, and that menu acts on the SELECTION, so
+it asks for "the one just mounted" without knowing where the Finder drew
+it. Icons off the bottom of the screen are unclickable, not unmounted.
+Past thirty-six the harness needs multi-character type-select in
+`load_nth`, since the images are named for one unique first character
+each and there are thirty-six of those.
+
+*And what it would cost us is nothing*, which is the point of measuring
+it at all: 262 bytes a mount since the extent pool, against a kilobyte
+and a quarter for the volume itself. The driver stopped being the reason
+the number is small.
+
 *Where:* the `sysz` in `mac/mm_cdev.r`; `VERIFIED.md` for the runs and
 for the volume window that shows eight mounted volumes are readable.
 

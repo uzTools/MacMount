@@ -76,7 +76,15 @@ limit either. A mounted volume costs one open file; the boot blocks of a
 stock System 6 allow ten in all, of which the System and the Finder hold
 two. That picture is the same machine with the count raised, and
 thirty-six is where the *harness* stopped rather than the Macintosh.
-`MACOS-NOTES.md` has the measurement.
+
+Where the Macintosh would stop is not known. A volume costs it about a
+kilobyte and a quarter, so the memory should give out somewhere in the
+low hundreds — and the format's own ceiling is **342 open files**, a file
+reference number being a signed 16-bit offset into a table of 94-byte
+entries. Both are arithmetic rather than measurement.
+`MACOS-NOTES.md` has all three numbers and the run that would settle
+them; **the eight and the twenty-four MacMount ships are a choice**
+(decision 40), so that a user gets the same answer on every machine.
 
 **Every mount is read-only, and loading an image locks it.** Loading sets
 the file's own locked bit — the one the Finder's Get Info shows — so the
