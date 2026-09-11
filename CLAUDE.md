@@ -159,7 +159,8 @@ image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
 subchannel), **Mode 2 Form 1 / XA**, **plain Mode 2**, a **2336-byte
 sector** track in either framing, a 524-byte-sector floppy dump, an
 **uncompressed DART**, an **uncompressed NDIF** — including a
-**self-mounting image**, which is one — an **uncompressed
+**self-mounting image**, which is one, and one **cut into segments**,
+which is also one — an **uncompressed
 UDIF** (`.dmg`), a **Nero image** (`.nrg`) of a single-session disc, and a
 **MacBinary wrapper** in front of any of them (the container inside is
 detected as if it were alone).
@@ -247,6 +248,14 @@ the volume is in, and the one `mm_build_map` refuses by name:
 `mm_build_map_ndif` compiles it, and on a Macintosh `mm_mac_container_map`
 is what opens the fork. A chunk of any other kind needs somebody else's
 codec and is refused by method.
+
+**A SEGMENTED NDIF is that same NDIF too, cut into files.** Its data
+forks concatenated are the unsegmented image's, byte for byte, so what
+the platform layer hands the core is a reader over the concatenation and
+nothing below detection is new. Which file is which segment of which
+image is a `bcm#` resource, and the sixteen-byte identifier in it is what
+gathers the set out of a folder — never a name. Decision 47, which also
+says why only the first segment is held open.
 
 **A self-mounting image is that same NDIF and is not a second container,
 which is a thing to know before building one.** An `.smi` is a 68K
@@ -1122,6 +1131,50 @@ and what tells you when a new situation is the same shape.
     application context; `--gc-sections` keeps every byte of it out of the
     `DRVR`, which is unchanged but for one byte of layout. What grew is
     the panel, which is not system heap (decision 43).
+
+47. **An image may arrive in several files, and what it costs is a
+    reader rather than a container.** A segmented NDIF is the same NDIF
+    with its data fork cut up: Apple shipped AppleShare Client 3.8 both
+    ways in one folder, the five segments' forks concatenated are byte
+    for byte its unsegmented twin's, and the two `bcem` resources differ
+    in a version and a flag. So the chunk table is not rewritten, its
+    offsets are offsets into the concatenation, and what the platform
+    layer hands the core is a reader over that. Detection,
+    `mm_ndif_parse`, the file system probe and `mm_compose_map` all run
+    unchanged — there is no segmented branch below detection, which is
+    decision 12 and the reason this cost so little. **Segments are just
+    more extents:** the N files' host runs, appended in segment order,
+    are one `MMFileExtentList` over one disk.
+
+    *Only the FIRST segment is held open, and the file control block
+    table is why.* `cntFCBs` is 10 on a stock System 6 boot disk, the
+    System and the Finder take two, and a mount costs one open file — so
+    eight is the whole machine, a five-segment set held open would spend
+    five of them on one image, and Apple's nineteen-segment set could not
+    be opened at all. Nothing was lost by not holding them: the driver
+    never used the reference number for I/O, since it reads the host disk
+    at composed device offsets. **The driver is unchanged, byte for
+    byte.** What the other segments have instead is written down rather
+    than left to be found — `OPEN_ITEMS.md` part 1.
+
+    *The set is gathered out of ONE FOLDER, by an identifier and never by
+    a name.* `bcm#` carries sixteen bytes written identically into every
+    segment of one image, so a candidate is believed because it carries
+    them — decision 39's rule, that the program may go and look when the
+    check is one the wrong thing cannot pass. Names could not have done
+    it: Apple's own segments are `-2of5.part` in one set and
+    `_02of15.part` in another. One folder also makes "all on one host
+    volume" true by construction, which one map of device offsets
+    requires.
+
+    *And the census says nobody can reach it yet, which is stated so it
+    is not rediscovered as a defect.* All five segmented sets on Apple's
+    mirror are COMPRESSED, and a compressed NDIF is refused by method
+    whether or not it is cut up. What the work reaches today is an
+    uncompressed segmented image, which is one a user makes rather than
+    downloads — and two refusals by name that used to be wrong: a middle
+    segment said "Not a recognised disk image", and segment 1 offered to
+    have itself saved uncompressed, which would not have helped.
 
 ## Cutting a release
 

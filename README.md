@@ -168,6 +168,21 @@ Copy 6 image writes a disk's FREE space as a chunk with no bytes at all —
 which the extent map now describes as zeroes that live nowhere, and reads
 back as the zeroes the disk had.
 
+**And a SEGMENTED image is the NDIF row too.** Disk Copy 6 can cut an
+image into several files, and what it writes is the same image with its
+data fork cut up: the segments concatenated are the whole of it, and the
+block map in the first one is unchanged and describes the concatenation.
+So MacMount gathers the set out of the folder the first segment is in and
+mounts one volume out of all of them. It matches them by the identifier
+every segment carries and never by their names, so they may be called
+anything — what they must be is in one folder, on one disk.
+
+Pick the first segment. Picking a later one gets you told which it is and
+what to pick instead, because a segment that is not the first has no
+block map in it and there is nothing that could be done with it alone.
+Every segmented image anybody published is compressed, so this is for the
+one you cut up yourself.
+
 **A self-mounting image is the NDIF row, not a row of its own.** An
 `.smi` is that same Disk Copy 6 image sitting in the resource fork of a
 68K application instead of a Disk Copy document — the data fork is the

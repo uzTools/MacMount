@@ -61,6 +61,38 @@ anybody noticing.
   optimiser moving the file's blocks under a mounted volume, which is
   true everywhere.
 
+  **AND THE SEGMENTS PAST THE FIRST ARE HELD BY NEITHER**, on every
+  system, which is this same limitation arriving by a different route
+  and is not a thing to fix by holding them open. A segmented image
+  mounts out of N files and `.MacMount` keeps only the first of them
+  open, because `cntFCBs` is 10 on a stock System 6 boot disk and eight
+  open files is the whole machine — five segments would spend five of
+  them and Apple's nineteen-segment set could not be opened at all
+  (decision 47, and `MACOS-NOTES.md` for the measurement). Nor are they
+  locked: decision 35 locks the file the row names, and locking N files
+  while the tick box shows one bit would be exactly the two mechanisms
+  that can disagree which that decision exists to prevent.
+
+  So deleting segment three under a mounted volume frees its blocks and
+  the volume then reads whatever lands there. The panel says what it can
+  — a row reads "3 segments" — and the honest closing of this is not an
+  open file per segment but a check at mount time that nothing here has,
+  which is the same thing the disk optimiser above would need.
+
+- **A segmented image still inside its MacBinary wrappers.** What says a
+  file is a segment is a `bcm#` RESOURCE, and the gather opens the
+  resource fork of each candidate in the folder; a set of `.bin` files
+  as downloaded has empty resource forks, so the siblings are there and
+  are invisible and the first one says "segments are missing".
+
+  Not a defect to fix in place. An uncompressed segmented image is one a
+  user MAKES with Disk Copy 6, where the files have real forks — every
+  segmented image anybody published is compressed and refused by method
+  — so the wrapped case is a set that could not mount anyway. What would
+  reopen it is an uncompressed segmented image distributed as `.bin`,
+  and the fix would be reading the wrapper in two more places: the scan,
+  and where each segment's data fork begins in the concatenation.
+
 - **Compressed images** — a **compressed UDIF**, a **compressed DART**,
   and a **compressed NDIF**. Chunked decompression breaks random access
   without a cache. DART is named rather than left unmentioned because it is the
@@ -346,10 +378,29 @@ directory, and reads nothing past the end of track 1.
 
 *What would close it is not a new geometry.* The map is already several
 extents and the sheet already says where each FILE's track begins, so a
-volume spanning tracks 1 and 2 is two `VExtent`s composed from two files
-— which the driver cannot do, because a mount is one file reference.
-**So the cost is a second open file per mount**, in the driver's block,
-at the floor, which is decision 34's question and not a parser's.
+volume spanning tracks 1 and 2 is two `VExtent`s composed from two files.
+
+**AND THAT IS NO LONGER THE EXPENSIVE PART, which is written out rather
+than quietly corrected.** This item used to say the driver could not do
+it because a mount is one file reference, and that the cost was
+therefore a second open file per mount, in the driver's block, at the
+floor — decision 34's question. Segmented images answered it and the
+answer was the opposite: the driver never uses the image file's
+reference number for anything, because it reads the host disk at
+composed device offsets, so a mount made of N files costs it NOTHING and
+`.MacMount` is unchanged byte for byte (decision 47). The host runs of
+several files, appended in order, are one `MMFileExtentList` and
+`mm_compose_map` does not know the difference.
+
+*So what is actually left is the cue sheet's half.* Each `FILE` in the
+sheet has to be opened and walked for its runs, its runs appended at the
+right offset in the concatenation, and the volume's window taken across
+the join rather than within one track — the same three steps
+`gather_segments` takes, with the sheet saying which files instead of an
+identifier. The one thing segments did not have to solve is where each
+file begins in the volume, because a segmented image's chunk table
+already says; a split rip's does not, and the sheet's addresses are what
+would have to.
 
 *And it may not be worth it.* A disc ripped as ONE `.bin` has all its
 tracks in one file and needs none of this; what the split rip costs is a

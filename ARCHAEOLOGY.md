@@ -235,3 +235,53 @@ starts at byte 558144 of a file whose first 367200 bytes are pregap.
 That was luck, and the limit it does not remove is stated in
 `VERIFIED.md`: `.nrg` is a PC-world format, and how often a Macintosh
 disc arrives as one is still unmeasured.
+
+### The segmented images anybody published are all compressed
+
+Five segmented sets exist on Apple's FTP mirror on the Internet Archive,
+found by walking its `TREE.txt` for `NofM.part` names: AppleShare Client
+3.8 (5 segments), ASIP 6.1 Update (11), Mac OS 9.1 Update (15), System
+7.5.3 (19) and Repl Apps HD 1.1 (4). Segment 1 of each was fetched and
+its `bcem` read. **Every one of them is compressed** — chunk kind 0x83,
+which is ADC or KenCode — so MacMount refuses all five by method,
+segmented or not, and the segment work reaches none of them.
+
+That is the same shape as the `.nrg` census and lands the other way. The
+`.nrg` one found 31 of 33 files wrongly refused and was worth the work
+on its own; this one says the format is worth reading and the corpus is
+not the reason. What it leaves reachable is an image a user cuts up
+themselves with Disk Copy 6, which the fixtures stand in for.
+
+### The folder that settled the format, and the two bytes in it
+
+`AppleShare_Client_3.8` is the one place the mirror holds an image BOTH
+ways: five segments and the whole thing, in the same directory. That is
+what made the format readable without documentation, there being none.
+
+- The five data forks concatenated are **byte for byte** the unsegmented
+  image's, 5654018 of them. Not approximately: exactly, with no header,
+  padding or trailer anywhere in the joins.
+- The two `bcem` resources are both 644 bytes and differ at **two
+  offsets**: 0x01, a version of 12 against 11, and 0x57, the low byte of
+  a long at 0x54 which is 1 on the segmented one and 0 on the twin.
+  Nothing here reads either — the `bcm#` decides — and the fixtures set
+  both so that they are the shape Apple's files are.
+- Every chunk offset in the segmented map is an offset into the
+  concatenation, and the largest reaches 5654018, which is the whole of
+  it.
+
+`bcm#` itself is 24 bytes and was read off all five sets: a segment
+number counting from 1, a count, sixteen bytes that are identical across
+a set and different between sets, and a long that differs per segment —
+a checksum of that segment's fork, which nothing here computes.
+
+### The naming conventions that cannot be derived from
+
+Worth writing down because it removes a tempting half-measure. Apple's
+own segments are named `AppleShare Client 3.8-2of5.part` in one set and
+`Mac OS 9.1 Update_02of15.part` in another — a hyphen against an
+underscore, one digit against two — and segment 1 of a set is sometimes
+`...-1of5.smi` and sometimes just `....smi`. There is no convention to
+derive a sibling's name from, which is why the gather matches on the
+identifier and reads every file in the folder rather than looking for a
+name it expects.

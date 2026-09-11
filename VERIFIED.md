@@ -75,6 +75,10 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
 | a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
+| an NDIF cut into SEGMENTS: one volume out of three files | ✓ | ✓ | ✓ | ✓ and 7.0.1 |
+| a 'bcm#' read, and a set gathered by its identifier and not by name | ✓ | ✓ | ✓ | ✓ |
+| a chunk that straddles a segment cut, served out of two files | ✓ | ✓ | ✓ | ✓ |
+| a segmented image refused by name: a middle segment, a set one short | ✓ | ✓ | ✓ | ✓ |
 | an uncompressed UDIF: a `.dmg` compiled out of its property list | ✓ | ✓ | ✓ | ✓ and 7.0.1, 7.5.3, 8.1, 9.2.2 |
 | a 'mish' block map streamed out of base64, never held | ✓ | ✓ | ✓ | ✓ |
 | a UDIF refused by which chunk: compressed, unreadable map, partitioned | ✓ | ✓ | ✓ | ✓ compressed |
@@ -1377,6 +1381,72 @@ couldn't be created" — and the run stops at its own modal dialog.  The
 volume is mounted behind it.  What opens a file on an NDIF volume is
 MMProbe, which has no Finder in it at all, and did: `Read Me`, and the
 two root items of Apple's.
+
+### One image in three files, at the floor
+
+A segmented NDIF: the same 800K volume as `ndif_800k.bin`, cut into three
+files the way Disk Copy 6 cuts one, with the cuts falling INSIDE chunks
+so that two of them are served out of two files each.  Segment 1 carries
+the `bcem` and a `bcm#`; segments 2 and 3 carry a `bcm#` and nothing
+else, which is what Apple's own do.
+
+| run | system | segments | stream bytes | host runs | extents | result |
+|---|---|---|---|---|---|---|
+| `probe.py --unwrap --segment ×2` | 6.0.8, Plus, **1 MB** | 3 | 5120 | 3 | 9 | `Test Volume`, 1570 blocks, `Read Me` read back |
+| the same | 7.0.1, Plus, 4 MB | 3 | 5120 | 3 | 9 | the same volume, the same file |
+
+`file bytes` reads **1744** in both, which is segment 1 alone and is the
+number worth looking at: the volume is 800K, the stream is 5120 bytes,
+and the file the panel picked is a third of it.  Nine composed extents
+against the seven `ndif_800k.bin` gives — the two extra are the chunks
+that straddle a cut.  62 sampled blocks, 2 seam blocks and 9 gap edges
+all read the same through the File Manager and through the map.
+
+**THE SEGMENTS KEEP THEIR OWN NAMES** in these runs while the image is
+renamed to `Test.img`, so the set has nothing in common but its
+identifier.  That is the run worth making rather than an accident of the
+harness: a gather that matched on names or on numbers would find
+nothing here.
+
+**And the probe's own oracle had to change first, which is worth
+recording because it failed in the direction that looks like a bug.**
+`block_agrees` read its reference bytes from the one open file, so past
+segment 1's 1744 bytes the File Manager side simply failed and the run
+said `RESULT: a block spanning two runs reads wrong` about a mount that
+was correct.  The reference side is a reader now — the open file for an
+ordinary image, the segments for a cut-up one — and the run prints which
+it used.
+
+### A segmented image refused by name, at the floor
+
+Two runs of `tools/vmac/panel.py --system 6 --mem 1M`, photographed:
+
+| what was on the volume | what the panel says |
+|---|---|
+| segments 1 and 2 of 3 | *Disk Copy 6 image: segments are missing. Nothing was loaded. Put every segment in one folder, beside the first.* |
+| segment 2 alone | *Disk Copy 6 image: a segment of a bigger one. Nothing was loaded. Load the first segment: it names the others.* |
+
+Both used to be wrong.  A middle segment has no block map in it at all,
+so it fell through to the raw probe and came back "Not a recognised disk
+image" — the sentence for 64 KB of noise, about four fifths of a working
+image.  And segment 1 with its set incomplete reported a damaged block
+map, offering to have the image saved uncompressed, which would not have
+helped.
+
+**And the whole set through the panel**, on the floor machine and again
+on System 7.0.1 (`--segment ×3`): the row reads `Disk Copy 6,
+uncompressed, HFS, 800K, 3 segments, 3 pieces`, Mount becomes Unmount,
+and `Test Volume` is on the desktop behind it.
+
+The 7.0.1 run is the one that matters beyond the row, and it is there
+for decision 42: that is the tier whose control panel has 3639 bytes of
+stack under it before the Finder's heap begins, and the gather appends
+an `MMFileExtentList` — 776 bytes — once per segment.  It accumulates in
+the workspace rather than in a local for that reason, and this run is
+what says so: the Finder is still standing afterwards, with the volume
+mounted and the panel redrawn.  The volume's WINDOW is unphotographable here for the
+reason the plain NDIF's is, two sections up — no Desktop file, and a
+System 6 Finder that alerts — and MMProbe is what opens a file on it.
 
 ### A self-mounting image, at the floor
 

@@ -1434,7 +1434,16 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
      * the compose will use.  Segment 1's are already there -- the capture
      * walked them before it knew there were others -- so this starts at
      * the second and continues the list.
+     *
+     * THE ACCUMULATOR IS THE WORKSPACE'S AND NOT A LOCAL.  An
+     * MMFileExtentList is 776 bytes on the target and a control panel
+     * has 3639 of stack; decision 42 is about exactly that, and its
+     * failure mode is not an error but the Finder stopping later
+     * somewhere else.  host_file_runs writes into cap->host, so what
+     * this needs is somewhere to keep what is already there, and
+     * MMMacSegments has it.
      */
+    sg->runs = cap->host;
     for (i = 1; i < sg->count; i++) {
         HParamBlockRec hpb;
         FCBPBRec       fcb;
@@ -1442,7 +1451,6 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
         short          saveRef = cap->file.refNum;
         uint32_t       saveBytes = cap->fileBytes;
         uint32_t       saveID = cap->fileID;
-        MMFileExtentList before;
         MMStatus       st;
         uint32_t       k;
 
@@ -1481,7 +1489,6 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
             return kMMErrUnsupported;
         }
 
-        before = cap->host;
         st = host_file_runs(cap, work, hv, dev, geom, route);
         (void)mm_mac_close_file(one->file.refNum);
         one->file.refNum = saveRef;
@@ -1497,22 +1504,20 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
          * of the arithmetic -- and it is what makes the claim exact:
          * segments are just more extents.
          */
-        if (before.count + cap->host.count > MM_MAX_EXTENTS)
+        if ((uint32_t)sg->runs.count + cap->host.count > MM_MAX_EXTENTS)
             return kMMErrFragmented;
         if (cap->host.totalBytes != sg->size[i])
             return kMMErrCorrupt;
 
         for (k = 0; k < cap->host.count; k++) {
-            MMFileExtent e = cap->host.extent[k];
-
-            e.fileOffset += sg->start[i];
-            before.extent[before.count] = e;
-            before.count++;
+            sg->runs.extent[sg->runs.count] = cap->host.extent[k];
+            sg->runs.extent[sg->runs.count].fileOffset += sg->start[i];
+            sg->runs.count++;
         }
-        before.totalBytes += cap->host.totalBytes;
-        cap->host = before;
+        sg->runs.totalBytes += cap->host.totalBytes;
     }
 
+    cap->host = sg->runs;
     if (cap->host.totalBytes != sg->total)
         return kMMErrCorrupt;
     return kMMOk;

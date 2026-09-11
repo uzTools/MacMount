@@ -149,6 +149,22 @@ typedef struct {
      */
     short    openRef;
     uint16_t openIndex;
+    /*
+     * Where the runs of all the segments are accumulated.
+     *
+     * HERE RATHER THAN ON THE STACK, and that is decision 42 rather than
+     * tidiness: an MMFileExtentList is 776 bytes on the target, the
+     * gather appends to it once per segment, and a control panel opening
+     * on System 7.0.1 has 3639 bytes of stack under it before the
+     * Finder's heap begins.  A local would have been most of a fifth of
+     * that, and the failure mode is not an error — it is the Finder
+     * stopping later, somewhere unrelated.
+     *
+     * It costs nothing anywhere it matters: this whole structure is
+     * asked for only after a segmented image has been met, and it comes
+     * out of the application heap.
+     */
+    MMFileExtentList runs;
 } MMMacSegments;
 
 typedef struct {

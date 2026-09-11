@@ -4127,3 +4127,115 @@ has the table.
 including both v1 widths — of which no sample survives anywhere reachable
 (`ARCHAEOLOGY.md`), so v1 is parsed from the format description and has
 never been run against a file somebody else wrote.
+
+## M94 — one image in three files, and the reach that ran out reaching it
+
+**A segmented NDIF is the same NDIF with its data fork cut up**, and the
+evidence is a folder rather than an argument: Apple shipped `AppleShare
+Client 3.8` as five segments AND as one unsegmented image in the same
+directory of its FTP mirror, so the two could be compared. The five data
+forks concatenated are byte for byte the unsegmented image's — 5654018 of
+them, exact — and the two `bcem` resources differ in **two bytes**, a
+version and a flag. The chunk table is not rewritten and its offsets are
+offsets into the concatenation.
+
+So there is no second container and nothing below detection is new.
+`src/mm_segs.c` is a reader over a concatenation, and with one in front
+of it `mm_detect`, `mm_ndif_parse`, the file system probe and
+`mm_compose_map` all run unchanged. **Segments are just more extents**:
+the N files' host runs, appended in segment order, are one
+`MMFileExtentList` over one disk, and `mm_compose_map` does not know the
+bytes came out of five files.
+
+**What says a file is a segment is `bcm#`**, 24 bytes read off Apple's
+own files rather than out of documentation, there being none: a segment
+number, a count, a **16-byte identifier written identically into every
+segment of one image**, and a checksum this reads past. The identifier is
+what makes gathering safe — a candidate found in the folder is believed
+because it carries it, which is decision 39's rule. Names could not have
+done it even if the rule allowed: Apple's own are `-2of5.part` in one set
+and `_02of15.part` in another.
+
+**Only the first segment is held open, and the file control block table
+is why.** `cntFCBs` is 10 on a stock System 6 boot disk and the System
+and the Finder take two, so eight open files is the whole machine: five
+segments would spend five of them on one image and Apple's
+nineteen-segment System 7.5.3 set could not be opened at all. Nothing was
+lost by not holding them — the driver never used the image file's
+reference number for I/O, because it reads the host disk at composed
+device offsets — so **`.MacMount` is unchanged, byte for byte**, and
+there was no floor run to make for it. What the other segments have
+instead is `OPEN_ITEMS.md` part 1, beside the Mac OS 9 limitation it is
+the same shape as.
+
+**It ran at the floor**: `Test Volume` mounted and `Read Me` read back
+out of three files on a Macintosh Plus with 1 MB under System 6.0.8, and
+again on 7.0.1. `file bytes` 1744 against `stream bytes` 5120 is the line
+worth reading — the file the panel picked is a third of the image. Nine
+composed extents against the seven the unsegmented one gives, the two
+extra being chunks that **straddle a cut**; the fixtures cut inside
+chunks on purpose and the host test asserts that they still do, because a
+fixture that drifted onto chunk boundaries would pass everything without
+crossing a seam.
+
+**Two refusals that used to be wrong.** A middle segment has no block map
+in it at all, so it fell through to the raw probe and came back "Not a
+recognised disk image" — the sentence for 64 KB of noise, about four
+fifths of a working image. And segment 1 with its set incomplete reported
+a damaged block map and offered to have the image saved uncompressed,
+which would not have helped. `mm_ndif_parse` returns `kMMErrTruncated`
+rather than `kMMErrCorrupt` for a table that is right about a longer
+stream than it was handed, and the `bcm#` is what tells the two apart.
+
+**The census says nobody can reach this yet, and that is recorded rather
+than glossed.** All five segmented sets on Apple's mirror are COMPRESSED,
+and a compressed NDIF is refused by method whether or not it is cut up.
+What this reaches is an uncompressed segmented image, which is one a user
+MAKES with Disk Copy 6 rather than downloads. The evidence for the format
+therefore comes from real files and the evidence for the code from
+fixtures, and neither is asked to do the other's job.
+
+**And the 68000's PC-relative reach ran out, which M93 had already met
+once.** The cdev is `-mpcrel`, every call is a signed 16-bit
+displacement, and the link failed on `mm_map_locate` calling `__udivsi3`
+at 32776 bytes against a limit of 32767 — **nine bytes**. M93 met the
+same wall and took the other route deliberately: it made `src/mm_nrg.c`
+not need the helper, and left `mac/cdev.ld` untouched, calling a layout
+change the blind shuffle that file warns against.
+
+**This time the layout WAS the fault, and the difference is that there
+was a rule to state afterwards.** `mm_runtime` and the constants sat a
+third of the way into a 55 KB image, so they spent the whole budget
+reaching forwards and almost none reaching back; centring them fixed that
+and uncovered the real constraint, which is that `mm_mac` branches by
+name into thirteen of the core's objects and so has to see both ends of
+the core at once. In FRONT of the core it cannot, at any size. Seven
+kilobytes of parsers that nothing above the core calls now sit in front
+of it, which moves it in far enough — a rule from the call graph, not an
+order that happened to link.
+
+**The margin is 1281 bytes and is measured**, off the disassembly, from
+`mm_mac_container_map` to `mm_build_map_udif`: 31486 against 32767.
+`mac/cdev.ld` says how to re-measure it. The ceiling no arrangement gets
+past is about 64 KB, because everything shared has to be within 32767 of
+both ends at once, and the panel is 57568 bytes with the drag sender.
+**The next feature of this size will meet this again**, and M93's lever —
+make the code not need the far reference — is the one to reach for first.
+
+**The whole-core m68k link is compiled without `-mpcrel` now.** It exists
+to catch a libc dependency in the core (`-ffreestanding`, and the byte
+loops in `mm_bytes.h` turning back into `memcpy`), and at 38 KB the core
+had outgrown a 68000's reach, so it had begun failing on `relocation
+truncated to fit` — which says nothing about dependencies and would have
+been read as this check going off. Position independence is proved where
+it matters and always was: the driver and both cdevs, linked twice at two
+addresses and compared byte for byte.
+
+**And MMProbe's oracle had to change before any of this could be
+believed.** It checks the map by reading each block twice, once the way
+the File Manager would and once the way the driver does — and the first
+of those was a read of the one open file, so past segment 1's 1744 bytes
+it simply failed and the run reported `a block spanning two runs reads
+wrong` about a mount that was correct. The reference side is an
+`MMReader` now, and the run prints which one it used. The oracle failed,
+not the map, and the next person to see that line should check which.
