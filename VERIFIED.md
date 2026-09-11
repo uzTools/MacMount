@@ -1135,7 +1135,14 @@ beside it in the same Internet Archive item and says nothing about this
 file.  What found it is that a track of 2336-byte sectors has a length
 that is a multiple of 2336 and not of 2352 or 2048: `detect_2336`'s own
 modulus guard, run over the Archive's file sizes instead of over a file.
-One hit in 3000 items.
+One hit in 3000 items — and then a second, screened but not
+fetched: *3D Power Games Volume 1* (1997, Electronic Entertainment
+Publishing), 721791296 bytes, 308986 sectors of 2336, whose sector 16 is
+`00 02 03 03 00 02 03 03` then `01 CD001`.  **A different subheader on a
+different pressing**, and the same framing: the halves match, bit 5 is
+clear, and the descriptor is at 8.  That is two independent discs
+agreeing about where the logical block starts, which is one more than a
+fixture can ever supply.
 
 **And the floor ran it** — `tools/vmac/probe.py --extfs`, System 6.0.8 on
 a Macintosh Plus with **1 MB**:
