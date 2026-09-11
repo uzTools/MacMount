@@ -61,14 +61,22 @@ anybody noticing.
   optimiser moving the file's blocks under a mounted volume, which is
   true everywhere.
 
-- **Compressed images** — NDIF, UDIF/`.dmg`, and a **compressed DART**.
-  Chunked decompression breaks random access without a cache, and NDIF's
-  block map lives in the resource fork. DART is named rather than left
-  unmentioned because it is the format a user of these machines is most
-  likely to be holding — it was Apple's own floppy archive format. Being
-  out of scope is not the same as being unexpected; it is refused by
-  name, and the name says which method, because that is the one useful
-  thing left to say about a file nothing here can read.
+- **Compressed images** — UDIF/`.dmg`, a **compressed DART**, and a
+  **compressed NDIF**. Chunked decompression breaks random access without
+  a cache. DART is named rather than left unmentioned because it is the
+  format a user of these machines is most likely to be holding — it was
+  Apple's own floppy archive format. Being out of scope is not the same
+  as being unexpected; it is refused by name, and the name says which
+  method, because that is the one useful thing left to say about a file
+  nothing here can read.
+
+  **An UNCOMPRESSED NDIF is not out of scope either, and it is the one
+  that took a change to the contract.** Its stored chunks are extents and
+  its empty chunks are FILL extents — zeroes, in no file — which is
+  decision 44 and the first thing the map ever said that was not an
+  address. What is refused is a chunk needing a codec, by method, and the
+  block map that says which is a `'bcem'` resource: the only container
+  here compiled out of the resource fork.
 
   **An UNCOMPRESSED DART is not out of scope: it mounts.** DART's third
   method writes each block whole — forty sectors and then their tags —
@@ -225,6 +233,28 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.25 An NDIF of a partitioned disk is refused rather than opened
+
+An uncompressed NDIF mounts, and its partition map is the one thing
+inside one that is not followed.
+
+**Why it is refused rather than wrong.** Choosing a partition moves
+`payloadOffset` and rebuilds the container as a single flat extent, which
+is right for every container whose map is one extent and throws the chunk
+table away for the one whose map is not. So `detect_body` does not ask
+the question of an NDIF at all, and asks it afterwards only to NAME the
+answer: `kMMFormatNDIFPartitioned`, "Disk Copy 6 image of a partitioned
+disk", rather than a volume with no file system in it.
+
+*What would close it* is narrowing a multi-extent map to a byte window —
+cutting the extents that straddle the ends, dropping the ones outside,
+and carrying the skew on the first survivor. That is a general operation
+the cue sheet's window would also have used, and it is perhaps fifty
+lines in `src/mm_map.c`. What stops it being written today is that
+nothing has one to test against: every NDIF here is of a floppy, which is
+what Disk Copy 6 was for, and a synthetic one would be a test of the hand
+that built it (`check-against-the-real-corpus`).
+
 ### 2.24 A volume that spans more than one track
 
 Every CD-i and Video CD title screened for the Mode 2 work carries **one
@@ -297,39 +327,6 @@ a misaligned word, so such a tier buys this project nothing else.
 
 *And it blocks nothing today.* The decoder it would check is not
 written, and the refusal a compressed DART gets is correct and named.
-
-### 2.22 An NDIF that is not wrapped is not named
-
-NDIF — what Disk Copy 6 writes — is refused by name where the file is
-inside a MacBinary wrapper: the resource fork is then bytes of the same
-file, `is_ndif` in `src/mm_detect.c` walks the resource map's type list,
-and a `'bcem'` in it is the block map that says this container has holes
-in it. That is `fixtures/real/DiskCopy6.2.smi.bin`, and
-`fixtures/ndif_800k.bin` is the same shape synthesised — an 800K volume
-that would mount, refused on four characters of resource type, with
-`macbin_rsrc_800k.bin` beside it holding a real resource fork of other
-types and mounting.
-
-**What is left is the file as it sits on a Macintosh.** There the data
-fork is what a reader sees and the resource fork is beside it, where
-nothing in the core can reach — so an unwrapped NDIF is still not NAMED.
-It is no longer mounted wrong: `detect_body` refuses a volume larger than
-the payload behind it (`kMMErrRange`), which is every NDIF with a gap in
-it, since a stored-as-empty chunk shrinks the fork below the volume. So
-the user gets a refusal that is correct and says nothing about NDIF.
-
-*What would close it* is `mm_mac_capture` reading the fork it already has
-the catalog entry for and asking the same question of it. The walk is
-written and takes a reader, so what it needs is a reader over a resource
-fork or the walk taken over a buffer — and a run on a machine, because
-nothing on this one opens a resource fork.
-
-*And what must not be built:* a fill extent. A zero-fill chunk has no
-bytes anywhere in the file, `VExtent` says where volume bytes LIVE, and
-DART's line — in scope where it needs no decoder — is not this line,
-because what is missing here is not a decoder but bytes. The whole chunk
-table is in `PROGRESS.md` M80 and the reasoning in `CLAUDE.md`'s
-out-of-scope paragraph.
 
 ### 2.19 The reason beside a greyed Mount
 

@@ -55,6 +55,9 @@ const char *mm_container_text(MMContainer c)
     case kMMContainerRaw2352:    return "2352-byte CD track";
     case kMMContainerRaw2448:    return "2448-byte CD track";
     case kMMContainerDART:       return "DART image, uncompressed";
+    /* "uncompressed" for DART's reason: the other kind is refused, and a
+       user holding one has to be able to tell which they have. */
+    case kMMContainerNDIF:       return "Disk Copy 6, uncompressed";
     case kMMContainerRaw524:     return "524-byte tagged sectors";
     default:                     return "Unknown format";
     }
@@ -102,9 +105,19 @@ const char *mm_format_text(MMFormatId id)
      * is a word Apple never showed a user: the file came out of Disk Copy
      * 6 and that is what the user has to go back to.  The four letters
      * are in brackets for the one who has met them.
+     *
+     * And there are three of these for the reason there are three DARTs:
+     * an uncompressed one mounts, so a sentence with only the format in
+     * it would read as a statement about Disk Copy 6.  Each says what
+     * stopped — a chunk needing a decoder, a block map that will not
+     * read, and a disk whose partitions we do not follow through one.
      */
     case kMMFormatNDIF:
-        return "Disk Copy 6 image (NDIF), not supported";
+        return "Disk Copy 6 image: its block map is damaged";
+    case kMMFormatNDIFCompressed:
+        return "Disk Copy 6 image: compressed, not supported";
+    case kMMFormatNDIFPartitioned:
+        return "Disk Copy 6 image of a partitioned disk";
     case kMMFormatStuffIt:
         return "StuffIt archive, not a disk image";
     case kMMFormatBinHex:
@@ -170,6 +183,10 @@ const char *mm_format_hint_text(MMFormatId id)
     case kMMFormatDARTFast:
     case kMMFormatDARTBest:
         return "Expand it first: an uncompressed DART mounts.";
+    /* The same two things, and the second is the one a user cannot
+       guess: this program does read Disk Copy 6 images. */
+    case kMMFormatNDIFCompressed:
+        return "Save it uncompressed: Disk Copy 6 can, and that mounts.";
     default:
         return "";
     }

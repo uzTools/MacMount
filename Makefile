@@ -625,6 +625,29 @@ macprobe: macapp
 	    -o build/vmac/probe-macbin-1M.png
 	python3 tools/vmac/probe.py --mem 1M --image fixtures/tag524_800k.img \
 	    -o build/vmac/probe-tag524-1M.png
+	# An uncompressed NDIF, which is the one container whose map is a
+	# RESOURCE and the one that compiles to a map with gaps in it.
+	# Three runs, because they are three different questions: the
+	# wrapped file, where the fork is bytes of the data fork; the same
+	# file unwrapped to two forks, where it is a fork only the File
+	# Manager can open; and Apple's own Disk Copy 6.2 image with its
+	# file deliberately in pieces on the host volume, which is both
+	# kinds of seam at once -- a gap in the container over a run
+	# boundary in the file.
+	#
+	# What each of them adds over the host tests is the gap edges: the
+	# probe reads the block before every gap, its first block and its
+	# last, derived from the map rather than sampled, because a fill
+	# extent's boundaries are 512-aligned and the seam check skips them
+	# (decision 24).
+	python3 tools/vmac/probe.py --mem 1M --image fixtures/ndif_800k.bin \
+	    -o build/vmac/probe-ndif-1M.png
+	python3 tools/vmac/probe.py --mem 1M --unwrap \
+	    --image fixtures/ndif_800k.bin \
+	    -o build/vmac/probe-ndif-forks-1M.png
+	python3 tools/vmac/probe.py --mem 1M --fragment \
+	    --image fixtures/real/DiskCopy6.2.smi.bin \
+	    -o build/vmac/probe-ndif-real-1M.png
 	# A mixed-mode disc, with the cue sheet beside it.  What this adds is
 	# the volume ending where the audio begins: the file is 742K and the
 	# volume is 92 blocks, and the map has to agree with the disk over
@@ -693,6 +716,9 @@ macprobe7: macapp
 	python3 tools/vmac/probe.py --system 7 --fragment \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-sys7-frag-dc42.png
+	python3 tools/vmac/probe.py --system 7 --unwrap \
+	    --image fixtures/ndif_800k.bin \
+	    -o build/vmac/probe-ndif-forks-sys7.png
 	python3 tools/vmac/probe.py --system 7 --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-sys7-iso.png
 

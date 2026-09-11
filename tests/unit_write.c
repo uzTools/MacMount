@@ -89,12 +89,13 @@ static void rw_init(RWDisk *d, uint8_t *data, uint32_t bytes, MMDevice *dev)
 static void mark_touched(const MMExtentMap *map, uint32_t volOffset,
                          uint32_t bytes, uint8_t *touched, uint32_t diskBytes)
 {
+    int fill;
     uint32_t done = 0;
 
     while (done < bytes) {
         uint32_t at, contig, take, i;
 
-        if (mm_map_locate(MM_MAPREF(map), volOffset + done, &at, &contig) != kMMOk)
+        if (mm_map_locate(MM_MAPREF(map), volOffset + done, &at, &contig, &fill) != kMMOk)
             return;
         take = (contig < bytes - done) ? contig : bytes - done;
         for (i = 0; i < take && at + i < diskBytes; i++)

@@ -515,6 +515,113 @@ def build_resource_fork(resources):
     return header + b"\x00" * 240 + data + rmap
 
 
+def ndif_chunks(raw, min_fill=8):
+    """Cut a raw volume into the chunks an NDIF is made of.
+
+    A run of all-zero sectors becomes an EMPTY chunk, which is how Disk
+    Copy 6 stores a disk's free space: no bytes in the file at all.
+    Everything else is stored whole.  Derived from the volume rather than
+    picked, so that what comes back out of the extent map is the raw image
+    byte for byte and the seams fall where the data put them — which is
+    what makes this fixture a test of fill extents rather than a picture
+    of one.
+
+    min_fill keeps a stray zero sector in the middle of the catalog from
+    becoming a chunk of its own: Apple's writer works in runs, and a
+    table with a hundred one-sector chunks in it would be refused for
+    length before it was read."""
+    sectors = len(raw) // 512
+    zero = bytes(512)
+    empty = [raw[i * 512:(i + 1) * 512] == zero for i in range(sectors)]
+
+    chunks, i = [], 0
+    while i < sectors:
+        j = i
+        if empty[i]:
+            while j < sectors and empty[j]:
+                j += 1
+            if j - i >= min_fill:
+                chunks.append((i, NDIF_FILL, j - i))
+                i = j
+                continue
+        # Not a long enough run of zeroes to be worth a gap: swallow it
+        # into the stored chunk that follows.
+        j = i
+        while j < sectors:
+            if empty[j]:
+                k = j
+                while k < sectors and empty[k]:
+                    k += 1
+                if k - j >= min_fill:
+                    break
+                j = k
+            else:
+                j += 1
+        chunks.append((i, NDIF_STORED, j - i))
+        i = j
+    return chunks
+
+
+NDIF_FILL, NDIF_STORED, NDIF_END = 0x00, 0x02, 0xFF
+
+
+def build_bcem(name, raw, chunks):
+    """The 'bcem' resource: NDIF's block map, which is the only thing that
+    says where a chunk's bytes are — and it is in the RESOURCE fork, so a
+    reader looking at the data fork alone sees a plausible raw image and
+    is wrong about everything past the first gap.
+
+    The layout is Apple's own, read off fixtures/real/DiskCopy6.2.smi.bin:
+    a version, the volume's name, its length in sectors at 68, how many
+    entries at 124, and then twelve bytes each of (start sector << 8 |
+    kind), fork offset and byte length.  The table ends with a 0xFF entry
+    whose start sector is the volume's length, which is the one field two
+    parts of the resource have to agree about."""
+    body = bytearray(128)
+    struct.pack_into(">HH", body, 0, 0x000A, 0)
+    nb = name.encode("mac_roman")[:63]
+    body[4] = len(nb)
+    body[5:5 + len(nb)] = nb
+    struct.pack_into(">I", body, 68, len(raw) // 512)
+    struct.pack_into(">I", body, 124, len(chunks) + 1)
+
+    fork, entries = b"", b""
+    for start, kind, span in chunks:
+        if kind == NDIF_FILL:
+            at, length = 0, 0
+        else:
+            at, length = len(fork), span * 512
+            fork += raw[start * 512:(start + span) * 512]
+        entries += struct.pack(">III", (start << 8) | kind, at, length)
+    entries += struct.pack(">III", ((len(raw) // 512) << 8) | NDIF_END,
+                           len(fork), 0)
+    return bytes(body) + entries, fork
+
+
+def build_ndif(name, raw, chunks=None, kinds=None):
+    """A whole NDIF, as a MacBinary file so that both forks survive being
+    a fixture on a machine that has no resource forks.
+
+    kinds replaces the kind byte of the chunk at each index it names,
+    which is how the compressed one is made: a chunk that says it needs a
+    decoder, in a file that is otherwise identical."""
+    if chunks is None:
+        chunks = ndif_chunks(raw)
+    bcem, fork = build_bcem(name, raw, chunks)
+    if kinds:
+        bcem = bytearray(bcem)
+        for index, kind in kinds.items():
+            at = 128 + index * 12
+            word = struct.unpack_from(">I", bcem, at)[0]
+            struct.pack_into(">I", bcem, at, (word & ~0xFF) | kind)
+        bcem = bytes(bcem)
+    return build_macbinary(name, fork, ftype=b"rohd", creator=b"ddsk",
+                           rsrc=build_resource_fork([
+                               (b"bcem", bcem),
+                               (b"vers", b"\x00" * 8),
+                           ]))
+
+
 def build_macbinary(name, data, ftype=b"dImg", creator=b"dCpy", rsrc=b""):
     """A MacBinary III wrapper: 128 bytes of Finder information, the data
     fork, the resource fork, each padded to a multiple of 128.
@@ -1244,23 +1351,36 @@ def main():
                               build_dc42("Test Volume", raw800),
                               rsrc=b"\x00" * 300))
 
-        # An NDIF, which is what Disk Copy 6 writes, and the only entry
-        # on the out-of-scope list that used to MOUNT: the first chunk of
-        # one is stored, so the data fork opens with a real HFS volume and
-        # detection finds a raw image.  What says otherwise is the 'bcem'
-        # block map, and NDIF keeps that in the RESOURCE fork.
+        # An NDIF, which is what Disk Copy 6 writes, and the container
+        # that is one extent for every chunk it stores and one FILL
+        # extent for every chunk it does not.  The chunk table is derived
+        # from the volume — runs of zero sectors become gaps — so what
+        # this file describes is hfs_800k.img byte for byte, with its
+        # free space in no file at all, and a mount of it has to hand
+        # back the same 800K.
         #
-        # The data fork here is the whole 800K volume rather than a
-        # sparse one, deliberately: this file WOULD mount, and would mount
-        # correctly, so nothing but the resource fork can be what refuses
-        # it.  The real thing is fixtures/real/DiskCopy6.2.smi.bin, where
-        # the fork is Apple's and the chunk table has holes in it.
-        #
-        # The 'bcem' body is not a chunk table and does not need to be:
-        # nothing decodes one.  A fill chunk has no bytes in the file at
-        # all, so there is nothing for a VExtent to point at, which is
-        # why the answer is a refusal rather than a parser.
+        # The data fork here is SHORTER than the volume, which is the
+        # whole point of the format and was the whole of what refused it:
+        # read flat, everything past the first gap is the next chunk's
+        # bytes at an offset that looks right.
         write(out_dir, "ndif_800k.bin",
+              build_ndif("Disk Copy 6 Image", raw800))
+
+        # The same file with one chunk saying it needs a decoder.  It
+        # differs from the one above in ONE BYTE — the kind of the second
+        # chunk — so what refuses it cannot be anything but that byte,
+        # and the sentence the panel shows has to name the method rather
+        # than the format: an uncompressed NDIF mounts.
+        write(out_dir, "ndif_800k_compressed.bin",
+              build_ndif("Disk Copy 6 Image", raw800, kinds={1: 0x08}))
+
+        # And an NDIF whose 'bcem' is not a block map at all: twelve
+        # bytes where a hundred and twenty-eight are the header alone.
+        # Named rather than mounted, which is the difference between a
+        # damaged image of a format we read and a file we know nothing
+        # about — and it is the fixture the whole resource-fork walk used
+        # to be tested by, kept for what it still proves.
+        write(out_dir, "ndif_800k_nomap.bin",
               build_macbinary("Disk Copy 6 Image", raw800,
                               ftype=b"rohd", creator=b"ddsk",
                               rsrc=build_resource_fork([

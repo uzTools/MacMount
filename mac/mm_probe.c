@@ -1057,14 +1057,27 @@ static int block_agrees(MMCapture *cap, const MMExtentMap *virt,
     uint32_t fileOffset, contig;
     MMMapRef ref, composed;
     short    k;
+    int      isFill;
 
     mm_map_ref(virt, &ref);
     mm_map_ref(&cap->composed, &composed);
 
-    if (mm_map_locate(&ref, blk * 512u, &fileOffset, &contig) != kMMOk)
+    if (mm_map_locate(&ref, blk * 512u, &fileOffset, &contig, &isFill)
+        != kMMOk)
         return -1;
-    if (file_read_ref(cap->file.refNum, fileOffset, viaFile, 512) != kMMOk)
+    /*
+     * A block the container stores as a gap has no bytes in the file to
+     * compare against, so what it must agree with is zeroes.  Reading
+     * the file anyway would compare the volume against byte zero of the
+     * image, which is the mistake fill extents exist to prevent.
+     */
+    if (isFill) {
+        for (k = 0; k < 512; k++)
+            viaFile[k] = 0;
+    } else if (file_read_ref(cap->file.refNum, fileOffset, viaFile, 512)
+               != kMMOk) {
         return -1;
+    }
     if (mm_transfer_read(&composed, dev, blk, 1, viaDisk,
                          bounce, bounceLen) != kMMOk)
         return -1;
@@ -1874,6 +1887,60 @@ static Boolean probe_two_way_read(MMCapture *cap, MMExtentMap *virt,
             return false;
         }
     }
+
+    /*
+     * And the edges of every GAP, which is the other kind of seam and the
+     * one the sweep above cannot be trusted to reach.
+     *
+     * A container that stores its empty space as a chunk with no bytes in
+     * the file — an uncompressed NDIF — compiles to fill extents, whose
+     * boundaries are always 512-aligned, so the seam loop above skips
+     * every one of them.  Sixty-four samples across a volume would land
+     * on some by luck; what has to be read is the block where the bytes
+     * stop and the block where they start again, and those come out of
+     * the map rather than out of a sample (decision 24).
+     *
+     * Zero everywhere else, which is also worth seeing: it is how a run
+     * says which kind of image it was given.
+     */
+    {
+        uint32_t e, gaps = 0, edges = 0, gapBad = 0, gapFail = 0;
+
+        for (e = 0; e < cap->composed.count; e++) {
+            const VExtent *x = &cap->composed.extent[e];
+            uint32_t       at[3];
+            uint32_t       n = 0, k;
+
+            if (!mm_extent_is_fill(x))
+                continue;
+            gaps++;
+
+            if (x->virtOffset >= 512u)
+                at[n++] = x->virtOffset / 512u - 1u;      /* last of the bytes */
+            at[n++] = x->virtOffset / 512u;               /* first of the gap  */
+            at[n++] = (x->virtOffset + x->byteCount) / 512u - 1u; /* last of it */
+
+            for (k = 0; k < n; k++) {
+                int agree = block_agrees(cap, virt, dev, at[k], viaFile,
+                                         viaDisk, bounce, bounceLen);
+
+                edges++;
+                if (agree < 0)
+                    gapFail++;
+                else if (agree == 0)
+                    gapBad++;
+            }
+        }
+
+                    say2("gaps in the map ", (long)gaps);
+                    say2("gap edges read  ", (long)edges);
+        if (gapBad != 0 || gapFail != 0) {
+            say2("GAP MISMATCHES  ", (long)gapBad);
+            say2("gap read fails  ", (long)gapFail);
+            say("RESULT: a block beside a gap reads wrong");
+            return false;
+        }
+    }
     if (mismatches != 0 || checked == 0) {
         say2("MISMATCHES      ", (long)mismatches);
         say("RESULT: map does not agree with the disk");
@@ -2299,7 +2366,7 @@ static void run(void)
 
     mm_mac_device(&cap, &dev);
 
-    if (mm_build_map(&cap.info, &virt) != kMMOk) {
+    if (mm_mac_container_map(&cap, &work, &virt) != kMMOk) {
         say("could not rebuild the container map");
         mm_mac_capture_close(&cap);
         return;

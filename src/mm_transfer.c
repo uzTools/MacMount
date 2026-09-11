@@ -93,6 +93,7 @@ MMStatus mm_transfer_begin_write(MMTransfer *t, const MMMapRef *map,
                                  void *scratch, uint32_t scratchLen)
 {
     MMStatus st;
+    uint32_t i;
 
     if (!src)
         return kMMErrParam;
@@ -103,6 +104,21 @@ MMStatus mm_transfer_begin_write(MMTransfer *t, const MMMapRef *map,
      */
     if (!dev || !dev->writeBlocks)
         return kMMErrParam;
+    /*
+     * And the same for a map with a fill extent in it: those volume
+     * bytes are in no file, so there is nowhere for a write to them to
+     * land.  Refused for the WHOLE map rather than at the step that
+     * reaches one — a request that happens to miss every gap must not be
+     * the one that decides this is allowed — and it is the only place
+     * the question is asked, at a scan of at most MM_MAX_EXTENTS in
+     * front of a transfer that is about to issue device I/O.
+     */
+    if (map && map->extent) {
+        for (i = 0; i < map->count; i++) {
+            if (mm_extent_is_fill(&map->extent[i]))
+                return kMMErrUnsupported;
+        }
+    }
 
     st = transfer_setup(t, map, dev, vblock, blockCount, scratch, scratchLen);
     if (st != kMMOk)
@@ -117,6 +133,7 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
 {
     const MMDevice *dev;
     uint32_t bs, deviceOffset, contig, chunk, first, skew, blocks;
+    int      fill;
     MMStatus st;
 
     if (!t || !req || !more || !t->map.extent || !t->dev)
@@ -130,16 +147,43 @@ MMStatus mm_transfer_next(MMTransfer *t, MMReadRequest *req, int *more)
     bs  = dev->blockSize;
 
     /*
-     * mm_map_locate stops at the end of a sector's payload and at the end
-     * of an extent, so this follows the image across a 2352-byte track's
-     * ECC fields and across a seam inside a single 512-byte block.
+     * Zeroes first, and as many of them as the map says, until there is
+     * a device read left to hand out or the request is finished.
+     *
+     * A fill run is served here rather than by the caller because there
+     * is nothing for the caller to issue: the bytes are in no file, so
+     * the step is a fill of the destination and the cursor moving on.
+     * Doing it inside the loop keeps the contract the completion routine
+     * relies on — what comes back is either a real request or the end —
+     * and keeps `done` the only position this engine holds.
+     *
+     * A write never reaches this: mm_transfer_begin_write refuses a map
+     * with a fill extent anywhere in it.
      */
-    st = mm_map_locate(&t->map, t->volOffset + t->done, &deviceOffset,
-                       &contig);
-    if (st != kMMOk)
-        return st;
+    for (;;) {
+        /*
+         * mm_map_locate stops at the end of a sector's payload and at the
+         * end of an extent, so this follows the image across a 2352-byte
+         * track's ECC fields and across a seam inside a single 512-byte
+         * block.
+         */
+        st = mm_map_locate(&t->map, t->volOffset + t->done, &deviceOffset,
+                           &contig, &fill);
+        if (st != kMMOk)
+            return st;
 
-    chunk = (contig < t->total - t->done) ? contig : t->total - t->done;
+        chunk = (contig < t->total - t->done) ? contig : t->total - t->done;
+
+        if (!fill)
+            break;
+        if (t->writing)
+            return kMMErrUnsupported;
+
+        mm_zero(t->dest + t->done, chunk);
+        t->done += chunk;
+        if (t->done >= t->total)
+            return kMMOk;
+    }
 
     first = deviceOffset / bs;
     skew  = deviceOffset % bs;

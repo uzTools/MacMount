@@ -20,6 +20,18 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
 
     mm_zero(map, (uint32_t)sizeof(*map));
 
+    /*
+     * One container does not compile out of these numbers, and it is
+     * refused here rather than allowed to produce what they describe.
+     * What they describe is a single flat extent over the data fork —
+     * which is exactly the map that mounted an NDIF correctly up to its
+     * first gap and read somebody else's blocks after it.  A caller that
+     * has not been taught about mm_build_map_ndif gets an error, never a
+     * plausible map.
+     */
+    if (info->container == kMMContainerNDIF)
+        return kMMErrUnsupported;
+
     if (info->dataLength == 0 || (info->dataLength % MM_VBLOCK_BYTES) != 0)
         return kMMErrParam;
     if (info->sectorSize == 0
@@ -95,6 +107,23 @@ static int extent_is_flat(const VExtent *e)
     return e->dataOffset == 0 && e->dataLength == e->sectorSize;
 }
 
+/*
+ * An extent covering volume bytes that are zero and are in no file.
+ *
+ * The sentinel is two fields that are illegal on any other extent — a
+ * sector of no size, holding a payload of no length — so nothing written
+ * before fill extents existed can be mistaken for one, and an extent that
+ * acquired half of it is rejected by mm_map_validate rather than read.
+ *
+ * Note where it is NOT asked: extent_is_flat above is about whether
+ * consecutive payloads abut in the file, which is a question about an
+ * extent that has bytes.  Every caller asks this one first.
+ */
+int mm_extent_is_fill(const VExtent *e)
+{
+    return (e->sectorSize == 0 && e->dataLength == 0) ? 1 : 0;
+}
+
 MMStatus mm_map_validate(const MMExtentMap *map)
 {
     uint32_t i, next = 0, total = 0;
@@ -121,6 +150,31 @@ MMStatus mm_map_validate(const MMExtentMap *map)
          */
         if (e->byteCount > MM_MAX_IMAGE_BYTES)
             return kMMErrRange;
+
+        /*
+         * A fill extent has no geometry and no address, and every field
+         * that would carry one has to be zero.  Checked before anything
+         * below reads those fields, since the whole of what follows is
+         * arithmetic that divides by dataLength.
+         *
+         * Its length is a whole number of volume blocks, because what
+         * produces one is a run of sectors: an extent that ended inside a
+         * block would make the seam between zeroes and bytes fall where
+         * nothing can describe it.
+         */
+        if (mm_extent_is_fill(e)) {
+            if (e->dataOffset != 0 || e->sectorSkew != 0 || e->fileOffset != 0)
+                return kMMErrCorrupt;
+            if ((e->byteCount % MM_VBLOCK_BYTES) != 0)
+                return kMMErrCorrupt;
+            if (e->virtOffset != next)
+                return kMMErrCorrupt;
+            if (e->byteCount > MM_MAX_IMAGE_BYTES - next)
+                return kMMErrRange;
+            next   = e->virtOffset + e->byteCount;
+            total += e->byteCount;
+            continue;
+        }
 
         /* The whole scheme rests on a whole number of 512-byte blocks
            fitting inside each sector's payload. */
@@ -222,12 +276,15 @@ void mm_map_ref(const MMExtentMap *map, MMMapRef *out)
 }
 
 MMStatus mm_map_locate(const MMMapRef *map, uint32_t volOffset,
-                       uint32_t *fileOffset, uint32_t *contigBytes)
+                       uint32_t *fileOffset, uint32_t *contigBytes,
+                       int *isFill)
 {
     uint32_t i;
 
-    if (!map || !map->extent || !fileOffset || !contigBytes)
+    if (!map || !map->extent || !fileOffset || !contigBytes || !isFill)
         return kMMErrParam;
+
+    *isFill = 0;
 
     for (i = 0; i < map->count; i++) {
         const VExtent *e = &map->extent[i];
@@ -239,6 +296,19 @@ MMStatus mm_map_locate(const MMMapRef *map, uint32_t volOffset,
 
         rel         = volOffset - e->virtOffset;
         toExtentEnd = e->byteCount - rel;
+
+        /*
+         * Zeroes, and no address to hand back.  Said before the address
+         * arithmetic rather than after it, because that arithmetic
+         * divides by dataLength and this extent's is zero — which is the
+         * sentinel being a value the formula cannot survive, on purpose.
+         */
+        if (mm_extent_is_fill(e)) {
+            *isFill      = 1;
+            *fileOffset  = 0;
+            *contigBytes = toExtentEnd;
+            return kMMOk;
+        }
         abs         = (uint32_t)e->sectorSkew + rel;
         within      = abs % e->dataLength;
 

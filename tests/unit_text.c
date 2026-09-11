@@ -103,7 +103,7 @@ void test_text(void)
     /* Containers and file systems: two independent facts, two strings,
        shown side by side on one line — so they are checked against half
        the width each. */
-    for (i = 0; i <= (int)kMMContainerRaw524 + 2; i++) {
+    for (i = 0; i <= (int)kMMContainerNDIF + 2; i++) {
         const char *s = mm_container_text((MMContainer)i);
 
         CHECK(strlen(s) > 0);
@@ -399,7 +399,7 @@ void test_text(void)
         char line[256];
         size_t n;
 
-        for (i = 0; i <= (int)kMMContainerRaw524; i++) {
+        for (i = 0; i <= (int)kMMContainerNDIF; i++) {
             int j;
 
             for (j = 0; j <= (int)kMMFSHighSierra; j++) {

@@ -273,7 +273,10 @@ static const struct TestCase kTests[] = {
     { "write",      test_transfer_write },
     { "shadowvol",  test_shadow_volume },
     { "text",       test_text       },
-    { "media",      test_media_kind }
+    { "media",      test_media_kind },
+    { "ndifmap",    test_ndif_map   },
+    { "ndif",       test_ndif_detect },
+    { "ndifread",   test_ndif_round_trip }
 };
 
 int main(int argc, char **argv)

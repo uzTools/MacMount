@@ -137,9 +137,19 @@ volume inside them is then somebody else's to read.
 | Mode 1/2352, whole CD sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Disk Copy 4.2 (1993) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | DART, uncompressed (1993) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| NDIF, uncompressed — Disk Copy 6 (1996) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 2 Form 1 / XA sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+
+**Two of those rows say "uncompressed" and mean it.** A DART or an NDIF
+whose blocks are stored whole is a map away from a raw image; one whose
+blocks need a codec is refused, by method, because the bytes are not in
+the file until something decodes them and nothing may allocate a decoder's
+buffer in driver context. NDIF's other half is that a Disk Copy 6 image
+writes a disk's FREE space as a chunk with no bytes at all — which the
+extent map now describes as zeroes that live nowhere, and reads back as
+the zeroes the disk had.
 
 **The orange is not MacMount's to fix, and it stops at System 7.5.** ISO
 9660 and High Sierra volumes are read by Apple's Foreign File Access and

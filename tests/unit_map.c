@@ -27,6 +27,7 @@ static void make_info(MMImageInfo *info, uint32_t off, uint32_t bytes,
 
 void test_map(void)
 {
+    int fill;
     MMImageInfo info;
     MMExtentMap map;
     uint32_t    off, contig;
@@ -38,29 +39,29 @@ void test_map(void)
     CHECK_EQ(map.count, 1);
     CHECK_EQ(map.totalBytes, 800u * 1024u);
 
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 0);
     CHECK_EQ(contig, 800u * 1024u);          /* the whole image at once */
 
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1599u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1599u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 1599u * 512u);
     CHECK_EQ(contig, 512);
 
     /* Mid-block is a legal question now, and has an answer. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1599u * 512u + 100u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1599u * 512u + 100u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 1599u * 512u + 100u);
     CHECK_EQ(contig, 412);
 
     /* One block past the end is a range error, not a wrapped offset. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1600u * 512u, &off, &contig), kMMErrRange);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1600u * 512u, &off, &contig, &fill), kMMErrRange);
 
     /* ---- Disk Copy 4.2: the same, shifted by the header. ---- */
 
     make_info(&info, 84, 800u * 1024u, 512, 0, 512);
     CHECK_EQ(mm_build_map(&info, &map), kMMOk);
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 84);
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 10u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 10u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 84 + 10 * 512);
 
     /*
@@ -75,31 +76,31 @@ void test_map(void)
     CHECK_EQ(mm_build_map(&info, &map), kMMOk);
     CHECK_EQ(map.totalBytes, 400u * 512u);
 
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 16);
     CHECK_EQ(contig, 2048);                  /* stops at the ECC field */
 
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 512, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 512, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 16 + 512);
     CHECK_EQ(contig, 1536);
 
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 3u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 3u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 16 + 1536);
     CHECK_EQ(contig, 512);
 
     /* The first block of sector 1 is 2352 bytes on, not 2048. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 4u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 4u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 2352 + 16);
     CHECK_EQ(contig, 2048);
 
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 7u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 7u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 2352 + 16 + 1536);
 
     /* Last block of the last sector. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 399u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 399u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 99u * 2352u + 16u + 1536u);
     CHECK_EQ(contig, 512);
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 400u * 512u, &off, &contig), kMMErrRange);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 400u * 512u, &off, &contig, &fill), kMMErrRange);
 
     /* ---- Two extents. ---- */
 
@@ -120,12 +121,12 @@ void test_map(void)
     map.totalBytes = 150u * 512u;
 
     CHECK_EQ(mm_map_validate(&map), kMMOk);
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 99u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 99u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 1000 + 99 * 512);
     CHECK_EQ(contig, 512);                   /* the extent ends here */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 100u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 100u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 900000);
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 150u * 512u, &off, &contig), kMMErrRange);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 150u * 512u, &off, &contig, &fill), kMMErrRange);
 
     /* ---- Maps the driver must not be handed. ---- */
 
@@ -194,17 +195,17 @@ void test_map(void)
     CHECK_EQ(mm_map_validate(&map), kMMOk);
 
     /* The seam block: its first 428 bytes come from the first run... */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 255u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 255u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 84u + 255u * 512u);
     CHECK_EQ(contig, 428);                   /* short, and that is the point */
 
     /* ...and its last 84 from a different place on the disk. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 255u * 512u + 428u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 255u * 512u + 428u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 5u * 1024u * 1024u);
     CHECK_EQ(contig, 512u * 1600u - 130988u);
 
     /* The block after the seam is whole again, in the second run. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 256u * 512u, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 256u * 512u, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 5u * 1024u * 1024u + 84u);
 
     /* A volume that is not a whole number of blocks: the File Manager
@@ -249,19 +250,19 @@ void test_map(void)
 
     /* The last byte before the seam: 511 bytes into payload 3, which
        begins at file 3 * 2352 + 16. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 6655, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 6655, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 3u * 2352u + 16u + 511u);
     CHECK_EQ(contig, 1);
 
     /* The first byte after it, elsewhere on the disk — and the run
        reported is what remains of the payload, 1536 bytes, not a whole
        one.  A short count inside a payload is the new thing here. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 6656, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 6656, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 900000u);
     CHECK_EQ(contig, 2048u - 512u);
 
     /* And the next payload boundary steps over one lot of ECC. */
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 8192, &off, &contig), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 8192, &off, &contig, &fill), kMMOk);
     CHECK_EQ(off, 900000u + 1536u + (2352u - 2048u));
     CHECK_EQ(contig, 2048);
 
@@ -345,5 +346,5 @@ void test_map(void)
     CHECK_EQ(mm_build_map(&info, &map), kMMErrRange);
 
     CHECK_EQ(mm_build_map(NULL, &map), kMMErrParam);
-    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, NULL, &contig), kMMErrParam);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, NULL, &contig, &fill), kMMErrParam);
 }

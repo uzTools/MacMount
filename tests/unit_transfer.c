@@ -290,6 +290,7 @@ void test_transfer(void)
  */
 static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
 {
+    int fill;
     uint8_t         *data, *disk, *expect, *got;
     uint32_t         len, i, chunk, spacing, diskBytes, volBlocks;
     uint8_t          scratch[MM_SCRATCH_MIN];
@@ -373,7 +374,7 @@ static void volume_round_trip(const char *name, int pieces, uint32_t bounce)
         while (done < 512u) {
             uint32_t fileOff, contig, take;
 
-            CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i * 512u + done, &fileOff, &contig),
+            CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i * 512u + done, &fileOff, &contig, &fill),
                      kMMOk);
             take = (contig < 512u - done) ? contig : 512u - done;
             memcpy(expect + i * 512u + done, data + fileOff, take);
@@ -633,6 +634,7 @@ void test_transfer_steps(void)
 static uint32_t seam_round_trip(const char *name, uint32_t splitAt,
                                 uint32_t bounce)
 {
+    int fill;
     uint8_t         *data, *disk, *expect, *got;
     uint32_t         len, i, diskBytes, volBytes, maxSkew = 0;
     uint8_t          scratch[MM_SCRATCH_MIN];
@@ -709,7 +711,7 @@ static uint32_t seam_round_trip(const char *name, uint32_t splitAt,
     for (i = 0; i < volBytes; ) {
         uint32_t fileOff, contig, take;
 
-        CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i, &fileOff, &contig), kMMOk);
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&virt), i, &fileOff, &contig, &fill), kMMOk);
         take = (contig < volBytes - i) ? contig : volBytes - i;
         memcpy(expect + i, data + fileOff, take);
         i += take;

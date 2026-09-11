@@ -104,6 +104,12 @@ def main():
                     help="which stock system image to boot (default 6)")
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMProbe.bin"))
+    ap.add_argument("--unwrap", action="store_true",
+                    help="copy the image as MacBinary rather than as bytes, "
+                         "so it lands on the volume as a TWO-FORK file.  "
+                         "For an NDIF that is the whole question: its block "
+                         "map is a 'bcem' resource, and unwrapped it is in "
+                         "a fork only the File Manager can open")
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("-o", "--out", default="probe.png")
     ap.add_argument("--work", default=None)
@@ -196,7 +202,7 @@ def main():
     boot = os.path.join(work, "probe-boot.hfv")
 
     image_kb = os.path.getsize(args.image) // 1024
-    on_volume = [(args.image, IMAGE_NAME)]
+    on_volume = [(args.image, IMAGE_NAME, args.unwrap)]
     if args.companion:
         # Under its own name, because the file being picked is a cue
         # sheet and the sheet names this one.  MMProbe opens IMAGE_NAME
@@ -281,7 +287,8 @@ def main():
                    check=True)
     print("probe: %s (System %s, %s, %s%s%s)"
           % (args.out, args.system, args.mem, os.path.basename(args.image),
-             (", fragmented" if args.fragment else "")
+             (", unwrapped to two forks" if args.unwrap else "")
+             + (", fragmented" if args.fragment else "")
              + (", deep extents tree" if args.deep_tree else ""),
              (", floppy-sized host" if args.floppy else "")
              + (", deferring host" if args.defer else "")

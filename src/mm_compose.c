@@ -279,20 +279,32 @@ static MMStatus compose_extent(const MMExtentMap *virt, uint32_t index,
     uint32_t done = 0;
     MMMapRef ref;
 
+    /*
+     * A fill extent goes through unchanged, because there is nothing to
+     * compose it against: it names no bytes of the image file, so the
+     * host file's own runs have nothing to say about it.  This is the
+     * one extent that comes out of composition exactly as it went in.
+     */
+    if (mm_extent_is_fill(v))
+        return emit(out, v, v->virtOffset, v->byteCount, 0, 0);
+
     mm_map_ref(virt, &ref);
 
     while (done < v->byteCount) {
         uint32_t fileOffset, contigFile, deviceOffset, runBytes;
         uint32_t within, cover, take;
+        int      fill;
         MMStatus st;
 
         /* Ask the uncomposed map itself rather than repeating its
            arithmetic here; there is one address formula in this library
            and it lives in mm_map_locate. */
         st = mm_map_locate(&ref, v->virtOffset + done, &fileOffset,
-                           &contigFile);
+                           &contigFile, &fill);
         if (st != kMMOk)
             return st;
+        if (fill)
+            return kMMErrCorrupt;      /* asked above; the map changed */
 
         st = mm_extents_locate(host, fileOffset, &deviceOffset, &runBytes);
         if (st != kMMOk)
@@ -371,8 +383,26 @@ MMStatus mm_compose_map(const MMExtentMap *virt, const MMFileExtentList *host,
         for (r = 1; r < out->count; r++) {
             VExtent *prev = &out->extent[w];
             VExtent *cur  = &out->extent[r];
-            uint32_t nextSkew = ((uint32_t)prev->sectorSkew + prev->byteCount)
-                              % prev->dataLength;
+            uint32_t nextSkew;
+
+            /*
+             * Fill extents merge on one condition and never with an
+             * extent that has bytes.  Asked first because everything
+             * below divides by dataLength, which is the sentinel's zero.
+             */
+            if (mm_extent_is_fill(prev) || mm_extent_is_fill(cur)) {
+                if (mm_extent_is_fill(prev) && mm_extent_is_fill(cur)
+                    && prev->virtOffset + prev->byteCount == cur->virtOffset) {
+                    prev->byteCount += cur->byteCount;
+                    continue;
+                }
+                w++;
+                out->extent[w] = *cur;
+                continue;
+            }
+
+            nextSkew = ((uint32_t)prev->sectorSkew + prev->byteCount)
+                     % prev->dataLength;
 
             if (prev->sectorSize == cur->sectorSize
                 && prev->dataOffset == cur->dataOffset

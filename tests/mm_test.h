@@ -177,5 +177,8 @@ void test_transfer_write(void);
 void test_shadow_volume(void);
 void test_text(void);
 void test_media_kind(void);
+void test_ndif_map(void);
+void test_ndif_detect(void);
+void test_ndif_round_trip(void);
 
 #endif /* MM_TEST_H */

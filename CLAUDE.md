@@ -124,6 +124,16 @@ three are describable. `mm_map_locate` returns a short count at the seam
 and `mm_transfer_read` loops on it. The only remaining refusal is running
 out of extents.
 
+**One extent says the opposite thing about its bytes: that they are zero
+and are in no file.** `sectorSize == 0` and `dataLength == 0` — two values
+no other extent may hold, and `mm_map_validate` has always rejected — say
+so, and `mm_map_locate` reports it through a required `isFill` argument
+rather than handing back an address, because a caller that read "nowhere"
+as "byte zero of the file" would serve somebody else's data. The struct
+is the same twenty bytes; the sentinel cost the driver's shared pool
+nothing (decision 44). What reads the map fills its buffer;
+`mm_transfer_begin_write` refuses a map holding one outright.
+
 A format is supported if and only if it compiles down to this map.
 
 **What READS the map takes a base and a count** — `MMMapRef`, being a
@@ -147,8 +157,9 @@ it got there. In the driver today `writeBlocks` is null on every mount.*
 Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
 subchannel), **Mode 2 Form 1 / XA**, a 524-byte-sector floppy dump, an
-**uncompressed DART**, and a **MacBinary wrapper** in front of any of them
-(the container inside is detected as if it were alone).
+**uncompressed DART**, an **uncompressed NDIF**, and a **MacBinary
+wrapper** in front of any of them (the container inside is detected as if
+it were alone).
 
 **Mode 2 Form 1 is a `dataOffset` and nothing else, and what it costs is
 the check rather than the constant.** The payload is the same 2048-byte
@@ -199,16 +210,20 @@ a single extent; a Disk Copy 4.2 image is a single extent past its header.
 **Do not add a "small image fits in RAM" path** — one extent map for every
 size, or the duplication this design exists to avoid comes back.
 
-**Explicitly out of scope:** **NDIF** — what Disk Copy 6 writes —
-UDIF/`.dmg`, and a **compressed DART**. Two of them need chunked
-decompression, which breaks random access without a cache. NDIF is out
-whether or not it is compressed, and that is not the DART line moved:
-NDIF stores a disc's empty space as a chunk with **no bytes in the file
-at all**, so there is nothing for a `VExtent` to point at, and an
-uncompressed one mounts correctly up to its first gap and reads somebody
-else's data after it. A fill extent is not the answer. Its block map is
-in the **resource fork**, which is where it is recognised in order to be
-refused.
+**NDIF is in scope where it needs no decoder, which is the DART line and
+one thing more.** What Disk Copy 6 writes is chunks: a chunk stored whole
+is an extent, and a chunk holding a disk's free space is written as
+EMPTY, with no bytes in the file at all — which is not a decoder missing
+but bytes missing, so it took a **fill extent** to describe (decision
+44). Its block map is a `'bcem'` **resource**, so this is the one
+container compiled out of the resource fork rather than out of the bytes
+the volume is in, and the one `mm_build_map` refuses by name:
+`mm_build_map_ndif` compiles it, and on a Macintosh `mm_mac_container_map`
+is what opens the fork. A chunk of any other kind needs somebody else's
+codec and is refused by method.
+
+**Explicitly out of scope:** UDIF/`.dmg` and a **compressed DART**. Both
+need chunked decompression, which breaks random access without a cache.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel
@@ -955,6 +970,38 @@ and what tells you when a new situation is the same shape.
     Foreign File Access or MFS File Access names the installer, which is
     decision 3's rule: the reason goes next to the thing that cannot
     happen.
+
+44. **When the bytes are not in the file and are known anyway, the map
+    says so — and it says it inside an extent, never beside one.** An
+    uncompressed NDIF stores a disk's free space as a chunk with no bytes
+    in the file at all. That was the reason NDIF was refused for eighty
+    milestones, and the reason was right about the danger: read flat, such
+    a file mounts correctly up to its first gap and then hands back the
+    next chunk's bytes at offsets that look right — decision 19 by yet
+    another route, and the one format that arrived at it through a
+    SUCCESS rather than a refusal.
+
+    *What changed is only who the rule was protecting.* "A fill extent is
+    not the answer" stood while the answer was "refuse the format", and
+    what it forbade was pointing `fileOffset` at bytes that are not the
+    volume's. It did not follow that the map cannot SAY a run is zeroes,
+    and saying it is what the whole format cost: `mm_map_locate` gains an
+    out-parameter, `mm_transfer_next` fills the buffer instead of issuing
+    a read, and `mm_compose_map` passes such an extent through untouched,
+    because the host file's own runs have nothing to say about bytes it
+    does not hold.
+
+    *A sentinel and not a field*, which is decision 20's move again: the
+    unit changed rather than a structure appearing beside it.
+    `sectorSize` and `dataLength` of zero were already illegal, so
+    `VExtent` is the twenty bytes it was, `MM_MAX_EXTENTS` costs what it
+    cost, and the floor pays only for the code — **178 bytes of `DRVR`**,
+    measured, which is what decision 34 says to measure before believing.
+
+    *And what a fill extent must never become is a decoder.* The line is
+    still DART's — whether the volume's bytes are in the file, or are
+    known without being anywhere. A zero-fill chunk is known. A
+    compressed chunk is not, and is refused by method.
 
 ## Cutting a release
 

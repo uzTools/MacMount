@@ -91,6 +91,104 @@ void mm_mac_reader(MMCapture *cap, MMReader *r)
     r->read = mac_file_read;
 }
 
+/*
+ * The image file's RESOURCE fork, opened for as long as it takes to read
+ * a block map out of it.
+ *
+ * One container keeps its map there — NDIF, which is what Disk Copy 6
+ * writes — and on a Macintosh that fork is a second stream of the same
+ * file rather than bytes of it.  Nothing in the core can reach it, so
+ * this is the platform layer handing it over as an ordinary reader, read
+ * through the same PBRead at the same offsets as the data fork.
+ *
+ * It is opened and closed inside the capture rather than kept: the fork
+ * is wanted for a detection and a compile, and the file that has to stay
+ * open for the life of a mount is the DATA fork, which holds the volume.
+ *
+ * Failure is not an error.  A file with no resource fork, a fork that
+ * will not open, a volume that has opinions — all of them mean the same
+ * thing here, which is that there is no block map to be had and the
+ * image is whatever its data fork says it is.
+ */
+static int open_rsrc_fork(short vRefNum, long dirID, const unsigned char *name,
+                          MMMacFile *file, MMReader *r)
+{
+    HParamBlockRec hpb;
+    FCBPBRec       fcb;
+
+    file->refNum = 0;
+
+    hpb.ioParam.ioCompletion = 0;
+    hpb.ioParam.ioNamePtr    = (StringPtr)name;
+    hpb.ioParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID    = dirID;
+    hpb.ioParam.ioPermssn    = fsRdPerm;
+    hpb.ioParam.ioMisc       = 0;
+    if (PBHOpenRFSync(&hpb) != noErr)
+        return 0;
+    file->refNum = hpb.ioParam.ioRefNum;
+
+    fcb.ioNamePtr = 0;
+    fcb.ioVRefNum = 0;
+    fcb.ioRefNum  = file->refNum;
+    fcb.ioFCBIndx = 0;
+    if (PBGetFCBInfoSync(&fcb) != noErr) {
+        (void)mm_mac_close_file(file->refNum);
+        file->refNum = 0;
+        return 0;
+    }
+
+    r->ctx  = file;
+    r->size = (uint32_t)fcb.ioFCBEOF;
+    r->read = mac_file_read;
+    return 1;
+}
+
+/*
+ * Compile the container's map, which for one container means going back
+ * to the resource fork for it.
+ *
+ * Here rather than beside mm_build_map in the core, and here rather than
+ * twice, because it is the only question in this program whose answer
+ * depends on a fork the core cannot open: the capture asks it, and so
+ * does MMProbe, which rebuilds the map after the capture has finished
+ * because a map is not kept for the life of a mount.
+ *
+ * The map is out->, the working buffer is the caller's, and nothing is
+ * allocated — this runs in application context, but it runs on the
+ * panel's stack, which is somebody else's (decision 42).
+ */
+MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
+                              MMExtentMap *out)
+{
+    MMReader  reader, rsrcReader;
+    MMMacFile rsrcFile;
+    MMStatus  st;
+
+    if (!cap || !work || !out)
+        return kMMErrParam;
+
+    if (cap->info.container != kMMContainerNDIF)
+        return mm_build_map(&cap->info, out);
+
+    mm_mac_reader(cap, &reader);
+
+    /* A MacBinary wrapper carries the resource fork as bytes of the data
+       fork, so the file is already open and there is nothing to open. */
+    if (cap->info.ndifMapInDataFork)
+        return mm_build_map_ndif(&cap->info, &reader, work->scratch,
+                                 sizeof(work->scratch), out);
+
+    if (!open_rsrc_fork(cap->vRefNum, cap->dirID, cap->name, &rsrcFile,
+                        &rsrcReader))
+        return kMMErrIO;
+
+    st = mm_build_map_ndif(&cap->info, &rsrcReader, work->scratch,
+                           sizeof(work->scratch), out);
+    (void)mm_mac_close_file(rsrcFile.refNum);
+    return st;
+}
+
 void mm_mac_device(MMCapture *cap, MMDevice *d)
 {
     d->ctx        = &cap->disk;
@@ -1262,8 +1360,20 @@ static MMStatus capture_image(short vRefNum, long dirID,
     }
 
     if (cap->cueState != kMMCueUsed) {
-        st = mm_detect(&reader, work->scratch, sizeof(work->scratch),
-                       &work->detect, &cap->info);
+        MMMacFile rsrcFile;
+        MMReader  rsrcReader;
+        int       haveRsrc;
+
+        haveRsrc = open_rsrc_fork(vRefNum, dirID, name, &rsrcFile,
+                                  &rsrcReader);
+
+        st = mm_detect_forks(&reader,
+                             haveRsrc ? &rsrcReader : (const MMReader *)0,
+                             work->scratch, sizeof(work->scratch),
+                             &work->detect, &cap->info);
+
+        if (haveRsrc)
+            (void)mm_mac_close_file(rsrcFile.refNum);
         if (st != kMMOk)
             return st;
     }
@@ -1280,7 +1390,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
     {
         MMExtentMap *virt = &work->detect.map;
 
-        st = mm_build_map(&cap->info, virt);
+        st = mm_mac_container_map(cap, work, virt);
         if (st != kMMOk)
             return st;
 

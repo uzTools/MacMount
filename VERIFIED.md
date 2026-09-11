@@ -71,6 +71,12 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | Mode 2 Form 1 / XA, told from plain Mode 2 and from Form 2 | ✓ | ✓ | ✓ | ✓ |
 | 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
+| an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ |
+| a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
+| Apple's own Disk Copy 6.2 image, compiled and read through | ✓ | ✓ | — | ✓ |
+| an NDIF refused by which chunk: compressed, damaged map, partitioned | ✓ | ✓ | ✓ | · |
+| a fill extent: zeroes where the file has no bytes, and no read issued | ✓ | ✓ | ✓ | ✓ |
+| a write refused for the whole map because one extent is a gap | ✓ | ✓ | ✓ | · |
 | cue sheets: several `FILE`s, track lengths, pregaps | ✓ | ✓ | ✓ | ✓ |
 | a picked file recognised as cue text, by content | ✓ | ✓ | ✓ | ✓ |
 | the image the sheet names, opened and mounted | — | — | ✓ | ✓ |
@@ -1099,6 +1105,68 @@ made by discs rather than by reasoning.
 bytes of skew does not error: it produces legible garbage. The file's own
 text, in somebody else's bytes, is what says `dataOffset` 24 is right on a
 disc nobody here authored.
+
+### An uncompressed NDIF, on a Macintosh Plus at the 1 MB floor
+
+The container whose map is a resource, and the first one to compile to a
+map with **gaps** in it — extents that say "these volume bytes are zero
+and are in no file" (decision 44).  Four runs of `tools/vmac/probe.py`,
+System 6.0.8 on a Macintosh Plus with 1 MB, all four mounting and reading
+the volume's root.
+
+| run | file bytes | host runs | extents | gaps | result |
+|---|---|---|---|---|---|
+| `ndif_800k.bin`, wrapped | 5888 | 1 | 7 | 3 | `Test Volume`, 1570 blocks, `Read Me` read back |
+| the same, **unwrapped to two forks** | 5120 | 1 | 7 | 3 | the same volume, map out of the RESOURCE fork |
+| `fixtures/real/DiskCopy6.2.smi.bin` | 955136 | 1 | 4 | 2 | `Disk Copy 6.2`, 3982 blocks, its two root items |
+| the same, **fragmented** | 955136 | 8 | 11 | 2 | the same, five runs out of the overflow B-tree |
+
+**The two-fork run is what closed `OPEN_ITEMS.md` 2.22.** Copied with
+`hcopy -m` it lands as a Macintosh file rather than a MacBinary document:
+its data fork is 5120 bytes where the wrapped one is 5888, and the
+`'bcem'` is in a fork only the File Manager can open — `open_rsrc_fork`
+in `mac/mm_mac.c`.  The map came out identical to the wrapped one.
+System 7.0.1 on the same Plus does it too.
+
+**The fragmented run is both kinds of seam at once**: a host file in
+eight runs, five of them found by walking the extents overflow tree, laid
+over a container map with two gaps in it.  Eleven extents, and the volume
+still agrees with the disk block for block.
+
+**What makes these more than a sample: `gap edges read`.** The probe's
+sweep is 64 blocks across the volume and would land on a gap boundary
+only by luck, and a fill extent's boundaries are always 512-aligned, so
+the seam check skips every one of them.  So the probe derives them from
+the map — the last block before a gap, the first block of it, and its
+last block — and reads those explicitly: 9, 9, 6 and 6 of them in the
+four runs above, and 0 for every other image, which is decision 24.
+
+**The asynchronous path served a gap, which is the one that had to be
+looked for.** The probe's async read takes one block at the middle of the
+volume: block 1000 of the 800K image and 2530 of Apple's, and both of
+those fall inside the long free-space chunk.  `ioActCount` 512, async
+mismatches 0 — so a completion routine at interrupt time crossed a run
+with no device read behind it, on a 68000.
+
+**And the floor paid for it.** The write path once stopped `.MacMount`
+installing at 1 MB (decision 34); this grew the `DRVR` by 178 bytes, 6353
+to 6531, and it still installs, mounts and serves reads with the Finder
+resident.
+
+**Through the panel, on the same machine**, `tools/vmac/panel.py --system 6`
+loaded `ndif_800k.bin` from Standard File and mounted it: the row reads
+`MacBinary, Disk Copy 6, uncompresse…` with `…, uncompressed, HFS, 800K`
+on the line under the buttons — one sentence over two lines, which is what
+`split_line` is for — and Mount becomes Unmount with the locked box
+ticked.  **What that run cannot photograph
+is the volume's window**, for the reason the stored DART's could not:
+`prime_desktop_file` understands a raw image and a Disk Copy 4.2 one, so
+an NDIF gets no Desktop file, and a System 6 Finder meeting a read-only
+volume without one alerts — "Please unlock the disk … the desktop file
+couldn't be created" — and the run stops at its own modal dialog.  The
+volume is mounted behind it.  What opens a file on an NDIF volume is
+MMProbe, which has no Finder in it at all, and did: `Read Me`, and the
+two root items of Apple's.
 
 ## The control panel
 

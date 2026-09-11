@@ -407,6 +407,18 @@ OSErr mm_mac_lock_image(const MMCapture *cap);
 /* The two injected interfaces, rebuilt from a capture.  Both point into
    *cap, so it must not move while either is in use. */
 void mm_mac_reader(MMCapture *cap, MMReader *r);
+
+/*
+ * The container's map, compiled from a capture.
+ *
+ * mm_build_map for every container but one; NDIF keeps its block map in
+ * the resource fork, which the core cannot open, so this is where that
+ * fork is reopened for as long as it takes to read one.  A caller that
+ * used mm_build_map directly would get kMMErrUnsupported for that
+ * container rather than a wrong map, which is the point of it refusing.
+ */
+MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
+                              MMExtentMap *out);
 void mm_mac_device(MMCapture *cap, MMDevice *d);
 
 /*

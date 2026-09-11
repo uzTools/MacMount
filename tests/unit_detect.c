@@ -369,24 +369,19 @@ void test_detect(void)
 
     /*
      * And the same file again with one resource type changed to 'bcem',
-     * which is an NDIF.
+     * which is what makes it an NDIF: a different container, out of the
+     * same 128 bytes of wrapper and the same kind of fork.  What the two
+     * prove together is that the answer comes from walking the type list
+     * and not from searching a fork for four characters.
      *
-     * Its data fork is the whole 800K volume and would mount — the two
-     * fixtures differ in four characters of resource type and nothing
-     * else — so the refusal can only be coming from the resource fork.
-     * That is the case the real Disk Copy 6.2 image cannot make on its
-     * own: that one has a size gap as well, and either could be what
-     * caught it.
-     *
-     * The container and the file system are still reported, because they
-     * are still true: what is wrong with an NDIF is not what detection
-     * found but what it cannot see — the chunks the file stores as gaps.
+     * Everything else about NDIF is in unit_ndif.c, including the round
+     * trip that reads the volume back out of it.
      */
     if (fixture_exists("ndif_800k.bin")) {
-        CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL),
-                 kMMErrUnsupported);
+        CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL), kMMOk);
         CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
-        CHECK_EQ(info.refused, kMMFormatNDIF);
+        CHECK_EQ(info.container, kMMContainerNDIF);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
         CHECK_EQ(info.fs, kMMFSHFS);
     }
 
@@ -690,6 +685,7 @@ void test_detect_false_positives(void)
  */
 static void volume_matches(const char *name, const char *reference)
 {
+    int fill;
     uint8_t    *data, *ref, *got;
     uint32_t    len, refLen, done;
     uint8_t     scratch[MM_SCRATCH_MIN];
@@ -717,7 +713,7 @@ static void volume_matches(const char *name, const char *reference)
     for (done = 0; done < map.totalBytes; ) {
         uint32_t fileOff, contig, take;
 
-        CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig), kMMOk);
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig, &fill), kMMOk);
         take = contig;
         if (take > map.totalBytes - done)
             take = map.totalBytes - done;
@@ -811,6 +807,7 @@ void test_detect_geometry(void)
  */
 static void volume_matches_big(const char *name, const char *reference)
 {
+    int fill;
     static uint8_t   bufA[8192], bufB[8192];
     static MMExtentMap mapA, mapB;
     uint8_t     scratch[MM_SCRATCH_MIN];
@@ -840,8 +837,8 @@ static void volume_matches_big(const char *name, const char *reference)
     for (done = 0; ok && done < mapA.totalBytes && done < mapB.totalBytes; ) {
         uint32_t offA, offB, contigA, contigB, take;
 
-        if (mm_map_locate(MM_MAPREF(&mapA), done, &offA, &contigA) != kMMOk
-            || mm_map_locate(MM_MAPREF(&mapB), done, &offB, &contigB) != kMMOk) {
+        if (mm_map_locate(MM_MAPREF(&mapA), done, &offA, &contigA, &fill) != kMMOk
+            || mm_map_locate(MM_MAPREF(&mapB), done, &offB, &contigB, &fill) != kMMOk) {
             mm_test_fail(__FILE__, __LINE__,
                          "%s against %s: no extent at %lu", name, reference,
                          (unsigned long)done);
@@ -1049,6 +1046,7 @@ static MMStatus detect_with_cue(const char *binName, const char *cueName,
 static void cue_volume_matches(const char *binName, const char *cueName,
                                const char *reference)
 {
+    int fill;
     uint8_t    *data, *ref, *got;
     uint32_t    len, refLen, done;
     uint8_t     scratch[MM_SCRATCH_MIN];
@@ -1086,7 +1084,7 @@ static void cue_volume_matches(const char *binName, const char *cueName,
     for (done = 0; done < map.totalBytes; ) {
         uint32_t fileOff, contig, take;
 
-        CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig), kMMOk);
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig, &fill), kMMOk);
         take = contig;
         if (take > map.totalBytes - done)
             take = map.totalBytes - done;
@@ -1620,36 +1618,77 @@ void test_detect_real(void)
      * so 'BD' lands at byte 1024, the name reads out, and detection
      * returned kMMOk for a raw image holding HFS — right about the bytes
      * it had looked at and wrong about everything past the file's first
-     * gap.  The MDB says the volume is 2070528 bytes where the file has
-     * 954368.
+     * gap.  The MDB says the volume is 2070528 bytes where the FORK has
+     * 954368, and the difference was never missing data: the 'bcem'
+     * chunk table has a zero-fill chunk of 2185 sectors against the
+     * MDB's drFreeBks of 2185, which is how NDIF stores empty space.
      *
-     * The difference is NOT missing data: the file's 'bcem' chunk table
-     * has a zero-fill chunk of 2185 sectors against the MDB's drFreeBks
-     * of 2185, which is how NDIF stores empty space.  So what was wrong
-     * was that NDIF was not recognised — OPEN_ITEMS.md 2.22 has the
-     * whole table and why a fill extent is not the answer.
-     *
-     * Refused BY NAME, from the resource fork's type list, which is why
-     * the wrapper still has to be read: this is the only route to a
-     * resource fork that does not go through a Macintosh.
+     * So this is Apple's own file, mounting, and it is the sample that
+     * says the block map was read the way Disk Copy 6 wrote it rather
+     * than the way the fixture generator writes one.  Four extents out
+     * of six chunks: the first two stored chunks abut in the fork and
+     * become one, then the free space, then the alternate MDB — which
+     * lands at volume offset 2072576, exactly 1024 bytes from the end of
+     * an HFS volume, and that is the number no misreading of the table
+     * produces by accident.
      */
     if (fixture_exists("real/DiskCopy6.2.smi.bin")) {
+        static MMExtentMap map;
+        MMReader           r;
+        FileImage          fi;
+        uint8_t            scratch[MM_SCRATCH_MIN];
+
         CHECK_EQ(detect_fixture("real/DiskCopy6.2.smi.bin", &info, &len),
-                 kMMErrUnsupported);
+                 kMMOk);
         CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
-        CHECK_EQ(info.refused, kMMFormatNDIF);
-        CHECK(strlen(mm_format_text(info.refused)) > 0);
+        CHECK_EQ(info.container, kMMContainerNDIF);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.fs, kMMFSHFS);
         CHECK_EQ(len, 955136);
-        /*
-         * What it would have said, still true and now unreachable: the
-         * volume is more than twice the payload.  Kept as the reason the
-         * refusal matters — the size gap is what a mounted one would have
-         * read past — and as the input the catch-all in detect_body would
-         * have caught this file with, had it not been named first.
-         */
-        CHECK_EQ(info.payloadBytes, 954368);
+        CHECK_STR(info.volName, "Disk Copy 6.2");
+
+        /* The volume is more than twice the fork, which is the whole of
+           what this format does and the whole of what refused it. */
+        CHECK_EQ(info.payloadBytes, 2073600);
+        CHECK_EQ(info.ndifDataBytes, 954368);
         CHECK_EQ(info.fsBytes, 2070528);
-        CHECK(info.fsBytes > info.payloadBytes);
+        CHECK(info.fsBytes <= info.payloadBytes);
+
+        if (file_reader_open(&fi, "real/DiskCopy6.2.smi.bin", &r)) {
+            CHECK_EQ(mm_build_map_ndif(&info, &r, scratch, sizeof(scratch),
+                                       &map), kMMOk);
+            CHECK_EQ(map.count, 4);
+            CHECK_EQ(map.totalBytes, 2073600);
+            CHECK_EQ(map.extent[0].byteCount, 953856);
+            CHECK_EQ(map.extent[0].fileOffset, MM_MACBINARY_HEADER_BYTES);
+            CHECK_EQ(mm_extent_is_fill(&map.extent[1]), 1);
+            CHECK_EQ(map.extent[1].byteCount, 1118720);
+            CHECK_EQ(map.extent[2].virtOffset, 2073600 - 1024);
+            CHECK_EQ(map.extent[2].byteCount, 512);
+            CHECK_EQ(mm_extent_is_fill(&map.extent[3]), 1);
+
+            /* And the alternate MDB really is there, read through the
+               map: 'BD' at the volume offset HFS puts it at. */
+            {
+                uint32_t off, contig;
+                int      fill;
+                uint8_t  blk[512];
+
+                CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 2073600 - 1024, &off,
+                                       &contig, &fill), kMMOk);
+                CHECK_EQ(fill, 0);
+                CHECK_EQ(r.read(r.ctx, off, blk, 512), kMMOk);
+                CHECK_EQ(blk[0], 0x42);
+                CHECK_EQ(blk[1], 0x44);
+
+                /* And the middle of the disk is a gap, which is where a
+                   flat reading handed back the next chunk's bytes. */
+                CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1048576, &off,
+                                       &contig, &fill), kMMOk);
+                CHECK_EQ(fill, 1);
+            }
+            file_reader_close(&fi);
+        }
     }
 
     /* ---- The CD-ROMs, which are here to answer what SIZE does. ---- */

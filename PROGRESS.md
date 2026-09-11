@@ -3549,3 +3549,95 @@ skew. One flipped byte at sector 40000 is caught at volume offset
 `VERIFIED.md` has the rows; what is still unmeasured — a Form 2 sector
 inside a mounted volume, and a real XA disc above the Plus — is in its
 "Never run anywhere".
+
+## M87 — the chunk that is not in the file, and the extent that says so
+
+An uncompressed NDIF mounts. It had been on the out-of-scope list since
+the first commit, and for eighty milestones the reason was right: read
+flat, a Disk Copy 6 image mounts correctly up to its first gap and then
+hands back the next chunk's bytes at offsets that look right — M80 is
+where that was found and named, and it is the only format that arrived at
+decision 19 through a SUCCESS.
+
+**What was in the way was one sentence, and it turned out to be two
+claims.** "A fill extent is not the answer" forbade pointing `fileOffset`
+at bytes that are not the volume's, which stands. It did not follow that
+the map cannot SAY a run is zeroes — and a zero-fill chunk's bytes are
+known, they are simply nowhere, which is the other side of DART's line
+rather than a move of it. Decision 44 is the reversal and what forced it.
+
+**The sentinel is `sectorSize == 0` and `dataLength == 0`**, two values
+`mm_map_validate` has rejected since the beginning, so nothing written
+before this can be mistaken for a fill extent. `VExtent` is the same
+twenty bytes, `MM_MAX_EXTENTS` costs what it cost, and the driver's
+shared pool is untouched — decision 42's three places, and this lands in
+none of them.
+
+**What it cost the floor is 178 bytes of `DRVR`**, 6353 to 6531, and that
+is code rather than structure: `mm_map_locate` gains an `isFill`
+out-parameter it must be handed (a caller that could ignore it would read
+byte zero of the image), `mm_transfer_next` fills the destination and
+issues no device read, and `mm_transfer_begin_write` refuses a map with a
+gap anywhere in it rather than at the step that reaches one. **Not yet
+run at the 1 MB floor**, which is what decision 34 asks for before a
+growth is believed; `VERIFIED.md` has it as `·`.
+
+**The block map is a resource, which is the other half.** NDIF keeps its
+chunk table in a `'bcem'`, so this is the one container compiled out of
+the resource fork. `mm_ndif_find_map` walks the fork's type list — the
+walk M80 wrote to REFUSE with, now reading the resource behind it — and
+`mm_ndif_parse` compiles the table. `mm_build_map` refuses
+`kMMContainerNDIF` by name so that no caller can get the flat extent its
+numbers would otherwise describe, and `mm_build_map_ndif` is what
+compiles it.
+
+**On a Macintosh the fork is a second stream of the file**, which the
+core cannot open, so `mm_detect_forks` takes a second reader and
+`open_rsrc_fork` in `mac/mm_mac.c` supplies one. `OPEN_ITEMS.md` 2.22
+wanted exactly that and is deleted. One function answers "compile this
+container's map" for the panel and for MMProbe — `mm_mac_container_map` —
+because the probe rebuilds the map after the capture has closed the fork.
+
+**Every field is checked against what it must continue**, which is
+decision 22 arriving in a resource: each chunk starts where the last one
+stopped, a stored chunk's byte length is exactly the sectors it claims, a
+zero-fill chunk claims none, the bytes are inside the data fork, the
+table ends with the end marker, and that marker's sector is the sector
+count the header states — two numbers the file writes in different
+places, which is what catches a resource being read as something it is
+not. Ten near-miss tables in `tests/unit_ndif.c`, each the good one with
+a single field changed.
+
+**Apple's own file is the measurement.** `fixtures/real/DiskCopy6.2.smi.bin`
+compiles to four extents out of six chunks — the first two stored chunks
+abut in the fork and merge, then 1118720 bytes of gap, then one 512-byte
+chunk, then a gap. That chunk lands at volume offset 2072576, which is
+1024 bytes from the end of an HFS volume: it is the ALTERNATE MDB, it
+reads `BD`, and no misreading of the table puts it there by accident. The
+volume is 2073600 bytes against a data fork of 954368.
+
+**And the round trip is the test that could have gone red.**
+`ndif_800k.bin` is a new fixture whose chunk table is derived from
+`hfs_800k.img` — runs of zero sectors become gaps — so the volume read
+back out of it has to be that image byte for byte, free space included.
+Seven chunks, four transitions, a 1569-sector gap. It is read through the
+composed map with the file scattered across a synthetic disk at four
+split points, in three-block reads and then again as the pairs of blocks
+either side of every seam (decision 24), and the map is required to
+contain gaps before any of it counts.
+
+**What is refused is refused by which**, since they are different things
+to have gone and done: `kMMFormatNDIFCompressed` for a chunk needing a
+codec — one byte away from the fixture that mounts, so nothing else can
+be what refuses it — `kMMFormatNDIF` for a `'bcem'` that will not parse,
+and `kMMFormatNDIFPartitioned` for an NDIF of a partitioned disk, which
+is `OPEN_ITEMS.md` 2.25 and needs a multi-extent map narrowed to a
+window.
+
+**And the floor ran it.** Four runs on a Macintosh Plus with 1 MB under
+System 6.0.8, one more under 7.0.1: the synthetic NDIF wrapped and then
+unwrapped to two forks, Apple's Disk Copy 6.2 image, and that image with
+its own file in eight runs on the host volume — 11 extents over 2 gaps,
+mounted, and the Finder-less shell reading its root. The driver is 178
+bytes bigger and still installs at the floor, which is what decision 34
+asks for before a growth is believed. `VERIFIED.md` has the table.

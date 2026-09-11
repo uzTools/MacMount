@@ -167,6 +167,23 @@ const char *mm_status_text(MMStatus st);
  *
  * The volume as a whole is always a whole number of 512-byte blocks; it
  * is only the seams between extents that may fall inside one.
+ *
+ * A FILL EXTENT says the opposite thing about its bytes: they are zero,
+ * and they are nowhere in the file.  An uncompressed NDIF stores a disk's
+ * free space as a chunk with no bytes behind it at all, so there is
+ * nothing for fileOffset to point at — and the extent that covers it says
+ * so by carrying sectorSize == 0 and dataLength == 0, two values no
+ * ordinary extent may hold and mm_map_validate has always rejected.  It
+ * is a sentinel rather than a field: VExtent is the twenty bytes it was,
+ * so the driver's shared pool and every map-sized structure cost exactly
+ * what they cost before (decisions 34 and 42).
+ *
+ * mm_map_locate reports one through isFill instead of handing back an
+ * address, because the one thing that must not happen is a caller reading
+ * "no bytes anywhere" as "byte zero of the file".  What reads the map
+ * fills its buffer rather than issuing a read; what WRITES the map
+ * refuses a map holding one outright, in mm_transfer_begin_write, rather
+ * than at the step that reaches it.
  */
 typedef struct {
     uint32_t virtOffset;   /* first byte of the volume this extent covers */
@@ -281,7 +298,15 @@ typedef enum {
     kMMContainerRaw2352,       /* .bin, sync + header + payload + ECC      */
     kMMContainerRaw2448,       /* the same, plus 96 bytes of subchannel    */
     kMMContainerRaw524,        /* floppy dump with each sector's tag bytes */
-    kMMContainerDART           /* DART, every block stored: header + tags  */
+    kMMContainerDART,          /* DART, every block stored: header + tags  */
+    /*
+     * NDIF, every chunk stored or empty.  The only container whose map is
+     * not in the bytes the volume is in: it is a 'bcem' resource, so what
+     * compiles this one is the resource fork and not the data fork.  An
+     * empty chunk becomes a fill extent, which is the whole of what this
+     * format cost the contract.
+     */
+    kMMContainerNDIF
 } MMContainer;
 
 /*
@@ -325,14 +350,20 @@ typedef enum {
     kMMFormatDARTBest,      /* LZHUF                                       */
     kMMFormatUDIF,          /* .dmg, 'koly' trailer                        */
     /*
-     * NDIF, which is Disk Copy 6's own format and the only thing on the
-     * out-of-scope list that MOUNTED rather than being refused: its first
-     * chunk is stored, so an HFS master directory block lands where one
-     * belongs and detection finds a raw image.  What is out of scope is
-     * not a decoder but the contract — a zero-fill chunk has no bytes
-     * anywhere in the file, and VExtent says where volume bytes LIVE.
+     * NDIF, and these are the three ways one does not reach a volume.  An
+     * UNCOMPRESSED NDIF is not here at all — it mounts, and is a container
+     * rather than a refusal, since a chunk stored whole is an extent and a
+     * chunk stored as empty is a fill extent.  These are the ones holding
+     * a chunk nothing here can address, a block map that will not parse,
+     * and a disk whose partition map we do not follow through a chunk map.
+     *
+     * The shape is DART's above, for the same reason: once one method
+     * mounts, the bare word "NDIF" in a refusal reads as a statement about
+     * the format rather than about this file.
      */
-    kMMFormatNDIF,          /* Disk Copy 6, 'bcem' block map in the fork   */
+    kMMFormatNDIF,          /* an NDIF whose 'bcem' will not parse         */
+    kMMFormatNDIFCompressed,/* a chunk that needs a decoder                 */
+    kMMFormatNDIFPartitioned,/* an NDIF of a disk with a partition map      */
     kMMFormatStuffIt,
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
@@ -739,6 +770,29 @@ typedef struct {
 
     uint8_t       embeddedHFSPlus;      /* HFS wrapper; out of scope       */
     uint8_t       bothEndianMismatch;   /* ISO 9660 LSB and MSB disagreed  */
+
+    /*
+     * Where the 'bcem' block map is, for the one container that does not
+     * keep its map in the bytes the volume is in.  Nine bytes rather than
+     * the chunk table itself: an MMImageInfo is carried for the life of a
+     * row and copied at every capture, and a table sized by MM_MAX_EXTENTS
+     * in it is the resident-structure decision 42 says to make on purpose
+     * rather than by accident.  So mm_build_map_ndif reads the resource
+     * again at mount time, which is also righter — Mount captures again,
+     * and the file may have changed since it was loaded (decision 40).
+     *
+     * ndifMapInDataFork says which reader the two offsets are for: a
+     * MacBinary wrapper carries the resource fork as bytes of the same
+     * file, and an NDIF sitting on a Macintosh has it beside the data
+     * fork where only the platform layer can open it.
+     */
+    uint32_t      ndifMapOffset;
+    uint32_t      ndifMapBytes;
+    uint32_t      ndifDataBytes;   /* the DATA fork, which payloadBytes is
+                                      not: that one is the volume, and an
+                                      NDIF's volume is longer than its
+                                      fork by every gap in it */
+    uint8_t       ndifMapInDataFork;
 } MMImageInfo;
 
 /*
@@ -819,6 +873,25 @@ MMStatus mm_detect(const MMReader *r, void *scratch, uint32_t scratchLen,
                    MMDetectWork *work, MMImageInfo *info);
 
 /*
+ * The same, for a file whose resource fork is beside it rather than
+ * inside it.
+ *
+ * One container keeps its map in the resource fork, and on a Macintosh
+ * that fork is a second stream of the same file which only the platform
+ * layer can open.  So the core takes a second reader over it, and mm_detect
+ * is this with none.  Nothing else in detection looks at it: a resource
+ * fork is not evidence about a container in general, and a type and
+ * creator are a claim anybody can copy onto a file.
+ *
+ * rsrc may be null, may have no bytes, and is ignored outright where the
+ * file turns out to be MacBinary-wrapped — there the fork inside the
+ * wrapper is the one that describes the image.
+ */
+MMStatus mm_detect_forks(const MMReader *r, const MMReader *rsrc,
+                         void *scratch, uint32_t scratchLen,
+                         MMDetectWork *work, MMImageInfo *info);
+
+/*
  * The same, over a window of the file rather than over all of it.
  *
  * mm_detect is this with the window worked out from a wrapper, if there
@@ -842,8 +915,73 @@ MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
 /* Extent map                                                          */
 /* ------------------------------------------------------------------ */
 
-/* Compile a detection result into the map the driver consumes. */
+/*
+ * Compile a detection result into the map the driver consumes.
+ *
+ * Every container but one compiles to a single extent out of the numbers
+ * in MMImageInfo alone.  An NDIF does not — its map is a resource — so
+ * this refuses kMMContainerNDIF by name and mm_build_map_ndif is what
+ * compiles that one.  Refused rather than quietly producing the flat
+ * extent those numbers would describe, which is the map that mounted an
+ * NDIF correctly right up to its first gap.
+ */
 MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map);
+
+/*
+ * The same, for a container whose map is in the resource fork.
+ *
+ * rsrc is the reader the offsets in info are for: the image file itself
+ * where info->ndifMapInDataFork says the fork is inside a MacBinary
+ * wrapper, and a reader over the resource fork where it does not.  The
+ * caller knows which because it is the caller that handed detection the
+ * same pair.
+ *
+ * scratch must be at least MM_SCRATCH_MIN bytes.  kMMErrFragmented when
+ * the block map holds more chunks than a map has room for, which is
+ * decision 19's refusal and not a truncated volume.
+ */
+MMStatus mm_build_map_ndif(const MMImageInfo *info, const MMReader *rsrc,
+                           void *scratch, uint32_t scratchLen,
+                           MMExtentMap *map);
+
+/* ------------------------------------------------------------------ */
+/* NDIF                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Where the 'bcem' resource's bytes are inside a resource fork, found by
+ * walking the resource map's type list.
+ *
+ * A type list rather than a search for four characters: the difference is
+ * a fork that HAS a 'bcem' and one that merely contains those bytes.
+ * kMMErrNotFound is the ordinary answer for every image that is not an
+ * NDIF, and is a verdict rather than a failure.
+ */
+MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
+                          void *scratch, uint32_t scratchLen,
+                          uint32_t *mapAt, uint32_t *mapBytes);
+
+/*
+ * Compile a 'bcem' block map into the virtual extent map.
+ *
+ * buf is the resource's own bytes and len its length; dataBase is where
+ * the data fork begins in the reader the map's offsets will be used
+ * against (128 inside a MacBinary wrapper, 0 on a Macintosh), and
+ * dataBytes is how long that fork is.
+ *
+ * Every chunk is checked against what it must continue — its start sector
+ * against where the previous one stopped, its byte length against the
+ * sectors it claims, its bytes against the end of the fork — because a
+ * chunk table read wrongly is another disk's data at offsets that look
+ * right, which is decision 22 arriving in a resource.
+ *
+ * kMMErrUnsupported with *refused set names the NDIF that parses and
+ * cannot be addressed: a compressed chunk.  kMMErrCorrupt is a map that
+ * contradicts itself, and the caller names it kMMFormatNDIF.
+ */
+MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
+                       uint32_t dataBase, uint32_t dataBytes,
+                       MMExtentMap *map, MMFormatId *refused);
 
 /* Reject a map the driver could not walk safely: unsorted, overlapping,
    dataLength not a multiple of 512, a sector that runs past its own size,
@@ -864,11 +1002,25 @@ MMStatus mm_map_validate(const MMExtentMap *map);
  * caller loops on *contigBytes and must not assume it is a multiple of
  * 512 — mm_transfer_read is the reference implementation of that loop.
  *
+ * *isFill is 1 where the run is a fill extent's: *fileOffset is then
+ * meaningless, *contigBytes is how many zero bytes follow, and the caller
+ * produces them itself.  It is a required argument and not an optional
+ * one, so that no caller can be written that does not decide what to do
+ * about it — a caller that ignored it would read byte zero of the image
+ * and hand back somebody else's data, which is decision 19 arriving
+ * through the one function that must not get this wrong.
+ *
  * Pure, allocation-free and reentrant; this is the one function that runs
  * in driver context.
  */
 MMStatus mm_map_locate(const MMMapRef *map, uint32_t volOffset,
-                       uint32_t *fileOffset, uint32_t *contigBytes);
+                       uint32_t *fileOffset, uint32_t *contigBytes,
+                       int *isFill);
+
+/* Whether an extent covers volume bytes that are zero and are not in the
+   file — sectorSize and dataLength both zero.  One question asked in one
+   place, rather than the sentinel written out at each of them. */
+int mm_extent_is_fill(const VExtent *e);
 
 /* ------------------------------------------------------------------ */
 /* Where the image file physically lives                               */

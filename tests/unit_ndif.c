@@ -1,0 +1,486 @@
+/*
+ * unit_ndif.c — the container whose map is in the resource fork, and the
+ * fill extents it is the only source of.
+ *
+ * The test that matters is the round trip at the bottom.  It takes the
+ * NDIF fixture, scatters it across a synthetic disk the way a fragmented
+ * host volume would, composes the map, reads the whole volume back
+ * through exactly the code the driver runs — and compares every byte
+ * against hfs_800k.img, which is the disk the fixture generator cut into
+ * chunks.  A fill extent has to hand back the free space that is in no
+ * file at all, or the two differ.
+ *
+ * Everything above it is the block map refusing to be read wrongly.  A
+ * chunk table mis-parsed is another part of the disk at an offset that
+ * looks right, so the interesting cases here are the tables that nearly
+ * work.
+ */
+
+#include "mm_test.h"
+
+static MMDetectWork g_dw;
+
+/* ------------------------------------------------------------------ */
+/* A block map, built by hand                                          */
+/* ------------------------------------------------------------------ */
+
+#define BCEM_MAX_ENTRIES 80
+#define BCEM_BYTES       (128u + BCEM_MAX_ENTRIES * 12u)
+
+typedef struct {
+    uint8_t  buf[BCEM_BYTES];
+    uint32_t len;
+    uint32_t entries;
+} Bcem;
+
+static void bcem_begin(Bcem *b, uint32_t sectors)
+{
+    memset(b, 0, sizeof(*b));
+    b->buf[1]   = 0x0A;                       /* version, as Apple wrote it */
+    b->buf[68]  = (uint8_t)(sectors >> 24);
+    b->buf[69]  = (uint8_t)(sectors >> 16);
+    b->buf[70]  = (uint8_t)(sectors >> 8);
+    b->buf[71]  = (uint8_t)sectors;
+    b->len      = 128;
+}
+
+static void bcem_entry(Bcem *b, uint32_t start, uint8_t kind, uint32_t at,
+                       uint32_t bytes)
+{
+    uint8_t *e = b->buf + b->len;
+    uint32_t word = (start << 8) | kind;
+
+    if (b->entries >= BCEM_MAX_ENTRIES)
+        return;
+    e[0] = (uint8_t)(word >> 24); e[1] = (uint8_t)(word >> 16);
+    e[2] = (uint8_t)(word >> 8);  e[3] = (uint8_t)word;
+    e[4] = (uint8_t)(at >> 24);   e[5] = (uint8_t)(at >> 16);
+    e[6] = (uint8_t)(at >> 8);    e[7] = (uint8_t)at;
+    e[8] = (uint8_t)(bytes >> 24); e[9] = (uint8_t)(bytes >> 16);
+    e[10] = (uint8_t)(bytes >> 8); e[11] = (uint8_t)bytes;
+    b->len += 12;
+    b->entries++;
+    b->buf[124] = (uint8_t)(b->entries >> 24);
+    b->buf[125] = (uint8_t)(b->entries >> 16);
+    b->buf[126] = (uint8_t)(b->entries >> 8);
+    b->buf[127] = (uint8_t)b->entries;
+}
+
+/* A table that is correct, so that every test below can be one change
+   away from it: four sectors stored, four empty, four stored. */
+static void bcem_good(Bcem *b)
+{
+    bcem_begin(b, 12);
+    bcem_entry(b, 0,  0x02, 0,    2048);
+    bcem_entry(b, 4,  0x00, 0,    0);
+    bcem_entry(b, 8,  0x02, 2048, 2048);
+    bcem_entry(b, 12, 0xFF, 4096, 0);
+}
+
+void test_ndif_map(void)
+{
+    Bcem        b;
+    MMExtentMap map;
+    MMFormatId  refused;
+
+    /* ---- The table that works, and what it compiles to. ---- */
+
+    bcem_good(&b);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused), kMMOk);
+    CHECK_EQ(refused, kMMFormatUnknown);
+    CHECK_EQ(map.count, 3);
+    CHECK_EQ(map.totalBytes, 12u * 512u);
+    CHECK_EQ(mm_extent_is_fill(&map.extent[0]), 0);
+    CHECK_EQ(mm_extent_is_fill(&map.extent[1]), 1);
+    CHECK_EQ(mm_extent_is_fill(&map.extent[2]), 0);
+    CHECK_EQ(map.extent[1].virtOffset, 2048);
+    CHECK_EQ(map.extent[1].byteCount, 2048);
+    /* A fill extent carries no address and no geometry: the sentinel is
+       the whole of it, and mm_map_validate requires the rest to be zero. */
+    CHECK_EQ(map.extent[1].fileOffset, 0);
+    CHECK_EQ(map.extent[1].sectorSize, 0);
+    CHECK_EQ(map.extent[1].dataLength, 0);
+    CHECK_EQ(map.extent[1].sectorSkew, 0);
+    CHECK_EQ(map.extent[2].fileOffset, 2048);
+
+    /* The data fork's base is added to every stored chunk, which is what
+       a MacBinary wrapper's 128 bytes arrive as. */
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 128, 4096, &map, &refused), kMMOk);
+    CHECK_EQ(map.extent[0].fileOffset, 128);
+    CHECK_EQ(map.extent[2].fileOffset, 128 + 2048);
+
+    /* ---- Two stored chunks that abut become one extent. ---- */
+
+    bcem_begin(&b, 12);
+    bcem_entry(&b, 0,  0x02, 0,    2048);
+    bcem_entry(&b, 4,  0x02, 2048, 4096);
+    bcem_entry(&b, 12, 0xFF, 6144, 0);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 6144, &map, &refused), kMMOk);
+    CHECK_EQ(map.count, 1);
+    CHECK_EQ(map.extent[0].byteCount, 6144);
+
+    /* Two empty chunks in a row do too, and stay a fill extent. */
+    bcem_begin(&b, 12);
+    bcem_entry(&b, 0,  0x00, 0, 0);
+    bcem_entry(&b, 4,  0x00, 0, 0);
+    bcem_entry(&b, 8,  0x02, 0, 2048);
+    bcem_entry(&b, 12, 0xFF, 2048, 0);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 2048, &map, &refused), kMMOk);
+    CHECK_EQ(map.count, 2);
+    CHECK_EQ(mm_extent_is_fill(&map.extent[0]), 1);
+    CHECK_EQ(map.extent[0].byteCount, 4096);
+
+    /* ---- A chunk that needs a decoder: named, not damaged. ---- */
+
+    bcem_good(&b);
+    b.buf[128 + 12 + 3] = 0x08;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrUnsupported);
+    CHECK_EQ(refused, kMMFormatNDIFCompressed);
+    CHECK(strlen(mm_format_text(refused)) > 0);
+
+    /*
+     * ---- And the tables that nearly work. ----
+     *
+     * Each of these is the good one with a single field changed, so what
+     * refuses it can only be the check being tested.  A map is never the
+     * answer to any of them: a chunk table read wrongly hands back
+     * another part of the disk at an offset that looks right, which is
+     * the failure the whole format was refused for.
+     */
+
+    /* A chunk that does not start where the last one stopped — a hole,
+       or an overlap, and both are volume bytes nothing describes. */
+    bcem_good(&b);
+    b.buf[128 + 12 + 2] = 5;                  /* the empty chunk starts at 5 */
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* A stored chunk whose byte length is not the sectors it claims.
+       This is the check that makes "stored" a fact rather than a
+       reading: a compressed chunk mistaken for one is short. */
+    bcem_good(&b);
+    b.buf[128 + 11] = 0x00;                   /* 2048 becomes 2048 - 8 */
+    b.buf[128 + 10] = 0x07;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* An empty chunk that claims bytes: it is about to say they are
+       nowhere, so it must not also say where. */
+    bcem_good(&b);
+    b.buf[128 + 12 + 11] = 0x01;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* A stored chunk pointing past the end of the data fork. */
+    bcem_good(&b);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4095, &map, &refused),
+             kMMErrCorrupt);
+
+    /* No end marker, so nothing says the table is all here. */
+    bcem_good(&b);
+    b.buf[128 + 36 + 3] = 0x02;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* An end marker at the wrong sector: the two places this resource
+       states the volume's length have to agree. */
+    bcem_good(&b);
+    b.buf[128 + 36 + 2] = 13;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* A header sector count that no chunk reaches. */
+    bcem_good(&b);
+    b.buf[71] = 13;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* An entry count larger than the resource holds. */
+    bcem_good(&b);
+    b.buf[127] = 40;
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* Nothing at all, and a header with no entries behind it. */
+    CHECK_EQ(mm_ndif_parse(b.buf, 12, 0, 4096, &map, &refused),
+             kMMErrTruncated);
+    bcem_begin(&b, 12);
+    CHECK_EQ(mm_ndif_parse(b.buf, BCEM_BYTES, 0, 4096, &map, &refused),
+             kMMErrCorrupt);
+
+    /* ---- More chunks than a map has room for. ---- */
+
+    {
+        uint32_t i;
+
+        bcem_begin(&b, 2u * BCEM_MAX_ENTRIES);
+        for (i = 0; i + 1 < BCEM_MAX_ENTRIES; i++)
+            bcem_entry(&b, i * 2u, (i & 1u) ? 0x00u : 0x02u,
+                       (i / 2u) * 1024u, (i & 1u) ? 0u : 1024u);
+        bcem_entry(&b, 2u * BCEM_MAX_ENTRIES, 0xFF, 0, 0);
+        /*
+         * Refused for length rather than truncated, which is decision 19:
+         * a map that describes part of a volume mounts and looks like a
+         * working one.
+         */
+        CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 1024u * 1024u, &map,
+                               &refused),
+                 kMMErrFragmented);
+    }
+
+    /* Arguments. */
+    CHECK_EQ(mm_ndif_parse(NULL, 0, 0, 0, &map, &refused), kMMErrParam);
+    bcem_good(&b);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, NULL, &refused),
+             kMMErrParam);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, NULL), kMMErrParam);
+}
+
+/* ------------------------------------------------------------------ */
+/* Detection, over the fixtures                                        */
+/* ------------------------------------------------------------------ */
+
+void test_ndif_detect(void)
+{
+    MMImageInfo info;
+
+    if (!fixture_exists("ndif_800k.bin"))
+        return;
+
+    /*
+     * The one that mounts.  Its data fork is a few kilobytes and its
+     * volume is 800K, which is the whole of what the format does and the
+     * whole of what used to refuse it: read flat, everything past the
+     * first gap is the next chunk's bytes at an offset that looks right.
+     */
+    CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.container, kMMContainerNDIF);
+    CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+    CHECK_EQ(info.fs, kMMFSHFS);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_EQ(info.payloadBytes, 800u * 1024u);
+    CHECK(info.ndifDataBytes < info.payloadBytes);
+    CHECK(info.ndifMapBytes > 0);
+    CHECK_EQ(info.ndifMapInDataFork, 1);
+    CHECK_STR(info.volName, "Test Volume");
+    CHECK(strlen(mm_container_text(info.container)) > 0);
+
+    /*
+     * The same file with one byte changed — the kind of its second
+     * chunk — so what refuses this one cannot be anything but that byte.
+     */
+    CHECK_EQ(detect_fixture("ndif_800k_compressed.bin", &info, NULL),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+    CHECK(strlen(mm_format_hint_text(info.refused)) > 0);
+
+    /* A 'bcem' that is not a block map.  Named as an NDIF, because that
+       is what the fork says it is, and a damaged one of a format we read
+       is a different thing to say than "not a disk image". */
+    CHECK_EQ(detect_fixture("ndif_800k_nomap.bin", &info, NULL),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIF);
+
+    /*
+     * And the negative, which is the whole of what makes the check above
+     * a check: a wrapped image with a real resource fork of other types,
+     * walked the same way.  It has to mount.  Without it, "has a
+     * resource fork" and "is an NDIF" would be the same test.
+     */
+    CHECK_EQ(detect_fixture("macbin_rsrc_800k.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw);
+    CHECK_EQ(info.fs, kMMFSHFS);
+
+    /* mm_build_map refuses this container by name rather than compiling
+       the flat extent its numbers describe — which is the map that
+       mounted an NDIF right up to its first gap. */
+    {
+        static MMExtentMap map;
+
+        CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL), kMMOk);
+        CHECK_EQ(mm_build_map(&info, &map), kMMErrUnsupported);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* The round trip                                                      */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    uint8_t *data;
+    uint32_t bytes;
+} NdifDisk;
+
+static MMStatus ndif_disk_read(void *ctx, uint32_t firstBlock, uint32_t count,
+                               void *buf)
+{
+    NdifDisk *d = (NdifDisk *)ctx;
+    uint32_t  off = firstBlock * 512u;
+
+    if (count == 0)
+        return kMMErrParam;
+    if (off > d->bytes || count * 512u > d->bytes - off)
+        return kMMErrRange;
+    memcpy(buf, d->data + off, count * 512u);
+    return kMMOk;
+}
+
+/* A writable device, for the one thing a map with a gap in it must
+   refuse.  It fails rather than writing, because nothing here is ever to
+   reach it: the refusal is the test. */
+static MMStatus ndif_disk_write(void *ctx, uint32_t firstBlock,
+                                uint32_t count, const void *buf)
+{
+    (void)ctx; (void)firstBlock; (void)count; (void)buf;
+    mm_test_fail(__FILE__, __LINE__, "a write reached the device");
+    return kMMErrIO;
+}
+
+/*
+ * Read the whole volume back through the driver's own path and compare it
+ * against the disk the fixture was cut from.
+ *
+ * splitAt scatters the image file across the synthetic disk in two runs,
+ * so that composition has something to do: the second run is EARLIER on
+ * the disk than the first, so a map that ignored fileOffset could not
+ * pass.  A fill extent has to survive that untouched — it names no bytes
+ * of the file, so nothing the host volume did to the file can move it.
+ */
+static void ndif_round_trip(uint32_t splitAt)
+{
+    uint8_t         *image, *raw, *disk, *got;
+    uint32_t         len, rawLen, diskBytes, volBytes, i, fills = 0;
+    uint8_t          scratch[MM_SCRATCH_MIN];
+    uint8_t          bounce[2048];
+    MemImage         img;
+    MMReader         r;
+    MMImageInfo      info;
+    static MMExtentMap virt, composed;
+    MMFileExtentList host;
+    NdifDisk         nd;
+    MMDevice         dev;
+
+    image = fixture_load("ndif_800k.bin", &len);
+    raw   = fixture_load("hfs_800k.img", &rawLen);
+    if (!image || !raw) {
+        free(image); free(raw);
+        return;
+    }
+
+    img.data = image; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+
+    CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+    CHECK_EQ(mm_build_map_ndif(&info, &r, scratch, sizeof(scratch), &virt),
+             kMMOk);
+    CHECK_EQ(virt.totalBytes, rawLen);
+
+    for (i = 0; i < virt.count; i++) {
+        if (mm_extent_is_fill(&virt.extent[i]))
+            fills++;
+    }
+    /*
+     * The green result that could have gone red.  Every check below would
+     * pass on a map with no gaps in it at all, so the map is required to
+     * have some — decision 24, which is the rule that a verification has
+     * to target the case rather than the average.
+     */
+    CHECK(fills >= 2);
+
+    diskBytes = 2u * len + 3u * 65536u;
+    disk = (uint8_t *)calloc(diskBytes, 1);
+    got  = (uint8_t *)malloc(rawLen);
+    if (!disk || !got) {
+        free(disk); free(got); free(image); free(raw);
+        return;
+    }
+
+    memset(&host, 0, sizeof(host));
+    memcpy(disk + len + 65536u, image, splitAt);
+    host.extent[0].fileOffset   = 0;
+    host.extent[0].byteCount    = splitAt;
+    host.extent[0].deviceOffset = len + 65536u;
+    memcpy(disk + 4096u, image + splitAt, len - splitAt);
+    host.extent[1].fileOffset   = splitAt;
+    host.extent[1].byteCount    = len - splitAt;
+    host.extent[1].deviceOffset = 4096u;
+    host.count      = 2;
+    host.totalBytes = len;
+
+    CHECK_EQ(mm_compose_map(&virt, &host, &composed), kMMOk);
+    CHECK_EQ(composed.totalBytes, rawLen);
+
+    nd.data = disk; nd.bytes = diskBytes;
+    dev.ctx        = &nd;
+    dev.blockSize  = 512;
+    dev.blockCount = diskBytes / 512u;
+    dev.readBlocks = ndif_disk_read;
+    dev.writeBlocks = NULL;
+
+    volBytes = composed.totalBytes;
+    memset(got, 0xA5, rawLen);
+
+    /* Read it the way the File Manager will: a few blocks at a time,
+       across every seam the chunk table has. */
+    for (i = 0; i < volBytes / 512u; i += 3u) {
+        uint32_t blocks = (volBytes / 512u - i < 3u)
+                        ? volBytes / 512u - i : 3u;
+
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, i, blocks,
+                                  got + i * 512u, bounce, sizeof(bounce)),
+                 kMMOk);
+    }
+
+    CHECK_EQ(memcmp(got, raw, rawLen), 0);
+
+    /*
+     * And every block that straddles a seam, on its own, in case the
+     * sweep above happened to start each read at a boundary.  These are
+     * derived from the map rather than picked: the blocks either side of
+     * where the bytes stop being in the file are the only blocks this
+     * whole change touched.
+     */
+    for (i = 1; i < composed.count; i++) {
+        uint32_t at = composed.extent[i].virtOffset / 512u;
+        uint32_t first = (at > 0) ? at - 1u : 0;
+        uint8_t  two[1024];
+
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, first, 2,
+                                  two, bounce, sizeof(bounce)), kMMOk);
+        CHECK_EQ(memcmp(two, raw + first * 512u, 1024), 0);
+    }
+
+    /*
+     * A write to a volume with a gap in it has nowhere to land, and is
+     * refused for the whole map rather than at the step that reaches
+     * one: a request that happened to miss every gap must not be the one
+     * that decides this is allowed.
+     */
+    {
+        MMTransfer t;
+
+        dev.writeBlocks = ndif_disk_write;
+        CHECK_EQ(mm_transfer_begin_write(&t, MM_MAPREF(&composed), &dev, 0, 1,
+                                         got, bounce, sizeof(bounce)),
+                 kMMErrUnsupported);
+        CHECK_EQ(mm_transfer_write(MM_MAPREF(&composed), &dev, 0, 1, got,
+                                   bounce, sizeof(bounce)),
+                 kMMErrUnsupported);
+    }
+
+    free(disk); free(got); free(image); free(raw);
+}
+
+void test_ndif_round_trip(void)
+{
+    if (!fixture_exists("ndif_800k.bin") || !fixture_exists("hfs_800k.img"))
+        return;
+
+    /* Split the file inside its first chunk, on a block boundary and off
+       one, and past every chunk it has. */
+    ndif_round_trip(512);
+    ndif_round_trip(1000);
+    ndif_round_trip(2048);
+    ndif_round_trip(4321);
+}

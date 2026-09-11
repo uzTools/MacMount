@@ -151,16 +151,25 @@ SAMPLES = [
         # and this one has it: MacBinary type 'rohd', creator 'ddsk', 633
         # bytes of resource fork carrying 'bcem' and 'vers'.
         #
-        # NDIF IS OUT OF SCOPE AND THIS FILE IS WHY THAT MATTERS.  The
-        # data fork's first chunk is stored rather than compressed, so
-        # 'BD' is at byte 1024 where HFS puts it, the volume name reads
-        # out as "Disk Copy 6.2", and mm_detect returns kMMOk for a raw
-        # image holding HFS.  It is wrong: payloadBytes is 954368 and the
-        # MDB's own fsBytes is 2070528, so more than half the volume is
-        # not in the file.  OPEN_ITEMS.md 2.22 has it.
+        # THIS FILE IS WHY NDIF WAS OUT OF SCOPE, AND WHY IT IS IN IT.
+        # The data fork's first chunk is stored rather than compressed,
+        # so 'BD' is at byte 1024 where HFS puts it, the volume name
+        # reads out as "Disk Copy 6.2", and detection used to return
+        # kMMOk for a raw image holding HFS.  It was wrong by more than
+        # half a volume: the fork is 954368 bytes and the MDB says
+        # 2070528, and the difference is a zero-fill chunk of 2185
+        # sectors against the MDB's own drFreeBks of 2185.
         #
-        # Which is the argument for a corpus in one file.  The refusal
-        # this format needs was reasoned about for a long time on the
+        # Nothing was missing from the file.  It was the MAP that could
+        # not say "these bytes are zero and are nowhere", and now it can
+        # (decision 44).  This is the sample that says the 'bcem' is read
+        # the way Disk Copy 6 wrote it rather than the way our own
+        # fixture generator writes one — PROGRESS.md M87 has the four
+        # extents it compiles to and the alternate MDB that lands where
+        # HFS puts one.
+        #
+        # Which is the argument for a corpus in one file. The refusal
+        # this format was given was reasoned about for a long time on the
         # premise that a compressed NDIF would look like noise and fall
         # out on its own.  It does not.  It looks like a working volume.
     ),

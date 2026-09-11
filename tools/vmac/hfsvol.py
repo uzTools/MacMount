@@ -74,12 +74,19 @@ def make_volume(out, kb, label, files, macbinary=False):
     bytes: a disk image is a data fork and nothing else, but an extension
     is its RESOURCE fork, and a raw copy of one produces a file the
     system will load nothing out of.
+
+    A file may also ask for itself, as a third element of its tuple, and
+    that is how a two-fork IMAGE gets onto a volume: an NDIF keeps its
+    block map in the resource fork, so a raw copy of one is a file whose
+    map is not there — which is a different test and not this one.
     """
     _format(out, kb, label)
     run("hmount", out)
     try:
-        for path, name in files:
-            run("hcopy", "-m" if macbinary else "-r", path, ":" + name)
+        for entry in files:
+            path, name = entry[0], entry[1]
+            mb = entry[2] if len(entry) > 2 else macbinary
+            run("hcopy", "-m" if mb else "-r", path, ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)
 
@@ -359,8 +366,10 @@ def make_fragmented_volume(out, kb, label, files, chunk_kb=128, deep=False):
                 for i in range(DEEP_FILLERS):
                     run("hcopy", "-r", big, ":" + (DEEP_NAME % i))
 
-            for path, name in files:
-                run("hcopy", "-r", path, ":" + name)
+            for entry in files:
+                path, name = entry[0], entry[1]
+                mb = entry[2] if len(entry) > 2 else False
+                run("hcopy", "-m" if mb else "-r", path, ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)
 
