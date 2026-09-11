@@ -41,9 +41,24 @@ repeating it.
   cost of learning that was one metadata fetch each.
 
 - **The tucows mirror**, which is where `fixtures/real/RealZoomosx12.dmg`
-  came from and does carry `.dmg` files.  Every one asked so far has been
-  zlib, which is the expected answer and the reason this is a search
-  rather than a lookup.
+  came from and does carry `.dmg` files.  A full-text search for "tucows
+  mac" is the WRONG WAY IN and is recorded as such: 400 items ranked by
+  relevance held two `.dmg` files between them, because most of what
+  tucows mirrored for the Macintosh is `.sit` and `.hqx`.  Both were
+  zlib.
+
+- **`format:dmg` is the query that works**, and it is worth more than any
+  collection name here: archive.org indexes file formats, so every item
+  it returns holds at least one `.dmg` and no request is spent on an item
+  that has none.  Use `--scan 'format:dmg' --rows 900`.
+
+  *What it has said so far: 20 items, 20 files, **none** addressable* —
+  16 zlib, one ADC, and three that are not UDIF at all.  That is 22 real
+  `.dmg` files asked across every attempt here and not one of them
+  uncompressed, which is what the format's defaults predict and is not
+  yet anywhere near an absence proof.  Resume with `--skip`, and note
+  that the ADC one is worth remembering: it is Apple's own old codec, so
+  a `.dmg` from 2002 is no likelier to be readable than one from today.
 """
 
 import argparse
@@ -292,39 +307,56 @@ def main():
     if args.scan:
         items += search_items(args.scan, args.rows)
 
-    for item in items:
+    #
+    # Both halves run in parallel, and the ITEMS half is the one that
+    # matters.  A metadata fetch takes as long as a range request and
+    # most items hold one or two files, so a pool over the files inside
+    # an item — with the items themselves asked one after another — spends
+    # nearly all of its time waiting for archive.org to say what is in the
+    # next one.  Twenty items an hour became the whole bound on how much
+    # of the Archive this can see.
+    #
+    def one_item(item):
         try:
             cands = candidates(item)
-        except Exception as e:
-            print("%s: %s" % (item, e), file=sys.stderr)
-            continue
+        except Exception as e:                          # noqa: BLE001
+            return item, None, str(e)
         cands = cands[args.skip:]
         if args.max:
             cands = cands[:args.max]
-        if not cands:
-            continue
-        print("== %s: asking %d files for their trailers" % (item, len(cands)))
+        return item, cands, None
+
+    def ask(job):
+        item, name, size = job
+        url = "https://archive.org/download/%s/%s" % (
+            item, urllib.parse.quote(name))
+        return (item, name, size) + verdict(url, size)
+
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        jobs = []
+        for item, cands, err in pool.map(one_item, items):
+            if err is not None:
+                print("%s: %s" % (item, err), file=sys.stderr)
+                continue
+            for name, size in cands:
+                jobs.append((item, name, size))
+
+        print("== %d items hold %d files; asking each for its trailer"
+              % (len(items), len(jobs)))
         sys.stdout.flush()
 
-        def ask(nd):
-            name, size = nd
-            url = "https://archive.org/download/%s/%s" % (
-                item, urllib.parse.quote(name))
-            return (name, size) + verdict(url, size)
-
-        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-            for name, size, state, detail in pool.map(ask, cands):
-                asked += 1
-                if state == "uncompressed":
-                    found += 1
-                    print("   UNCOMPRESSED  %-40s %10d  %s" % (
-                        name[:40], size, detail))
-                elif state == "codec":
-                    print("   %-13s %-40s %10d  %s" % (
-                        state, name[:40], size, detail))
-                sys.stdout.flush()
-        print("   asked %d, uncompressed so far: %d" % (asked, found))
-        sys.stdout.flush()
+        for item, name, size, state, detail in pool.map(ask, jobs):
+            asked += 1
+            if state == "uncompressed":
+                found += 1
+                print("   UNCOMPRESSED  %s/%-40s %10d  %s" % (
+                    item, name[:40], size, detail))
+            elif state == "codec":
+                print("   %-11s %-40s %10d  %s" % (state, name[:40], size,
+                                                   detail))
+            if asked % 25 == 0:
+                print("   asked %d, uncompressed so far: %d" % (asked, found))
+            sys.stdout.flush()
 
     if found == 0:
         print("nothing addressable in %d files.  Add what you asked to this "
