@@ -36,6 +36,28 @@
  */
 #define MM_ROW_MAX  36
 
+/*
+ * AND THE ALERT IS A THIRD SURFACE, which is what nothing here measured
+ * until a sentence was cut in half on a Macintosh Plus.
+ *
+ * A refusal is not one of the strings above: `do_mount` in mac/mm_cdev.c
+ * builds it out of three — the format's name, " Nothing was loaded.",
+ * and the hint where there is one — and puts the result in ALRT 4065,
+ * which is the SYSTEM font at 280 pixels wide rather than the panel's
+ * Geneva 9 at 229.  Every part fitted its own line; the sentence they
+ * make did not fit the box.
+ *
+ * THE BOUND IS WHAT HAS BEEN SEEN TO FIT, not what four lines of
+ * Chicago 12 ought to hold.  A line of that box takes 34 to 38
+ * characters depending on the words, and the Dialog Manager wraps at
+ * SPACES, so how many characters four lines hold depends on where the
+ * spaces fall — 121 took all four, with "mounts." alone on the last.
+ * A computed bound would be a guess about wrapping; this one says a
+ * longer sentence has to be put in front of the machine before it is
+ * believed, which is the only thing that has ever settled this box.
+ */
+#define MM_ALERT_MAX  124
+
 static void fits_row(const char *what, const char *s)
 {
     CHECK(s != NULL);
@@ -45,6 +67,20 @@ static void fits_row(const char *what, const char *s)
         mm_test_fail(__FILE__, __LINE__,
                      "%s: %zu characters, more than a row's %d: \"%s\"",
                      what, strlen(s), MM_ROW_MAX, s);
+    } else {
+        mm_test_checks++;
+    }
+}
+
+static void fits_alert(const char *what, const char *s)
+{
+    CHECK(s != NULL);
+    if (!s)
+        return;
+    if (strlen(s) > MM_ALERT_MAX) {
+        mm_test_fail(__FILE__, __LINE__,
+                     "%s: %zu characters, more than the alert's %d: \"%s\"",
+                     what, strlen(s), MM_ALERT_MAX, s);
     } else {
         mm_test_checks++;
     }
@@ -143,6 +179,28 @@ void test_text(void)
 
         CHECK(strlen(s) > 0);
         fits("filesystem", s);
+    }
+
+    /*
+     * THE SENTENCE THE USER ACTUALLY GETS, which is none of the strings
+     * above on its own.  do_mount joins the name, " Nothing was loaded."
+     * and the hint, and the join is what has to fit ALRT 4065 — so a
+     * hint that fits its own line can still push the whole past the box,
+     * which is how "…and that mounts." lost its last word on a Macintosh
+     * Plus with nothing failing anywhere else.
+     */
+    for (i = 0; i <= (int)kMMFormatCueTooMany + 2; i++) {
+        static char said[256];
+        const char *hint = mm_format_hint_text((MMFormatId)i);
+
+        said[0] = '\0';
+        strcat(said, mm_format_text((MMFormatId)i));
+        strcat(said, " Nothing was loaded.");
+        if (hint[0] != '\0') {
+            strcat(said, " ");
+            strcat(said, hint);
+        }
+        fits_alert("refusal as said", said);
     }
 
     /*
@@ -596,7 +654,7 @@ void test_text(void)
 
         /* Read from the LAST data track, so the number in front is two
            digits and the "of 2" is there as well. */
-        mm_cue_summary(&sheet, 98, text, sizeof text);
+        mm_cue_summary(&sheet, 98, 0, text, sizeof text);
         strcpy(line, "Tracks: ");
         strcat(line, text);
         fits("track line", line);
@@ -613,7 +671,7 @@ void test_text(void)
             at += (size_t)sprintf(cue + at, "    INDEX 01 00:00:00\r\n");
         }
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
-        mm_cue_summary(&sheet, 98, text, sizeof text);
+        mm_cue_summary(&sheet, 98, 0, text, sizeof text);
         CHECK_STR(text, "99 data of 2, 2-98 audio elsewhere");
         strcpy(line, "Tracks: ");
         strcat(line, text);
@@ -637,7 +695,7 @@ void test_text(void)
             at += (size_t)sprintf(cue + at, "    INDEX 01 00:00:00\r\n");
         }
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
-        mm_cue_summary(&sheet, 49, text, sizeof text);
+        mm_cue_summary(&sheet, 49, 0, text, sizeof text);
         CHECK_STR(text, "50 data of 2, 97 audio elsewhere");
         strcpy(line, "Tracks: ");
         strcat(line, text);
@@ -662,7 +720,7 @@ void test_text(void)
         }
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)at, &sheet), kMMOk);
         CHECK_EQ(sheet.truncated, 1);
-        mm_cue_summary(&sheet, 49, text, sizeof text);
+        mm_cue_summary(&sheet, 49, 0, text, sizeof text);
         CHECK_STR(text, "50 data of 2, 97 audio, and more");
         strcpy(line, "Tracks: ");
         strcat(line, text);

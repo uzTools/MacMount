@@ -2481,18 +2481,40 @@ typedef enum {
 /*
  * How many FILE statements this holds the NAME of.
  *
- * Not one per track any more, and the reason is what the name is FOR: it
- * is the file that gets opened.  Only a file containing a data track is
- * ever opened, so only those are kept — with the ordinal of the FILE
- * statement they came from, since they are now a sparse set — and a rip
- * with one audio file per track spends nothing on ninety-eight names
- * nothing can use.
+ * Not one per track, and the reason is what the name is FOR: it is the
+ * file that gets OPENED.  Two kinds are, so two kinds are kept — with
+ * the ordinal of the FILE statement they came from, since they are a
+ * sparse set.
  *
- * That also fixes what the old rule was written to protect: "data last,
- * one file per track" kept names for the first sixteen files and lost the
- * one at the end, which was the only one that mattered.
+ * A file holding a DATA TRACK, which is the one a mount is made from.
+ * Keeping only those is what lets a forty-track rip with one audio file
+ * per track cost eight names instead of forty, and it fixes what the
+ * rule before it got wrong: "data last, one file per track" kept the
+ * first sixteen names and lost the one at the end, which was the only
+ * one that mattered.
+ *
+ * And every file AFTER one, audio or not, because a volume may span the
+ * disc's tracks: a CD-i or Video CD carries one ISO 9660 volume across
+ * all of them, so the bytes of the tracks that follow the data track are
+ * inside the volume and the mount is made of every one of those files.
+ * Their names are the only way to open them — decision 30, the sheet
+ * naming its own files — so a set past this bound is a disc that cannot
+ * be gathered, and is refused by name rather than mounted short.
  */
-#define MM_MAX_CUE_FILES  8
+/*
+ * TWENTY, which is MM_MAX_SEGMENTS: the same number for the same reason,
+ * since the workspace a spanning disc is gathered in holds that many
+ * files and a name nothing can gather with is a name for nothing.  It
+ * was 8 while only data-track files were kept, and 8 files is a Video CD
+ * with seven songs on it — a limit a user can reach, where this one is
+ * more tracks in separate files than a rip of anything here has.
+ *
+ * The cost is 816 bytes of the panel's storage, which is a NewHandleClear
+ * in the APPLICATION heap (decision 42) and not the system heap the
+ * mounts come out of, and it was run at the 1 MB floor before it was
+ * believed (decision 34).
+ */
+#define MM_MAX_CUE_FILES  20
 #define MM_CUE_NAME_MAX   63
 
 /*
@@ -2613,6 +2635,13 @@ typedef struct {
     int32_t    cur;            /* which track INDEX lines belong to        */
     uint16_t   pendingLen;     /* the current FILE's name, until a data    */
     char       pending[MM_CUE_NAME_MAX + 1];   /* track shows it is wanted */
+    /*
+     * A data track has been seen, so every FILE after this one is a file
+     * that may have to be OPENED — see MM_MAX_CUE_FILES.  Before the
+     * first data track the old rule still holds and an audio file's name
+     * is worth nothing.
+     */
+    uint8_t    seenData;
     MMCueTrack sink;           /* dropped tracks past `beyond`             */
 } MMCueParse;
 
@@ -2718,9 +2747,14 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
  * This counts; mm_tracks_text is what writes the sentence, and a Nero
  * image's chunk chain fills the same MMTrackCensus and gets the same
  * words.  buf must be at least MM_TRACKS_TEXT_MIN bytes.
+ *
+ * wholeDisc is for the mount made of every one of the sheet's files — a
+ * volume that spans the disc's tracks.  It moves one word: an audio
+ * track is "elsewhere" when it is outside the volume, and on such a disc
+ * none of them is.
  */
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
-                    char *buf, uint32_t len);
+                    int wholeDisc, char *buf, uint32_t len);
 
 /*
  * Whether the mount came from a cue sheet, and what came of it.

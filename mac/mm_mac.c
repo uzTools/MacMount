@@ -1323,6 +1323,10 @@ static int segment_here(short vRefNum, long dirID, ConstStr255Param name,
  */
 #define MM_SEG_SCAN_MAX  512
 
+static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
+                            const MMHostVol *hv, const MMDevice *dev,
+                            const MMHfsGeometry *geom, MMCaptureRoute route);
+
 /*
  * Gather the set that segment 1 belongs to, out of the folder it is in.
  *
@@ -1417,6 +1421,29 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
         }
     }
 
+    return gather_rest(cap, work, hv, dev, geom, route);
+}
+
+/*
+ * The rest of a set, once something has said which files it is made of.
+ *
+ * `sg` arrives with the names and sizes filled in, index 0 being the file
+ * that is ALREADY OPEN and already walked — the one the user picked.
+ * Everything from here is the same whether a 'bcm#' identified the set or
+ * a cue sheet named it, which is why it is one function: the files are
+ * placed end to end, each of the others is opened, walked for its runs
+ * and closed, and the runs are appended IN ORDER into the one extent list
+ * the compose will use.  The result is one MMFileExtentList over one
+ * disk, and mm_compose_map does not know that the bytes came out of five
+ * files, or three.
+ */
+static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
+                            const MMHostVol *hv, const MMDevice *dev,
+                            const MMHfsGeometry *geom, MMCaptureRoute route)
+{
+    MMMacSegments *sg = work->segs;
+    uint16_t       i;
+
     /*
      * Where each one begins in the concatenation, and how long the whole
      * of it is.  Bounded at 2 GB like every other offset here.
@@ -1430,10 +1457,10 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
     }
 
     /*
-     * And the runs, in segment order, appended into the one extent list
-     * the compose will use.  Segment 1's are already there -- the capture
-     * walked them before it knew there were others -- so this starts at
-     * the second and continues the list.
+     * And the runs, in file order, appended into the one extent list the
+     * compose will use.  The first file's are already there -- the
+     * capture walked them before it knew there were others -- so this
+     * starts at the second and continues the list.
      *
      * THE ACCUMULATOR IS THE WORKSPACE'S AND NOT A LOCAL.  An
      * MMFileExtentList is 776 bytes on the target and a control panel
@@ -1523,6 +1550,139 @@ static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
     return kMMOk;
 }
 
+/*
+ * Could this sheet describe a volume that spans the disc's tracks?
+ *
+ * Asked only after the track the sheet points at has been detected and
+ * the volume in it turned out not to fit — so this is not a guess about
+ * the disc, it is a question about whether there is anywhere else to
+ * look.  What comes of it is checked against the bytes either way
+ * (decision 30a): the files are gathered, detection is asked again, and
+ * a volume that does not fit the concatenation is refused exactly as the
+ * one that did not fit the track was.
+ *
+ * Two conditions, and they are about ADDRESSING rather than about taste.
+ *
+ * MORE THAN ONE FILE, because one file is the case that just failed.
+ *
+ * And the data track has to be the FIRST file, beginning at its first
+ * byte.  ISO 9660 puts logical block N at disc sector N and a spanning
+ * volume's block 0 is the disc's sector 0, which is the first byte of
+ * track 1: a rip whose first file is an audio track, or whose data track
+ * starts part-way into its file, is one whose volume begins somewhere
+ * this cannot compute — and a window opened at the wrong place lists a
+ * directory and reads the wrong bytes, which is the failure this whole
+ * area is about.  No real rip is either: the lead-in is not readable, so
+ * nothing puts it in a file.
+ */
+static int spanning_possible(const MMCueSheet *sheet, uint16_t fileIndex,
+                             uint16_t *trackOut)
+{
+    uint16_t track = 0;
+
+    if (sheet == 0 || sheet->fileCount < 2u || fileIndex != 0u)
+        return 0;
+    if (mm_cue_choose_in(sheet, fileIndex, &track) != kMMOk)
+        return 0;
+    if (sheet->track[track].indexSector != 0u)
+        return 0;
+    if (trackOut != 0)
+        *trackOut = track;
+    return 1;
+}
+
+/*
+ * THE FILES A CUE SHEET NAMES, GATHERED AS ONE DISC.
+ *
+ * A CD-i or Video CD carries ONE ISO 9660 volume across every track of
+ * the disc, so a rip with one file per track holds a volume that fits in
+ * none of its files: the directory is in track 1 and the files it names
+ * lie in the tracks after it.  Such a disc was refused for as long as a
+ * mount was one file, and the refusal was right — a volume read out of
+ * track 1 alone lists correctly and reads nothing past the seam, which
+ * is decision 19.
+ *
+ * What makes it mountable is that THE SHEET NAMES EVERY FILE.  Nothing
+ * is derived, nothing is hunted for: decision 30's rule is that the user
+ * picks the sheet and the sheet says which files the disc is in, and
+ * this is that rule with the plural in it.  The set is the FILE
+ * statements in the order they were written, which is the order the
+ * tracks are on the disc, and their bytes end to end are the disc —
+ * because each track file carries its own pregap, so no sector of the
+ * disc's address space is missing between them.
+ *
+ * The one thing that has to be true and cannot be assumed is that the
+ * concatenation IS the disc, and it is not assumed: what is built here
+ * is a stream, detection is asked again through it, and the volume it
+ * finds has to fit the bytes behind it.  A set with a file missing, a
+ * sheet from another pressing, a rip whose pregaps were dropped — each
+ * comes out short and is refused by the check that was already there.
+ *
+ * Everything below this is the segmented image's path (gather_rest), and
+ * nothing below detection knows either of them happened.
+ */
+static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
+                                 const MMCueSheet *sheet,
+                                 const MMHostVol *hv, const MMDevice *dev,
+                                 const MMHfsGeometry *geom,
+                                 MMCaptureRoute route)
+{
+    MMMacSegments *sg = work->segs;
+    uint16_t       i;
+
+    if (sg == 0)
+        return kMMErrNoSpace;          /* the panel is asked for the room */
+    if (sheet->fileCount < 2u || sheet->fileCount > MM_MAX_SEGMENTS)
+        return kMMErrUnsupported;
+
+    mm_zero(sg, (uint32_t)sizeof(*sg));
+    sg->vRefNum = cap->vRefNum;
+    sg->dirID   = cap->dirID;
+    sg->count   = sheet->fileCount;
+
+    /* File 0 is the one the sheet sent the capture to, and it is open. */
+    pstr_copy(sg->name[0], cap->name, 63);
+    sg->size[0] = cap->fileBytes;
+
+    for (i = 1; i < sheet->fileCount; i++) {
+        const char *nm = (const char *)0;
+        uint8_t     nmLen = 0;
+        CInfoPBRec  ci;
+        Str63       pname;
+        uint8_t     j;
+
+        /*
+         * A file whose name was not kept cannot be opened, and a set with
+         * a hole in it must not mount: it would be a volume that lists
+         * its directory and reads somebody else's bytes from the track
+         * after the hole.  Decision 19, arriving through a text file.
+         */
+        if (mm_cue_file_name(sheet, i, &nm, &nmLen) != kMMOk || nmLen == 0)
+            return kMMErrNotFound;
+
+        pname[0] = nmLen;
+        for (j = 0; j < nmLen; j++)
+            pname[j + 1] = (unsigned char)nm[j];
+
+        ci.hFileInfo.ioCompletion = 0;
+        ci.hFileInfo.ioNamePtr    = pname;
+        ci.hFileInfo.ioVRefNum    = cap->vRefNum;
+        ci.hFileInfo.ioDirID      = cap->dirID;
+        ci.hFileInfo.ioFDirIndex  = 0;
+        if (PBGetCatInfoSync(&ci) != noErr)
+            return kMMErrNotFound;
+        if ((ci.hFileInfo.ioFlAttrib & 0x10) != 0)
+            return kMMErrNotFound;     /* a folder of that name is not it */
+        if (ci.hFileInfo.ioFlLgLen <= 0)
+            return kMMErrNotFound;
+
+        pstr_copy(sg->name[i], pname, 63);
+        sg->size[i] = (uint32_t)ci.hFileInfo.ioFlLgLen;
+    }
+
+    return gather_rest(cap, work, hv, dev, geom, route);
+}
+
 static MMStatus capture_image(short vRefNum, long dirID,
                               ConstStr255Param name, MMMacWork *work,
                               MMCapture *cap, MMCueSheet *sheet,
@@ -1556,6 +1716,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
     /* Like info above: a track list carried over from the last image
        would be a wrong answer rather than a missing one. */
     cap->cueState      = kMMCueAbsent;
+    cap->spanned       = 0;
     cap->tracks[0]     = '\0';
     /* Cleared here and written by mm_mac_capture, which is the only thing
        that knows whether a sheet was used: this function is called two and
@@ -1716,9 +1877,80 @@ static MMStatus capture_image(short vRefNum, long dirID,
                for a MODE1/2048 track and not the sheet's for a 2448 one. */
             (void)mm_cue_close_file(sheet, fileIndex, cap->fileBytes,
                                     sectorSize);
-            mm_cue_summary(sheet, track, cap->tracks,
+            mm_cue_summary(sheet, track, 0, cap->tracks,
                            (uint32_t)sizeof cap->tracks);
             cap->cueState = kMMCueUsed;
+        } else if (spanning_possible(sheet, fileIndex, &track)) {
+            /*
+             * THE VOLUME IS BIGGER THAN THE TRACK, and the sheet says
+             * where the rest of it is.  This is the CD-i and Video CD
+             * case: one ISO 9660 volume across every track of the disc,
+             * ripped one file per track.  The files are gathered into
+             * one stream and detection is asked again through it, and
+             * what says the answer is right is the same size check that
+             * refused the track — a volume that does not fit the bytes
+             * behind it is refused however many files they came from.
+             */
+            MMStatus gs = gather_cue_files(cap, work, sheet, &hv, &dev,
+                                           &geom, route);
+
+            if (gs == kMMOk) {
+                MMReader whole;
+
+                segs_reader(work->segs, &whole);
+                mm_zero(&cap->info, (uint32_t)sizeof(cap->info));
+                gs = mm_detect(&whole, work->scratch, sizeof(work->scratch),
+                               &work->detect, &cap->info);
+                segs_close(work->segs);
+            }
+
+            if (gs == kMMOk) {
+                uint16_t f;
+
+                /*
+                 * EVERY file's last track gets its length, not just the
+                 * one the mount was made from: on a spanning disc all of
+                 * them are inside the volume, and each file's size is in
+                 * hand from the gather.  That is what lets the running
+                 * time be displayed rather than left out — the rule being
+                 * that a total which silently omits a track is worse than
+                 * no total.
+                 */
+                for (f = 0; f < sheet->fileCount; f++)
+                    (void)mm_cue_close_file(sheet, f, work->segs->size[f],
+                                            cap->info.sectorSize);
+                mm_cue_summary(sheet, track, 1, cap->tracks,
+                               (uint32_t)sizeof cap->tracks);
+                cap->cueState = kMMCueUsed;
+                cap->spanned  = (uint8_t)sheet->fileCount;
+            } else if (gs == kMMErrNoSpace) {
+                /*
+                 * No workspace to gather into.  Refused BY NAME so the
+                 * panel knows what to allocate and ask again with, which
+                 * is the segmented image's arrangement and decision 38's
+                 * before that: the visit that never meets such a disc
+                 * never spends the memory.
+                 */
+                cap->info.refused = kMMFormatTrackSpans;
+                return kMMErrUnsupported;
+            } else {
+                segs_close(work->segs);
+                cap->cueState = kMMCueRejected;
+                /*
+                 * AND THIS FILE'S RUNS ARE WALKED AGAIN, because the
+                 * gather walked the other files' THROUGH cap->host — it
+                 * is the one accumulator there is (decision 42: an extent
+                 * list is 776 bytes and a control panel has 3639 of
+                 * stack).  What is in it now belongs to whichever file
+                 * the gather stopped on, and the line below this block
+                 * detects the picked file flat and composes against it.
+                 * A map made of one file's offsets and another's blocks
+                 * is the failure every rule here is about.
+                 */
+                st = host_file_runs(cap, work, &hv, &dev, &geom, route);
+                if (st != kMMOk)
+                    return st;
+            }
         } else {
             cap->cueState = kMMCueRejected;
         }

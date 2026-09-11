@@ -234,6 +234,15 @@ sheet is a hint, never an instruction — everything it claims is checked
 against the bytes. A lone `.bin` mounts as its first track. Audio tracks
 are described and never presented; nothing plays or extracts them.
 
+**And a disc whose volume covers ALL its tracks mounts from the same
+sheet.** Every CD-i and Video CD is one, and ripped the usual way — one
+file per track — the volume fits in none of the files. Pick the `.cue`
+and MacMount opens every file it names, in order, and mounts the whole
+disc; the row says "3 track files" so you know to keep them together. A
+lone track of such a disc says *"CD track: the volume runs past its
+end"* and tells you to load the sheet, which is the only thing that
+names the others.
+
 **These tables say what happens, not where it has been run.**
 `VERIFIED.md` is the record of the runs, cell by cell and tier by tier,
 and several of these columns are thinner there than here.

@@ -266,18 +266,25 @@ static MMCueTrack *cue_current(MMCueSheet *out, MMCueParse *st)
 }
 
 /*
- * A FILE statement: remember the name, and do not store it yet.
+ * A FILE statement: remember the name, and store it only once something
+ * says it may have to be opened.
  *
- * The name is only ever wanted for a file that turns out to hold a data
- * track, because that is the only file anything opens.  Holding it here
- * until a TRACK line says so is what lets a forty-track rip with one
- * audio file per track cost eight names instead of forty — and, more to
- * the point, keeps the name of a data track that comes last.
+ * Two things do.  A data track in it, which is the file a mount is made
+ * from — and holding the name here until a TRACK line says so is what
+ * lets a forty-track rip with one audio file per track cost eight names
+ * instead of forty, and what keeps the name of a data track that comes
+ * last.  Or a data track in an EARLIER file, which makes this one part of
+ * a volume that may span the disc's tracks; there is nothing to wait for
+ * in that case, so the name is kept as the line is read.
  *
  * A name too long to store is not an error here either.  It becomes one
- * only if a data track lands in it, and then it arrives as "no name was
- * kept", which is what mm_cue_mount_target already reports.
+ * only if something needs the file, and then it arrives as "no name was
+ * kept", which is what mm_cue_mount_target already reports and what the
+ * gather of a spanning set refuses on.
  */
+static void cue_keep_name(MMCueSheet *out, MMCueParse *st,
+                          uint16_t fileIndex);
+
 static void cue_file_line(const char *text, uint32_t lineEnd, uint32_t *p,
                           MMCueSheet *out, MMCueParse *st)
 {
@@ -301,6 +308,10 @@ static void cue_file_line(const char *text, uint32_t lineEnd, uint32_t *p,
     mm_copy(st->pending, text + ns, ne - ns);
     st->pending[ne - ns] = '\0';
     st->pendingLen = (uint16_t)(ne - ns);
+
+    /* Past the data track, every file is one the volume may reach into. */
+    if (st->seenData && out->fileCount > 0u)
+        cue_keep_name(out, st, (uint16_t)(out->fileCount - 1u));
 }
 
 /* This file holds a data track, so its name is one somebody may have to
@@ -369,8 +380,10 @@ static MMStatus cue_track_line(const char *text, uint32_t lineEnd, uint32_t *p,
     cur->fileIndex = fileIndex;
     cue_set_mode(cur, mode);
 
-    if (mode != kMMTrackAudio)
+    if (mode != kMMTrackAudio) {
         cue_keep_name(out, st, fileIndex);
+        st->seenData = 1u;
+    }
 
     return kMMOk;
 }
@@ -761,7 +774,7 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
  * running time is only ever computed from the second.
  */
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
-                    char *buf, uint32_t len)
+                    int wholeDisc, char *buf, uint32_t len)
 {
     MMTrackCensus census;
     uint16_t      i, file;
@@ -794,7 +807,14 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
             census.audioHi = t->number;
             census.audioCount++;
 
-            if (t->fileIndex == file) {
+            /*
+             * "Here" means INSIDE THE MOUNTED VOLUME, which is normally
+             * the data track's own file and is the whole disc when the
+             * volume spans its tracks: such a mount is made of every one
+             * of the sheet's files, so an audio track in the last of them
+             * is no more elsewhere than the directory is.
+             */
+            if (wholeDisc || t->fileIndex == file) {
                 census.audioHere++;
                 if (t->sectorCount == 0u)
                     census.timed = 0;

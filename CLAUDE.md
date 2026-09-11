@@ -232,6 +232,13 @@ else. Picking the `.bin` on its own gives its first track, since that is
 all the bytes can say. Audio tracks are counted and displayed and never
 presented (`OPEN_ITEMS.md` §1).
 
+**And a disc whose ONE VOLUME SPANS its tracks is in scope through that
+same sheet**, which names every file the disc is in: the files' bytes end
+to end are the disc, so the mount is made of all of them and the volume
+is the whole of it (decision 48). That is every CD-i and Video CD, ripped
+the way they are distributed — one file per track — and a lone track of
+one is refused by name, saying to load the sheet.
+
 **Floppy images are the on-ramp, not an extension.** A raw floppy image is
 a single extent; a Disk Copy 4.2 image is a single extent past its header.
 **Do not add a "small image fits in RAM" path** — one extent map for every
@@ -1175,6 +1182,50 @@ and what tells you when a new situation is the same shape.
     downloads — and two refusals by name that used to be wrong: a middle
     segment said "Not a recognised disk image", and segment 1 offered to
     have itself saved uncompressed, which would not have helped.
+
+48. **When ONE VOLUME is in several files, the file the user picked is
+    what names them — and the concatenation is checked rather than
+    assumed.**
+
+    *What forced it.* Every CD-i and Video CD carries one ISO 9660 volume
+    across all of the disc's tracks. Ripped one file per track, which is
+    how they are distributed, the volume fits none of its files, and
+    refusing it was right — decision 19, a volume that lists its
+    directory and reads nothing past the seam. What was wrong was what
+    the refusal then told the user to do: join the track files
+    themselves. They are a hundred megabytes each, the machine is a
+    Macintosh Plus, and the sheet beside them already names every one.
+
+    *What it cost is a gather, and nothing below detection.* Decision 47
+    had already made N files one `MMFileExtentList` and one reader over
+    the concatenation; this is that machinery with the set coming out of
+    `FILE` statements instead of a `bcm#`, and the same workspace the
+    panel allocates only on meeting one. `.MacMount` is unchanged, byte
+    for byte.
+
+    *What makes it safe is that the join is a CANDIDATE.* The files are
+    gathered, a stream is built over them, and detection is asked again
+    through it — so a volume that does not fit the concatenation is
+    refused exactly as the one that did not fit a track was. A set with a
+    file missing, a sheet belonging to another pressing, a rip whose
+    pregaps were dropped: each comes out short and is refused by the
+    check that was already there. Decision 30a's shape, which is why no
+    new refusal was needed for any of them.
+
+    *One guard, and it is about addressing rather than taste.* The data
+    track has to be the FIRST file and start at its first byte. ISO 9660
+    puts logical block N at disc sector N, so a spanning volume's block 0
+    is the disc's sector 0, which is the first byte of track 1; a window
+    opened anywhere else lists a directory and reads the wrong bytes. No
+    real rip is otherwise — the lead-in cannot be read, so nothing puts
+    it in a file.
+
+    *And the sheet stays the only way in.* A lone track file is refused
+    by name and the name says to load the sheet. Nothing derives one
+    file's name from another's (decision 30), and a rip's tracks have
+    nothing in common to derive from: Apple's own segments are
+    `-2of5.part` and `_02of15.part`, and a disc's tracks are whatever the
+    ripper called them.
 
 ## Cutting a release
 

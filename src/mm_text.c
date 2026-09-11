@@ -275,14 +275,16 @@ const char *mm_format_hint_text(MMFormatId id)
         return "Rip the session you want on its own.";
     /*
      * And the way out of a disc ripped one file per track, which is the
-     * whole reason this one has a name.  The tracks of such a disc carry
-     * their own pregaps, so their bytes concatenated are the disc to the
-     * sector, and the joined file mounts by the path that is already
-     * here — measured on a real Video CD, `VERIFIED.md`.  Nothing here
-     * does the joining: `OPEN_ITEMS.md` part 1.
+     * whole reason this one has a name: the sheet names every file the
+     * disc is in, and a mount made from it is made of all of them.
+     *
+     * It says LOAD rather than find, because there is nothing to go and
+     * look for — the sheet is beside the tracks, and picking it is the
+     * whole of the work.  Nothing here hunts for it: decision 30, and
+     * the reason a user has to be told this at all.
      */
     case kMMFormatTrackSpans:
-        return "Join the disc's tracks into one file: that is the volume.";
+        return "Load the disc's .cue sheet: it names every track.";
     default:
         return "";
     }

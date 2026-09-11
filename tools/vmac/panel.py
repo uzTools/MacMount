@@ -3399,8 +3399,12 @@ def photo_tag(args):
     # of the same file that answer opposite questions — it mounts, or it
     # says the image is not here — so they must not overwrite each
     # other's photographs.
-    if ext.lower() == ".cue" and not args.companion:
+    if ext.lower() == ".cue" and not args.companion and not args.track:
         tag += "-noimage"
+    # A sheet whose files are a whole disc rather than one track: the
+    # volume that comes back spans them, which is a third answer again.
+    if args.track:
+        tag += "-span"
     # And the mirror of that: an image with its sheet beside it and one
     # without are two runs of the same file answering opposite questions —
     # the track list comes back, or it stays unknown (decision 30a) — so
@@ -3584,6 +3588,13 @@ def main():
                          "every file in the folder.  A raw copy of a "
                          "MacBinary file has an empty resource fork, so "
                          "the set would be there and be invisible")
+    ap.add_argument("--track", action="append", default=None,
+                    help="another TRACK FILE of the disc, repeatable and in "
+                         "the sheet's order, put on the test volume under "
+                         "its own name.  For a disc whose one volume spans "
+                         "its tracks — every CD-i and Video CD — where the "
+                         "file picked is the cue sheet and the mount is "
+                         "made of every file the sheet names")
     ap.add_argument("--companion", default=None,
                     help="a second file to put on the test volume UNDER ITS "
                          "OWN NAME, for pointing MacMount at a .cue sheet: "
@@ -3933,6 +3944,14 @@ def main():
         # which is a different test and not this one.
         on_volume.append((args.companion, os.path.basename(args.companion)))
         extra_kb = os.path.getsize(args.companion) // 1024
+    for extra in (args.track or []):
+        # The disc's other tracks, under their own names for the reason
+        # the companion is: the sheet names them, and a mount that spans
+        # the disc opens every one.  In the sheet's order, which is the
+        # order they are on the disc — the concatenation IS the disc, so
+        # a set put down in another order would be a different disc.
+        on_volume.append((extra, os.path.basename(extra)))
+        extra_kb += os.path.getsize(extra) // 1024
     sizes_kb = [os.path.getsize(p) // 1024 for p in images]
     if args.fragment:
         limit = max_extents()

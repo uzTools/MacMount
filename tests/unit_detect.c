@@ -871,6 +871,8 @@ static void volume_matches(const char *name, const char *reference)
     free(data);
 }
 
+static void spanning_disc(void);
+
 void test_detect_geometry(void)
 {
     /* The wrapper: the volume inside is the unwrapped file, exactly. */
@@ -902,6 +904,9 @@ void test_detect_geometry(void)
        each and the first one would still be right. */
     volume_matches("cd_mode1_2352.bin", "iso_basic.iso");
     volume_matches("cd_mode1_2448.bin", "iso_basic.iso");
+
+    /* And a disc whose volume needs all three of its track files. */
+    spanning_disc();
 }
 
 /*
@@ -919,6 +924,119 @@ void test_detect_geometry(void)
  * pair is 235 MB, and the suite runs 32-bit and inside qemu-m68k where
  * the whole address space is 32 bits.  Nothing is held but two buffers.
  */
+/*
+ * A DISC WHOSE ONE VOLUME SPANS ITS TRACKS, ripped one file per track.
+ *
+ * Every CD-i and Video CD is one: the ISO 9660 volume covers the whole
+ * disc, so track 1 holds the directory and the files it names lie in the
+ * tracks after it.  Ripped per track, no single file holds the volume —
+ * `cd_span_t01.bin` on its own is refused, and must be — and what makes
+ * the disc mountable is that the cue sheet names every file.
+ *
+ * The core has nothing new in it for this: the three readers are a
+ * stream (`MMSegStream`, which is a concatenation and not an NDIF idea),
+ * and detection, the map and the read are what they are for any file.
+ * The Macintosh half is opening the files the sheet names, in order.
+ *
+ * WHAT THE CHECK IS.  Not that a volume appears — a wrong join lists its
+ * directory correctly, which is the failure this whole area is about —
+ * but that every byte of the volume equals `cd_span.iso`, the disc before
+ * it was cut up.  `README.TXT` is in the third file for that reason, and
+ * is the file MMProbe opens when the same fixture is mounted on a
+ * Macintosh: the same seam, crossed by Apple's translator.
+ */
+static void spanning_disc(void)
+{
+    static MMSegStream stream;
+    static MMExtentMap map;
+    uint8_t    *part[3], *ref, *got;
+    uint32_t    len[3], refLen, done, i;
+    MemImage    img[3];
+    MMReader    r[3], one;
+    uint8_t     scratch[MM_SCRATCH_MIN];
+    MMImageInfo info;
+    int         fill, ok = 1;
+
+    part[0] = fixture_load("cd_span_t01.bin", &len[0]);
+    part[1] = fixture_load("cd_span_t02.bin", &len[1]);
+    part[2] = fixture_load("cd_span_t03.bin", &len[2]);
+    ref     = fixture_load("cd_span.iso", &refLen);
+    if (!part[0] || !part[1] || !part[2] || !ref) {
+        for (i = 0; i < 3; i++)
+            free(part[i]);
+        free(ref);
+        return;
+    }
+
+    /* Track 1 alone: refused, and by the name that sends the user to the
+       sheet.  This is the file a user picks. */
+    img[0].data = part[0]; img[0].len = len[0]; img[0].reads = 0;
+    mem_reader(&img[0], &r[0]);
+    CHECK_EQ(mm_detect(&r[0], scratch, sizeof(scratch), &g_dw, &info),
+             kMMErrRange);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.refused, kMMFormatTrackSpans);
+    /* The volume it declares is the whole disc, which is how much bigger
+       than its own track it is. */
+    CHECK_EQ(info.fsBytes, (len[0] + len[1] + len[2]) / 2352u * 2048u);
+
+    /* The three as one stream, which is what the sheet's files are. */
+    mm_seg_stream_reset(&stream);
+    for (i = 0; i < 3; i++) {
+        img[i].data = part[i]; img[i].len = len[i]; img[i].reads = 0;
+        mem_reader(&img[i], &r[i]);
+        CHECK_EQ(mm_seg_stream_add(&stream, &r[i]), kMMOk);
+    }
+    mm_seg_stream_reader(&stream, &one);
+
+    CHECK_EQ(mm_detect(&one, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_STR(info.volName, "SPANNING DISC");
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    CHECK_EQ(info.payloadBytes, refLen);
+
+    CHECK_EQ(mm_build_map(&info, &map), kMMOk);
+    CHECK_EQ(map.totalBytes, refLen);
+
+    got = (uint8_t *)malloc(map.totalBytes);
+    if (got) {
+        done = 0;
+        while (done < map.totalBytes) {
+            uint32_t fileOff = 0, contig = 0, want;
+
+            CHECK_EQ(mm_map_locate(MM_MAPREF(&map), done, &fileOff, &contig,
+                                   &fill), kMMOk);
+            CHECK_EQ(fill, 0);
+            want = contig;
+            if (want > map.totalBytes - done)
+                want = map.totalBytes - done;
+            CHECK_EQ(one.read(one.ctx, fileOff, got + done, want), kMMOk);
+            done += want;
+        }
+        if (memcmp(got, ref, refLen) != 0) {
+            for (i = 0; i < refLen; i++) {
+                if (got[i] != ref[i]) {
+                    mm_test_fail(__FILE__, __LINE__,
+                                 "spanning volume differs at byte %lu",
+                                 (unsigned long)i);
+                    ok = 0;
+                    break;
+                }
+            }
+        }
+        if (ok)
+            mm_test_checks++;
+        free(got);
+    }
+
+    for (i = 0; i < 3; i++)
+        free(part[i]);
+    free(ref);
+}
+
 static void volume_matches_big(const char *name, const char *reference)
 {
     int fill;
@@ -1273,7 +1391,7 @@ void test_detect_cue(void)
     /* What the panel will say about the disc.  The two audio tracks are
        in this file, so their length is known once the file's size is. */
     CHECK_EQ(mm_cue_close_file(&sheet, 0, len, 2352), kMMOk);
-    mm_cue_summary(&sheet, track, text, sizeof text);
+    mm_cue_summary(&sheet, track, 0, text, sizeof text);
     CHECK_STR(text, "1 data, 2-3 audio, 0:02");
 
     /* ---- audio first: the case nothing recognised at all ---- */
@@ -1299,7 +1417,7 @@ void test_detect_cue(void)
     cue_volume_matches("cd_audiofirst_2352.bin", "cd_audiofirst_2352.cue",
                        "iso_basic.iso");
 
-    mm_cue_summary(&sheet, track, text, sizeof text);
+    mm_cue_summary(&sheet, track, 0, text, sizeof text);
     CHECK_STR(text, "2 data, 1 audio, 0:01");
 
     /* ---- one file per track ---- */
@@ -1313,7 +1431,7 @@ void test_detect_cue(void)
     CHECK_EQ(info.payloadBytes, info.fsBytes);
     /* The audio is in files this one does not contain, so there is no
        running time to give and the panel says where it is instead. */
-    mm_cue_summary(&sheet, track, text, sizeof text);
+    mm_cue_summary(&sheet, track, 0, text, sizeof text);
     CHECK_STR(text, "1 data, 2-3 audio elsewhere");
 
     /* The same sheet against the wrong bytes: what the sheet calls its
@@ -1323,6 +1441,61 @@ void test_detect_cue(void)
     CHECK_EQ(detect_with_cue("cd_split_t02.bin", "cd_split_data.cue",
                              1, &sheet, &track, &sector, &info,
                              &len), kMMErrNotFound);
+
+    /*
+     * THE SHEET OF A DISC WHOSE VOLUME SPANS ITS TRACKS, which is the
+     * half of that mount the core is responsible for: the sheet has to
+     * name EVERY file, because the Macintosh half opens them by name and
+     * there is nothing else to open them by.
+     *
+     * The data track's file is named because it is data; the two after it
+     * are named because they come after a data track, and a volume may
+     * reach into them.  A set with a name missing is refused rather than
+     * mounted short — decision 19 through a text file.
+     */
+    {
+        uint8_t  *sheetText;
+        uint32_t  textLen;
+
+        sheetText = fixture_load("cd_span.cue", &textLen);
+        if (sheetText) {
+            uint16_t    target = 0, file = 0;
+            const char *name = NULL;
+            uint8_t     nameLen = 0;
+
+            CHECK_EQ(mm_cue_parse((const char *)sheetText, textLen, &sheet),
+                     kMMOk);
+            CHECK_EQ(sheet.fileCount, 3);
+            CHECK_EQ(sheet.namedFiles, 3);
+            CHECK_EQ(mm_cue_mount_target(&sheet, &target, &file), kMMOk);
+            /* The data track is the first track of the first file, and
+               it starts at its first byte: a spanning volume's block 0
+               is the disc's sector 0, so a mount made of all three files
+               begins where this one does. */
+            CHECK_EQ(target, 0);
+            CHECK_EQ(file, 0);
+            CHECK_EQ(sheet.track[target].indexSector, 0);
+            CHECK_EQ(mm_cue_file_name(&sheet, 0, &name, &nameLen), kMMOk);
+            CHECK_STR(name, "cd_span_t01.bin");
+            CHECK_EQ(mm_cue_file_name(&sheet, 1, &name, &nameLen), kMMOk);
+            CHECK_STR(name, "cd_span_t02.bin");
+            /* The third is AUDIO and is named anyway, which is the whole
+               change: on this disc the volume runs into it. */
+            CHECK_EQ(mm_cue_file_name(&sheet, 2, &name, &nameLen), kMMOk);
+            CHECK_STR(name, "cd_span_t03.bin");
+            free(sheetText);
+        }
+    }
+
+    /*
+     * And the track file on its own, through the sheet: the sheet says
+     * track 1 is the whole of its file, the volume is bigger than that,
+     * and it is refused — which is what sends the capture to the other
+     * files rather than to the user.
+     */
+    CHECK(detect_with_cue("cd_span_t01.bin", "cd_span.cue",
+                          1, &sheet, &track, &sector, &info,
+                          &len) != kMMOk);
 
     /*
      * A forty-track soundtrack, whose sheet is six and a half kilobytes
@@ -1350,7 +1523,7 @@ void test_detect_cue(void)
     CHECK_EQ(track, 0);
     CHECK_EQ(info.fs, kMMFSISO9660);
     CHECK_EQ(info.payloadBytes, info.fsBytes);
-    mm_cue_summary(&sheet, track, text, sizeof text);
+    mm_cue_summary(&sheet, track, 0, text, sizeof text);
     CHECK_STR(text, "1 data, 2-40 audio elsewhere");
 
     /*
@@ -1371,7 +1544,7 @@ void test_detect_cue(void)
     CHECK_EQ(track, 0);
     CHECK_EQ(info.fs, kMMFSISO9660);
     CHECK_EQ(info.payloadBytes, info.fsBytes);
-    mm_cue_summary(&sheet, track, text, sizeof text);
+    mm_cue_summary(&sheet, track, 0, text, sizeof text);
     CHECK_STR(text, "1 data, 2-99 audio, and more");
 
     /* ---- a sheet that does not describe this file ---- */

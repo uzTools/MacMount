@@ -110,6 +110,13 @@ def main():
                          "For an NDIF that is the whole question: its block "
                          "map is a 'bcem' resource, and unwrapped it is in "
                          "a fork only the File Manager can open")
+    ap.add_argument("--track", action="append", default=None,
+                    help="another TRACK FILE of the disc, repeatable and in "
+                         "the sheet's order, put on the volume under its "
+                         "own name and copied as BYTES: a track file is a "
+                         "data fork and nothing else.  For a disc whose one "
+                         "volume spans its tracks, where the sheet names "
+                         "every file and the mount is made of all of them")
     ap.add_argument("--segment", action="append", default=None,
                     help="the OTHER segments of a cut-up image, put on the "
                          "volume beside the one --image names.  Copied as "
@@ -220,6 +227,9 @@ def main():
         on_volume.append((args.companion, os.path.basename(args.companion)))
     for extra in (args.segment or []):
         on_volume.append((extra, os.path.basename(extra), True))
+        image_kb += os.path.getsize(extra) // 1024
+    for extra in (args.track or []):
+        on_volume.append((extra, os.path.basename(extra)))
         image_kb += os.path.getsize(extra) // 1024
     if args.defer:
         marker = os.path.join(work, "Defer")

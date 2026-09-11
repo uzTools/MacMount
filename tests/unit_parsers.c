@@ -1257,9 +1257,15 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_EQ(sheet.fileCount, 2);
-        /* One name kept, not two: the audio file is never opened by
-           anything, so its name is never stored.  The data file's is. */
-        CHECK_EQ(sheet.namedFiles, 1);
+        /*
+         * BOTH names kept.  The data file's, because that is the file a
+         * mount is made from; and the audio file's, because it comes
+         * AFTER a data track and a volume may span the disc's tracks —
+         * on a CD-i or Video CD the bytes of the later tracks are inside
+         * the volume, and the only way to open a file is by the name the
+         * sheet gives it.
+         */
+        CHECK_EQ(sheet.namedFiles, 2);
         {
             const char *name = NULL;
             uint8_t     nameLen = 0;
@@ -1267,8 +1273,8 @@ void test_cue(void)
             CHECK_EQ(mm_cue_file_name(&sheet, 0, &name, &nameLen), kMMOk);
             CHECK_STR(name, "data.bin");
             CHECK_EQ(nameLen, 8);
-            CHECK_EQ(mm_cue_file_name(&sheet, 1, &name, &nameLen),
-                     kMMErrNotFound);
+            CHECK_EQ(mm_cue_file_name(&sheet, 1, &name, &nameLen), kMMOk);
+            CHECK_STR(name, "audio.bin");
         }
         CHECK_EQ(sheet.track[0].fileIndex, 0);
         CHECK_EQ(sheet.track[1].fileIndex, 1);
@@ -1362,7 +1368,7 @@ void test_cue(void)
         /* And what the panel says about all that.  Both audio tracks are
            in this file and both lengths are now known, so there is a
            running time: 20 + 18 seconds of audio. */
-        mm_cue_summary(&sheet, 0, text, sizeof text);
+        mm_cue_summary(&sheet, 0, 0, text, sizeof text);
         CHECK_STR(text, "1 data, 2-3 audio, 0:38");
     }
 
@@ -1383,13 +1389,13 @@ void test_cue(void)
         char text[MM_TRACKS_TEXT_MIN];
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
-        mm_cue_summary(&sheet, 0, text, sizeof text);
+        mm_cue_summary(&sheet, 0, 0, text, sizeof text);
         CHECK_STR(text, "1 data, 2-3 audio elsewhere");
 
         /* A buffer too short comes back empty rather than as a sentence
            that stops — the same rule mm_size_text follows. */
         text[0] = 'x';
-        mm_cue_summary(&sheet, 0, text, 4);
+        mm_cue_summary(&sheet, 0, 0, text, 4);
         CHECK_STR(text, "");
     }
 
@@ -1403,7 +1409,7 @@ void test_cue(void)
         char text[MM_TRACKS_TEXT_MIN];
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
-        mm_cue_summary(&sheet, 0, text, sizeof text);
+        mm_cue_summary(&sheet, 0, 0, text, sizeof text);
         CHECK_STR(text, "1 data, no audio");
     }
 
@@ -1424,7 +1430,7 @@ void test_cue(void)
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
         CHECK_EQ(idx, 0);
-        mm_cue_summary(&sheet, 2, text, sizeof text);
+        mm_cue_summary(&sheet, 2, 0, text, sizeof text);
         CHECK_STR(text, "3 data of 2, 2 audio, 0:10");
     }
 
@@ -1527,7 +1533,7 @@ void test_cue(void)
         {
             char text[MM_TRACKS_TEXT_MIN];
 
-            mm_cue_summary(&sheet, 0, text, sizeof text);
+            mm_cue_summary(&sheet, 0, 0, text, sizeof text);
             CHECK_STR(text, "1 data, 2-99 audio, and more");
         }
     }
@@ -1562,7 +1568,7 @@ void test_cue(void)
 
             /* 98 audio tracks of two seconds each: 3:16, and a total is
                only claimed because every one of their lengths is known. */
-            mm_cue_summary(&sheet, 0, text, sizeof text);
+            mm_cue_summary(&sheet, 0, 0, text, sizeof text);
             CHECK_STR(text, "1 data, 2-99 audio, 3:16");
         }
     }

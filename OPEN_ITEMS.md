@@ -337,74 +337,13 @@ anybody noticing.
   not a mount-time cost the floor can pay. A Form 2 sector deeper in is
   presented as the first 2048 of its 2324, which is what a Macintosh CD
   drive does with it too (decision 31), and is why the bound is
-  acceptable rather than merely affordable. The real Video CD in the
-  corpus is refused and not by this rule: it is CD-Bridge, so one volume
-  spans its tracks and `fsBytes` catches it — the bullet below, and
-  `VERIFIED.md` has both discs.
-
-- **A volume that spans more than one track**, ripped one file per
-  track. Every CD-i and Video CD screened for the Mode 2 work carries one
-  ISO 9660 volume across all of the disc's tracks: *Seasons Greetings
-  from Philips Media* declares 72722 sectors against a track 1 of 43575,
-  *Money at Work* 234900 against 183 MB. Ripped one file per track —
-  which is how the Internet Archive has them — the volume does not fit
-  its data track and `MMImageInfo.fsBytes` refuses it. **That refusal is
-  right** and is decision 19: the alternative is a volume that mounts,
-  lists its directory, and reads nothing past the end of track 1.
-
-  *The driver's half of this went away with segmented images*, which is
-  why it is being settled now rather than left to sit. The cost used to
-  be a second open file per mount, in the driver's block, at the floor;
-  decision 47 answered the opposite question and the answer was that the
-  driver never uses the image file's reference number, so a mount made of
-  N files costs it nothing. What was left is the cue sheet's half: open
-  each `FILE`, append its runs at the right offset, window across the
-  join.
-
-  **What closes it is that the JOIN is the remedy, and the disc's own
-  numbers say the user can do it.** Seasons Greetings is 43575, 14580 and
-  14567 sectors in three files against a volume of 72722 — the sum, to
-  the sector — because each continuing `FILE` opens `INDEX 00 00:00:00`
-  and carries its own pregap. So the three concatenated ARE the disc: the
-  joined file detects as one 2352/24 ISO 9660 volume with `payloadBytes`
-  equal to `fsBytes`, and `AVSEQ01.DAT` in `MPEGAV`, 180 sectors past the
-  end of track 1, begins `00 00 01 BA` where a join 150 sectors out would
-  hold something else. One `cat` on the machine that downloaded the
-  tracks, and the flat path already mounts it — `VERIFIED.md` has the
-  run. This is the answer a fragmented image gets from the Finder rather
-  than from us, arriving on the other axis.
-
-  *So the refusal names the join, which is the whole of what this program
-  does about such a disc.* `kMMFormatTrackSpans`: "CD track: the volume
-  runs past its end", and under it "Join the disc's tracks into one file:
-  that is the volume." Before it the user got "Image is over 2 GB, or its
-  sizes disagree" — true, and with no way out in it. Named only for a
-  track framing, and only when the whole file is the track: a cue sheet's
-  window is a claim, and a volume running past one accuses the sheet as
-  readily as the disc (decision 30a).
-
-  **And what the spanning capture would add past that join is the half
-  nobody can use.** Everything a Macintosh reads on that disc is inside
-  track 1: `SILENT.MOV`, a Director file, a QuickTime installer.
-  What spans into track 2 is the MPEG stream, submode `62`, Form 2, and
-  so corrupt through any ISO 9660 file system by the bullet above; track
-  3 is CD-DA dressed as a file in `CDDA`. The work would lengthen a
-  listing.
-
-  *And the cheap version of it is the dangerous one.* A rip whose pregaps
-  are NOT in its files says so with `PREGAP`, which `mm_cue.c` skips by
-  name with the other lines it does not need — so three opens and an
-  append would put every sector after it 150 short, and ISO 9660 puts
-  logical block N at sector N, which is a volume that lists correctly and
-  reads somebody else's bytes: decision 19 arriving through the very item
-  meant to close it. The `fsBytes` check would catch most of that, a
-  concatenation missing its pregaps being short by exactly them — but not
-  a volume that ends before the last track, which leaves the shortfall
-  somewhere to hide.
-
-  **Reopen it for a disc whose spanning half is something a Macintosh can
-  read**, which none of the CD-Bridge titles screened is. Not for a split
-  rip on its own: those join.
+  acceptable rather than merely affordable. A Video CD mounted from its
+  cue sheet (decision 48) is exactly that case and is why the bound had
+  to be stated rather than left implied: its data track is Form 1, the
+  MPEG track behind it is Form 2, and what the mounted volume hands back
+  for `AVSEQ01.DAT` is 2048 bytes of every 2324 — a listing rather than a
+  stream, which the paragraphs above say it was always going to be.
+  `VERIFIED.md` has both real XA discs.
 
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the
@@ -438,6 +377,46 @@ anybody noticing.
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing, §2.16
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
+
+### 2.29 A rip whose pregaps are not in its track files
+
+A disc whose one volume spans its tracks mounts from its cue sheet
+(decision 48) because the track files' bytes end to end ARE the disc —
+and they are only because each continuing file carries its own pregap.
+Every sheet here does, and so does the real one: *Seasons Greetings*
+opens each `FILE` after the first with `INDEX 00 00:00:00`, and its three
+files are 43575 + 14580 + 14567 sectors against a volume of 72722, the
+sum to the sector.
+
+**A ripper that DROPS the pregaps says so with `PREGAP`**, and then 150
+sectors of the disc's address space are in no file at all. `mm_cue.c`
+skips that line by name with the others it does not need, so such a set
+concatenates 150 sectors short at every seam — and ISO 9660 puts logical
+block N at sector N, so every block after the first seam would be 150
+out: a volume that lists its directory and reads the wrong bytes.
+
+*It is refused rather than got wrong*, by the check that was already
+there: the volume does not fit the concatenation, `fsBytes` catches it,
+and the disc is refused as a track whose volume runs past it. What is
+missing is not safety, it is the mount.
+
+*What would close it* is decision 44's fill extent, which exists to say
+that a run of bytes is known and in no file: parse `PREGAP`, put a fill
+extent of that many sectors at the seam, and the addresses line up again.
+
+*What stops it being written today is that there is no such rip to check
+it against.* Every sheet in `fixtures/` is one this repository wrote, and
+a gap-filling path checked only against those is the shape of check the
+real corpus exists to avoid — the more so here, where the failure it
+guards against is a volume that mounts and looks right. One real
+per-track rip whose sheet carries `PREGAP`, by URL and SHA-256 in
+`tools/get_real_samples.py`, is what would make it worth building.
+
+*And the other bound, stated so it is not rediscovered as a defect:* a
+disc in more than `MM_MAX_SEGMENTS` files is refused, since that is what
+the workspace holds and what `MM_MAX_CUE_FILES` keeps names for. Twenty
+is more tracks in separate files than any rip here has; a Video CD is
+two or three.
 
 ### 2.25 No real NDIF of a partitioned disk
 

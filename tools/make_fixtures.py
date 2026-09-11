@@ -138,10 +138,16 @@ def terminator():
     return bytes(s)
 
 
-def build_iso(volume_id, files, msb_space=None, block_size=SECTOR):
+def build_iso(volume_id, files, msb_space=None, block_size=SECTOR,
+              space_blocks=None):
     """A minimal but structurally valid ISO 9660: 16 empty system-area
     sectors, a PVD, a terminator, both path tables, a root directory and
-    the file data."""
+    the file data.
+
+    space_blocks declares a volume LONGER than the content written here,
+    which is what a disc whose volume spans its tracks looks like: the
+    directory is in track 1 and the volume goes on to the end of the
+    disc.  The caller pads to that length."""
     lpt_lba = 18
     mpt_lba = 19
     root_lba = 20
@@ -160,7 +166,7 @@ def build_iso(volume_id, files, msb_space=None, block_size=SECTOR):
     lpt = path_table(root_lba, False)
     mpt = path_table(root_lba, True)
 
-    total = lba
+    total = lba if space_blocks is None else space_blocks
     out = bytearray()
     out += b"\x00" * (16 * SECTOR)
     out += pvd(volume_id, total, root_lba, SECTOR,
@@ -1725,6 +1731,56 @@ def main():
                      [(((n - 1) % 99) + 1, "AUDIO", None, 0)]))
     write(out_dir, "cd_over99_data.bin", wrap_2352(iso, mode=1))
     write(out_dir, "cd_over99.cue", cue_sheet(over))
+
+    # 6. A DISC WHOSE ONE VOLUME SPANS ITS TRACKS, ripped one file per
+    #    track, which is what every CD-i and Video CD is: the ISO 9660
+    #    volume covers the whole disc and the directory in track 1 points
+    #    at files lying in tracks 2 and 3.  Measured on a real one —
+    #    Seasons Greetings from Philips Media, whose three tracks are
+    #    43575 + 14580 + 14567 sectors against a volume of 72722, the sum
+    #    to the sector (VERIFIED.md).
+    #
+    #    Track 1 alone cannot mount and must not: the volume runs past the
+    #    end of it, and the alternative is a volume that lists its
+    #    directory and reads nothing past the seam.  The sheet is what
+    #    makes it mountable, because the sheet names all three files.
+    #
+    #    README.TXT is in the THIRD file and is the whole point of the
+    #    fixture: a join that put the parts in the wrong order, or lost a
+    #    pregap, or started a part at the wrong offset, still lists the
+    #    directory correctly and hands back the wrong bytes for it.  It
+    #    carries the same 27 bytes every other README.TXT here does,
+    #    because that is the file MMProbe opens on a mounted volume —
+    #    so the read that crosses two seams is one a Macintosh makes,
+    #    through Apple's translator, and not only one the host makes.
+    span_t1, span_t2, span_t3 = 24, 20, 16
+    span_total = span_t1 + span_t2 + span_t3
+    span_filler = 30
+    span_iso = build_iso("SPANNING DISC",
+                         [(b"FILLER.DAT;1", b"\x00" * (span_filler * SECTOR)),
+                          (b"README.TXT;1",
+                           b"MacMount ISO 9660 fixture.\n")],
+                         space_blocks=span_total)
+    span_iso += b"\x00" * (span_total * SECTOR - len(span_iso))
+    span_disc = wrap_2352(span_iso, mode=1)
+    write(out_dir, "cd_span.iso", span_iso)
+    write(out_dir, "cd_span_t01.bin", span_disc[:span_t1 * 2352])
+    write(out_dir, "cd_span_t02.bin",
+          span_disc[span_t1 * 2352:(span_t1 + span_t2) * 2352])
+    write(out_dir, "cd_span_t03.bin", span_disc[(span_t1 + span_t2) * 2352:])
+    #    Track 2 is data and track 3 is audio, which is the real disc's
+    #    shape: a Video CD's MPEG track carries data sectors and its last
+    #    track is CD-DA, and both are inside the volume's declared space.
+    #    Each track begins at sector 0 of its own file, which is what a
+    #    cue sheet's addresses mean and why the sheet cannot say where a
+    #    file starts on the DISC: that comes from the sizes of the files
+    #    in front of it, and it is why the pregaps have to be inside the
+    #    files for the concatenation to be the disc.  A real rip's are.
+    write(out_dir, "cd_span.cue", cue_sheet([
+        ("cd_span_t01.bin", [(1, "MODE1/2352", None, 0)]),
+        ("cd_span_t02.bin", [(2, "MODE1/2352", None, 0)]),
+        ("cd_span_t03.bin", [(3, "AUDIO", None, 0)]),
+    ]))
 
     # -- Nero ---------------------------------------------------------- #
     #

@@ -381,6 +381,20 @@ typedef struct {
        and because a run that cannot say which file system it read cannot
        say which one it proved. */
     uint8_t          hostPlus;
+
+    /*
+     * How many FILES this mount is made of, when it is made of more than
+     * one: a disc whose volume spans its tracks, gathered out of the
+     * files its cue sheet names.  Zero for every ordinary mount, which
+     * is nearly all of them.
+     *
+     * Kept because it is the one thing about such a mount that nothing
+     * else can say — the container, the file system and the size all
+     * come out looking exactly like the disc nobody cut up, which is the
+     * point — and because a run that cannot say how many files it read
+     * cannot say it read more than one.
+     */
+    uint8_t          spanned;
 } MMCapture;
 
 /*

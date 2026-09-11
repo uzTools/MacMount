@@ -4240,3 +4240,79 @@ it simply failed and the run reported `a block spanning two runs reads
 wrong` about a mount that was correct. The reference side is an
 `MMReader` now, and the run prints which one it used. The oracle failed,
 not the map, and the next person to see that line should check which.
+
+## M95 — a volume in three files, because the sheet names all three
+
+**Every CD-i and Video CD carries one ISO 9660 volume across every track
+of the disc.** Ripped one file per track — which is how the Internet
+Archive has them, and how a ripper writes them — the volume fits none of
+its files, and MacMount refused such a disc. The refusal was right and
+still is: decision 19, a volume read out of track 1 alone lists its
+directory and reads nothing past the seam. What was wrong was the way out
+it offered. M94's refusal-by-name told the user to join the track files
+into one, which is three files of a hundred megabytes each and a
+Macintosh Plus.
+
+**The sheet already names them.** Decision 30 is that the user picks the
+sheet and the sheet says which file holds the track worth mounting; this
+is that rule with the plural in it, and it cost a gather rather than a
+container. `gather_cue_files` fills the workspace `gather_segments`
+fills — names, sizes, offsets — out of `FILE` statements instead of a
+`bcm#`, and `gather_rest`, which is M94's gather with its second half
+split out unchanged, opens each file in turn, walks its runs and appends
+them in order. One `MMFileExtentList` over one disk. There is no spanning
+branch below detection, and **`.MacMount` is byte for byte the file it
+was** — `c99b0402…`, the same 6532 bytes.
+
+**What makes it safe is that the join is a CANDIDATE.** The files are
+gathered, `MMSegStream` is built over them, and detection is asked again
+through it: the volume that comes back has to fit the concatenation, and
+that is the same `fsBytes` check that refused the track. A set with a
+file missing, a sheet from another pressing, a rip whose pregaps were
+dropped — each comes out short and is refused by a check that was already
+there. Decision 30a's shape, which is why not one of them needed a new
+refusal.
+
+**One guard, and it is about addressing.** The data track has to be the
+first `FILE` and start at its first byte, because ISO 9660 puts logical
+block N at disc sector N and a spanning volume's block 0 is the disc's
+sector 0. No real rip is otherwise: the lead-in cannot be read, so
+nothing puts it in a file.
+
+**The sheet had to keep more names**, which is the one thing in the core
+that changed. Only files holding a DATA track were kept — eight of them,
+because an audio file is never opened. On a spanning disc every file
+after the data track is opened, so those are kept too, and
+`MM_MAX_CUE_FILES` is 20 to match `MM_MAX_SEGMENTS`: 8 was a Video CD
+with seven songs on it, a limit a user can reach. It costs 816 bytes of
+the panel's storage, which is in the application heap and not the system
+heap the mounts come out of (decision 42) — and it was run at the 1 MB
+floor before it was believed (decision 34).
+
+*Runs.* **The real disc first**: *Seasons Greetings from Philips Media*,
+all three of its Internet Archive track files streamed through the core —
+43575 + 14580 + 14567 sectors against a declared volume of 72722, the sum
+to the sector — detects as one 2352/24 XA ISO 9660 volume, `SEASONS`,
+`payloadBytes` and `fsBytes` both 148934656. Read through the map, volume
+block 43755 lands at file offset 102911784, **inside the second file**,
+and begins `00 00 01 BA`: an MPEG pack header, which a join 150 sectors
+out could not produce. Track 1 alone is still refused, by name.
+
+**And on a Macintosh**, `panel.py --extfs --no-prime` with `cd_span.cue`
+and its three track files on **System 6.0.8 at the 1 MB floor**: the row
+reads `2352-byte CD track, ISO 9660, …, 3 track files, 3 pieces` with
+`Tracks: 1 data of 2, 3 audio, 0:00` under it, `SPANNING DISC` appears on
+the desktop, and its window lists `FILLER.DAT` and `README.TXT`.
+`probe.py --extfs` on the same fixture: `stream bytes 141120` against
+`file bytes 56448`, `segments 3`, `composed extents 3`, 60/60 blocks
+agreeing, `map agrees with the disk`, and `MacMount ISO 9660 fixture.`
+read back off a file whose bytes are in the THIRD track file — through
+Apple's translator, across both seams. **Both again on System 7.0.1 at
+4 MB**, panel and probe, with the same numbers: two systems, one code
+path, nothing selected by version.
+
+*Cost:* the code resource 58674 bytes against M94's 57808, which is 866
+for the gather, the names and the row's `3 track files`. The driver is
+unchanged, byte for byte, for the second milestone running: none of this
+is in it, because a mount made of N files was already what decision 47
+left behind.

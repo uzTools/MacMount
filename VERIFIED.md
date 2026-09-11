@@ -1003,10 +1003,25 @@ images become volumes.
 | `nrg_dao_v2.nrg` | 8.1, Quadra 650 | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `nrg_dao_v2.nrg` | 9.2.2, G4 | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `nrg_mixed_v2.nrg` — 2352 sectors, pregap, audio behind | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_span.cue` → the **three** files it names | 6.0.8, 1M | 3 | 0 | 0 | 60/60 | ✓ | `FILLER.DAT`, `README.TXT` | ✓ |
+| `cd_span.cue` → the same three | 7.0.1, 4M | 3 | 0 | 0 | 60/60 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: File Manager → ISO 9660 File Access → `.MacMount` → the
 host disk's driver, and back.
+
+**The last row is THREE FILES rather than three runs of one, and its
+`README.TXT` is in the third of them.** A disc whose one volume spans its
+tracks is mounted out of every file its cue sheet names (decision 48), so
+the run column is one run per track file, and the read at the end crosses
+both seams: `MacMount ISO 9660 fixture.` came back through Apple's
+translator off a volume whose directory is in the first file and whose
+file data is in the third. MMProbe says `stream bytes 141120` against
+`file bytes 56448` — the whole disc against the one file the panel
+opened — with `segments 3`, `composed extents 3`, 60/60 blocks agreeing
+and `map agrees with the disk`. A join in the wrong order, or short by a
+pregap, lists that directory just as correctly and hands back something
+else.
 
 **The Nero rows are a WINDOW and nothing else, and what they had to show
 is that the window is the one the machine uses.** The measurement that
@@ -1115,62 +1130,67 @@ off **sector 16** is what the disc says to do, and it is the better rule
 for the other direction too: sector 16 is the one a plain Mode 2 track
 cannot fake. `cd_mode2xa_2352.bin` exists to keep that fixed.
 
-**That disc is itself refused, and that is correct.** Its primary volume
-descriptor declares 72722 sectors — 148 MB — against a track 1 holding
-43575. A CD-Bridge disc carries ONE ISO 9660 volume across all of its
-tracks, with the MPEG streams living in track 2 as Form 2 sectors, so the
-volume genuinely does not fit its data track and `MMImageInfo.fsBytes`
-refuses it: decision 19, arriving from a real disc. So it establishes the
-LAYOUT and not a mount.
+**That disc's TRACK 1 is refused, and that is correct.** Its primary
+volume descriptor declares 72722 sectors — 148 MB — against a track 1
+holding 43575. A CD-Bridge disc carries ONE ISO 9660 volume across all of
+its tracks, with the MPEG streams living in track 2 as Form 2 sectors, so
+the volume genuinely does not fit its data track and `MMImageInfo.fsBytes`
+refuses it: decision 19, arriving from a real disc. What it is refused
+with is `kMMFormatTrackSpans` — *"CD track: the volume runs past its
+end"*, and under it *"Load the disc's .cue sheet: it names every
+track."*, which is the way out and is the sentence the next paragraph is
+about.
 
-**And the whole disc, joined, DOES mount — which is what settled whether
-to build the spanning capture** (`OPEN_ITEMS.md` part 1, *a volume that
-spans more than one track*). All three of the Internet Archive's track
-files were fetched and concatenated, 11 September 2026:
+**AND THE WHOLE DISC MOUNTS, OUT OF ITS THREE TRACK FILES** — which is
+decision 48, and this disc is what it was built against. All three of the
+Internet Archive's track files, streamed through the core the way the
+capture streams the files a cue sheet names:
 
 | file | bytes | sectors | sha256 |
 |---|---|---|---|
 | `… (Track 1).bin` | 102488400 | 43575 | `1240f865…3236` |
 | `… (Track 2).bin` | 34292160 | 14580 | `5cca5736…7697` |
 | `… (Track 3).bin` | 34261584 | 14567 | `d602ed01…68c3` |
-| joined | 171042144 | **72722** | `360c14f0…7598` |
+| the three as one stream | 171042144 | **72722** | — |
 
 72722 is the volume space the descriptor declares, to the sector: each
-continuing `FILE` in the sheet opens `INDEX 00 00:00:00`, so every
-pregap is inside the files and the three concatenated ARE the disc.
-`mm_detect` over the join returns `kMMOk`, 2352/24/2048, ISO 9660,
-`SEASONS`, with `payloadBytes` and `fsBytes` both 148934656 — where
-track 1 alone returns `kMMErrRange` with `fsBytes` 148934656 against
-`payloadBytes` 89241600.
+continuing `FILE` in the sheet opens `INDEX 00 00:00:00`, so every pregap
+is inside the files and the three end to end ARE the disc. `mm_detect`
+over the stream returns `kMMOk`, 2352/24/2048, ISO 9660, `SEASONS`, with
+`payloadBytes` and `fsBytes` both 148934656 — where track 1 alone returns
+`kMMErrRange` with `refused` = `kMMFormatTrackSpans`, `fsBytes` 148934656
+against `payloadBytes` 89241600. `bigdisk_xa.bin` and
+`imac-cards-casino.bin` still detect `kMMOk` with no refusal on them,
+read the same way.
 
-**And track 1 on its own is refused BY NAME**, which is what a user
-holding a split rip actually meets. `mm_detect` over the real file —
-`1240f865…3236`, unchanged — returns `kMMErrRange` with
-`refused` = `kMMFormatTrackSpans`, so the panel says *"CD track: the
-volume runs past its end"* and under it *"Join the disc's tracks into
-one file: that is the volume."* in place of *"Image is over 2 GB, or its
-sizes disagree"*, which is what it said before and is a sentence with no
-way out in it. The name is set only for a track framing and only when
-the whole file is the track: a cue sheet's window is a claim, and a
-volume running past one accuses the sheet as readily as the disc
-(decision 30a). `bigdisk_xa.bin` and `imac-cards-casino.bin` still
-detect `kMMOk` with no refusal on them, read the same way.
+**What says the stream is the DISC and not merely the right length** is
+what comes back THROUGH THE MAP at logical blocks on the far side of the
+seams. Volume block 43755 is 180 past the end of track 1 — file offset
+102911784, which is inside the second file — and the twelve bytes there
+are `00 00 01 ba 21 00 03 19 41 80 1b 91`: an MPEG pack header, which a
+join 150 sectors out could not produce. Block 16 is the primary volume
+descriptor, block 18840 is `SILENT.MOV` (`mdat`) in the first file, and
+block 58380 lands in the third.
 
-**What says the join is the DISC and not merely the right length** is a
-structure on the far side of the seam. `AVSEQ01.DAT`, in `MPEGAV`,
-begins at logical block 43755 — 180 past the end of track 1 — and the
-payload there begins `00 00 01 BA`, an MPEG pack header, which a join
-150 sectors out could not produce. Its subheader is `01 01 62 0f` twice:
-Form 2, so that file is the one a mounted volume cannot serve anyway.
-Everything on the disc a Macintosh could read is inside track 1 —
-`SILENT.MOV`, in `MAC`, at 18840 (`mdat`), a Director file at 17061
-(`RIFX`/`APPL`), a QuickTime installer at 30318 — and `AUDIO03.DAT`, in
-`CDDA`, at 58380 is the CD-DA track.
+| block | file offset | in | what is there |
+|---|---|---|---|
+| 16 | 37656 | track 1 | `01 CD001 01 CD-R…` — the descriptor |
+| 18840 | 44311704 | track 1 | `mdat` — `SILENT.MOV` |
+| **43755** | **102911784** | **track 2** | `00 00 01 BA` — an MPEG pack |
+| 58380 | 137309784 | track 3 | zeros — the CD-DA track |
 
-The join is not in `fixtures/real`: 171 MB for a case that is now out of
-scope. What fetches it again is the Internet Archive identifier —
-`seasons-greetings-from-philips-media-video-cd-europe` — and it was read
-by a throwaway host program over `src/`, not by the test suite.
+Everything on that disc a Macintosh could read is inside track 1 —
+`SILENT.MOV`, a Director file (`RIFX`/`APPL`), a QuickTime installer —
+and what spans into track 2 is the MPEG stream, submode `01 01 62 0f`,
+Form 2, so a mounted volume hands back 2048 bytes of every 2324 of it
+(`OPEN_ITEMS.md` part 1). The mount is a listing of the whole disc and
+the Macintosh half of it whole.
+
+The three files are not in `fixtures/real`: 171 MB, and what the suite
+needs is covered by `cd_span_t0*.bin`, which is the same shape in 138 KB.
+What fetches them again is the Internet Archive identifier —
+`seasons-greetings-from-philips-media-video-cd-europe` — and they were
+read by a throwaway host program over `src/`, not by the test suite.
 
 **The second one mounts, and it is in the corpus.** `bigdisk_xa.bin` —
 *BigDisk*, Syncronys Softcorp, 1997; 6319824 bytes, 2687 sectors,
@@ -1616,10 +1636,37 @@ program.  It is also the case the format is worth most in: an SMI needs
 System 7 to run itself, so a Plus under 6.0.8 cannot open the file by any
 other means.
 
-**Still never on a screen: the REFUSAL.**
+**And the REFUSAL is on a screen now, which is where it cost something.**
 `fixtures/real/NetBootDriveUnmount1.1.smi.bin` is compressed like all 60
-of Apple's that were asked, and `kMMFormatNDIFCompressed` is checked in
-`tests/unit_detect.c` and nowhere else.
+of Apple's that were asked, and the panel said so at the floor — but the
+first photograph read:
+
+    Disk Copy 6 image: compressed, not supported. Nothing was
+    loaded. Save it uncompressed: Disk Copy 6 can, and that
+
+**"mounts." was missing**, drawn as a four-pixel sliver above the path
+line.  `ALRT` 4065's sentence item was 52 pixels with a comment claiming
+four lines; the Dialog Manager draws Chicago 12 at **16 pixels a line**,
+so it had three and a bit, and this 121-character sentence is the first
+message that ever needed the fourth.  Nothing was wrong with the text,
+the capture, the mount or the refusal — the box was one line short, and
+every earlier message had been shorter (`MACOS-NOTES.md`).
+
+*Both alerts grew and both were re-photographed*, because 4066 carries
+the same two items plus the driver's log and the change moved all of
+them: the compressed SMI refusal now reads whole, and `iso_basic.iso`
+with no Foreign File Access installed draws its three parts with room —
+"The system refused: error −57. The MacMount Installer adds Foreign File
+Access.", the path line, and `Driver: mount 7 92; readnow 2 0; unmount
+7 0`.
+
+*And the test that would not have caught it now guards the other half.*
+`tests/unit_text.c` measured every string on its own; what goes in the
+box is `do_mount`'s join of three of them, and `MM_ALERT_MAX` is what
+the join must fit.  The bound is 124 — what has been SEEN to fit, since
+how many characters four lines hold depends on where the spaces fall —
+so a longer sentence fails on the host and has to be put in front of the
+machine before it is believed.
 
 ### An NDIF of a partitioned disk, at the floor
 
@@ -3110,6 +3157,8 @@ the slot comes back.
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported." | — |
 | **a real 1986 MFS disk** | `fixtures/real/BCSUtilities3.image` — a real Disk Copy 4.2 file round a real MFS volume: `BCS•Utilities 3`, 11 items, 382K in disk, padlocked | — |
 | **a real DART archive** | `fixtures/real/Studio8_Program.dart` — "DART: RLE-compressed, cannot be mounted. Nothing was loaded. Expand it first: an uncompressed DART mounts." | — |
+| **a real compressed self-mounting image** | `fixtures/real/NetBootDriveUnmount1.1.smi.bin` — "Disk Copy 6 image: compressed, not supported. Nothing was loaded. Save it uncompressed: Disk Copy 6 can, and that mounts." | — |
+| **a real UNCOMPRESSED self-mounting image** | `fixtures/real/RadiusWare3.4.1.smi.bin` — mounted, Finder opened `RadiusWare v3.4.1`: 6 items, 1,084K in disk, padlocked; the row reads "MacBinary, Disk Copy 6, uncompressed, HFS, 1.4M" | — |
 
 **The track sentence has a line of its own again, and three of these
 rows have been re-photographed on it.** It had one on the single-image
@@ -4459,13 +4508,6 @@ one that never greyed it would have left the alert in shot 11, and shot
   disc, which is evidence that it happens and no measure of how often.
   The format reading is not affected either way — a chunk chain says
   nothing about what file system is in the track.
-- **A self-mounting image REFUSED on a Macintosh.** Mounting one
-  somebody else wrote is done — `RadiusWare3.4.1.smi.bin`, at the floor,
-  by the probe and by the panel (above). What no machine has been shown
-  is the other answer: `fixtures/real/NetBootDriveUnmount1.1.smi.bin` is
-  compressed like all 60 of Apple's that were asked, and
-  `kMMFormatNDIFCompressed` is checked in `tests/unit_detect.c` and
-  nowhere else. One panel run with that file closes it.
 - **Real hardware.** Three emulators, no metal.
 - **A completion arriving from a real interrupt on a 68000.** The
   interrupt half is measured on Mac OS 9.2.2 and Apple's `.AppleCD`

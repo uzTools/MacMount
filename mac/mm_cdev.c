@@ -1047,6 +1047,20 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
     }
 
     /*
+     * And the other way an image arrives in several files: a disc whose
+     * one volume spans its tracks, mounted out of every file its cue
+     * sheet names.  Said for the segmented image's reason and one more —
+     * the container says "2352-byte CD track" and the size is the whole
+     * disc's, so without this the row describes a single file that is
+     * plainly not big enough to hold what it claims.
+     */
+    if (pan->cap.spanned > 1) {
+        pcat(out, ", ");
+        pcatnum(out, (long)pan->cap.spanned);
+        pcat(out, " track files");
+    }
+
+    /*
      * How many pieces the file is in.  Not a warning and not a reason to
      * refuse anything — decision 20 settled that — but it is the number
      * that explains an unexpected refusal when the map runs out of
@@ -2647,6 +2661,13 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
      * capture refused by name, we find out what it wanted, and we ask
      * again once with the room it needed.
      *
+     * Two kinds of piece, one workspace.  A Disk Copy 6 image cut into
+     * segments, and a disc whose one volume spans its tracks — ripped
+     * one file per track, which is every CD-i and Video CD — gathered
+     * out of the files its cue sheet names.  Neither is common, and the
+     * room is 1.5 KB, so neither is paid for by the visit that does not
+     * meet it.
+     *
      * Decision 38's pattern, for decision 38's reason.  The workspace a
      * segmented image is gathered in is about 1.5 KB — names, sizes and
      * offsets for up to MM_MAX_SEGMENTS files — and almost no image is
@@ -2659,7 +2680,8 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
      * or reports what is missing, and there is no third answer.
      */
     if (status != kMMOk
-        && pan->cap.info.refused == kMMFormatNDIFSegments
+        && (pan->cap.info.refused == kMMFormatNDIFSegments
+            || pan->cap.info.refused == kMMFormatTrackSpans)
         && pan->work.segs == 0) {
         mm_mac_capture_close(&pan->cap);
         pan->work.segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
