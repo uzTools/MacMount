@@ -225,6 +225,30 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.24 A volume that spans more than one track
+
+Every CD-i and Video CD title screened for the Mode 2 work carries **one
+ISO 9660 volume across all of the disc's tracks**: *Seasons Greetings*
+declares 72722 sectors against a track 1 of 43575, *Money at Work* 234900
+against 183 MB, and so on. Ripped one file per track — which is how they
+are on the Internet Archive — the volume does not fit its data track and
+`MMImageInfo.fsBytes` refuses it. **That refusal is right** and is
+decision 19: the alternative is a volume that mounts, lists its
+directory, and reads nothing past the end of track 1.
+
+*What would close it is not a new geometry.* The map is already several
+extents and the sheet already says where each FILE's track begins, so a
+volume spanning tracks 1 and 2 is two `VExtent`s composed from two files
+— which the driver cannot do, because a mount is one file reference.
+**So the cost is a second open file per mount**, in the driver's block,
+at the floor, which is decision 34's question and not a parser's.
+
+*And it may not be worth it.* A disc ripped as ONE `.bin` has all its
+tracks in one file and needs none of this; what the split rip costs is a
+case the user can fix by re-ripping. Reopen it for somebody holding a
+split rip they cannot re-make — and note that decision 31 is on its side,
+since a Macintosh CD drive does present a CD-Bridge disc as one volume.
+
 ### 2.23 There is no LZH-mode DART to check a decoder against
 
 `src/mm_dart_rle.c` expands DART's method 0, "fast", and is checked

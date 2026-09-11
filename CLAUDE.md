@@ -158,12 +158,19 @@ still disc sector N and nothing below detection knows it happened. The
 other two Mode 2 sectors are refused *by which*: plain Mode 2 has no
 subheader and its payload starts at 16, so reading it as XA shifts every
 sector, and Form 2 carries 2324 payload bytes, which no single
-`dataLength` can describe alongside Form 1's 2048. **What tells them
-apart has to look past sector 0** — the standard writes the subheader
-twice, so identical halves mean XA, but an ISO's first sixteen sectors
-are EMPTY and eight zero bytes are trivially identical. So the scan runs
-to sector 16, the volume descriptor, which is the first sector of a plain
-Mode 2 track whose halves must disagree.
+`dataLength` can describe alongside Form 1's 2048.
+
+**What tells them apart is the sector the VOLUME DESCRIPTOR is in, and a
+real disc is what settled that.** The standard writes the subheader
+twice, so identical halves mean XA and bit 5 of the submode says the
+form — but the obvious rule, take the first sector that says anything,
+is wrong twice. An ISO's first sixteen sectors are EMPTY, so a plain
+Mode 2 rip has eight zero bytes at sector 0 that are trivially identical
+halves; and a pressing plant fills that same system area with empty
+**Form 2** sectors, so the first decisive sector says Form 2 about a disc
+whose volume is Form 1. Sector 16 answers both: it is the sector whose
+payload must be read correctly for anything to mount, and it is the one a
+plain Mode 2 track cannot fake. The system area is a fallback only.
 
 **DART is in scope only where it needs no decoder, and the line is the
 contract rather than a preference.** DART cuts a floppy into blocks of

@@ -927,6 +927,17 @@ macreal: cdev macapp
 	# its name over four bytes make_fixtures.py writes.
 	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/Studio8_Program.dart --until file
+	# And a REAL Mode 2 Form 1 / XA disc, which this project could not
+	# make and had to go and find: BigDisk, Syncronys Softcorp, 1997.
+	# Every other XA fixture here is one ISO this repository wrapped
+	# four ways.  What a pressed disc adds is the part that is not in the
+	# standard — what a plant puts in the sixteen sectors of system area,
+	# which is where the first version of this rule went wrong.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/real/bigdisk_xa.bin \
+	    -o build/vmac/xa-real-extfs-sys6-1M.png
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/real/bigdisk_xa.bin
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
 #
@@ -1017,6 +1028,14 @@ macextfs: macapp cdev
 	    -o build/vmac/iso-extfs-sys6-1M-mode2cue.png
 	python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_mode2_2352.bin
+	# The layout a PRESSING PLANT writes, which is not the one a fixture
+	# generator guesses: an empty FORM 2 system area in front of Form 1
+	# descriptors, measured off a real Philips Video CD.  The rule that
+	# reads the form off the first sector that says anything refuses this
+	# disc at sector 0, and the disc mounts.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/cd_mode2xa_2352.bin \
+	    -o build/vmac/iso-extfs-sys6-1M-mode2xa.png
 	# And the two Mode 2 sectors that are NOT Form 1, refused by name in
 	# front of a Finder.  Built from the same ISO as the one above, so
 	# the only thing separating three outcomes is eight bytes at offset

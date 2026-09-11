@@ -253,6 +253,55 @@ SAMPLES = [
         # has to keep the name the sheet uses.  Rename either and the pair
         # stops being a test of the only path a mixed-mode disc has.
     ),
+    (
+        "bigdisk_xa.bin",
+        "https://archive.org/download/BigDisk_Syncronys_Softcorp_1997/"
+        "BigDisk%20%28Syncronys%20Softcorp%29%20%281997%29.BIN",
+        "a9e5750e61980c19e639f2b303fbb90166acde65cda21a3fbd14530bcda6c4f9",
+        None,
+        # A REAL MODE 2 FORM 1 / XA DISC, which this project had never had
+        # and could not make.  BigDisk, Syncronys Softcorp, 1997: 6319824
+        # bytes, 2687 sectors, "CD-RTOS CD-BRIDGE", volume BIGDISK.
+        #
+        # Everything about XA that is not in the standard is in the way a
+        # pressing plant fills the sixteen sectors of system area, and
+        # there is no guessing it.  This disc leaves their subheaders ZERO
+        # — which says nothing, neither Form 1 nor Form 2 — and writes
+        # submode 0x09 at sector 16 and 0x89 at 17.  A Philips Video CD
+        # screened beside it fills the same sixteen sectors with EMPTY
+        # FORM 2 sectors instead, and the first rule written here read the
+        # form off sector 0 and refused that disc by name.  Reading it off
+        # the VOLUME DESCRIPTOR is what both discs say to do.
+        #
+        # It is also the only XA disc found whose volume FITS ITS DATA
+        # TRACK.  A CD-i or Video CD carries one ISO 9660 volume across
+        # every track of the disc, so ripped one file per track it is
+        # refused for not fitting — correctly, and OPEN_ITEMS §2.24.  So
+        # about fifty titles were screened by HTTP range request to find
+        # this one, and it is small because it is a setup disc rather than
+        # because anything was trimmed.
+        #
+        # What it proves that a synthetic cannot: AUTORUN.INF read through
+        # the extent map at dataOffset 24 is "[autorun] / open = Setup.exe
+        # / icon = BigDisk.ico", in somebody else's bytes.  Eight bytes of
+        # skew is legible garbage rather than an error.
+    ),
+    (
+        "bigdisk_xa.cue",
+        "https://archive.org/download/BigDisk_Syncronys_Softcorp_1997/"
+        "BigDisk%20%28Syncronys%20Softcorp%29%20%281997%29.CUE",
+        "cc63265227b735aa69a5888782e95ac232662e71fd73dde095a9ea6eff327b1b",
+        None,
+        # Its sheet: the first real TRACK 01 MODE2/2352 here.  Every Mode 2
+        # sheet mm_cue had parsed was written by tools/make_fixtures.py
+        # from the format as documented.
+        #
+        # Its FILE names "BIGDISK.BIN", which is NOT what the file is
+        # called on the Internet Archive — so this pair does not exercise
+        # decision 30's "the sheet names its image"; it exercises the
+        # parser and nothing else.  Renaming the .bin to match would be
+        # tidying somebody else's disc into a test it is not.
+    ),
 ]
 
 

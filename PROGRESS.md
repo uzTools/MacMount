@@ -3429,7 +3429,7 @@ longer does.
 
 ---
 
-## M86 — the eight bytes past the header, and what had to look at sector 16
+## M86 — the eight bytes past the header, and the sector a real disc said to ask
 
 Mode 2 Form 1 / XA mounts. It was down as "one constant from working"
 (`OPEN_ITEMS.md` §1) for its whole life, and that was true of the
@@ -3457,26 +3457,35 @@ arriving through a sector header.
 
 **The discriminator is the standard's own**, that an XA subheader is
 written twice so bytes 16..19 and 20..23 match, then bit 5 of the submode
-byte says which form. **What is not obvious is that sector 0 cannot be
-asked.** Sector 0 of a disc is the first of the sixteen an ISO 9660
-system area leaves empty, so a plain Mode 2 rip has eight zero bytes
-there — trivially "identical halves", and read as XA. Sector 16 is the
-primary volume descriptor and begins `01 43 44 30 31`, whose halves
-cannot match. So `xa_track_form` scans to sector 16 and the first sector
-that says anything decides; a real XA track answers on the first read.
+byte says which form. **Which sector to ask is the whole of it, and the
+obvious answer is wrong twice.**
 
-**The scan depth is load-bearing and was made to prove it.** At 16 the
-suite goes red on `cd_mode2plain_2352.bin`, at 17 it is green — checked
-both ways, because a green result that could not have gone red is not a
-result (decision 24). The fixture was built for exactly that: its first
-sector whose halves disagree is sector 16, and no earlier one.
+Taking the first sector that says anything is wrong for plain Mode 2,
+because sector 0 of a disc is the first of the sixteen an ISO 9660 system
+area leaves empty: a plain rip has eight zero bytes there, trivially
+"identical halves", read as XA. That much was designed for. **What was
+not is that it is wrong for XA as well**, and only a real disc said so —
+a pressing plant fills that same system area with *empty Form 2 sectors*,
+so the first decisive sector says Form 2 about a disc whose volume is
+Form 1 throughout.
 
-**Three fixtures, one ISO.** `cd_mode2_2352.bin` (Form 1, and already in
-the tree — it was the refusal's fixture), `cd_mode2form2_2352.bin` and
-`cd_mode2plain_2352.bin` are the same ISO wrapped three ways, so the only
-thing separating a mount from either refusal is eight bytes at offset 16.
-A test built from three different ISOs would pass with the discriminator
-deleted.
+Both point at one answer: ask the sector the **volume descriptor** is in.
+Sector 16 is the one whose payload has to be read correctly for anything
+to mount at all, and the one a plain Mode 2 track cannot fake — its bytes
+there are `01 43 44 30 31`, whose halves cannot match. The system area is
+consulted only as a fallback, for a track too short to have a descriptor.
+
+**Four fixtures, one ISO.** `cd_mode2_2352.bin` (Form 1, already in the
+tree — it was the refusal's fixture), `cd_mode2form2_2352.bin`,
+`cd_mode2plain_2352.bin` and `cd_mode2xa_2352.bin` are the same ISO
+wrapped four ways, so the only thing separating a mount from a refusal is
+the eight bytes at offset 16. A test built from four different ISOs would
+pass with the discriminator deleted.
+
+**The fourth is the real disc's layout**, written into a generator so it
+cannot be lost: Form 2 across sectors 0..15, submode `09` at 16 and `89`
+at 17. Checked both ways — with the first-decisive rule the suite goes
+red on it, and green with sector 16 deciding (decision 24).
 
 **The refusals are refused by WHICH**, since they are different things to
 have gone and done: `kMMFormatMode2XA` narrowed to mean "Mode 2 with no
@@ -3501,6 +3510,42 @@ is what a map eight bytes out of step would also have reported. Both
 refusals were put in front of the same Finder, because a sentence is
 checked by being drawn.
 
-`VERIFIED.md` has the rows; what is still unmeasured — a real pressed XA
-disc, and a track that mixes the two forms deeper than the scan looks —
-is in its "Never run anywhere".
+**Two real pressed XA discs were fetched, and the first found the bug.**
+The corpus had none — all 53578 sectors of `imac-cards-casino.bin` are
+Mode 1 — so *Seasons Greetings from Philips Media*, a Video CD on the
+Internet Archive, was read. Its subheader layout, above, corrected the
+rule and is now `cd_mode2xa_2352.bin`. The disc itself is refused, and
+*correctly*: its volume declares 72722 sectors against a track 1 holding
+43575, because a CD-Bridge disc carries one ISO 9660 volume across all
+its tracks. Decision 19, arriving from a real disc — `OPEN_ITEMS.md`
+§2.24.
+
+**The second is in the corpus and it mounts.** `bigdisk_xa.bin` —
+*BigDisk*, Syncronys Softcorp, 1997, 6319824 bytes, volume `BIGDISK`,
+2535 blocks inside 2687 sectors. **About fifty CD-i and Video CD titles
+were screened by HTTP range request to find one whose volume fits its
+data track**, because every CD-Bridge title spans its tracks; what fits
+is an ordinary XA CD-ROM. On System 6.0.8 on a Macintosh Plus at the 1 MB
+floor it mounts on drive 7, 64/64 blocks agree, and the Finder opens
+`BIGDISK` — 5 items, 5,070K in disk, padlocked.
+
+**Its system area is all-zero subheaders**, where the Video CD's is empty
+Form 2. Two real discs, two layouts, agreeing only on the sector that
+decides — which is the argument for reading the form off the volume
+descriptor, made by discs instead of by reasoning.
+
+**And `AUTORUN.INF` read through the map is the measurement that could
+have gone red.** Eight bytes of skew does not error; it produces legible
+garbage. What comes out is `[autorun] / open = Setup.exe / icon =
+BigDisk.ico`, in bytes nobody here wrote.
+
+**The corpus disc did more than pass, too.** `imac-cards-casino.bin`
+re-wrapped as Mode 2 Form 1 presents a volume byte for byte identical to
+`imac-cards-casino.iso`, the flat rip that came off the same pressing:
+109103616 bytes, 53273 sector gaps, `dataOffset` 24 and a 512-byte payload
+skew. One flipped byte at sector 40000 is caught at volume offset
+81915392, so the comparison is real.
+
+`VERIFIED.md` has the rows; what is still unmeasured — a Form 2 sector
+inside a mounted volume, and a real XA disc above the Plus — is in its
+"Never run anywhere".

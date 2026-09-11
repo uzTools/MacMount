@@ -353,6 +353,40 @@ def wrap_2352_plain_mode2(iso_bytes, first_lba=0):
     return bytes(out)
 
 
+def wrap_2352_xa_pressed(iso_bytes, first_lba=0):
+    """Mode 2 XA laid out the way a PRESSING PLANT lays it out, which is
+    not the way a fixture generator would guess.
+
+    Measured off a real disc: Philips Media "Seasons Greetings" (Video CD
+    / CD-Bridge, archive.org), whose sectors 0..15 — the ISO 9660 system
+    area, which holds nothing — are EMPTY FORM 2 sectors, submode 0x20,
+    and whose volume descriptors at 16 and 17 are Form 1 with submode
+    0x09 (Data|EOR) and 0x89 (EOF|Data|EOR).
+
+    This is the fixture that says which sector the form has to be read
+    from.  "Take the first sector that says anything" refuses this disc at
+    sector 0, and the disc is perfectly mountable."""
+    out = bytearray()
+    for i in range(0, len(iso_bytes), SECTOR):
+        payload = iso_bytes[i:i + SECTOR].ljust(SECTOR, b"\x00")
+        n = i // SECTOR
+        if n < 16:
+            submode = 0x20          # empty, and Form 2 — the system area
+        elif n == 16:
+            submode = 0x09          # Data | EOR, the primary descriptor
+        elif n == 17:
+            submode = 0x89          # EOF | Data | EOR, the terminator
+        else:
+            submode = 0x08          # Data
+        out += SYNC
+        out += lba_to_msf_bytes(first_lba + n)
+        out += bytes([2])
+        out += bytes([0, 0, submode, 0]) * 2
+        out += payload
+        out += b"\xAA" * (2352 - 24 - SECTOR)
+    return bytes(out)
+
+
 def wrap_2352(iso_bytes, mode=1, first_lba=0, form=1):
     """Wrap 2048-byte logical blocks in Mode 1 sectors: sync, header,
     payload, then the ECC we skip.  The ECC bytes are not real — nothing
@@ -1058,6 +1092,12 @@ def main():
     # only difference between the three files is those eight bytes.
     write(out_dir, "cd_mode2form2_2352.bin", wrap_2352(iso, mode=2, form=2))
     write(out_dir, "cd_mode2plain_2352.bin", wrap_2352_plain_mode2(iso))
+
+    # And the same volume laid out the way a real pressing lays it out:
+    # an empty FORM 2 system area in front of Form 1 descriptors.  This
+    # one mounts, and the rule that reads the form off sector 0 refuses
+    # it — which is what a real disc had to be fetched to find out.
+    write(out_dir, "cd_mode2xa_2352.bin", wrap_2352_xa_pressed(iso))
 
     # The same track with its subchannel data.  Byte for byte identical to
     # the one above for the first 2352 bytes, which is the point: nothing

@@ -140,19 +140,25 @@ static int is_2352_sector(const uint8_t *sec, uint32_t len, uint8_t *mode)
  * one's are two unrelated words of payload.  Then bit 5 of the submode
  * byte says which form.
  *
- * ONE SECTOR IS NOT ENOUGH TO ASK, and that is the whole reason this is a
- * loop.  Sector 0 of a disc is the first of the sixteen an ISO 9660
- * system area leaves EMPTY, so a plain Mode 2 rip has eight zero bytes
- * there, which are trivially "identical halves" and would be read as XA.
- * Sector 16 is the primary volume descriptor and begins 01 43 44 30 31 —
- * its halves cannot match.  So the scan runs as far as that descriptor
- * and the first sector that says anything decides it.
+ * WHICH SECTOR TO ASK IS THE WHOLE OF THIS, and a real disc is what
+ * settled it.  The obvious rule — take the first sector that says
+ * anything — is wrong twice over.
  *
- * Which makes this a check rather than a guess, in both directions: a
- * plain Mode 2 track has to hide every mismatch through its whole system
- * area AND its volume descriptor to be mistaken for XA, and an XA track
- * whose subheaders are all zeros — a lazy ripper rather than a disc —
- * shows no mismatch anywhere and is read as the Form 1 it is.
+ * It is wrong for plain Mode 2, because sector 0 of a disc is the first
+ * of the sixteen an ISO 9660 system area leaves EMPTY: a plain rip has
+ * eight zero bytes there, trivially "identical halves", and is read as
+ * XA.  And it is wrong for XA, because a pressing plant fills that same
+ * system area with EMPTY FORM 2 sectors — every one of sectors 0..15 of
+ * a Philips Video CD carries submode 0x20 — so the first decisive sector
+ * says Form 2 about a disc whose volume is Form 1 throughout.
+ *
+ * Both point at the same answer: ask the sector the VOLUME DESCRIPTOR is
+ * in.  Sector 16 is the one whose payload has to be read correctly for
+ * anything to mount at all, so its form is the form that matters, and it
+ * is the sector a plain Mode 2 track cannot fake — its bytes 16..23 are
+ * `01 43 44 30 31 ...`, whose halves cannot match.  The system area is
+ * consulted only as a fallback, where it is still good evidence for the
+ * one thing it can settle: a track whose sector 16 says nothing.
  */
 #define XA_SUBHEADER_OFF      16
 #define XA_SUBHEADER_HALF      4
@@ -161,20 +167,12 @@ static int is_2352_sector(const uint8_t *sec, uint32_t len, uint8_t *mode)
 #define SECTOR2352_XA_BYTES   (XA_SUBHEADER_OFF + 2 * XA_SUBHEADER_HALF)
 
 /*
- * How far the scan goes: sector 16, the descriptor, and no further.  It
- * is a detection-time cost of at most seventeen eight-byte reads, paid
- * once, and stopping at the first sector that decides means a real XA
- * track pays one of them.
- *
- * So a track that MIXES the forms is caught only if a Form 2 sector is
- * among those seventeen.  One deeper in is presented as the first 2048
- * of its 2324, which is what a Macintosh CD drive asked for a 2048-byte
- * block does with it as well (decision 31) — and reading every sector of
- * a 650 MB disc to do better is not a mount-time cost the floor can pay.
- * Nothing is mis-ADDRESSED either way: the sector slot is 2352 whichever
- * form fills it, so volume block N is disc sector N regardless.
+ * The volume descriptors, then the system area behind them.  Eighteen
+ * eight-byte reads at the very worst, paid once at detection; a real disc
+ * answers on the first.
  */
-#define XA_SCAN_SECTORS       17
+#define XA_DESCRIPTOR_SECTOR  16
+#define XA_SYSTEM_SECTORS     16
 
 typedef enum {
     kXAUndecided = 0,     /* an empty subheader, which says nothing       */
@@ -198,38 +196,59 @@ static XAForm xa_sector_form(const uint8_t *sub)
     return (sub[XA_SUBMODE_AT] & XA_SUBMODE_FORM2) ? kXAForm2 : kXAForm1;
 }
 
+/* One sector's bytes 16..23, out of the head if they are in it and off
+   the reader if they are not. */
+static XAForm xa_form_at(const MMReader *r, uint32_t base, uint32_t avail,
+                         uint16_t sectorSize, const uint8_t *head,
+                         uint32_t headLen, uint32_t index)
+{
+    uint32_t at = index * (uint32_t)sectorSize;
+    uint8_t  sub[2 * XA_SUBHEADER_HALF];
+
+    if (at > avail || avail - at < SECTOR2352_XA_BYTES)
+        return kXAUndecided;
+
+    if (at + SECTOR2352_XA_BYTES <= headLen)
+        mm_copy(sub, head + at + XA_SUBHEADER_OFF, (uint32_t)sizeof(sub));
+    else if (r->read(r->ctx, base + at + XA_SUBHEADER_OFF, sub,
+                     (uint32_t)sizeof(sub)) != kMMOk)
+        return kXAUndecided;
+
+    return xa_sector_form(sub);
+}
+
 static XAForm xa_track_form(const MMReader *r, uint32_t base, uint32_t avail,
                             uint16_t sectorSize, const uint8_t *head,
                             uint32_t headLen)
 {
     uint32_t i;
+    XAForm   form;
 
-    for (i = 0; i < XA_SCAN_SECTORS; i++) {
-        uint32_t at = i * (uint32_t)sectorSize;
-        uint8_t  sub[2 * XA_SUBHEADER_HALF];
-        XAForm   form;
-
-        if (at > avail || avail - at < SECTOR2352_XA_BYTES)
-            break;
-
-        /* The head is already in hand; anything past it is a read each. */
-        if (at + SECTOR2352_XA_BYTES <= headLen) {
-            mm_copy(sub, head + at + XA_SUBHEADER_OFF, (uint32_t)sizeof(sub));
-        } else if (r->read(r->ctx, base + at + XA_SUBHEADER_OFF, sub,
-                           (uint32_t)sizeof(sub)) != kMMOk) {
-            break;
-        }
-
-        form = xa_sector_form(sub);
+    /* The descriptor, and the one behind it: a second descriptor or the
+       terminator, and Form 1 on any disc whose volume is. */
+    for (i = XA_DESCRIPTOR_SECTOR; i <= XA_DESCRIPTOR_SECTOR + 1; i++) {
+        form = xa_form_at(r, base, avail, sectorSize, head, headLen, i);
         if (form != kXAUndecided)
             return form;
     }
 
     /*
-     * Nothing said otherwise in seventeen sectors, which a plain Mode 2
-     * track carrying a volume could not manage.  Form 1 is the answer,
-     * and if there turns out to be no volume there, the file system probe
-     * finds none and the image is refused for holding nothing.
+     * No descriptor to ask — a track shorter than seventeen sectors, or a
+     * rip that zeroed its subheaders.  The system area is what is left,
+     * and it still settles the dangerous case: a plain Mode 2 track's
+     * bytes there are PAYLOAD, so anything written in that area makes its
+     * halves disagree.
+     */
+    for (i = 0; i < XA_SYSTEM_SECTORS; i++) {
+        form = xa_form_at(r, base, avail, sectorSize, head, headLen, i);
+        if (form != kXAUndecided)
+            return form;
+    }
+
+    /*
+     * Nothing anywhere said otherwise.  Form 1 is the answer, and if
+     * there turns out to be no volume there, the file system probe finds
+     * none and the image is refused for holding nothing.
      */
     return kXAForm1;
 }
@@ -418,6 +437,17 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
              * plain one read as XA comes out eight bytes out of step, and
              * a Form 2 one carries 2324 payload bytes, which no single
              * dataLength can describe alongside Form 1's 2048.
+             *
+             * A disc that MIXES the forms is the ordinary XA disc rather
+             * than the exception — a Video CD is Form 1 descriptors and
+             * directories with Form 2 streams behind them — and it is
+             * presented, because the form of a sector does not move any
+             * ADDRESS: the slot is 2352 whichever fills it, so volume
+             * block N is disc sector N either way.  A Form 2 sector is
+             * read as the first 2048 of its 2324, which is what a
+             * Macintosh CD drive asked for a 2048-byte block hands back
+             * as well (decision 31).  What is refused is a track whose
+             * VOLUME is not Form 1, which is what sector 16 says.
              */
             switch (xa_track_form(r, base, avail, sectorSize,
                                   scratch, head)) {

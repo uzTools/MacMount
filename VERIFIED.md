@@ -966,6 +966,7 @@ images become volumes.
 | `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode2_2352.bin` — Mode 2 Form 1 / XA | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_mode2xa_2352.bin` — XA as a PRESSING writes it | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode2_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
@@ -983,6 +984,16 @@ the only measurement that could have gone red is the one past the map:
 the volume name, the two root items, and `README.TXT` read back through
 the File Manager. **Nothing in the driver changed**, byte for byte, and
 nothing below detection knows which mode it is serving.
+
+**The fourth row is the one a real disc bought.** `cd_mode2xa_2352.bin`
+is that same ISO with the submode bytes a pressing plant actually writes:
+sectors 0..15 — the system area, which holds nothing — are **empty Form 2
+sectors**, and the descriptors at 16 and 17 are Form 1. That layout was
+measured off a real Philips Media Video CD (below), and it refutes the
+rule this was first built with: "take the first sector that says
+anything" asks sector 0, reads Form 2, and refuses a mountable disc.
+Checked both ways — with the old rule the suite goes red on this fixture
+and green with sector 16 deciding.
 
 **And the two that are refused were put in front of the same Finder**
 (`panel.py --extfs --system 6`), because a sentence is only checked by
@@ -1029,6 +1040,65 @@ was then settled against a real disc — The PC-SIG Library on CD ROM, Ninth
 Edition (1990), read through three HTTP range requests: a High Sierra path
 table record puts the **extent first**, where ISO 9660 puts the two length
 bytes, and swaps those two bytes as well.
+
+### Real pressed XA discs: one that corrected the rule, one that mounts
+
+**No XA disc had ever been near this project**, and the corpus had none:
+all 53578 sectors of `imac-cards-casino.bin`, the only 2352-byte rip in
+`fixtures/real`, are Mode 1. So two were fetched.
+
+**The first one found a bug** — *Seasons Greetings from Philips Media*, a
+Video CD / CD-Bridge disc on the Internet Archive, 102 MB of track 1 plus
+its sheet.
+
+| sector | subheader | form |
+|---|---|---|
+| 0–15 | `00 00 20 00` ×2 | Form 2, empty — the ISO 9660 system area |
+| 16 | `00 00 09 00` ×2 | Form 1, Data + EOR — the primary volume descriptor |
+| 17 | `00 00 89 00` ×2 | Form 1, EOF + Data + EOR |
+| 18+ | `00 00 20 00` ×2 | Form 2 again, until the data |
+
+A pressing plant parks **empty Form 2 sectors across the whole system
+area**. The rule as first written took the first sector that said
+anything, asked sector 0, and refused the disc by name. Reading the form
+off **sector 16** is what the disc says to do, and it is the better rule
+for the other direction too: sector 16 is the one a plain Mode 2 track
+cannot fake. `cd_mode2xa_2352.bin` exists to keep that fixed.
+
+**That disc is itself refused, and that is correct.** Its primary volume
+descriptor declares 72722 sectors — 148 MB — against a track 1 holding
+43575. A CD-Bridge disc carries ONE ISO 9660 volume across all of its
+tracks, with the MPEG streams living in track 2 as Form 2 sectors, so the
+volume genuinely does not fit its data track and `MMImageInfo.fsBytes`
+refuses it: decision 19, arriving from a real disc. `OPEN_ITEMS.md` §2.24
+is that case. So it establishes the LAYOUT and not a mount.
+
+**The second one mounts, and it is in the corpus.** `bigdisk_xa.bin` —
+*BigDisk*, Syncronys Softcorp, 1997; 6319824 bytes, 2687 sectors,
+`CD-RTOS CD-BRIDGE`, volume `BIGDISK`, with a volume of 2535 blocks that
+FITS its track. **About fifty CD-i and Video CD titles were screened by
+HTTP range request to find one that does**, because every CD-Bridge title
+spans its tracks; what fits is an ordinary XA CD-ROM, and this is the
+smallest found.
+
+| | |
+|---|---|
+| detected | `2352-byte CD track`, `dataOffset` 24, ISO 9660, `BIGDISK` |
+| its system area | sectors 0–15 subheaders **all zero** — neither form |
+| its descriptor | sector 16 submode `09`, sector 17 `89` |
+| read on the host | `AUTORUN.INF` through the map: `[autorun] / open = Setup.exe / icon = BigDisk.ico` |
+| System 6.0.8, Plus, 1 MB | mounted on drive 7, 64/64 blocks agree |
+| the Finder | `BIGDISK`, 5 items, 5,070K in disk, padlocked: `AUTORUN.INF`, `BIGDISK.ICO`, `DEMO`, `SETUP.EXE`, `WIN95` |
+
+**Two real discs, two different system areas** — one empty Form 2, one
+all zeros — and the only sector they agree on is the one that decides.
+That is the argument for reading the form off the volume descriptor,
+made by discs rather than by reasoning.
+
+**And `AUTORUN.INF` is the measurement that could have gone red.** Eight
+bytes of skew does not error: it produces legible garbage. The file's own
+text, in somebody else's bytes, is what says `dataOffset` 24 is right on a
+disc nobody here authored.
 
 ## The control panel
 
@@ -3735,14 +3805,15 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **524-byte sectors with the tags after the data**, on a Macintosh. Both
   orders are covered on the host and under qemu; the machine run is the
   tag-first one, which is the order the drive delivers.
-- **A real Mode 2 / XA disc, from a pressing plant.** Form 1 mounts and
-  reads at the floor, and every Mode 2 fixture here is one this project
-  wrote: three wrappings of one ISO, which separate the discriminator
-  from the parser and say nothing about what somebody else put in a
-  subheader. The particular thing unmeasured is a track that MIXES Form 1
-  and Form 2 — refused on the first Form 2 sector within the first
-  seventeen, and past that the scan does not look, because reading every
-  sector of a 650 MB disc is not a mount-time cost the floor can pay.
+- **A Mode 2 track that MIXES Form 1 and Form 2 deeper than sector 17.**
+  Both real XA discs here are Form 1 where it counts; a Video CD's Form 2
+  stream sectors are in its second track, which is refused for a
+  different reason. So the case where a Form 2 sector sits inside a
+  mounted volume — read as the first 2048 of its 2324, which is what a
+  Macintosh CD drive does too — has never been in front of anything.
+- **A real XA disc on any tier above the Plus.** `bigdisk_xa.bin` mounts
+  on System 6.0.8 at the floor and has not been put in front of 7.5.3,
+  8.1 or 9.2.2.
 - **2336-byte sectors, the payload of a plain Mode 2 track.** No fixture
   and no disc. `cd_mode2plain_2352.bin` is the 2352-byte wrapping of that
   sector, which is refused by name; the bare 2336 form a cue sheet calls

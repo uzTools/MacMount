@@ -167,6 +167,26 @@ void test_detect(void)
     /* And it is a CD, by the sector geometry, exactly as Mode 1 is. */
     CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
 
+    /*
+     * THE LAYOUT A PRESSING PLANT ACTUALLY WRITES, which is not the one a
+     * fixture generator guesses.  Measured off a real Philips Video CD:
+     * sectors 0..15 — the ISO 9660 system area, which holds nothing — are
+     * EMPTY FORM 2 sectors, and the volume descriptors at 16 and 17 are
+     * Form 1.  The disc is perfectly mountable and the rule that reads
+     * the form off the first sector that says anything REFUSES it.
+     *
+     * So this is the row that says which sector decides.  It is the same
+     * ISO again, so the only thing separating it from the three above is
+     * the submode bytes.
+     */
+    CHECK_EQ(detect_fixture("cd_mode2xa_2352.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.dataOffset, 24);
+    CHECK_EQ(info.dataLength, 2048);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_STR(info.volName, "MACMOUNT TEST");
+
     /* Form 2's payload is 2324 bytes, which cannot share a dataLength
        with Form 1's 2048.  Refused by name, and by WHICH name. */
     CHECK_EQ(detect_fixture("cd_mode2form2_2352.bin", &info, NULL),
@@ -607,6 +627,7 @@ void test_detect_false_positives(void)
         "hs_basic.iso",
         "cd_mode1_2352.bin", "cd_mode1_2448.bin", "cd_mode2_2352.bin",
         "cd_mode2form2_2352.bin", "cd_mode2plain_2352.bin",
+        "cd_mode2xa_2352.bin",
         "cd_mixed_2352.bin", "cd_audiofirst_2352.bin", "cd_split_data.bin",
         "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
         "dc42_800k_notags.image", "dc42_truncated.image", "dc42_oddsize.image",
@@ -927,6 +948,7 @@ void test_truncation(void)
         "iso_badblocksize.iso", "hs_basic.iso",
         "cd_mode1_2352.bin", "cd_mode2_2352.bin",
         "cd_mode2form2_2352.bin", "cd_mode2plain_2352.bin",
+        "cd_mode2xa_2352.bin",
         "cd_mode1_2448.bin",
         /* The mixed-mode ones, whose audio holds no structure at all: a
            prefix of one is a file that ends in the middle of music, and
@@ -1731,6 +1753,64 @@ void test_detect_real(void)
         CHECK_EQ(len, 126015456uL);
         CHECK_STR(info.volName, "Cards & Casino Games");
         CHECK_EQ(info.refused, kMMFormatUnknown);
+    }
+
+    /*
+     * A REAL MODE 2 FORM 1 / XA DISC — BigDisk, Syncronys Softcorp, 1997.
+     *
+     * Every other Mode 2 fixture here is one ISO this repository wrapped
+     * four ways, which proves the discriminator is consistent with itself.
+     * This is a disc somebody pressed, and the two things it says are the
+     * two a synthetic cannot.
+     *
+     * Its sixteen system-area sectors carry ZERO subheaders — neither
+     * Form 1 nor Form 2, saying nothing — where the Philips Video CD that
+     * corrected this rule fills them with empty FORM 2 sectors instead.
+     * Two real discs, two layouts, and the only sector they agree on is
+     * the one that decides: submode 0x09 at sector 16.
+     */
+    if (fixture_exists("real/bigdisk_xa.bin")) {
+        CHECK_EQ(detect_fixture_big("real/bigdisk_xa.bin", &info, &len), kMMOk);
+        CHECK_EQ(info.container, kMMContainerRaw2352);
+        CHECK_EQ(info.sectorSize, 2352);
+        CHECK_EQ(info.dataOffset, 24);
+        CHECK_EQ(info.dataLength, 2048);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(len, 6319824uL);
+        CHECK_STR(info.volName, "BIGDISK");
+        /* 2687 sectors of file, and a volume of 2535 blocks that FITS in
+           them — which is what took fifty discs to find, since a CD-i or
+           Video CD carries one volume across every track (OPEN_ITEMS
+           §2.24). */
+        CHECK_EQ(info.payloadBytes, 2687uL * 2048uL);
+        CHECK_EQ(info.fsBytes, 2535uL * 2048uL);
+        CHECK(info.fsBytes <= info.payloadBytes);
+        CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
+    }
+
+    /* Its sheet: the first real MODE2/2352 here.  Everything mm_cue had
+       parsed in that mode was written from the format as documented. */
+    if (fixture_exists("real/bigdisk_xa.cue")) {
+        MMCueSheet sheet;
+        uint8_t   *text;
+        uint32_t   tlen;
+        uint16_t   idx = 0xFFFFu;
+
+        text = fixture_load("real/bigdisk_xa.cue", &tlen);
+        if (text) {
+            CHECK_EQ(tlen, 73);
+            CHECK(mm_cue_looks_like((const char *)text, tlen));
+            CHECK_EQ(mm_cue_parse((const char *)text, tlen, &sheet), kMMOk);
+            CHECK_EQ(sheet.trackCount, 1);
+            CHECK_EQ(sheet.track[0].mode, kMMTrackMode2_2352);
+            CHECK_EQ(sheet.track[0].sectorSize, 2352);
+            CHECK_EQ(sheet.track[0].dataOffset, 24);
+            /* Chosen, not refused — which is the change. */
+            CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
+            CHECK_EQ(idx, 0);
+            free(text);
+        }
     }
 
     /*
