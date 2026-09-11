@@ -1886,6 +1886,69 @@ void test_detect_real(void)
         CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
     }
 
+    /*
+     * A REAL 2336-byte-sector track, and the framing a fixture cannot
+     * settle.  ASCII DotPC, July 2000: the sync pattern and header are
+     * cut off every sector, so there is no signature anywhere in this
+     * file and detect_2336 finds it by trying a geometry and asking
+     * whether a volume appeared at sector 16.
+     *
+     * It is called .iso and is not one, which is the scope rule arriving
+     * as somebody else's published file: read as the 2048-byte image its
+     * extension claims, sector 16 is empty.
+     */
+    if (fixture_exists("real/dpcrom_xa_2336.iso")) {
+        CHECK_EQ(detect_fixture_big("real/dpcrom_xa_2336.iso", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.container, kMMContainerRaw2336);
+        CHECK_EQ(info.sectorSize, 2336);
+        /* 8, not 0: this rip kept its XA subheader.  Both framings are
+           written MODE2/2336 and only the bytes say which. */
+        CHECK_EQ(info.dataOffset, 8);
+        CHECK_EQ(info.dataLength, 2048);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(len, 721599744uL);
+        CHECK_STR(info.volName, "DPCROM0007");
+        CHECK_EQ(info.payloadBytes, 308904uL * 2048uL);
+        CHECK_EQ(info.fsBytes, 308604uL * 2048uL);
+        CHECK(info.fsBytes <= info.payloadBytes);
+        CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
+
+        /*
+         * And the measurement that could have gone red, which is the one
+         * AUTORUN.INF made for the XA disc: somebody else's text, read
+         * through the map, from a block 308597 sector gaps into the file.
+         *
+         * A dataOffset of 0 rather than 8 still finds a volume of the
+         * right size — it is the same 2336-byte stride — and hands back
+         * every byte eight further on.  A gap term counted from rel
+         * instead of from sectorSkew + rel is right for the first block
+         * and wrong for the 721 MB after it.  Neither errors; both
+         * produce garbage here, and only the bytes say so.
+         */
+        {
+            static MMExtentMap map;
+            FileImage          img;
+            MMReader           r;
+            uint8_t            buf[16];
+            uint32_t           off, contig;
+            int                fill = 0;
+
+            CHECK_EQ(mm_build_map(&info, &map), kMMOk);
+            if (file_reader_open(&img, "real/dpcrom_xa_2336.iso", &r)) {
+                CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 308597uL * 2048uL,
+                                       &off, &contig, &fill), kMMOk);
+                CHECK_EQ(fill, 0);
+                CHECK(contig >= sizeof buf);
+                CHECK_EQ(file_read(&img, off, buf, (uint32_t)sizeof buf),
+                         kMMOk);
+                CHECK(memcmp(buf, "<HTML>\r\n<HEAD>", 14) == 0);
+                file_reader_close(&img);
+            }
+        }
+    }
+
     /* Its sheet: the first real MODE2/2352 here.  Everything mm_cue had
        parsed in that mode was written from the format as documented. */
     if (fixture_exists("real/bigdisk_xa.cue")) {

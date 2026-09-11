@@ -1108,6 +1108,63 @@ bytes of skew does not error: it produces legible garbage. The file's own
 text, in somebody else's bytes, is what says `dataOffset` 24 is right on a
 disc nobody here authored.
 
+### A real 2336-byte-sector disc, and the largest image this project has ever mounted
+
+The framing no fixture could settle, found and run.  `dpcrom_xa_2336.iso`
+— ASCII DotPC (アスキー・ドットピーシー), July 2000 cover disc, ASCII,
+mastered 2000-04-21; 721599744 bytes, 308904 sectors of exactly 2336,
+`CD-RTOS CD-BRIDGE`, volume `DPCROM0007` of 308604 blocks, which FITS its
+track.
+
+| | |
+|---|---|
+| detected | `2336-byte CD track`, `dataOffset` **8**, ISO 9660, `DPCROM0007` |
+| its sector 16 | `00 00 09 00 00 00 09 00` then `01 CD001` — subheader kept |
+| its submodes | `09` at the descriptor, `89` at the terminator, `08` through the data, the sixteen system-area sectors zero |
+| read on the host | `INDEX.HTM`, logical block 308597: `<HTML>\r\n<HEAD>\r\n\t<TITLE>...` |
+
+**It is called `.iso` and is not one.**  Read as the 2048-byte image its
+extension claims, sector 16 is sixteen zero bytes and there is no volume
+anywhere in the file.  Detection by content, arriving as a file somebody
+actually published rather than as a rule.
+
+**How it was found, because the obvious way did not work.**  239 real cue
+sheets were screened for the string MODE2/2336 and **not one carried
+it** — including this disc's own sheet, which describes the 2352 rip
+beside it in the same Internet Archive item and says nothing about this
+file.  What found it is that a track of 2336-byte sectors has a length
+that is a multiple of 2336 and not of 2352 or 2048: `detect_2336`'s own
+modulus guard, run over the Archive's file sizes instead of over a file.
+One hit in 3000 items.
+
+**And the floor ran it** — `tools/vmac/probe.py --extfs`, System 6.0.8 on
+a Macintosh Plus with **1 MB**:
+
+| | |
+|---|---|
+| file bytes | 721599744, in 1 host run, 1 composed extent |
+| volume blocks | 1235616 — 308904 sectors × 4 |
+| blocks compared | 64 of 64, `map agrees with the disk` |
+| mounted | drive 7, `DPCROM0007`, 19287 allocation blocks (632 MB at 32 KB each) |
+
+**This is the largest image anything here has ever mounted, by two
+orders of magnitude**, and it says the size ceiling is not where it was
+assumed to be: the harness built a 1.4 GB HFS test volume, Mini vMac
+served it, and a 1 MB Macintosh Plus mounted a 632 MB volume out of a
+721 MB file.  Nothing about the capture scales with the file's LENGTH —
+it is extents, and a contiguous image is one — so the remaining ceiling
+is the documented one, just under 2 GB of signed 32-bit offset.  What is
+still unmeasured is anything between this and that.
+
+*Two lines of that screen are about the disc and not about the mount.*
+`open Read Me -43` is the probe trying its own three candidate file
+names, none of which is on a Japanese magazine cover disc.  `root listed
+nothing` is `PBGetFInfoSync` by index, which is the FLAT call and returns
+files rather than directories — and every entry at this disc's root
+except `INDEX.HTM` and one Shift-JIS `.TXT` is a directory.  The volume
+name, the allocation-block count and the 64 blocks agreeing with the disk
+are what say the mount is right.
+
 ### A 6.3 MB image in 49 runs, captured at the floor — and the `st=5` that was a stale binary
 
 Asked because a capture was reported failing with `kMMErrUnsupported` and
@@ -3993,11 +4050,13 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **A real XA disc on any tier above the Plus.** `bigdisk_xa.bin` mounts
   on System 6.0.8 at the floor and has not been put in front of 7.5.3,
   8.1 or 9.2.2.
-- **A REAL 2336-byte-sector track, or a real plain Mode 2 one.** Both
-  framings now mount, on the host and on a Plus, but out of fixtures this
-  repository wrote: one ISO framed three ways. What no synthetic file can
-  say is what a ripper actually put in those 2336 bytes, which is the
-  whole of why both framings are tried rather than one chosen.
+- **A real PLAIN Mode 2 track**, in either sector size: no XA subheader,
+  the logical block first. The subheader framing is now a real disc
+  (`dpcrom_xa_2336.iso`), and the plain one is still a fixture this
+  repository wrote. 239 real cue sheets and 3000 Internet Archive items
+  were screened without meeting one, which is evidence that it is rare
+  rather than evidence that it does not exist — the geometry is in the
+  Yellow Book and the code costs nothing to keep.
 - **Writing from the control panel.** The checkbox has never been enabled,
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
 - **A host volume whose block 2 is not its master directory block.**

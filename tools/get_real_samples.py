@@ -296,6 +296,48 @@ SAMPLES = [
         # skew is legible garbage rather than an error.
     ),
     (
+        "dpcrom_xa_2336.iso",
+        "https://archive.org/download/145065906/iso%2FDPCROM0007.iso",
+        "6e0cadc4ec088d2f11b066f8c07fa48727e85368e91dd1e6d1eac07c37b8633d",
+        None,
+        # A REAL 2336-BYTE-SECTOR TRACK, which is the one framing this
+        # project could not make and could not find for eighty-eight
+        # milestones.  ASCII DotPC (アスキー・ドットピーシー), July 2000
+        # cover disc: 721599744 bytes, 308904 sectors of exactly 2336,
+        # "CD-RTOS CD-BRIDGE", volume DPCROM0007, mastered 2000-04-21.
+        #
+        # MODE2/2336 names two real framings and a sheet cannot say
+        # which.  This one keeps the XA subheader, so the logical block
+        # starts at 8 — sector 16 is 00 00 09 00 00 00 09 00 and then
+        # 01 CD001 — and its submodes are 09 at the descriptor, 89 at the
+        # terminator, 08 through the data, with the sixteen system-area
+        # sectors left zero.  Every one of those is a fact about how a
+        # pressing plant and a ripper behave, and no synthetic fixture
+        # could have told us any of them.
+        #
+        # IT IS CALLED .iso AND IS NOT ONE, which is the scope rule
+        # arriving as a file somebody actually published: read as the
+        # 2048-byte image its extension claims, sector 16 is empty and
+        # there is no volume anywhere in it.
+        #
+        # Found by SIZE and not by its sheet.  239 real cue sheets were
+        # screened for the string MODE2/2336 and not one carried it; what
+        # found this is that a track of 2336-byte sectors has a length
+        # that is a multiple of 2336 and not of 2352 or 2048 — the same
+        # modulus guard detect_2336 uses, run over the Internet Archive's
+        # file sizes instead of over a file.  Its own sheet, in the same
+        # item, describes the 2352 rip beside it and says nothing about
+        # this file at all.
+        #
+        # What it proves that a synthetic cannot: INDEX.HTM, read through
+        # the extent map at dataOffset 8 from logical block 308597, is
+        # "<HTML>\r\n<HEAD>\r\n\t<TITLE>...", in somebody else's bytes,
+        # 308597 sector gaps deep.  Eight bytes of skew is legible
+        # garbage rather than an error, and a gap term that is wrong by
+        # one sector is right for the first block and wrong for the 721
+        # megabytes after it.
+    ),
+    (
         "bigdisk_xa.cue",
         "https://archive.org/download/BigDisk_Syncronys_Softcorp_1997/"
         "BigDisk%20%28Syncronys%20Softcorp%29%20%281997%29.CUE",

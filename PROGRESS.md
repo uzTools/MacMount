@@ -3694,6 +3694,18 @@ the wrong form gives a window measured in somebody else's sectors, which
 cuts the last one short and reports "the volume does not fit" — a true
 sentence about the wrong question.
 
+**And then a real one turned up.**  `dpcrom_xa_2336.iso` — ASCII DotPC,
+July 2000, 721599744 bytes of 2336-byte sectors, `CD-RTOS CD-BRIDGE`,
+volume `DPCROM0007` — found not by its cue sheet but by its LENGTH: 239
+real sheets were screened for the string MODE2/2336 and not one carried
+it, including this disc's own, which describes the 2352 rip beside it.
+The modulus guard that keeps `detect_2336` off every other file is what
+found it, run over the Internet Archive's file sizes.  It mounts at
+`dataOffset` 8 with `INDEX.HTM` legible 308597 sector gaps in, it is
+called `.iso` and is not one, and a Macintosh Plus with 1 MB mounted its
+632 MB volume — **the largest image anything here has ever mounted**,
+which moved the size ceiling from assumed to measured.
+
 **And the floor ran all three.** System 6.0.8 on a Macintosh Plus with
 1 MB and Foreign File Access: `cd_mode2plain_2352.bin` at `dataOffset`
 16, `cd_mode2xa_2336.bin` at 8, `cd_mode2plain_2336.bin` at 0, each

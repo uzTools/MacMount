@@ -187,12 +187,12 @@ anybody noticing.
   which is what a Macintosh CD drive does with it too (decision 31), and
   is why the bound is acceptable rather than merely affordable.
 
-  There is a real XA disc in the corpus now — `bigdisk_xa.bin`, and
-  `VERIFIED.md` has what it settled — but **no real track of any other
-  Mode 2 kind**. The plain and 2336-byte fixtures are one ISO framed
-  several ways, which is what separates the discriminator from the
-  parser; what a synthetic one cannot say is what a pressing plant or a
-  ripper actually wrote.
+  Two real Mode 2 discs are in the corpus now — `bigdisk_xa.bin` at 2352
+  and `dpcrom_xa_2336.iso` at 2336, and `VERIFIED.md` has what each
+  settled. What is still only a fixture is a **plain** track, with no
+  subheader at all: 239 real cue sheets and 3000 Internet Archive items
+  were screened without meeting one. That is evidence it is rare and not
+  evidence it is absent, and the geometry costs nothing to keep.
 
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the
