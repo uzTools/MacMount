@@ -70,6 +70,12 @@ def main():
                          "name, for pointing MacMount at a .cue sheet")
     ap.add_argument("--app", default=os.path.join(REPO, "build-mac",
                                                   "MMProbe.bin"))
+    ap.add_argument("--unwrap", action="store_true",
+                    help="copy the image as MacBinary rather than as bytes, "
+                         "so it lands on the volume as a TWO-FORK file.  For "
+                         "an NDIF that is the whole question: its block map "
+                         "is a 'bcem' resource, and unwrapped it is in a fork "
+                         "only the File Manager can open")
     ap.add_argument("--ram", type=int, default=64, help="megabytes")
     ap.add_argument("--seconds", type=float, default=90.0)
     ap.add_argument("-o", "--out", default="probe81.png")
@@ -108,7 +114,7 @@ def main():
     boot = os.path.join(work, "probe-boot.dsk")
 
     image_kb = os.path.getsize(args.image) // 1024
-    on_volume = [(args.image, IMAGE_NAME)]
+    on_volume = [(args.image, IMAGE_NAME, args.unwrap)]
     if args.companion:
         on_volume.append((args.companion, os.path.basename(args.companion)))
     if args.extfs:

@@ -71,7 +71,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | Mode 2 Form 1 / XA, told from plain Mode 2 and from Form 2 | ✓ | ✓ | ✓ | ✓ |
 | 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
-| an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ |
+| an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
 | a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
 | Apple's own Disk Copy 6.2 image, compiled and read through | ✓ | ✓ | — | ✓ |
 | an NDIF refused by which chunk: compressed, damaged map, partitioned | ✓ | ✓ | ✓ | · |
@@ -1152,6 +1152,32 @@ with no device read behind it, on a 68000.
 installing at 1 MB (decision 34); this grew the `DRVR` by 178 bytes, 6353
 to 6531, and it still installs, mounts and serves reads with the Finder
 resident.
+
+**And above the floor, on both of the other machines**, with `--unwrap`
+in each so that the fork being opened is a real one:
+
+| | Mac OS 8.1, Quadra 650 | Mac OS 9.2.2, Power Macintosh G4 |
+|---|---|---|
+| extents / gaps / gap edges | 7 / 3 / 9 | 7 / 3 / 9 |
+| where the file's runs came from | the FCB array | **the catalog** (`FSFCBLen` 528) |
+| mounted | `Test Volume`, 1570 blocks, `Read Me` | the same |
+| read back | `MacMount 800K HFS fixture.` | the same |
+| async block 1000, inside the gap | 0 mismatches | 0 mismatches, **3 deferred** |
+
+So the `'bcem'` walk and `open_rsrc_fork` are not System 6 code that
+happens to work elsewhere: the same code runs on a 68040 and on a G4
+under Mac OS 9's own 68K emulator, where a file's extents come out of the
+host volume's catalog because there is no readable FCB array to ask
+(decision 37) — and the resource fork is opened on that machine too.
+Mac OS 9's disk drivers defer, so those three deferred paths are a
+completion routine at interrupt time crossing this map.
+
+*The first attempt at the G4 never reached Mac OS at all* — OpenBIOS sat
+at `Trying cd:,\:tbxi...` through two 360-second boots, which is the
+symptom `MACOS-NOTES.md` records for a payload disc in front of the
+system disc and was nothing of the kind here.  The identical command
+booted in twenty seconds on the retry.  Recorded because the next person
+to meet it should retry once before looking for a cause.
 
 **Through the panel, on the same machine**, `tools/vmac/panel.py --system 6`
 loaded `ndif_800k.bin` from Standard File and mounted it: the row reads

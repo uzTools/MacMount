@@ -128,6 +128,12 @@ def main():
                          "is a reason to wait, and a warm QEMU backing file "
                          "is no reason at all — this is how the deferred "
                          "branch is asked for rather than waited for")
+    ap.add_argument("--unwrap", action="store_true",
+                    help="copy the image as MacBinary rather than as bytes, "
+                         "so it lands on the volume as a TWO-FORK file.  For "
+                         "an NDIF that is the whole question: its block map "
+                         "is a 'bcem' resource, and unwrapped it is in a fork "
+                         "only the File Manager can open")
     ap.add_argument("--ram", type=int, default=512, help="megabytes")
     ap.add_argument("--seconds", type=float, default=35.0,
                     help="host seconds to wait AFTER the menu bar appears; "
@@ -159,7 +165,7 @@ def main():
     cd = build(os.path.join(work, "probe922.iso"),
                startup=[(args.app, "MMProbe")])
 
-    on_volume = [(args.image, IMAGE_NAME)]
+    on_volume = [(args.image, IMAGE_NAME, args.unwrap)]
     if args.extfs:
         # A file on the test volume, because MMProbe is launched out of
         # Startup Items and has no command line — the same way the other

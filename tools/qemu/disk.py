@@ -105,6 +105,11 @@ def make_disk(out, label, data_files=(), resource_files=()):
     pairs.  The split is the fork that matters: a disk image is a data
     fork and copies with `hcopy -r`; an application or a cdev is resources
     and needs `hcopy -m` and a MacBinary file to come from.
+
+    A data file may ask for MacBinary anyway, as a third element of its
+    tuple, and that is how a two-fork IMAGE gets onto a volume: an NDIF
+    keeps its block map in the resource fork, so a raw copy of one is a
+    file whose map is not there.  Same convention as hfsvol.make_volume.
     """
     template = template_path()
     if not os.path.exists(template) or not has_drivers(template):
@@ -121,8 +126,11 @@ def make_disk(out, label, data_files=(), resource_files=()):
     run("hformat", "-l", label, out, PARTITION)
     run("hmount", out, PARTITION)
     try:
-        for path, name in data_files:
-            run("hcopy", "-r", os.path.abspath(path), ":" + name)
+        for entry in data_files:
+            path, name = entry[0], entry[1]
+            mb = entry[2] if len(entry) > 2 else False
+            run("hcopy", "-m" if mb else "-r", os.path.abspath(path),
+                ":" + name)
         for path, name in resource_files:
             run("hcopy", "-m", os.path.abspath(path), ":" + name)
     finally:
