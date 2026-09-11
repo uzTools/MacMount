@@ -1156,8 +1156,11 @@ void test_cue(void)
         CHECK_EQ(sheet.track[0].dataOffset, 0);
     }
 
-    /* Mode 2 parses, and choosing says "recognised, not supported" rather
-       than "no data track", because the two need different messages. */
+    /* MODE2/2352 is a track to present: Form 1's payload is 2048 bytes at
+       offset 24, and the sheet is CHOSEN rather than refused.  Which form
+       the sectors actually are, a sheet cannot say — that is per sector —
+       so the choice hands detection a geometry to try and the file
+       decides, exactly as it decides 2352 against 2448. */
     {
         const char *cue =
             "FILE \"xa.bin\" BINARY\n"
@@ -1166,11 +1169,35 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_EQ(sheet.track[0].mode, kMMTrackMode2_2352);
+        CHECK_EQ(sheet.track[0].sectorSize, 2352);
         CHECK_EQ(sheet.track[0].dataOffset, 24);
+        CHECK_EQ(sheet.track[0].dataLength, 2048);
+        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
+        CHECK_EQ(idx, 0);
+        {
+            uint16_t file = 0xFFFFu;
+
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file), kMMOk);
+            CHECK_EQ(idx, 0);
+            CHECK_EQ(file, 0);
+        }
+    }
+
+    /* MODE2/2336 is the Mode 2 that is still refused, and it says which
+       format it was rather than "no data track": the two need different
+       messages, because a user can act on one and not on the other. */
+    {
+        const char *cue =
+            "FILE \"xa.bin\" BINARY\n"
+            "  TRACK 01 MODE2/2336\n"
+            "    INDEX 01 00:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_EQ(sheet.track[0].mode, kMMTrackMode2_2336);
+        CHECK_EQ(sheet.track[0].sectorSize, 2336);
         CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMErrUnsupported);
-        /* A user who picks this sheet is told which format it was, not
-           that the disc is unreadable: the file index comes back too, so
-           the caller knows it found a track rather than nothing. */
+        /* The file index comes back too, so the caller knows it found a
+           track rather than nothing. */
         {
             uint16_t file = 0xFFFFu;
 
@@ -1179,6 +1206,22 @@ void test_cue(void)
             CHECK_EQ(idx, 0);
             CHECK_EQ(file, 0);
         }
+    }
+
+    /* A disc with both: the one we can present is preferred, whichever
+       order the sheet lists them in. */
+    {
+        const char *cue =
+            "FILE \"a.bin\" BINARY\n"
+            "  TRACK 01 MODE2/2336\n"
+            "    INDEX 01 00:00:00\n"
+            "FILE \"b.bin\" BINARY\n"
+            "  TRACK 02 MODE2/2352\n"
+            "    INDEX 01 00:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
+        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
+        CHECK_EQ(idx, 1);
     }
 
     /* An audio-only disc has no volume on it at all. */

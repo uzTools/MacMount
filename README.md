@@ -139,6 +139,7 @@ volume inside them is then somebody else's to read.
 | DART, uncompressed (1993) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+| Mode 2 Form 1 / XA sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 
 **The orange is not MacMount's to fix, and it stops at System 7.5.** ISO
 9660 and High Sierra volumes are read by Apple's Foreign File Access and
@@ -258,7 +259,10 @@ typedef struct {
 A format is supported if and only if it compiles down to this. A raw
 floppy image is one extent; a Disk Copy 4.2 image is one extent past its
 84-byte header; a Mode 1 CD track is one extent with a 16-byte
-`dataOffset` and 2352-byte sectors. There is no separate path for small
+`dataOffset` and 2352-byte sectors, and a Mode 2 Form 1 / XA track is the
+same extent with 24 — the whole of what that format costs, since the
+sector slot does not change and so neither does any address. There is no
+separate path for small
 images and no second engine for modern systems. Detection is always by
 content, never by extension.
 

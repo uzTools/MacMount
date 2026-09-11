@@ -3426,3 +3426,81 @@ than the machine has slots and photograph where it stopped. The cost, so
 that it is not discovered later as a gap: the `fBsyErr` branch is now
 hard to reach on purpose, and what used to exercise that sentence no
 longer does.
+
+---
+
+## M86 — the eight bytes past the header, and what had to look at sector 16
+
+Mode 2 Form 1 / XA mounts. It was down as "one constant from working"
+(`OPEN_ITEMS.md` §1) for its whole life, and that was true of the
+constant and wrong about the cost: the payload is the same 2048-byte
+logical block a Mode 1 sector carries, at offset 24 instead of 16, and
+the sector slot is still 2352 wide, so volume block N is still disc
+sector N. **Nothing below detection knows it happened, and the driver is
+unchanged byte for byte** — 6353 both sides.
+
+**What the constant does not buy is knowing when to use it.** A Mode 2
+sector says "2" in its header and then does one of three things, and the
+header cannot say which:
+
+| | subheader | payload | at |
+|---|---|---|---|
+| plain Mode 2 | none | 2336 | 16 |
+| XA Form 1 | 8 bytes, written twice | 2048 | 24 |
+| XA Form 2 | the same | 2324 | 24 |
+
+Form 1 is the one that is a volume. Form 2's 2324 cannot share a
+`dataLength` with it. And plain Mode 2 is the dangerous one: read as XA,
+every payload comes out eight bytes out of step — a map that composes,
+validates and agrees with the disk block for block, which is decision 19
+arriving through a sector header.
+
+**The discriminator is the standard's own**, that an XA subheader is
+written twice so bytes 16..19 and 20..23 match, then bit 5 of the submode
+byte says which form. **What is not obvious is that sector 0 cannot be
+asked.** Sector 0 of a disc is the first of the sixteen an ISO 9660
+system area leaves empty, so a plain Mode 2 rip has eight zero bytes
+there — trivially "identical halves", and read as XA. Sector 16 is the
+primary volume descriptor and begins `01 43 44 30 31`, whose halves
+cannot match. So `xa_track_form` scans to sector 16 and the first sector
+that says anything decides; a real XA track answers on the first read.
+
+**The scan depth is load-bearing and was made to prove it.** At 16 the
+suite goes red on `cd_mode2plain_2352.bin`, at 17 it is green — checked
+both ways, because a green result that could not have gone red is not a
+result (decision 24). The fixture was built for exactly that: its first
+sector whose halves disagree is sector 16, and no earlier one.
+
+**Three fixtures, one ISO.** `cd_mode2_2352.bin` (Form 1, and already in
+the tree — it was the refusal's fixture), `cd_mode2form2_2352.bin` and
+`cd_mode2plain_2352.bin` are the same ISO wrapped three ways, so the only
+thing separating a mount from either refusal is eight bytes at offset 16.
+A test built from three different ISOs would pass with the discriminator
+deleted.
+
+**The refusals are refused by WHICH**, since they are different things to
+have gone and done: `kMMFormatMode2XA` narrowed to mean "Mode 2 with no
+XA subheader" — *"Mode 2 CD track, not XA: not supported"* — and
+`kMMFormatMode2Form2` is new, *"Mode 2 Form 2 CD track, not supported"*.
+
+**And the cue path stopped refusing MODE2/2352.** `cue_choose` offers it
+like any other data track, because a sheet cannot see a subheader: it
+declares the geometry to TRY and the sectors decide, which is the same
+division that already settled 2352 against 2448. MODE2/2336 is still
+refused by the sheet, before a sector is read. One consequence in
+`mm_detect_cue`: a named refusal from the first candidate now stops the
+loop, so the second sector size cannot overwrite the file's own reason
+with "that guess did not work either".
+
+**Run at the floor, with Foreign File Access**: `cd_mode2_2352.bin` and
+the same track through its sheet both mount on System 6.0.8 on a
+Macintosh Plus in 1 MB — `MACMOUNT TEST`, `README.TXT` and `DATA.BIN`
+listed, and the file read back through the File Manager. That last part
+is the only measurement that could have gone red: 46/46 blocks agreeing
+is what a map eight bytes out of step would also have reported. Both
+refusals were put in front of the same Finder, because a sentence is
+checked by being drawn.
+
+`VERIFIED.md` has the rows; what is still unmeasured — a real pressed XA
+disc, and a track that mixes the two forms deeper than the scan looks —
+is in its "Never run anywhere".

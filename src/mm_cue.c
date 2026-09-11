@@ -129,8 +129,10 @@ static void cue_set_mode(MMCueTrack *t, MMTrackMode mode)
     case kMMTrackMode1_2352:
         t->sectorSize = 2352; t->dataOffset = 16; t->dataLength = 2048; break;
     case kMMTrackMode2_2352:
-        /* Form 1 payload sits past an 8-byte subheader.  Recognised so
-           that detection can say so; not presented in v1. */
+        /* Form 1's payload sits past an 8-byte subheader.  Which form the
+           track actually is, the sheet cannot say — that is a property of
+           each sector — so this is the geometry to TRY and detection is
+           what decides, the same way it decides 2352 against 2448. */
         t->sectorSize = 2352; t->dataOffset = 24; t->dataLength = 2048; break;
     case kMMTrackMode2_2336:
         t->sectorSize = 2336; t->dataOffset = 8;  t->dataLength = 2048; break;
@@ -583,20 +585,28 @@ static MMStatus cue_choose(const MMCueSheet *sheet, uint16_t fileIndex,
             && sheet->track[i].fileIndex != (uint8_t)fileIndex)
             continue;
         if (sheet->track[i].mode == kMMTrackMode1_2048
-            || sheet->track[i].mode == kMMTrackMode1_2352) {
+            || sheet->track[i].mode == kMMTrackMode1_2352
+            || sheet->track[i].mode == kMMTrackMode2_2352) {
             *index = i;
             return kMMOk;
         }
     }
 
-    /* A disc whose only data track is Mode 2 is recognised but not
-       presented; the caller reports which, so say which it was. */
+    /*
+     * MODE2/2336 is the one Mode 2 a sheet can name that nothing here can
+     * present: no subheader, 2336 payload bytes, and a volume that would
+     * have to be addressed in a unit no descriptor of ours carries.  It is
+     * chosen anyway so that the caller can say WHICH format stopped it.
+     *
+     * MODE2/2352 is not here: it is offered above, and a track of Form 2
+     * sectors is refused by the sector rather than by the sheet, because
+     * the sheet cannot tell the two forms apart.
+     */
     for (i = 0; i < sheet->trackCount; i++) {
         if (fileIndex != CUE_ANY_FILE
             && sheet->track[i].fileIndex != (uint8_t)fileIndex)
             continue;
-        if (sheet->track[i].mode == kMMTrackMode2_2352
-            || sheet->track[i].mode == kMMTrackMode2_2336) {
+        if (sheet->track[i].mode == kMMTrackMode2_2336) {
             *index = i;
             return kMMErrUnsupported;
         }

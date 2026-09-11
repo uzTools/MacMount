@@ -145,12 +145,48 @@ void test_detect(void)
     CHECK_EQ(info.fs, kMMFSISO9660);
     CHECK_STR(info.volName, "MACMOUNT TEST");
 
-    /* ---- Mode 2 is recognised and refused, not mis-mounted. ---- */
+    /* ---- Mode 2 Form 1: the same volume, eight bytes further in. ----
+     *
+     * The three fixtures below are the SAME ISO wrapped three ways, so
+     * anything that separates them separates them on the eight bytes at
+     * offset 16 and on nothing else.  That is the case this has to target
+     * (decision 24): a test built from three different ISOs could pass
+     * while the discriminator did nothing at all.
+     */
 
-    CHECK_EQ(detect_fixture("cd_mode2_2352.bin", &info, NULL),
+    CHECK_EQ(detect_fixture("cd_mode2_2352.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.sectorSize, 2352);
+    CHECK_EQ(info.dataOffset, 24);
+    CHECK_EQ(info.dataLength, 2048);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    /* The volume name is the proof that the payload is where we said: one
+       byte of skew and the descriptor does not parse at all. */
+    CHECK_STR(info.volName, "MACMOUNT TEST");
+    /* And it is a CD, by the sector geometry, exactly as Mode 1 is. */
+    CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
+
+    /* Form 2's payload is 2324 bytes, which cannot share a dataLength
+       with Form 1's 2048.  Refused by name, and by WHICH name. */
+    CHECK_EQ(detect_fixture("cd_mode2form2_2352.bin", &info, NULL),
              kMMErrUnsupported);
     CHECK_EQ(info.container, kMMContainerRaw2352);
-    CHECK_EQ(info.dataOffset, 24);
+    CHECK_EQ(info.refused, kMMFormatMode2Form2);
+
+    /*
+     * Plain Mode 2 — no subheader, payload at 16 — is the one that would
+     * mount and be WRONG, every sector eight bytes out of step.  Its
+     * sector 0 is sixteen zero bytes of ISO system area, which look
+     * exactly like a duplicated XA subheader, so this is what proves the
+     * scan goes as far as the volume descriptor at sector 16.
+     */
+    CHECK_EQ(detect_fixture("cd_mode2plain_2352.bin", &info, NULL),
+             kMMErrUnsupported);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.refused, kMMFormatMode2XA);
+    /* Refused, so no volume was composed out of it. */
+    CHECK_EQ(info.fs, kMMFSUnknown);
 
     /* ---- Raw HFS floppies. ---- */
 
@@ -443,11 +479,16 @@ void test_detect(void)
     CHECK_EQ(detect_fixture("binhex.hqx", &info, NULL), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatBinHex);
 
-    /* Mode 2 is named too, and it is named by the container probe rather
-       than by the refusal pass — it got as far as being a CD track. */
-    CHECK_EQ(detect_fixture("cd_mode2_2352.bin", &info, NULL),
+    /* The two Mode 2 sectors that are not Form 1 are named too, and they
+       are named by the container probe rather than by the refusal pass —
+       both got as far as being a CD track. */
+    CHECK_EQ(detect_fixture("cd_mode2plain_2352.bin", &info, NULL),
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatMode2XA);
+
+    CHECK_EQ(detect_fixture("cd_mode2form2_2352.bin", &info, NULL),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatMode2Form2);
 
     /* And what has no name keeps the old answer.  A refusal that named a
        format for a file that is not one would be worse than the sentence
@@ -565,6 +606,7 @@ void test_detect_false_positives(void)
         "iso_basic.iso", "iso_longname.iso", "iso_truncated.iso",
         "hs_basic.iso",
         "cd_mode1_2352.bin", "cd_mode1_2448.bin", "cd_mode2_2352.bin",
+        "cd_mode2form2_2352.bin", "cd_mode2plain_2352.bin",
         "cd_mixed_2352.bin", "cd_audiofirst_2352.bin", "cd_split_data.bin",
         "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
         "dc42_800k_notags.image", "dc42_truncated.image", "dc42_oddsize.image",
@@ -884,6 +926,7 @@ void test_truncation(void)
         "iso_basic.iso", "iso_longname.iso", "iso_endian_mismatch.iso",
         "iso_badblocksize.iso", "hs_basic.iso",
         "cd_mode1_2352.bin", "cd_mode2_2352.bin",
+        "cd_mode2form2_2352.bin", "cd_mode2plain_2352.bin",
         "cd_mode1_2448.bin",
         /* The mixed-mode ones, whose audio holds no structure at all: a
            prefix of one is a file that ends in the middle of music, and
@@ -1267,12 +1310,82 @@ void test_detect_cue(void)
         }
     }
 
-    /* A Mode 2 track is named rather than refused blankly, exactly as it
-       is without a sheet. */
+    /* A MODE2/2352 sheet mounts its track, exactly as the file does on
+       its own — and the sheet is believed for the same three reasons any
+       other is: the form, the file system, and the sizes. */
     {
         static const char kSheet[] =
             "FILE \"cd_mode2_2352.bin\" BINARY\r\n"
             "  TRACK 01 MODE2/2352\r\n"
+            "    INDEX 01 00:00:00\r\n";
+        uint8_t  scratch[MM_SCRATCH_MIN];
+        MemImage img;
+        MMReader r;
+        uint8_t *data;
+
+        data = fixture_load("cd_mode2_2352.bin", &len);
+        if (data) {
+            img.data = data; img.len = len; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_cue_parse(kSheet, (uint32_t)sizeof(kSheet) - 1,
+                                  &sheet), kMMOk);
+            CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                                   &g_dw, &track, &sector, &info), kMMOk);
+            CHECK_EQ(track, 0);
+            CHECK_EQ(sector, 2352);
+            CHECK_EQ(info.dataOffset, 24);
+            CHECK_EQ(info.fs, kMMFSISO9660);
+            CHECK_STR(info.volName, "MACMOUNT TEST");
+            free(data);
+        }
+    }
+
+    /*
+     * The same sheet over the two files it is wrong about.  A sheet cannot
+     * see a subheader, so it declares MODE2/2352 either way and the
+     * SECTORS refuse it — which is the reason the refusal lives in
+     * detection and not in the cue parser.  And the reason that comes back
+     * is the file's own, not "the second sector size did not work either".
+     */
+    {
+        static const struct { const char *name; MMFormatId refused; } kBad[] = {
+            { "cd_mode2form2_2352.bin", kMMFormatMode2Form2 },
+            { "cd_mode2plain_2352.bin", kMMFormatMode2XA    }
+        };
+        size_t k;
+
+        for (k = 0; k < sizeof(kBad) / sizeof(kBad[0]); k++) {
+            char     sheetText[96];
+            uint8_t  scratch[MM_SCRATCH_MIN];
+            MemImage img;
+            MMReader r;
+            uint8_t *data;
+
+            sprintf(sheetText,
+                    "FILE \"%s\" BINARY\r\n  TRACK 01 MODE2/2352\r\n"
+                    "    INDEX 01 00:00:00\r\n", kBad[k].name);
+
+            data = fixture_load(kBad[k].name, &len);
+            if (!data)
+                continue;
+            img.data = data; img.len = len; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_cue_parse(sheetText, (uint32_t)strlen(sheetText),
+                                  &sheet), kMMOk);
+            CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                                   &g_dw, &track, NULL, &info),
+                     kMMErrUnsupported);
+            CHECK_EQ(info.refused, kBad[k].refused);
+            free(data);
+        }
+    }
+
+    /* MODE2/2336 is refused by the SHEET, before any sector is read: it is
+       the one Mode 2 geometry no descriptor of ours can carry. */
+    {
+        static const char kSheet[] =
+            "FILE \"cd_mode2_2352.bin\" BINARY\r\n"
+            "  TRACK 01 MODE2/2336\r\n"
             "    INDEX 01 00:00:00\r\n";
         uint8_t  scratch[MM_SCRATCH_MIN];
         MemImage img;

@@ -146,9 +146,24 @@ it got there. In the driver today `writeBlocks` is null on every mount.*
 **In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M),
 Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
-subchannel), a 524-byte-sector floppy dump, an **uncompressed DART**, and
-a **MacBinary wrapper** in front of any of them (the container inside is
-detected as if it were alone).
+subchannel), **Mode 2 Form 1 / XA**, a 524-byte-sector floppy dump, an
+**uncompressed DART**, and a **MacBinary wrapper** in front of any of them
+(the container inside is detected as if it were alone).
+
+**Mode 2 Form 1 is a `dataOffset` and nothing else, and what it costs is
+the check rather than the constant.** The payload is the same 2048-byte
+logical block a Mode 1 sector carries, eight bytes further in, past the
+XA subheader; the sector slot is still 2352 wide, so volume block N is
+still disc sector N and nothing below detection knows it happened. The
+other two Mode 2 sectors are refused *by which*: plain Mode 2 has no
+subheader and its payload starts at 16, so reading it as XA shifts every
+sector, and Form 2 carries 2324 payload bytes, which no single
+`dataLength` can describe alongside Form 1's 2048. **What tells them
+apart has to look past sector 0** — the standard writes the subheader
+twice, so identical halves mean XA, but an ISO's first sixteen sectors
+are EMPTY and eight zero bytes are trivially identical. So the scan runs
+to sector 16, the volume descriptor, which is the first sector of a plain
+Mode 2 track whose halves must disagree.
 
 **DART is in scope only where it needs no decoder, and the line is the
 contract rather than a preference.** DART cuts a floppy into blocks of

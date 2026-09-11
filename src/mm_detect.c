@@ -124,6 +124,117 @@ static int is_2352_sector(const uint8_t *sec, uint32_t len, uint8_t *mode)
 }
 
 /*
+ * The XA subheader, and how a Mode 2 track is told from the other two.
+ *
+ * A Mode 2 sector says "2" in its header byte and then does one of three
+ * things.  CD-ROM XA puts an 8-byte subheader at 16 and either 2048
+ * payload bytes at 24 (Form 1) or 2324 (Form 2).  Plain Mode 2 — the
+ * original kind, which is what MODE2/2336 names — has no subheader at all
+ * and puts 2336 payload bytes at 16.  The mode byte cannot tell them
+ * apart, and reading one as another shifts every payload by eight bytes:
+ * a volume that mounts and is wrong, which is the failure decision 19 is
+ * about arriving through a sector header.
+ *
+ * What tells them apart is that the standard writes the subheader TWICE,
+ * so an XA sector's bytes 16..19 and 20..23 are identical and a plain
+ * one's are two unrelated words of payload.  Then bit 5 of the submode
+ * byte says which form.
+ *
+ * ONE SECTOR IS NOT ENOUGH TO ASK, and that is the whole reason this is a
+ * loop.  Sector 0 of a disc is the first of the sixteen an ISO 9660
+ * system area leaves EMPTY, so a plain Mode 2 rip has eight zero bytes
+ * there, which are trivially "identical halves" and would be read as XA.
+ * Sector 16 is the primary volume descriptor and begins 01 43 44 30 31 —
+ * its halves cannot match.  So the scan runs as far as that descriptor
+ * and the first sector that says anything decides it.
+ *
+ * Which makes this a check rather than a guess, in both directions: a
+ * plain Mode 2 track has to hide every mismatch through its whole system
+ * area AND its volume descriptor to be mistaken for XA, and an XA track
+ * whose subheaders are all zeros — a lazy ripper rather than a disc —
+ * shows no mismatch anywhere and is read as the Form 1 it is.
+ */
+#define XA_SUBHEADER_OFF      16
+#define XA_SUBHEADER_HALF      4
+#define XA_SUBMODE_AT          2     /* within the subheader              */
+#define XA_SUBMODE_FORM2    0x20u
+#define SECTOR2352_XA_BYTES   (XA_SUBHEADER_OFF + 2 * XA_SUBHEADER_HALF)
+
+/*
+ * How far the scan goes: sector 16, the descriptor, and no further.  It
+ * is a detection-time cost of at most seventeen eight-byte reads, paid
+ * once, and stopping at the first sector that decides means a real XA
+ * track pays one of them.
+ *
+ * So a track that MIXES the forms is caught only if a Form 2 sector is
+ * among those seventeen.  One deeper in is presented as the first 2048
+ * of its 2324, which is what a Macintosh CD drive asked for a 2048-byte
+ * block does with it as well (decision 31) — and reading every sector of
+ * a 650 MB disc to do better is not a mount-time cost the floor can pay.
+ * Nothing is mis-ADDRESSED either way: the sector slot is 2352 whichever
+ * form fills it, so volume block N is disc sector N regardless.
+ */
+#define XA_SCAN_SECTORS       17
+
+typedef enum {
+    kXAUndecided = 0,     /* an empty subheader, which says nothing       */
+    kXAPlainMode2,        /* no subheader: payload at 16, 2336 of it      */
+    kXAForm1,             /* 2048 payload bytes at 24                     */
+    kXAForm2              /* 2324 payload bytes at 24                     */
+} XAForm;
+
+static XAForm xa_sector_form(const uint8_t *sub)
+{
+    uint32_t i;
+    uint8_t  any = 0;
+
+    for (i = 0; i < XA_SUBHEADER_HALF; i++) {
+        if (sub[i] != sub[i + XA_SUBHEADER_HALF])
+            return kXAPlainMode2;
+        any = (uint8_t)(any | sub[i]);
+    }
+    if (any == 0)
+        return kXAUndecided;
+    return (sub[XA_SUBMODE_AT] & XA_SUBMODE_FORM2) ? kXAForm2 : kXAForm1;
+}
+
+static XAForm xa_track_form(const MMReader *r, uint32_t base, uint32_t avail,
+                            uint16_t sectorSize, const uint8_t *head,
+                            uint32_t headLen)
+{
+    uint32_t i;
+
+    for (i = 0; i < XA_SCAN_SECTORS; i++) {
+        uint32_t at = i * (uint32_t)sectorSize;
+        uint8_t  sub[2 * XA_SUBHEADER_HALF];
+        XAForm   form;
+
+        if (at > avail || avail - at < SECTOR2352_XA_BYTES)
+            break;
+
+        /* The head is already in hand; anything past it is a read each. */
+        if (at + SECTOR2352_XA_BYTES <= headLen) {
+            mm_copy(sub, head + at + XA_SUBHEADER_OFF, (uint32_t)sizeof(sub));
+        } else if (r->read(r->ctx, base + at + XA_SUBHEADER_OFF, sub,
+                           (uint32_t)sizeof(sub)) != kMMOk) {
+            break;
+        }
+
+        form = xa_sector_form(sub);
+        if (form != kXAUndecided)
+            return form;
+    }
+
+    /*
+     * Nothing said otherwise in seventeen sectors, which a plain Mode 2
+     * track carrying a volume could not manage.  Form 1 is the answer,
+     * and if there turns out to be no volume there, the file system probe
+     * finds none and the image is refused for holding nothing.
+     */
+    return kXAForm1;
+}
+
+/*
  * Which of the two CD sector sizes this is.
  *
  * Nothing in a sector's own header says whether 96 bytes of subchannel
@@ -295,16 +406,33 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
             info->dataOffset = 16;
         } else if (mode == 2) {
             /*
-             * Mode 2 Form 1 puts the payload past an 8-byte subheader, so
-             * it is one constant away from working.  v1 does not claim
-             * it: getting Form 1 and Form 2 wrong silently produces a
-             * volume made of shifted sectors, and saying "recognised, not
-             * supported" is the honest answer until there is a fixture
-             * and a real disc to check it against.
+             * Mode 2 Form 1 is a dataOffset and nothing else: the payload
+             * is the same 2048 bytes a Mode 1 sector carries, eight bytes
+             * further in.  The sector slot is still 2352 wide, so volume
+             * block N is still disc sector N and none of the addressing
+             * moves — which is why this costs one constant and nothing
+             * below this line knows it happened.
+             *
+             * The other two Mode 2 sectors are refused by name and by
+             * WHICH, because they are different mistakes to have made: a
+             * plain one read as XA comes out eight bytes out of step, and
+             * a Form 2 one carries 2324 payload bytes, which no single
+             * dataLength can describe alongside Form 1's 2048.
              */
-            info->dataOffset = 24;
-            info->refused    = kMMFormatMode2XA;
-            return kMMErrUnsupported;
+            switch (xa_track_form(r, base, avail, sectorSize,
+                                  scratch, head)) {
+            case kXAForm1:
+                info->dataOffset = 24;
+                break;
+            case kXAForm2:
+                info->dataOffset = 24;
+                info->refused    = kMMFormatMode2Form2;
+                return kMMErrUnsupported;
+            default:
+                info->dataOffset = 16;
+                info->refused    = kMMFormatMode2XA;
+                return kMMErrUnsupported;
+            }
         } else {
             return kMMErrCorrupt;
         }
@@ -1086,10 +1214,11 @@ MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
     st = mm_cue_choose_in(sheet, fileIndex, &track);
     if (st != kMMOk) {
         /*
-         * No track here we can present.  Mode 2 is named rather than
-         * refused blankly — it is one constant from working and the panel
-         * says which format it was — and an audio-only file is simply not
-         * a volume.
+         * No track here we can present.  What reaches this is MODE2/2336,
+         * the Mode 2 with no subheader at all, and an audio-only file,
+         * which is simply not a volume.  MODE2/2352 does NOT reach it:
+         * the sheet cannot tell Form 1 from Form 2, so the track is
+         * chosen and its sectors decide.
          */
         mm_zero(info, (uint32_t)sizeof(*info));
         if (st == kMMErrUnsupported) {
@@ -1141,8 +1270,18 @@ MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
          * guess at a form the sheet cannot express, and "that guess did
          * not work either" is not what went wrong.
          */
-        if (i == 0)
+        if (i == 0) {
             st = attempt;
+            /*
+             * A NAMED refusal is an answer about the file rather than
+             * about the form this loop is guessing at, so stop rather
+             * than let the second candidate overwrite it with a worse
+             * reason for the same file.
+             */
+            if (attempt == kMMErrUnsupported
+                && info->refused != kMMFormatUnknown)
+                break;
+        }
     }
 
     return st;

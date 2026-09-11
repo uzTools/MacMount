@@ -336,7 +336,22 @@ typedef enum {
     kMMFormatStuffIt,
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
-    kMMFormatMode2XA,       /* Mode 2 / XA CD sectors                       */
+    /*
+     * The two Mode 2 sectors that are not Mode 2 Form 1.  Form 1 mounts
+     * (its payload is 2048 bytes past an 8-byte subheader, which is a
+     * dataOffset and nothing more); these two cannot be a VExtent at all,
+     * and they are separate values because they are separate mistakes.
+     *
+     * kMMFormatMode2XA is Mode 2 WITHOUT XA subheaders — the old 2336-byte
+     * mode, whose payload starts eight bytes earlier.  Reading it as XA
+     * shifts every sector, which is why it is recognised rather than
+     * attempted.
+     *
+     * kMMFormatMode2Form2 is XA's other form: 2324 payload bytes per
+     * sector instead of 2048.  A track of them is a stream, not a volume.
+     */
+    kMMFormatMode2XA,       /* Mode 2 CD sectors with no XA subheader       */
+    kMMFormatMode2Form2,    /* Mode 2 Form 1's sibling: 2324-byte payload   */
     /*
      * UDF, which is what a packet-written CD-RW carries and what a DVD
      * carries.  Named rather than mounted: it is a different file system

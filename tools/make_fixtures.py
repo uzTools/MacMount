@@ -330,7 +330,30 @@ def lba_to_msf_bytes(lba):
     return bytes([bcd(m), bcd(s), bcd(f)])
 
 
-def wrap_2352(iso_bytes, mode=1, first_lba=0):
+def wrap_2352_plain_mode2(iso_bytes, first_lba=0):
+    """The ORIGINAL Mode 2: no subheader at all, 2336 payload bytes
+    starting at offset 16.  The logical block is the first 2048 of those,
+    so this is mountable in principle and is not what MacMount presents —
+    it exists to be told apart from XA, which puts the same payload eight
+    bytes further in.
+
+    It is the fixture that matters for the discriminator, because a rip of
+    an ISO has sixteen EMPTY system-area sectors: bytes 16..23 of sector 0
+    are eight zeros, which look exactly like a duplicated XA subheader.
+    Only sector 16, the primary volume descriptor, has anything there to
+    disagree with itself."""
+    out = bytearray()
+    for i in range(0, len(iso_bytes), SECTOR):
+        payload = iso_bytes[i:i + SECTOR].ljust(SECTOR, b"\x00")
+        out += SYNC
+        out += lba_to_msf_bytes(first_lba + i // SECTOR)
+        out += bytes([2])
+        out += payload
+        out += b"\xAA" * (2352 - 16 - SECTOR)
+    return bytes(out)
+
+
+def wrap_2352(iso_bytes, mode=1, first_lba=0, form=1):
     """Wrap 2048-byte logical blocks in Mode 1 sectors: sync, header,
     payload, then the ECC we skip.  The ECC bytes are not real — nothing
     in the core reads them, and generating correct Reed-Solomon here would
@@ -349,8 +372,11 @@ def wrap_2352(iso_bytes, mode=1, first_lba=0):
         out += lba_to_msf_bytes(lba)
         out += bytes([mode])
         if mode == 2:
-            # Mode 2 Form 1 subheader, duplicated as the standard requires.
-            sub = bytes([0, 0, 0x08, 0]) * 2
+            # The XA subheader, duplicated as the standard requires.  Bit 3
+            # is Data; bit 5 is what makes it Form 2, whose payload would be
+            # 2324 bytes rather than 2048 and which MacMount refuses.
+            submode = 0x08 | (0x20 if form == 2 else 0x00)
+            sub = bytes([0, 0, submode, 0]) * 2
             out += sub
             out += payload
             out += b"\xAA" * (2352 - 24 - SECTOR)
@@ -1014,9 +1040,24 @@ def main():
           b"  TRACK 01 MODE1/2352\r\n"
           b"    INDEX 01 00:00:00\r\n")
 
-    # Recognised, deliberately not supported in v1.  The fixture exists so
-    # that "not supported" is tested as an outcome rather than assumed.
+    # Mode 2 Form 1, the XA sector that carries the same 2048-byte logical
+    # block a Mode 1 sector does, eight bytes further in.  This one mounts.
     write(out_dir, "cd_mode2_2352.bin", wrap_2352(iso, mode=2))
+    write(out_dir, "cd_mode2_2352.cue",
+          b'FILE "cd_mode2_2352.bin" BINARY\r\n'
+          b"  TRACK 01 MODE2/2352\r\n"
+          b"    INDEX 01 00:00:00\r\n")
+
+    # The two Mode 2 sectors that are not Form 1, and are refused by name.
+    #
+    # Form 2 carries 2324 payload bytes, which no dataLength can describe
+    # alongside Form 1's 2048; plain Mode 2 carries 2336 starting eight
+    # bytes earlier, so reading it as XA shifts every payload.  Both are
+    # built out of the SAME ISO as the mountable one, which is what makes
+    # them a test of the discriminator rather than of the ISO parser: the
+    # only difference between the three files is those eight bytes.
+    write(out_dir, "cd_mode2form2_2352.bin", wrap_2352(iso, mode=2, form=2))
+    write(out_dir, "cd_mode2plain_2352.bin", wrap_2352_plain_mode2(iso))
 
     # The same track with its subchannel data.  Byte for byte identical to
     # the one above for the first 2352 bytes, which is the point: nothing

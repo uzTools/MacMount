@@ -68,6 +68,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | detection, all in-scope formats | ✓ | ✓ | ✓ | see below |
 | a MacBinary wrapper, and every other fixture refusing to be one | ✓ | ✓ | ✓ | ✓ |
 | 2448-byte sectors, found from where the next sync pattern falls | ✓ | ✓ | ✓ | ✓ |
+| Mode 2 Form 1 / XA, told from plain Mode 2 and from Form 2 | ✓ | ✓ | ✓ | ✓ |
 | 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | cue sheets: several `FILE`s, track lengths, pregaps | ✓ | ✓ | ✓ | ✓ |
@@ -142,6 +143,7 @@ tried to mount.
 | `macbin_hfs_800k.bin` — MacBinary wrapper, raw HFS | 62/62, 1M | ✓ 1M | ✓ |
 | `tag524_800k.img` — 524-byte tagged sectors | 62/62, 1M | ✓ 1M | ✓ |
 | `cd_mode1_2352.bin` — Mode 1 CD track | 46/46, 1M | `-57` | — |
+| `cd_mode2_2352.bin` — Mode 2 Form 1 / XA | 46/46, 1M | `-57` | — |
 | `cd_mixed_2352.cue` → the `.bin` it names | 46/46, 1M | `-57` | — |
 | `cd_mode1_2448.bin` — Mode 1 + subchannel | 46/46, 1M | see extfs | — |
 | `iso_basic.iso` — raw ISO 9660 | 46/46, 1M | `-57` | — |
@@ -963,6 +965,8 @@ images become volumes.
 | `cd_mode1_2352.bin` | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2352.bin`, fragmented | 6.0.8, 1M | 5 | 2/2 | 1568 | 46/46 | ✓ | the same | ✓ |
 | `cd_mode1_2448.bin` — 2352 + subchannel | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_mode2_2352.bin` — Mode 2 Form 1 / XA | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `cd_mode2_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_manytracks.cue` → the `.bin` it names, 40 tracks | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
@@ -970,6 +974,24 @@ images become volumes.
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: File Manager → ISO 9660 File Access → `.MacMount` → the
 host disk's driver, and back.
+
+**The Mode 2 rows are a `dataOffset` and nothing else, which is exactly
+why they had to be run here.** Eight bytes of skew composes a map that
+looks right and *agrees with the disk block for block* — the probe's
+46/46 would still say 46/46 — and hands Apple's translator rubbish. So
+the only measurement that could have gone red is the one past the map:
+the volume name, the two root items, and `README.TXT` read back through
+the File Manager. **Nothing in the driver changed**, byte for byte, and
+nothing below detection knows which mode it is serving.
+
+**And the two that are refused were put in front of the same Finder**
+(`panel.py --extfs --system 6`), because a sentence is only checked by
+being drawn: `cd_mode2form2_2352.bin` says *"Mode 2 Form 2 CD track, not
+supported. Nothing was loaded."* and `cd_mode2plain_2352.bin` says *"Mode
+2 CD track, not XA: not supported."* The three fixtures are **one ISO
+wrapped three ways**, so the only thing separating a mount from either
+refusal is eight bytes at offset 16 — which is what makes this a test of
+the discriminator rather than of the ISO parser.
 
 **The fragmented CD track is the row worth having.** Five runs, two out of
 the extents overflow B-tree, a boundary 1568 bytes into a sector's
@@ -2309,6 +2331,9 @@ the slot comes back.
 | a MacBinary wrapper | `macbin_hfs_800k.bin` — "MacBinary, Raw image, HFS, 800K" | — |
 | tagged sectors | `tag524_800k.img` — "524-byte tagged sectors, HFS, 800K" | — |
 | a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — |
+| a Mode 2 Form 1 / XA track | `cd_mode2_2352.bin` — mounted with Foreign File Access: the row reads "2352-byte CD track, ISO 9660, 46K", and the Finder opened `MACMOUNT TEST` — 2 items, 46K in disk, padlocked | — |
+| the same track, refused as Form 2 | `cd_mode2form2_2352.bin` — "Mode 2 Form 2 CD track, not supported. Nothing was loaded." | — |
+| the same track, refused as plain Mode 2 | `cd_mode2plain_2352.bin` — "Mode 2 CD track, not XA: not supported. Nothing was loaded." | — |
 | a mixed-mode disc, by its sheet | `cd_mixed_2352.cue` — the row reads "2352-byte CD track, ISO 9660, 46K" and the line under the list "Tracks: 1 data, 2-3 audio, 0:02", whole (M76) | — |
 | a sheet with more tracks than a disc can have | `cd_over99.cue` — 105 tracks, kept as 99: loads, and the row is the one above character for character | — |
 | the same disc, without its sheet | `cd_mixed_2352.bin` — 646K, "Tracks: unknown (choose the .cue file)" | — |
@@ -2553,9 +2578,11 @@ product is.
 
 **Every fixture a user could plausibly point the panel at has now been
 clicked on.** What is left unclicked is `hybrid_apm_iso.img`, which the
-probe tiers cover; `cd_mode2_2352.bin` and `udf_disc.img`, which are
-refused by name and have no fixture story past that; and the deliberately
-malformed ones, which are host tests with nothing to show on a screen.
+probe tiers cover; `udf_disc.img`, which is refused by name and has no
+fixture story past that; and the deliberately malformed ones, which are
+host tests with nothing to show on a screen. `cd_mode2_2352.bin` has since
+been clicked on and mounts, and its two refused siblings have been clicked
+on and name themselves.
 
 **What the panel needs from the image and does not supply.** A System 6
 Finder cannot create a desktop file on a read-only volume: it alerts and
@@ -3708,8 +3735,18 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **524-byte sectors with the tags after the data**, on a Macintosh. Both
   orders are covered on the host and under qemu; the machine run is the
   tag-first one, which is the order the drive delivers.
-- **2336-byte sectors (Mode 2 Form 2).** No fixture, no disc, and it is
-  Mode 2 / XA territory, which is refused by name on purpose.
+- **A real Mode 2 / XA disc, from a pressing plant.** Form 1 mounts and
+  reads at the floor, and every Mode 2 fixture here is one this project
+  wrote: three wrappings of one ISO, which separate the discriminator
+  from the parser and say nothing about what somebody else put in a
+  subheader. The particular thing unmeasured is a track that MIXES Form 1
+  and Form 2 — refused on the first Form 2 sector within the first
+  seventeen, and past that the scan does not look, because reading every
+  sector of a 650 MB disc is not a mount-time cost the floor can pay.
+- **2336-byte sectors, the payload of a plain Mode 2 track.** No fixture
+  and no disc. `cd_mode2plain_2352.bin` is the 2352-byte wrapping of that
+  sector, which is refused by name; the bare 2336 form a cue sheet calls
+  MODE2/2336 has never been in front of anything.
 - **Writing from the control panel.** The checkbox has never been enabled,
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
 - **A host volume whose block 2 is not its master directory block.**

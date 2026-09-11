@@ -165,9 +165,32 @@ anybody noticing.
   resolving, an application finding its CD at launch. That is the case
   to reopen it on, and nothing else is.
 
-- **Mode 2 / XA CD sectors.** Recognised and refused by name. One
-  constant from working, and not claimed until there is a fixture and a
-  real disc.
+- **The two Mode 2 CD sectors that are not Form 1.** Form 1 / XA mounts —
+  it was one constant, and the constant was spent. What is still refused,
+  by name and by which:
+
+  **Plain Mode 2**, the original kind, which is what a cue sheet calls MODE2/2336.
+  No subheader at all, 2336 payload bytes starting at offset 16. Its
+  first 2048 are a logical block, so this is describable and is refused
+  anyway: what it costs is not a `VExtent` but a second geometry to try
+  on every Mode 2 track, and the evidence for choosing between them is
+  eight bytes that an ISO's empty system area does not carry. Reopen it
+  for a track somebody actually has, not for the case being expressible.
+
+  **Form 2**, XA's other sector: 2324 payload bytes instead of 2048. Not
+  describable at any price. A track of them is a stream — Video CD, CD-i
+  — and a track that MIXES them with Form 1 is refused on the first Form
+  2 sector, because one `dataLength` cannot be both. **Within the first
+  seventeen sectors**, which is as far as the scan looks: reading every
+  sector of a 650 MB disc is not a mount-time cost the floor can pay, so
+  a Form 2 sector deeper in is presented as the first 2048 of its 2324 —
+  which is what a Macintosh CD drive does with it too (decision 31), and
+  is why the bound is acceptable rather than merely affordable.
+
+  There is still **no real XA disc** anywhere in this project. The three
+  fixtures are one ISO wrapped three ways, which is what separates the
+  discriminator from the parser; what it cannot say is what a pressing
+  plant wrote in a subheader.
 
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the

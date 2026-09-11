@@ -1000,6 +1000,32 @@ macextfs: macapp cdev
 	python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_mode1_2448.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-cd2448.png
+	# Mode 2 Form 1 / XA: the same 2048-byte logical block, eight bytes
+	# further into the sector, past a subheader.  The whole difference
+	# from the Mode 1 run above is one dataOffset, which is exactly why
+	# it has to mount and be READ here rather than be checked on the
+	# host: eight bytes of skew composes a map that looks right, agrees
+	# with the disk block for block, and hands the translator rubbish.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/cd_mode2_2352.bin \
+	    -o build/vmac/iso-extfs-sys6-1M-mode2.png
+	# The same track through a sheet, because MODE2/2352 is now a track
+	# the cue path CHOOSES rather than one it names and refuses.
+	python3 tools/vmac/probe.py --extfs --mem 1M \
+	    --image fixtures/cd_mode2_2352.cue \
+	    --companion fixtures/cd_mode2_2352.bin \
+	    -o build/vmac/iso-extfs-sys6-1M-mode2cue.png
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_mode2_2352.bin
+	# And the two Mode 2 sectors that are NOT Form 1, refused by name in
+	# front of a Finder.  Built from the same ISO as the one above, so
+	# the only thing separating three outcomes is eight bytes at offset
+	# 16 — and what the machine adds is that each sentence fits the
+	# dialog it has to fit in.
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_mode2form2_2352.bin
+	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	    --system 6 --image fixtures/cd_mode2plain_2352.bin
 	python3 tools/vmac/probe.py --extfs --system 7 \
 	    --image fixtures/iso_basic.iso \
 	    -o build/vmac/iso-extfs-sys7.png

@@ -111,8 +111,17 @@ const char *mm_format_text(MMFormatId id)
         return "BinHex file, not a disk image";
     case kMMFormatArchive:
         return "Compressed archive, not a disk image";
+    /*
+     * The two Mode 2 sectors that are not Form 1, which mounts.  Each
+     * names its own kind, because a user holding one of these has a
+     * different thing to go and do: a plain Mode 2 track can be re-ripped
+     * as Mode 1 or as 2048-byte blocks, and a Form 2 track is a stream
+     * that was never a volume.
+     */
     case kMMFormatMode2XA:
-        return "Mode 2 / XA CD track, not supported";
+        return "Mode 2 CD track, not XA: not supported";
+    case kMMFormatMode2Form2:
+        return "Mode 2 Form 2 CD track, not supported";
     /*
      * "This Macintosh cannot" rather than "MacMount cannot": nothing on a
      * System 6 machine reads UDF and nothing below Mac OS 8.5 does
