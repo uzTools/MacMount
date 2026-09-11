@@ -1696,6 +1696,23 @@ def main():
         hybrid[hybrid_start * bs:hybrid_start * bs + len(raw800)] = raw800
         assert hybrid[32769:32774] == b"CD001", "ISO 9660 was overwritten"
         write(out_dir, "hybrid_apm_iso.img", bytes(hybrid))
+
+        # The same disc with the partition made UNREADABLE, by the two
+        # bytes that decide it: 'H+' where an HFS volume says 'BD', which
+        # is HFS Plus and is out of scope inside an image.
+        #
+        # This is Apple's Firmware Restoration CD in miniature, and that
+        # is a real file: `Apple_HFS` holding an HFS Plus volume, on a
+        # disc whose ISO 9660 describes every block.  Narrowing to the
+        # partition hands back a window with nothing in it, so the choice
+        # has to be CHECKED before it is acted on — and what should come
+        # out is the ISO, which is also the only thing a Macintosh of the
+        # target era could have read off such a disc.
+        unreadable = bytearray(hybrid)
+        mdb = hybrid_start * bs + 1024
+        assert unreadable[mdb:mdb + 2] == b"BD", "the MDB moved"
+        unreadable[mdb:mdb + 2] = b"H+"
+        write(out_dir, "hybrid_apm_hfsplus.img", bytes(unreadable))
     else:
         print("  (hfsutils not found — HFS fixtures skipped)", file=sys.stderr)
 

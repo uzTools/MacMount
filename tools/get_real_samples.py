@@ -104,6 +104,25 @@ SAMPLES = [
         # decision, and named when refused.
     ),
     (
+        "FirmwareRestorationCD.dmg",
+        "https://archive.org/download/firmware-restoration-cd/1.0/"
+        "FirmwareRestorationCD.dmg",
+        "4626c1b85afa8a6d78e0e0c06085cdd4106ba6f5828b142f9fbd2b23726a6a67",
+        None,
+        # An UNCOMPRESSED UDIF, and Apple's own: the Firmware Restoration
+        # CD, mastered by DiscRecording 3.0.8f9 and never near this
+        # project.  Every chunk in it is RAW, IGNORE or a comment, so it
+        # is the case our fixtures are written for, arriving from
+        # somebody else's writer at last (OPEN_ITEMS 2.26).
+        #
+        # It is also more than that case.  Four regions — a driver
+        # descriptor map, a partition map, an Apple_ISO and an
+        # Apple_HFS — so the block map has to TILE, the partition map is
+        # read THROUGH the chunk map, and the window is cut out of a
+        # multi-extent map by mm_map_window.  That is M89 and M90 at
+        # once, on a file Apple wrote.
+    ),
+    (
         "Studio8_Program.dart",
         "https://archive.org/download/Macintosh_Garden_Apps_S_2019/"
         "Studio8_Program.dart_.zip",

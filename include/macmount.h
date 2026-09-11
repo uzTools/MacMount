@@ -2035,6 +2035,10 @@ struct MMDetectWork {
     MMPartitionMap parts;    /* the partition map, if the image has one  */
     MMImageInfo    whole;    /* what the WHOLE image is, before choosing
                                 a partition inside it                    */
+    MMImageInfo    part;     /* and what the partition it would choose
+                                holds, asked before anything is narrowed
+                                so that a partition we cannot present is
+                                not chosen over a disc we can            */
 };
 
 /* Read block 0 for the 'ER' driver descriptor record. */

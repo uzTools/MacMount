@@ -423,6 +423,52 @@ void test_udif_detect(void)
     CHECK_EQ(info.payloadBytes, 800u * 1024u);
     CHECK_EQ(info.udifVolumeBytes, 1664u * 512u);
 
+    /*
+     * And the one that is not ours.  Apple's Firmware Restoration CD,
+     * mastered by DiscRecording 3.0.8f9: four regions that tile — a
+     * driver descriptor map, a partition map, an Apple_ISO and an
+     * Apple_HFS — with every chunk RAW, IGNORE or a comment.
+     *
+     * It is the whole of M89 and M90 arriving in one file somebody else
+     * wrote: the property list is streamed, the regions have to continue
+     * one another, the partition map is read THROUGH the resulting chunk
+     * map, and the HFS volume is cut out of it by mm_map_window.  Until
+     * this file, "an uncompressed .dmg mounts" meant "the ones we write
+     * mount", which is one claim short of the one worth making.
+     */
+    if (fixture_exists("real/FirmwareRestorationCD.dmg")) {
+        CHECK_EQ(detect_fixture_big("real/FirmwareRestorationCD.dmg", &info,
+                                    &len), kMMOk);
+        CHECK_EQ(info.container, kMMContainerUDIF);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.hasPartitionMap, 1);
+        CHECK_EQ(info.udifVolumeBytes, 13308u * 512u);
+        CHECK_EQ(info.udifFileBytes, len);
+        CHECK((info.fsFound & MM_FSBIT_ISO9660) != 0);
+        CHECK_STR(info.volName, "FIRMWARERESTORATIONCD");
+
+        /*
+         * AND THE PARTITION IS NOT WHAT IS EXPOSED, which is the whole
+         * lesson of this file.  The map says `Apple_HFS` at block 34 of
+         * 2048 — 13172 sectors, the bulk of the disc — and the volume in
+         * there is HFS PLUS, which is out of scope inside an image and
+         * which no System this project targets below 8.1 could read
+         * either.  Narrowing to it would throw away the ISO 9660 file
+         * system that describes every block of the disc and hand back a
+         * window with nothing in it.
+         *
+         * So the choice is checked before it is acted on: the partition
+         * is probed where it would begin, found to hold nothing we can
+         * present, and the disc is left whole.  3327 ISO blocks of 2048
+         * is 6813696 bytes, which is the disc exactly.
+         */
+        CHECK_EQ(info.windowStart, 0);
+        CHECK_EQ(info.payloadBytes, 13308u * 512u);
+        CHECK_EQ(info.fsBytes, 13308u * 512u);
+        CHECK((info.fsFound & MM_FSBIT_HFS) == 0);
+    }
+
     /* mm_build_map refuses this container by name rather than compiling
        the flat extent its numbers describe. */
     {

@@ -522,6 +522,19 @@ and what tells you when a new situation is the same shape.
     Audio tracks are counted and described and never presented, and a
     mixed-mode disc's volume ends where its audio begins.
 
+    *And "shows the HFS volume" means one we can PRESENT.* Apple's
+    Firmware Restoration CD is an `Apple_HFS` partition holding an HFS
+    **Plus** volume, on a disc whose ISO 9660 describes every block of
+    it: narrowing to the partition because the map says `Apple_HFS`
+    hands back a window with nothing in it and throws away the only
+    volume anything could mount — and a Macintosh of the target era
+    could not read that partition either. So the partition is probed
+    where it would begin, through the map we already have, before the
+    map is narrowed: choose it when it holds something we can present,
+    or when the whole disc holds nothing either. Decision 30a's shape
+    again — the type is a candidate, and what settles it is a check the
+    wrong answer fails.
+
     It has teeth. A later session's directory references files written in
     earlier sessions **by absolute disc address**, so presenting the last
     session means the volume still begins at sector 0 and only the

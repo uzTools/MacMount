@@ -68,12 +68,25 @@ repeating it.
   Macintosh collections are `.sit`, `.hqx` and `.bin`, because a `.dmg`
   is an OS X-era file and they hold pre-OS X software.
 
-  **So the archives may be the wrong place by construction, and the next
-  search should weigh that before it spends a night.**  An UNCOMPRESSED
-  UDIF is what somebody MAKES — Disk Utility's "read/write", `hdiutil
-  convert -format UDRW`, a CD mastered as UDTO — and what gets uploaded
-  is what got distributed, which is the compressed kind.  A sample may be
-  likelier to come from a person with a Macintosh than from a search.
+  That was half a conclusion, and the other half is where they ARE.  An
+  uncompressed UDIF is what somebody MAKES — Disk Utility's
+  "read/write", `hdiutil convert -format UDRW`, a CD mastered as UDTO —
+  so it is an OS X-era artefact and the vintage collections are the wrong
+  shelf.
+
+- **`"Mac OS X" AND mediatype:software`, 9148 items, and this is the one
+  that works.**  The first 475 files asked held **22 uncompressed** —
+  install CDs, restore discs, mastered images — against a steady
+  background of UDZO.  The first one taken is Apple's own: the Firmware
+  Restoration CD, `fixtures/real/FirmwareRestorationCD.dmg`, four
+  regions, every chunk RAW or IGNORE, which mounted on a Macintosh Plus
+  at the 1 MB floor and closed the corpus gap this file was written for.
+
+  **What is worth having beyond the first one** is a sample with a
+  different shape: one whose volume is HFS rather than ISO 9660 (the
+  Apple disc's `Apple_HFS` partition is HFS Plus), and one written by a
+  tool that is not Apple's.  The header of every hit is in the scan log,
+  and `--skip` resumes.
 """
 
 import argparse

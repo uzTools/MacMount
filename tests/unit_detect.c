@@ -343,6 +343,31 @@ void test_detect(void)
         CHECK_EQ(info.denial, kMMWriteOk);
     }
 
+    /*
+     * ---- The same hybrid with the partition made unreadable. ----
+     *
+     * Two bytes: 'H+' where an HFS volume says 'BD', which is HFS Plus
+     * and is out of scope inside an image.  The partition map still says
+     * `Apple_HFS` and mm_apm_choose still picks it, so a narrowing that
+     * BELIEVED the type would hand back a window with nothing in it and
+     * lose the ISO 9660 file system describing the whole disc.
+     *
+     * What should come out is the ISO — which is also the only thing a
+     * Macintosh of the target era could have read off such a disc, so
+     * decision 31 is being obeyed here rather than bent.  Apple's own
+     * Firmware Restoration CD is a real file of exactly this shape.
+     */
+    if (fixture_exists("hybrid_apm_hfsplus.img")) {
+        CHECK_EQ(detect_fixture("hybrid_apm_hfsplus.img", &info, NULL),
+                 kMMOk);
+        CHECK_EQ(info.hasPartitionMap, 1);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+        CHECK_EQ(info.fsFound & MM_FSBIT_HFS, 0);
+        CHECK_EQ(info.payloadOffset, 0);
+        CHECK_EQ(info.windowStart, 0);
+        CHECK_STR(info.volName, "MACMOUNT TEST");
+    }
+
     /* An APM image with no second file system reports only the one. */
     if (fixture_exists("apm_hfs.img")) {
         CHECK_EQ(detect_fixture("apm_hfs.img", &info, NULL), kMMOk);

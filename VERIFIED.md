@@ -1457,6 +1457,43 @@ trailer, a list, regions that tile, 40-byte entries) and not the case
 where every chunk is raw.  `OPEN_ITEMS.md` §2.26, and
 `tools/find_dmg.py` is what would close it.
 
+### Apple's own `.dmg`, at the 1 MB floor
+
+`fixtures/real/FirmwareRestorationCD.dmg` — Apple's Firmware Restoration
+CD, mastered by DiscRecording 3.0.8f9, 6820556 bytes, an **uncompressed**
+UDIF of a hybrid disc.  Not ours: four regions, every chunk RAW, IGNORE
+or a comment, a driver descriptor map, a partition map, an `Apple_ISO`
+and an `Apple_HFS`.
+
+System 6.0.8 on a Macintosh Plus with 1 MB and Foreign File Access:
+
+| | |
+|---|---|
+| host runs / composed extents / gaps | 1 / 4 / 2 |
+| gap edges read | 6 |
+| volume blocks | 13308 |
+| blocks compared, and the map agreeing with the disk | 64, yes |
+| volume | `FIRMWARERESTORATIONCD`, 3327 ISO blocks |
+| root items | `1M41_0039_00B.FD`, `MBP11_0044_02B.FD`, `MM11_004B_00B.FD` |
+| async read, block 8315 | `ioActCount` 512, 0 mismatches |
+
+**What is exposed is the ISO 9660 volume, and that is the result rather
+than a consolation.**  The partition map says `Apple_HFS` at block 34 of
+2048 and the volume in there is HFS **Plus** — out of scope inside an
+image, and unreadable by every System this project targets below 8.1 —
+while the ISO describes every block of the disc.  Detection probes the
+partition where it would begin, before narrowing, finds nothing it can
+present, and leaves the disc whole.  A Macintosh of the period would have
+mounted exactly this, and nothing else.
+
+**This is the file that found the defect** it is now the regression test
+for: a chunked container's partition branch used to be gated on the file
+system probe coming back empty, so a `.dmg` of a hybrid disc never
+reached it, and a flat image of the same disc would have narrowed and
+failed.  `hybrid_apm_hfsplus.img` is the committed half of the same case
+— the existing hybrid fixture with `H+` written over `BD`, two bytes —
+since `fixtures/real/` is not committed.
+
 ## The control panel
 
 `make maccdev`, on a Macintosh Plus booted with the Finder and driven by

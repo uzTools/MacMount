@@ -1070,17 +1070,26 @@ static void set_names(MMImageInfo *info, const char *name, uint8_t len)
     info->nameTruncated = (shown < len) ? 1u : 0u;
 }
 
-/* Fills in fs, fsFound and the names from whatever is inside the volume
-   the map describes.  Adds to fsFound rather than replacing it, so a
-   container probe and a partition probe can both contribute. */
+/*
+ * Fills in fs, fsFound and the names from whatever is inside the volume
+ * the map describes.  Adds to fsFound rather than replacing it, so a
+ * container probe and a partition probe can both contribute.
+ *
+ * `base` is where that volume begins in the map's own byte space, and is
+ * 0 for everything except one question: whether the partition we are
+ * ABOUT to narrow to holds a file system we can present.  Asking it
+ * before anything is narrowed is what makes the answer available while
+ * there is still a choice — see the partition branch in detect_body.
+ */
 static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
-                              uint8_t *scratch, MMImageInfo *info)
+                              uint32_t base, uint8_t *scratch,
+                              MMImageInfo *info)
 {
-    uint32_t volBytes = map->totalBytes;
+    uint32_t volBytes = (map->totalBytes > base) ? map->totalBytes - base : 0;
 
     /* HFS or MFS: master directory block, past the two boot blocks. */
     if (volBytes >= VOL_OFF_MDB + MM_VBLOCK_BYTES
-        && read_logical(r, map, VOL_OFF_MDB, scratch,
+        && read_logical(r, map, base + VOL_OFF_MDB, scratch,
                         MM_VBLOCK_BYTES) == kMMOk) {
         MMHfsVolume hfs;
         MMMfsVolume mfs;
@@ -1103,7 +1112,8 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
 
     /* ISO 9660: primary volume descriptor at sector 16. */
     if (volBytes >= VOL_OFF_PVD + 2048u
-        && read_logical(r, map, VOL_OFF_PVD, scratch, 2048u) == kMMOk) {
+        && read_logical(r, map, base + VOL_OFF_PVD, scratch,
+                        2048u) == kMMOk) {
         MMIsoVolume iso;
 
         if (mm_iso_parse_pvd(scratch, 2048u, &iso) == kMMOk) {
@@ -1287,19 +1297,33 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
     }
 
     /*
-     * A partition map, if there is one, redefines what we expose — and an
-     * NDIF is not asked, because the re-pointing below moves a payload
-     * offset and rebuilds a single flat extent, which would throw the
-     * chunk map away and hand back the volume the container is not.
-     * What that leaves is a refusal by name at the foot of this function
-     * rather than a partition, and the refusal is the right answer until
-     * something can narrow a multi-extent map to a window.
+     * A partition map, if there is one, redefines what we expose — for
+     * EVERY container, and that took two goes.
+     *
+     * What narrows the map differs: a container with one extent says
+     * where a partition begins by moving a payload offset and rebuilding
+     * that extent, and a chunk map has to be cut instead (mm_map_window).
+     * What must NOT differ is when the question is asked, and it did:
+     * this was gated on the file system probe having come back empty, so
+     * a chunked container of a HYBRID disc — an ISO 9660 file system
+     * describing the whole disc with an HFS partition inside it — was
+     * exposed as the ISO, while the identical disc in a flat container
+     * was exposed as the HFS volume decision 31 asks for.
+     *
+     * Apple's own Firmware Restoration CD is what found that, and it
+     * could not have been found any other way: it is a `.dmg` of a
+     * hybrid disc, and nothing this project writes is one.
+     *
+     * The cost of asking always is one read of volume block 0 through
+     * whatever map the container has, which is what every flat image has
+     * always paid.
      */
     isChunked = (isNdif || isUdif);
 
-    if (!isChunked && read_partition_map(r, map, buf, pm) == kMMOk) {
+    if (read_partition_map(r, map, buf, pm) == kMMOk) {
         uint16_t     chosen;
-        MMImageInfo *whole = &work->whole;
+        int          narrow = 0;
+        MMImageInfo *whole  = &work->whole;
 
         /*
          * Probe the container before re-pointing at a partition, and keep
@@ -1314,22 +1338,49 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
          * being "there is no ISO 9660 here" when there plainly is.
          */
         mm_zero(whole, (uint32_t)sizeof(*whole));
-        probe_filesystems(r, map, buf, whole);
+        probe_filesystems(r, map, 0, buf, whole);
         info->fsFound = whole->fsFound;
 
         info->hasPartitionMap = 1;
         info->partCount       = pm->count;
 
         if (mm_apm_choose(pm, &chosen) == kMMOk) {
-            const MMPartition *p = &pm->part[chosen];
-            uint32_t startBytes  = p->startBlock * (uint32_t)pm->deviceBlockSize;
-            uint32_t lenBytes    = p->blockCount * (uint32_t)pm->deviceBlockSize;
-            uint32_t volBytes    = map->totalBytes;
+            MMImageInfo *part = &work->part;
+            uint32_t     startBytes, lenBytes;
 
-            if (startBytes >= volBytes)
-                return kMMErrCorrupt;
-            if (lenBytes > volBytes - startBytes)
-                lenBytes = volBytes - startBytes;
+            /* Where the entry says its bytes are, bounded before the
+               multiplications are made and clamped to what the image
+               actually holds — and kMMErrCorrupt rather than a silent
+               whole disc if it says something impossible. */
+            st = partition_window(pm, chosen, map->totalBytes,
+                                  &startBytes, &lenBytes);
+            if (st != kMMOk)
+                return st;
+
+            /*
+             * AND THE CHOICE IS CHECKED BEFORE IT IS ACTED ON.
+             *
+             * A partition map names a type and mm_apm_choose believes it;
+             * what it cannot say is whether the volume in there is one we
+             * can present.  Apple's Firmware Restoration CD is the file
+             * that made this matter: `Apple_HFS`, holding an HFS PLUS
+             * volume, on a disc whose ISO 9660 file system describes
+             * every block of it.  Narrowing to the partition there throws
+             * away the only volume anything could mount — and a Macintosh
+             * of the target era could not read that partition either, so
+             * decision 31's "a hybrid disc shows the HFS volume" does not
+             * reach the case.
+             *
+             * So the partition is probed through the map we already have,
+             * at the offset it would begin at, while there is still a
+             * choice: narrow when it holds something we can present, or
+             * when the whole disc holds nothing either — and otherwise
+             * leave the disc as it is.
+             */
+            mm_zero(part, (uint32_t)sizeof(*part));
+            probe_filesystems(r, map, startBytes, buf, part);
+            narrow = !(part->fs == kMMFSUnknown
+                       && whole->fs != kMMFSUnknown);
 
             /*
              * Where the partition begins, which need not be on a payload
@@ -1355,69 +1406,57 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
              * beginning 512 bytes early, which is decision 19 with the
              * sign flipped.
              */
-            info->partIndex     = chosen;
-            info->payloadOffset += (startBytes / info->dataLength)
-                                 * (uint32_t)info->sectorSize;
-            info->payloadSkew   = (uint16_t)(startBytes % info->dataLength);
-            info->payloadBytes  = lenBytes;
+            if (narrow)
+                info->partIndex = chosen;
 
-            st = geom_map(info->payloadOffset, info->payloadBytes,
-                          info->sectorSize, info->dataOffset,
-                          info->dataLength, info->payloadSkew, map);
-            if (st != kMMOk)
-                return st;
+            if (narrow && isChunked) {
+                /*
+                 * The other way of saying the same thing.  A chunk map
+                 * cannot be re-pointed — its extents are wherever the
+                 * chunks are — so the window is said in volume bytes and
+                 * cut out by mm_map_window, and WRITTEN DOWN, because the
+                 * mount compiles the container again from scratch and has
+                 * to arrive at this same map (decision 40).
+                 */
+                st = mm_map_window(map, startBytes, lenBytes);
+                if (st != kMMOk)
+                    return st;
+                info->windowStart  = startBytes;
+                info->payloadBytes = map->totalBytes;
+            } else if (narrow) {
+                info->payloadOffset += (startBytes / info->dataLength)
+                                     * (uint32_t)info->sectorSize;
+                info->payloadSkew   = (uint16_t)(startBytes % info->dataLength);
+                info->payloadBytes  = lenBytes;
+
+                st = geom_map(info->payloadOffset, info->payloadBytes,
+                              info->sectorSize, info->dataOffset,
+                              info->dataLength, info->payloadSkew, map);
+                if (st != kMMOk)
+                    return st;
+            }
         }
     }
 
-    probe_filesystems(r, map, buf, info);
+    probe_filesystems(r, map, 0, buf, info);
     info->denial = write_denial(info);
 
     /*
-     * A chunked container of a partitioned disk — an NDIF or a `.dmg`.
-     * The partition map is read through the chunk map, which is the only
-     * way it could be found at all, and it is asked only once the file
-     * system probe has come back with nothing: a Disk Copy image of a
-     * floppy has no map and must not pay a read for the question.
+     * A chunked container of a disk with nothing on it we can present.
+     * The partition map was read above, through the chunk map, which is
+     * the only way it could be found at all; what is left here is the
+     * name for a disk that holds only drivers and free space.
      *
-     * What happens then is what happens above for a flat container, by a
-     * different route to the same place.  A flat container's window is
-     * applied by re-pointing its one extent; a chunk map has to be cut,
-     * and mm_map_window is the cut.  The refusal that used to be the
-     * whole of this branch is what is left when there is nothing in the
-     * map worth exposing — which is a statement about the disk rather
-     * than about the format, and is why it kept its name.
+     * Flat containers do not need this: one that reaches the foot of this
+     * function is named by what its bytes look like (name_refusal below),
+     * and a chunked one would be named by its container instead — which
+     * is true and useless, since "a Disk Copy 6 image" is not what is
+     * wrong with it.
      */
-    if (isChunked && info->fs == kMMFSUnknown
-        && read_partition_map(r, map, buf, pm) == kMMOk) {
-        uint32_t startBytes, lenBytes;
-        uint16_t chosen;
-
-        info->hasPartitionMap = 1;
-        info->partCount       = pm->count;
-
-        if (mm_apm_choose(pm, &chosen) == kMMOk
-            && partition_window(pm, chosen, map->totalBytes,
-                                &startBytes, &lenBytes) == kMMOk
-            && mm_map_window(map, startBytes, lenBytes) == kMMOk) {
-            /*
-             * And the window is WRITTEN DOWN, because the mount compiles
-             * the resource again from scratch (decision 40) and has to
-             * arrive at this same map.  payloadBytes is the length in
-             * both, so what is added here is only where it starts.
-             */
-            info->partIndex    = chosen;
-            info->windowStart  = startBytes;
-            info->payloadBytes = map->totalBytes;
-
-            probe_filesystems(r, map, buf, info);
-            info->denial = write_denial(info);
-        }
-
-        if (info->fs == kMMFSUnknown) {
-            info->refused = isNdif ? kMMFormatNDIFPartitioned
-                                   : kMMFormatUDIFPartitioned;
-            return kMMErrUnsupported;
-        }
+    if (isChunked && info->fs == kMMFSUnknown && info->hasPartitionMap) {
+        info->refused = isNdif ? kMMFormatNDIFPartitioned
+                               : kMMFormatUDIFPartitioned;
+        return kMMErrUnsupported;
     }
 
     /*

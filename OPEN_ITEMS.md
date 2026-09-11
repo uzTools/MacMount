@@ -240,36 +240,6 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.26 No real uncompressed UDIF
-
-An uncompressed `.dmg` mounts, at the floor, from fixtures this
-repository writes. What there is no sample of is somebody else's: every
-`.dmg` that gets distributed is UDZO, because that is what Disk Utility
-writes unless it is told otherwise, and the one real UDIF here
-(`fixtures/real/RealZoomosx12.dmg`) is zlib and is refused by method.
-
-*What stands in for it* is that file: the parser reads its trailer, its
-property list and its whole chunk table — 4 regions, 8 zlib chunks, 4
-ignore runs and 2 comments — and names what stopped it. So the
-STRUCTURE is checked against Apple's own writer; what is ours is only
-the case where every chunk happens to be raw.
-
-*What would close it* is one uncompressed `.dmg` in
-`tools/get_real_samples.py` by URL and SHA-256. `tools/find_dmg.py`
-looks for one in three range requests a file, and its header records
-where it has already looked.
-
-*And what the looking has established so far is where NOT to look.*
-Two thousand items of the Internet Archive's tucows Macintosh collection
-hold nine `.dmg` files between them, all compressed: a `.dmg` is an OS
-X-era file and the vintage collections hold pre-OS X software. The
-deeper reason is that an uncompressed UDIF is something a person MAKES —
-Disk Utility's "read/write", `hdiutil convert -format UDRW`, a CD
-mastered as UDTO — while what gets uploaded is what got distributed,
-which is the compressed kind. So this may close faster from somebody's
-own machine than from a search, and a session that spends a night
-scanning has been warned by the one before it.
-
 ### 2.25 No real NDIF of a partitioned disk
 
 A chunk map is narrowed to a partition by `mm_map_window` and mounts, at

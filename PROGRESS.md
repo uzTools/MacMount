@@ -3894,3 +3894,62 @@ at all, which is itself an answer: the format is Mac OS X era and the
 vintage collections are the wrong place. The tucows mirror has them and
 every one asked so far is zlib. `OPEN_ITEMS.md` §2.26 is what that
 leaves.
+
+## M91 — Apple's own `.dmg`, and the partition that was believed
+
+**The corpus gap M90 left open is closed, and closing it found a bug in
+M90.**  `fixtures/real/FirmwareRestorationCD.dmg` is Apple's Firmware
+Restoration CD, mastered by DiscRecording 3.0.8f9: an UNCOMPRESSED UDIF
+of a hybrid disc, four regions that tile, every chunk RAW or IGNORE or a
+comment.  Until it arrived, "an uncompressed `.dmg` mounts" meant "the
+ones this repository writes mount", which is one claim short of the one
+worth making.
+
+**It mounted on a Macintosh Plus at the 1 MB floor** under System 6.0.8
+with Foreign File Access: 4 composed extents, 2 gaps, 13308 volume
+blocks, `FIRMWARERESTORATIONCD`, 3327 ISO blocks, and a root listing of
+`1M41_0039_00B.FD`, `MBP11_0044_02B.FD` and `MM11_004B_00B.FD` — real
+firmware, off a real disc, through the driver's own read path.
+
+**What it broke first.**  The disc's partition map says `Apple_HFS` at
+block 34 of 2048, and the volume in there is HFS **Plus** — out of scope
+inside an image, and unreadable by every System this project targets
+below 8.1.  Meanwhile its ISO 9660 file system describes every block of
+the disc.  Detection narrowed to the partition because the map named it,
+came back with nothing in the window, and refused the file.
+
+Two things were wrong and both are fixed:
+
+- **The partition branch was asked differently for the two kinds of
+  container.**  For a flat one it ran always; for a chunked one it was
+  gated on the file system probe having come back empty, which is why a
+  `.dmg` of a hybrid disc took the ISO path at all.  One branch now, for
+  every container, differing only in HOW it narrows — re-point one
+  extent, or cut the map with `mm_map_window`.  The cost is one read of
+  volume block 0 through whatever map the container has, which every flat
+  image has always paid.
+
+- **The chosen partition was believed rather than checked.**  It is now
+  probed where it would begin, through the map we already have, while
+  there is still a choice: narrow when it holds something we can present,
+  or when the whole disc holds nothing either, and otherwise leave the
+  disc whole.  That is decision 30a's shape — a type in a partition map
+  is a candidate, and what settles it is a check the wrong answer fails —
+  and it is what decision 31 meant by "a hybrid disc shows the HFS
+  volume" all along.
+
+**And it is a fixture as well as a download**, because
+`fixtures/real/` is not committed: `hybrid_apm_hfsplus.img` is the
+existing hybrid with two bytes changed — `H+` where an HFS volume says
+`BD` — so CI exercises the same decision without the 6.8 MB.  Two bytes
+is the whole difference between a disc that exposes its HFS partition and
+one that exposes its ISO.
+
+**Where the sample came from, which is the other half of the lesson.**
+Vintage Macintosh collections hold almost no `.dmg` files — 2000 tucows
+Macintosh items held nine — and `format:dmg` indexes twenty items in the
+whole Archive.  The OS X-era pool is where they are: `"Mac OS X" AND
+mediatype:software`, 9148 items, of which the first 475 files asked
+yielded **22 uncompressed** ones.  So the answer to "does anybody have an
+uncompressed `.dmg`" was never "no", it was "not where a vintage
+collection is".
