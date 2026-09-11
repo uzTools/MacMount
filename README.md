@@ -238,6 +238,68 @@ are described and never presented; nothing plays or extracts them.
 `VERIFIED.md` is the record of the runs, cell by cell and tier by tier,
 and several of these columns are thinner there than here.
 
+### Against the other mounters
+
+One row per container. File systems and partition maps are the tables
+above; this one is only what the image arrives in. The left-hand block is
+the software of the period, the right-hand block what a rip is made with
+now.
+
+| | **MacMount** † | Disk Copy 6 | ShrinkWrap | Toast | Virtual CD | MountImage | | macOS ‡ | DAEMON Tools ¶ | WinCDEmu ¶ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| raw floppy image — `.dsk`, `.img` | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | | ✅ | ❌ | ❌ |
+| 524-byte tagged floppy dump | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| Disk Copy 4.2 | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | | ❌ | ❌ | ❌ |
+| DART ◆ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| Disk Copy 6 / NDIF ◆ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| the same, cut into segments ◆ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| self-mounting image — `.smi` ◆ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| ShrinkWrap's own image ◆ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| Apple `.dmg` / UDIF ◆ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ✅ | ❌ | ❌ |
+| MacBinary wrapper — `.bin` | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
+| raw CD image § — `.iso`, `.cdr`, `.toast` | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | | ✅ | ✅ | ✅ |
+| Mode 1/2352 § — whole CD sectors | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| Mode 1/2448 § — sectors + subchannel | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ❌ |
+| Mode 2 Form 1 / XA § | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| Mode 2 / 2336 § | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| Mode 2 Form 2 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| cue sheet, mixed-mode disc § | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| Nero, single session § — `.nrg` | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| CloneCD `.ccd`, Alcohol `.mds`/`.mdf` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| `.isz`, `.daa`, `.uif` ◆ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ❌ |
+| UDF disc | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ✅ | ✅ | ✅ |
+
+**◆ — the format can carry compressed blocks, and MacMount mounts only
+the kind that does not.** A DART, an NDIF, an SMI or a `.dmg` whose
+blocks are stored whole is a map away from a raw image; one whose blocks
+need a codec is refused *by method* — "DART: LZH-compressed, cannot be
+mounted", "Apple .dmg: compressed, not supported. Convert it to
+read/write: Disk Utility can." The bytes of the volume are not in the
+file until something decodes them, and nothing may allocate a decoder's
+buffer in driver context. Every other tick in those rows includes the
+compressed kind.
+
+**§ — the CD rows need Apple's Foreign File Access on System 6 and
+7.0.1**, which is what the orange cells above are and what the installer
+is for. MacMount unwraps the sectors on every system; reading an ISO 9660
+volume out of them is Apple's module's job.
+
+**‡ — macOS dropped the Macintosh formats.** Disk Copy 4.2, NDIF, SMI and
+DART stopped mounting at 10.7, kept converters until 10.9, and went
+altogether at 11.0. The vintage machine is now the only thing that reads
+them, which is most of why this program exists.
+
+**¶ — the Windows tools present a disc, they do not read one.** A tick
+there means the container is understood and a drive appears; a Macintosh
+volume on it is still unreadable, because Windows has no HFS.
+
+**† — every MacMount mount is read-only**, whatever the row says.
+
+**Only the first column has been run.** `VERIFIED.md` records it cell by
+cell and tier by tier; the rest of this table is each tool's own
+documentation and the community's record, and nothing in it was tested
+here.
+
 ## Building
 
 ```
