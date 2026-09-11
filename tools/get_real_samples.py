@@ -429,7 +429,7 @@ SAMPLES = [
         # It is also the only XA disc found whose volume FITS ITS DATA
         # TRACK.  A CD-i or Video CD carries one ISO 9660 volume across
         # every track of the disc, so ripped one file per track it is
-        # refused for not fitting — correctly, and OPEN_ITEMS §2.24.  So
+        # refused for not fitting — correctly, and OPEN_ITEMS part 1.  So
         # about fifty titles were screened by HTTP range request to find
         # this one, and it is small because it is a setup disc rather than
         # because anything was trimmed.

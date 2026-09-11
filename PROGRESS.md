@@ -3521,7 +3521,7 @@ rule and is now `cd_mode2xa_2352.bin`. The disc itself is refused, and
 *correctly*: its volume declares 72722 sectors against a track 1 holding
 43575, because a CD-Bridge disc carries one ISO 9660 volume across all
 its tracks. Decision 19, arriving from a real disc — `OPEN_ITEMS.md`
-§2.24.
+part 1, *a volume that spans more than one track*.
 
 **The second is in the corpus and it mounts.** `bigdisk_xa.bin` —
 *BigDisk*, Syncronys Softcorp, 1997, 6319824 bytes, volume `BIGDISK`,

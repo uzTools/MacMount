@@ -1118,8 +1118,44 @@ descriptor declares 72722 sectors — 148 MB — against a track 1 holding
 43575. A CD-Bridge disc carries ONE ISO 9660 volume across all of its
 tracks, with the MPEG streams living in track 2 as Form 2 sectors, so the
 volume genuinely does not fit its data track and `MMImageInfo.fsBytes`
-refuses it: decision 19, arriving from a real disc. `OPEN_ITEMS.md` §2.24
-is that case. So it establishes the LAYOUT and not a mount.
+refuses it: decision 19, arriving from a real disc. So it establishes the
+LAYOUT and not a mount.
+
+**And the whole disc, joined, DOES mount — which is what settled whether
+to build the spanning capture** (`OPEN_ITEMS.md` part 1, *a volume that
+spans more than one track*). All three of the Internet Archive's track
+files were fetched and concatenated, 11 September 2026:
+
+| file | bytes | sectors | sha256 |
+|---|---|---|---|
+| `… (Track 1).bin` | 102488400 | 43575 | `1240f865…3236` |
+| `… (Track 2).bin` | 34292160 | 14580 | `5cca5736…7697` |
+| `… (Track 3).bin` | 34261584 | 14567 | `d602ed01…68c3` |
+| joined | 171042144 | **72722** | `360c14f0…7598` |
+
+72722 is the volume space the descriptor declares, to the sector: each
+continuing `FILE` in the sheet opens `INDEX 00 00:00:00`, so every
+pregap is inside the files and the three concatenated ARE the disc.
+`mm_detect` over the join returns `kMMOk`, 2352/24/2048, ISO 9660,
+`SEASONS`, with `payloadBytes` and `fsBytes` both 148934656 — where
+track 1 alone returns `kMMErrRange` with `fsBytes` 148934656 against
+`payloadBytes` 89241600.
+
+**What says the join is the DISC and not merely the right length** is a
+structure on the far side of the seam. `AVSEQ01.DAT`, in `MPEGAV`,
+begins at logical block 43755 — 180 past the end of track 1 — and the
+payload there begins `00 00 01 BA`, an MPEG pack header, which a join
+150 sectors out could not produce. Its subheader is `01 01 62 0f` twice:
+Form 2, so that file is the one a mounted volume cannot serve anyway.
+Everything on the disc a Macintosh could read is inside track 1 —
+`SILENT.MOV`, in `MAC`, at 18840 (`mdat`), a Director file at 17061
+(`RIFX`/`APPL`), a QuickTime installer at 30318 — and `AUDIO03.DAT`, in
+`CDDA`, at 58380 is the CD-DA track.
+
+The join is not in `fixtures/real`: 171 MB for a case that is now out of
+scope. What fetches it again is the Internet Archive identifier —
+`seasons-greetings-from-philips-media-video-cd-europe` — and it was read
+by a throwaway host program over `src/`, not by the test suite.
 
 **The second one mounts, and it is in the corpus.** `bigdisk_xa.bin` —
 *BigDisk*, Syncronys Softcorp, 1997; 6319824 bytes, 2687 sectors,

@@ -339,8 +339,63 @@ anybody noticing.
   drive does with it too (decision 31), and is why the bound is
   acceptable rather than merely affordable. The real Video CD in the
   corpus is refused and not by this rule: it is CD-Bridge, so one volume
-  spans its tracks and `fsBytes` catches it — §2.24, and `VERIFIED.md`
-  has both discs.
+  spans its tracks and `fsBytes` catches it — the bullet below, and
+  `VERIFIED.md` has both discs.
+
+- **A volume that spans more than one track**, ripped one file per
+  track. Every CD-i and Video CD screened for the Mode 2 work carries one
+  ISO 9660 volume across all of the disc's tracks: *Seasons Greetings
+  from Philips Media* declares 72722 sectors against a track 1 of 43575,
+  *Money at Work* 234900 against 183 MB. Ripped one file per track —
+  which is how the Internet Archive has them — the volume does not fit
+  its data track and `MMImageInfo.fsBytes` refuses it. **That refusal is
+  right** and is decision 19: the alternative is a volume that mounts,
+  lists its directory, and reads nothing past the end of track 1.
+
+  *The driver's half of this went away with segmented images*, which is
+  why it is being settled now rather than left to sit. The cost used to
+  be a second open file per mount, in the driver's block, at the floor;
+  decision 47 answered the opposite question and the answer was that the
+  driver never uses the image file's reference number, so a mount made of
+  N files costs it nothing. What was left is the cue sheet's half: open
+  each `FILE`, append its runs at the right offset, window across the
+  join.
+
+  **What closes it is that the JOIN is the remedy, and the disc's own
+  numbers say the user can do it.** Seasons Greetings is 43575, 14580 and
+  14567 sectors in three files against a volume of 72722 — the sum, to
+  the sector — because each continuing `FILE` opens `INDEX 00 00:00:00`
+  and carries its own pregap. So the three concatenated ARE the disc: the
+  joined file detects as one 2352/24 ISO 9660 volume with `payloadBytes`
+  equal to `fsBytes`, and `AVSEQ01.DAT` in `MPEGAV`, 180 sectors past the
+  end of track 1, begins `00 00 01 BA` where a join 150 sectors out would
+  hold something else. One `cat` on the machine that downloaded the
+  tracks, and the flat path already mounts it — `VERIFIED.md` has the
+  run. This is the answer a fragmented image gets from the Finder rather
+  than from us, arriving on the other axis.
+
+  **And what the spanning capture would add past that join is the half
+  nobody can use.** Everything a Macintosh reads on that disc is inside
+  track 1: `SILENT.MOV`, a Director file, a QuickTime installer.
+  What spans into track 2 is the MPEG stream, submode `62`, Form 2, and
+  so corrupt through any ISO 9660 file system by the bullet above; track
+  3 is CD-DA dressed as a file in `CDDA`. The work would lengthen a
+  listing.
+
+  *And the cheap version of it is the dangerous one.* A rip whose pregaps
+  are NOT in its files says so with `PREGAP`, which `mm_cue.c` skips by
+  name with the other lines it does not need — so three opens and an
+  append would put every sector after it 150 short, and ISO 9660 puts
+  logical block N at sector N, which is a volume that lists correctly and
+  reads somebody else's bytes: decision 19 arriving through the very item
+  meant to close it. The `fsBytes` check would catch most of that, a
+  concatenation missing its pregaps being short by exactly them — but not
+  a volume that ends before the last track, which leaves the shortfall
+  somewhere to hide.
+
+  **Reopen it for a disc whose spanning half is something a Macintosh can
+  read**, which none of the CD-Bridge titles screened is. Not for a split
+  rip on its own: those join.
 
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the
@@ -448,49 +503,6 @@ convention nobody here thought of.
 
 *What would close it* is one real uncompressed NDIF of a partitioned
 disk, in `tools/get_real_samples.py` by URL and SHA-256.
-
-### 2.24 A volume that spans more than one track
-
-Every CD-i and Video CD title screened for the Mode 2 work carries **one
-ISO 9660 volume across all of the disc's tracks**: *Seasons Greetings*
-declares 72722 sectors against a track 1 of 43575, *Money at Work* 234900
-against 183 MB, and so on. Ripped one file per track — which is how they
-are on the Internet Archive — the volume does not fit its data track and
-`MMImageInfo.fsBytes` refuses it. **That refusal is right** and is
-decision 19: the alternative is a volume that mounts, lists its
-directory, and reads nothing past the end of track 1.
-
-*What would close it is not a new geometry.* The map is already several
-extents and the sheet already says where each FILE's track begins, so a
-volume spanning tracks 1 and 2 is two `VExtent`s composed from two files.
-
-**AND THAT IS NO LONGER THE EXPENSIVE PART, which is written out rather
-than quietly corrected.** This item used to say the driver could not do
-it because a mount is one file reference, and that the cost was
-therefore a second open file per mount, in the driver's block, at the
-floor — decision 34's question. Segmented images answered it and the
-answer was the opposite: the driver never uses the image file's
-reference number for anything, because it reads the host disk at
-composed device offsets, so a mount made of N files costs it NOTHING and
-`.MacMount` is unchanged byte for byte (decision 47). The host runs of
-several files, appended in order, are one `MMFileExtentList` and
-`mm_compose_map` does not know the difference.
-
-*So what is actually left is the cue sheet's half.* Each `FILE` in the
-sheet has to be opened and walked for its runs, its runs appended at the
-right offset in the concatenation, and the volume's window taken across
-the join rather than within one track — the same three steps
-`gather_segments` takes, with the sheet saying which files instead of an
-identifier. The one thing segments did not have to solve is where each
-file begins in the volume, because a segmented image's chunk table
-already says; a split rip's does not, and the sheet's addresses are what
-would have to.
-
-*And it may not be worth it.* A disc ripped as ONE `.bin` has all its
-tracks in one file and needs none of this; what the split rip costs is a
-case the user can fix by re-ripping. Reopen it for somebody holding a
-split rip they cannot re-make — and note that decision 31 is on its side,
-since a Macintosh CD drive does present a CD-Bridge disc as one volume.
 
 ### 2.23 There is no LZH-mode DART to check a decoder against
 
