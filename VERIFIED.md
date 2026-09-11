@@ -75,6 +75,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
 | a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
+| a real UNCOMPRESSED self-mounting image, somebody else's: one stored chunk, one extent | ✓ | ✓ | — | · |
 | an NDIF cut into SEGMENTS: one volume out of three files | ✓ | ✓ | ✓ | ✓ and 7.0.1 |
 | a segmented image mounted, put away, and mounted again in the freed slot | — | — | — | ✓ 7.0.1 |
 | a 'bcm#' read, and a set gathered by its identifier and not by name | ✓ | ✓ | ✓ | ✓ |
@@ -1553,10 +1554,14 @@ compressed chunk like all 60 of Apple's that were asked
 is what it used to get.  **No Macintosh has been shown that sentence** —
 it is checked in `tests/unit_detect.c` and nowhere else.
 
-**And `smi_800k.bin` is ours**, which `OPEN_ITEMS.md` §2.27 is the entry
-for: its chunk table is this repository's, and its resource fork is built
-to a shape measured off Apple's sixty rather than invented.  There is no
-uncompressed SMI in the corpus to check the mounting half against.
+**And `smi_800k.bin` is ours**: its chunk table is this repository's, and
+its resource fork is built to a shape measured off Apple's sixty rather
+than invented.  *The corpus does have an uncompressed SMI now* —
+`fixtures/real/RadiusWare3.4.1.smi.bin`, one stored chunk of 2880
+sectors, detected and compiled to a single extent in
+`tests/unit_detect.c` — but only on the host and under qemu.  **No
+Macintosh has mounted an SMI somebody else wrote**, which is the half a
+panel run would close.
 
 ### An NDIF of a partitioned disk, at the floor
 
@@ -4398,12 +4403,14 @@ one that never greyed it would have left the alert in shot 11, and shot
   nothing about what file system is in the track.
 - **A self-mounting image that somebody else wrote, on a Macintosh.**
   `fixtures/smi_800k.bin` mounts at the floor (above) and its chunk table
-  is this repository's. The real sample,
-  `fixtures/real/NetBootDriveUnmount1.1.smi.bin`, is compressed like all
-  60 of Apple's that were asked, so there is nothing in it to mount — it
-  is refused, and that refusal is checked on the host and has never been
-  read off a screen. `OPEN_ITEMS.md` §2.27 is what would close the first
-  half of this; the second needs a panel run.
+  is this repository's. There IS a real uncompressed one in the corpus
+  now — `fixtures/real/RadiusWare3.4.1.smi.bin`, Radius's installer
+  floppy, one stored chunk — and nothing has put it on a screen: it is
+  checked in `tests/unit_detect.c` and nowhere else. The other real
+  sample, `fixtures/real/NetBootDriveUnmount1.1.smi.bin`, is compressed
+  like all 60 of Apple's that were asked, so what it pins is the refusal,
+  and that has never been read off a screen either. **A panel run at the
+  floor is what closes both halves**, and it is one run.
 - **Real hardware.** Three emulators, no metal.
 - **A completion arriving from a real interrupt on a 68000.** The
   interrupt half is measured on Mac OS 9.2.2 and Apple's `.AppleCD`

@@ -4013,8 +4013,9 @@ it is the same thing to have gone and done. The sample taken is the
 smallest, `NetBootDriveUnmount_1.1.smi.bin` at 138 KB, and what it pins
 is exactly that: an SMI refused as compressed rather than as damaged.
 
-**What an uncompressed one does is `fixtures/smi_800k.bin`'s job**,
-because there is not one to be had (`OPEN_ITEMS.md` §2.27). It is
+**What an uncompressed one does was `fixtures/smi_800k.bin`'s job**,
+because at M92 there was not one to be had — `RadiusWare3.4.1.smi.bin`
+arrived later, off Macintosh Garden's FTP, and is one. It is
 `ndif_800k.bin`'s chunk table and data fork inside a resource fork built
 to the measured shape — thirty-three types in Apple's own order, the
 reference at 618 — and it goes through `ndif_round_trip` **unchanged**,

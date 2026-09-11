@@ -439,36 +439,6 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.27 There is no uncompressed SMI to check against
-
-A self-mounting image is the NDIF already in scope in the resource fork
-of a 68K application (M92), so an uncompressed one mounts with no new
-code below detection — and `fixtures/smi_800k.bin` is the only one there
-is. Its chunk table is ours.
-
-*What the corpus DOES have is the layout*, which is the half that was
-actually at risk. `tools/find_smi.py` asked the 60 smallest of the 189
-`.smi.bin` files on Apple's own FTP mirror: all 60 type `'APPL'`, 29 to
-36 resource types, the `'bcem'` reference 838 to 1074 bytes into the
-resource map. The synthetic fixture is built to that measured shape, and
-`fixtures/real/NetBootDriveUnmount1.1.smi.bin` is one of the sixty.
-
-*What it does not have is an uncompressed one*, because all 60 carry a
-compressed chunk. That is the expected answer rather than a gap in the
-search: an SMI exists to make a download smaller, so a published one is
-compressed by definition, and an uncompressed one is what somebody MAKES
-with Disk Copy 6's compression box unticked. A mirror of published
-software is the wrong shelf, which is what `find_dmg.py` concluded about
-uncompressed `.dmg` files for the same reason — and there the right shelf
-existed. Here it may not: the artefact is local by nature.
-
-*What would close it* is one uncompressed `.smi` somebody else wrote, in
-`tools/get_real_samples.py` by URL and SHA-256. Failing that, a Disk Copy
-6.3.3 running under emulation making one is **not** a substitute and
-should not be recorded as one — it is Apple's writer rather than ours,
-which is worth something, but it is this machine's file and not a file
-found in the world.
-
 ### 2.25 No real NDIF of a partitioned disk
 
 A chunk map is narrowed to a partition by `mm_map_window` and mounts, at

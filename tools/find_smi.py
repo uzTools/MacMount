@@ -6,6 +6,10 @@
     tools/find_smi.py --url https://example.org/Some.smi.bin
     tools/find_smi.py --file fixtures/real/NetBootDriveUnmount1.1.smi.bin
 
+FOUND: `fixtures/real/RadiusWare3.4.1.smi.bin`, off Macintosh Garden's
+FTP — one stored chunk, 2880 sectors, no codec.  The search below is kept
+because it says where the other shelves were asked and what they held.
+
 WHY THIS EXISTS.  An SMI is not a format: it is the NDIF already in scope
 — `src/mm_ndif.c` — sitting in the resource fork of a 68K application
 instead of a Disk Copy document.  The data fork is the image and begins
@@ -62,11 +66,38 @@ repeating it.
 
   So the sample taken is `NetBootDriveUnmount_1.1.smi.bin`, the smallest
   of them at 138 KB, and what it pins is the REFUSAL: an SMI that is
-  refused by method rather than called damaged.  What an uncompressed one
-  does is `fixtures/smi_800k.bin`'s job, built by `make_fixtures.py` with
-  this measured layout — thirty-three types in Apple's own order — and
-  that is the honest division, because the layout is measured and the
-  absence of compression is not something the corpus can show.
+  refused by method rather than called damaged.
+
+- **Macintosh Garden's own FTP repository**, `ftp.macintosh.garden` with
+  the public credentials it posts, `/apps` listed once — 40843 files —
+  and the 216 whose names carry `.smi` picked out of the listing.  **The
+  18 asked were the ones that are not Apple's**, smallest first, because
+  the paragraph above had already settled what Apple's look like.
+
+  **Seventeen are compressed and ONE IS NOT.**
+  `RadiusWare_v3.4.1.smi_.hqx` is a 1.4 MB floppy in a single chunk of
+  kind 0x02 — data fork exactly 1474560 bytes, `'bcem'` holding that one
+  chunk and the end marker, volume `RadiusWare v3.4.1`.  It is pinned in
+  `get_real_samples.py` as `RadiusWare3.4.1.smi.bin`.
+
+  *So the conclusion above is half wrong, and this is the correction.*
+  "An uncompressed SMI is a local artefact, and a mirror of published
+  software is the wrong shelf" is right about Apple, whose installers are
+  compressed without exception, and wrong about everybody else: a
+  third-party author left the box unticked and published it anyway.  The
+  shelf was right; what was wrong was asking only the half of it with
+  Apple's name on.
+
+  *Two kinds of codec were counted on the way*, which is worth knowing
+  before writing one: ten of the 17 carry Apple's `0x83`, and seven
+  carry `0xf0` — RasterOps, cozyMIDI, DiskCatalogMaker, radiusedit,
+  Thunder — so a decoder for Disk Copy's own kind would not reach all of
+  them.
+
+  *And `fixtures/smi_800k.bin` stays*, built by `make_fixtures.py` to the
+  measured layout — thirty-three types in Apple's own order.  It is the
+  one with a chunk table this project can vary; the Radius disk is the
+  one nobody here wrote.
 """
 
 import argparse

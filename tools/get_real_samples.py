@@ -10,7 +10,7 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: nineteen files made by period software with
+So these are the other half: twenty files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
 Internet Archive; two are members of an archive, because a real DART is
 not to be had any other way; and two come over FTP from Macintosh
@@ -47,6 +47,7 @@ import hashlib
 import io
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -312,6 +313,47 @@ SAMPLES = [
         # this format was given was reasoned about for a long time on the
         # premise that a compressed NDIF would look like noise and fall
         # out on its own.  It does not.  It looks like a working volume.
+    ),
+    (
+        "RadiusWare3.4.1.smi.bin",
+        "ftp://mirror:mirror@ftp.macintosh.garden/apps/"
+        "RadiusWare_v3.4.1.smi_.hqx",
+        "1ccd5a500a36d28e01342743d9ebba9007d986069b5ed2ae665b3e4bff5c41d5",
+        "macbin:RadiusWare v3.4.1.smi",
+        # AN UNCOMPRESSED SELF-MOUNTING IMAGE, WHICH NOBODY HERE HAD EVER
+        # SEEN.  An SMI is the NDIF already in scope sitting in the
+        # resource fork of a 68K application, so an uncompressed one
+        # mounts with no new code below detection — and every SMI asked
+        # until this one was compressed: 60 of Apple's off their own FTP
+        # mirror, then 17 of the 18 non-Apple ones on Macintosh Garden,
+        # all of them carrying at least one chunk of somebody's codec.  `fixtures/smi_800k.bin`
+        # was the only uncompressed one in the world as far as this
+        # project could see, and its chunk table is ours.
+        #
+        # This one is Radius's installer disk, and the block map is four
+        # bytes of answer: ONE chunk, kind 0x02, 2880 sectors, then the
+        # end marker.  A 1.4 MB floppy stored whole, data fork exactly
+        # 1474560 bytes, and it compiles to a single extent at the
+        # MacBinary header's 128.  `mm_detect` says NDIF and HFS and
+        # names the volume `RadiusWare v3.4.1`.
+        #
+        # WHY THE SEARCH WORKED WHERE THE CENSUS SAID IT WOULD NOT.
+        # `tools/find_smi.py` concluded that a published SMI is
+        # compressed by definition — it exists to make a download
+        # smaller — and that an uncompressed one is what somebody MAKES.
+        # That is right about Apple and wrong about everybody: this is a
+        # third-party installer whose author left the compression box
+        # unticked, and it was published anyway.  Asking the non-Apple
+        # half of a shelf is what found it, and that is the lesson
+        # rather than the file.
+        #
+        # SOURCE, BEFORE THE WRAPPER.  The bytes on the server are
+        # `RadiusWare_v3.4.1.smi_.hqx`, SHA-256
+        # cbd3674684dae1327e70684d72da1ae295044eefa144db148029bc20389f4968,
+        # a BinHex holding one file with two forks.  The digest pinned
+        # above is of the MacBinary this script reassembles out of them
+        # — see macbinary_member for why anything is reassembled and for
+        # what that does and does not prove.
     ),
     (
         "NetBootDriveUnmount1.1.smi.bin",
@@ -602,6 +644,88 @@ def sit_member(data, member):
     raise RuntimeError("%s is not in that archive" % member)
 
 
+def macbinary_member(data, member):
+    """One member of an archive, PUT BACK TOGETHER as MacBinary.
+
+    WHY ANYTHING IS REASSEMBLED HERE.  A self-mounting image is an
+    application: the disk is the data fork and the `'bcem'` block map is
+    in the RESOURCE fork, so a copy that has lost a fork is not a sample
+    of anything.  What survives a trip through somebody else's server is
+    BinHex or StuffIt, and `unar` gives the two forks back as two files
+    on disk — a fixture is one file, and the one-file form this project
+    reads is MacBinary.
+
+    SO THE WRAPPER IS OURS AND THE FORKS ARE NOT, which is the honest
+    statement of what this sample proves.  `tools/make_fixtures.py`
+    writes the 128-byte header, and the header is separately checked
+    against real ones — `Lineshare3.2.image.bin` is a wrapper DiskDup+
+    wrote in 1995.  What nothing here could have written is the fork
+    pair: the chunk table, the application, and the disk.
+
+    It is deterministic, which is what lets the SHA-256 above be of the
+    assembled file: a frozen date, and the type and creator read out of
+    the AppleDouble the unpacker wrote beside the data fork.
+    """
+    tool = shutil.which("unar")
+    if tool is None:
+        raise RuntimeError("unar is not installed, and this sample is a "
+                           "member of an archive")
+
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from make_fixtures import build_macbinary
+
+    with tempfile.TemporaryDirectory() as tmp:
+        arc = os.path.join(tmp, "archive")
+        with open(arc, "wb") as f:
+            f.write(data)
+        # The output directory must not exist, and unar may still put the
+        # files in a sibling of it, so the search is over the whole
+        # temporary directory rather than over the name asked for.
+        subprocess.run([tool, "-q", "-o", os.path.join(tmp, "out"), arc],
+                       check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        forks = None
+        for root, _dirs, files in os.walk(tmp):
+            for n in files:
+                if n == member:
+                    forks = os.path.join(root, n)
+        if forks is None:
+            raise RuntimeError("%s is not in that archive" % member)
+
+        with open(forks, "rb") as f:
+            dfork = f.read()
+        ad = b""
+        if os.path.exists(forks + ".rsrc"):
+            with open(forks + ".rsrc", "rb") as f:
+                ad = f.read()
+        rfork = appledouble_entry(ad, 2)
+        info = appledouble_entry(ad, 9)
+        ftype = info[0:4] if len(info) >= 8 else b"APPL"
+        creator = info[4:8] if len(info) >= 8 else b"????"
+        return build_macbinary(member, dfork, ftype=ftype, creator=creator,
+                               rsrc=rfork)
+
+
+def appledouble_entry(d, want):
+    """One entry out of an AppleDouble file, by id: 2 is the resource
+    fork and 9 is the Finder information.
+
+    `unar -forks visible` writes AppleDouble rather than a bare fork, and
+    a reader that takes the `.rsrc` file for the fork itself gets a
+    resource map that is out of range every time."""
+    if len(d) < 26:
+        return b""
+    magic = struct.unpack(">I", d[:4])[0]
+    if magic not in (0x00051607, 0x00051600):
+        return d if want == 2 else b""
+    n = struct.unpack(">H", d[24:26])[0]
+    for i in range(n):
+        eid, off, ln = struct.unpack(">III", d[26 + i * 12:38 + i * 12])
+        if eid == want:
+            return d[off:off + ln]
+    return b""
+
+
 def fetch(out_dir, name, url, want, member):
     path = os.path.join(out_dir, name)
     if os.path.exists(path):
@@ -644,7 +768,9 @@ def fetch(out_dir, name, url, want, member):
             # this applies to are small.
             with urllib.request.urlopen(req, timeout=600) as r:
                 data = r.read()
-            if url.endswith(".sit"):
+            if member.startswith("macbin:"):
+                data = macbinary_member(data, member[len("macbin:"):])
+            elif url.endswith(".sit"):
                 data = sit_member(data, member)
             else:
                 with zipfile.ZipFile(io.BytesIO(data)) as z:

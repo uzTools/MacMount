@@ -1342,7 +1342,11 @@ void test_detect_cue(void)
     CHECK_EQ(sheet.fileCount, 40);
     CHECK_EQ(sheet.trackCount, 40);
     CHECK_EQ(sheet.truncated, 0);
-    CHECK_EQ(sheet.namedFiles, 1);     /* only the data track's file */
+    /* The data track's file, and then as many of the audio files after
+       it as fit: every one of those is a file a spanning volume could
+       reach into, and eight is what MM_MAX_CUE_FILES holds.  This disc's
+       volume fits its own track, so none of them is opened. */
+    CHECK_EQ(sheet.namedFiles, MM_MAX_CUE_FILES);
     CHECK_EQ(track, 0);
     CHECK_EQ(info.fs, kMMFSISO9660);
     CHECK_EQ(info.payloadBytes, info.fsBytes);
@@ -1871,6 +1875,76 @@ void test_detect_real(void)
                 CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1048576, &off,
                                        &contig, &fill), kMMOk);
                 CHECK_EQ(fill, 1);
+            }
+            file_reader_close(&fi);
+        }
+    }
+
+    /*
+     * A real UNCOMPRESSED SELF-MOUNTING IMAGE, which is the one thing
+     * the SMI work never had.  Radius's installer disk: MacBinary type
+     * 'APPL', creator 'sImg', a data fork of exactly 1474560 bytes that
+     * IS the floppy, and a 'bcem' in 19789 bytes of resource fork
+     * holding ONE chunk of kind 0x02 and the end marker.
+     *
+     * WHAT IT SETTLES is that an uncompressed SMI mounts with no code
+     * below detection that a Disk Copy document did not already need —
+     * which is what the design said and what nothing outside this
+     * repository had ever shown.  fixtures/smi_800k.bin says the same
+     * thing in our own handwriting; 60 of Apple's SMIs and 17 of the 18
+     * non-Apple ones on Macintosh Garden are compressed, so this is the
+     * only sample in
+     * the corpus where somebody else wrote both the chunk table and a
+     * disk this program can read to the end.
+     *
+     * One extent at 128, which is the MacBinary header: no payload
+     * offset, because the image begins at byte zero of the fork.
+     */
+    if (fixture_exists("real/RadiusWare3.4.1.smi.bin")) {
+        static MMExtentMap map;
+        MMReader           r;
+        FileImage          fi;
+        uint8_t            scratch[MM_SCRATCH_MIN];
+
+        CHECK_EQ(detect_fixture("real/RadiusWare3.4.1.smi.bin", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+        CHECK_EQ(info.container, kMMContainerNDIF);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_STR(info.volName, "RadiusWare v3.4.1");
+        CHECK_EQ(len, 1494528);
+
+        /* The whole disk is in the file, which is what "uncompressed"
+           means here, and the volume is the floppy less its tail. */
+        CHECK_EQ(info.payloadBytes, 1474560);
+        CHECK_EQ(info.ndifDataBytes, 1474560);
+        CHECK_EQ(info.fsBytes, 1471488);
+        CHECK(info.fsBytes <= info.payloadBytes);
+
+        if (file_reader_open(&fi, "real/RadiusWare3.4.1.smi.bin", &r)) {
+            CHECK_EQ(mm_build_map_ndif(&info, &r, scratch, sizeof(scratch),
+                                       &map), kMMOk);
+            CHECK_EQ(map.count, 1);
+            CHECK_EQ(map.totalBytes, 1474560);
+            CHECK_EQ(map.extent[0].virtOffset, 0);
+            CHECK_EQ(map.extent[0].byteCount, 1474560);
+            CHECK_EQ(map.extent[0].fileOffset, MM_MACBINARY_HEADER_BYTES);
+            CHECK_EQ(mm_extent_is_fill(&map.extent[0]), 0);
+
+            /* And the volume really is HFS where the map says it is:
+               'BD' at volume byte 1024, read through the extent. */
+            {
+                uint32_t off, contig;
+                int      fill;
+                uint8_t  blk[512];
+
+                CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 1024, &off,
+                                       &contig, &fill), kMMOk);
+                CHECK_EQ(fill, 0);
+                CHECK_EQ(r.read(r.ctx, off, blk, 512), kMMOk);
+                CHECK_EQ(blk[0], 0x42);
+                CHECK_EQ(blk[1], 0x44);
             }
             file_reader_close(&fi);
         }
