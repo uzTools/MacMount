@@ -158,7 +158,8 @@ Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
 subchannel), **Mode 2 Form 1 / XA**, **plain Mode 2**, a **2336-byte
 sector** track in either framing, a 524-byte-sector floppy dump, an
-**uncompressed DART**, an **uncompressed NDIF**, an **uncompressed
+**uncompressed DART**, an **uncompressed NDIF** — including a
+**self-mounting image**, which is one — an **uncompressed
 UDIF** (`.dmg`), and a **MacBinary wrapper** in front of any of them (the container inside is detected as if
 it were alone).
 
@@ -233,6 +234,19 @@ the volume is in, and the one `mm_build_map` refuses by name:
 `mm_build_map_ndif` compiles it, and on a Macintosh `mm_mac_container_map`
 is what opens the fork. A chunk of any other kind needs somebody else's
 codec and is refused by method.
+
+**A self-mounting image is that same NDIF and is not a second container,
+which is a thing to know before building one.** An `.smi` is a 68K
+application with the block map and the code in its resource fork and the
+disk in its data fork, beginning at byte zero of it — so there is no
+payload offset to find, nothing to unwrap, and no new code below
+detection. What it cost was a **window**: an application's fork holds
+thirty-odd resource types against a Disk Copy document's four, so the
+`'bcem'` reference is a kilobyte into the resource map, and reading a
+fixed 512 bytes from the front of one missed every SMI Apple ever
+shipped. The type list is walked a window at a time and the reference
+read where it is. **Do not add an SMI container, and do not look for the
+image behind the application** — it is not behind it.
 
 **UDIF is in scope on the same line, and what it cost was where to
 look.** A `.dmg`'s chunks divide the way an NDIF's do — raw is an extent,

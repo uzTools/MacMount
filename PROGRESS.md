@@ -3965,3 +3965,70 @@ mediatype:software`, 9148 items, of which the first 475 files asked
 yielded **22 uncompressed** ones.  So the answer to "does anybody have an
 uncompressed `.dmg`" was never "no", it was "not where a vintage
 collection is".
+
+## M92 — the self-mounting image, which turned out to be a window
+
+**A self-mounting image is not a format, and the value of finding that
+out is that it already worked everywhere except one line.** An SMI is the
+NDIF already in scope sitting in the resource fork of a 68K application
+instead of a Disk Copy document: the data fork IS the image and begins
+with it, the `'bcem'` block map describes the same chunks in the same
+units, and the application that mounts the thing on a System 7 is
+entirely in the other fork. No wrapper, no payload offset, no second
+container, and no new code below detection.
+
+**What was in the way was a constant.** `mm_ndif_find_map` read 512 bytes
+from the front of the resource map and looked for the `'bcem'` reference
+list inside them. In a Disk Copy DOCUMENT's fork of four types it is at
+66 — `fixtures/real/DiskCopy6.2.smi.bin`, which is named `.smi` and is
+type `'rohd'`, so it was never one. In an application's fork of
+thirty-odd it is a kilobyte in.
+
+**Sixty of Apple's own settled it rather than one.**
+`tools/find_smi.py` walked `Apple_Computer_FTP_Mirror_2018-11`, which
+holds 189 `.smi.bin` files, and asked the 60 smallest. All 60 are type
+`'APPL'`; their forks hold **29 to 36 resource types**; and the `'bcem'`
+reference sits **838 to 1074 bytes** into the map. Not one of them was
+reachable. A bound that is wrong about every file of the kind it bounds
+is not a bound, and the type list is now walked a window at a time with
+the reference read where it is — three targeted reads instead of one
+hopeful one, and no bound left.
+
+**The old miss was worse than a miss, which is why this is a bug and not
+a feature.** A `'bcem'` out of reach came back `kMMErrNotFound` — the
+answer every file that is not an NDIF gets — so detection went on to
+probe the data fork flat. An SMI's first chunk is stored, so `BD` lands
+at byte 1024 where HFS puts it and the volume name reads out. That is
+decision 19 arriving through a constant: a volume that mounts, looks
+right, and is somebody else's data past its first gap. It was saved from
+happening only by a second accident — the reference being found and then
+rejected, which came back `kMMErrCorrupt` and named the file damaged.
+Apple's own file, called damaged, is what this started from.
+
+**Every SMI anybody distributes is compressed, and that is the point of
+the format rather than a disappointment.** All 60 carry chunk kind
+`0x83` beside their stored and zero-fill ones, so they are refused BY
+METHOD — the same refusal a compressed Disk Copy document gets, because
+it is the same thing to have gone and done. The sample taken is the
+smallest, `NetBootDriveUnmount_1.1.smi.bin` at 138 KB, and what it pins
+is exactly that: an SMI refused as compressed rather than as damaged.
+
+**What an uncompressed one does is `fixtures/smi_800k.bin`'s job**,
+because there is not one to be had (`OPEN_ITEMS.md` §2.27). It is
+`ndif_800k.bin`'s chunk table and data fork inside a resource fork built
+to the measured shape — thirty-three types in Apple's own order, the
+reference at 618 — and it goes through `ndif_round_trip` **unchanged**,
+at four split points, because it is the same container. If an SMI needed
+its own reader below detection that call would not compile, let alone
+pass. Both new fixtures were red before the change and are green after.
+
+**And the floor pays nothing.** `--gc-sections` keeps
+`mm_ndif_find_map` out of the `DRVR` entirely — detection runs in the
+panel — so `.MacMount` is **identical byte for byte**, built and
+compared. The panel's code resource grew **144 bytes**, and the panel is
+not system heap (decision 43).
+
+**Why this one is worth more on the floor than above it.** An SMI needs
+System 7 to run itself. On a Macintosh Plus running 6.0.8 the application
+cannot launch at all, so mounting it is the only way the disk inside is
+reachable — and that is the rarest shape a feature here can have.

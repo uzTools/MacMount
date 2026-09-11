@@ -33,9 +33,14 @@ arrival. No unarchiver needed at the other end.
 WHAT IT MOUNTS
 
 Raw floppy images (.dsk/.img, 400K, 800K, 1.4M), Disk Copy 4.2,
-uncompressed DART, uncompressed Disk Copy 6 (NDIF), raw ISO/CDR, raw HFS
-images, 524-byte sector floppy dumps, and any of those inside a
-MacBinary wrapper.
+uncompressed DART, uncompressed Disk Copy 6 (NDIF), uncompressed .dmg,
+raw ISO/CDR, raw HFS images, 524-byte sector floppy dumps, and any of
+those inside a MacBinary wrapper.
+
+A self-mounting image (.smi) is a Disk Copy 6 image behind an
+application, so an uncompressed one mounts as one. That is worth most on
+the oldest machine: an .smi needs System 7 to run itself, so on a
+Macintosh Plus under System 6 this is the only way to open one.
 
 CD tracks in every sector form that carries an ordinary 2048-byte block:
 Mode 1/2352 and Mode 1/2448, Mode 2 Form 1 / XA, plain Mode 2, and a
@@ -49,9 +54,11 @@ It reads what is in the file rather than what the file is called, so a
 Partition Map gives you the partition rather than the whole file.
 
 What it cannot mount it names. A compressed DART, a compressed Disk Copy
-6 image and a .dmg all need a decoder this program does not have, and
-each is refused by its own name rather than as "not a recognised disk
-image".
+6 image and a compressed .dmg all need a decoder this program does not
+have, and each is refused by its own name rather than as "not a
+recognised disk image". Disk Utility writes a compressed .dmg unless it
+is told otherwise, and most .smi files ever published are compressed
+too, so that is the answer you should expect for both.
 
 Every mount is READ-ONLY. Writing into a shadow file beside the image was
 built and measured and is not in this version.

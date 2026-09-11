@@ -1778,6 +1778,49 @@ void test_detect_real(void)
         }
     }
 
+    /*
+     * A real SELF-MOUNTING IMAGE, off Apple's own FTP mirror, and the
+     * sample that says an SMI is not a format of its own.  By content it
+     * is the NDIF above in the resource fork of a 68K application:
+     * MacBinary type 'APPL', a data fork of 9021 bytes that IS the image
+     * and begins with it, and 132097 bytes of resource fork holding the
+     * application, 33 resource types and one 'bcem'.  No wrapper, no
+     * payload offset, no second container.
+     *
+     * WHAT IT IS HERE TO PIN IS THE REFUSAL, AND WHICH ONE.  Six chunks:
+     * two stored, two zero-fill, one of kind 0x83 and the end marker.  So
+     * it is refused BY METHOD — the same answer a compressed Disk Copy
+     * document gets, because it is the same thing to have gone and done.
+     *
+     * IT USED TO BE CALLED DAMAGED, which is a false statement about a
+     * valid file of Apple's.  mm_ndif_find_map read 512 bytes from the
+     * front of the resource map and looked for the 'bcem' reference in
+     * them; in a Disk Copy DOCUMENT's fork of four types it is at 66, and
+     * in this application's fork of 33 it is at 942.  Out of reach came
+     * back as kMMErrNotFound, the answer every file that is not an NDIF
+     * gets, and a stored FIRST chunk would then have made it worse than a
+     * wrong sentence: 'BD' at byte 1024, a volume that mounts, and every
+     * byte past the first gap somebody else's.  Sixty of Apple's SMIs put
+     * that reference between 838 and 1074 (tools/find_smi.py), so not one
+     * of them was reachable and the bound was wrong about all of them.
+     */
+    if (fixture_exists("real/NetBootDriveUnmount1.1.smi.bin")) {
+        CHECK_EQ(detect_fixture("real/NetBootDriveUnmount1.1.smi.bin",
+                                &info, &len), kMMErrUnsupported);
+        CHECK_EQ(len, 141440);
+        CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+        CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+        CHECK(strlen(mm_format_text(info.refused)) > 0);
+
+        /*
+         * And it is refused rather than MOUNTED, which is the half that
+         * matters.  A refusal that came back kMMOk with a container would
+         * be the failure this path exists to prevent.
+         */
+        CHECK_EQ(info.container, kMMContainerUnknown);
+        CHECK_EQ(info.payloadBytes, 0);
+    }
+
     /* ---- The CD-ROMs, which are here to answer what SIZE does. ---- */
 
     /*

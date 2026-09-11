@@ -50,29 +50,50 @@
 #define RSRC_DATALEN_OFF    8
 #define RSRC_MAPLEN_OFF    12
 #define RSRC_TYPELIST_OFF  24      /* in the map, relative to the map    */
+#define RSRC_MAP_HEADER    26      /* as much of it as says anything     */
 #define RSRC_MAP_MIN       30      /* a map with an empty type list      */
 #define RSRC_TYPE_BYTES     8      /* type, count - 1, offset            */
 #define RSRC_REF_BYTES     12      /* id, name offset, attributes, data  */
 
-/* As much of a resource map as is read.  The type list sits directly
-   behind the map's 28-byte header in every fork Apple's Resource Manager
-   ever wrote, so this is 60 types' worth of room for a fork that holds
-   four.  A type list that begins past it is not searched and the file is
-   not refused, which is the safe direction: the alternative is refusing
-   an image because its resource fork is laid out unusually. */
-#define RSRC_MAP_READ     512
+/*
+ * How much of the TYPE LIST is read at once, which is a window and not a
+ * bound: the loop below moves it until the list is exhausted, and the
+ * reference it then wants is read at its own offset rather than out of
+ * whatever this happened to hold.
+ *
+ * IT USED TO BE A BOUND, AND A SELF-MOUNTING IMAGE IS WHY IT IS NOT.  A
+ * Disk Copy DOCUMENT has a resource fork holding four types, so 512 bytes
+ * from the front of the map held the whole of it and the 'bcem' reference
+ * with it.  An SMI is the same NDIF behind an APPLICATION, so its fork is
+ * that application's: thirty-six types, and the reference a kilobyte into
+ * the map.  Every one of Apple's own is laid out that way.
+ *
+ * What made the old bound worse than a missed answer is where the miss
+ * LANDED.  A 'bcem' out of reach came back kMMErrNotFound, which is the
+ * answer for every file that is not an NDIF, so detection went on to
+ * probe the data fork flat — and an SMI's first chunk is stored, so 'BD'
+ * is at byte 1024, the volume name reads out, and the file mounts
+ * correctly up to its first gap.  That is the exact failure this whole
+ * path exists to prevent (decision 19), reintroduced by a constant.
+ *
+ * So the search is not bounded any more.  It is a multiple of
+ * RSRC_TYPE_BYTES so that no entry straddles two windows and the loop
+ * never has to join one.
+ */
+#define RSRC_LIST_READ    512
 
 MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
                           void *scratch, uint32_t scratchLen,
                           uint32_t *mapAt, uint32_t *mapBytes)
 {
     uint8_t *buf = (uint8_t *)scratch;
-    uint32_t dataOff, dataLen, mapOff, mapLen, take, at, refAt, bodyAt, bodyLen;
-    uint16_t listOff, i, last, refOff;
+    uint32_t dataOff, dataLen, mapOff, mapLen, listAt, refAt;
+    uint32_t bodyAt, bodyLen, done, total;
+    uint16_t listOff, last, refOff;
 
     if (!r || !r->read || !buf || !mapAt || !mapBytes)
         return kMMErrParam;
-    if (scratchLen < RSRC_MAP_READ)
+    if (scratchLen < RSRC_LIST_READ)
         return kMMErrNoSpace;
     if (rsrcLen < 16u + RSRC_MAP_MIN)
         return kMMErrNotFound;
@@ -89,57 +110,87 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
     if (dataOff > rsrcLen || dataLen > rsrcLen - dataOff)
         return kMMErrNotFound;
 
-    take = (mapLen < RSRC_MAP_READ) ? mapLen : RSRC_MAP_READ;
-    if (r->read(r->ctx, rsrcAt + mapOff, buf, take) != kMMOk)
+    if (r->read(r->ctx, rsrcAt + mapOff, buf, RSRC_MAP_HEADER) != kMMOk)
         return kMMErrIO;
 
     listOff = mm_be16(buf + RSRC_TYPELIST_OFF);
-    if ((uint32_t)listOff + 2u > take)
+    if ((uint32_t)listOff + 2u > mapLen)
         return kMMErrNotFound;
+    listAt = rsrcAt + mapOff + (uint32_t)listOff;
+
+    if (r->read(r->ctx, listAt, buf, 2u) != kMMOk)
+        return kMMErrIO;
 
     /* The count is stored one less than it is, so 0xFFFF is a fork with
        no types in it at all rather than 65536 of them. */
-    last = mm_be16(buf + listOff);
+    last = mm_be16(buf);
     if (last == 0xFFFFu)
         return kMMErrNotFound;
+    total = ((uint32_t)last + 1u) * RSRC_TYPE_BYTES;
 
-    for (i = 0; i <= last; i++) {
-        at = (uint32_t)listOff + 2u + (uint32_t)i * RSRC_TYPE_BYTES;
-        if (at + RSRC_TYPE_BYTES > take)
-            return kMMErrNotFound;
-        if (!mm_eq(buf + at, "bcem", 4))
-            continue;
+    /*
+     * The list, a window at a time, and the window is exhausted before it
+     * moves.  A count that runs off the end of the map is a map being
+     * read as something it is not, and stops the walk: what is inside the
+     * map is searched, and nothing past it is invented.
+     */
+    if (total > mapLen - (uint32_t)listOff - 2u)
+        return kMMErrNotFound;
 
-        /*
-         * The first 'bcem' in the fork, and there is one.  Only its
-         * reference is read: how many there are does not change the
-         * answer, since a second block map would describe a second image
-         * and nothing here would know which file it was for.
-         */
-        refOff = mm_be16(buf + at + 6);
-        refAt  = (uint32_t)listOff + (uint32_t)refOff;
-        if (refAt + RSRC_REF_BYTES > take)
-            return kMMErrCorrupt;
+    for (done = 0; done < total; ) {
+        uint32_t take = total - done;
+        uint32_t i;
 
-        /* The reference holds a three-byte offset into the data area,
-           behind a byte of attributes. */
-        bodyAt = ((uint32_t)buf[refAt + 5] << 16)
-               | ((uint32_t)buf[refAt + 6] << 8)
-               |  (uint32_t)buf[refAt + 7];
-        if (bodyAt + 4u > dataLen)
-            return kMMErrCorrupt;
-
-        if (r->read(r->ctx, rsrcAt + dataOff + bodyAt, buf, 4u) != kMMOk)
+        if (take > RSRC_LIST_READ)
+            take = RSRC_LIST_READ;
+        if (r->read(r->ctx, listAt + 2u + done, buf, take) != kMMOk)
             return kMMErrIO;
 
-        /* Every resource's bytes are behind their own length. */
-        bodyLen = mm_be32(buf);
-        if (bodyLen > dataLen - bodyAt - 4u)
-            return kMMErrCorrupt;
+        for (i = 0; i < take; i += RSRC_TYPE_BYTES) {
+            if (!mm_eq(buf + i, "bcem", 4))
+                continue;
 
-        *mapAt    = rsrcAt + dataOff + bodyAt + 4u;
-        *mapBytes = bodyLen;
-        return kMMOk;
+            /*
+             * The first 'bcem' in the fork, and there is one.  Only its
+             * reference is read: how many there are does not change the
+             * answer, since a second block map would describe a second
+             * image and nothing here would know which file it was for.
+             */
+            refOff = mm_be16(buf + i + 6);
+            refAt  = (uint32_t)listOff + (uint32_t)refOff;
+            if (refAt + RSRC_REF_BYTES > mapLen)
+                return kMMErrCorrupt;
+
+            /* Read where the reference IS, rather than hoping it fell
+               inside the window the type came out of.  In an
+               application's fork it does not: the types are at the front
+               of the map and the references are a kilobyte behind
+               them. */
+            if (r->read(r->ctx, rsrcAt + mapOff + refAt, buf,
+                        RSRC_REF_BYTES) != kMMOk)
+                return kMMErrIO;
+
+            /* The reference holds a three-byte offset into the data area,
+               behind a byte of attributes. */
+            bodyAt = ((uint32_t)buf[5] << 16)
+                   | ((uint32_t)buf[6] << 8)
+                   |  (uint32_t)buf[7];
+            if (bodyAt + 4u > dataLen)
+                return kMMErrCorrupt;
+
+            if (r->read(r->ctx, rsrcAt + dataOff + bodyAt, buf, 4u) != kMMOk)
+                return kMMErrIO;
+
+            /* Every resource's bytes are behind their own length. */
+            bodyLen = mm_be32(buf);
+            if (bodyLen > dataLen - bodyAt - 4u)
+                return kMMErrCorrupt;
+
+            *mapAt    = rsrcAt + dataOff + bodyAt + 4u;
+            *mapBytes = bodyLen;
+            return kMMOk;
+        }
+        done += take;
     }
     return kMMErrNotFound;
 }

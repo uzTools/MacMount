@@ -1041,6 +1041,15 @@ MMStatus mm_build_map_udif(const MMImageInfo *info, const MMReader *r,
  * a fork that HAS a 'bcem' and one that merely contains those bytes.
  * kMMErrNotFound is the ordinary answer for every image that is not an
  * NDIF, and is a verdict rather than a failure.
+ *
+ * scratch is the WINDOW the type list is walked through rather than a
+ * buffer the whole map has to fit in, and 512 bytes of it is the least
+ * that will do.  The list is as long as the fork has types — four in a
+ * Disk Copy document, thirty-odd in a self-mounting image, which is an
+ * application — and the reference it names is read at its own offset, so
+ * neither of those is a bound.  A fork whose 'bcem' went unfound would be
+ * read as an ordinary image and mount wrongly past its first gap, which
+ * is why there is no bound left here to be wrong.
  */
 MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
                           void *scratch, uint32_t scratchLen,

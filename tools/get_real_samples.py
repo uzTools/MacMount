@@ -212,6 +212,53 @@ SAMPLES = [
         # out on its own.  It does not.  It looks like a working volume.
     ),
     (
+        "NetBootDriveUnmount1.1.smi.bin",
+        "https://archive.org/download/Apple_Computer_FTP_Mirror_2018-11/"
+        "Apple%20FTP%20mirror.zip/Apple%20FTP%20mirror/"
+        "English-North_American/Mac_OS_X_Server/NetBoot_Desktop_Admin/"
+        "NetBootDriveUnmount_1.1.smi.bin",
+        "6ee9518708b9ea5331a03c3136977c57507dc7f86647b8ab16cb6b6b7fc51bc4",
+        None,
+        # A real SELF-MOUNTING IMAGE, off Apple's own FTP mirror, and the
+        # sample that says an SMI is not a format of its own.
+        #
+        # WHAT IT IS, BY CONTENT.  MacBinary type 'APPL', creator 'oneb',
+        # a data fork of 9021 bytes and a resource fork of 132097.  The
+        # data fork is the IMAGE and begins with it — chunk zero is at
+        # fork offset 0 — and the 68K application that mounts the thing
+        # on a System 7 is entirely in the resource fork, beside the
+        # 'bcem' block map that describes the disk.  So there is no
+        # payload offset, no wrapper and no second container: it is the
+        # NDIF that is already in scope, in a file the Finder will
+        # launch.  802 sectors, 410624 bytes, named "NetBoot Drive
+        # Unmounter-US".
+        #
+        # WHAT IT COST, WHICH WAS A WINDOW.  A Disk Copy DOCUMENT's
+        # resource fork holds four types, so mm_ndif_find_map read 512
+        # bytes from the front of the resource map and had the whole type
+        # list and the 'bcem' reference inside it.  This fork is an
+        # application's: 36 types, a map of 1254 bytes, and the reference
+        # 942 bytes in.  Out of reach, so the search came back
+        # kMMErrNotFound — the answer every file that is not an NDIF
+        # gets — and detection went on to probe the data fork flat.
+        # Apple's own file was reported as "Disk Copy 6 image: its block
+        # map is damaged", which is a false statement about a valid file,
+        # and a stored first chunk would have made a worse one: a volume
+        # that mounts and is wrong past its first gap.  The type list is
+        # now walked a window at a time and the reference read where it
+        # is (M92).
+        #
+        # AND IT IS COMPRESSED, WHICH IS WHAT AN SMI IS FOR.  Six chunks:
+        # two stored, two zero-fill, one of kind 0x83, and the end
+        # marker.  So this file is refused BY METHOD —
+        # kMMFormatNDIFCompressed, the same refusal a compressed Disk
+        # Copy document gets — and that refusal is the whole point of
+        # having it here.  Sixty of Apple's SMIs were asked and every one
+        # of them is laid out this way, compressed chunk included; what
+        # an UNCOMPRESSED SMI does is smi_800k.bin's job, because there
+        # is not one of those to be had (tools/find_smi.py).
+    ),
+    (
         "PDROM_F95.toast",
         "https://archive.org/download/cdrom-bmug-pdrom-f95/"
         "PD-ROM%20F95.toast",

@@ -646,6 +646,56 @@ def build_ndif(name, raw, chunks=None, kinds=None):
                            ]))
 
 
+# The types an SMI's resource fork holds, in the order Apple's own has
+# them — read off fixtures/real/NetBootDriveUnmount1.1.smi.bin, which is a
+# 68K application with a disk image in its data fork.  Only the ORDER and
+# the COUNT matter here: what they push is the 'bcem' reference list, to
+# 642 bytes into the resource map, which is where a real one is and where
+# a 512-byte window does not reach.
+#
+# The bodies are filler and are never read.  What this fixture is for is
+# the WALK — a type list too long to hold at once and a reference list
+# behind it — and giving the fillers plausible contents would only make
+# them look like evidence they are not.
+SMI_TYPES = (
+    b"CODE", b"SIZE", b"oneb", b"BNDL", b"FREF", b"DRVR", b"hdi5", b"hdi6",
+    b"hdi3", b"hdi4", b"hdi1", b"hdi2", b"STR#", b"DLOG", b"DITL", b"dctb",
+    b"dlgx", b"ppat", b"PAT ", b"ICN#", b"icl4", b"icl8", b"ics#", b"ics4",
+    b"ics8", b"hfdr", b"PROC", b"bcem", b"ALRT", b"CNTL", b"STR ", b"infn",
+    b"vers",
+)
+
+
+def build_smi(name, raw, chunks=None, kinds=None):
+    """A SELF-MOUNTING IMAGE, which is the NDIF above behind a 68K
+    application.
+
+    By content it is not a second container and this function is not a
+    second writer: the data fork is the image and begins with it, the
+    'bcem' describes the same chunks, and the only thing that differs is
+    whose resource fork it is sitting in.  An application's has thirty-odd
+    types where a Disk Copy document has four, so the 'bcem' reference is
+    far enough into the resource map that reading a fixed window from the
+    front of it misses — which is what this fixture exists to catch, and
+    what it caught."""
+    if chunks is None:
+        chunks = ndif_chunks(raw)
+    bcem, fork = build_bcem(name, raw, chunks)
+    if kinds:
+        bcem = bytearray(bcem)
+        for index, kind in kinds.items():
+            at = 128 + index * 12
+            word = struct.unpack_from(">I", bcem, at)[0]
+            struct.pack_into(">I", bcem, at, (word & ~0xFF) | kind)
+        bcem = bytes(bcem)
+    resources = [(t, bcem if t == b"bcem" else bytes(16)) for t in SMI_TYPES]
+    # 'APPL' because that is what a self-mounting image is, and nothing in
+    # detection reads it: a type and a creator are a claim anybody can
+    # copy onto a file, and this one is here to be ignored.
+    return build_macbinary(name, fork, ftype=b"APPL", creator=b"oneb",
+                           rsrc=build_resource_fork(resources))
+
+
 def build_macbinary(name, data, ftype=b"dImg", creator=b"dCpy", rsrc=b""):
     """A MacBinary III wrapper: 128 bytes of Finder information, the data
     fork, the resource fork, each padded to a multiple of 128.
@@ -1532,6 +1582,22 @@ def main():
         # than the format: an uncompressed NDIF mounts.
         write(out_dir, "ndif_800k_compressed.bin",
               build_ndif("Disk Copy 6 Image", raw800, kinds={1: 0x08}))
+
+        # A SELF-MOUNTING IMAGE of the same volume: the same chunk table,
+        # the same data fork, inside the resource fork of a 68K
+        # application instead of a Disk Copy document.  It has to mount,
+        # and it has to hand back the same 800K as ndif_800k.bin does —
+        # the two files differ in whose fork the 'bcem' is in and in
+        # nothing else, which is the claim that an SMI is not a format.
+        #
+        # Every SMI anybody DISTRIBUTES is compressed, which is what an
+        # SMI is for, and fixtures/real/NetBootDriveUnmount1.1.smi.bin is
+        # one of Apple's.  So this is the uncompressed one that cannot be
+        # gone and found, and it is the half that mounts: on a Macintosh
+        # Plus running System 6 the application cannot run at all, so
+        # mounting it is the only way the disk inside is reachable.
+        write(out_dir, "smi_800k.bin",
+              build_smi("Self Mounting Image", raw800))
 
         # And an NDIF whose 'bcem' is not a block map at all: twelve
         # bytes where a hundred and twenty-eight are the header alone.

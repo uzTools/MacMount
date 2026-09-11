@@ -152,6 +152,18 @@ Copy 6 image writes a disk's FREE space as a chunk with no bytes at all —
 which the extent map now describes as zeroes that live nowhere, and reads
 back as the zeroes the disk had.
 
+**A self-mounting image is the NDIF row, not a row of its own.** An
+`.smi` is that same Disk Copy 6 image sitting in the resource fork of a
+68K application instead of a Disk Copy document — the data fork is the
+disk and begins with it, and the application that mounts the thing is
+entirely in the other fork. So MacMount reads it as what it is, and the
+compressed ones refuse by method exactly as above. It is the one format
+here worth **more** on the oldest machine than on the newest: an SMI needs
+System 7 to run itself, so on a Macintosh Plus running 6.0.8 the
+application will not launch and mounting it is the only way in. Every SMI
+anybody distributes is compressed, which is what the format is for, so
+what usually happens is the honest refusal rather than a mount.
+
 **The `.dmg` row is the one most people will meet, and it will usually
 refuse.** Disk Utility writes UDZO — zlib — unless it is told otherwise,
 so a downloaded `.dmg` is compressed and MacMount says so by name and

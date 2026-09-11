@@ -238,6 +238,202 @@ void test_ndif_map(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* The resource fork, at widths no fixture has                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * mm_ndif_find_map walks the type list a window at a time, and no fixture
+ * here has a type list long enough to need the SECOND window: an SMI's
+ * fork holds 33 types where one window holds 64, and Apple's widest of
+ * sixty holds 36 (tools/find_smi.py).  A loop whose second iteration
+ * never runs is a loop nothing has tested, which is decision 24 — so the
+ * fork is built here at widths nobody ships, and the 'bcem' is put at the
+ * END of it so that finding it means having crossed.
+ *
+ * The fork is written out properly rather than faked, for the reason
+ * make_fixtures.py gives: what reads it walks a resource MAP, and a blob
+ * with the four characters somewhere in it would pass a search and fail a
+ * walk.
+ */
+#define RF_MAX_TYPES  200
+#define RF_BODY       16
+#define RF_DATA_OFF   256
+
+/* The data area is one filler body per type PLUS the block map, which is
+   the one resource here that is not filler and is far larger than one.
+   Counting it as a filler is what the sanitizer caught. */
+typedef struct {
+    uint8_t  buf[RF_DATA_OFF + RF_MAX_TYPES * (4u + RF_BODY) + BCEM_BYTES
+                 + 28 + 2 + RF_MAX_TYPES * (8 + 12)];
+    uint32_t len;
+} Rfork;
+
+static void put16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v;
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)v;
+}
+
+/*
+ * A fork of nTypes types, with 'bcem' at bcemAt and filler everywhere
+ * else.  bcem may be RF_MAX_TYPES to mean "no 'bcem' at all", which is
+ * the negative: a long walk that finds nothing has to say kMMErrNotFound
+ * rather than wander.
+ */
+static void rfork_build(Rfork *f, uint32_t nTypes, uint32_t bcemAt,
+                        const uint8_t *body, uint32_t bodyLen)
+{
+    uint32_t dataLen = 0, mapOff, mapLen, listAt, refAt, i;
+    uint8_t *b = f->buf;
+
+    memset(f, 0, sizeof(*f));
+
+    /* The data area: every resource is its own length and then its
+       bytes. */
+    for (i = 0; i < nTypes; i++) {
+        uint32_t at  = RF_DATA_OFF + dataLen;
+        uint32_t len = (i == bcemAt) ? bodyLen : RF_BODY;
+
+        put32(b + at, len);
+        if (i == bcemAt)
+            memcpy(b + at + 4, body, bodyLen);
+        dataLen += 4 + len;
+    }
+
+    mapOff = RF_DATA_OFF + dataLen;
+    listAt = mapOff + 28;
+    refAt  = listAt + 2 + nTypes * 8;
+    mapLen = (refAt + nTypes * 12) - mapOff;
+
+    put32(b + 0, RF_DATA_OFF);
+    put32(b + 4, mapOff);
+    put32(b + 8, dataLen);
+    put32(b + 12, mapLen);
+    put16(b + mapOff + 24, 28);                     /* the type list */
+    put16(b + mapOff + 26, (uint16_t)mapLen);       /* no names */
+    put16(b + listAt, (uint16_t)(nTypes - 1));
+
+    dataLen = 0;
+    for (i = 0; i < nTypes; i++) {
+        uint8_t *t = b + listAt + 2 + i * 8;
+        uint8_t *r = b + refAt + i * 12;
+        uint32_t len = (i == bcemAt) ? bodyLen : RF_BODY;
+
+        if (i == bcemAt) {
+            memcpy(t, "bcem", 4);
+        } else {
+            /* Filler that is not 'bcem' and is different every time, so
+               that a walk landing on the wrong entry cannot match by
+               having found the same four bytes twice. */
+            t[0] = 'x'; t[1] = 'x';
+            t[2] = (uint8_t)('a' + (i / 26u) % 26u);
+            t[3] = (uint8_t)('a' + i % 26u);
+        }
+        put16(t + 4, 0);                            /* one of each type */
+        put16(t + 6, (uint16_t)(refAt - listAt + i * 12));
+
+        put16(r + 0, 128);                          /* ID */
+        put16(r + 2, 0xFFFF);                       /* no name */
+        r[4] = 0;                                   /* attributes */
+        r[5] = (uint8_t)(dataLen >> 16);
+        r[6] = (uint8_t)(dataLen >> 8);
+        r[7] = (uint8_t)dataLen;
+        dataLen += 4 + len;
+    }
+    f->len = mapOff + mapLen;
+}
+
+void test_ndif_rsrc_walk(void)
+{
+    static Rfork f;
+    Bcem         b;
+    MemImage     img;
+    MMReader     r;
+    uint8_t      scratch[MM_SCRATCH_MIN];
+    uint32_t     mapAt, mapBytes, n;
+
+    bcem_good(&b);
+
+    /*
+     * One window holds 64 types.  63 is the last that fits, 64 is exact,
+     * and 65 is the first that has to cross — and 200 is far past
+     * anything anybody has, because the point of the walk is that there
+     * is no bound left rather than a larger one.
+     *
+     * The 'bcem' is the LAST type every time, so each of these fails if
+     * the walk stops early: the answer would be kMMErrNotFound, which is
+     * what every file that is not an NDIF gets, and detection would go on
+     * to read the data fork flat.  That is the bug this walk replaced.
+     */
+    {
+        static const uint32_t widths[] = { 1, 4, 63, 64, 65, 128, 129, 200 };
+
+        for (n = 0; n < sizeof(widths) / sizeof(widths[0]); n++) {
+            uint32_t types = widths[n];
+
+            rfork_build(&f, types, types - 1, b.buf, b.len);
+            img.data = f.buf; img.len = f.len; img.reads = 0;
+            mem_reader(&img, &r);
+
+            CHECK_EQ(mm_ndif_find_map(&r, 0, f.len, scratch, sizeof(scratch),
+                                      &mapAt, &mapBytes), kMMOk);
+            CHECK_EQ(mapBytes, b.len);
+            CHECK_EQ(memcmp(f.buf + mapAt, b.buf, b.len), 0);
+        }
+    }
+
+    /* The same widths with no 'bcem' in them at all, which is every
+       application anybody drops on the panel.  A walk that runs the whole
+       list and finds nothing is the ordinary answer, not a failure. */
+    {
+        static const uint32_t widths[] = { 1, 64, 65, 200 };
+
+        for (n = 0; n < sizeof(widths) / sizeof(widths[0]); n++) {
+            rfork_build(&f, widths[n], RF_MAX_TYPES, b.buf, b.len);
+            img.data = f.buf; img.len = f.len; img.reads = 0;
+            mem_reader(&img, &r);
+
+            CHECK_EQ(mm_ndif_find_map(&r, 0, f.len, scratch, sizeof(scratch),
+                                      &mapAt, &mapBytes), kMMErrNotFound);
+        }
+    }
+
+    /* And a 'bcem' at the FRONT of a long list, which is the one that
+       would still pass if the walk never moved its window.  Without it,
+       every case above could be read as "the loop works" when what is
+       being checked is that it terminates on the right entry. */
+    rfork_build(&f, 200, 0, b.buf, b.len);
+    img.data = f.buf; img.len = f.len; img.reads = 0;
+    mem_reader(&img, &r);
+    CHECK_EQ(mm_ndif_find_map(&r, 0, f.len, scratch, sizeof(scratch),
+                              &mapAt, &mapBytes), kMMOk);
+    CHECK_EQ(mapBytes, b.len);
+    CHECK_EQ(memcmp(f.buf + mapAt, b.buf, b.len), 0);
+
+    /* A scratch smaller than one window is refused rather than worked
+       around: the caller's buffer is the window. */
+    CHECK_EQ(mm_ndif_find_map(&r, 0, f.len, scratch, 64, &mapAt, &mapBytes),
+             kMMErrNoSpace);
+
+    /* Arguments. */
+    CHECK_EQ(mm_ndif_find_map(NULL, 0, f.len, scratch, sizeof(scratch),
+                              &mapAt, &mapBytes), kMMErrParam);
+    CHECK_EQ(mm_ndif_find_map(&r, 0, f.len, scratch, sizeof(scratch),
+                              NULL, &mapBytes), kMMErrParam);
+    CHECK_EQ(mm_ndif_find_map(&r, 0, f.len, scratch, sizeof(scratch),
+                              &mapAt, NULL), kMMErrParam);
+
+    /* A fork too short to hold a map at all. */
+    CHECK_EQ(mm_ndif_find_map(&r, 0, 20, scratch, sizeof(scratch),
+                              &mapAt, &mapBytes), kMMErrNotFound);
+}
+
+/* ------------------------------------------------------------------ */
 /* Detection, over the fixtures                                        */
 /* ------------------------------------------------------------------ */
 
@@ -301,6 +497,31 @@ void test_ndif_detect(void)
         CHECK_EQ(detect_fixture("ndif_800k.bin", &info, NULL), kMMOk);
         CHECK_EQ(mm_build_map(&info, &map), kMMErrUnsupported);
     }
+
+    /*
+     * A SELF-MOUNTING IMAGE, which detection has to answer identically:
+     * the same container, the same volume, the same 800K, out of a file
+     * whose resource fork is a 68K application's.  It is not a wrapper
+     * and not a payload offset — the data fork IS the image and begins
+     * with it, and the application is entirely in the other fork — so
+     * there is nothing here for detection to do differently, and the
+     * point of the check is that it does not.
+     *
+     * The type is 'APPL' and nothing reads it.  A type and a creator are
+     * a claim anybody can copy onto a file, and detection is by content
+     * (CLAUDE.md): what says this is an NDIF is a 'bcem' that parses.
+     */
+    if (fixture_exists("smi_800k.bin")) {
+        CHECK_EQ(detect_fixture("smi_800k.bin", &info, NULL), kMMOk);
+        CHECK_EQ(info.container, kMMContainerNDIF);
+        CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.payloadBytes, 800u * 1024u);
+        CHECK(info.ndifDataBytes < info.payloadBytes);
+        CHECK_EQ(info.ndifMapInDataFork, 1);
+        CHECK_STR(info.volName, "Test Volume");
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -347,7 +568,7 @@ static MMStatus ndif_disk_write(void *ctx, uint32_t firstBlock,
  * pass.  A fill extent has to survive that untouched — it names no bytes
  * of the file, so nothing the host volume did to the file can move it.
  */
-static void ndif_round_trip(uint32_t splitAt)
+static void ndif_round_trip(const char *name, uint32_t splitAt)
 {
     uint8_t         *image, *raw, *disk, *got;
     uint32_t         len, rawLen, diskBytes, volBytes, i, fills = 0;
@@ -361,7 +582,7 @@ static void ndif_round_trip(uint32_t splitAt)
     NdifDisk         nd;
     MMDevice         dev;
 
-    image = fixture_load("ndif_800k.bin", &len);
+    image = fixture_load(name, &len);
     raw   = fixture_load("hfs_800k.img", &rawLen);
     if (!image || !raw) {
         free(image); free(raw);
@@ -479,10 +700,32 @@ void test_ndif_round_trip(void)
 
     /* Split the file inside its first chunk, on a block boundary and off
        one, and past every chunk it has. */
-    ndif_round_trip(512);
-    ndif_round_trip(1000);
-    ndif_round_trip(2048);
-    ndif_round_trip(4321);
+    ndif_round_trip("ndif_800k.bin", 512);
+    ndif_round_trip("ndif_800k.bin", 1000);
+    ndif_round_trip("ndif_800k.bin", 2048);
+    ndif_round_trip("ndif_800k.bin", 4321);
+
+    /*
+     * And the same volume as a SELF-MOUNTING IMAGE, through the same
+     * function, because it is the same container: an SMI is this NDIF in
+     * the resource fork of a 68K application rather than of a Disk Copy
+     * document.  Running it here rather than writing a second round trip
+     * is the claim — if an SMI needed its own reader below detection,
+     * this would not compile, let alone pass.
+     *
+     * What differs is the fork it had to be found in.  Apple's own SMIs
+     * carry 29 to 36 resource types and put the 'bcem' reference 838 to
+     * 1074 bytes into the resource map (tools/find_smi.py); this fixture
+     * is built to that measured shape, at 618, and every one of those is
+     * out of reach of the 512-byte window mm_ndif_find_map used to read.
+     * Before M92 this file was refused as a damaged block map.
+     */
+    if (fixture_exists("smi_800k.bin")) {
+        ndif_round_trip("smi_800k.bin", 512);
+        ndif_round_trip("smi_800k.bin", 1000);
+        ndif_round_trip("smi_800k.bin", 2048);
+        ndif_round_trip("smi_800k.bin", 4321);
+    }
 }
 
 /* ------------------------------------------------------------------ */

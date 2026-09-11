@@ -276,6 +276,7 @@ static const struct TestCase kTests[] = {
     { "text",       test_text       },
     { "media",      test_media_kind },
     { "ndifmap",    test_ndif_map   },
+    { "ndifrsrc",   test_ndif_rsrc_walk },
     { "ndif",       test_ndif_detect },
     { "ndifread",   test_ndif_round_trip },
     { "ndifpart",   test_ndif_partitioned },

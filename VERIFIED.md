@@ -1346,6 +1346,50 @@ volume is mounted behind it.  What opens a file on an NDIF volume is
 MMProbe, which has no Finder in it at all, and did: `Read Me`, and the
 two root items of Apple's.
 
+### A self-mounting image, at the floor
+
+The same container in the resource fork of a 68K application instead of a
+Disk Copy document (M92).  Two runs of `tools/vmac/probe.py --image
+fixtures/smi_800k.bin`, both mounting and reading the volume.
+
+| | System 6.0.8, Plus, **1 MB** | System 7.0.1, Plus, 4 MB |
+|---|---|---|
+| file bytes / host runs | 7168 / 1 | 7168 / 1 |
+| composed extents / gaps / gap edges | 7 / 3 / 9 | 7 / 3 / 9 |
+| blocks compared, map agrees with the disk | 62, yes | 62, yes |
+| mounted | `Test Volume`, 1600 volume blocks, 1570 on disk | the same |
+| root item, read back | `Read Me`, `MacMount 800K HFS fixture.` | the same |
+| async block 1000, inside a gap | `ioActCount` 512, 0 mismatches | the same |
+
+**This is the format that is worth more on the floor than above it, and
+these runs are that claim.**  An SMI needs System 7 to run itself, so the
+machine in the left-hand column is one that cannot open the file by any
+other means — the application will not launch on a 68000 under 6.0.8 —
+and it mounted the disk inside it at 1 MB with the Finder resident.
+
+**What the two runs do NOT separately prove is the container**, which is
+the honest half.  Everything below detection is the NDIF path already
+verified above, byte for byte: the same `mm_ndif_parse`, the same fill
+extents, the same 7 extents and 3 gaps as `ndif_800k.bin` because it is
+the same chunk table.  What is new is one thing — that the `'bcem'` was
+FOUND, in a resource fork of 33 types where the reference list is 618
+bytes into the map.  Before M92 this file was refused as a damaged block
+map and neither run existed.
+
+**The real sample has been through the host tests only, and there is
+nothing to mount in it.**  `fixtures/real/NetBootDriveUnmount1.1.smi.bin`
+is one of Apple's own, MacBinary type `'APPL'`, and it carries a
+compressed chunk like all 60 of Apple's that were asked
+(`tools/find_smi.py`), so what it pins is the refusal:
+`kMMFormatNDIFCompressed` rather than "its block map is damaged", which
+is what it used to get.  **No Macintosh has been shown that sentence** —
+it is checked in `tests/unit_detect.c` and nowhere else.
+
+**And `smi_800k.bin` is ours**, which `OPEN_ITEMS.md` §2.27 is the entry
+for: its chunk table is this repository's, and its resource fork is built
+to a shape measured off Apple's sixty rather than invented.  There is no
+uncompressed SMI in the corpus to check the mounting half against.
+
 ### An NDIF of a partitioned disk, at the floor
 
 The same container with the one thing inside it that was not followed:
@@ -4161,6 +4205,14 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **A 68000 above System 7.5.3.** Every tier above it is a 68040 or a
   PowerPC. Mac OS 8.1 will not run on a Macintosh Plus, so nothing can
   close this and nothing needs to.
+- **A self-mounting image that somebody else wrote, on a Macintosh.**
+  `fixtures/smi_800k.bin` mounts at the floor (above) and its chunk table
+  is this repository's. The real sample,
+  `fixtures/real/NetBootDriveUnmount1.1.smi.bin`, is compressed like all
+  60 of Apple's that were asked, so there is nothing in it to mount — it
+  is refused, and that refusal is checked on the host and has never been
+  read off a screen. `OPEN_ITEMS.md` §2.27 is what would close the first
+  half of this; the second needs a panel run.
 - **Real hardware.** Three emulators, no metal.
 - **A completion arriving from a real interrupt on a 68000.** The
   interrupt half is measured on Mac OS 9.2.2 and Apple's `.AppleCD`
