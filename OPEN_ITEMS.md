@@ -290,24 +290,57 @@ anybody noticing.
   mounts and so does a plain Mode 2 track, each for one `dataOffset`;
   this one is refused, and by which.
 
-  2324 payload bytes instead of 2048, which no single `dataLength` can
-  describe alongside Form 1's. Not describable at any price. A track of them is a stream — Video CD, CD-i
-  — and a track that MIXES them with Form 1 is refused on the first Form
-  2 sector, because one `dataLength` cannot be both. **Within the first
-  seventeen sectors**, which is as far as the scan looks: reading every
-  sector of a 650 MB disc is not a mount-time cost the floor can pay, so
-  a Form 2 sector deeper in is presented as the first 2048 of its 2324 —
-  which is what a Macintosh CD drive does with it too (decision 31), and
-  is why the bound is acceptable rather than merely affordable.
+  **Form 2 is not where a volume is, and a real disc says so with a
+  number.** Its 2324 bytes are for data that carries its own error
+  handling and its own decoder — a Video CD's MPEG streams, CD-i, XA
+  ADPCM audio, and the run-out at the end of a track. There is no file
+  system whose blocks are 2324 bytes. `bigdisk_xa.bin` has 152 Form 2
+  sectors, 2535 to 2686, and its primary volume descriptor declares a
+  volume space of **2535** sectors: every Form 2 sector on that disc is
+  outside the volume, by the volume's own arithmetic. `dpcrom_xa_2336.iso`
+  has none at all in 308904.
 
-  Two real Mode 2 discs are in the corpus now — `bigdisk_xa.bin` at 2352
-  and `dpcrom_xa_2336.iso` at 2336, and `VERIFIED.md` has what each
-  settled. What is still only a fixture is a **plain** track, with no
-  subheader at all. Five real 2336 tracks have been read at sector 16 and
-  every one keeps its subheader; 239 real cue sheets were screened
-  without the string MODE2/2336 appearing at all. That is evidence the
-  plain framing is rare and not evidence it is absent, and trying both
-  costs one read that fails.
+  **And nothing on these machines could use the stream if we handed it
+  over.** Software MPEG-1 on the Macintosh is the QuickTime MPEG
+  Extension — 24 January 1997, QuickTime 2.5 or later, **Power Macintosh
+  only**, and never a 68k build. Before it there was hardware: Apple's
+  MPEG Media System, a C-Cube CL450 on an LC PDS card for the Quadra and
+  Performa 630 series, which is what played a Video CD on a 68040. The
+  floor target is an 8 MHz 68000 with a 1-bit screen, so the audience for
+  this work is empty on the primary machine and needs a decoder card or a
+  1997 PowerPC anywhere else.
+
+  **It would not arrive through a mounted volume in any case.** A Video
+  CD's `MPEGAV/*.DAT` read through any ISO 9660 file system — ours,
+  Apple's, anybody's — gives the first 2048 bytes of each 2324-byte
+  sector and loses 276, so the stream is corrupt by construction and the
+  players of the period read raw sectors straight off the drive instead.
+  Presenting Form 2 properly therefore means a **second read path beside
+  the volume**, with no File Manager in it — the same thing as
+  synthesising an AIFF in front of an audio track, and out of scope for
+  the same reason.
+
+  *The `dataLength` arithmetic is the smallest of the reasons and was
+  the one written here first.* A RUN of Form 2 sectors is describable —
+  one extent, `dataLength` 2324 — so "not describable at any price" was
+  overstated; what is true is that no single extent can hold both forms.
+  Finding the runs means reading every sector's subheader at mount time,
+  308904 of them on `dpcrom`, on a Plus, into more extents than
+  `MM_MAX_EXTENTS` holds. And it would **move every address**: ISO 9660
+  puts logical block N at sector N, and 276 extra bytes a sector shifts
+  every later block by an accumulating amount, so the volume becomes one
+  nothing can read. Decision 31's *volume block N is disc sector N* is
+  load-bearing, and this is the one change that breaks it.
+
+  **What is refused is a track whose sector 16 says Form 2**, which is
+  as far as the scan looks — reading every sector of a 650 MB disc is
+  not a mount-time cost the floor can pay. A Form 2 sector deeper in is
+  presented as the first 2048 of its 2324, which is what a Macintosh CD
+  drive does with it too (decision 31), and is why the bound is
+  acceptable rather than merely affordable. The real Video CD in the
+  corpus is refused and not by this rule: it is CD-Bridge, so one volume
+  spans its tracks and `fsBytes` catches it — §2.24, and `VERIFIED.md`
+  has both discs.
 
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the

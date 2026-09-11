@@ -4408,12 +4408,28 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **524-byte sectors with the tags after the data**, on a Macintosh. Both
   orders are covered on the host and under qemu; the machine run is the
   tag-first one, which is the order the drive delivers.
-- **A Mode 2 track that MIXES Form 1 and Form 2 deeper than sector 17.**
-  Both real XA discs here are Form 1 where it counts; a Video CD's Form 2
-  stream sectors are in its second track, which is refused for a
-  different reason. So the case where a Form 2 sector sits inside a
-  mounted volume — read as the first 2048 of its 2324, which is what a
-  Macintosh CD drive does too — has never been in front of anything.
+- **A Form 2 sector INSIDE a mounted volume**, read as the first 2048 of
+  its 2324 — which is what a Macintosh CD drive does with one too. Both
+  real XA discs were swept sector by sector for this and neither has one.
+
+  | disc | sectors | Form 1 | Form 2 | where the Form 2 is |
+  |---|---|---|---|---|
+  | `bigdisk_xa.bin` | 2687 | 16–2524 | **2535–2686** | after the volume ends |
+  | `dpcrom_xa_2336.iso` | 308904 | 16–308603 | none | — |
+
+  `bigdisk_xa`'s primary volume descriptor declares a volume space of
+  **2535** sectors and its first Form 2 sector is 2535, with an all-zero
+  payload under submode `20`: that run is the track's run-out and every
+  byte of it is outside the volume, by the volume's own arithmetic. That
+  is the general case rather than a coincidence — a well-mastered XA
+  CD-ROM keeps Form 2 out of volume space, which is why no specimen has
+  turned up here.
+
+  **The disc that would have one is a Video CD**, whose `MPEGAV/*.DAT`
+  streams are Form 2 sectors inside the volume — and the real one in this
+  corpus, *Seasons Greetings from Philips Media*, is CD-Bridge and
+  refused by `fsBytes` before the question is reached. So a Video CD
+  whose volume FITS its data track is what this row is waiting for.
 - **A real XA disc on any tier above the Plus.** `bigdisk_xa.bin` mounts
   on System 6.0.8 at the floor and has not been put in front of 7.5.3,
   8.1 or 9.2.2.
