@@ -102,6 +102,55 @@ typedef enum {
     kMMExtentsCatalog
 } MMExtentSource;
 
+/*
+ * The segments of a cut-up image, while one is being captured.
+ *
+ * SUPPLIED BY THE CALLER AND ONLY AFTER MEETING ONE, which is decision
+ * 38's bigNode pattern arriving somewhere new and for the same reason:
+ * this is about 1.5 KB, every capture would pay it, and almost no image
+ * is segmented.  So a capture that meets one refuses by name with
+ * kMMFormatNDIFSegments, the panel allocates this and captures again,
+ * and the visit that never meets a segmented image never allocates it.
+ *
+ * Decision 42 says where a structure sized by a maximum has to live, and
+ * this is the middle of the three places: the caller's working memory,
+ * in the application heap, for the length of a visit.  Not the driver's
+ * block, because the driver knows nothing about segments and does not
+ * change; not the stack, because 1.5 KB of a control panel's 3639 is how
+ * the Finder's heap gets written into.
+ *
+ * NAMES, because there is no other way to open a file.  Classic Mac OS
+ * has no open-by-file-number, so the folder scan that identifies a
+ * segment by its 'bcm#' has to keep the name it found it under in order
+ * to open it again in segment order.  The name is never what DECIDES
+ * anything — the identifier is — and this is only how the decision is
+ * carried out.
+ */
+typedef struct {
+    short    vRefNum;                  /* where the set was found         */
+    long     dirID;
+    uint16_t count;                    /* how many the set has            */
+    MMNdifSegment id;                  /* what every one of them carries  */
+    Str63    name[MM_MAX_SEGMENTS];
+    uint32_t size[MM_MAX_SEGMENTS];    /* each one's data fork            */
+    uint32_t start[MM_MAX_SEGMENTS];   /* and where it begins in the      */
+    uint32_t total;                    /* concatenation                   */
+    /*
+     * The one that is open right now, and there is never more than one.
+     *
+     * THE FILE CONTROL BLOCK TABLE IS WHY.  `cntFCBs` is 10 on a stock
+     * System 6 boot disk and the System and the Finder take two, so
+     * eight files is the whole machine (MACOS-NOTES.md).  Holding a
+     * nineteen-segment set open is not a thing that can be done at all,
+     * and holding a five-segment one open would spend five of the eight
+     * on one image.  So the reader below opens the segment a read lands
+     * in, keeps it open in case the next read lands there too, and
+     * closes it when a read lands somewhere else.
+     */
+    short    openRef;
+    uint16_t openIndex;
+} MMMacSegments;
+
 typedef struct {
     uint8_t     scratch[MM_SCRATCH_MIN];    /* detection reads through this */
     uint8_t     node[MM_BT_NODE_HFS];       /* one HFS B-tree node          */
@@ -119,6 +168,15 @@ typedef struct {
      */
     uint8_t    *bigNode;
     uint32_t    bigNodeLen;
+    /*
+     * Where a segmented image is gathered, or null — supplied by the
+     * caller and for the reason bigNode is, which the type above states.
+     *
+     * Null is not a failure: the capture refuses the image by name and
+     * says which refusal it was, which is what lets the panel allocate
+     * one only after meeting a segmented image.
+     */
+    MMMacSegments *segs;
     MMHfsExtent ext[MM_MAX_EXTENTS];        /* descriptors, before merging  */
     /*
      * The cue sheet the user picked, while it is being used.

@@ -1167,6 +1167,349 @@ static MMStatus host_file_runs(MMCapture *cap, MMMacWork *work,
     return st;
 }
 
+/* ------------------------------------------------------------------ */
+/* An image that arrived in pieces                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Close whichever segment is open, if any.  Called between reads that
+ * land in different segments, and once at the end of the capture.
+ */
+static void segs_close(MMMacSegments *sg)
+{
+    if (sg != 0 && sg->openRef != 0) {
+        (void)mm_mac_close_file(sg->openRef);
+        sg->openRef = 0;
+    }
+}
+
+/*
+ * A read of the whole concatenation, served out of ONE open file at a
+ * time.
+ *
+ * The core's MMSegStream wants N readers and would have them all open at
+ * once, which is right on a machine with file descriptors and wrong on
+ * this one: eight open files is the whole of a stock System 6
+ * (MACOS-NOTES.md, `cntFCBs`), so a nineteen-segment set could not be
+ * opened at all and a five-segment one would take five of the eight.
+ *
+ * So there is one reader over the set rather than one per segment, and
+ * it opens the segment a read lands in.  The open is KEPT afterwards,
+ * because reads come in runs: detection walks a chunk table and then
+ * reads a volume, and consecutive reads land in the same file far more
+ * often than not.  A read that crosses a boundary is served in two
+ * halves and pays one open for the second.
+ *
+ * Nothing here may be called from driver context and nothing here is:
+ * this runs inside the capture, in application context, where the File
+ * Manager is legal.
+ */
+static MMStatus segs_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
+{
+    MMMacSegments *sg = (MMMacSegments *)ctx;
+    uint8_t       *out = (uint8_t *)buf;
+
+    if (sg == 0 || out == 0)
+        return kMMErrParam;
+    if (offset > sg->total || len > sg->total - offset)
+        return kMMErrRange;
+
+    while (len > 0) {
+        MMMacFile      f;
+        HParamBlockRec hpb;
+        uint16_t       i;
+        uint32_t       rel, take;
+        MMStatus       st;
+
+        /* Which segment holds this byte.  A linear walk over at most
+           MM_MAX_SEGMENTS entries, in application context, at capture
+           time -- there is nothing here worth an index for. */
+        for (i = 0; i < sg->count; i++) {
+            if (offset >= sg->start[i] && offset < sg->start[i] + sg->size[i])
+                break;
+        }
+        if (i >= sg->count)
+            return kMMErrRange;
+
+        if (sg->openRef == 0 || sg->openIndex != i) {
+            segs_close(sg);
+            hpb.ioParam.ioCompletion = 0;
+            hpb.ioParam.ioNamePtr    = (StringPtr)sg->name[i];
+            hpb.ioParam.ioVRefNum    = sg->vRefNum;
+            hpb.fileParam.ioDirID    = sg->dirID;
+            hpb.ioParam.ioPermssn    = fsRdPerm;
+            hpb.ioParam.ioMisc       = 0;
+            if (PBHOpenSync(&hpb) != noErr)
+                return kMMErrIO;
+            sg->openRef   = hpb.ioParam.ioRefNum;
+            sg->openIndex = i;
+        }
+
+        rel  = offset - sg->start[i];
+        take = sg->size[i] - rel;
+        if (take > len)
+            take = len;
+
+        f.refNum = sg->openRef;
+        st = mac_file_read(&f, rel, out, take);
+        if (st != kMMOk)
+            return st;
+
+        out    += take;
+        offset += take;
+        len    -= take;
+    }
+    return kMMOk;
+}
+
+static void segs_reader(MMMacSegments *sg, MMReader *r)
+{
+    r->ctx  = sg;
+    r->size = sg->total;
+    r->read = segs_read;
+}
+
+/*
+ * Is this file a segment of the set we are gathering?
+ *
+ * THE IDENTIFIER IS THE WHOLE CHECK and the name is not part of it.  A
+ * candidate has to carry a 'bcm#', that record has to be of the same set
+ * — the same sixteen bytes and the same length of set — and its number
+ * has to be one we still want.  A file that fails any of those is passed
+ * over in silence, which is what makes walking somebody's folder safe:
+ * decision 39's rule, that the program may go and look when the check is
+ * one the wrong thing cannot pass.
+ *
+ * Names could not have done this even if the rule allowed it.  Apple's
+ * own segments are called "-2of5.part" in one set and "_02of15.part" in
+ * another, so there is no convention to derive.
+ */
+static int segment_here(short vRefNum, long dirID, ConstStr255Param name,
+                        MMMacWork *work, const MMNdifSegment *want,
+                        MMNdifSegment *got)
+{
+    MMMacFile rsrcFile;
+    MMReader  rsrcReader;
+    MMStatus  st;
+
+    if (!open_rsrc_fork(vRefNum, dirID, name, &rsrcFile, &rsrcReader))
+        return 0;
+    st = mm_ndif_find_segment(&rsrcReader, 0, rsrcReader.size,
+                              work->scratch, sizeof(work->scratch), got);
+    (void)mm_mac_close_file(rsrcFile.refNum);
+
+    if (st != kMMOk)
+        return 0;
+    return mm_ndif_seg_same_set(want, got);
+}
+
+/*
+ * How many entries of a folder are looked at before giving up.
+ *
+ * A bound rather than a hope: PBGetCatInfo by index walks whatever is
+ * there, and a user whose segments sit in a folder of two thousand files
+ * should get an answer rather than a Macintosh that appears to have
+ * stopped.  Missing the set is not a wrong answer — it is
+ * kMMFormatNDIFSegments, the same one a genuinely incomplete set gets,
+ * and the hint beside it says to put the segments in one folder.
+ */
+#define MM_SEG_SCAN_MAX  512
+
+/*
+ * Gather the set that segment 1 belongs to, out of the folder it is in.
+ *
+ * ONE FOLDER, and that is a decision rather than a limitation.  The
+ * driver reads a mount through ONE host disk at composed device offsets,
+ * so a set spread over two volumes could not be described by one map at
+ * all; scanning only the folder the first segment is in makes that
+ * impossible by construction rather than by a check that could be
+ * forgotten, and it is also where a user keeps them.
+ *
+ * Each one found is opened, walked for its runs, and CLOSED — see
+ * MMMacSegments for why nothing here holds more than one file open.  The
+ * runs are appended to cap->host in SEGMENT ORDER, which is the whole of
+ * what a segmented image costs the map: the result is one
+ * MMFileExtentList over one disk, and mm_compose_map does not know that
+ * the bytes came out of five files.
+ */
+static MMStatus gather_segments(MMCapture *cap, MMMacWork *work,
+                                const MMHostVol *hv, const MMDevice *dev,
+                                const MMHfsGeometry *geom,
+                                MMCaptureRoute route)
+{
+    MMMacSegments *sg = work->segs;
+    CInfoPBRec     ci;
+    Str63          nm;
+    uint16_t       found = 1, i;
+    short          index;
+
+    if (sg == 0)
+        return kMMErrNoSpace;
+    if (cap->info.ndifSeg.count < 2u
+        || cap->info.ndifSeg.count > MM_MAX_SEGMENTS
+        || cap->info.ndifSeg.number != 1u)
+        return kMMErrUnsupported;
+
+    mm_zero(sg, (uint32_t)sizeof(*sg));
+    sg->vRefNum = cap->vRefNum;
+    sg->dirID   = cap->dirID;
+    sg->count   = cap->info.ndifSeg.count;
+    sg->id      = cap->info.ndifSeg;
+
+    /* Segment 1 is the file the user picked and is already open. */
+    pstr_copy(sg->name[0], cap->name, 63);
+    sg->size[0] = cap->fileBytes;
+
+    for (index = 1; index <= MM_SEG_SCAN_MAX && found < sg->count; index++) {
+        MMNdifSegment got;
+
+        nm[0] = 0;
+        ci.hFileInfo.ioCompletion = 0;
+        ci.hFileInfo.ioNamePtr    = nm;
+        ci.hFileInfo.ioVRefNum    = cap->vRefNum;
+        ci.hFileInfo.ioDirID      = cap->dirID;
+        ci.hFileInfo.ioFDirIndex  = index;
+        if (PBGetCatInfoSync(&ci) != noErr)
+            break;                     /* the end of the folder */
+        /* A folder is not a segment, and neither is the file we already
+           have -- compared by file NUMBER, which is what identifies a
+           file on a volume, rather than by name. */
+        if ((ci.hFileInfo.ioFlAttrib & 0x10) != 0)
+            continue;
+        if ((uint32_t)ci.hFileInfo.ioDirID == cap->fileID)
+            continue;
+
+        if (!segment_here(cap->vRefNum, cap->dirID, nm, work, &sg->id, &got))
+            continue;
+        /* A number we already have is a DUPLICATE, and taking the second
+           one would put the same bytes in the stream twice.  The first
+           one found wins and the rest are passed over, which cannot be
+           wrong about which is right -- both claim to be the same segment
+           of the same image, and nothing here can tell a copy from the
+           original. */
+        if (got.number < 1u || got.number > sg->count)
+            continue;
+        if (sg->name[got.number - 1u][0] != 0)
+            continue;
+
+        pstr_copy(sg->name[got.number - 1u], nm, 63);
+        sg->size[got.number - 1u] = (uint32_t)ci.hFileInfo.ioFlLgLen;
+        found++;
+    }
+
+    /*
+     * A set with a hole in it does not mount, and this is decision 19
+     * arriving through a folder: the alternative is a volume that lists
+     * its directory and reads nothing past the missing segment.
+     */
+    for (i = 0; i < sg->count; i++) {
+        if (sg->name[i][0] == 0 || sg->size[i] == 0) {
+            cap->info.refused = kMMFormatNDIFSegments;
+            return kMMErrUnsupported;
+        }
+    }
+
+    /*
+     * Where each one begins in the concatenation, and how long the whole
+     * of it is.  Bounded at 2 GB like every other offset here.
+     */
+    sg->total = 0;
+    for (i = 0; i < sg->count; i++) {
+        if (sg->size[i] > MM_MAX_IMAGE_BYTES - sg->total)
+            return kMMErrRange;
+        sg->start[i] = sg->total;
+        sg->total   += sg->size[i];
+    }
+
+    /*
+     * And the runs, in segment order, appended into the one extent list
+     * the compose will use.  Segment 1's are already there -- the capture
+     * walked them before it knew there were others -- so this starts at
+     * the second and continues the list.
+     */
+    for (i = 1; i < sg->count; i++) {
+        HParamBlockRec hpb;
+        FCBPBRec       fcb;
+        MMCapture     *one = cap;
+        short          saveRef = cap->file.refNum;
+        uint32_t       saveBytes = cap->fileBytes;
+        uint32_t       saveID = cap->fileID;
+        MMFileExtentList before;
+        MMStatus       st;
+        uint32_t       k;
+
+        hpb.ioParam.ioCompletion = 0;
+        hpb.ioParam.ioNamePtr    = (StringPtr)sg->name[i];
+        hpb.ioParam.ioVRefNum    = cap->vRefNum;
+        hpb.fileParam.ioDirID    = cap->dirID;
+        hpb.ioParam.ioPermssn    = fsRdPerm;
+        hpb.ioParam.ioMisc       = 0;
+        if (PBHOpenSync(&hpb) != noErr)
+            return capture_fail(cap, hpb.ioParam.ioResult, kMMErrIO);
+
+        one->file.refNum = hpb.ioParam.ioRefNum;
+        fcb.ioNamePtr = 0;
+        fcb.ioVRefNum = 0;
+        fcb.ioRefNum  = one->file.refNum;
+        fcb.ioFCBIndx = 0;
+        if (PBGetFCBInfoSync(&fcb) != noErr) {
+            (void)mm_mac_close_file(one->file.refNum);
+            one->file.refNum = saveRef;
+            return capture_fail(cap, fcb.ioResult, kMMErrIO);
+        }
+        one->fileBytes = (uint32_t)fcb.ioFCBEOF;
+        one->fileID    = (uint32_t)fcb.ioFCBFlNm;
+
+        /*
+         * A segment that is on a DIFFERENT VOLUME cannot be in this map:
+         * every offset in it is a block address on one disk.  It cannot
+         * normally happen -- the scan only ever looked in one folder --
+         * and it is checked anyway, because the cost is a comparison and
+         * the failure is somebody else's blocks.
+         */
+        if (fcb.ioFCBVRefNum != cap->hostVRefNum) {
+            (void)mm_mac_close_file(one->file.refNum);
+            one->file.refNum = saveRef;
+            return kMMErrUnsupported;
+        }
+
+        before = cap->host;
+        st = host_file_runs(cap, work, hv, dev, geom, route);
+        (void)mm_mac_close_file(one->file.refNum);
+        one->file.refNum = saveRef;
+        one->fileBytes   = saveBytes;
+        one->fileID      = saveID;
+        if (st != kMMOk)
+            return st;
+
+        /*
+         * host_file_runs describes ONE FILE, so its offsets start at
+         * zero.  Sliding them to where this segment begins in the
+         * concatenation, and appending to what was there, is the whole
+         * of the arithmetic -- and it is what makes the claim exact:
+         * segments are just more extents.
+         */
+        if (before.count + cap->host.count > MM_MAX_EXTENTS)
+            return kMMErrFragmented;
+        if (cap->host.totalBytes != sg->size[i])
+            return kMMErrCorrupt;
+
+        for (k = 0; k < cap->host.count; k++) {
+            MMFileExtent e = cap->host.extent[k];
+
+            e.fileOffset += sg->start[i];
+            before.extent[before.count] = e;
+            before.count++;
+        }
+        before.totalBytes += cap->host.totalBytes;
+        cap->host = before;
+    }
+
+    if (cap->host.totalBytes != sg->total)
+        return kMMErrCorrupt;
+    return kMMOk;
+}
+
 static MMStatus capture_image(short vRefNum, long dirID,
                               ConstStr255Param name, MMMacWork *work,
                               MMCapture *cap, MMCueSheet *sheet,
@@ -1380,6 +1723,63 @@ static MMStatus capture_image(short vRefNum, long dirID,
                              haveRsrc ? &rsrcReader : (const MMReader *)0,
                              work->scratch, sizeof(work->scratch),
                              &work->detect, &cap->info);
+
+        /*
+         * THE IMAGE ARRIVED IN PIECES, and this is where they are put
+         * back together.
+         *
+         * Detection has just read a block map that is right about a
+         * longer stream than this file holds, and a 'bcm#' saying which
+         * segment of which set the file is — so the answer is not that
+         * the image is damaged, it is that the rest of it is in the
+         * folder.  The set is gathered, its runs are appended to this
+         * one's in segment order, and detection is asked AGAIN through a
+         * reader over the concatenation.
+         *
+         * The second pass is the ordinary NDIF path over an ordinary
+         * NDIF: the container, the file system, the size and the write
+         * verdict all come out of the same code that reads an image
+         * nobody cut up, because a segmented image IS that image with
+         * its data fork cut up.  There is no segmented branch below
+         * this.
+         *
+         * The resource fork is segment 1's throughout, which is where
+         * the block map is and the only place it ever is.
+         */
+        if (st == kMMErrUnsupported
+            && cap->info.refused == kMMFormatNDIFSegments
+            && work->segs != 0) {
+            MMStatus gs = gather_segments(cap, work, &hv, &dev, &geom,
+                                          route);
+
+            if (gs == kMMOk) {
+                MMReader whole;
+
+                segs_reader(work->segs, &whole);
+                mm_zero(&cap->info, (uint32_t)sizeof(cap->info));
+                st = mm_detect_forks(&whole,
+                                     haveRsrc ? &rsrcReader
+                                              : (const MMReader *)0,
+                                     work->scratch, sizeof(work->scratch),
+                                     &work->detect, &cap->info);
+                /*
+                 * Whatever came of it, no segment stays open: the file
+                 * held open for the length of a mount is segment 1, the
+                 * one the panel picked, and it was never closed.  The
+                 * rest have only their locked bit, which is stated in
+                 * OPEN_ITEMS.md rather than left to be discovered.
+                 */
+                segs_close(work->segs);
+                if (st == kMMOk && cap->info.ndifSeg.count == 0)
+                    cap->info.ndifSeg = work->segs->id;
+            } else if (gs != kMMErrNoSpace) {
+                /* The set is incomplete, or on two volumes, or in more
+                   runs than a map holds.  gather_segments has named it
+                   where it had a name to give. */
+                segs_close(work->segs);
+                st = gs;
+            }
+        }
 
         if (haveRsrc)
             (void)mm_mac_close_file(rsrcFile.refNum);

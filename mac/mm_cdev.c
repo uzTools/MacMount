@@ -2620,6 +2620,35 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
             pan->work.bigNodeLen = 0;
         }
     }
+
+    /*
+     * THE IMAGE ARRIVED IN PIECES, and the same shape answers it: the
+     * capture refused by name, we find out what it wanted, and we ask
+     * again once with the room it needed.
+     *
+     * Decision 38's pattern, for decision 38's reason.  The workspace a
+     * segmented image is gathered in is about 1.5 KB — names, sizes and
+     * offsets for up to MM_MAX_SEGMENTS files — and almost no image is
+     * segmented, so a visit that never meets one never allocates it.
+     * Out of the APPLICATION heap, where the panel's own storage is, so
+     * the system heap and the mounts it holds pay nothing at all
+     * (decision 42).
+     *
+     * Once, and not in a loop: the second capture either gathers the set
+     * or reports what is missing, and there is no third answer.
+     */
+    if (status != kMMOk
+        && pan->cap.info.refused == kMMFormatNDIFSegments
+        && pan->work.segs == 0) {
+        mm_mac_capture_close(&pan->cap);
+        pan->work.segs = (MMMacSegments *)NewPtr((Size)sizeof(MMMacSegments));
+        if (pan->work.segs != 0) {
+            status = mm_mac_capture(vRefNum, dirID, name,
+                                    &pan->work, &pan->cap, kMMRouteAsk);
+            DisposePtr((Ptr)pan->work.segs);
+            pan->work.segs = 0;
+        }
+    }
     return status;
 }
 

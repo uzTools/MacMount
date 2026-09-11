@@ -2311,6 +2311,7 @@ static void run(void)
      * after meeting such a volume.  mm_mac.h has why.
      */
     static uint8_t   bigNode[MM_BT_NODE_MAX];
+    static MMMacSegments segs;
     /*
      * The container's own map, rebuilt here rather than kept in the
      * capture: this is the only caller that wants it, and a copy carried
@@ -2363,6 +2364,12 @@ static void run(void)
 
     work.bigNode    = bigNode;
     work.bigNodeLen = (uint32_t)sizeof(bigNode);
+    /* And the room a segmented image is gathered in.  A static here
+       where the panel allocates one on demand: MMProbe is an ordinary
+       application with an ordinary heap, and a probe that could not
+       mount what the panel mounts would be measuring the wrong
+       program. */
+    work.segs       = &segs;
 
     /*
      * Everything from here to the composed map is mm_mac_capture, which

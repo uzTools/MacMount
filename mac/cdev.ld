@@ -36,22 +36,71 @@ SECTIONS
      * good kind of limit to meet — a future change that breaks this
      * layout breaks the build and says so.
      *
-     * So the pieces are laid out by who calls whom, nearest first:
+     * So the pieces are laid out BY THE CALL GRAPH, and the rule that
+     * came out of it is not the obvious one:
      *
      *   the entry stub    at byte zero, where the Control Panel calls
+     *   the drag patches  kept together and kept early: everything in
+     *                     .text.patch is addressed PC-relative from the
+     *                     patch code
      *   mm_cdev           so that one branch reaches it
      *   mm_text           called by the panel and by everything else
-     *   mm_runtime        memcpy and memset, which the compiler emits
-     *                     calls to from anywhere, including from a plain
-     *                     struct assignment
-     *   the constants     named by everything, so: in the middle
-     *   mm_mac            called by the panel, calls the core
-     *   the core parsers  called by mm_mac, and by each other
+     *   the leaf parsers  the ones NOTHING above the core branches to by
+     *                     name — reached through mm_detect and
+     *                     mm_build_map, which are in the last group
+     *   mm_mac            here, in the MIDDLE OF THE CORE, and the
+     *                     paragraph below is why
+     *   mm_runtime        memcpy, memset, and __udivsi3 — which the
+     *                     extent map needs on every block lookup
+     *   the constants     named from everywhere
+     *   the rest of the core
      *
-     * Nothing then calls anything more than about 27 KB away, against a
-     * limit of 32767, so there is room to grow before this has to be
-     * thought about again — and when it does, it will be a failed link
-     * naming the two things that ended up too far apart.
+     * WHY mm_mac IS IN THE MIDDLE OF THE CORE RATHER THAN IN FRONT OF
+     * IT.  It branches by name into thirteen of the core's objects —
+     * mm_detect, mm_build_map, both map builders, the two catalogs, the
+     * B-tree, the cue parser — so it has to be within 32767 bytes of
+     * essentially all of the core at once.  In front of the core it is
+     * within reach of the near end and not the far end, and there is no
+     * arrangement of the core itself that fixes that: what fixes it is
+     * putting seven kilobytes of parsers that mm_mac does NOT call in
+     * front of mm_mac, which moves it in far enough to see both ends.
+     *
+     * HOW THIS WAS ARRIVED AT, because it looks arbitrary and is not.
+     * The layout that stood here for a long time put mm_runtime and the
+     * constants early — a third of the way in — and said there was room
+     * to grow and that the growth would arrive as a failed link naming
+     * the two things too far apart.  It did:
+     *
+     *   mm_map.c:(.text.mm_map_locate+0xa0): relocation truncated to
+     *   fit: R_68K_PC16 against symbol `__udivsi3'
+     *
+     * at 32776 bytes against the limit of 32767 — NINE BYTES over,
+     * which says the layout was at fault rather than whatever landed
+     * last.  Centring the shared pieces fixed that and uncovered the
+     * real constraint, which was mm_mac's reach into the core, 313
+     * bytes over in its turn.
+     *
+     * THE MARGIN, MEASURED RATHER THAN ESTIMATED.  The largest
+     * PC-relative displacement in the cdev as it stands is **31476
+     * bytes**, from mm_mac_container_map to mm_build_map_udif, against
+     * the 32767 the instruction set allows: 1291 bytes of headroom.  It
+     * is read straight off the disassembly —
+     *
+     *   m68k-apple-macos-objdump -d build/m68k/cdev_at_0.elf
+     *
+     * and the biggest `%pc@(...)` or `bsrw` displacement in it is the
+     * number.  Worth re-measuring rather than re-deriving whenever this
+     * is touched.
+     *
+     * AND THE CEILING, which no layout gets past: everything shared has
+     * to be within 32767 of both ends at once, so a -mpcrel code
+     * resource on a 68000 stops at about 64 KB however it is arranged.
+     * This one is 57438 bytes with the drag sender and 53000 without.
+     * That is decision 34's question asked about the panel's CODE rather
+     * than about the system heap — and the panel is not system heap
+     * (decision 43), so what runs out here is addressing range and
+     * nothing else.  Shrinking the panel buys no mounts; it buys the
+     * next feature somewhere to go.
      */
     .text : {
         *(.text.cdeventry)      /* the entry branch, first, always */
@@ -67,11 +116,39 @@ SECTIONS
            written once silently covers .text alone, which is empty. */
         *mm_cdev.o(.text .text.*)
         *mm_text.o(.text .text.*)
+        /*
+         * The parsers NOTHING above the core branches to by name.  They
+         * are reached through mm_detect and mm_build_map, which are
+         * themselves in the group below, so they may sit at arm's length
+         * from the panel — and putting them here is what pushes mm_mac
+         * far enough in to reach the other end of the core.
+         */
+        *mm_apm.o(.text .text.*)
+        *mm_dart.o(.text .text.*)
+        *mm_dart_rle.o(.text .text.*)
+        *mm_dc42.o(.text .text.*)
+        *mm_iso9660.o(.text .text.*)
+        *mm_macbinary.o(.text .text.*)
+        *mm_mfs.o(.text .text.*)
+        *mm_nrg.o(.text .text.*)
+        *mm_pool.o(.text .text.*)
+        *mm_segs.o(.text .text.*)
+        *mm_transfer.o(.text .text.*)
+        *mm_shadow.o(.text .text.*)
+        *mm_merge.o(.text .text.*)
+        *mm_mac.o(.text .text.*)
         *mm_runtime.o(.text .text.*)
         *(.rodata .rodata.*)
-        *mm_mac.o(.text .text.*)
-        *(EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o) .text
-          EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o) .text.*)
+        *(EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o
+                       *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
+                       *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
+                       *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
+                       *mm_merge.o) .text
+          EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o
+                       *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
+                       *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
+                       *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
+                       *mm_merge.o) .text.*)
     }
 
     /*
