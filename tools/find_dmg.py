@@ -52,13 +52,28 @@ repeating it.
   it returns holds at least one `.dmg` and no request is spent on an item
   that has none.  Use `--scan 'format:dmg' --rows 900`.
 
-  *What it has said so far: 20 items, 20 files, **none** addressable* —
-  16 zlib, one ADC, and three that are not UDIF at all.  That is 22 real
-  `.dmg` files asked across every attempt here and not one of them
-  uncompressed, which is what the format's defaults predict and is not
-  yet anywhere near an absence proof.  Resume with `--skip`, and note
-  that the ADC one is worth remembering: it is Apple's own old codec, so
-  a `.dmg` from 2002 is no likelier to be readable than one from today.
+  *And it is not a census.*  `format:dmg` matches **20 items in the whole
+  Archive**, while a file inside one of them is labelled `format: dmg` in
+  its own metadata — so the item-level index misses nearly every `.dmg`
+  there is, and a scan of it that came back empty would have established
+  nothing.  All 20 were compressed: 16 zlib, one ADC, three not UDIF at
+  all.  The ADC one is worth remembering — that is Apple's own old codec,
+  so a `.dmg` from 2002 is no likelier to be readable than one from
+  today.
+
+- **`collection:tucows AND subject:macintosh`, 2000 of its 5180 items**,
+  filtered by this script's own extension test rather than by the format
+  index.  **Nine `.dmg` files in two thousand items**, seven of them
+  UDIF and every one compressed.  That number is the finding: the
+  Macintosh collections are `.sit`, `.hqx` and `.bin`, because a `.dmg`
+  is an OS X-era file and they hold pre-OS X software.
+
+  **So the archives may be the wrong place by construction, and the next
+  search should weigh that before it spends a night.**  An UNCOMPRESSED
+  UDIF is what somebody MAKES — Disk Utility's "read/write", `hdiutil
+  convert -format UDRW`, a CD mastered as UDTO — and what gets uploaded
+  is what got distributed, which is the compressed kind.  A sample may be
+  likelier to come from a person with a Macintosh than from a search.
 """
 
 import argparse
@@ -334,6 +349,11 @@ def main():
 
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         jobs = []
+        # Said before the wait rather than after it: two thousand items is
+        # several minutes of metadata before the first file is asked, and a
+        # run that printed nothing until then looked stopped.
+        print("== asking %d items what they hold" % len(items))
+        sys.stdout.flush()
         for item, cands, err in pool.map(one_item, items):
             if err is not None:
                 print("%s: %s" % (item, err), file=sys.stderr)

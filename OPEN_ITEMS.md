@@ -259,6 +259,17 @@ the case where every chunk happens to be raw.
 looks for one in three range requests a file, and its header records
 where it has already looked.
 
+*And what the looking has established so far is where NOT to look.*
+Two thousand items of the Internet Archive's tucows Macintosh collection
+hold nine `.dmg` files between them, all compressed: a `.dmg` is an OS
+X-era file and the vintage collections hold pre-OS X software. The
+deeper reason is that an uncompressed UDIF is something a person MAKES —
+Disk Utility's "read/write", `hdiutil convert -format UDRW`, a CD
+mastered as UDTO — while what gets uploaded is what got distributed,
+which is the compressed kind. So this may close faster from somebody's
+own machine than from a search, and a session that spends a night
+scanning has been warned by the one before it.
+
 ### 2.25 No real NDIF of a partitioned disk
 
 A chunk map is narrowed to a partition by `mm_map_window` and mounts, at
