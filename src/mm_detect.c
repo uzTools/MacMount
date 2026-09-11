@@ -1306,6 +1306,45 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
 }
 
 /*
+ * A volume that does not fit the bytes behind it, named where the name is
+ * true.
+ *
+ * The refusal itself is decision 19 and is not in question.  What differs
+ * is what the user can do about it, and for one kind of file there is
+ * something: a CD ripped ONE FILE PER TRACK, where the disc's tracks
+ * share a single ISO 9660 volume — every CD-i and Video CD does — so the
+ * file in front of us is a piece of the volume rather than a broken one.
+ * Its tracks carry their own pregaps, so joining them is the disc.
+ *
+ * Two things have to be true before saying so, and each rules out a file
+ * the sentence would be false about.
+ *
+ * A TRACK FRAMING, because a flat image whose volume overruns it is a
+ * file that lost its tail, and sending its holder to look for other
+ * tracks is a sentence about a disc they have not got.
+ *
+ * And the WHOLE FILE rather than a window somebody claimed.  A window is
+ * a claim — a cue sheet's track, a Nero chunk chain's — and a volume
+ * running past one says the claim was wrong at least as often as it says
+ * the disc is bigger: a sheet belonging to another pressing starts its
+ * track in the right place and stops it early, which is decision 30a's
+ * case and is not this one.  The bytes cannot tell those apart, so only
+ * the file that IS the track gets the name.
+ */
+static void name_span_refusal(const MMReader *r, uint32_t base,
+                              uint32_t avail, MMImageInfo *info)
+{
+    if (info->refused != kMMFormatUnknown)
+        return;
+    if (base != 0 || avail != r->size)
+        return;
+    if (info->container == kMMContainerRaw2352
+     || info->container == kMMContainerRaw2448
+     || info->container == kMMContainerRaw2336)
+        info->refused = kMMFormatTrackSpans;
+}
+
+/*
  * Where a partition entry says its bytes are, in volume bytes, and
  * clamped to what the image actually holds.
  *
@@ -1600,8 +1639,10 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
      * saying is that the file is too small: an NDIF has every byte the
      * disc had, stored so that we cannot address them.
      */
-    if (info->fsBytes > info->payloadBytes)
+    if (info->fsBytes > info->payloadBytes) {
+        name_span_refusal(r, base, avail, info);
         return kMMErrRange;
+    }
 
     return kMMOk;
 }
@@ -1841,6 +1882,10 @@ MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
             && info->sectorSize != candidate[i])
             attempt = kMMErrNotFound;   /* not the sector form it claimed */
         else if (attempt == kMMOk && info->fsBytes > info->payloadBytes)
+            /* Unnamed unless the sheet's track IS the whole file, which
+               name_span_refusal decides and this does not: a window is a
+               claim, and a volume running past one accuses the sheet as
+               readily as the disc. */
             attempt = kMMErrRange;      /* the volume does not fit in it  */
 
         if (attempt == kMMOk) {

@@ -186,6 +186,15 @@ const char *mm_format_text(MMFormatId id)
     case kMMFormatMode2Form2:
         return "Mode 2 Form 2 CD track, not supported";
     /*
+     * The volume is bigger than the track it was found in, which on a
+     * CD-i or Video CD means the disc's tracks share one volume and this
+     * file is one of them.  "Runs past its end" rather than "does not
+     * fit": the file is not too small for what it holds, it is a piece of
+     * something longer, and the hint under it says what to do.
+     */
+    case kMMFormatTrackSpans:
+        return "CD track: the volume runs past its end";
+    /*
      * "This Macintosh cannot" rather than "MacMount cannot": nothing on a
      * System 6 machine reads UDF and nothing below Mac OS 8.5 does
      * either, so a user who went looking for an extension would not find
@@ -264,6 +273,16 @@ const char *mm_format_hint_text(MMFormatId id)
        made per session, because no drive hands over a lead-in. */
     case kMMFormatNRGSessions:
         return "Rip the session you want on its own.";
+    /*
+     * And the way out of a disc ripped one file per track, which is the
+     * whole reason this one has a name.  The tracks of such a disc carry
+     * their own pregaps, so their bytes concatenated are the disc to the
+     * sector, and the joined file mounts by the path that is already
+     * here — measured on a real Video CD, `VERIFIED.md`.  Nothing here
+     * does the joining: `OPEN_ITEMS.md` part 1.
+     */
+    case kMMFormatTrackSpans:
+        return "Join the disc's tracks into one file: that is the volume.";
     default:
         return "";
     }

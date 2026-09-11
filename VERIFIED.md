@@ -1142,6 +1142,19 @@ pregap is inside the files and the three concatenated ARE the disc.
 track 1 alone returns `kMMErrRange` with `fsBytes` 148934656 against
 `payloadBytes` 89241600.
 
+**And track 1 on its own is refused BY NAME**, which is what a user
+holding a split rip actually meets. `mm_detect` over the real file —
+`1240f865…3236`, unchanged — returns `kMMErrRange` with
+`refused` = `kMMFormatTrackSpans`, so the panel says *"CD track: the
+volume runs past its end"* and under it *"Join the disc's tracks into
+one file: that is the volume."* in place of *"Image is over 2 GB, or its
+sizes disagree"*, which is what it said before and is a sentence with no
+way out in it. The name is set only for a track framing and only when
+the whole file is the track: a cue sheet's window is a claim, and a
+volume running past one accuses the sheet as readily as the disc
+(decision 30a). `bigdisk_xa.bin` and `imac-cards-casino.bin` still
+detect `kMMOk` with no refusal on them, read the same way.
+
 **What says the join is the DISC and not merely the right length** is a
 structure on the far side of the seam. `AVSEQ01.DAT`, in `MPEGAV`,
 begins at logical block 43755 — 180 past the end of track 1 — and the

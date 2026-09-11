@@ -145,6 +145,59 @@ void test_detect(void)
     CHECK_EQ(info.fs, kMMFSISO9660);
     CHECK_STR(info.volName, "MACMOUNT TEST");
 
+    /*
+     * A CD TRACK WHOSE VOLUME RUNS PAST IT — a disc ripped one file per
+     * track.  Every CD-i and Video CD carries one ISO 9660 volume across
+     * all of the disc's tracks, so track 1 on its own holds a volume
+     * longer than itself: Seasons Greetings declares 72722 sectors and
+     * its track 1 holds 43575 (`VERIFIED.md`).  Cutting whole sectors off
+     * a track that mounts is that file, in miniature.
+     *
+     * Refused, which is decision 19 and was always so, and refused BY
+     * NAME, which is the new part: the way out is one no user could guess
+     * from a sentence about sizes, since the disc's tracks carry their own
+     * pregaps and concatenating them IS the disc.
+     */
+    {
+        MemImage img;
+        MMReader r;
+        uint8_t  scratch[MM_SCRATCH_MIN];
+        uint8_t *data;
+        uint32_t full;
+
+        data = fixture_load("cd_mode1_2352.bin", &full);
+        if (data) {
+            img.data = data; img.len = full - 4u * 2352u; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info),
+                     kMMErrRange);
+            CHECK_EQ(info.container, kMMContainerRaw2352);
+            CHECK_EQ(info.fs, kMMFSISO9660);
+            CHECK(info.fsBytes > info.payloadBytes);
+            CHECK_EQ(info.refused, kMMFormatTrackSpans);
+            /* The name is only worth having for the line under it. */
+            CHECK(strlen(mm_format_hint_text(info.refused)) > 0);
+            free(data);
+        }
+
+        /*
+         * And the same arithmetic on a FLAT image is not named, because
+         * the sentence would not be true of it: 2048-byte sectors are not
+         * a track, so a volume running past the file is a file that lost
+         * its tail, and its holder has no other tracks to go and join.
+         */
+        data = fixture_load("iso_basic.iso", &full);
+        if (data) {
+            img.data = data; img.len = full - 4u * 2048u; img.reads = 0;
+            mem_reader(&img, &r);
+            CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info),
+                     kMMErrRange);
+            CHECK_EQ(info.container, kMMContainerRaw);
+            CHECK_EQ(info.refused, kMMFormatUnknown);
+            free(data);
+        }
+    }
+
     /* ---- Mode 2 Form 1: the same volume, eight bytes further in. ----
      *
      * The three fixtures below are the SAME ISO wrapped three ways, so
@@ -1355,6 +1408,16 @@ void test_detect_cue(void)
                                   &sheet), kMMOk);
             CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
                                    &g_dw, &track, NULL, &info), kMMErrRange);
+            /*
+             * And NOT named a track whose volume spans the disc, which
+             * the same arithmetic is called flat.  A sheet is a claim
+             * about where a track stops, so a window too short for the
+             * volume is as likely to be a sheet from another pressing —
+             * this one is — and "join the disc's tracks" would be advice
+             * about the wrong file.  The panel says the sheet is not this
+             * disc, and names the track only if flat detection agrees.
+             */
+            CHECK_EQ(info.refused, kMMFormatUnknown);
             free(data);
         }
     }
@@ -1388,6 +1451,11 @@ void test_detect_cue(void)
                measured in the size the sheet declared would be short by
                one sector in every twenty-five. */
             CHECK_EQ(sector, 2448);
+            /* The 2352 attempt found a volume that ran past its window
+               and would be named a spanning track if the name were kept
+               where it is found; the file mounts, so it carries no
+               refusal at all. */
+            CHECK_EQ(info.refused, kMMFormatUnknown);
             free(data);
         }
     }

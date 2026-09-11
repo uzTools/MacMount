@@ -460,6 +460,26 @@ typedef enum {
      */
     kMMFormatMode2Form2,    /* Mode 2 Form 1's sibling: 2324-byte payload   */
     /*
+     * A CD track whose volume is longer than the track holding it.
+     *
+     * Every CD-i and Video CD carries ONE ISO 9660 volume across all of
+     * the disc's tracks, so ripped one file per track — which is how the
+     * Internet Archive has them — the volume does not fit its data track
+     * and decision 19 refuses it.  The refusal is right: the alternative
+     * mounts, lists its directory and reads nothing past the end of track
+     * 1.  What the NAME buys is the way out, which no user could guess
+     * from "its sizes disagree" — the pregaps are inside the track files,
+     * so the files concatenated ARE the disc and the join mounts.
+     * Measured on a real Video CD; `OPEN_ITEMS.md` part 1 is why the
+     * program does not do that joining itself.
+     *
+     * Set only for a track framing — 2352, 2448, 2336.  A flat image
+     * whose volume overruns it is a truncated file rather than a disc
+     * with more tracks, and telling its holder to go and find the others
+     * would be a sentence about somebody else's disc.
+     */
+    kMMFormatTrackSpans,    /* a volume longer than the track holding it   */
+    /*
      * UDF, which is what a packet-written CD-RW carries and what a DVD
      * carries.  Named rather than mounted: it is a different file system
      * with no support anywhere below Mac OS 8.5 and none at all on the

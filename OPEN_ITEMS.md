@@ -374,6 +374,15 @@ anybody noticing.
   run. This is the answer a fragmented image gets from the Finder rather
   than from us, arriving on the other axis.
 
+  *So the refusal names the join, which is the whole of what this program
+  does about such a disc.* `kMMFormatTrackSpans`: "CD track: the volume
+  runs past its end", and under it "Join the disc's tracks into one file:
+  that is the volume." Before it the user got "Image is over 2 GB, or its
+  sizes disagree" — true, and with no way out in it. Named only for a
+  track framing, and only when the whole file is the track: a cue sheet's
+  window is a claim, and a volume running past one accuses the sheet as
+  readily as the disc (decision 30a).
+
   **And what the spanning capture would add past that join is the half
   nobody can use.** Everything a Macintosh reads on that disc is inside
   track 1: `SILENT.MOV`, a Director file, a QuickTime installer.
