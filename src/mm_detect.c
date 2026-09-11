@@ -756,15 +756,6 @@ static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
        it is its whole block-length table, 148 bytes on a 1.4 MB disk. */
     uint32_t head = (avail < 192u) ? avail : 192u;
 
-    if (avail >= 512u
-        && r->read(r->ctx, base + avail - 512u, scratch, 512u) == kMMOk
-        && mm_eq(scratch, "koly", 4)) {
-        /* UDIF keeps its block map in a trailer, so the last 512 bytes are
-           where a .dmg says what it is. */
-        info->refused = kMMFormatUDIF;
-        return kMMErrUnsupported;
-    }
-
     if (r->read(r->ctx, base, scratch, head) != kMMOk)
         return kMMErrNotFound;
 
@@ -918,6 +909,81 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
        what the mount compares its own compilation against. */
     info->ndifVolumeBytes = map->totalBytes;
     info->ndifMapInDataFork = (uint8_t)(inDataFork ? 1 : 0);
+    return kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
+/* UDIF                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * UDIF — what `hdiutil` writes — asked before the container is, and for
+ * the reason NDIF is: its block map is not in the bytes the volume is in.
+ *
+ * It has to be asked first and it cannot be asked at the front of the
+ * file.  An uncompressed `.dmg` BEGINS with the disk it holds, so the
+ * container probe would find whatever that disk begins with — a raw
+ * image, a partition map, an ISO — and expose the trailer, the property
+ * list and every gap as volume bytes.  What says it is a UDIF is 512
+ * bytes at the END, which is why this reads there first and nothing else
+ * here does.
+ *
+ * kMMErrNotFound is the ordinary answer for every file that is not one.
+ * kMMErrUnsupported is a UDIF this cannot address, named: a chunk needing
+ * a decoder, or a block map that will not read.
+ */
+static MMStatus detect_udif(const MMReader *r, uint32_t base, uint32_t avail,
+                            uint8_t *buf, MMExtentMap *map, MMImageInfo *info)
+{
+    MMUdifTrailer koly;
+    MMFormatId    refused = kMMFormatUnknown;
+    MMStatus      st;
+
+    if (avail < MM_UDIF_KOLY_BYTES)
+        return kMMErrNotFound;
+    if (r->read(r->ctx, base + avail - MM_UDIF_KOLY_BYTES, buf,
+                MM_UDIF_KOLY_BYTES) != kMMOk)
+        return kMMErrNotFound;
+
+    st = mm_udif_parse_koly(buf, MM_UDIF_KOLY_BYTES, &koly);
+    if (st == kMMErrNotFound)
+        return kMMErrNotFound;
+    if (st != kMMOk) {
+        /* A trailer that says 'koly' and then contradicts itself.  Named
+           as a UDIF, because that is what the file says it is, and a
+           damaged one of a format we read is a different thing to say
+           than "not a disk image". */
+        info->refused = kMMFormatUDIF;
+        return kMMErrUnsupported;
+    }
+
+    st = mm_udif_parse(r, base, avail, &koly, buf, MM_SCRATCH_MIN, map,
+                       &refused);
+    if (st != kMMOk) {
+        info->refused = (refused != kMMFormatUnknown) ? refused
+                                                      : kMMFormatUDIF;
+        return kMMErrUnsupported;
+    }
+
+    /*
+     * The container is settled, and so is the geometry: UDIF counts in
+     * 512-byte sectors, which is what the File Manager asks us for.
+     *
+     * payloadBytes is the VOLUME rather than what the file holds — the
+     * same place NDIF makes that field mean something slightly different,
+     * and for the same reason: a sparse image's chunks are shorter than
+     * the disk they describe, and saying otherwise here would refuse
+     * every one of them by the size check at the foot of detect_body.
+     */
+    info->container       = kMMContainerUDIF;
+    info->payloadOffset   = base;
+    info->payloadBytes    = map->totalBytes;
+    info->payloadSkew     = 0;
+    info->sectorSize      = MM_VBLOCK_BYTES;
+    info->dataOffset      = 0;
+    info->dataLength      = MM_VBLOCK_BYTES;
+    info->udifVolumeBytes = map->totalBytes;
+    info->udifFileBytes   = avail;
     return kMMOk;
 }
 
@@ -1173,7 +1239,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
 {
     MMExtentMap    *map = &work->map;
     MMPartitionMap *pm  = &work->parts;
-    int             isNdif;
+    int             isNdif, isUdif = 0, isChunked;
     MMStatus        st;
 
     /*
@@ -1191,7 +1257,22 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
     }
     isNdif = (st == kMMOk);
 
+    /*
+     * And then the other container whose map is outside the volume's own
+     * bytes.  Its trailer is at the END of the file, so this is the one
+     * question here that cannot be answered from the front — see
+     * detect_udif.
+     */
     if (!isNdif) {
+        st = detect_udif(r, base, avail, buf, map, info);
+        if (st == kMMErrUnsupported) {
+            info->denial = write_denial(info);
+            return st;
+        }
+        isUdif = (st == kMMOk);
+    }
+
+    if (!isNdif && !isUdif) {
         st = detect_container(r, base, avail, buf, work, info);
         if (st != kMMOk) {
             info->denial = write_denial(info);
@@ -1214,7 +1295,9 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
      * rather than a partition, and the refusal is the right answer until
      * something can narrow a multi-extent map to a window.
      */
-    if (!isNdif && read_partition_map(r, map, buf, pm) == kMMOk) {
+    isChunked = (isNdif || isUdif);
+
+    if (!isChunked && read_partition_map(r, map, buf, pm) == kMMOk) {
         uint16_t     chosen;
         MMImageInfo *whole = &work->whole;
 
@@ -1290,11 +1373,11 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
     info->denial = write_denial(info);
 
     /*
-     * An NDIF of a partitioned disk.  The partition map is read through
-     * the chunk map, which is the only way it could be found at all, and
-     * it is asked only once the file system probe has come back with
-     * nothing: a Disk Copy image of a floppy has no map and must not pay
-     * a read for the question.
+     * A chunked container of a partitioned disk — an NDIF or a `.dmg`.
+     * The partition map is read through the chunk map, which is the only
+     * way it could be found at all, and it is asked only once the file
+     * system probe has come back with nothing: a Disk Copy image of a
+     * floppy has no map and must not pay a read for the question.
      *
      * What happens then is what happens above for a flat container, by a
      * different route to the same place.  A flat container's window is
@@ -1304,7 +1387,7 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
      * map worth exposing — which is a statement about the disk rather
      * than about the format, and is why it kept its name.
      */
-    if (isNdif && info->fs == kMMFSUnknown
+    if (isChunked && info->fs == kMMFSUnknown
         && read_partition_map(r, map, buf, pm) == kMMOk) {
         uint32_t startBytes, lenBytes;
         uint16_t chosen;
@@ -1331,7 +1414,8 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
         }
 
         if (info->fs == kMMFSUnknown) {
-            info->refused = kMMFormatNDIFPartitioned;
+            info->refused = isNdif ? kMMFormatNDIFPartitioned
+                                   : kMMFormatUDIFPartitioned;
             return kMMErrUnsupported;
         }
     }

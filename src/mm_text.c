@@ -59,6 +59,10 @@ const char *mm_container_text(MMContainer c)
     /* "uncompressed" for DART's reason: the other kind is refused, and a
        user holding one has to be able to tell which they have. */
     case kMMContainerNDIF:       return "Disk Copy 6, uncompressed";
+    /* And the same word again, for the same reason and with more force:
+       an uncompressed `.dmg` is the unusual one, since everything a user
+       downloads is UDZO. */
+    case kMMContainerUDIF:       return "Apple .dmg, uncompressed";
     case kMMContainerRaw524:     return "524-byte tagged sectors";
     default:                     return "Unknown format";
     }
@@ -99,8 +103,20 @@ const char *mm_format_text(MMFormatId id)
         return "DART: RLE-compressed, cannot be mounted";
     case kMMFormatDARTBest:
         return "DART: LZH-compressed, cannot be mounted";
+    /*
+     * Three .dmg refusals, the shape DART's and NDIF's already have: an
+     * uncompressed one mounts, so a sentence with only the format in it
+     * would read as a statement about `.dmg` files rather than about this
+     * one.  Each says what stopped — a block map that will not read, a
+     * chunk needing a decoder, and a disk with no partition on it we can
+     * present.
+     */
     case kMMFormatUDIF:
+        return "Apple .dmg: its block map cannot be read";
+    case kMMFormatUDIFCompressed:
         return "Apple .dmg: compressed, not supported";
+    case kMMFormatUDIFPartitioned:
+        return "Apple .dmg: no partition to mount";
     /*
      * NDIF names the application rather than the format, because "NDIF"
      * is a word Apple never showed a user: the file came out of Disk Copy
@@ -191,6 +207,10 @@ const char *mm_format_hint_text(MMFormatId id)
        guess: this program does read Disk Copy 6 images. */
     case kMMFormatNDIFCompressed:
         return "Save it uncompressed: Disk Copy 6 can, and that mounts.";
+    /* And the same sentence for the same reason, naming the program that
+       is actually in front of somebody holding a .dmg. */
+    case kMMFormatUDIFCompressed:
+        return "Convert it to read/write: Disk Utility can.";
     default:
         return "";
     }

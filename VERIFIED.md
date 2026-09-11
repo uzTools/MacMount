@@ -75,6 +75,9 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
 | a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
+| an uncompressed UDIF: a `.dmg` compiled out of its property list | ✓ | ✓ | ✓ | ✓ and 7.0.1, 7.5.3, 8.1, 9.2.2 |
+| a 'mish' block map streamed out of base64, never held | ✓ | ✓ | ✓ | ✓ |
+| a UDIF refused by which chunk: compressed, unreadable map, partitioned | ✓ | ✓ | ✓ | ✓ compressed |
 | Apple's own Disk Copy 6.2 image, compiled and read through | ✓ | ✓ | — | ✓ |
 | an NDIF refused by which chunk: compressed, damaged map, partitioned | ✓ | ✓ | ✓ | · |
 | a fill extent: zeroes where the file has no bytes, and no read issued | ✓ | ✓ | ✓ | ✓ |
@@ -1389,6 +1392,70 @@ of the exposed volume against `hfs_800k.img`, and `window` checks
 extent in the middle of each — and byte by byte over the ones that cross
 a seam.  A real partitioned NDIF is what nobody here has
 (`OPEN_ITEMS.md` §2.25).
+
+### An uncompressed `.dmg`, on all five systems
+
+UDIF was out of scope from the first commit and is not any more
+(decision 46).  What runs is the same `.MacMount` and the same map;
+what is new is a block map read out of an XML property list at the end
+of the file.  Seven runs of the probe, every one mounting the volume and
+reading `MacMount 800K HFS fixture.` back out of `Read Me`.
+
+| tier | image | file bytes | extents | gaps | gap edges |
+|---|---|---|---|---|---|
+| System 6.0.8, Macintosh Plus, **1 MB** | `udif_raw_800k.dmg` | 6896 | 7 | 3 | 9 |
+| System 6.0.8, Macintosh Plus, **1 MB** | `udif_apm_hfs.dmg` | 9204 | 7 | 3 | 9 |
+| System 6.0.8, Macintosh Plus, **1 MB** | `udif_flat_800k.dmg` | 820636 | **1** | 0 | 0 |
+| System 7.0.1, same machine | `udif_raw_800k.dmg` | 6896 | 7 | 3 | 9 |
+| System 7.5.3, same machine | `udif_raw_800k.dmg` | 6896 | 7 | 3 | 9 |
+| Mac OS 8.1, Quadra 650 | `udif_raw_800k.dmg` | 6896 | 7 | 3 | 9 |
+| Mac OS 9.2.2, Power Macintosh G4 | `udif_raw_800k.dmg` | 6896 | 7 | 3 | 9 |
+
+Every one reports `volume blocks 1600`, `Test Volume`, 1570 blocks and
+`map agrees with the disk`; the G4 run says `host is HFS+` and `catalog
+is the source`, which is decision 37's other route carrying a container
+it has never seen.
+
+**The three fixtures are three different things.**  `udif_raw_800k.dmg`
+is sparse the way `hdiutil` writes one — the file is six kilobytes and
+the disk is 800K, because a run of zero sectors is a chunk with no bytes
+at all.  `udif_apm_hfs.dmg` is a partitioned disk in two regions that
+have to tile, with the volume cut out of the result by `mm_map_window`
+(M89).  And `udif_flat_800k.dmg` is the one that says why detection asks
+the END of a file first: its first 819200 bytes ARE the HFS volume, so
+anything reading the front finds a raw image and exposes the property
+list and the trailer as volume bytes.  It comes out as **one extent**,
+which is `mm_map_append` merging a chunk table that has nothing to merge
+against — the whole disk stored whole.
+
+**And the refusal was photographed on the machine, on a real Apple
+file.**  `fixtures/real/RealZoomosx12.dmg` — 4 regions, 8 zlib chunks, 4
+ignore runs, 2 comments — loaded into the panel on a Macintosh Plus
+under System 6.0.8 says *"Apple .dmg: compressed, not supported.
+Nothing was loaded.  Convert it to read/write: Disk Utility can."*  That
+sentence is the whole of what the parser is for on the machine a user
+has: the trailer, the list and the chunk table were all read correctly
+in order to say which method stopped it.
+
+**What the machine paid.**  `.MacMount` is 6532 bytes against 6531, and
+the one byte is the linker script rather than the format: `--gc-sections`
+keeps every byte of UDIF out of the `DRVR`, checked by looking for the
+symbols in the linked ELF and finding none of them.  What changed the
+layout is `driver/drvr.ld` interleaving each object's constants with its
+own code — `-mpcrel` addresses a constant as `(d16,PC)`, and gathering
+every object's `.rodata` behind every object's `.text` put
+`mm_hfs_overflow_extents` more than 32767 bytes from its own layout table
+once the core passed 35 KB.  The panel's code resource grew 3356 bytes,
+49670 to 53026, which is the Control Panel's own space and not the system
+heap (decision 43).
+
+**What these runs cannot say** is that we agree with Apple about an
+uncompressed one.  Every `.dmg` that gets distributed is UDZO, the
+fixtures here are ours, and the only real UDIF in the corpus is
+compressed — so what Apple's writer has confirmed is the STRUCTURE (a
+trailer, a list, regions that tile, 40-byte entries) and not the case
+where every chunk is raw.  `OPEN_ITEMS.md` §2.26, and
+`tools/find_dmg.py` is what would close it.
 
 ## The control panel
 

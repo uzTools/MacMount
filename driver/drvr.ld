@@ -21,10 +21,29 @@ SECTIONS
 {
     . = DRVR_BASE;
 
+    /*
+     * Code and constants INTERLEAVED, by input file rather than gathered
+     * by kind — which is what one wildcard containing both patterns
+     * means to ld, where two wildcards would mean all the text and then
+     * all the rodata.
+     *
+     * The difference is a 16-bit displacement.  -mpcrel addresses a
+     * constant as (d16,PC), so a function and the constant it names may
+     * not be 32767 bytes apart; gathering every object's constants
+     * behind every object's code makes that distance the size of the
+     * whole link, and it was `mm_hfs_overflow_extents` reaching for its
+     * own layout table that met the edge first — in the target below
+     * that links the entire core with no dead-code elimination, at about
+     * 35 KB of it.  Interleaved, an object's constants sit against its
+     * own code and the distance is the size of one file.
+     *
+     * This buys room and does not remove the limit: a CALL between two
+     * objects is bounded by the whole link however the constants are
+     * laid out, which is what mac/cdev.ld orders its pieces for.
+     */
     .text : {
         *(.text.drvrheader)     /* the DRVR header, first, always */
-        *(.text .text.*)
-        *(.rodata .rodata.*)
+        *(.text .text.* .rodata .rodata.*)
     }
 
     /*

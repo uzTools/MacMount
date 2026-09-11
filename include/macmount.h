@@ -314,7 +314,15 @@ typedef enum {
      * empty chunk becomes a fill extent, which is the whole of what this
      * format cost the contract.
      */
-    kMMContainerNDIF
+    kMMContainerNDIF,
+    /*
+     * UDIF, the other container whose map is outside the bytes the volume
+     * is in — an XML property list at the end of the data fork, holding
+     * one base64 'mish' block per region of the disk.  Same three chunks
+     * as NDIF and the same line: raw is an extent, zero and ignore are
+     * fill extents, and anything else is somebody's codec.
+     */
+    kMMContainerUDIF
 } MMContainer;
 
 /*
@@ -356,7 +364,16 @@ typedef enum {
     kMMFormatDART,          /* a DART we cannot read: method unknown       */
     kMMFormatDARTFast,      /* run-length encoded                          */
     kMMFormatDARTBest,      /* LZHUF                                       */
-    kMMFormatUDIF,          /* .dmg, 'koly' trailer                        */
+    /*
+     * UDIF, and these are the three ways one does not reach a volume —
+     * the shape NDIF's and DART's already have, for the same reason.  An
+     * UNCOMPRESSED .dmg is not here at all: it mounts.  What is here is
+     * a block map that will not read, a chunk needing a codec, and a
+     * disk with no partition on it we can present.
+     */
+    kMMFormatUDIF,          /* a .dmg whose block map will not parse       */
+    kMMFormatUDIFCompressed,/* a chunk that needs a decoder                 */
+    kMMFormatUDIFPartitioned,/* a partition map with nothing to present    */
     /*
      * NDIF, and these are the three ways one does not reach a volume.  An
      * UNCOMPRESSED NDIF is not here at all — it mounts, and is a container
@@ -827,6 +844,21 @@ typedef struct {
      * would name somebody else's blocks and look like a volume.
      */
     uint32_t      ndifVolumeBytes;
+
+    /*
+     * And the same number for the other container that keeps its map
+     * outside the volume: the whole disk a `.dmg`'s chunks describe,
+     * before a partition is chosen out of it.  Where the map IS does not
+     * have to be kept beside it — a UDIF's block map is found from the
+     * 'koly' trailer at the end of the file, so the mount re-reads the
+     * trailer rather than remembering what it said, which is what Mount
+     * capturing again is for (decision 40).
+     */
+    uint32_t      udifVolumeBytes;
+    uint32_t      udifFileBytes;   /* and how much of the FILE the
+                                      container is, because the trailer
+                                      that says all the rest is the last
+                                      512 bytes of it */
     uint8_t       ndifMapInDataFork;
 } MMImageInfo;
 
@@ -953,10 +985,11 @@ MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
 /*
  * Compile a detection result into the map the driver consumes.
  *
- * Every container but one compiles to a single extent out of the numbers
- * in MMImageInfo alone.  An NDIF does not — its map is a resource — so
- * this refuses kMMContainerNDIF by name and mm_build_map_ndif is what
- * compiles that one.  Refused rather than quietly producing the flat
+ * Every container but two compiles to a single extent out of the numbers
+ * in MMImageInfo alone.  The two whose map is outside the volume's own
+ * bytes do not — an NDIF's is a resource, a UDIF's is a property list —
+ * so this refuses both by name, and mm_build_map_ndif and
+ * mm_build_map_udif are what compile them.  Refused rather than quietly producing the flat
  * extent those numbers would describe, which is the map that mounted an
  * NDIF correctly right up to its first gap.
  */
@@ -976,6 +1009,23 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map);
  * decision 19's refusal and not a truncated volume.
  */
 MMStatus mm_build_map_ndif(const MMImageInfo *info, const MMReader *rsrc,
+                           void *scratch, uint32_t scratchLen,
+                           MMExtentMap *map);
+
+/*
+ * The same again, for the container whose map is an XML property list at
+ * the end of its own data fork.
+ *
+ * One reader and no second fork: everything a `.dmg` says about itself is
+ * in the file the volume is in.  The 'koly' trailer is read again here
+ * rather than remembered, so a file that has been replaced since the row
+ * was loaded is caught by info->udifVolumeBytes disagreeing with it
+ * rather than by a window applied to somebody else's chunks.
+ *
+ * scratch must be at least MM_SCRATCH_MIN bytes and is the window the
+ * property list is streamed through; nothing here holds the list.
+ */
+MMStatus mm_build_map_udif(const MMImageInfo *info, const MMReader *r,
                            void *scratch, uint32_t scratchLen,
                            MMExtentMap *map);
 
@@ -1018,6 +1068,59 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
                        MMExtentMap *map, MMFormatId *refused);
 
+/* ------------------------------------------------------------------ */
+/* UDIF                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * What a 'koly' trailer says, at the fields anything here needs of it.
+ *
+ * The trailer is the LAST 512 bytes of the file, which is the whole
+ * reason a `.dmg` cannot be recognised by its first bytes: an
+ * uncompressed one begins with the disk it holds and reads as a raw
+ * image right up to the first chunk that is not stored.
+ *
+ * Every offset in it is 64-bit and every one of them is refused past
+ * 2 GB rather than truncated — file offsets are signed 32-bit everywhere
+ * in classic Mac OS, so a larger image is one we could not address
+ * whatever its chunks say.
+ */
+#define MM_UDIF_KOLY_BYTES  512u
+
+typedef struct {
+    uint32_t xmlOffset;        /* the property list, in the data fork   */
+    uint32_t xmlBytes;
+    uint32_t volumeBytes;      /* the whole disk the chunks describe    */
+} MMUdifTrailer;
+
+/* kMMErrNotFound when the last 512 bytes are not a trailer, which is the
+   ordinary answer for every file that is not a UDIF and is a verdict
+   rather than a failure.  kMMErrRange for a disk past 2 GB. */
+MMStatus mm_udif_parse_koly(const uint8_t *buf, uint32_t len,
+                            MMUdifTrailer *out);
+
+/*
+ * Compile a UDIF's block map into the virtual extent map.
+ *
+ * The list is STREAMED through scratch rather than held: it is text, it
+ * is as long as the disk has chunks, and a compressed image of a CD can
+ * carry a megabyte of it — which is the size of the whole panel.  What
+ * comes out is the same map every other container compiles to.
+ *
+ * Every blkx is checked against what it must continue, and the disk has
+ * to end where the trailer says it does: a property list read wrongly is
+ * another part of the disk at an offset that looks right, which is
+ * decision 22 arriving in somebody's XML.
+ *
+ * kMMErrUnsupported with *refused set names the UDIF that parses and
+ * cannot be addressed: a chunk needing a codec.  kMMErrCorrupt is a list
+ * that contradicts itself, and the caller names it kMMFormatUDIF.
+ */
+MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
+                       const MMUdifTrailer *koly,
+                       void *scratch, uint32_t scratchLen,
+                       MMExtentMap *map, MMFormatId *refused);
+
 /* Reject a map the driver could not walk safely: unsorted, overlapping,
    dataLength not a multiple of 512, a sector that runs past its own size,
    a skew that is not inside a payload, or a volume that is not a whole
@@ -1046,6 +1149,26 @@ MMStatus mm_map_validate(const MMExtentMap *map);
  * and a caller that means to clamp clamps before it calls.
  */
 MMStatus mm_map_window(MMExtentMap *map, uint32_t start, uint32_t count);
+
+/*
+ * Add a run to the end of a map, merging it with the run before it
+ * wherever the two are one.
+ *
+ * For the containers that compile out of a chunk table — NDIF and UDIF —
+ * where a run always begins where the last one stopped, so there is no
+ * virtOffset to pass: it is the map's own totalBytes.  fill says the
+ * bytes are zero and in no file, and builds the sentinel; everything
+ * else is a flat 512-byte-sectored extent at fileOffset.
+ *
+ * The merge is what makes a chunk table affordable.  Apple's writers cut
+ * a disk at boundaries that mean something to them and nothing to us —
+ * a megabyte at a time in a UDIF, the first four sectors in an NDIF —
+ * and two chunks that abut in the file are one extent to everything
+ * below.  What is saved goes on the host file's own fragmentation, which
+ * is the half MM_MAX_EXTENTS is really spent on.
+ */
+MMStatus mm_map_append(MMExtentMap *map, uint32_t byteCount,
+                       uint32_t fileOffset, int fill);
 
 /*
  * The driver's hot path.  Resolve a byte offset in the volume to a byte

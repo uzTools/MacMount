@@ -158,8 +158,8 @@ Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
 subchannel), **Mode 2 Form 1 / XA**, **plain Mode 2**, a **2336-byte
 sector** track in either framing, a 524-byte-sector floppy dump, an
-**uncompressed DART**, an **uncompressed NDIF**, and a **MacBinary
-wrapper** in front of any of them (the container inside is detected as if
+**uncompressed DART**, an **uncompressed NDIF**, an **uncompressed
+UDIF** (`.dmg`), and a **MacBinary wrapper** in front of any of them (the container inside is detected as if
 it were alone).
 
 **Every Mode 2 sector but one is a `dataOffset`, and what they cost is
@@ -234,8 +234,21 @@ the volume is in, and the one `mm_build_map` refuses by name:
 is what opens the fork. A chunk of any other kind needs somebody else's
 codec and is refused by method.
 
-**Explicitly out of scope:** UDIF/`.dmg` and a **compressed DART**. Both
-need chunked decompression, which breaks random access without a cache.
+**UDIF is in scope on the same line, and what it cost was where to
+look.** A `.dmg`'s chunks divide the way an NDIF's do — raw is an extent,
+zero and ignore are fill extents, anything else is somebody's codec — so
+the format needed no new idea, only a reader for where its table is: a
+`koly` trailer in the **last 512 bytes** of the file, naming an XML
+property list that holds one base64 `mish` block per region of the disk.
+The list is streamed through the caller's scratch rather than held, since
+it is as long as the disk has chunks. `mm_build_map` refuses this
+container by name as it refuses NDIF, and `mm_build_map_udif` compiles it
+— out of the data fork, with no second fork to open.
+
+**Explicitly out of scope:** a **compressed** DART, NDIF or UDIF. All
+need chunked decompression, which breaks random access without a cache —
+and each is refused by method, because the uncompressed one of each
+mounts.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel
@@ -1043,6 +1056,32 @@ and what tells you when a new situation is the same shape.
     distinguish it from the flat image it looks exactly like. A format is
     supported where the bytes can say so, and not where we would be
     guessing.
+
+46. **A container may say what it is at the END of the file, and then it
+    is asked first.** UDIF was out of scope from the first commit for
+    needing chunked decompression. That is true of every `.dmg` anybody
+    distributes and was never true of the format: the same `hdiutil`
+    writes UDZO, UDRW and UDTO, and only the first needs a codec. The
+    line that admits it is DART's and NDIF's — whether the volume's bytes
+    are in the file — and decision 44 had already bought the other half,
+    since a `.dmg` stores a disk's free space as a chunk with no bytes in
+    it at all.
+
+    *What is new is where the evidence is.* The trailer is the last 512
+    bytes of the file, so detection asks the END of a file before it asks
+    the front, which nothing else here does. It has to: an uncompressed
+    `.dmg` **begins with the disk it holds**, so a detector reading the
+    front finds a raw image, mounts it, and serves the property list and
+    the trailer as volume bytes — decision 19 arriving through a
+    container that looks *right* rather than wrong. The rule generalises
+    past this format: where a container's evidence is not at the front,
+    the question is asked in the order the evidence is in, and not in the
+    order the file is.
+
+    *And the floor paid nothing.* The list is compiled at capture time in
+    application context; `--gc-sections` keeps every byte of it out of the
+    `DRVR`, which is unchanged but for one byte of layout. What grew is
+    the panel, which is not system heap (decision 43).
 
 ## Cutting a release
 

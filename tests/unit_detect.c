@@ -512,6 +512,10 @@ void test_detect(void)
         CHECK_EQ(info.refused, kMMFormatUnknown);
     }
 
+    /* A 'koly' trailer with no property list behind it, which is the UDIF
+       of about 2003: its block map is in a resource fork instead.  Named
+       as a .dmg whose map cannot be read, rather than guessed at — and
+       the sentence matters more now that an uncompressed one mounts. */
     CHECK_EQ(detect_fixture("udif_trailer.dmg", &info, NULL),
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatUDIF);
@@ -1635,7 +1639,7 @@ void test_detect_real(void)
     if (fixture_exists("real/RealZoomosx12.dmg")) {
         CHECK(detect_fixture("real/RealZoomosx12.dmg", &info, NULL) != kMMOk);
         CHECK_EQ(info.wrapper, kMMWrapperNone);
-        CHECK_EQ(info.refused, kMMFormatUDIF);
+        CHECK_EQ(info.refused, kMMFormatUDIFCompressed);
     }
 
     /*

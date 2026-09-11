@@ -21,15 +21,16 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
     mm_zero(map, (uint32_t)sizeof(*map));
 
     /*
-     * One container does not compile out of these numbers, and it is
+     * Two containers do not compile out of these numbers, and they are
      * refused here rather than allowed to produce what they describe.
      * What they describe is a single flat extent over the data fork —
      * which is exactly the map that mounted an NDIF correctly up to its
      * first gap and read somebody else's blocks after it.  A caller that
-     * has not been taught about mm_build_map_ndif gets an error, never a
-     * plausible map.
+     * has not been taught about mm_build_map_ndif or mm_build_map_udif
+     * gets an error, never a plausible map.
      */
-    if (info->container == kMMContainerNDIF)
+    if (info->container == kMMContainerNDIF
+        || info->container == kMMContainerUDIF)
         return kMMErrUnsupported;
 
     /*
@@ -370,6 +371,67 @@ MMStatus mm_map_window(MMExtentMap *map, uint32_t start, uint32_t count)
     map->totalBytes = total;
 
     return mm_map_validate(map);
+}
+
+/*
+ * Add a run to the end of a map.
+ *
+ * The one place a chunk table becomes extents, for both of the
+ * containers that have one.  It was NDIF's alone until a `.dmg` needed
+ * the identical thing, and two copies of a merge rule is two things to
+ * keep right — decision 12, at the size where it is cheapest to obey.
+ *
+ * A run always begins where the last one stopped, so there is no
+ * virtOffset argument: it is the map's own totalBytes, and mm_map_validate
+ * is what checks afterwards that nothing here got that wrong.
+ */
+MMStatus mm_map_append(MMExtentMap *map, uint32_t byteCount,
+                       uint32_t fileOffset, int fill)
+{
+    VExtent *e;
+
+    if (!map)
+        return kMMErrParam;
+    if (byteCount == 0)
+        return kMMErrParam;
+
+    /*
+     * Merge with the extent before it wherever the two are one run.  Two
+     * stored chunks that abut in the file are one extent to everything
+     * below, and a writer's idea of where to cut a disk stops at its own
+     * table.
+     */
+    if (map->count > 0) {
+        e = &map->extent[map->count - 1];
+        if (mm_extent_is_fill(e) == fill
+            && (fill || e->fileOffset + e->byteCount == fileOffset)
+            && e->byteCount <= MM_MAX_IMAGE_BYTES - byteCount) {
+            e->byteCount    += byteCount;
+            map->totalBytes += byteCount;
+            return kMMOk;
+        }
+    }
+
+    if (map->count >= MM_MAX_EXTENTS)
+        return kMMErrFragmented;
+
+    e = &map->extent[map->count];
+    e->virtOffset = map->totalBytes;
+    e->byteCount  = byteCount;
+    /*
+     * A fill extent is the sentinel and nothing else: no address, no
+     * sector, no payload.  mm_map_validate requires every one of these to
+     * be zero, so an extent that acquired half a geometry could not reach
+     * the driver.
+     */
+    e->fileOffset = fill ? 0u : fileOffset;
+    e->sectorSize = fill ? 0u : (uint16_t)MM_VBLOCK_BYTES;
+    e->dataOffset = 0;
+    e->dataLength = fill ? 0u : (uint16_t)MM_VBLOCK_BYTES;
+    e->sectorSkew = 0;
+    map->count++;
+    map->totalBytes += byteCount;
+    return kMMOk;
 }
 
 void mm_map_ref(const MMExtentMap *map, MMMapRef *out)

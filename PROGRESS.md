@@ -3791,3 +3791,106 @@ exposed volume back through the driver's own path and compares them with
 `hfs_800k.img`.  Both fixtures are ours: no real NDIF of a partitioned
 disk exists in the corpus, which is `OPEN_ITEMS.md` §2.25 and the one
 thing these runs cannot say.
+
+## M90 — the .dmg that needs no decoder, and the trailer read before the front
+
+**UDIF was out of scope from the first commit, for a reason that was true
+of every `.dmg` anybody has and was never true of the format.** Disk
+Utility writes UDZO because that is its default; the same `hdiutil`
+writes UDRW and UDTO with no codec in them at all. A `.dmg`'s chunks
+divide exactly the way an NDIF's do — RAW is an extent, ZERO and IGNORE
+are runs of zeroes that are in no file, anything else is somebody's
+codec — so the line that admits it is DART's and NDIF's, and decision 44
+had already bought the other half.
+
+**What it cost was where to look.** `src/mm_udif.c`: a `koly` trailer in
+the last 512 bytes of the file, naming an XML property list, holding one
+base64 `mish` block per region of the disk. The list is STREAMED through
+the caller's scratch — it is text, it is as long as the disk has chunks,
+and a compressed image of a CD carries a megabyte of it, which is more
+than the whole panel. Nothing holds it: a tag matcher, a base64 decoder
+and a 40-byte entry consumer, one byte at a time.
+
+**What accepts the blobs is the tiling, not the XML.** Every `<data>` in
+the list is decoded four bytes to see whether it says `mish`, and one
+that does not is skipped — no `blkx` key is looked for, and no array is
+matched. What makes that safe is the check at the end: the regions have
+to begin where the last one stopped and cover exactly the disk the
+trailer names, so a blob taken wrongly cannot pass and one missed cannot
+either. Decision 22, in somebody else's XML.
+
+**And the order of detection became load-bearing.** An uncompressed
+`.dmg` begins with the disk it holds, so anything that reads the FRONT of
+one finds a raw image, mounts it, and serves the property list and the
+trailer as volume bytes — decision 19 arriving through a container that
+looks *right*. So the trailer is read before the container probe, which
+nothing else here does, and that is decision 46. The fixture that would
+have proved it the hard way is `udif_flat_800k.dmg`: 819200 bytes of HFS
+volume with 1436 bytes of list and trailer glued on, and detection has to
+say 800K.
+
+**One appender, for both chunk tables.** `mm_ndif.c`'s static `emit` —
+which merges a run with the one before it wherever the two are one —
+became `mm_map_append` in `src/mm_map.c`, and UDIF uses it unchanged. Two
+copies of a merge rule is two things to keep right, at the size where
+decision 12 is cheapest to obey. The merge is what makes a chunk table
+affordable: `udif_flat_800k.dmg` is one raw chunk and compiles to **one
+extent**.
+
+**Two bytes apart.** `udif_zlib_800k.dmg` is `udif_raw_800k.dmg` with
+one chunk's kind changed, which base64 spreads over two bytes of the
+file: `cmp -l` says 5841 and 5846 and nothing else. One of them mounts an
+800K volume and the other is refused by method, so what decides that
+cannot be anything but the kind.
+
+**Three refusals, the shape DART's and NDIF's already have.** A block map
+that will not read, a chunk needing a codec, and a disk with no partition
+on it we can present — `kMMFormatUDIF`, `kMMFormatUDIFCompressed`,
+`kMMFormatUDIFPartitioned`, the last of which exists because M89's window
+narrowing applies to both chunked containers by one branch rather than
+two. The refusal a user will actually meet was photographed on the
+machine, on a real Apple `.dmg`: *"Apple .dmg: compressed, not supported.
+Nothing was loaded. Convert it to read/write: Disk Utility can."*
+
+**The linker script had to change, and it is the good kind of limit.**
+`-mpcrel` addresses a constant as `(d16,PC)`, so a function may not be
+32767 bytes from the constant it names — and `driver/drvr.ld` gathered
+every object's `.rodata` behind every object's `.text`, which makes that
+distance the size of the whole link. Adding one core file put
+`mm_hfs_overflow_extents` past the edge from its own layout table, in the
+target that links the entire core with no dead-code elimination. One
+wildcard holding both patterns interleaves them by input file instead, so
+an object's constants sit against its own code. The `DRVR` is 6532 bytes
+against 6531 — one byte of alignment, and **no UDIF code at all**:
+`--gc-sections` keeps the whole container out of the driver, which was
+checked by looking for the symbols rather than by reasoning about it.
+
+**What it is tested against.** `udifmap` builds property lists by hand
+and breaks one field at a time — a region that does not continue the
+last, a raw chunk whose length is not its sectors, bytes outside the
+file, a disk left half covered, a 64-bit field with something in its high
+half — because a list read wrongly is another part of the disk at an
+offset that looks right. `udifread` reads all 819200 bytes of each
+fixture's exposed volume back through the driver's own path and compares
+them with `hfs_800k.img`. And the real corpus answers too:
+`fixtures/real/RealZoomosx12.dmg` is refused **by method** now rather
+than by format, which is the streaming parser reading an Apple-written
+property list correctly enough to name what stopped it.
+
+**Seven runs, five systems, four machines.** System 6.0.8 and 7.0.1 and
+7.5.3 on a Macintosh Plus — the first of them at the 1 MB floor, three
+fixtures deep — Mac OS 8.1 on a Quadra 650, and Mac OS 9.2.2 on a Power
+Macintosh G4, where the host volume is HFS+ and the file's extents come
+out of the catalog (decision 37) for a container that route has never
+carried before. Every one mounts `Test Volume`, 1570 blocks, and reads
+`MacMount 800K HFS fixture.` back out of `Read Me`. `VERIFIED.md` has
+the table.
+
+**What nobody here has is somebody else's uncompressed one.**
+`tools/find_dmg.py` screens candidates by three range requests — the
+trailer, the list, the chunk types — and says which codec a file uses
+without downloading it. `collection:softwarelibrary_mac` has no `.dmg`
+at all, which is itself an answer: the format is Mac OS X era and the
+vintage collections are the wrong place. The tucows mirror has them and
+every one asked so far is zlib. `OPEN_ITEMS.md` §2.26 is what that
+leaves.

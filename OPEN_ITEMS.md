@@ -61,9 +61,9 @@ anybody noticing.
   optimiser moving the file's blocks under a mounted volume, which is
   true everywhere.
 
-- **Compressed images** — UDIF/`.dmg`, a **compressed DART**, and a
-  **compressed NDIF**. Chunked decompression breaks random access without
-  a cache. DART is named rather than left unmentioned because it is the
+- **Compressed images** — a **compressed UDIF**, a **compressed DART**,
+  and a **compressed NDIF**. Chunked decompression breaks random access
+  without a cache. DART is named rather than left unmentioned because it is the
   format a user of these machines is most likely to be holding — it was
   Apple's own floppy archive format. Being out of scope is not the same
   as being unexpected; it is refused by name, and the name says which
@@ -77,6 +77,17 @@ anybody noticing.
   address. What is refused is a chunk needing a codec, by method, and the
   block map that says which is a `'bcem'` resource: the only container
   here compiled out of the resource fork.
+
+  **An UNCOMPRESSED UDIF is not out of scope either, and what it cost
+  was where to look.** A `.dmg`'s chunks divide exactly as an NDIF's do,
+  so nothing below detection is new — what is new is that the block map
+  is named by a `koly` trailer in the LAST 512 bytes of the file and
+  lives in an XML property list, base64 a region at a time. It is
+  streamed rather than held, because a compressed image of a CD carries a
+  megabyte of list. And it is asked BEFORE the front of the file is
+  looked at, which is decision 46: an uncompressed one begins with the
+  disk it holds, so anything reading the front finds a raw image and
+  exposes the list and the trailer with it.
 
   **An UNCOMPRESSED DART is not out of scope: it mounts.** DART's third
   method writes each block whole — forty sectors and then their tags —
@@ -228,6 +239,25 @@ anybody noticing.
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing, §2.16
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
+
+### 2.26 No real uncompressed UDIF
+
+An uncompressed `.dmg` mounts, at the floor, from fixtures this
+repository writes. What there is no sample of is somebody else's: every
+`.dmg` that gets distributed is UDZO, because that is what Disk Utility
+writes unless it is told otherwise, and the one real UDIF here
+(`fixtures/real/RealZoomosx12.dmg`) is zlib and is refused by method.
+
+*What stands in for it* is that file: the parser reads its trailer, its
+property list and its whole chunk table — 4 regions, 8 zlib chunks, 4
+ignore runs and 2 comments — and names what stopped it. So the
+STRUCTURE is checked against Apple's own writer; what is ours is only
+the case where every chunk happens to be raw.
+
+*What would close it* is one uncompressed `.dmg` in
+`tools/get_real_samples.py` by URL and SHA-256. `tools/find_dmg.py`
+looks for one in three range requests a file, and its header records
+where it has already looked.
 
 ### 2.25 No real NDIF of a partitioned disk
 

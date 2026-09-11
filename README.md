@@ -141,15 +141,24 @@ volume inside them is then somebody else's to read.
 | cue sheet, mixed-mode disc (1998) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 2 Form 1 / XA sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
+| UDIF, uncompressed — `.dmg` (2002) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-**Two of those rows say "uncompressed" and mean it.** A DART or an NDIF
-whose blocks are stored whole is a map away from a raw image; one whose
-blocks need a codec is refused, by method, because the bytes are not in
-the file until something decodes them and nothing may allocate a decoder's
-buffer in driver context. NDIF's other half is that a Disk Copy 6 image
-writes a disk's FREE space as a chunk with no bytes at all — which the
-extent map now describes as zeroes that live nowhere, and reads back as
-the zeroes the disk had.
+**Three of those rows say "uncompressed" and mean it.** A DART, an NDIF
+or a UDIF whose blocks are stored whole is a map away from a raw image;
+one whose blocks need a codec is refused, by method, because the bytes
+are not in the file until something decodes them and nothing may allocate
+a decoder's buffer in driver context. NDIF's other half is that a Disk
+Copy 6 image writes a disk's FREE space as a chunk with no bytes at all —
+which the extent map now describes as zeroes that live nowhere, and reads
+back as the zeroes the disk had.
+
+**The `.dmg` row is the one most people will meet, and it will usually
+refuse.** Disk Utility writes UDZO — zlib — unless it is told otherwise,
+so a downloaded `.dmg` is compressed and MacMount says so by name and
+says what to do about it: *"Apple .dmg: compressed, not supported.
+Convert it to read/write: Disk Utility can."* What mounts is the
+uncompressed kind the same program writes, UDRW and UDTO, where the
+disk's bytes really are in the file.
 
 **The orange is not MacMount's to fix, and it stops at System 7.5.** ISO
 9660 and High Sierra volumes are read by Apple's Foreign File Access and

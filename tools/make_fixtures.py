@@ -20,6 +20,7 @@ change.
     python3 tools/make_fixtures.py fixtures
 """
 
+import base64
 import math
 import os
 import shutil
@@ -847,15 +848,134 @@ def build_dart_stored(raw, src_type=1):
 
 
 def build_udif(payload_kb=8):
-    """A file with UDIF's 'koly' trailer.  A .dmg says what it is in its
-    last 512 bytes, which is why it is recognisable at all without
-    decompressing anything."""
+    """A 'koly' trailer with nothing behind it: version 4, header size
+    512, and no property list at all.
+
+    That is the UDIF of about 2003, whose block map is in a resource fork
+    — and the file that says the recognition happens at the END of a file
+    and does not depend on anything at the front.  Refused by name; the
+    ones that mount are built by build_udif_image below."""
     body = bytes((i * 53 + 3) & 0xFF for i in range(payload_kb * 1024))
     trailer = bytearray(512)
     trailer[0:4] = b"koly"
     struct.pack_into(">I", trailer, 4, 4)          # version
     struct.pack_into(">I", trailer, 8, 512)        # header size
     return body + bytes(trailer)
+
+
+# UDIF's chunk kinds, in the first long of a 40-byte entry.  Three of
+# them are addressable and the rest are somebody's codec.
+UDIF_ZERO, UDIF_RAW, UDIF_IGNORE = 0x00000000, 0x00000001, 0x00000002
+UDIF_COMMENT, UDIF_END = 0x7FFFFFFE, 0xFFFFFFFF
+UDIF_ZLIB = 0x80000005
+
+
+def build_mish(sector, count, data_off, chunks, ident):
+    """One region of the disk, as Apple's own writer lays it out.
+
+    204 bytes of header — the signature, where the region begins and how
+    long it is, what its chunk offsets are relative to, and at 200 how
+    many entries follow — and then 40 bytes each of kind, comment, sector,
+    sector count, offset and length.  The entry count INCLUDES the
+    terminator, which is the one field two parts of the block have to
+    agree about.  Read off fixtures/real/RealZoomosx12.dmg."""
+    b = bytearray(204)
+    b[0:4] = b"mish"
+    struct.pack_into(">I", b, 4, 1)                    # version
+    struct.pack_into(">QQQ", b, 8, sector, count, data_off)
+    struct.pack_into(">I", b, 32, 0x220)               # buffers needed
+    struct.pack_into(">I", b, 36, ident & 0xFFFFFFFF)  # which partition
+    struct.pack_into(">I", b, 200, len(chunks) + 1)
+    body = b""
+    for kind, s, n, at, ln in chunks:
+        body += struct.pack(">IIQQQQ", kind, 0, s, n, at, ln)
+    body += struct.pack(">IIQQQQ", UDIF_END, 0, count, 0, 0, 0)
+    return bytes(b) + body
+
+
+def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
+                     min_fill=8):
+    """A whole uncompressed UDIF: the disk's bytes, a property list, a
+    trailer.
+
+    The bytes come FIRST, which is the whole reason a `.dmg` cannot be
+    recognised from its front: an uncompressed one begins with the disk it
+    holds and reads as a raw image right up to the property list.
+
+    bounds cuts the disk into regions the way a partition map would — one
+    'mish' block each, tiling the disk — and inside each region a run of
+    zero sectors becomes a ZERO chunk with no bytes in the file, which is
+    how a sparse image stores free space.  codec_at replaces one chunk's
+    kind with zlib, which is how the refusal fixture is made: the same
+    file, one long different."""
+    sectors = len(raw) // 512
+    if bounds is None:
+        bounds = [(0, sectors)]
+
+    fork = bytearray()
+    blobs = []
+    seen = 0
+    for ident, (first, last) in enumerate(bounds):
+        piece = raw[first * 512:last * 512]
+        data_off = len(fork)
+        chunks = []
+        if comment and ident == 0:
+            # Apple writes these, and they carry no sectors at all.
+            chunks.append((UDIF_COMMENT, 0, 0, 0, 0))
+        for start, kind, span in ndif_chunks(piece, min_fill=min_fill):
+            if kind == NDIF_FILL:
+                chunks.append((UDIF_ZERO, start, span, 0, 0))
+            else:
+                at = len(fork) - data_off
+                fork += piece[start * 512:(start + span) * 512]
+                chunks.append((UDIF_RAW, start, span, at, span * 512))
+            if codec_at is not None and seen == codec_at:
+                kind_, s_, n_, at_, ln_ = chunks[-1]
+                chunks[-1] = (UDIF_ZLIB, s_, n_, at_, ln_)
+            seen += 1
+        blobs.append(build_mish(first, last - first, data_off, chunks,
+                                ident))
+
+    entries = ""
+    for ident, blob in enumerate(blobs):
+        b64 = base64.b64encode(blob).decode("ascii")
+        wrapped = "\n".join("\t\t\t" + b64[i:i + 60]
+                            for i in range(0, len(b64), 60))
+        entries += (
+            "\t\t<dict>\n"
+            "\t\t\t<key>Attributes</key>\n"
+            "\t\t\t<string>0x0050</string>\n"
+            "\t\t\t<key>CFName</key>\n"
+            "\t\t\t<string>region %d</string>\n"
+            "\t\t\t<key>Data</key>\n"
+            "\t\t\t<data>\n%s\n\t\t\t</data>\n"
+            "\t\t\t<key>ID</key>\n"
+            "\t\t\t<string>%d</string>\n"
+            "\t\t\t<key>Name</key>\n"
+            "\t\t\t<string>region %d</string>\n"
+            "\t\t</dict>\n" % (ident, wrapped, ident, ident))
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+        '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0">\n<dict>\n'
+        "\t<key>resource-fork</key>\n\t<dict>\n"
+        "\t\t<key>blkx</key>\n\t<array>\n%s\t</array>\n"
+        "\t</dict>\n</dict>\n</plist>\n" % entries).encode("ascii")
+
+    trailer = bytearray(512)
+    trailer[0:4] = b"koly"
+    struct.pack_into(">I", trailer, 4, 4)              # version
+    struct.pack_into(">I", trailer, 8, 512)            # header size
+    struct.pack_into(">I", trailer, 12, 1)             # flags
+    struct.pack_into(">QQ", trailer, 24, 0, len(fork))  # the data fork
+    struct.pack_into(">I", trailer, 56, 1)             # segment 1
+    struct.pack_into(">I", trailer, 60, 1)             # of 1
+    struct.pack_into(">QQ", trailer, 216, len(fork), len(xml))
+    struct.pack_into(">I", trailer, 488, 2)            # image variant
+    struct.pack_into(">Q", trailer, 492, sectors)
+    return bytes(fork) + xml + bytes(trailer)
 
 
 def build_udf(kb=64):
@@ -1518,6 +1638,41 @@ def main():
         nofs += b"\x00" * (61 * bs)
         write(out_dir, "ndif_apm_nofs.bin",
               build_ndif("Disk Copy 6 Image", bytes(nofs)))
+
+        # And the other container whose map is outside the volume's own
+        # bytes: an uncompressed UDIF of the same 800K disk.  Sparse, the
+        # way hdiutil writes one — a run of zero sectors is a chunk with
+        # no bytes in the file at all, so the file is six kilobytes and
+        # the disk it describes is 800K.
+        write(out_dir, "udif_raw_800k.dmg", build_udif_image(raw800))
+
+        # The same disk stored whole, which is the file that makes the
+        # ORDER of detection matter.  Its first 819200 bytes ARE the HFS
+        # volume, so anything looking at the front of it finds a raw
+        # image and exposes the property list and the trailer as volume
+        # bytes as well — decision 19, arriving through a container that
+        # looks right.  What stops that is asking the last 512 bytes
+        # first, which is the one question here that is asked at the end
+        # of a file.
+        write(out_dir, "udif_flat_800k.dmg",
+              build_udif_image(raw800, min_fill=1 << 30))
+
+        # The same file with one chunk's kind changed to zlib.  Base64
+        # puts it two bytes apart from the one above and not one — and
+        # two bytes is still the whole difference between a volume that
+        # mounts and a refusal by method, which is what makes this a test
+        # of the chunk kind rather than of anything else.
+        write(out_dir, "udif_zlib_800k.dmg",
+              build_udif_image(raw800, codec_at=1))
+
+        # A partitioned disk, cut into regions the way Apple's writer
+        # cuts one — the map and its free space, then the volume — with a
+        # comment entry in the first, because Apple writes those and they
+        # carry no sectors.  Two 'mish' blocks that have to TILE, and a
+        # window that has to be cut out of the result.
+        write(out_dir, "udif_apm_hfs.dmg",
+              build_udif_image(bytes(body), bounds=[(0, 64), (64, 1664)],
+                               comment=True))
 
         # A hybrid: an Apple Partition Map with an HFS partition, on a
         # file that also carries an ISO 9660 file system at sector 16.

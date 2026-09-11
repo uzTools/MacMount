@@ -145,8 +145,8 @@ static int open_rsrc_fork(short vRefNum, long dirID, const unsigned char *name,
 }
 
 /*
- * Compile the container's map, which for one container means going back
- * to the resource fork for it.
+ * Compile the container's map, which for one of the two containers that
+ * keep it outside the volume means going back to the resource fork.
  *
  * Here rather than beside mm_build_map in the core, and here rather than
  * twice, because it is the only question in this program whose answer
@@ -168,10 +168,19 @@ MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
     if (!cap || !work || !out)
         return kMMErrParam;
 
-    if (cap->info.container != kMMContainerNDIF)
+    if (cap->info.container != kMMContainerNDIF
+        && cap->info.container != kMMContainerUDIF)
         return mm_build_map(&cap->info, out);
 
     mm_mac_reader(cap, &reader);
+
+    /*
+     * A UDIF keeps everything it says about itself in the file the volume
+     * is in, so there is no fork to open and this is the whole of it.
+     */
+    if (cap->info.container == kMMContainerUDIF)
+        return mm_build_map_udif(&cap->info, &reader, work->scratch,
+                                 sizeof(work->scratch), out);
 
     /* A MacBinary wrapper carries the resource fork as bytes of the data
        fork, so the file is already open and there is nothing to open. */

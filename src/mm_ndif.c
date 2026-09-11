@@ -175,51 +175,6 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
  */
 #define NDIF_MAX_ENTRIES  (MM_MAX_EXTENTS + 1)
 
-static MMStatus emit(MMExtentMap *map, uint32_t virtOffset, uint32_t byteCount,
-                     uint32_t fileOffset, int fill)
-{
-    VExtent *e;
-
-    /*
-     * Merge with the extent before it wherever the two are one run.  Two
-     * stored chunks that abut in the fork are one extent to everything
-     * below, and Apple's own writer splits at the first four sectors for
-     * reasons that stop at the resource.  What this saves is spent by
-     * the host file's fragmentation instead, which is the scarce half.
-     */
-    if (map->count > 0) {
-        e = &map->extent[map->count - 1];
-        if (mm_extent_is_fill(e) == fill
-            && (fill || e->fileOffset + e->byteCount == fileOffset)
-            && e->byteCount <= MM_MAX_IMAGE_BYTES - byteCount) {
-            e->byteCount += byteCount;
-            map->totalBytes += byteCount;
-            return kMMOk;
-        }
-    }
-
-    if (map->count >= MM_MAX_EXTENTS)
-        return kMMErrFragmented;
-
-    e = &map->extent[map->count];
-    e->virtOffset = virtOffset;
-    e->byteCount  = byteCount;
-    /*
-     * A fill extent is the sentinel and nothing else: no address, no
-     * sector, no payload.  mm_map_validate requires every one of these
-     * to be zero, so an extent that acquired half a geometry could not
-     * reach the driver.
-     */
-    e->fileOffset = fill ? 0u : fileOffset;
-    e->sectorSize = fill ? 0u : (uint16_t)NDIF_SECTOR_BYTES;
-    e->dataOffset = 0;
-    e->dataLength = fill ? 0u : (uint16_t)NDIF_SECTOR_BYTES;
-    e->sectorSkew = 0;
-    map->count++;
-    map->totalBytes += byteCount;
-    return kMMOk;
-}
-
 MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
                        MMExtentMap *map, MMFormatId *refused)
@@ -298,8 +253,7 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                 return kMMErrCorrupt;
             if (dataBase > MM_MAX_IMAGE_BYTES - at)
                 return kMMErrRange;
-            st = emit(map, next * NDIF_SECTOR_BYTES, spanBytes,
-                      dataBase + at, 0);
+            st = mm_map_append(map, spanBytes, dataBase + at, 0);
             break;
 
         case NDIF_KIND_FILL:
@@ -308,7 +262,7 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                say is nowhere. */
             if (bytes != 0)
                 return kMMErrCorrupt;
-            st = emit(map, next * NDIF_SECTOR_BYTES, spanBytes, 0, 1);
+            st = mm_map_append(map, spanBytes, 0, 1);
             break;
 
         default:
