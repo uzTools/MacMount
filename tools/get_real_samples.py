@@ -180,6 +180,21 @@ SAMPLES = [
         "http://gardenmirror.oldapplestuff.com/apps/DiskCopy6.2.smi_.bin",
         "efd9b6d7c4db97f982f7a3625a192e718f01994c8686f7742645eb2fe3247fa4",
         None,
+        # THE URL ABOVE IS DEAD, and is kept because it says where these
+        # bytes came from.  Checked 2026-09-11: that host answers **403**
+        # to everything, file and directory alike, with a page saying the
+        # client was "identified as an automated crawler".  So this sample
+        # no longer fetches, on any machine, and no replacement host has
+        # been found — OPEN_ITEMS.md §2.28.
+        #
+        # A CHECKOUT THAT ALREADY HAS THE FILE IS UNAFFECTED, which is the
+        # part that makes this quiet: fixtures/real/ is gitignored and
+        # never cleaned, so the copy stays, the tests keep running, and
+        # only a FRESH checkout loses it — where fixture_exists makes the
+        # tests SKIP rather than fail.  Restore it by hand if you have the
+        # bytes; the SHA-256 above is what says they are the right ones,
+        # whatever they arrived by.
+        #
         # A real NDIF, which is Apple's own Disk Copy 6 image format and
         # the one thing missing from the container axis: Disk Copy 6.2
         # itself, shipped as a self-mounting image, inside a MacBinary
