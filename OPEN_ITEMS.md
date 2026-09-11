@@ -435,6 +435,28 @@ convention nobody here thought of.
 *What would close it* is one real uncompressed NDIF of a partitioned
 disk, in `tools/get_real_samples.py` by URL and SHA-256.
 
+**IT HAS BEEN LOOKED FOR NOW, ON BOTH SHELVES, AND THE ANSWER MAY BE
+THAT IT DOES NOT EXIST.** 232 real NDIF-shaped files were asked by
+content — 158 MacBinary images over 1.5 MB on Macintosh Garden's FTP,
+and all 83 `.img.bin` on Apple's own mirror — and **not one begins with
+a driver descriptor record**. The 74 Apple ones small enough to read
+whole had their `'bcem'` read as well: every one is 2880 sectors, a
+1.44 MB floppy, and three of the 74 are uncompressed.
+
+*The reason is what Disk Copy 6 was FOR.* It images a volume, and a
+volume has no partition map; a partition map arrives when somebody
+images a whole device, which in this era is disc mastering — and that
+writes Toast or UDIF, not NDIF. Apple's own partitioned image in this
+corpus is exactly that: `FirmwareRestorationCD.dmg`, written by
+DiscRecording 3.0.8f9.
+
+*So reopen it only with a candidate in hand*, and the candidate is a
+whole-device image rather than a big one: an NDIF whose first sector is
+`ER`. The cheap test is that first sector, because an uncompressed
+NDIF's data fork begins with sector 0 of the disk — `tools/find_smi.py`
+records how to ask a server for it without downloading the file, and the
+two transports differ in a way that decides whether the search is cheap.
+
 ### 2.19 The reason beside a greyed Mount
 
 **The greying itself is decided and built.** `refresh` in `mac/mm_cdev.c`

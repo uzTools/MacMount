@@ -98,6 +98,32 @@ repeating it.
   measured layout — thirty-three types in Apple's own order.  It is the
   one with a chunk table this project can vary; the Radius disk is the
   one nobody here wrote.
+
+- **A PARTITIONED NDIF, on both shelves at once — and none was found.**
+  A different question with the same tools (`OPEN_ITEMS.md` §2.25): not
+  whether an image is compressed but whether the disk inside it has a
+  partition map.  232 files asked by content — Garden's 158 MacBinary
+  images over 1.5 MB, and all 83 `.img.bin` on Apple's mirror — and not
+  one begins with a driver descriptor record.  The 74 Apple ones read
+  whole are every one 2880 sectors, a 1.44 MB floppy, and three are
+  uncompressed.  The reading is that Disk Copy 6 images a VOLUME, and a
+  partition map arrives only when somebody images a whole device.
+
+  *The cheap test is the first sector*, because an uncompressed NDIF's
+  data fork begins with sector 0 of the disk: `ER` is a partition map,
+  `LK` is a bootable HFS volume, and four zero bytes are the empty boot
+  blocks of one that is not bootable.  A MacBinary header says where
+  each fork is, so 640 bytes answers both that and what the file is.
+
+  **AND WHETHER 640 BYTES IS REALLY 640 BYTES DEPENDS ON THE TRANSPORT,
+  which is worth knowing before believing a cheap-looking sweep.**  FTP
+  is honest: `REST` plus reading the data socket and closing it early
+  really does move a few hundred bytes, and Garden's 158 cost about
+  100 KB in total.  **Archive.org's zip-member endpoint IGNORES `Range`
+  entirely** — status 200, no `Content-Range`, the whole member every
+  time — so the same sweep over Apple's 83 pulled 159 MB while appearing
+  to ask for 53 KB.  Check for `Content-Range` in the reply before
+  claiming a probe was cheap.
 """
 
 import argparse
