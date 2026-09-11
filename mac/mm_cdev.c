@@ -938,6 +938,21 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
     const MMImageInfo *info = &pan->cap.info;
 
     pset(out, "");
+
+    /*
+     * A sentence, from whichever of the two things can make one: a cue
+     * sheet the user picked, or a track list the image carried (a Nero
+     * image's chunk chain).  Asked FIRST, and by whether there is a
+     * sentence rather than by which source produced it — the cue state
+     * below says "choose the .cue file", which is false about a file
+     * that has already said what is on it.
+     */
+    if (pan->cap.tracks[0] != '\0') {
+        pcat(out, "Tracks: ");
+        pcat(out, pan->cap.tracks);
+        return;
+    }
+
     /* A floppy image has no tracks to describe, and a line about them
        would be a line about nothing. */
     if (pan->cap.cueState == kMMCueAbsent
@@ -946,10 +961,7 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
         return;
 
     pcat(out, "Tracks: ");
-    if (pan->cap.cueState == kMMCueUsed)
-        pcat(out, pan->cap.tracks);
-    else
-        pcat(out, mm_cue_state_text(pan->cap.cueState));
+    pcat(out, mm_cue_state_text(pan->cap.cueState));
 }
 
 /* ------------------------------------------------------------------ */

@@ -78,6 +78,11 @@ const char *mm_wrapper_text(MMWrapper w)
     switch (w) {
     case kMMWrapperNone:      return "";
     case kMMWrapperMacBinary: return "MacBinary";
+    /* Named for the program rather than for the extension, as the .dmg
+       and Disk Copy 6 refusals are: "Nero" is the word somebody holding
+       one of these knows, and the container text after it still says
+       what the track turned out to be. */
+    case kMMWrapperNRG:       return "Nero image";
     default:                  return "Unknown wrapper";
     }
 }
@@ -117,6 +122,21 @@ const char *mm_format_text(MMFormatId id)
         return "Apple .dmg: compressed, not supported";
     case kMMFormatUDIFPartitioned:
         return "Apple .dmg: no partition to mount";
+    /*
+     * Nero names the program, as NDIF does below and for the same reason:
+     * "NRG" is what the file is called and "Nero" is what made it, and
+     * the user holding one knows the second word.
+     *
+     * The third of these is a decision of ours rather than a property of
+     * the file, so it says what was decided — "multisession" is a fact
+     * about the disc, and "cannot be mounted" is us.
+     */
+    case kMMFormatNRG:
+        return "Nero image: its track list cannot be read";
+    case kMMFormatNRGAudio:
+        return "Nero image: an audio disc, no data track";
+    case kMMFormatNRGSessions:
+        return "Nero image: multisession, cannot be mounted";
     /*
      * NDIF names the application rather than the format, because "NDIF"
      * is a word Apple never showed a user: the file came out of Disk Copy
@@ -211,6 +231,11 @@ const char *mm_format_hint_text(MMFormatId id)
        is actually in front of somebody holding a .dmg. */
     case kMMFormatUDIFCompressed:
         return "Convert it to read/write: Disk Utility can.";
+    /* The only one of the three Nero refusals with an action behind it,
+       and it is the ordinary way such a disc is held anyway: a rip is
+       made per session, because no drive hands over a lead-in. */
+    case kMMFormatNRGSessions:
+        return "Rip the session you want on its own.";
     default:
         return "";
     }
@@ -687,6 +712,140 @@ static uint32_t put_num(char *buf, uint32_t at, uint32_t v)
     while (n != 0u)
         buf[at++] = digits[--n];
     return at;
+}
+
+static uint32_t put_text(char *buf, uint32_t at, const char *s)
+{
+    while (*s != '\0')
+        buf[at++] = *s++;
+    return at;
+}
+
+/* ------------------------------------------------------------------ */
+/* What else is on the disc                                            */
+/* ------------------------------------------------------------------ */
+
+#define TRACKS_SECTORS_PER_SECOND  75u
+#define TRACKS_SECONDS_PER_MINUTE  60u
+
+/*
+ * "1 data, 2-9 audio, 41:07", and the several ways a disc makes that
+ * sentence untrue.
+ *
+ * Each clause is here because leaving it out would say something false
+ * rather than something short:
+ *
+ *   "of 3"           there is more than one data track and only one of
+ *                    them is mounted, so naming ours without saying so
+ *                    would present a two-volume disc as a one-volume one
+ *   "elsewhere"      the audio is in files this one does not contain, so
+ *                    no running time can be computed from what we have.
+ *                    One word rather than "in other files", which is the
+ *                    same fact in fifteen characters: with ninety-nine
+ *                    tracks allowed the numbers in this sentence grew,
+ *                    and the panel's line did not
+ *   the running time is left out entirely when any audio track's length
+ *                    is unknown, because a total that silently omits a
+ *                    track is worse than no total
+ *   "and more"       the list had more tracks than would fit and stops
+ *                    short of the disc.  It replaces both of the clauses
+ *                    above rather than joining them: each of those is a
+ *                    statement about the whole disc, and a short list
+ *                    cannot make one
+ *
+ * WHO COUNTED IS NOT ASKED.  A cue sheet and a Nero chunk chain answer
+ * the same question about the same disc and reach here through the same
+ * MMTrackCensus — which is what keeps one wording, measured once against
+ * the pixels of the line it goes on.
+ */
+void mm_tracks_text(const MMTrackCensus *c, char *buf, uint32_t len)
+{
+    uint32_t at = 0;
+
+    if (buf == NULL || len < MM_TRACKS_TEXT_MIN) {
+        if (buf != NULL && len > 0u)
+            buf[0] = '\0';
+        return;
+    }
+    buf[0] = '\0';
+    /* Nothing counted anything: an image whose bytes cannot say what else
+       is on the disc, which is every container but one.  The panel says
+       so in its own words (mm_cue_state_text) rather than being handed a
+       sentence with no numbers in it. */
+    if (c == NULL || c->dataCount == 0u)
+        return;
+
+    at = put_num(buf, at, c->dataNumber);
+    at = put_text(buf, at, " data");
+    if (c->dataCount > 1u) {
+        at = put_text(buf, at, " of ");
+        at = put_num(buf, at, c->dataCount);
+    }
+
+    if (c->audioCount == 0u) {
+        /* "no audio" is a claim about the whole disc, and a list that
+           stopped short is not entitled to make one. */
+        at = put_text(buf, at, c->truncated ? ", and more" : ", no audio");
+        buf[at] = '\0';
+        return;
+    }
+
+    at = put_text(buf, at, ", ");
+    if (c->consecutive) {
+        at = put_num(buf, at, c->audioLo);
+        if (c->audioHi != c->audioLo) {
+            buf[at++] = '-';
+            at = put_num(buf, at, c->audioHi);
+        }
+        at = put_text(buf, at, " audio");
+    } else {
+        /*
+         * Not a range, because the audio track numbers are not one: a
+         * data track sits between them.  A count, and without the word
+         * "tracks" after it — that word is what puts the longest form of
+         * this sentence past the width of the line it goes on, and the
+         * reading it protects ("8 audio" as a count against "8 audio" as
+         * track 8) is a distinction the range form's dash already makes
+         * everywhere it matters.
+         */
+        at = put_num(buf, at, c->audioCount);
+        at = put_text(buf, at, " audio");
+    }
+
+    if (c->truncated) {
+        /*
+         * A list that stopped short supports no claim about the whole
+         * disc, and the two clauses below are both such claims.  Not the
+         * running time — the dropped tracks are exactly what it would
+         * omit — and not "in other files" either, because a track that
+         * did not fit may perfectly well be in this one.  What is left is
+         * the tracks that ARE here, and the fact that they are not all of
+         * them.
+         */
+        at = put_text(buf, at, ", and more");
+    } else if (c->audioHere == 0u) {
+        at = put_text(buf, at, " elsewhere");
+    } else if (c->audioHere == c->audioCount && c->timed) {
+        /* Sectors, from whichever unit the counting was done in.  One of
+           the two is always zero; see MMTrackCensus for why the division
+           is here rather than where the bytes were counted. */
+        uint32_t sectors = c->audioSectors;
+        uint32_t secs;
+
+        if (c->audioBytes != 0u && c->audioSectorSize != 0u)
+            sectors += c->audioBytes / c->audioSectorSize;
+        secs = sectors / TRACKS_SECTORS_PER_SECOND;
+
+        at = put_text(buf, at, ", ");
+        at = put_num(buf, at, secs / TRACKS_SECONDS_PER_MINUTE);
+        buf[at++] = ':';
+        secs %= TRACKS_SECONDS_PER_MINUTE;
+        if (secs < 10u)
+            buf[at++] = '0';
+        at = put_num(buf, at, secs);
+    }
+
+    buf[at] = '\0';
 }
 
 /*

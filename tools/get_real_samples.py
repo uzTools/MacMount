@@ -10,15 +10,15 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: a handful of files made by period software
-with no knowledge of this project, pinned by SHA-256.  Eight are off the
-Internet Archive; the ninth is a member of a zip on somebody's mirror,
-because a real DART archive is not to be had any other way.  They are NOT
-committed — they are somebody else's software, and they are large — so
-tests that use them run only when they are here and are skipped when they
-are not, exactly like the HFS fixtures hformat is needed for.
+So these are the other half: eighteen files made by period software with
+no knowledge of this project, pinned by SHA-256.  All but one are off the
+Internet Archive; the exception is a member of a zip, because a real DART
+archive is not to be had any other way.  They are NOT committed — they
+are somebody else's software, and they are large — so tests that use them
+run only when they are here and are skipped when they are not, exactly
+like the HFS fixtures hformat is needed for.
 
-AND FOUR OF THEM ARE CD-ROMS, which is most of the 890 MB this fetches.
+AND MOST OF THE BYTES ARE CD-ROMS.
 The floppy samples are here to check a parser against somebody else's
 bytes; the discs are here to answer a question the small ones cannot,
 which is what SIZE does.  Every other fixture in this repository is under
@@ -140,6 +140,50 @@ SAMPLES = [
         # bytes in the file at all, one sector stored after it and one
         # more ignored.  So a fill extent in the middle of a real file,
         # from somebody else's writer (decision 44).
+    ),
+    (
+        "EducationGraphics.nrg",
+        "https://archive.org/download/marsha-lifter-education-graphics/"
+        "EducationGraphics.nrg",
+        "1e87f657fc54226015cfd6fc3a259a32feb89cb0d85a5e22dad7fb27119a26ae",
+        None,
+        # A real Nero image, and the kind that matters: DISC-AT-ONCE, so
+        # the 150-sector pregap is written into the file and the volume
+        # does not begin at byte 0.  Of thirty-three real .nrg files
+        # found, thirty-one are this kind, because disc-at-once is Nero's
+        # default — and every one of them was refused here as "not a
+        # recognised disk image" until the chunk chain was read.
+        #
+        # It is also, unexpectedly, a MACINTOSH disc: an education
+        # graphics hybrid, 2448-byte sectors with subchannel data after
+        # every one, an Apple Partition Map INSIDE the window and an HFS
+        # volume called `Graphics CD-ROM` in the partition.  So the two
+        # narrowings have to compose — the chain's window first, the
+        # partition map read through it second — and the volume starts
+        # 558144 bytes into a file whose first 367200 are pregap.
+        #
+        # What only this file can say is that the chunk-chain field
+        # offsets are right.  tools/make_fixtures.py writes the other
+        # eight from the format as documented, and they agree with the
+        # code that reads them because the same understanding wrote both.
+    ),
+    (
+        "PFAFF.nrg",
+        "https://archive.org/download/PFAFF_DEMO_CD/PFAFF.nrg",
+        "b44fa9cc7be486f8ebcb9e01b08c06ea41dc0f60afe6dc3d750613eb287b7eb0",
+        None,
+        # The other write method, which is the one that used to mount BY
+        # ACCIDENT.  Track-at-once (ETN2): the track is at byte 0, so flat
+        # detection finds the ISO 9660 volume exactly where a raw image's
+        # would be and serves the chunk chain as volume bytes past the end
+        # of it.  It worked, and it worked for the wrong reason.
+        #
+        # Two of the thirty-three are like this, and it is here to make
+        # sure reading the chain did not break the case that already
+        # worked: what changes is the LENGTH — 53454848 bytes, which is
+        # exactly what the chain declares and exactly what the ISO's own
+        # volume space size says, two numbers from opposite ends of the
+        # file agreeing.
     ),
     (
         "Studio8_Program.dart",

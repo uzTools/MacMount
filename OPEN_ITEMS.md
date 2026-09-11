@@ -99,9 +99,9 @@ anybody noticing.
   state outliving a panel that remembers nothing (decision 28), and
   unpacking an archive belongs to **MacExtract**.
 
-- **CD image containers authored elsewhere** — `.nrg`, `.cdi`,
-  `.mdf`/`.mds`, `.ccd`/`.sub`. Each is a proprietary descriptor beside
-  sectors we could otherwise describe.
+- **CD image containers authored elsewhere** — `.cdi`, `.mdf`/`.mds`,
+  `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could
+  otherwise describe.
 
   The reason this entry used to give was *wrong* and is written out
   rather than quietly replaced: it said no vintage Macintosh user has
@@ -113,6 +113,20 @@ anybody noticing.
   so the disc is reachable through decision 30's existing path. What
   `.ccd` uniquely adds is subchannel data and session structure, and
   MacMount presents neither.
+
+  **`.nrg` LEFT THIS LIST, and what took it out was a census rather than
+  an argument.** The reasoning above is sound about how an accurate rip
+  arrives *today* and says nothing about the files a user already has: of
+  thirty-three real Nero images, thirty-one are written disc-at-once,
+  which puts the 150-sector pregap INSIDE the image — so the volume does
+  not begin at byte 0, and every one of those thirty-one was refused here
+  with the sentence somebody holding 64 KB of noise gets. The other two
+  are track-at-once and mounted by ACCIDENT, flat, with the chunk chain
+  served as volume bytes past the end of the volume.
+  `src/mm_nrg.c` reads the chain and hands back a window; what is in the
+  window is decided by the bytes, as it always was. The census, and the
+  Nero build that could not be run to make a sample, are in
+  `ARCHAEOLOGY.md`.
 
   Two format facts for whoever is tempted, checked against eight real
   `.ccd` files rather than reasoned about: a `.ccd` has **no filename
@@ -126,7 +140,12 @@ anybody noticing.
   session's table of contents is not user data and no drive hands it
   over; what a user ends up holding is a single-session image, which
   mounts here already. The formats that can describe a whole
-  multisession disc are `.ccd` and `.mds`, declined above. And all eight
+  multisession disc are `.ccd` and `.mds`, declined above — and `.nrg`,
+  which is not declined and says so: a chain with two sessions in it is
+  refused by name (`kMMFormatNRGSessions`) rather than narrowed to one,
+  because of the trap in the last paragraph of this item. A real
+  two-session Nero image was found during the census; it is a PC disc,
+  so it does not meet the condition below. And all eight
   sampled Macintosh discs say `Sessions=1`; period Mac/PC hybrids were
   overwhelmingly single-session with an Apple Partition Map, which
   works.

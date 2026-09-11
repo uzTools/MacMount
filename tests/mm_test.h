@@ -186,5 +186,8 @@ void test_ndif_partitioned(void);
 void test_udif_map(void);
 void test_udif_detect(void);
 void test_udif_round_trip(void);
+void test_nrg_detect(void);
+void test_nrg_round_trip(void);
+void test_nrg_real(void);
 
 #endif /* MM_TEST_H */

@@ -109,6 +109,13 @@ track of 2336-byte sectors in either framing. A mixed-mode disc mounts
 as its data track through its cue sheet. What is inside can be HFS, MFS,
 ISO 9660 or High Sierra.
 
+A Nero image (.nrg) of a single-session disc mounts, in either of the
+two ways Nero writes one. Disc-at-once is the default and it puts two
+seconds of silence in front of the volume, which is why renaming an
+.nrg to .iso does not work; MacMount reads the track list at the end of
+the file and starts where the volume does. A disc of more than one
+session is named and refused, and so is an audio disc.
+
 It reads what is in the file rather than what the file is called, so a
 .toast holding an HFS partition mounts as one, a .iso that is really a
 2336-byte-sector track mounts as one, and an image with an Apple

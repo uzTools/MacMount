@@ -399,13 +399,23 @@ void test_text(void)
         char line[256];
         size_t n;
 
-        for (i = 0; i <= (int)kMMContainerNDIF; i++) {
+        for (i = 0; i <= (int)kMMContainerUDIF; i++) {
             int j;
 
             for (j = 0; j <= (int)kMMFSHighSierra; j++) {
-                /* The wrapper goes in front when there is one, so the
-                   longest line the panel can build has it. */
-                strcpy(line, mm_wrapper_text(kMMWrapperMacBinary));
+                int w;
+
+                /*
+                 * The wrapper goes in front when there is one, so the
+                 * longest line the panel can build has it — and WHICH
+                 * wrapper is not a thing to pick by hand.  This asked
+                 * only about MacBinary until a second one existed, which
+                 * is exactly the shape of check that stops finding
+                 * anything the moment the set it walks stops being all
+                 * of them (decision 24).
+                 */
+                for (w = 1; w <= (int)kMMWrapperNRG; w++) {
+                strcpy(line, mm_wrapper_text((MMWrapper)w));
                 strcat(line, ", ");
                 strcat(line, mm_container_text((MMContainer)i));
                 strcat(line, ", ");
@@ -426,6 +436,7 @@ void test_text(void)
                                  n, line);
                 } else {
                     mm_test_checks++;
+                }
                 }
             }
         }

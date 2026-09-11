@@ -142,6 +142,26 @@ volume inside them is then somebody else's to read.
 | Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 2 Form 1 / XA sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | UDIF, uncompressed — `.dmg` (2002) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Nero image, single-session — `.nrg` (1997) | 🟠 * | 🟠 * | ✅ * | ✅ * | ✅ * |
+
+**The `.nrg` row is starred because no Macintosh has run one.** Every
+other row in these tables has been read off a screen on the machines the
+columns name; this one has been run on the host, under qemu-m68k and
+through the cross build, and its colours are inferred from the file
+system in the track — which is the only thing that decides them. Nothing
+about the format is machine-specific: the chunk chain is read in
+application context, resolves to a window, and the driver is unchanged
+byte for byte. That is a reason to expect it to work, not a record of its
+having done so, and `VERIFIED.md` says so in those words.
+
+**What a `.nrg` needed was not a decoder but a starting point.** Written
+disc-at-once — which is Nero's default, and 31 of the 33 real files this
+was checked against — the 150-sector pregap is written INTO the image, so
+the volume begins 307200 bytes in and MacMount used to say "Not a
+recognised disk image" about a perfectly good disc. Reading the chunk
+chain at the end of the file gives the track's window; what is in the
+window is detected exactly as a bare file is. A disc of more than one
+session is refused by name, and so is an audio disc.
 
 **Three of those rows say "uncompressed" and mean it.** A DART, an NDIF
 or a UDIF whose blocks are stored whole is a map away from a raw image;

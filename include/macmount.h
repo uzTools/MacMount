@@ -326,17 +326,31 @@ typedef enum {
 } MMContainer;
 
 /*
- * What is in front of the container, if anything.  A MacBinary wrapper is
- * not a container in its own right — it says nothing about how bytes map
- * to a volume — it is 128 bytes that have to be stepped over before the
- * question can be asked at all.  A .image.bin is the ordinary way a
- * Macintosh disk image survives an archive that would otherwise drop its
- * resource fork, so the file underneath is usually one of the containers
- * above and is detected as such.
+ * What the container is INSIDE, if anything.  Neither of these is a
+ * container in its own right — neither says how bytes map to a volume —
+ * they are things that have to be resolved before that question can be
+ * asked at all, and what they resolve to is a WINDOW: where the container
+ * starts and how much of the file is it.
+ *
+ * A MacBinary wrapper is 128 bytes to step over.  A .image.bin is the
+ * ordinary way a Macintosh disk image survives an archive that would
+ * otherwise drop its resource fork, so the file underneath is usually one
+ * of the containers above and is detected as such.
+ *
+ * A Nero image says the same thing from the other end of the file: a
+ * chunk chain, named by a footer in the last 8 or 12 bytes, giving each
+ * track's first byte and its length.  What is in that window is still
+ * decided by the bytes — a cooked 2048-byte track detects as a raw image
+ * and a raw one as a 2352- or 2448-byte CD track — which is why this is a
+ * wrapper and not a container of its own.  The window MATTERS because
+ * Nero writes the 150-sector pregap into the image when it writes
+ * disc-at-once, so the volume does not begin at byte 0 and a detector
+ * reading the front of such a file finds nothing at all.
  */
 typedef enum {
     kMMWrapperNone = 0,
-    kMMWrapperMacBinary
+    kMMWrapperMacBinary,
+    kMMWrapperNRG
 } MMWrapper;
 
 const char *mm_wrapper_text(MMWrapper w);
@@ -394,6 +408,24 @@ typedef enum {
                                 partition by mm_map_window — so what is
                                 left here is the disk that holds only
                                 drivers and free space */
+    /*
+     * Nero, and these are the three ways one does not reach a volume.  An
+     * ordinary data .nrg is not here at all: it mounts, whichever of the
+     * two write methods made it.  What is here is a chunk chain that will
+     * not read, a disc with no data track on it, and a disc of more than
+     * one session.
+     *
+     * The last is a refusal of OURS rather than of the format's, and it
+     * is the one worth stating: a later session's directory references
+     * files written in earlier ones by absolute disc address, so a
+     * session cannot be taken as a window without producing a volume that
+     * lists correctly and reads garbage (decision 31).  A Nero image is
+     * the first container here that can describe such a disc, and naming
+     * it is the whole of what this program does about one.
+     */
+    kMMFormatNRG,           /* a Nero image whose track list will not read */
+    kMMFormatNRGAudio,      /* an audio disc: no data track on it          */
+    kMMFormatNRGSessions,   /* more than one session                       */
     kMMFormatStuffIt,
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
@@ -743,6 +775,66 @@ const char *mm_filesystem_text(MMFilesystem fs);
 
 void mm_size_text(uint32_t bytes, char *buf, uint32_t len);
 
+/*
+ * What else is on the disc besides the volume, counted rather than
+ * described.
+ *
+ * Audio tracks are counted and displayed and never presented, and that
+ * rule needs a place to put the count.  It is here, and not in either of
+ * the two things that can produce one, because the SENTENCE is one
+ * sentence: a cue sheet and a Nero chunk chain answer the same question
+ * about the same disc, and two renderers producing "1 data, 2-9 audio,
+ * 41:07" would be the duplication decision 23 forbids — the wording is
+ * measured against the pixels of the line it goes on (tests/unit_text.c),
+ * and a second copy of it is a second thing to measure.
+ *
+ * Everything here is about the DISC.  `audioHere` is the exception and is
+ * about this file: a cue sheet's audio may be in files we do not hold, so
+ * a running time can only be given when every audio track is one we can
+ * measure.  A container whose tracks are all in one file — which is every
+ * Nero image — sets it equal to audioCount.
+ *
+ * dataCount == 0 means nothing said anything about tracks, and the
+ * sentence is then empty rather than short.
+ */
+typedef struct {
+    uint16_t dataNumber;     /* the data track we present, as printed    */
+    uint16_t dataCount;      /* data tracks on the disc                  */
+    uint16_t audioCount;     /* audio tracks on the disc                 */
+    uint16_t audioLo;        /* the first and last of them, by number    */
+    uint16_t audioHi;
+    uint16_t audioHere;      /* of those, how many are in THIS file      */
+    /*
+     * How long the audio is, in whichever unit the thing that counted it
+     * had — and exactly one of these is ever filled.
+     *
+     * A cue sheet states track lengths in SECTORS, which is what it is
+     * for; a Nero chunk chain states them in BYTES and states the sector
+     * size beside them.  mm_tracks_text converts, and it is the right
+     * place for the division for a reason beyond tidiness: the cdev is
+     * built -mpcrel, so a 32-bit divide is a call to a runtime helper
+     * that a parser at the far end of that resource cannot reach
+     * (mac/cdev.ld).  The renderer is next to it and every other piece of
+     * arithmetic in this sentence is already there.
+     */
+    uint32_t audioSectors;   /* their length, where every one is known   */
+    uint32_t audioBytes;     /* or their length in bytes, with           */
+    uint16_t audioSectorSize;/* the sector size to divide it by          */
+    uint8_t  consecutive;    /* the audio track numbers are a range      */
+    uint8_t  timed;          /* every audio track here has a length      */
+    uint8_t  truncated;      /* the list stops short of the disc         */
+} MMTrackCensus;
+
+/*
+ * "1 data, 2-9 audio, 41:07", from whatever counted them.
+ *
+ * buf must be at least MM_TRACKS_TEXT_MIN bytes; anything shorter comes
+ * back as the empty string rather than as a sentence that stops.
+ */
+#define MM_TRACKS_TEXT_MIN  64
+
+void mm_tracks_text(const MMTrackCensus *census, char *buf, uint32_t len);
+
 typedef struct {
     MMContainer   container;
     MMWrapper     wrapper;         /* what the container sits inside       */
@@ -813,6 +905,15 @@ typedef struct {
 
     uint8_t       embeddedHFSPlus;      /* HFS wrapper; out of scope       */
     uint8_t       bothEndianMismatch;   /* ISO 9660 LSB and MSB disagreed  */
+
+    /*
+     * What else is on the disc, for the container that says so in the
+     * file rather than in a sheet beside it.  Zero for every image whose
+     * bytes cannot say — which is all of them but a Nero one, since a
+     * cue sheet is not part of the image and its census travels with the
+     * sheet.  Twenty bytes, spent per capture and not per row.
+     */
+    MMTrackCensus tracks;
 
     /*
      * Where the 'bcem' block map is, for the one container that does not
@@ -1129,6 +1230,55 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
                        const MMUdifTrailer *koly,
                        void *scratch, uint32_t scratchLen,
                        MMExtentMap *map, MMFormatId *refused);
+
+/* ------------------------------------------------------------------ */
+/* Nero                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A Nero image's track list, read far enough to say where the volume is.
+ *
+ * The footer is the last 8 or 12 bytes of the file — "NERO" and a 32-bit
+ * offset, or "NER5" and a 64-bit one — naming a chain of IFF-shaped
+ * chunks that runs to the end of the file.  Two of those chunks carry
+ * tracks and they are the two write methods: DAOI/DAOX for disc-at-once,
+ * ETNF/ETN2 for track-at-once, each giving a track's first byte and its
+ * length directly in bytes.
+ *
+ * WHAT COMES OUT IS A WINDOW, not a map and not a geometry.  The track's
+ * span is handed to detection, which reads the bytes in it exactly as it
+ * reads a track a cue sheet pointed at: what the sectors are is decided
+ * there, and a descriptor that claims one thing about a track whose bytes
+ * say another produces no volume and therefore no mount.  The claimed
+ * sector size is passed back so the caller can check it the way
+ * mm_detect_cue checks a sheet's, and nothing else here is believed.
+ *
+ * `version` is 1 or 2.  BOTH WIDTHS ARE PARSED AND ONLY ONE HAS EVER BEEN
+ * RUN: v1 is Nero 5.0 and earlier, no sample of one survives anywhere
+ * this project can reach, and the field widths below are from the format
+ * description rather than from a file.  What makes shipping it safe is
+ * that a misparse fails CLOSED — the window lands somewhere that is not a
+ * volume, the descriptor sixteen sectors in is not found, and the answer
+ * is a refusal rather than a mount (decision 45).
+ *
+ * kMMErrNotFound when the end of the file is not a footer, which is the
+ * ordinary answer for every file that is not a Nero image.
+ * kMMErrUnsupported with *refused set is a chain that read and leads
+ * nowhere we can go: an audio disc, or more than one session.
+ */
+#define MM_NRG_FOOTER_BYTES  12u
+
+typedef struct {
+    uint8_t       version;         /* 1 for "NERO", 2 for "NER5"         */
+    uint8_t       sessions;        /* SINF chunks, or track chunks       */
+    uint32_t      trackOffset;     /* the data track's first byte        */
+    uint32_t      trackBytes;      /* and how many of them it is         */
+    uint16_t      trackSectorSize; /* what the chain claims, 0 if silent */
+    MMTrackCensus census;          /* and what else is on the disc       */
+} MMNrgImage;
+
+MMStatus mm_nrg_parse(const MMReader *r, uint32_t base, uint32_t avail,
+                      MMNrgImage *out, MMFormatId *refused);
 
 /* Reject a map the driver could not walk safely: unsorted, overlapping,
    dataLength not a multiple of 512, a sector that runs past its own size,
@@ -2330,11 +2480,10 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
  * A total that silently omits tracks is worse than no total, which is
  * the rule an untimed audio track already follows.
  *
- * buf must be at least MM_TRACKS_TEXT_MIN bytes; anything shorter comes
- * back as the empty string rather than as a sentence that stops.
+ * This counts; mm_tracks_text is what writes the sentence, and a Nero
+ * image's chunk chain fills the same MMTrackCensus and gets the same
+ * words.  buf must be at least MM_TRACKS_TEXT_MIN bytes.
  */
-#define MM_TRACKS_TEXT_MIN  64
-
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
                     char *buf, uint32_t len);
 

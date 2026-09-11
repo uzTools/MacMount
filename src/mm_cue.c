@@ -746,61 +746,25 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
 /* What the interface says                                             */
 /* ------------------------------------------------------------------ */
 
-static uint32_t cue_put_num(char *buf, uint32_t at, uint32_t v)
-{
-    char     digits[10];
-    uint32_t n = 0;
-
-    do {
-        digits[n++] = (char)('0' + (v % 10u));
-        v /= 10u;
-    } while (v != 0u);
-
-    while (n != 0u)
-        buf[at++] = digits[--n];
-    return at;
-}
-
-static uint32_t cue_put_text(char *buf, uint32_t at, const char *s)
-{
-    while (*s != '\0')
-        buf[at++] = *s++;
-    return at;
-}
-
 /*
- * "1 data, 2-9 audio, 41:07", and the several ways a disc makes that
- * sentence untrue.
+ * "1 data, 2-9 audio, 41:07" — the counting half, which is all a sheet
+ * does.  mm_tracks_text writes the sentence, and a Nero image's chunk
+ * chain fills the same census and gets the same words (decision 23: one
+ * function asking one question about its input, rather than two
+ * renderers to keep to the same width).
  *
- * Each clause is here because leaving it out would say something false
- * rather than something short:
- *
- *   "of 3"           there is more than one data track and only one of
- *                    them is mounted, so naming ours without saying so
- *                    would present a two-volume disc as a one-volume one
- *   "elsewhere"      the audio is in files this one does not contain, so
- *                    no running time can be computed from what we have.
- *                    One word rather than "in other files", which is the
- *                    same fact in fifteen characters: with ninety-nine
- *                    tracks allowed the numbers in this sentence grew,
- *                    and the panel's line did not
- *   the running time is left out entirely when any audio track's length
- *                    is unknown, because a total that silently omits a
- *                    track is worse than no total
- *   "and more"       the sheet had more tracks than MM_MAX_TRACKS and the
- *                    list stops short of the disc.  It replaces both of
- *                    the clauses above rather than joining them: each of
- *                    those is a statement about the whole disc, and a
- *                    short list cannot make one
+ * Each clause of that sentence exists because leaving it out would say
+ * something false rather than something short, and the reasons are with
+ * the renderer.  What is here is the one thing only a SHEET knows: its
+ * audio may be in files this one does not contain, so the tracks are
+ * counted twice — once for the disc and once for this file — and a
+ * running time is only ever computed from the second.
  */
 void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
                     char *buf, uint32_t len)
 {
-    uint32_t at = 0;
-    uint16_t i, dataCount = 0, audioCount = 0, audioHere = 0;
-    uint32_t lo = 0, hi = 0, sectors = 0;
-    int      consecutive = 1, timed = 1;
-    uint16_t file;
+    MMTrackCensus census;
+    uint16_t      i, file;
 
     if (buf == NULL || len < MM_TRACKS_TEXT_MIN) {
         if (buf != NULL && len > 0u)
@@ -811,93 +775,36 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
     if (sheet == NULL || dataTrack >= sheet->trackCount)
         return;
 
+    mm_zero(&census, (uint32_t)sizeof census);
+    census.consecutive = 1;
+    census.timed       = 1;
+    census.dataNumber  = sheet->track[dataTrack].number;
+    census.truncated   = sheet->truncated;
+
     file = sheet->track[dataTrack].fileIndex;
 
     for (i = 0; i < sheet->trackCount; i++) {
         const MMCueTrack *t = &sheet->track[i];
 
         if (t->mode == kMMTrackAudio) {
-            if (audioCount == 0u)
-                lo = t->number;
-            else if (t->number != hi + 1u)
-                consecutive = 0;
-            hi = t->number;
-            audioCount++;
+            if (census.audioCount == 0u)
+                census.audioLo = t->number;
+            else if (t->number != census.audioHi + 1u)
+                census.consecutive = 0;
+            census.audioHi = t->number;
+            census.audioCount++;
 
             if (t->fileIndex == file) {
-                audioHere++;
+                census.audioHere++;
                 if (t->sectorCount == 0u)
-                    timed = 0;
+                    census.timed = 0;
                 else
-                    sectors += t->sectorCount;
+                    census.audioSectors += t->sectorCount;
             }
         } else if (t->mode != kMMTrackUnknown) {
-            dataCount++;
+            census.dataCount++;
         }
     }
 
-    at = cue_put_num(buf, at, sheet->track[dataTrack].number);
-    at = cue_put_text(buf, at, " data");
-    if (dataCount > 1u) {
-        at = cue_put_text(buf, at, " of ");
-        at = cue_put_num(buf, at, dataCount);
-    }
-
-    if (audioCount == 0u) {
-        /* "no audio" is a claim about the whole disc, and a list that
-           stopped short is not entitled to make one. */
-        at = cue_put_text(buf, at,
-                          sheet->truncated ? ", and more" : ", no audio");
-        buf[at] = '\0';
-        return;
-    }
-
-    at = cue_put_text(buf, at, ", ");
-    if (consecutive) {
-        at = cue_put_num(buf, at, lo);
-        if (hi != lo) {
-            buf[at++] = '-';
-            at = cue_put_num(buf, at, hi);
-        }
-        at = cue_put_text(buf, at, " audio");
-    } else {
-        /*
-         * Not a range, because the audio track numbers are not one: a
-         * data track sits between them.  A count, and without the word
-         * "tracks" after it — that word is what puts the longest form of
-         * this sentence past the width of the line it goes on, and the
-         * reading it protects ("8 audio" as a count against "8 audio" as
-         * track 8) is a distinction the range form's dash already makes
-         * everywhere it matters.
-         */
-        at = cue_put_num(buf, at, audioCount);
-        at = cue_put_text(buf, at, " audio");
-    }
-
-    if (sheet->truncated) {
-        /*
-         * A list that stopped short supports no claim about the whole
-         * disc, and the two clauses below are both such claims.  Not the
-         * running time — the dropped tracks are exactly what it would
-         * omit — and not "in other files" either, because a track that
-         * did not fit may perfectly well be in this one.  What is left is
-         * the tracks that ARE here, and the fact that they are not all of
-         * them.
-         */
-        at = cue_put_text(buf, at, ", and more");
-    } else if (audioHere == 0u) {
-        at = cue_put_text(buf, at, " elsewhere");
-    } else if (audioHere == audioCount && timed) {
-        uint32_t secs = sectors / CUE_SECTORS_PER_SECOND;
-
-        at = cue_put_text(buf, at, ", ");
-        at = cue_put_num(buf, at, secs / CUE_SECONDS_PER_MINUTE);
-        buf[at++] = ':';
-        secs %= CUE_SECONDS_PER_MINUTE;
-        if (secs < 10u)
-            buf[at++] = '0';
-        at = cue_put_num(buf, at, secs);
-    }
-
-    buf[at] = '\0';
+    mm_tracks_text(&census, buf, len);
 }

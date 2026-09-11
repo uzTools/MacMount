@@ -5,10 +5,19 @@
  * partition dump; a .iso may hold an Apple Partition Map with a writable
  * HFS volume in it.  Every decision here is made from bytes in the file.
  *
- * The order matters.  Container first — how bytes in the file map to a
- * linear volume — then the partition map, then the file system.  Probing
- * for a file system before resolving the container would look for an HFS
+ * The order matters.  Window first — where in the file the container even
+ * begins, which is what a MacBinary wrapper and a Nero chunk chain each
+ * answer — then the container, how bytes in the file map to a linear
+ * volume, then the partition map, then the file system.  Probing for a
+ * file system before resolving the container would look for an HFS
  * signature at byte 1024 of a 2352-byte track, where it never is.
+ *
+ * TWO OF THOSE QUESTIONS ARE ASKED AT THE END OF THE FILE, which is the
+ * one thing about this order that is not obvious: a UDIF's trailer and a
+ * Nero image's footer are in the last bytes, and both describe files that
+ * BEGIN with something that reads as a volume.  Asked in file order
+ * rather than in evidence order, each of them mounts and serves its own
+ * descriptor as volume bytes (decision 46).
  */
 
 #include "macmount.h"
@@ -988,6 +997,69 @@ static MMStatus detect_udif(const MMReader *r, uint32_t base, uint32_t avail,
 }
 
 /* ------------------------------------------------------------------ */
+/* Nero                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The other question asked at the END of a file, and the one that has to
+ * be asked before the front of it is looked at at all.
+ *
+ * A Nero image is raw sectors with a chunk chain behind them, and what
+ * the chain gives back is a WINDOW: where the data track starts and how
+ * long it is.  So this narrows base and avail and hands the rest to
+ * exactly the detection a bare file gets — the same shape MacBinary has,
+ * and the same shape mm_detect_cue has, because it is the same problem.
+ * Nothing below this line knows a Nero image was involved.
+ *
+ * WHY THE WINDOW MATTERS, which is the whole reason this file grew a
+ * container.  Written disc-at-once — Nero's default, and thirty-one of
+ * the thirty-three real images this was checked against — the 150-sector
+ * pregap is IN the image, so a cooked track begins with 307200 bytes of
+ * zeroes and the volume starts after them.  Read from the front such a
+ * file has nothing at sector 16 and is refused as unrecognisable; read
+ * from the window it is an ordinary disc.
+ *
+ * WHAT IS BELIEVED AND WHAT IS CHECKED.  The window is believed far
+ * enough to look in it, and nothing else is: the sector size the chain
+ * claims is compared against what the bytes turned out to be, and the
+ * volume has to fit in the window it was found in.  Both of those are
+ * mm_detect_cue's checks, for the same reason — a descriptor is a
+ * candidate, and what confirms it is a volume descriptor sixteen sectors
+ * in, which is far enough that a wrong window cannot hold one
+ * (decisions 30a and 45).
+ */
+static MMStatus detect_nrg(const MMReader *r, uint8_t *buf,
+                           MMImageInfo *info, uint32_t *base,
+                           uint32_t *avail, MMNrgImage *nrg)
+{
+    MMFormatId refused = kMMFormatUnknown;
+    MMStatus   st;
+
+    (void)buf;
+
+    st = mm_nrg_parse(r, *base, *avail, nrg, &refused);
+    if (st == kMMErrNotFound)
+        return kMMOk;                    /* not one, which is the usual  */
+    if (st != kMMOk) {
+        /*
+         * A chain that says it is a Nero image and then leads nowhere.
+         * Named as one either way: a file that carries the footer IS one,
+         * and "not a recognised disk image" is a worse answer about it
+         * than any of the three below.
+         */
+        info->refused = (refused != kMMFormatUnknown) ? refused
+                                                      : kMMFormatNRG;
+        return kMMErrUnsupported;
+    }
+
+    info->wrapper = kMMWrapperNRG;
+    info->tracks  = nrg->census;
+    *base         = nrg->trackOffset;
+    *avail        = nrg->trackBytes;
+    return kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
 /* Partition map                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -1518,10 +1590,11 @@ MMStatus mm_detect_forks(const MMReader *r, const MMReader *rsrc,
                          void *scratch, uint32_t scratchLen,
                          MMDetectWork *work, MMImageInfo *info)
 {
-    uint8_t *buf = (uint8_t *)scratch;
-    uint32_t base, avail, rsrcAt, rsrcLen;
-    int      inDataFork = 1;
-    MMStatus st;
+    uint8_t   *buf = (uint8_t *)scratch;
+    uint32_t   base, avail, rsrcAt, rsrcLen;
+    int        inDataFork = 1;
+    MMNrgImage nrg;
+    MMStatus   st;
 
     if (!work)
         return kMMErrParam;
@@ -1550,6 +1623,22 @@ MMStatus mm_detect_forks(const MMReader *r, const MMReader *rsrc,
         return st;
 
     /*
+     * And the other thing that resolves to a window before anything is
+     * asked about the bytes in it — a Nero image's chunk chain, which is
+     * at the END of the file and therefore cannot be left until after the
+     * front has been read (decision 46).
+     *
+     * After the wrapper rather than before it, because a wrapper is what
+     * says where the file's own bytes start, and the chain is at the end
+     * of those.  A file that is both would report itself as the Nero
+     * image it is rather than as the MacBinary it is in: one field, used
+     * for display, and the inner answer is the one worth having.
+     */
+    st = detect_nrg(r, buf, info, &base, &avail, &nrg);
+    if (st != kMMOk)
+        return st;
+
+    /*
      * A wrapper's resource fork wins over a fork beside the file, and
      * there is no case where both say something: a .bin on a Macintosh
      * is a document whose own resource fork is empty, and the fork that
@@ -1562,8 +1651,27 @@ MMStatus mm_detect_forks(const MMReader *r, const MMReader *rsrc,
         inDataFork = 0;
     }
 
-    return detect_body(r, inDataFork ? r : rsrc, base, avail, rsrcAt, rsrcLen,
-                       inDataFork, buf, work, info);
+    st = detect_body(r, inDataFork ? r : rsrc, base, avail, rsrcAt, rsrcLen,
+                     inDataFork, buf, work, info);
+
+    /*
+     * The sector form the chain claimed, asked of the bytes after the
+     * fact — mm_detect_cue's check on a sheet, arriving for the same
+     * reason and with the same bound.  Only a claim of 2336 bytes or more
+     * is worth comparing: a cooked 2048-byte track detects as a raw image
+     * of 512-byte blocks and has never claimed otherwise, so requiring
+     * agreement there would refuse every track-at-once image there is.
+     *
+     * A disagreement is a file that is not what its own descriptor says,
+     * which is a Nero image we cannot read rather than one we can.
+     */
+    if (st == kMMOk && info->wrapper == kMMWrapperNRG
+        && nrg.trackSectorSize >= MODE2_2336_BYTES
+        && info->sectorSize != nrg.trackSectorSize) {
+        info->refused = kMMFormatNRG;
+        return kMMErrUnsupported;
+    }
+    return st;
 }
 
 MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,

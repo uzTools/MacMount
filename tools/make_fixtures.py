@@ -943,6 +943,135 @@ def build_mish(sector, count, data_off, chunks, ident):
     return bytes(b) + body
 
 
+# ------------------------------------------------------------------ #
+# Nero                                                                #
+# ------------------------------------------------------------------ #
+
+RAW_SECTOR = 2352
+
+# A .nrg is raw sectors with a chunk chain after them, named by a footer
+# in the LAST 8 or 12 bytes -- so, like a .dmg, it cannot be recognised
+# from its front, and unlike a .dmg the ordinary one begins with the
+# volume rather than merely looking as though it does.
+#
+# Two write methods and they are what these fixtures are about.
+# Track-at-once (ETNF/ETN2) puts the track at byte 0 and is the kind that
+# mounted here by accident before anything read the chain.  Disc-at-once
+# (DAOI/DAOX) writes the 150-sector PREGAP into the image, so the volume
+# starts 150 sectors in and such a file was refused outright -- which is
+# thirty-one of the thirty-three real images this was checked against,
+# because disc-at-once is Nero's default.
+#
+# The v1 fixtures are the only ones here with no real file behind them
+# anywhere: no NRG v1 survives in any corpus this project can reach (see
+# ARCHAEOLOGY.md).  They are built from the format description, and what
+# makes that safe is that a misparse of one fails closed -- the window
+# lands where there is no volume descriptor and the answer is a refusal.
+
+# The mode values, at the two widths.  Only "is this audio" is ever read
+# out of them: what the sectors are is decided by the bytes in the track.
+NRG_DAO_MODE_DATA = 0x0000
+NRG_DAO_MODE_RAW = 0x0500
+NRG_DAO_MODE_AUDIO = 0x0700
+NRG_ETN_MODE_DATA = 0
+NRG_ETN_MODE_AUDIO = 7
+
+
+def nrg_chunk(cid, body):
+    return cid + struct.pack(">I", len(body)) + body
+
+
+def nrg_dao_tracks(tracks, wide=True):
+    """The per-track half of a DAOI/DAOX chunk.
+
+    `tracks` is a list of (sector_size, mode, index0, index1, end), all
+    three offsets in BYTES of the image file.  index0 is the pregap and
+    index1 is where the track's own data starts: the distance between
+    them is what a detector reading the front of the file falls into.
+    """
+    body = b""
+    for sector_size, mode, index0, index1, end in tracks:
+        if wide:
+            body += b"\x00" * 12                       # ISRC
+            body += struct.pack(">HHH", sector_size, mode, 1)
+            body += struct.pack(">QQQ", index0, index1, end)
+        else:
+            body += b"\x00" * 12                       # ISRC
+            body += struct.pack(">IIIII", sector_size, mode,
+                                index0, index1, end)
+    return body
+
+
+def build_nrg_dao(tracks, wide=True, sessions=1, extra_chunks=b""):
+    """A disc-at-once image: the tracks' bytes, then the chain.
+
+    The image data is whatever the tracks' byte ranges say it is; this
+    only lays the chain down behind it.
+    """
+    size = max(end for (_, _, _, _, end) in tracks)
+    head = b"\x00" * size
+
+    cid = b"DAOX" if wide else b"DAOI"
+    body = struct.pack(">I", 0)                         # a second length
+    body += b"\x00" * (13 if wide else 14)             # UPC
+    if wide:
+        body += b"\x00"                                # padding
+        body += struct.pack(">H", 0)                    # TOC type
+    else:
+        body += struct.pack(">I", 0)                    # TOC type
+    body += struct.pack(">BB", 1, len(tracks))          # first, last
+    body += nrg_dao_tracks(tracks, wide)
+
+    chain = b""
+    for _ in range(sessions):
+        chain += nrg_chunk(cid, body)
+        chain += nrg_chunk(b"SINF", struct.pack(">I", len(tracks)))
+    chain += extra_chunks
+    chain += nrg_chunk(b"MTYP", struct.pack(">I", 1))
+    chain += nrg_chunk(b"END!", b"")
+    return nrg_footer(head, chain, wide)
+
+
+def build_nrg_tao(tracks, wide=True):
+    """A track-at-once image: ETNF/ETN2, and the track at byte 0.
+
+    `tracks` is a list of (offset, length, mode, lba, sectors).
+    """
+    size = max(off + length for (off, length, _, _, _) in tracks)
+    head = b"\x00" * size
+
+    body = b""
+    for off, length, mode, lba, sectors in tracks:
+        if wide:
+            body += struct.pack(">QQIIII", off, length, mode, lba, 0,
+                                sectors)
+        else:
+            body += struct.pack(">IIIII", off, length, mode, lba, 0)
+
+    chain = nrg_chunk(b"ETN2" if wide else b"ETNF", body)
+    chain += nrg_chunk(b"END!", b"")
+    return nrg_footer(head, chain, wide)
+
+
+def nrg_footer(head, chain, wide):
+    """Put the chain behind the image and the footer behind the chain."""
+    out = bytearray(head)
+    at = len(out)
+    out += chain
+    if wide:
+        out += b"NER5" + struct.pack(">Q", at)
+    else:
+        out += b"NERO" + struct.pack(">I", at)
+    return bytes(out)
+
+
+def nrg_place(image, at, data):
+    """Drop a track's bytes into an image built by the two above."""
+    out = bytearray(image)
+    out[at:at + len(data)] = data
+    return bytes(out)
+
+
 def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
                      min_fill=8):
     """A whole uncompressed UDIF: the disk's bytes, a property list, a
@@ -1521,6 +1650,109 @@ def main():
                      [(((n - 1) % 99) + 1, "AUDIO", None, 0)]))
     write(out_dir, "cd_over99_data.bin", wrap_2352(iso, mode=1))
     write(out_dir, "cd_over99.cue", cue_sheet(over))
+
+    # -- Nero ---------------------------------------------------------- #
+    #
+    # What these are for is the WINDOW.  Everything inside one is a
+    # container the fixtures above already cover; what a Nero image adds
+    # is a chunk chain at the end of the file saying where the track
+    # begins -- and, when it was written disc-at-once, a 150-sector
+    # pregap in front of the volume that nothing else here produces.
+
+    nrg_iso_sectors = len(iso) // SECTOR
+    nrg_pregap_2048 = PREGAP_SECTORS * SECTOR
+
+    # 1. Track-at-once: the track is at byte 0 and the chain is behind it.
+    #    THIS IS THE ONE THAT USED TO MOUNT BY ACCIDENT -- flat detection
+    #    finds the volume, because it is exactly where a raw ISO's would
+    #    be, and serves the chain as volume bytes past the end of it.
+    #    What reading the chain changes here is only the LENGTH.
+    tao = build_nrg_tao([(0, len(iso), NRG_ETN_MODE_DATA, 0,
+                          nrg_iso_sectors)])
+    write(out_dir, "nrg_tao_v2.nrg", nrg_place(tao, 0, iso))
+
+    # 2. Disc-at-once, which is Nero's default and thirty-one of the
+    #    thirty-three real images this was checked against.  The pregap is
+    #    IN the file, so byte 32768 is a zero sector and the volume
+    #    descriptor is 307200 bytes further on.  Refused outright before
+    #    anything read the chain.
+    dao_end = nrg_pregap_2048 + len(iso)
+    dao = build_nrg_dao([(SECTOR, NRG_DAO_MODE_DATA, 0, nrg_pregap_2048,
+                          dao_end)])
+    write(out_dir, "nrg_dao_v2.nrg", nrg_place(dao, nrg_pregap_2048, iso))
+
+    # 3. The same two at the OTHER width -- "NERO" and 32-bit offsets,
+    #    which is Nero 5.0 and earlier.  These are the only fixtures in
+    #    this file with no real counterpart anywhere: no NRG v1 survives
+    #    in any corpus reachable from here, so the field widths come from
+    #    the format description and not from a file.  What makes that
+    #    safe is that a misparse fails closed -- see ARCHAEOLOGY.md.
+    tao1 = build_nrg_tao([(0, len(iso), NRG_ETN_MODE_DATA, 0,
+                           nrg_iso_sectors)], wide=False)
+    write(out_dir, "nrg_tao_v1.nrg", nrg_place(tao1, 0, iso))
+
+    dao1 = build_nrg_dao([(SECTOR, NRG_DAO_MODE_DATA, 0, nrg_pregap_2048,
+                           dao_end)], wide=False)
+    write(out_dir, "nrg_dao_v1.nrg", nrg_place(dao1, nrg_pregap_2048, iso))
+
+    # 4. A mixed-mode disc in raw 2352-byte sectors, with the pregap in
+    #    front and two audio tracks behind.  Three things at once, and
+    #    each is a different failure without the chain: the volume starts
+    #    150 sectors in, it STOPS where the audio begins, and the census
+    #    the panel shows has to come out "1 data, 2-3 audio, 0:02".
+    nrg_pregap_2352 = PREGAP_SECTORS * RAW_SECTOR
+    nrg_data_2352 = wrap_2352(iso, mode=1, first_lba=0)
+    nrg_audio1 = audio_sectors(audio_len, 440.0)
+    nrg_audio2 = audio_sectors(audio_len, 660.0)
+
+    data_end = nrg_pregap_2352 + len(nrg_data_2352)
+    a1_end = data_end + len(nrg_audio1)
+    a2_end = a1_end + len(nrg_audio2)
+    mixed_nrg = build_nrg_dao([
+        (RAW_SECTOR, NRG_DAO_MODE_RAW, 0, nrg_pregap_2352, data_end),
+        (RAW_SECTOR, NRG_DAO_MODE_AUDIO, data_end, data_end, a1_end),
+        (RAW_SECTOR, NRG_DAO_MODE_AUDIO, a1_end, a1_end, a2_end),
+    ])
+    mixed_nrg = nrg_place(mixed_nrg, nrg_pregap_2352, nrg_data_2352)
+    mixed_nrg = nrg_place(mixed_nrg, data_end, nrg_audio1 + nrg_audio2)
+    write(out_dir, "nrg_mixed_v2.nrg", mixed_nrg)
+
+    # 5. The claim that is wrong, which is the check that can fail.  The
+    #    chain says 2352-byte sectors and the bytes are a cooked 2048-byte
+    #    track: the window is right, a volume is found in it, and the file
+    #    is still not what its own descriptor says it is.  Without the
+    #    comparison this mounts and looks perfect.
+    wrong = build_nrg_dao([(RAW_SECTOR, NRG_DAO_MODE_RAW, 0,
+                            nrg_pregap_2048, dao_end)])
+    write(out_dir, "nrg_wrongform_v2.nrg",
+          nrg_place(wrong, nrg_pregap_2048, iso))
+
+    # 6. An audio disc.  A real thing to be holding, and there is nothing
+    #    on it to mount: named rather than reported as damage.
+    audio_only = build_nrg_dao([
+        (RAW_SECTOR, NRG_DAO_MODE_AUDIO, 0, 0, len(nrg_audio1)),
+        (RAW_SECTOR, NRG_DAO_MODE_AUDIO, len(nrg_audio1), len(nrg_audio1),
+         len(nrg_audio1) + len(nrg_audio2)),
+    ])
+    write(out_dir, "nrg_audio_v2.nrg",
+          nrg_place(audio_only, 0, nrg_audio1 + nrg_audio2))
+
+    # 7. Two sessions, which is the one thing a Nero image can describe
+    #    that this program has decided not to present (decision 31): a
+    #    later session's directory references earlier sessions by absolute
+    #    disc address, so a session cannot be taken as a window.
+    sessions = build_nrg_dao([(SECTOR, NRG_DAO_MODE_DATA, 0,
+                               nrg_pregap_2048, dao_end)], sessions=2)
+    write(out_dir, "nrg_sessions_v2.nrg",
+          nrg_place(sessions, nrg_pregap_2048, iso))
+
+    # 8. A footer with nothing behind it: the chain offset points into the
+    #    volume's own bytes, so the walk finds no terminator.  What this
+    #    checks is that such a file is named as the Nero image it says it
+    #    is rather than falling through to "not a recognised disk image".
+    bad = bytearray(nrg_place(tao, 0, iso))
+    struct.pack_into(">Q", bad, len(bad) - 8, 4096)
+    write(out_dir, "nrg_badchain_v2.nrg", bytes(bad))
 
     # -- Floppies ---------------------------------------------------- #
 

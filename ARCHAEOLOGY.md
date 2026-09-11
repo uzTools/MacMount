@@ -171,3 +171,67 @@ an 800K orphan with nothing on the machine that knows it is rubbish; it
 needs a hard disk the floor may not have; and unpacking an archive is
 **MacExtract**'s job. What survived into the program is the half that
 needs no decoder at all.
+
+---
+
+## src/mm_nrg.c
+
+### The census that took `.nrg` off the out-of-scope list
+
+`.nrg` was declined in `OPEN_ITEMS.md` §1 for a reason that was true and
+not about the files anybody holds: the accurate rip arrives as BIN/CUE
+and we already mount it. What settled the question was counting real
+files instead of arguing.
+
+The Internet Archive does **not index NRG as a format** — `format:(NRG)`
+returns zero items, which is why a format search says there are none. The
+files are there; they are listed as `Unknown`. Scanning the *file lists*
+of 284 items whose text mentions Nero found **33 real `.nrg`**, and
+reading each one's trailer cost two HTTP range requests rather than a
+download, because the chunk chain is the last few hundred bytes:
+
+| | |
+|---|---|
+| v2 (`NER5`) | 33 |
+| v1 (`NERO`) | 0 |
+| disc-at-once (`CUEX`+`DAOX`) | 31 |
+| track-at-once (`ETN2`) | 2 |
+
+**The split is the finding.** Track-at-once puts the track at byte 0, so
+those two mounted here already — flat, with the chunk chain served as
+volume bytes past the end of the volume. Disc-at-once writes the
+150-sector pregap INTO the image, so the other 31 had 307200 bytes of
+zeroes where the volume descriptor should be and were refused as
+unrecognisable. Disc-at-once is Nero's default.
+
+**There is no v1 sample anywhere.** Not one in 33, and v1 is Nero 5.0 and
+earlier. `src/mm_nrg.c` parses both widths from the format description;
+only v2 has ever been run against a file somebody else wrote. What makes
+shipping the other half honest is that a misparse of it fails CLOSED —
+the window lands where there is no volume descriptor sixteen sectors in,
+and the answer is a refusal rather than a mount (decision 45).
+
+### The Nero that could not be run
+
+Authoring a sample locally looked like the way round the v1 gap. Nero's
+own Linux build is on the Internet Archive and it runs: `nerocmd` from
+`nerolinux-4.0.0.0b-x86_64.deb` extracts and answers `--help`. It then
+demands a serial number for every command including `--list-drives`, and
+the archived item ships a key alongside it, which is not a thing to use.
+
+It would not have closed the gap anyway: Nero Linux 4 is a 2009 build and
+writes **v2**. Nothing that can still be obtained writes a v1 image.
+
+### The first disc-at-once sample turned out to be a Macintosh one
+
+`fixtures/real/EducationGraphics.nrg` was picked for being the smallest
+DAO image in the census, from a corpus with no identifiably Macintosh
+disc in it. It is a hybrid Mac/PC education CD: 2448-byte sectors with
+subchannel, an Apple Partition Map inside the window, and an HFS volume
+called `Graphics CD-ROM`. So the two narrowings compose — the chain's
+window first, then the partition map read through it — and the volume
+starts at byte 558144 of a file whose first 367200 bytes are pregap.
+
+That was luck, and the limit it does not remove is stated in
+`VERIFIED.md`: `.nrg` is a PC-world format, and how often a Macintosh
+disc arrives as one is still unmeasured.

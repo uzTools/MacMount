@@ -4032,3 +4032,89 @@ not system heap (decision 43).
 System 7 to run itself. On a Macintosh Plus running 6.0.8 the application
 cannot launch at all, so mounting it is the only way the disk inside is
 reachable — and that is the rarest shape a feature here can have.
+
+## M93 — the Nero image, and the pregap that was in front of the volume
+
+**`.nrg` was out of scope for a reason that was true and was not about
+the files anybody holds**, and what changed it was a census rather than
+an argument: of 33 real Nero images, 31 are written disc-at-once, which
+puts the 150-sector pregap INSIDE the file. Those had 307200 bytes of
+zeroes where a volume descriptor should be and were refused with the
+sentence somebody holding 64 KB of noise gets. The other two are
+track-at-once, begin with the volume, and mounted here by accident —
+flat, with the chunk chain served as volume bytes past the end. The
+counting is in `ARCHAEOLOGY.md`.
+
+**What it cost was a window and nothing else.** `src/mm_nrg.c` reads the
+footer in the last 8 or 12 bytes of the file, walks the chunk chain, and
+hands back where the data track starts and stops. `detect_nrg` narrows
+base and avail and hands the rest to the detection a bare file gets —
+the same shape MacBinary has and the same shape a cue sheet's track has.
+Nothing below detection knows a Nero image was involved:
+
+- **no new container.** What is in the window is decided by the bytes, so
+  a cooked track detects as a raw image and a raw one as a 2352- or
+  2448-byte CD track. `MMWrapper` gained a value; `MMContainer` did not.
+- **no build-map function of its own.** A track is one flat run, so the map a mount
+  builds comes out of the `MMImageInfo` exactly as a raw image's does —
+  unlike NDIF and UDIF, which `mm_build_map` has to refuse by name.
+- **no driver change, of any kind.** `MacMount.drvr` is 6532 bytes before
+  and after, byte for byte identical — measured rather than claimed,
+  because decisions 34 and 36 say a floor budget is not a thing to
+  reason about. The panel grew 2092 bytes (52972 → 55064), which is not
+  system heap (decision 43).
+
+**What is believed and what is checked.** The window is believed far
+enough to look inside it. The sector size the chain claims is compared
+against what the bytes turned out to be, the volume has to fit in the
+window, and what confirms the whole thing is a volume descriptor sixteen
+sectors in — far enough that a wrong window cannot hold one, which is
+decisions 30a and 45 arriving in a descriptor instead of in a cue sheet.
+`fixtures/nrg_wrongform_v2.nrg` is the check that can fail: right window,
+volume found, wrong framing claimed, refused.
+
+**Three refusals by name**, and the third is ours rather than the
+format's: a chain that will not read, a disc whose every track is audio,
+and a disc of more than one session — refused because a later session's
+directory references earlier ones by absolute disc address (decision 31).
+
+**The panel says what else is on the disc**, which a mixed-mode image
+mounting silently would not. `mm_cue_summary` was split: the counting
+stayed with the sheet, and the sentence moved to `mm_tracks_text` over an
+`MMTrackCensus` that a Nero chain fills too. One wording, measured once
+against the pixels of the line it goes on.
+
+**Two real samples are pinned** (`tools/get_real_samples.py`): PFAFF.nrg,
+track-at-once, the one that already worked and must keep working — its
+volume is now 53454848 bytes, which is what the chain declares and what
+the ISO's own volume space size says, two numbers from opposite ends of
+the file agreeing. And EducationGraphics.nrg, disc-at-once, which turned
+out to be a hybrid MACINTOSH disc: 2448-byte sectors with subchannel, an
+Apple Partition Map inside the window, an HFS volume called
+`Graphics CD-ROM` starting 558144 bytes into a file whose first 367200
+are pregap.
+
+**What it cost that was not foreseen was a LINK.** The cdev is a code
+resource built `-mpcrel`, where every reference is a signed 16-bit
+displacement: nothing may be more than 32767 bytes from anything it
+names, and `mac/cdev.ld` lays the resource out so that nothing is. Two
+kilobytes of new panel pushed `src/mm_nrg.c` — which sits at the far end
+— past the edge twice over: `take_track`'s one 32-bit division is a call
+to `__udivsi3` at 0x4938 against code at 0xc906, 32718 bytes apart and 49
+past the limit, and the eight four-byte chunk identifiers were string
+literals in a constant pool just as far away.
+
+Moving the layout was tried first and was the wrong lever: the runtime
+after `mm_mac` broke the constant pool instead, and moving both broke
+`mm_mac`'s own reach into the core. That is three pairs for one problem,
+which is the blind shuffle `mac/cdev.ld` warns against. **The file was
+made not to need either thing instead** — the identifiers are the 32-bit
+numbers their bytes are, which needs no pool and is cheaper on a 68000;
+and the audio length is counted in BYTES and divided by the renderer,
+which already sits next to the helper and already does every other piece
+of arithmetic in that sentence. `mac/cdev.ld` is untouched.
+
+**Nine synthetic fixtures** cover what no real file could be found for,
+including both v1 widths — of which no sample survives anywhere reachable
+(`ARCHAEOLOGY.md`), so v1 is parsed from the format description and has
+never been run against a file somebody else wrote.

@@ -160,8 +160,21 @@ subchannel), **Mode 2 Form 1 / XA**, **plain Mode 2**, a **2336-byte
 sector** track in either framing, a 524-byte-sector floppy dump, an
 **uncompressed DART**, an **uncompressed NDIF** — including a
 **self-mounting image**, which is one — an **uncompressed
-UDIF** (`.dmg`), and a **MacBinary wrapper** in front of any of them (the container inside is detected as if
-it were alone).
+UDIF** (`.dmg`), a **Nero image** (`.nrg`) of a single-session disc, and a
+**MacBinary wrapper** in front of any of them (the container inside is
+detected as if it were alone).
+
+**A Nero image is a WINDOW and not a container**, which is why it costs so
+little: its chunk chain says where a track begins and stops, and what is
+in the track is detected as if it were alone — exactly as for a MacBinary
+wrapper and for a track a cue sheet pointed at. It has to be asked before
+the front of the file for decision 46's reason, and the reason it is worth
+asking at all is the **pregap**: written disc-at-once, which is Nero's
+default and thirty-one of thirty-three real images, the 150 sectors in
+front of the volume are IN the file, so such an image had nothing at
+sector 16 and was refused outright. A track-at-once one begins with its
+volume and mounted flat, chunk chain and all, which is decision 19 again.
+More than one session is refused by name (decision 31).
 
 **Every Mode 2 sector but one is a `dataOffset`, and what they cost is
 the check rather than the constant.** Form 1's payload is the same

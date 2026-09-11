@@ -1385,6 +1385,21 @@ static MMStatus capture_image(short vRefNum, long dirID,
             (void)mm_mac_close_file(rsrcFile.refNum);
         if (st != kMMOk)
             return st;
+
+        /*
+         * What else is on the disc, for the container that says so in
+         * the file rather than in a sheet beside it.  A Nero image's
+         * chunk chain fills the same MMTrackCensus a cue sheet does, so
+         * the same sentence comes out of mm_tracks_text and the panel
+         * has one thing to display rather than two.
+         *
+         * Without this a mixed-mode .nrg would say "choose the .cue
+         * file", which is false twice over: there is no sheet to choose,
+         * and the file has already said.
+         */
+        if (cap->info.tracks.dataCount != 0)
+            mm_tracks_text(&cap->info.tracks, cap->tracks,
+                           (uint32_t)sizeof cap->tracks);
     }
 
     /*

@@ -78,6 +78,11 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed UDIF: a `.dmg` compiled out of its property list | ✓ | ✓ | ✓ | ✓ and 7.0.1, 7.5.3, 8.1, 9.2.2 |
 | a 'mish' block map streamed out of base64, never held | ✓ | ✓ | ✓ | ✓ |
 | a UDIF refused by which chunk: compressed, unreadable map, partitioned | ✓ | ✓ | ✓ | ✓ compressed |
+| a Nero image: the track window out of a chunk chain at the end of the file | ✓ | ✓ | ✓ | · |
+| a Nero image written disc-at-once: the volume 150 sectors past byte 0 | ✓ | ✓ | ✓ | · |
+| the same, on a real hybrid Macintosh disc: 2448 sectors, a partition map inside the window | ✓ | ✓ | — | · |
+| a Nero image written track-at-once, bounded to its track and not its file | ✓ | ✓ | ✓ | · |
+| a Nero image refused by name: chain, audio-only, multisession, wrong framing claimed | ✓ | ✓ | ✓ | · |
 | Apple's own Disk Copy 6.2 image, compiled and read through | ✓ | ✓ | — | ✓ |
 | an NDIF refused by which chunk: compressed, damaged map, partitioned | ✓ | ✓ | ✓ | · |
 | a fill extent: zeroes where the file has no bytes, and no read issued | ✓ | ✓ | ✓ | ✓ |
@@ -4205,6 +4210,28 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **A 68000 above System 7.5.3.** Every tier above it is a 68040 or a
   PowerPC. Mac OS 8.1 will not run on a Macintosh Plus, so nothing can
   close this and nothing needs to.
+- **A Nero image on a Macintosh, at any tier.** Every `.nrg` result is a
+  host, qemu and link result: detection, the window, the read-back
+  through the map, and the four refusals. Nothing about it is
+  machine-specific — it resolves to a window in application context and
+  the driver is unchanged byte for byte — but that is a reason to expect
+  it to work rather than a record of its having done so.
+- **An NRG v1 image, anywhere, including on the host.** "NERO" with
+  32-bit offsets is Nero 5.0 and earlier, and no sample survives in any
+  corpus reachable from here — 33 real files were found and all 33 are
+  v2 (`ARCHAEOLOGY.md`). `src/mm_nrg.c` parses v1 from the format
+  description and `fixtures/nrg_tao_v1.nrg` and `nrg_dao_v1.nrg` exercise
+  it, but both were written by `tools/make_fixtures.py` out of the same
+  understanding that reads them, so they prove consistency and not
+  correctness. What makes shipping it honest rather than hopeful is that
+  a misparse fails closed: the window lands where there is no volume
+  descriptor and the answer is a refusal. **What would close it:** one
+  file written by Nero 5.0 or earlier.
+- **Whether a Macintosh disc ever arrives as a `.nrg`.** The 33 sampled
+  files are a PC-world corpus; one of them turned out to be a hybrid Mac
+  disc, which is evidence that it happens and no measure of how often.
+  The format reading is not affected either way — a chunk chain says
+  nothing about what file system is in the track.
 - **A self-mounting image that somebody else wrote, on a Macintosh.**
   `fixtures/smi_800k.bin` mounts at the floor (above) and its chunk table
   is this repository's. The real sample,
