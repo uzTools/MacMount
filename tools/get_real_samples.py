@@ -10,13 +10,14 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: twenty files made by period software with
+So these are the other half: twenty-one files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
-Internet Archive; two are members of an archive, because a real DART is
-not to be had any other way; and two come over FTP from Macintosh
+Internet Archive; three are members of an archive, because a real DART is
+not to be had any other way; and three come over FTP from Macintosh
 Garden's own file repository — one because the host it used to be on now
-refuses automated clients, and one because that repository is the only
-place a DART in the "best" compression method has ever been found.  They are NOT committed — they
+refuses automated clients, and two because that repository is the only
+place a DART in the "best" compression method has ever been found.  Those
+two are members of the SAME `.sit` and it is downloaded once.  They are NOT committed — they
 are somebody else's software, and they are large — so tests that use them
 run only when they are here and are skipped when they are not, exactly
 like the HFS fixtures hformat is needed for.
@@ -244,11 +245,10 @@ SAMPLES = [
         # one of FOUR in that archive, which is Apple's A/UX 3.0.1 retail
         # floppy set, and the other three are pinned here only in this
         # comment: `Installation Boot Disk SE.dart` (480641 bytes, also
-        # 800K) and two 1440K ones, `Installation Boot Disk Qua.dart`
-        # (978283) and `Read Me For quadra & cen.dart` (1011073), header
-        # `01 10 05 a0`.  This is the smallest, which is the rule the rest
-        # of this table follows, and a second one is a download away if a
-        # decoder ever wants a 1440K case.
+        # 800K) and `Read Me For quadra & cen.dart` (1011073, 1440K).
+        # This is the smallest, which is the rule the rest of this table
+        # follows.  The fourth is the entry below: it is 1440K, and it is
+        # here for the SLOT TABLE rather than for a decoder.
         #
         # WHERE IT CAME FROM, because the search is the expensive part and
         # find_dart.py's header has the rest: Macintosh Garden's own FTP
@@ -260,6 +260,37 @@ SAMPLES = [
         # A MEMBER OF A `.sit`, SO IT NEEDS `unar` — see sit_member.  A
         # machine without it skips this sample rather than failing, and
         # the tests that want it skip in turn.
+    ),
+    (
+        "AUX301_BootDisk_Quadra.dart",
+        "ftp://mirror:mirror@ftp.macintosh.garden/apps/"
+        "APPLE_AUX_3-0-1_RETAIL_FLOPPY_IMAGES_DART.sit",
+        "45c2af73cd0c33eeddd09a73e0171aea11e6455ce9ef1e8294f235cbd0df64be",
+        "Installation Boot Disk Qua.dart",
+        # THE HIGH-DENSITY ONE, and the geometry is why it is here.  Header
+        # `01 10 05 a0`: method 1, source device 16 — "high density", which
+        # no sample had ever put through that switch — and 1440 KB.
+        #
+        # WHAT IT SETTLES is the one place a disk's SIZE changes a DART
+        # file's layout.  The block-length table is forty entries for a
+        # 400K or 800K disk and seventy-two for a 1.4 MB one, chosen from
+        # the size field, so the payload begins 64 bytes further in and a
+        # 40-entry reading of this file would put it in the wrong place.
+        # Every 1440K DART this project had seen was written by
+        # tools/make_fixtures.py from the same understanding that reads
+        # it.  Apple's utility wrote this one, and the arithmetic closes
+        # on the 72-entry reading to the byte — the sum of the entries
+        # plus the 148-byte header is 978283, which is the file — where
+        # the 40-entry reading is short by 407486.
+        #
+        # WHAT IT DOES NOT SETTLE, because it cannot: every one of its
+        # seventy-two blocks is compressed, so MM_DART_BLOCK_BYTES — the
+        # 20960 a STORED block occupies, 40 sectors of 512 plus 40 tags of
+        # 12 — is still a number measured on an 800K archive alone.  An HD
+        # floppy carries no tags on the platter.  See src/mm_dart.c.
+        #
+        # The same `.sit` as the entry above, downloaded once: see the
+        # cache in fetch().  Be sparing with that host.
     ),
     (
         "DiskCopy6.2.smi.bin",
@@ -726,6 +757,13 @@ def appledouble_entry(d, want):
     return b""
 
 
+#
+# Archives downloaded this run, by URL, for the two samples that come out
+# of the same `.sit`.  Emptied by the process exiting and by nothing else.
+#
+_archives = {}
+
+
 def fetch(out_dir, name, url, want, member):
     path = os.path.join(out_dir, name)
     if os.path.exists(path):
@@ -766,8 +804,18 @@ def fetch(out_dir, name, url, want, member):
         else:
             # A member has to be read whole to be unpacked; the archives
             # this applies to are small.
-            with urllib.request.urlopen(req, timeout=600) as r:
-                data = r.read()
+            #
+            # ONE ARCHIVE HOLDS TWO SAMPLES, so it is kept for the length
+            # of the run rather than asked for twice.  The host it is on
+            # is one volunteer's FTP repository and the file is 2.8 MB,
+            # which is the whole reason: nothing here needs the bytes
+            # after the run, and a cache that outlived it would be a
+            # third copy of a sample to keep true.
+            data = _archives.get(url)
+            if data is None:
+                with urllib.request.urlopen(req, timeout=600) as r:
+                    data = r.read()
+                _archives[url] = data
             if member.startswith("macbin:"):
                 data = macbinary_member(data, member[len("macbin:"):])
             elif url.endswith(".sit"):

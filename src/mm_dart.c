@@ -27,7 +27,20 @@
  * 1.4 MB one, with entries past the end of the disk left zero.  Getting
  * that wrong moves the payload and yields a volume that mounts and reads
  * as noise, so the table is required to be exactly as long as the size
- * says and every entry in it is checked.
+ * says and every entry in it is checked.  Both lengths are checked
+ * against archives Apple's own utility wrote — the 72-entry one against
+ * `AUX301_BootDisk_Quadra.dart`, where the entries plus the header come
+ * to the file's length to the byte and the 40-entry reading is short by
+ * 407486.
+ *
+ * ONE NUMBER HERE IS STILL MEASURED ON AN 800K DISK ALONE, and it is
+ * MM_DART_BLOCK_BYTES: what a STORED block occupies, 40 sectors of 512
+ * followed by 40 tags of 12.  A 1.4 MB floppy carries no tags on the
+ * platter, and no real HD archive here has a stored block to say whether
+ * DART writes the tag area for one anyway — both are compressed
+ * throughout.  If it does not, a stored HD block is 20480 and the
+ * `avail < need` check below refuses a good archive as truncated.
+ * `VERIFIED.md` lists it among the things that have never been run.
  */
 
 #include "macmount.h"

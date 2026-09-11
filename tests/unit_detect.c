@@ -2168,6 +2168,59 @@ void test_detect_real(void)
     }
 
     /*
+     * THE HIGH-DENSITY ONE, and this is about geometry rather than about
+     * the refusal.  A DART's block-length table is forty entries for a
+     * 400K or 800K disk and SEVENTY-TWO for a 1.4 MB one, chosen from the
+     * size field and from nothing else, so the payload of this file
+     * begins 148 bytes in where an 800K archive's begins at 84.  Until
+     * this sample arrived, every 1440K DART here was written by
+     * tools/make_fixtures.py out of the same understanding that reads it
+     * — the table length included.
+     *
+     * The detect call alone is decisive, which is worth knowing before
+     * reading the header checks under it: with slots read as 40 the
+     * archive's 72 blocks exceed the table, mm_dart_parse returns
+     * kMMErrCorrupt, and a user holding this file is told "not a
+     * recognised disk image" rather than which DART it is.  So a refusal
+     * BY NAME on a 1440K archive is already the slot count being right.
+     *
+     * The header checks say WHICH answer it got there by — 148 bytes of
+     * header, 72 blocks, 1474560 bytes of volume — and source device 16,
+     * "high density", which no sample had ever put through that switch.
+     *
+     * What this cannot check is MM_DART_BLOCK_BYTES: all seventy-two of
+     * its blocks are compressed, so nothing here has ever seen a STORED
+     * block on a disk whose sectors carry no tags.  src/mm_dart.c says so
+     * where the constant is used, and VERIFIED.md lists it as not run.
+     */
+    if (fixture_exists("real/AUX301_BootDisk_Quadra.dart")) {
+        MMDartHeader dh;
+        uint8_t     *raw;
+        uint32_t     rawLen;
+
+        CHECK(detect_fixture("real/AUX301_BootDisk_Quadra.dart", &info, &len)
+              != kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.refused, kMMFormatDARTBest);
+        CHECK(strlen(mm_format_text(info.refused)) > 0);
+        CHECK_EQ(len, 978283);
+
+        raw = fixture_load("real/AUX301_BootDisk_Quadra.dart", &rawLen);
+        CHECK(raw != NULL);
+        if (raw) {
+            CHECK_EQ(mm_dart_parse(raw, rawLen, rawLen, &dh), kMMOk);
+            CHECK_EQ(dh.compression, (uint8_t)kMMDartBest);
+            CHECK_EQ(dh.srcType, 16);
+            CHECK_EQ(dh.diskKB, 1440);
+            CHECK_EQ(dh.headerBytes, 148);
+            CHECK_EQ(dh.blocks, 72);
+            CHECK_EQ(dh.volumeBytes, 1474560u);
+            CHECK_EQ(dh.allStored, 0);
+            free(raw);
+        }
+    }
+
+    /*
      * A real NDIF — Apple's Disk Copy 6 format, and the container that
      * had to be met before it could be refused.  Disk Copy 6.2 itself,
      * shipped as a self-mounting image inside a MacBinary wrapper, so

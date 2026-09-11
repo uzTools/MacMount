@@ -111,7 +111,10 @@ than repeating it.
   `APPLE_AUX_3-0-1_RETAIL_FLOPPY_IMAGES_DART.sit`, Apple's A/UX 3.0.1
   retail floppy set, holding FOUR archives and every one of them method
   1: two 800K (`01 01 03 20`) and two 1440K (`01 10 05 a0`).  The
-  smallest is pinned in `get_real_samples.py`.
+  smallest of each size is pinned in `get_real_samples.py` — the 800K one
+  for the compression METHOD, which is what this search was for, and the
+  1440K one for the block table, which is forty entries or seventy-two
+  and had only ever been checked against our own handwriting.
 
   *Why a NAME scan works there and a header scan does not.*  Garden keeps
   the inner filename in front of the wrapper's, so an archive holding a

@@ -103,6 +103,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
 | a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
 | a real DART in BOTH compression methods, each refused by its own name | ✓ | ✓ | — | · |
+| a real 1.4 MB DART, on its 72-entry block table rather than 40 | ✓ | ✓ | — | · |
 | the external file system hook is offered our drive | — | — | — | ✓ |
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
@@ -3297,6 +3298,29 @@ checked on the host and under qemu, where it is refused as
 `kMMFormatDARTBest`. Nothing has shown that sentence on a screen: the
 panel's DART row above is the RLE one.
 
+*And the sixth is about geometry rather than about a refusal.*
+`AUX301_BootDisk_Quadra.dart` is a 1440K archive out of that same set —
+header `01 10 05 a0`, source device 16, "high density", which no sample
+had ever put through that switch. **What it settles is the block-length
+table**, which is the one place a disk's size changes a DART file's
+layout: forty entries for a 400K or 800K disk and seventy-two for a
+1.4 MB one, so the payload begins 148 bytes in rather than 84. Every
+1440K DART here before it was written by `tools/make_fixtures.py` out of
+the same understanding that reads it.
+
+The arithmetic is what says it, and it is the method `ARCHAEOLOGY.md`
+records for the 800K case: **the 72 entries plus the 148-byte header come
+to 978283, which is the file, to the byte** — where the 40-entry reading
+is short by 407486. The second 1440K archive in the set,
+`Read Me For quadra & cen.dart`, closes the same way at 1011073 and is
+not pinned; one was enough and the host is a volunteer's.
+
+*What it cannot settle is `MM_DART_BLOCK_BYTES`.* All seventy-two of its
+blocks are compressed — so is every block of the other three — and a
+stored block is the only thing that would say whether DART writes the
+480-byte tag area for a disk whose sectors have no tags. That number is
+still measured on an 800K archive alone; see below.
+
 **The panel reads the driver's log now, and the ISO row is where it
 shows.** A refused mount is the one failure `.MacMount` had a hand in:
 
@@ -4573,16 +4597,27 @@ one that never greyed it would have left the alert in shot 11, and shot
   into Extensions — and above those there is nothing to install, because
   8.1 and 9 ship all three.
 - **A real UNCOMPRESSED DART.** The one that mounts is
-  `dart_800k_stored.dart`, which `tools/make_fixtures.py` writes, and the
-  real archive in `fixtures/real` is compressed and therefore refused. So
-  the container that mounts has only ever been checked against a header
-  this repository writes — the exact weakness `tools/find_dart.py` exists
-  to complain about, arriving on the other side of the format. What the
-  fixture does carry is a real HFS volume and real geometry, and the
-  block layout it is built from was measured off the real archive's ten
-  stored blocks. **Makeable rather than findable:** DART 1.5.3 runs on
-  every system here at 224K, so an archive written with its "not" method
-  under Mini vMac would be a real specimen, and nothing else would.
+  `dart_800k_stored.dart`, which `tools/make_fixtures.py` writes, and all
+  three real archives in `fixtures/real` are compressed and therefore
+  refused. So the container that mounts has only ever been checked
+  against a header this repository writes — the exact weakness
+  `tools/find_dart.py` exists to complain about, arriving on the other
+  side of the format. What the fixture does carry is a real HFS volume
+  and real geometry, and the block layout it is built from was measured
+  off `Studio8_Program.dart`'s ten stored blocks. **Makeable rather than
+  findable:** DART 1.5.3 runs on every system here at 224K, so an archive
+  written with its "not" method under Mini vMac would be a real specimen,
+  and nothing else would.
+
+  **And on a 1.4 MB disk that is not a sample missing but a NUMBER
+  unverified.** `MM_DART_BLOCK_BYTES` is 20960 — 40 sectors of 512 plus
+  40 tags of 12 — and those ten stored blocks are an 800K disk's, whose
+  sectors carry tags. An HD floppy's do not. Both real HD archives are
+  compressed throughout, so nothing has ever seen a stored HD block, and
+  whether DART writes the tag area for one anyway is an assumption. If it
+  does not, a stored HD block is 20480 and `mm_dart_parse` refuses a good
+  archive as truncated. The 1440K half that IS checked is the block-length
+  table, against `AUX301_BootDisk_Quadra.dart` — 72 entries, above.
 - **A UDF disc, refused by name on a machine.** `udf_disc.img` is
   recognised on the host and under qemu; nothing has put it in front of
   the panel, and no real UDF disc has been in front of anything here.
