@@ -477,55 +477,6 @@ convention nobody here thought of.
 *What would close it* is one real uncompressed NDIF of a partitioned
 disk, in `tools/get_real_samples.py` by URL and SHA-256.
 
-### 2.23 There is no LZH-mode DART to check a decoder against
-
-`src/mm_dart_rle.c` expands DART's method 0, "fast", and is checked
-against a real archive — `fixtures/real/Studio8_Program.dart`, which is
-in that method. **Method 1, "best", is a modified LZHUF, and there is no
-sample of it.** So the day somebody writes that decoder, the only thing
-to check it against is our own handwriting, which is the shape of check
-the real corpus exists to avoid.
-
-*Where it was looked for is in `tools/find_dart.py`'s header*, not here:
-Macintosh Garden's 518 archive.org items by name, a header scan over 131
-of them, a real 1995 user-group CD walked file by file, and DART's own
-distribution. That file asks that searches be recorded rather than
-repeated, and one of its lines is marked incomplete.
-
-*The other way to get one is to MAKE one with Apple's DART, and it does
-not work on the tier we have.* DART 1.5.3 is in hand and runs: the
-`.image` inside `DART-153.sit` is a Disk Copy 4.2 file, so stripping its
-84-byte header gives a raw 800K floppy, and `hcopy -m` puts the
-application — type `APPL`, creator `DART`, 134604 bytes of resource fork,
-27 September 1993 — onto a boot volume. It launches under Mini vMac, and its window
-offers `○ Fast ● Best` with Best already selected.
-
-**It cannot see Mini vMac's disks as drives.** Four things say so, and
-they agree: every launch throws `MFM Status error: -18`, which is
-`statusErr`; the Source and Destination disk-name boxes are empty in
-every configuration tried; the Status line says "Insert Source Disk in
-first drive" *while the Finder has three volumes mounted and drawn*; and
-Start stays dimmed. The reading is that Mini vMac substitutes its own
-minimal `.Sony` driver rather than emulating the IWM, and DART is a disk
-duplicator making `.Sony` calls past that minimum — the `-18` at launch
-is the same wall arriving early, on the MFM capability probe.
-
-There is no way round it inside the application: **DART requires one side
-to be a real drive**, so the file-to-file route — open the "fast" archive
-as a DART File and save it as "best" — is not offered. The `DART™ File`
-radio greys out on whichever side would make both sides files.
-
-*What would close it.* Basilisk II first, because it is already a tier
-here and costs an hour; the expectation is the same wall, since it also
-substitutes `.Sony`. Failing that, QEMU's `q800` — a Quadra 800 with a
-real SWIM and Apple's own driver — which is a new tier rather than a new
-script, the existing QEMU tier being a PowerPC G4 with no floppy at all.
-Worth knowing before starting: a 68040 has an MMU and does not fault on
-a misaligned word, so such a tier buys this project nothing else.
-
-*And it blocks nothing today.* The decoder it would check is not
-written, and the refusal a compressed DART gets is correct and named.
-
 ### 2.19 The reason beside a greyed Mount
 
 **The greying itself is decided and built.** `refresh` in `mac/mm_cdev.c`

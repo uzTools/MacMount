@@ -1697,6 +1697,33 @@ void test_detect_real(void)
     }
 
     /*
+     * THE OTHER COMPRESSION METHOD, and the second half of the same
+     * point.  Studio8 above is method 0, "fast"; this is method 1,
+     * "best", a modified LZHUF — a 1990s A/UX 3.0.1 retail floppy out of
+     * the set Apple shipped, header 01 01 03 20.
+     *
+     * It matters because the two methods are told apart by ONE BYTE and
+     * are refused by different names, so a detector that read that byte
+     * wrongly would have said "DART: RLE-compressed" about an LZHUF
+     * archive and nothing in the corpus could have caught it: every
+     * method-1 DART here was written by tools/make_fixtures.py out of
+     * the same understanding that reads it.  This one was written by
+     * Apple's utility.
+     *
+     * A member of a StuffIt archive on Macintosh Garden's FTP, so it
+     * needs `unar` to arrive — tools/get_real_samples.py says so, and
+     * this test skips without it, like every other real sample.
+     */
+    if (fixture_exists("real/AUX301_ReadMe_MacSE.dart")) {
+        CHECK(detect_fixture("real/AUX301_ReadMe_MacSE.dart", &info, &len)
+              != kMMOk);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.refused, kMMFormatDARTBest);
+        CHECK(strlen(mm_format_text(info.refused)) > 0);
+        CHECK_EQ(len, 381699);
+    }
+
+    /*
      * A real NDIF — Apple's Disk Copy 6 format, and the container that
      * had to be met before it could be refused.  Disk Copy 6.2 itself,
      * shipped as a self-mounting image inside a MacBinary wrapper, so

@@ -172,6 +172,43 @@ needs a hard disk the floor may not have; and unpacking an archive is
 **MacExtract**'s job. What survived into the program is the half that
 needs no decoder at all.
 
+### Making a "best"-mode archive with Apple's DART, and the wall that stopped it
+
+For a long time the corpus had method 0 only — `Studio8_Program.dart` —
+so the obvious move was to MAKE a method 1 archive with Apple's own tool
+under emulation. It does not work on the tier we have, and the finding is
+kept because the next person to reach for it will reach for the same tool.
+
+DART 1.5.3 is in hand and runs: the `.image` inside `DART-153.sit` is a
+Disk Copy 4.2 file, so stripping its 84-byte header gives a raw 800K
+floppy, and `hcopy -m` puts the application — type `APPL`, creator
+`DART`, 134604 bytes of resource fork, 27 September 1993 — onto a boot
+volume. It launches under Mini vMac and its window offers `○ Fast ● Best`
+with Best already selected.
+
+**It cannot see Mini vMac's disks as drives.** Four things say so and they
+agree: every launch throws `MFM Status error: -18`, which is `statusErr`;
+the Source and Destination disk-name boxes are empty in every
+configuration tried; the Status line says "Insert Source Disk in first
+drive" while the Finder has three volumes mounted and drawn; and Start
+stays dimmed. The reading is that Mini vMac substitutes its own minimal
+`.Sony` driver rather than emulating the IWM, and DART is a disk
+duplicator making `.Sony` calls past that minimum — the `-18` at launch
+is the same wall arriving early, on the MFM capability probe. There is no
+way round it inside the application: **DART requires one side to be a real
+drive**, so the file-to-file route — open the "fast" archive as a DART
+File and save it as "best" — is not offered, and the `DART™ File` radio
+greys out on whichever side would make both sides files.
+
+**It was never needed, and that is the other half of the lesson.** The
+sample was found in the world instead: Apple's A/UX 3.0.1 retail floppy
+set, four method-1 archives in one StuffIt on Macintosh Garden's FTP,
+found by a NAME scan of a directory listing rather than by a header scan
+or by an emulator (`tools/find_dart.py` records the search). A file
+somebody else wrote is worth more than one this machine makes — that is
+what the real corpus is for — so the emulation route was the expensive
+answer to a question a listing answered in three seconds.
+
 ---
 
 ## src/mm_nrg.c

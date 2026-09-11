@@ -10,12 +10,13 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: eighteen files made by period software with
+So these are the other half: nineteen files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
-Internet Archive; one is a member of a zip, because a real DART archive is
-not to be had any other way, and one comes over FTP from Macintosh
-Garden's own file repository, because the host it used to be on now
-refuses automated clients.  They are NOT committed — they
+Internet Archive; two are members of an archive, because a real DART is
+not to be had any other way; and two come over FTP from Macintosh
+Garden's own file repository — one because the host it used to be on now
+refuses automated clients, and one because that repository is the only
+place a DART in the "best" compression method has ever been found.  They are NOT committed — they
 are somebody else's software, and they are large — so tests that use them
 run only when they are here and are skipped when they are not, exactly
 like the HFS fixtures hformat is needed for.
@@ -45,13 +46,16 @@ software collection.
 import hashlib
 import io
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 
-# name, URL, SHA-256 OF THE SAMPLE, the member to take out of a zip at
-# that URL (None when the URL is the file itself), and why this file and
-# not another.
+# name, URL, SHA-256 OF THE SAMPLE, the member to take out of the archive
+# at that URL (None when the URL is the file itself — a `.zip` is unpacked
+# here, a `.sit` needs `unar`), and why this file and not another.
 SAMPLES = [
     (
         "Lineshare3.2.image.bin",
@@ -218,8 +222,43 @@ SAMPLES = [
         #
         # AND IT IS THE "FAST" METHOD, WHICH IS THE HALF WE CAN DECODE.
         # mm_dart_rle.c expands this archive's forty blocks and is checked
-        # against it.  A "best"/LZHUF archive is what would check the
-        # other half, and there is not one to be had — see find_dart.py.
+        # against it.  The "best"/LZHUF half is the entry below.
+    ),
+    (
+        "AUX301_ReadMe_MacSE.dart",
+        "ftp://mirror:mirror@ftp.macintosh.garden/apps/"
+        "APPLE_AUX_3-0-1_RETAIL_FLOPPY_IMAGES_DART.sit",
+        "a6207871a1d795622bd4b2a9c8b7f710e0dd893cda9a1885b5d01a1bba10dff3",
+        "Read Me Mac SE.dart",
+        # THE OTHER COMPRESSION METHOD, WHICH NOTHING HERE HAD EVER SEEN.
+        # DART writes "fast" (method 0, a word-oriented RLE) or "best"
+        # (method 1, a modified LZHUF), and until this arrived every
+        # method-1 archive in the corpus was written by
+        # tools/make_fixtures.py out of the same understanding that reads
+        # it.  So the refusal `kMMFormatDARTBest` — the sentence a user
+        # holding a compressed DART is given — had never been produced by
+        # anything Apple's utility wrote.
+        #
+        # Header `01 01 03 20`: method 1, source device 1, 800 KB.  It is
+        # one of FOUR in that archive, which is Apple's A/UX 3.0.1 retail
+        # floppy set, and the other three are pinned here only in this
+        # comment: `Installation Boot Disk SE.dart` (480641 bytes, also
+        # 800K) and two 1440K ones, `Installation Boot Disk Qua.dart`
+        # (978283) and `Read Me For quadra & cen.dart` (1011073), header
+        # `01 10 05 a0`.  This is the smallest, which is the rule the rest
+        # of this table follows, and a second one is a download away if a
+        # decoder ever wants a 1440K case.
+        #
+        # WHERE IT CAME FROM, because the search is the expensive part and
+        # find_dart.py's header has the rest: Macintosh Garden's own FTP
+        # repository, listed once — 40843 files in /apps — and scanned by
+        # NAME rather than by header, which works on that host because it
+        # keeps the inner filename in front of the wrapper's.  Be sparing
+        # with it: public credentials, one volunteer's bandwidth.
+        #
+        # A MEMBER OF A `.sit`, SO IT NEEDS `unar` — see sit_member.  A
+        # machine without it skips this sample rather than failing, and
+        # the tests that want it skip in turn.
     ),
     (
         "DiskCopy6.2.smi.bin",
@@ -524,6 +563,45 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def sit_member(data, member):
+    """One file out of a StuffIt archive, by way of `unar`.
+
+    THE ONLY EXTERNAL TOOL THIS SCRIPT NEEDS, and it is needed for one
+    sample.  A `.zip` is `zipfile`; StuffIt 5 is not in the standard
+    library and writing a reader for it here would be a second
+    unarchiver in a project that already refuses to be one — unpacking
+    an archive is MacExtract's job.
+
+    WHAT HAPPENS WITHOUT IT is the same thing that happens without the
+    network: this sample does not arrive, `fixture_exists` finds nothing
+    and the tests that want it skip, exactly as they do for the fixtures
+    `hformat` is needed for.  So the failure is loud here and quiet
+    there, which is the right way round.
+
+    The member is matched on its BASENAME because `unar` decides the
+    directory it unpacks into, and a resource fork comes out beside it
+    as `<name>.rsrc` — the data fork keeps the plain name, which is the
+    one wanted.
+    """
+    tool = shutil.which("unar")
+    if tool is None:
+        raise RuntimeError("unar is not installed, and this sample is a "
+                           "member of a StuffIt archive")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        arc = os.path.join(tmp, "archive.sit")
+        with open(arc, "wb") as f:
+            f.write(data)
+        out = os.path.join(tmp, "out")
+        subprocess.run([tool, "-q", "-o", out, arc], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for root, _dirs, files in os.walk(out):
+            if member in files:
+                with open(os.path.join(root, member), "rb") as f:
+                    return f.read()
+    raise RuntimeError("%s is not in that archive" % member)
+
+
 def fetch(out_dir, name, url, want, member):
     path = os.path.join(out_dir, name)
     if os.path.exists(path):
@@ -562,12 +640,15 @@ def fetch(out_dir, name, url, want, member):
                     size += len(b)
             got = h.hexdigest()
         else:
-            # A member has to be read whole to be unzipped; the two
-            # archives this applies to are small.
+            # A member has to be read whole to be unpacked; the archives
+            # this applies to are small.
             with urllib.request.urlopen(req, timeout=600) as r:
                 data = r.read()
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                data = z.read(member)
+            if url.endswith(".sit"):
+                data = sit_member(data, member)
+            else:
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    data = z.read(member)
             got = hashlib.sha256(data).hexdigest()
             size = len(data)
             with open(part, "wb") as f:

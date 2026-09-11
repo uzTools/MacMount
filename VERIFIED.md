@@ -101,6 +101,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a sheet refused because the volume does not fit its window | ✓ | ✓ | ✓ | · |
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
 | a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
+| a real DART in BOTH compression methods, each refused by its own name | ✓ | ✓ | — | · |
 | the external file system hook is offered our drive | — | — | — | ✓ |
 | an ISO 9660 volume, claimed by Apple's Foreign File Access | — | — | — | ✓ |
 | ISO 9660 volume + directory parsing | ✓ | ✓ | ✓ | · |
@@ -3140,9 +3141,16 @@ the name on a machine, but over four bytes of our own. It says the same
 four: compression 0, source device 1, 800 kilobytes. *It is not on the
 Internet Archive:* `tools/find_dart.py` has asked 1206 files across 476
 items there and found none, and this one is a member of a zip on a
-Macintosh Garden mirror, which is why it is the only sample
+Macintosh Garden mirror, which is why it is one of the two samples
 `tools/get_real_samples.py` extracts rather than downloads whole
 (`PROGRESS.md` M77).
+
+*The other method arrived later and has not been on a machine.*
+`AUX301_ReadMe_MacSE.dart` is compression 1, "best" — Apple's A/UX 3.0.1
+retail floppy set, found on Macintosh Garden's own FTP — and it is
+checked on the host and under qemu, where it is refused as
+`kMMFormatDARTBest`. Nothing has shown that sentence on a screen: the
+panel's DART row above is the RLE one.
 
 **The panel reads the driver's log now, and the ISO row is where it
 shows.** A refused mount is the one failure `.MacMount` had a hand in:

@@ -15,12 +15,12 @@ this repository wrote proves it agrees with itself.  That is closed:
 `fixtures/real/Studio8_Program.dart` is a real 800K archive from 1990 and
 `test_detect_real` refuses it.
 
-What is NOT closed is where it came from.  That file is a member of a zip
-on a Macintosh Garden mirror, found because a page SAID "DART" in prose;
-nothing this can reach on the Internet Archive carries one as a plain
-file, and a second archive from a different source would still be worth
-having.  So this stays — and what it is really for now is stopping the
-next search from asking the same files again.
+What is NOT closed is where they came from.  Neither sample is a plain
+file on the Internet Archive: one is a member of a zip on a Macintosh
+Garden mirror, found because a page SAID "DART" in prose, and the other a
+member of a StuffIt on Garden's own FTP, found by listing a directory and
+reading the names.  So this stays — and what it is really for now is
+stopping the next search from asking the same files again.
 
 WHY LOOKING IS HARD, AND WHAT MAKES IT CHEAP ANYWAY.  You cannot search
 for it: archive.org does not index filenames, DART files are commonly
@@ -45,13 +45,18 @@ this is a search heuristic in Python outside the C build, and wiring the
 core into it would be a build dependency for a script that may never find
 anything.  Three fields, and if they ever diverge the C is right.
 
-WHAT IS WANTED NOW IS NARROWER THAN A DART ARCHIVE.  There is one:
-`fixtures/real/Studio8_Program.dart`, and it is compression method 0,
+BOTH COMPRESSION METHODS ARE NOW IN THE CORPUS, which is what this file
+was last wanted for.  `fixtures/real/Studio8_Program.dart` is method 0,
 "fast", a word-oriented RLE that `src/mm_dart_rle.c` expands and is
-checked against.  Method 1, "best", is a modified LZHUF, and no archive
-in that method has been found — so the day somebody writes that decoder,
-the only thing it can be checked against is our own handwriting, which
-is the exact shape of check this file exists to avoid.
+checked against; `fixtures/real/AUX301_ReadMe_MacSE.dart` is method 1,
+"best", the modified LZHUF nothing here had ever seen from Apple's
+utility.  So a decoder for "best", if anybody writes one, has somebody
+else's bytes to be checked against rather than our own handwriting.
+
+WHAT IS WANTED NOW is a third archive from a third source, which is worth
+having and is not worth much — the two methods are covered and the
+refusals are the same two sentences.  Run this before believing there is
+nothing left to find, not before starting a decoder.
 
 WHERE THAT HAS BEEN LOOKED FOR, AND WHAT CAME BACK.  Add to this rather
 than repeating it.
@@ -95,20 +100,36 @@ than repeating it.
   Disk Copy 4.2 file: a Pascal name at byte 0 and 84 + 819200 bytes.
   Not every `.image` an archive of DART holds is a DART archive.
 
-- **Macintosh Garden's own file repository, over FTP — NOT SEARCHED, and
-  it is the next place to look.**  `ftp.macintosh.garden`, public
-  credentials `mirror`/`mirror`, and it is the live host the dead
-  `gardenmirror` HTTP mirror was a copy of: `get_real_samples.py` now
-  fetches a sample from it.  What makes it promising is what the name
-  scan above found — Garden keeps the inner filename in front of the
-  wrapper's — and what makes it awkward is that the repository is
-  unsorted, so a listing is slow and this script's range-request trick
-  does not apply to FTP.
+- **Macintosh Garden's own file repository, over FTP — AND THIS IS WHERE
+  THE "BEST" ARCHIVE WAS.**  `ftp.macintosh.garden`, the public
+  credentials `mirror`/`mirror` it posts, and it is the live host the
+  dead `gardenmirror` HTTP mirror was a copy of.
+
+  *One LIST of `/apps` is the whole search*: 40843 files, 3.3 MB of
+  listing, 2.9 seconds, and then the scan is `grep -i dart` run on a
+  local file.  Ten hits, of which one was new and right —
+  `APPLE_AUX_3-0-1_RETAIL_FLOPPY_IMAGES_DART.sit`, Apple's A/UX 3.0.1
+  retail floppy set, holding FOUR archives and every one of them method
+  1: two 800K (`01 01 03 20`) and two 1440K (`01 10 05 a0`).  The
+  smallest is pinned in `get_real_samples.py`.
+
+  *Why a NAME scan works there and a header scan does not.*  Garden keeps
+  the inner filename in front of the wrapper's, so an archive holding a
+  DART tends to say so — and the range-request trick this script is built
+  on does not apply to FTP, where asking for a header means downloading
+  the file.  The listing is the cheap half; the names are the evidence.
+
+  *What has NOT been asked* is `/games` and `/manuals`, the other two
+  directories at the root, and the `.sit` and `.hqx` archives in `/apps`
+  whose names say nothing — which is the same wall as on the Internet
+  Archive mirror, and the point at which a search becomes a mirror.
 
   *Be sparing with it.*  Three connections to an IP, one volunteer's
-  bandwidth, and a host that is worth not losing: ask for a listing
-  once, keep it, and work out of the copy rather than walking the server
-  again.
+  bandwidth, and a host worth not losing: take a listing once, keep it,
+  and work out of the copy rather than walking the server again.  The
+  listing of `/apps` taken on 2026-09-11 is kept OUTSIDE the repository,
+  at `~/garden-ftp/apps.list` — 3.3 MB of `ls -l` is not a fixture and
+  `make clean` eats anything under `build/`.
 
 WHAT IT HAD FOUND BEFORE THAT: nothing, over 476 items and 1206 files —
 `ClassicMacImages` (all 863 candidates), `all-mac-os-system-6-disk-images`
