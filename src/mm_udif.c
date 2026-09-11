@@ -179,6 +179,7 @@ typedef struct {
     uint32_t     volumeBytes;   /* what the trailer says the disk is      */
     MMExtentMap *map;
     MMFormatId  *refused;
+    uint32_t    *codec;         /* which one a chunk wanted, if any       */
 
     uint32_t nextSector;        /* where the next region must begin       */
     int      complete;          /* the disk has been covered              */
@@ -333,6 +334,8 @@ static MMStatus region_chunk(Udif *u)
          * mounts.
          */
         *u->refused = kMMFormatUDIFCompressed;
+        if (u->codec)
+            *u->codec = type;
         return kMMErrUnsupported;
     }
 
@@ -464,7 +467,8 @@ static MMStatus feed(Udif *u, uint8_t b)
 MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
                        const MMUdifTrailer *koly,
                        void *scratch, uint32_t scratchLen,
-                       MMExtentMap *map, MMFormatId *refused)
+                       MMExtentMap *map, MMFormatId *refused,
+                       uint32_t *codec)
 {
     Udif     u;
     uint8_t *buf = (uint8_t *)scratch;
@@ -477,6 +481,8 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
         return kMMErrNoSpace;
 
     *refused = kMMFormatUnknown;
+    if (codec)
+        *codec = 0;
     mm_zero(map, (uint32_t)sizeof(*map));
     mm_zero(&u, (uint32_t)sizeof(u));
 
@@ -499,6 +505,7 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
     u.volumeBytes = koly->volumeBytes;
     u.map         = map;
     u.refused     = refused;
+    u.codec       = codec;
 
     at   = base + koly->xmlOffset;
     left = koly->xmlBytes;
@@ -585,7 +592,7 @@ MMStatus mm_build_map_udif(const MMImageInfo *info, const MMReader *r,
         return kMMErrCorrupt;
 
     st = mm_udif_parse(r, info->payloadOffset, info->udifFileBytes, &koly,
-                       scratch, scratchLen, map, &refused);
+                       scratch, scratchLen, map, &refused, (uint32_t *)0);
     if (st != kMMOk)
         return st;
 

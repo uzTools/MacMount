@@ -339,7 +339,8 @@ int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b)
 
 MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
-                       MMExtentMap *map, MMFormatId *refused)
+                       MMExtentMap *map, MMFormatId *refused,
+                       uint32_t *codec)
 {
     uint32_t entries, sectors, i, next = 0;
 
@@ -347,6 +348,8 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
         return kMMErrParam;
 
     *refused = kMMFormatUnknown;
+    if (codec)
+        *codec = 0;
     mm_zero(map, (uint32_t)sizeof(*map));
 
     if (len < BCEM_ENTRIES_OFF + BCEM_ENTRY_BYTES)
@@ -445,6 +448,8 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
              * and an uncompressed one mounts.
              */
             *refused = kMMFormatNDIFCompressed;
+            if (codec)
+                *codec = kind;
             return kMMErrUnsupported;
         }
 
@@ -517,7 +522,7 @@ MMStatus mm_build_map_ndif(const MMImageInfo *info, const MMReader *rsrc,
 
     st = mm_ndif_parse((const uint8_t *)scratch, info->ndifMapBytes,
                        info->payloadOffset, info->ndifDataBytes, map,
-                       &refused);
+                       &refused, (uint32_t *)0);
     if (st != kMMOk)
         return st;
 

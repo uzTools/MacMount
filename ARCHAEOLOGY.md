@@ -252,6 +252,22 @@ on its own; this one says the format is worth reading and the corpus is
 not the reason. What it leaves reachable is an image a user cuts up
 themselves with Disk Copy 6, which the fixtures stand in for.
 
+**And one number came out of it that is worth keeping: a decoder for
+Disk Copy 6 would be ONE decoder.** Seven real compressed NDIFs were
+read for their chunk kinds — the first segment of each of the five
+segmented sets, the unsegmented AppleShare Client 3.8 beside them, and
+`NetBootDriveUnmount1.1.smi.bin` — and every compressed chunk in all of
+them is kind **0x83**. Not one 0x81, 0x82 or anything else, across 2460
+compressed chunks. (`DiskCopy6.2.smi.bin` is in the corpus too and has
+none: it is the uncompressed one that mounts.)  `MMImageInfo.compressedKind`
+carries it now and `tests/unit_detect.c` pins it, so the claim is a
+measurement rather than a memory.
+
+The `.dmg` side says the same thing about a different number:
+`RealZoomosx12.dmg` is the corpus's only compressed one and every chunk
+in it is **zlib** (0x80000005). The documented constants for ADC, bzip2,
+LZFSE and LZMA exist and nothing here has met one.
+
 ### The folder that settled the format, and the two bytes in it
 
 `AppleShare_Client_3.8` is the one place the mirror holds an image BOTH

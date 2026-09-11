@@ -915,7 +915,8 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
         return kMMErrUnsupported;
     }
 
-    st = mm_ndif_parse(buf, mapBytes, base, avail, map, &refused);
+    st = mm_ndif_parse(buf, mapBytes, base, avail, map, &refused,
+                       &info->compressedKind);
     if (st != kMMOk) {
         /*
          * A table that is right about a longer stream than it was given
@@ -1013,7 +1014,7 @@ static MMStatus detect_udif(const MMReader *r, uint32_t base, uint32_t avail,
     }
 
     st = mm_udif_parse(r, base, avail, &koly, buf, MM_SCRATCH_MIN, map,
-                       &refused);
+                       &refused, &info->compressedKind);
     if (st != kMMOk) {
         info->refused = (refused != kMMFormatUnknown) ? refused
                                                       : kMMFormatUDIF;

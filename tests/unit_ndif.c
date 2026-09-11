@@ -82,11 +82,12 @@ void test_ndif_map(void)
     Bcem        b;
     MMExtentMap map;
     MMFormatId  refused;
+    uint32_t    codec;
 
     /* ---- The table that works, and what it compiles to. ---- */
 
     bcem_good(&b);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec), kMMOk);
     CHECK_EQ(refused, kMMFormatUnknown);
     CHECK_EQ(map.count, 3);
     CHECK_EQ(map.totalBytes, 12u * 512u);
@@ -105,7 +106,7 @@ void test_ndif_map(void)
 
     /* The data fork's base is added to every stored chunk, which is what
        a MacBinary wrapper's 128 bytes arrive as. */
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 128, 4096, &map, &refused), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 128, 4096, &map, &refused, &codec), kMMOk);
     CHECK_EQ(map.extent[0].fileOffset, 128);
     CHECK_EQ(map.extent[2].fileOffset, 128 + 2048);
 
@@ -115,7 +116,7 @@ void test_ndif_map(void)
     bcem_entry(&b, 0,  0x02, 0,    2048);
     bcem_entry(&b, 4,  0x02, 2048, 4096);
     bcem_entry(&b, 12, 0xFF, 6144, 0);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 6144, &map, &refused), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 6144, &map, &refused, &codec), kMMOk);
     CHECK_EQ(map.count, 1);
     CHECK_EQ(map.extent[0].byteCount, 6144);
 
@@ -125,7 +126,7 @@ void test_ndif_map(void)
     bcem_entry(&b, 4,  0x00, 0, 0);
     bcem_entry(&b, 8,  0x02, 0, 2048);
     bcem_entry(&b, 12, 0xFF, 2048, 0);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 2048, &map, &refused), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 2048, &map, &refused, &codec), kMMOk);
     CHECK_EQ(map.count, 2);
     CHECK_EQ(mm_extent_is_fill(&map.extent[0]), 1);
     CHECK_EQ(map.extent[0].byteCount, 4096);
@@ -134,10 +135,18 @@ void test_ndif_map(void)
 
     bcem_good(&b);
     b.buf[128 + 12 + 3] = 0x08;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrUnsupported);
     CHECK_EQ(refused, kMMFormatNDIFCompressed);
     CHECK(strlen(mm_format_text(refused)) > 0);
+    /*
+     * And WHICH decoder it wanted, which the refusal otherwise throws
+     * away.  Not shown to anybody — the hint beside this sentence is
+     * already the useful one — but it is the first thing whoever writes
+     * a decoder has to know, and detection has it in hand at the moment
+     * it gives up.
+     */
+    CHECK_EQ(codec, 0x08u);
 
     /*
      * ---- And the tables that nearly work. ----
@@ -153,7 +162,7 @@ void test_ndif_map(void)
        or an overlap, and both are volume bytes nothing describes. */
     bcem_good(&b);
     b.buf[128 + 12 + 2] = 5;                  /* the empty chunk starts at 5 */
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* A stored chunk whose byte length is not the sectors it claims.
@@ -162,14 +171,14 @@ void test_ndif_map(void)
     bcem_good(&b);
     b.buf[128 + 11] = 0x00;                   /* 2048 becomes 2048 - 8 */
     b.buf[128 + 10] = 0x07;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* An empty chunk that claims bytes: it is about to say they are
        nowhere, so it must not also say where. */
     bcem_good(&b);
     b.buf[128 + 12 + 11] = 0x01;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /*
@@ -185,39 +194,39 @@ void test_ndif_map(void)
      * missing" or "the block map is damaged" accordingly.
      */
     bcem_good(&b);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4095, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4095, &map, &refused, &codec),
              kMMErrTruncated);
 
     /* No end marker, so nothing says the table is all here. */
     bcem_good(&b);
     b.buf[128 + 36 + 3] = 0x02;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* An end marker at the wrong sector: the two places this resource
        states the volume's length have to agree. */
     bcem_good(&b);
     b.buf[128 + 36 + 2] = 13;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* A header sector count that no chunk reaches. */
     bcem_good(&b);
     b.buf[71] = 13;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* An entry count larger than the resource holds. */
     bcem_good(&b);
     b.buf[127] = 40;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* Nothing at all, and a header with no entries behind it. */
-    CHECK_EQ(mm_ndif_parse(b.buf, 12, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, 12, 0, 4096, &map, &refused, &codec),
              kMMErrTruncated);
     bcem_begin(&b, 12);
-    CHECK_EQ(mm_ndif_parse(b.buf, BCEM_BYTES, 0, 4096, &map, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, BCEM_BYTES, 0, 4096, &map, &refused, &codec),
              kMMErrCorrupt);
 
     /* ---- More chunks than a map has room for. ---- */
@@ -236,16 +245,16 @@ void test_ndif_map(void)
          * working one.
          */
         CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 1024u * 1024u, &map,
-                               &refused),
+                               &refused, &codec),
                  kMMErrFragmented);
     }
 
     /* Arguments. */
-    CHECK_EQ(mm_ndif_parse(NULL, 0, 0, 0, &map, &refused), kMMErrParam);
+    CHECK_EQ(mm_ndif_parse(NULL, 0, 0, 0, &map, &refused, &codec), kMMErrParam);
     bcem_good(&b);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, NULL, &refused),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, NULL, &refused, &codec),
              kMMErrParam);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, NULL), kMMErrParam);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, NULL, &codec), kMMErrParam);
 }
 
 /* ------------------------------------------------------------------ */

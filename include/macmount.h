@@ -1142,6 +1142,27 @@ typedef struct {
      * rather than a different container.  It is one image.
      */
     MMNdifSegment ndifSeg;
+    /*
+     * WHICH CODEC a chunk wanted, when the refusal was that it wanted
+     * one.  Zero for every image that mounts and for every refusal that
+     * is not about compression.
+     *
+     * The raw number the container states — NDIF's kind byte, UDIF's
+     * 32-bit chunk type — and not a name.  It is carried because it is
+     * the one fact a refusal by method throws away and the one a decoder
+     * would need first: which of them to write.  Detection has it in
+     * hand at the moment it gives up, and it costs four bytes of a
+     * structure that belongs to a capture.
+     *
+     * NOT DISPLAYED, and that is deliberate rather than unfinished.  The
+     * hint beside these refusals is already the useful sentence — a
+     * `.dmg` is converted by Disk Utility and a Disk Copy 6 image is
+     * saved uncompressed, whichever codec it used — so a name here would
+     * spend panel bytes (`mac/cdev.ld` has 1281 of them left) on
+     * something the user cannot act on differently.  It is for the
+     * census and for whoever writes the decoder.
+     */
+    uint32_t      compressedKind;
 } MMImageInfo;
 
 /*
@@ -1354,10 +1375,16 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
  * kMMErrUnsupported with *refused set names the NDIF that parses and
  * cannot be addressed: a compressed chunk.  kMMErrCorrupt is a map that
  * contradicts itself, and the caller names it kMMFormatNDIF.
+ *
+ * *codec then carries the KIND BYTE that wanted a decoder, which is the
+ * one fact the refusal otherwise throws away — see
+ * MMImageInfo.compressedKind.  It may be null for a caller that does not
+ * care, and every real compressed NDIF found so far says 0x83.
  */
 MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
-                       MMExtentMap *map, MMFormatId *refused);
+                       MMExtentMap *map, MMFormatId *refused,
+                       uint32_t *codec);
 
 
 /* ------------------------------------------------------------------ */
@@ -1407,11 +1434,17 @@ MMStatus mm_udif_parse_koly(const uint8_t *buf, uint32_t len,
  * kMMErrUnsupported with *refused set names the UDIF that parses and
  * cannot be addressed: a chunk needing a codec.  kMMErrCorrupt is a list
  * that contradicts itself, and the caller names it kMMFormatUDIF.
+ *
+ * *codec then carries the 32-bit CHUNK TYPE that wanted a decoder — 
+ * 0x80000005 for zlib, which is what every compressed `.dmg` in the
+ * corpus is, and the documented constants for ADC, bzip2, LZFSE and
+ * LZMA beside it.  See MMImageInfo.compressedKind.  It may be null.
  */
 MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
                        const MMUdifTrailer *koly,
                        void *scratch, uint32_t scratchLen,
-                       MMExtentMap *map, MMFormatId *refused);
+                       MMExtentMap *map, MMFormatId *refused,
+                       uint32_t *codec);
 
 /* ------------------------------------------------------------------ */
 /* Nero                                                                */

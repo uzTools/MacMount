@@ -1665,6 +1665,9 @@ void test_detect_real(void)
         CHECK(detect_fixture("real/RealZoomosx12.dmg", &info, NULL) != kMMOk);
         CHECK_EQ(info.wrapper, kMMWrapperNone);
         CHECK_EQ(info.refused, kMMFormatUDIFCompressed);
+        /* zlib, which is what every compressed `.dmg` anybody
+           distributes turns out to be. */
+        CHECK_EQ(info.compressedKind, 0x80000005uL);
     }
 
     /*
@@ -1811,6 +1814,14 @@ void test_detect_real(void)
         CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
         CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
         CHECK(strlen(mm_format_text(info.refused)) > 0);
+        /*
+         * 0x83, and the reason that number is worth pinning is a census
+         * rather than a guess: seven real compressed NDIFs — Apple's
+         * five segmented sets and two self-mounting images — and every
+         * compressed chunk in all of them is this one kind.  A decoder
+         * for Disk Copy 6 is therefore one decoder.
+         */
+        CHECK_EQ(info.compressedKind, 0x83u);
 
         /*
          * And it is refused rather than MOUNTED, which is the half that

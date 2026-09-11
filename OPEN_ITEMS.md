@@ -121,6 +121,57 @@ anybody noticing.
   disk it holds, so anything reading the front finds a raw image and
   exposes the list and the trailer with it.
 
+  **WHERE A DECODER WOULD GO, because "not yet" is a different
+  statement from "never" and the difference is worth being precise
+  about.** Nothing here is foreclosed and nothing is prepared: no hook
+  is left in the driver, deliberately, because decision 36 measured what
+  unreachable machinery costs — 3280 bytes of a System 6 system heap,
+  for the write path, and a `DRVR` is loaded into that heap whether or
+  not anything reaches its code.
+
+  *The shape already exists one layer down, and decision 44 is what put
+  it there.* A fill extent is an extent whose bytes are not read but
+  PRODUCED — `mm_transfer_next` fills the destination and moves the
+  cursor on, issuing no device read at all. A compressed chunk is the
+  same idea with a different producer: bytes that are in the file, and
+  are not the volume's until something expands them. So the contract
+  does not have to change to admit one, and `VExtent` does not have to
+  grow: `sectorSize == 0 && dataLength == 0` is already a sentinel, and
+  a second one costs the twenty bytes it costs now.
+
+  *The seam is ONE FUNCTION.* `mm_transfer_finish` is where a bounced
+  read is copied out of the scratch into the caller's buffer. A decode
+  is that copy with a codec in it — the compressed bytes land in the
+  scratch exactly as they do today, and what differs is the transform
+  applied on the way out. Everything above it is unchanged: the map
+  still says where the bytes are, `mm_map_locate` still does the same
+  arithmetic, and the driver still issues the same reads.
+
+  *What is actually missing is not a hook but three things the floor
+  cannot pay for.* A codec; a window buffer far bigger than
+  `MM_DRVR_BOUNCE_BYTES`, which is 2048 and is system heap; and a cache,
+  because a chunk decodes whole and a read wants 512 bytes of it, so
+  without one every read of a 32 KB chunk decodes 32 KB. None of those
+  can be allocated in driver context (they would have to be taken at
+  Open, per mount, out of the heap decision 40 already rations), and
+  none of them is affordable at 1 MB.
+
+  *So it is decision 12's shape when it comes, and decision 12 already
+  says so* — "read-ahead cache size, simultaneous mounts, background
+  checksum verification, **decompression**: all *additions*, gated by
+  capability". A Plus would go on refusing by method and a G4 would
+  decode. What that costs is the one thing to measure first, and it is
+  measured at the floor: a `DRVR` that carries a decoder carries it on
+  every machine.
+
+  *And the one piece of machinery that IS here is the cheap one.*
+  `MMImageInfo.compressedKind` carries the raw kind the container
+  stated — NDIF's kind byte, UDIF's 32-bit chunk type — because that is
+  the fact a refusal by method otherwise throws away and the first thing
+  whoever writes a decoder needs. It is four bytes of a structure that
+  belongs to a capture, it is not displayed, and it makes the census
+  above a measurement rather than a memory.
+
   **An UNCOMPRESSED DART is not out of scope: it mounts.** DART's third
   method writes each block whole — forty sectors and then their tags —
   which is a raw image with a gap every 20480 bytes, so it compiles to
