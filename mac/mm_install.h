@@ -35,32 +35,90 @@ MMInstallOutcome mm_install_pkg(uint16_t pkg, short vRefNum, long dirID,
                                 uint8_t *buf, long bufLen, OSErr *errOut);
 
 /*
- * And MacMount itself, which comes from inside this program rather than
- * off a disk.
+ * A CARRIED package, which comes from inside this program rather than
+ * off a disk: either MacMount itself, or the sibling pinned in
+ * vendor/SIBLINGS (decision 49).
  *
- * `macbin` is the cdev as a MacBinary image — the very bytes `make cdev`
- * produces — and it is parsed by the core's own MacBinary parser, the
- * one that sees through a wrapper round a disk image.  One parser, two
- * readers: an image that arrived wrapped, and the control panel this
- * program carries.
+ * `macbin` is that package as a MacBinary image — the very bytes `make
+ * cdev` produces, or the very bytes of a release — and it is parsed by
+ * the core's own MacBinary parser, the one that sees through a wrapper
+ * round a disk image.  One parser, three readers: an image that arrived
+ * wrapped, the control panel, and the extension.
  *
- * It goes to the Control Panels folder where there is one and to the
- * System Folder where there is not, which is the same question
- * mm_install_where answers for the rest and the reason a user should not
- * have to copy this file by hand.
+ * **The name it lands under is the TABLE's, not the wrapper's**, and for
+ * CD File Access they differ: the wrapper says `CDFileAccess` and the
+ * file has to be `CD File Access`, because that name is what the Start
+ * Manager sorts and what every "is it installed?" test looks for.
+ *
+ * It goes to the Control Panels folder for the panel and the Extensions
+ * folder for an extension, and to the System Folder on a machine with
+ * neither — the same question mm_install_where answers, and the reason a
+ * user should not have to copy this file by hand.
  */
-MMInstallOutcome mm_install_ours(const uint8_t *macbin, uint32_t len,
-                                 uint8_t *buf, long bufLen, OSErr *errOut);
+MMInstallOutcome mm_install_carried(uint16_t pkg,
+                                    const uint8_t *macbin, uint32_t len,
+                                    uint8_t *buf, long bufLen,
+                                    OSErr *errOut);
 
 /*
- * Is this package already where it would be copied to?  Asked of the
- * machine at every redraw, never remembered.
+ * Is this package already installed?  Asked of the machine at every
+ * redraw, never remembered — and asked of BOTH plausible folders, because
+ * a file loose in the System Folder of a System 7 machine is installed as
+ * far as the Start Manager is concerned.
  */
 Boolean mm_install_pkg_installed(uint16_t pkg);
 
 /* And which of the two MacMounts is there, answered by the length of its
    resource fork against the two the installer carries.  -1 for no file. */
-long mm_install_ours_length(void);
+long mm_install_panel_length(void);
+
+/*
+ * The version this installer carries and the version already on the
+ * machine, for a package that is CARRIED.  False for one that is not:
+ * a third party's file is never version-compared, because an older
+ * Foreign File Access is not ours to judge (decision 49).
+ *
+ * **Zero means "cannot say" and never "old".**  A file with no 'vers', a
+ * fork that will not parse, a resource map larger than the buffer — all
+ * of them answer zero, and the caller must read that as a reason not to
+ * replace anything.  Overwriting an extension because its version could
+ * not be read is the one outcome this must not produce.
+ */
+Boolean mm_install_versions(uint16_t pkg, const uint8_t *macbin, uint32_t len,
+                            uint8_t *buf, long bufLen,
+                            uint32_t *carriedOut, uint32_t *installedOut);
+
+/*
+ * ---- Apple's three, and the step that is not a copy ----
+ *
+ * Installing CD File Access means taking Apple's translator out of the
+ * System Folder, because there is one ToExtFS holding one address and
+ * Apple's name sorts after ours — so on a machine with both, Apple's
+ * loads second and ours sits resident and orphaned with nothing on the
+ * screen to say so.
+ *
+ * mm_install_displaced_found is how many of the three are on the machine,
+ * for the sentence that goes next to the choice: "Apple's three files
+ * will be moved" and "Apple's files were not found" are different
+ * sentences, and a user who reads the second on a machine that has them
+ * is looking at a bug.
+ *
+ * displace and restore are one operation with a direction.  Each returns
+ * how many files it moved, or -1 for a failure that moved none, and both
+ * are safe to call when there is nothing to do.  Neither deletes
+ * anything: Apple's files are moved to `Extensions (Disabled)` and moved
+ * back from it, because deleting somebody else's file is not ours to do
+ * and the way back has to be as easy as the way in.
+ */
+short mm_install_displaced_found(void);
+short mm_install_displace(OSErr *errOut);
+short mm_install_restore(OSErr *errOut);
+
+/*
+ * Take one of ours out again, from both plausible folders.  True if a
+ * file was removed from either.
+ */
+Boolean mm_install_remove(uint16_t pkg, OSErr *errOut);
 
 /*
  * Where a package would go, in words: the folder's name and the volume's.

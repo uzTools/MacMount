@@ -72,11 +72,24 @@ built and measured and is not in this version.
 
 WHAT YOU MAY ALSO NEED
 
-ISO 9660 and High Sierra discs are read by Apple's Foreign File Access
-and its two modules, which this project cannot ship because they are
-Apple's. System 6 and 7.0.1 do not have them; 7.5 and later do. If you
-have a Macintosh that ever had a CD-ROM drive you have them on a disk
-somewhere, and the installer will find them on it and copy them in.
+ISO 9660 and High Sierra discs need a translator the File Manager has
+not got. There are two, and the installer carries one of them.
+
+Apple's is Foreign File Access and its two modules, which this project
+cannot ship because they are Apple's. System 6 and 7.0.1 do not have
+them; 7.5 and later do, and if you have a Macintosh that ever had a
+CD-ROM drive you have them on a disk somewhere.
+
+CD File Access -- a separate program -- is one 12K file doing the work of
+Apple's three, and the installer has it inside. Installing it MOVES
+Apple's three into "Extensions (Disabled)" in your System Folder, because
+only one translator can be in front at a time and Apple's would win.
+It moves them; it does not delete them, and the same row's button then
+says Put Back. It is a BETA, it has run under emulation only, and
+Apple's is the mature one: on a machine with plenty of memory there is
+no reason to change. What it buys is 137K of system heap on a System 6
+machine -- about an eighth of a 1 MB Macintosh, taken at startup whether
+or not you ever insert a disc.
 
 MFS floppies read natively through System 7. Mac OS 8 removed MFS, and
 MFS File Access -- a separate program -- puts it back; the installer

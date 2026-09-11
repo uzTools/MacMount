@@ -17,7 +17,8 @@ finding the rest without reading all of it.
 | answering a question about status | nothing more — `CLAUDE.md`'s "Where things stand", then `VERIFIED.md` for a specific claim |
 | changing the core (`src/`, parsing, detection, the map) | the `OPEN_ITEMS.md` item for that area, and the `PROGRESS.md` milestone that built it |
 | touching the driver, `mac/`, or anything that runs on a Macintosh | the relevant `MACOS-NOTES.md` entries — **always**, and see below for how to find them without reading the file |
-| touching the installer (`mac/mm_installer.*`, `mac/mm_install.*`) | `CLAUDE.md` decision 43, then `README.md` "The installer, and the two panels it carries" for what a user sees |
+| touching the installer (`mac/mm_installer.*`, `mac/mm_install.*`) | `CLAUDE.md` decisions 43 and 49, then `README.md` "The installer, and the two panels it carries" for what a user sees |
+| the bytes of a sibling the installer carries (`vendor/`) | `CLAUDE.md` decision 49, then `tools/fetch_siblings.py` — the manifest is `vendor/SIBLINGS` and nothing else writes that directory |
 | running or changing a harness (`tools/`) | `README.md` "On a real Macintosh", plus the `MACOS-NOTES.md` entries for that emulator |
 | about to claim something works | `VERIFIED.md`, the section for that tier. Nothing may be marked run there that has not been run |
 | picking up new work | `OPEN_ITEMS.md` part 2, which is ordered by what unblocks the most |

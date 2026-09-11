@@ -533,16 +533,21 @@ typedef enum {
 
 /*
  * What a refusal by the SYSTEM means, for a file system we mounted
- * correctly.  Two of them have something to say and they say opposite
- * things.  ISO 9660 and High Sierra reach the volume through Apple's
- * Foreign File Access, which MacMount cannot ship and which every Mac
- * that ever had a CD-ROM drive has; without it the mount comes back as a
- * number — noMacDskErr on System 6, extFSErr on System 7 — that is
- * accurate and tells the user nothing they can act on.  MFS comes back
- * with that same number on Mac OS 8, where Apple removed it from the
- * File Manager, and there is nothing to install for it in any folder:
- * the sentence says so, because "install an extension" would be a hunt
- * for a file that does not exist.
+ * correctly.  Two of them have something to say, and they used to say
+ * opposite things.  ISO 9660 and High Sierra reach the volume through a
+ * translator that is not part of the File Manager; without one the mount
+ * comes back as a number — noMacDskErr on System 6, extFSErr on System 7
+ * — that is accurate and tells the user nothing they can act on.  MFS
+ * comes back with that same number on Mac OS 8, where Apple removed it
+ * from the File Manager.
+ *
+ * **Both sentences now name the installer, and that is new for the first
+ * of them.**  It used to name Apple's Foreign File Access, which MacMount
+ * could not ship, so the sentence was a hunt: the user was told what to
+ * go and find.  The installer carries CD File Access (decision 49), so
+ * the answer is in the file they already have, and the two refusals are
+ * the same shape — decision 43's rule, that the reason goes next to the
+ * thing that cannot happen, with somewhere for it to point.
  *
  * It is here beside the file system rather than in the cdev because it
  * is decided by which file system was found, and decision 3's reasoning
@@ -581,72 +586,50 @@ const char *mm_install_text(MMInstallOutcome o);
 const char *mm_mounted_text(int fileOutlivesPanel);
 
 /*
- * The three files, by name, and the disk they are known to arrive on.
+ * ---- one table, and the unit is a PACKAGE ----
  *
- * The files are a list and return "" past the end, so a caller walks
- * until it gets one.  They are here rather than in mac/mm_mac.c so that
- * the panel's prompt and the files the copy looks for cannot drift
- * apart: one list, read by both.
- *
- * **The disk is one name and not a list**, and that is a retraction.
- * There was a list here, with a worklist behind it for filling in every
- * disk Apple ever shipped these files on — and it was answering a
- * question nobody has any more.  The panel does not ask the user to
- * identify a disk: it looks for the three files itself, on every volume
- * that is mounted and on anything inserted while its box is up.  The
- * name is a hint about which disk to go and find, one example of the
- * thing being looked for, and nothing is keyed on it.  A catalogue of
- * the rest would be unbounded, unverifiable, and read by nothing.
- *
- * What has not changed is that it must never become a table keyed on the
- * system version: Foreign File Access came with Apple's CD-ROM *drive*
- * software and not with the System, so which disk a user has does not
- * follow from what they are running.  That is decision 13's reasoning,
- * and it is why the panel asks the disks rather than the version.
- */
-const char *mm_extfs_file_name(uint16_t index);
-const char *mm_extfs_disk_name(void);
-
-/*
- * ---- and the same question asked three times ----
- *
- * The panel used to install one thing, so one list of names was the
- * whole of what it needed.  It now installs three, and the difference is
- * not three lists: it is that "a list of file names, all of which must
- * be present" turns out to be the UNIT.  Apple's Foreign File Access is
- * three files, MFS File Access is one, and Apple's drag extension is one
- * — and the rule that makes the search safe (decision 39: a folder is
- * taken only if it holds ALL the names) is a rule about one package
- * rather than about the program.
- *
- * That is also the retraction of the paragraph beside mm_extfs_file_name
- * in mm_text.c.  MFS File Access was kept out of the list because a
- * fourth name would have made Apple's own disk fail the all-present
- * test.  It is not a fourth name; it is a second package, with a test of
- * its own that Apple's disk is never asked to pass.
+ * "A list of file names, all of which must be present" is the unit, and
+ * the rule that makes the search safe (decision 39: a folder is taken
+ * only if it holds ALL the names) is a rule about one package rather
+ * than about the program.  MacMount is one file, CD File Access is one,
+ * Apple's drag extension is one.  Apple's Foreign File Access was the
+ * three-file case, and the all-present test was written for it; it is
+ * gone with decision 49 and the test is not, because it is what a folder
+ * holding half of somebody's installer still fails.
  *
  * mm_pkg_title and mm_pkg_what are what a row shows: the name of the
  * thing, and one line saying what having it does.  They are here beside
  * the file names for the same reason the file names are here — the panel
  * cannot describe a package the copy is not going to look for.
  *
- * mm_pkg_disk_name is "" where there is no disk to name, which is the
- * ordinary case for anything that is not Apple's: it arrives as a
- * download or on a disk of the user's own, and naming one would be the
- * unbounded catalogue mm_extfs_disk_name already refused to become.
+ * **No row names a DISK any more, and the function that did is gone.**
+ * It answered "Macintosh CD-ROM Setup" for Apple's package and "" for
+ * everything else; with that row retired (decision 49) every answer was
+ * the empty string and no caller read it.  That is decision 39's own
+ * retraction arriving one row later — a catalogue keyed on nothing is a
+ * document to keep true for no reader — and the day a row arrives on a
+ * disk again, the name goes back in this table beside the file names
+ * rather than into a literal in the installer.
  */
 /*
- * The order is the order of the rows, and it is not arbitrary: Apple's
- * drag module comes straight under the two MacMounts because that is
- * what the first one's description sends a System 7.0 or 7.1 user to.
- * A list whose answer is four rows below the question is a list that has
- * to be read twice.
+ * ---- the order is the order of the rows ----
+ *
+ * **What is CARRIED comes first**, because the installer's list is ruled
+ * with a dotted line between what is inside this program and what comes
+ * off a disk of the user's, and a group with a gap in it is not a group.
+ * CD File Access moved above that line when it became carried
+ * (decision 49); it is the only thing that decided its position.
+ *
+ * Under the line, Apple's drag module is first, because that is what the
+ * first MacMount's description sends a System 7.0 or 7.1 user to, and a
+ * list whose answer is four rows below the question is a list that has to
+ * be read twice.
  */
 typedef enum {
     kMMPkgMacMount = 0,
     kMMPkgMacMountDrag,
+    kMMPkgCDFileAccess,
     kMMPkgDragAndDrop,
-    kMMPkgForeignFileAccess,
     kMMPkgMFSFileAccess,
     kMMPkgCount
 } MMPackage;
@@ -696,39 +679,112 @@ int mm_pkg_recommended(uint16_t pkg, int oldFinder);
 const char *mm_pkg_note(uint16_t pkg);
 
 /*
- * MacMount is FIRST, and it is the one package that does not come off a
- * disk of the user's: the installer carries it.  That is what makes the
- * installer the file somebody takes to five machines — the control panel
- * arrives inside it and is put where each System keeps control panels,
- * which is a different folder on System 6 and on System 7.
+ * ---- two bits, where there used to be one that meant three things ----
  *
- * mm_pkg_is_ours is the one bit that distinguishes them, and it is here
+ * `mm_pkg_is_ours` answered "carried in this installer", "goes in the
+ * Control Panels folder" and "an older copy is replaced" at once, and
+ * that was true while the only carried package was the control panel.
+ * CD File Access is carried and goes in Extensions, so the three came
+ * apart and the answer is two questions rather than one:
+ *
+ * **mm_pkg_is_carried** — this installer holds its bytes, so nothing
+ * has to be found on a disk of the user's.  That is what makes the
+ * installer the file somebody takes to five machines, and it is here
  * rather than in the installer because the same table decides what a row
  * SAYS: "carried in this installer" against "insert the disk it is on"
  * is a different sentence, and the two must not be able to disagree
  * about which package is which.
+ *
+ * **mm_pkg_is_panel** — it is the control panel, which is a question
+ * about the DESTINATION (Control Panels rather than Extensions) and
+ * about there being two builds of one program.  Both of MacMount's rows
+ * answer yes; nothing else ever will.
+ *
+ * The replacement rule falls out of the pair and needs no third bit.
+ * The panel is replaced unrefusably, because this installer and the
+ * cdev inside it are built together and the bytes in hand are by
+ * definition the ones it installs.  A carried package that is NOT the
+ * panel is a separate program on its own release schedule, so a user may
+ * hold a newer copy than this installer does and it is replaced only
+ * when what is there is older — which is the one place a version is
+ * compared, and it is compared against a thing of ours.  Nothing that is
+ * not carried is ever version-compared at all: an older Foreign File
+ * Access is not ours to judge.
  */
-int mm_pkg_is_ours(uint16_t pkg);
+int mm_pkg_is_carried(uint16_t pkg);
+int mm_pkg_is_panel(uint16_t pkg);
 
 const char *mm_pkg_title(uint16_t pkg);
 const char *mm_pkg_what(uint16_t pkg);
 const char *mm_pkg_file_name(uint16_t pkg, uint16_t index);
-const char *mm_pkg_disk_name(uint16_t pkg);
 
 /*
- * The list of file names, as one string, for the box the panel puts up
- * when it has not found them anywhere.  Assembled here rather than in
- * the cdev because a sentence built out of a list is a thing that can
- * overflow, and this is where a test can reach it — the panel hands it
- * to ParamText and the fixed words live in the DITL.
+ * ---- the files CD File Access displaces, and where they go ----
  *
- * It never truncates mid-name: a name that will not fit is left out
- * whole.  MM_EXTFS_TEXT_MIN is the buffer size at which that never
- * happens for the list as it stands.
+ * Apple's three are not a package any more: nothing installs them.  They
+ * are still named here because installing ours means taking them OUT,
+ * and an installer that only copies its own file in has installed
+ * nothing — one ToExtFS, one address, and the Start Manager loads in
+ * catalog order, so Apple's loads second and wins.  The machine then
+ * boots, mounts discs and lists them perfectly with Apple's doing all of
+ * it, and nothing on the screen says so.
+ *
+ * They are in the core beside the package table for that table's own
+ * reason: what the box SAYS and what the move LOOKS FOR must not be able
+ * to drift apart.
+ *
+ * **Not an all-present set**, which is the one place this list differs
+ * in kind from every other in this file.  A package's names are taken
+ * together because a fragment means the wrong folder; these are taken
+ * SEPARATELY, because a machine holding two of Apple's three is not a
+ * machine to refuse — it is a machine somebody has already tidied.
+ *
+ * mm_displaced_file_list is the sentence the box shows, assembled here
+ * rather than in the installer because a sentence built out of a list is
+ * a thing that can overflow, and this is where a test can reach it.  It
+ * never truncates mid-name: a name that will not fit is left out whole.
+ * MM_DISPLACED_TEXT_MIN is the buffer size at which that never happens
+ * for the list as it stands.
  */
-#define MM_EXTFS_TEXT_MIN  200u
+const char *mm_displaced_file_name(uint16_t index);
+const char *mm_displaced_folder_name(void);
 
-void mm_extfs_file_list(char *buf, uint32_t bufLen);
+/*
+ * ---- one resource out of a resource fork, for one comparison ----
+ *
+ * The installer replaces an older copy of a package it CARRIES and never
+ * one it merely copies (decision 49), so it has to read a 'vers' out of
+ * a file already in the Extensions folder and out of the bytes in its own
+ * hand.  src/mm_resfork.c is why that is one reader rather than two.
+ *
+ * The header and the map are asked for separately because they sit at
+ * opposite ends of the fork: a caller with the file on a disk reads
+ * sixteen bytes, seeks to mapOffset, and reads mapLength more.  Handing
+ * a whole fork in would mean holding a copy of an extension in RAM to
+ * read four bytes out of it.
+ */
+#define MM_RESFORK_HEADER_BYTES   16u
+#define MM_RESFORK_MAP_MIN_BYTES  28u
+
+typedef struct {
+    uint32_t dataOffset;
+    uint32_t dataLength;
+    uint32_t mapOffset;
+    uint32_t mapLength;
+} MMResForkInfo;
+
+MMStatus mm_resfork_header(const uint8_t *buf, uint32_t len,
+                           MMResForkInfo *out);
+MMStatus mm_resfork_find(const MMResForkInfo *rf,
+                         const uint8_t *map, uint32_t mapLen,
+                         const char type[4], int16_t id,
+                         uint32_t *offOut, uint32_t *lenOut);
+MMStatus mm_resfork_version(const uint8_t *buf, uint32_t len,
+                            uint32_t *versionOut);
+
+#define MM_DISPLACED_TEXT_MIN  72u
+
+void mm_displaced_file_list(char *buf, uint32_t bufLen);
 
 #define MM_FSBIT_HFS         0x01u
 #define MM_FSBIT_MFS         0x02u

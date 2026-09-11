@@ -12,9 +12,9 @@ machines. Uniformity of use is the product.
 **One file to carry: the installer.** `MacMount Installer` holds the
 control panel and puts it where each System keeps one — the Control
 Panels folder where there is one, the System Folder where there is not —
-and offers the optional pieces beside it: Apple's Foreign File Access for
-CD-ROM discs, MFS File Access for MFS floppies on Mac OS 8 and 9, and
-Apple's drag extension for System 7.0 and 7.1.
+and offers the optional pieces beside it: **CD File Access** for CD-ROM
+discs, which it carries, MFS File Access for MFS floppies on Mac OS 8 and
+9, and Apple's drag extension for System 7.0 and 7.1.
 
 MacMount is a sibling to MacExtract, an unarchiver for the same
 platforms; the two are meant to read as one family.
@@ -203,14 +203,17 @@ Convert it to read/write: Disk Utility can."* What mounts is the
 uncompressed kind the same program writes, UDRW and UDTO, where the
 disk's bytes really are in the file.
 
-**The orange is not MacMount's to fix, and it stops at System 7.5.** ISO
-9660 and High Sierra volumes are read by Apple's Foreign File Access and
-its two File Access modules, which this project cannot ship because they
-are Apple's. Which Systems already have them was checked one at a time:
-**6.0.8 no, 7.0.1 no, 7.5.3 yes, 7.6.1 yes, 8.1 yes.** So the orange
-cells are System 6 and 7.0.1, and what turns them green is either a
-Macintosh that ever had a CD-ROM drive — the software came with the
-drive — or the installer, below.
+**The orange is not MacMount's to fix, and the installer now carries the
+fix.** ISO 9660 and High Sierra volumes are read by an external file
+system, not by the File Manager. Apple's is Foreign File Access and its
+two modules, which this project cannot ship; which Systems already have
+them was checked one at a time: **6.0.8 no, 7.0.1 no, 7.5.3 yes, 7.6.1
+yes, 8.1 yes.** So the orange cells are System 6 and 7.0.1, and what
+turns them green is a Macintosh that ever had a CD-ROM drive — the
+software came with the drive — or **CD File Access**, a sibling project
+the installer carries. That one is a beta and has never run on a physical
+Macintosh; installing it moves Apple's aside, and the installer puts them
+back.
 
 **MFS on Mac OS 8 and 9 is Apple's removal, not ours.** MFS writing went
 in 7.6.1 and MFS itself in 8.0, so those systems have nothing that can
@@ -298,10 +301,11 @@ file until something decodes them, and nothing may allocate a decoder's
 buffer in driver context. Every other tick in those rows includes the
 compressed kind.
 
-**§ — the CD rows need Apple's Foreign File Access on System 6 and
-7.0.1**, which is what the orange cells above are and what the installer
-is for. MacMount unwraps the sectors on every system; reading an ISO 9660
-volume out of them is Apple's module's job.
+**§ — the CD rows need an external file system on System 6 and 7.0.1**,
+which is what the orange cells above are and what the installer is for:
+Apple's Foreign File Access, or CD File Access, which the installer
+carries. MacMount unwraps the sectors on every system; reading an ISO
+9660 volume out of them is the translator's job.
 
 **Mode 2 Form 2 is the Video CD, and our cross costs a reader nothing.**
 Its sectors carry 2324 bytes instead of 2048, the error correction traded
@@ -358,7 +362,8 @@ make m68ktest # the same suite on big-endian m68k, under qemu-m68k
 make m68k     # cross-compile the core, the .MacMount driver and the cdev
 make cdev     # the control panel, as a Control Panel document -- both
               # builds of it: with the System 6 drag sender and without
-make macapp   # MMLog, MMProbe, and the installer that carries the cdev
+make macapp   # MMLog, MMProbe, and the installer, which carries the
+              # cdev and CD File Access
 make check    # all three
 ./ci.sh       # everything: sanitizers, a 32-bit build, m68k, the apps
 ```
@@ -367,6 +372,15 @@ The cross build needs [Retro68](https://github.com/autc04/Retro68), which
 the Makefile expects in `/opt/Retro68-build/toolchain`, overridable with
 `RETRO68=`. Regenerating the fixtures needs `hfsutils`. Neither is needed
 for `make test`.
+
+**The installer carries a sibling's bytes, and they are committed.**
+`vendor/CDFileAccess.bin` is a released artifact of the CD File Access
+project, pinned to a tag and a sha256 in `vendor/SIBLINGS`. `make macapp`
+verifies the digest first and refuses to build against bytes the manifest
+does not name; it needs no network and no account, so the installer
+builds from a clone. `make fetch-siblings` is what goes and gets a new
+one, and it will not move a pin without `--update` — moving a pin
+silently is the failure the digest is there to prevent.
 
 **Two things about the cdev build that each cost an afternoon.**
 
@@ -518,33 +532,51 @@ it shows. It does the same with a real locked floppy. An image made from
 a real disk already has one; the way to give a hand-made image one is to
 let a Finder write it once with the image somewhere writable.
 
-### A CD image needs three files MacMount cannot ship
+### A CD image needs a translator, and the installer carries one
 
 Mount an ISO 9660 or High Sierra image on System 6 or 7 and the panel is
-likely to say "The system refused: error -57. Install Apple's Foreign
-File Access and its modules." Nothing is wrong with the image or the
-mount: the File Manager found nothing on the machine that could read what
-is on the volume. What reads it is Apple's, in three parts, all going in
-the System Folder: **Foreign File Access**, which claims a drive the File
-Manager cannot make sense of, and the **ISO 9660** and **High Sierra**
-File Access modules, which read the volume. They came with Apple's CD-ROM
-drive software, and with the System from 7.5 on.
+likely to say "The system refused: error -57. The MacMount Installer adds
+CD File Access." Nothing is wrong with the image or the mount: the File
+Manager found nothing on the machine that could read what is on the
+volume. What reads it is an *external file system*, and there are two.
 
-**The installer carries your own copy the last few inches.** Run
-`MacMount Installer`, pick the row, and press **Install**. MacMount knows
-the three names, so it looks for them itself — every mounted volume, and
-anything you insert while its window is up — and copies them where they
-go, both forks, type and creator intact: the System Folder on System 6,
-Extensions on System 7 and later, decided by asking whether `FindFolder`
-is there. Then restart, which is the only thing that loads an extension,
-and the window says so.
+Apple's is three files — **Foreign File Access**, which claims a drive
+the File Manager cannot make sense of, and the **ISO 9660** and **High
+Sierra** modules, which read the volume. They came with Apple's CD-ROM
+drive software and with the System from 7.5 on, and this project cannot
+ship them.
+
+**CD File Access** is a sibling project: one file of 12K doing the work
+of Apple's three, and the installer carries it, so there is nothing to go
+and find. Run `MacMount Installer`, pick the row, press **Install**,
+restart.
+
+**Installing it moves Apple's out of the way, and that is not optional.**
+There is one place in the System where a translator registers itself and
+it holds one address rather than a list; extensions load in alphabetical
+order, so `Foreign File Access` loads after `CD File Access` and takes
+that place. A machine with both boots and mounts discs perfectly — using
+Apple's, while the other sits doing nothing, and nothing on screen says
+so. So the installer moves whichever of Apple's three it finds into
+**Extensions (Disabled)** inside the System Folder. It moves them; it
+never deletes them, and the row's button becomes **Put Back**, which
+takes CD File Access out and puts Apple's three back where they were.
+
+**Which to use.** Apple's is thirty years old and has read every disc
+anybody ever pressed. CD File Access has been run under emulation only —
+no physical Macintosh, no real CD-ROM drive — and it is a beta that says
+so. What it buys is 140288 bytes of system heap on a System 6 machine,
+taken at boot whether or not a disc is ever inserted, which is about an
+eighth of a 1 MB Macintosh. On the floor machine that is the difference
+between having CD support and affording it.
 
 A row says what it is for until it is installed, and then says
-`installed`. **Choose…** is there for a copy the search cannot find: it
-walks four folders deep on up to twelve mounted volumes, so it can miss.
-A folder is accepted only if it holds **all three** names — one on its
-own is not evidence — so missing leaves you pointing at the disk
-yourself, and it cannot install out of the wrong folder.
+`installed`. **Choose…** is there for a copy of something the installer
+does *not* carry and the search cannot find: it walks four folders deep
+on up to twelve mounted volumes, so it can miss. A folder is accepted
+only if it holds **all** of a package's names — one on its own is not
+evidence — so missing leaves you pointing at the disk yourself, and it
+cannot install out of the wrong folder.
 
 ### The installer, and the two panels it carries
 

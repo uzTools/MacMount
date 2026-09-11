@@ -27,7 +27,7 @@
  * Rez output every build, because nothing CMake understands expresses
  * "this .r depends on that binary".
  */
-data 'MMcd' (128, "MacMount") {
+data 'MMpk' (128, "MacMount") {
     $$read("MacMount.bin")
 };
 
@@ -41,8 +41,31 @@ data 'MMcd' (128, "MacMount") {
  * default is asked of the machine: a Macintosh with a Drag Manager of
  * its own can never run the patches anyway.
  */
-data 'MMcd' (129, "MacMount, no trap patches") {
+data 'MMpk' (129, "MacMount, no trap patches") {
     $$read("MacMount-nodrag.bin")
+};
+
+/*
+ * ---- and the sibling, which is not built here ----
+ *
+ * CD File Access is a separate program in a separate repository: no
+ * shared source, its own version, its own release.  What is carried is a
+ * RELEASED ARTIFACT, pinned by tag and digest in vendor/SIBLINGS and
+ * checked before this file is read (decision 49).
+ *
+ * The same MacBinary shape as the two above, which is why it is the same
+ * resource type and the same reader: 'MMpk' is "a package this installer
+ * carries", and it was called 'MMcd' while the only one was the cdev.
+ * The bytes go out through mm_install_carried, so the wrapper is parsed
+ * by the core's MacBinary parser exactly as the panel's is.
+ *
+ * Its data fork is empty and its whole program is in the resource fork.
+ * A copy made out of the wrong fork installs a file that boots and does
+ * nothing, which is the failure tools/fetch_siblings.py checks the
+ * artifact against before it is ever committed.
+ */
+data 'MMpk' (130, "CD File Access") {
+    $$read("CDFileAccess.bin")
 };
 
 /*
@@ -72,8 +95,8 @@ resource 'DITL' (4064, "MacMount install", purgeable) {
     /*  3 */ {256, 320, 276, 440}, Button    { enabled, "Done" },
 
     /*  4 */ { 10,  16,  38, 300}, StaticText{ disabled,
-                 "Click the one you want. MacMount is carried in here; "
-                 "the others come from a disk of yours." },
+                 "Click the one you want. What is above the line is "
+                 "carried in here; the rest come from a disk of yours." },
 
     /*
      * The list: an ENABLED item that catches every click in it, and a

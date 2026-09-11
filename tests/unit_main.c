@@ -274,6 +274,7 @@ static const struct TestCase kTests[] = {
     { "write",      test_transfer_write },
     { "shadowvol",  test_shadow_volume },
     { "text",       test_text       },
+    { "resfork",    test_resfork    },
     { "media",      test_media_kind },
     { "ndifmap",    test_ndif_map   },
     { "ndifrsrc",   test_ndif_rsrc_walk },

@@ -48,9 +48,17 @@ WORK = os.path.join(REPO, "build", "installer")
 # point.  Rows are 16 pixels from local y=46; the buttons are down the
 # right at local x=320..440.
 # A package's row is not its index: the dotted divider takes a slot of
-# its own after the two MacMounts, as Apple's Installer's does, so the
-# three that come off a disk are slots 3, 4 and 5.
-ROW = [(24 + 158, 28 + 54 + 16 * (n if n < 2 else n + 1)) for n in range(5)]
+# its own after the CARRIED packages, as Apple's Installer's does, so
+# the two that come off a disk are slots 4 and 5.
+#
+# CARRIED is the thing to count, and it is three now rather than two --
+# CD File Access joined the two MacMounts above the line.  The installer
+# derives this (divider_slot in mac/mm_installer.c); here it is written
+# down, and a run that clicks the wrong row is how the two are found to
+# disagree.
+CARRIED = 3
+ROW = [(24 + 158, 28 + 54 + 16 * (n if n < CARRIED else n + 1))
+       for n in range(5)]
 
 # The installer's icon in the boot volume's window, which is not the same
 # place on two Finders: System 6 lays the root window out in icon view
@@ -102,8 +110,12 @@ CDEV_FOLDER = {"4": "System Folder",
                "7.5": "System Folder:Control Panels"}
 
 # The package indices this file clicks on, in include/macmount.h's order:
-# the two MacMounts, Apple's drag module, Apple's File Access, MFS.
-PKG_STANDARD, PKG_DRAGGING, PKG_APPLE_DRAG, PKG_FOREIGN, PKG_MFS = range(5)
+# the two MacMounts, CD File Access, Apple's drag module, MFS.
+#
+# Apple's File Access is NOT in this list any more and that is the whole
+# of decision 49 arriving here: nothing installs it, and installing CD
+# File Access moves it aside instead.
+PKG_STANDARD, PKG_DRAGGING, PKG_CDFA, PKG_APPLE_DRAG, PKG_MFS = range(5)
 INSTALL = (24 + 380, 28 + 54)
 DONE = (24 + 380, 28 + 266)
 # The tick box under the description, which is MacMount's alone: with it
@@ -124,8 +136,20 @@ def main():
                          "a list that installed the same file either way "
                          "would pass every other run here")
     ap.add_argument("--extfs", action="store_true",
-                    help="put Apple's three File Access files on a second "
-                         "volume, so the run can install one of them too")
+                    help="INSTALL Apple's three File Access files on the "
+                         "boot disk, so that installing CD File Access has "
+                         "something to move aside -- which is the case "
+                         "decision 49 turns on, and the one where a "
+                         "machine says whether PBCatMove landed. Implies "
+                         "--cdfa.")
+    ap.add_argument("--cdfa", action="store_true",
+                    help="install CD File Access too, on a machine that may "
+                         "have none of Apple's: the run then has to say "
+                         "\"Apple's files were not found\" rather than "
+                         "claiming a move")
+    ap.add_argument("--put-back", action="store_true",
+                    help="and press the button again, which is retitled Put "
+                         "Back once ours is in: ours out, Apple's back")
     ap.add_argument("--system", default="6", choices=sorted(panel.SYSTEMS),
                     help="which System to install onto.  6 is the floor "
                          "and the only one this had ever run on; 7 is "
@@ -151,20 +175,25 @@ def main():
     # not, and a disk stripped to those two hangs before the desktop.
     if args.system not in ("4", "6"):
         mkboot.append("--keep-extras")
-    panel.run(*mkboot)
-
-    disks = [boot]
+    # Apple's three, INSTALLED rather than offered on a second disk.
+    #
+    # They used to arrive on a volume so that a row could copy them in.
+    # There is no such row now (decision 49), and what the run needs them
+    # for is the opposite: something for the CD File Access install to
+    # MOVE.  So they go where panel.py --extfs puts them, which is where
+    # the Start Manager would have loaded them from.
     if args.extfs:
-        extfs = []
+        folder = panel.EXTFS_FOLDER[args.system]
         for name in panel.EXTFS_FILES:
             host = os.path.join(panel.VMAC_HOME, "extfs", name + ".bin")
             if not os.path.exists(host):
                 raise SystemExit("installer: no %s -- run "
                                  "tools/vmac/setup.sh" % host)
-            extfs.append((host, name))
-        apple = os.path.join(work, "apple.hfv")
-        make_volume(apple, 2048, "MMTest", extfs, macbinary=True)
-        disks.append(apple)
+            mkboot.append("--resource")
+            mkboot.append("%s:%s:%s" % (host, folder, name))
+    panel.run(*mkboot)
+
+    disks = [boot]
 
     dpy = Display()
     proc = None
@@ -219,20 +248,35 @@ def main():
             mac.key("Return")
             mac.shot("installed", settle=4.0)
 
-        def install_apple():
-            """Foreign File Access, which is row FOUR.
+        def install_cdfa():
+            """CD File Access, which is the row above the divider.
 
-            Not row two: MacMount became two rows when the drag sender
-            became a choice, and the dotted divider takes a slot of its
-            own after them.  ROW[] maps a package to its slot, and this
-            is the package index rather than a number counted off a
-            screenshot -- which is what stops it moving again the next
-            time the list does.
+            ROW[] maps a package to its slot, and this is the package
+            index rather than a number counted off a screenshot -- which
+            is what stops it moving again the next time the list does.
+
+            **The photograph before the click is the one that matters**,
+            because the facts line has to say what will happen to Apple's
+            files BEFORE it happens: "will be moved" on a machine that
+            has them, "were not found" on one that has not, and the whole
+            reason --extfs exists now is to run the first of those.
             """
-            mac.click(*ROW[PKG_FOREIGN])
-            mac.shot("apple-selected", settle=2.0)
+            mac.click(*ROW[PKG_CDFA])
+            mac.shot("cdfa-selected", settle=2.0)
             mac.click(*INSTALL)
-            mac.shot("apple-installed", settle=6.0)
+            mac.shot("cdfa-installed", settle=6.0)
+
+        def put_back():
+            """And the reverse, on the same row and the same button.
+
+            The button is retitled by now -- chooser_act says PutBack
+            once ours is installed -- so this clicks the same pixels and
+            gets the opposite action, which is the thing to photograph.
+            """
+            mac.click(*ROW[PKG_CDFA])
+            mac.shot("cdfa-installed-row", settle=2.0)
+            mac.click(*INSTALL)
+            mac.shot("cdfa-put-back", settle=6.0)
 
         def done():
             """Done quits, and the Finder comes back by itself."""
@@ -303,8 +347,10 @@ def main():
                  ("install", install_ours)]
         if args.nodrag:
             steps.insert(2, ("pick", pick_standard))
-        if args.extfs:
-            steps.append(("apple", install_apple))
+        if args.cdfa or args.extfs:
+            steps.append(("cdfa", install_cdfa))
+        if args.put_back:
+            steps.append(("putback", put_back))
         steps += [("done", done), ("again", again), ("look", look),
                   ("shutdown", shutdown)]
 
@@ -328,55 +374,124 @@ def main():
     # against a number written down here -- a copy that lost the fork
     # would leave a file the Finder draws and the Control Panel cannot
     # open, which is the one failure this run exists to catch.
-    # Apple's three, against the disk they came from.
+    # ---- CD File Access, and the step that is not a copy ----
     #
-    # This check came out of panel.py with the Install button and was
-    # nearly lost in the move: a copy that drops the resource fork or the
-    # type leaves three files the Finder draws and the system loads
-    # nothing out of, which no photograph shows and which the window
-    # itself would report as a success.
+    # A photograph of a window saying "Installed" is this program
+    # agreeing with itself.  What settles it is reading the disk back:
+    # our file where extensions go, with the resource fork the pinned
+    # artifact has, and **Apple's three no longer where the Start Manager
+    # would load them from**.
     #
-    # Compared against the SOURCE VOLUME rather than against numbers
-    # written down here, so that a disk which lost a file for some other
-    # reason cannot quietly pass.
-    # Only when the volume was flushed, for the same reason as below: an
-    # unflushed catalog says Apple's files are not there either.
-    if "apple" in ran and "shutdown" in ran:
-        # Apple's files go where extensions go, which is the Extensions
-        # folder where _FindFolder answers and the System Folder itself
-        # where it does not.  panel.EXTFS_FOLDER is the same table
-        # panel.py puts them at by hand, so a disagreement between the
-        # two is a disagreement about the system rather than about us.
-        folder = panel.EXTFS_FOLDER[args.system]
-        want = {}
-        for line in folder_listing(apple, ""):
-            f = line.split(None, 7)
-            if len(f) == 8 and f[0] == "f":
-                want[f[7]] = (f[1], f[2], f[3])
-        got = {}
+    # The second half is the one that matters.  An installer that copied
+    # the file in and left Apple's alone would leave a machine that boots,
+    # mounts discs and lists them perfectly -- using Apple's, while ours
+    # sits resident and orphaned -- and every photograph of that run looks
+    # exactly like a success.
+    # Skipped when Put Back ran, because it took the file out again on
+    # purpose: asserting the install afterwards would be asserting that
+    # the reverse did not work.
+    if "cdfa" in ran and "putback" not in ran and "shutdown" in ran:
+        folder   = panel.EXTFS_FOLDER[args.system]
+        disabled = "System Folder:Extensions (Disabled)"
+
+        def by_name(vol, where):
+            out = {}
+            for line in folder_listing(vol, where):
+                f = line.split(None, 7)
+                if len(f) == 8 and f[0] == "f":
+                    out[f[7]] = (f[1], f[2], f[3])
+            return out
+
+        here = by_name(boot, folder)
+        if "CD File Access" not in here:
+            raise SystemExit(
+                "installer: CD File Access is not in the %s afterwards -- "
+                "the window said it installed something that is not there"
+                % folder)
+
+        # Against the pinned artifact's own MacBinary header rather than
+        # a number written here: a copy that lost the resource fork
+        # leaves a file the Finder draws and the Start Manager loads
+        # nothing out of, which no photograph shows.
+        with open(os.path.join(REPO, "vendor", "CDFileAccess.bin"),
+                  "rb") as f:
+            head = f.read(128)
+        want_rsrc = int.from_bytes(head[87:91], "big")
+        got_rsrc = int(here["CD File Access"][1])
+        if got_rsrc != want_rsrc:
+            raise SystemExit(
+                "installer: CD File Access arrived with %d resource bytes "
+                "where vendor/CDFileAccess.bin has %d.  A copy that loses "
+                "the fork installs a file the system loads nothing out of."
+                % (got_rsrc, want_rsrc))
+
+        if args.extfs:
+            # THE MOVE.  Apple's three went onto this disk before it
+            # booted, so all three were there; every one of them has to
+            # be somewhere else now, and in the right somewhere else.
+            left = [n for n in panel.EXTFS_FILES if n in here]
+            if left:
+                raise SystemExit(
+                    "installer: %s still in the %s -- Apple's loads after "
+                    "ours in catalog order, so this machine would boot, "
+                    "mount discs and use Apple's while ours does nothing"
+                    % (", ".join(left), folder))
+            moved = by_name(boot, disabled)
+            missing = [n for n in panel.EXTFS_FILES if n not in moved]
+            if missing:
+                raise SystemExit(
+                    "installer: %s is in neither the %s nor %s -- a move "
+                    "that lost somebody else's file is worse than one that "
+                    "did not happen"
+                    % (", ".join(missing), folder, disabled))
+            print("installer: CD File Access installed with its fork, and "
+                  "Apple's three are in %s" % disabled)
+        else:
+            # The other sentence, and it has to be reachable: a machine
+            # with none of Apple's must not be told anything was moved.
+            # ASKED OF THE PARENT'S LISTING, not by listing the folder
+            # itself.  hdir on a directory that is not there returns
+            # nothing and does not fail, which is the same answer it
+            # gives for a directory that is there and empty -- so the
+            # obvious check cannot tell "never created" from "created and
+            # emptied", and it went red against a machine that had done
+            # exactly the right thing.  A `d` line in the System Folder
+            # is unambiguous.
+            sysfolder = folder_listing(boot, "System Folder")
+            made = [l for l in sysfolder
+                    if l.split(None, 1)[0] == "d"
+                    and l.rstrip().endswith("Extensions (Disabled)")]
+            if made:
+                raise SystemExit(
+                    "installer: %s was created on a machine that had none "
+                    "of Apple's files -- an empty folder in somebody's "
+                    "System Folder for no reason" % disabled)
+            print("installer: CD File Access installed with its fork, and "
+                  "nothing of Apple's was moved")
+
+    # ---- and the way back ----
+    if "putback" in ran and "shutdown" in ran:
+        folder   = panel.EXTFS_FOLDER[args.system]
+        disabled = "System Folder:Extensions (Disabled)"
+        here = {}
         for line in folder_listing(boot, folder):
             f = line.split(None, 7)
             if len(f) == 8 and f[0] == "f":
-                got[f[7]] = (f[1], f[2], f[3])
-        expect = [n for n in panel.EXTFS_FILES if n in want]
-        if len(expect) != 3:
-            raise SystemExit("installer: the source volume holds %d of "
-                             "Apple's three" % len(expect))
-        for name in expect:
-            if name not in got:
+                here[f[7]] = (f[1], f[2], f[3])
+        if "CD File Access" in here:
+            raise SystemExit("installer: Put Back left CD File Access in "
+                             "the %s" % folder)
+        if args.extfs:
+            back = [n for n in panel.EXTFS_FILES if n in here]
+            if len(back) != 3:
                 raise SystemExit(
-                    "installer: %s is not in the %s afterwards -- the "
-                    "window said it installed something that is not there"
-                    % (name, folder))
-            if got[name] != want[name]:
-                raise SystemExit(
-                    "installer: %s arrived as %s where the source disk has "
-                    "%s (type/creator, resource bytes, data bytes).  A copy "
-                    "that loses the resource fork or the type installs a "
-                    "file the system loads nothing out of."
-                    % (name, got[name], want[name]))
-        print("installer: %d of Apple's files copied with their forks, "
-              "types and creators intact" % len(expect))
+                    "installer: Put Back returned %d of Apple's three to "
+                    "the %s -- the way out has to be as complete as the "
+                    "way in" % (len(back), folder))
+            print("installer: Put Back removed ours and returned Apple's "
+                  "three to the %s" % folder)
+        else:
+            print("installer: Put Back removed CD File Access")
 
     # ONLY WHEN THE RUN GOT TO THE END, and this is not caution for its
     # own sake: the boot volume is written back to the host image when

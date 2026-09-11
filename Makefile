@@ -318,7 +318,20 @@ RETRO68_CMAKE = $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
 # does.  So a rebuilt driver silently stays out of the application, which
 # is a mistake you make once and then spend an hour disbelieving the
 # evidence for.  Removing the two products is cheap; wondering is not.
-macapp: m68k cdev
+# The sibling's bytes, checked before anything is built with them.
+#
+# No network and no account: it verifies what is COMMITTED in vendor/
+# against the tag and digest in vendor/SIBLINGS, so the installer builds
+# from a clone.  `make fetch-siblings` is the one that goes and looks,
+# and it is run on the maintainer's machine rather than here -- the
+# release workflow publishes what is in dist/ and does not build.
+fetch-siblings-check:
+	python3 tools/fetch_siblings.py --check -q
+
+fetch-siblings:
+	python3 tools/fetch_siblings.py
+
+macapp: m68k cdev fetch-siblings-check
 	mkdir -p build-mac
 	cd build-mac && cmake ../mac \
 	    -DCMAKE_TOOLCHAIN_FILE=$(RETRO68_CMAKE) >/dev/null
@@ -1178,5 +1191,6 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test fixtures m68k m68ktest cdev macapp macprobe \
+	 fetch-siblings fetch-siblings-check \
 	macprobe75 macos8 macos8panel macos9 \
         macprobefrag macprobe7 macextfs maccdev check clean

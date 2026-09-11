@@ -282,8 +282,8 @@ void test_text(void)
     }
 
     /*
-     * The three files, the disk they come on, and the sentence the
-     * panel's box is assembled from.
+     * Apple's three, which CD File Access displaces, and the sentence
+     * the box assembles from them.
      *
      * What is checked is the property the assembled list has to have: a
      * name is either in the sentence whole or not in it at all.  A file
@@ -291,22 +291,69 @@ void test_text(void)
      * exist, which is worse than a shorter list.
      */
     {
-        char buf[MM_EXTFS_TEXT_MIN];
+        char buf[MM_DISPLACED_TEXT_MIN];
         char small[24];
         int  n;
 
-        for (n = 0; mm_extfs_file_name((uint16_t)n)[0] != '\0'; n++)
-            fits("extfs file name", mm_extfs_file_name((uint16_t)n));
-        CHECK_EQ(n, 3);   /* Apple's three, which is package 1 now */
-        CHECK_STR(mm_extfs_file_name(0), "Foreign File Access");
+        for (n = 0; mm_displaced_file_name((uint16_t)n)[0] != '\0'; n++)
+            fits("displaced file name", mm_displaced_file_name((uint16_t)n));
+        CHECK_EQ(n, 3);
+        CHECK_STR(mm_displaced_file_name(0), "Foreign File Access");
 
-        /* One disk name, not a list: the panel finds the files itself
-           and nothing is keyed on this. */
-        fits("extfs disk name", mm_extfs_disk_name());
-        CHECK_STR(mm_extfs_disk_name(), "Macintosh CD-ROM Setup");
+        /*
+         * They are NOT a package, and the test says so in the one way
+         * that would catch somebody putting them back as one: no row of
+         * the table names any of them.  A row that installed Apple's
+         * three beside a row that moves them out is the list telling a
+         * user two opposite things.
+         */
+        {
+            int pk, pf, df;
 
-        /* The list fits the buffer the panel gives it, whole. */
-        mm_extfs_file_list(buf, (uint32_t)sizeof buf);
+            for (pk = 0; pk < (int)kMMPkgCount; pk++)
+                for (pf = 0; mm_pkg_file_name((uint16_t)pk,
+                                              (uint16_t)pf)[0] != '\0'; pf++)
+                    for (df = 0; mm_displaced_file_name((uint16_t)df)[0]
+                                 != '\0'; df++)
+                        CHECK(strcmp(mm_pkg_file_name((uint16_t)pk,
+                                                      (uint16_t)pf),
+                                     mm_displaced_file_name((uint16_t)df))
+                              != 0);
+        }
+
+        /* Where they go: one name, and the one System 7.5 and later use
+           themselves so that both directions agree. */
+        CHECK_STR(mm_displaced_folder_name(), "Extensions (Disabled)");
+
+        /*
+         * And it is SHORT ENOUGH FOR THE SENTENCE IT GOES IN, which is
+         * the only property of it a host test can reach.
+         *
+         * The installer's facts line says `1 file. Carried in this
+         * installer. Apple's files will be moved to "<folder>".` in a
+         * StaticText 266 pixels wide and 28 tall -- two lines of Geneva
+         * 9, at about 4.7 pixels a character.  A StaticText wraps and
+         * then draws as many lines as the box is tall, so one character
+         * too many does not overflow: the rest of the sentence VANISHES,
+         * and what vanishes here is where somebody's files went.
+         *
+         * 66 is that arithmetic with the fixed words taken off: 113
+         * characters fit, and the sentence around the name is 47.  The
+         * proxy is deliberately tight, as the row-width one above is.
+         */
+        if (strlen(mm_displaced_folder_name()) > 66) {
+            mm_test_fail(__FILE__, __LINE__,
+                         "the disabled folder's name is %zu characters, "
+                         "which pushes the installer's facts line past "
+                         "two lines: \"%s\"",
+                         strlen(mm_displaced_folder_name()),
+                         mm_displaced_folder_name());
+        } else {
+            mm_test_checks++;
+        }
+
+        /* The list fits the buffer the box gives it, whole. */
+        mm_displaced_file_list(buf, (uint32_t)sizeof buf);
         CHECK(strstr(buf, "Foreign File Access") != NULL);
         CHECK(strstr(buf, "High Sierra File Access") != NULL);
         CHECK(strlen(buf) < sizeof buf);
@@ -315,11 +362,11 @@ void test_text(void)
          * And a buffer too small for the second name keeps the first
          * whole rather than half of the second.
          */
-        mm_extfs_file_list(small, (uint32_t)sizeof small);
+        mm_displaced_file_list(small, (uint32_t)sizeof small);
         CHECK_STR(small, "Foreign File Access");
 
         /* Too small even for the first: empty, not a fragment. */
-        mm_extfs_file_list(small, 8u);
+        mm_displaced_file_list(small, 8u);
         CHECK_STR(small, "");
     }
 
@@ -401,15 +448,37 @@ void test_text(void)
             CHECK(n > 0);
         }
 
-        /* Apple's is still Apple's three, under the new name. */
-        CHECK_STR(mm_pkg_file_name((uint16_t)kMMPkgForeignFileAccess, 0),
-                  "Foreign File Access");
-        CHECK_STR(mm_pkg_disk_name((uint16_t)kMMPkgForeignFileAccess),
-                  "Macintosh CD-ROM Setup");
-        /* And the ones with no disk to name say so with an empty string
-           rather than with a guess. */
-        CHECK_STR(mm_pkg_disk_name((uint16_t)kMMPkgMFSFileAccess), "");
-        CHECK_STR(mm_pkg_disk_name((uint16_t)kMMPkgCount), "");
+        /*
+         * The name the file lands under, which is NOT the name inside
+         * the wrapper the installer carries it in: that one says
+         * "CDFileAccess", and a copy made under it would install a file
+         * the Start Manager loads and nothing ever looks for.
+         *
+         * It must not be decorated either.  There is one ToExtFS holding
+         * one address, the Start Manager loads in catalog order, and a
+         * name sorting after "Foreign File Access" would win the tie and
+         * shadow the mature implementation with the young one.
+         */
+        CHECK_STR(mm_pkg_file_name((uint16_t)kMMPkgCDFileAccess, 0),
+                  "CD File Access");
+        CHECK(strcmp(mm_pkg_file_name((uint16_t)kMMPkgCDFileAccess, 0),
+                     "Foreign File Access") < 0);
+
+        /* Carried and panel are two questions now, and CD File Access is
+           the row that made them two: carried, and not the panel, so it
+           goes to Extensions and is version-compared rather than
+           replaced outright. */
+        CHECK(mm_pkg_is_carried((uint16_t)kMMPkgCDFileAccess));
+        CHECK(!mm_pkg_is_panel((uint16_t)kMMPkgCDFileAccess));
+        CHECK(mm_pkg_is_carried((uint16_t)kMMPkgMacMount));
+        CHECK(mm_pkg_is_panel((uint16_t)kMMPkgMacMountDrag));
+        CHECK(!mm_pkg_is_carried((uint16_t)kMMPkgMFSFileAccess));
+        CHECK(!mm_pkg_is_carried((uint16_t)kMMPkgDragAndDrop));
+        /* Nothing past the end is either, which is what a caller
+           walking rows past kMMPkgCount would otherwise install. */
+        CHECK(!mm_pkg_is_carried((uint16_t)kMMPkgCount));
+        CHECK(!mm_pkg_is_panel((uint16_t)kMMPkgCount));
+
         CHECK_STR(mm_pkg_title((uint16_t)kMMPkgCount), "");
     }
 

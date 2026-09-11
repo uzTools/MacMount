@@ -177,6 +177,7 @@ void test_transfer_steps(void);
 void test_transfer_write(void);
 void test_shadow_volume(void);
 void test_text(void);
+void test_resfork(void);
 void test_media_kind(void);
 void test_ndif_map(void);
 void test_ndif_rsrc_walk(void);

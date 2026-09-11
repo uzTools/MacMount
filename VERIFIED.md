@@ -4513,6 +4513,128 @@ one that never greyed it would have left the alert in shot 11, and shot
 
 ---
 
+## CD File Access installed, Apple's three moved aside, and both put back
+
+`tools/vmac/installer.py --extfs --put-back`, and `--extfs` alone, on
+**System 6.0.8 on a Macintosh Plus at the 1 MB floor** under Mini vMac.
+The boot disk is a stock System and Finder with `MacMount Installer` on
+it and **Apple's three File Access files already in the System Folder**,
+which is what gives the install something to move.
+
+What the run does is press Install on the CD File Access row. What
+settles it is the disk image afterwards, read with `hdir` and none of
+MacMount involved:
+
+```
+=== System Folder ===
+    f  INIT/CDfa     12322         0  CD File Access
+    d          3 items                Extensions (Disabled)
+    f  FNDR/MACS    109177         0  Finder
+    f  cdev/MMnt     68116         0  MacMount
+    f  ZSYS/MACS   1221287       860  System
+=== System Folder:Extensions (Disabled) ===
+    f  INIT/ufox     34692         0  Foreign File Access
+    f  thng/ufox     17699         0  High Sierra File Access
+    f  thng/ufox     18089         0  ISO 9660 File Access
+```
+
+Five things in one listing, and each of them could have gone the other
+way:
+
+- **12322 bytes of resource fork**, which is `vendor/CDFileAccess.bin`'s
+  own MacBinary header read back — so the copy took the RESOURCE fork.
+  A data-fork copy installs a file that boots and does nothing.
+- **`INIT`/`CDfa`**, off the wrapper rather than out of a constant here.
+- **The name is `CD File Access`**, not `CDFileAccess`, which is what the
+  wrapper says its file was called. The table decides the name; the day
+  it does not, the Start Manager loads a file nothing looks for.
+- **`Extensions (Disabled)` was created**, in the System Folder, on a
+  System that has no such convention of its own.
+- **Apple's three are not in the System Folder**: they
+  are in that folder, with their forks, types and creators unchanged
+  against the bytes that went onto the disk. This is the half a
+  photograph cannot show, and it is the half that decides whether any of
+  it works — Apple's loads after ours in catalog order, so a machine with
+  them still in place would boot, mount discs and list them perfectly
+  using Apple's, while ours sat resident and orphaned.
+
+**And the way back, in the same run.** With `--put-back` the button on
+that row reads **Put Back** rather than Install — it is retitled off the
+same enum that decides what the click does — and pressing it leaves:
+
+```
+=== System Folder ===
+    d          0 items                Extensions (Disabled)
+    f  INIT/ufox     34692         0  Foreign File Access
+    f  thng/ufox     17699         0  High Sierra File Access
+    f  thng/ufox     18089         0  ISO 9660 File Access
+    f  cdev/MMnt     68116         0  MacMount
+```
+
+CD File Access gone from both folders it could be in, Apple's three back
+where the Start Manager loads them from, and the window saying "Removed,
+and Apple's files are back. Restart." The empty folder stays, which is
+where a later install would put them again.
+
+*What the run says before it does anything*, which is decision 3's rule
+and `INSTALLING.md`'s: the facts line on the unselected row reads `1
+file. Carried in this installer. Apple's files will be moved to
+"Extensions (Disabled)".` — the sentence naming what will happen to
+somebody else's files, before it happens.
+(`build/installer/panel-installer-sys6-05-cdfa-selected.png`.)
+
+**And the other sentence, on a machine that has none of Apple's:**
+`tools/vmac/installer.py --cdfa`, same System and same floor, on a boot
+disk with no File Access files on it at all. The facts line reads `1
+file. Carried in this installer. Apple's files were not found.`, the
+report afterwards is `Installed. Restart to use it.` with no claim about
+moving anything, and the disk holds:
+
+```
+=== System Folder ===
+    f  INIT/CDfa     12322         0  CD File Access
+    f  FNDR/MACS    109177         0  Finder
+    f  cdev/MMnt     68116         0  MacMount
+    f  ZSYS/MACS   1221287       860  System
+```
+
+**No `Extensions (Disabled)`**, which is the result: an installer that
+created the folder unconditionally would leave an empty one in somebody's
+System Folder for ever, and this one does not make it until it has
+something to put in it.
+
+*That check went red first, and for the wrong reason* — worth writing
+down because it is decision 24 in its other form. It listed the disabled
+folder and treated "did not fail" as "exists"; `hdir` returns nothing and
+succeeds both for a folder that is empty and for one that is not there,
+so the two cases it had to tell apart were the two it could not. The
+machine had done exactly the right thing. It asks the PARENT's listing
+for a `d` line now, which is unambiguous.
+
+*And a note about the harness, paid for once.* `./ci.sh` runs `make
+clean`, which empties `build/` — so a run of it while one of these is in
+flight deletes the disk image the emulator is writing to, and the run
+dies with nothing to read back. The results above were read off the
+image before that happened; the third case had to be run again.
+
+*And one red on the way, which is why the quotes are worth mentioning.*
+The first run of this drew `AppleÕs files will be moved to Ò…Ó` on the
+screen: the Mac Roman quote bytes had been written into the C source as
+UTF-8, so each was two characters. Caught by looking at the photograph,
+which is what the photographs are for.
+
+**What this run does NOT say.** No disc was mounted afterwards, because
+that needs a restart the harness does not do, and the sibling's own
+verification is emulation-only. So this says the files went where they
+go; it does not say a CD reads through them. `OPEN_ITEMS.md` §2.30 is
+what is left, and it is most of the interesting half: System 7, where
+the folders are different and the move crosses directories, and a machine
+holding a NEWER CD File Access than the installer carries, which is the
+only way the version comparison is exercised in the direction that
+matters.
+
+---
+
 ## Never run anywhere
 
 - **Writing, in this build.** There is no write path in the driver: it

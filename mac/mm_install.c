@@ -299,29 +299,9 @@ static OSErr copy_extfs_file(short srcVRef, long srcDirID,
 #define kTrapFindFolder     0x23u   /* _FindFolder = $A823, ditto        */
 #define kMMOnSystemDisk     (-32768) /* 0x8000: the boot volume          */
 
-static OSErr install_destination(uint16_t pkg, short *vRefOut,
-                                 long *dirOut)
+static OSErr system_folder(short *vRefOut, long *dirOut)
 {
     SysEnvRec env;
-
-    if (GetToolTrapAddress(kTrapFindFolder)
-        != GetToolTrapAddress(kTrapUnimplemented)) {
-        short vRef = 0;
-        long  dir  = 0;
-
-        OSType want = mm_pkg_is_ours(pkg) ? kControlPanelFolderType
-                                          : kExtensionFolderType;
-
-        if (FindFolder((short)kMMOnSystemDisk, want,
-                       false, &vRef, &dir) == noErr) {
-            *vRefOut = vRef;
-            *dirOut  = dir;
-            return noErr;
-        }
-        /* A system with the call and no Extensions folder — it was asked
-           not to create one — is a system where the System Folder is
-           still the right answer, so fall through rather than fail. */
-    }
 
     env.sysVRefNum = 0;
     (void)SysEnvirons(1, &env);
@@ -330,6 +310,71 @@ static OSErr install_destination(uint16_t pkg, short *vRefOut,
     *vRefOut = env.sysVRefNum;
     *dirOut  = 0;
     return noErr;
+}
+
+static OSErr find_folder(OSType want, short *vRefOut, long *dirOut)
+{
+    short vRef = 0;
+    long  dir  = 0;
+
+    if (GetToolTrapAddress(kTrapFindFolder)
+        == GetToolTrapAddress(kTrapUnimplemented))
+        return fnfErr;
+    if (FindFolder((short)kMMOnSystemDisk, want, false, &vRef, &dir) != noErr)
+        return fnfErr;
+    *vRefOut = vRef;
+    *dirOut  = dir;
+    return noErr;
+}
+
+static OSErr install_destination(uint16_t pkg, short *vRefOut,
+                                 long *dirOut)
+{
+    OSType want = mm_pkg_is_panel(pkg) ? kControlPanelFolderType
+                                       : kExtensionFolderType;
+
+    if (find_folder(want, vRefOut, dirOut) == noErr)
+        return noErr;
+    /* A system with the call and no such folder — it was asked not to
+       create one — is a system where the System Folder is still the right
+       answer, so fall through rather than fail. */
+    return system_folder(vRefOut, dirOut);
+}
+
+/*
+ * ---- the OTHER place a file of that name could be ----
+ *
+ * An extension belongs in Extensions on System 7 and in the System Folder
+ * on System 6, and install_destination answers which.  But a file can be
+ * in the one this machine does not use: somebody dragged it into the
+ * System Folder on a System 7 machine and the Finder did not move it, or
+ * the machine was upgraded around it.
+ *
+ * That matters for exactly one thing, and it is the thing INSTALLING.md
+ * calls out: **one copy**.  Two files called `CD File Access`, one in
+ * each folder, are two blocks in the system heap and one of them
+ * orphaned — and on the way in, a copy in the other folder that nothing
+ * looked at would make the installer say "not installed" about a machine
+ * that has it.
+ *
+ * Returns false where there is no second place to look, which is System
+ * 6: there, the System Folder is the only answer and asking twice would
+ * be asking the same question.
+ */
+static Boolean other_folder(uint16_t pkg, short *vRefOut, long *dirOut)
+{
+    short sysVRef = 0, dstVRef = 0;
+    long  sysDir  = 0, dstDir  = 0;
+
+    if (system_folder(&sysVRef, &sysDir) != noErr)
+        return false;
+    if (install_destination(pkg, &dstVRef, &dstDir) != noErr)
+        return false;
+    if (dstVRef == sysVRef && dstDir == sysDir)
+        return false;         /* System 6: one folder, asked once */
+    *vRefOut = sysVRef;
+    *dirOut  = sysDir;
+    return true;
 }
 
 /*
@@ -472,9 +517,14 @@ Boolean mm_install_pkg_installed(uint16_t pkg)
     short vRef = 0;
     long  dir  = 0;
 
-    if (install_destination(pkg, &vRef, &dir) != noErr)
-        return false;
-    return extfs_set_here(vRef, dir, pkg);
+    if (install_destination(pkg, &vRef, &dir) == noErr
+        && extfs_set_here(vRef, dir, pkg))
+        return true;
+    /* And the folder this machine does not use, because a copy there is
+       installed as far as the Start Manager is concerned. */
+    if (other_folder(pkg, &vRef, &dir))
+        return extfs_set_here(vRef, dir, pkg);
+    return false;
 }
 
 Boolean mm_install_volume_index(short index, short *vRefOut)
@@ -606,6 +656,468 @@ Boolean mm_install_find_pkg(short vRefNum, uint16_t pkg, long *dirOut)
 
 
 /* ------------------------------------------------------------------ */
+/* The one version comparison, and it is against a thing of ours        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The 'vers' of a file already installed, or 0 for "cannot say".
+ *
+ * **Read through the access path rather than through the Resource
+ * Manager**, which is this file's rule and here it is load-bearing
+ * rather than stylistic: opening an installed extension as a resource
+ * file would put somebody else's resources into this program's chain,
+ * and a 'vers' 1 is exactly the resource every application has one of.
+ * Get1Resource after that is a question with two plausible answers.
+ * The core's reader has no chain to be confused by.
+ *
+ * The map is read into the caller's buffer, which is also the bound on
+ * what this will look at: a resource map larger than the buffer is
+ * answered "cannot say" rather than with a partial parse.
+ *
+ * Zero means unknown and never "old".  A file with no 'vers', a fork
+ * that will not parse, a buffer too small — all of them end here, and
+ * what the caller does with a zero is refuse to replace.  Overwriting
+ * somebody's extension because we could not read its version is the one
+ * outcome this must not produce.
+ */
+static uint32_t installed_version(short vRefNum, long dirID,
+                                  ConstStr255Param name,
+                                  uint8_t *buf, long bufLen)
+{
+    MMResForkInfo rf;
+    short         ref = 0;
+    uint32_t      off = 0, rlen = 0, version = 0;
+    OSErr         err;
+
+    if (buf == 0 || bufLen < (long)MM_RESFORK_HEADER_BYTES)
+        return 0;
+    if (extfs_open(vRefNum, dirID, name, fsRdPerm, true, &ref) != noErr)
+        return 0;
+
+    for (;;) {
+        ParamBlockRec pb;
+
+        /* The header, at the front of the fork. */
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = ref;
+        pb.ioParam.ioBuffer     = (Ptr)buf;
+        pb.ioParam.ioReqCount   = (long)MM_RESFORK_HEADER_BYTES;
+        pb.ioParam.ioPosMode    = fsFromStart;
+        pb.ioParam.ioPosOffset  = 0;
+        err = PBReadSync(&pb);
+        if (err != noErr && err != eofErr)
+            break;
+        if (mm_resfork_header(buf, (uint32_t)pb.ioParam.ioActCount, &rf)
+            != kMMOk)
+            break;
+        if (rf.mapLength > (uint32_t)bufLen)
+            break;                       /* too big to look at: unknown */
+
+        /* The map, at the other end of it. */
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = ref;
+        pb.ioParam.ioBuffer     = (Ptr)buf;
+        pb.ioParam.ioReqCount   = (long)rf.mapLength;
+        pb.ioParam.ioPosMode    = fsFromStart;
+        pb.ioParam.ioPosOffset  = (long)rf.mapOffset;
+        err = PBReadSync(&pb);
+        if (err != noErr && err != eofErr)
+            break;
+        if ((uint32_t)pb.ioParam.ioActCount < rf.mapLength)
+            break;
+        if (mm_resfork_find(&rf, buf, rf.mapLength, "vers", 1, &off, &rlen)
+            != kMMOk)
+            break;
+
+        /* And the four bytes themselves, behind their length. */
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = ref;
+        pb.ioParam.ioBuffer     = (Ptr)buf;
+        pb.ioParam.ioReqCount   = 8L;
+        pb.ioParam.ioPosMode    = fsFromStart;
+        pb.ioParam.ioPosOffset  = (long)off;
+        err = PBReadSync(&pb);
+        if (err != noErr && err != eofErr)
+            break;
+        if (pb.ioParam.ioActCount < 8L)
+            break;
+        if (mm_resfork_version(buf, 8u, &version) != kMMOk)
+            version = 0;
+        break;
+    }
+
+    (void)mac_close(ref);
+    return version;
+}
+
+/*
+ * And the same question of the bytes in hand, which are already in
+ * memory and need no reading at all.
+ */
+static uint32_t carried_version(const uint8_t *macbin, uint32_t len)
+{
+    MMMacBinaryHeader hdr;
+    MMResForkInfo     rf;
+    uint32_t          forkAt, off = 0, rlen = 0, version = 0;
+
+    if (macbin == 0)
+        return 0;
+    if (mm_macbinary_parse(macbin, len, len, &hdr) != kMMOk)
+        return 0;
+    forkAt = MM_MACBINARY_HEADER_BYTES + ((hdr.dataLength + 127u) & ~127u);
+    if (forkAt + hdr.rsrcLength > len)
+        return 0;
+    if (mm_resfork_header(macbin + forkAt, hdr.rsrcLength, &rf) != kMMOk)
+        return 0;
+    if (rf.mapOffset + rf.mapLength > hdr.rsrcLength)
+        return 0;
+    if (mm_resfork_find(&rf, macbin + forkAt + rf.mapOffset, rf.mapLength,
+                        "vers", 1, &off, &rlen) != kMMOk)
+        return 0;
+    if (off + 8u > hdr.rsrcLength)
+        return 0;
+    if (mm_resfork_version(macbin + forkAt + off, 8u, &version) != kMMOk)
+        return 0;
+    return version;
+}
+
+Boolean mm_install_versions(uint16_t pkg, const uint8_t *macbin, uint32_t len,
+                            uint8_t *buf, long bufLen,
+                            uint32_t *carriedOut, uint32_t *installedOut)
+{
+    Str255 name;
+    short  vRef = 0;
+    long   dir  = 0;
+
+    if (carriedOut != 0)
+        *carriedOut = 0;
+    if (installedOut != 0)
+        *installedOut = 0;
+    if (!mm_pkg_is_carried(pkg))
+        return false;
+
+    if (carriedOut != 0)
+        *carriedOut = carried_version(macbin, len);
+
+    extfs_name(pkg, 0, name);
+    if (installedOut != 0) {
+        if (install_destination(pkg, &vRef, &dir) == noErr
+            && extfs_finfo(vRef, dir, name, 0) == noErr) {
+            *installedOut = installed_version(vRef, dir, name, buf, bufLen);
+        } else if (other_folder(pkg, &vRef, &dir)
+                   && extfs_finfo(vRef, dir, name, 0) == noErr) {
+            *installedOut = installed_version(vRef, dir, name, buf, bufLen);
+        }
+    }
+    return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Apple's three, moved aside -- the step that is not a copy            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * ---- why this exists, said once ----
+ *
+ * There is one ToExtFS and it holds one address rather than a chain, and
+ * the Start Manager loads extensions in catalog order.  "Foreign File
+ * Access" sorts after "CD File Access", so on a machine with both,
+ * Apple's loads second and takes the hook.  The machine then boots,
+ * mounts discs and lists them perfectly — using Apple's, while ours sits
+ * resident and orphaned — and NOTHING ON THE SCREEN SAYS SO.
+ *
+ * So an installer that only copies our file in has installed nothing.
+ *
+ * ---- and why it is a move ----
+ *
+ * Deleting somebody else's file is not ours to do, and a move is what
+ * makes the reverse possible: Apple's implementation is the mature one,
+ * ours is a beta, and the way back has to be as easy as the way in.
+ * `Extensions (Disabled)` is the name System 7.5 and later use
+ * themselves and their Extensions Manager understands; on an older
+ * System there is no convention and the same name is used anyway, so
+ * that both directions agree about where things went.
+ *
+ * ---- not an all-present set, which is the one rule that inverts ----
+ *
+ * Every other list in this file is taken together, because a folder
+ * holding one name out of three is a fragment of somebody's installer
+ * and taking it would install out of the wrong folder.  These are taken
+ * SEPARATELY: a machine holding two of Apple's three is not a machine to
+ * refuse, it is a machine somebody has already been tidying.
+ */
+static void displaced_name(short i, Str255 out)
+{
+    const char   *c = mm_displaced_file_name((uint16_t)i);
+    unsigned char n = 0;
+
+    while (c[n] != '\0' && n < 63)
+        n++;
+    out[0] = n;
+    for (n = 0; n < out[0]; n++)
+        out[n + 1] = (unsigned char)c[n];
+}
+
+static void disabled_name(Str255 out)
+{
+    const char   *c = mm_displaced_folder_name();
+    unsigned char n = 0;
+
+    while (c[n] != '\0' && n < 63)
+        n++;
+    out[0] = n;
+    for (n = 0; n < out[0]; n++)
+        out[n + 1] = (unsigned char)c[n];
+}
+
+/*
+ * Where a displaced file is, if it is anywhere: the folder this System
+ * keeps extensions in, or the System Folder itself.
+ *
+ * Both are looked in because either can hold one — INSTALLING.md says so
+ * and the reason is the same as for our own file: a System 7 machine can
+ * have an extension loose in the System Folder, and the Start Manager
+ * loads it from there.
+ */
+static Boolean displaced_where(short i, short *vRefOut, long *dirOut)
+{
+    Str255 name;
+    short  vRef = 0;
+    long   dir  = 0;
+
+    displaced_name(i, name);
+    if (find_folder(kExtensionFolderType, &vRef, &dir) == noErr
+        && extfs_finfo(vRef, dir, name, 0) == noErr) {
+        *vRefOut = vRef;
+        *dirOut  = dir;
+        return true;
+    }
+    if (system_folder(&vRef, &dir) == noErr
+        && extfs_finfo(vRef, dir, name, 0) == noErr) {
+        *vRefOut = vRef;
+        *dirOut  = dir;
+        return true;
+    }
+    return false;
+}
+
+short mm_install_displaced_found(void)
+{
+    short i, n = 0;
+
+    for (i = 0; mm_displaced_file_name((uint16_t)i)[0] != '\0'; i++) {
+        short vRef = 0;
+        long  dir  = 0;
+
+        if (displaced_where(i, &vRef, &dir))
+            n++;
+    }
+    return n;
+}
+
+/*
+ * The folder Apple's three go to, made if it is not there.
+ *
+ * In the System Folder rather than in Extensions, which is where System
+ * 7.5 puts it and where a System 6 machine can have one at all.
+ */
+static OSErr disabled_folder(Boolean create, short *vRefOut, long *dirOut)
+{
+    HParamBlockRec hpb;
+    CInfoPBRec     cpb;
+    Str255         name;
+    short          vRef = 0;
+    long           dir  = 0;
+    OSErr          err;
+
+    err = system_folder(&vRef, &dir);
+    if (err != noErr)
+        return err;
+    disabled_name(name);
+
+    cpb.dirInfo.ioCompletion = 0;
+    cpb.dirInfo.ioNamePtr    = name;
+    cpb.dirInfo.ioVRefNum    = vRef;
+    cpb.dirInfo.ioDrDirID    = dir;
+    cpb.dirInfo.ioFDirIndex  = 0;            /* by name */
+    err = PBGetCatInfoSync(&cpb);
+    if (err == noErr) {
+        /* A FILE of that name is not a folder to put things in, and
+           creating one over it would fail anyway.  Say so rather than
+           carrying on to a move that cannot work. */
+        if ((cpb.dirInfo.ioFlAttrib & kExtfsDirBit) == 0)
+            return dupFNErr;
+        *vRefOut = vRef;
+        *dirOut  = cpb.dirInfo.ioDrDirID;
+        return noErr;
+    }
+    if (!create)
+        return err;
+
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = name;
+    hpb.fileParam.ioVRefNum    = vRef;
+    hpb.fileParam.ioDirID      = dir;
+    err = PBDirCreateSync(&hpb);
+    if (err != noErr)
+        return err;
+    *vRefOut = vRef;
+    *dirOut  = hpb.fileParam.ioDirID;
+    return noErr;
+}
+
+/*
+ * One file, from one directory to another on the same volume.
+ *
+ * PBCatMove and not a copy-and-delete: it moves the catalog entry, so it
+ * cannot half-succeed and leave two copies, and it needs no space on the
+ * disk.  Both folders are inside the System Folder of the boot volume,
+ * so the same-volume restriction is never in question.
+ */
+static OSErr move_file(short vRefNum, long fromDir, ConstStr255Param name,
+                       long toDir)
+{
+    CMovePBRec cpb;
+
+    cpb.ioCompletion = 0;
+    cpb.ioNamePtr    = (StringPtr)name;
+    cpb.ioVRefNum    = vRefNum;
+    cpb.ioDirID      = fromDir;
+    cpb.ioNewName    = 0;              /* the destination by ID, not name */
+    cpb.ioNewDirID   = toDir;
+    return PBCatMoveSync(&cpb);
+}
+
+short mm_install_displace(OSErr *errOut)
+{
+    short dstVRef = 0;
+    long  dstDir  = 0;
+    short i, moved = 0;
+    OSErr first = noErr;
+
+    if (errOut != 0)
+        *errOut = noErr;
+    if (mm_install_displaced_found() == 0)
+        return 0;                       /* nothing to move is an answer */
+
+    first = disabled_folder(true, &dstVRef, &dstDir);
+    if (first != noErr) {
+        if (errOut != 0)
+            *errOut = first;
+        return -1;
+    }
+
+    for (i = 0; mm_displaced_file_name((uint16_t)i)[0] != '\0'; i++) {
+        Str255 name;
+        short  vRef = 0;
+        long   dir  = 0;
+        OSErr  err;
+
+        if (!displaced_where(i, &vRef, &dir))
+            continue;
+        displaced_name(i, name);
+        err = move_file(vRef, dir, name, dstDir);
+        if (err == noErr)
+            moved++;
+        else if (first == noErr)
+            first = err;
+    }
+
+    if (first != noErr && errOut != 0)
+        *errOut = first;
+    return (first != noErr && moved == 0) ? -1 : moved;
+}
+
+short mm_install_restore(OSErr *errOut)
+{
+    short srcVRef = 0, dstVRef = 0;
+    long  srcDir  = 0, dstDir  = 0;
+    short i, moved = 0;
+    OSErr first = noErr;
+
+    if (errOut != 0)
+        *errOut = noErr;
+
+    /* Not created on the way back: if there is no such folder there is
+       nothing of Apple's in it, and making an empty one would leave a
+       folder in somebody's System Folder for no reason. */
+    first = disabled_folder(false, &srcVRef, &srcDir);
+    if (first != noErr) {
+        if (errOut != 0)
+            *errOut = first;
+        return 0;
+    }
+
+    /*
+     * Back to where this System keeps extensions, which is not
+     * necessarily where they came from: a file that was loose in the
+     * System Folder of a System 7 machine goes into Extensions now.  That
+     * is the right answer rather than a faithful one — it is where the
+     * Finder would have put it, and the Start Manager reads both.
+     */
+    if (find_folder(kExtensionFolderType, &dstVRef, &dstDir) != noErr
+        && system_folder(&dstVRef, &dstDir) != noErr) {
+        if (errOut != 0)
+            *errOut = nsvErr;
+        return -1;
+    }
+
+    for (i = 0; mm_displaced_file_name((uint16_t)i)[0] != '\0'; i++) {
+        Str255 name;
+        OSErr  err;
+
+        displaced_name(i, name);
+        if (extfs_finfo(srcVRef, srcDir, name, 0) != noErr)
+            continue;               /* not one we moved, or already back */
+        err = move_file(srcVRef, srcDir, name, dstDir);
+        if (err == noErr)
+            moved++;
+        else if (first == noErr)
+            first = err;
+    }
+
+    if (first != noErr && errOut != 0)
+        *errOut = first;
+    return (first != noErr && moved == 0) ? -1 : moved;
+}
+
+Boolean mm_install_remove(uint16_t pkg, OSErr *errOut)
+{
+    Str255  name;
+    short   vRef = 0;
+    long    dir  = 0;
+    Boolean gone = false;
+    OSErr   err;
+
+    if (errOut != 0)
+        *errOut = noErr;
+    extfs_name(pkg, 0, name);
+
+    /*
+     * BOTH folders, and both are deleted rather than the first one
+     * found: two files of one name are what INSTALLING.md calls one
+     * block in the system heap and one orphaned, and a removal that left
+     * the second would be the thing it warns about, arriving by our own
+     * hand.
+     */
+    if (install_destination(pkg, &vRef, &dir) == noErr) {
+        err = extfs_delete(vRef, dir, name);
+        if (err == noErr)
+            gone = true;
+        else if (err != fnfErr && errOut != 0 && *errOut == noErr)
+            *errOut = err;
+    }
+    if (other_folder(pkg, &vRef, &dir)) {
+        err = extfs_delete(vRef, dir, name);
+        if (err == noErr)
+            gone = true;
+        else if (err != fnfErr && errOut != 0 && *errOut == noErr)
+            *errOut = err;
+    }
+    return gone;
+}
+
+/* ------------------------------------------------------------------ */
 /* And MacMount itself, which comes from inside                        */
 /* ------------------------------------------------------------------ */
 
@@ -650,7 +1162,7 @@ Boolean mm_install_find_pkg(short vRefNum, uint16_t pkg, long *dirOut)
  * says what its fork weighs.  Asked of the disk at every redraw, like
  * everything else in that window.
  */
-long mm_install_ours_length(void)
+long mm_install_panel_length(void)
 {
     CInfoPBRec cpb;
     Str255     name;
@@ -671,8 +1183,10 @@ long mm_install_ours_length(void)
     return cpb.hFileInfo.ioFlRLgLen;
 }
 
-MMInstallOutcome mm_install_ours(const uint8_t *macbin, uint32_t len,
-                                 uint8_t *buf, long bufLen, OSErr *errOut)
+MMInstallOutcome mm_install_carried(uint16_t pkg,
+                                    const uint8_t *macbin, uint32_t len,
+                                    uint8_t *buf, long bufLen,
+                                    OSErr *errOut)
 {
     MMMacBinaryHeader hdr;
     Str255            name;
@@ -697,7 +1211,7 @@ MMInstallOutcome mm_install_ours(const uint8_t *macbin, uint32_t len,
         return kMMInstallFailed;
     }
 
-    err = install_destination((uint16_t)kMMPkgMacMount, &dstVRef, &dstDir);
+    err = install_destination(pkg, &dstVRef, &dstDir);
     if (err != noErr) {
         if (errOut != 0)
             *errOut = err;
@@ -706,8 +1220,11 @@ MMInstallOutcome mm_install_ours(const uint8_t *macbin, uint32_t len,
 
     /* The name is the table's, not the wrapper's: the table is what the
        "is it installed?" test looks for, and two sources for one name is
-       how they come to disagree. */
-    extfs_name((uint16_t)kMMPkgMacMount, 0, name);
+       how they come to disagree.  For CD File Access they actually
+       DIFFER -- the wrapper says "CDFileAccess" and the file must land
+       as "CD File Access" -- so this is not a precaution, it is the
+       only thing that gets the name right. */
+    extfs_name(pkg, 0, name);
 
     dataAt = MM_MACBINARY_HEADER_BYTES;
     rsrcAt = dataAt + ((hdr.dataLength + 127u) & ~127u);

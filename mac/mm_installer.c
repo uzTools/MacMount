@@ -83,6 +83,7 @@ static uint8_t gBuf[8192];
  */
 #define kCdevRsrc         128
 #define kCdevRsrcNoDrag   129
+#define kCDFARsrc         130
 
 /* ------------------------------------------------------------------ */
 /* Strings, the way mm_probe.c does them                               */
@@ -292,7 +293,7 @@ static int old_finder(void)
  */
 static long carried_length(short id)
 {
-    Handle            h = GetResource('MMcd', id);
+    Handle            h = GetResource('MMpk', id);
     MMMacBinaryHeader hdr;
     long              len = -1L;
     SignedByte        state;
@@ -310,20 +311,41 @@ static long carried_length(short id)
 }
 
 /*
- * The control panel, out of this program's own resource fork and into
- * the folder this System keeps control panels in.
+ * Which resource holds a carried package's bytes.
  *
- * 'MMcd' 128 is the MacBinary file `make cdev` produces, put there by
- * mac/mm_installer.r with $$read.  It is loaded, locked while it is
+ * One place, because three callers ask -- the copy, the length, and the
+ * version -- and a fourth mapping written out by hand is how one of them
+ * comes to install the panel's bytes under the sibling's name.
+ */
+static short carried_rsrc(short pkg)
+{
+    switch (pkg) {
+    case kMMPkgMacMountDrag:  return kCdevRsrc;
+    case kMMPkgMacMount:      return kCdevRsrcNoDrag;
+    case kMMPkgCDFileAccess:  return kCDFARsrc;
+    default:                  return 0;
+    }
+}
+
+/*
+ * A carried package, out of this program's own resource fork and into
+ * the folder this System keeps that kind of file in.
+ *
+ * 'MMpk' 128 and 129 are the two panels `make cdev` produces and 130 is
+ * the released CD File Access pinned in vendor/SIBLINGS, put there by
+ * mac/mm_installer.r with $$read.  Each is loaded, locked while it is
  * copied — a 60 KB handle is exactly the sort the Memory Manager would
  * like to move — and released afterwards, because the window stays up
  * and there is no reason to hold it.
+ *
+ * Where it lands is mm_install_carried's question and not this one's:
+ * Control Panels for the panel, Extensions for the extension, and the
+ * System Folder on a machine with neither.
  */
-static MMInstallOutcome install_ours(short pkg, OSErr *errOut)
+static MMInstallOutcome install_carried(short pkg, OSErr *errOut)
 {
-    Handle           h = GetResource('MMcd',
-                                     (short)((pkg == kMMPkgMacMountDrag)
-                                             ? kCdevRsrc : kCdevRsrcNoDrag));
+    short            id = carried_rsrc(pkg);
+    Handle           h  = (id != 0) ? GetResource('MMpk', id) : 0;
     MMInstallOutcome how;
     SignedByte       state;
 
@@ -334,12 +356,37 @@ static MMInstallOutcome install_ours(short pkg, OSErr *errOut)
     }
     state = HGetState(h);
     HLock(h);
-    how = mm_install_ours((const uint8_t *)*h,
-                          (uint32_t)GetHandleSize(h),
-                          gBuf, (long)sizeof gBuf, errOut);
+    how = mm_install_carried((uint16_t)pkg, (const uint8_t *)*h,
+                             (uint32_t)GetHandleSize(h),
+                             gBuf, (long)sizeof gBuf, errOut);
     HSetState(h, state);
     ReleaseResource(h);
     return how;
+}
+
+/*
+ * The two versions of a carried package: the one in hand and the one on
+ * the machine.  Zero for either means "cannot say", never "old".
+ */
+static void carried_versions(short pkg, uint32_t *mine, uint32_t *theirs)
+{
+    short      id = carried_rsrc(pkg);
+    Handle     h  = (id != 0) ? GetResource('MMpk', id) : 0;
+    SignedByte state;
+
+    if (mine != 0)
+        *mine = 0;
+    if (theirs != 0)
+        *theirs = 0;
+    if (h == 0 || *h == 0)
+        return;
+    state = HGetState(h);
+    HLock(h);
+    (void)mm_install_versions((uint16_t)pkg, (const uint8_t *)*h,
+                              (uint32_t)GetHandleSize(h),
+                              gBuf, (long)sizeof gBuf, mine, theirs);
+    HSetState(h, state);
+    ReleaseResource(h);
 }
 
 /* ------------------------------------------------------------------ */
@@ -372,37 +419,60 @@ static MMInstallOutcome install_ours(short pkg, OSErr *errOut)
  *
  * Apple's Installer rules a dotted line across its list to group what is
  * in it, and the grouping here is the one the sentence at the top of the
- * window states in words: **MacMount is carried in this program, and
- * everything under the line comes off a disk of the user's.**  Two ways
- * of saying it, which agree because both are derived from
- * mm_pkg_is_ours.
+ * window states in words: **what this program CARRIES is above the line,
+ * and everything below it comes off a disk of the user's.**  Two ways of
+ * saying it, which agree because both are derived from
+ * mm_pkg_is_carried.
  *
  * It takes a ROW of its own, as Apple's does, which is why a package's
- * slot is not its index: ours is slot 0, the line is slot 1, and the
- * rest follow.  Five slots hold one, a line, and three.
+ * slot is not its index: the carried ones are slots 0 upwards, the line
+ * is the slot after them, and the rest follow.  Six slots hold three, a
+ * line, and two.
+ *
+ * **The divider's slot is DERIVED and not a constant any more.**  It was
+ * 2 while two packages were carried; CD File Access made it three
+ * (decision 49), and a constant that had to be edited in step with the
+ * table is exactly the drift this box's one-table rule exists to stop.
  */
-#define kChooseDividerSlot 2
+static short divider_slot(void)
+{
+    short pkg, n = 0;
+
+    for (pkg = 0; pkg < (short)kMMPkgCount; pkg++) {
+        if (mm_pkg_is_carried((uint16_t)pkg))
+            n++;
+    }
+    return n;
+}
 
 static short pkg_slot(short pkg)
 {
-    return (short)(mm_pkg_is_ours((uint16_t)pkg) ? pkg : pkg + 1);
+    return (short)(mm_pkg_is_carried((uint16_t)pkg) ? pkg : pkg + 1);
 }
 
 static short slot_pkg(short slot)
 {
-    if (slot == kChooseDividerSlot)
+    short at = divider_slot();
+
+    if (slot == at)
         return -1;                      /* the line is not a package */
-    return (short)(slot < kChooseDividerSlot ? slot : slot - 1);
+    return (short)(slot < at ? slot : slot - 1);
 }
 
 /*
- * Seven slots and no scroll bar, so a package past the seventh would
- * exist and be undrawable.  A build failure rather than a row nobody can
- * see: the day it fires, the panel's own list has the arithmetic to
- * copy.
+ * No scroll bar, so a package past the last slot would exist and be
+ * undrawable.  A build failure rather than a row nobody can see: the day
+ * it fires, the panel's own list has the arithmetic to copy.
+ *
+ * **The divider takes a slot**, which this check did not count and now
+ * does -- it read `kMMPkgCount <= kChooseRowsVisible`, which was true
+ * with a row to spare while the line was not in the sum.  With CD File
+ * Access the list is six rows in six slots and the margin is gone, so
+ * the next package added fails here, which is the whole point of the
+ * line being +1 rather than a comment saying to remember it.
  */
 typedef char mm_choose_row_count_check
-    [(kMMPkgCount <= kChooseRowsVisible) ? 1 : -1];
+    [((kMMPkgCount + 1) <= kChooseRowsVisible) ? 1 : -1];
 
 /*
  * How many mounted volumes the search remembers having looked at.
@@ -472,7 +542,27 @@ typedef struct {
     Boolean said;                    /* a report is up: leave it alone   */
     int     oldFinder;               /* the machine's answer, asked once  */
     long    oursLen;                 /* the installed panel's fork, or -1 */
-    long    carried[2];              /* what each build's fork weighs     */
+    long    panelFork[2];            /* what each PANEL build's fork weighs */
+    /*
+     * The version this installer carries and the version on the machine,
+     * for a package that is carried and is not the panel -- which is CD
+     * File Access and nothing else today.  Zero is "cannot say" in both,
+     * never "old": see mm_install_versions.
+     *
+     * Asked in scan_machine rather than at every redraw, because reading
+     * it opens a file and walks a resource map, and the answer only
+     * changes when this program installs something.
+     */
+    uint32_t mineVer[kMMPkgCount];
+    uint32_t theirVer[kMMPkgCount];
+    /*
+     * How many of Apple's three are on the machine.  The sentence next to
+     * the choice is built from it, and INSTALLING.md is explicit that
+     * "will be moved" and "were not found" have to be different
+     * sentences: a user who reads the second on a machine that has them
+     * is looking at a bug.
+     */
+    short   displaced;
 } MMInstallScan;
 
 /*
@@ -504,17 +594,23 @@ static Boolean pkg_moot(uint16_t pkg)
 /*
  * Is THIS package installed -- not "is something of that name there".
  *
- * The distinction is only ours, and it is the whole reason the installer
- * measures both builds: `here[]` is a test on the file NAME, and both
- * MacMounts write the same one, so on a machine that already has either
- * of them both rows would claim to be installed.  The length of the
- * resource fork tells them apart exactly.
+ * The distinction is only the PANEL's, and it is the whole reason the
+ * installer measures both builds: `here[]` is a test on the file NAME,
+ * and both MacMounts write the same one, so on a machine that already
+ * has either of them both rows would claim to be installed.  The length
+ * of the resource fork tells them apart exactly.
+ *
+ * **Carried is not the question here, panel is** -- and the two came
+ * apart with CD File Access (decision 49), which is carried and writes a
+ * name nothing else writes.  Asking the fork-length question about it
+ * would compare the sibling's length against a panel's and answer no on
+ * a machine that has it.
  */
 static Boolean pkg_here(const MMInstallScan *scan, short pkg)
 {
-    if (mm_pkg_is_ours((uint16_t)pkg))
+    if (mm_pkg_is_panel((uint16_t)pkg))
         return (Boolean)(scan->oursLen >= 0
-                         && scan->oursLen == scan->carried[pkg]);
+                         && scan->oursLen == scan->panelFork[pkg]);
     return scan->here[pkg];
 }
 
@@ -526,7 +622,15 @@ static void scan_machine(MMInstallScan *scan)
     for (p = 0; p < (short)kMMPkgCount; p++) {
         scan->here[p] = mm_install_pkg_installed((uint16_t)p);
         scan->moot[p] = pkg_moot((uint16_t)p);
+        scan->mineVer[p]  = 0;
+        scan->theirVer[p] = 0;
+        /* The panel is not version-compared: this installer and the cdev
+           inside it are built together, so the bytes in hand are by
+           definition the ones it installs. */
+        if (mm_pkg_is_carried((uint16_t)p) && !mm_pkg_is_panel((uint16_t)p))
+            carried_versions(p, &scan->mineVer[p], &scan->theirVer[p]);
     }
+    scan->displaced = mm_install_displaced_found();
 }
 
 /* Is there a mounted volume this has not finished looking at? */
@@ -595,7 +699,7 @@ static Boolean scan_step(MMInstallScan *scan)
         /* Ours is not on any disk: it is in this program.  Looking for
            it would walk every volume to answer a question already
            answered. */
-        if (mm_pkg_is_ours(pkg) || scan->here[pkg] || scan->moot[pkg]
+        if (mm_pkg_is_carried(pkg) || scan->here[pkg] || scan->moot[pkg]
             || scan->foundVRef[pkg] != 0)
             return false;
         if (mm_install_find_pkg(vRef, pkg, &dir)) {
@@ -616,24 +720,97 @@ static Boolean scan_step(MMInstallScan *scan)
  * three copies of one condition.  A ring drawn round a button that would
  * do nothing is the same lie as a key that does nothing.
  */
-static Boolean install_live(const MMInstallScan *scan)
+/*
+ * ---- what the first button would DO, which is now three things ----
+ *
+ * It was one: copy this package in.  CD File Access made it three,
+ * because that package can already be on the machine in a version this
+ * installer is not carrying, and because installing it moves somebody
+ * else's files out of the way (decision 49).
+ *
+ * The enum is what the title, the ring, the Return key and the click all
+ * read, so that a button saying "Update" cannot do an install and a ring
+ * cannot be drawn round a button that would do nothing.
+ */
+typedef enum {
+    kActNone = 0,
+    kActInstall,       /* it is not there: put it there                  */
+    kActReplace,       /* the panel, which is replaced unrefusably       */
+    kActUpdate,        /* a carried sibling, and ours is the newer       */
+    kActDisplace,      /* it is in, and Apple's is still in front of it  */
+    kActPutBack        /* take ours out again and restore Apple's        */
+} MMAct;
+
+static MMAct chooser_act(const MMInstallScan *scan)
 {
     short pkg = scan->sel;
 
     if (pkg < 0 || pkg >= (short)kMMPkgCount)
-        return false;
+        return kActNone;
+
     /*
-     * OURS IS ALWAYS INSTALLABLE, and that is the one asymmetry in this
-     * box.  Every other package is left alone when a file of that name
-     * is already there, because nothing here can tell which copy is
-     * newer; the copy of MacMount in this program is by definition the
-     * one this installer installs, so "it is already there" is a reason
-     * to replace it rather than a reason to stop.
+     * THE PANEL IS ALWAYS INSTALLABLE, and that is the oldest asymmetry
+     * in this box.  The copy of MacMount in this program is by definition
+     * the one this installer installs, so "it is already there" is a
+     * reason to replace it rather than a reason to stop.
      */
-    if (mm_pkg_is_ours((uint16_t)pkg))
-        return true;
+    if (mm_pkg_is_panel((uint16_t)pkg))
+        return pkg_here(scan, pkg) ? kActReplace : kActInstall;
+
+    /*
+     * A carried SIBLING is a separate program on its own release
+     * schedule, so the user may hold a newer copy than this installer
+     * does and the version decides.  A version that could not be read is
+     * zero, and zero is "cannot say" rather than "old" -- so an
+     * unreadable copy is left alone and the button offers the way out
+     * instead, which is the safe direction.
+     */
+    if (mm_pkg_is_carried((uint16_t)pkg)) {
+        if (!scan->here[pkg])
+            return kActInstall;
+        if (scan->mineVer[pkg] != 0 && scan->theirVer[pkg] != 0
+            && scan->mineVer[pkg] > scan->theirVer[pkg])
+            return kActUpdate;
+        /*
+         * INSTALLED, AND APPLE'S STILL IN FRONT OF IT -- which is a
+         * machine somebody copied the file into by hand, and is the one
+         * state where the obvious offer is the wrong one.  Put Back
+         * would take out a working extension that is doing nothing,
+         * leaving the machine exactly as it already is and calling it a
+         * removal; what it needs is the half of the install that did not
+         * happen.  Pressing this makes the next state Put Back, which is
+         * the progression rather than a dead end.
+         */
+        if (scan->displaced > 0)
+            return kActDisplace;
+        return kActPutBack;
+    }
+
     return (Boolean)(!scan->here[pkg] && !scan->moot[pkg]
-                     && scan->foundVRef[pkg] != 0);
+                     && scan->foundVRef[pkg] != 0) ? kActInstall : kActNone;
+}
+
+static Boolean install_live(const MMInstallScan *scan)
+{
+    return (Boolean)(chooser_act(scan) != kActNone);
+}
+
+/*
+ * What the first button is CALLED, which is the same question again.
+ *
+ * "Put Back" rather than "Remove", because taking CD File Access out is
+ * not the whole of what it does: Apple's three come back out of
+ * Extensions (Disabled) in the same gesture, and a button called Remove
+ * would describe half of that.
+ */
+static const unsigned char *act_title(MMAct act)
+{
+    switch (act) {
+    case kActUpdate:   return (const unsigned char *)"\pUpdate";
+    case kActDisplace: return (const unsigned char *)"\pMove Apple\xD5s";
+    case kActPutBack:  return (const unsigned char *)"\pPut Back";
+    default:           return (const unsigned char *)"\pInstall";
+    }
 }
 
 /* The same question without the "and we have found it" half, which is
@@ -644,7 +821,7 @@ static Boolean choose_live(const MMInstallScan *scan)
 
     if (pkg < 0 || pkg >= (short)kMMPkgCount)
         return false;
-    if (mm_pkg_is_ours((uint16_t)pkg))
+    if (mm_pkg_is_carried((uint16_t)pkg))
         return false;               /* there is nowhere to point it at */
     return (Boolean)(!scan->here[pkg] && !scan->moot[pkg]);
 }
@@ -754,7 +931,7 @@ static pascal void draw_choose_rows(WindowPtr wp, short item)
      */
     {
         short y = (short)(frame.top + 2
-                          + kChooseDividerSlot * kChooseRowHeight
+                          + divider_slot() * kChooseRowHeight
                           + kChooseRowHeight / 2);
 
         dotted_pen();
@@ -921,7 +1098,7 @@ static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
     pcatnum(s, (long)n);
     pcat(s, (n == 1) ? " file. " : " files. ");
 
-    if (mm_pkg_is_ours((uint16_t)pkg)) {
+    if (mm_pkg_is_panel((uint16_t)pkg)) {
         /*
          * WHICH of the two is on the disk, by the length of its resource
          * fork against the two this program carries.  Both write a file
@@ -931,10 +1108,50 @@ static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
          */
         if (scan->oursLen < 0)
             pcat(s, "Carried in this installer.");
-        else if (scan->oursLen == scan->carried[pkg])
+        else if (scan->oursLen == scan->panelFork[pkg])
             pcat(s, "Installed. This copy replaces it.");
         else
             pcat(s, "The other one is installed.");
+    } else if (mm_pkg_is_carried((uint16_t)pkg)) {
+        /*
+         * ---- the sentence INSTALLING.md asks for, next to the choice ----
+         *
+         * What this says has to differ between a machine that has Apple's
+         * three and one that has not, because the user of the second is
+         * looking at a bug if it claims files were moved.  So the state
+         * of Apple's files is said on EVERY branch here, and it is read
+         * off the machine rather than inferred from what we did.
+         */
+        if (!scan->here[pkg]) {
+            pcat(s, "Carried in this installer. ");
+            if (scan->displaced > 0) {
+                pcat(s, "Apple\xD5s files will be moved to \xD2");
+                pcat(s, mm_displaced_folder_name());
+                pcat(s, "\xD3.");
+            } else {
+                pcat(s, "Apple\xD5s files were not found.");
+            }
+        } else if (scan->mineVer[pkg] != 0 && scan->theirVer[pkg] != 0
+                   && scan->mineVer[pkg] > scan->theirVer[pkg]) {
+            pcat(s, "Installed, and older than the copy in here.");
+        } else if (scan->displaced > 0) {
+            /* Installed and doing nothing, which is the state that looks
+               most like success and is not one.  Said in those words,
+               because the user put this file here themselves. */
+            pcat(s, "Installed, but Apple\xD5s files load after it and "
+                    "are used instead.");
+        } else if (scan->mineVer[pkg] == 0 || scan->theirVer[pkg] == 0) {
+            /*
+             * A version that could not be read is NOT reported as old,
+             * and the sentence says which half is unknown rather than
+             * guessing: the alternative is an installer that overwrites
+             * an extension because it failed to parse it.
+             */
+            pcat(s, "Installed. Its version cannot be read, so it is "
+                    "left alone.");
+        } else {
+            pcat(s, "Installed, and not older than the copy in here.");
+        }
     } else if (scan->here[pkg]) {
         pcat(s, "In the System Folder already.");
     } else if (scan->moot[pkg]) {
@@ -1013,6 +1230,19 @@ static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
        an extension do not go to the same folder. */
     chooser_dest(dlg, scan);
 
+    /*
+     * The title before the state, because a button that is about to be
+     * greyed still has to say what it would have done -- and because
+     * SetControlTitle redraws, so setting it after HiliteControl would
+     * draw an enabled-looking title on a disabled control for one frame.
+     */
+    {
+        Rect   box;
+        Handle h = item_handle(dlg, 0, kInstallDoBtn, &box);
+
+        if (h != 0)
+            SetControlTitle((ControlHandle)h, act_title(chooser_act(scan)));
+    }
     set_enabled(dlg, 0, kInstallDoBtn, install_live(scan));
     set_enabled(dlg, 0, kChooseBtn, choose_live(scan));
 
@@ -1145,25 +1375,47 @@ static short chooser_row_at(DialogPtr dlg, Point global)
 static void chooser_install(DialogPtr dlg, MMInstallScan *scan,
                             short vRefNum, long dirID)
 {
-    OSErr            err = noErr;
+    OSErr            err = noErr, moveErr = noErr;
     MMInstallOutcome how;
+    short            moved = 0;
     Str255           s;
 
     if (scan->sel < 0)
         return;
 
     /*
-     * Ours comes out of this program's own resource fork; everything
+     * Carried comes out of this program's own resource fork; everything
      * else comes off a disk the user has.  One branch, at the moment of
-     * copying, and nowhere else -- which is what mm_pkg_is_ours is for.
+     * copying, and nowhere else -- which is what mm_pkg_is_carried is
+     * for.
      */
-    if (mm_pkg_is_ours((uint16_t)scan->sel))
-        how = install_ours(scan->sel, &err);
+    if (mm_pkg_is_carried((uint16_t)scan->sel))
+        how = install_carried(scan->sel, &err);
     else
         how = mm_install_pkg((uint16_t)scan->sel, vRefNum, dirID,
                              gBuf, (long)sizeof gBuf, &err);
+
+    /*
+     * ---- and the step that is not a copy ----
+     *
+     * Apple's three come out of the System Folder, or the machine boots
+     * with both installed and uses Apple's while ours sits resident and
+     * orphaned.  It runs only when the copy worked: moving somebody's
+     * files aside for an extension that failed to install would leave a
+     * machine that reads no discs at all.
+     *
+     * A move that fails does NOT make the install a failure -- the file
+     * is in and the version is right -- so it is reported in its own
+     * sentence.  What it must never do is say nothing.
+     */
+    if (how != kMMInstallFailed && mm_pkg_is_carried((uint16_t)scan->sel)
+        && !mm_pkg_is_panel((uint16_t)scan->sel)) {
+        moved = mm_install_displace(&moveErr);
+    }
+
     scan->here[scan->sel] = mm_install_pkg_installed((uint16_t)scan->sel);
-    scan->oursLen         = mm_install_ours_length();
+    scan->oursLen         = mm_install_panel_length();
+    scan_machine(scan);
 
     scan->said = false;
     chooser_refresh(dlg, scan);
@@ -1173,6 +1425,77 @@ static void chooser_install(DialogPtr dlg, MMInstallScan *scan,
         pcatnum(s, (long)err);
     } else {
         pset(s, mm_install_text(how));
+        if (moved > 0 && moveErr != noErr) {
+            /*
+             * SOME moved and some did not, which is the report that must
+             * not be rounded up to success: the hook is taken by whoever
+             * loads last, so a machine with one of Apple's three left
+             * behind may still be using Apple's, and the sentence has to
+             * send the user to look.
+             */
+            pcat(s, " Some of Apple\xD5s files could not be moved: error ");
+            pcatnum(s, (long)moveErr);
+            pcat(s, ". Move the rest by hand.");
+        } else if (moved > 0) {
+            pcat(s, " Apple\xD5s files are in \xD2");
+            pcat(s, mm_displaced_folder_name());
+            pcat(s, "\xD3.");
+        } else if (moved < 0) {
+            pcat(s, " Apple\xD5s files could not be moved: error ");
+            pcatnum(s, (long)moveErr);
+            pcat(s, ". Move them by hand, or theirs is used.");
+        }
+    }
+    set_text(dlg, 0, kChoosePara, s);
+    scan->said = true;
+}
+
+/*
+ * ---- and the way back, which is what makes the way in safe to offer ----
+ *
+ * INSTALLING.md asks for the reverse in the same box, and this is it: our
+ * file out of both folders it could be in, Apple's three back out of
+ * Extensions (Disabled).  The same code with a direction, as the forward
+ * one is.
+ *
+ * It is on the ROW rather than in a box of its own because it is about
+ * one package, and because the user who wants it has just read a facts
+ * line saying that package is installed.
+ */
+static void chooser_put_back(DialogPtr dlg, MMInstallScan *scan)
+{
+    OSErr   err = noErr, restoreErr = noErr;
+    Boolean gone;
+    short   back;
+    Str255  s;
+
+    if (scan->sel < 0)
+        return;
+
+    gone = mm_install_remove((uint16_t)scan->sel, &err);
+    back = mm_install_restore(&restoreErr);
+
+    scan_machine(scan);
+    scan->oursLen = mm_install_panel_length();
+
+    scan->said = false;
+    chooser_refresh(dlg, scan);
+
+    if (!gone && err != noErr) {
+        pset(s, "Could not remove it: error ");
+        pcatnum(s, (long)err);
+    } else if (!gone) {
+        pset(s, "It was not installed.");
+    } else if (back > 0) {
+        pset(s, "Removed, and Apple\xD5s files are back. Restart.");
+    } else if (back < 0) {
+        pset(s, "Removed. Apple\xD5s files could not be put back: error ");
+        pcatnum(s, (long)restoreErr);
+    } else {
+        /* Nothing came back because nothing was there -- a machine that
+           never had Apple's.  Said plainly, because "Apple's files are
+           back" would be a claim about files that do not exist. */
+        pset(s, "Removed. Restart to stop using it.");
     }
     set_text(dlg, 0, kChoosePara, s);
     scan->said = true;
@@ -1273,9 +1596,9 @@ static void run_installer(void)
      * user having to understand the difference before they can act.
      */
     scan.oldFinder  = old_finder();
-    scan.carried[kMMPkgMacMount]     = carried_length(kCdevRsrcNoDrag);
-    scan.carried[kMMPkgMacMountDrag] = carried_length(kCdevRsrc);
-    scan.oursLen    = mm_install_ours_length();
+    scan.panelFork[kMMPkgMacMount]     = carried_length(kCdevRsrcNoDrag);
+    scan.panelFork[kMMPkgMacMountDrag] = carried_length(kCdevRsrc);
+    scan.oursLen    = mm_install_panel_length();
     scan.sel = (short)(mm_pkg_recommended((uint16_t)kMMPkgMacMountDrag,
                                           scan.oldFinder)
                        ? kMMPkgMacMountDrag : kMMPkgMacMount);
@@ -1332,8 +1655,13 @@ static void run_installer(void)
             continue;
         }
         if (item == kInstallDoBtn && install_live(&scan)) {
-            chooser_install(box, &scan, scan.foundVRef[scan.sel],
-                            scan.foundDir[scan.sel]);
+            /* The button does what it SAYS: one enum decides the title,
+               the ring, the Return key and this. */
+            if (chooser_act(&scan) == kActPutBack)
+                chooser_put_back(box, &scan);
+            else
+                chooser_install(box, &scan, scan.foundVRef[scan.sel],
+                                scan.foundDir[scan.sel]);
         } else if (item == kChooseBtn && choose_live(&scan)) {
             chooser_by_hand(box, &scan);
         }

@@ -4389,3 +4389,82 @@ ours crosses the hole. `OPEN_ITEMS.md` §2.29 is what that leaves.
 *Cost:* the code resource 59604 bytes against M95's 58674, of which the
 `-mpcrel` work gave some back. The driver is unchanged, byte for byte,
 for the third milestone running.
+
+## M97 — the installer carries the translator, and takes Apple's out of the way
+
+**It runs on a Macintosh Plus at the 1 MB floor**, System 6.0.8 under
+Mini vMac, in three states: the file is copied, Apple's three are moved
+into `Extensions (Disabled)`, Put Back returns them, and a machine with
+none of Apple's gets no folder made for it — all read back off the disk
+image with `hdir` rather than believed off a photograph (`VERIFIED.md`, "CD
+File Access installed, Apple's three moved aside"). What has NOT run is
+System 7, where the folders differ and the move crosses directories, and
+a machine holding a newer CD File Access than the installer carries,
+which is the only way the version comparison goes in the direction that
+matters. `OPEN_ITEMS.md` §2.30.
+
+*What it is.* `CD File Access` is a sibling project — one 12K extension
+doing the work of Apple's Foreign File Access and its two modules — and
+the installer now carries it, as it has carried the control panel since
+M80. Apple's package is no longer a row: installing ours **moves**
+whichever of Apple's three it finds into `Extensions (Disabled)` in the
+System Folder, and the row's button becomes **Put Back**, which takes
+ours out and moves Apple's back. Decision 49, and the contract it
+implements is `INSTALLING.md` in the sibling's repository.
+
+*Why the move is the whole thing.* There is one `ToExtFS` at `$03F2` and
+it holds one address rather than a chain, and the Start Manager loads
+extensions in catalog order. `Foreign File Access` sorts after `CD File
+Access`, so on a machine with both, Apple's loads second and takes the
+hook — and the machine boots, mounts discs and lists them perfectly,
+using Apple's, while ours sits resident and orphaned. **Nothing on the
+screen says so.** An installer that only copied the file in would have
+installed nothing, and would have said "Installed. Restart to use it."
+
+*What crosses between the two repositories, and what does not.* The
+bytes, and nothing else. `vendor/CDFileAccess.bin` is the released
+artifact, pinned to tag `v0.1b1` and its sha256 in `vendor/SIBLINGS`;
+`tools/fetch_siblings.py` fetches, verifies and refuses, and `make macapp`
+checks the digest before Rez reads a byte. No shared source, no shared
+build, and `MM_VERSION` does not move when theirs does. It is committed
+rather than fetched per build for the reason `dist/` is committed: the
+release workflow publishes what is in the tree and does not build.
+
+*The version comparison, which is new and is the only one this program
+makes.* A carried sibling is on its own release schedule, so the user may
+hold a newer copy than the installer does. `src/mm_resfork.c` is a
+byte-wise resource-fork reader — header, map, type list, reference list —
+that finds a `vers` in the bytes in hand and in the file on the disk, and
+the older loses. **Zero means "cannot say" and never "old"**: a file with
+no `vers`, a fork that will not parse, a map bigger than the buffer all
+answer zero, and the button then offers Put Back rather than an overwrite.
+Nothing that is not carried is version-compared at all.
+
+*Two things the tests caught by being made to go red.* The synthetic fork
+fixture declared a reference list two bytes past its own map, and the
+bound refused it — correctly, which is how the fixture was found to be
+wrong rather than the parser. And the 0xFFFF type-count case, which exists
+because an empty fork and a one-resource fork are a byte apart, was
+asking for the resource that *is* the first entry: it succeeded on the
+first pass and proved nothing about termination. Asked for a type that is
+not there, it goes red without the bound. Decision 24, twice, in one file.
+
+*Two conflations came apart.* `mm_pkg_is_ours` meant "carried", "goes in
+Control Panels" and "replace an older copy" at once, which was true while
+the only carried package was the panel; it is now `mm_pkg_is_carried` and
+`mm_pkg_is_panel`, and the replacement rule falls out of the pair. And
+the installer's divider slot was the constant 2 — it is derived from the
+table now, because CD File Access made it 3 and a constant edited in step
+with the table is exactly the drift the one-table rule exists to stop.
+
+*The row limit is reached, and the check that guards it was wrong.* The
+static assert read `kMMPkgCount <= kChooseRowsVisible`, which did not
+count the divider's slot. Six rows in six slots: the next package fails
+the build, which is what it is for.
+
+*Cost:* the installer 244864 bytes against 224768, of which 12544 is the
+sibling itself. Decision 43 licences it — the installer is not resident
+and is not running when anything is mounted. **The driver is unchanged,
+byte for byte**, for the fourth milestone running: nothing in it reaches
+the new core file, and `--gc-sections` drops it. `./ci.sh` green, 950519
+checks.

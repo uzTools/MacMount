@@ -43,7 +43,12 @@ wrong while still reading as authoritative. A name survives that, is
 searchable wherever the thing has moved to, and is the only form that
 means anything to somebody reading this off a floppy. Third-party tools
 needed to BUILD are the exception and keep their URLs — `Retro68` is a
-thing to go and fetch, not a thing to go and read.
+thing to go and fetch, not a thing to go and read. **A sibling whose
+bytes are a build input is the same exception** and no wider a one: the
+repository CD File Access is pulled from is named in `vendor/SIBLINGS`
+and in `tools/fetch_siblings.py`, where it is a thing to go and fetch,
+and it appears in no row, no panel, no message and none of these
+documents (decision 49).
 
 - Repository and top-level directory: `macmount`
 - C symbol prefix: `mm_` for functions, `MM` for types
@@ -81,7 +86,7 @@ System 6 to Mac OS 9.
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. Setting the machine up is a separate application (decision 43), so the panel is for mounting and nothing else. Under System 6 without MultiFinder, launching an application quits the current one, so a cdev is the only viable form; from System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. One rectangle starting at x=87 serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, in `VERIFIED.md`. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of loaded images, one row each, with Unload and Mount, and what the state actually is. How many may be mounted at once is the machine's answer rather than ours — decision 40. |
-| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and offers to COPY IN from a disk of the user's, beside Apple's own files and by the same code (decision 43). Still no source of ours in this program for it, and still not built, shipped or versioned with it — carrying somebody else's file the last few inches is not sharing a library. ISO 9660 and **High Sierra** go through Apple's Foreign File Access — settled and run, on our synthetic drive queue entry, on a Macintosh Plus at the 1 MB floor. The "write our own external file system" fallback is cancelled; do not start it. |
+| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and offers to COPY IN from a disk of the user's, beside Apple's own files and by the same code (decision 43). Still no source of ours in this program for it, and still not built, shipped or versioned with it — carrying somebody else's file the last few inches is not sharing a library. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at the 1 MB floor — Apple's Foreign File Access, or **CD File Access**, a sibling the installer now CARRIES and which displaces Apple's three (decision 49). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under Mac OS 9.2.2's own 68K emulator on a G4 — measured, not claimed. No native PPC driver: mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38). Writes go through the same map — synchronously — and never to the image; the shadow file they went to is **parked** (decision 36). |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -370,8 +375,8 @@ for itself (decision 30).
     seam. Read-ahead cache size, simultaneous mounts, background checksum
     verification, decompression: all *additions*, gated by capability.
 13. **Probe capabilities, never test OS version numbers.** Emulators and
-    patched systems lie about versions. Ask "does Foreign File Access
-    attach?", "does the async call return?", and fall back to the
+    patched systems lie about versions. Ask "does an external file
+    system attach?", "does the async call return?", and fall back to the
     canonical path.
 14. **Keep the System 6 path live everywhere**, behind a setting. Forcing
     the slow path on a G3 is a free A/B when a mount fails. Display the
@@ -1010,11 +1015,13 @@ and what tells you when a new situation is the same shape.
 
     *The unit is a PACKAGE* — a set of file names ALL of which must be
     present, which is what makes the search safe rather than a guess
-    (decision 39). MacMount is the first of them and the only one whose
-    bytes are already in hand; Apple's three File Access files, MFS File
-    Access and Apple's drag extension come off a disk the user has. One
-    table, in the core, so that what a row SAYS and what the copy LOOKS
-    FOR cannot drift apart.
+    (decision 39). MacMount is the first of them; CD File Access is
+    carried beside it (decision 49), and MFS File Access and Apple's drag
+    extension come off a disk the user has. The list is ruled with a line
+    between the two groups, so what is CARRIED is contiguous and a
+    package's position in the table is decided by that and nothing else.
+    One table, in the core, so that what a row SAYS and what the copy
+    LOOKS FOR cannot drift apart.
 
     *One asymmetry, and it is knowledge rather than privilege:* a file
     already in the destination is left alone, because nothing here can
@@ -1048,9 +1055,10 @@ and what tells you when a new situation is the same shape.
     another reads and what these documents can quote.
 
     *What the panel keeps is the sentence.* A mount refused for want of
-    Foreign File Access or MFS File Access names the installer, which is
+    CD File Access or MFS File Access names the installer, which is
     decision 3's rule: the reason goes next to the thing that cannot
-    happen.
+    happen. Both are truer for decision 49 than when this was written:
+    the first now names something the installer HAS.
 
 44. **When the bytes are not in the file and are known anyway, the map
     says so — and it says it inside an extent, never beside one.** An
@@ -1244,6 +1252,65 @@ and what tells you when a new situation is the same shape.
     `-2of5.part` and `_02of15.part`, and a disc's tracks are whatever the
     ripper called them.
 
+49. **The installer carries the sibling that reads discs, and installing
+    it MOVES Apple's aside — because there is one hook and it holds one
+    address rather than a chain.** `CD File Access` replaces Apple's
+    Foreign File Access and its two format modules. It is a row in the
+    installer; Apple's is not a row any more.
+
+    *What forced it is what Apple's three cost the floor.* They grow a
+    System 6 machine's system heap by 140288 bytes at startup, whether or
+    not a disc is ever put in the drive — about thirteen per cent of a
+    1 MB Macintosh, against 4096 for MacMount's whole panel and driver.
+    And a user still had to go and find Apple's CD-ROM software from 1993
+    before any disc would mount, which made "one file, five machines"
+    false for the whole CD half of this program. The sibling is 12K and
+    arrives inside the installer.
+
+    *The step that is not a copy, and it is not optional.* One `ToExtFS`
+    at `$03F2`, one address, and the Start Manager loads extensions in
+    catalog order — so `Foreign File Access` loads after `CD File Access`
+    and takes the hook. A machine with both boots, mounts discs and lists
+    them perfectly, using Apple's, while ours sits resident and orphaned,
+    **and nothing on the screen says so**. So Apple's three are moved to
+    `Extensions (Disabled)` in the System Folder, whichever of them are
+    found, in both folders they can be in.
+
+    *Moved, never deleted, and the reverse is on the same row.* Deleting
+    somebody else's file is not ours to do, and the way back has to be as
+    easy as the way in: the sibling is a beta that no physical Macintosh
+    has run, Apple's is the mature implementation, and the button retitles
+    to **Put Back** once ours is installed. That is also why the name must
+    not be decorated to win the load order — a young replacement has to
+    fail safe *towards* the mature one.
+
+    *The sibling rule bends in exactly one place: a released artifact is
+    a BUILD INPUT.* No source is shared, neither is built with the other,
+    and `MM_VERSION` does not move when theirs does. What crosses is
+    `vendor/CDFileAccess.bin`, pinned by tag and sha256 in
+    `vendor/SIBLINGS` and checked before the installer is built. It is
+    committed rather than fetched per build for the reason `dist/` is:
+    the release workflow publishes what is in the tree and does not
+    build. The repository's URL lives in the fetch script, which is the
+    `Retro68` exception — a thing to go and fetch, not a thing to go and
+    read — and appears in no row, no message and none of these documents.
+
+    *The one version comparison this program makes, and it is against a
+    thing of ours.* A carried sibling is on its own release schedule, so
+    the user may hold a newer copy than the installer does; `src/mm_resfork.c`
+    reads the `vers` out of both and the older loses. **Zero means
+    "cannot say" and never "old"** — an unreadable copy is left alone,
+    because overwriting somebody's extension because we failed to parse
+    it is the one outcome this must not produce. Nothing that is not
+    carried is version-compared at all: an older Foreign File Access is
+    not ours to judge, which is decision 43's asymmetry unchanged.
+
+    *What it costs, measured:* the installer went from 224768 bytes to
+    244864. Decision 43 already licences that — the installer is not
+    resident and is not running when anything is mounted — and the driver
+    is unchanged, byte for byte, because nothing in the driver reaches
+    any of it.
+
 ## Cutting a release
 
 **Never tag one unasked.** Committing and pushing needs no permission;
@@ -1335,6 +1402,11 @@ Enough orientation to stop a cold session rebuilding something:
   that only works by accident fails there first, and twice it has.
 - **Every mount is read-only**; writing into a shadow file is parked
   (decision 36).
+- **The installer carries CD File Access** and moves Apple's three aside
+  when it installs it (decision 49) — copy, move and Put Back all run on
+  a Macintosh Plus at the 1 MB floor under System 6.0.8. **No disc has
+  been read through it**, and the sibling itself is verified under
+  emulation only; `OPEN_ITEMS.md` §2.30 is what that leaves.
 
 **What the tiers above the Plus cannot say:** a 68040 has an MMU and does
 not fault on a misaligned word, and a G4 is not a 68000 at all. Every
@@ -1387,10 +1459,12 @@ expensive.
   call, because two implementations of the capture would be two things to
   keep working on every machine. Do not add a second one.
 - **The installer exists** (`mac/mm_installer.c`, `mac/mm_install.c`,
-  `make macapp`), it carries the cdev, and it is the only thing that
-  installs anything. Do not put an Install button back in the panel, and
-  do not write a second installer: decision 43 is why, and the copy
-  engine is one file that only it links.
+  `make macapp`), it carries the cdev and CD File Access, and it is the
+  only thing that installs anything. Do not put an Install button back in
+  the panel, and do not write a second installer: decision 43 is why, and
+  the copy engine is one file that only it links. **Do not vendor a
+  sibling by hand** — `vendor/SIBLINGS` pins it and
+  `tools/fetch_siblings.py` is the only thing that writes `vendor/`.
 - **MMLog exists** (`mac/mm_logapp.c`), reading the ring back through
   `kMMLogReadCode`. Do not write a second reader, and do not give it a
   `DRVR` resource — it reads a driver that is already installed, because

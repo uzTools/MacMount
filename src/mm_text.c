@@ -326,8 +326,10 @@ const char *mm_cue_state_text(MMCueState state)
  * this is what to do about it, or that there is nothing to do.
  *
  * TWO file systems answer, and they used to answer opposite things.  ISO
- * 9660 and High Sierra go through the same package — Foreign File Access
- * and its File Access modules — so there is one sentence for the pair.
+ * 9660 and High Sierra go through one translator, whichever is in front,
+ * so there is one sentence for the pair — and it now names a package the
+ * installer CARRIES rather than one the user has to go and find, which
+ * is the whole of what decision 49 changed here.
  * MFS was the other kind: Apple took it out of the File Manager in Mac
  * OS 8, an MFS image is refused there with the same error number an ISO
  * gets on a machine with no translator, and there was no module for
@@ -353,7 +355,7 @@ const char *mm_mount_hint_text(MMFilesystem fs)
     switch (fs) {
     case kMMFSISO9660:
     case kMMFSHighSierra:
-        return "The MacMount Installer adds Foreign File Access.";
+        return "The MacMount Installer adds CD File Access.";
     case kMMFSMFS:
         return "The MacMount Installer adds MFS File Access.";
     default:
@@ -440,28 +442,71 @@ const char *mm_install_text(MMInstallOutcome o)
 /*
  * ---- the packages, and why there is a table rather than a list ----
  *
- * Every one of these is somebody else's file that MacMount can copy into
- * the System Folder, and every one is a SET OF NAMES ALL OF WHICH MUST
- * BE PRESENT.  That test is what makes the search safe rather than a
- * guess (decision 39): a folder holding one of Apple's three is a
- * fragment of an installer, and taking it would install out of the wrong
- * folder.
+ * Every one of these is a file that can be put into the System Folder,
+ * and every one is a SET OF NAMES ALL OF WHICH MUST BE PRESENT.  That
+ * test is what makes the search safe rather than a guess (decision 39):
+ * a folder holding one name out of three is a fragment of somebody's
+ * installer, and taking it would install out of the wrong folder.
  *
- * **This is where MFS File Access came in from, and the argument that
- * kept it out is the argument for the table.**  It could not be a fourth
- * name beside Apple's three: every reader walks the list to the end and
- * requires all of it, so a fourth name would have made Apple's own disk
- * fail the test, the automatic search would have refused the one folder
- * it exists to find, and a machine with all three installed would have
- * reported false.  None of that is true of a second PACKAGE, whose test
- * Apple's disk is never asked to pass.  The unit was wrong, not the
- * membership.
+ * The test outlived the case it was written for.  Apple's Foreign File
+ * Access was three files and is not in this table any more — decision 49
+ * replaced it with CD File Access, which the installer carries — and
+ * every row left is one name.  It is kept because the rule is about a
+ * package rather than about a count, and the day a three-file package
+ * comes back it must not have to be rediscovered.
  *
- * The order is the order of the rows in the box, and it is the order the
- * user meets the problems in: a CD that will not mount, then an MFS
- * floppy, then a drag that could be Apple's rather than ours.
+ * The order is the order of the rows in the box: what this installer
+ * CARRIES first, then a dotted line, then what comes off a disk of the
+ * user's.  See MMPackage in macmount.h -- the grouping is the sentence
+ * at the top of the window, said twice, and the two must agree.
  */
-static const char *pkg_files_ffa(uint16_t index)
+
+/*
+ * Ours, carried, and the one row that displaces something.
+ *
+ * The NAME IS LOAD-BEARING and must not be decorated.  There is one
+ * ToExtFS and it holds one address rather than a chain, and the Start
+ * Manager loads extensions in catalog order — so "CD File Access" loads
+ * before "Foreign File Access" and is displaced by it.  That is the
+ * right way round: a young replacement fails safe TOWARDS Apple's mature
+ * one.  A name chosen to win the order would invert that, and would put
+ * a file with a tilde in front of its name in somebody's System Folder
+ * for ever.  See INSTALLING.md in the sibling repository, which is the
+ * contract this row implements.
+ */
+static const char *pkg_files_cdfa(uint16_t index)
+{
+    switch (index) {
+    case 0:  return "CD File Access";
+    default: return "";
+    }
+}
+
+/*
+ * ---- and the three it displaces ----
+ *
+ * Apple's package was a row in the table above and is not one any more:
+ * nothing here installs it.  The names did not go with the row, because
+ * installing CD File Access means TAKING THESE OUT, and an installer
+ * that only copies its own file in has installed nothing — the machine
+ * boots, mounts discs and lists them perfectly, with Apple's translator
+ * doing all of it while ours sits resident and orphaned.  Measured on
+ * the sibling's side, twice, and invisible on the screen both times.
+ *
+ * They are here, in the core, for the reason every other name in this
+ * file is: what a row SAYS and what the copy LOOKS FOR must not be able
+ * to drift apart.  The sentence the user reads names these three, and it
+ * is built from this list.
+ *
+ * **This is not an all-present set.**  Every other list in this file is
+ * one, and the difference is the direction: a folder is TAKEN only if it
+ * holds everything, because a fragment would be the wrong folder — but a
+ * machine holding two of Apple's three is not a machine to refuse, it is
+ * a machine somebody has already been tidying.  So whichever are found
+ * are moved, and none being found is an ordinary answer rather than a
+ * failure.
+ */
+const char *mm_displaced_file_name(uint16_t index)
 {
     switch (index) {
     case 0:  return "Foreign File Access";
@@ -472,13 +517,32 @@ static const char *pkg_files_ffa(uint16_t index)
 }
 
 /*
- * Ours, and it is still not built or shipped with this program: the
- * panel copies a file the user already has, exactly as it does Apple's,
- * and knows nothing else about it.  One file, so the all-present test is
- * a test on one name — which is weaker than Apple's three, and that is
- * the honest position rather than a defect: a file of this name that is
- * not the extension installs an inert file, which is what the paragraph
- * above mm_mac_install_pkg says about Apple's too.
+ * Where they go, and it is a MOVE rather than a delete: deleting
+ * somebody else's file is not ours to do, and a move is what makes the
+ * reverse direction possible at all.
+ *
+ * System 7.5 and later use this name themselves and their Extensions
+ * Manager understands it.  On an older System there is no convention and
+ * this is a choice rather than a measurement — the same name anyway, so
+ * that both directions agree about where things went and so that a
+ * machine later upgraded finds them where the system expects.
+ */
+const char *mm_displaced_folder_name(void)
+{
+    return "Extensions (Disabled)";
+}
+
+/*
+ * Ours, and NOT carried: the installer copies a file the user already
+ * has, and knows nothing else about it.  It is the sibling that has no
+ * release for this installer to pin (decision 49), and the day it has
+ * one this row joins the carried ones and nothing else here changes.
+ *
+ * One file, so the all-present test is a test on one name — which is
+ * weaker than a three-name package, and that is the honest position
+ * rather than a defect: a file of this name that is not the extension
+ * installs an inert file, which is what the paragraph above
+ * mm_mac_install_pkg says too.
  */
 static const char *pkg_files_mfs(uint16_t index)
 {
@@ -509,11 +573,15 @@ static const char *pkg_files_drag(uint16_t index)
 }
 
 /*
- * Ours, and the only one whose bytes are already in hand.  The file name
- * is what the control panel is CALLED once it is installed, and it is
- * also what the installer looks for to find out whether it is there
- * already -- one name, both jobs, which is why it is in this table with
- * the rest rather than a literal in the installer.
+ * The file name is what the control panel is CALLED once it is
+ * installed, and it is also what the installer looks for to find out
+ * whether it is there already -- one name, both jobs, which is why it is
+ * in this table with the rest rather than a literal in the installer.
+ *
+ * It is NOT the name inside the MacBinary wrapper the installer carries,
+ * and the two differ for CD File Access, whose wrapper says
+ * "CDFileAccess".  The table is what decides; a wrapper's name is what
+ * the file was called on the machine that built it.
  */
 static const char *pkg_files_macmount(uint16_t index)
 {
@@ -523,7 +591,13 @@ static const char *pkg_files_macmount(uint16_t index)
     }
 }
 
-int mm_pkg_is_ours(uint16_t pkg)
+int mm_pkg_is_carried(uint16_t pkg)
+{
+    return (mm_pkg_is_panel(pkg)
+            || pkg == (uint16_t)kMMPkgCDFileAccess) ? 1 : 0;
+}
+
+int mm_pkg_is_panel(uint16_t pkg)
 {
     return (pkg == (uint16_t)kMMPkgMacMount
             || pkg == (uint16_t)kMMPkgMacMountDrag) ? 1 : 0;
@@ -537,7 +611,7 @@ const char *mm_pkg_file_name(uint16_t pkg, uint16_t index)
        about its size, and mm_install.c answers it. */
     case kMMPkgMacMount:
     case kMMPkgMacMountDrag:      return pkg_files_macmount(index);
-    case kMMPkgForeignFileAccess: return pkg_files_ffa(index);
+    case kMMPkgCDFileAccess:      return pkg_files_cdfa(index);
     case kMMPkgMFSFileAccess:     return pkg_files_mfs(index);
     case kMMPkgDragAndDrop:       return pkg_files_drag(index);
     default:                      return "";
@@ -556,7 +630,7 @@ const char *mm_pkg_title(uint16_t pkg)
     switch (pkg) {
     case kMMPkgMacMount:          return "MacMount";
     case kMMPkgMacMountDrag:      return "MacMount, with dragging";
-    case kMMPkgForeignFileAccess: return "Foreign File Access";
+    case kMMPkgCDFileAccess:      return "CD File Access";
     case kMMPkgMFSFileAccess:     return "MFS File Access";
     case kMMPkgDragAndDrop:       return "Macintosh Drag and Drop";
     default:                      return "";
@@ -582,7 +656,7 @@ const char *mm_pkg_note(uint16_t pkg)
     case kMMPkgMacMount:          return "patches nothing";
     case kMMPkgMacMountDrag:      return "System 6";
     case kMMPkgDragAndDrop:       return "7.0 and 7.1";
-    case kMMPkgForeignFileAccess: return "for CD-ROM discs";
+    case kMMPkgCDFileAccess:      return "for CD-ROM discs";
     case kMMPkgMFSFileAccess:     return "MFS on Mac OS 8 and 9";
     default:                      return "";
     }
@@ -615,8 +689,19 @@ const char *mm_pkg_what(uint16_t pkg)
                "system has no Drag Manager \xD0 System 6. It patches two "
                "traps to do that, and stands aside on any system that has "
                "one.";
-    case kMMPkgForeignFileAccess:
-        return "Apple's. Mounts ISO 9660 and High Sierra discs.";
+    /*
+     * It says what it DISPLACES, because that is the half a user cannot
+     * see afterwards: a machine with both installed boots, mounts discs
+     * and lists them perfectly, using Apple's, while this sits resident
+     * and does nothing.  And it says where Apple's went, because "moved
+     * to Extensions (Disabled)" is the difference between a user who can
+     * undo this and one who thinks their files were thrown away.
+     */
+    case kMMPkgCDFileAccess:
+        return "Mounts ISO 9660 and High Sierra discs in place of "
+               "Apple\xD5s three files, which are moved to Extensions "
+               "(Disabled) rather than thrown away. Ours, and carried in "
+               "here. Apple\xD5s is the mature one and can be put back.";
     case kMMPkgMFSFileAccess:
         return "Mounts MFS floppies on Mac OS 8 and 9.";
     case kMMPkgDragAndDrop:
@@ -624,64 +709,6 @@ const char *mm_pkg_what(uint16_t pkg)
     default:
         return "";
     }
-}
-
-/*
- * The disk a package is known to arrive on, by the label written on it —
- * and "" where there is none to name, which is every package that is not
- * Apple's.
- *
- * ONE NAME AND NEVER A LIST, and that is unchanged from when this
- * answered for Apple's three alone: the panel finds the files itself, on
- * every mounted volume and on anything inserted while its box is up, so
- * nothing is keyed on this name and nothing is decided by it.  It is one
- * example of the disk to go and find, for the user who has none of them
- * mounted and has to fetch one out of a drawer.
- *
- * Apple's was measured rather than remembered: it is the volume name of
- * the 800K image `tools/vmac/setup.sh` fetches, read off the disk —
- * Apple's CD-ROM software 5.0.1, December 1993, with the three files in
- * a folder called "CD-ROM Software" on it.  If it is ever replaced,
- * replace it with a volume name read off a disk the same way and not
- * with the name of an installer, of a folder inside one, or of the
- * product on the box: those three differ from it, and the volume name is
- * the only one a user can read off a disk they have mounted.
- *
- * The empty ones are not gaps to be filled in later.  MFS File Access is
- * a separate product that arrives on its own, and what a user has it on
- * is their business; a name here would be a guess presented as a fact.
- * The box says "insert the disk it is on" without naming one, which is
- * the true sentence, and Choose... is the way through for a copy the
- * scan does not reach.
- *
- * It must never become a table keyed on the system version either:
- * Foreign File Access came with Apple's CD-ROM *drive* software and not
- * with the System, so which disk a user has does not follow from what
- * they are running.  That is decision 13's reasoning, and it is why the
- * panel asks the disks rather than the version.
- */
-const char *mm_pkg_disk_name(uint16_t pkg)
-{
-    switch (pkg) {
-    case kMMPkgForeignFileAccess: return "Macintosh CD-ROM Setup";
-    default:                      return "";
-    }
-}
-
-/*
- * What the rest of the program still calls Apple's three by.  One line
- * each, delegating: the box that names the files it is looking for is
- * built from the table above, and these exist so that a caller which
- * only ever means Apple's does not have to say so twice.
- */
-const char *mm_extfs_file_name(uint16_t index)
-{
-    return mm_pkg_file_name((uint16_t)kMMPkgForeignFileAccess, index);
-}
-
-const char *mm_extfs_disk_name(void)
-{
-    return mm_pkg_disk_name((uint16_t)kMMPkgForeignFileAccess);
 }
 
 /*
@@ -721,9 +748,9 @@ static void join_names(char *buf, uint32_t bufLen,
     }
 }
 
-void mm_extfs_file_list(char *buf, uint32_t bufLen)
+void mm_displaced_file_list(char *buf, uint32_t bufLen)
 {
-    join_names(buf, bufLen, mm_extfs_file_name);
+    join_names(buf, bufLen, mm_displaced_file_name);
 }
 
 const char *mm_filesystem_text(MMFilesystem fs)

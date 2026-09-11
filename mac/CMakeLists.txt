@@ -78,7 +78,24 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy
             ${CORE_DIR}/build/m68k/MacMount-nodrag.bin ${CDEV_BIN_NODRAG}
     DEPENDS ${CORE_DIR}/build/m68k/MacMount-nodrag.bin)
-add_custom_target(cdev_bin DEPENDS ${CDEV_BIN} ${CDEV_BIN_NODRAG})
+
+# And the sibling the installer carries, which does NOT come out of this
+# tree's build: it is a released artifact of another repository, pinned
+# by tag and digest in vendor/SIBLINGS and committed beside it.  The
+# top-level Makefile checks the digest before any of this runs
+# (`fetch-siblings-check`), so by the time Rez reads these bytes they
+# have been shown to be the ones the manifest names.
+#
+# Copied here for the same reason the cdev is: $$read resolves relative
+# to where Rez runs.
+set(CDFA_BIN ${CMAKE_CURRENT_BINARY_DIR}/CDFileAccess.bin)
+add_custom_command(
+    OUTPUT ${CDFA_BIN}
+    COMMAND ${CMAKE_COMMAND} -E copy
+            ${CORE_DIR}/vendor/CDFileAccess.bin ${CDFA_BIN}
+    DEPENDS ${CORE_DIR}/vendor/CDFileAccess.bin)
+
+add_custom_target(cdev_bin DEPENDS ${CDEV_BIN} ${CDEV_BIN_NODRAG} ${CDFA_BIN})
 
 add_application(MMInstaller mm_installer.c mm_install.c ${CORE_SRC}
                 mm_installer.r)
