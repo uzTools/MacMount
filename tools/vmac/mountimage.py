@@ -41,8 +41,14 @@ from make_fixtures import build_macbinary                     # noqa: E402
 
 WORK = os.path.join(REPO, "build", "mountimage")
 SIT_MD5 = "d971ba073e2a7e7a87b84f0e351285b1"
+# The second is Macintosh Garden's own file repository, over FTP with the
+# public credentials it posts, and it replaced an HTTP mirror that began
+# answering 403 to every automated client on 2026-09-11
+# (tools/get_real_samples.py has the same story about a sample).  The
+# file is there — 6331 bytes, checked that day — and what says it is the
+# right one is the MD5 below rather than the host.
 SIT_URLS = ("https://old.mac.gdn/apps/MountImage_1.2b2.sit",
-            "https://gardenmirror.oldapplestuff.com/apps/"
+            "ftp://mirror:mirror@ftp.macintosh.garden/apps/"
             "MountImage_1.2b2.sit")
 
 # Eight, because MountImage 1.2's panel has eight slots.  Its 1.1 ReadMe

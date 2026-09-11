@@ -11,9 +11,11 @@ and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
 So these are the other half: eighteen files made by period software with
-no knowledge of this project, pinned by SHA-256.  All but one are off the
-Internet Archive; the exception is a member of a zip, because a real DART
-archive is not to be had any other way.  They are NOT committed — they
+no knowledge of this project, pinned by SHA-256.  Most are off the
+Internet Archive; one is a member of a zip, because a real DART archive is
+not to be had any other way, and one comes over FTP from Macintosh
+Garden's own file repository, because the host it used to be on now
+refuses automated clients.  They are NOT committed — they
 are somebody else's software, and they are large — so tests that use them
 run only when they are here and are skipped when they are not, exactly
 like the HFS fixtures hformat is needed for.
@@ -221,23 +223,25 @@ SAMPLES = [
     ),
     (
         "DiskCopy6.2.smi.bin",
-        "http://gardenmirror.oldapplestuff.com/apps/DiskCopy6.2.smi_.bin",
+        "ftp://mirror:mirror@ftp.macintosh.garden/apps/DiskCopy6.2.smi_.bin",
         "efd9b6d7c4db97f982f7a3625a192e718f01994c8686f7742645eb2fe3247fa4",
         None,
-        # THE URL ABOVE IS DEAD, and is kept because it says where these
-        # bytes came from.  Checked 2026-09-11: that host answers **403**
-        # to everything, file and directory alike, with a page saying the
-        # client was "identified as an automated crawler".  So this sample
-        # no longer fetches, on any machine, and no replacement host has
-        # been found — OPEN_ITEMS.md §2.28.
+        # THE ONLY SAMPLE FETCHED OVER FTP, and the credentials are the
+        # public ones Macintosh Garden posts for its file repository —
+        # user `mirror`, password `mirror`, three connections to an IP.
+        # Fetched and verified against the SHA-256 above on 2026-09-11.
+        # Be sparing with that host: it is one volunteer's bandwidth, and
+        # this script asks it for one file.
         #
-        # A CHECKOUT THAT ALREADY HAS THE FILE IS UNAFFECTED, which is the
-        # part that makes this quiet: fixtures/real/ is gitignored and
-        # never cleaned, so the copy stays, the tests keep running, and
-        # only a FRESH checkout loses it — where fixture_exists makes the
-        # tests SKIP rather than fail.  Restore it by hand if you have the
-        # bytes; the SHA-256 above is what says they are the right ones,
-        # whatever they arrived by.
+        # IT WAS PINNED TO AN HTTP MIRROR AND THAT MIRROR STOPPED SERVING
+        # IT, which is why the hash matters more than the host.  The old
+        # URL was http://gardenmirror.oldapplestuff.com/apps/, which since
+        # 2026-09-11 answers 403 to everything, file and directory alike,
+        # naming the client an automated crawler.  The bytes were found
+        # again by asking the Garden's own repository for the same path,
+        # and they are the same bytes — so what is pinned is the SAMPLE,
+        # and a host is a way to reach it rather than the thing being
+        # relied on.  If this one goes too, search by the digest.
         #
         # A real NDIF, which is Apple's own Disk Copy 6 image format and
         # the one thing missing from the container axis: Disk Copy 6.2

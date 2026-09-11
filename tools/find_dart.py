@@ -95,6 +95,21 @@ than repeating it.
   Disk Copy 4.2 file: a Pascal name at byte 0 and 84 + 819200 bytes.
   Not every `.image` an archive of DART holds is a DART archive.
 
+- **Macintosh Garden's own file repository, over FTP — NOT SEARCHED, and
+  it is the next place to look.**  `ftp.macintosh.garden`, public
+  credentials `mirror`/`mirror`, and it is the live host the dead
+  `gardenmirror` HTTP mirror was a copy of: `get_real_samples.py` now
+  fetches a sample from it.  What makes it promising is what the name
+  scan above found — Garden keeps the inner filename in front of the
+  wrapper's — and what makes it awkward is that the repository is
+  unsorted, so a listing is slow and this script's range-request trick
+  does not apply to FTP.
+
+  *Be sparing with it.*  Three connections to an IP, one volunteer's
+  bandwidth, and a host that is worth not losing: ask for a listing
+  once, keep it, and work out of the copy rather than walking the server
+  again.
+
 WHAT IT HAD FOUND BEFORE THAT: nothing, over 476 items and 1206 files —
 `ClassicMacImages` (all 863 candidates), `all-mac-os-system-6-disk-images`
 (all 49) and every item in `collection:softwarelibrary_mac` (474 items,

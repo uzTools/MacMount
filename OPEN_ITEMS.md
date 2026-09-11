@@ -430,33 +430,6 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.28 The only real uncompressed NDIF no longer fetches
-
-`fixtures/real/DiskCopy6.2.smi.bin` is pinned to a host that now answers
-**403 to everything** — checked 2026-09-11, file and directory alike,
-with a page naming the client an automated crawler. No replacement host
-has been found: it is not on the Internet Archive's Macintosh Garden
-mirrors under any spelling that was searched.
-
-*What it costs is coverage rather than a build.* `fixtures/real/` is
-gitignored and never cleaned, so every checkout that already has the file
-keeps it and the tests keep running. A FRESH checkout does not, and the
-`fixture_exists` guards then make those tests **skip** — which is the
-shape that goes unnoticed, because skipping is what the corpus is
-supposed to do when a large sample is absent.
-
-*What is lost when it skips* is the only real uncompressed NDIF there is:
-the file that says the `'bcem'` walk reads what Disk Copy 6 wrote rather
-than what `make_fixtures.py` writes, and the one whose four extents and
-alternate MDB are checked in `tests/unit_detect.c`. Everything else NDIF
-in the corpus is this repository's own handwriting.
-
-*What would close it* is any host serving those bytes, pinned in
-`tools/get_real_samples.py`. The SHA-256 is already there and is what
-makes a new host safe, so the search is for the content and not for the
-name — search by hash where a host allows it, and verify by hash where it
-does not.
-
 ### 2.27 There is no uncompressed SMI to check against
 
 A self-mounting image is the NDIF already in scope in the resource fork
