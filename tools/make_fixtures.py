@@ -1465,6 +1465,60 @@ def main():
         body += raw800
         write(out_dir, "apm_hfs.img", bytes(body))
 
+        # The same partitioned disk, as an NDIF.  Two things are true of
+        # it at once and neither is true of anything else here: the map
+        # has more extents than one, and the volume worth mounting starts
+        # 32768 bytes into it.  A flat container says where a partition
+        # begins by moving one extent; this is the case that has to be
+        # CUT, and the cut lands inside a fill extent — the 61 empty
+        # blocks between the partition map and the volume run straight
+        # into the HFS boot blocks, which are zeroes too.
+        write(out_dir, "ndif_apm_hfs.bin",
+              build_ndif("Disk Copy 6 Image", bytes(body)))
+
+        # And the other side of the same cut, which is the one that can
+        # go wrong quietly.  Here the blocks in front of the volume are a
+        # driver partition with BYTES in it, so the chunker makes one
+        # stored chunk of the map, the driver and the first sectors of
+        # the volume together, and the window opens part-way through it.
+        # An extent that starts part-way through another is a fileOffset
+        # that has to be walked to rather than copied — and a mistake
+        # there is a volume that mounts and reads 32 KB early.
+        drv_map_blocks = 3
+        drv_start = 4
+        drv_part_start = 64
+        drv = bytearray()
+        drv += ddr(bs, drv_part_start + len(raw800) // bs)
+        drv += pm_entry(bs, drv_map_blocks, 1, drv_map_blocks,
+                        "Apple", "Apple_partition_map")
+        drv += pm_entry(bs, drv_map_blocks, drv_start,
+                        drv_part_start - drv_start, "Macintosh",
+                        "Apple_Driver43")
+        drv += pm_entry(bs, drv_map_blocks, drv_part_start,
+                        len(raw800) // bs, "MacOS", "Apple_HFS")
+        # The driver partition's own bytes: anything but zeroes, or the
+        # chunker turns them into the fill run the fixture above already
+        # has.  A counter rather than a constant, so that a read landing
+        # in here rather than in the volume says WHERE it landed.
+        drv += bytes(((drv_start * bs + i) // bs) & 0xFF
+                     for i in range((drv_part_start - drv_start) * bs))
+        drv += raw800
+        write(out_dir, "ndif_apm_driver.bin",
+              build_ndif("Disk Copy 6 Image", bytes(drv)))
+
+        # And the disk with nothing on it worth presenting: a partition
+        # map whose only other entry is free space.  This is what is left
+        # of the refusal that used to be the whole of this branch, and it
+        # is now a statement about the DISK rather than about the format
+        # — which is the difference the sentence has to carry.
+        nofs = bytearray()
+        nofs += ddr(bs, 64)
+        nofs += pm_entry(bs, 2, 1, 2, "Apple", "Apple_partition_map")
+        nofs += pm_entry(bs, 2, 3, 61, "Extra", "Apple_Free")
+        nofs += b"\x00" * (61 * bs)
+        write(out_dir, "ndif_apm_nofs.bin",
+              build_ndif("Disk Copy 6 Image", bytes(nofs)))
+
         # A hybrid: an Apple Partition Map with an HFS partition, on a
         # file that also carries an ISO 9660 file system at sector 16.
         # Both are real; the core has to report both and expose one.

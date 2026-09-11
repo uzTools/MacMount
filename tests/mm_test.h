@@ -147,6 +147,7 @@ void test_macbinary(void);
 void test_apm(void);
 void test_cue(void);
 void test_map(void);
+void test_map_window(void);
 void test_pool(void);
 void test_detect(void);
 void test_detect_cue(void);
@@ -180,5 +181,6 @@ void test_media_kind(void);
 void test_ndif_map(void);
 void test_ndif_detect(void);
 void test_ndif_round_trip(void);
+void test_ndif_partitioned(void);
 
 #endif /* MM_TEST_H */

@@ -348,3 +348,222 @@ void test_map(void)
     CHECK_EQ(mm_build_map(NULL, &map), kMMErrParam);
     CHECK_EQ(mm_map_locate(MM_MAPREF(&map), 0, NULL, &contig, &fill), kMMErrParam);
 }
+
+/* ------------------------------------------------------------------ */
+/* The window                                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * mm_map_window against the map it was cut from, which is the only
+ * reference that means anything: for every byte of the window, the
+ * narrowed map has to give the address the whole map gives at the same
+ * byte of the volume, and say the same thing about whether it is in a
+ * file at all.
+ *
+ * `every` asks for all of them and is used on the windows chosen below;
+ * the sweep over every legal window instead checks the bytes a mistake
+ * would land on — the first, the last, and the two either side of every
+ * seam the map has inside the window.  A cut can only go wrong at a
+ * boundary, and there are 2080 windows in a 64-block map.
+ */
+static void window_byte(const MMExtentMap *src, const MMExtentMap *win,
+                        uint32_t start, uint32_t count, uint32_t i)
+{
+    uint32_t so, sc, wo, wc;
+    int      sf, wf;
+
+    if (i >= count)
+        return;
+
+    CHECK_EQ(mm_map_locate(MM_MAPREF(src), start + i, &so, &sc, &sf), kMMOk);
+    CHECK_EQ(mm_map_locate(MM_MAPREF(win), i, &wo, &wc, &wf), kMMOk);
+    CHECK_EQ(wf, sf);
+    CHECK_EQ(wo, so);
+    /* The run is the same run, stopping at the window's end where the
+       window ends first: the narrowed map has no bytes past it. */
+    CHECK_EQ(wc, (sc < count - i) ? sc : count - i);
+}
+
+static void window_check(const MMExtentMap *src, uint32_t start,
+                         uint32_t count, int every)
+{
+    static MMExtentMap win;
+    uint32_t i, off, contig;
+    int      fill;
+
+    win = *src;
+    CHECK_EQ(mm_map_window(&win, start, count), kMMOk);
+    CHECK_EQ(mm_map_validate(&win), kMMOk);
+    CHECK_EQ(win.totalBytes, count);
+    CHECK_EQ(win.extent[0].virtOffset, 0);
+
+    /* One byte past the window is a range error and not a wrapped
+       address: the bytes after a partition belong to another one. */
+    CHECK_EQ(mm_map_locate(MM_MAPREF(&win), count, &off, &contig, &fill),
+             kMMErrRange);
+
+    if (every) {
+        for (i = 0; i < count; i++)
+            window_byte(src, &win, start, count, i);
+        return;
+    }
+
+    window_byte(src, &win, start, count, 0);
+    window_byte(src, &win, start, count, count - 1);
+    for (i = 0; i < src->count; i++) {
+        uint32_t seam = src->extent[i].virtOffset;
+
+        if (seam < start || seam - start >= count)
+            continue;
+        window_byte(src, &win, start, count, seam - start);
+        if (seam > start)
+            window_byte(src, &win, start, count, seam - start - 1u);
+    }
+}
+
+/* Every legal window of a 64-block map, which is 2080 of them. */
+static void window_sweep(const MMExtentMap *src)
+{
+    uint32_t start, count;
+
+    for (start = 0; start < src->totalBytes; start += 512u) {
+        for (count = 512u; count <= src->totalBytes - start; count += 512u)
+            window_check(src, start, count, 0);
+    }
+}
+
+void test_map_window(void)
+{
+    static MMExtentMap src, win, ref;
+    MMImageInfo info;
+
+    /*
+     * ---- A flat map with a gap in it: 16 blocks of file, 8 of
+     * zeroes that are in no file at all, and 40 more of file. ----
+     *
+     * The fill extent is the half that cannot be checked by arithmetic
+     * alone — it has no address to move, so the only thing a window can
+     * do to one is make it shorter, and the only way to get that wrong
+     * is to move it anyway.
+     */
+    memset(&src, 0, sizeof(src));
+    src.count = 3;
+    src.extent[0].virtOffset = 0;
+    src.extent[0].byteCount  = 16u * 512u;
+    src.extent[0].fileOffset = 84;
+    src.extent[0].sectorSize = 512;
+    src.extent[0].dataLength = 512;
+    src.extent[1].virtOffset = 16u * 512u;
+    src.extent[1].byteCount  = 8u * 512u;
+    src.extent[2].virtOffset = 24u * 512u;
+    src.extent[2].byteCount  = 40u * 512u;
+    src.extent[2].fileOffset = 84u + 16u * 512u;
+    src.extent[2].sectorSize = 512;
+    src.extent[2].dataLength = 512;
+    src.totalBytes = 64u * 512u;
+    CHECK_EQ(mm_map_validate(&src), kMMOk);
+
+    window_sweep(&src);
+    window_check(&src, 0, src.totalBytes, 1);          /* the identity   */
+    window_check(&src, 15u * 512u, 10u * 512u, 1);     /* across the gap */
+    window_check(&src, 16u * 512u, 8u * 512u, 1);      /* the gap alone  */
+    window_check(&src, 20u * 512u, 4u * 512u, 1);      /* inside the gap */
+
+    /* The identity window is the map itself, to the byte — including the
+       entries past count, which a map that is copied whole carries. */
+    win = src;
+    CHECK_EQ(mm_map_window(&win, 0, src.totalBytes), kMMOk);
+    CHECK_EQ(memcmp(&win, &src, sizeof(src)), 0);
+
+    /*
+     * ---- The same with sync, header and ECC between the payloads. ----
+     *
+     * This is the case the arithmetic exists for: the window opens
+     * part-way through a 2048-byte payload inside a 2352-byte sector, so
+     * the new address is a walk over the skipped payload bytes plus one
+     * gap for every boundary crossed, and what is left over is the new
+     * skew.  Reading it as plain addition puts the volume 304 bytes into
+     * somebody else's ECC.
+     */
+    memset(&src, 0, sizeof(src));
+    src.count = 3;
+    src.extent[0].virtOffset = 0;
+    src.extent[0].byteCount  = 20u * 512u;
+    src.extent[0].fileOffset = 16;
+    src.extent[0].sectorSize = 2352;
+    src.extent[0].dataOffset = 16;
+    src.extent[0].dataLength = 2048;
+    src.extent[0].sectorSkew = 512;
+    src.extent[1].virtOffset = 20u * 512u;
+    src.extent[1].byteCount  = 8u * 512u;
+    src.extent[2].virtOffset = 28u * 512u;
+    src.extent[2].byteCount  = 36u * 512u;
+    src.extent[2].fileOffset = 200000u;
+    src.extent[2].sectorSize = 2352;
+    src.extent[2].dataOffset = 16;
+    src.extent[2].dataLength = 2048;
+    src.extent[2].sectorSkew = 1536;
+    src.totalBytes = 64u * 512u;
+    CHECK_EQ(mm_map_validate(&src), kMMOk);
+
+    window_sweep(&src);
+    window_check(&src, 0, src.totalBytes, 1);
+    window_check(&src, 512u, 3u * 512u, 1);            /* mid-payload    */
+    window_check(&src, 3u * 512u, 2u * 512u, 1);       /* across a sector */
+    window_check(&src, 19u * 512u, 10u * 512u, 1);     /* across the gap */
+
+    /*
+     * ---- And the flat path's own narrowing, which this has to agree
+     * with. ----
+     *
+     * A container with one extent says where a partition begins by
+     * moving payloadOffset and payloadSkew, and that is what has mounted
+     * partitions off real discs since M8.  Windowing the same map has to
+     * arrive at the same extent, byte for byte, or there are two answers
+     * to one question.
+     */
+    make_info(&info, 84, 800u * 1024u, 512, 0, 512);
+    CHECK_EQ(mm_build_map(&info, &win), kMMOk);
+    CHECK_EQ(mm_map_window(&win, 32768u, 409600u), kMMOk);
+    make_info(&info, 84u + 32768u, 409600u, 512, 0, 512);
+    CHECK_EQ(mm_build_map(&info, &ref), kMMOk);
+    CHECK_EQ(memcmp(&win, &ref, sizeof(ref)), 0);
+
+    /* The same where a partition starts part-way through a payload: an
+       Apple Partition Map counting 512-byte blocks on a 2352-byte track,
+       which is what Toast wrote and what payloadSkew is for. */
+    make_info(&info, 0, 200u * 2048u, 2352, 16, 2048);
+    CHECK_EQ(mm_build_map(&info, &win), kMMOk);
+    CHECK_EQ(mm_map_window(&win, 9u * 512u, 100u * 512u), kMMOk);
+    make_info(&info, (9u * 512u / 2048u) * 2352u, 100u * 512u, 2352, 16, 2048);
+    info.payloadSkew = (9u * 512u) % 2048u;
+    CHECK_EQ(mm_build_map(&info, &ref), kMMOk);
+    CHECK_EQ(memcmp(&win, &ref, sizeof(ref)), 0);
+
+    /* ---- What it refuses. ---- */
+
+    make_info(&info, 0, 64u * 512u, 512, 0, 512);
+    CHECK_EQ(mm_build_map(&info, &src), kMMOk);
+
+    CHECK_EQ(mm_map_window(NULL, 0, 512), kMMErrParam);
+    win = src;
+    CHECK_EQ(mm_map_window(&win, 0, 0), kMMErrParam);
+    /* Not on a block boundary, either end: a window that began inside a
+       block would cut a fill extent where nothing can describe the seam. */
+    win = src;
+    CHECK_EQ(mm_map_window(&win, 100, 512), kMMErrParam);
+    win = src;
+    CHECK_EQ(mm_map_window(&win, 512, 100), kMMErrParam);
+    /* Past the end is refused and never truncated — decision 19. */
+    win = src;
+    CHECK_EQ(mm_map_window(&win, src.totalBytes, 512), kMMErrRange);
+    win = src;
+    CHECK_EQ(mm_map_window(&win, 0, src.totalBytes + 512u), kMMErrRange);
+    win = src;
+    CHECK_EQ(mm_map_window(&win, 63u * 512u, 2u * 512u), kMMErrRange);
+    /* And a map that would not have validated is refused before a byte
+       of it is believed. */
+    win = src;
+    win.extent[0].sectorSkew = 100;
+    CHECK_EQ(mm_map_window(&win, 0, 512), kMMErrCorrupt);
+}

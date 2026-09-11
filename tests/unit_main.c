@@ -247,6 +247,7 @@ static const struct TestCase kTests[] = {
     { "apm",        test_apm        },
     { "cue",        test_cue         },
     { "map",        test_map        },
+    { "window",     test_map_window },
     { "pool",       test_pool       },
     { "detect",     test_detect     },
     { "detectcue",  test_detect_cue },
@@ -276,7 +277,8 @@ static const struct TestCase kTests[] = {
     { "media",      test_media_kind },
     { "ndifmap",    test_ndif_map   },
     { "ndif",       test_ndif_detect },
-    { "ndifread",   test_ndif_round_trip }
+    { "ndifread",   test_ndif_round_trip },
+    { "ndifpart",   test_ndif_partitioned }
 };
 
 int main(int argc, char **argv)

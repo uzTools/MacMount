@@ -111,14 +111,20 @@ const char *mm_format_text(MMFormatId id)
      * an uncompressed one mounts, so a sentence with only the format in
      * it would read as a statement about Disk Copy 6.  Each says what
      * stopped — a chunk needing a decoder, a block map that will not
-     * read, and a disk whose partitions we do not follow through one.
+     * read, and a disk with nothing on it worth presenting.
+     *
+     * The third used to say "of a partitioned disk", which was a
+     * statement about the format and stopped being true when the map
+     * learned to be narrowed to a partition.  What is left is a fact
+     * about the DISK in front of the user, and the difference matters to
+     * the one holding a second image that mounts.
      */
     case kMMFormatNDIF:
         return "Disk Copy 6 image: its block map is damaged";
     case kMMFormatNDIFCompressed:
         return "Disk Copy 6 image: compressed, not supported";
     case kMMFormatNDIFPartitioned:
-        return "Disk Copy 6 image of a partitioned disk";
+        return "Disk Copy 6 image: no partition to mount";
     case kMMFormatStuffIt:
         return "StuffIt archive, not a disk image";
     case kMMFormatBinHex:

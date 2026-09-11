@@ -363,7 +363,7 @@ typedef enum {
      * rather than a refusal, since a chunk stored whole is an extent and a
      * chunk stored as empty is a fill extent.  These are the ones holding
      * a chunk nothing here can address, a block map that will not parse,
-     * and a disk whose partition map we do not follow through a chunk map.
+     * and a partition map with nothing on it worth presenting.
      *
      * The shape is DART's above, for the same reason: once one method
      * mounts, the bare word "NDIF" in a refusal reads as a statement about
@@ -371,7 +371,12 @@ typedef enum {
      */
     kMMFormatNDIF,          /* an NDIF whose 'bcem' will not parse         */
     kMMFormatNDIFCompressed,/* a chunk that needs a decoder                 */
-    kMMFormatNDIFPartitioned,/* an NDIF of a disk with a partition map      */
+    kMMFormatNDIFPartitioned,/* a partition map with nothing on it we can
+                                present.  An NDIF of a partitioned disk is
+                                mounted — the chunk map is narrowed to the
+                                partition by mm_map_window — so what is
+                                left here is the disk that holds only
+                                drivers and free space */
     kMMFormatStuffIt,
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
@@ -744,6 +749,23 @@ typedef struct {
      */
     uint16_t      payloadSkew;
 
+    /*
+     * The window, for a container whose map has more extents than one.
+     *
+     * A flat container says where a partition begins by moving
+     * payloadOffset and payloadSkew: its whole map is that one extent, so
+     * re-pointing it IS the narrowing.  A chunk map cannot be re-pointed
+     * — its extents are wherever the chunks are — so the window has to be
+     * said in the only unit the map and the partition map share, which is
+     * volume bytes, and applied by mm_map_window once the chunks have
+     * been compiled.  payloadBytes is its length either way.
+     *
+     * Zero for every container exposed whole, and mm_build_map refuses a
+     * non-zero one outright: the flat path has no way to honour it, and a
+     * window silently dropped is a whole disk mounted as a partition.
+     */
+    uint32_t      windowStart;
+
     uint8_t       hasPartitionMap;
     uint16_t      partIndex;       /* which map entry we exposed           */
     uint16_t      partCount;
@@ -792,10 +814,19 @@ typedef struct {
      */
     uint32_t      ndifMapOffset;
     uint32_t      ndifMapBytes;
-    uint32_t      ndifDataBytes;   /* the DATA fork, which payloadBytes is
-                                      not: that one is the volume, and an
-                                      NDIF's volume is longer than its
-                                      fork by every gap in it */
+    uint32_t      ndifDataBytes;   /* the DATA fork, which neither of the
+                                      two below is: an NDIF's volume is
+                                      longer than its fork by every gap
+                                      in it */
+    /*
+     * The whole disk the chunks describe, which payloadBytes is only
+     * until a partition is chosen out of it.  Kept because the mount
+     * compiles the resource again and has to be able to tell that it got
+     * the same disk back: the window is a pair of volume offsets, and a
+     * window applied to a file that has been replaced since it was loaded
+     * would name somebody else's blocks and look like a volume.
+     */
+    uint32_t      ndifVolumeBytes;
     uint8_t       ndifMapInDataFork;
 } MMImageInfo;
 
@@ -993,6 +1024,28 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
    number of 512-byte blocks.  Called once at mount time so the driver's
    hot path need not. */
 MMStatus mm_map_validate(const MMExtentMap *map);
+
+/*
+ * Narrow a map to a window of the volume it describes, in place.
+ *
+ * What it is for is a partition inside a container whose map has more
+ * extents than one.  A flat container needs nothing of this: its window
+ * is applied by pointing its single extent somewhere else, which is what
+ * mm_build_map does with payloadOffset and payloadSkew.  A chunk map has
+ * to be cut, and the cut lands wherever the partition begins — on an
+ * extent boundary, inside a stored extent, or inside a fill extent.
+ *
+ * In place, because the alternative is a second MMExtentMap in the
+ * caller's working memory for the length of a detection: 1.3 KB to hold
+ * a copy of something that is about to be thrown away (decision 42).
+ *
+ * start and count are volume bytes and both have to be whole 512-byte
+ * blocks — a window beginning part-way through a block would cut a fill
+ * extent where nothing can describe the seam.  A window running past the
+ * end of the map is kMMErrRange and never a shorter volume: decision 19,
+ * and a caller that means to clamp clamps before it calls.
+ */
+MMStatus mm_map_window(MMExtentMap *map, uint32_t start, uint32_t count);
 
 /*
  * The driver's hot path.  Resolve a byte offset in the volume to a byte

@@ -484,3 +484,191 @@ void test_ndif_round_trip(void)
     ndif_round_trip(2048);
     ndif_round_trip(4321);
 }
+
+/* ------------------------------------------------------------------ */
+/* An NDIF of a partitioned disk                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The chunk map narrowed to a partition, which is the case that used to
+ * be a refusal: a flat container says where a partition begins by moving
+ * its one extent, and a map with gaps in it has to be CUT instead.
+ *
+ * What makes it a test rather than a picture of one is where the cut
+ * lands.  In ndif_apm_hfs.bin the 61 empty blocks in front of the volume
+ * run straight into its boot blocks, so the partition begins inside a
+ * FILL extent; in ndif_apm_driver.bin those blocks hold a driver
+ * partition's bytes, so it begins part-way through a STORED one, which
+ * is the half that can go wrong quietly — an address that is copied
+ * rather than walked to is a volume that mounts and reads 32 KB early.
+ *
+ * Both expose the same 800K volume, so both are compared against
+ * hfs_800k.img byte for byte: the partition IS that file, and anything
+ * the window got wrong shows up as a byte that is not.
+ */
+static void ndif_partition_trip(const char *name, uint32_t windowStart)
+{
+    uint8_t         *image, *raw, *disk, *got;
+    uint32_t         len, rawLen, diskBytes, volBytes, i;
+    uint8_t          scratch[MM_SCRATCH_MIN];
+    uint8_t          bounce[2048];
+    MemImage         img;
+    MMReader         r;
+    MMImageInfo      info;
+    static MMExtentMap virt, composed;
+    MMFileExtentList host;
+    NdifDisk         nd;
+    MMDevice         dev;
+
+    image = fixture_load(name, &len);
+    raw   = fixture_load("hfs_800k.img", &rawLen);
+    if (!image || !raw) {
+        free(image); free(raw);
+        return;
+    }
+
+    img.data = image; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+
+    CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+    CHECK_EQ(info.container, kMMContainerNDIF);
+    CHECK_EQ(info.fs, kMMFSHFS);
+    CHECK_EQ(info.hasPartitionMap, 1);
+    CHECK_EQ(info.windowStart, windowStart);
+    CHECK_EQ(info.payloadBytes, rawLen);
+    CHECK(info.ndifVolumeBytes > info.payloadBytes);
+    CHECK_STR(info.volName, "Test Volume");
+
+    /*
+     * The mount compiles the resource again from scratch and applies the
+     * window from the row, so what it arrives at has to be what detection
+     * arrived at — to the byte, tail included.  This is the check that
+     * keeps two compilations of one file from being two volumes.
+     */
+    CHECK_EQ(mm_build_map_ndif(&info, &r, scratch, sizeof(scratch), &virt),
+             kMMOk);
+    CHECK_EQ(virt.totalBytes, rawLen);
+    CHECK_EQ(memcmp(&virt, &g_dw.map, sizeof(virt)), 0);
+
+    /* Scatter the image file across a synthetic disk, so that
+       composition has something to do over the narrowed map. */
+    diskBytes = 2u * len + 3u * 65536u;
+    disk = (uint8_t *)calloc(diskBytes, 1);
+    got  = (uint8_t *)malloc(rawLen);
+    if (!disk || !got) {
+        free(disk); free(got); free(image); free(raw);
+        return;
+    }
+
+    memset(&host, 0, sizeof(host));
+    memcpy(disk + len + 65536u, image, 1024u);
+    host.extent[0].fileOffset   = 0;
+    host.extent[0].byteCount    = 1024u;
+    host.extent[0].deviceOffset = len + 65536u;
+    memcpy(disk + 4096u, image + 1024u, len - 1024u);
+    host.extent[1].fileOffset   = 1024u;
+    host.extent[1].byteCount    = len - 1024u;
+    host.extent[1].deviceOffset = 4096u;
+    host.count      = 2;
+    host.totalBytes = len;
+
+    CHECK_EQ(mm_compose_map(&virt, &host, &composed), kMMOk);
+    CHECK_EQ(composed.totalBytes, rawLen);
+
+    nd.data = disk; nd.bytes = diskBytes;
+    dev.ctx         = &nd;
+    dev.blockSize   = 512;
+    dev.blockCount  = diskBytes / 512u;
+    dev.readBlocks  = ndif_disk_read;
+    dev.writeBlocks = NULL;
+
+    volBytes = composed.totalBytes;
+    memset(got, 0xA5, rawLen);
+
+    for (i = 0; i < volBytes / 512u; i += 3u) {
+        uint32_t blocks = (volBytes / 512u - i < 3u)
+                        ? volBytes / 512u - i : 3u;
+
+        CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, i, blocks,
+                                  got + i * 512u, bounce, sizeof(bounce)),
+                 kMMOk);
+    }
+    CHECK_EQ(memcmp(got, raw, rawLen), 0);
+
+    /* And the first block on its own, because it is the one the window
+       moved: a partition that began a chunk too early would still match
+       everywhere else. */
+    memset(got, 0xA5, 512);
+    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, 0, 1, got,
+                              bounce, sizeof(bounce)), kMMOk);
+    CHECK_EQ(memcmp(got, raw, 512), 0);
+
+    free(disk); free(got); free(image); free(raw);
+}
+
+void test_ndif_partitioned(void)
+{
+    MMImageInfo        info;
+    static MMExtentMap map;
+    uint8_t            scratch[MM_SCRATCH_MIN];
+    uint8_t           *image;
+    uint32_t           len;
+    MemImage           img;
+    MMReader           r;
+
+    if (!fixture_exists("ndif_apm_hfs.bin") || !fixture_exists("hfs_800k.img"))
+        return;
+
+    /* The partition begins at block 64 of the disk in both, which is
+       inside a fill extent in one and inside a stored one in the other. */
+    ndif_partition_trip("ndif_apm_hfs.bin", 64u * 512u);
+    ndif_partition_trip("ndif_apm_driver.bin", 64u * 512u);
+
+    /*
+     * A disk with nothing on it worth presenting keeps the refusal, and
+     * keeps its name: this says something about the disk rather than
+     * about the format, which is why it survived the format becoming
+     * mountable.
+     */
+    CHECK_EQ(detect_fixture("ndif_apm_nofs.bin", &info, NULL),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFPartitioned);
+    CHECK_EQ(info.hasPartitionMap, 1);
+    CHECK(strlen(mm_format_text(info.refused)) > 0);
+    /* And no second line, because there is nothing for the user to do
+       about a disk with no partition on it worth presenting. */
+    CHECK_STR(mm_format_hint_text(info.refused), "");
+
+    /*
+     * And the window a mount will not apply.  These are the rows that
+     * could reach mm_build_map_ndif after the file underneath them
+     * changed: a disk that came back a different length, a window that
+     * starts where no block does, and one that runs off the end.  Each
+     * is an error and none of them is a shorter volume.
+     */
+    image = fixture_load("ndif_apm_hfs.bin", &len);
+    if (!image)
+        return;
+    img.data = image; img.len = len; img.reads = 0;
+    mem_reader(&img, &r);
+    CHECK_EQ(mm_detect(&r, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+
+    {
+        MMImageInfo bad = info;
+
+        bad.ndifVolumeBytes += 512u;
+        CHECK_EQ(mm_build_map_ndif(&bad, &r, scratch, sizeof(scratch), &map),
+                 kMMErrCorrupt);
+
+        bad = info;
+        bad.windowStart += 100u;
+        CHECK_EQ(mm_build_map_ndif(&bad, &r, scratch, sizeof(scratch), &map),
+                 kMMErrParam);
+
+        bad = info;
+        bad.payloadBytes = bad.ndifVolumeBytes;
+        CHECK_EQ(mm_build_map_ndif(&bad, &r, scratch, sizeof(scratch), &map),
+                 kMMErrRange);
+    }
+    free(image);
+}

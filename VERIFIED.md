@@ -1343,6 +1343,53 @@ volume is mounted behind it.  What opens a file on an NDIF volume is
 MMProbe, which has no Finder in it at all, and did: `Read Me`, and the
 two root items of Apple's.
 
+### An NDIF of a partitioned disk, at the floor
+
+The same container with the one thing inside it that was not followed:
+an Apple Partition Map, read *through* the chunk map and then cut out of
+it by `mm_map_window`.  Two runs of `tools/vmac/probe.py`, System 6.0.8
+on a Macintosh Plus with 1 MB, both mounting and reading the volume.
+
+| run | where the partition starts | file bytes | extents | gaps | gap edges | result |
+|---|---|---|---|---|---|---|
+| `ndif_apm_hfs.bin` | inside a **fill** extent | 6400 | 8 | 4 | 11 | `Test Volume`, 1570 blocks, `Read Me` read back |
+| `ndif_apm_driver.bin` | inside a **stored** extent | 38656 | 7 | 3 | 9 | the same volume, the same file |
+
+**`volume blocks 1600` is the number that says the window landed.**  The
+disk in both files is 64 blocks of map, driver or free space and then the
+1600 of the volume; a map that had not been narrowed would have mounted
+all 1664, and one narrowed by a chunk would have mounted 1600 of the
+wrong blocks.  What says it is the RIGHT 1600 is
+`MacMount 800K HFS fixture.` coming back out of `Read Me`, and `map
+agrees with the disk` over 62 sampled blocks and every gap edge.
+
+**The two fixtures are one difference on purpose.**  In the first, the 61
+empty blocks in front of the volume run straight into its boot blocks, so
+the cut falls inside an extent that has no address at all; in the second
+those blocks hold a driver partition's bytes, so the first stored chunk
+covers the map, the driver and the start of the volume and the cut has to
+be WALKED to — payload bytes plus a gap for every boundary crossed.  The
+second is the one that could have gone wrong quietly: an address copied
+rather than walked mounts a volume 32 KB early, and `Read Me` would have
+been unreadable rather than absent.
+
+**What the machine did not pay.**  `.MacMount` is unchanged **byte for
+byte** — 6531 before and after, because nothing in driver context
+narrows anything: the window is applied at capture time, in application
+context, and `--gc-sections` leaves `mm_map_window` out of the `DRVR`
+entirely.  The panel's code resource grew 802 bytes, 49670 to 50472,
+which is the Control Panel's own space and not the system heap
+(decision 43).
+
+**On the host, every byte rather than 62 blocks.**  `ndifpart` composes
+each fixture over a host file in two runs and compares all 819200 bytes
+of the exposed volume against `hfs_800k.img`, and `window` checks
+`mm_map_window` against the map it was cut from over every one of the
+2080 legal windows of a 64-block map — flat and 2352-framed, with a fill
+extent in the middle of each — and byte by byte over the ones that cross
+a seam.  A real partitioned NDIF is what nobody here has
+(`OPEN_ITEMS.md` §2.25).
+
 ## The control panel
 
 `make maccdev`, on a Macintosh Plus booted with the Finder and driven by

@@ -229,27 +229,22 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.25 An NDIF of a partitioned disk is refused rather than opened
+### 2.25 No real NDIF of a partitioned disk
 
-An uncompressed NDIF mounts, and its partition map is the one thing
-inside one that is not followed.
+A chunk map is narrowed to a partition by `mm_map_window` and mounts, at
+the floor, from a fixture. What there is no sample of is somebody else's:
+every NDIF in `fixtures/real` is of a floppy, which is what Disk Copy 6
+was mostly for, so the layout of a partitioned one — how a real writer
+chunks the map, the drivers and the volume — is ours rather than Apple's.
 
-**Why it is refused rather than wrong.** Choosing a partition moves
-`payloadOffset` and rebuilds the container as a single flat extent, which
-is right for every container whose map is one extent and throws the chunk
-table away for the one whose map is not. So `detect_body` does not ask
-the question of an NDIF at all, and asks it afterwards only to NAME the
-answer: `kMMFormatNDIFPartitioned`, "Disk Copy 6 image of a partitioned
-disk", rather than a volume with no file system in it.
+*What makes the fixtures worth more than the hand that built them* is
+what they are compared against: the partition IS `hfs_800k.img`, a volume
+hfsutils wrote, read back byte for byte through the driver's own path. A
+window off by a chunk fails that. What it cannot catch is a chunking
+convention nobody here thought of.
 
-*What would close it* is narrowing a multi-extent map to a byte window —
-cutting the extents that straddle the ends, dropping the ones outside,
-and carrying the skew on the first survivor. That is a general operation
-the cue sheet's window would also have used, and it is perhaps fifty
-lines in `src/mm_map.c`. What stops it being written today is that
-nothing has one to test against: every NDIF here is of a floppy, which is
-what Disk Copy 6 was for, and a synthetic one would be a test of the hand
-that built it (`check-against-the-real-corpus`).
+*What would close it* is one real uncompressed NDIF of a partitioned
+disk, in `tools/get_real_samples.py` by URL and SHA-256.
 
 ### 2.24 A volume that spans more than one track
 

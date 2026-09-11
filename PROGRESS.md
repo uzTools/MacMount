@@ -3715,3 +3715,79 @@ measurement that could have gone red, since the three files are one ISO
 framed three ways and a wrong framing produces legible garbage rather
 than an error.  `.MacMount` is unchanged byte for byte; the panel's code
 resource grew 128 bytes.  `VERIFIED.md` has the tables.
+
+## M89 — the map cut to a window, and the disk that opens
+
+**An image may carry an Apple Partition Map, in which case we expose one
+partition and not the whole file — and that had one exception.**  A flat
+container says where a partition begins by moving `payloadOffset` and
+`payloadSkew` and rebuilding its single extent, which is the narrowing
+for every container whose map is one extent and throws the chunk table
+away for the one whose map is not.  So an NDIF of a partitioned disk was
+refused by name: `kMMFormatNDIFPartitioned`, after `detect_body` had read
+the partition map through the chunk map for the sole purpose of naming
+what it would not do.
+
+**What closes it is `mm_map_window`** — narrow a map to `[start, start +
+count)` of the volume it describes, in place.  Extents outside the window
+go, the ones that straddle its ends are cut, and the survivor at the
+front is *walked to* rather than moved: its new address is
+`mm_map_locate`'s own formula at the byte the window opens on, and what
+is left over inside the payload becomes its skew.  A fill extent has no
+address, so the only thing a window can do to one is make it shorter.
+Sixty lines, and the shape is decision 20's — the map learned to be
+addressed from somewhere else rather than acquiring a structure beside
+it.
+
+**In place, because the alternative is 1.3 KB of the caller's working
+memory** to hold a copy of something about to be thrown away
+(decision 42).  Each entry is read into a local before the slot it came
+from is written, which is what makes the identity window — every NDIF
+that is not of a partitioned disk — hand back the map it was given.
+
+**The window is WRITTEN DOWN, and that is the half that is not
+arithmetic.**  Mount captures again (decision 40): the panel keeps where
+a file is and compiles the resource from scratch every time, so
+detection's answer is only useful if the mount arrives at the same map.
+So `MMImageInfo` gains `windowStart` — volume bytes, the only unit a
+chunk map and a partition map share — and `mm_build_map_ndif` applies it
+unconditionally rather than behind a test, since a branch there is a
+second way for a mount to disagree with its row.  It gains
+`ndifVolumeBytes` with it: the window is a pair of offsets with nothing
+in them to notice that the chunks have moved, so **the disk is identified
+before it is cut**.  `mm_build_map` refuses a non-zero `windowStart`
+outright, because the flat path cannot honour one and a window silently
+dropped is a whole disk mounted as a partition.
+
+**The refusal stayed and was retitled.**  `kMMFormatNDIFPartitioned` is
+now the disk whose map holds only drivers and free space — "Disk Copy 6
+image: no partition to mount" rather than "…of a partitioned disk", which
+was a statement about the format and stopped being true.  It had never
+been tested; it is now, by a fixture built to hold nothing.
+
+**Three fixtures, and the pair of them is one difference on purpose.**
+`ndif_apm_hfs.bin` puts the partition behind 61 empty blocks that run
+into the volume's own boot blocks, so the cut lands inside a FILL extent;
+`ndif_apm_driver.bin` fills those blocks with a driver partition's bytes,
+so the first stored chunk covers the map, the driver and the start of the
+volume and the cut lands part-way through a STORED one — the half that
+goes wrong quietly, since an address copied rather than walked mounts a
+volume 32 KB early and reads garbage that looks like a volume.
+
+**Both mounted on a Macintosh Plus at the 1 MB floor**, System 6.0.8:
+1600 volume blocks out of the 1664 the disk has, `Test Volume`, `Read Me`,
+and `MacMount 800K HFS fixture.` read back through the File Manager.
+`.MacMount` is unchanged **byte for byte** at 6531 — the window is
+applied at capture time in application context, and `--gc-sections`
+leaves `mm_map_window` out of the `DRVR` altogether.  The panel's code
+resource grew 802 bytes.
+
+**And the tests target the cut rather than the average** (decision 24).
+`window` checks the narrowed map against the map it came from over every
+one of the 2080 legal windows of a 64-block map — flat and 2352-framed,
+with a fill extent in the middle of each — and byte by byte over the ones
+that cross a seam; `ndifpart` reads all 819200 bytes of each fixture's
+exposed volume back through the driver's own path and compares them with
+`hfs_800k.img`.  Both fixtures are ours: no real NDIF of a partitioned
+disk exists in the corpus, which is `OPEN_ITEMS.md` §2.25 and the one
+thing these runs cannot say.

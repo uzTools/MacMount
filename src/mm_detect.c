@@ -914,6 +914,9 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
     info->ndifMapOffset = mapAt;
     info->ndifMapBytes  = mapBytes;
     info->ndifDataBytes = avail;
+    /* The whole disk, before anything narrows it to a partition, which is
+       what the mount compares its own compilation against. */
+    info->ndifVolumeBytes = map->totalBytes;
     info->ndifMapInDataFork = (uint8_t)(inDataFork ? 1 : 0);
     return kMMOk;
 }
@@ -1107,6 +1110,48 @@ static MMWriteDenial write_denial(const MMImageInfo *info)
     }
 }
 
+/*
+ * Where a partition entry says its bytes are, in volume bytes, and
+ * clamped to what the image actually holds.
+ *
+ * The clamp is the conservative direction and the only one available: a
+ * partition that runs past the end of the image is a disk we have only
+ * part of, and exposing the part we have is what every other window here
+ * does.  What refuses the case that matters — a volume whose own idea of
+ * its length does not fit — is the fsBytes check at the foot of
+ * detect_body, which is decision 19 and is not this.
+ *
+ * The multiplications are bounded before they are made.  A partition map
+ * is somebody else's file and a start block near 2^32 would otherwise
+ * wrap to a plausible small offset, which is a window into the wrong part
+ * of the disk rather than a refusal.
+ */
+static MMStatus partition_window(const MMPartitionMap *pm, uint16_t index,
+                                 uint32_t volBytes,
+                                 uint32_t *startBytes, uint32_t *lenBytes)
+{
+    const MMPartition *p     = &pm->part[index];
+    uint32_t           limit = MM_MAX_IMAGE_BYTES / pm->deviceBlockSize;
+    uint32_t           start, len;
+
+    if (p->startBlock > limit || p->blockCount > limit)
+        return kMMErrCorrupt;
+
+    start = p->startBlock * (uint32_t)pm->deviceBlockSize;
+    len   = p->blockCount * (uint32_t)pm->deviceBlockSize;
+
+    if (start >= volBytes)
+        return kMMErrCorrupt;
+    if (len > volBytes - start)
+        len = volBytes - start;
+    if (len == 0)
+        return kMMErrCorrupt;
+
+    *startBytes = start;
+    *lenBytes   = len;
+    return kMMOk;
+}
+
 /* ------------------------------------------------------------------ */
 
 /*
@@ -1245,19 +1290,50 @@ static MMStatus detect_body(const MMReader *r, const MMReader *rsrc,
     info->denial = write_denial(info);
 
     /*
-     * An NDIF of a partitioned disk, named rather than reported as an
-     * image with nothing in it.  The partition map is read through the
-     * chunk map, which is the only way it could be found at all, and it
-     * is asked only once the file system probe has come back with
+     * An NDIF of a partitioned disk.  The partition map is read through
+     * the chunk map, which is the only way it could be found at all, and
+     * it is asked only once the file system probe has come back with
      * nothing: a Disk Copy image of a floppy has no map and must not pay
      * a read for the question.
+     *
+     * What happens then is what happens above for a flat container, by a
+     * different route to the same place.  A flat container's window is
+     * applied by re-pointing its one extent; a chunk map has to be cut,
+     * and mm_map_window is the cut.  The refusal that used to be the
+     * whole of this branch is what is left when there is nothing in the
+     * map worth exposing — which is a statement about the disk rather
+     * than about the format, and is why it kept its name.
      */
     if (isNdif && info->fs == kMMFSUnknown
         && read_partition_map(r, map, buf, pm) == kMMOk) {
+        uint32_t startBytes, lenBytes;
+        uint16_t chosen;
+
         info->hasPartitionMap = 1;
         info->partCount       = pm->count;
-        info->refused         = kMMFormatNDIFPartitioned;
-        return kMMErrUnsupported;
+
+        if (mm_apm_choose(pm, &chosen) == kMMOk
+            && partition_window(pm, chosen, map->totalBytes,
+                                &startBytes, &lenBytes) == kMMOk
+            && mm_map_window(map, startBytes, lenBytes) == kMMOk) {
+            /*
+             * And the window is WRITTEN DOWN, because the mount compiles
+             * the resource again from scratch (decision 40) and has to
+             * arrive at this same map.  payloadBytes is the length in
+             * both, so what is added here is only where it starts.
+             */
+            info->partIndex    = chosen;
+            info->windowStart  = startBytes;
+            info->payloadBytes = map->totalBytes;
+
+            probe_filesystems(r, map, buf, info);
+            info->denial = write_denial(info);
+        }
+
+        if (info->fs == kMMFSUnknown) {
+            info->refused = kMMFormatNDIFPartitioned;
+            return kMMErrUnsupported;
+        }
     }
 
     /*

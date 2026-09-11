@@ -396,14 +396,26 @@ MMStatus mm_build_map_ndif(const MMImageInfo *info, const MMReader *rsrc,
         return st;
 
     /*
-     * And the volume is required to be the one detection found.  It is
-     * the same resource read the same way, so the two can only differ if
-     * the file changed underneath — and a volume that came back a
-     * different length is a row describing one image and a mount serving
-     * another.
+     * And the DISK is required to be the one detection found.  It is the
+     * same resource read the same way, so the two can only differ if the
+     * file changed underneath — and a disk that came back a different
+     * length is a row describing one image and a mount serving another.
+     *
+     * It is the whole disk that is compared and not the volume, because
+     * of what comes next: the window below is a pair of volume offsets
+     * with nothing in them to notice that the chunks have moved, so the
+     * thing it is applied to has to be identified before it is cut.
      */
-    if (map->totalBytes != info->payloadBytes)
+    if (map->totalBytes != info->ndifVolumeBytes)
         return kMMErrCorrupt;
 
-    return kMMOk;
+    /*
+     * The window, which is the whole disk for every NDIF that is not of a
+     * partitioned one: windowStart is 0, payloadBytes is what was just
+     * compared, and mm_map_window hands back the map it was given.  Asked
+     * unconditionally rather than behind a test for a partition, because
+     * a branch here is a second way for a mount to disagree with the row
+     * that detection wrote.
+     */
+    return mm_map_window(map, info->windowStart, info->payloadBytes);
 }

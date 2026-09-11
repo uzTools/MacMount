@@ -32,6 +32,17 @@ MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
     if (info->container == kMMContainerNDIF)
         return kMMErrUnsupported;
 
+    /*
+     * And a window this path cannot apply.  A flat container's window is
+     * payloadOffset and payloadSkew — the extent below IS the narrowing —
+     * so nothing here reads windowStart, and a caller that has set one is
+     * expecting a partition and would be handed the whole disk.  Said
+     * here rather than trusted to the callers, because the two ways of
+     * saying where a volume starts must never both be believed at once.
+     */
+    if (info->windowStart != 0)
+        return kMMErrParam;
+
     if (info->dataLength == 0 || (info->dataLength % MM_VBLOCK_BYTES) != 0)
         return kMMErrParam;
     if (info->sectorSize == 0
@@ -258,6 +269,107 @@ MMStatus mm_map_validate(const MMExtentMap *map)
         return kMMErrCorrupt;
 
     return kMMOk;
+}
+
+/*
+ * Narrow a map to [start, start + count) of the volume it describes.
+ *
+ * Every extent that survives keeps its geometry and moves: what changes
+ * is where it begins.  For an extent the window opens part-way through,
+ * that is mm_map_locate's own address formula evaluated at the byte the
+ * window starts on — walk the skipped payload bytes, and step over the
+ * sync, header and ECC at every payload boundary crossed on the way —
+ * and the leftover position inside the payload becomes the new skew.
+ * Which is to say the result is the same map, addressed from somewhere
+ * else, and not a description of it.
+ *
+ * A fill extent is cut by its length alone.  It names no bytes of any
+ * file, so there is no address to move, and the whole of what a window
+ * can do to one is make it shorter.
+ *
+ * The tail is zeroed rather than left where it was.  An MMExtentMap is
+ * copied whole by everything that carries one, and an entry past count
+ * that still holds a live-looking address is the sort of thing that
+ * mounts for six milestones and then serves somebody else's blocks.
+ */
+MMStatus mm_map_window(MMExtentMap *map, uint32_t start, uint32_t count)
+{
+    uint32_t i, w = 0, total = 0, had;
+    MMStatus st;
+
+    if (!map)
+        return kMMErrParam;
+
+    /* Validated before a field of it is read, because everything below
+       trusts the geometry: the divisions by dataLength, the contiguity
+       the window walk assumes, and the bound on every address. */
+    st = mm_map_validate(map);
+    if (st != kMMOk)
+        return st;
+
+    if (count == 0)
+        return kMMErrParam;
+    if ((start % MM_VBLOCK_BYTES) != 0 || (count % MM_VBLOCK_BYTES) != 0)
+        return kMMErrParam;
+    if (start >= map->totalBytes)
+        return kMMErrRange;
+    if (count > map->totalBytes - start)
+        return kMMErrRange;
+
+    had = map->count;
+
+    for (i = 0; i < had; i++) {
+        /* A copy, because the entry being written may be the entry being
+           read: w is never ahead of i, and at the first extent it is the
+           same slot. */
+        VExtent  e = map->extent[i];
+        uint32_t skip, take, avail;
+
+        if (e.virtOffset + e.byteCount <= start)
+            continue;                       /* before the window          */
+        if (e.virtOffset >= start + count)
+            break;                          /* past it, and so is the rest */
+
+        skip  = (e.virtOffset < start) ? start - e.virtOffset : 0;
+        avail = e.byteCount - skip;
+        take  = (start + count) - (e.virtOffset + skip);
+        if (take > avail)
+            take = avail;
+
+        if (!mm_extent_is_fill(&e)) {
+            uint32_t abs = (uint32_t)e.sectorSkew + skip;
+
+            e.fileOffset += skip
+                          + (abs / e.dataLength)
+                            * (uint32_t)(e.sectorSize - e.dataLength);
+            /* A flat extent has no gaps for a skew to sit in front of,
+               and mm_map_validate requires it to say so. */
+            e.sectorSkew = (uint16_t)(extent_is_flat(&e)
+                                      ? 0u : abs % e.dataLength);
+        }
+
+        e.virtOffset = (e.virtOffset + skip) - start;
+        e.byteCount  = take;
+
+        map->extent[w] = e;
+        w++;
+        total += take;
+    }
+
+    /* Neither can happen against a map that has just validated: the
+       extents are contiguous and cover totalBytes, and the window is
+       inside it.  Said anyway, because what is downstream of a wrong
+       answer here is the driver. */
+    if (w == 0 || total != count)
+        return kMMErrCorrupt;
+
+    for (i = w; i < had; i++)
+        mm_zero(&map->extent[i], (uint32_t)sizeof(map->extent[i]));
+
+    map->count      = w;
+    map->totalBytes = total;
+
+    return mm_map_validate(map);
 }
 
 void mm_map_ref(const MMExtentMap *map, MMMapRef *out)
