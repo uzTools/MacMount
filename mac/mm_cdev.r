@@ -366,7 +366,7 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
  * the only item that is.
  */
 resource 'ALRT' (4065, "MacMount says", purgeable) {
-    {100, 96, 232, 416},
+    {100, 96, 248, 416},
     4065,
     { OK, visible, silent;
       OK, visible, silent;
@@ -384,13 +384,20 @@ resource 'ALRT' (4065, "MacMount says", purgeable) {
 
 resource 'DITL' (4065, "MacMount says", purgeable) {
     {
-    /*  1 */ {100, 240, 120, 300}, Button    { enabled,  "OK" },
+    /*  1 */ {116, 240, 136, 300}, Button    { enabled,  "OK" },
     /*
-     * Four lines for the sentence, because the longest of them is eighty
-     * characters and a StaticText box that is too short does not truncate
-     * — it wraps and draws nothing after the wrap (MACOS-NOTES.md).
+     * Four lines for the sentence, and FOUR LINES IS 64 PIXELS.  A
+     * StaticText box that is too short does not truncate — it wraps and
+     * draws nothing after the wrap (MACOS-NOTES.md) — and this box was
+     * 52 pixels while its comment said four lines, which is 13 pixels a
+     * line.  The Dialog Manager draws the system font, Chicago 12, at
+     * **16 pixels a line**, so 52 was three lines and a sliver of the
+     * fourth.  Nothing noticed until a refusal needed all four: the
+     * compressed Disk Copy 6 sentence stopped at "and that" and the word
+     * "mounts." was a row of grey pixels above the path line, on a
+     * Macintosh Plus under 6.0.8 (VERIFIED.md).
      */
-    /*  2 */ { 10,  20,  62, 300}, StaticText{ disabled, "^0" },
+    /*  2 */ { 10,  20,  74, 300}, StaticText{ disabled, "^0" },
     /*
      * Two lines for the path, and that is not spare room.  A dialog draws
      * in the SYSTEM font — Chicago 12, not the panel's Geneva 9 — so
@@ -398,9 +405,11 @@ resource 'DITL' (4065, "MacMount says", purgeable) {
      * pixels in a 280-pixel box.  In one line it wrapped and the tail was
      * never drawn: the box said "...2K" and stopped, which is the failure
      * MACOS-NOTES.md describes, met again inside the box that exists to
-     * report failures.
+     * report failures.  Two lines is 32 pixels for the same reason the
+     * item above is 64: it was 28, which drew both lines with the
+     * descenders of the second one cut off.
      */
-    /*  3 */ { 64,  20,  92, 300}, StaticText{ disabled, "^1" }
+    /*  3 */ { 76,  20, 108, 300}, StaticText{ disabled, "^1" }
     }
 };
 
@@ -420,12 +429,13 @@ resource 'DITL' (4065, "MacMount says", purgeable) {
  * one when the driver has lines, 4065 when it has not.  Two resources
  * cost bytes in a file; a box that is the wrong size costs every message.
  *
- * The rectangle is 184 tall against 4065's 132, and it is placed the same
+ * The rectangle is 212 tall against 4065's 148, and it is placed the same
  * way — global coordinates on a 512 by 342 screen, so the bottom edge
- * lands at 284 on a Macintosh Plus with room to spare.
+ * lands at 312 on a Macintosh Plus, which leaves 30 pixels under it.
+ * Both grew by the same 16 pixels a line the sentence item did.
  */
 resource 'ALRT' (4066, "MacMount says, with the log", purgeable) {
-    {100, 96, 284, 416},
+    {100, 96, 312, 416},
     4066,
     { OK, visible, silent;
       OK, visible, silent;
@@ -436,9 +446,9 @@ resource 'ALRT' (4066, "MacMount says, with the log", purgeable) {
 
 resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
     {
-    /*  1 */ {152, 240, 172, 300}, Button    { enabled,  "OK" },
-    /*  2 */ { 10,  20,  62, 300}, StaticText{ disabled, "^0" },
-    /*  3 */ { 64,  20,  92, 300}, StaticText{ disabled, "^1" },
+    /*  1 */ {180, 240, 200, 300}, Button    { enabled,  "OK" },
+    /*  2 */ { 10,  20,  74, 300}, StaticText{ disabled, "^0" },
+    /*  3 */ { 76,  20, 108, 300}, StaticText{ disabled, "^1" },
     /*
      * The log, four lines of it, and the events are joined with "; "
      * rather than broken by hand: a StaticText wraps on spaces by
@@ -447,7 +457,7 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
      * than three short events need, which is the margin that failure
      * mode asks for.
      */
-    /*  4 */ { 94,  20, 146, 300}, StaticText{ disabled, "^2" }
+    /*  4 */ {110,  20, 174, 300}, StaticText{ disabled, "^2" }
     }
 };
 

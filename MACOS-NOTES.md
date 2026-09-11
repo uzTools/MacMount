@@ -508,6 +508,20 @@ check that the unbreakable part fits within one line by itself, because a
 word longer than the box wraps forever and no number of lines saves it.
 *Where:* `mac/mm_cdev.r`, the `DITL`; `tests/unit_text.c`.
 
+**A LINE OF THE SYSTEM FONT IS 16 PIXELS, and a box sized at 13 loses
+one silently.** The same failure came back through the height rather
+than the width. `ALRT` 4065's sentence item was 52 pixels with a comment
+saying four lines — which is 13 a line, and the Dialog Manager draws
+Chicago 12 at 16 — so it was three lines and a four-pixel sliver of the
+fourth. It survived for a year because no message had needed the fourth
+line: the compressed Disk Copy 6 refusal is the first at 121 characters,
+and on a Macintosh Plus under 6.0.8 it stopped at "and that" with
+"mounts." showing as a row of grey pixels above the path line
+(`VERIFIED.md`). *What to do:* count 16 pixels a line for anything the
+Dialog Manager draws, and photograph the longest string rather than the
+usual one — this is invisible until the wrap reaches the last line the
+box has.
+
 ### The original Time Manager passes nothing to its task
 
 A1-holds-the-task-record is the **revised** Time Manager, System 7. The
