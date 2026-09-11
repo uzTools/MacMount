@@ -75,7 +75,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
 | a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
-| a real UNCOMPRESSED self-mounting image, somebody else's: one stored chunk, one extent | ✓ | ✓ | — | · |
+| a real UNCOMPRESSED self-mounting image, somebody else's: one stored chunk, one extent | ✓ | ✓ | — | ✓ mounted and read |
 | an NDIF cut into SEGMENTS: one volume out of three files | ✓ | ✓ | ✓ | ✓ and 7.0.1 |
 | a segmented image mounted, put away, and mounted again in the freed slot | — | — | — | ✓ 7.0.1 |
 | a 'bcm#' read, and a set gathered by its identifier and not by name | ✓ | ✓ | ✓ | ✓ |
@@ -1556,12 +1556,70 @@ it is checked in `tests/unit_detect.c` and nowhere else.
 
 **And `smi_800k.bin` is ours**: its chunk table is this repository's, and
 its resource fork is built to a shape measured off Apple's sixty rather
-than invented.  *The corpus does have an uncompressed SMI now* —
-`fixtures/real/RadiusWare3.4.1.smi.bin`, one stored chunk of 2880
-sectors, detected and compiled to a single extent in
-`tests/unit_detect.c` — but only on the host and under qemu.  **No
-Macintosh has mounted an SMI somebody else wrote**, which is the half a
-panel run would close.
+than invented.  What a disk nobody here authored says is the section
+below.
+
+### Somebody else's self-mounting image, mounted at the floor
+
+`fixtures/real/RadiusWare3.4.1.smi.bin` — Radius's installer floppy, an
+SMI whose block map somebody else wrote, on a **Macintosh Plus at 1 MB
+under System 6.0.8**.  Both harnesses, one image, and they answer
+different questions.
+
+**MMProbe, the oracle** (`tools/vmac/probe.py --image … --unwrap`):
+
+| | |
+|---|---|
+| file bytes / host runs | 1474560 / 1 |
+| composed extents | **1** — one stored chunk, no gaps, no seams, no skew |
+| volume blocks | 2880 |
+| blocks compared, map agrees with the disk | 63, yes |
+| mounted | `RadiusWare v3.4.1`, vRefNum −3, 2830 blocks on it |
+| root items listed | `README`, `PhotoEngine README`, two Japanese-named files, `Desktop` |
+| read through the mounted volume | `RadiusWare 3.4.1 Software` |
+| async block 1800 | `ioActCount` 512, 0 mismatches, paths inline 15, deferred 0 |
+| result | **mounted and read** |
+
+*The file read back is the check that matters*, because a mount that
+lists a directory can still be serving the wrong bytes.  `hcopy` off the
+same image on Linux gives `RadiusWare 3.4.1 Software\rI` for the first 27
+bytes of `README`; the Plus drew the same 27 bytes.
+
+*And the probe had to learn one name to do it.*  It tries `Read Me`,
+`README.TXT` and `README.TXT;1` — the names OUR fixtures and an ISO 9660
+translator use — and this disk calls it `README`, so the first run said
+`open Read Me -43` and proved only the mount.  A real disk's file names
+are not ours to choose, which is what the list in `probe_read_file` is
+for; the fourth entry is that lesson.
+
+**The panel, with the Finder resident** (`tools/vmac/panel.py --image …
+--until mount`), which is the half a probe cannot show:
+
+- The row reads **`MacBinary, Disk Copy 6, uncompressed, HFS, 1.4M`** —
+  no mention of a self-mounting image anywhere, because it is not a
+  container of its own and the panel has nothing extra to say about one.
+- Mount, and the Finder opens the volume: **`RadiusWare v3.4.1`, 6 items,
+  1,084K in disk, 332K available**, with `README`, `PhotoEngine README`,
+  `Radius Software`, `Thunder IV ROM Updater1.2.3` and the two
+  Japanese-named files drawn by name.  The volume icon is padlocked and
+  the tick box reads Locked.
+- **The file went on the disk as MacBinary and stayed that way**, which
+  the probe run deliberately did not do: `--unwrap` gives the probe a
+  two-fork file, the panel run gives the machine the wrapper, and the
+  `'bcem'` was found inside it either way.
+
+**What this closes is the mounting half of the SMI work.**
+`fixtures/smi_800k.bin` has mounted at the floor since M92 and its chunk
+table is this repository's; this is the first time a Macintosh has put up
+a volume out of an SMI written by somebody who never heard of this
+program.  It is also the case the format is worth most in: an SMI needs
+System 7 to run itself, so a Plus under 6.0.8 cannot open the file by any
+other means.
+
+**Still never on a screen: the REFUSAL.**
+`fixtures/real/NetBootDriveUnmount1.1.smi.bin` is compressed like all 60
+of Apple's that were asked, and `kMMFormatNDIFCompressed` is checked in
+`tests/unit_detect.c` and nowhere else.
 
 ### An NDIF of a partitioned disk, at the floor
 
@@ -4401,16 +4459,13 @@ one that never greyed it would have left the alert in shot 11, and shot
   disc, which is evidence that it happens and no measure of how often.
   The format reading is not affected either way — a chunk chain says
   nothing about what file system is in the track.
-- **A self-mounting image that somebody else wrote, on a Macintosh.**
-  `fixtures/smi_800k.bin` mounts at the floor (above) and its chunk table
-  is this repository's. There IS a real uncompressed one in the corpus
-  now — `fixtures/real/RadiusWare3.4.1.smi.bin`, Radius's installer
-  floppy, one stored chunk — and nothing has put it on a screen: it is
-  checked in `tests/unit_detect.c` and nowhere else. The other real
-  sample, `fixtures/real/NetBootDriveUnmount1.1.smi.bin`, is compressed
-  like all 60 of Apple's that were asked, so what it pins is the refusal,
-  and that has never been read off a screen either. **A panel run at the
-  floor is what closes both halves**, and it is one run.
+- **A self-mounting image REFUSED on a Macintosh.** Mounting one
+  somebody else wrote is done — `RadiusWare3.4.1.smi.bin`, at the floor,
+  by the probe and by the panel (above). What no machine has been shown
+  is the other answer: `fixtures/real/NetBootDriveUnmount1.1.smi.bin` is
+  compressed like all 60 of Apple's that were asked, and
+  `kMMFormatNDIFCompressed` is checked in `tests/unit_detect.c` and
+  nowhere else. One panel run with that file closes it.
 - **Real hardware.** Three emulators, no metal.
 - **A completion arriving from a real interrupt on a 68000.** The
   interrupt half is measured on Mac OS 9.2.2 and Apple's `.AppleCD`

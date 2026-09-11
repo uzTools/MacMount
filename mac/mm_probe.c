@@ -1681,16 +1681,21 @@ static void probe_read_file(short volRef)
         short          inner = 0;
         static char    text[64];
         long           want = 27;
-        const unsigned char *names[3];
+        const unsigned char *names[4];
         short          which;
         OSErr          e;
 
         names[0] = (const unsigned char *)"\pRead Me";
         names[1] = (const unsigned char *)"\pREADME.TXT";
         names[2] = (const unsigned char *)"\pREADME.TXT;1";
+        /* And the spelling a real disk uses, which is why this is a list
+           at all: Radius's installer floppy calls it README, and against
+           a volume nobody here authored a run that opens nothing proves
+           the mount and not the reading. */
+        names[3] = (const unsigned char *)"\pREADME";
 
         e = fnfErr;
-        for (which = 0; which < 3 && e != noErr; which++) {
+        for (which = 0; which < 4 && e != noErr; which++) {
             pb.ioParam.ioCompletion = 0;
             pb.ioParam.ioNamePtr    = (StringPtr)names[which];
             pb.ioParam.ioVRefNum    = volRef;
