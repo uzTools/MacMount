@@ -247,6 +247,7 @@ now.
 
 | | **MacMount** † | Disk Copy 6 | ShrinkWrap | Toast | Virtual CD | MountImage | | macOS ‡ | DAEMON Tools ¶ | WinCDEmu ¶ |
 |---|---|---|---|---|---|---|---|---|---|---|
+| **runs on** | 6.0.8–9.2.2 | 7.0.1–9.2.2 | 7.1.1–9.2.2 | 7.5.1–9.2.2 | 7.0–9.2.2 | 4.1–7.6.1 | | 11–26 | Win 7–11 | Win XP–11 |
 | raw floppy image — `.dsk`, `.img` | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | | ✅ | ❌ | ❌ |
 | 524-byte tagged floppy dump | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ❌ | ❌ |
 | Disk Copy 4.2 | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | | ❌ | ❌ | ❌ |
@@ -268,6 +269,13 @@ now.
 | CloneCD `.ccd`, Alcohol `.mds`/`.mdf` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
 | `.isz`, `.daa`, `.uif` ◆ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ❌ |
 | UDF disc | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ✅ | ✅ | ✅ |
+
+**The first row is the System each one runs on, and it is the maker's
+own number.** Two of the classic tools have a processor floor underneath it as
+well — ShrinkWrap wants a 68030 and the Virtual CD utility a 68020 — so
+neither column exists on a Macintosh Plus at all, whatever System is
+on it. MountImage reaches further back than MacMount and mounts one
+format.
 
 **◆ — the format can carry compressed blocks, and MacMount mounts only
 the kind that does not.** A DART, an NDIF, an SMI or a `.dmg` whose
