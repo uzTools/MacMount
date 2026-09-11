@@ -173,13 +173,15 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
  * implementation of it is one place for the arithmetic to be wrong.
  */
 MMStatus mm_extents_locate(const MMFileExtentList *list, uint32_t fileOffset,
-                           uint32_t *deviceOffset, uint32_t *runBytes)
+                           uint32_t *deviceOffset, uint32_t *runBytes,
+                           int *isFill)
 {
     uint32_t i;
 
-    if (!list || !deviceOffset || !runBytes)
+    if (!list || !deviceOffset || !runBytes || !isFill)
         return kMMErrParam;
 
+    *isFill = 0;
     for (i = 0; i < list->count; i++) {
         const MMFileExtent *e = &list->extent[i];
         uint32_t within;
@@ -188,9 +190,19 @@ MMStatus mm_extents_locate(const MMFileExtentList *list, uint32_t fileOffset,
             || fileOffset - e->fileOffset >= e->byteCount)
             continue;
 
-        within        = fileOffset - e->fileOffset;
+        within    = fileOffset - e->fileOffset;
+        *runBytes = e->byteCount - within;
+        /*
+         * A hole: bytes the disc has and no file of this set holds, which
+         * a PREGAP declared.  No address is handed back, because there is
+         * none — see the header.
+         */
+        if (e->deviceOffset == MM_NOWHERE) {
+            *isFill       = 1;
+            *deviceOffset = 0;
+            return kMMOk;
+        }
         *deviceOffset = e->deviceOffset + within;
-        *runBytes     = e->byteCount - within;
         return kMMOk;
     }
     return kMMErrRange;
@@ -263,6 +275,35 @@ static MMStatus emit(MMExtentMap *out, const VExtent *v, uint32_t virtOffset,
 }
 
 /*
+ * The same, for a run of the volume that is on no disk.
+ *
+ * Two values no other extent may hold say so — sectorSize and dataLength
+ * of zero, which mm_map_validate has always rejected — so the struct is
+ * the twenty bytes it was and the sentinel cost the driver's pool
+ * nothing.  Decision 44.
+ */
+static MMStatus emit_fill(MMExtentMap *out, uint32_t virtOffset,
+                          uint32_t byteCount)
+{
+    VExtent *e;
+
+    if (out->count >= MM_MAX_EXTENTS)
+        return kMMErrFragmented;
+
+    e = &out->extent[out->count];
+    e->virtOffset = virtOffset;
+    e->byteCount  = byteCount;
+    e->fileOffset = 0;
+    e->sectorSize = 0;
+    e->dataOffset = 0;
+    e->dataLength = 0;
+    e->sectorSkew = 0;
+    out->count++;
+    out->totalBytes += byteCount;
+    return kMMOk;
+}
+
+/*
  * Walk one virtual extent, cutting a new output extent wherever the host
  * file stops being contiguous.
  *
@@ -293,7 +334,7 @@ static MMStatus compose_extent(const MMExtentMap *virt, uint32_t index,
     while (done < v->byteCount) {
         uint32_t fileOffset, contigFile, deviceOffset, runBytes;
         uint32_t within, cover, take;
-        int      fill;
+        int      fill, hole;
         MMStatus st;
 
         /* Ask the uncomposed map itself rather than repeating its
@@ -306,7 +347,8 @@ static MMStatus compose_extent(const MMExtentMap *virt, uint32_t index,
         if (fill)
             return kMMErrCorrupt;      /* asked above; the map changed */
 
-        st = mm_extents_locate(host, fileOffset, &deviceOffset, &runBytes);
+        st = mm_extents_locate(host, fileOffset, &deviceOffset, &runBytes,
+                               &hole);
         if (st != kMMOk)
             return st;
 
@@ -334,7 +376,20 @@ static MMStatus compose_extent(const MMExtentMap *virt, uint32_t index,
 
         take = (cover < v->byteCount - done) ? cover : v->byteCount - done;
 
-        st = emit(out, v, v->virtOffset + done, take, deviceOffset, within);
+        /*
+         * THE RUN IS A HOLE, so what comes out is a fill extent: this
+         * part of the volume is on no disk and is known to be zeroes.
+         * The arithmetic above is unchanged — how many payload bytes a
+         * run of the stream covers does not depend on whether the stream
+         * has them — and what changes is only that an address is not
+         * written down, which is decision 44 arriving from the host side
+         * rather than from a container.
+         */
+        if (hole)
+            st = emit_fill(out, v->virtOffset + done, take);
+        else
+            st = emit(out, v, v->virtOffset + done, take, deviceOffset,
+                      within);
         if (st != kMMOk)
             return st;
 

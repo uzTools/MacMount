@@ -81,9 +81,10 @@ SECTIONS
      * bytes over in its turn.
      *
      * THE MARGIN, MEASURED RATHER THAN ESTIMATED.  The largest
-     * PC-relative displacement in the cdev as it stands is **31486
-     * bytes**, from mm_mac_container_map to mm_build_map_udif, against
-     * the 32767 the instruction set allows: 1281 bytes of headroom.  It
+     * PC-relative displacement in the cdev as it stands is **31198
+     * bytes**, from detect_body to mm_dart_parse — a backwards call from
+     * the core's tail into the leaf parsers in front of mm_mac — against
+     * the 32767 the instruction set allows: 1569 bytes of headroom.  It
      * is read straight off the disassembly —
      *
      *   m68k-apple-macos-objdump -d build/m68k/cdev_at_0.elf
@@ -92,10 +93,25 @@ SECTIONS
      * number.  Worth re-measuring rather than re-deriving whenever this
      * is touched.
      *
+     * IT WAS MET AGAIN, and the fix was not a layout.  The spanning
+     * capture (decision 48) pushed mm_mac_container_map past
+     * mm_build_map_udif, which was the last function in the resource:
+     * "relocation truncated to fit", 1281 bytes of margin spent.  No
+     * arrangement fixes that — mm_mac calls into every object of the
+     * core's tail, so the tail cannot be made shorter by moving pieces
+     * of it about, and moving the two map builders next to mm_mac put
+     * the rodata out of mm_cdev's reach instead.  What fixed it is the
+     * other lever, and it is the one to reach for first: make the code
+     * not need the far reference.  mm_build_map_forked chooses the
+     * builder inside the core, so the platform layer names ONE of them
+     * instead of three, mm_udif and mm_ndif stopped being reachable from
+     * mm_mac at all, and the binding constraint moved to a call that was
+     * always there.
+     *
      * AND THE CEILING, which no layout gets past: everything shared has
      * to be within 32767 of both ends at once, so a -mpcrel code
      * resource on a 68000 stops at about 64 KB however it is arranged.
-     * This one is 57568 bytes with the drag sender and 53130 without.
+     * This one is 59604 bytes with the drag sender and 55166 without.
      * That is decision 34's question asked about the panel's CODE rather
      * than about the system heap — and the panel is not system heap
      * (decision 43), so what runs out here is addressing range and

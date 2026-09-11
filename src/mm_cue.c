@@ -424,6 +424,37 @@ static MMStatus cue_index_line(const char *text, uint32_t lineEnd, uint32_t *p,
     return kMMOk;
 }
 
+/*
+ * A PREGAP statement: sectors that are ON THE DISC and IN NO FILE.
+ *
+ * The opposite of an INDEX 00, which is a pregap the rip kept — that one
+ * is bytes of the file and needs nothing said about it.  This one is a
+ * hole in the address space: ISO 9660 puts logical block N at disc sector
+ * N, so every sector after it sits that much further along than the
+ * concatenation of the files would put it, and a set joined without
+ * allowing for it lists its directory correctly and reads the wrong bytes
+ * from the track behind the gap.
+ *
+ * Kept, not skipped, because decision 44's fill extent can describe
+ * exactly this: a run of the volume that is known and is in no file.
+ */
+static MMStatus cue_pregap_line(const char *text, uint32_t lineEnd,
+                                uint32_t *p, MMCueSheet *out, MMCueParse *st)
+{
+    uint32_t    ns, ne, sector;
+    MMCueTrack *t = cue_current(out, st);
+
+    (void)out;
+    if (t == (MMCueTrack *)0)
+        return kMMErrCorrupt;
+
+    ne = cue_token(text, lineEnd, p, &ns);
+    if (!cue_parse_msf(text, ns, ne, &sector))
+        return kMMErrCorrupt;
+    t->pregapSectors = sector;
+    return kMMOk;
+}
+
 static MMStatus cue_line(const char *text, uint32_t pos, uint32_t lineEnd,
                          MMCueSheet *out, MMCueParse *st)
 {
@@ -439,9 +470,11 @@ static MMStatus cue_line(const char *text, uint32_t pos, uint32_t lineEnd,
         return cue_track_line(text, lineEnd, &p, out, st);
     if (cue_token_is(text, ts, te, "INDEX"))
         return cue_index_line(text, lineEnd, &p, out, st);
+    if (cue_token_is(text, ts, te, "PREGAP"))
+        return cue_pregap_line(text, lineEnd, &p, out, st);
 
-    /* REM, CATALOG, PERFORMER, TITLE, FLAGS, PREGAP and anything else
-       carry no geometry, so they are skipped rather than rejected. */
+    /* REM, CATALOG, PERFORMER, TITLE, FLAGS and anything else carry no
+       geometry, so they are skipped rather than rejected. */
     return kMMOk;
 }
 

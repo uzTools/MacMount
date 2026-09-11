@@ -338,8 +338,13 @@ void test_hfsplus_real(void)
     done = 0;
     while (done < imageBytes) {
         uint32_t devOff = 0, run = 0, take;
+        int      hole = 0;
 
-        CHECK_EQ(mm_extents_locate(&fileFork, done, &devOff, &run), kMMOk);
+        CHECK_EQ(mm_extents_locate(&fileFork, done, &devOff, &run, &hole),
+                 kMMOk);
+        /* A file on the host volume has no holes in it; only an image
+           reconstructed out of a rip's track files can. */
+        CHECK_EQ(hole, 0);
         take = (run < imageBytes - done) ? run : imageBytes - done;
 
         /*

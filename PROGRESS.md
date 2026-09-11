@@ -4316,3 +4316,76 @@ for the gather, the names and the row's `3 track files`. The driver is
 unchanged, byte for byte, for the second milestone running: none of this
 is in it, because a mount made of N files was already what decision 47
 left behind.
+
+## M96 — the pregap that is in no file, and the reach that ran out again
+
+**A rip may be missing the disc's pregaps**, and then the files a cue
+sheet names do not concatenate into the disc: 150 sectors in front of
+each track after the first are on the disc and in no file at all. ISO
+9660 puts logical block N at disc sector N, so a set joined without
+allowing for them puts every sector behind a hole 150 too early — a
+volume that lists its directory correctly and reads the wrong bytes,
+which is decision 19 arriving through a text file. M95 refused such a set
+by the size check and said so; this mounts it.
+
+**What describes a hole is decision 44's fill extent**, which was built
+for an NDIF's free space and says exactly the right thing here: a run of
+the volume that is known and is in no file. It arrives from the HOST side
+this time rather than from a container — `MMFileExtent.deviceOffset` of
+`MM_NOWHERE`, which no disk offset can be, reported by
+`mm_extents_locate` through a required argument for the reason decision
+44 gives — and `mm_compose_map` turns it into the same twenty bytes the
+driver already knew how to fill. **`.MacMount` is byte for byte the file
+it was**, `c99b0402…`.
+
+**Two readers have to be told, and both are.** Detection reads the stream
+itself, so `mm_seg_stream_gap` puts the hole in the concatenation and
+serves zeroes there; the driver reads the composed map, so the hole is a
+fill extent. The cue parser keeps `PREGAP` rather than skipping it —
+the opposite statement to an `INDEX 00`, which is a pregap the rip KEPT.
+
+**And the join with holes is checked harder than the plain one.** The
+plain join is tried first, so believing a sheet can only turn a refusal
+into a mount; and a gapped join has to fit the volume EXACTLY, because
+the missing bytes are the one claim here that no byte can confirm. With
+the holes right, the volume the descriptor declares is the
+reconstruction to the sector. A disc whose volume stops short of its
+last track is refused by that, which is the safe direction.
+
+**THE CDEV RAN OUT OF REACH, and the fix was the lever rather than a
+layout.** `mac/cdev.ld` had 1281 bytes of margin and this spent them:
+*relocation truncated to fit*, `mm_mac_container_map` to
+`mm_build_map_udif`, which was the last function in the resource. No
+arrangement fixes that — mm_mac calls into every object of the core's
+tail, so the tail cannot be shortened by moving pieces of it, and moving
+the two map builders next to mm_mac put the rodata out of `mm_cdev`'s
+reach instead. What fixed it is what M93 said to reach for first: make
+the code not need the far reference. `mm_build_map_forked` chooses the
+builder INSIDE the core — which is where the choice belonged, being a
+fact about the format — so the platform layer names one of them instead
+of three. The binding constraint is now `detect_body` to
+`mm_dart_parse`, 31198 bytes, and the margin is **1569**.
+
+*Runs.* Host: the whole chain over `cd_spangap.*` — the sheet's two
+`PREGAP` lines parsed, the stream detecting only WITH the holes in it,
+the composed map carrying exactly two fill extents, and the volume equal
+to `cd_spangap.iso` byte for byte. **On a Macintosh Plus at the 1 MB
+floor**, `panel.py --extfs`: `SPANNING GAPS` on the desktop, the row
+reading `…, 3 track files, 5 pieces` — three runs and two holes — and
+`FILLER.DAT`, `README.TXT` in its window. `probe.py --extfs`:
+`stream bytes 846720` against `file bytes 56448`, `host runs 5`,
+`gaps in the map 2`, 63 blocks compared including the fills' own edges,
+`map agrees with the disk`, and `MacMount ISO 9660 fixture.` read back
+from block 344 — behind BOTH holes — through Apple's translator.
+`./ci.sh` green, 950446 checks.
+
+*And the census says nobody can reach it yet, which is stated rather than
+left to be rediscovered.* 250 cue sheets off the Internet Archive: 30 are
+one file per track, 62 carry a `PREGAP`, and **none is both**. Every
+per-track rip in that census keeps its pregaps inside the files — M95's
+case — and every `PREGAP` is in a single-file rip, where no address of
+ours crosses the hole. `OPEN_ITEMS.md` §2.29 is what that leaves.
+
+*Cost:* the code resource 59604 bytes against M95's 58674, of which the
+`-mpcrel` work gave some back. The driver is unchanged, byte for byte,
+for the third milestone running.

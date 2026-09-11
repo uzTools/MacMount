@@ -378,45 +378,47 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.29 A rip whose pregaps are not in its track files
+### 2.29 There is no real rip that declares a PREGAP to check against
 
 A disc whose one volume spans its tracks mounts from its cue sheet
-(decision 48) because the track files' bytes end to end ARE the disc —
-and they are only because each continuing file carries its own pregap.
-Every sheet here does, and so does the real one: *Seasons Greetings*
-opens each `FILE` after the first with `INDEX 00 00:00:00`, and its three
-files are 43575 + 14580 + 14567 sectors against a volume of 72722, the
-sum to the sector.
+(decision 48), and a rip that DROPPED the disc's pregaps mounts too: the
+sheet's `PREGAP` lines say how many sectors are missing, the hole is
+counted into the concatenation, and decision 44's fill extent describes
+it. Built, and run on a Macintosh Plus at the 1 MB floor —
+`cd_spangap.cue`, three files, two holes, `README.TXT` read back from
+behind both of them through Apple's translator (`VERIFIED.md`).
 
-**A ripper that DROPS the pregaps says so with `PREGAP`**, and then 150
-sectors of the disc's address space are in no file at all. `mm_cue.c`
-skips that line by name with the others it does not need, so such a set
-concatenates 150 sectors short at every seam — and ISO 9660 puts logical
-block N at sector N, so every block after the first seam would be 150
-out: a volume that lists its directory and reads the wrong bytes.
+**Against a fixture this repository wrote, which is the check the real
+corpus exists to avoid**, and the more so here: the failure a wrong hole
+produces is a volume that mounts, lists correctly and reads the wrong
+bytes.
 
-*It is refused rather than got wrong*, by the check that was already
-there: the volume does not fit the concatenation, `fsBytes` catches it,
-and the disc is refused as a track whose volume runs past it. What is
-missing is not safety, it is the mount.
+*What was looked for, so that it is not looked for twice.* 250 cue sheets
+off the Internet Archive — CD-i, Video CD, mixed-mode and CD-ROM items —
+read and counted, 11 September 2026:
 
-*What would close it* is decision 44's fill extent, which exists to say
-that a run of bytes is known and in no file: parse `PREGAP`, put a fill
-extent of that many sectors at the seam, and the addresses line up again.
+| | sheets |
+|---|---|
+| checked | 250 |
+| one file per track (more than one `FILE`) | 30 |
+| carrying a `PREGAP` | 62 |
+| **both** | **0** |
 
-*What stops it being written today is that there is no such rip to check
-it against.* Every sheet in `fixtures/` is one this repository wrote, and
-a gap-filling path checked only against those is the shape of check the
-real corpus exists to avoid — the more so here, where the failure it
-guards against is a volume that mounts and looks right. One real
-per-track rip whose sheet carries `PREGAP`, by URL and SHA-256 in
-`tools/get_real_samples.py`, is what would make it worth building.
+So the two halves of this are common and the combination is not there.
+Every per-track rip in that census keeps its pregaps INSIDE the files,
+which is the case decision 48 handles without any of this; and every
+`PREGAP` in it is in a single-file rip, where the hole is between tracks
+of one file and no address of ours crosses it.
 
-*And the other bound, stated so it is not rediscovered as a defect:* a
-disc in more than `MM_MAX_SEGMENTS` files is refused, since that is what
-the workspace holds and what `MM_MAX_CUE_FILES` keeps names for. Twenty
-is more tracks in separate files than any rip here has; a Video CD is
-two or three.
+*What would close it* is one real per-track rip whose sheet carries
+`PREGAP`, by URL and SHA-256 in `tools/get_real_samples.py`. The search
+above is what has been done; a wider one would have to leave the Internet
+Archive, since that is where the rips are.
+
+*And what it is NOT is a reason to distrust the mount.* A gapped join is
+refused unless the volume fits it exactly, and the plain join is tried
+first, so a sheet whose `PREGAP` is wrong or redundant costs a refusal
+rather than a wrong answer. What is missing is a disc, not a check.
 
 ### 2.25 No real NDIF of a partitioned disk
 

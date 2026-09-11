@@ -133,8 +133,20 @@ typedef struct {
     MMNdifSegment id;                  /* what every one of them carries  */
     Str63    name[MM_MAX_SEGMENTS];
     uint32_t size[MM_MAX_SEGMENTS];    /* each one's data fork            */
+    /*
+     * Bytes of HOLE in front of each file: sectors the disc has and no
+     * file holds, which only a cue sheet's PREGAP ever declares.  Zero
+     * everywhere else, which is every segmented image and most rips.
+     *
+     * A hole is described twice and has to be, because two different
+     * readers ask: `segs_read` serves zeroes there, which is what
+     * detection sees, and `gather_rest` puts a run with no device offset
+     * in the extent list, which composes into a fill extent (decision
+     * 44) and is what the driver sees.
+     */
+    uint32_t gap[MM_MAX_SEGMENTS];
     uint32_t start[MM_MAX_SEGMENTS];   /* and where it begins in the      */
-    uint32_t total;                    /* concatenation                   */
+    uint32_t total;                    /* concatenation, holes included   */
     /*
      * The one that is open right now, and there is never more than one.
      *

@@ -168,32 +168,31 @@ MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
     if (!cap || !work || !out)
         return kMMErrParam;
 
-    if (cap->info.container != kMMContainerNDIF
-        && cap->info.container != kMMContainerUDIF)
-        return mm_build_map(&cap->info, out);
-
     mm_mac_reader(cap, &reader);
 
     /*
-     * A UDIF keeps everything it says about itself in the file the volume
-     * is in, so there is no fork to open and this is the whole of it.
+     * THE ONLY PART OF THIS THAT IS THE MACHINE'S is opening the second
+     * fork, and it is opened only when the container keeps its map there:
+     * an NDIF does, unless a MacBinary wrapper has already put the fork
+     * in the data fork's bytes, and nothing else does at all.  Which
+     * builder to run is the FORMAT's question and mm_build_map_forked
+     * answers it.
+     *
+     * One name out of the core instead of three, which on a 68000 is a
+     * layout decision as much as a tidiness one — `mac/cdev.ld`.
      */
-    if (cap->info.container == kMMContainerUDIF)
-        return mm_build_map_udif(&cap->info, &reader, work->scratch,
-                                 sizeof(work->scratch), out);
-
-    /* A MacBinary wrapper carries the resource fork as bytes of the data
-       fork, so the file is already open and there is nothing to open. */
-    if (cap->info.ndifMapInDataFork)
-        return mm_build_map_ndif(&cap->info, &reader, work->scratch,
-                                 sizeof(work->scratch), out);
+    if (cap->info.container != kMMContainerNDIF
+        || cap->info.ndifMapInDataFork)
+        return mm_build_map_forked(&cap->info, &reader, (const MMReader *)0,
+                                   work->scratch, sizeof(work->scratch),
+                                   out);
 
     if (!open_rsrc_fork(cap->vRefNum, cap->dirID, cap->name, &rsrcFile,
                         &rsrcReader))
         return kMMErrIO;
 
-    st = mm_build_map_ndif(&cap->info, &rsrcReader, work->scratch,
-                           sizeof(work->scratch), out);
+    st = mm_build_map_forked(&cap->info, &reader, &rsrcReader, work->scratch,
+                             sizeof(work->scratch), out);
     (void)mm_mac_close_file(rsrcFile.refNum);
     return st;
 }
@@ -1228,8 +1227,34 @@ static MMStatus segs_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
             if (offset >= sg->start[i] && offset < sg->start[i] + sg->size[i])
                 break;
         }
-        if (i >= sg->count)
-            return kMMErrRange;
+        if (i >= sg->count) {
+            /*
+             * A HOLE: sectors the disc has and no file of this set holds,
+             * declared by a PREGAP in the sheet.  Zeroes, as far as the
+             * next file begins — which is what a pregap holds, and what
+             * nothing in a volume ever asks for, the run lying between
+             * two tracks.  The map says the same thing to the driver with
+             * a fill extent; this is for detection, which reads the
+             * stream itself.
+             */
+            uint32_t next = sg->total, fillBytes;
+            uint16_t k;
+
+            for (k = 0; k < sg->count; k++) {
+                if (sg->start[k] > offset && sg->start[k] < next)
+                    next = sg->start[k];
+            }
+            if (next <= offset)
+                return kMMErrRange;
+            fillBytes = next - offset;
+            if (fillBytes > len)
+                fillBytes = len;
+            mm_zero(out, fillBytes);
+            out    += fillBytes;
+            offset += fillBytes;
+            len    -= fillBytes;
+            continue;
+        }
 
         if (sg->openRef == 0 || sg->openIndex != i) {
             segs_close(sg);
@@ -1447,9 +1472,17 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
     /*
      * Where each one begins in the concatenation, and how long the whole
      * of it is.  Bounded at 2 GB like every other offset here.
+     *
+     * A hole in front of a file counts into the concatenation and belongs
+     * to nobody: it is the disc's sectors that the rip has not, so the
+     * addresses behind it move up by exactly that much and that is the
+     * whole point of knowing about it.
      */
     sg->total = 0;
     for (i = 0; i < sg->count; i++) {
+        if (sg->gap[i] > MM_MAX_IMAGE_BYTES - sg->total)
+            return kMMErrRange;
+        sg->total   += sg->gap[i];
         if (sg->size[i] > MM_MAX_IMAGE_BYTES - sg->total)
             return kMMErrRange;
         sg->start[i] = sg->total;
@@ -1480,6 +1513,26 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
         uint32_t       saveID = cap->fileID;
         MMStatus       st;
         uint32_t       k;
+
+        /*
+         * THE HOLE IN FRONT OF THIS FILE, as a run that is on no disk.
+         *
+         * It goes in the list before the file's own runs because it is in
+         * front of them on the disc, and it carries MM_NOWHERE rather
+         * than an address because there is nothing there to address —
+         * mm_compose_map turns it into a fill extent and the driver fills
+         * its buffer.  Decision 44, reached from the host side.
+         */
+        if (sg->gap[i] != 0u) {
+            if (sg->runs.count >= MM_MAX_EXTENTS)
+                return kMMErrFragmented;
+            sg->runs.extent[sg->runs.count].fileOffset =
+                sg->start[i] - sg->gap[i];
+            sg->runs.extent[sg->runs.count].byteCount   = sg->gap[i];
+            sg->runs.extent[sg->runs.count].deviceOffset = MM_NOWHERE;
+            sg->runs.count++;
+            sg->runs.totalBytes += sg->gap[i];
+        }
 
         hpb.ioParam.ioCompletion = 0;
         hpb.ioParam.ioNamePtr    = (StringPtr)sg->name[i];
@@ -1547,6 +1600,106 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
     cap->host = sg->runs;
     if (cap->host.totalBytes != sg->total)
         return kMMErrCorrupt;
+    return kMMOk;
+}
+
+/*
+ * The hole in front of each of the sheet's files, in bytes.
+ *
+ * A PREGAP belongs to the track it is written under and says that many
+ * sectors precede it on the disc and are in no file.  Only a pregap in
+ * front of the FIRST track of a file is a hole between files, which is
+ * the only shape this can describe: one in the middle of a file would be
+ * a hole inside a run of bytes that are all there, which is a sheet
+ * contradicting itself, and one on the very first track would be the
+ * lead-in, which has no logical block address and is on no rip.  Both are
+ * refused rather than ignored — an ignored gap is 150 sectors of wrong
+ * addresses behind it.
+ */
+static MMStatus cue_file_gaps(const MMCueSheet *sheet, uint32_t *gap,
+                              uint16_t files)
+{
+    uint16_t i, seen = 0;
+
+    for (i = 0; i < files; i++)
+        gap[i] = 0;
+
+    for (i = 0; i < sheet->trackCount; i++) {
+        const MMCueTrack *t = &sheet->track[i];
+        uint16_t          f = t->fileIndex;
+        int               firstOfFile;
+
+        if (t->pregapSectors == 0u)
+            continue;
+        if (f >= files)
+            return kMMErrRange;
+        firstOfFile = (i == 0) || (sheet->track[i - 1].fileIndex != f);
+        if (!firstOfFile || f == 0u)
+            return kMMErrUnsupported;
+        if (t->sectorSize == 0u
+            || t->pregapSectors > MM_MAX_IMAGE_BYTES / t->sectorSize)
+            return kMMErrRange;
+        gap[f] = t->pregapSectors * (uint32_t)t->sectorSize;
+        seen++;
+    }
+    return (seen != 0u) ? kMMOk : kMMErrNotFound;
+}
+
+static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
+                                 const MMCueSheet *sheet,
+                                 const MMHostVol *hv, const MMDevice *dev,
+                                 const MMHfsGeometry *geom,
+                                 MMCaptureRoute route, int withGaps);
+
+/*
+ * One attempt at a disc made of several files: gather, stream, detect.
+ *
+ * `withGaps` is the second attempt and the whole of the difference is
+ * whether the sheet's PREGAP lines are believed — see gather_cue_files.
+ *
+ * THE FILE'S OWN RUNS ARE WALKED AGAIN FIRST, because cap->host is the
+ * one accumulator there is (decision 42) and a previous attempt walked
+ * other files through it.  Cheap: a B-tree descent at mount time, in
+ * application context, on a file that is already open.
+ *
+ * And a gapped join has to fit EXACTLY, which a plain one does not.  A
+ * hole is the one thing here taken from a sheet and checkable against
+ * nothing else — the bytes cannot say how many sectors are missing,
+ * since they are missing — so what stands in for a check is the disc's
+ * own arithmetic: with the holes in the right places the volume the
+ * descriptor declares is the reconstruction to the sector, and a hole
+ * of the wrong size moves the two apart.  A disc whose volume stops
+ * short of its last track is refused by this, and refusing a mount is
+ * the safe direction: the other one lists a directory and reads
+ * somebody else's bytes (decision 19).
+ */
+static MMStatus spanning_attempt(MMCapture *cap, MMMacWork *work,
+                                 const MMCueSheet *sheet,
+                                 const MMHostVol *hv, const MMDevice *dev,
+                                 const MMHfsGeometry *geom,
+                                 MMCaptureRoute route, int withGaps)
+{
+    MMReader whole;
+    MMStatus st;
+
+    st = host_file_runs(cap, work, hv, dev, geom, route);
+    if (st != kMMOk)
+        return st;
+
+    st = gather_cue_files(cap, work, sheet, hv, dev, geom, route, withGaps);
+    if (st != kMMOk)
+        return st;
+
+    segs_reader(work->segs, &whole);
+    mm_zero(&cap->info, (uint32_t)sizeof(cap->info));
+    st = mm_detect(&whole, work->scratch, sizeof(work->scratch),
+                   &work->detect, &cap->info);
+    segs_close(work->segs);
+    if (st != kMMOk)
+        return st;
+
+    if (withGaps && cap->info.payloadBytes != cap->info.fsBytes)
+        return kMMErrRange;
     return kMMOk;
 }
 
@@ -1625,7 +1778,7 @@ static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
                                  const MMCueSheet *sheet,
                                  const MMHostVol *hv, const MMDevice *dev,
                                  const MMHfsGeometry *geom,
-                                 MMCaptureRoute route)
+                                 MMCaptureRoute route, int withGaps)
 {
     MMMacSegments *sg = work->segs;
     uint16_t       i;
@@ -1639,6 +1792,24 @@ static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
     sg->vRefNum = cap->vRefNum;
     sg->dirID   = cap->dirID;
     sg->count   = sheet->fileCount;
+
+    /*
+     * THE HOLES, when the sheet declares any and the plain join has
+     * already been tried and did not fit.  A PREGAP says a track has
+     * sectors in front of it that are on the disc and in no file, so they
+     * are counted into the concatenation and belong to nobody.
+     *
+     * The sector size is the SHEET'S, because this is decided before
+     * detection has run — it is what builds the stream detection reads.
+     * A sheet that named the wrong framing gives a stream whose volume
+     * does not fit, and that is refused like any other wrong sheet.
+     */
+    if (withGaps) {
+        MMStatus gst = cue_file_gaps(sheet, sg->gap, sg->count);
+
+        if (gst != kMMOk)
+            return gst;
+    }
 
     /* File 0 is the one the sheet sent the capture to, and it is open. */
     pstr_copy(sg->name[0], cap->name, 63);
@@ -1890,19 +2061,22 @@ static MMStatus capture_image(short vRefNum, long dirID,
              * what says the answer is right is the same size check that
              * refused the track — a volume that does not fit the bytes
              * behind it is refused however many files they came from.
+             *
+             * TWICE, because a rip may be missing the disc's pregaps.
+             * The plain join first, which is the ordinary rip and the one
+             * that needs nothing said about it; then, only if that did
+             * not produce a volume, the join with the holes the sheet's
+             * PREGAP lines declare.  In that order so the second can only
+             * turn a refusal into a mount — a sheet that declares a
+             * pregap its files turn out to contain is believed about the
+             * bytes rather than about itself.
              */
-            MMStatus gs = gather_cue_files(cap, work, sheet, &hv, &dev,
-                                           &geom, route);
+            MMStatus gs = spanning_attempt(cap, work, sheet, &hv, &dev,
+                                           &geom, route, 0);
 
-            if (gs == kMMOk) {
-                MMReader whole;
-
-                segs_reader(work->segs, &whole);
-                mm_zero(&cap->info, (uint32_t)sizeof(cap->info));
-                gs = mm_detect(&whole, work->scratch, sizeof(work->scratch),
-                               &work->detect, &cap->info);
-                segs_close(work->segs);
-            }
+            if (gs != kMMOk && gs != kMMErrNoSpace)
+                gs = spanning_attempt(cap, work, sheet, &hv, &dev, &geom,
+                                      route, 1);
 
             if (gs == kMMOk) {
                 uint16_t f;

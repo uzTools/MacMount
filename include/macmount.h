@@ -1005,6 +1005,17 @@ void     mm_seg_stream_reset(MMSegStream *s);
 /* Append one segment.  kMMErrNoSpace past MM_MAX_SEGMENTS, kMMErrRange
    if the stream would pass MM_MAX_IMAGE_BYTES. */
 MMStatus mm_seg_stream_add(MMSegStream *s, const MMReader *part);
+
+/*
+ * Append a HOLE: bytes the stream has and no part holds.
+ *
+ * What declares one is a cue sheet's PREGAP — sectors the disc has that
+ * the rip left out — and what it buys is that everything above keeps
+ * addressing the disc the way the disc addresses itself, ISO 9660 putting
+ * logical block N at disc sector N.  Reads of a hole come back zeroes,
+ * which is what is there and what nothing in a volume asks for.
+ */
+MMStatus mm_seg_stream_gap(MMSegStream *s, uint32_t bytes);
 /* An MMReader over the whole of it.  The stream must outlive the
    reader, which points at it. */
 void     mm_seg_stream_reader(MMSegStream *s, MMReader *out);
@@ -1319,6 +1330,24 @@ MMStatus mm_detect_window(const MMReader *r, uint32_t base, uint32_t avail,
 MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map);
 
 /*
+ * The same, for a caller that has the file's forks in hand and does not
+ * want to know which container keeps its map where.
+ *
+ * `data` is the data fork and `rsrc` the resource fork, either of which
+ * may be null when the container in front of it does not need one.  What
+ * it saves the platform layer is knowing the answer: a map built out of
+ * a `bcem` resource, a `koly` trailer or the numbers detection already
+ * has is one question with three answers, and the question is about the
+ * format rather than about the machine.
+ *
+ * On a 68000 it saves something else as well — see the comment on the
+ * definition, and `mac/cdev.ld` for why a call is a layout decision.
+ */
+MMStatus mm_build_map_forked(const MMImageInfo *info, const MMReader *data,
+                             const MMReader *rsrc, void *scratch,
+                             uint32_t scratchLen, MMExtentMap *out);
+
+/*
  * The same, for a container whose map is in the resource fork.
  *
  * rsrc is the reader the offsets in info are for: the image file itself
@@ -1608,11 +1637,25 @@ int mm_extent_is_fill(const VExtent *e);
  * still in application context and the File Manager is legal.
  *
  * That capture produces this: one entry per contiguous run of the file.
+ *
+ * A run may also say that its bytes are ON NO DISK, which is what a
+ * `PREGAP` in a cue sheet describes: sectors the disc has and the rip
+ * does not, in the middle of a stream made of several files.  The
+ * sentinel says so — `deviceOffset` of MM_NOWHERE, which no disk offset
+ * can be, everything here being bounded at 2 GB — and `mm_extents_locate`
+ * reports it through a required argument rather than handing back an
+ * address, for decision 44's reason: a caller that read "nowhere" as
+ * "byte zero of the disk" would serve somebody else's data.  What comes
+ * of composing one is a fill extent, which is that same decision in the
+ * map the driver reads.
  */
+#define MM_NOWHERE  0xFFFFFFFFuL
+
 typedef struct {
     uint32_t fileOffset;     /* byte offset within the image file       */
     uint32_t byteCount;      /* length of this run                      */
-    uint32_t deviceOffset;   /* byte offset from the start of the disk  */
+    uint32_t deviceOffset;   /* byte offset from the start of the disk, */
+                             /* or MM_NOWHERE: the bytes are on no disk */
 } MMFileExtent;
 
 typedef struct {
@@ -1675,9 +1718,16 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
  *
  * Small, but shared.  Composing the image's map and reading the extents
  * overflow B-tree are the same question asked about two different files.
+ *
+ * isFill is required and comes back non-zero for a run that is on no
+ * disk — a hole a cue sheet's PREGAP declared.  `*deviceOffset` is not
+ * an address then and is not set to one; a caller with nothing to do
+ * about a hole must refuse, and the B-tree walk does, a catalog fork
+ * being a file rather than a disc.
  */
 MMStatus mm_extents_locate(const MMFileExtentList *list, uint32_t fileOffset,
-                           uint32_t *deviceOffset, uint32_t *runBytes);
+                           uint32_t *deviceOffset, uint32_t *runBytes,
+                           int *isFill);
 
 /*
  * Compose the container's map with where the file physically is, giving a
@@ -2549,6 +2599,20 @@ typedef struct {
     uint32_t    startSector;   /* INDEX 00 if there is one, else INDEX 01  */
     uint32_t    indexSector;   /* INDEX 01, in sectors from its file start */
     uint32_t    sectorCount;   /* 0: it runs to the end of its own file    */
+    /*
+     * Sectors on the DISC in front of this track that are in NO FILE,
+     * from a PREGAP statement.  The opposite of an INDEX 00, which is a
+     * pregap the rip KEPT: that one is bytes of the file and needs
+     * nothing said about it, this one is a hole in the address space.
+     *
+     * It matters only where a volume spans the disc's tracks, and there
+     * it decides every address behind it — ISO 9660 puts logical block N
+     * at disc sector N, so files joined without allowing for the hole
+     * put every later sector that much too early.  What describes it is
+     * decision 44's fill extent: a run of the volume that is known and
+     * is in no file.
+     */
+    uint32_t    pregapSectors;
     uint8_t     hasPregap;     /* an INDEX 00 was given                    */
     uint8_t     hasIndex;      /* an INDEX 01 was given, which is required */
     uint16_t    sectorSize;

@@ -11,6 +11,48 @@
 #include "macmount.h"
 #include "mm_bytes.h"
 
+/*
+ * WHICHEVER BUILDER THIS CONTAINER NEEDS, chosen here rather than by the
+ * caller.
+ *
+ * Three containers compile their map three ways: most of them out of the
+ * numbers detection already has, an NDIF out of a `bcem` resource, a
+ * UDIF out of a `koly` trailer in the data fork.  Which is which is a
+ * fact about the FORMAT and belongs beside the formats; what the caller
+ * knows that this cannot is how to open a resource fork, so it hands one
+ * in and this decides.
+ *
+ * It also keeps the platform layer to ONE name out of the map builders
+ * instead of three, and on a 68000 that is not tidiness.  A `-mpcrel`
+ * code resource addresses everything as a signed 16-bit displacement
+ * from the program counter, so what a function calls decides where it
+ * can be laid out; `mac/cdev.ld` is the whole of that argument, and the
+ * panel met the limit again with this call in it.
+ */
+MMStatus mm_build_map_forked(const MMImageInfo *info, const MMReader *data,
+                             const MMReader *rsrc, void *scratch,
+                             uint32_t scratchLen, MMExtentMap *out)
+{
+    if (!info || !out)
+        return kMMErrParam;
+
+    if (info->container == kMMContainerUDIF) {
+        if (!data)
+            return kMMErrParam;
+        return mm_build_map_udif(info, data, scratch, scratchLen, out);
+    }
+    if (info->container == kMMContainerNDIF) {
+        /* A MacBinary wrapper carries the resource fork as bytes of the
+           data fork, so there is no second fork to have opened. */
+        const MMReader *from = info->ndifMapInDataFork ? data : rsrc;
+
+        if (!from)
+            return kMMErrParam;
+        return mm_build_map_ndif(info, from, scratch, scratchLen, out);
+    }
+    return mm_build_map(info, out);
+}
+
 MMStatus mm_build_map(const MMImageInfo *info, MMExtentMap *map)
 {
     uint32_t blocks;

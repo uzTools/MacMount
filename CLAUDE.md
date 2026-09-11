@@ -1220,6 +1220,23 @@ and what tells you when a new situation is the same shape.
     real rip is otherwise — the lead-in cannot be read, so nothing puts
     it in a file.
 
+    *And a rip may be missing the disc's PREGAPS, which is the one thing
+    the bytes cannot say.* A `PREGAP` line declares sectors that are on
+    the disc and in no file — the opposite of an `INDEX 00`, which is a
+    pregap the rip kept — and ignoring it puts every sector behind it 150
+    too early. So it is read, the hole is counted into the concatenation,
+    and what describes it is decision 44's fill extent: a run of the
+    volume that is known and is in no file. Two things keep it honest.
+    The join is tried WITHOUT the holes first, so believing the sheet can
+    only turn a refusal into a mount. And a join made with holes has to
+    fit **exactly**, because a hole is the one claim here that no byte can
+    confirm — the bytes are the ones that are missing — so what stands in
+    for a check is the disc's own arithmetic: with the holes in the right
+    places the volume the descriptor declares is the reconstruction to the
+    sector, and a hole of the wrong size moves the two apart. A disc whose
+    volume stops short of its last track is refused by that, which is the
+    safe direction.
+
     *And the sheet stays the only way in.* A lone track file is refused
     by name and the name says to load the sheet. Nothing derives one
     file's name from another's (decision 30), and a rip's tracks have

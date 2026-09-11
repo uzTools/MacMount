@@ -547,12 +547,22 @@ MMStatus mm_fork_read_node(void *ctx, uint32_t nodeNumber, uint8_t *buf,
 
     while (done < nodeSize) {
         uint32_t deviceOffset, runBytes, take;
+        int      hole;
         MMStatus st;
 
         st = mm_extents_locate(fs->fork, forkOffset + done,
-                               &deviceOffset, &runBytes);
+                               &deviceOffset, &runBytes, &hole);
         if (st != kMMOk)
             return st;
+        /*
+         * A fork with a hole in it is not a thing this walk can read, and
+         * it is not a thing it can meet either: a hole says "the disc had
+         * these sectors and the rip has not", which is about an IMAGE,
+         * and this list is a file on the host volume.  Refused rather
+         * than read as block zero.
+         */
+        if (hole)
+            return kMMErrCorrupt;
 
         if ((deviceOffset % MM_VBLOCK_BYTES) != 0)
             return kMMErrCorrupt;

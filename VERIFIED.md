@@ -1005,13 +1005,14 @@ images become volumes.
 | `nrg_mixed_v2.nrg` — 2352 sectors, pregap, audio behind | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_span.cue` → the **three** files it names | 6.0.8, 1M | 3 | 0 | 0 | 60/60 | ✓ | `FILLER.DAT`, `README.TXT` | ✓ |
 | `cd_span.cue` → the same three | 7.0.1, 4M | 3 | 0 | 0 | 60/60 | ✓ | the same | ✓ |
+| `cd_spangap.cue` → three files and two HOLES | 6.0.8, 1M | 3 + 2 fills | 0 | 0 | 63/63 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: File Manager → ISO 9660 File Access → `.MacMount` → the
 host disk's driver, and back.
 
-**The last row is THREE FILES rather than three runs of one, and its
-`README.TXT` is in the third of them.** A disc whose one volume spans its
+**The last two rows are THREE FILES rather than three runs of one, and
+their `README.TXT` is in the third of them.** A disc whose one volume spans its
 tracks is mounted out of every file its cue sheet names (decision 48), so
 the run column is one run per track file, and the read at the end crosses
 both seams: `MacMount ISO 9660 fixture.` came back through Apple's
@@ -1022,6 +1023,25 @@ opened — with `segments 3`, `composed extents 3`, 60/60 blocks agreeing
 and `map agrees with the disk`. A join in the wrong order, or short by a
 pregap, lists that directory just as correctly and hands back something
 else.
+
+**And the last row is that disc ripped WITHOUT its pregaps**, which is
+the join no user could make by hand: 150 sectors in front of each track
+after the first are on the disc and in no file, and only the sheet's
+`PREGAP` lines say so. The reconstruction is 846720 bytes against
+`file bytes 56448`, `host runs 5` — three files and two HOLES — and the
+composed map carries `gaps in the map 2`, which are fill extents
+(decision 44) reached from the host side. The probe compares 63 blocks
+including the fills' own edges and says `map agrees with the disk`;
+`README.TXT` is at block 344, behind BOTH holes, and
+`MacMount ISO 9660 fixture.` came back through Apple's translator. The
+panel row reads `…, 3 track files, 5 pieces` and the volume is
+`SPANNING GAPS`, 720K, on a Macintosh Plus at the 1 MB floor.
+
+*What the holes are NOT is a guess.* The plain join is tried first, so
+believing a `PREGAP` can only turn a refusal into a mount, and a join
+made with holes has to fit the volume EXACTLY — 360 sectors declared
+against 360 reconstructed — because the missing bytes are the one claim
+here no byte can confirm.
 
 **The Nero rows are a WINDOW and nothing else, and what they had to show
 is that the window is the one the machine uses.** The measurement that
@@ -4466,70 +4486,6 @@ one the floor can reach in a run of this length.
 unconditionally would have failed at the FIRST mount, which succeeded;
 one that never greyed it would have left the alert in shot 11, and shot
 11 is shot 10.
-
-## The eject that arrives from inside the File Manager, and the look that avoids it
-
-Branch `drvr-eject-no-volume`. `_Eject` with a DRIVE in `ioVRefNum` and
-no volume on it has nobody to route to, so the File Manager passes it to
-that drive's own driver — and `drvr_eject` answered by calling
-`PBUnmountVol`, which is a File Manager call made from inside a File
-Manager call. Decision 33's deadlock, reached by a route the entry for
-it did not consider: the two recorded before this were about a DIRTY
-volume and about the ejectable value, and both are about a volume that
-is live. This one has no volume at all.
-
-**The A/B, one driver apart.** Macintosh Plus, System 6.0.8, 1 MB, an
-ISO 9660 volume on drive 7 presented by `.MacMount` and mounted by CD
-File Access, whose report asks the question on a page of its own. The
-same report binary, the same disc, the same boot sequence, two
-worktrees:
-
-| `.MacMount` | `PBEject` on drive 7 | the drive | the machine |
-|---|---|---|---|
-| `build/m68k/MacMount.drvr` 6532 bytes, at `4a07b06` | never returns | still there | **stopped**, and the next keystroke changes nothing |
-| the same +24 bytes, this branch | `0` | `no entry: the drive is gone` | draws its next page |
-
-**And the control that says it is the CONTEXT and not the call.** In the
-same boot, minutes earlier, the identical eject control call issued by an
-APPLICATION — `PBControl`, `csCode` 7, to the refNum the drive queue
-names — answers `0` and removes the entry on both builds. Same driver,
-same code, one context apart. That is also why the Trash has always
-worked on System 6: that Finder sends a Control call.
-
-**It was measured twice over with the translator swapped**, because a
-machine that stops says nothing about who stopped it: Apple's Foreign
-File Access in front for one run and CD File Access for the other, both
-stopping at the same line of the same page. Two translators, one hang.
-
-**The floor, which is what a resident structure growing 24 bytes owes
-(decision 34).** `panel.py --system 6`, Macintosh Plus at 1 MB, on this
-branch:
-
-```
-open -32 8          eight mount slots, which is what the floor granted before
-loaded 1 0
-mount 7 1600
-readnow 2 0 … 29 0
-eject 7 0           the Trash, with the volume LIVE — unchanged by this
-unmount 7 0
-loaded 2 0
-mount 7 1600        the second image on drive 7 again
-```
-
-Twenty-four photographs, the volume on the desktop and its window open,
-Unmount refused while the Finder holds the desktop file, the Trash
-putting it away, a second image mounting on the drive the first gave
-back, MMLog saving nineteen lines, and Shut Down. **The live-volume path
-is untouched on purpose** — it still calls `PBUnmountVol`, it still
-works, and its own hazard is still the first `MACOS-NOTES.md` entry on
-the subject.
-
-*What this run did NOT do* is reach the case from the Finder rather than
-from a program. Nothing here sends `_Eject` by drive except a test, and
-which Systems' Finders do is unmeasured — System 7's reaches the driver
-not at all, which is already recorded above.
-
----
 
 ---
 

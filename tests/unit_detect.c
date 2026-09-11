@@ -872,6 +872,7 @@ static void volume_matches(const char *name, const char *reference)
 }
 
 static void spanning_disc(void);
+static void spanning_disc_gaps(void);
 
 void test_detect_geometry(void)
 {
@@ -907,6 +908,9 @@ void test_detect_geometry(void)
 
     /* And a disc whose volume needs all three of its track files. */
     spanning_disc();
+    /* The same disc ripped without its pregaps, where two of the runs
+       are on no disk at all. */
+    spanning_disc_gaps();
 }
 
 /*
@@ -1032,6 +1036,201 @@ static void spanning_disc(void)
         free(got);
     }
 
+    for (i = 0; i < 3; i++)
+        free(part[i]);
+    free(ref);
+}
+
+/*
+ * THE SAME DISC RIPPED WITHOUT ITS PREGAPS, which is the other way a
+ * ripper writes one and the one that cannot be joined by hand at all.
+ *
+ * 150 sectors in front of each track after the first are ON THE DISC and
+ * in NO FILE, and the sheet says so with `PREGAP`.  ISO 9660 puts logical
+ * block N at disc sector N, so a set concatenated without allowing for
+ * them puts every sector behind a hole 150 too early — a volume that
+ * lists its directory correctly and reads the wrong bytes.
+ *
+ * TWO THINGS HAVE TO DESCRIBE THE HOLE and both are checked here.  The
+ * stream detection reads, where a hole is zeroes (`mm_seg_stream_gap`);
+ * and the composed map the driver reads, where it is a FILL EXTENT —
+ * decision 44, arriving from the host side rather than from a container.
+ *
+ * The volume is compared against `cd_spangap.iso` byte for byte, and
+ * `README.TXT` is at block 344, behind BOTH holes: a mount that got
+ * either of them wrong hands back something else for it.
+ */
+static void spanning_disc_gaps(void)
+{
+    static MMSegStream stream;
+    static MMExtentMap map, composed;
+    static MMFileExtentList host;
+    static MMCueSheet sheet;
+    uint8_t    *part[3], *ref, *sheetText, *device, *got;
+    uint32_t    len[3], refLen, textLen, done, i, at;
+    MemImage    img[3];
+    MMReader    r[3], one;
+    uint8_t     scratch[MM_SCRATCH_MIN];
+    MMImageInfo info;
+    uint32_t    gapBytes = 150u * 2352u;
+    int         ok = 1;
+
+    part[0] = fixture_load("cd_spangap_t01.bin", &len[0]);
+    part[1] = fixture_load("cd_spangap_t02.bin", &len[1]);
+    part[2] = fixture_load("cd_spangap_t03.bin", &len[2]);
+    ref     = fixture_load("cd_spangap.iso", &refLen);
+    if (!part[0] || !part[1] || !part[2] || !ref) {
+        for (i = 0; i < 3; i++)
+            free(part[i]);
+        free(ref);
+        return;
+    }
+
+    /* THE SHEET SAYS WHERE THE HOLES ARE, and nothing else could. */
+    sheetText = fixture_load("cd_spangap.cue", &textLen);
+    if (sheetText) {
+        CHECK_EQ(mm_cue_parse((const char *)sheetText, textLen, &sheet),
+                 kMMOk);
+        CHECK_EQ(sheet.fileCount, 3);
+        CHECK_EQ(sheet.namedFiles, 3);
+        CHECK_EQ(sheet.track[0].pregapSectors, 0);
+        CHECK_EQ(sheet.track[1].pregapSectors, 150);
+        CHECK_EQ(sheet.track[2].pregapSectors, 150);
+        /* And an INDEX 00 is the OPPOSITE statement, so neither track
+           has one: these pregaps are not in the files. */
+        CHECK_EQ(sheet.track[1].hasPregap, 0);
+        free(sheetText);
+    }
+
+    /* Joined WITHOUT the holes: the volume does not fit what is behind
+       it, and it is refused.  This is the check that catches a rip whose
+       pregaps were dropped when nothing has said they were. */
+    mm_seg_stream_reset(&stream);
+    for (i = 0; i < 3; i++) {
+        img[i].data = part[i]; img[i].len = len[i]; img[i].reads = 0;
+        mem_reader(&img[i], &r[i]);
+        CHECK_EQ(mm_seg_stream_add(&stream, &r[i]), kMMOk);
+    }
+    mm_seg_stream_reader(&stream, &one);
+    CHECK_EQ(mm_detect(&one, scratch, sizeof(scratch), &g_dw, &info),
+             kMMErrRange);
+    CHECK(info.fsBytes > info.payloadBytes);
+
+    /* And with them, which is the sheet believed and then checked. */
+    mm_seg_stream_reset(&stream);
+    CHECK_EQ(mm_seg_stream_add(&stream, &r[0]), kMMOk);
+    CHECK_EQ(mm_seg_stream_gap(&stream, gapBytes), kMMOk);
+    CHECK_EQ(mm_seg_stream_add(&stream, &r[1]), kMMOk);
+    CHECK_EQ(mm_seg_stream_gap(&stream, gapBytes), kMMOk);
+    CHECK_EQ(mm_seg_stream_add(&stream, &r[2]), kMMOk);
+    mm_seg_stream_reader(&stream, &one);
+    CHECK_EQ(one.size, len[0] + len[1] + len[2] + 2u * gapBytes);
+
+    CHECK_EQ(mm_detect(&one, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2352);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_STR(info.volName, "SPANNING GAPS");
+    /* Exactly, which is the disc's own arithmetic confirming the holes:
+       150 sectors out either way and these two numbers differ. */
+    CHECK_EQ(info.payloadBytes, info.fsBytes);
+    CHECK_EQ(info.payloadBytes, refLen);
+
+    CHECK_EQ(mm_build_map(&info, &map), kMMOk);
+
+    /*
+     * The host side, built here the way the capture builds it on a
+     * Macintosh: one run per track file, and a run for each hole whose
+     * device offset is MM_NOWHERE.  The "device" is the three files laid
+     * end to end, which is all a host volume is to this arithmetic.
+     */
+    device = (uint8_t *)malloc(len[0] + len[1] + len[2]);
+    got    = (uint8_t *)malloc(refLen);
+    if (!device || !got) {
+        free(device); free(got);
+        for (i = 0; i < 3; i++) free(part[i]);
+        free(ref);
+        return;
+    }
+    memcpy(device, part[0], len[0]);
+    memcpy(device + len[0], part[1], len[1]);
+    memcpy(device + len[0] + len[1], part[2], len[2]);
+
+    memset(&host, 0, sizeof(host));
+    at = 0;
+    host.extent[0].fileOffset = 0;
+    host.extent[0].byteCount  = len[0];
+    host.extent[0].deviceOffset = 0;
+    at += len[0];
+    host.extent[1].fileOffset = at;
+    host.extent[1].byteCount  = gapBytes;
+    host.extent[1].deviceOffset = MM_NOWHERE;
+    at += gapBytes;
+    host.extent[2].fileOffset = at;
+    host.extent[2].byteCount  = len[1];
+    host.extent[2].deviceOffset = len[0];
+    at += len[1];
+    host.extent[3].fileOffset = at;
+    host.extent[3].byteCount  = gapBytes;
+    host.extent[3].deviceOffset = MM_NOWHERE;
+    at += gapBytes;
+    host.extent[4].fileOffset = at;
+    host.extent[4].byteCount  = len[2];
+    host.extent[4].deviceOffset = len[0] + len[1];
+    at += len[2];
+    host.count      = 5;
+    host.totalBytes = at;
+    CHECK_EQ(host.totalBytes, one.size);
+
+    CHECK_EQ(mm_compose_map(&map, &host, &composed), kMMOk);
+    /* Composed against a host list with holes in it, the map says so
+       itself: the extents covering the holes are fill extents. */
+    {
+        uint32_t fills = 0;
+
+        for (i = 0; i < composed.count; i++) {
+            if (mm_extent_is_fill(&composed.extent[i]))
+                fills++;
+        }
+        CHECK_EQ(fills, 2);
+    }
+
+    /*
+     * And the volume, read through the COMPOSED map — a fill served as
+     * zeroes and everything else off the device — against the disc
+     * before it was cut up.
+     */
+    done = 0;
+    while (done < composed.totalBytes && ok) {
+        uint32_t off = 0, contig = 0, want;
+        int      fill = 0;
+
+        CHECK_EQ(mm_map_locate(MM_MAPREF(&composed), done, &off, &contig,
+                               &fill), kMMOk);
+        want = contig;
+        if (want > composed.totalBytes - done)
+            want = composed.totalBytes - done;
+        if (fill)
+            memset(got + done, 0, want);
+        else
+            memcpy(got + done, device + off, want);
+        done += want;
+    }
+    if (memcmp(got, ref, refLen) != 0) {
+        for (i = 0; i < refLen; i++) {
+            if (got[i] != ref[i]) {
+                mm_test_fail(__FILE__, __LINE__,
+                             "spanning volume with holes differs at byte %lu",
+                             (unsigned long)i);
+                ok = 0;
+                break;
+            }
+        }
+    }
+    if (ok)
+        mm_test_checks++;
+
+    free(device);
+    free(got);
     for (i = 0; i < 3; i++)
         free(part[i]);
     free(ref);

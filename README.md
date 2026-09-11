@@ -241,7 +241,9 @@ and MacMount opens every file it names, in order, and mounts the whole
 disc; the row says "3 track files" so you know to keep them together. A
 lone track of such a disc says *"CD track: the volume runs past its
 end"* and tells you to load the sheet, which is the only thing that
-names the others.
+names the others. If the rip left the disc's pregaps out — the sheet says
+`PREGAP` when it did — those sectors are put back as empty ones, so the
+addresses still line up.
 
 **These tables say what happens, not where it has been run.**
 `VERIFIED.md` is the record of the runs, cell by cell and tier by tier,

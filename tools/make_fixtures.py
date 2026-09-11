@@ -867,8 +867,15 @@ def cue_sheet(entries, titles=False):
         out += 'TITLE "A Disc With A Great Many Tracks On It"\r\n'
     for name, tracks in entries:
         out += 'FILE "%s" BINARY\r\n' % name
-        for number, mode, pregap, index in tracks:
+        for track in tracks:
+            number, mode, pregap, index = track[:4]
+            # A fifth element is a PREGAP statement: sectors the disc has
+            # in front of this track and no file holds.  The opposite of
+            # the INDEX 00 above, which is a pregap that IS in the file.
+            gap = track[4] if len(track) > 4 else None
             out += "  TRACK %02d %s\r\n" % (number, mode)
+            if gap is not None:
+                out += "    PREGAP %s\r\n" % msf(gap)
             if titles:
                 out += '    TITLE "Track Number %02d, A Song With A Name"\r\n' % number
                 out += '    PERFORMER "The MacMount Players"\r\n'
@@ -1780,6 +1787,52 @@ def main():
         ("cd_span_t01.bin", [(1, "MODE1/2352", None, 0)]),
         ("cd_span_t02.bin", [(2, "MODE1/2352", None, 0)]),
         ("cd_span_t03.bin", [(3, "AUDIO", None, 0)]),
+    ]))
+
+    # 7. THE SAME DISC RIPPED WITHOUT ITS PREGAPS, which is the other
+    #    thing a ripper does and the one that cannot be joined by hand at
+    #    all: 150 sectors in front of each track after the first are on
+    #    the disc and in NO FILE, and the sheet says so with PREGAP.
+    #
+    #    ISO 9660 puts logical block N at disc sector N, so a set
+    #    concatenated without allowing for those holes puts every sector
+    #    behind them 150 too early — a volume that lists its directory
+    #    correctly and reads the wrong bytes, which is the whole failure
+    #    this area is about.  What describes a hole is decision 44's fill
+    #    extent: a run of the volume that is known and is in no file.
+    #
+    #    README.TXT is at block 344, in the third file and behind BOTH
+    #    holes, so a mount that got either of them wrong hands back
+    #    something else for it.  FILLER.DAT is zeroes and spans the holes,
+    #    which is what makes the whole 360-sector volume comparable
+    #    against `cd_spangap.iso` byte for byte: a hole reads as what a
+    #    pregap holds.
+    gap_t1, gap_t2, gap_t3 = 24, 20, 16
+    gap_len = PREGAP_SECTORS
+    gap_readme = gap_t1 + gap_len + gap_t2 + gap_len       # 344
+    gap_total = gap_readme + gap_t3                        # 360
+    gap_iso = build_iso("SPANNING GAPS",
+                        [(b"FILLER.DAT;1",
+                          b"\x00" * ((gap_readme - 21) * SECTOR)),
+                         (b"README.TXT;1", b"MacMount ISO 9660 fixture.\n")],
+                        space_blocks=gap_total)
+    gap_iso += b"\x00" * (gap_total * SECTOR - len(gap_iso))
+    gap_disc = wrap_2352(gap_iso, mode=1)
+    write(out_dir, "cd_spangap.iso", gap_iso)
+
+    def gap_cut(first, count):
+        return gap_disc[first * 2352:(first + count) * 2352]
+
+    write(out_dir, "cd_spangap_t01.bin", gap_cut(0, gap_t1))
+    write(out_dir, "cd_spangap_t02.bin", gap_cut(gap_t1 + gap_len, gap_t2))
+    write(out_dir, "cd_spangap_t03.bin", gap_cut(gap_readme, gap_t3))
+    #    PREGAP and INDEX 00 are opposites and this is the sheet that
+    #    shows it: INDEX 00 says the pregap is IN the file (fixture 6),
+    #    PREGAP says it is not in any file at all.
+    write(out_dir, "cd_spangap.cue", cue_sheet([
+        ("cd_spangap_t01.bin", [(1, "MODE1/2352", None, 0)]),
+        ("cd_spangap_t02.bin", [(2, "MODE1/2352", None, 0, gap_len)]),
+        ("cd_spangap_t03.bin", [(3, "AUDIO", None, 0, gap_len)]),
     ]))
 
     # -- Nero ---------------------------------------------------------- #

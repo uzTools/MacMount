@@ -910,39 +910,6 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
 }
 
 /*
- * Is there a volume on this drive?
- *
- * A READ OF A QUEUE IS NOT A CALL, and that distinction is the whole of
- * why this exists.  The driver may not call the File Manager — it is not
- * reentrant and this code runs at interrupt time — and the VCB queue is
- * a list in low memory that says which volumes are mounted and on what.
- * Walking it asks nobody anything.
- *
- * It answers the one question drvr_eject needs, and it answers it in the
- * only way that is safe from inside somebody else's File Manager call.
- */
-/* The exemption the Makefile grants mac/ and not driver/, taken here for
-   four lines rather than for the file.  A low-memory global is a
-   dereference of a literal address, GCC reads it as a subscript outside
-   its object, and it is right about the C and wrong about the machine —
-   which is the Makefile's own wording, and the reason the flag is scoped
-   as tightly as it is.  Everything else in this file keeps the check. */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Warray-bounds"
-static Boolean drvr_volume_on_drive(short drive)
-{
-    QHdrPtr q = &LMGetVCBQHdr();
-    VCB    *v;
-
-    for (v = (VCB *)q->qHead; v != 0; v = (VCB *)v->qLink) {
-        if (v->vcbDrvNum == drive)
-            return true;
-    }
-    return false;
-}
-#pragma GCC diagnostic pop
-
-/*
  * Eject and unmount are not the same thing, and conflating them strands
  * the user.  Ejecting a real floppy leaves the volume offline — dimmed
  * icon, and the system demanding the disk back — which is meaningless for
@@ -960,51 +927,33 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
     mm_log_event(&st->log, "eject", mnt->driveNumber, 0);
 
     /*
-     * THE VOLUME IS LOOKED FOR BEFORE IT IS ASKED FOR, and the look is a
-     * read of a queue rather than a call to anybody.
-     *
-     * nsvErr — there is no volume on this drive — is the ordinary case
-     * here and always was: it is what something else unmounting the
-     * volume leaves behind, and the Finder does that twice over, when the
-     * user drags the volume to the Trash and when it meets a read-only
-     * volume it cannot build a desktop file on.  The drive queue entry is
-     * then the only thing left, and refusing to remove it would strand
-     * the drive permanently — with one mount slot, a stranded drive is
-     * the difference between mounting a second image and not.  That is
-     * decision 18's failure arriving from the other direction.
-     *
-     * What changed is how that case is reached.  Asking the File Manager
-     * and being told nsvErr means ENTERING the File Manager, and an eject
-     * that arrives from inside a File Manager call — `_Eject` on a drive,
-     * which is what the trap does when there is no volume for it to
-     * route to — never comes back out.  The answer was always going to be
-     * "there is no volume"; the VCB queue says so without a call, and a
-     * call that need not be made is one that cannot deadlock.
-     *
-     * MEASURED, on System 6.0.8, minutes apart in one boot: this drive's
-     * eject control call issued by an APPLICATION answers 0 and takes the
-     * entry out, and the same drive's `PBEject` — the File Manager's own
-     * trap, with no volume on the drive — stops the machine.  Same
-     * driver, same code, one context apart.  It is why the Trash works
-     * today on System 6: that Finder sends a Control call.  VERIFIED.md.
-     *
-     * The live-volume case is unchanged and so is its hazard: the File
-     * Manager writes the master directory block on the way out of a DIRTY
-     * volume, and that write is a Prime request to a driver already
-     * inside a Control.  PBUnmountVol from here is safe only while
-     * nothing this driver serves is writable; a writable mount needs the
-     * guard that went with the shadow put back (ARCHAEOLOGY.md).
+     * PBUnmountVol from inside a Control call is only safe while nothing
+     * this driver serves is writable.  The File Manager writes the master
+     * directory block on the way out of a DIRTY volume, and that write is
+     * a Prime request to a driver already inside a Control — the deadlock
+     * decision 33 is about.  A writable mount needs the guard that went
+     * with the shadow put back (ARCHAEOLOGY.md).
      */
-    if (drvr_volume_on_drive(mnt->driveNumber)) {
+    {
         ParamBlockRec pb;
 
         pb.volumeParam.ioCompletion = 0;
         pb.volumeParam.ioNamePtr    = 0;
         pb.volumeParam.ioVRefNum    = mnt->driveNumber;
         err = PBUnmountVol(&pb);
-        /* A file on the volume is still open: that answer goes straight
-           back rather than half-tearing-down.  nsvErr is still tolerated
-           here, because a volume can go between the look and the call. */
+        /*
+         * nsvErr means there is no volume on this drive to let go of, and
+         * that is a reason to carry on rather than to stop.  It is the
+         * state left behind when something else unmounts the volume
+         * without telling the driver, and the Finder does that twice
+         * over: when the user drags the volume to the Trash, and when it
+         * meets a read-only volume it cannot build a desktop file on.
+         * The drive queue entry is then the only thing left.  Refusing to
+         * remove it would strand the drive permanently — and with one
+         * mount slot, a stranded drive is the difference between mounting
+         * a second image and not.  That is decision 18's failure arriving
+         * from the other direction.
+         */
         if (err != noErr && err != nsvErr) {
             mm_log_event(&st->log, "ejectbusy", mnt->driveNumber, (int32_t)err);
             return (short)err;
