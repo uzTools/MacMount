@@ -263,7 +263,7 @@ now.
 | Mode 1/2448 § — sectors + subchannel | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ❌ |
 | Mode 2 Form 1 / XA § | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
 | Mode 2 / 2336 § | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
-| Mode 2 Form 2 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
+| Mode 2 Form 2 — Video CD | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
 | cue sheet, mixed-mode disc § | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
 | Nero, single session § — `.nrg` | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
 | CloneCD `.ccd`, Alcohol `.mds`/`.mdf` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | | ❌ | ✅ | ✅ |
@@ -291,6 +291,16 @@ compressed kind.
 7.0.1**, which is what the orange cells above are and what the installer
 is for. MacMount unwraps the sectors on every system; reading an ISO 9660
 volume out of them is Apple's module's job.
+
+**Mode 2 Form 2 is the Video CD, and our cross costs a reader nothing.**
+Its sectors carry 2324 bytes instead of 2048, the error correction traded
+away for capacity, and no single `dataLength` can describe them alongside
+Form 1's — so a track of them cannot be one extent. It is not a loss: a
+Video CD keeps its MPEG in those tracks and its ISO 9660 directory in
+track one, which is **Form 1**, so the half of such a disc that is a
+volume at all is the half MacMount mounts. What it refuses is a stream
+that was never a file system, and nothing on a Macintosh Plus could play
+it.
 
 **‡ — macOS dropped the Macintosh formats.** Disk Copy 4.2, NDIF, SMI and
 DART stopped mounting at 10.7, kept converters until 10.9, and went
