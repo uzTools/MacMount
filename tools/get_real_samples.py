@@ -123,6 +123,25 @@ SAMPLES = [
         # once, on a file Apple wrote.
     ),
     (
+        "Jurassic_Park.dmg",
+        "https://archive.org/download/Macintosh_Garden_Applications_2021_J/"
+        "Jurassic_Park.dmg",
+        "6ac2e6bf683cf50bea08721bfc443ac5dd7c1ae6804dec60c1a95377a83d2fa9",
+        None,
+        # The second uncompressed UDIF, and it says what the first one
+        # cannot.  Apple's Firmware Restoration CD is a hybrid disc whose
+        # mountable volume is ISO 9660; this is a 1.44 MB floppy image
+        # made by somebody on Macintosh Garden for a vintage machine —
+        # one region, `whole disk (Apple_HFS : 0)`, no partition map, and
+        # an HFS volume called `Jurassic Park`.
+        #
+        # It is SPARSE, which is the half worth having: 2065 sectors
+        # stored, 813 of free space written as an IGNORE chunk with no
+        # bytes in the file at all, one sector stored after it and one
+        # more ignored.  So a fill extent in the middle of a real file,
+        # from somebody else's writer (decision 44).
+    ),
+    (
         "Studio8_Program.dart",
         "https://archive.org/download/Macintosh_Garden_Apps_S_2019/"
         "Studio8_Program.dart_.zip",

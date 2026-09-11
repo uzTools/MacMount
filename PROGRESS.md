@@ -3945,6 +3945,18 @@ existing hybrid with two bytes changed — `H+` where an HFS volume says
 is the whole difference between a disc that exposes its HFS partition and
 one that exposes its ISO.
 
+**And a second sample, chosen for what the first could not say.**
+`Jurassic_Park.dmg` off Macintosh Garden is a 1.44 MB floppy image made
+by a person rather than by Apple: one region, `whole disk (Apple_HFS :
+0)`, no partition map, an HFS volume — and sparse, with 813 sectors of
+free space written as an IGNORE chunk holding no bytes at all.  A fill
+extent in the middle of somebody else's file, which decision 44 had only
+ever seen in ours.  It mounts at the floor: `Jurassic Park`, 2830 blocks,
+`Desktop` and `Jurassic Park ƒ.sea`.  Between the two samples the
+container is answered by files this project never wrote — ISO 9660 and
+HFS, with a partition map and without, four regions and one, dense and
+sparse.
+
 **Where the sample came from, which is the other half of the lesson.**
 Vintage Macintosh collections hold almost no `.dmg` files — 2000 tucows
 Macintosh items held nine — and `format:dmg` indexes twenty items in the

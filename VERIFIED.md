@@ -1486,8 +1486,31 @@ partition where it would begin, before narrowing, finds nothing it can
 present, and leaves the disc whole.  A Macintosh of the period would have
 mounted exactly this, and nothing else.
 
-**This is the file that found the defect** it is now the regression test
-for: a chunked container's partition branch used to be gated on the file
+**And a second one, which says what the first cannot.**
+`fixtures/real/Jurassic_Park.dmg` — 1061252 bytes off Macintosh Garden,
+made by somebody for a vintage machine rather than by Apple: one region,
+`whole disk (Apple_HFS : 0)`, no partition map, and an HFS volume.  It is
+SPARSE, which is the half worth having — 2065 sectors stored, **813 of
+free space written as an IGNORE chunk with no bytes in the file at all**,
+one stored sector after it and one more ignored.  So a fill extent in the
+middle of somebody else's file.  System 6.0.8, Macintosh Plus, 1 MB, no
+Foreign File Access needed:
+
+| | |
+|---|---|
+| host runs / composed extents / gaps | 1 / 4 / 2 |
+| gap edges read | 6 |
+| volume blocks | 2880, and the file is 1061252 bytes |
+| volume | `Jurassic Park`, 2830 blocks |
+| root items | `Desktop`, `Jurassic Park ƒ.sea` |
+| async read, block 1800 | `ioActCount` 512, 0 mismatches |
+
+Between the two of them the container is answered by files this project
+never wrote: ISO 9660 and HFS, with and without a partition map, one
+region and four, dense and sparse.
+
+**The Apple disc is the file that found the defect** it is now the
+regression test for: a chunked container's partition branch used to be gated on the file
 system probe coming back empty, so a `.dmg` of a hybrid disc never
 reached it, and a flat image of the same disc would have narrowed and
 failed.  `hybrid_apm_hfsplus.img` is the committed half of the same case

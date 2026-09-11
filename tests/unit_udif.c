@@ -469,6 +469,30 @@ void test_udif_detect(void)
         CHECK((info.fsFound & MM_FSBIT_HFS) == 0);
     }
 
+    /*
+     * And the second one that is not ours, which says what the first
+     * cannot.  A 1.44 MB floppy image off Macintosh Garden: one region,
+     * `whole disk (Apple_HFS : 0)`, no partition map, an HFS volume — and
+     * SPARSE, with 813 sectors of free space written as an IGNORE chunk
+     * that has no bytes in the file at all.  A fill extent in the middle
+     * of somebody else's file (decision 44).
+     */
+    if (fixture_exists("real/Jurassic_Park.dmg")) {
+        CHECK_EQ(detect_fixture_big("real/Jurassic_Park.dmg", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.container, kMMContainerUDIF);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.hasPartitionMap, 0);
+        CHECK_EQ(info.windowStart, 0);
+        CHECK_EQ(info.payloadBytes, 2880u * 512u);
+        CHECK_EQ(info.udifVolumeBytes, 2880u * 512u);
+        CHECK_STR(info.volName, "Jurassic Park");
+        /* The file is shorter than the disk it describes, which is the
+           whole of what a sparse image is. */
+        CHECK(len < info.payloadBytes);
+    }
+
     /* mm_build_map refuses this container by name rather than compiling
        the flat extent its numbers describe. */
     {

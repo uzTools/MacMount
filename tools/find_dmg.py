@@ -82,11 +82,17 @@ repeating it.
   regions, every chunk RAW or IGNORE, which mounted on a Macintosh Plus
   at the 1 MB floor and closed the corpus gap this file was written for.
 
-  **What is worth having beyond the first one** is a sample with a
-  different shape: one whose volume is HFS rather than ISO 9660 (the
-  Apple disc's `Apple_HFS` partition is HFS Plus), and one written by a
-  tool that is not Apple's.  The header of every hit is in the scan log,
-  and `--skip` resumes.
+  **The second one taken was chosen for what the first could not say**:
+  `Jurassic_Park.dmg`, a 1.44 MB floppy image off Macintosh Garden — one
+  region, HFS, no partition map, sparse — against Apple's four-region
+  hybrid disc whose mountable volume is ISO 9660.  Two samples, and
+  between them the container is answered by files this project never
+  wrote.
+
+  The finished run asked 1425 of the 1654 files those 2000 items hold and
+  found **79 uncompressed**, so the next sample worth taking is one with
+  a shape neither of these has — a 2048-byte-block CD, or a writer that
+  is neither Apple's nor Disk Utility's.  `--skip` resumes.
 """
 
 import argparse
