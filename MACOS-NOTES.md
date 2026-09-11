@@ -1112,6 +1112,46 @@ System 6, and it is a trade rather than a bug.
 *Measured:* Macintosh Plus, 6.0.8, 1 MB.
 *Where:* `driver/mm_drvr.c`, `drvr_eject`.
 
+### `_Eject` on a DRIVE with no volume goes to the driver from inside the File Manager
+
+The third face of the two entries above, and the one that says what the
+guard has to be. `_Eject` — trap `$A017` — routes to an external file
+system when `ioVRefNum` names a VOLUME. When it names a **drive** with no
+volume on it there is nobody to route it to, so the File Manager passes
+it down to that drive's own driver. The driver is then running inside a
+File Manager call, and any File Manager call it makes from there never
+returns.
+
+`.MacMount`'s eject used to make one unconditionally: `PBUnmountVol`, to
+be told `nsvErr`, which is the answer it already had. From outside, the
+machine stops mid-line and does not come back.
+
+**Both halves in one boot, minutes apart, which is what makes it the
+context and not the code.** On a Macintosh Plus at 6.0.8, with an ISO
+9660 volume on drive 7:
+
+| how the eject was issued | answer | the drive |
+|---|---|---|
+| `PBControl` `csCode` 7, from an application | `0` | entry removed |
+| `PBEject`, the File Manager's trap, drive 7 | never returns | machine stopped |
+
+So the System 6 Trash path is safe for a reason that had not been
+written down: **that Finder sends a Control call**, not the trap, which
+is why `eject 7 0` / `unmount 7 0` has been in the log since the first
+milestone.
+
+The guard is to answer the question without asking anybody: the VCB
+queue is a list in low memory, walking it is a read, and a call that
+need not be made cannot deadlock. `drvr_volume_on_drive` does that, and
+the live-volume case is unchanged — including its own hazard, which is
+the first entry above.
+
+*Measured:* Macintosh Plus, 6.0.8, 1 MB, through CD File Access's
+report, with Apple's translator in front for one run and the sibling's
+in front for the other — both stopped at the same line, so it is neither
+translator's.
+*Where:* `driver/mm_drvr.c`, `drvr_eject` and `drvr_volume_on_drive`.
+
 ### HFS holds a new file's extents in memory until the volume is flushed
 
 The extents overflow B-tree is read off the disk through the host's own
