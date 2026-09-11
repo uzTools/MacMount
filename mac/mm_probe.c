@@ -90,6 +90,25 @@
  */
 #define CATALOG_MARKER "\pCatalog"
 
+/*
+ * And the fourth: mount, and stop there with the volume still up.
+ *
+ * Every other run here tears its own mount down, which is the thing
+ * being measured.  This one exists for a harness that is not measuring
+ * MacMount at all: CD File Access is an external file system, its hook
+ * is only ever called when something offers it a foreign volume, and on
+ * a machine with no CD drive this program is the only thing that can.
+ * So the run has to hand the volume over — leave it mounted, and go
+ * back to the Finder so that a second application can be launched in
+ * the same boot, the counters being in the system heap and not
+ * surviving a restart.
+ *
+ * It implies nothing else.  The measuring stub, the write spike and the
+ * capture's own file all belong to the run that owns its mount, and
+ * this one owns nothing after it returns.
+ */
+#define LEAVE_MARKER  "\pLeaveMounted"
+
 /* ------------------------------------------------------------------ */
 /* Reporting                                                           */
 /* ------------------------------------------------------------------ */
@@ -101,6 +120,11 @@ static short gCol = 8;
    number once it is open.  See DEFER_MARKER. */
 static Boolean gUseDefer = false;
 static Boolean gExtFSInstalled = false;
+/* Asked for, and done: a run that was asked to hand the volume over and
+   never mounted one has nothing to hand over, and what it does have is a
+   screen saying why.  Quitting would paint the Finder over it. */
+static Boolean gLeaveMounted = false;   /* See LEAVE_MARKER. */
+static Boolean gLeftMounted = false;
 static short   gDeferRef = 0;
 
 /*
@@ -1996,6 +2020,12 @@ static Boolean probe_read_markers(short vRefNum, MMCaptureRoute *route)
             say("--- catalog route requested ---");
         }
 
+        fpb.fileParam.ioNamePtr   = (StringPtr)LEAVE_MARKER;
+        fpb.fileParam.ioFDirIndex = 0;
+        fpb.fileParam.ioDirID     = 2L;
+        gLeaveMounted = (PBHGetFInfoSync(&fpb) == noErr);
+        if (gLeaveMounted)
+            say("--- leaving the volume mounted ---");
     }
     return true;
 }
@@ -2242,6 +2272,18 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
      * out twice is a file closed twice, and by the second time it
      * names whatever opened next.
      */
+    /*
+     * The handed-over run stops here, with the volume still up.  Tearing
+     * it down is the point of every other run and the opposite of this
+     * one's: what happens next is a Finder being shown a foreign volume,
+     * and there has to be one.
+     */
+    if (gLeaveMounted) {
+        gLeftMounted = true;
+        say("RESULT: mounted, left up");
+        return;
+    }
+
     if (driveNum != 0) {
         OSErr uerr;
 
@@ -2384,6 +2426,14 @@ static void run(void)
 
     probe_mount_and_read(&cap, &dev, bounce, sizeof(bounce));
 
+    /*
+     * Both of these are skipped when the volume is being left up: the
+     * fLock spike writes to the image file, and closing it takes the
+     * bytes out from under a mount somebody else is about to read.
+     */
+    if (gLeftMounted)
+        return;
+
     say_flock_spike(&cap);
 
     mm_mac_capture_close(&cap);
@@ -2411,6 +2461,14 @@ int main(void)
     gLine = 24;
 
     run();
+
+    /*
+     * The handed-over run goes back to the Finder, which is the whole
+     * point of it: the volume is up, and what happens next happens in an
+     * application this one is not.
+     */
+    if (gLeftMounted)
+        ExitToShell();
 
     /* A real call, so the loop cannot be optimised away.  There is no
        Finder to return to and falling out of main is a system error. */
