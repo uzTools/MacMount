@@ -82,16 +82,27 @@
  */
 #define RSRC_LIST_READ    512
 
-MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
-                          void *scratch, uint32_t scratchLen,
-                          uint32_t *mapAt, uint32_t *mapBytes)
+/*
+ * One resource of a named type, by walking the fork's type list.
+ *
+ * It takes the type because there are two of them now: 'bcem' is the
+ * block map, and 'bcm#' is the record saying which segment of which
+ * image this file is.  One walk rather than two, because the difference
+ * between them is four characters and decision 12 is about exactly this
+ * — a property of the data may branch a function, it may not fork into a
+ * second copy of it.
+ */
+static MMStatus find_resource(const MMReader *r, uint32_t rsrcAt,
+                              uint32_t rsrcLen, const char *type,
+                              void *scratch, uint32_t scratchLen,
+                              uint32_t *bodyOut, uint32_t *bytesOut)
 {
     uint8_t *buf = (uint8_t *)scratch;
     uint32_t dataOff, dataLen, mapOff, mapLen, listAt, refAt;
     uint32_t bodyAt, bodyLen, done, total;
     uint16_t listOff, last, refOff;
 
-    if (!r || !r->read || !buf || !mapAt || !mapBytes)
+    if (!r || !r->read || !buf || !type || !bodyOut || !bytesOut)
         return kMMErrParam;
     if (scratchLen < RSRC_LIST_READ)
         return kMMErrNoSpace;
@@ -147,14 +158,16 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
             return kMMErrIO;
 
         for (i = 0; i < take; i += RSRC_TYPE_BYTES) {
-            if (!mm_eq(buf + i, "bcem", 4))
+            if (!mm_eq(buf + i, type, 4))
                 continue;
 
             /*
-             * The first 'bcem' in the fork, and there is one.  Only its
-             * reference is read: how many there are does not change the
-             * answer, since a second block map would describe a second
-             * image and nothing here would know which file it was for.
+             * The first of that type in the fork, and there is one.
+             * Only its reference is read: how many there are does not
+             * change the answer, since a second block map would describe
+             * a second image and nothing here would know which file it
+             * was for, and a second segment record would say the file is
+             * two different segments at once.
              */
             refOff = mm_be16(buf + i + 6);
             refAt  = (uint32_t)listOff + (uint32_t)refOff;
@@ -186,13 +199,111 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
             if (bodyLen > dataLen - bodyAt - 4u)
                 return kMMErrCorrupt;
 
-            *mapAt    = rsrcAt + dataOff + bodyAt + 4u;
-            *mapBytes = bodyLen;
+            *bodyOut  = rsrcAt + dataOff + bodyAt + 4u;
+            *bytesOut = bodyLen;
             return kMMOk;
         }
         done += take;
     }
     return kMMErrNotFound;
+}
+
+MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
+                          void *scratch, uint32_t scratchLen,
+                          uint32_t *mapAt, uint32_t *mapBytes)
+{
+    return find_resource(r, rsrcAt, rsrcLen, "bcem", scratch, scratchLen,
+                         mapAt, mapBytes);
+}
+
+/* ------------------------------------------------------------------ */
+/* Which segment of which image                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The 'bcm#' resource, read off four real segmented images and their
+ * unsegmented twin rather than out of any documentation — there is none.
+ * Twenty-four bytes, and every one of them is accounted for:
+ *
+ *    0  uint16  which segment this is, counting from 1
+ *    2  uint16  how many there are
+ *    4  16      the image's identifier, the same in every segment
+ *   20  uint32  a checksum of THIS segment's data fork
+ *
+ * The checksum is read past rather than used.  What it would buy is
+ * catching a segment that is the right one and has been damaged, and
+ * what it would cost is computing it over the whole fork at capture time
+ * — on a Macintosh Plus, over five files, before anything mounts.  The
+ * identifier is what this needs and the identifier is exact.
+ */
+#define SEG_NUMBER_OFF   0
+#define SEG_COUNT_OFF    2
+#define SEG_ID_OFF       4
+
+MMStatus mm_ndif_find_segment(const MMReader *r, uint32_t rsrcAt,
+                              uint32_t rsrcLen, void *scratch,
+                              uint32_t scratchLen, MMNdifSegment *seg)
+{
+    uint8_t *buf = (uint8_t *)scratch;
+    uint32_t at, bytes;
+    MMStatus st;
+
+    if (!seg || !buf)
+        return kMMErrParam;
+    mm_zero(seg, (uint32_t)sizeof(*seg));
+
+    st = find_resource(r, rsrcAt, rsrcLen, "bcm#", scratch, scratchLen,
+                       &at, &bytes);
+    if (st != kMMOk)
+        return st;
+
+    /*
+     * Short is CORRUPT and not "not found", which is the distinction the
+     * rest of this file keeps: a fork that has the type and contradicts
+     * itself is a segmented image that has been damaged, and reporting
+     * it as an ordinary file is how the wrong bytes get mounted.
+     */
+    if (bytes < MM_NDIF_SEG_BYTES || scratchLen < MM_NDIF_SEG_BYTES)
+        return kMMErrCorrupt;
+    if (r->read(r->ctx, at, buf, MM_NDIF_SEG_BYTES) != kMMOk)
+        return kMMErrIO;
+
+    seg->number = mm_be16(buf + SEG_NUMBER_OFF);
+    seg->count  = mm_be16(buf + SEG_COUNT_OFF);
+    mm_copy(seg->id, buf + SEG_ID_OFF, MM_NDIF_SEG_ID_BYTES);
+
+    /*
+     * A record that cannot be true of any set.  One segment is not a set
+     * — the tool writes no 'bcm#' at all in that case, which is what the
+     * unsegmented twin of Apple's AppleShare Client 3.8 shows — so a
+     * count of one here is a resource being read as something it is not.
+     */
+    if (seg->count < 2u || seg->count > MM_MAX_SEGMENTS)
+        return kMMErrCorrupt;
+    if (seg->number < 1u || seg->number > seg->count)
+        return kMMErrCorrupt;
+    return kMMOk;
+}
+
+int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b)
+{
+    if (!a || !b)
+        return 0;
+    if (a->count != b->count)
+        return 0;
+    if (a->number < 1u || a->number > a->count)
+        return 0;
+    if (b->number < 1u || b->number > b->count)
+        return 0;
+    {
+        uint32_t i;
+
+        for (i = 0; i < MM_NDIF_SEG_ID_BYTES; i++) {
+            if (a->id[i] != b->id[i])
+                return 0;
+        }
+    }
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -300,8 +411,18 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
              */
             if (bytes != spanBytes)
                 return kMMErrCorrupt;
+            /*
+             * A chunk whose bytes are not all here, which is TRUNCATED
+             * and not corrupt — and the difference became load-bearing
+             * when images turned out to arrive in pieces.  The table is
+             * not wrong: it is right about a stream longer than the one
+             * it was given, which is exactly what segment 1 of a
+             * segmented image says before the other segments are
+             * gathered.  detect_ndif is what tells those two apart, by
+             * asking whether the file carries a 'bcm#'.
+             */
             if (at > dataBytes || bytes > dataBytes - at)
-                return kMMErrCorrupt;
+                return kMMErrTruncated;
             if (dataBase > MM_MAX_IMAGE_BYTES - at)
                 return kMMErrRange;
             st = mm_map_append(map, spanBytes, dataBase + at, 0);

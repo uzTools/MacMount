@@ -409,6 +409,24 @@ typedef enum {
                                 left here is the disk that holds only
                                 drivers and free space */
     /*
+     * And two more, for the NDIF that was cut into segments.  Neither is
+     * a refusal of the FORMAT: a segmented image mounts, and these are
+     * the two ways the set in front of us is not one.
+     *
+     * The first is the file the user is most likely to pick by mistake —
+     * a segment that is not the first.  It has a 'bcm#' and no 'bcem',
+     * so there is no block map in it at all, and the bytes of its data
+     * fork are the middle of a disk with nothing at the front of them to
+     * recognise.  Before this it was reported as "Not a recognised disk
+     * image", which is what somebody holding 64 KB of noise is told.
+     *
+     * The second is the first segment with its set incomplete, which is
+     * the honest answer whenever the others are not in the folder beside
+     * it — deleted, left on another disk, or never downloaded.
+     */
+    kMMFormatNDIFSegment,   /* a segment, and not the one with the map     */
+    kMMFormatNDIFSegments,  /* segment 1, and the rest are not here        */
+    /*
      * Nero, and these are the three ways one does not reach a volume.  An
      * ordinary data .nrg is not here at all: it mounts, whichever of the
      * two write methods made it.  What is here is a chunk chain that will
@@ -825,6 +843,152 @@ typedef struct {
     uint8_t  truncated;      /* the list stops short of the disc         */
 } MMTrackCensus;
 
+/* ------------------------------------------------------------------ */
+/* NDIF, cut into segments                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A SEGMENTED NDIF IS THE SAME NDIF WITH ITS DATA FORK CUT UP, and that
+ * sentence is the whole design rather than a summary of it.
+ *
+ * Apple shipped AppleShare Client 3.8 both ways in one folder, which is
+ * what settled it: the five segments' data forks CONCATENATED are byte
+ * for byte the unsegmented image's data fork, 5654018 of them, and the
+ * two 'bcem' resources differ in two bytes — a version, and a flag.  The
+ * chunk table is not rewritten, its offsets are offsets into the
+ * concatenation, and every chunk's length is still the sectors it claims.
+ *
+ * So there is no second container here and nothing below detection is
+ * new.  What the platform layer hands the core is a READER OVER THE
+ * CONCATENATION (MMSegStream below), and detection, mm_ndif_parse, the
+ * file system probe and mm_compose_map all run unchanged — the same code
+ * that reads the image Apple did not cut up.  "Segments are just more
+ * extents" is exact: the host extents of the N files, appended in
+ * segment order, are one MMFileExtentList, and the composed map that
+ * comes out of it is a map like any other.
+ *
+ * THE DRIVER IS UNCHANGED, BYTE FOR BYTE, and that is not a happy
+ * accident.  Reads go to the host disk at composed device offsets, so
+ * the driver never had a use for the image file's reference number — it
+ * carries one to hand back at teardown and for nothing else.  N segments
+ * would therefore have cost N carried references, and the FILE CONTROL
+ * BLOCK TABLE is what says they may not be had: `cntFCBs` is 10 on a
+ * stock System 6 boot disk, the System and the Finder take two, and a
+ * mount costs one open file today (MACOS-NOTES.md).  Five segments held
+ * open would be five of the eight a machine has, and the nineteen of
+ * Apple's System 7.5.3 set could not be held open at all.
+ *
+ * So only the FIRST segment is left open, exactly as an unsegmented
+ * image is.  The others are opened during the capture, read for their
+ * extents, and closed.  What that costs is stated where the user can see
+ * it: the open file stops segment 1 being deleted under a mounted
+ * volume, and the other segments have only their locked bit (decision
+ * 35) — which is the protection Mac OS 9 already falls back on for the
+ * whole image, named in OPEN_ITEMS.md part 1, arriving on every system
+ * for the segments past the first.
+ */
+
+/*
+ * How many segments a set may have.
+ *
+ * Nothing resident is sized by this — the driver does not change and the
+ * panel's row does not grow — so the number is chosen for the corpus
+ * rather than for the floor: Apple's five sets are 4, 5, 11, 15 and 19
+ * segments, and twenty covers the largest of them with one to spare.
+ *
+ * What actually caps a set is MM_MAX_EXTENTS, and it binds first.  Every
+ * segment contributes at least one host extent to the concatenation
+ * before any of them is fragmented and before a chunk seam costs
+ * anything, so a twenty-segment set starts a third of the way through
+ * the map it is allowed.  A set this cannot describe is kMMErrFragmented
+ * like any other file in too many runs, which is decision 19 and not a
+ * segment limit.
+ */
+#define MM_MAX_SEGMENTS  20u
+
+/* The 'bcm#' resource is 24 bytes and this is all of them. */
+#define MM_NDIF_SEG_BYTES    24u
+#define MM_NDIF_SEG_ID_BYTES 16u
+
+/*
+ * WHICH segment this file is, and of WHAT SET.
+ *
+ * The identifier is the whole reason a segmented image can be gathered
+ * safely.  Sixteen bytes, written identically into every segment of one
+ * image and different in the next image the tool writes, so a candidate
+ * found in a folder is not believed because of its name — it is believed
+ * because it carries this, and a wrong file cannot.  Decision 30a's
+ * shape: deriving or guessing finds a CANDIDATE, and the check is what
+ * decides.
+ *
+ * Names could not have done it anyway.  Apple's own segments are called
+ * `...-2of5.part` in one set and `..._02of15.part` in another, so there
+ * is no convention to derive from — which is worth knowing, because it
+ * removes the tempting half-measure of looking for a name and checking
+ * it afterwards.
+ */
+typedef struct {
+    uint16_t number;                        /* 1-based; 1 holds the map   */
+    uint16_t count;                         /* how many in the set        */
+    uint8_t  id[MM_NDIF_SEG_ID_BYTES];      /* the same in every one      */
+} MMNdifSegment;
+
+/*
+ * Read the 'bcm#' resource out of a resource fork.
+ *
+ * kMMErrNotFound is the ordinary answer and is a verdict rather than a
+ * failure: an image that was never cut up has no such resource, and the
+ * unsegmented twin of a segmented one has none either — which is what
+ * makes its presence the signature.
+ *
+ * scratch is the window the type list is walked through, as it is for
+ * mm_ndif_find_map, and 512 bytes of it is the least that will do.
+ */
+MMStatus mm_ndif_find_segment(const MMReader *r, uint32_t rsrcAt,
+                              uint32_t rsrcLen, void *scratch,
+                              uint32_t scratchLen, MMNdifSegment *seg);
+
+/* Whether two segments are of one image: the same set, the same length
+   of set, and a number inside it.  Compared field by field rather than
+   with a memcmp over the struct, because what is being asked is about
+   the image and not about the bytes of a record. */
+int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b);
+
+/*
+ * The N segments, as ONE reader.
+ *
+ * This is the only new thing the core needed for the format, and it is
+ * deliberately not an NDIF idea at all: it is a reader over a
+ * concatenation, which is what a segmented image's data fork IS.  Every
+ * question asked of the result — what container, what file system, how
+ * long, where the chunks are — is asked by the code that asks it of a
+ * file, and gets the same answer it would have got about the image
+ * nobody cut up.
+ *
+ * It holds no allocation and copies no bytes.  The readers it is given
+ * stay the caller's, and must outlive it: on a Macintosh they are the
+ * open segment files, which the capture closes when it has finished.
+ *
+ * A read that crosses a segment boundary is served from both, which is
+ * the one thing in here with any arithmetic in it, and it happens: a
+ * chunk straddles a boundary whenever a cut falls inside one, and Apple
+ * cuts wherever the segment size falls.
+ */
+typedef struct {
+    MMReader part[MM_MAX_SEGMENTS];
+    uint32_t start[MM_MAX_SEGMENTS];   /* where each begins in the stream */
+    uint16_t count;
+    uint32_t total;                    /* the whole concatenation         */
+} MMSegStream;
+
+void     mm_seg_stream_reset(MMSegStream *s);
+/* Append one segment.  kMMErrNoSpace past MM_MAX_SEGMENTS, kMMErrRange
+   if the stream would pass MM_MAX_IMAGE_BYTES. */
+MMStatus mm_seg_stream_add(MMSegStream *s, const MMReader *part);
+/* An MMReader over the whole of it.  The stream must outlive the
+   reader, which points at it. */
+void     mm_seg_stream_reader(MMSegStream *s, MMReader *out);
+
 /*
  * "1 data, 2-9 audio, 41:07", from whatever counted them.
  *
@@ -961,6 +1125,23 @@ typedef struct {
                                       that says all the rest is the last
                                       512 bytes of it */
     uint8_t       ndifMapInDataFork;
+    /*
+     * WHICH SEGMENT of WHICH SET this file is, or a count of zero for
+     * the ordinary image that was never cut up.
+     *
+     * Twenty bytes, and they are here rather than re-read because the
+     * capture needs the identifier to go and find the other segments
+     * with — it is what a candidate in the folder is checked against,
+     * and the only thing that makes gathering them safe.  It is not
+     * carried for the life of a row: an MMImageInfo belongs to a
+     * capture, and a row keeps a location and an identity (decision 41).
+     *
+     * A complete set detected through mm_seg_stream_reader reports the
+     * container as an ordinary uncompressed NDIF and fills this in
+     * beside it, so what the panel shows is "Disk Copy 6, 5 segments"
+     * rather than a different container.  It is one image.
+     */
+    MMNdifSegment ndifSeg;
 } MMImageInfo;
 
 /*
@@ -1177,6 +1358,7 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
 MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
                        MMExtentMap *map, MMFormatId *refused);
+
 
 /* ------------------------------------------------------------------ */
 /* UDIF                                                                */

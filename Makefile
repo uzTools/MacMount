@@ -165,11 +165,42 @@ $(M68K_BUILD)/MacMount.drvr: $(DRVR_OBJ) driver/drvr.ld
 # the rest, so building it proves less than it looks.  This links every
 # core object with no library and no dead-code elimination: if anything in
 # the core has picked up an outside dependency, it fails here.
-CORE_M68K_OBJ = $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC))
+#
+# AND IT IS COMPILED WITHOUT -mpcrel, which is the one difference from
+# everything else on this target and is worth the paragraph.
+#
+# What this link is for is the paragraph above M68K_FLAGS: -ffreestanding
+# stops GCC turning the byte loops in mm_bytes.h back into calls to
+# memcpy and memset, and a link of the WHOLE core against no library is
+# the only thing that would notice if it ever stopped working.  That is a
+# question about SYMBOLS.
+#
+# -mpcrel makes it also a question about DISTANCE, and the core has
+# outgrown the answer: a 68000 PC-relative reference reaches 32 KB, the
+# core is past 38, and one merged string section is referenced from both
+# ends of it.  So the link began failing on `relocation truncated to fit`
+# — which says nothing about dependencies, and would have been read as
+# this check going off.
+#
+# Nothing ships this configuration.  What ships is the driver and the two
+# cdevs, each linked --gc-sections from the objects that ARE built
+# -mpcrel, each linked twice at two addresses and compared byte for byte,
+# and each put through tools/check_driver.py.  Position independence is
+# proved there, on the artifacts that need it, and this check goes back
+# to proving the one thing it was written for.
+CORE_M68K_OBJ  = $(patsubst src/%.c,$(M68K_BUILD)/%.o,$(CORE_SRC))
+CORE_ABS_OBJ   = $(patsubst src/%.c,$(M68K_BUILD)/abs/%.o,$(CORE_SRC))
+M68K_FLAGS_ABS = $(filter-out -mpcrel,$(M68K_FLAGS))
 
-$(M68K_BUILD)/core_complete.elf: $(CORE_M68K_OBJ) driver/drvr.ld
+$(M68K_BUILD)/abs:
+	mkdir -p $@
+
+$(M68K_BUILD)/abs/%.o: src/%.c $(CORE_HDR) | $(M68K_BUILD)/abs
+	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS_ABS) $(INC) -c $< -o $@
+
+$(M68K_BUILD)/core_complete.elf: $(CORE_ABS_OBJ) driver/drvr.ld
 	$(M68K_LD) -T driver/drvr.ld --defsym DRVR_BASE=0 \
-	    --entry=mm_detect $(CORE_M68K_OBJ) -o $@
+	    --entry=mm_detect $(CORE_ABS_OBJ) -o $@
 
 # ------------------------------------------------- the control panel
 

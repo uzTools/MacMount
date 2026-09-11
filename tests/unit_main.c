@@ -280,6 +280,7 @@ static const struct TestCase kTests[] = {
     { "ndif",       test_ndif_detect },
     { "ndifread",   test_ndif_round_trip },
     { "ndifpart",   test_ndif_partitioned },
+    { "ndifseg",    test_ndif_segments },
     { "udifmap",    test_udif_map    },
     { "udif",       test_udif_detect },
     { "udifread",   test_udif_round_trip },

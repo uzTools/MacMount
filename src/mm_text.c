@@ -161,6 +161,16 @@ const char *mm_format_text(MMFormatId id)
         return "Disk Copy 6 image: compressed, not supported";
     case kMMFormatNDIFPartitioned:
         return "Disk Copy 6 image: no partition to mount";
+    /*
+     * The two segment answers.  Neither says "not supported": a
+     * segmented image mounts when its set is complete, so both of these
+     * are statements about what is in front of us rather than about the
+     * format, and each has a hint under it saying what to do.
+     */
+    case kMMFormatNDIFSegment:
+        return "Disk Copy 6 image: a segment of a bigger one";
+    case kMMFormatNDIFSegments:
+        return "Disk Copy 6 image: segments are missing";
     case kMMFormatStuffIt:
         return "StuffIt archive, not a disk image";
     case kMMFormatBinHex:
@@ -227,6 +237,24 @@ const char *mm_format_hint_text(MMFormatId id)
        guess: this program does read Disk Copy 6 images. */
     case kMMFormatNDIFCompressed:
         return "Save it uncompressed: Disk Copy 6 can, and that mounts.";
+    /*
+     * The two segment hints, and each is the thing a user cannot guess.
+     *
+     * A segment that is not the first has no block map in it, so there
+     * is nothing to be done with it alone however hard the program
+     * tries: the first segment is the one that names the set, and
+     * picking it gathers the rest.
+     *
+     * And the set is gathered out of ONE FOLDER, which is the fact worth
+     * spending a line on — the segments are matched by the identifier
+     * every one of them carries and never by their names, so they may be
+     * called anything, and the only thing the user has to get right is
+     * where they are.
+     */
+    case kMMFormatNDIFSegment:
+        return "Load the first segment: it names the others.";
+    case kMMFormatNDIFSegments:
+        return "Put every segment in one folder, beside the first.";
     /* And the same sentence for the same reason, naming the program that
        is actually in front of somebody holding a .dmg. */
     case kMMFormatUDIFCompressed:

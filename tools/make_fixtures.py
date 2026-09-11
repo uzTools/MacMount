@@ -646,6 +646,81 @@ def build_ndif(name, raw, chunks=None, kinds=None):
                            ]))
 
 
+def build_bcm_hash(number, count, ident, checksum=0x01020304):
+    """The 'bcm#' resource, which is what says a file is one segment of a
+    set — 24 bytes, read off Apple's own segmented images rather than out
+    of any documentation, because there is none.
+
+    Two bytes of segment number counting from 1, two of how many there
+    are, sixteen of an identifier that is IDENTICAL in every segment of
+    one image, and four of a checksum of that segment's data fork.  The
+    identifier is the whole safety of the thing: a candidate found in a
+    folder is believed because it carries this, never because of what it
+    is called."""
+    return (struct.pack(">HH", number, count) + ident
+            + struct.pack(">I", checksum))
+
+
+def build_ndif_segments(name, raw, nsegs, ident, chunks=None):
+    """One NDIF, cut into nsegs files the way Disk Copy 6 cuts one.
+
+    WHAT MAKES THIS FIXTURE WORTH ANYTHING is that the cutting is the
+    only thing that happens.  The chunk table is built ONCE, by the same
+    build_bcem every other NDIF fixture here goes through, and is not
+    rewritten or renumbered: its offsets stay offsets into the whole
+    stream.  Then the stream is cut.  That is what Apple's own files do
+    — the five segments of AppleShare Client 3.8 concatenate to its
+    unsegmented twin's data fork byte for byte, and the two 'bcem'
+    resources differ in a version and a flag — so a fixture that did
+    anything cleverer would be testing something nobody ships.
+
+    THE CUTS FALL INSIDE CHUNKS, deliberately.  A segment boundary lands
+    wherever the segment size falls, so a chunk straddles one whenever
+    one lands inside it, and the reader over the concatenation has to
+    serve a read out of two files.  Cutting on chunk boundaries would
+    make a fixture that passes without ever exercising that, which is
+    decision 24: a green result that could not have gone red.
+    """
+    if chunks is None:
+        chunks = ndif_chunks(raw)
+    bcem, fork = build_bcem(name, raw, chunks)
+
+    # The two bytes a real segmented image differs from its twin in: a
+    # version of 12 rather than 11, and a flag at 0x54.  Neither is read
+    # by anything here -- the 'bcm#' is what decides -- and both are set
+    # so that the fixture is the shape Apple's files are rather than the
+    # shape this program happens to need.
+    bcem = bytearray(bcem)
+    struct.pack_into(">H", bcem, 0, 0x000C)
+    struct.pack_into(">I", bcem, 0x54, 1)
+    bcem = bytes(bcem)
+
+    # Cut into nearly equal pieces, nudged off any chunk boundary.
+    step = len(fork) // nsegs + 1
+    cuts = [min(len(fork), i * step + 37) for i in range(1, nsegs)]
+    bounds = [0] + cuts + [len(fork)]
+    pieces = [fork[bounds[i]:bounds[i + 1]] for i in range(nsegs)]
+
+    out = []
+    for i, piece in enumerate(pieces, start=1):
+        bcm = build_bcm_hash(i, nsegs, ident, checksum=0x1000 + i)
+        if i == 1:
+            # Segment 1 carries the block map, and is an ordinary Disk
+            # Copy document.
+            rsrc = [(b"bcem", bcem), (b"bcm#", bcm), (b"vers", b"\x00" * 8)]
+            ftype, creator = b"rohd", b"ddsk"
+        else:
+            # And the rest carry nothing but which segment they are,
+            # which is exactly what Apple's do: type 'dseg', creator
+            # 'ddsk', a 'bcm#' and a 'vers' and no block map anywhere.
+            rsrc = [(b"bcm#", bcm), (b"vers", b"\x00" * 8)]
+            ftype, creator = b"dseg", b"ddsk"
+        out.append(build_macbinary("%s-%dof%d" % (name, i, nsegs), piece,
+                                   ftype=ftype, creator=creator,
+                                   rsrc=build_resource_fork(rsrc)))
+    return out
+
+
 # The types an SMI's resource fork holds, in the order Apple's own has
 # them — read off fixtures/real/NetBootDriveUnmount1.1.smi.bin, which is a
 # 68K application with a disk image in its data fork.  Only the ORDER and
@@ -1830,6 +1905,33 @@ def main():
         # mounting it is the only way the disk inside is reachable.
         write(out_dir, "smi_800k.bin",
               build_smi("Self Mounting Image", raw800))
+
+        # THE SAME 800K VOLUME, CUT INTO THREE SEGMENTS the way Disk
+        # Copy 6 cuts one.  The three files concatenated are
+        # ndif_800k.bin's data fork, and mounting the set has to hand
+        # back the same 800K the unsegmented one does -- which is the
+        # cross-check the real corpus makes for us in one place only
+        # (Apple shipped AppleShare Client 3.8 both ways in one folder)
+        # and cannot make here, because every segmented image anybody
+        # published is compressed.
+        #
+        # Segment 1 is the only one with a block map in it; the other two
+        # are type 'dseg' with a 'bcm#' and nothing else, which is what a
+        # user picks by mistake and what used to be reported as "Not a
+        # recognised disk image".
+        segs = build_ndif_segments("Disk Copy 6 Image", raw800, 3,
+                                   b"MacMountSegID\x01\x02\x03")
+        for n, blob in enumerate(segs, start=1):
+            write(out_dir, "ndif_seg%dof3.bin" % n, blob)
+
+        # A segment of a DIFFERENT image, numbered so that it would fit
+        # the hole in the set above.  Nothing but the identifier tells
+        # them apart, which is the point: this is the file that makes the
+        # gathering a check rather than a guess, and a program that
+        # matched on names or numbers would take it.
+        write(out_dir, "ndif_seg2of3_other.bin",
+              build_ndif_segments("Disk Copy 6 Image", raw800, 3,
+                                  b"AnotherImageID\x09\x09")[1])
 
         # And an NDIF whose 'bcem' is not a block map at all: twelve
         # bytes where a hundred and twenty-eight are the header alone.

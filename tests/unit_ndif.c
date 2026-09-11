@@ -172,10 +172,21 @@ void test_ndif_map(void)
     CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused),
              kMMErrCorrupt);
 
-    /* A stored chunk pointing past the end of the data fork. */
+    /*
+     * A stored chunk pointing past the end of the data fork, which is
+     * TRUNCATED rather than corrupt.
+     *
+     * It used to be corrupt and the distinction was free, because there
+     * was only one way for it to happen.  There are two now: a table
+     * that is right about a longer stream than it was handed is what
+     * segment 1 of a SEGMENTED image says before the rest of the set is
+     * gathered, and the status is what carries that up to detect_ndif —
+     * which asks whether the file has a 'bcm#' and says "segments are
+     * missing" or "the block map is damaged" accordingly.
+     */
     bcem_good(&b);
     CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4095, &map, &refused),
-             kMMErrCorrupt);
+             kMMErrTruncated);
 
     /* No end marker, so nothing says the table is all here. */
     bcem_good(&b);
@@ -847,6 +858,442 @@ static void ndif_partition_trip(const char *name, uint32_t windowStart)
     CHECK_EQ(memcmp(got, raw, 512), 0);
 
     free(disk); free(got); free(image); free(raw);
+}
+
+/* ------------------------------------------------------------------ */
+/* One image, cut into segments                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A segmented NDIF is the same NDIF with its data fork cut up, and these
+ * check exactly that claim rather than a paraphrase of it: the three
+ * fixtures concatenate to ndif_800k.bin's data fork, and the set mounts
+ * to the same 800K volume the unsegmented image mounts to.
+ *
+ * The claim comes off real files.  Apple shipped AppleShare Client 3.8
+ * both ways in one folder and the five segments' forks are byte for byte
+ * its unsegmented twin's; what could not be had anywhere is an
+ * UNCOMPRESSED segmented image, because everything anybody published is
+ * compressed and refused by method.  So the corpus proves the FORMAT and
+ * these fixtures prove the CODE, and neither is asked to do the other's
+ * job.
+ */
+
+/* Where a MacBinary fixture's two forks are, so that a reader can be put
+   over either without the wrapper in front of it. */
+typedef struct {
+    uint8_t *file;
+    uint32_t len;
+    uint32_t dataAt, dataLen;
+    uint32_t rsrcAt, rsrcLen;
+} SegFile;
+
+static int seg_open(SegFile *sf, const char *name)
+{
+    MMMacBinaryHeader h;
+
+    sf->file = fixture_load(name, &sf->len);
+    if (!sf->file)
+        return 0;
+    if (mm_macbinary_parse(sf->file, sf->len, sf->len, &h) != kMMOk) {
+        free(sf->file);
+        sf->file = NULL;
+        return 0;
+    }
+    sf->dataAt  = MM_MACBINARY_HEADER_BYTES;
+    sf->dataLen = h.dataLength;
+    sf->rsrcAt  = MM_MACBINARY_HEADER_BYTES
+                + ((h.dataLength + 127u) / 128u) * 128u;
+    sf->rsrcLen = h.rsrcLength;
+    return 1;
+}
+
+void test_ndif_segments(void)
+{
+    SegFile      sf[3];
+    MemImage     dimg[3], rimg;
+    MMReader     dr[3], rr;
+    MMSegStream  stream;
+    MMNdifSegment seg[3], other;
+    MMImageInfo  info;
+    uint8_t      scratch[MM_SCRATCH_MIN];
+    uint32_t     i;
+    int          n;
+
+    for (n = 0; n < 3; n++) {
+        char name[32];
+
+        sprintf(name, "ndif_seg%dof3.bin", n + 1);
+        if (!seg_open(&sf[n], name)) {
+            while (n-- > 0)
+                free(sf[n].file);
+            return;
+        }
+    }
+
+    /* ---- What each file says it is. ---- */
+
+    for (n = 0; n < 3; n++) {
+        rimg.data = sf[n].file; rimg.len = sf[n].len; rimg.reads = 0;
+        mem_reader(&rimg, &rr);
+        CHECK_EQ(mm_ndif_find_segment(&rr, sf[n].rsrcAt, sf[n].rsrcLen,
+                                      scratch, sizeof(scratch), &seg[n]),
+                 kMMOk);
+        CHECK_EQ(seg[n].number, (uint16_t)(n + 1));
+        CHECK_EQ(seg[n].count, 3);
+    }
+    /* One set: the identifier is the same in all three, which is the only
+       thing that says so — their names differ and nothing reads them. */
+    CHECK(mm_ndif_seg_same_set(&seg[0], &seg[1]));
+    CHECK(mm_ndif_seg_same_set(&seg[1], &seg[2]));
+
+    /*
+     * And the file that makes that a CHECK rather than a formality: a
+     * segment 2 of 3, of a different image, which fits the hole in the
+     * set by every measure except the one that decides.  A gatherer
+     * matching on numbers or on names would take it and serve another
+     * disk's bytes in the middle of this one — decision 19 arriving
+     * through a folder.
+     */
+    {
+        SegFile of;
+
+        if (seg_open(&of, "ndif_seg2of3_other.bin")) {
+            rimg.data = of.file; rimg.len = of.len; rimg.reads = 0;
+            mem_reader(&rimg, &rr);
+            CHECK_EQ(mm_ndif_find_segment(&rr, of.rsrcAt, of.rsrcLen,
+                                          scratch, sizeof(scratch), &other),
+                     kMMOk);
+            CHECK_EQ(other.number, 2);
+            CHECK_EQ(other.count, 3);
+            CHECK(!mm_ndif_seg_same_set(&seg[0], &other));
+            free(of.file);
+        }
+    }
+
+    /* An image that was never cut up has no such resource at all, which
+       is what makes its presence the signature. */
+    {
+        uint8_t *whole;
+        uint32_t len;
+
+        whole = fixture_load("ndif_800k.bin", &len);
+        if (whole) {
+            MMMacBinaryHeader h;
+
+            CHECK_EQ(mm_macbinary_parse(whole, len, len, &h), kMMOk);
+            rimg.data = whole; rimg.len = len; rimg.reads = 0;
+            mem_reader(&rimg, &rr);
+            CHECK_EQ(mm_ndif_find_segment(&rr,
+                        MM_MACBINARY_HEADER_BYTES
+                          + ((h.dataLength + 127u) / 128u) * 128u,
+                        h.rsrcLength, scratch, sizeof(scratch), &other),
+                     kMMErrNotFound);
+            free(whole);
+        }
+    }
+
+    /* ---- What each one alone is reported as. ---- */
+
+    /*
+     * Segment 1 on its own: the block map is right about a longer stream
+     * than this file holds, which is not damage.  It is the rest of the
+     * set not being here, and the panel says so.
+     */
+    rimg.data = sf[0].file; rimg.len = sf[0].len; rimg.reads = 0;
+    mem_reader(&rimg, &rr);
+    memset(&info, 0, sizeof(info));
+    CHECK_EQ(mm_detect(&rr, scratch, sizeof(scratch), &g_dw, &info),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFSegments);
+    CHECK_EQ(info.ndifSeg.number, 1);
+    CHECK_EQ(info.ndifSeg.count, 3);
+
+    /*
+     * And a segment that is not the first, which is the file a user
+     * picks by mistake.  It has no block map in it at all, so before the
+     * 'bcm#' was read this was "Not a recognised disk image" — the
+     * sentence for 64 KB of noise, about four fifths of a working image.
+     */
+    for (n = 1; n < 3; n++) {
+        rimg.data = sf[n].file; rimg.len = sf[n].len; rimg.reads = 0;
+        mem_reader(&rimg, &rr);
+        memset(&info, 0, sizeof(info));
+        CHECK_EQ(mm_detect(&rr, scratch, sizeof(scratch), &g_dw, &info),
+                 kMMErrUnsupported);
+        CHECK_EQ(info.refused, kMMFormatNDIFSegment);
+        CHECK_EQ(info.ndifSeg.number, (uint16_t)(n + 1));
+    }
+
+    /* ---- The set, as one reader. ---- */
+
+    mm_seg_stream_reset(&stream);
+    for (n = 0; n < 3; n++) {
+        dimg[n].data = sf[n].file + sf[n].dataAt;
+        dimg[n].len  = sf[n].dataLen;
+        dimg[n].reads = 0;
+        mem_reader(&dimg[n], &dr[n]);
+        CHECK_EQ(mm_seg_stream_add(&stream, &dr[n]), kMMOk);
+    }
+    CHECK_EQ(stream.count, 3);
+    CHECK_EQ(stream.total,
+             sf[0].dataLen + sf[1].dataLen + sf[2].dataLen);
+
+    /*
+     * A read that crosses a boundary is served out of two files, and
+     * this is where that is proved rather than assumed: every offset
+     * across each cut, at several lengths.  The fixture cuts inside a
+     * chunk on purpose, so a reader that only ever served whole segments
+     * would pass nothing here.
+     */
+    {
+        MMReader one;
+        uint8_t  got[64], want[64];
+        uint32_t cut, off, want_i;
+
+        mm_seg_stream_reader(&stream, &one);
+        CHECK_EQ(one.size, stream.total);
+
+        for (n = 1; n < 3; n++) {
+            cut = stream.start[n];
+            for (off = cut - 8u; off <= cut + 8u; off++) {
+                CHECK_EQ(one.read(one.ctx, off, got, 16u), kMMOk);
+                /* against the concatenation, assembled here */
+                for (want_i = 0; want_i < 16u; want_i++) {
+                    uint32_t at = off + want_i;
+                    int      which = (at >= stream.start[2]) ? 2
+                                   : (at >= stream.start[1]) ? 1 : 0;
+
+                    want[want_i] = sf[which].file[sf[which].dataAt
+                                                  + at - stream.start[which]];
+                }
+                CHECK_EQ(memcmp(got, want, 16u), 0);
+            }
+        }
+
+        /* And the bounds: a read past the end is refused rather than
+           short. */
+        CHECK_EQ(one.read(one.ctx, stream.total, got, 1u), kMMErrRange);
+        CHECK_EQ(one.read(one.ctx, stream.total - 1u, got, 2u), kMMErrRange);
+        CHECK_EQ(one.read(one.ctx, 0, got, stream.total + 1u), kMMErrRange);
+    }
+
+    /* ---- And the set, detected and mounted. ---- */
+
+    {
+        MMReader     one;
+        uint8_t     *raw;
+        uint32_t     rawLen;
+        static MMExtentMap virt, composed;
+
+        mm_seg_stream_reader(&stream, &one);
+        rimg.data = sf[0].file; rimg.len = sf[0].len; rimg.reads = 0;
+        mem_reader(&rimg, &rr);
+
+        /*
+         * The data stream is the concatenation and the resource fork is
+         * segment 1's, which is the shape a Macintosh has anyway: the
+         * two forks are separate streams there, and mm_detect_forks is
+         * how the platform layer has always handed them over.
+         *
+         * Everything from here on is the ordinary NDIF path.  There is
+         * no segmented branch below this line, which is the whole claim
+         * of the design.
+         */
+        {
+            MemImage rf;
+
+            rf.data = sf[0].file + sf[0].rsrcAt;
+            rf.len  = sf[0].rsrcLen;
+            rf.reads = 0;
+            mem_reader(&rf, &rr);
+            memset(&info, 0, sizeof(info));
+            CHECK_EQ(mm_detect_forks(&one, &rr, scratch, sizeof(scratch),
+                                     &g_dw, &info), kMMOk);
+        }
+        CHECK_EQ(info.container, kMMContainerNDIF);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        /* It is one image and says so: the count is beside the container
+           rather than instead of it. */
+        CHECK_EQ(info.ndifSeg.count, 3);
+
+        raw = fixture_load("hfs_800k.img", &rawLen);
+        if (raw) {
+            uint8_t         *disk, *got;
+            uint32_t         diskBytes, at, fills = 0;
+            uint8_t          bounce[2048];
+            MMFileExtentList host;
+            NdifDisk         nd;
+            MMDevice         dev;
+
+            {
+                MemImage rf;
+
+                rf.data = sf[0].file + sf[0].rsrcAt;
+                rf.len  = sf[0].rsrcLen;
+                rf.reads = 0;
+                mem_reader(&rf, &rr);
+                CHECK_EQ(mm_build_map_ndif(&info, &rr, scratch,
+                                           sizeof(scratch), &virt), kMMOk);
+            }
+            CHECK_EQ(virt.totalBytes, rawLen);
+            for (i = 0; i < virt.count; i++) {
+                if (mm_extent_is_fill(&virt.extent[i]))
+                    fills++;
+            }
+            CHECK(fills >= 2);
+
+            /*
+             * THE HOST EXTENTS ARE THE THREE FILES' RUNS, APPENDED IN
+             * SEGMENT ORDER, and that is the whole of what a segmented
+             * image costs the map.  They are laid down out of order on
+             * the synthetic disk and the third one earliest, so a
+             * composition that ignored fileOffset — or that assumed the
+             * segments were adjacent — could not pass.
+             */
+            diskBytes = 4u * stream.total + 4u * 65536u;
+            disk = (uint8_t *)calloc(diskBytes, 1);
+            got  = (uint8_t *)malloc(rawLen);
+            if (disk && got) {
+                static const uint32_t place[3] = { 131072u, 65536u, 8192u };
+
+                memset(&host, 0, sizeof(host));
+                for (n = 0; n < 3; n++) {
+                    memcpy(disk + place[n], sf[n].file + sf[n].dataAt,
+                           sf[n].dataLen);
+                    host.extent[n].fileOffset   = stream.start[n];
+                    host.extent[n].byteCount    = sf[n].dataLen;
+                    host.extent[n].deviceOffset = place[n];
+                }
+                host.count      = 3;
+                host.totalBytes = stream.total;
+
+                CHECK_EQ(mm_compose_map(&virt, &host, &composed), kMMOk);
+                CHECK_EQ(composed.totalBytes, rawLen);
+
+                /*
+                 * THE CUTS FALL INSIDE CHUNKS, and this is what says so
+                 * rather than the comment in the fixture generator.
+                 *
+                 * A chunk that stops in one file and continues in the
+                 * next has to become two extents, so the composed map is
+                 * LONGER than the container's — and if it ever stops
+                 * being longer, the fixture has drifted into cutting on
+                 * chunk boundaries and every check below would pass
+                 * without the seam ever being crossed.  Decision 24: a
+                 * green result that could not have gone red is not a
+                 * result.
+                 */
+                {
+                    uint32_t straddles = 0;
+
+                    for (i = 0; i < virt.count; i++) {
+                        uint32_t a, b;
+                        int      k;
+
+                        if (mm_extent_is_fill(&virt.extent[i]))
+                            continue;
+                        a = virt.extent[i].fileOffset;
+                        b = a + virt.extent[i].byteCount;
+                        for (k = 1; k < 3; k++) {
+                            if (a < stream.start[k] && b > stream.start[k])
+                                straddles++;
+                        }
+                    }
+                    CHECK(straddles > 0);
+                    CHECK(composed.count > virt.count);
+                }
+
+                nd.data = disk; nd.bytes = diskBytes;
+                dev.ctx         = &nd;
+                dev.blockSize   = 512;
+                dev.blockCount  = diskBytes / 512u;
+                dev.readBlocks  = ndif_disk_read;
+                dev.writeBlocks = NULL;
+
+                memset(got, 0xA5, rawLen);
+                for (at = 0; at < rawLen / 512u; at += 3u) {
+                    uint32_t blocks = (rawLen / 512u - at < 3u)
+                                    ? rawLen / 512u - at : 3u;
+
+                    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev, at,
+                                              blocks, got + at * 512u,
+                                              bounce, sizeof(bounce)),
+                             kMMOk);
+                }
+                /*
+                 * The whole 800K volume, out of three files, identical
+                 * to the one the unsegmented image mounts to.  This is
+                 * the check the real corpus makes for Apple's own files
+                 * and cannot make here.
+                 */
+                CHECK_EQ(memcmp(got, raw, rawLen), 0);
+
+                /* And every block that straddles a seam on its own,
+                   derived from the map rather than picked — decision 24.
+                   Some of these seams are SEGMENT boundaries, which is
+                   the case this whole test exists for. */
+                for (i = 1; i < composed.count; i++) {
+                    uint32_t vb = composed.extent[i].virtOffset / 512u;
+                    uint32_t first = (vb > 0) ? vb - 1u : 0;
+                    uint8_t  two[1024];
+
+                    CHECK_EQ(mm_transfer_read(MM_MAPREF(&composed), &dev,
+                                              first, 2, two, bounce,
+                                              sizeof(bounce)), kMMOk);
+                    CHECK_EQ(memcmp(two, raw + first * 512u, 1024), 0);
+                }
+            }
+            free(disk);
+            free(got);
+            free(raw);
+        }
+    }
+
+    /* ---- A set that is one short. ---- */
+
+    /*
+     * Two of the three, which is what the folder holds when a segment
+     * has been deleted or left on another disk.  It must not compile to
+     * a map: a volume that is short is decision 19, and this is the
+     * route a segmented image arrives at it by.
+     */
+    {
+        MMReader one;
+
+        mm_seg_stream_reset(&stream);
+        CHECK_EQ(mm_seg_stream_add(&stream, &dr[0]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, &dr[1]), kMMOk);
+        mm_seg_stream_reader(&stream, &one);
+
+        {
+            MemImage rf;
+
+            rf.data = sf[0].file + sf[0].rsrcAt;
+            rf.len  = sf[0].rsrcLen;
+            rf.reads = 0;
+            mem_reader(&rf, &rr);
+            memset(&info, 0, sizeof(info));
+            CHECK_EQ(mm_detect_forks(&one, &rr, scratch, sizeof(scratch),
+                                     &g_dw, &info), kMMErrUnsupported);
+        }
+        CHECK_EQ(info.refused, kMMFormatNDIFSegments);
+    }
+
+    /* ---- And the bound on how many there may be. ---- */
+
+    {
+        MMSegStream big;
+        uint32_t    k;
+
+        mm_seg_stream_reset(&big);
+        for (k = 0; k < MM_MAX_SEGMENTS; k++)
+            CHECK_EQ(mm_seg_stream_add(&big, &dr[0]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&big, &dr[0]), kMMErrNoSpace);
+    }
+
+    for (n = 0; n < 3; n++)
+        free(sf[n].file);
 }
 
 void test_ndif_partitioned(void)

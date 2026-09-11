@@ -858,6 +858,37 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
     if (rsrcLen == 0)
         return kMMErrNotFound;
 
+    /*
+     * WHICH SEGMENT this file is, asked before the block map is, because
+     * the answer decides what a missing block map MEANS.
+     *
+     * A segment that is not the first has a 'bcm#' and no 'bcem' at all
+     * — the table lives in segment 1 and is never copied — so without
+     * this the fork would come back kMMErrNotFound, detection would go
+     * on to probe the data fork flat, and the middle of somebody's disk
+     * would be reported as "Not a recognised disk image".  That is the
+     * sentence for 64 KB of noise, and this file is nothing of the kind:
+     * it is four fifths of a working image, and what it needs is its
+     * first segment rather than a different program.
+     *
+     * kMMErrNotFound here is the ordinary answer and means only that the
+     * image was never cut up.  It is not a failure and does not stop
+     * anything: every unsegmented NDIF in the world takes this path.
+     */
+    st = mm_ndif_find_segment(rsrc, rsrcAt, rsrcLen, buf, MM_SCRATCH_MIN,
+                              &info->ndifSeg);
+    if (st == kMMErrCorrupt) {
+        /* It says it is a segment and contradicts itself about which.
+           Named as a damaged NDIF rather than as a segment, because
+           which segment it is, is the thing that did not read. */
+        info->refused = kMMFormatNDIF;
+        return kMMErrUnsupported;
+    }
+    if (st == kMMOk && info->ndifSeg.number != 1u) {
+        info->refused = kMMFormatNDIFSegment;
+        return kMMErrUnsupported;
+    }
+
     st = mm_ndif_find_map(rsrc, rsrcAt, rsrcLen, buf, MM_SCRATCH_MIN,
                           &mapAt, &mapBytes);
     if (st != kMMOk) {
@@ -886,8 +917,23 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
 
     st = mm_ndif_parse(buf, mapBytes, base, avail, map, &refused);
     if (st != kMMOk) {
-        info->refused = (refused != kMMFormatUnknown) ? refused
-                                                      : kMMFormatNDIF;
+        /*
+         * A table that is right about a longer stream than it was given
+         * is kMMErrTruncated, and in a SEGMENTED image that is not
+         * damage — it is the rest of the set not being here.  Which of
+         * the two it is, is decided by the 'bcm#' read above and by
+         * nothing else.
+         *
+         * The caller acts on it: mm_mac_capture gathers the segments
+         * out of the folder and detects again through a reader over the
+         * concatenation, and this same code then compiles the map with
+         * every chunk inside the stream.
+         */
+        if (st == kMMErrTruncated && info->ndifSeg.count != 0)
+            info->refused = kMMFormatNDIFSegments;
+        else
+            info->refused = (refused != kMMFormatUnknown) ? refused
+                                                          : kMMFormatNDIF;
         return kMMErrUnsupported;
     }
 
