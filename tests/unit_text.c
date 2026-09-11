@@ -467,13 +467,35 @@ void test_text(void)
         /* Carried and panel are two questions now, and CD File Access is
            the row that made them two: carried, and not the panel, so it
            goes to Extensions and is version-compared rather than
-           replaced outright. */
+           replaced outright.  MFS File Access is the second row of that
+           kind, and the only thing that moved it there was getting a
+           release to pin. */
         CHECK(mm_pkg_is_carried((uint16_t)kMMPkgCDFileAccess));
         CHECK(!mm_pkg_is_panel((uint16_t)kMMPkgCDFileAccess));
+        CHECK(mm_pkg_is_carried((uint16_t)kMMPkgMFSFileAccess));
+        CHECK(!mm_pkg_is_panel((uint16_t)kMMPkgMFSFileAccess));
         CHECK(mm_pkg_is_carried((uint16_t)kMMPkgMacMount));
         CHECK(mm_pkg_is_panel((uint16_t)kMMPkgMacMountDrag));
-        CHECK(!mm_pkg_is_carried((uint16_t)kMMPkgMFSFileAccess));
         CHECK(!mm_pkg_is_carried((uint16_t)kMMPkgDragAndDrop));
+
+        /*
+         * THE CARRIED ONES ARE CONTIGUOUS FROM ZERO, which is not a
+         * tidiness rule: mm_installer.c's pkg_slot returns pkg for a
+         * carried package and pkg + 1 for the rest, so a carried row
+         * below the divider would draw itself on top of another.  The
+         * divider's own slot is derived by counting, so the two agree
+         * only while this holds.
+         */
+        {
+            int seenUncarried = 0, row;
+
+            for (row = 0; row < (int)kMMPkgCount; row++) {
+                if (mm_pkg_is_carried((uint16_t)row))
+                    CHECK(!seenUncarried);
+                else
+                    seenUncarried = 1;
+            }
+        }
         /* Nothing past the end is either, which is what a caller
            walking rows past kMMPkgCount would otherwise install. */
         CHECK(!mm_pkg_is_carried((uint16_t)kMMPkgCount));

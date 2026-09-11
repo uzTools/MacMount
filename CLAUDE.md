@@ -86,7 +86,7 @@ System 6 to Mac OS 9.
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. Setting the machine up is a separate application (decision 43), so the panel is for mounting and nothing else. Under System 6 without MultiFinder, launching an application quits the current one, so a cdev is the only viable form; from System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. One rectangle starting at x=87 serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, in `VERIFIED.md`. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of loaded images, one row each, with Unload and Mount, and what the state actually is. How many may be mounted at once is the machine's answer rather than ours — decision 40. |
-| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and offers to COPY IN from a disk of the user's, beside Apple's own files and by the same code (decision 43). Still no source of ours in this program for it, and still not built, shipped or versioned with it — carrying somebody else's file the last few inches is not sharing a library. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at the 1 MB floor — Apple's Foreign File Access, or **CD File Access**, a sibling the installer now CARRIES and which displaces Apple's three (decision 49). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
+| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and which the installer now CARRIES, beside CD File Access and by the same code (decisions 43 and 49). Still no source of ours in this program for it, and still not built, shipped or versioned with it — carrying somebody else's file the last few inches is not sharing a library. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at the 1 MB floor — Apple's Foreign File Access, or **CD File Access**, a sibling the installer now CARRIES and which displaces Apple's three (decision 49). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under Mac OS 9.2.2's own 68K emulator on a G4 — measured, not claimed. No native PPC driver: mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38). Writes go through the same map — synchronously — and never to the image; the shadow file they went to is **parked** (decision 36). |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -1015,11 +1015,15 @@ and what tells you when a new situation is the same shape.
 
     *The unit is a PACKAGE* — a set of file names ALL of which must be
     present, which is what makes the search safe rather than a guess
-    (decision 39). MacMount is the first of them; CD File Access is
-    carried beside it (decision 49), and MFS File Access and Apple's drag
-    extension come off a disk the user has. The list is ruled with a line
-    between the two groups, so what is CARRIED is contiguous and a
-    package's position in the table is decided by that and nothing else.
+    (decision 39). MacMount is the first of them; CD File Access and MFS
+    File Access are carried beside it (decision 49), and Apple's drag
+    extension comes off a disk the user has. The list is ruled with a
+    line between the two groups, so what is CARRIED is contiguous and a
+    package's position in the table is decided by that and nothing else
+    — a rule with teeth, because `pkg_slot` returns a carried package's
+    index unchanged and every other index plus one, so a carried row
+    below the line would draw on top of another. `tests/unit_text.c`
+    asserts the contiguity rather than trusting the enum's order.
     One table, in the core, so that what a row SAYS and what the copy
     LOOKS FOR cannot drift apart.
 
@@ -1057,8 +1061,9 @@ and what tells you when a new situation is the same shape.
     *What the panel keeps is the sentence.* A mount refused for want of
     CD File Access or MFS File Access names the installer, which is
     decision 3's rule: the reason goes next to the thing that cannot
-    happen. Both are truer for decision 49 than when this was written:
-    the first now names something the installer HAS.
+    happen. Both are truer than when this was written: each now names
+    something the installer HAS, CD File Access by decision 49 and MFS
+    File Access the day it had a release to pin.
 
 44. **When the bytes are not in the file and are known anyway, the map
     says so — and it says it inside an extent, never beside one.** An
@@ -1287,8 +1292,12 @@ and what tells you when a new situation is the same shape.
     *The sibling rule bends in exactly one place: a released artifact is
     a BUILD INPUT.* No source is shared, neither is built with the other,
     and `MM_VERSION` does not move when theirs does. What crosses is
-    `vendor/CDFileAccess.bin`, pinned by tag and sha256 in
-    `vendor/SIBLINGS` and checked before the installer is built. It is
+    `vendor/CDFileAccess.bin` and `vendor/MFSFileAccess.bin`, each pinned
+    by tag and sha256 in `vendor/SIBLINGS` and checked before the
+    installer is built. **The second one displaces nothing** — Apple
+    shipped no MFS module, which is why that sibling exists — so what
+    generalises from this decision is the carrying, and the moving aside
+    is particular to there being one `ToExtFS`. It is
     committed rather than fetched per build for the reason `dist/` is:
     the release workflow publishes what is in the tree and does not
     build. The repository's URL lives in the fetch script, which is the
@@ -1306,7 +1315,7 @@ and what tells you when a new situation is the same shape.
     not ours to judge, which is decision 43's asymmetry unchanged.
 
     *What it costs, measured:* the installer went from 224768 bytes to
-    244864. Decision 43 already licences that — the installer is not
+    244864, and to 254592 when MFS File Access was carried beside it. Decision 43 already licences that — the installer is not
     resident and is not running when anything is mounted — and the driver
     is unchanged, byte for byte, because nothing in the driver reaches
     any of it.

@@ -341,7 +341,13 @@ const char *mm_cue_state_text(MMCueState state)
  * File System Manager, and one now exists to go in it: MFS File Access,
  * a sibling to this program, which mounts an MFS disk on Mac OS 8.1 and
  * 9.2.2 and has been driven through a Finder on both.  So the two answers
- * are the same shape again — a file to go and get — and this says which.
+ * are the same shape again, and this says which.
+ *
+ * **And the shape they now share is the better one.** Both of these
+ * named a file to go and find when they were written; both name
+ * something the installer CARRIES.  So the sentence is the same
+ * sentence and what it costs the reader has halved — it points at a
+ * program they already have rather than at a hunt.
  *
  * It is still Apple's removal being reported and not a version test of
  * ours: nothing here asks what system it is on.  The mount attempt is the
@@ -533,16 +539,17 @@ const char *mm_displaced_folder_name(void)
 }
 
 /*
- * Ours, and NOT carried: the installer copies a file the user already
- * has, and knows nothing else about it.  It is the sibling that has no
- * release for this installer to pin (decision 49), and the day it has
- * one this row joins the carried ones and nothing else here changes.
+ * Ours, and CARRIED — which is what the paragraph here used to say was
+ * waiting on a release, and the day came.  The row moved above the line
+ * and nothing else in this table changed, which is what it predicted.
  *
- * One file, so the all-present test is a test on one name — which is
- * weaker than a three-name package, and that is the honest position
- * rather than a defect: a file of this name that is not the extension
- * installs an inert file, which is what the paragraph above
- * mm_mac_install_pkg says too.
+ * One file, so the all-present test is a test on one name.  That was
+ * the honest weakness of this row while the file came off a disk of the
+ * user's: a file of that name that was not the extension installed an
+ * inert file.  Carrying it retires the question on the way IN — the
+ * bytes are pinned by digest in vendor/SIBLINGS — and leaves it only
+ * where it always mattered less, in deciding whether a machine already
+ * has one.
  */
 static const char *pkg_files_mfs(uint16_t index)
 {
@@ -594,7 +601,8 @@ static const char *pkg_files_macmount(uint16_t index)
 int mm_pkg_is_carried(uint16_t pkg)
 {
     return (mm_pkg_is_panel(pkg)
-            || pkg == (uint16_t)kMMPkgCDFileAccess) ? 1 : 0;
+            || pkg == (uint16_t)kMMPkgCDFileAccess
+            || pkg == (uint16_t)kMMPkgMFSFileAccess) ? 1 : 0;
 }
 
 int mm_pkg_is_panel(uint16_t pkg)
@@ -702,8 +710,18 @@ const char *mm_pkg_what(uint16_t pkg)
                "Apple\xD5s three files, which are moved to Extensions "
                "(Disabled) rather than thrown away. Ours, and carried in "
                "here. Apple\xD5s is the mature one and can be put back.";
+    /*
+     * It says CARRIED for the same reason CD File Access's line does:
+     * what a user needs to know first is whether they have to go and
+     * find something.  It displaces nothing, so there is no sentence
+     * here about where anything went — Apple shipped no MFS module for
+     * the File System Manager to move aside, which is the whole reason
+     * this exists.
+     */
     case kMMPkgMFSFileAccess:
-        return "Mounts MFS floppies on Mac OS 8 and 9.";
+        return "Mounts MFS floppies \xD0 400K and 800K \xD0 on Mac OS 8 "
+               "and 9, which removed MFS. Ours, and carried in here. "
+               "Nothing of Apple\xD5s is moved aside for it.";
     case kMMPkgDragAndDrop:
         return "Apple's, for System 7.0 and 7.1: a real Drag Manager.";
     default:

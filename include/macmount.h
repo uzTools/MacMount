@@ -618,7 +618,8 @@ const char *mm_mounted_text(int fileOutlivesPanel);
  * with a dotted line between what is inside this program and what comes
  * off a disk of the user's, and a group with a gap in it is not a group.
  * CD File Access moved above that line when it became carried
- * (decision 49); it is the only thing that decided its position.
+ * (decision 49), and MFS File Access moved above it when it got a
+ * release to pin; it is the only thing that decided either position.
  *
  * Under the line, Apple's drag module is first, because that is what the
  * first MacMount's description sends a System 7.0 or 7.1 user to, and a
@@ -629,8 +630,8 @@ typedef enum {
     kMMPkgMacMount = 0,
     kMMPkgMacMountDrag,
     kMMPkgCDFileAccess,
-    kMMPkgDragAndDrop,
     kMMPkgMFSFileAccess,
+    kMMPkgDragAndDrop,
     kMMPkgCount
 } MMPackage;
 

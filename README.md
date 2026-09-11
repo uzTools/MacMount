@@ -13,8 +13,9 @@ machines. Uniformity of use is the product.
 control panel and puts it where each System keeps one — the Control
 Panels folder where there is one, the System Folder where there is not —
 and offers the optional pieces beside it: **CD File Access** for CD-ROM
-discs, which it carries, MFS File Access for MFS floppies on Mac OS 8 and
-9, and Apple's drag extension for System 7.0 and 7.1.
+discs and **MFS File Access** for MFS floppies on Mac OS 8 and 9, both
+of which it carries, and Apple's drag extension for System 7.0 and 7.1,
+which comes off a disk of yours.
 
 MacMount is a sibling to MacExtract, an unarchiver for the same
 platforms; the two are meant to read as one family.

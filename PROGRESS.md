@@ -4468,3 +4468,59 @@ and is not running when anything is mounted. **The driver is unchanged,
 byte for byte**, for the fourth milestone running: nothing in it reaches
 the new core file, and `--gc-sections` drops it. `./ci.sh` green, 950519
 checks.
+
+## M98 — the second sibling is carried, and a released filename had to lose its spaces
+
+MFS File Access had a row in the installer from the day the box had one,
+and that row sent the user to a disk of their own: `src/mm_text.c` said
+so in as many words — *"the sibling that has no release for this
+installer to pin, and the day it has one this row joins the carried ones
+and nothing else here changes."* It has one, and that prediction held.
+`mm_pkg_is_carried` gained a case, the enum gained a position, and the
+divider moved by itself because `divider_slot` counts.
+
+*What the sibling needed first was a release at all,* and that was most
+of the work. It had no workflow, no tag and no version anywhere but a
+`vers` resource nothing read. It has a version check now, and one that
+reads the **four numeric bytes** as well as the strings — the bytes are
+what this installer compares to decide whether to overwrite an installed
+copy, and `src/mm_resfork.c` had written down that the sibling's own
+check looked only at the string and that the fix belonged over there.
+It does, and over there is where it lives.
+
+*A filename was load-bearing and nobody could have predicted which.*
+The first tag published `MFS File Access.bin`. `vendor/SIBLINGS` pins
+one artifact per line and splits on whitespace, so that name cannot be
+written down at all — and the failure was not subtle, it was
+`fetch_siblings.py` refusing to run. `v0.1b2` renamed the assets
+`MFSFileAccess.bin` and `MFAStatus.bin`, which is what the first sibling
+had always been called and the reason this had never come up. Nothing
+downstream sees it: MacBinary carries a file's real name in its header,
+read off the artifact rather than assumed.
+
+*`--only` is new and is what made `--from` usable.* Two siblings live in
+two checkouts, so there is no single directory the bytes can all come
+out of; without it the second row failed looking for the first's file.
+The check at the end still covers the whole manifest.
+
+*Measured rather than asserted.* The installer's `'MMpk'` 131 was read
+back out of the built application through the core's own MacBinary and
+resource-fork parsers and compared with `vendor/MFSFileAccess.bin`:
+9344 bytes, **byte for byte identical**. The same parsers were pointed
+at the artifact before it was ever pinned, answering `vers = 0x00106002`
+and finding its `INIT`.
+
+*And one invariant got a test it had been relying on luck for.*
+`pkg_slot` returns a carried package's index unchanged and every other
+index plus one, so the carried rows must be contiguous from zero or a
+row draws on top of another. That was true because somebody kept the
+enum tidy; `tests/unit_text.c` asserts it now.
+
+*Cost:* the installer 254592 bytes against 245120, of which 9344 is the
+sibling. **The driver is unchanged, byte for byte** — nothing in it
+reaches any of this. `./ci.sh` green, 950538 checks.
+
+**What is NOT verified:** no disc and no MFS floppy has been read
+through either carried sibling on any machine, and no physical Macintosh
+has run the installer. The sibling itself is a beta measured under
+emulation only.

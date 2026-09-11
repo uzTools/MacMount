@@ -152,9 +152,12 @@ no reason to change. What it buys is 137K of system heap on a System 6
 machine -- about an eighth of a 1 MB Macintosh, taken at startup whether
 or not you ever insert a disc.
 
-MFS floppies read natively through System 7. Mac OS 8 removed MFS, and
-MFS File Access -- a separate program -- puts it back; the installer
-copies that in too if you have it.
+MFS floppies read natively through System 7. Mac OS 8 removed MFS, so a
+400K or 800K MFS disk is refused there however well the drive reads it.
+MFS File Access -- a separate program, carried in the installer the same
+way -- puts it back. It is a BETA on the same terms: emulators only, no
+physical Macintosh, and it displaces nothing, because Apple never
+shipped an MFS module for anything to be moved aside for.
 
 BEFORE YOU COMMIT A FLOPPY TO IT
 

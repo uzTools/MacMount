@@ -256,10 +256,13 @@ anybody noticing.
 - **Reading an MFS volume on a system that removed it.** MacMount
   presents the drive; the volume on it is the File Manager's business, and
   above System 7.6.1 there is no MFS in the File Manager to do it. What
-  closes that is **MFS File Access**, a separate product the user
-  installs. The boundary between the two is in `MACOS-NOTES.md`, under
-  the Mac OS 8 note — MacMount reads a master directory block to name the
-  volume in a row, and shares no file, build step or version with it.
+  closes that is **MFS File Access**, a separate product which the
+  installer now carries and puts in place — so the user installs it and
+  does not have to go and find it first. The boundary between the two is
+  unchanged and is in `MACOS-NOTES.md`, under the Mac OS 8 note: MacMount
+  reads a master directory block to name the volume in a row, and shares
+  no file, build step or version with it. Carrying a released artifact
+  is a build input and not a shared library (decision 49).
 
 - **A second image-access engine for modern systems.** The System 6 path
   is correct and sufficient on 9.2.2.

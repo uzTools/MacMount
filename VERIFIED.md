@@ -4803,3 +4803,63 @@ matters.
   can produce one: the limit is 99, which is Red Book's own.
 - **An image chosen through the panel on a volume that is not the one
   Standard File opens on.** Both images in a run sit on `MMTest`.
+
+## The second carried sibling, read back out of the installer
+
+2026-09-11, on the Linux host. MFS File Access moved from a row the user
+fetched off a disk to a row the installer carries. What follows is what
+was run, not what was arranged.
+
+**The artifact, before it was pinned.** The core's own
+`mm_macbinary_parse`, `mm_resfork_header`, `mm_resfork_find` and
+`mm_resfork_version` were compiled on the host and pointed at the
+sibling's released file — the same four calls `mac/mm_install.c` makes
+on a Macintosh, in the same order:
+
+    macbinary ok: data 0 rsrc 9168
+    vers = 0x00106002
+    INIT 128: 8826 bytes at 256
+
+Its data fork is empty and its program is in the resource fork, which is
+the shape `tools/fetch_siblings.py` checks for and the shape that, got
+wrong, installs a file that boots and does nothing.
+
+**And out of the built installer afterwards**, which is the half that
+could have gone wrong silently — Rez reads the bytes with `$$read` and
+nothing about a successful build says WHICH bytes it read:
+
+    MMpk 128: 68352 bytes      (the panel with dragging)
+    MMpk 129: 63872 bytes      (the panel without)
+    MMpk 130: 12544 bytes      (CD File Access)
+    MMpk 131:  9344 bytes      -> vendor/MFSFileAccess.bin, 9344 bytes,
+                                  BYTE FOR BYTE IDENTICAL
+
+The comparison is against the pinned file rather than against a length,
+because a truncated or a stale copy has a plausible length.
+
+**`./ci.sh` green, 950538 checks**, up five from the invariant added
+below. The installer is 254592 bytes against 245120; `dist/` rebuilt and
+the three code resources reported identical across the two link
+addresses. **The driver is unchanged, byte for byte.**
+
+**An invariant that had been holding by tidiness now has a test.**
+`pkg_slot` in `mac/mm_installer.c` returns a carried package's index
+unchanged and every other index plus one, so the carried packages must
+be contiguous from zero or two rows draw in the same slot. Nothing
+asserted it; `tests/unit_text.c` walks the table and requires no carried
+package after an uncarried one.
+
+**And it was made to go red**, because a test of an invariant that
+nothing has ever violated is decision 24's green result that could not
+have failed. `kMMPkgMFSFileAccess` was moved back below
+`kMMPkgDragAndDrop`, the suite run, and the enum restored:
+
+    FAIL text [tests/unit_text.c:494] !seenUncarried
+    950538 checks, 1 failures        (mis-ordered)
+    950538 checks, 0 failures        (restored)
+
+**What none of this says.** No MFS floppy and no disc has been read
+through either carried sibling on any machine. No physical Macintosh has
+run the installer at all. The sibling is a beta verified under emulation
+only, and the one thing measured here is that its exact bytes are inside
+our application and reachable by the code that will copy them out.

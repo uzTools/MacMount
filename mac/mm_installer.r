@@ -69,6 +69,28 @@ data 'MMpk' (130, "CD File Access") {
 };
 
 /*
+ * And the second sibling, on exactly the same terms.
+ *
+ * MFS File Access puts MFS back on the systems that removed it, which
+ * is the file-system half of what CD File Access does for discs.  It
+ * was a row that sent the user to a disk of their own until it had a
+ * release to pin; it has one, so it is carried, and the only thing that
+ * changed to make it so was its position in the table.
+ *
+ * It displaces nothing.  Apple never shipped an MFS module for the File
+ * System Manager -- that absence is the whole reason the sibling exists
+ * -- so there is no load-order fight here of the kind decision 49
+ * describes, and nothing is moved to Extensions (Disabled) for it.
+ *
+ * Its wrapper's internal name is already "MFS File Access", unlike CD
+ * File Access's; the table is still what decides where it lands, for
+ * the reason mm_install_carried gives.
+ */
+data 'MMpk' (131, "MFS File Access") {
+    $$read("MFSFileAccess.bin")
+};
+
+/*
  * The window: Apple's Installer doing a Custom Install, 464 by 292 on a
  * 512 by 342 screen — the Macintosh Plus, which is the machine to design
  * for.  A bigger screen leaves it up and to the left of centre, which is

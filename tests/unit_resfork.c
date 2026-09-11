@@ -193,12 +193,31 @@ static void test_synthetic(void)
  * correctly and the code resource does not is a fork this has not
  * really understood.
  */
-static const char *const kCarried[] = {
-    "vendor/CDFileAccess.bin",
-    "../vendor/CDFileAccess.bin"
+/*
+ * TWO of them now, and they are not the same shape, which is the reason
+ * this takes parameters rather than being written twice.  CD File
+ * Access is 'INIT' 0 and carries a 'sysz' to grow a System 6 machine's
+ * system heap; MFS File Access is 'INIT' 128 and carries none, because
+ * the systems that removed MFS are Mac OS 8 and 9 and the heap it would
+ * be growing is not fixed at boot.  A second copy of this function
+ * would be two things to keep working -- the rule the program itself is
+ * built on.
+ */
+typedef struct {
+    const char *path[2];        /* run from the repo root or from tests/ */
+    short       initId;
+    int         wantSysz;
+    uint32_t    leastVersion;
+} MMCarriedCase;
+
+static const MMCarriedCase kCarried[] = {
+    { { "vendor/CDFileAccess.bin",  "../vendor/CDFileAccess.bin"  },
+      0,   1, 0x00016000u },
+    { { "vendor/MFSFileAccess.bin", "../vendor/MFSFileAccess.bin" },
+      128, 0, 0x00106002u }
 };
 
-static void test_carried(void)
+static void test_carried_one(const MMCarriedCase *tc)
 {
     uint8_t      *bin = NULL;
     long          len = 0;
@@ -208,11 +227,11 @@ static void test_carried(void)
     MMResForkInfo rf;
     uint32_t      forkAt, off = 0, rlen = 0, version = 0;
 
-    for (i = 0; i < sizeof kCarried / sizeof kCarried[0] && f == NULL; i++)
-        f = fopen(kCarried[i], "rb");
+    for (i = 0; i < 2u && f == NULL; i++)
+        f = fopen(tc->path[i], "rb");
     if (f == NULL) {
         mm_test_fail(__FILE__, __LINE__,
-                     "vendor/CDFileAccess.bin is not there -- it is "
+                     "a carried artifact is not there -- they are "
                      "committed, so this is a missing file rather than a "
                      "skip; run tools/fetch_siblings.py --check");
         return;
@@ -257,12 +276,12 @@ static void test_carried(void)
      * Zero would make every installed copy look newer and the carried
      * one never install.
      */
-    CHECK(version >= 0x00016000u);
+    CHECK(version >= tc->leastVersion);
 
     /* And the program itself, so that a fork read "correctly" into the
        wrong place fails here rather than on a Macintosh. */
     CHECK_EQ(mm_resfork_find(&rf, bin + forkAt + rf.mapOffset, rf.mapLength,
-                             "INIT", 0, &off, &rlen), kMMOk);
+                             "INIT", tc->initId, &off, &rlen), kMMOk);
     CHECK(off + 4u <= mb.rsrcLength);
     {
         const uint8_t *p4 = bin + forkAt + off;
@@ -272,13 +291,25 @@ static void test_carried(void)
         CHECK(n > 256u);                            /* the code is there */
     }
 
-    /* The sysz that grows the system heap: if this is absent the
-       extension loads into whatever is left and the floor is where it
-       fails. */
+    /* The sysz that grows the system heap: if this is absent from the
+       one that needs it, the extension loads into whatever is left and
+       the floor is where it fails.  Checked in BOTH directions, so that
+       the one which is not supposed to have one cannot quietly grow
+       one -- a 'sysz' on a Mac OS 8 and 9 extension would be asking a
+       heap that is not fixed at boot for room nobody measured. */
     CHECK_EQ(mm_resfork_find(&rf, bin + forkAt + rf.mapOffset, rf.mapLength,
-                             "sysz", 0, &off, &rlen), kMMOk);
+                             "sysz", 0, &off, &rlen),
+             tc->wantSysz ? kMMOk : kMMErrNotFound);
 
     free(bin);
+}
+
+static void test_carried(void)
+{
+    unsigned i;
+
+    for (i = 0; i < sizeof kCarried / sizeof kCarried[0]; i++)
+        test_carried_one(&kCarried[i]);
 }
 
 void test_resfork(void)

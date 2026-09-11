@@ -15,7 +15,8 @@
 # pin.
 #
 # Columns: file, repository, tag, sha256.  One line per artifact; a
-# line's file name is what tools/fetch_siblings.sh writes into vendor/
+# line's file name is what tools/fetch_siblings.py writes into vendor/
 # and what mac/mm_installer.r reads.
 
-CDFileAccess.bin  jarreboum/CDFileAccess  v0.1b1  f38b6151186e074ff712d6585ea8008e78e7c4a260504fdcef2804d084a12b56
+CDFileAccess.bin  jarreboum/CDFileAccess  v0.1b1   f38b6151186e074ff712d6585ea8008e78e7c4a260504fdcef2804d084a12b56
+MFSFileAccess.bin jarreboum/MFSFileAccess v0.1b2   0991f8046926925706a9a35decaed965e2b045590f6bdeb1c3b411d30381b857

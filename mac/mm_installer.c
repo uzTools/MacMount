@@ -84,6 +84,7 @@ static uint8_t gBuf[8192];
 #define kCdevRsrc         128
 #define kCdevRsrcNoDrag   129
 #define kCDFARsrc         130
+#define kMFSARsrc         131
 
 /* ------------------------------------------------------------------ */
 /* Strings, the way mm_probe.c does them                               */
@@ -323,6 +324,7 @@ static short carried_rsrc(short pkg)
     case kMMPkgMacMountDrag:  return kCdevRsrc;
     case kMMPkgMacMount:      return kCdevRsrcNoDrag;
     case kMMPkgCDFileAccess:  return kCDFARsrc;
+    case kMMPkgMFSFileAccess: return kMFSARsrc;
     default:                  return 0;
     }
 }
@@ -331,9 +333,9 @@ static short carried_rsrc(short pkg)
  * A carried package, out of this program's own resource fork and into
  * the folder this System keeps that kind of file in.
  *
- * 'MMpk' 128 and 129 are the two panels `make cdev` produces and 130 is
- * the released CD File Access pinned in vendor/SIBLINGS, put there by
- * mac/mm_installer.r with $$read.  Each is loaded, locked while it is
+ * 'MMpk' 128 and 129 are the two panels `make cdev` produces; 130 and
+ * 131 are the released CD File Access and MFS File Access, pinned in
+ * vendor/SIBLINGS and put there by mac/mm_installer.r with $$read.  Each is loaded, locked while it is
  * copied — a 60 KB handle is exactly the sort the Memory Manager would
  * like to move — and released afterwards, because the window stays up
  * and there is no reason to hold it.

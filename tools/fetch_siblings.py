@@ -24,6 +24,13 @@ that line, and it has three modes:
 release.  It exists because these repositories are private, so the
 download does not work for anybody but their owner yet; it is the same
 two checks afterwards, and it still refuses a digest that disagrees.
+
+`--only FILE` does one row.  It is what makes --from usable now that
+there is more than one sibling: each lives in its own checkout, so there
+is no single directory the bytes can all come out of, and without this
+the second sibling's row would fail looking for the first's file.  The
+check at the end still covers everything in the manifest, so doing one
+row cannot leave another quietly wrong.
 """
 
 import argparse
@@ -142,8 +149,12 @@ def fetch_one(name, repo, tag, into, from_dir):
     return "%s %s" % (repo, tag)
 
 
-def fetch(update, from_dir):
+def fetch(update, from_dir, only):
     rows = entries()
+    if only:
+        rows = [r for r in rows if r[0] == only]
+        if not rows:
+            sys.exit("%s names no artifact called %s" % (MANIFEST, only))
     tmp = tempfile.mkdtemp(prefix="mm-siblings-")
     moved = []
     try:
@@ -201,14 +212,17 @@ def main():
                     help="move the pin to whatever arrives")
     ap.add_argument("--from", dest="from_dir", metavar="DIR",
                     help="take the bytes out of a local checkout")
+    ap.add_argument("--only", metavar="FILE",
+                    help="just this one artifact; each sibling has a "
+                         "checkout of its own, so --from does one at a time")
     ap.add_argument("-q", "--quiet", action="store_true")
     args = ap.parse_args()
 
     if args.check:
-        if args.update or args.from_dir:
+        if args.update or args.from_dir or args.only:
             sys.exit("--check does not fetch anything")
         sys.exit(1 if check(args.quiet) else 0)
-    fetch(args.update, args.from_dir)
+    fetch(args.update, args.from_dir, args.only)
     sys.exit(1 if check(args.quiet) else 0)
 
 
