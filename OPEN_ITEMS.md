@@ -190,9 +190,11 @@ anybody noticing.
   Two real Mode 2 discs are in the corpus now — `bigdisk_xa.bin` at 2352
   and `dpcrom_xa_2336.iso` at 2336, and `VERIFIED.md` has what each
   settled. What is still only a fixture is a **plain** track, with no
-  subheader at all: 239 real cue sheets and 3000 Internet Archive items
-  were screened without meeting one. That is evidence it is rare and not
-  evidence it is absent, and the geometry costs nothing to keep.
+  subheader at all. Five real 2336 tracks have been read at sector 16 and
+  every one keeps its subheader; 239 real cue sheets were screened
+  without the string MODE2/2336 appearing at all. That is evidence the
+  plain framing is rare and not evidence it is absent, and trying both
+  costs one read that fails.
 
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the
