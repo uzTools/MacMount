@@ -81,9 +81,9 @@ SECTIONS
      * bytes over in its turn.
      *
      * THE MARGIN, MEASURED RATHER THAN ESTIMATED.  The largest
-     * PC-relative displacement in the cdev as it stands is **31476
+     * PC-relative displacement in the cdev as it stands is **31486
      * bytes**, from mm_mac_container_map to mm_build_map_udif, against
-     * the 32767 the instruction set allows: 1291 bytes of headroom.  It
+     * the 32767 the instruction set allows: 1281 bytes of headroom.  It
      * is read straight off the disassembly —
      *
      *   m68k-apple-macos-objdump -d build/m68k/cdev_at_0.elf
@@ -95,7 +95,7 @@ SECTIONS
      * AND THE CEILING, which no layout gets past: everything shared has
      * to be within 32767 of both ends at once, so a -mpcrel code
      * resource on a 68000 stops at about 64 KB however it is arranged.
-     * This one is 57438 bytes with the drag sender and 53000 without.
+     * This one is 57568 bytes with the drag sender and 53130 without.
      * That is decision 34's question asked about the panel's CODE rather
      * than about the system heap — and the panel is not system heap
      * (decision 43), so what runs out here is addressing range and

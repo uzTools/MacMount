@@ -110,6 +110,16 @@ def main():
                          "For an NDIF that is the whole question: its block "
                          "map is a 'bcem' resource, and unwrapped it is in "
                          "a fork only the File Manager can open")
+    ap.add_argument("--segment", action="append", default=None,
+                    help="the OTHER segments of a cut-up image, put on the "
+                         "volume beside the one --image names.  Copied as "
+                         "MacBinary like --unwrap, because what says a "
+                         "file is a segment is a 'bcm#' RESOURCE.  They "
+                         "keep their own names while the image is renamed "
+                         "to Test.img, which is not an accident: the set "
+                         "is matched by the identifier every segment "
+                         "carries, so a run where the names have nothing "
+                         "in common is the one worth making")
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("-o", "--out", default="probe.png")
     ap.add_argument("--work", default=None)
@@ -208,6 +218,9 @@ def main():
         # sheet and the sheet names this one.  MMProbe opens IMAGE_NAME
         # and the capture follows the sheet from there.
         on_volume.append((args.companion, os.path.basename(args.companion)))
+    for extra in (args.segment or []):
+        on_volume.append((extra, os.path.basename(extra), True))
+        image_kb += os.path.getsize(extra) // 1024
     if args.defer:
         marker = os.path.join(work, "Defer")
         with open(marker, "wb"):

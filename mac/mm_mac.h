@@ -467,6 +467,28 @@ OSErr mm_mac_lock_image(const MMCapture *cap);
 void mm_mac_reader(MMCapture *cap, MMReader *r);
 
 /*
+ * A reader over the WHOLE of a segmented image, for a caller that wants
+ * to read the stream the capture was compiled from.
+ *
+ * Returns 0 and leaves *r alone when the last capture was not segmented,
+ * which is how a caller asks the question: an ordinary image is read
+ * through mm_mac_reader and the open file, and there is nothing else to
+ * offer.
+ *
+ * Only MMProbe wants this, and the reason is that it is the oracle.  It
+ * checks the composed map by reading the same block twice — once the way
+ * the File Manager would and once the way the driver does — and for a
+ * segmented image the first of those cannot be done through the one open
+ * file, because four fifths of the stream is in files that are closed.
+ * The panel never calls it: what the panel wants of an image is a mount.
+ *
+ * The work must be the one the capture used and must not have been
+ * reused since; the segments are opened one at a time, as they are
+ * during the capture, and left closed.
+ */
+int mm_mac_segments_reader(MMMacWork *work, MMReader *r);
+
+/*
  * The container's map, compiled from a capture.
  *
  * mm_build_map for every container but one; NDIF keeps its block map in

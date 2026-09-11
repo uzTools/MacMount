@@ -1073,7 +1073,28 @@ static void say_asked_blocks(short drvrRef)
  *
  * Returns 1 if they agree, 0 if they differ, -1 if either read failed.
  */
-static int block_agrees(MMCapture *cap, const MMExtentMap *virt,
+/*
+ * THE REFERENCE SIDE IS A READER RATHER THAN THE OPEN FILE, and a
+ * segmented image is why.
+ *
+ * This is the oracle: the same block read the way the File Manager would
+ * and the way the driver does, compared.  For an ordinary image the first
+ * of those is a read of the one open file, which is what it always was.
+ * For an image that arrived in pieces the stream is spread over files
+ * that are CLOSED — only the first is held open — so reading it means
+ * going through the same one-at-a-time reader the capture used, and the
+ * run says which it did.
+ *
+ * What that costs the oracle is worth stating: the two sides now share
+ * the arithmetic that turns a stream offset into a segment and an offset
+ * within it.  Everything else is still independent — the composed map,
+ * the device offsets, the transfer engine and the disk driver are on one
+ * side and the File Manager is on the other — and there is no other
+ * oracle available, because nothing on the machine can read the whole of
+ * a cut-up image except something that knows it is cut up.
+ */
+static int block_agrees(MMCapture *cap, const MMReader *stream,
+                        const MMExtentMap *virt,
                         const MMDevice *dev, uint32_t blk,
                         uint8_t *viaFile, uint8_t *viaDisk,
                         uint8_t *bounce, uint32_t bounceLen)
@@ -1098,7 +1119,7 @@ static int block_agrees(MMCapture *cap, const MMExtentMap *virt,
     if (isFill) {
         for (k = 0; k < 512; k++)
             viaFile[k] = 0;
-    } else if (file_read_ref(cap->file.refNum, fileOffset, viaFile, 512)
+    } else if (stream->read(stream->ctx, fileOffset, viaFile, 512)
                != kMMOk) {
         return -1;
     }
@@ -1821,12 +1842,25 @@ static void probe_say_fsm(void)
  * False means the two disagree somewhere, and nothing past it is worth
  * running.
  */
-static Boolean probe_two_way_read(MMCapture *cap, MMExtentMap *virt,
+static Boolean probe_two_way_read(MMCapture *cap, MMMacWork *work,
+                                  MMExtentMap *virt,
                                   const MMDevice *dev, uint8_t *viaFile,
                                   uint8_t *viaDisk, uint8_t *bounce,
                                   uint32_t bounceLen)
 {
     uint32_t i, volBlocks, checked = 0, mismatches = 0;
+    MMReader refReader;
+
+    /*
+     * Which side the reference bytes come from, decided once and said
+     * out loud.  An image that arrived in pieces is read through the
+     * segments; anything else is the one open file, as it always was.
+     */
+    if (mm_mac_segments_reader(work, &refReader))
+        say2("segments        ", (long)work->segs->count);
+    else
+        mm_mac_reader(cap, &refReader);
+    say2("stream bytes    ", (long)refReader.size);
 
     /*
      * Sample across the whole volume rather than the first few blocks: a
@@ -1835,7 +1869,7 @@ static Boolean probe_two_way_read(MMCapture *cap, MMExtentMap *virt,
      */
     volBlocks = cap->composed.totalBytes / 512;
     for (i = 0; i < volBlocks; i += (volBlocks / 64) + 1) {
-        int agree = block_agrees(cap, virt, dev, i, viaFile, viaDisk,
+        int agree = block_agrees(cap, &refReader, virt, dev, i, viaFile, viaDisk,
                                  bounce, bounceLen);
 
         if (agree < 0) {
@@ -1877,7 +1911,7 @@ static Boolean probe_two_way_read(MMCapture *cap, MMExtentMap *virt,
                 continue;
 
             seams++;
-            agree = block_agrees(cap, virt, dev, at / 512u, viaFile,
+            agree = block_agrees(cap, &refReader, virt, dev, at / 512u, viaFile,
                                  viaDisk, bounce, bounceLen);
             if (agree < 0)
                 seamFail++;
@@ -1945,7 +1979,7 @@ static Boolean probe_two_way_read(MMCapture *cap, MMExtentMap *virt,
             at[n++] = (x->virtOffset + x->byteCount) / 512u - 1u; /* last of it */
 
             for (k = 0; k < n; k++) {
-                int agree = block_agrees(cap, virt, dev, at[k], viaFile,
+                int agree = block_agrees(cap, &refReader, virt, dev, at[k], viaFile,
                                          viaDisk, bounce, bounceLen);
 
                 edges++;
@@ -2423,7 +2457,7 @@ static void run(void)
     probe_report_capture(&cap, &work);
     /* ---- the two-way read ---- */
 
-    if (!probe_two_way_read(&cap, &virt, &dev, viaFile, viaDisk,
+    if (!probe_two_way_read(&cap, &work, &virt, &dev, viaFile, viaDisk,
                             bounce, sizeof(bounce))) {
         mm_mac_capture_close(&cap);
         return;

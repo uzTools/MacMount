@@ -1269,6 +1269,14 @@ static void segs_reader(MMMacSegments *sg, MMReader *r)
     r->read = segs_read;
 }
 
+int mm_mac_segments_reader(MMMacWork *work, MMReader *r)
+{
+    if (work == 0 || r == 0 || work->segs == 0 || work->segs->count < 2u)
+        return 0;
+    segs_reader(work->segs, r);
+    return 1;
+}
+
 /*
  * Is this file a segment of the set we are gathering?
  *

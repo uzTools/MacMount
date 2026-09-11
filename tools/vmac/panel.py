@@ -3572,6 +3572,18 @@ def main():
                          "question where the picked file's own name is the "
                          "input: Disc.bin finding Disc.cue beside it "
                          "(decision 30a), which a renamed image cannot test")
+    ap.add_argument("--segment", action="append", default=None,
+                    help="a SEGMENT of a cut-up image, repeatable and in "
+                         "order: the first is the one the run loads and "
+                         "the rest go on the volume beside it.  All of "
+                         "them are unpacked from MacBinary into two real "
+                         "forks, which every other image here does not "
+                         "need and this one does: what says a file is a "
+                         "segment is a 'bcm#' RESOURCE, and the panel "
+                         "goes looking for it in the resource fork of "
+                         "every file in the folder.  A raw copy of a "
+                         "MacBinary file has an empty resource fork, so "
+                         "the set would be there and be invisible")
     ap.add_argument("--companion", default=None,
                     help="a second file to put on the test volume UNDER ITS "
                          "OWN NAME, for pointing MacMount at a .cue sheet: "
@@ -3822,6 +3834,12 @@ def main():
     # their own.  Copied first: priming writes to them, and a committed
     # fixture is not something a test may modify.
     images = []
+    if args.segment:
+        # The first segment is the image the run loads; the others are
+        # put beside it below.  --image2 is left alone, so the sequence's
+        # second mount is still an ordinary image and the run covers the
+        # slot coming back as well as the gathering.
+        args.image = args.segment[0]
     sources = [args.image, args.image2]
     if args.image3:
         sources.extend(args.image3)
@@ -3898,6 +3916,15 @@ def main():
         names[0] = args.image_name
     on_volume = list(zip(images, names))
     extra_kb = 0
+    if args.segment:
+        # Segment 1 carries the block map in its resource fork, so it has
+        # to arrive as two forks like the rest of the set.
+        on_volume[0] = (on_volume[0][0], on_volume[0][1], True)
+        for extra in args.segment[1:]:
+            on_volume.append((extra, os.path.basename(extra), True))
+            extra_kb += os.path.getsize(extra) // 1024
+        print("panel: %d segments, %s loaded and the rest beside it"
+              % (len(args.segment), names[0]))
     if args.companion:
         # Under its own name, which is the whole point: the file being
         # picked is a cue sheet, and the sheet names this one.  Nothing

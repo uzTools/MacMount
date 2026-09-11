@@ -1030,10 +1030,31 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
     pcatsize(out, pan->cap.composed.totalBytes);
 
     /*
+     * HOW MANY FILES THE IMAGE IS IN, which is a different fact from the
+     * one below and has to be said first.
+     *
+     * A segmented image mounts as one volume out of several files, and
+     * nothing else the row says would tell the user that: the container
+     * is "Disk Copy 6, uncompressed" and the size is the disk's, exactly
+     * as for an image nobody cut up.  It matters to them because the
+     * other segments have to stay in the folder and stay put — the
+     * panel holds only the first of them open (OPEN_ITEMS.md part 1).
+     */
+    if (info->ndifSeg.count > 1) {
+        pcat(out, ", ");
+        pcatnum(out, (long)info->ndifSeg.count);
+        pcat(out, " segments");
+    }
+
+    /*
      * How many pieces the file is in.  Not a warning and not a reason to
      * refuse anything — decision 20 settled that — but it is the number
      * that explains an unexpected refusal when the map runs out of
      * extents, and there is nowhere else a user could ever see it.
+     *
+     * For a segmented image this counts the runs of ALL of them, which
+     * is the right number for the thing it explains: the extent budget
+     * is spent out of one map whatever the bytes arrived in.
      */
     if (pan->cap.host.count > 1) {
         pcat(out, ", ");
