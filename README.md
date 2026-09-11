@@ -303,6 +303,27 @@ volume on it is still unreadable, because Windows has no HFS.
 
 **† — every MacMount mount is read-only**, whatever the row says.
 
+**Most of what the modern column ticks is incidental.** A `.dmg` and a
+`.nrg` are not two more formats so much as two more ways of saying where
+the bytes are, and the saying was already here. UDIF's block map has the
+same three kinds of chunk NDIF's has — stored is an extent, zero and
+ignore are fill extents, anything else is somebody's codec — so once Disk
+Copy 6's images read, Apple's did too, and all that separated them was an
+XML property list at the end of the data fork instead of a `'bcem'` in
+the resource fork. A Nero image is a wrapper rather than a container: it
+says where a track starts and stops, and what is inside that window is
+detected exactly as a bare file is, by the CD sector code the `.cue` path
+already needed. Mode 2 Form 1 is `dataOffset` 24 where Mode 1 is 16. The
+formats of four decades keep arriving at the same handful of shapes, and
+a map addressed in bytes is what lets one piece of code meet them there.
+
+**What is not incidental is where the bytes are missing.** Disk Copy 6
+writes a disk's free space as a chunk with no bytes in the file at all,
+and that is the one thing on this table that cost the extent map a new
+idea — a fill extent, zeroes that live nowhere. A compressed block cannot
+be given even that: the bytes are not there to point at until something
+decodes them.
+
 **Only the first column has been run.** `VERIFIED.md` records it cell by
 cell and tier by tier; the rest of this table is each tool's own
 documentation and the community's record, and nothing in it was tested
