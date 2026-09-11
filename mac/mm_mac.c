@@ -1579,8 +1579,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     if (st != kMMOk) {
         /*
          * Nothing here to mount, and which nothing it is matters.  An
-         * audio disc has no data track at all; a Mode 2 / XA one has a
-         * track we recognise and do not present; a sheet whose files
+         * audio disc has no data track at all; a sheet whose files
          * outnumber its tracks kept no name for the one we want, which
          * makes it a sheet we cannot act on.
          *
@@ -1592,8 +1591,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
          * ninety-nine tracks, so this is now a guard rather than a case.
          */
         cap->info.refused =
-            (st == kMMErrUnsupported)                       ? kMMFormatMode2XA
-          : (st == kMMErrNotFound && work->cue.truncated)   ? kMMFormatCueTooMany
+            (st == kMMErrNotFound && work->cue.truncated)   ? kMMFormatCueTooMany
           : (st == kMMErrNotFound)                          ? kMMFormatCueAudio
                                                             : kMMFormatCueUnreadable;
         return st;

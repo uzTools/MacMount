@@ -135,6 +135,10 @@ static void cue_set_mode(MMCueTrack *t, MMTrackMode mode)
            what decides, the same way it decides 2352 against 2448. */
         t->sectorSize = 2352; t->dataOffset = 24; t->dataLength = 2048; break;
     case kMMTrackMode2_2336:
+        /* Sync and header cut off, so the subheader is what is left in
+           front of the payload — on a track that had one.  A plain Mode 2
+           track's block starts at 0 instead, and the sheet cannot say
+           which; detection tries both and the volume descriptor decides. */
         t->sectorSize = 2336; t->dataOffset = 8;  t->dataLength = 2048; break;
     case kMMTrackAudio:
         t->sectorSize = 2352; t->dataOffset = 0;  t->dataLength = 2352; break;
@@ -586,32 +590,21 @@ static MMStatus cue_choose(const MMCueSheet *sheet, uint16_t fileIndex,
             continue;
         if (sheet->track[i].mode == kMMTrackMode1_2048
             || sheet->track[i].mode == kMMTrackMode1_2352
-            || sheet->track[i].mode == kMMTrackMode2_2352) {
+            || sheet->track[i].mode == kMMTrackMode2_2352
+            || sheet->track[i].mode == kMMTrackMode2_2336) {
             *index = i;
             return kMMOk;
         }
     }
 
     /*
-     * MODE2/2336 is the one Mode 2 a sheet can name that nothing here can
-     * present: no subheader, 2336 payload bytes, and a volume that would
-     * have to be addressed in a unit no descriptor of ours carries.  It is
-     * chosen anyway so that the caller can say WHICH format stopped it.
-     *
-     * MODE2/2352 is not here: it is offered above, and a track of Form 2
-     * sectors is refused by the sector rather than by the sheet, because
-     * the sheet cannot tell the two forms apart.
+     * Every data track a sheet can name is offered, and none of them is
+     * refused here.  What a sheet says about a track is a candidate in
+     * any case: MODE2/2352 cannot say which FORM its sectors are, and
+     * MODE2/2336 cannot say whether the 2336 bytes begin with an XA
+     * subheader or with the logical block itself.  Both are questions for
+     * the sectors, so the refusals live where the bytes are.
      */
-    for (i = 0; i < sheet->trackCount; i++) {
-        if (fileIndex != CUE_ANY_FILE
-            && sheet->track[i].fileIndex != (uint8_t)fileIndex)
-            continue;
-        if (sheet->track[i].mode == kMMTrackMode2_2336) {
-            *index = i;
-            return kMMErrUnsupported;
-        }
-    }
-
     return kMMErrNotFound;
 }
 
@@ -648,7 +641,7 @@ MMStatus mm_cue_mount_target(const MMCueSheet *sheet, uint16_t *track,
 
     st = mm_cue_choose(sheet, &chosen);
     *track = chosen;
-    if (st != kMMOk && st != kMMErrUnsupported)
+    if (st != kMMOk)
         return st;
 
     *fileIndex = sheet->track[chosen].fileIndex;

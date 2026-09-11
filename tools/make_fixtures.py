@@ -387,6 +387,29 @@ def wrap_2352_xa_pressed(iso_bytes, first_lba=0):
     return bytes(out)
 
 
+def wrap_2336(iso_bytes, subheader=True):
+    """A Mode 2 track with the sync pattern and the header cut off every
+    sector — 2336 bytes each, which is what a cue sheet calls MODE2/2336.
+
+    Both framings the name covers, because both are real and nothing in a
+    sector says which it is.  A rip of an XA disc keeps the subheader, so
+    the logical block starts eight bytes in; a plain Mode 2 track never
+    had one and its block starts at zero.  Detection is supposed to tell
+    them apart by where the volume descriptor lands, so these two files
+    are the SAME ISO and differ in nothing else (decision 24)."""
+    out = bytearray()
+    for i in range(0, len(iso_bytes), SECTOR):
+        payload = iso_bytes[i:i + SECTOR].ljust(SECTOR, b"\x00")
+        if subheader:
+            out += bytes([0, 0, 0x08, 0]) * 2
+            out += payload
+            out += b"\xAA" * (2336 - 8 - SECTOR)
+        else:
+            out += payload
+            out += b"\xAA" * (2336 - SECTOR)
+    return bytes(out)
+
+
 def wrap_2352(iso_bytes, mode=1, first_lba=0, form=1):
     """Wrap 2048-byte logical blocks in Mode 1 sectors: sync, header,
     payload, then the ECC we skip.  The ECC bytes are not real — nothing
@@ -1189,14 +1212,14 @@ def main():
           b"  TRACK 01 MODE2/2352\r\n"
           b"    INDEX 01 00:00:00\r\n")
 
-    # The two Mode 2 sectors that are not Form 1, and are refused by name.
-    #
-    # Form 2 carries 2324 payload bytes, which no dataLength can describe
-    # alongside Form 1's 2048; plain Mode 2 carries 2336 starting eight
-    # bytes earlier, so reading it as XA shifts every payload.  Both are
-    # built out of the SAME ISO as the mountable one, which is what makes
-    # them a test of the discriminator rather than of the ISO parser: the
-    # only difference between the three files is those eight bytes.
+    # The other two Mode 2 sectors.  Form 2 carries 2324 payload bytes,
+    # which no dataLength can describe alongside Form 1's 2048, and is
+    # refused by name; plain Mode 2 carries 2336 starting eight bytes
+    # earlier, and MOUNTS at that offset once it has been told apart from
+    # Form 1.  Both are built out of the SAME ISO as the mountable one,
+    # which is what makes them a test of the discriminator rather than of
+    # the ISO parser: the only difference between the three files is
+    # those eight bytes.
     write(out_dir, "cd_mode2form2_2352.bin", wrap_2352(iso, mode=2, form=2))
     write(out_dir, "cd_mode2plain_2352.bin", wrap_2352_plain_mode2(iso))
 
@@ -1205,6 +1228,22 @@ def main():
     # one mounts, and the rule that reads the form off sector 0 refuses
     # it — which is what a real disc had to be fetched to find out.
     write(out_dir, "cd_mode2xa_2352.bin", wrap_2352_xa_pressed(iso))
+
+    # The same track again with the sync pattern and header cut off it:
+    # 2336 bytes a sector, in the two framings that name covers.  Nothing
+    # is left in such a sector to recognise, so these are what say that
+    # trying a geometry and asking whether a volume appeared is enough —
+    # and the wrong framing moves CD001 eight bytes and finds nothing.
+    write(out_dir, "cd_mode2xa_2336.bin", wrap_2336(iso, subheader=True))
+    write(out_dir, "cd_mode2xa_2336.cue",
+          b'FILE "cd_mode2xa_2336.bin" BINARY\r\n'
+          b"  TRACK 01 MODE2/2336\r\n"
+          b"    INDEX 01 00:00:00\r\n")
+    write(out_dir, "cd_mode2plain_2336.bin", wrap_2336(iso, subheader=False))
+    write(out_dir, "cd_mode2plain_2336.cue",
+          b'FILE "cd_mode2plain_2336.bin" BINARY\r\n'
+          b"  TRACK 01 MODE2/2336\r\n"
+          b"    INDEX 01 00:00:00\r\n")
 
     # The same track with its subchannel data.  Byte for byte identical to
     # the one above for the first 2352 bytes, which is the point: nothing

@@ -54,6 +54,7 @@ const char *mm_container_text(MMContainer c)
     case kMMContainerDiskCopy42: return "Disk Copy 4.2";
     case kMMContainerRaw2352:    return "2352-byte CD track";
     case kMMContainerRaw2448:    return "2448-byte CD track";
+    case kMMContainerRaw2336:    return "2336-byte CD track";
     case kMMContainerDART:       return "DART image, uncompressed";
     /* "uncompressed" for DART's reason: the other kind is refused, and a
        user holding one has to be able to tell which they have. */
@@ -125,14 +126,11 @@ const char *mm_format_text(MMFormatId id)
     case kMMFormatArchive:
         return "Compressed archive, not a disk image";
     /*
-     * The two Mode 2 sectors that are not Form 1, which mounts.  Each
-     * names its own kind, because a user holding one of these has a
-     * different thing to go and do: a plain Mode 2 track can be re-ripped
-     * as Mode 1 or as 2048-byte blocks, and a Form 2 track is a stream
-     * that was never a volume.
+     * The one Mode 2 sector that is not presented.  Form 1 mounts and so
+     * does a plain Mode 2 track; this one is a stream that was never a
+     * volume, so there is nothing for the user to go and do about it and
+     * the sentence does not pretend otherwise.
      */
-    case kMMFormatMode2XA:
-        return "Mode 2 CD track, not XA: not supported";
     case kMMFormatMode2Form2:
         return "Mode 2 Form 2 CD track, not supported";
     /*

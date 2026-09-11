@@ -156,20 +156,32 @@ it got there. In the driver today `writeBlocks` is null on every mount.*
 **In scope for v1:** raw floppy image (`.dsk`/`.img`, 400K/800K/1.4M),
 Disk Copy 4.2 (84-byte header, tag bytes skipped), raw ISO/CDR, raw HFS
 image, `.bin`/`.cue` Mode 1/2352, Mode 1/2448 (the same plus 96 bytes of
-subchannel), **Mode 2 Form 1 / XA**, a 524-byte-sector floppy dump, an
+subchannel), **Mode 2 Form 1 / XA**, **plain Mode 2**, a **2336-byte
+sector** track in either framing, a 524-byte-sector floppy dump, an
 **uncompressed DART**, an **uncompressed NDIF**, and a **MacBinary
 wrapper** in front of any of them (the container inside is detected as if
 it were alone).
 
-**Mode 2 Form 1 is a `dataOffset` and nothing else, and what it costs is
-the check rather than the constant.** The payload is the same 2048-byte
-logical block a Mode 1 sector carries, eight bytes further in, past the
-XA subheader; the sector slot is still 2352 wide, so volume block N is
-still disc sector N and nothing below detection knows it happened. The
-other two Mode 2 sectors are refused *by which*: plain Mode 2 has no
-subheader and its payload starts at 16, so reading it as XA shifts every
-sector, and Form 2 carries 2324 payload bytes, which no single
-`dataLength` can describe alongside Form 1's 2048.
+**Every Mode 2 sector but one is a `dataOffset`, and what they cost is
+the check rather than the constant.** Form 1's payload is the same
+2048-byte logical block a Mode 1 sector carries, eight bytes further in,
+past the XA subheader; plain Mode 2 has no subheader and its block is the
+first 2048 of the 2336 it carries instead. The slot is still 2352 wide
+either way, so volume block N is still disc sector N and nothing below
+detection knows which it was. **Form 2 is the one that is refused**, and
+by which: 2324 payload bytes, which no single `dataLength` can describe
+alongside Form 1's 2048.
+
+**A track with the sync and header cut off it — 2336 bytes a sector, what
+a cue sheet calls MODE2/2336 — is the same two framings with nothing left
+to recognise.** A sector begins with its payload, so there is no
+signature, and the container is found the way the 524-byte floppy dump
+is: try the geometry, and ask whether a volume appeared. Both framings
+are real under that one name and the sheet cannot say which, so both are
+tried. What confirms one is the **volume descriptor** and never a master
+directory block — an MDB is at volume byte 1024, inside the first sector
+of either reading, so it is in the same place in the file whichever is
+true (decision 45).
 
 **What tells them apart is the sector the VOLUME DESCRIPTOR is in, and a
 real disc is what settled that.** The standard writes the subheader
@@ -1002,6 +1014,35 @@ and what tells you when a new situation is the same shape.
     still DART's — whether the volume's bytes are in the file, or are
     known without being anywhere. A zero-fill chunk is known. A
     compressed chunk is not, and is refused by method.
+
+45. **A guessed geometry is confirmed on a structure far enough in that
+    the wrong geometry cannot hold it.** Decision 30a says a derived
+    candidate is safe when it is checked rather than believed. This is
+    what makes a check worth anything: it has to be something the wrong
+    answer fails.
+
+    *What forced it.* A 2336-byte-sector track has no signature — a
+    sector begins with its payload — so the two framings that name
+    covers are tried and confirmed by finding a volume. Confirming on a
+    master directory block claimed **every raw HFS floppy image in the
+    fixtures**: an MDB is at volume byte 1024, which is inside the first
+    sector of any geometry with a 2048-byte payload, so it sits at file
+    offset 1024 whether the sectors are 2048 bytes wide or 2336 and says
+    nothing about which. The test passed because it could not fail —
+    decision 24, arriving in a detector rather than in a probe.
+
+    The volume descriptor is sixteen blocks in, so reaching it has
+    crossed sixteen sector boundaries and its file offset differs by
+    4608 bytes between the two readings. That is the check the wrong
+    geometry cannot pass. **The distance is the evidence**, and a
+    confirmation that reads something in the first sector of a volume is
+    confirming that the file exists.
+
+    One thing follows and is kept: a 2336-byte track whose only volume is
+    HFS is **not** recognised, because nothing in such a file could
+    distinguish it from the flat image it looks exactly like. A format is
+    supported where the bytes can say so, and not where we would be
+    guessing.
 
 ## Cutting a release
 

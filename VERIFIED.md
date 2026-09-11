@@ -69,6 +69,8 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a MacBinary wrapper, and every other fixture refusing to be one | ✓ | ✓ | ✓ | ✓ |
 | 2448-byte sectors, found from where the next sync pattern falls | ✓ | ✓ | ✓ | ✓ |
 | Mode 2 Form 1 / XA, told from plain Mode 2 and from Form 2 | ✓ | ✓ | ✓ | ✓ |
+| plain Mode 2, mounted at its own `dataOffset` of 16 | ✓ | ✓ | ✓ | ✓ |
+| a 2336-byte-sector track, in both the framings that name covers | ✓ | ✓ | ✓ | ✓ |
 | 524-byte tagged sectors, both tag orders | ✓ | ✓ | ✓ | ✓ tag-first |
 | an uncompressed DART: one extent across its forty tag gaps | ✓ | ✓ | ✓ | ✓ |
 | an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
@@ -1105,6 +1107,89 @@ made by discs rather than by reasoning.
 bytes of skew does not error: it produces legible garbage. The file's own
 text, in somebody else's bytes, is what says `dataOffset` 24 is right on a
 disc nobody here authored.
+
+### A 6.3 MB image in 49 runs, captured at the floor — and the `st=5` that was a stale binary
+
+Asked because a capture was reported failing with `kMMErrUnsupported` and
+`hostRefusal` 0 on an image of about five and a half megabytes, where the
+host-side detector accepted the same bytes.  The suspicion was size: the
+one path in a System 6 capture that returns that pair is
+`overflow_walk`'s key-length guard (`src/mm_btree.c`), which is reached
+only by a file needing more extent descriptors than a catalog record
+holds — so it fires only for a file big enough to have fragmented, and
+`capture_fail` leaves `hostRefusal` alone.
+
+`tools/vmac/probe.py --image fixtures/real/bigdisk_xa.bin --fragment`,
+System 6.0.8 on a Macintosh Plus with 1 MB, drives exactly that path and
+harder than the report did:
+
+| | |
+|---|---|
+| file bytes | 6319824 |
+| host runs | 49, of which 46 came out of the extents overflow tree |
+| tree depth | 1, 16 records |
+| composed extents | 49 |
+| volume | 10748 blocks, 64 of 64 compared, 42 of them seam blocks |
+| result | `map agrees with the disk`; mount `-57`, which is Foreign File Access absent |
+
+So the guard did not fire, and there is no size effect to find.  **What
+produced the reported `st=5` is a stale `build-mac/MMProbe.bin`**, which
+this session reproduced by accident.  A probe launched before
+`make macapp` had run gave, on `cd_mode2plain_2352.bin`, exactly
+`capture st= 5`, `OS err= 0`, `host refusal= 0`, `FSFCBLen= 94`,
+`host vcbFSID= 0` — an old binary refusing by name a format the current
+source mounts.  (The same stale binary answered `st= 3` on the 2336-byte
+fixtures, which it did not recognise at all.)  A detection refusal
+sets `MMImageInfo.refused` and never touches `hostRefusal`, so it wears
+the same numbers as a host-volume refusal and is told apart only by that
+field, which the probe prints.
+
+**The lesson is the probe's own failure line.** It prints `FSFCBLen` and
+`vcbFSID` because two refusals once shared a set of numbers; this is a
+third, and the thing that identifies it — `refused` — is printed but was
+read as zero without being looked for.  Check what the binary was built
+from before believing what it says about the source.
+
+### The other two Mode 2 framings, on a Macintosh Plus at the 1 MB floor
+
+Plain Mode 2 and the 2336-byte sector, which used to be one refusal
+between them.  Three runs of `tools/vmac/probe.py`, System 6.0.8 on a
+Macintosh Plus with 1 MB and Apple's Foreign File Access installed, all
+three mounting and reading a file out of the root.
+
+| fixture | sectors | `dataOffset` | volume | read back |
+|---|---|---|---|---|
+| `cd_mode2plain_2352.bin` | 2352 | 16 | `MACMOUNT TEST`, 92 blocks | `README.TXT` |
+| `cd_mode2xa_2336.bin` | 2336 | 8 | the same volume | the same |
+| `cd_mode2plain_2336.bin` | 2336 | 0 | the same volume | the same |
+
+Every run: one host run, one composed extent, 46 of 46 blocks agreeing
+with the disk, `RESULT: mounted and read`.
+
+**The file's own text is the measurement, for the XA disc's reason.**
+The three fixtures are the same ISO framed three ways, so the volume
+name alone would not separate them — but eight bytes of skew does not
+error, it produces legible garbage, and what came back through the
+mounted volume is `MacMount ISO 9660 fixture.`  A geometry one framing
+out reads the wrong bytes at every offset and cannot produce that
+sentence.
+
+**What the 2336 pair costs on the way past.** A sector of that size has
+no signature in it, so the probe is a geometry tried rather than a
+pattern matched — and the guard that keeps it off everything else is
+that a track is a whole number of sectors.  An 800K floppy image is not
+a multiple of 2336, so the question is answered by a modulus and no read
+at all; two 2048-byte reads are paid only by a file whose length says it
+could be a track.  `.MacMount` is unchanged, byte for byte and 6531 of
+them: the driver does not link detection.  The panel's code resource
+grew **128 bytes**, 49542 to 49670.
+
+**A plain Mode 2 track whose only volume is HFS is still not
+recognised**, and that is decision 45 rather than an omission: an HFS
+master directory block sits at volume byte 1024, inside the first sector
+of either framing, so it is at the same file offset whichever is true.
+The first version of this probe confirmed on one and claimed every raw
+HFS floppy image in the fixtures.
 
 ### An uncompressed NDIF, on a Macintosh Plus at the 1 MB floor
 
@@ -3908,10 +3993,11 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **A real XA disc on any tier above the Plus.** `bigdisk_xa.bin` mounts
   on System 6.0.8 at the floor and has not been put in front of 7.5.3,
   8.1 or 9.2.2.
-- **2336-byte sectors, the payload of a plain Mode 2 track.** No fixture
-  and no disc. `cd_mode2plain_2352.bin` is the 2352-byte wrapping of that
-  sector, which is refused by name; the bare 2336 form a cue sheet calls
-  MODE2/2336 has never been in front of anything.
+- **A REAL 2336-byte-sector track, or a real plain Mode 2 one.** Both
+  framings now mount, on the host and on a Plus, but out of fixtures this
+  repository wrote: one ISO framed three ways. What no synthetic file can
+  say is what a ripper actually put in those 2336 bytes, which is the
+  whole of why both framings are tried rather than one chosen.
 - **Writing from the control panel.** The checkbox has never been enabled,
   because `MM_WRITE_IMPLEMENTED` is 0 and there is no write path behind it.
 - **A host volume whose block 2 is not its master directory block.**

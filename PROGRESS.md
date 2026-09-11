@@ -3488,15 +3488,18 @@ at 17. Checked both ways — with the first-decisive rule the suite goes
 red on it, and green with sector 16 deciding (decision 24).
 
 **The refusals are refused by WHICH**, since they are different things to
-have gone and done: `kMMFormatMode2XA` narrowed to mean "Mode 2 with no
-XA subheader" — *"Mode 2 CD track, not XA: not supported"* — and
+have gone and done: one constant narrowed to mean "Mode 2 with no XA
+subheader" — *"Mode 2 CD track, not XA: not supported"* — and
 `kMMFormatMode2Form2` is new, *"Mode 2 Form 2 CD track, not supported"*.
+(The first of those is gone: M88 mounts a plain Mode 2 track, so the
+refusal it named has no case left to describe.)
 
 **And the cue path stopped refusing MODE2/2352.** `cue_choose` offers it
 like any other data track, because a sheet cannot see a subheader: it
 declares the geometry to TRY and the sectors decide, which is the same
 division that already settled 2352 against 2448. MODE2/2336 is still
-refused by the sheet, before a sector is read. One consequence in
+refused by the sheet, before a sector is read — until M88, which found it
+the same two-way question and gave it the same answer. One consequence in
 `mm_detect_cue`: a named refusal from the first candidate now stops the
 loop, so the second sector size cannot overwrite the file's own reason
 with "that guess did not work either".
@@ -3641,3 +3644,62 @@ its own file in eight runs on the host volume — 11 extents over 2 gaps,
 mounted, and the Finder-less shell reading its root. The driver is 178
 bytes bigger and still installs at the floor, which is what decision 34
 asks for before a growth is believed. `VERIFIED.md` has the table.
+
+## M88 — the framing nothing in the sector says, and the check the wrong one fails
+
+Plain Mode 2 mounts, and so does a 2336-byte-sector track in both the
+framings that name covers.  What was refused for eighty-eight milestones
+was refused for a good reason and not this one: the danger was never that
+the layout could not be described — `OPEN_ITEMS.md` said so in as many
+words — it was that nothing could say WHICH layout a file had, and eight
+bytes of skew mounts a volume that reads legible garbage (decision 19,
+for the fourth time).
+
+**Plain Mode 2 cost two lines, because M86 had already paid for it.**
+The sector-16 discriminator that tells Form 1 from Form 2 tells Form 1
+from plain in the same read: a plain track's bytes 16..23 are its volume
+descriptor, `01 43 44 30 31 ...`, whose halves cannot match.  So
+`detect_container` already computed `dataOffset` 16 for such a track and
+then refused it.  It now returns it.
+
+**MODE2/2336 is the one with nothing left to recognise.** Cut the sync
+pattern and the header off a sector and it begins with its payload, so
+there is no signature — and the name covers two real framings, a rip of
+an XA disc that kept its subheader (block at 8) and a plain track that
+never had one (block at 0).  `detect_2336` is `detect_524`'s shape: try
+the geometry, ask whether a volume appeared, and let the file decide what
+the sheet cannot say.  `cue_choose` stops refusing it, which leaves it
+refusing nothing at all — every data mode a sheet can name is now offered
+and the sectors settle the rest.
+
+**And the first version of that probe passed by being unable to fail.**
+Confirming a geometry on "is there a file system here" claimed every raw
+HFS floppy image in the fixtures, because an MDB is at volume byte 1024 —
+inside the first sector of *either* framing, at the same file offset
+whichever is true.  The confirmation has to be the volume DESCRIPTOR,
+sixteen blocks in, whose file offset differs by 4608 bytes between the
+two readings.  That is decision 45, and it is decision 24 arriving in a
+detector rather than in a probe.  A 2336-byte track whose only volume is
+HFS is therefore not recognised, and that is the rule holding rather than
+a gap in it.
+
+**What left the refusal list.** The constant that named a plain Mode 2
+track is gone from `MMFormatId` — a format that mounts is not a refusal,
+which is the same move an uncompressed DART and an uncompressed NDIF each
+made.  `kMMFormatMode2Form2` stays, for the
+one Mode 2 sector that is not a `dataOffset`.  One consequence in
+`mm_detect_cue`: the sector-form cross-check now runs before the size
+check and whether or not a volume was found, because a sheet that names
+the wrong form gives a window measured in somebody else's sectors, which
+cuts the last one short and reports "the volume does not fit" — a true
+sentence about the wrong question.
+
+**And the floor ran all three.** System 6.0.8 on a Macintosh Plus with
+1 MB and Foreign File Access: `cd_mode2plain_2352.bin` at `dataOffset`
+16, `cd_mode2xa_2336.bin` at 8, `cd_mode2plain_2336.bin` at 0, each
+mounted with 46 of 46 blocks agreeing with the disk and each reading
+`MacMount ISO 9660 fixture.` back out of `README.TXT` — which is the
+measurement that could have gone red, since the three files are one ISO
+framed three ways and a wrong framing produces legible garbage rather
+than an error.  `.MacMount` is unchanged byte for byte; the panel's code
+resource grew 128 bytes.  `VERIFIED.md` has the tables.

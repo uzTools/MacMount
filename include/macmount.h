@@ -297,6 +297,14 @@ typedef enum {
     kMMContainerDiskCopy42,    /* 84-byte header, tag bytes past the data  */
     kMMContainerRaw2352,       /* .bin, sync + header + payload + ECC      */
     kMMContainerRaw2448,       /* the same, plus 96 bytes of subchannel    */
+    /*
+     * A track with the sync pattern and the header cut off it: 2336 bytes
+     * a sector, which is what a cue sheet calls MODE2/2336.  The one
+     * container here with no signature of its own — nothing is left in a
+     * sector to recognise — so it is found the way the 524-byte floppy
+     * dump is: try the geometry, and ask whether a volume appeared at it.
+     */
+    kMMContainerRaw2336,
     kMMContainerRaw524,        /* floppy dump with each sector's tag bytes */
     kMMContainerDART,          /* DART, every block stored: header + tags  */
     /*
@@ -368,20 +376,16 @@ typedef enum {
     kMMFormatBinHex,
     kMMFormatArchive,       /* Zip, gzip: an archive, not an image          */
     /*
-     * The two Mode 2 sectors that are not Mode 2 Form 1.  Form 1 mounts
-     * (its payload is 2048 bytes past an 8-byte subheader, which is a
-     * dataOffset and nothing more); these two cannot be a VExtent at all,
-     * and they are separate values because they are separate mistakes.
+     * The one Mode 2 sector that cannot be a VExtent.  Both the others
+     * are a dataOffset and nothing more — Form 1's payload is 2048 bytes
+     * past an 8-byte subheader, and a plain Mode 2 track's is the first
+     * 2048 of the 2336 it carries instead of one — so neither is here at
+     * all: they mount, and are containers rather than refusals.
      *
-     * kMMFormatMode2XA is Mode 2 WITHOUT XA subheaders — the old 2336-byte
-     * mode, whose payload starts eight bytes earlier.  Reading it as XA
-     * shifts every sector, which is why it is recognised rather than
-     * attempted.
-     *
-     * kMMFormatMode2Form2 is XA's other form: 2324 payload bytes per
-     * sector instead of 2048.  A track of them is a stream, not a volume.
+     * Form 2 is XA's other sector: 2324 payload bytes instead of 2048,
+     * which no single dataLength can describe alongside Form 1's.  A
+     * track of them is a stream and was never a volume.
      */
-    kMMFormatMode2XA,       /* Mode 2 CD sectors with no XA subheader       */
     kMMFormatMode2Form2,    /* Mode 2 Form 1's sibling: 2324-byte payload   */
     /*
      * UDF, which is what a packet-written CD-RW carries and what a DVD

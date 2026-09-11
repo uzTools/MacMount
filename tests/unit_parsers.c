@@ -1183,9 +1183,11 @@ void test_cue(void)
         }
     }
 
-    /* MODE2/2336 is the Mode 2 that is still refused, and it says which
-       format it was rather than "no data track": the two need different
-       messages, because a user can act on one and not on the other. */
+    /* MODE2/2336 is a data track like any other now, and the sheet's
+       geometry for it is a candidate: 2336-byte sectors with the logical
+       block eight bytes in, which is the framing a rip of an XA disc
+       has.  Whether this file is that one, or the plain Mode 2 whose
+       block starts at zero, is a question for the sectors. */
     {
         const char *cue =
             "FILE \"xa.bin\" BINARY\n"
@@ -1195,21 +1197,22 @@ void test_cue(void)
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_EQ(sheet.track[0].mode, kMMTrackMode2_2336);
         CHECK_EQ(sheet.track[0].sectorSize, 2336);
-        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMErrUnsupported);
-        /* The file index comes back too, so the caller knows it found a
-           track rather than nothing. */
+        CHECK_EQ(sheet.track[0].dataOffset, 8);
+        CHECK_EQ(sheet.track[0].dataLength, 2048);
+        CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
+        CHECK_EQ(idx, 0);
         {
             uint16_t file = 0xFFFFu;
 
-            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file),
-                     kMMErrUnsupported);
+            CHECK_EQ(mm_cue_mount_target(&sheet, &idx, &file), kMMOk);
             CHECK_EQ(idx, 0);
             CHECK_EQ(file, 0);
         }
     }
 
-    /* A disc with both: the one we can present is preferred, whichever
-       order the sheet lists them in. */
+    /* A disc with both kinds of Mode 2 track: the FIRST data track is
+       the one presented, which is what a drive would hand back, and no
+       longer a preference between the two. */
     {
         const char *cue =
             "FILE \"a.bin\" BINARY\n"
@@ -1221,7 +1224,7 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, (uint32_t)strlen(cue), &sheet), kMMOk);
         CHECK_EQ(mm_cue_choose(&sheet, &idx), kMMOk);
-        CHECK_EQ(idx, 1);
+        CHECK_EQ(idx, 0);
     }
 
     /* An audio-only disc has no volume on it at all. */

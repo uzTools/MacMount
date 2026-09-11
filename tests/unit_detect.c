@@ -200,13 +200,48 @@ void test_detect(void)
      * sector 0 is sixteen zero bytes of ISO system area, which look
      * exactly like a duplicated XA subheader, so this is what proves the
      * scan goes as far as the volume descriptor at sector 16.
+     *
+     * It mounts at 16, and the volume name is what says it is the right
+     * sixteen: this is the same ISO as the three above, so a discriminator
+     * that answered "Form 1" here would compose a volume out of bytes
+     * eight further in and fail to parse a descriptor at all.
      */
-    CHECK_EQ(detect_fixture("cd_mode2plain_2352.bin", &info, NULL),
-             kMMErrUnsupported);
+    CHECK_EQ(detect_fixture("cd_mode2plain_2352.bin", &info, NULL), kMMOk);
     CHECK_EQ(info.container, kMMContainerRaw2352);
-    CHECK_EQ(info.refused, kMMFormatMode2XA);
-    /* Refused, so no volume was composed out of it. */
-    CHECK_EQ(info.fs, kMMFSUnknown);
+    CHECK_EQ(info.sectorSize, 2352);
+    CHECK_EQ(info.dataOffset, 16);
+    CHECK_EQ(info.dataLength, 2048);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_EQ(info.refused, kMMFormatUnknown);
+    CHECK_STR(info.volName, "MACMOUNT TEST");
+
+    /*
+     * The same track with the sync pattern and the header cut off it,
+     * which is what MODE2/2336 names — and it names BOTH framings, so
+     * both are here.  There is no signature left in one of these sectors,
+     * so what recognises them is the geometry landing a descriptor in
+     * sector 16: at 8 for a rip that kept the subheader, at 0 for a plain
+     * track that never had one.
+     *
+     * The pair is the case that could have gone red (decision 24).  One
+     * file alone would pass against a probe that always answered 8.
+     */
+    CHECK_EQ(detect_fixture("cd_mode2xa_2336.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2336);
+    CHECK_EQ(info.sectorSize, 2336);
+    CHECK_EQ(info.dataOffset, 8);
+    CHECK_EQ(info.dataLength, 2048);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_STR(info.volName, "MACMOUNT TEST");
+    CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
+
+    CHECK_EQ(detect_fixture("cd_mode2plain_2336.bin", &info, NULL), kMMOk);
+    CHECK_EQ(info.container, kMMContainerRaw2336);
+    CHECK_EQ(info.sectorSize, 2336);
+    CHECK_EQ(info.dataOffset, 0);
+    CHECK_EQ(info.dataLength, 2048);
+    CHECK_EQ(info.fs, kMMFSISO9660);
+    CHECK_STR(info.volName, "MACMOUNT TEST");
 
     /* ---- Raw HFS floppies. ---- */
 
@@ -494,13 +529,9 @@ void test_detect(void)
     CHECK_EQ(detect_fixture("binhex.hqx", &info, NULL), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatBinHex);
 
-    /* The two Mode 2 sectors that are not Form 1 are named too, and they
-       are named by the container probe rather than by the refusal pass —
-       both got as far as being a CD track. */
-    CHECK_EQ(detect_fixture("cd_mode2plain_2352.bin", &info, NULL),
-             kMMErrUnsupported);
-    CHECK_EQ(info.refused, kMMFormatMode2XA);
-
+    /* The Mode 2 sector that is not presented is named too, and it is
+       named by the container probe rather than by the refusal pass — it
+       got as far as being a CD track. */
     CHECK_EQ(detect_fixture("cd_mode2form2_2352.bin", &info, NULL),
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatMode2Form2);
@@ -622,7 +653,8 @@ void test_detect_false_positives(void)
         "hs_basic.iso",
         "cd_mode1_2352.bin", "cd_mode1_2448.bin", "cd_mode2_2352.bin",
         "cd_mode2form2_2352.bin", "cd_mode2plain_2352.bin",
-        "cd_mode2xa_2352.bin",
+        "cd_mode2xa_2352.bin", "cd_mode2xa_2336.bin",
+        "cd_mode2plain_2336.bin",
         "cd_mixed_2352.bin", "cd_audiofirst_2352.bin", "cd_split_data.bin",
         "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
         "dc42_800k_notags.image", "dc42_truncated.image", "dc42_oddsize.image",
@@ -945,7 +977,8 @@ void test_truncation(void)
         "iso_badblocksize.iso", "hs_basic.iso",
         "cd_mode1_2352.bin", "cd_mode2_2352.bin",
         "cd_mode2form2_2352.bin", "cd_mode2plain_2352.bin",
-        "cd_mode2xa_2352.bin",
+        "cd_mode2xa_2352.bin", "cd_mode2xa_2336.bin",
+        "cd_mode2plain_2336.bin",
         "cd_mode1_2448.bin",
         /* The mixed-mode ones, whose audio holds no structure at all: a
            prefix of one is a file that ends in the middle of music, and
@@ -1361,16 +1394,15 @@ void test_detect_cue(void)
     }
 
     /*
-     * The same sheet over the two files it is wrong about.  A sheet cannot
-     * see a subheader, so it declares MODE2/2352 either way and the
+     * The same sheet over the file it is wrong about.  A sheet cannot see
+     * a subheader, so it declares MODE2/2352 whatever the form is and the
      * SECTORS refuse it — which is the reason the refusal lives in
      * detection and not in the cue parser.  And the reason that comes back
      * is the file's own, not "the second sector size did not work either".
      */
     {
         static const struct { const char *name; MMFormatId refused; } kBad[] = {
-            { "cd_mode2form2_2352.bin", kMMFormatMode2Form2 },
-            { "cd_mode2plain_2352.bin", kMMFormatMode2XA    }
+            { "cd_mode2form2_2352.bin", kMMFormatMode2Form2 }
         };
         size_t k;
 
@@ -1400,27 +1432,53 @@ void test_detect_cue(void)
         }
     }
 
-    /* MODE2/2336 is refused by the SHEET, before any sector is read: it is
-       the one Mode 2 geometry no descriptor of ours can carry. */
+    /*
+     * MODE2/2336, which the sheet can name and cannot frame.  Both
+     * framings go through the same sheet text, so what separates them is
+     * the file — and a sheet that declared 2336 over a 2352-framed track
+     * has to find nothing rather than mount it 2336 bytes at a time.
+     */
     {
-        static const char kSheet[] =
-            "FILE \"cd_mode2_2352.bin\" BINARY\r\n"
-            "  TRACK 01 MODE2/2336\r\n"
-            "    INDEX 01 00:00:00\r\n";
-        uint8_t  scratch[MM_SCRATCH_MIN];
-        MemImage img;
-        MMReader r;
-        uint8_t *data;
+        static const struct {
+            const char *name;
+            uint16_t    dataOffset;
+            MMStatus    want;
+        } kSheets[] = {
+            { "cd_mode2xa_2336.bin",    8, kMMOk },
+            { "cd_mode2plain_2336.bin", 0, kMMOk },
+            { "cd_mode2_2352.bin",      0, kMMErrNotFound }
+        };
+        size_t k;
 
-        data = fixture_load("cd_mode2_2352.bin", &len);
-        if (data) {
+        for (k = 0; k < sizeof(kSheets) / sizeof(kSheets[0]); k++) {
+            char     sheetText[96];
+            uint8_t  scratch[MM_SCRATCH_MIN];
+            MemImage img;
+            MMReader r;
+            uint8_t *data;
+
+            sector = 0;
+            sprintf(sheetText,
+                    "FILE \"%s\" BINARY\r\n  TRACK 01 MODE2/2336\r\n"
+                    "    INDEX 01 00:00:00\r\n", kSheets[k].name);
+
+            data = fixture_load(kSheets[k].name, &len);
+            if (!data)
+                continue;
             img.data = data; img.len = len; img.reads = 0;
             mem_reader(&img, &r);
-            CHECK_EQ(mm_cue_parse(kSheet, (uint32_t)sizeof(kSheet) - 1,
+            CHECK_EQ(mm_cue_parse(sheetText, (uint32_t)strlen(sheetText),
                                   &sheet), kMMOk);
             CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
-                                   &g_dw, &track, NULL, &info), kMMErrUnsupported);
-            CHECK_EQ(info.refused, kMMFormatMode2XA);
+                                   &g_dw, &track, &sector, &info),
+                     kSheets[k].want);
+            if (kSheets[k].want == kMMOk) {
+                CHECK_EQ(sector, 2336);
+                CHECK_EQ(info.container, kMMContainerRaw2336);
+                CHECK_EQ(info.dataOffset, kSheets[k].dataOffset);
+                CHECK_EQ(info.fs, kMMFSISO9660);
+                CHECK_STR(info.volName, "MACMOUNT TEST");
+            }
             free(data);
         }
     }

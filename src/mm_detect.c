@@ -375,6 +375,115 @@ static MMStatus detect_524(const MMReader *r, uint32_t base, uint32_t avail,
 }
 
 /*
+ * Is there a volume descriptor at sector 16 of the volume this geometry
+ * describes?  volume_has_mac_fs's question, asked where the answer has to
+ * come from a long way into the map.
+ *
+ * The DISTANCE is the whole of why this one is worth asking.  An HFS
+ * master directory block sits at volume byte 1024, which is inside the
+ * first sector of any geometry with a 2048-byte payload — so it is in the
+ * same place whether the sectors are 2048 bytes wide or 2336, and finding
+ * one says nothing at all about which.  A volume descriptor is sixteen
+ * blocks in, so reaching it has crossed sixteen sector boundaries and its
+ * file offset differs by 4608 bytes between the two readings.  It can
+ * only be found by the geometry that is actually there.
+ */
+static int volume_has_descriptor(const MMReader *r, const MMExtentMap *map,
+                                 uint8_t *scratch)
+{
+    MMIsoVolume iso;
+
+    if (map->totalBytes < VOL_OFF_PVD + 2048u)
+        return 0;
+    if (read_logical(r, map, VOL_OFF_PVD, scratch, 2048u) != kMMOk)
+        return 0;
+    return mm_iso_parse_pvd(scratch, 2048u, &iso) == kMMOk;
+}
+
+/*
+ * A Mode 2 track with the twelve bytes of sync and the four of header cut
+ * off the front of every sector — 2336 bytes each, which is what a cue
+ * sheet calls MODE2/2336.
+ *
+ * Nothing is left in such a sector to recognise.  A 2352-byte one opens
+ * with a sync pattern and says its own mode; this one opens with whatever
+ * the volume put there, so there is no signature to match and this is
+ * detect_524's shape instead: try a geometry, and ask whether a volume
+ * appeared at it.
+ *
+ * The two framings are the two-way question the 2352 case asks, arriving
+ * without the sector header that answers it there.  A rip of an XA disc
+ * keeps the subheader, so the logical block starts at 8; a plain Mode 2
+ * track never had one, and its block starts at 0.  Both are real, both
+ * are written MODE2/2336, and the sheet cannot tell them apart.
+ *
+ * What makes guessing safe is where the answer has to land.  The volume
+ * descriptor is sector 16's payload and nowhere else, so the wrong
+ * framing moves CD001 eight bytes and finds nothing at all — the check
+ * the wrong thing cannot pass (decision 30a), in a geometry rather than
+ * in a file name.
+ *
+ * It has to be the DESCRIPTOR and not any file system, and that was
+ * measured rather than reasoned: confirming on a master directory block
+ * claimed every raw HFS floppy image in the fixtures.  An MDB is at
+ * volume byte 1024, inside the first sector of either reading, so it is
+ * in the same place in the file whichever is true and cannot tell them
+ * apart.  A track whose only volume is HFS is therefore not recognised
+ * here — there is nothing in such a file that could distinguish it from
+ * the flat image it looks exactly like.
+ */
+#define MODE2_2336_BYTES  2336
+
+static MMStatus detect_2336(const MMReader *r, uint32_t base, uint32_t avail,
+                            uint8_t *scratch, MMDetectWork *work,
+                            MMImageInfo *info)
+{
+    static const uint16_t kBlockAt[2] = { 8, 0 };
+    uint32_t sectors = avail / MODE2_2336_BYTES;
+    uint32_t i;
+
+    /*
+     * A whole number of sectors, for detect_524's reason: a track is
+     * sectors and nothing else, so a remainder says this is not one.  It
+     * is also the first half of what keeps this probe off everything
+     * else — an 800K floppy image is not a multiple of 2336, and neither
+     * is anything else here.
+     */
+    if (avail == 0 || (avail % MODE2_2336_BYTES) != 0)
+        return kMMErrNotFound;
+
+    /*
+     * Sector 16 has to be in the track to confirm anything, and this
+     * refuses rather than falling back on a shorter one: the system area
+     * in front of it is empty on every ISO, so a track that stops before
+     * the descriptor has nothing in it that could tell the two framings
+     * apart.
+     */
+    if (sectors <= VOL_OFF_PVD / 2048u)
+        return kMMErrNotFound;
+
+    /* work->map is the caller's and is free here, for detect_524's
+       reason: detect_body has not built its geometry yet. */
+    for (i = 0; i < 2; i++) {
+        if (geom_map(base, sectors * 2048u, MODE2_2336_BYTES,
+                     kBlockAt[i], 2048u, 0, &work->map) != kMMOk)
+            continue;
+        if (!volume_has_descriptor(r, &work->map, scratch))
+            continue;
+
+        info->container     = kMMContainerRaw2336;
+        info->payloadOffset = base;
+        info->payloadBytes  = sectors * 2048u;
+        info->sectorSize    = MODE2_2336_BYTES;
+        info->dataOffset    = kBlockAt[i];
+        info->dataLength    = 2048;
+        return kMMOk;
+    }
+
+    return kMMErrNotFound;
+}
+
+/*
  * base and avail are where the container starts in the file and how many
  * bytes of it there are.  For an ordinary image that is 0 and the file
  * size; inside a MacBinary wrapper it is 128 and the data fork's length,
@@ -447,11 +556,18 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
              * moves — which is why this costs one constant and nothing
              * below this line knows it happened.
              *
-             * The other two Mode 2 sectors are refused by name and by
-             * WHICH, because they are different mistakes to have made: a
-             * plain one read as XA comes out eight bytes out of step, and
-             * a Form 2 one carries 2324 payload bytes, which no single
-             * dataLength can describe alongside Form 1's 2048.
+             * A PLAIN Mode 2 track is the same thing eight bytes back:
+             * no subheader at all, 2336 payload bytes starting at 16, of
+             * which the first 2048 are the logical block.  So it is one
+             * more dataOffset, and what it always cost was telling it
+             * from Form 1 rather than describing it — which is what
+             * sector 16 settles below.  Read as XA it would come out
+             * eight bytes out of step; the answer to that is to ask,
+             * not to refuse.
+             *
+             * Form 2 is the one that stays refused, because it is not a
+             * dataOffset: 2324 payload bytes, which no single dataLength
+             * can describe alongside Form 1's 2048.
              *
              * A disc that MIXES the forms is the ordinary XA disc rather
              * than the exception — a Video CD is Form 1 descriptors and
@@ -466,17 +582,16 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
              */
             switch (xa_track_form(r, base, avail, sectorSize,
                                   scratch, head)) {
-            case kXAForm1:
-                info->dataOffset = 24;
-                break;
             case kXAForm2:
                 info->dataOffset = 24;
                 info->refused    = kMMFormatMode2Form2;
                 return kMMErrUnsupported;
-            default:
+            case kXAPlainMode2:
                 info->dataOffset = 16;
-                info->refused    = kMMFormatMode2XA;
-                return kMMErrUnsupported;
+                break;
+            default:
+                info->dataOffset = 24;
+                break;
             }
         } else {
             return kMMErrCorrupt;
@@ -486,6 +601,9 @@ static MMStatus detect_container(const MMReader *r, uint32_t base,
     }
 
     if (detect_524(r, base, avail, scratch, work, info) == kMMOk)
+        return kMMOk;
+
+    if (detect_2336(r, base, avail, scratch, work, info) == kMMOk)
         return kMMOk;
 
     /*
@@ -1325,18 +1443,13 @@ MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
     st = mm_cue_choose_in(sheet, fileIndex, &track);
     if (st != kMMOk) {
         /*
-         * No track here we can present.  What reaches this is MODE2/2336,
-         * the Mode 2 with no subheader at all, and an audio-only file,
-         * which is simply not a volume.  MODE2/2352 does NOT reach it:
-         * the sheet cannot tell Form 1 from Form 2, so the track is
-         * chosen and its sectors decide.
+         * No track here to present, which now means an audio-only file
+         * and nothing else: every data mode a sheet can name is offered.
+         * Neither Mode 2 reaches this — the sheet cannot tell Form 1 from
+         * Form 2, nor an XA rip from a plain one, so the track is chosen
+         * and its sectors decide.
          */
         mm_zero(info, (uint32_t)sizeof(*info));
-        if (st == kMMErrUnsupported) {
-            info->refused = kMMFormatMode2XA;
-            if (trackOut)
-                *trackOut = track;
-        }
         return st;
     }
 
@@ -1360,10 +1473,20 @@ MMStatus mm_detect_cue(const MMReader *r, const MMCueSheet *sheet,
         attempt = mm_detect_window(r, base, bytes, scratch, scratchLen,
                                    work, info);
 
-        if (attempt == kMMOk && candidate[i] >= CD_SECTOR_BYTES
+        /*
+         * The sector form the sheet claimed, asked BEFORE the size and
+         * whether or not the window produced a volume.  A file that is
+         * not the form the sheet named usually fails the size check
+         * first: the window is measured in somebody else's sectors, so
+         * it cuts the last one short and the volume stops fitting.  That
+         * is a true sentence about the wrong question, and the right
+         * answer is that this file is not what the sheet says it is.
+         */
+        if (candidate[i] >= MODE2_2336_BYTES
+            && info->container != kMMContainerUnknown
             && info->sectorSize != candidate[i])
             attempt = kMMErrNotFound;   /* not the sector form it claimed */
-        if (attempt == kMMOk && info->fsBytes > info->payloadBytes)
+        else if (attempt == kMMOk && info->fsBytes > info->payloadBytes)
             attempt = kMMErrRange;      /* the volume does not fit in it  */
 
         if (attempt == kMMOk) {
