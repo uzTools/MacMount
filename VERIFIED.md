@@ -76,6 +76,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed NDIF: an extent per stored chunk, a fill extent per gap | ✓ | ✓ | ✓ | ✓ and 8.1, 9.2.2 |
 | a 'bcem' block map found by walking a resource fork's type list | ✓ | ✓ | ✓ | ✓ both forks |
 | an NDIF cut into SEGMENTS: one volume out of three files | ✓ | ✓ | ✓ | ✓ and 7.0.1 |
+| a segmented image mounted, put away, and mounted again in the freed slot | — | — | — | ✓ 7.0.1 |
 | a 'bcm#' read, and a set gathered by its identifier and not by name | ✓ | ✓ | ✓ | ✓ |
 | a chunk that straddles a segment cut, served out of two files | ✓ | ✓ | ✓ | ✓ |
 | a segmented image refused by name: a middle segment, a set one short | ✓ | ✓ | ✓ | ✓ |
@@ -1433,18 +1434,33 @@ image.  And segment 1 with its set incomplete reported a damaged block
 map, offering to have the image saved uncompressed, which would not have
 helped.
 
-**And the whole set through the panel**, on the floor machine and again
-on System 7.0.1 (`--segment ×3`): the row reads `Disk Copy 6,
-uncompressed, HFS, 800K, 3 segments, 3 pieces`, Mount becomes Unmount,
-and `Test Volume` is on the desktop behind it.
+**And the whole set through the panel** (`--segment ×3`).  On the floor
+machine the row reads `Disk Copy 6, uncompressed, HFS, 800K, 3 segments,
+3 pieces` and Mount becomes Unmount; the desktop behind it is not
+photographable, because the alert two sections up is over it and every
+step after the mount lands on a modal dialog.  **So the System 6 evidence
+for a segmented mount stops at the panel**, and MMProbe above is what
+carries the rest of it.
 
-The 7.0.1 run is the one that matters beyond the row, and it is there
-for decision 42: that is the tier whose control panel has 3639 bytes of
-stack under it before the Finder's heap begins, and the gather appends
-an `MMFileExtentList` — 776 bytes — once per segment.  It accumulates in
-the workspace rather than in a local for that reason, and this run is
-what says so: the Finder is still standing afterwards, with the volume
-mounted and the panel redrawn.  The volume's WINDOW is unphotographable here for the
+**System 7.0.1 runs the whole sequence**, and that is where the cycle is
+shown rather than the first mount.  `.MacMount`'s own log, read back by
+MMLog at the end of the run:
+
+    open -32 8      loaded 1 0     mount 7 1600   readnow ×6
+    eject 7 0       unmount 7 0    loaded 2 0     mount 7 1600
+    readnow ×7      mount 8 1600   readnow ×6
+
+— the segmented image mounted on drive 7 as 1600 blocks, put away with
+the Trash, its slot freed, and mounted again in the slot it left, with a
+second ordinary image on drive 8 beside it.  The panel afterwards shows
+two rows: `A Test.img` with its three segments, and `B Test.img —
+Mounted.`
+
+That tier is also the one decision 42 was found on: its control panel has
+3639 bytes of stack before the Finder's heap begins, and the gather
+appends an `MMFileExtentList` — 776 bytes — once per segment.  It
+accumulates in the workspace rather than in a local for that reason, and
+this run is what says so: the Finder is still standing at the end of it.  The volume's WINDOW is unphotographable here for the
 reason the plain NDIF's is, two sections up — no Desktop file, and a
 System 6 Finder that alerts — and MMProbe is what opens a file on it.
 
