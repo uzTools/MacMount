@@ -1,4 +1,4 @@
-MacMount 0.2.0
+MacMount 0.3.0
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your

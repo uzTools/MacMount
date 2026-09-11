@@ -78,11 +78,12 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | an uncompressed UDIF: a `.dmg` compiled out of its property list | ✓ | ✓ | ✓ | ✓ and 7.0.1, 7.5.3, 8.1, 9.2.2 |
 | a 'mish' block map streamed out of base64, never held | ✓ | ✓ | ✓ | ✓ |
 | a UDIF refused by which chunk: compressed, unreadable map, partitioned | ✓ | ✓ | ✓ | ✓ compressed |
-| a Nero image: the track window out of a chunk chain at the end of the file | ✓ | ✓ | ✓ | · |
-| a Nero image written disc-at-once: the volume 150 sectors past byte 0 | ✓ | ✓ | ✓ | · |
+| a Nero image: the track window out of a chunk chain at the end of the file | ✓ | ✓ | ✓ | ✓ |
+| a Nero image written disc-at-once: the volume 150 sectors past byte 0 | ✓ | ✓ | ✓ | ✓ |
 | the same, on a real hybrid Macintosh disc: 2448 sectors, a partition map inside the window | ✓ | ✓ | — | · |
-| a Nero image written track-at-once, bounded to its track and not its file | ✓ | ✓ | ✓ | · |
+| a Nero image written track-at-once, bounded to its track and not its file | ✓ | ✓ | ✓ | ✓ |
 | a Nero image refused by name: chain, audio-only, multisession, wrong framing claimed | ✓ | ✓ | ✓ | · |
+| a Nero image mounted and read on all five systems | — | — | — | ✓ |
 | Apple's own Disk Copy 6.2 image, compiled and read through | ✓ | ✓ | — | ✓ |
 | an NDIF refused by which chunk: compressed, damaged map, partitioned | ✓ | ✓ | ✓ | · |
 | a fill extent: zeroes where the file has no bytes, and no read issued | ✓ | ✓ | ✓ | ✓ |
@@ -987,10 +988,36 @@ images become volumes.
 | `cd_audiofirst_2352.cue` → the `.bin` it names | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `hs_basic.iso` — High Sierra | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 | `cd_manytracks.cue` → the `.bin` it names, 40 tracks | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_tao_v2.nrg` — track-at-once, track at byte 0 | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_dao_v2.nrg` — disc-at-once, 307200 bytes of pregap first | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_dao_v2.nrg`, again at 4M | 6.0.8, 4M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_dao_v2.nrg` | 7.0.1, 4M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_dao_v2.nrg` | 7.5.3, 4M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_dao_v2.nrg` | 8.1, Quadra 650 | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_dao_v2.nrg` | 9.2.2, G4 | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
+| `nrg_mixed_v2.nrg` — 2352 sectors, pregap, audio behind | 6.0.8, 1M | 1 | 0 | 0 | 46/46 | ✓ | the same | ✓ |
 
 "file read back" is `README.TXT` opened on the mounted volume and its 27
 bytes compared: File Manager → ISO 9660 File Access → `.MacMount` → the
 host disk's driver, and back.
+
+**The Nero rows are a WINDOW and nothing else, and what they had to show
+is that the window is the one the machine uses.** The measurement that
+could have gone red is `file bytes` against `volume blocks`: the
+disc-at-once image is 354420 bytes on the disk and the volume the Plus
+mounted is 92 blocks — 47104 bytes, the track alone, with the 307200-byte
+pregap in front of it and the chunk chain behind it in neither. The
+mixed-mode one is 759896 bytes and mounts the same 92 blocks, so the
+audio is outside the volume on the machine and not merely outside it on
+the host. Both then read `README.TXT` back through Apple's translator,
+which a window 150 sectors out could not do.
+
+**All five tiers, and the same 92 blocks on every one of them** — a
+Macintosh Plus at the 1 MB floor, the same Plus on 7.0.1 and 7.5.3, a
+Quadra 650 on Mac OS 8.1 and a Power Macintosh G4 on 9.2.2. The 9.2.2 run
+says `catalog is the source`, so the window was composed through decision
+37's second route — the catalog record rather than the FCB array — and
+came out at the same place.
 
 **The Mode 2 rows are a `dataOffset` and nothing else, which is exactly
 why they had to be run here.** Eight bytes of skew composes a map that
@@ -4210,12 +4237,6 @@ one that never greyed it would have left the alert in shot 11, and shot
 - **A 68000 above System 7.5.3.** Every tier above it is a 68040 or a
   PowerPC. Mac OS 8.1 will not run on a Macintosh Plus, so nothing can
   close this and nothing needs to.
-- **A Nero image on a Macintosh, at any tier.** Every `.nrg` result is a
-  host, qemu and link result: detection, the window, the read-back
-  through the map, and the four refusals. Nothing about it is
-  machine-specific — it resolves to a window in application context and
-  the driver is unchanged byte for byte — but that is a reason to expect
-  it to work rather than a record of its having done so.
 - **An NRG v1 image, anywhere, including on the host.** "NERO" with
   32-bit offsets is Nero 5.0 and earlier, and no sample survives in any
   corpus reachable from here — 33 real files were found and all 33 are

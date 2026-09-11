@@ -4114,6 +4114,15 @@ and the audio length is counted in BYTES and divided by the renderer,
 which already sits next to the helper and already does every other piece
 of arithmetic in that sentence. `mac/cdev.ld` is untouched.
 
+**And it runs on all five systems**, which the first cut of this
+milestone did not claim: a Macintosh Plus at the 1 MB floor under 6.0.8,
+the same Plus on 7.0.1 and 7.5.3, a Quadra 650 on Mac OS 8.1 and a G4 on
+9.2.2. The measurement that could have gone red is `file bytes` against
+`volume blocks` — 354420 on the disk against 92 blocks, which is 47104
+and is the track alone — and then `README.TXT` read back through Apple's
+translator, which a window 150 sectors out could not do. `VERIFIED.md`
+has the table.
+
 **Nine synthetic fixtures** cover what no real file could be found for,
 including both v1 widths — of which no sample survives anywhere reachable
 (`ARCHAEOLOGY.md`), so v1 is parsed from the format description and has

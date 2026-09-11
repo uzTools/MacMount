@@ -142,17 +142,7 @@ volume inside them is then somebody else's to read.
 | Mode 1/2448, sectors + subchannel | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | Mode 2 Form 1 / XA sectors | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 | UDIF, uncompressed — `.dmg` (2002) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Nero image, single-session — `.nrg` (1997) | 🟠 * | 🟠 * | ✅ * | ✅ * | ✅ * |
-
-**The `.nrg` row is starred because no Macintosh has run one.** Every
-other row in these tables has been read off a screen on the machines the
-columns name; this one has been run on the host, under qemu-m68k and
-through the cross build, and its colours are inferred from the file
-system in the track — which is the only thing that decides them. Nothing
-about the format is machine-specific: the chunk chain is read in
-application context, resolves to a window, and the driver is unchanged
-byte for byte. That is a reason to expect it to work, not a record of its
-having done so, and `VERIFIED.md` says so in those words.
+| Nero image, single-session — `.nrg` (1997) | 🟠 | 🟠 | ✅ | ✅ | ✅ |
 
 **What a `.nrg` needed was not a decoder but a starting point.** Written
 disc-at-once — which is Nero's default, and 31 of the 33 real files this
@@ -162,6 +152,12 @@ recognised disk image" about a perfectly good disc. Reading the chunk
 chain at the end of the file gives the track's window; what is in the
 window is detected exactly as a bare file is. A disc of more than one
 session is refused by name, and so is an audio disc.
+
+Run on all five systems: a disc-at-once image is 354420 bytes on the disk
+and the volume that comes out of it is 92 blocks on every one of them —
+the track alone, with the pregap and the chunk chain in neither — and
+`README.TXT` reads back through Apple's translator. `VERIFIED.md` has the
+table.
 
 **Three of those rows say "uncompressed" and mean it.** A DART, an NDIF
 or a UDIF whose blocks are stored whole is a map away from a raw image;

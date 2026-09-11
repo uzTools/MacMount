@@ -621,6 +621,6 @@ resource 'BNDL' (128, purgeable) {
  * program has never run on a physical Macintosh.
  */
 resource 'vers' (1, purgeable) {
-    0x00, 0x20, beta, 0x00, verUS, "0.2.0",
-    "MacMount 0.2.0"
+    0x00, 0x30, beta, 0x00, verUS, "0.3.0",
+    "MacMount 0.3.0"
 };
