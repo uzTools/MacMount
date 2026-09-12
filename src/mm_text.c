@@ -327,9 +327,29 @@ const char *mm_cue_state_text(MMCueState state)
  *
  * TWO file systems answer, and they used to answer opposite things.  ISO
  * 9660 and High Sierra go through one translator, whichever is in front,
- * so there is one sentence for the pair — and it now names a package the
- * installer CARRIES rather than one the user has to go and find, which
- * is the whole of what decision 49 changed here.
+ * so there is one sentence for the pair.
+ *
+ * **IT NAMES NO PRODUCT, AND THAT IS THE POINT.**  It used to name
+ * Apple's package, and then the sibling this installer carries.  Both
+ * were wrong in the same way: ANY external file system that reads the
+ * format will do, and a sentence naming one of them tells a user with
+ * another that they are missing something they have.  What is missing is
+ * a CATEGORY, so the category is what is named.
+ *
+ * "File Access" is that category in the only vocabulary a user has.
+ * Every one of these ever shipped is called it — Apple's Foreign File
+ * Access and its ISO 9660 and High Sierra modules, and both siblings —
+ * so it is the word that finds the answer, and the one printed on the
+ * file when they find it.  "External file system" is what the technical
+ * documentation calls the same thing and appears on no icon anywhere.
+ *
+ * WHERE TO GET ONE IS NOT HERE.  This line shares two lines of a box
+ * with the number the system gave, and "install one and restart" does
+ * not fit beside it — but the deeper reason is that naming a place to
+ * go is documentation's job and changes, while the fact that nothing on
+ * this machine reads the format does not.  Decision 3 is satisfied by
+ * the reason being next to the thing that cannot happen; it does not
+ * require a shop.
  * MFS was the other kind: Apple took it out of the File Manager in Mac
  * OS 8, an MFS image is refused there with the same error number an ISO
  * gets on a machine with no translator, and there was no module for
@@ -361,9 +381,9 @@ const char *mm_mount_hint_text(MMFilesystem fs)
     switch (fs) {
     case kMMFSISO9660:
     case kMMFSHighSierra:
-        return "The MacMount Installer adds CD File Access.";
+        return "No File Access extension for CD-ROM is installed.";
     case kMMFSMFS:
-        return "The MacMount Installer adds MFS File Access.";
+        return "No File Access extension for MFS is installed.";
     default:
         return "";
     }

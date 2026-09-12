@@ -1058,12 +1058,16 @@ and what tells you when a new situation is the same shape.
     same thing on every system, so that what one user reads is what
     another reads and what these documents can quote.
 
-    *What the panel keeps is the sentence.* A mount refused for want of
-    CD File Access or MFS File Access names the installer, which is
-    decision 3's rule: the reason goes next to the thing that cannot
-    happen. Both are truer than when this was written: each now names
-    something the installer HAS, CD File Access by decision 49 and MFS
-    File Access the day it had a release to pin.
+    *What the panel keeps is the sentence, and it names NO PRODUCT.* A
+    mount refused for want of a translator says which kind of File Access
+    extension the machine has not got — decision 3's rule, the reason
+    next to the thing that cannot happen. It named Apple's package once
+    and the carried sibling later, and both were wrong the same way: any
+    external file system that reads the format will do, so naming one
+    tells a user who has another that they lack something they have.
+    **The panel does not recommend, and does not point at the
+    installer** — that keeps the refusal true however many translators
+    exist, and it is the last thing that tied the panel to the installer.
 
 44. **When the bytes are not in the file and are known anyway, the map
     says so — and it says it inside an extent, never beside one.** An

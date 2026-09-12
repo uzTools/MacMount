@@ -536,10 +536,11 @@ let a Finder write it once with the image somewhere writable.
 ### A CD image needs a translator, and the installer carries one
 
 Mount an ISO 9660 or High Sierra image on System 6 or 7 and the panel is
-likely to say "The system refused: error -57. The MacMount Installer adds
-CD File Access." Nothing is wrong with the image or the mount: the File
-Manager found nothing on the machine that could read what is on the
-volume. What reads it is an *external file system*, and there are two.
+likely to say "The system refused: error -57. No File Access extension
+for CD-ROM is installed." Nothing is wrong with the image or the mount:
+the File Manager found nothing on the machine that could read what is on
+the volume. What reads it is an *external file system*, they are all
+called "… File Access", and there are two you can get.
 
 Apple's is three files — **Foreign File Access**, which claims a drive
 the File Manager cannot make sense of, and the **ISO 9660** and **High

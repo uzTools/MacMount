@@ -1681,6 +1681,13 @@ with no Foreign File Access installed draws its three parts with room —
 Access.", the path line, and `Driver: mount 7 92; readnow 2 0; unmount
 7 0`.
 
+*The sentence has changed twice since and is shorter both times*, so the
+layout result above holds with room to spare. It named Apple's package
+here, then the carried sibling, and now no product at all: "No File
+Access extension for CD-ROM is installed." Any translator will do, so
+naming one told a user who had another that they were missing something
+they had.
+
 *And the test that would not have caught it now guards the other half.*
 `tests/unit_text.c` measured every string on its own; what goes in the
 box is `do_mount`'s join of three of them, and `MM_ALERT_MAX` is what
@@ -4682,6 +4689,39 @@ the folders are different and the move crosses directories, and a machine
 holding a NEWER CD File Access than the installer carries, which is the
 only way the version comparison is exercised in the direction that
 matters.
+
+---
+
+## The refusal that names no product, on the machine
+
+`tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso`, a
+Macintosh Plus at the 1 MB floor with **no external file system
+installed at all** — not Apple's, not ours. The alert reads:
+
+```
+The system refused: error -57. No File Access extension for CD-ROM
+is installed.
+
+Path: extents + Device Manager, 2K buffer, async
+Driver: mount 7 92; readnow 2 0; unmount 7 0
+```
+
+Two lines for the sentence, wrapped by the Dialog Manager rather than by
+us, with room left in the box.
+
+**The `Driver:` line is why the sentence is worded that way.** The mount
+worked — 92 blocks read through the extent map, the drive queue entry
+made and removed — and the File Manager then refused the volume because
+nothing on the machine could read ISO 9660. So the sentence has to say
+what the MACHINE lacks, not what MacMount failed at.
+
+*And it names no product, which is the change.* It said "The MacMount
+Installer adds Foreign File Access." once, then "…adds CD File Access."
+Both were wrong the same way: any external file system that reads the
+format will do, so naming one tells a user who has another that they are
+missing something they have. `tests/unit_text.c` now fails if the hint
+contains any of seven product names, ours included — the one a future
+session is most likely to think is helpful.
 
 ---
 

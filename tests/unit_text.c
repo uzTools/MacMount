@@ -240,10 +240,53 @@ void test_text(void)
     CHECK_STR(mm_mount_hint_text(kMMFSUnknown), "");
     CHECK_STR(mm_mount_hint_text(kMMFSHFS), "");
     CHECK(strlen(mm_mount_hint_text(kMMFSMFS)) > 0);
-    CHECK(strstr(mm_mount_hint_text(kMMFSMFS), "MFS File Access") != NULL);
+    CHECK(strlen(mm_mount_hint_text(kMMFSISO9660)) > 0);
+    /* The pair still differ: they are reached through the SAME error
+       number, so a machine that refused an MFS image and one that
+       refused an ISO would otherwise read identically. */
     CHECK(strcmp(mm_mount_hint_text(kMMFSMFS),
                  mm_mount_hint_text(kMMFSISO9660)) != 0);
-    CHECK(strlen(mm_mount_hint_text(kMMFSISO9660)) > 0);
+    /* High Sierra and ISO 9660 go through one translator, so they get
+       one sentence rather than two that could drift. */
+    CHECK_STR(mm_mount_hint_text(kMMFSHighSierra),
+              mm_mount_hint_text(kMMFSISO9660));
+    /*
+     * ---- AND NO PRODUCT IS NAMED, which is the property to pin ----
+     *
+     * Any external file system that reads the format will do.  This line
+     * named Apple's package once and the carried sibling later, and both
+     * told a user who had the OTHER one that they were missing something
+     * they had.  It names the category now, and these are the names it
+     * must never go back to -- including our own, which is the one a
+     * future session is most likely to think is helpful.
+     */
+    {
+        static const char *const forbidden[] = {
+            "MacMount", "Installer", "CD File Access", "MFS File Access",
+            "Foreign File Access", "ISO 9660 File Access",
+            "High Sierra File Access"
+        };
+        int fs, k;
+
+        for (fs = 0; fs <= (int)kMMFSHighSierra; fs++) {
+            const char *h = mm_mount_hint_text((MMFilesystem)fs);
+
+            for (k = 0; k < (int)(sizeof forbidden / sizeof forbidden[0]);
+                 k++) {
+                if (strstr(h, forbidden[k]) != NULL) {
+                    mm_test_fail(__FILE__, __LINE__,
+                                 "the mount hint names a product: \"%s\" "
+                                 "is in \"%s\"", forbidden[k], h);
+                } else {
+                    mm_test_checks++;
+                }
+            }
+        }
+    }
+    /* And it names the category a user can actually search for, which is
+       what is printed on every one of these files ever shipped. */
+    CHECK(strstr(mm_mount_hint_text(kMMFSISO9660), "File Access") != NULL);
+    CHECK(strstr(mm_mount_hint_text(kMMFSMFS), "File Access") != NULL);
     CHECK_STR(mm_mount_hint_text(kMMFSHighSierra),
               mm_mount_hint_text(kMMFSISO9660));
     /*

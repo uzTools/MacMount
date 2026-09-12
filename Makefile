@@ -477,10 +477,11 @@ maccdev: cdev macapp
 	# asked for.
 	python3 tools/vmac/installer.py
 	python3 tools/vmac/installer.py --nodrag
-	# And Apple's three File Access files, found on a disk that is in
-	# the machine, copied with both forks -- then the same machine
-	# started again on the disk that run wrote, mounting the ISO that
-	# answered -57 before it.
+	# And Apple's three File Access files ON the boot disk -- which is
+	# what --extfs means since decision 49 took Apple's row out of the
+	# installer: it sets the machine up rather than offering a disk to
+	# copy from.  Then the same machine started again on the disk that
+	# run wrote, mounting the ISO that answered -57 before it.
 	python3 tools/vmac/installer.py --extfs
 	python3 tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso \
 	    --reuse-boot --no-prime --until open

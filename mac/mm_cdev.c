@@ -111,10 +111,12 @@
  * to mount an image; setting a machine up is a different act, done once,
  * and the period did it with an Installer.
  *
- * What the panel still does is SAY SO: mm_mount_hint_text names the
- * installer when a mount is refused for want of something, which is
+ * What the panel still does is SAY SO: mm_mount_hint_text says what is
+ * missing when a mount is refused for want of something, which is
  * decision 3's rule — the reason goes next to the thing that cannot
- * happen.
+ * happen.  It names a CATEGORY and never a product, because any external
+ * file system that reads the format will do and this panel has no
+ * business recommending one.
  */
 /*
  * The list's own item: enabled, first inside the list, and the whole of
@@ -3298,9 +3300,8 @@ static void do_mount(MMPanel *pan, short index)
          * alone is not either, since an ISO image that failed for want
          * of memory would then be answered with an extension.  So the
          * pair chooses the sentence, and mm_mount_hint_text writes it:
-         * an ISO gets somewhere to go, an MFS image gets the reason and
-         * the system that would read it, and everything else gets the
-         * number on its own.
+         * each says which kind of File Access extension this machine
+         * has not got, and everything else gets the number on its own.
          */
         if (err == fBsyErr) {
             /*

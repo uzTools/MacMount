@@ -541,13 +541,18 @@ typedef enum {
  * comes back with that same number on Mac OS 8, where Apple removed it
  * from the File Manager.
  *
- * **Both sentences now name the installer, and that is new for the first
- * of them.**  It used to name Apple's Foreign File Access, which MacMount
- * could not ship, so the sentence was a hunt: the user was told what to
- * go and find.  The installer carries CD File Access (decision 49), so
- * the answer is in the file they already have, and the two refusals are
- * the same shape — decision 43's rule, that the reason goes next to the
- * thing that cannot happen, with somewhere for it to point.
+ * **Neither sentence names a product, and that is deliberate.**  The
+ * first named Apple's Foreign File Access, then the sibling the
+ * installer carries; both were wrong the same way, because ANY external
+ * file system that reads the format will do and naming one tells a user
+ * with another that they lack something they have.  What is missing is a
+ * category, so the category is named: "File Access", which is what every
+ * one of these is actually called on the icon.
+ *
+ * Decision 3's rule is satisfied by the reason standing next to the
+ * thing that cannot happen.  It does not require the panel to say where
+ * to buy one, and a panel that did would be a line to keep true every
+ * time somebody else shipped a translator.
  *
  * It is here beside the file system rather than in the cdev because it
  * is decided by which file system was found, and decision 3's reasoning
