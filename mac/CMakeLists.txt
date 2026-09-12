@@ -55,58 +55,6 @@ add_application(MMProbe mm_probe.c mm_mac.c mm_extfs.S ${CORE_SRC}
                 mm_driver.r mm_defer.r)
 add_dependencies(MMProbe_APPL driver_bin defer_bin)
 
-# The installer: an application that carries the control panel in its own
-# resource fork and puts it where each System keeps control panels.
-#
-# The cdev binary is copied next to the .r file for the same reason the
-# drivers are: Rez's $$read resolves relative to where Rez runs.  And the
-# same trap applies — nothing here expresses "this .r depends on that
-# binary", so the top-level Makefile deletes the Rez output every build.
-# BOTH panels: the ordinary one and the one built without the trap
-# patches.  Rez reads them with $$read and dies -- with a segmentation
-# fault rather than a message -- if one is missing, which is how this
-# comment came to be written.
-set(CDEV_BIN ${CMAKE_CURRENT_BINARY_DIR}/MacMount.bin)
-set(CDEV_BIN_NODRAG ${CMAKE_CURRENT_BINARY_DIR}/MacMount-nodrag.bin)
-add_custom_command(
-    OUTPUT ${CDEV_BIN}
-    COMMAND ${CMAKE_COMMAND} -E copy
-            ${CORE_DIR}/build/m68k/MacMount.bin ${CDEV_BIN}
-    DEPENDS ${CORE_DIR}/build/m68k/MacMount.bin)
-add_custom_command(
-    OUTPUT ${CDEV_BIN_NODRAG}
-    COMMAND ${CMAKE_COMMAND} -E copy
-            ${CORE_DIR}/build/m68k/MacMount-nodrag.bin ${CDEV_BIN_NODRAG}
-    DEPENDS ${CORE_DIR}/build/m68k/MacMount-nodrag.bin)
-
-# And the siblings the installer carries, which do NOT come out of this
-# tree's build: each is a released artifact of another repository, pinned
-# by tag and digest in vendor/SIBLINGS and committed beside it.  The
-# top-level Makefile checks the digests before any of this runs
-# (`fetch-siblings-check`), so by the time Rez reads these bytes they
-# have been shown to be the ones the manifest names.
-#
-# Copied here for the same reason the cdev is: $$read resolves relative
-# to where Rez runs.  One loop rather than a block each, so that a third
-# sibling is a name in a list.
-set(SIBLING_BINS)
-foreach(sibling CDFileAccess.bin MFSFileAccess.bin)
-    set(SIBLING_OUT ${CMAKE_CURRENT_BINARY_DIR}/${sibling})
-    add_custom_command(
-        OUTPUT ${SIBLING_OUT}
-        COMMAND ${CMAKE_COMMAND} -E copy
-                ${CORE_DIR}/vendor/${sibling} ${SIBLING_OUT}
-        DEPENDS ${CORE_DIR}/vendor/${sibling})
-    list(APPEND SIBLING_BINS ${SIBLING_OUT})
-endforeach()
-
-add_custom_target(cdev_bin DEPENDS ${CDEV_BIN} ${CDEV_BIN_NODRAG}
-                                   ${SIBLING_BINS})
-
-add_application(MMInstaller mm_installer.c mm_install.c ${CORE_SRC}
-                mm_installer.r)
-add_dependencies(MMInstaller_APPL cdev_bin)
-
 include_directories(${CORE_DIR}/driver)
 
 # -Wno-array-bounds: the low-memory globals are dereferences of literal

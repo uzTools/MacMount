@@ -2,15 +2,18 @@
 # make_dist.sh — assemble the download.
 #
 # Produces, under dist/:
-#   MacMount-Installer.bin  the installer as uncompressed MacBinary. It
-#                           carries the control panel and puts it where
-#                           each System keeps one.  The ordinary download.
-#   MacMount.bin            the bare control panel, for somebody who would
+#   MacMount.bin            the control panel as uncompressed MacBinary,
 #                           rather drag it into the System Folder themselves
 #   MacMount-dragging.bin   the same panel built with the System 6 drag
 #                           sender, which is the other row in the installer
-#   MacMount.dsk            an 800K HFS floppy holding all three, to write
-#                           to a real floppy or mount in an emulator
+#   MacMount.dsk            an 800K HFS floppy holding both, to write to a
+#                           real floppy or mount in an emulator
+#
+# THE INSTALLER IS NOT HERE ANY MORE.  It is a separate program in a
+# separate repository, and it carries a pinned release of these files
+# rather than being built beside them.  What this script ships is the
+# control panel; somebody who wants it put in place for them wants the
+# other download.
 #   README.txt              the release notes, published verbatim
 #
 # Builds first rather than picking up whatever is lying around: the
@@ -29,10 +32,8 @@ VERSION=$(sed -n 's/^#define MM_VERSION  *"\(.*\)"/\1/p' include/macmount.h)
 [ -n "$VERSION" ] || { echo "make_dist: no MM_VERSION in include/macmount.h" >&2; exit 1; }
 
 make cdev
-make macapp
 
-for f in build/m68k/MacMount.bin build/m68k/MacMount-nodrag.bin \
-         build-mac/MMInstaller.bin; do
+for f in build/m68k/MacMount.bin build/m68k/MacMount-nodrag.bin; do
     [ -s "$f" ] || { echo "make_dist: no $f -- a Retro68 toolchain is required" >&2; exit 1; }
 done
 
@@ -42,18 +43,16 @@ mkdir -p dist
 # right on every system without anything else being installed.
 cp build/m68k/MacMount-nodrag.bin dist/MacMount.bin
 cp build/m68k/MacMount.bin        dist/MacMount-dragging.bin
-cp build-mac/MMInstaller.bin      dist/MacMount-Installer.bin
 
-# The floppy, with all three on it under the names a Macintosh should see
-# them by.  800K because the floor target reads 400K and 800K GCR floppies
+# The floppy, with both on it under the names a Macintosh should see them
+# by.  800K because the floor target reads 400K and 800K GCR floppies
 # and nothing else, and because this program's own subject is disk images.
 python3 - "$VERSION" <<'PY'
 import sys, os
 sys.path.insert(0, os.path.join("tools", "vmac"))
 from hfsvol import make_volume
 make_volume("dist/MacMount.dsk", 800, "MacMount %s" % sys.argv[1],
-            [("dist/MacMount-Installer.bin", "MacMount Installer"),
-             ("dist/MacMount.bin",           "MacMount"),
+            [("dist/MacMount.bin",           "MacMount"),
              ("dist/MacMount-dragging.bin",  "MacMount with dragging")],
             macbinary=True)
 PY
@@ -69,23 +68,24 @@ Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
 WHAT TO DOWNLOAD
 
-  MacMount-Installer.bin   The ordinary choice. It carries the control
-                           panel and puts it where your System keeps one
-                           -- the Control Panels folder where there is
-                           one, the System Folder where there is not --
-                           and offers the optional extras beside it.
-
-  MacMount.bin             The bare control panel, if you would rather
-                           drag it in yourself.
+  MacMount.bin             The control panel. Drag it into your System
+                           Folder -- the Control Panels folder if your
+                           System has one.
 
   MacMount-dragging.bin    The same panel, plus dragging image files onto
                            its window on System 6, which costs two trap
-                           patches. The installer offers this as its
-                           second row and recommends between them.
+                           patches. Take this one only if you are on a
+                           System 6 Finder and want that; on anything
+                           newer the patches are never used.
 
-  MacMount.dsk             An 800K HFS floppy holding all three. Write it
-                           to a real 800K floppy, or mount it in Mini vMac,
+  MacMount.dsk             An 800K HFS floppy holding both. Write it to a
+                           real 800K floppy, or mount it in Mini vMac,
                            Basilisk II or SheepShaver.
+
+If you would rather not put files in your System Folder by hand, the
+UzTools Installer does it for you and carries this control panel inside
+it, along with the two File Access extensions described below. It is a
+separate program with its own download.
 
 The .bin files are uncompressed MacBinary: transfer one with any
 MacBinary-aware method and the wrapper unpacks to the real file on
@@ -134,7 +134,7 @@ built and measured and is not in this version.
 WHAT YOU MAY ALSO NEED
 
 ISO 9660 and High Sierra discs need a translator the File Manager has
-not got. There are two, and the installer carries one of them.
+not got. There are two, and the UzTools Installer carries one of them.
 
 Apple's is Foreign File Access and its two modules, which this project
 cannot ship because they are Apple's. System 6 and 7.0.1 do not have
@@ -142,7 +142,7 @@ them; 7.5 and later do, and if you have a Macintosh that ever had a
 CD-ROM drive you have them on a disk somewhere.
 
 CD File Access -- a separate program -- is one 12K file doing the work of
-Apple's three, and the installer has it inside. Installing it MOVES
+Apple's three. Installing it MOVES
 Apple's three into "Extensions (Disabled)" in your System Folder, because
 only one translator can be in front at a time and Apple's would win.
 It moves them; it does not delete them, and the same row's button then
@@ -154,8 +154,7 @@ or not you ever insert a disc.
 
 MFS floppies read natively through System 7. Mac OS 8 removed MFS, so a
 400K or 800K MFS disk is refused there however well the drive reads it.
-MFS File Access -- a separate program, carried in the installer the same
-way -- puts it back. It is a BETA on the same terms: emulators only, no
+MFS File Access -- a separate program -- puts it back. It is a BETA on the same terms: emulators only, no
 physical Macintosh, and it displaces nothing, because Apple never
 shipped an MFS module for anything to be moved aside for.
 
@@ -179,12 +178,10 @@ ls -l dist/
 
 # Cheap proof that the floppy carries the same files as the .bin
 # downloads: each one round-trips back out of the image and its resource
-# fork -- which is the whole of a cdev and most of the installer -- has to
-# match byte for byte.
+# fork -- which is the whole of a cdev -- has to match byte for byte.
 python3 - <<'PY'
 import os, subprocess, sys, tempfile
-pairs = [("MacMount Installer", "dist/MacMount-Installer.bin"),
-         ("MacMount", "dist/MacMount.bin"),
+pairs = [("MacMount", "dist/MacMount.bin"),
          ("MacMount with dragging", "dist/MacMount-dragging.bin")]
 if not subprocess.run(["which", "hmount"], capture_output=True).returncode == 0:
     print("make_dist: no hfsutils, the .dsk is unchecked")

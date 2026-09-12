@@ -63,6 +63,46 @@ MILESTONE_RE = re.compile(r"\bM([0-9]+)\b")
 # mkdisk.py produce, and the real samples get_real_samples.py fetches by
 # SHA-256.  All of them are things a document may name and a clean
 # checkout has not got.
+# ---- what left with the installer, and why three documents may name it ----
+#
+# Installing is a separate program now (CLAUDE.md decision 43), and these
+# paths and symbols went with it.  PROGRESS.md, VERIFIED.md and
+# ARCHAEOLOGY.md are allowed to name them, and nothing else is.
+#
+# The reason is what those three documents ARE.  PROGRESS.md records what
+# each milestone delivered, VERIFIED.md what was run and when, and
+# ARCHAEOLOGY.md the approach that was abandoned.  All three are records
+# of the past, and the past had these files in it -- editing them to hide
+# a file that existed at the time would not make them truer, it would
+# make them wrong about something that actually happened.
+#
+# README.md, CLAUDE.md, START-HERE.md, OPEN_ITEMS.md and MACOS-NOTES.md
+# describe the program as it IS, so a reference to one of these in any of
+# them is still a failure and is still reported.
+HISTORICAL = ("PROGRESS.md", "VERIFIED.md", "ARCHAEOLOGY.md")
+
+MOVED_OUT_PATHS = (
+    "mac/mm_installer.c", "mac/mm_installer.r",
+    "mac/mm_install.c", "mac/mm_install.h",
+    "src/mm_resfork.c", "tests/unit_resfork.c",
+    "tools/fetch_siblings.py", "tools/vmac/installer.py",
+    "vendor/", "vendor/SIBLINGS",
+    "vendor/CDFileAccess.bin", "vendor/MFSFileAccess.bin",
+)
+
+MOVED_OUT_IDENT = re.compile(r"^(mm_install|mm_pkg_|mm_resfork_|mm_displaced"
+                             r"|MMInstall|MMPkg|kMMPkg|MMResFork|MM_RESFORK"
+                             r"|MM_DISPLACED)")
+
+
+def moved_out(doc, name):
+    """True for a thing that went to the installer's repository, named in
+    a document whose whole job is to record the past."""
+    if doc not in HISTORICAL:
+        return False
+    return name in MOVED_OUT_PATHS or bool(MOVED_OUT_IDENT.match(name))
+
+
 NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
                "fixtures/real/")
 
@@ -112,6 +152,8 @@ def main():
         for path in sorted(set(PATH_RE.findall(body))):
             if path.startswith(NOT_TRACKED) or "://" in path:
                 continue
+            if moved_out(doc, path):
+                continue
             # A directory reference like `src/` arrives without its slash.
             if os.path.exists(os.path.join(REPO, path)):
                 continue
@@ -123,9 +165,10 @@ def main():
                                 "does not define" % (doc, target))
 
         for ident in sorted(set(IDENT_RE.findall(body))):
-            if ident not in sources:
-                problems.append("%s names %s, which is defined nowhere in "
-                                "the tree" % (doc, ident))
+            if ident in sources or moved_out(doc, ident):
+                continue
+            problems.append("%s names %s, which is defined nowhere in "
+                            "the tree" % (doc, ident))
 
     # 6. The routing file's section references have to resolve.
     router_path = os.path.join(REPO, ROUTER)
@@ -178,7 +221,7 @@ def main():
         problems.append("include/macmount.h has no MM_VERSION")
     else:
         version = m.group(1)
-        for rsrc in ("mac/mm_cdev.r", "mac/mm_installer.r"):
+        for rsrc in ("mac/mm_cdev.r",):
             text = open(os.path.join(REPO, rsrc), encoding="utf-8").read()
             said = re.findall(r"resource 'vers'.*?\"([0-9][^\"]*)\"",
                               text, re.S)

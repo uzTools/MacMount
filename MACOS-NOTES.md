@@ -1600,8 +1600,10 @@ the tick box's default is what that run expected. `installer.py
 --nodrag` is the one that fails, because it is the only run whose
 expected result depends on the click having worked.
 
-*Where:* `mac/mm_installer.r`, items 7 and 8; `draw_choose_desc` in
-`mac/mm_installer.c`.
+*Where:* the installer's dialog, items 7 and 8, and `draw_choose_desc`
+beside it — both in the **UzTools Installer**, which is a separate
+repository. The note is kept here because the fact is about the Dialog
+Manager and not about that program.
 
 ### A user item's rectangle is not erased before its procedure runs
 

@@ -3231,8 +3231,8 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
 /* ------------------------------------------------------------------ */
 
 /*
- * The copy engine used to be here, and it is `mac/mm_install.c` now,
- * linked by the installer application and by nothing else.
+ * The copy engine used to be here.  It is the **UzTools Installer**'s
+ * now, in a repository of its own, and nothing in this tree links it.
  *
  * It left because the panel did not need it: installing is a thing done
  * once, on a machine being set up, and an application is what the period

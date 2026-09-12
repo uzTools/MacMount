@@ -31,9 +31,8 @@ jobs:
       - name: Check the artifacts are present
         run: |
           set -eu
-          for f in dist/MacMount-Installer.bin dist/MacMount.bin \
-                   dist/MacMount-dragging.bin dist/MacMount.dsk \
-                   dist/README.txt; do
+          for f in dist/MacMount.bin dist/MacMount-dragging.bin \
+                   dist/MacMount.dsk dist/README.txt; do
             test -s "$f" || { echo "release: $f missing or empty"; exit 1; }
           done
           ls -l dist/
@@ -43,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            dist/MacMount-Installer.bin dist/MacMount.bin \
-            dist/MacMount-dragging.bin dist/MacMount.dsk \
+            dist/MacMount.bin dist/MacMount-dragging.bin \
+            dist/MacMount.dsk \
             --title "$GITHUB_REF_NAME" \
             --notes-file dist/README.txt

@@ -2372,7 +2372,14 @@ and refuses it. The compaction itself is covered on every tier by
 `tests/unit_pool.c`, which takes and gives in every rotation and compares
 every surviving reference's extents against the map it was given.
 
-**The installer, which is where installing lives now.**
+**The installer, which is a SEPARATE PROGRAM now.** Everything from
+here to the end of this section was run in this repository, against a
+`MacMount Installer` built from `mac/mm_installer.c`. That program was
+extracted at M100 and is the **UzTools Installer**; the runs are kept
+because they happened and because the C they exercised is the C that
+went across, but **the harness and the sources they name are not in this
+tree any more**, and nothing here re-runs them.
+
 `tools/vmac/installer.py`, on **System 6.0.8 at the 1 MB floor**. The
 boot disk holds a stock System, a Finder and one application: **there is
 no MacMount on the machine.**
@@ -4683,7 +4690,8 @@ and nothing more.
 **What this run does NOT say.** No disc was mounted afterwards, because
 that needs a restart the harness does not do, and the sibling's own
 verification is emulation-only. So this says the files went where they
-go; it does not say a CD reads through them. `OPEN_ITEMS.md` §2.30 is
+go; it does not say a CD reads through them. What was §2.30 here went
+to the installer's own OPEN_ITEMS at M100 and is §1.4 there; it is
 what is left, and it is most of the interesting half: System 7, where
 the folders are different and the move crosses directories, and a machine
 holding a NEWER CD File Access than the installer carries, which is the

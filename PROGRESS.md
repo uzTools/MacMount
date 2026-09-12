@@ -4401,7 +4401,8 @@ File Access installed, Apple's three moved aside"). What has NOT run is
 System 7, where the folders differ and the move crosses directories, and
 a machine holding a newer CD File Access than the installer carries,
 which is the only way the version comparison goes in the direction that
-matters. `OPEN_ITEMS.md` §2.30.
+matters. That item is the installer's now — its OPEN_ITEMS §1.4, as of
+M100, and this repository's §2.30 is a hole rather than a renumbering.
 
 *What it is.* `CD File Access` is a sibling project — one 12K extension
 doing the work of Apple's Foreign File Access and its two modules — and
@@ -4580,3 +4581,47 @@ report. `VERIFIED.md` has the listing.
 sixth milestone running. `./ci.sh` green, 950546 checks, of which the new
 ones assert both directions — CD File Access displaces, MFS File Access
 does not, and exactly one package in the table does.
+
+## M100 — installing is a separate program, and the pinning turns round
+
+`mac/mm_installer.c`, `mac/mm_install.c`, `mac/mm_install.h`,
+`mac/mm_installer.r`, `src/mm_resfork.c`, the package table out of
+`src/mm_text.c`, `tests/unit_resfork.c`, `vendor/`,
+`tools/fetch_siblings.py` and `tools/vmac/installer.py` left this
+repository for the **UzTools Installer**, extracted with `git
+filter-repo` so its eighteen commits went with it.
+
+**What actually changed is one direction.** This tree used to carry
+somebody else's released bytes and build an installer around them; it
+now publishes bytes that somebody else's installer pins. `dist/` is
+therefore a release input for another program, which is why decision 43
+says it has to be current at a tag, and why the two panels have to keep
+their published names.
+
+The core lost `mm_resfork.c` outright — `src/mm_ndif.c` has its own
+streaming resource-map reader (`find_resource`) and nothing else ever
+called the buffer-based one. `mm_macbinary.c` stays: detection sees
+through a MacBinary wrapper round an image.
+
+**And the panel and the driver are byte for byte unchanged, measured
+rather than assumed.** Both cdevs were built from `HEAD` in a worktree
+and from the working tree and compared: 59542 bytes with the drag sender
+and 55104 without, both times, and `.MacMount` 6532 both times. That is
+`--gc-sections` having already dropped the package table and
+`mm_resfork.c` from every shipped artifact, because nothing in the panel
+or the driver ever reached them — so removing them cost the floor
+nothing and saved it nothing, which is the answer decision 36 says to go
+and get rather than guess at.
+
+**Checked by** `./ci.sh` — `make test` 950,419 checks over the fixtures,
+green; the m68k cross build; `make macapp` producing MMProbe and MMLog;
+`tools/check_docs.py` green after it was taught which three documents
+are records of the past (see the comment above `HISTORICAL` in it).
+`tools/make_dist.sh` rebuilt `dist/` to three artifacts and round-tripped
+both panels out of the floppy byte for byte.
+
+**What it cost, and it is not nothing.** `installer.py --extfs` was how
+the emulator got a File Access extension onto a boot disk, and the
+`maccdev` run that mounted an ISO depended on the machine it left
+behind. Both are gone from the `maccdev` sequence — `OPEN_ITEMS.md`
+part 1 is what rebuilding that needs.

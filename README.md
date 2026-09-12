@@ -374,14 +374,13 @@ the Makefile expects in `/opt/Retro68-build/toolchain`, overridable with
 `RETRO68=`. Regenerating the fixtures needs `hfsutils`. Neither is needed
 for `make test`.
 
-**The installer carries a sibling's bytes, and they are committed.**
-`vendor/CDFileAccess.bin` is a released artifact of the CD File Access
-project, pinned to a tag and a sha256 in `vendor/SIBLINGS`. `make macapp`
-verifies the digest first and refuses to build against bytes the manifest
-does not name; it needs no network and no account, so the installer
-builds from a clone. `make fetch-siblings` is what goes and gets a new
-one, and it will not move a pin without `--update` — moving a pin
-silently is the failure the digest is there to prevent.
+**Nothing here is built out of anybody else's bytes.** It was, while
+this repository held the installer; the installer is a separate program
+now (`CLAUDE.md` decision 43) and the pinning runs the other way — it
+carries a released `MacMount.bin` and `MacMount-dragging.bin` of ours,
+by tag and sha256. Two consequences for this side: `dist/` has to be
+current before a tag, because that is what gets pinned, and the two
+panels keep their published names.
 
 **Two things about the cdev build that each cost an afternoon.**
 
@@ -410,9 +409,6 @@ silently is the failure the digest is there to prevent.
 | `mac/mm_cdev.c` | the control panel |
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
 | `mac/mm_drag.c` | dropping a file onto the panel, both with and without a Drag Manager |
-| `mac/mm_installer.c` | the installer: the window, and the cdev it carries |
-| `mac/mm_installer.r` | its items, and both builds of the panel as MacBinary |
-| `mac/mm_install.c` | the copy engine: packages, the search, both forks |
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
@@ -420,7 +416,6 @@ silently is the failure the digest is there to prevent.
 | `tools/check_driver.py` | the DRVR invariants, checked on the binary |
 | `tools/ditl.py` | the panel's item rectangles, read out of `mac/mm_cdev.r` so that three harnesses cannot disagree with the panel or each other |
 | `tools/vmac/` | Mini vMac: the probe, the panel harness, and the test volumes |
-| `tools/vmac/installer.py` | the installer, driven on a machine with no MacMount on it |
 | `tools/bii/` | Basilisk II: the same two on Mac OS 8.1 |
 | `tools/qemu/` | QEMU `mac99`: the same two on Mac OS 9.2.2, plus `mkdisk.py` |
 | `fixtures/` | committed test images |

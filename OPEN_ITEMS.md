@@ -381,29 +381,26 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.30 The CD File Access install has run on ONE system, and no disc has been read through it
+### 2.31 No way to put a File Access extension on an emulated boot disk
 
-System 6.0.8 at the floor does the whole of it — copy, move, Put Back,
-and the machine with none of Apple's files that must not have a folder
-made for it, all read back off the disk (`VERIFIED.md`). What is left is
-the rest:
+`tools/vmac/installer.py --extfs` did it, by driving the installer's own
+window, and it went to the installer's repository with everything else
+(`PROGRESS.md` M100). What went with it is not the installing — that was
+never this program's — but the **machine setup**: the `maccdev` sequence
+used the disk that run left behind to mount `fixtures/iso_basic.iso`,
+and that was the only place in this tree where an ISO was mounted on an
+emulated Macintosh end to end.
 
-- **A System 7 machine.** There Apple's three are in Extensions and
-  `Extensions (Disabled)` is in the System Folder, so the move crosses
-  directories for real; on System 6 both ends are the System Folder and
-  the `PBCatMove` is the easy case. It is also where `_FindFolder`
-  answers, so `install_destination` takes the branch System 6 cannot.
-- **A disc mounted through it afterwards.** The run installs and stops;
-  taking effect needs a restart the harness does not do, and the sibling
-  itself is verified under emulation only. So what is measured is that
-  the files went where they go, not that a CD reads.
-- **A machine with a NEWER CD File Access than the installer carries.**
-  There is one release, so the comparison can only ever answer "not
-  older" today — a green that could not have gone red (decision 24). It
-  needs a second release, or a hand-made file with a higher `vers`.
-- **A partial move.** `mm_install_displace` reports "some of Apple's
-  files could not be moved", and nothing has made that happen: it would
-  need a locked file or a full disk.
+Both are out of `maccdev` now rather than failing, which is the safe
+direction and not a fix. What closes this is a way to drop a file into a
+System Folder on a boot image **without an application** — `hfsutils`
+can already write into the volume `tools/vmac/mkboot.py` builds, so this
+is a step in that script rather than a new harness. Apple's three cannot
+be committed, so it has to take them from wherever the machine's own
+copy is, exactly as `--extfs` did.
+
+Until then the claim "ISO 9660 mounts under emulation" rests on runs
+recorded in `VERIFIED.md` and on nothing that runs today.
 
 ### 2.29 There is no real rip that declares a PREGAP to check against
 

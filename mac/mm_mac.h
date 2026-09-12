@@ -796,8 +796,8 @@ short mm_mac_our_drives(short drvrRef, short *drives, short max);
 short mm_mac_volume_on_drive(short driveNum);
 
 /*
- * Installing things is not here any anywhere near here.  See
- * `mac/mm_install.h`: it is the installer application's, because
+ * Installing things is not here, or anywhere near here, or anywhere in
+ * this repository.  It is the **UzTools Installer**'s, because
  * installing is a once-per-machine act and because an installer can put
  * the control panel itself in place, which the control panel cannot.
  */

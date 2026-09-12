@@ -209,8 +209,8 @@ resource 'DITL' (-4064, "MacMount", purgeable) {
                  "read-only. Get Info unlocks it." },
     /*
      * Load, and it is the only button up here now.  Install went with
-     * the installer application, which is also what puts this control
-     * panel in place -- see mac/mm_install.c.  The item number is not
+     * the installer application, which is a separate program and is also
+     * what puts this control panel in place.  The item number is not
      * reused: item 3 is gone and the list starts at 4 as it always did,
      * because renumbering a DITL renumbers every constant in
      * mac/mm_cdev.c that counts from it.

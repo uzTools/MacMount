@@ -8,23 +8,24 @@ Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
 WHAT TO DOWNLOAD
 
-  MacMount-Installer.bin   The ordinary choice. It carries the control
-                           panel and puts it where your System keeps one
-                           -- the Control Panels folder where there is
-                           one, the System Folder where there is not --
-                           and offers the optional extras beside it.
-
-  MacMount.bin             The bare control panel, if you would rather
-                           drag it in yourself.
+  MacMount.bin             The control panel. Drag it into your System
+                           Folder -- the Control Panels folder if your
+                           System has one.
 
   MacMount-dragging.bin    The same panel, plus dragging image files onto
                            its window on System 6, which costs two trap
-                           patches. The installer offers this as its
-                           second row and recommends between them.
+                           patches. Take this one only if you are on a
+                           System 6 Finder and want that; on anything
+                           newer the patches are never used.
 
-  MacMount.dsk             An 800K HFS floppy holding all three. Write it
-                           to a real 800K floppy, or mount it in Mini vMac,
+  MacMount.dsk             An 800K HFS floppy holding both. Write it to a
+                           real 800K floppy, or mount it in Mini vMac,
                            Basilisk II or SheepShaver.
+
+If you would rather not put files in your System Folder by hand, the
+UzTools Installer does it for you and carries this control panel inside
+it, along with the two File Access extensions described below. It is a
+separate program with its own download.
 
 The .bin files are uncompressed MacBinary: transfer one with any
 MacBinary-aware method and the wrapper unpacks to the real file on
@@ -73,7 +74,7 @@ built and measured and is not in this version.
 WHAT YOU MAY ALSO NEED
 
 ISO 9660 and High Sierra discs need a translator the File Manager has
-not got. There are two, and the installer carries one of them.
+not got. There are two, and the UzTools Installer carries one of them.
 
 Apple's is Foreign File Access and its two modules, which this project
 cannot ship because they are Apple's. System 6 and 7.0.1 do not have
@@ -81,7 +82,7 @@ them; 7.5 and later do, and if you have a Macintosh that ever had a
 CD-ROM drive you have them on a disk somewhere.
 
 CD File Access -- a separate program -- is one 12K file doing the work of
-Apple's three, and the installer has it inside. Installing it MOVES
+Apple's three. Installing it MOVES
 Apple's three into "Extensions (Disabled)" in your System Folder, because
 only one translator can be in front at a time and Apple's would win.
 It moves them; it does not delete them, and the same row's button then
@@ -93,8 +94,7 @@ or not you ever insert a disc.
 
 MFS floppies read natively through System 7. Mac OS 8 removed MFS, so a
 400K or 800K MFS disk is refused there however well the drive reads it.
-MFS File Access -- a separate program, carried in the installer the same
-way -- puts it back. It is a BETA on the same terms: emulators only, no
+MFS File Access -- a separate program -- puts it back. It is a BETA on the same terms: emulators only, no
 physical Macintosh, and it displaces nothing, because Apple never
 shipped an MFS module for anything to be moved aside for.
 

@@ -96,9 +96,9 @@ def rects(ident=PANEL_DITL):
 # GLOBAL coordinates, so it lands in the same place on every system —
 # which is why a harness can click it without measuring anything.
 #
-# The install box is no longer among these: installing moved to an
-# application of its own (mac/mm_installer.c), and tools/vmac/installer.py
-# has its coordinates.
+# The install box is no longer among these: installing is a separate
+# program in a separate repository, and its dialog's coordinates went
+# with it.
 SAY_ALERT = 4065
 # And the taller one, which is the same box with the driver's log under
 # the sentence.  A mount that fails speaks through THIS one, so its OK is

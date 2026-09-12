@@ -24,8 +24,9 @@ cross-validated in Mini vMac / Basilisk II / QEMU and on real hardware.
 The project is called **MacMount**. The `Mac` prefix is deliberate: it
 follows the third-party convention of the period (MacTools, MacDraft,
 MacLinkPlus), and period authenticity is part of the point. It is a
-sibling to **MacExtract**, an unarchiver for the same platforms, and to
-**MFS File Access**, which puts MFS back on Mac OS 8 and 9.
+sibling to **MacExtract**, an unarchiver for the same platforms, to
+**MFS File Access**, which puts MFS back on Mac OS 8 and 9, and to the
+**UzTools Installer**, which is what puts this program in place.
 
 **A sibling is a separate program, not a shared library.** MacMount and
 MFS File Access meet at a drive queue entry: this presents an image as a
@@ -44,11 +45,11 @@ searchable wherever the thing has moved to, and is the only form that
 means anything to somebody reading this off a floppy. Third-party tools
 needed to BUILD are the exception and keep their URLs — `Retro68` is a
 thing to go and fetch, not a thing to go and read. **A sibling whose
-bytes are a build input is the same exception** and no wider a one: the
-repository CD File Access is pulled from is named in `vendor/SIBLINGS`
-and in `tools/fetch_siblings.py`, where it is a thing to go and fetch,
-and it appears in no row, no panel, no message and none of these
-documents (decision 49).
+bytes are a build input would be the same exception**, and there is no
+longer one here: MacMount builds nothing out of anybody else's bytes
+since the installer left (decision 43). The rule is kept because the
+installer lives on the other side of it — this repository's releases are
+its build input, not the reverse.
 
 - Repository and top-level directory: `macmount`
 - C symbol prefix: `mm_` for functions, `MM` for types
@@ -86,7 +87,7 @@ System 6 to Mac OS 9.
 | Layer | Varies? | Notes |
 |---|---|---|
 | Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. Setting the machine up is a separate application (decision 43), so the panel is for mounting and nothing else. Under System 6 without MultiFinder, launching an application quits the current one, so a cdev is the only viable form; from System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. One rectangle starting at x=87 serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, in `VERIFIED.md`. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of loaded images, one row each, with Unload and Mount, and what the state actually is. How many may be mounted at once is the machine's answer rather than ours — decision 40. |
-| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and which the installer now CARRIES, beside CD File Access and by the same code (decisions 43 and 49). Still no source of ours in this program for it, and still not built, shipped or versioned with it — carrying somebody else's file the last few inches is not sharing a library. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at the 1 MB floor — Apple's Foreign File Access, or **CD File Access**, a sibling the installer now CARRIES and which displaces Apple's three (decision 49). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
+| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and which the **UzTools Installer** carries (decision 43). No source of ours in this program for it, and it is not built, shipped or versioned with it. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at the 1 MB floor — Apple's Foreign File Access, or **CD File Access**, a sibling the **UzTools Installer** carries and which displaces Apple's three (decision 43). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under Mac OS 9.2.2's own 68K emulator on a G4 — measured, not claimed. No native PPC driver: mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38). Writes go through the same map — synchronously — and never to the image; the shadow file they went to is **parked** (decision 36). |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -985,89 +986,50 @@ and what tells you when a new situation is the same shape.
     (application heap, per visit) and the stack (borrowed, and the
     smallest of the three by an order of magnitude).
 
-43. **Installing is an application's job, and the installer carries the
-    control panel.** The panel had an Install button, then a box behind
-    it when there were three things to install; both are gone. Setting a
-    machine up is done once, by somebody willing to quit the Finder for a
-    minute, and mounting an image is done every day — the period drew the
-    same line, and Apple's Installer was an application.
+43. **Installing is a SEPARATE PROGRAM, and it is not this one.** The
+    panel had an Install button, then a box behind it when there were
+    three things to install, then an application of its own; that
+    application is the **UzTools Installer** and it is a repository of
+    its own. Setting a machine up is done once, by somebody willing to
+    quit the Finder for a minute, and mounting an image is done every
+    day — the period drew the same line, and Apple's Installer was an
+    application.
 
-    *What settled it is what an installer can do that a panel cannot: put
-    the panel in place.* `MacMount Installer` carries the cdev inside
-    itself as the MacBinary file `make cdev` produces, and puts it where
-    each System keeps control panels — the Control Panels folder where
-    `_FindFolder` answers, the System Folder where it does not. So the
-    file a user carries to five machines is the installer, and **"one
-    file, one identical interface everywhere" is intact**: the one file
-    is that one.
+    *What settled it is what an installer can do that a panel cannot:
+    put the panel in place.* So the file a user carries to five machines
+    is the installer, and **"one file, one identical interface
+    everywhere" is intact** — the one file is that one, and it is not
+    built here.
 
-    *The panel got smaller, and that is the measurable half.* 49670 bytes
-    of code resource before any of this, 46652 after — every byte of it
-    resident in the Control Panel's own space for the length of a visit,
-    in service of a button most users press once. The driver is
+    *What this repository still owes it is BYTES.* The installer carries
+    a pinned release of `MacMount.bin` and `MacMount-dragging.bin`, by
+    tag and sha256, and fetches nothing at build time. Two things follow
+    and neither is optional: **`dist/` must be current before a tag**,
+    because that is what the installer pins, and **the two panels keep
+    their published names** — `MacMount.bin` is the one that patches
+    nothing and `MacMount-dragging.bin` is the one with the System 6
+    drag sender, and swapping those names would put the wrong panel
+    behind the installer's right row with nothing downstream able to
+    notice.
+
+    *The panel got smaller, and that is the measurable half.* 49670
+    bytes of code resource before any of this, 46652 after — every byte
+    of it resident in the Control Panel's own space for the length of a
+    visit, in service of a button most users press once. The driver is
     unchanged, byte for byte: none of this was ever system heap
-    (`MACOS-NOTES.md` — shrinking the panel buys no mounts, shrinking the
-    driver does).
-
-    *And the installer may grow*, which the panel could not. Nothing it
-    does is weighed against a mount at the 1 MB floor: it is not
-    resident, and it is not running when anything is mounted.
-
-    *The unit is a PACKAGE* — a set of file names ALL of which must be
-    present, which is what makes the search safe rather than a guess
-    (decision 39). MacMount is the first of them; CD File Access and MFS
-    File Access are carried beside it (decision 49), and Apple's drag
-    extension comes off a disk the user has. The list is ruled with a
-    line between the two groups, so what is CARRIED is contiguous and a
-    package's position in the table is decided by that and nothing else
-    — a rule with teeth, because `pkg_slot` returns a carried package's
-    index unchanged and every other index plus one, so a carried row
-    below the line would draw on top of another. `tests/unit_text.c`
-    asserts the contiguity rather than trusting the enum's order.
-    One table, in the core, so that what a row SAYS and what the copy
-    LOOKS FOR cannot drift apart.
-
-    *One asymmetry, and it is knowledge rather than privilege:* a file
-    already in the destination is left alone, because nothing here can
-    tell which copy is newer — except ours, where the bytes in hand are
-    by definition the ones this installer installs, so an older MacMount
-    is replaced.
-
-    *And the choice it offers, which is two rows rather than an option.* The half of `mac/mm_drag.c` that makes dragging work
-    where there is no Drag Manager is two trap patches and a read of the
-    Finder's heap at a calibrated offset — the most invasive thing this
-    program does. So the installer carries a panel built without it and a
-    tick box to choose, defaulted by asking the machine: unticked where
-    `Gestalt('drag')` says the system has its own, since ours could never
-    run there. **What it removes is the patching, not the dragging** —
-    the receiver is in both builds.
-
-    *It is one source and one resource file, not two panels.* Three
-    guarded calls, and `--gc-sections` drops what nothing reaches: 43436
-    bytes of code resource against 38998. A second implementation is what
-    decision 12 forbids; a second LINK of the same code is not one, and
-    the test that keeps it honest is that both builds are made by every
-    `make cdev` and the installer run checks WHICH ONE landed.
-
-    *Two rows and not a tick box, because the choice is about the machine
-    rather than about a preference:* on a System 6 Finder the second is
-    what makes dragging work at all, and on anything newer its patches
-    are not used. A list is what a Macintosh uses for "which of these
-    fits you". **The machine decides one WORD** — `recommended`, beside
-    one row, derived when the box is drawn — and the descriptions say the
-    same thing on every system, so that what one user reads is what
-    another reads and what these documents can quote.
+    (`MACOS-NOTES.md` — shrinking the panel buys no mounts, shrinking
+    the driver does).
 
     *What the panel keeps is the sentence, and it names NO PRODUCT.* A
-    mount refused for want of a translator says which kind of File Access
-    extension the machine has not got — decision 3's rule, the reason
-    next to the thing that cannot happen. It named Apple's package once
-    and the carried sibling later, and both were wrong the same way: any
-    external file system that reads the format will do, so naming one
-    tells a user who has another that they lack something they have.
-    **The panel does not recommend, and does not point at the
+    mount refused for want of a translator says which kind of File
+    Access extension the machine has not got — decision 3's rule, the
+    reason next to the thing that cannot happen. It named Apple's
+    package once and a carried sibling later, and both were wrong the
+    same way: any external file system that reads the format will do, so
+    naming one tells a user who has another that they lack something
+    they have. **The panel does not recommend, and does not point at the
     installer** — that keeps the refusal true however many translators
-    exist, and it is the last thing that tied the panel to the installer.
+    exist, and it is the last thing that tied the panel to it.
 
 44. **When the bytes are not in the file and are known anyway, the map
     says so — and it says it inside an extent, never beside one.** An
@@ -1261,80 +1223,33 @@ and what tells you when a new situation is the same shape.
     `-2of5.part` and `_02of15.part`, and a disc's tracks are whatever the
     ripper called them.
 
-49. **The installer carries the sibling that reads discs, and installing
-    it MOVES Apple's aside — because there is one hook and it holds one
-    address rather than a chain.** `CD File Access` replaces Apple's
-    Foreign File Access and its two format modules. It is a row in the
-    installer; Apple's is not a row any more.
+49. **A sibling is NAMED here and carried elsewhere.** `CD File Access`
+    replaces Apple's Foreign File Access and its two format modules, and
+    `MFS File Access` puts MFS back on Mac OS 8 and 9. Neither is built,
+    shipped or versioned with this program, no source is shared, and
+    **this repository does not carry either of them** — the UzTools
+    Installer does (decision 43).
 
-    *What forced it is what Apple's three cost the floor.* They grow a
-    System 6 machine's system heap by 140288 bytes at startup, whether or
-    not a disc is ever put in the drive — about thirteen per cent of a
-    1 MB Macintosh, against 4096 for MacMount's whole panel and driver.
-    And a user still had to go and find Apple's CD-ROM software from 1993
-    before any disc would mount, which made "one file, five machines"
-    false for the whole CD half of this program. The sibling is 12K and
-    arrives inside the installer.
+    *What is kept here is the reason the first one exists*, because it
+    is a fact about the floor and the panel's refusal depends on it:
+    Apple's three grow a System 6 machine's system heap by 140288 bytes
+    at startup, whether or not a disc is ever put in the drive — about
+    thirteen per cent of a 1 MB Macintosh, against 4096 for MacMount's
+    whole panel and driver.
 
-    *The step that is not a copy, and it is not optional.* One `ToExtFS`
-    at `$03F2`, one address, and the Start Manager loads extensions in
-    catalog order — so `Foreign File Access` loads after `CD File Access`
-    and takes the hook. A machine with both boots, mounts discs and lists
-    them perfectly, using Apple's, while ours sits resident and orphaned,
-    **and nothing on the screen says so**. So Apple's three are moved to
-    `Extensions (Disabled)` in the System Folder, whichever of them are
-    found, in both folders they can be in.
+    *And the step that is not a copy*, for the same reason: there is one
+    `ToExtFS` at `$03F2`, it holds one address rather than a chain, and
+    the Start Manager loads extensions in catalog order — so a machine
+    with both boots, mounts discs and lists them perfectly using
+    Apple's, while the other sits resident and orphaned and **nothing on
+    the screen says so**. Anything here that reasons about which
+    translator is live has to reason about that, and not about which
+    files are present.
 
-    *Moved, never deleted, and the reverse is on the same row.* Deleting
-    somebody else's file is not ours to do, and the way back has to be as
-    easy as the way in: the sibling is a beta that no physical Macintosh
-    has run, Apple's is the mature implementation, and the button retitles
-    to **Put Back** once ours is installed. That is also why the name must
-    not be decorated to win the load order — a young replacement has to
-    fail safe *towards* the mature one.
-
-    *The sibling rule bends in exactly one place: a released artifact is
-    a BUILD INPUT.* No source is shared, neither is built with the other,
-    and `MM_VERSION` does not move when theirs does. What crosses is
-    `vendor/CDFileAccess.bin` and `vendor/MFSFileAccess.bin`, each pinned
-    by tag and sha256 in `vendor/SIBLINGS` and checked before the
-    installer is built. **The second one displaces nothing** — Apple
-    shipped no MFS module, which is why that sibling exists — so what
-    generalises from this decision is the carrying, and the moving aside
-    is particular to there being one `ToExtFS`.
-
-    *And that sentence had to become a PREDICATE before it was true.*
-    The installer asked "carried, and not the panel", which described
-    exactly one row for exactly one commit; the moment MFS File Access
-    was carried it read the wrong thing, and installing it moved Apple's
-    CD translator aside because the user had asked to read MFS floppies.
-    Displacing is a property of a PACKAGE — `mm_pkg_displaces`, in the
-    core table beside the file names — because what a row says and what
-    the install does must not be able to drift apart. This file was
-    right and the code was not, which is decision 29's failure the other
-    way round: a correct instruction sheet does not enforce anything. It
-    is
-    committed rather than fetched per build for the reason `dist/` is:
-    the release workflow publishes what is in the tree and does not
-    build. The repository's URL lives in the fetch script, which is the
-    `Retro68` exception — a thing to go and fetch, not a thing to go and
-    read — and appears in no row, no message and none of these documents.
-
-    *The one version comparison this program makes, and it is against a
-    thing of ours.* A carried sibling is on its own release schedule, so
-    the user may hold a newer copy than the installer does; `src/mm_resfork.c`
-    reads the `vers` out of both and the older loses. **Zero means
-    "cannot say" and never "old"** — an unreadable copy is left alone,
-    because overwriting somebody's extension because we failed to parse
-    it is the one outcome this must not produce. Nothing that is not
-    carried is version-compared at all: an older Foreign File Access is
-    not ours to judge, which is decision 43's asymmetry unchanged.
-
-    *What it costs, measured:* the installer went from 224768 bytes to
-    244864, and to 254592 when MFS File Access was carried beside it. Decision 43 already licences that — the installer is not
-    resident and is not running when anything is mounted — and the driver
-    is unchanged, byte for byte, because nothing in the driver reaches
-    any of it.
+    *What it cost to stop carrying them:* nothing at the floor. The
+    driver is unchanged, byte for byte, because nothing in the driver
+    ever reached any of it, and the panel is unchanged because decision
+    43 had already taken the last reference out.
 
 ## Cutting a release
 
@@ -1342,7 +1257,7 @@ and what tells you when a new situation is the same shape.
 cutting a release does, every time — it publishes a download under the
 maintainer's name, and this machine cannot see the result.
 
-Pushing a `v*` tag publishes a GitHub release with the four artifacts
+Pushing a `v*` tag publishes a GitHub release with the three artifacts
 attached (`.github/workflows/release.yml`, the runner's own
 `GITHUB_TOKEN`). The repository is pushed to with a deploy key, which
 cannot reach the Releases API at all, which is why the workflow does it
@@ -1369,6 +1284,9 @@ Five things bite, and the sibling project paid for each one:
 - **`dist/` must be current.** The workflow publishes what is committed;
   it does not build, and it cannot tell that an asset is three versions
   old. Rebuild it alongside any change to `mac/`, `src/` or `driver/`.
+  **It is also what the UzTools Installer pins**, by tag and sha256, so
+  a stale `dist/` at a tag is a stale control panel inside somebody
+  else's download (decision 43).
 - **The release notes are `dist/README.txt`, verbatim** — a download
   page, not a changelog. Re-read it before tagging, and check what it
   claims against `VERIFIED.md`: no physical Macintosh has ever run this.
@@ -1427,11 +1345,12 @@ Enough orientation to stop a cold session rebuilding something:
   that only works by accident fails there first, and twice it has.
 - **Every mount is read-only**; writing into a shadow file is parked
   (decision 36).
-- **The installer carries CD File Access** and moves Apple's three aside
-  when it installs it (decision 49) — copy, move and Put Back all run on
-  a Macintosh Plus at the 1 MB floor under System 6.0.8. **No disc has
-  been read through it**, and the sibling itself is verified under
-  emulation only; `OPEN_ITEMS.md` §2.30 is what that leaves.
+- **Installing is somebody else's program now.** The UzTools Installer
+  was extracted from this repository; it carries a pinned release of
+  both panels, along with CD File Access and MFS File Access, and moves
+  Apple's three aside when it installs the first. What that cost here is
+  in `OPEN_ITEMS.md` part 1: `--extfs` went with it, and with it the
+  emulator run that mounted an ISO on a machine it had set up.
 
 **What the tiers above the Plus cannot say:** a 68040 has an MMU and does
 not fault on a misaligned word, and a G4 is not a 68000 at all. Every
@@ -1483,13 +1402,13 @@ expensive.
   and mount are `mac/mm_mac.c`, which both the panel and `mac/mm_probe.c`
   call, because two implementations of the capture would be two things to
   keep working on every machine. Do not add a second one.
-- **The installer exists** (`mac/mm_installer.c`, `mac/mm_install.c`,
-  `make macapp`), it carries the cdev and CD File Access, and it is the
-  only thing that installs anything. Do not put an Install button back in
-  the panel, and do not write a second installer: decision 43 is why, and
-  the copy engine is one file that only it links. **Do not vendor a
-  sibling by hand** — `vendor/SIBLINGS` pins it and
-  `tools/fetch_siblings.py` is the only thing that writes `vendor/`.
+- **The installer is not in this repository.** It is the **UzTools
+  Installer**, a separate program, and it is the only thing that
+  installs anything. Do not put an Install button back in the panel, do
+  not write a second installer, and do not bring the copy engine back:
+  decision 43 is why. **Do not vendor anybody's bytes here either** —
+  the vendor directory and its fetch script went with the installer, and
+  the pinning now runs the other way.
 - **MMLog exists** (`mac/mm_logapp.c`), reading the ring back through
   `kMMLogReadCode`. Do not write a second reader, and do not give it a
   `DRVR` resource — it reads a driver that is already installed, because

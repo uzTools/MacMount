@@ -65,23 +65,22 @@ fi
 echo "=== m68k cross build ==="
 make m68k || fail "m68k build"
 
-# The three applications -- MMProbe, MMLog and the installer -- are built
-# by CMake out of mac/, and until this line nothing in CI compiled them.
-# A change to a core signature therefore broke mm_probe.c and said
-# nothing: the host tests were green, the cross build was green, and the
-# breakage surfaced an hour later when an installer was wanted for a
-# machine run.  Six seconds, cold, against that.
+# The two applications -- MMProbe and MMLog -- are built by CMake out of
+# mac/, and until this line nothing in CI compiled them.  A change to a
+# core signature therefore broke mm_probe.c and said nothing: the host
+# tests were green, the cross build was green, and the breakage surfaced
+# an hour later when the probe was wanted for a machine run.  Six
+# seconds, cold, against that.
 #
-# `make macapp` builds `m68k` and `cdev` first, so it is the last step
-# rather than a replacement for the one above: that one has the driver's
-# invariant checks and prints them.
+# `make macapp` builds `m68k` first, so it is the last step rather than a
+# replacement for the one above: that one has the driver's invariant
+# checks and prints them.
 echo "=== the Macintosh applications ==="
 make macapp >/dev/null || fail "the Macintosh applications"
-for app in build-mac/MMProbe.bin build-mac/MMLog.bin \
-           build-mac/MMInstaller.bin; do
+for app in build-mac/MMProbe.bin build-mac/MMLog.bin; do
     [ -s "$app" ] || fail "$app is missing or empty"
 done
-echo "    MMProbe, MMLog and MacMount Installer built"
+echo "    MMProbe and MMLog built"
 
 echo
 echo "CI: all green"

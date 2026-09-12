@@ -1235,7 +1235,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
     #
     # Installing is the MacMount Installer's job now -- an application,
     # which is what the period used for it and what can put the CONTROL
-    # PANEL itself in place.  `tools/vmac/installer.py` drives that; this
+    # PANEL itself in place.  The installer's own harness drives that, in
+    # its own repository; this
     # file drives the panel, which has no Install button to drive.
 
     def reactivate_panel():
@@ -3470,13 +3471,12 @@ def check_panel_fresh(args):
         print("panel: --panel was given, so its age is the caller's affair")
         return
 
-    # What the PANEL is built from, which is not everything in mac/ any
-    # more: the installer application lives there too and has nothing to
-    # do with this binary.  A check that included it sent the user to
-    # `make cdev`, which cannot make the complaint go away, twice.
-    NOT_THE_PANEL = ("mm_installer.c", "mm_installer.r",
-                     "mm_install.c", "mm_install.h",
-                     "mm_logapp.c", "mm_probe.c")
+    # What the PANEL is built from, which is not everything in mac/:
+    # MMLog and MMProbe live there too and have nothing to do with this
+    # binary.  A check that included one sent the user to `make cdev`,
+    # which cannot make the complaint go away, twice.  (The installer's
+    # files were on this list until they left the repository.)
+    NOT_THE_PANEL = ("mm_logapp.c", "mm_probe.c")
 
     newest, newest_src = 0.0, None
     for folder, exts in (("mac", (".c", ".h", ".r", ".S")),
@@ -4014,7 +4014,8 @@ def main():
     # short (the docstring on image_rows has the measurement).
     #
     # The install branch that used to be here went with the Install
-    # button: tools/vmac/installer.py drives that now.
+    # button: the installer's own harness drives that, in its own
+    # repository.
     if len(names) > 3 and args.system not in ("4", "6"):
         raise SystemExit("panel: %d images, and what %s writes to a "
                          "volume it has not seen is not modelled — "

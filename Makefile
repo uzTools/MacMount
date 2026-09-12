@@ -318,20 +318,7 @@ RETRO68_CMAKE = $(RETRO68)/m68k-apple-macos/cmake/retro68.toolchain.cmake
 # does.  So a rebuilt driver silently stays out of the application, which
 # is a mistake you make once and then spend an hour disbelieving the
 # evidence for.  Removing the two products is cheap; wondering is not.
-# The sibling's bytes, checked before anything is built with them.
-#
-# No network and no account: it verifies what is COMMITTED in vendor/
-# against the tag and digest in vendor/SIBLINGS, so the installer builds
-# from a clone.  `make fetch-siblings` is the one that goes and looks,
-# and it is run on the maintainer's machine rather than here -- the
-# release workflow publishes what is in dist/ and does not build.
-fetch-siblings-check:
-	python3 tools/fetch_siblings.py --check -q
-
-fetch-siblings:
-	python3 tools/fetch_siblings.py
-
-macapp: m68k cdev fetch-siblings-check
+macapp: m68k
 	mkdir -p build-mac
 	cd build-mac && cmake ../mac \
 	    -DCMAKE_TOOLCHAIN_FILE=$(RETRO68_CMAKE) >/dev/null
@@ -344,8 +331,7 @@ macapp: m68k cdev fetch-siblings-check
 	# driver.  That happened twice with .MMDefer, and cost eight runs
 	# and four wrong conclusions before the second time was noticed.
 	rm -f build-mac/mm_driver.r.rsrc.bin build-mac/mm_defer.r.rsrc.bin \
-	      build-mac/mm_installer.r.rsrc.bin \
-	      build-mac/MMProbe.bin build-mac/MMInstaller.bin
+	      build-mac/MMProbe.bin
 	$(MAKE) -C build-mac
 
 # What the host tests cannot answer: where the image file physically is.
@@ -463,28 +449,16 @@ maccdev: cdev macapp
 	# image file, unloading does NOT unlock it, and the box says so
 	# both times, because the bit belongs to the file rather than to
 	# the visit.
-	# INSTALLING, which is not the panel's any more: it is an
-	# application of its own (M75), and it carries the control panel
-	# as well as offering Apple's files.  These runs start on a
-	# machine with NO MacMount on it, which is the case no panel run
-	# can reach.
+	# INSTALLING IS NOT HERE ANY MORE, and neither is the run that
+	# depended on it.  The installer is a separate program in a
+	# separate repository now; its three runs moved with it, and so
+	# did `--extfs`, which was what put a File Access extension on the
+	# boot disk so that the ISO run below it had something to mount.
 	#
-	# The two of them are the two MacMount rows, and the second is the
-	# one that could go red: a list that installed the same file
-	# whichever row was picked would pass the first and fail this.
-	# What each checks afterwards is the boot disk itself -- type,
-	# creator, and a resource fork the size of the build that was
-	# asked for.
-	python3 tools/vmac/installer.py
-	python3 tools/vmac/installer.py --nodrag
-	# And Apple's three File Access files ON the boot disk -- which is
-	# what --extfs means since decision 49 took Apple's row out of the
-	# installer: it sets the machine up rather than offering a disk to
-	# copy from.  Then the same machine started again on the disk that
-	# run wrote, mounting the ISO that answered -57 before it.
-	python3 tools/vmac/installer.py --extfs
-	python3 tools/vmac/panel.py --system 6 --image fixtures/iso_basic.iso \
-	    --reuse-boot --no-prime --until open
+	# What that costs is written down rather than left to be found:
+	# OPEN_ITEMS.md part 1.  Mounting an ISO under emulation needs a
+	# way to set a machine up that does not go through somebody else's
+	# application, and there is not one yet.
 	python3 tools/vmac/panel.py --system 6 --no-prime --unload
 	python3 tools/vmac/panel.py --system 7 --no-prime --unload
 	# And the sequence decision 35 tells the user to perform, end to
@@ -1192,6 +1166,5 @@ clean:
 	rm -rf $(BUILD)
 
 .PHONY: all test fixtures m68k m68ktest cdev macapp macprobe \
-	 fetch-siblings fetch-siblings-check \
 	macprobe75 macos8 macos8panel macos9 \
         macprobefrag macprobe7 macextfs maccdev check clean
