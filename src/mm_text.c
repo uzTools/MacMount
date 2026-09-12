@@ -598,6 +598,40 @@ static const char *pkg_files_macmount(uint16_t index)
     }
 }
 
+/*
+ * ---- which package takes somebody else's files out of the way ----
+ *
+ * CD File Access does and nothing else does, and that is a fact about
+ * the PACKAGE rather than about being carried — which is the distinction
+ * this predicate exists to make, because the two were the same set for
+ * exactly one commit and the installer read one for the other.
+ *
+ * **What makes CD File Access displace anything is that Apple shipped a
+ * rival.**  There is one ToExtFS holding one address rather than a
+ * chain, Apple's translator is already in it, and the Start Manager
+ * loads in catalog order, so both installed means Apple's wins and ours
+ * sits resident and orphaned.  Moving Apple's aside is the only way to
+ * be the one in front.
+ *
+ * **What makes MFS File Access displace nothing is that Apple never
+ * shipped one**: there is no Apple MFS module for the File System
+ * Manager, which is the whole reason that sibling exists.  It registers
+ * with the File System Manager, which holds a LIST, and the ROM gets
+ * first refusal anyway.  Nothing is in its way and nothing has to move.
+ *
+ * The failure this prevents is silent and is somebody else's files: an
+ * installer that displaced for every carried sibling would take Apple's
+ * CD translator out of a System Folder because the user asked to read
+ * MFS floppies, and say so in a sentence about a package they had not
+ * selected.  Two rows, opposite needs, one predicate — and it is here
+ * beside the file names for the reason they are here, so that what a row
+ * SAYS and what the install DOES cannot drift apart.
+ */
+int mm_pkg_displaces(uint16_t pkg)
+{
+    return (pkg == (uint16_t)kMMPkgCDFileAccess) ? 1 : 0;
+}
+
 int mm_pkg_is_carried(uint16_t pkg)
 {
     return (mm_pkg_is_panel(pkg)

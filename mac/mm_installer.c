@@ -783,7 +783,7 @@ static MMAct chooser_act(const MMInstallScan *scan)
          * happen.  Pressing this makes the next state Put Back, which is
          * the progression rather than a dead end.
          */
-        if (scan->displaced > 0)
+        if (mm_pkg_displaces((uint16_t)pkg) && scan->displaced > 0)
             return kActDisplace;
         return kActPutBack;
     }
@@ -805,12 +805,26 @@ static Boolean install_live(const MMInstallScan *scan)
  * Extensions (Disabled) in the same gesture, and a button called Remove
  * would describe half of that.
  */
-static const unsigned char *act_title(MMAct act)
+static const unsigned char *act_title(MMAct act, short pkg)
 {
     switch (act) {
     case kActUpdate:   return (const unsigned char *)"\pUpdate";
     case kActDisplace: return (const unsigned char *)"\pMove Apple\xD5s";
-    case kActPutBack:  return (const unsigned char *)"\pPut Back";
+    case kActPutBack:
+        /*
+         * "Put Back" names the second half -- Apple's three coming out
+         * of Extensions (Disabled) -- and on a row that displaced
+         * nothing there is no second half and nothing to put back.  That
+         * row says **Remove**, which is all it does.
+         *
+         * Two titles for one action rather than one title that is wrong
+         * on half the rows: the button is the last thing a user reads
+         * before pressing it, and a promise about somebody else's files
+         * is exactly the promise not to make loosely.
+         */
+        return (const unsigned char *)
+               (mm_pkg_displaces((uint16_t)pkg) ? "\pPut Back"
+                                                : "\pRemove");
     default:           return (const unsigned char *)"\pInstall";
     }
 }
@@ -1125,18 +1139,27 @@ static void chooser_facts(DialogPtr dlg, const MMInstallScan *scan)
          * off the machine rather than inferred from what we did.
          */
         if (!scan->here[pkg]) {
-            pcat(s, "Carried in this installer. ");
-            if (scan->displaced > 0) {
-                pcat(s, "Apple\xD5s files will be moved to \xD2");
-                pcat(s, mm_displaced_folder_name());
-                pcat(s, "\xD3.");
-            } else {
-                pcat(s, "Apple\xD5s files were not found.");
+            pcat(s, "Carried in this installer.");
+            /*
+             * AND WHAT IT WILL DO TO SOMEBODY ELSE'S FILES, on the one
+             * row that does anything to them.  A row that displaces
+             * nothing says nothing about Apple's, because a sentence
+             * about files the user did not ask about is a sentence they
+             * have to work out does not apply to them.
+             */
+            if (mm_pkg_displaces((uint16_t)pkg)) {
+                if (scan->displaced > 0) {
+                    pcat(s, " Apple\xD5s files will be moved to \xD2");
+                    pcat(s, mm_displaced_folder_name());
+                    pcat(s, "\xD3.");
+                } else {
+                    pcat(s, " Apple\xD5s files were not found.");
+                }
             }
         } else if (scan->mineVer[pkg] != 0 && scan->theirVer[pkg] != 0
                    && scan->mineVer[pkg] > scan->theirVer[pkg]) {
             pcat(s, "Installed, and older than the copy in here.");
-        } else if (scan->displaced > 0) {
+        } else if (mm_pkg_displaces((uint16_t)pkg) && scan->displaced > 0) {
             /* Installed and doing nothing, which is the state that looks
                most like success and is not one.  Said in those words,
                because the user put this file here themselves. */
@@ -1243,7 +1266,8 @@ static void chooser_refresh(DialogPtr dlg, const MMInstallScan *scan)
         Handle h = item_handle(dlg, 0, kInstallDoBtn, &box);
 
         if (h != 0)
-            SetControlTitle((ControlHandle)h, act_title(chooser_act(scan)));
+            SetControlTitle((ControlHandle)h,
+                            act_title(chooser_act(scan), scan->sel));
     }
     set_enabled(dlg, 0, kInstallDoBtn, install_live(scan));
     set_enabled(dlg, 0, kChooseBtn, choose_live(scan));
@@ -1410,10 +1434,8 @@ static void chooser_install(DialogPtr dlg, MMInstallScan *scan,
      * is in and the version is right -- so it is reported in its own
      * sentence.  What it must never do is say nothing.
      */
-    if (how != kMMInstallFailed && mm_pkg_is_carried((uint16_t)scan->sel)
-        && !mm_pkg_is_panel((uint16_t)scan->sel)) {
+    if (how != kMMInstallFailed && mm_pkg_displaces((uint16_t)scan->sel))
         moved = mm_install_displace(&moveErr);
-    }
 
     scan->here[scan->sel] = mm_install_pkg_installed((uint16_t)scan->sel);
     scan->oursLen         = mm_install_panel_length();
@@ -1475,7 +1497,16 @@ static void chooser_put_back(DialogPtr dlg, MMInstallScan *scan)
         return;
 
     gone = mm_install_remove((uint16_t)scan->sel, &err);
-    back = mm_install_restore(&restoreErr);
+    /*
+     * ONLY THE ROW THAT MOVED THEM PUTS THEM BACK.  Removing MFS File
+     * Access must not drag Apple's CD translator out of Extensions
+     * (Disabled) -- that would undo a CD File Access install the user
+     * made deliberately, on the strength of a button pressed about an
+     * unrelated package, and the machine would then have two translators
+     * with Apple's in front.
+     */
+    back = mm_pkg_displaces((uint16_t)scan->sel)
+         ? mm_install_restore(&restoreErr) : 0;
 
     scan_machine(scan);
     scan->oursLen = mm_install_panel_length();

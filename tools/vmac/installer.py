@@ -51,12 +51,13 @@ WORK = os.path.join(REPO, "build", "installer")
 # its own after the CARRIED packages, as Apple's Installer's does, so
 # the two that come off a disk are slots 4 and 5.
 #
-# CARRIED is the thing to count, and it is three now rather than two --
-# CD File Access joined the two MacMounts above the line.  The installer
-# derives this (divider_slot in mac/mm_installer.c); here it is written
-# down, and a run that clicks the wrong row is how the two are found to
-# disagree.
-CARRIED = 3
+# CARRIED is the thing to count, and it is FOUR now -- CD File Access
+# and then MFS File Access joined the two MacMounts above the line.  The
+# installer derives this (divider_slot in mac/mm_installer.c); here it is
+# written down, and a run that clicks the wrong row is how the two are
+# found to disagree.  It has been wrong once already, which is what the
+# assertion under ROW is for.
+CARRIED = 4
 ROW = [(24 + 158, 28 + 54 + 16 * (n if n < CARRIED else n + 1))
        for n in range(5)]
 
@@ -109,13 +110,56 @@ CDEV_FOLDER = {"4": "System Folder",
                "7": "System Folder:Control Panels",
                "7.5": "System Folder:Control Panels"}
 
-# The package indices this file clicks on, in include/macmount.h's order:
-# the two MacMounts, CD File Access, Apple's drag module, MFS.
+# The package indices this file clicks on, IN include/macmount.h's ORDER
+# and not in any order of this file's own: the two MacMounts, CD File
+# Access, MFS File Access, then Apple's drag module.
 #
-# Apple's File Access is NOT in this list any more and that is the whole
-# of decision 49 arriving here: nothing installs it, and installing CD
-# File Access moves it aside instead.
-PKG_STANDARD, PKG_DRAGGING, PKG_CDFA, PKG_APPLE_DRAG, PKG_MFS = range(5)
+# The order is the table's and it has moved twice.  Apple's File Access
+# left it entirely (decision 49: nothing installs it, and installing CD
+# File Access moves it aside instead), and MFS File Access crossed the
+# divider when it became carried.  A stale copy here clicks a row that
+# looks plausible and installs the wrong package, which every photograph
+# of the run would agree with -- so both are read back out of
+# include/macmount.h at startup rather than trusted.
+PKG_STANDARD, PKG_DRAGGING, PKG_CDFA, PKG_MFS, PKG_APPLE_DRAG = range(5)
+
+
+def check_row_order():
+    """The table decides the rows, so read it rather than believe this.
+
+    MMPackage's order and mm_pkg_is_carried's membership are what
+    divider_slot() counts on the machine; the two constants above are a
+    copy, and a copy that has gone stale clicks a row that looks
+    plausible and installs the wrong package.  Both have gone stale
+    once.
+    """
+    hdr = open(os.path.join(REPO, "include", "macmount.h")).read()
+    body = hdr.split("typedef enum {\n    kMMPkgMacMount = 0,")[1]
+    body = body.split("} MMPackage;")[0]
+    order = ["kMMPkgMacMount"] + [ln.strip().rstrip(",")
+                                  for ln in body.splitlines()
+                                  if ln.strip().startswith("kMMPkg")]
+    order = [n for n in order if n != "kMMPkgCount"]
+    want = ["kMMPkgMacMount", "kMMPkgMacMountDrag", "kMMPkgCDFileAccess",
+            "kMMPkgMFSFileAccess", "kMMPkgDragAndDrop"]
+    if order != want:
+        raise SystemExit(
+            "installer: include/macmount.h lists the packages as %s, and "
+            "this file's PKG_* constants say %s.  Fix the constants and "
+            "CARRIED before running, or the clicks land on the wrong "
+            "rows." % (order, want))
+
+    carried = hdr.count("kMMPkg")  # cheap guard only; the real one is below
+    del carried
+    src = open(os.path.join(REPO, "src", "mm_text.c")).read()
+    fn = src.split("int mm_pkg_is_carried(uint16_t pkg)")[1].split("}")[0]
+    n = 2 + fn.count("|| pkg ==")          # the two panels, plus each case
+    if n != CARRIED:
+        raise SystemExit(
+            "installer: mm_pkg_is_carried names %d carried packages and "
+            "CARRIED here is %d -- the dotted divider is drawn after the "
+            "carried ones, so every row under it would be off by %d"
+            % (n, CARRIED, n - CARRIED))
 INSTALL = (24 + 380, 28 + 54)
 DONE = (24 + 380, 28 + 266)
 # The tick box under the description, which is MacMount's alone: with it
@@ -137,16 +181,22 @@ def main():
                          "would pass every other run here")
     ap.add_argument("--extfs", action="store_true",
                     help="INSTALL Apple's three File Access files on the "
-                         "boot disk, so that installing CD File Access has "
-                         "something to move aside -- which is the case "
-                         "decision 49 turns on, and the one where a "
-                         "machine says whether PBCatMove landed. Implies "
-                         "--cdfa.")
+                         "boot disk, so that a run has something to move "
+                         "aside -- or, with --mfs and not --cdfa, "
+                         "something that must be LEFT ALONE. It sets the "
+                         "machine up and installs nothing by itself; "
+                         "--cdfa is what presses the button.")
     ap.add_argument("--cdfa", action="store_true",
                     help="install CD File Access too, on a machine that may "
                          "have none of Apple's: the run then has to say "
                          "\"Apple's files were not found\" rather than "
                          "claiming a move")
+    ap.add_argument("--mfs", action="store_true",
+                    help="install MFS File Access as well, which is "
+                         "carried and displaces nothing: with --extfs it "
+                         "is the run that says Apple's files are left "
+                         "alone by a package that has no business moving "
+                         "them")
     ap.add_argument("--put-back", action="store_true",
                     help="and press the button again, which is retitled Put "
                          "Back once ours is in: ours out, Apple's back")
@@ -158,6 +208,8 @@ def main():
     ap.add_argument("--work", default=WORK)
     ap.add_argument("--until", default=None, help="stop after this step")
     args = ap.parse_args()
+
+    check_row_order()
 
     work = args.work
     os.makedirs(work, exist_ok=True)
@@ -266,6 +318,24 @@ def main():
             mac.click(*INSTALL)
             mac.shot("cdfa-installed", settle=6.0)
 
+        def install_mfs():
+            """MFS File Access, which is carried and displaces NOTHING.
+
+            The row exists to prove a negative, and it is the negative
+            that was wrong in code: "carried and not the panel" caught
+            this package too, so installing it moved Apple's CD
+            translator into Extensions (Disabled) and said so in a
+            sentence about a package the user had not selected.
+
+            So the photograph before the click has to show a facts line
+            with no mention of Apple's in it, and the disk afterwards has
+            to show Apple's three exactly where they were.
+            """
+            mac.click(*ROW[PKG_MFS])
+            mac.shot("mfs-selected", settle=2.0)
+            mac.click(*INSTALL)
+            mac.shot("mfs-installed", settle=6.0)
+
         def put_back():
             """And the reverse, on the same row and the same button.
 
@@ -347,8 +417,10 @@ def main():
                  ("install", install_ours)]
         if args.nodrag:
             steps.insert(2, ("pick", pick_standard))
-        if args.cdfa or args.extfs:
+        if args.cdfa:
             steps.append(("cdfa", install_cdfa))
+        if args.mfs:
+            steps.append(("mfs", install_mfs))
         if args.put_back:
             steps.append(("putback", put_back))
         steps += [("done", done), ("again", again), ("look", look),
@@ -468,6 +540,42 @@ def main():
                     "System Folder for no reason" % disabled)
             print("installer: CD File Access installed with its fork, and "
                   "nothing of Apple's was moved")
+
+    # ---- MFS File Access, which must have touched nothing of Apple's --
+    #
+    # A negative, read off the disk: the file is in, and Apple's three
+    # are exactly where they were put before the machine booted.
+    if "mfs" in ran and "shutdown" in ran:
+        folder   = panel.EXTFS_FOLDER[args.system]
+        disabled = "System Folder:Extensions (Disabled)"
+        here = {}
+        for line in folder_listing(boot, folder):
+            f = line.split(None, 7)
+            if len(f) == 8 and f[0] == "f":
+                here[f[7]] = (f[1], f[2], f[3])
+        if "MFS File Access" not in here:
+            raise SystemExit("installer: MFS File Access is not in the %s "
+                             "afterwards" % folder)
+        if args.extfs and "cdfa" not in ran:
+            missing = [n for n in panel.EXTFS_FILES if n not in here]
+            if missing:
+                raise SystemExit(
+                    "installer: installing MFS File Access moved %s out of "
+                    "the %s -- it displaces nothing, and a user who asked "
+                    "to read MFS floppies has just lost CD-ROM support"
+                    % (", ".join(missing), folder))
+            sysfolder = folder_listing(boot, "System Folder")
+            made = [l for l in sysfolder
+                    if l.split(None, 1)[0] == "d"
+                    and l.rstrip().endswith("Extensions (Disabled)")]
+            if made:
+                raise SystemExit(
+                    "installer: installing MFS File Access created %s -- "
+                    "it has no files to put in it" % disabled)
+            print("installer: MFS File Access installed, and Apple's three "
+                  "are untouched in the %s" % folder)
+        else:
+            print("installer: MFS File Access installed")
 
     # ---- and the way back ----
     if "putback" in ran and "shutdown" in ran:

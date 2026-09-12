@@ -1297,7 +1297,19 @@ and what tells you when a new situation is the same shape.
     installer is built. **The second one displaces nothing** — Apple
     shipped no MFS module, which is why that sibling exists — so what
     generalises from this decision is the carrying, and the moving aside
-    is particular to there being one `ToExtFS`. It is
+    is particular to there being one `ToExtFS`.
+
+    *And that sentence had to become a PREDICATE before it was true.*
+    The installer asked "carried, and not the panel", which described
+    exactly one row for exactly one commit; the moment MFS File Access
+    was carried it read the wrong thing, and installing it moved Apple's
+    CD translator aside because the user had asked to read MFS floppies.
+    Displacing is a property of a PACKAGE — `mm_pkg_displaces`, in the
+    core table beside the file names — because what a row says and what
+    the install does must not be able to drift apart. This file was
+    right and the code was not, which is decision 29's failure the other
+    way round: a correct instruction sheet does not enforce anything. It
+    is
     committed rather than fetched per build for the reason `dist/` is:
     the release workflow publishes what is in the tree and does not
     build. The repository's URL lives in the fetch script, which is the

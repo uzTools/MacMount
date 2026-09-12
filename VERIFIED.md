@@ -2439,6 +2439,13 @@ the two modules, data forks empty. A copy that lost a resource fork would leave
 three files the Finder draws and the system loads nothing out of, which
 the window itself would report as a success.
 
+*Superseded, and kept because it happened.* There is no Foreign File
+Access row any more (decision 49), and `--extfs` no longer means "offer
+Apple's disk": it installs Apple's three ON the boot disk, so that a run
+has something to move aside — or, with `--mfs`, something that must be
+left alone. The copy engine that run exercised is the same one; what
+changed is who asks it and for which files.
+
 *That check came out of `panel.py` with the Install button and was nearly
 lost in the move.* It is `installer.py`'s now.
 
@@ -4515,7 +4522,8 @@ one that never greyed it would have left the alert in shot 11, and shot
 
 ## CD File Access installed, Apple's three moved aside, and both put back
 
-`tools/vmac/installer.py --extfs --put-back`, and `--extfs` alone, on
+`tools/vmac/installer.py --extfs --cdfa --put-back`, and
+`--extfs --cdfa`, on
 **System 6.0.8 on a Macintosh Plus at the 1 MB floor** under Mini vMac.
 The boot disk is a stock System and Finder with `MacMount Installer` on
 it and **Apple's three File Access files already in the System Folder**,
@@ -4622,6 +4630,48 @@ The first run of this drew `AppleÕs files will be moved to Ò…Ó` on the
 screen: the Mac Roman quote bytes had been written into the C source as
 UTF-8, so each was two characters. Caught by looking at the photograph,
 which is what the photographs are for.
+
+---
+
+### And the second carried sibling, which must displace NOTHING
+
+`tools/vmac/installer.py --extfs --mfs`, same System and same floor: the
+boot disk has Apple's three installed, and the run presses Install on
+**MFS File Access** instead.
+
+```
+=== System Folder ===
+    f  FNDR/MACS    109177         0 Apr 17  1991  Finder
+    f  INIT/ufox     34692         0 Dec  8  1993  Foreign File Access
+    f  thng/ufox     17699         0 Dec  8  1993  High Sierra File Access
+    f  thng/ufox     18089         0 Mar 28  1994  ISO 9660 File Access
+    f  cdev/MMnt     68116         0                MacMount
+    f  INIT/MFSA      9168         0                MFS File Access
+    f  ZSYS/MACS   1221287       860                System
+```
+
+`INIT`/`MFSA` and **9168 bytes of resource fork**, which is
+`vendor/MFSFileAccess.bin`'s own header. And the result is the four lines
+ABOVE it: **Apple's three are where they were**, with the dates they were
+written with, and there is no `Extensions (Disabled)` on the disk at all.
+
+*This run exists because the opposite happened.* The installer asked
+"carried, and not the panel" before deciding to move Apple's aside, which
+named exactly one package for exactly one commit; the moment MFS File
+Access was carried it named that too. Installing it took Apple's CD
+translator out of the System Folder, and the row's facts line said so —
+about files the user had not selected, on a machine where they had asked
+to read MFS floppies. `CLAUDE.md` had said "the second one displaces
+nothing" since the day before; nothing enforced it.
+
+So displacing is `mm_pkg_displaces` now, in the core table beside the
+file names, and the photographs are the other half of this: the MFS row
+reads `1 file. Carried in this installer.` with no sentence about Apple's
+in it, and the report after Install is `Installed. Restart to use it.`
+and nothing more.
+(`/tmp/mm-mfs/panel-installer-sys6-05-mfs-selected.png` and `-06-`.)
+
+---
 
 **What this run does NOT say.** No disc was mounted afterwards, because
 that needs a restart the harness does not do, and the sibling's own

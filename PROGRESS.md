@@ -4524,3 +4524,59 @@ reaches any of this. `./ci.sh` green, 950538 checks.
 through either carried sibling on any machine, and no physical Macintosh
 has run the installer. The sibling itself is a beta measured under
 emulation only.
+
+## M99 — displacing is a property of the package, not of being carried
+
+M98 carried a second sibling and M97's installer moved somebody else's
+files for it. Between them was a predicate that had been right once:
+`mm_pkg_is_carried(pkg) && !mm_pkg_is_panel(pkg)`, which named CD File
+Access and nothing else — for exactly one commit.
+
+**What it did.** Installing **MFS File Access** on a machine with Apple's
+translator moved Foreign File Access, ISO 9660 File Access and High
+Sierra File Access into `Extensions (Disabled)`. A user who asked to read
+MFS floppies lost CD-ROM support, and the row's facts line told them so in
+a sentence about a package they had not selected. Put Back on that row
+would then have moved Apple's three back OUT, undoing a CD File Access
+install made deliberately. Four sites, one wrong question.
+
+`CLAUDE.md` decision 49 already said "The second one displaces nothing."
+It had said so since the day before. **A correct instruction sheet
+enforces nothing** — decision 29's failure the other way round, and the
+reason this is a predicate rather than a paragraph.
+
+*The fix is a third question in the core table.* `mm_pkg_displaces`, true
+for CD File Access alone, beside the file names for the reason they are
+there: what a row SAYS and what the install DOES must not be able to
+drift apart. What decides it is not ours — it is whether **Apple shipped
+a rival for the same hook**. There is one `ToExtFS` holding one address,
+Apple's translator is in it, and the Start Manager loads in catalog
+order, so CD File Access can only be in front if Apple's moves. Apple
+never shipped an MFS module for the File System Manager — which is the
+whole reason that sibling exists — and the File System Manager holds a
+LIST. Nothing is in its way and nothing has to move.
+
+*And the button stopped over-promising.* "Put Back" names the second half
+— Apple's files coming out of `Extensions (Disabled)` — and on a row that
+displaced nothing there is no second half. That row says **Remove**.
+
+*The harness was stale from the same commit and would have clicked the
+wrong rows.* `CARRIED` was 3 against a table of 4, and the `PKG_*`
+constants still had Apple's drag module before MFS. Every click below the
+divider would have landed one row off, and every photograph of the run
+would have agreed with it. Both are read out of `include/macmount.h` and
+`src/mm_text.c` at startup now, and the check was made to go red before
+it was believed.
+
+**Run on a Macintosh Plus at the 1 MB floor**, System 6.0.8, on a boot
+disk carrying Apple's three: MFS File Access installed as `INIT`/`MFSA`
+with 9168 bytes of resource fork — `vendor/MFSFileAccess.bin`'s own
+header — and **Apple's three still in the System Folder with their 1993
+and 1994 dates**, no `Extensions (Disabled)` anywhere on the disk. The
+row's facts line carries no sentence about Apple's and neither does the
+report. `VERIFIED.md` has the listing.
+
+*Cost:* nothing resident. The driver is unchanged, byte for byte, for the
+sixth milestone running. `./ci.sh` green, 950546 checks, of which the new
+ones assert both directions — CD File Access displaces, MFS File Access
+does not, and exactly one package in the table does.

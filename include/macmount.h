@@ -715,6 +715,19 @@ const char *mm_pkg_note(uint16_t pkg);
 int mm_pkg_is_carried(uint16_t pkg);
 int mm_pkg_is_panel(uint16_t pkg);
 
+/*
+ * And a third question, which is NOT either of those two: does
+ * installing this package take somebody else's files out of the way?
+ *
+ * True for CD File Access alone.  It was "carried and not the panel"
+ * while that described one row; the moment a second sibling was carried
+ * (MFS File Access) that read the wrong thing, and the installer would
+ * have moved Apple's CD translator aside because the user asked to read
+ * MFS floppies.  What decides it is whether Apple shipped a rival for
+ * the same hook — see mm_pkg_displaces in mm_text.c.
+ */
+int mm_pkg_displaces(uint16_t pkg);
+
 const char *mm_pkg_title(uint16_t pkg);
 const char *mm_pkg_what(uint16_t pkg);
 const char *mm_pkg_file_name(uint16_t pkg, uint16_t index);

@@ -470,6 +470,45 @@ void test_text(void)
            replaced outright.  MFS File Access is the second row of that
            kind, and the only thing that moved it there was getting a
            release to pin. */
+        /*
+         * ---- who displaces, which is NOT who is carried ----
+         *
+         * These were the same set for exactly one commit, and the
+         * installer read one for the other: with MFS File Access carried
+         * too, installing it moved Apple's CD translator into
+         * Extensions (Disabled) and said so in the row's facts line.  A
+         * user who asked to read MFS floppies lost CD-ROM support and
+         * was told about files they had not selected.
+         *
+         * So it is asked of the TABLE, and asked here in both
+         * directions: CD File Access displaces because Apple shipped a
+         * rival for the one hook, MFS File Access does not because Apple
+         * never shipped one.  The `<=` walk catches a third carried
+         * sibling being added and quietly inheriting the wrong answer.
+         */
+        CHECK(mm_pkg_displaces((uint16_t)kMMPkgCDFileAccess));
+        CHECK(!mm_pkg_displaces((uint16_t)kMMPkgMFSFileAccess));
+        CHECK(!mm_pkg_displaces((uint16_t)kMMPkgMacMount));
+        CHECK(!mm_pkg_displaces((uint16_t)kMMPkgMacMountDrag));
+        CHECK(!mm_pkg_displaces((uint16_t)kMMPkgDragAndDrop));
+        CHECK(!mm_pkg_displaces((uint16_t)kMMPkgCount));
+        {
+            int pk, nDisp = 0;
+
+            for (pk = 0; pk < (int)kMMPkgCount; pk++) {
+                if (mm_pkg_displaces((uint16_t)pk))
+                    nDisp++;
+                /* Displacing is a property of a package we CARRY: a row
+                   whose file comes off a disk of the user's has no
+                   business moving somebody else's files. */
+                if (mm_pkg_displaces((uint16_t)pk))
+                    CHECK(mm_pkg_is_carried((uint16_t)pk));
+            }
+            /* One, and the day it is two the sentence in chooser_facts
+               has to name WHICH files rather than saying "Apple's". */
+            CHECK_EQ(nDisp, 1);
+        }
+
         CHECK(mm_pkg_is_carried((uint16_t)kMMPkgCDFileAccess));
         CHECK(!mm_pkg_is_panel((uint16_t)kMMPkgCDFileAccess));
         CHECK(mm_pkg_is_carried((uint16_t)kMMPkgMFSFileAccess));
