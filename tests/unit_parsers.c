@@ -2069,3 +2069,226 @@ void test_cue(void)
         }
     }
 }
+
+/*
+ * The table of contents, which is the one thing here whose reader is
+ * somebody else's program.
+ *
+ * Every number is checked against what a drive would have said rather
+ * than against what this function computed: the 150-frame offset, BCD in
+ * all four bytes, a pregap moving everything behind it, and bit 2 of the
+ * control byte.  A test that only re-stated the arithmetic could not
+ * have gone red (decision 24).
+ */
+void test_cue_toc(void)
+{
+    MMCueSheet sheet;
+    MMDiscTOC  toc;
+    uint32_t   sectors[MM_MAX_CUE_FILES];
+    uint16_t   i;
+
+    for (i = 0; i < MM_MAX_CUE_FILES; i++)
+        sectors[i] = 0u;
+
+    /* An ordinary audio disc: one file, three tracks, no pregap. */
+    {
+        static const char text[] =
+            "FILE \"disc.bin\" BINARY\n"
+            "  TRACK 01 AUDIO\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 03:20:25\n"
+            "  TRACK 03 AUDIO\n"
+            "    INDEX 01 07:41:50\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        sectors[0] = 10u * 60u * 75u;          /* ten minutes of disc */
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMOk);
+
+        CHECK_EQ(toc.count, 3);
+        CHECK_EQ(toc.firstTrack, 1);
+        CHECK_EQ(toc.lastTrack, 3);
+
+        /*
+         * TRACK 1 STARTS AT 00:02:00 AND NOT AT 00:00:00.  The sheet
+         * counts from the volume and a drive counts from the lead-in,
+         * and the two are 150 frames apart.  This is the assertion that
+         * fails if the offset is ever dropped.
+         */
+        CHECK_EQ(toc.track[0].min, 0x00);
+        CHECK_EQ(toc.track[0].sec, 0x02);
+        CHECK_EQ(toc.track[0].frame, 0x00);
+
+        /* 03:20:25 is 15025 frames; +150 is 15175 = 3:22:25. */
+        CHECK_EQ(toc.track[1].min, 0x03);
+        CHECK_EQ(toc.track[1].sec, 0x22);
+        CHECK_EQ(toc.track[1].frame, 0x25);
+
+        /* 07:41:50 is 34625; +150 is 34775 = 7:43:50. */
+        CHECK_EQ(toc.track[2].min, 0x07);
+        CHECK_EQ(toc.track[2].sec, 0x43);
+        CHECK_EQ(toc.track[2].frame, 0x50);
+
+        /* Ten minutes of sectors, two seconds on: 10:02:00. */
+        CHECK_EQ(toc.leadOut.min, 0x10);
+        CHECK_EQ(toc.leadOut.sec, 0x02);
+        CHECK_EQ(toc.leadOut.frame, 0x00);
+
+        /* Audio, every one of them: bit 2 clear. */
+        for (i = 0; i < 3; i++)
+            CHECK_EQ(toc.track[i].control & 0x04u, 0);
+    }
+
+    /*
+     * BCD IS NOT THE NUMBER.  Fifty-nine seconds is $59 and not 59, and
+     * a table that stored the binary would read as 35 seconds in
+     * somebody else's program.  59:74 is also every digit of a BCD byte
+     * at its largest.
+     */
+    {
+        static const char text[] =
+            "FILE \"disc.bin\" BINARY\n"
+            "  TRACK 01 AUDIO\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 59:57:74\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        sectors[0] = 60u * 60u * 75u;
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMOk);
+        /* 59:57:74 is 269849 frames; +150 is 269999 = 59:59:74. */
+        CHECK_EQ(toc.track[1].min, 0x59);
+        CHECK_EQ(toc.track[1].sec, 0x59);
+        CHECK_EQ(toc.track[1].frame, 0x74);
+    }
+
+    /*
+     * A MIXED-MODE DISC, which is the case the control byte exists for:
+     * a translator that presented the data track as a piece of music
+     * would hand somebody a file of noise.
+     */
+    {
+        static const char text[] =
+            "FILE \"disc.bin\" BINARY\n"
+            "  TRACK 01 MODE1/2352\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 00 04:58:00\n"
+            "    INDEX 01 05:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        sectors[0] = 8u * 60u * 75u;
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMOk);
+        CHECK_EQ(toc.track[0].control & 0x04u, 0x04u);
+        CHECK_EQ(toc.track[1].control & 0x04u, 0x00u);
+        /*
+         * And the address is INDEX 01, the track's own start, not the
+         * INDEX 00 pregap in front of it: 05:00:00 is 22500, +150 is
+         * 22650 = 5:02:00.
+         */
+        CHECK_EQ(toc.track[1].min, 0x05);
+        CHECK_EQ(toc.track[1].sec, 0x02);
+        CHECK_EQ(toc.track[1].frame, 0x00);
+    }
+
+    /*
+     * A PREGAP IS A HOLE IN THE FILE AND NOT IN THE DISC, so every
+     * address behind it moves by 150 (decision 48).  Without that the
+     * second track is announced two seconds early and everything a
+     * player does with it is two seconds out.
+     */
+    {
+        static const char text[] =
+            "FILE \"disc.bin\" BINARY\n"
+            "  TRACK 01 AUDIO\n"
+            "    INDEX 01 00:00:00\n"
+            "  TRACK 02 AUDIO\n"
+            "    PREGAP 00:02:00\n"
+            "    INDEX 01 03:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        sectors[0] = 6u * 60u * 75u;
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMOk);
+        /* 03:00:00 is 13500, plus 150 of hole, plus 150 of offset. */
+        CHECK_EQ(toc.track[1].min, 0x03);
+        CHECK_EQ(toc.track[1].sec, 0x04);
+        CHECK_EQ(toc.track[1].frame, 0x00);
+    }
+
+    /*
+     * A LENGTH THAT IS NOT KNOWN IS REFUSED, not guessed.  Nothing says
+     * where the disc stops, so there is no lead-out, and a table of
+     * contents without one describes a disc that never ends.
+     */
+    {
+        static const char text[] =
+            "FILE \"disc.bin\" BINARY\n"
+            "  TRACK 01 AUDIO\n"
+            "    INDEX 01 00:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        CHECK_EQ(mm_cue_toc(&sheet, NULL, 0, &toc), kMMErrUnsupported);
+    }
+
+    /*
+     * TWO FILES, and the second one's tracks are placed by the first
+     * one's length.  A rip that is one file per track is the ordinary
+     * way a mixed-mode disc arrives (decision 48).
+     */
+    {
+        static const char text[] =
+            "FILE \"one.bin\" BINARY\n"
+            "  TRACK 01 AUDIO\n"
+            "    INDEX 01 00:00:00\n"
+            "FILE \"two.bin\" BINARY\n"
+            "  TRACK 02 AUDIO\n"
+            "    INDEX 01 00:00:00\n";
+
+        CHECK_EQ(mm_cue_parse(text, (uint32_t)(sizeof text - 1u), &sheet),
+                 kMMOk);
+        sectors[0] = 3u * 60u * 75u;       /* three minutes */
+        sectors[1] = 2u * 60u * 75u;
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 2, &toc), kMMOk);
+        CHECK_EQ(toc.track[1].min, 0x03);
+        CHECK_EQ(toc.track[1].sec, 0x02);
+        CHECK_EQ(toc.leadOut.min, 0x05);
+        CHECK_EQ(toc.leadOut.sec, 0x02);
+
+        /* And with the first file's length unknown, the second track
+           cannot be placed at all -- so it is not. */
+        sectors[0] = 0u;
+        CHECK_EQ(mm_cue_toc(&sheet, sectors, 2, &toc), kMMErrUnsupported);
+        sectors[0] = 3u * 60u * 75u;
+    }
+
+    /*
+     * NINETY-NINE TRACKS, which is MM_MAX_TRACKS and the largest disc
+     * there is -- and the real sheet that says so is the one in the
+     * corpus.  What is checked here is that the last entry is filled and
+     * the count is the disc's, since a table that stopped short would
+     * hand a player a disc with tracks missing from the end.
+     */
+    if (fixture_exists("real/Kouichi Okamoto - Random.cue")) {
+        uint32_t len;
+        uint8_t *text = fixture_load("real/Kouichi Okamoto - Random.cue",
+                                     &len);
+
+        if (text) {
+            CHECK_EQ(mm_cue_parse((const char *)text, len, &sheet), kMMOk);
+            CHECK_EQ(sheet.trackCount, 99);
+            CHECK_EQ(sheet.truncated, 0);
+            sectors[0] = 74u * 60u * 75u;
+            CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMOk);
+            CHECK_EQ(toc.count, 99);
+            CHECK_EQ(toc.firstTrack, 1);
+            CHECK_EQ(toc.lastTrack, 99);
+            CHECK(toc.track[98].min != 0u || toc.track[98].sec != 0u);
+            free(text);
+        }
+    }
+}

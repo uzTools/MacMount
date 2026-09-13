@@ -146,6 +146,7 @@ void test_dart_rle(void);
 void test_macbinary(void);
 void test_apm(void);
 void test_cue(void);
+void test_cue_toc(void);
 void test_map(void);
 void test_map_window(void);
 void test_pool(void);

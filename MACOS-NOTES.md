@@ -1850,6 +1850,40 @@ cannot claim an ISO". `probe.py --stock-extfs` keeps the stub out and
 installs nothing, which is the only combination that asks what the System
 itself has.
 
+### A CD drive's table of contents is Control csCode 100, and its entries are four bytes of BCD
+
+*Found in:* `Audio CD Access` 5.1, 19 June 1995, off the System 7.5.3
+disk image — resource `NCOD` 128, disassembled with Retro68's `objdump`,
+the method the ISO modules' validator was read with. **Not run.**
+
+A driver that presents a disc has to answer this or the audio half of
+Apple's CD-ROM stack cannot see the disc at all. It is **one** call —
+`_Control`, `csCode 100`, on the drive's own driver refNum with the
+drive number in `ioVRefNum` — and `csParam[0]` carries a *type* in and
+an answer back:
+
+| type | in | back, in `csParam` |
+|---|---|---|
+| 1 | — | `[0]` = first track BCD in the high byte, last track BCD in the low |
+| 2 | — | `[0]` = the lead-out's minutes and seconds, BCD, the same way |
+| 3 | `[1..2]` a buffer, `[3]` its length, `[4]` the track to start at | the buffer, **four bytes a track** |
+| 5 | the track number | `[1]` low byte = its control field, `[3]` high byte = ADR |
+
+A type 3 entry is `control | minute | second | frame`, the last three
+BCD, and **bit 2 of the control byte is the whole of what says data or
+audio** — Apple's module walks the array with a stride of 4, tests
+`& 4`, and refuses the disc outright when every track has it set,
+because a disc with no audio on it is somebody else's.
+
+*The numbers are BCD and nothing converts them for you.* `$59` is 59,
+not 89, in every one of the four bytes, and a track count is computed
+as `last − first + 1` **after** both have been converted — so a disc
+whose first track is 1 and last is 12 has `$01` and `$12` in that word.
+
+*Symptom:* an audio disc that no translator will claim, or a track list
+that stops at the tenth track.
+*Where:* `driver/mm_drvr.c`.
+
 ### An extension goes in a different folder on 6 and on 7, and the trap says which
 
 *Found on:* System 6.0.8 and System 7.0.1 — both halves run.

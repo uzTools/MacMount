@@ -2631,6 +2631,75 @@ MMStatus mm_cue_close_file(MMCueSheet *sheet, uint16_t fileIndex,
                            uint32_t fileBytes, uint16_t sectorSize);
 
 /*
+ * A DISC'S TABLE OF CONTENTS, in the shape a CD drive's driver hands one
+ * back — which is the shape it is in because it is not read by us.
+ *
+ * A drive answers `_Control` csCode 100 and gives four bytes a track: a
+ * control byte whose bit 2 says data rather than audio, and the track's
+ * own address on the disc as BCD minutes, seconds and frames.  Apple's
+ * `Audio CD Access` is what reads it, that is the only call it makes,
+ * and MACOS-NOTES.md has the layout read out of the module.
+ *
+ * It is here rather than in the driver because it is arithmetic — BCD,
+ * a 75-frame second, the 150-frame offset between a logical block and
+ * the address printed on the disc — and arithmetic is testable on the
+ * host.  The driver stores it and hands it back and does none of it.
+ *
+ * The numbers are BCD in this structure and not on the way in: what
+ * fills it converts once, so that nothing in driver context divides.
+ */
+typedef struct {
+    uint8_t control;      /* bit 2 set: a data track.  See mm_cue_toc  */
+    uint8_t min;          /* the track's address on the DISC, BCD, and */
+    uint8_t sec;          /* 150 frames in front of its logical block  */
+    uint8_t frame;
+} MMTocEntry;
+
+/*
+ * The whole of what a drive can be asked, which is four questions and
+ * not a file system: where the tracks start, which are audio, what the
+ * first and last are numbered, and where the disc stops.
+ *
+ * `firstTrack` and `lastTrack` are BINARY here and BCD on the wire;
+ * converting at the edge is what keeps the count arithmetic
+ * (`last - first + 1`) out of the one place that must not get it wrong.
+ */
+typedef struct {
+    uint8_t    firstTrack;      /* 1..99, binary                        */
+    uint8_t    lastTrack;
+    MMTocEntry leadOut;         /* where the last track stops           */
+    uint16_t   count;           /* how many of track[] are filled       */
+    MMTocEntry track[MM_MAX_TRACKS];
+} MMDiscTOC;
+
+/*
+ * Compile a cue sheet into the table of contents the disc it describes
+ * would have had.
+ *
+ * `fileSectors` is how long each FILE is, in sectors of its own track's
+ * size, and it is wanted for one reason: a track's sector numbers in a
+ * sheet are relative to the file it is in, and a disc's are not.  With
+ * every track in one file — which is how an audio CD is ripped, and the
+ * only way a 99-track one can be, since MM_MAX_CUE_FILES is 20 — the two
+ * are the same and only the last entry needs a length at all.
+ *
+ * An entry of 0 means "this file's length is not known".  One that is
+ * needed and not known is kMMErrUnsupported rather than a guess: every
+ * address behind it would be wrong, which is decision 19 arriving in a
+ * table of contents.
+ *
+ * A PREGAP is counted in, for decision 48's reason and by its
+ * arithmetic — it is sectors that are on the disc and in no file, so
+ * every address behind one moves by it.
+ *
+ * kMMErrRange       the disc is longer than 99:59:74, which BCD cannot
+ *                   say and no real disc is
+ * kMMErrCorrupt     the sheet's tracks are not in ascending disc order
+ */
+MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
+                    uint16_t fileCount, MMDiscTOC *out);
+
+/*
  * What the interface says about the tracks: "1 data, 2-9 audio, 41:07".
  *
  * In the core, and not in the panel that shows it, for the same reason

@@ -861,3 +861,154 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
 
     mm_tracks_text(&census, buf, len);
 }
+
+/* ------------------------------------------------------------------ */
+/* The table of contents                                              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The 150 frames between a logical block and the address on the disc.
+ *
+ * Sector 0 of a disc is two seconds in, because the lead-in is
+ * addressed too and a drive counts from the start of it.  Every sheet
+ * here counts from the volume's first sector instead, so this is the
+ * one place the two meet.
+ */
+#define CUE_MSF_OFFSET 150u
+
+/* BCD, and a refusal above 99 rather than the wrong digit below it. */
+static int cue_bcd(uint32_t v, uint8_t *out)
+{
+    if (v > 99u)
+        return 0;
+    *out = (uint8_t)(((v / 10u) << 4) | (v % 10u));
+    return 1;
+}
+
+/* A logical block to the address a drive would print for it. */
+static MMStatus cue_msf(uint32_t lba, MMTocEntry *e)
+{
+    uint32_t frames = lba + CUE_MSF_OFFSET;
+    uint32_t m, s, f;
+
+    m = frames / (CUE_SECTORS_PER_SECOND * CUE_SECONDS_PER_MINUTE);
+    s = (frames / CUE_SECTORS_PER_SECOND) % CUE_SECONDS_PER_MINUTE;
+    f = frames % CUE_SECTORS_PER_SECOND;
+
+    if (!cue_bcd(m, &e->min) || !cue_bcd(s, &e->sec) || !cue_bcd(f, &e->frame))
+        return kMMErrRange;
+    return kMMOk;
+}
+
+MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
+                    uint16_t fileCount, MMDiscTOC *out)
+{
+    uint32_t base[MM_MAX_CUE_FILES];
+    uint32_t holes = 0, end = 0, prev = 0;
+    uint16_t i;
+    int      haveEnd = 0;
+
+    if (!sheet || !out)
+        return kMMErrParam;
+    if (sheet->trackCount == 0u)
+        return kMMErrNotFound;
+
+    mm_zero(out, (uint32_t)sizeof *out);
+
+    /*
+     * Where each FILE begins on the disc, which is every earlier file's
+     * length added up.  A file whose length is not known leaves every
+     * base behind it unknown too, and a track that lands in one of those
+     * is refused below rather than placed approximately.
+     */
+    for (i = 0; i < MM_MAX_CUE_FILES; i++)
+        base[i] = 0u;
+    {
+        uint32_t run = 0;
+        int      known = 1;
+
+        for (i = 0; i < MM_MAX_CUE_FILES; i++) {
+            base[i] = known ? run : 0xFFFFFFFFu;
+            if (!known)
+                continue;
+            if (fileSectors == NULL || i >= fileCount || fileSectors[i] == 0u) {
+                known = 0;          /* everything past here is unplaceable */
+                continue;
+            }
+            run += fileSectors[i];
+        }
+    }
+
+    for (i = 0; i < sheet->trackCount; i++) {
+        const MMCueTrack *t = &sheet->track[i];
+        uint32_t          lba;
+        MMTocEntry       *e = &out->track[i];
+
+        if (t->fileIndex >= MM_MAX_CUE_FILES)
+            return kMMErrUnsupported;
+        if (base[t->fileIndex] == 0xFFFFFFFFu)
+            return kMMErrUnsupported;
+
+        /*
+         * A PREGAP is sectors the disc has and the rip has not, so it
+         * moves this track and every one behind it (decision 48).  It is
+         * declared in front of the track it belongs to, which is why it
+         * is added before the address is taken and not after.
+         */
+        holes += t->pregapSectors;
+
+        lba = base[t->fileIndex] + holes + t->indexSector;
+
+        /*
+         * Ascending, and checked rather than assumed: a sheet whose
+         * tracks are out of order would produce a table a drive could
+         * never have produced, and a translator reading it would present
+         * somebody a disc that plays backwards from the middle.
+         */
+        if (i > 0u && lba <= prev)
+            return kMMErrCorrupt;
+        prev = lba;
+
+        if (cue_msf(lba, e) != kMMOk)
+            return kMMErrRange;
+
+        /*
+         * Bit 2 is the whole of what Apple's module reads.  The high
+         * nibble is the address-mode field, which is 1 on every disc
+         * whose table of contents holds positions, and which nothing
+         * measurable here depends on.
+         */
+        e->control = (uint8_t)(0x10u |
+                     ((t->mode != kMMTrackAudio && t->mode != kMMTrackUnknown)
+                      ? 0x04u : 0x00u));
+
+        if (t->sectorCount != 0u) {
+            end     = lba + t->sectorCount;
+            haveEnd = 1;
+        } else if (base[t->fileIndex] != 0xFFFFFFFFu &&
+                   fileSectors != NULL && t->fileIndex < fileCount &&
+                   fileSectors[t->fileIndex] != 0u) {
+            /* The last track of its file runs to the end of that file. */
+            end     = base[t->fileIndex] + holes + fileSectors[t->fileIndex];
+            haveEnd = 1;
+        } else {
+            haveEnd = 0;
+        }
+
+        out->count++;
+    }
+
+    if (!haveEnd)
+        return kMMErrUnsupported;
+
+    out->firstTrack = sheet->track[0].number;
+    out->lastTrack  = sheet->track[sheet->trackCount - 1u].number;
+    if (out->firstTrack == 0u || out->lastTrack < out->firstTrack)
+        return kMMErrCorrupt;
+
+    if (cue_msf(end, &out->leadOut) != kMMOk)
+        return kMMErrRange;
+    out->leadOut.control = 0x10u;
+
+    return kMMOk;
+}

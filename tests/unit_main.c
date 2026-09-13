@@ -246,6 +246,7 @@ static const struct TestCase kTests[] = {
     { "macbinary",  test_macbinary  },
     { "apm",        test_apm        },
     { "cue",        test_cue         },
+    { "cuetoc",     test_cue_toc    },
     { "map",        test_map        },
     { "window",     test_map_window },
     { "pool",       test_pool       },
