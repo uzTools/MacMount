@@ -1025,6 +1025,24 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
         pcat(out, mm_wrapper_text(info->wrapper));
         pcat(out, ", ");
     }
+    /*
+     * AN AUDIO CD SAYS SO, and does not say what it has not got.
+     *
+     * Every other row is "container, file system, size", and two of
+     * those three are wrong here: the container is whatever framing the
+     * frames were ripped in, which tells nobody anything about a disc
+     * with no volume on it, and the file system is kMMFSUnknown --
+     * which mm_filesystem_text says as "unknown", a word that reads as
+     * a failure on the one disc where the absence is the answer.  The
+     * track sentence under the row is what carries the rest ("1-99
+     * audio, 74:12"), so the size is all that is wanted beside it.
+     */
+    if (info->audioDisc) {
+        pcat(out, "Audio CD, ");
+        pcatsize(out, pan->cap.composed.totalBytes);
+        return;
+    }
+
     pcat(out, mm_container_text(info->container));
     pcat(out, ", ");
     pcat(out, mm_filesystem_text(info->fs));
@@ -3278,7 +3296,7 @@ static void do_mount(MMPanel *pan, short index)
     writable = (Boolean)(r->fileLocked == 0 &&
                          panel_denial(pan) == kMMWriteOk);
 
-    err = mm_mac_mount(&pan->cap, pan->drvrRef, writable,
+    err = mm_mac_mount(&pan->cap, &pan->work.toc, pan->drvrRef, writable,
                        &pan->spec, &drive, &vol);
     if (err != noErr) {
         mm_mac_capture_close(&pan->cap);

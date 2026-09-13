@@ -2176,7 +2176,8 @@ static void probe_report_capture(MMCapture *cap, MMMacWork *work)
  * Manager makes of it, a file read back out, and the driver's own
  * asynchronous path.
  */
-static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
+static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
+                                 const MMDevice *dev,
                                  uint8_t *bounce, uint32_t bounceLen)
 {
     static MMMountSpec  spec;
@@ -2234,7 +2235,7 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
          * that returns extFSErr is a volume nobody claims.
          */
         gExtFSCalls = -1;
-        e = mm_mac_mount(cap, drvrRef, false, &spec,
+        e = mm_mac_mount(cap, toc, drvrRef, false, &spec,
                          &driveNum, &volRef);
     } else {
         Ptr savedExtFS = LMGetToExtFS();
@@ -2248,7 +2249,7 @@ static void probe_mount_and_read(MMCapture *cap, const MMDevice *dev,
          * (decision 1: read-only is the default, and opting out is
          * explicit).
          */
-        e = mm_mac_mount(cap, drvrRef, false, &spec,
+        e = mm_mac_mount(cap, toc, drvrRef, false, &spec,
                          &driveNum, &volRef);
 
         LMSetToExtFS(savedExtFS);
@@ -2470,7 +2471,7 @@ static void run(void)
 
     /* ---- and now mount it ---- */
 
-    probe_mount_and_read(&cap, &dev, bounce, sizeof(bounce));
+    probe_mount_and_read(&cap, &work.toc, &dev, bounce, sizeof(bounce));
 
     /*
      * Both of these are skipped when the volume is being left up: the

@@ -1042,3 +1042,23 @@ MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
 
     return kMMOk;
 }
+
+int mm_cue_audio_disc(const MMCueSheet *sheet)
+{
+    uint16_t i;
+
+    if (sheet == NULL || sheet->trackCount == 0u || sheet->truncated)
+        return 0;
+
+    for (i = 0; i < sheet->trackCount; i++) {
+        /*
+         * kMMTrackUnknown counts against it as much as a data track
+         * does.  A sheet naming a mode nothing here recognises may be
+         * describing a disc with a volume on it, and calling that an
+         * audio CD would be the wrong answer said confidently.
+         */
+        if (sheet->track[i].mode != kMMTrackAudio)
+            return 0;
+    }
+    return 1;
+}

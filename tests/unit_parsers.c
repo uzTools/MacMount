@@ -2278,6 +2278,44 @@ void test_cue_toc(void)
     }
 
     /*
+     * THE FIXTURE THE MACHINE RUNS, compiled here so that what the
+     * emulator is handed has been checked somewhere a failure prints a
+     * line rather than drawing a screen.  Five tracks of forty sectors
+     * in one file, 470400 bytes of it.
+     */
+    if (fixture_exists("cd_audio_only.cue")) {
+        uint32_t len;
+        uint8_t *text = fixture_load("cd_audio_only.cue", &len);
+
+        if (text) {
+            CHECK_EQ(mm_cue_parse((const char *)text, len, &sheet), kMMOk);
+            CHECK_EQ(sheet.trackCount, 5);
+            CHECK(mm_cue_audio_disc(&sheet));
+            /* The first file is named, which is what says there is
+               something here to open. */
+            CHECK_EQ(sheet.namedFiles, 1);
+
+            sectors[0] = 470400uL / 2352uL;          /* 200 */
+            CHECK_EQ(mm_cue_toc(&sheet, sectors, 1, &toc), kMMOk);
+            CHECK_EQ(toc.count, 5);
+            CHECK_EQ(toc.firstTrack, 1);
+            CHECK_EQ(toc.lastTrack, 5);
+            /* Track 1 at sector 0 is 00:02:00, and track 2 at 40 is
+               forty frames later. */
+            CHECK_EQ(toc.track[0].min, 0x00);
+            CHECK_EQ(toc.track[0].sec, 0x02);
+            CHECK_EQ(toc.track[0].frame, 0x00);
+            CHECK_EQ(toc.track[1].sec, 0x02);
+            CHECK_EQ(toc.track[1].frame, 0x40);
+            /* 200 sectors is 2 seconds 50 frames, plus the offset. */
+            CHECK_EQ(toc.leadOut.min, 0x00);
+            CHECK_EQ(toc.leadOut.sec, 0x04);
+            CHECK_EQ(toc.leadOut.frame, 0x50);
+            free(text);
+        }
+    }
+
+    /*
      * NINETY-NINE TRACKS, which is MM_MAX_TRACKS and the largest disc
      * there is -- and the real sheet that says so is the one in the
      * corpus.  What is checked here is that the last entry is filled and

@@ -1692,6 +1692,28 @@ def main():
         ]),
     ]))
 
+    # 2a. AN AUDIO DISC, with no data track anywhere on it.  There is
+    #     nothing in these bytes for detection to find and there never
+    #     will be: an audio CD has no volume descriptor and no master
+    #     directory block, which is why the sheet is the only way in and
+    #     why what gets mounted is the drive rather than a volume.
+    #
+    #     Five tracks rather than two, because the table of contents is
+    #     what this fixture is for and a two-entry table would not show
+    #     an address accumulating.  The pregap in front of track 2 is
+    #     one the rip KEPT -- bytes of the file, an INDEX 00 -- so every
+    #     address behind it is still the file's own.
+    audio_only_len = 40
+    audio_only = b"".join(audio_sectors(audio_only_len, f)
+                          for f in (261.6, 293.7, 329.6, 349.2, 392.0))
+    write(out_dir, "cd_audio_only.bin", audio_only)
+    write(out_dir, "cd_audio_only.cue", cue_sheet([
+        ("cd_audio_only.bin", [
+            (n + 1, "AUDIO", None, n * audio_only_len)
+            for n in range(5)
+        ]),
+    ]))
+
     # 3. One file per track, which is how most rippers write a mixed-mode
     #    disc.  The data file is a plain single-track binary and mounts
     #    with or without the sheet; what the sheet adds is knowing that

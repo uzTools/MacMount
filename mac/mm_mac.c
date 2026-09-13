@@ -1854,6 +1854,118 @@ static MMStatus gather_cue_files(MMCapture *cap, MMMacWork *work,
     return gather_rest(cap, work, hv, dev, geom, route);
 }
 
+/*
+ * What an audio disc's capture says about it.
+ *
+ * There is no container to detect and no file system to find, so this
+ * fills in what those two would have: a flat window over the file, the
+ * absence stated rather than implied (`audioDisc`), and the sentence
+ * the panel puts under the row.
+ *
+ * And the table of contents, which is the only thing here anybody else
+ * will read.  It is compiled into the CALLER'S working memory rather
+ * than into the capture: a row holds no capture (decision 40) and an
+ * MMCapture is copied at every visit, so four hundred bytes of track
+ * addresses in one would be paid per row and per copy for a disc almost
+ * nobody has.  It lives as long as the capture does, which is what the
+ * mount needs (decision 42).
+ *
+ * THE WINDOW IS ROUNDED DOWN to a whole number of 512-byte blocks,
+ * which is a drive queue entry's unit, and that is not decision 19's
+ * truncation: what is dropped is up to 511 bytes at the end of the last
+ * frame of a disc whose frames nothing reads.  A VOLUME that did not
+ * fit its window would still be refused, and there is no volume.
+ */
+static MMStatus capture_audio_disc(MMCapture *cap, MMCueSheet *sheet,
+                                   uint16_t fileIndex, MMDiscTOC *toc)
+{
+    uint32_t sectors[MM_MAX_CUE_FILES];
+    uint32_t start, bytes;
+    uint16_t i;
+    MMStatus st;
+
+    /*
+     * Where this file's first track begins, which is byte zero of almost
+     * every rip and is asked rather than assumed: a sheet may put a
+     * pregap the rip KEPT in front of track 1, and the disc's first frame
+     * is then not the file's first byte.
+     */
+    start = 0;
+    for (i = 0; i < sheet->trackCount; i++) {
+        if (sheet->track[i].fileIndex == fileIndex) {
+            start = sheet->track[i].indexSector * 2352uL;
+            break;
+        }
+    }
+    if (start >= cap->fileBytes)
+        return kMMErrRange;
+
+    bytes = ((cap->fileBytes - start) / MM_VBLOCK_BYTES) * MM_VBLOCK_BYTES;
+    if (bytes == 0u)
+        return kMMErrRange;
+
+    /*
+     * The last track of this file runs to the end of it, and only now is
+     * there a size to say how long that is -- which is what gives the
+     * disc a running time and the table of contents a lead-out.
+     */
+    (void)mm_cue_close_file(sheet, fileIndex, cap->fileBytes, 2352);
+
+    /*
+     * How long each FILE is, in its own sectors, which is what places a
+     * track on the DISC rather than in its file.  Only the one we
+     * opened is known: the others are not open and their sizes are a
+     * File Manager question this has no business asking twice.  A sheet
+     * whose tracks are spread across files therefore produces no table
+     * and is refused by mm_cue_toc, which is decision 19 -- a disc
+     * addressed from a length nobody knows is a disc read at the wrong
+     * offsets.
+     */
+    for (i = 0; i < MM_MAX_CUE_FILES; i++)
+        sectors[i] = 0u;
+    if (fileIndex < MM_MAX_CUE_FILES)
+        sectors[fileIndex] = (cap->fileBytes - start) / 2352uL;
+
+    st = mm_cue_toc(sheet, sectors, MM_MAX_CUE_FILES, toc);
+    if (st != kMMOk) {
+        /*
+         * The one that has a name is the RIP, not the disc: an audio CD
+         * ripped one file per track is what a user is most likely
+         * holding, and the table cannot be built from it because every
+         * track past the first is placed by a file length nobody here
+         * knows.  Anything else -- a disc longer than BCD can address,
+         * a sheet whose tracks descend -- is a sheet that cannot be
+         * read, and says so.
+         */
+        cap->info.refused = (st == kMMErrUnsupported) ? kMMFormatCueAudio
+                                                      : kMMFormatCueUnreadable;
+        return st;
+    }
+
+    cap->info.container     = kMMContainerRaw;
+    cap->info.wrapper       = kMMWrapperNone;
+    cap->info.fs            = kMMFSUnknown;
+    cap->info.audioDisc     = 1;
+    cap->info.payloadOffset = start;
+    cap->info.payloadBytes  = bytes;
+    cap->info.sectorSize    = 2352;
+    cap->info.dataOffset    = 0;
+    cap->info.dataLength    = 2352;
+    cap->info.fsBytes       = 0;
+
+    /*
+     * Track 0 as the census's starting point, which is not a claim that
+     * it is a data track: mm_cue_summary counts data tracks by their
+     * MODE and there are none, so the sentence comes out without the
+     * data clause at all -- "1-99 audio, 74:12".  What the index is for
+     * is which FILE counts as "here", and track 0 is in the file we
+     * opened.
+     */
+    mm_cue_summary(sheet, 0, 0, cap->tracks, (uint32_t)sizeof cap->tracks);
+    cap->cueState = kMMCueUsed;
+    return kMMOk;
+}
+
 static MMStatus capture_image(short vRefNum, long dirID,
                               ConstStr255Param name, MMMacWork *work,
                               MMCapture *cap, MMCueSheet *sheet,
@@ -2035,7 +2147,28 @@ static MMStatus capture_image(short vRefNum, long dirID,
      * is also what a lone image gets, because that is all there is to go
      * on.
      */
-    if (sheet != 0) {
+    if (sheet != 0 && mm_cue_audio_disc(sheet)) {
+        /*
+         * AN AUDIO CD, WHICH IS A DISC AND NOT A FAILURE.
+         *
+         * Detection is not asked, and there is nothing for it to find:
+         * an audio disc is a table of contents and 2352-byte frames,
+         * with no volume descriptor and no master directory block
+         * anywhere on it.  Asking would cost a read of a file that
+         * cannot answer and would come back "not a recognised disk
+         * image", which is the one thing this is not.
+         *
+         * What is exposed is the DRIVE.  The window is the file, flat,
+         * because an audio frame is its whole payload -- nothing here
+         * reads those bytes and nothing here presents a track
+         * (decision 31); a translator is what puts files in front of
+         * them, which is the division Apple's own stack drew and the
+         * reason the table of contents is the whole of what we owe it.
+         */
+        st = capture_audio_disc(cap, sheet, fileIndex, &work->toc);
+        if (st != kMMOk)
+            return st;
+    } else if (sheet != 0) {
         uint16_t track = 0, sectorSize = 0;
 
         if (mm_detect_cue(&reader, sheet, fileIndex, work->scratch,
@@ -2419,12 +2552,29 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
         return st;                  /* it did not parse, and says so */
 
     st = mm_cue_mount_target(&work->cue, &track, &fileIndex);
+
+    /*
+     * AN AUDIO DISC IS A DISC, and this is where it stopped being a
+     * refusal.  mm_cue_mount_target answers kMMErrNotFound because
+     * there is no data track to mount a VOLUME from, which is still
+     * true and is no longer the end of it: what is mounted is the
+     * drive, and the file holding track 1 is what it reads.
+     *
+     * The guard the refusal below states is kept whole and is what
+     * mm_cue_audio_disc asks — a sheet that stopped short of the disc
+     * cannot say there is no data track on it, so such a sheet falls
+     * through to the refusal exactly as before.
+     */
+    if (st == kMMErrNotFound && mm_cue_audio_disc(&work->cue)) {
+        fileIndex = work->cue.track[0].fileIndex;
+        st = kMMOk;
+    }
+
     if (st != kMMOk) {
         /*
-         * Nothing here to mount, and which nothing it is matters.  An
-         * audio disc has no data track at all; a sheet whose files
-         * outnumber its tracks kept no name for the one we want, which
-         * makes it a sheet we cannot act on.
+         * Nothing here to mount, and which nothing it is matters.  A
+         * sheet whose files outnumber its tracks kept no name for the
+         * one we want, which makes it a sheet we cannot act on.
          *
          * And "no data track" is only a fact about the disc when the
          * whole sheet fitted.  A sheet longer than MM_MAX_TRACKS stops
@@ -2435,7 +2585,6 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
          */
         cap->info.refused =
             (st == kMMErrNotFound && work->cue.truncated)   ? kMMFormatCueTooMany
-          : (st == kMMErrNotFound)                          ? kMMFormatCueAudio
                                                             : kMMFormatCueUnreadable;
         return st;
     }
@@ -2813,7 +2962,8 @@ static void put_ctl_pointer(short *csParam, const void *p)
     b[3] = (uint8_t)v;
 }
 
-OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
+OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
+                   short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut)
 {
     CntrlParam    cpb;
@@ -2864,14 +3014,19 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
     spec->imageFileID    = cap->fileID;
     spec->map            = &cap->composed;
     /*
-     * NO TABLE OF CONTENTS YET, and it is set rather than left because
-     * the caller's MMMountSpec is not promised to be cleared: a field
-     * nobody writes is whatever was on that stack, and a driver handed
-     * a stale pointer would copy four hundred bytes from it.  What will
-     * fill this is the audio path; every mount that exists today is a
-     * disc with one data track and no tracks worth listing.
+     * The table of contents, on the one kind of disc that has one worth
+     * handing over, and NULL — set rather than left — on every other.
+     * The caller's MMMountSpec is not promised to be cleared, and a
+     * field nobody writes is whatever was on that stack: a driver handed
+     * a stale pointer would copy four hundred bytes out of it.
+     *
+     * The capture is what decides, not the caller: a disc with a volume
+     * on it hands over nothing however many audio tracks sit behind the
+     * volume, because what the drive would be answering for is a disc
+     * whose tracks nothing is being asked to present (decision 31).
      */
-    spec->toc            = (const MMDiscTOC *)0;
+    spec->toc            = (cap->info.audioDisc && toc != 0)
+                         ? toc : (const MMDiscTOC *)0;
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;

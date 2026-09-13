@@ -490,9 +490,14 @@ typedef enum {
     kMMFormatUDF,           /* UDF: a file system we cannot present         */
     /*
      * A cue sheet, and the three ways one the user picked does not lead
-     * to a volume.  Separate values rather than one, because they need
-     * different things done about them: nothing, find the image, accept
-     * that an audio disc has nothing on it, or look at the sheet.
+     * to a mount.  Separate values rather than one, because they need
+     * different things done about them: nothing, find the image, rip
+     * the audio disc to one file instead of ninety-nine, or look at the
+     * sheet.
+     *
+     * An audio disc itself is NOT among them any more: it mounts, as a
+     * drive with a table of contents on it (decision 31), and what is
+     * left under that name is the rip whose tracks cannot be placed.
      *
      * The first is detection's own answer — this file is a sheet and not
      * an image — and is what a caller that does not follow sheets gets.
@@ -500,7 +505,7 @@ typedef enum {
      */
     kMMFormatCueSheet,      /* cue text where an image was expected         */
     kMMFormatCueMissing,    /* the image it names is not in the folder      */
-    kMMFormatCueAudio,      /* an audio disc: no data track anywhere in it  */
+    kMMFormatCueAudio,      /* an audio disc ripped one file per track      */
     kMMFormatCueUnreadable, /* cue text that will not parse                 */
     /*
      * A fifth, and it exists because the fourth would otherwise be a lie.
@@ -945,6 +950,22 @@ typedef struct {
      * sheet.  Twenty bytes, spent per capture and not per row.
      */
     MMTrackCensus tracks;
+
+    /*
+     * THE DISC HAS NO VOLUME ON IT, and that is the answer rather than a
+     * failure.  An audio CD is a table of contents and 2352-byte frames:
+     * nothing here reads the frames and nothing here presents a track
+     * (decision 31), so what is exposed is a DRIVE with tracks on it and
+     * a translator is what puts files in front of them -- which is
+     * exactly the division Apple's own CD-ROM stack drew.
+     *
+     * The one byte is here rather than a container or a file system of
+     * its own because it is neither: the container is whatever framing
+     * the track was ripped in, and there is no file system, which
+     * kMMFSUnknown already says.  What this adds is that the absence is
+     * expected.
+     */
+    uint8_t       audioDisc;
 
     /*
      * Where the 'bcem' block map is, for the one container that does not
@@ -2712,6 +2733,18 @@ MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
  */
 uint8_t mm_toc_bcd(uint8_t v);
 uint8_t mm_toc_unbcd(uint8_t bcd);
+
+/*
+ * Is this sheet an audio disc -- one with no data track anywhere on it?
+ *
+ * A question about the DISC and not about the file, which is why the
+ * sheet has to have fitted: one longer than MM_MAX_TRACKS stops short,
+ * so a data track past the end would make "no data track" a confident
+ * wrong answer about somebody's disc.  mm_cue_mount_target draws the
+ * same line and this is the same fact asked positively, because what
+ * used to be a refusal is now a thing to mount.
+ */
+int mm_cue_audio_disc(const MMCueSheet *sheet);
 
 /*
  * What the interface says about the tracks: "1 data, 2-9 audio, 41:07".

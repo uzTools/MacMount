@@ -212,8 +212,15 @@ const char *mm_format_text(MMFormatId id)
         return "Cue sheet, not a disc image";
     case kMMFormatCueMissing:
         return "Cue sheet: its disc image is not here";
+    /*
+     * An audio disc is MOUNTED now -- as a drive with a table of
+     * contents, which is what a Macintosh CD drive presented and what a
+     * translator puts files in front of.  What is left to refuse is the
+     * rip that cannot be addressed: one file per track, where every
+     * track past the first is placed by a length nobody here knows.
+     */
     case kMMFormatCueAudio:
-        return "Audio CD: there is no data track on it";
+        return "Audio CD: its tracks are in separate files";
     case kMMFormatCueUnreadable:
         return "Cue sheet: it cannot be read";
     case kMMFormatCueTooMany:
@@ -285,6 +292,17 @@ const char *mm_format_hint_text(MMFormatId id)
      */
     case kMMFormatTrackSpans:
         return "Load the disc's .cue sheet: it names every track.";
+    /*
+     * And the audio disc that cannot be addressed.  A spanning disc's
+     * hint is "load the sheet", and here the sheet is already loaded:
+     * what it names is ninety-nine files, and a track is placed on the
+     * disc by adding up the lengths of the files in front of it --
+     * lengths this has no business opening ninety-eight files to learn.
+     * The way out is the rip, and it is the one an audio CD is
+     * ordinarily made as.
+     */
+    case kMMFormatCueAudio:
+        return "Rip the disc to one file with a sheet beside it.";
     default:
         return "";
     }
@@ -530,25 +548,34 @@ void mm_tracks_text(const MMTrackCensus *c, char *buf, uint32_t len)
        is on the disc, which is every container but one.  The panel says
        so in its own words (mm_cue_state_text) rather than being handed a
        sentence with no numbers in it. */
-    if (c == NULL || c->dataCount == 0u)
+    if (c == NULL || (c->dataCount == 0u && c->audioCount == 0u))
         return;
 
-    at = put_num(buf, at, c->dataNumber);
-    at = put_text(buf, at, " data");
-    if (c->dataCount > 1u) {
-        at = put_text(buf, at, " of ");
-        at = put_num(buf, at, c->dataCount);
-    }
+    /*
+     * THE DATA CLAUSE IS SKIPPED ON A DISC THAT HAS NO DATA TRACK, which
+     * is an audio CD and is a disc rather than an absence of one.  It
+     * used to be the whole of the guard above, because a census with no
+     * data track in it meant nothing had counted anything; it means that
+     * only when there is no audio either.
+     */
+    if (c->dataCount != 0u) {
+        at = put_num(buf, at, c->dataNumber);
+        at = put_text(buf, at, " data");
+        if (c->dataCount > 1u) {
+            at = put_text(buf, at, " of ");
+            at = put_num(buf, at, c->dataCount);
+        }
 
-    if (c->audioCount == 0u) {
-        /* "no audio" is a claim about the whole disc, and a list that
-           stopped short is not entitled to make one. */
-        at = put_text(buf, at, c->truncated ? ", and more" : ", no audio");
-        buf[at] = '\0';
-        return;
-    }
+        if (c->audioCount == 0u) {
+            /* "no audio" is a claim about the whole disc, and a list that
+               stopped short is not entitled to make one. */
+            at = put_text(buf, at, c->truncated ? ", and more" : ", no audio");
+            buf[at] = '\0';
+            return;
+        }
 
-    at = put_text(buf, at, ", ");
+        at = put_text(buf, at, ", ");
+    }
     if (c->consecutive) {
         at = put_num(buf, at, c->audioLo);
         if (c->audioHi != c->audioLo) {

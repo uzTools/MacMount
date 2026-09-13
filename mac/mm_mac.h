@@ -210,13 +210,32 @@ typedef struct {
      * The cue sheet the user picked, while it is being used.
      *
      * Here rather than in MMCapture because nothing needs it after the
-     * capture: the driver is not told about tracks — the map is still the
-     * only thing it knows — and what the panel shows is one sentence,
-     * which capture writes into MMCapture.tracks and this is free again.
-     * Eight hundred bytes of a 1 MB machine is worth spending during a
+     * capture: what the panel shows is one sentence, which capture
+     * writes into MMCapture.tracks, and this is free again.  Eight
+     * hundred bytes of a 1 MB machine is worth spending during a
      * capture and not for as long as a volume is mounted.
+     *
+     * THE DRIVER IS TOLD ABOUT TRACKS NOW, and it used to be said here
+     * that it was not.  What it is told is `toc` below and nothing else
+     * — four bytes a track, compiled out of this sheet at capture time
+     * — because a drive that cannot say what is on the disc is a drive
+     * no translator can present an audio CD from.  The map is still the
+     * only thing it READS.
      */
     MMCueSheet  cue;
+    /*
+     * The disc's table of contents, for the one kind of disc that has
+     * nothing else: an audio CD.  Filled by the capture, handed to the
+     * driver at mount, and untouched for every other image.
+     *
+     * In the caller's working memory for decision 42's reason and sized
+     * by MM_MAX_TRACKS, which makes it a resident-structure choice: 404
+     * bytes of the panel's storage, which is a NewHandleClear in the
+     * APPLICATION heap, so the system heap the mounts come out of pays
+     * nothing for it.  The driver's own copy is the one that costs
+     * system heap, and there is one of those rather than one per mount.
+     */
+    MMDiscTOC   toc;
     /*
      * Detection's working memory, and the map the container compiles
      * down to before it is composed with the host's.
@@ -580,7 +599,8 @@ OSErr mm_mac_open_driver(short *drvrRefOut);
  * On success *driveOut is the drive queue entry the driver created and
  * *vRefOut is the volume the File Manager mounted on it.
  */
-OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
+OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
+                   short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut);
 
 /*
