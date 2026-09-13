@@ -10,7 +10,7 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: twenty-one files made by period software with
+So these are the other half: twenty-five files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
 Internet Archive; three are members of an archive, because a real DART is
 not to be had any other way; and three come over FTP from Macintosh
@@ -612,6 +612,78 @@ SAMPLES = [
         # decision 30's "the sheet names its image"; it exercises the
         # parser and nothing else.  Renaming the .bin to match would be
         # tidying somebody else's disc into a test it is not.
+    ),
+    (
+        "Fortune Cookie (1999)(Pocket Price).cue",
+        "https://archive.org/download/fortune-cookie/"
+        "Fortune%20Cookie%20%281999%29%28Pocket%20Price%29.cue",
+        "ec38810d889e106ba7ed8ffba95c4e81e43724c3251f7a37ce3989674b21bc18",
+        None,
+        # THE FIRST REAL MIXED-MODE DISC HERE, and the first sheet whose
+        # FILE names the file it is beside.  bigdisk_xa.cue names
+        # "BIGDISK.BIN", which is not what its image is called, so it
+        # exercised the parser and not decision 30; this one arrives with
+        # its two tracks under exactly the names it states.
+        #
+        # What it carries that nothing written here does: an audio track
+        # in a sheet somebody else wrote, with a real PREGAP 00:02:00 on
+        # it, and a FILE typed WAVE rather than BINARY.  Every audio
+        # track mm_cue had counted, timed or called "elsewhere" came out
+        # of tools/make_fixtures.py.
+    ),
+    (
+        "Fortune Cookie (1999)(Pocket Price)(Track 1 of 2).iso",
+        "https://archive.org/download/fortune-cookie/"
+        "Fortune%20Cookie%20%281999%29%28Pocket%20Price%29"
+        "%28Track%201%20of%202%29.iso",
+        "0913451861b9cae11cbbe5ff1055d2f9d34866bb237cdf76798465c515eeba47",
+        None,
+        # Its data track: a real ISO 9660 volume, FORTUNE_COOKIE, ripped
+        # flat at 2048.  The track the sheet points at, so the pair is a
+        # mount and not only a parse.
+    ),
+    (
+        "Fortune Cookie (1999)(Pocket Price)(Track 2 of 2).wav",
+        "https://archive.org/download/fortune-cookie/"
+        "Fortune%20Cookie%20%281999%29%28Pocket%20Price%29"
+        "%28Track%202%20of%202%29.wav",
+        "9ce436da03dfa1e77d884901f4483f8f11c145fce09d61e1dfca94b98bef1301",
+        None,
+        # Its audio track, which is here to be NOT PRESENTED.  The disc's
+        # volume has to stop where this begins (decision 31), and a rip
+        # whose audio is a .wav rather than raw frames is the shape a
+        # ripper actually writes -- 44 bytes of RIFF header in front of
+        # the samples, which is a thing to know before anything here ever
+        # computes a track length from a file size.
+    ),
+    (
+        "Amiga Power - Games Massive Volume 1 (1995-05)"
+        "(Future Publishing)(GB)[!].cue",
+        "https://archive.org/download/amiga-power-cd-1995-05/"
+        "Amiga%20Power%20-%20Games%20Massive%20Volume%201%20%281995-05%29"
+        "%28Future%20Publishing%29%28GB%29%5B%21%5D.cue",
+        "db634cc41c9ff6dd2c2bfd66723cedd32971c22b224bdbdd696270338c11bad3",
+        None,
+        # THE SHEET AND NOT THE DISC, deliberately: 30 tracks, one data
+        # and 29 audio, and the 110 MB behind it would buy nothing the
+        # 4461 bytes do not.  What it is here for is a name.
+        #
+        # Its data track's FILE is 92 characters, against
+        # MM_CUE_NAME_MAX of 63 -- so the sheet parses, counts all
+        # thirty tracks, reads the pregap and then has no name to open:
+        # mm_cue_mount_target answers kMMErrNoSpace and the panel says
+        # "Cue sheet: its disc image is not here".  VERIFIED.md listed
+        # an over-long name as a case no fixture had; this is it, found
+        # on a real disc rather than invented.
+        #
+        # It is the refusal that is the result.  Shortening the name in
+        # a copy and changing nothing else mounts the same thirty-track
+        # sheet, which is what says the limit that bit is the NAME and
+        # not the 30 FILE statements against MM_MAX_CUE_FILES of 20 --
+        # those never bind, because only a file holding a data track is
+        # named.  A name that long cannot exist on an HFS volume either,
+        # so a user carrying this rip to a Macintosh renames the files
+        # and edits the sheet to match.
     ),
 ]
 

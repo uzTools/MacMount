@@ -1922,4 +1922,86 @@ void test_cue(void)
             free(text);
         }
     }
+
+    /*
+     * AND TWO SHEETS NOBODY HERE WROTE, which is the half every cue test
+     * above this line cannot be: each one is text this repository
+     * generated and then parsed, so it proves the parser agrees with the
+     * generator.  These came off real discs, through
+     * tools/get_real_samples.py, and are skipped when they are not here.
+     */
+    if (fixture_exists("real/Fortune Cookie (1999)(Pocket Price).cue")) {
+        uint32_t len;
+        uint8_t *text =
+            fixture_load("real/Fortune Cookie (1999)(Pocket Price).cue", &len);
+
+        if (text) {
+            uint16_t track = 0, file = 0;
+            const char *name = NULL;
+            uint8_t nameLen = 0;
+            char summary[MM_TRACKS_TEXT_MIN];
+
+            /* A mixed-mode disc: a data track, an audio track behind it
+               with a real PREGAP, and a FILE typed WAVE rather than
+               BINARY -- none of which is written here. */
+            CHECK_EQ(mm_cue_parse((const char *)text, len, &sheet), kMMOk);
+            CHECK_EQ(sheet.fileCount, 2);
+            CHECK_EQ(sheet.trackCount, 2);
+            CHECK_EQ(sheet.truncated, 0);
+            CHECK_EQ(sheet.track[1].mode, kMMTrackAudio);
+            CHECK_EQ(sheet.track[1].pregapSectors, 150u);
+
+            /* And the sheet names the file it arrived beside, which is
+               decision 30 on a pair somebody else produced. */
+            CHECK_EQ(mm_cue_mount_target(&sheet, &track, &file), kMMOk);
+            CHECK_EQ(mm_cue_file_name(&sheet, file, &name, &nameLen), kMMOk);
+            CHECK(name != NULL && nameLen == 53);
+            CHECK(memcmp(name, "Fortune Cookie (1999)(Pocket Price)(Track 1 of 2)"
+                               ".iso", 53) == 0);
+
+            mm_cue_summary(&sheet, track, 0, summary, sizeof summary);
+            CHECK_STR(summary, "1 data, 2 audio elsewhere");
+            free(text);
+        }
+    }
+
+    if (fixture_exists("real/Amiga Power - Games Massive Volume 1 (1995-05)"
+                       "(Future Publishing)(GB)[!].cue")) {
+        uint32_t len;
+        uint8_t *text =
+            fixture_load("real/Amiga Power - Games Massive Volume 1 (1995-05)"
+                         "(Future Publishing)(GB)[!].cue", &len);
+
+        if (text) {
+            uint16_t track = 0, file = 0;
+            char summary[MM_TRACKS_TEXT_MIN];
+
+            /*
+             * THIRTY TRACKS, AND THE REFUSAL IS THE RESULT.  One data
+             * track and 29 audio, all of them parsed and counted -- and
+             * the data track's FILE is 92 characters against
+             * MM_CUE_NAME_MAX of 63, so no name is kept and there is
+             * nothing to open.  A real disc arriving at the case
+             * VERIFIED.md had listed as one no fixture covered.
+             *
+             * It is the 30 FILE statements NOT binding that the count
+             * here records: MM_MAX_CUE_FILES is 20, and only a file
+             * holding a data track is ever named.
+             */
+            CHECK_EQ(mm_cue_parse((const char *)text, len, &sheet), kMMOk);
+            CHECK_EQ(sheet.fileCount, 30);
+            CHECK_EQ(sheet.trackCount, 30);
+            CHECK_EQ(sheet.truncated, 0);
+            CHECK_EQ(sheet.namedFiles, 0);
+            CHECK_EQ(sheet.track[1].pregapSectors, 150u);
+            CHECK_EQ(mm_cue_mount_target(&sheet, &track, &file),
+                     kMMErrNoSpace);
+
+            /* The track list is still the disc's, which is what the
+               panel shows beside the refusal. */
+            mm_cue_summary(&sheet, 0, 0, summary, sizeof summary);
+            CHECK_STR(summary, "1 data, 2-30 audio elsewhere");
+            free(text);
+        }
+    }
 }

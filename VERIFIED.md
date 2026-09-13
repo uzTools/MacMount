@@ -100,6 +100,8 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a data track that does not start at byte 0 of the file | ✓ | ✓ | ✓ | ✓ |
 | a volume that ends before the file does | ✓ | ✓ | ✓ | ✓ |
 | a sheet refused because the volume does not fit its window | ✓ | ✓ | ✓ | · |
+| a REAL mixed-mode sheet: its own names, a real pregap, a `WAVE` file | ✓ | ✓ | — | · |
+| a real sheet refused for an over-long name: 30 tracks counted, none opened | ✓ | ✓ | — | · |
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
 | a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
 | a real DART in BOTH compression methods, each refused by its own name | ✓ | ✓ | — | · |
@@ -4806,10 +4808,23 @@ session is most likely to think is helpful.
   downloading 530 MB. The structures agree; the disc has never been
   mounted here.
 - **Audio tracks, as anything but a sentence.**
-- **A cue sheet naming a file with a Macintosh-illegal or over-long
-  name.** A name of more than 31 characters, or one carrying a colon,
-  cannot exist on an HFS volume and comes back as "its disc image is not
-  here". No fixture does this.
+- **A cue sheet naming a file with a Macintosh-ILLEGAL name.** A name
+  carrying a colon cannot exist on an HFS volume and comes back as "its
+  disc image is not here". No fixture does that one.
+
+  *The over-long half is closed, on a real disc.* `Amiga Power - Games
+  Massive Volume 1`'s sheet names its data track in 92 characters
+  against `MM_CUE_NAME_MAX` of 63: the sheet parses, all thirty tracks
+  are counted, the pregap is read, `namedFiles` is 0 and
+  `mm_cue_mount_target` answers `kMMErrNoSpace` — so the disc is refused
+  with its track list beside it rather than mounted short.
+  `tests/unit_parsers.c` asserts the refusal, and it is the REFUSAL that
+  is the result. Shortening the name in a copy and changing nothing else
+  mounts the same thirty-track sheet, which is what says the limit that
+  bit is the name and not the 30 `FILE` statements against
+  `MM_MAX_CUE_FILES` of 20 — those never bind, because only a file
+  holding a data track is ever named. Host and qemu; no Macintosh has
+  seen the sheet, and a name that long could not exist on one.
 - **Multi-session discs.** A cue sheet describes tracks and not sessions,
   and nothing has been in front of a second session's volume descriptor.
 - **Installing the modules on Mac OS 8 or 9.** Both branches of
