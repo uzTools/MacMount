@@ -2485,6 +2485,66 @@ void test_detect_real(void)
     }
 
     /*
+     * A REAL MIXED-MODE DISC'S DATA TRACK, and the sheet beside it.
+     * Every mixed-mode cue this had been detected through was written by
+     * tools/make_fixtures.py; this one is somebody's rip, its sheet
+     * names the two files it arrived with, and the audio track is a
+     * .wav rather than raw frames.
+     *
+     * THE VOLUME ENDS BEFORE THE FILE DOES -- 26798 ISO blocks of 2048
+     * against 55197696 bytes of track -- which is the case the row above
+     * calls "a volume that ends before the file does", arriving on a
+     * disc nobody here laid out. Detection takes the volume's length
+     * from the descriptor and not from the file, so the 154 sectors of
+     * rip past the end of it are outside anything we present.
+     */
+    if (fixture_exists("real/Fortune Cookie (1999)(Pocket Price)"
+                       "(Track 1 of 2).iso")) {
+        CHECK_EQ(detect_fixture_big("real/Fortune Cookie (1999)(Pocket Price)"
+                                    "(Track 1 of 2).iso", &info, &len), kMMOk);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSISO9660);
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+        CHECK_EQ(info.hasPartitionMap, 0);
+        CHECK_EQ(info.payloadOffset, 0);
+        CHECK_EQ(info.payloadBytes, 55197696uL);
+        CHECK_EQ(info.fsBytes, 54882304uL);
+        CHECK_EQ(len, 55197696uL);
+        CHECK_STR(info.volName, "Fortune_Cookie");
+
+        /* And through the sheet, which is the route a user takes: the
+           sheet says which file holds the data track, and the track is
+           detected inside the window the sheet describes. */
+        if (fixture_exists("real/Fortune Cookie (1999)(Pocket Price).cue")) {
+            uint8_t   scratch[MM_SCRATCH_MIN];
+            MMCueSheet sheet;
+            FileImage  img;
+            MMReader   r;
+            uint16_t   track = 0, sector = 0;
+            uint32_t   cueLen;
+            uint8_t   *cue = fixture_load("real/Fortune Cookie (1999)"
+                                          "(Pocket Price).cue", &cueLen);
+
+            if (cue && file_reader_open(&img, "real/Fortune Cookie (1999)"
+                                              "(Pocket Price)"
+                                              "(Track 1 of 2).iso", &r)) {
+                CHECK_EQ(mm_cue_parse((const char *)cue, cueLen, &sheet),
+                         kMMOk);
+                CHECK_EQ(mm_detect_cue(&r, &sheet, 0, scratch, sizeof(scratch),
+                                       &g_dw, &track, &sector, &info), kMMOk);
+                CHECK_EQ(track, 0);
+                CHECK_EQ(sector, 2048);
+                CHECK_EQ(info.fs, kMMFSISO9660);
+                CHECK_EQ(info.windowStart, 0);
+                CHECK_EQ(info.fsBytes, 54882304uL);
+                CHECK_STR(info.volName, "Fortune_Cookie");
+                file_reader_close(&img);
+            }
+            free(cue);
+        }
+    }
+
+    /*
      * THE SAME DISC, ripped again at 2352 bytes a sector: 53578 sectors
      * either way.  What it is for is the cross-check nothing synthetic
      * can be — our own cd_mode1_2352.bin is a disc this repository laid

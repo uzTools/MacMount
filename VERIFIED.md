@@ -103,6 +103,8 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a REAL mixed-mode sheet: its own names, a real pregap, a `WAVE` file | ✓ | ✓ | — | · |
 | a real sheet refused for an over-long name: 30 tracks counted, none opened | ✓ | ✓ | — | · |
 | a real AUDIO CD, 99 tracks and per-track metadata, refused by name | ✓ | ✓ | — | · |
+| a real mixed-mode data track detected, flat and through its own sheet | ✓ | ✓ | — | · |
+| a real audio sheet checked against the disc file it describes | ✓ | ✓ | — | · |
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
 | a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
 | a real DART in BOTH compression methods, each refused by its own name | ✓ | ✓ | — | · |

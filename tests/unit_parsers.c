@@ -1997,6 +1997,34 @@ void test_cue(void)
                CD: there is no data track on it". */
             CHECK_EQ(mm_cue_mount_target(&sheet, &track, &file),
                      kMMErrNotFound);
+
+            /*
+             * AND THE SHEET AGAINST THE DISC IT DESCRIBES, which is the
+             * half the text on its own cannot say.  The .wav behind it
+             * is 44 bytes of RIFF and then a whole number of 2352-byte
+             * CD frames -- 37644 of them -- and the last track begins at
+             * 37263, inside it with 381 sectors to run.  A sheet whose
+             * last track began past the end would be a sheet from
+             * another pressing, and nothing in the text says which.
+             *
+             * The last track's sectorCount is 0 because a cue sheet has
+             * no way to say where the last track of a file stops; the
+             * file's own size is what supplies it.
+             */
+            if (fixture_exists("real/Kouichi Okamoto - Random.wav")) {
+                FileImage img;
+                MMReader  r;
+
+                if (file_reader_open(&img, "real/Kouichi Okamoto - Random.wav",
+                                     &r)) {
+                    CHECK_EQ(img.len, 88538732uL);
+                    CHECK_EQ((img.len - 44u) % 2352u, 0);
+                    CHECK_EQ(sheet.track[98].startSector, 37263u);
+                    CHECK_EQ(sheet.track[98].sectorCount, 0);
+                    CHECK(sheet.track[98].startSector < (img.len - 44u) / 2352u);
+                    file_reader_close(&img);
+                }
+            }
             free(text);
         }
     }
