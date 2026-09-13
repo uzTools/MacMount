@@ -2470,6 +2470,27 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
          * never unpacked beside it.  That is not "this is not a disk
          * image": the sheet is right and the folder is short of a file,
          * and the panel says so.
+         *
+         * AND A NAME TOO LONG FOR HFS ARRIVES HERE TOO, which is the case
+         * worth naming because the temptation is to be clever about it.
+         * A rip made on a modern machine may name its track in 53 or 92
+         * characters; HFS stops at 31, and nothing on the way in refuses
+         * such a name — whatever carries the file TRUNCATES it, silently
+         * (measured: `hcopy` of a 53-character name lands 31 of it).  So
+         * the sheet says one thing, the file on the disk is called
+         * another, and the mount cannot happen.
+         *
+         * Comparing the first 31 characters instead was considered and
+         * is NOT done.  Real rips collide there: all three files of the
+         * Fortune Cookie disc in fixtures/real truncate to "Fortune
+         * Cookie (1999)(Pocket Pr", and all thirty of the Amiga Power
+         * one to "Amiga Power - Games Massive Vol" — so a truncated
+         * match is ambiguous exactly where it would be needed, and
+         * picking a file because its first 31 characters agree is what
+         * decision 30 exists to stop.  The refusal already says the
+         * right thing, and what the user does is rename the files and
+         * edit the sheet to match, which is what they would have to do
+         * for any other program as well.
          */
         cap->info.refused = kMMFormatCueMissing;
     }

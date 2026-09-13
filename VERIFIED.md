@@ -103,7 +103,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a REAL mixed-mode sheet: its own names, a real pregap, a `WAVE` file | ✓ | ✓ | — | · |
 | a real sheet refused for an over-long name: 30 tracks counted, none opened | ✓ | ✓ | — | · |
 | a real AUDIO CD, 99 tracks and per-track metadata, refused by name | ✓ | ✓ | — | · |
-| a real mixed-mode data track detected, flat and through its own sheet | ✓ | ✓ | — | · |
+| a real mixed-mode data track detected, flat and through its own sheet | ✓ | ✓ | — | ✓ mounted, 6.0.8 1M |
 | a real audio sheet checked against the disc file it describes | ✓ | ✓ | — | · |
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
 | a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
@@ -1048,6 +1048,36 @@ believing a `PREGAP` can only turn a refusal into a mount, and a join
 made with holes has to fit the volume EXACTLY — 360 sectors declared
 against 360 reconstructed — because the missing bytes are the one claim
 here no byte can confirm.
+
+**AND A REAL MIXED-MODE DISC, on the floor machine.** Everything above
+is a fixture this repository laid out. `Fortune Cookie (1999)(Pocket
+Price)` is somebody's rip off the Internet Archive — an ISO 9660 data
+track and one audio track, with a `PREGAP 00:02:00` on it and its audio
+in a `.wav` rather than in raw frames — and it mounted on **System 6.0.8,
+Macintosh Plus, 1 MB**, with Apple's Foreign File Access installed:
+volume `Fortune_Cookie`, **5 items, 53,596K in disk**, padlocked, listing
+`COPYRI~1.TXT`, `FILE_ID.DIZ`, `FORTUN~1`, `LICENSE.TXT` and
+`MANUAL.DOC`. 53596K is 54882304 bytes, which is `fsBytes` from the
+host run exactly — the volume, and not the 55197696-byte track it sits
+in. The panel row reads `Raw image, ISO 9660, 52.6M` with
+`Tracks: 1 data, 2 audio elsewhere` under it.
+
+*It had to be RENAMED to get there, and that is the finding rather than
+a footnote.* The rip's own names are 53 characters and HFS stops at 31,
+so all three of its files truncate to `Fortune Cookie (1999)(Pocket Pr`
+— the same 31 characters — and nothing on the way in refuses them:
+`hcopy` of one lands 31 characters silently. The sheet then names a file
+that is not there and the panel says so, which is the behaviour and not
+a gap (`mac/mm_mac.c`, beside `kMMFormatCueMissing`, is where the
+truncating match that would "fix" it is refused). What ran on the
+machine is `Fortune.iso` and a `Fortune.cue` with its two `FILE` lines
+renamed and nothing else changed.
+
+*And one thing came free.* The harness copies the picked file onto its
+test volume as `A Test.img`, so what the panel opened was a cue sheet
+named `.img` — recognised as a sheet by reading it, which is "detection
+is by content, never by file extension" arriving on a real sheet rather
+than on a fixture written to make the point.
 
 **The Nero rows are a WINDOW and nothing else, and what they had to show
 is that the window is the one the machine uses.** The measurement that
