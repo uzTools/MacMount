@@ -236,7 +236,9 @@ A **mixed-mode disc** is in scope as its data track, and the way in is the
 track starts and stops so the extent map covers that window and nothing
 else. Picking the `.bin` on its own gives its first track, since that is
 all the bytes can say. Audio tracks are counted and displayed and never
-presented (`OPEN_ITEMS.md` §1).
+presented (`OPEN_ITEMS.md` §1) — and a disc with **nothing but** audio
+on it mounts as a drive with a table of contents, which is decision 31
+and is not the same thing.
 
 **And a disc whose ONE VOLUME SPANS its tracks is in scope through that
 same sheet**, which names every file the disc is in: the files' bytes end
@@ -570,6 +572,18 @@ and what tells you when a new situation is the same shape.
     disc shows the HFS volume, which is what a *Macintosh* would mount.
     Audio tracks are counted and described and never presented, and a
     mixed-mode disc's volume ends where its audio begins.
+
+    *And an AUDIO DISC is what that rule looks like from the other
+    side.* A disc with no data track on it has no volume and never had
+    one — so what a Macintosh CD drive presented was **the drive**: a
+    table of contents, answered through `_Control` csCode 100, and
+    Apple's `Audio CD Access` in front of it inventing a volume of
+    empty `'trak'` files. So MacMount presents the drive and the table
+    and stops there. It still presents no track: there is no AIFF, no
+    sample of anybody's audio goes through this program, and the
+    division is Apple's own — a translator makes the files, a driver
+    answers what is on the disc. `mm_cue_toc` compiles the table out of
+    a cue sheet, which is the only thing that can say.
 
     *And "shows the HFS volume" means one we can PRESENT.* Apple's
     Firmware Restoration CD is an `Apple_HFS` partition holding an HFS
@@ -1433,6 +1447,10 @@ expensive.
   reads it to find where a file's bytes are, and nothing more.
 - Do not implement compressed image formats.
 - Do not present a disc's audio tracks as anything. Synthesising an AIFF
-  in front of a track is a second kind of virtual volume.
+  in front of a track is a second kind of virtual volume — and Apple's
+  own module did not do it either, which is what settled it: its `NCOD`
+  makes one driver call, the table of contents, and the files it shows
+  are EMPTY. **Answering that call is not presenting a track** and is
+  built (decision 31); putting bytes behind one would be.
 - Do not introduce a second image-access engine "for modern systems". The
   System 6 path is correct and sufficient on 9.2.2.

@@ -152,7 +152,10 @@ the volume begins 307200 bytes in and MacMount used to say "Not a
 recognised disk image" about a perfectly good disc. Reading the chunk
 chain at the end of the file gives the track's window; what is in the
 window is detected exactly as a bare file is. A disc of more than one
-session is refused by name, and so is an audio disc.
+session is refused by name, and so is a Nero image with nothing but
+audio in it — that one is refused where a cue sheet's audio disc mounts,
+because a `.nrg` is read as a window onto a track and the sheet is what
+can describe a whole disc's worth of them.
 
 Run on all five systems: a disc-at-once image is 354420 bytes on the disk
 and the volume that comes out of it is 92 blocks on every one of them —
@@ -237,6 +240,17 @@ of: "Tracks: 1 data, 2-3 audio, 0:02". The
 sheet is a hint, never an instruction — everything it claims is checked
 against the bytes. A lone `.bin` mounts as its first track. Audio tracks
 are described and never presented; nothing plays or extracts them.
+
+**An AUDIO CD mounts too, and it mounts as a drive.** Pick the `.cue` of
+a disc with no data track on it and MacMount presents what a Macintosh CD
+drive presented: the disc, and its table of contents. What puts *files*
+on the desktop is the same kind of extension that reads an ISO 9660 disc
+— Apple's `Audio CD Access`, or `CD File Access`, which does it on a
+System that never had Apple's. The row reads "Audio CD" and the line
+under it counts the tracks. **There is no audio in those files**, under
+any of them: Apple's were empty too, and what opens one plays the disc
+rather than the file. Run on a Macintosh Plus: `VERIFIED.md`, "An AUDIO
+CD, presented by Apple's own module".
 
 **And a disc whose volume covers ALL its tracks mounts from the same
 sheet.** Every CD-i and Video CD is one, and ripped the usual way — one

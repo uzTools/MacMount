@@ -351,9 +351,21 @@ anybody noticing.
 - **Audio tracks, as audio.** Read out of the cue sheet, counted, timed
   and displayed — and that is all. Named here for DART's reason: the
   tracks are on the disc, and a program that says nothing about them
-  tells the user there is nothing there. Presenting them would need an
-  AIFF header synthesised in front of a track and byte-swapped samples
-  behind it, which is a second kind of virtual volume.
+  tells the user there is nothing there.
+
+  **What changed is the DISC and not the track.** A disc with no data
+  track on it mounts now, as a drive with a table of contents on it,
+  and a translator is what puts files in front of the tracks — which
+  is Apple's own division and is decision 31. Nothing here presents a
+  track: no AIFF is synthesised, no sample is byte-swapped, and no byte
+  of anybody's audio passes through this program. **Apple's module did
+  not do it either** — its track files are empty, and what opens one
+  plays the disc rather than the file — so the AIFF this entry was
+  written against is not the thing that was missing.
+
+  What is still out of scope is putting bytes behind a track: a second
+  read path beside the volume, which is the same refusal Mode 2 Form 2
+  gets above and for the same reason.
 
 - **Making a contiguous copy of an image** — offered as the answer for a
   file in more runs than `MM_MAX_EXTENTS`, the one thing a capture still
