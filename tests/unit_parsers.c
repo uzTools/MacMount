@@ -1460,11 +1460,19 @@ void test_cue(void)
         CHECK_EQ(sheet.fileCount, 6);
         CHECK_EQ(sheet.trackCount, 6);
         CHECK_EQ(sheet.track[5].fileIndex, 5);
-        /* Six files, no data track in any of them, so no names: there is
-           nothing here anybody could be asked to open. */
-        CHECK_EQ(sheet.namedFiles, 0);
-        /* Audio all the way down: there is nothing on it to mount, and
-           that is a different answer from "this file is not an image". */
+        /*
+         * ONE NAME, AND IT IS THE FIRST FILE'S.  No data track means no
+         * file a volume is made from -- and the file holding track 1 is
+         * still the one a drive reads, so it is kept whatever is in it.
+         * It was 0 here while an audio disc was a refusal and nothing
+         * could be asked to open anything.
+         */
+        CHECK_EQ(sheet.namedFiles, 1);
+        CHECK_EQ(sheet.file[0].index, 0);
+        /* Audio all the way down: there is no VOLUME on it to mount, and
+           that is a different answer from "this file is not an image".
+           What there is, is a disc with tracks -- mm_cue_toc's job, and
+           not this one's. */
         {
             uint16_t file = 0;
 
@@ -1670,7 +1678,10 @@ void test_cue(void)
 
         CHECK_EQ(mm_cue_parse(cue, at, &sheet), kMMOk);
         CHECK_EQ(sheet.fileCount, 20);
-        CHECK_EQ(sheet.namedFiles, 1);
+        /* Two: the data file at the end, which is what the rule is for,
+           and the first file, which is kept on every sheet.  The point of
+           this case is that the twentieth is not lost, and it is not. */
+        CHECK_EQ(sheet.namedFiles, 2);
         {
             uint16_t    file = 0xFFFFu;
             const char *name = NULL;

@@ -312,6 +312,24 @@ static void cue_file_line(const char *text, uint32_t lineEnd, uint32_t *p,
     /* Past the data track, every file is one the volume may reach into. */
     if (st->seenData && out->fileCount > 0u)
         cue_keep_name(out, st, (uint16_t)(out->fileCount - 1u));
+
+    /*
+     * AND THE FIRST FILE, ALWAYS, whatever is in it.
+     *
+     * The rule above keeps the files a mount is made from, and while an
+     * audio disc was a refusal that was the whole set.  A disc with no
+     * data track on it is now a drive with a table of contents, and the
+     * file holding track 1 is what that drive reads -- so on an all-audio
+     * sheet, where seenData is never set, nothing above would keep a
+     * single name and there would be no file to open.
+     *
+     * One slot, and the first, so the rule that matters is untouched: a
+     * forty-track rip still keeps its data file's name, because this
+     * takes the slot the first file would have taken anyway on any sheet
+     * that names it at all.
+     */
+    if (out->fileCount == 1u)
+        cue_keep_name(out, st, 0u);
 }
 
 /* This file holds a data track, so its name is one somebody may have to
