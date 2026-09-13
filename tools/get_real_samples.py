@@ -10,7 +10,7 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: twenty-five files made by period software with
+So these are the other half: twenty-seven files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
 Internet Archive; three are members of an archive, because a real DART is
 not to be had any other way; and three come over FTP from Macintosh
@@ -684,6 +684,43 @@ SAMPLES = [
         # named.  A name that long cannot exist on an HFS volume either,
         # so a user carrying this rip to a Macintosh renames the files
         # and edits the sheet to match.
+    ),
+    (
+        "Kouichi Okamoto - Random.cue",
+        "https://archive.org/download/KEO406/"
+        "Kouichi%20Okamoto%20-%20Random.cue",
+        "4b5dd41bfe93c489653b8d7e618c7816363f18d9ea3636e3257bf100e7dac4b6",
+        None,
+        # AN AUDIO CD, WITH NINETY-NINE TRACKS ON IT, written by Exact
+        # Audio Copy: one WAVE file, 99 AUDIO tracks, INDEX 00 and 01 on
+        # most of them, and a TITLE, a PERFORMER and a REM COMPOSER
+        # inside every track for the parser to step over.  Nothing here
+        # had ever seen a sheet with per-track metadata in it.
+        #
+        # 99 is MM_MAX_TRACKS exactly, and that is why this disc rather
+        # than a shorter one.  mac/mm_mac.c refuses to call a sheet an
+        # audio CD when the sheet was TRUNCATED, on the grounds that a
+        # data track might be past the end -- and a real disc at the
+        # legal maximum parsing with `truncated` 0 is what says that
+        # branch is a guard rather than a case.
+        #
+        # What it does here is get REFUSED, by name:
+        # mm_cue_mount_target answers kMMErrNotFound, which the panel
+        # turns into "Audio CD: there is no data track on it".  Every
+        # audio-only sheet that refusal had been tested against was
+        # written by tools/make_fixtures.py.
+    ),
+    (
+        "Kouichi Okamoto - Random.wav",
+        "https://archive.org/download/KEO406/"
+        "Kouichi%20Okamoto%20-%20Random.wav",
+        "be5a5d8326824f33d5ce30b8021604900fe8498aabb214be666be741059118bc",
+        None,
+        # The disc behind that sheet, 84 MB of it, for the one question
+        # the text cannot answer: that the sheet describes a file this
+        # size.  It is a .wav and not raw frames -- 44 bytes of RIFF in
+        # front of the samples -- which is what a ripper writes and what
+        # anything measuring a track against a file has to allow for.
     ),
 ]
 

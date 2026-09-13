@@ -102,6 +102,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | a sheet refused because the volume does not fit its window | ✓ | ✓ | ✓ | · |
 | a REAL mixed-mode sheet: its own names, a real pregap, a `WAVE` file | ✓ | ✓ | — | · |
 | a real sheet refused for an over-long name: 30 tracks counted, none opened | ✓ | ✓ | — | · |
+| a real AUDIO CD, 99 tracks and per-track metadata, refused by name | ✓ | ✓ | — | · |
 | the volume read back byte for byte against the unwrapped image | ✓ | ✓ | ✓ | see below |
 | a refusal that names the format | ✓ | ✓ | ✓ | ✓ DART, by method |
 | a real DART in BOTH compression methods, each refused by its own name | ✓ | ✓ | — | · |
@@ -4807,7 +4808,16 @@ session is most likely to think is helpful.
   in it was read off a real one through range requests rather than by
   downloading 530 MB. The structures agree; the disc has never been
   mounted here.
-- **Audio tracks, as anything but a sentence.**
+- **Audio tracks, as anything but a sentence.** *What is no longer
+  missing is the sentence's evidence:* `Kouichi Okamoto - Random` is a
+  real audio CD off the Internet Archive — an Exact Audio Copy sheet,
+  one WAVE file, **99 tracks** with a title and a performer inside each
+  — and it parses with `truncated` 0 and is refused by
+  `mm_cue_mount_target` with `kMMErrNotFound`, which the panel says as
+  "Audio CD: there is no data track on it". 99 is `MM_MAX_TRACKS`
+  exactly, so that run is also what says `mac/mm_mac.c`'s "a truncated
+  sheet must not be called an audio CD" is a guard rather than a case:
+  no legal disc can reach it.
 - **A cue sheet naming a file with a Macintosh-ILLEGAL name.** A name
   carrying a colon cannot exist on an HFS volume and comes back as "its
   disc image is not here". No fixture does that one.

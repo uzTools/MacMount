@@ -1965,6 +1965,42 @@ void test_cue(void)
         }
     }
 
+    if (fixture_exists("real/Kouichi Okamoto - Random.cue")) {
+        uint32_t len;
+        uint8_t *text = fixture_load("real/Kouichi Okamoto - Random.cue", &len);
+
+        if (text) {
+            uint16_t track = 0, file = 0;
+
+            /*
+             * AN AUDIO CD, AND NINETY-NINE TRACKS IS THE WHOLE POINT.
+             * Exact Audio Copy wrote this sheet: one WAVE file, 99 AUDIO
+             * tracks, INDEX 00 and 01 on most of them, and a TITLE, a
+             * PERFORMER and a REM COMPOSER inside every track that the
+             * parser has to step over.
+             *
+             * 99 is MM_MAX_TRACKS exactly, so `truncated` being 0 here
+             * is what says the guard in mac/mm_mac.c -- a sheet that
+             * stops short must not be called an audio CD -- is a guard
+             * and not a case: no legal disc can reach it.
+             */
+            CHECK_EQ(mm_cue_parse((const char *)text, len, &sheet), kMMOk);
+            CHECK_EQ(sheet.fileCount, 1);
+            CHECK_EQ(sheet.trackCount, 99);
+            CHECK_EQ(sheet.truncated, 0);
+            CHECK_EQ(sheet.track[0].mode, kMMTrackAudio);
+            CHECK_EQ(sheet.track[98].mode, kMMTrackAudio);
+            CHECK_EQ(sheet.track[98].number, 99);
+
+            /* No data track is a fact about the DISC when the whole
+               sheet fitted, and it is what the panel turns into "Audio
+               CD: there is no data track on it". */
+            CHECK_EQ(mm_cue_mount_target(&sheet, &track, &file),
+                     kMMErrNotFound);
+            free(text);
+        }
+    }
+
     if (fixture_exists("real/Amiga Power - Games Massive Volume 1 (1995-05)"
                        "(Future Publishing)(GB)[!].cue")) {
         uint32_t len;
