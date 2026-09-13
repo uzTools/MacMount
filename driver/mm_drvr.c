@@ -48,6 +48,13 @@
 #define kMMCtlPing      1999    /* answers before touching anything    */
 #define kMMCtlMount     2000    /* csParam holds an MMMountSpec *      */
 #define kMMCtlUnmount   2001
+/*
+ * The table of contents, and it is not our number: 100 is what Apple's
+ * .AppleCD answers and what Apple's Audio CD Access asks any drive that
+ * presents a disc.  A synthetic drive that does not answer it is a drive
+ * with no audio on it, whatever is in the image (MACOS-NOTES.md).
+ */
+#define kMMCtlReadTOC   100
 
 /* For the companion app: read the log ring back out. */
 #define kMMLogReadCode  1000
@@ -277,6 +284,9 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
     st->magic     = MM_DRVR_MAGIC;
     st->refNum    = dce->dCtlRefNum;
     st->maxMounts = (int16_t)slots;
+    /* Nobody holds the table of contents, and the block is cleared, so
+       this is the one field whose free value is not zero. */
+    st->tocOwner  = -1;
     mm_log_init(&st->log, st->logBuf, MM_DRVR_LOG_BYTES);
     mm_log_event(&st->log, "open", st->refNum, slots);
 
@@ -730,6 +740,33 @@ static void drvr_pool_give(MMDriver *st, MMMount *mnt)
                  &mnt->map);
 }
 
+/*
+ * Copy a table of contents in, field by field rather than as a block.
+ *
+ * Nothing in a DRVR may call the File Manager or allocate, and a
+ * structure assignment of four hundred bytes is neither -- but the
+ * count is taken from the source and then used to bound the loop, so
+ * a caller handing over a count larger than the array would walk off
+ * the end of its own.  Clamping here is what makes that impossible,
+ * and it is the same rule decision 19 states about a map: the driver
+ * trusts nothing it is handed further than the bound it can check.
+ */
+static void drvr_copy_toc(MMDiscTOC *dst, const MMDiscTOC *src)
+{
+    uint16_t n, i;
+
+    n = src->count;
+    if (n > (uint16_t)MM_MAX_TRACKS)
+        n = (uint16_t)MM_MAX_TRACKS;
+
+    dst->firstTrack = src->firstTrack;
+    dst->lastTrack  = src->lastTrack;
+    dst->leadOut    = src->leadOut;
+    dst->count      = n;
+    for (i = 0; i < n; i++)
+        dst->track[i] = src->track[i];
+}
+
 static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
 {
     MMMount *mnt;
@@ -799,6 +836,21 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
         mm_log_event(&st->log, "poolful", (int32_t)spec->map->count,
                      (int32_t)st->poolUsed);
         return (short)fBsyErr;
+    }
+
+    /*
+     * The table of contents, of which there is one for the whole driver.
+     * Taken AFTER the extents so that a refusal here leaves nothing to
+     * unwind but the pool -- and given back by the same hand, below.
+     */
+    if (spec->toc != (const MMDiscTOC *)0) {
+        if (st->tocOwner >= 0) {
+            mm_log_event(&st->log, "tocbusy", st->tocOwner, 0);
+            drvr_pool_give(st, mnt);
+            return (short)fBsyErr;
+        }
+        drvr_copy_toc(&st->toc, spec->toc);
+        st->tocOwner = (int16_t)(mnt - &st->mount[0]);
     }
 
     /*
@@ -904,6 +956,16 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      */
     drvr_pool_give(st, mnt);
 
+    /*
+     * And the table of contents, if this mount is what was holding it.
+     * Compared by slot index rather than by pointer for no reason but
+     * that the index is what was stored; either would do, and neither
+     * may be skipped -- a driver that kept the table after its disc went
+     * would answer a later drive's questions about an earlier disc.
+     */
+    if (st->tocOwner == (int16_t)(mnt - &st->mount[0]))
+        st->tocOwner = -1;
+
     mnt->inUse = 0;
     mnt->driveNumber = 0;
     return (short)noErr;
@@ -963,6 +1025,119 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
     return drvr_unmount(st, mnt);
 }
 
+/*
+ * Answer Apple's ReadTOC.
+ *
+ * The layout is read out of Audio CD Access itself and written down in
+ * MACOS-NOTES.md; what matters here is that every
+ * address was converted in application context, by mm_cue_toc, so that
+ * nothing on this path divides a 32-bit number.  What is left is two
+ * track numbers and a byte's worth of BCD each way, which is one DIVU.
+ *
+ * The types are Apple's and only three of them are answered:
+ *
+ *   1  first and last track, BCD, in one word
+ *   2  where the disc stops, as minutes and seconds
+ *   3  the whole table into the caller's buffer, four bytes a track
+ *
+ * Type 5 is refused, and refusing is safe rather than lucky: it is
+ * asked only on a disc that is not all audio, and Apple's module takes
+ * an error from it as "carry on" -- it clears the result and goes on
+ * without the answer.  It is not answered because what its two fields
+ * mean has been read out of the caller and not out of a drive, and half
+ * an interface is how a plausible wrong answer gets built.
+ */
+static short drvr_read_toc(MMDriver *st, MMMount *mnt, ParmBlkPtr pb)
+{
+    short     *csParam;
+    short      type;
+    uint16_t   i, first, want;
+    uint8_t   *buf;
+    uint16_t   bytes;
+
+    if (mnt == (MMMount *)0)
+        return (short)nsvErr;
+    /*
+     * The table belongs to whichever mount took it, and a question put
+     * to any other drive is about a disc with no tracks on it.
+     */
+    if (st->tocOwner != (int16_t)(mnt - &st->mount[0]) || st->toc.count == 0u)
+        return (short)controlErr;
+
+    csParam = pb->cntrlParam.csParam;
+    type    = csParam[0];
+
+    if (type == 1) {
+        csParam[0] = (short)(((uint16_t)mm_toc_bcd(st->toc.firstTrack) << 8)
+                             | mm_toc_bcd(st->toc.lastTrack));
+        mm_log_event(&st->log, "toc1", st->toc.firstTrack, st->toc.lastTrack);
+        return (short)noErr;
+    }
+
+    if (type == 2) {
+        csParam[0] = (short)(((uint16_t)st->toc.leadOut.min << 8)
+                             | st->toc.leadOut.sec);
+        mm_log_event(&st->log, "toc2", st->toc.leadOut.min,
+                     st->toc.leadOut.sec);
+        return (short)noErr;
+    }
+
+    if (type != 3)
+        return (short)controlErr;
+
+    /*
+     * csParam[1..2] is the caller's buffer, [3] its length in bytes, and
+     * the high byte of [4] the track to start at -- BCD, like every
+     * track number on this wire.
+     *
+     * The buffer is READ AS A LONG out of two words, which is what it
+     * was written as; the parameter block is even-aligned by the Device
+     * Manager, so csParam[1] is at an even address and this is not the
+     * unaligned access the 68000 faults on.
+     */
+    buf   = (uint8_t *)(*(long *)&csParam[1]);
+    bytes = (uint16_t)csParam[3];
+    first = mm_toc_unbcd((uint8_t)(((uint16_t)csParam[4]) >> 8));
+
+    if (buf == (uint8_t *)0 || bytes < 4u)
+        return (short)paramErr;
+    if (first == 0u)
+        first = st->toc.firstTrack;
+
+    /*
+     * Where the wanted track IS, which is not where its number says.  A
+     * disc's first track is numbered 1 on almost every disc and is not
+     * required to be: the table is in disc order and the index is found
+     * by subtracting the first number, so a disc starting at track 3 is
+     * not read four entries early.
+     */
+    if (first < st->toc.firstTrack || first > st->toc.lastTrack)
+        return (short)paramErr;
+    i = (uint16_t)(first - st->toc.firstTrack);
+
+    want = (uint16_t)(bytes / 4u);
+    if (want > (uint16_t)(st->toc.count - i))
+        want = (uint16_t)(st->toc.count - i);
+
+    /* Byte-wise, because four bytes at a caller's address is exactly the
+       place a struct copy would assume an alignment nobody promised. */
+    {
+        uint16_t k, o = 0;
+
+        for (k = 0; k < want; k++) {
+            const MMTocEntry *e = &st->toc.track[i + k];
+
+            buf[o++] = e->control;
+            buf[o++] = e->min;
+            buf[o++] = e->sec;
+            buf[o++] = e->frame;
+        }
+    }
+
+    mm_log_event(&st->log, "toc3", (int32_t)first, (int32_t)want);
+    return (short)noErr;
+}
+
 short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
 {
     MMDriver *st;
@@ -989,6 +1164,25 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
         return (short)paramErr;
 
     mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
+
+    /*
+     * THE TABLE OF CONTENTS, which is the one call here that somebody
+     * else's program makes.  Everything else a Control call can ask is
+     * either ours (mount, unmount) or the Disk Driver's vocabulary; this
+     * is Apple's CD-ROM driver's, answered because a translator asking a
+     * drive what is on the disc has no other way to find out.
+     *
+     * Answered before the switch below, and out of MMDriver rather than
+     * out of the mount, because the table belongs to the driver: there
+     * is one of it (see MMDriver.toc) and the drive it describes is the
+     * one that took it.
+     *
+     * A drive with no table is `controlErr` and never a table of no
+     * tracks: a caller that read "zero tracks" as an answer would put an
+     * empty Audio CD on somebody's desktop for every data image mounted.
+     */
+    if (csCode == kMMCtlReadTOC)
+        return drvr_read_toc(st, mnt, pb);
 
     switch (csCode) {
     case kMMCtlMount:

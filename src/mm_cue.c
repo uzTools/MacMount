@@ -876,12 +876,24 @@ void mm_cue_summary(const MMCueSheet *sheet, uint16_t dataTrack,
  */
 #define CUE_MSF_OFFSET 150u
 
+uint8_t mm_toc_bcd(uint8_t v)
+{
+    if (v > 99u)
+        return 0xFFu;
+    return (uint8_t)(((v / 10u) << 4) | (v % 10u));
+}
+
+uint8_t mm_toc_unbcd(uint8_t bcd)
+{
+    return (uint8_t)(((bcd >> 4) & 0x0Fu) * 10u + (bcd & 0x0Fu));
+}
+
 /* BCD, and a refusal above 99 rather than the wrong digit below it. */
 static int cue_bcd(uint32_t v, uint8_t *out)
 {
     if (v > 99u)
         return 0;
-    *out = (uint8_t)(((v / 10u) << 4) | (v % 10u));
+    *out = mm_toc_bcd((uint8_t)v);
     return 1;
 }
 

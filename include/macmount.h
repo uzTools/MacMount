@@ -2700,6 +2700,20 @@ MMStatus mm_cue_toc(const MMCueSheet *sheet, const uint32_t *fileSectors,
                     uint16_t fileCount, MMDiscTOC *out);
 
 /*
+ * The two digits a drive speaks in.
+ *
+ * A track number crosses the wire as BCD and is arithmetic on both
+ * sides of it, so the conversion is one function rather than an
+ * open-coded pair of divisions in each place -- the driver has one of
+ * them, which is the only division it does and the only reason these
+ * are not static to the parser.
+ *
+ * mm_toc_bcd answers 0xFF for anything above 99, which BCD cannot say.
+ */
+uint8_t mm_toc_bcd(uint8_t v);
+uint8_t mm_toc_unbcd(uint8_t bcd);
+
+/*
  * What the interface says about the tracks: "1 data, 2-9 audio, 41:07".
  *
  * In the core, and not in the panel that shows it, for the same reason

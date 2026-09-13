@@ -2863,6 +2863,15 @@ OSErr mm_mac_mount(const MMCapture *cap, short drvrRef, Boolean writable,
     spec->imageVRefNum   = cap->hostVRefNum;
     spec->imageFileID    = cap->fileID;
     spec->map            = &cap->composed;
+    /*
+     * NO TABLE OF CONTENTS YET, and it is set rather than left because
+     * the caller's MMMountSpec is not promised to be cleared: a field
+     * nobody writes is whatever was on that stack, and a driver handed
+     * a stale pointer would copy four hundred bytes from it.  What will
+     * fill this is the audio path; every mount that exists today is a
+     * disc with one data track and no tracks worth listing.
+     */
+    spec->toc            = (const MMDiscTOC *)0;
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;

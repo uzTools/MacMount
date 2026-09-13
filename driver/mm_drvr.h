@@ -263,7 +263,7 @@ typedef struct {
  * device offsets, and which driver and drive to read them from.  The
  * driver copies it and thereafter needs nobody.
  */
-#define MM_MOUNT_SPEC_VERSION  5
+#define MM_MOUNT_SPEC_VERSION  6
 
 typedef struct {
     uint32_t    version;
@@ -322,6 +322,18 @@ typedef struct {
      * returns and never looks at this pointer again.
      */
     const MMExtentMap *map;       /* offsets are DEVICE offsets        */
+    /*
+     * The disc's table of contents, or null where the image is not a
+     * disc with tracks on it — which is almost every image, and every
+     * one that mounted before this existed.
+     *
+     * By pointer for the map's reason: the caller has compiled it in
+     * application context and the driver copies what it needs before
+     * the Control call returns.  What it copies is the WHOLE of it, and
+     * once, because the question it answers arrives later and from
+     * somebody else's program.
+     */
+    const MMDiscTOC *toc;
 } MMMountSpec;
 
 struct MMDriver;
@@ -541,6 +553,31 @@ typedef struct MMDriver {
      */
     VExtent  pool[MM_DRVR_POOL_EXTENTS];
     uint16_t poolUsed;                 /* always a prefix of pool[]      */
+    /*
+     * ONE DISC'S TABLE OF CONTENTS, for the whole driver, and the number
+     * is one because of what it costs rather than because of what a
+     * machine could hold.
+     *
+     * A full table is 99 entries — the largest disc there is — and 404
+     * bytes.  A slot of its own for each of eight mounts would be 3232,
+     * which is within a hundred bytes of everything decision 36 bought
+     * back by taking the write path out: the whole of the room that
+     * raised MM_MAX_EXTENTS from 48 to 64 and doubled the bounce buffer,
+     * spent again on a second audio disc nobody has a drive for.
+     *
+     * A machine has one CD drive, so one audio disc at a time is what a
+     * Macintosh of any tier presented (decision 31).  A second is
+     * refused with fBsyErr — the same answer, and the same single
+     * message with no number in it, as a mount with no slot free
+     * (decision 40), and unmounting the first is always the way out.
+     *
+     * The pool shape the extents use would fit here and is not worth it:
+     * it buys the case where two audio discs are mounted at once, which
+     * is the case that does not exist, at the price of a compaction pass
+     * over a second array in the one call that must not get it wrong.
+     */
+    MMDiscTOC toc;
+    int16_t  tocOwner;                 /* mount index, or -1 for nobody  */
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];
