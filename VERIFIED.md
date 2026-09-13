@@ -1902,6 +1902,50 @@ failed.  `hybrid_apm_hfsplus.img` is the committed half of the same case
 — the existing hybrid fixture with `H+` written over `BD`, two bytes —
 since `fixtures/real/` is not committed.
 
+### An AUDIO CD, presented by Apple's own module
+
+*Run:* `panel.py --system 7.5 --image fixtures/cd_audio_only.cue
+--companion fixtures/cd_audio_only.bin --until open`, on the emulated
+Macintosh Plus at 4 MB.  Nothing of ours is installed in front of the
+hook: System 7.5.3 ships `Apple CD-ROM`, `Foreign File Access`,
+`ISO 9660 File Access`, `High Sierra File Access` and **`Audio CD
+Access`**, and `--keep-extras` leaves all five where they are.
+
+**The panel row:** `A Test.img` / `Audio CD, 459K`, with
+`Tracks: 1-5 audio, 0:02` under the list.  Mount became Unmount and
+Unload went grey, which is the volume being up.
+
+**What Apple's module put on the desktop**, which is the measurement
+and not a by-product of it:
+
+| | |
+|---|---|
+| volume name | **`Audio CD 1`** |
+| what the window says | **5 items, 1K in disk, zero K available**, padlocked |
+| the items | **`Track 1`, `Track 2`, `Track 3`, `Track 4`, `Track 5`** |
+| icon | a document with a musical note on it |
+
+Five tracks in, five tracks out, in disc order.  The size is the one to
+read twice: **Apple reports the VOLUME as 1K**, not as the 459K of
+frames behind it — the track files are empty, so there is nothing for a
+volume to be the size of.  `Audio CD Access` reads no audio (its `NCOD`
+makes one driver call and it is the table of contents), which is why
+this runs at all on a machine with no CD drive anywhere near it.
+
+*What it proves about our half:* `.MacMount` answered `_Control`
+csCode 100 the way `.AppleCD` does — types 1, 2 and 3 — out of a table
+compiled from a cue sheet by `mm_cue_toc`.  A wrong table could not
+have produced five tracks in order: type 1 is where the count comes
+from, and the addresses in the type 3 buffer are what the module lays
+out.
+
+*And what it does NOT prove.* This is System 7.5.3, and **the 1 MB
+floor cannot run it**: 6.0.8 ships none of Apple's CD-ROM stack
+(`MACOS-NOTES.md`, "Which Systems ship the ISO 9660 stack"), so there
+is nothing on that machine to present an audio disc at all.  A floor
+run needs a translator that fits there, which is what `CD File Access`
+is for.
+
 ## The control panel
 
 `make maccdev`, on a Macintosh Plus booted with the Finder and driven by

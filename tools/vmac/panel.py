@@ -2938,12 +2938,18 @@ WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.
-DRIVE_BTN = {"6": (357, 182), "7": (352, 150)}
-DESKTOP_VOLUME = {"7": (150, 115), "6": (0, 0)}
+# 7.5.3 puts up the same Standard File dialog 7.0.1 does -- Eject,
+# Desktop, Cancel, Open, in that order down the right -- so the three
+# tables below mirror System 7's.  Read off
+# panel-sys7.5-*-07-standard-file.png rather than assumed: this tier
+# existed for the drag sender only, which never opens Standard File,
+# so nothing here had ever clicked in one on 7.5.
+DRIVE_BTN = {"6": (357, 182), "7": (352, 150), "7.5": (352, 150)}
+DESKTOP_VOLUME = {"7": (150, 115), "6": (0, 0), "7.5": (150, 115)}
 # The file list.  Rows are 16 pixels tall — the list definition
 # procedure's business, not ours — and the centre of row 0 was measured
 # off a photograph on each system.
-SF_ROW0 = {"6": 127, "7": 117}
+SF_ROW0 = {"6": 127, "7": 117, "7.5": 117}
 SF_ROW_PITCH = 16
 
 

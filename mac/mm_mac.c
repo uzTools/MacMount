@@ -1948,9 +1948,26 @@ static MMStatus capture_audio_disc(MMCapture *cap, MMCueSheet *sheet,
     cap->info.audioDisc     = 1;
     cap->info.payloadOffset = start;
     cap->info.payloadBytes  = bytes;
-    cap->info.sectorSize    = 2352;
+    /*
+     * ADDRESSED IN 512-BYTE BLOCKS AND NOT IN FRAMES, which is the
+     * drive's unit and not a claim about the disc.
+     *
+     * A frame is 2352 bytes and 2352 is not a whole number of blocks, so
+     * a map made of frames cannot say where volume block N is -- which
+     * is why mm_build_map refuses such a dataLength, and it is right to:
+     * every volume it has ever built a map for is addressed in blocks by
+     * the File Manager.  This one is addressed by nobody.  Nothing here
+     * reads an audio frame, the translator in front of it asks the drive
+     * rather than the map (MACOS-NOTES.md, the table of contents), and
+     * what the window is for is giving the drive queue entry a size.
+     *
+     * So the window is flat bytes: volume byte N is file byte N past the
+     * first track's start, which is the one thing anything reading it
+     * could want and is what a frame-shaped map would have said too.
+     */
+    cap->info.sectorSize    = MM_VBLOCK_BYTES;
     cap->info.dataOffset    = 0;
-    cap->info.dataLength    = 2352;
+    cap->info.dataLength    = MM_VBLOCK_BYTES;
     cap->info.fsBytes       = 0;
 
     /*
