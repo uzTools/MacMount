@@ -22,6 +22,17 @@ are somebody else's software, and they are large — so tests that use them
 run only when they are here and are skipped when they are not, exactly
 like the HFS fixtures hformat is needed for.
 
+AND ONE SHELF THAT LOOKS RIGHT AND IS NOT, written down so the next
+search does not repeat it.  The Live Music Archive is the obvious place
+to look for an audio CD -- the recordings are there by the bands' own
+permission, so nothing about the licence is a question.  Forty of its
+items carrying a `.cue` were checked and every single sheet names a
+whole-disc `.wav` that was never uploaded: what those items hold is
+per-track FLAC, and the sheet describes the disc image the taper had at
+home.  A complete audio disc with its sheet is to be found among
+ordinary CD rips instead, which is where `Kouichi Okamoto - Random`
+came from.
+
 AND MOST OF THE BYTES ARE CD-ROMS.
 The floppy samples are here to check a parser against somebody else's
 bytes; the discs are here to answer a question the small ones cannot,
