@@ -1983,6 +1983,20 @@ def main():
         # HFS volume as hfs_800k.img behind a header and a tag run.
         write(out_dir, "dart_800k_stored.dart", build_dart_stored(raw800))
 
+        # A MACINTOSH CD-ROM, which is the disc every other CD fixture
+        # here is not: 2352-byte Mode 1 sectors round an HFS volume
+        # rather than round an ISO 9660 one.
+        #
+        # It exists for what a Finder DRAWS.  A disc image whose volume
+        # is ISO 9660 needs a translator before anything appears on a
+        # desktop, so every question about the icon of a mounted disc —
+        # which is a Control call the driver answers, `MACOS-NOTES.md` —
+        # could only be asked on a machine that had one.  This mounts on
+        # a bare System 6.0.8, and it is also the ordinary shape of a
+        # Macintosh CD-ROM ripped to a `.bin`, which nothing else here
+        # covers.
+        write(out_dir, "cd_hfs_2352.bin", wrap_2352(raw800, mode=1))
+
         write(out_dir, "dc42_800k.image", build_dc42("Test Volume", raw800))
         write(out_dir, "dc42_800k_notags.image",
               build_dc42("Test Volume", raw800, tags=False))

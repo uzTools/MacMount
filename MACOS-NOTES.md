@@ -2456,6 +2456,40 @@ drive type either (`OPEN_ITEMS.md` 2.32 has all three runs).
 
 *Where:* `driver/mm_drvr.c` (`iconask`), `OPEN_ITEMS.md` 2.32.
 
+### A System 6 Finder can refuse a read-only volume it cannot write a Desktop file onto, and the same volume in a different container is fine
+
+*Found on:* System 6.0.8 at the 1 MB floor, four runs, with the volume
+bytes identical in every one.
+
+`fixtures/hfs_800k.img` mounts and stays: the Finder reads blocks 2, 4,
+16, 17 and 29, asks for the drive's icon, reads 29 again, and draws the
+volume. **The same 800K HFS volume inside 2352-byte Mode 1 sectors**
+(`fixtures/cd_hfs_2352.bin`, byte for byte the same payload) stops after
+block 17 with *"Please unlock the disk "Test Volume" and try again. The
+desktop file couldn't be created."* — and when the box is dismissed the
+volume is gone: `eject` and `unmount` are in the driver's ring and the
+desktop has nothing on it.
+
+**What it is not.** The bytes are not at fault: reading the whole volume
+back through the composed map, 1 block at a time and 2, 4, 8, 16, 32 and
+64, every byte agrees with the raw image. It is not the icon answer
+either — switching `drvr_icon_for` off and running again gives the same
+box, and in the refused runs the Finder never reaches the icon call at
+all. It is not the media kind, which feeds nothing but that call.
+
+**And it is a System 6 thing.** The same file mounts and stays on Mac OS
+8.1 and on 9.2.2, where its volume is drawn and its window opens.
+
+*What follows for a harness rather than for the code:* a floor run that
+needs a disc on the desktop has to use a volume a Finder has already
+written a Desktop file onto — `panel.py` primes an image, so the payload
+of `build/vmac/panel-image-1.img` after a run is one, and wrapping
+2352-byte sectors round that gives a disc that mounts on 6.0.8 with no
+box. The committed fixture is for detection and for the tiers above.
+
+*Where:* `tools/make_fixtures.py` (`cd_hfs_2352.bin`),
+`tools/vmac/panel.py` (`dismiss_desktop_box`).
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —

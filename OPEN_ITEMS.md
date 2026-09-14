@@ -491,6 +491,16 @@ the same run to do again with a way to read the log.
 SCSI device type behind the drive is the obvious candidate and is not
 something a drive queue entry has.
 
+*The CD fixture is committed now* — `fixtures/cd_hfs_2352.bin`, an HFS
+volume inside 2352-byte Mode 1 sectors, which is the ordinary shape of a
+Macintosh CD-ROM ripped to a `.bin` and the only disc image here that
+needs no translator. **It does not solve the floor run**: a System 6.0.8
+Finder refuses that volume and puts it away, where the identical volume
+in a raw image is fine, and the bytes are provably not at fault
+(`MACOS-NOTES.md`). A floor run that wants a disc on the desktop still
+needs a primed volume. Why that Finder treats the two differently is
+unexplained and is the one loose thread left in this item.
+
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
 `tools/vmac/installer.py --extfs` did it, by driving the installer's own

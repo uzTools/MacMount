@@ -1461,9 +1461,25 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.click(*WRITE_CHECK[system])
         mac.shot("write-ticked", settle=2.0)
 
+    def dismiss_desktop_box(shot):
+        """Take the Finder's "the desktop file couldn't be created" box away.
+
+        Only on System 6, only when it is there, and photographed before
+        the click: a box that is dismissed silently is a box nobody knows
+        the volume provoked, and what provokes it — a read-only volume
+        with no Desktop file on it — is true of most fixtures and of
+        every disc.
+        """
+        if system not in ("4", "6") or not os.path.exists(shot):
+            return
+        if all(alert_row_run(shot, row) >= DESKTOP_BOX_RUN
+               for row in DESKTOP_BOX_ROWS):
+            mac.click(*DESKTOP_BOX_OK)
+            mac.shot("box-away", settle=2.5)
+
     def mount():
         mac.click(*MOUNT_BTN[system])
-        mac.shot("mounted", settle=3.0)
+        dismiss_desktop_box(mac.shot("mounted", settle=3.0))
 
     def mount_cycles():
         """Mount and unmount until the driver's log ring has WRAPPED.
@@ -1783,7 +1799,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     def mount_second():
         mac.click(*MOUNT_BTN[system])
-        mac.shot("mounted-2", settle=3.0)
+        dismiss_desktop_box(mac.shot("mounted-2", settle=3.0))
 
     def desktop_second():
         mac.click(*CLOSE_BOX[system])
@@ -3224,6 +3240,48 @@ LOG_FILE_NAME = "MacMount Log"
 # 7.5.3 opens the panel four pixels left and five lower than 7.0.1
 # does (CP_ORIGIN), and its title bar moves with it.
 CP_TITLE = {"6": (300, 43), "7": (215, 45), "7.5": (211, 50)}
+
+
+
+# THE BOX A SYSTEM 6 FINDER PUTS UP OVER A READ-ONLY VOLUME IT HAS NOT
+# SEEN BEFORE: "Please unlock the disk … The desktop file couldn't be
+# created."  Every volume this program mounts is read-only, so what
+# decides whether the box appears is whether the image's volume already
+# carries a Desktop file — the fixtures a Finder has never written to do
+# not, and cd_hfs_2352.bin is one of them.
+#
+# It is modal, so every click after it lands on the box and the run
+# photographs a complaint instead of an answer.  One run died at the
+# shutdown step for exactly this and three shots before it were of a
+# dialog.
+#
+# Measured off panel-sys6-cdhfs2352bin-07-mounted.png: the alert's frame
+# is a black run of about 400 pixels on rows 72 and 195, which no window
+# this harness opens draws — the Control Panel's own frame is 340 wide.
+# OK is at (115, 169), the same point tools/smoke.py in the CD File
+# Access tree measured for the same box.
+DESKTOP_BOX_ROWS = (72, 195)
+DESKTOP_BOX_RUN = 350
+DESKTOP_BOX_OK = (115, 169)
+
+
+def alert_row_run(path, row):
+    """The longest run of black pixels on one row of a screenshot."""
+    out = subprocess.run(
+        ["convert", path, "-crop", "512x1+0+%d" % row, "+repage",
+         "-colorspace", "gray", "txt:-"],
+        capture_output=True, text=True).stdout
+    best = run = 0
+    for line in out.splitlines():
+        if line.startswith("#") or ":" not in line:
+            continue
+        _, rest = line.split(":", 1)
+        if "gray(0)" in rest or "#000000" in rest:
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    return best
 
 
 def collect_saved_log(boot, work, tag):
