@@ -3315,6 +3315,41 @@ containers Mini vMac will take as a floppy. This one was made by
 wrapping 2352-byte sectors round the payload of an image the harness had
 already primed.
 
+### What a driver lends is a table in the System file, and carrying the same bytes is recognised
+
+The pictures the drive census found are not each driver's own artwork.
+They are one shared table: **`lgri`** in the Mac OS 9.2.2 System file,
+thirteen records of 260 bytes, each a four-character icon type with a
+32×32 icon and its mask —
+
+```
+hdsk  ramd  cddr  flpy  srvr ×5  isrv ×2  dcpy  pcmc
+```
+
+— and the bit counts settle it: `hdsk` is **79** pixels, exactly what
+`.ATADisk` answers with; `cddr` is **473**, exactly `.AppleCD`'s;
+`flpy` is **213**, exactly `.Sony`'s on the Quadra.
+
+**It is a different drawing from the desktop icon of the same name.**
+`icns` −3995's 1-bit member is 159 pixels and chunkier; `lgri`'s `hdsk`
+is the flat rounded box with one stray pixel. The first is what the
+Finder draws, the second is what a driver hands over — and the Finder
+turns one into the other.
+
+**Which is what recognition means, and it was measured with borrowing
+switched off.** Carrying `lgri`'s `cddr` and nothing else, on the G4:
+the desktop draws **its own colour disc**, the same picture as the boot
+CD beside it. So the Finder matches the 1-bit bytes against that table,
+gets the type, and draws its own colour family for it — which is why the
+`Apple CD-ROM` extension's caddy was drawn literally in black and white,
+and why 8.1 falls back to a floppy for anything it does not know.
+
+*So the fallback is now as good as the borrow on that tier*, and the
+driver carries `cddr` and `hdsk` out of `lgri` rather than the `icns`
+members it carried before. At the 1 MB floor, `apm_hfs.img`: `icon 22 2`
+nine times, the flat box on the desktop, `open -32 8`, 8060 bytes of
+driver.
+
 ### And what is CARRIED is Apple's own too, for the machine with nothing to lend
 
 The two drawings the driver falls back to are `icns` **−3987**, the

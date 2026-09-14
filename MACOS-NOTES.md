@@ -2487,6 +2487,21 @@ picture a driver hands it — which is the one lead left in
 `OPEN_ITEMS.md` 2.32: `.Disk` answers csCode 23 with `$0601` and this
 driver refuses it.
 
+*THE DRIVER-FACING SET IS `lgri`, AND IT IS NOT THE DESKTOP SET.* The
+Mac OS 9.2.2 System file holds a resource `lgri` 0: thirteen records of
+260 bytes, each a four-character icon type — `hdsk`, `ramd`, `cddr`,
+`flpy`, `srvr`, `isrv`, `dcpy`, `pcmc` — with a 32×32 icon and mask.
+These are the bytes a drive's driver hands back through csCode 21 and
+22, confirmed by pixel count against three of them (`VERIFIED.md`), and
+they are a DIFFERENT drawing from the `icns` family of the same name in
+System Resources, which is what the Finder draws. **The Finder matches
+the one to the other**: hand it `lgri`'s `cddr` and it draws the colour
+disc from `icns` −3987. Hand it anything not in that table — an
+extension's own file icon, say — and it draws that bitmap literally, or
+falls back to a floppy. On 7.5.3 and 8.1 the same four-character codes
+appear in a mapping table rather than as a resource of their own, on
+7.5.3 pointing at `ICN#` −3995, −3998 and −3972.
+
 *AND ON MAC OS 9 THEY EXIST, IN A FILE OF THEIR OWN.* `System
 Resources`, beside the System file in the System Folder, holds **159
 `icns` families** — the standard icon suites, at the identifiers the old
