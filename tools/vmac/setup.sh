@@ -33,10 +33,12 @@
 #     mv-1M/minivmac    1 MB Mac Plus, all out — the floor target
 #     mv-4M-1x, mv-1M-1x  the same at authentic 7 MHz
 #     cdromsetup.dsk    Apple's CD-ROM software 5.0.1, an 800K floppy image
-#     extfs/            the three files unpacked out of it, as MacBinary:
+#     extfs/            four files unpacked out of it, as MacBinary:
 #                       Foreign File Access, High Sierra File Access and
 #                       ISO 9660 File Access — Apple's external file
-#                       system, which is what mounts an ISO 9660 volume
+#                       system, which is what mounts an ISO 9660 volume —
+#                       and Audio CD Access, its audio module, which
+#                       nothing here installs unless it is asked for
 #
 # RAM size and speed are both COMPILE-time options in Mini vMac, which is
 # why there are four builds rather than four flags. 1 MB is the floor target
@@ -180,11 +182,18 @@ fi
 
 fetch "$CDSW_URL" cdromsetup.dsk "$CDSW_SHA"
 
-# The three files out of it, as MacBinary so the resource forks survive —
-# an INIT with no resource fork is an empty file.  Extracted once, here,
+# The files out of it, as MacBinary so the resource forks survive — an
+# INIT with no resource fork is an empty file.  Extracted once, here,
 # rather than every time a probe runs: hfsutils works through a per-user
 # current volume, and two runs mounting disks at the same time would
 # fight over it.
+#
+# THE FOURTH IS APPLE'S AUDIO PRESENTATION and nothing here installs it
+# by default.  `Audio CD Access` is a module of Foreign File Access
+# rather than a hook of its own, and it is what puts `Audio CD 1` and
+# its track files on the desktop in front of a drive with music in it.
+# This is the only copy of it on the shelf, and what asks for it is CD
+# File Access's harness, which compares the two presentations.
 if [ -e extfs/stamp ] && [ "$(cat extfs/stamp)" = "$CDSW_SHA" ]; then
     echo "have extfs/"
 else
@@ -194,12 +203,12 @@ else
     hmount cdromsetup.dsk >/dev/null
     hcd ':CD-ROM Software'
     for f in "Foreign File Access" "High Sierra File Access" \
-             "ISO 9660 File Access"; do
+             "ISO 9660 File Access" "Audio CD Access"; do
         hcopy -m "$f" "extfs/$f.bin"
     done
     humount cdromsetup.dsk >/dev/null 2>&1 || true
     for f in "Foreign File Access" "High Sierra File Access" \
-             "ISO 9660 File Access"; do
+             "ISO 9660 File Access" "Audio CD Access"; do
         [ -s "extfs/$f.bin" ] || {
             echo "setup: $f did not come out of cdromsetup.dsk" >&2; exit 1; }
     done
