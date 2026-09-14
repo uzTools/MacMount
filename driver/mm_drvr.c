@@ -126,6 +126,14 @@ static void drvr_mark(short which)
  * and the rest -- and what is carried here is `cddr` and `hdsk` out of
  * it, 260 bytes a record, an icon and a mask.
  *
+ * DO NOT EDIT THESE BYTES.  They are matched, not merely drawn: a
+ * Mac OS 9 Finder compares what a driver hands it against that same
+ * table, and draws its OWN COLOUR icon for whatever type it matches --
+ * measured, with borrowing switched off (`VERIFIED.md`).  A pixel
+ * changed here is a match lost, and the failure is silent and pretty:
+ * the desktop goes on drawing something, in black and white, among
+ * colour icons.
+ *
  * THAT IS THE RIGHT SET AND THERE ARE TWO, which is the thing to know
  * before swapping one for the other.  The icon FAMILIES in System
  * Resources (`icns` -3987, -3995) are the Finder's own desktop
