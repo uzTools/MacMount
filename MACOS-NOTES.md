@@ -2426,6 +2426,20 @@ string, and csCode 23 hands back a long whose low byte is the drive type
 for a secondary external drive.  Mini vMac answers 21 and 23 and refuses
 20 and 22.
 
+*And where the system keeps its own disk pictures, which is mostly
+nowhere.* The **System file** has a floppy, the Trash and a Macintosh:
+`ICN#` −15711 on System 6.0.8 and −3998 on 7.5.3 and 8.1 — *different
+identifiers for the same picture*, which is what makes csCode 20's
+resource-ID route a version test in disguise. There is **no hard disk
+and no CD-ROM** in any of the three. The **Mac OS 8.1 Finder**'s 79
+`ICN#` resources are all **desktop printers**, three states apiece, so a
+"generic hard disk" taken from there is a LaserWriter. Apple's own
+**drivers** answer these calls only for media that is not an ordinary
+fixed disk — Drive Setup carries `RemIcon`, `SonyOpticalIcon` and
+`IOMEGA`, on 8.1 and on the 9.2.2 CD alike — and `.AppleCD` carries no
+icon at all. A Finder drawing a hard disk for a real one is drawing it
+from somewhere no driver can ask.
+
 *Where:* `driver/mm_drvr.c` (`iconask`), `OPEN_ITEMS.md` 2.32.
 
 ### Other things that only bite once

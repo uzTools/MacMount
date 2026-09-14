@@ -3244,30 +3244,68 @@ branched, disabled or version-tested to arrive at that.
 The row icon above is ours to draw; the desktop's is the Finder's to ask
 for, through **Control** csCode 22 (`MACOS-NOTES.md`). Two runs of
 `panel.py` on **System 6.0.8 at the 1 MB floor**, each mounting an image
-with an icon and then a Disk Copy floppy that has none, with the desktop
+with a kind of its own and then a Disk Copy floppy, with the desktop
 photographed and the driver's ring read back through MMLog afterwards:
 
 | the image | the log says | the desktop draws |
 |---|---|---|
 | a CD track wrapped round an HFS volume | `icon 22 1`, ten times | Apple's CD-ROM disc in its caddy |
-| `apm_hfs.img`, partitioned | `icon 22 2`, ten times | the Mac OS 8.1 Finder's drive |
+| `apm_hfs.img`, partitioned | `iconkind 22 2`, `iconkind 21 2`, `iconask 20 0` | the Finder's own floppy |
 | the second image, a Disk Copy floppy | `iconkind 22 0`, `iconkind 21 0`, `iconask 20 0` | the Finder's own floppy |
 
 **What the log says that the pictures cannot: the Finder asks 22 first
 and stops the moment it is answered.** 21 and then 20 are reached only
-when 22 is refused, which is why the floppy row has all three lines and
-the other two have none — and it is why the drive's icon and the
-medium's are one picture here rather than two.
+when 22 is refused, which is why the two refused rows have all three
+lines and the disc has none — and it is why the drive's icon and the
+medium's are one picture here rather than two. The middle row is the
+kind arriving and being recognised (`2`, hard disk) with nothing to
+answer it with.
 
-*The drawings are Apple's*, off software already on the shelf: `Apple
-CD-ROM`'s `ICN#` 128, out of the Extensions folder of the 7.5.3 image,
-and the Mac OS 8.1 Finder's `ICN#` 800, out of `bii/MacOS81.dsk`. Both
-are photographed *inverted* on the desktop, because a volume that has
-just been mounted is selected and a selected icon is drawn in reverse.
+*The drawing is Apple's*: `Apple CD-ROM`'s `ICN#` 128, out of the
+Extensions folder of the 7.5.3 image. It is photographed *inverted* on
+the desktop, because a volume that has just been mounted is selected and
+a selected icon is drawn in reverse.
 
-*What the floor paid:* 8012 bytes of driver against 7686 with the disc
-alone and 7262 with neither, and `open -32 8` in both runs — the same
-eight mount slots the floor has given since it was asked for them.
+*What the floor paid:* 7734 bytes of driver against 7262 with no icon at
+all, and `open -32 8` in every run — the same eight mount slots the floor
+has given since it was asked for them. The run in between carried a
+second icon at 8012 bytes and did not cost a slot either, which is the
+measurement that stands even though the picture did not: it was a
+**desktop printer**, read out of the Mac OS 8.1 Finder, whose `ICN#`
+resources are all printers. `OPEN_ITEMS.md` 2.32 has where a hard disk's
+picture is not.
+
+**And the Trash still works with a disc on the desktop**, which is what
+had to be checked before any of this could ship: the run that drew the
+disc goes on to drag the volume to the Trash, and the ring has `eject 7
+0` and `unmount 7 0` after the ten `icon 22 1` lines. Decision 27's
+`diskInPlace = 8` is untouched by answering an icon call.
+
+### The same question on Mac OS 8.1, where the answer is that nobody is asking us
+
+Three runs on the **Quadra 650 under Basilisk II**, in colour, desktop
+photographed with nothing selected:
+
+| what was mounted | how | what the desktop drew |
+|---|---|---|
+| a CD track wrapped round an HFS volume | MacMount, answering 21 and 22 | 8.1's own **floppy** |
+| the same, with csCode 23 answered `$00000B01` as well | MacMount | 8.1's own **floppy** |
+| `cd_mode1_2352.bin`, a real ISO 9660 volume through 8.1's translator | MacMount | 8.1's own **floppy** |
+| an ISO offered through **Basilisk's own CD-ROM drive** | not us at all | the Finder's **rainbow disc**, in colour |
+
+The last row is the control and it is what makes the other three mean
+something: Basilisk's `cdrom.cpp` answers 21 and 22 with a 1-bit bitmap
+of its own, and that Finder draws its own colour disc instead. So **Mac
+OS 8.1 does not take a driver's picture**, it does not take the drive
+type either, and it is not reading the file system — whatever it reads
+to choose a disc, a synthetic drive queue entry cannot say it. The
+`$00000B01` answer was taken back out afterwards; the driver is 7734
+bytes with it gone.
+
+*The panel row says the kind arrived*: "2352-byte CD track, ISO 9660,
+46K" with the disc glyph in front of it, on the same screen as the
+floppy on the desktop. The two pictures come from the same
+`mm_media_kind`, and only one of them is ours to draw.
 
 *The CD fixture is not in `fixtures/`*, and making one is not free: a
 disc image that mounts on a Macintosh with no translator has to hold an

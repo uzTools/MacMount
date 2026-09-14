@@ -119,36 +119,26 @@ static void drvr_mark(short which)
  * than the volume's, nothing on the desktop shows it, and two bytes of
  * system heap for a string nobody reads is two bytes the floor keeps.
  *
- * THE DRAWINGS ARE APPLE'S, which is the whole point of them.  What is
+ * THE DRAWING IS APPLE'S, which is the whole point of it.  What is
  * wanted on the desktop is not a picture that says MacMount, it is the
- * picture that system already draws for a disc and for a drive, so a
- * mounted image looks like the thing it is standing in for and like
- * nothing else.  Both are 32 by 32 and 1-bit because that is all csCode
- * 21 and 22 carry, and both are read off software already on the shelf
- * rather than drawn here:
+ * picture that system already draws for the thing, so a mounted image
+ * looks like a disc and like nothing else.  It is 32 by 32 and 1-bit
+ * because that is all csCode 21 and 22 carry, and it is read off
+ * software already on the shelf rather than drawn here: `Apple
+ * CD-ROM`'s ICN# 128, the extension that put discs on a Macintosh of
+ * this period, out of the Extensions folder of the 7.5.3 image
+ * `setup.sh` fetches.
  *
- *   the disc       `Apple CD-ROM`'s ICN# 128, the extension that put
- *                  discs on a Macintosh of this period, out of the
- *                  Extensions folder of the 7.5.3 image `setup.sh`
- *                  fetches.  Apple's CD-ROM artwork -- and NOT the bytes
- *                  its driver hands a Finder: `.AppleCD` carries no icon
- *                  at all and never loads that resource, so there is no
- *                  more original original to be had.
- *   the hard disk  the Mac OS 8.1 Finder's ICN# 800, its generic hard
- *                  disk, out of `bii/MacOS81.dsk`.  The System 6-era one
- *                  is not here to take: a hard disk of that period got
- *                  its icon from the SCSI driver in its own partition,
- *                  which is a disk nobody has imaged into this project.
+ * Apple's CD-ROM artwork -- and NOT the bytes its driver hands a
+ * Finder: `.AppleCD` carries no icon at all and never loads that
+ * resource, so there is no more original original to be had.
  *
  * COLOUR IS A SEPARATE QUESTION AND THIS IS NOT IT -- `OPEN_ITEMS.md`
  * 2.32.  Mac OS 8.1 ignores what is answered here.
  *
- * THEY ARE RESIDENT, 258 bytes each, in a system heap that is fixed at
- * boot on the floor target.  That is decision 34's cost, paid twice, and
- * both were run there before being believed (`VERIFIED.md`).  A floppy
- * image is still answered for by nobody: the Finder's own floppy is
- * already the right picture and costs nothing at all, which is the same
- * rule these two are here under.
+ * IT IS RESIDENT, all 258 bytes of it, in a system heap that is fixed at
+ * boot on the floor target.  That is decision 34's cost and it is paid
+ * for one icon: a floppy image already gets the right one for nothing.
  */
 static const uint8_t kDiscIcon[] = {
     0x00, 0x3F, 0xFC, 0x00,   /* ..........############.......... */
@@ -221,92 +211,29 @@ static const uint8_t kDiscIcon[] = {
 };
 
 /*
- * And the drive, for an image that holds one.  The same 258 bytes and
- * the same provenance; see above.
- */
-static const uint8_t kHardDiskIcon[] = {
-    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
-    0x02, 0x00, 0x01, 0x00,   /* ......#................#........ */
-    0x02, 0x00, 0x01, 0x00,   /* ......#................#........ */
-    0x02, 0x00, 0x01, 0x00,   /* ......#................#........ */
-    0x02, 0x00, 0x01, 0x80,   /* ......#................##....... */
-    0x06, 0x00, 0x01, 0x40,   /* .....##................#.#...... */
-    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
-    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
-    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
-    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
-    0x7F, 0xFD, 0x7F, 0xFC,   /* .#############.#.#############.. */
-    0x80, 0x03, 0x80, 0x02,   /* #.............###.............#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x15, 0x50, 0x02,   /* #..........#.#.#.#.#..........#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
-    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
-    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0x8B, 0xFF, 0xFF, 0xA2,   /* #...#.###################.#...#. */
-    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
-    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
-    0x88, 0x0F, 0xE0, 0x22,   /* #...#.......#######.......#...#. */
-    0x8F, 0xF0, 0x1F, 0xE2,   /* #...########.......########...#. */
-    0x7F, 0xFF, 0xFF, 0xFC,   /* .#############################.. */
-    /* and the mask */
-    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
-    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
-    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
-    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
-    0x03, 0xFF, 0xFF, 0x80,   /* ......###################....... */
-    0x07, 0xFF, 0xFF, 0xC0,   /* .....#####################...... */
-    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
-    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
-    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
-    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
-    0x7F, 0xFF, 0xFF, 0xFC,   /* .#############################.. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
-    0x7F, 0xFF, 0xFF, 0xFC,   /* .#############################.. */
-    /* an empty Pascal string, which is the drive's name */
-    0x00, 0x00
-};
-
-/*
- * WHICH OF THE TWO, OR NEITHER, and neither is an answer rather than a
- * gap: a floppy image gets the Finder's own floppy, which is already the
- * picture it should have, and a row we could not name gets whatever the
- * Finder draws for a drive it has not been told about.  Both cost the
- * floor nothing, which is why neither is a table here.
+ * WHICH KIND HAS A PICTURE, and for now that is the disc alone.
+ *
+ * Refusing is an answer rather than a gap: what the Finder then draws is
+ * its own, which for a floppy image is already right and costs the floor
+ * nothing.  An icon is carried here only where the default is WRONG and
+ * something better exists to carry.
+ *
+ * MM_MEDIA_HARDDISK IS RECOGNISED AND NOT ANSWERED, which is the honest
+ * state rather than an oversight.  The drawing that was here was read
+ * out of the Mac OS 8.1 Finder and was a DESKTOP PRINTER: every one of
+ * that Finder's 79 `ICN#` resources is one, three states apiece.  And
+ * the icon it was meant to be is not anywhere to take — Apple's own
+ * drivers supply a picture only for media that is NOT an ordinary fixed
+ * disk (Drive Setup carries three, a cartridge, an optical and a Zip),
+ * the System file carries a floppy, a Trash and a Macintosh and no hard
+ * disk at all on 6.0.8, 7.5.3 or 8.1, and a Finder that draws one for a
+ * real disk is drawing it from somewhere no driver can reach.
+ * `OPEN_ITEMS.md` 2.32.
  */
 static const uint8_t *drvr_icon_for(uint8_t kind)
 {
     if (kind == MM_MEDIA_DISC)
         return &kDiscIcon[0];
-    if (kind == MM_MEDIA_HARDDISK)
-        return &kHardDiskIcon[0];
     return (const uint8_t *)0;
 }
 
@@ -1458,18 +1385,36 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
     case kIconIDCode:
     case kDriveInfoCode:
         /*
-         * THE TWO THAT ARE STILL REFUSED, and both are refused for the
-         * same reason: there is nothing honest to say yet.
+         * THE TWO THAT ARE REFUSED, and they are refused because they
+         * were TRIED.
          *
-         * 20 offers an icon RESOURCE ID, and a DRVR in the system heap
-         * has no resource file for a Finder to load one out of.  23 says
-         * what kind of drive this is, as a number whose encoding is
-         * known here for floppies and not for a disc — Mini vMac's Sony
-         * answers 1, 2 and 3 for unspecified, 400K and 800K — and a
-         * guessed drive type is how a volume gets told it is something
-         * it is not.  Both are logged, because whether a Finder falls
-         * back to them is what decides whether a COLOUR icon is
-         * reachable at all (`OPEN_ITEMS.md` 2.32).
+         * 23 says what kind of drive this is, and it looked like the
+         * road to a colour icon: Mac OS 8.1 draws no driver's `ICN#` at
+         * all -- the control is not even ours, since Basilisk II's own
+         * CD-ROM driver hands back a 1-bit bitmap and a disc through it
+         * appears on that desktop as the FINDER's rainbow disc -- so
+         * what that Finder takes from a driver looked like the
+         * CLASSIFICATION.  Answered with `$00000B01`, the value
+         * Basilisk's cdrom.cpp uses, our volume is drawn as a floppy
+         * anyway, and so is a genuine ISO 9660 volume mounted through
+         * 8.1's own translator.  Whatever that Finder is reading, a
+         * synthetic drive cannot say it.  What the answer cost was 86
+         * bytes of a system heap fixed at boot, so it is out: decision
+         * 36, unreachable code is not free here.
+         *
+         * And it was never asked at the floor at all.  A System 6.0.8
+         * Finder asks 22, then 21, then 20, and stops at whichever is
+         * answered -- 23 appears in no ring this project has read.
+         *
+         * 20 offers an icon RESOURCE ID, which a DRVR in the system
+         * heap has no resource file to serve; an ID resolved against
+         * whatever resource chain is current would be a version test
+         * wearing a different hat, since the System file's own disk
+         * icon identifiers are not the same from one System to the next
+         * (`MACOS-NOTES.md`).
+         *
+         * Both are logged, because a refusal that leaves no trace is a
+         * question nobody can ask twice.
          */
         mm_log_event(&st->log, "iconask", csCode, 0);
         return (short)controlErr;

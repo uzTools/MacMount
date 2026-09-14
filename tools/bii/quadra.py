@@ -55,7 +55,7 @@ MODEL_ID = 14
 CPU_68040 = 4
 
 
-def write_prefs(path, rom, disks, ramsize):
+def write_prefs(path, rom, disks, ramsize, cdrom=None):
     """Basilisk II's prefs file, one key per line.
 
     Written per run rather than kept: a run that inherited a prefs file
@@ -73,9 +73,20 @@ def write_prefs(path, rom, disks, ramsize):
         # No sound device exists here, and without this Basilisk II walks
         # all 32 ALSA card nodes on the way up.
         "nosound true",
+    ]
+    if cdrom:
+        # A FILE AS THE CD-ROM DRIVE, which is Basilisk II's own driver
+        # and not ours: cdrom.cpp answers the Finder's icon calls with a
+        # 1-bit bitmap of its own and says drive type $00000b01.  That
+        # makes it the control for the question MacMount's icon work
+        # cannot answer from inside itself — whether a Mac OS 8.1 Finder
+        # takes a DRIVER's ICN# at all, or always draws its own.
+        lines.append("cdrom %s" % os.path.abspath(cdrom))
+    else:
         # No CD-ROM: the default is /dev/cdrom, which on this host is
         # either absent or somebody else's.
-        "nocdrom true",
+        lines.append("nocdrom true")
+    lines += [
         # The GTK prefs editor would open a window and wait for a click
         # that is never coming.
         "nogui true",
@@ -108,7 +119,7 @@ class Machine:
     two of them competing for two cores is the next run timing out.
     """
 
-    def __init__(self, disks, ram_mb=64, work=None):
+    def __init__(self, disks, ram_mb=64, work=None, cdrom=None):
         self.rom = os.path.join(BII_HOME, "Quadra650.ROM")
         if not os.path.exists(self.rom):
             raise SystemExit("quadra: no %s — run tools/bii/setup.sh" % self.rom)
@@ -118,8 +129,10 @@ class Machine:
         work = work or os.path.join(REPO, "build", "bii")
         os.makedirs(work, exist_ok=True)
         self.cfg = os.path.join(work, "prefs")
+        if cdrom and not os.path.exists(cdrom):
+            raise SystemExit("quadra: no such CD image %s" % cdrom)
         write_prefs(self.cfg, self.rom, [os.path.abspath(d) for d in disks],
-                    ram_mb * 1024 * 1024)
+                    ram_mb * 1024 * 1024, cdrom)
         self.log = os.path.join(work, "BasiliskII.log")
         self.dpy = None
         self.proc = None
@@ -259,13 +272,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("boot")
     ap.add_argument("--disk", action="append", default=[])
+    ap.add_argument("--cdrom", default=None,
+                    help="a file to offer as the CD-ROM DRIVE, through "
+                         "Basilisk II's own driver.  Nothing of MacMount's "
+                         "is involved: it is the control for what a Finder "
+                         "does with a driver's own icon")
     ap.add_argument("--ram", type=int, default=64, help="megabytes")
     ap.add_argument("--seconds", type=float, default=60.0)
     ap.add_argument("-o", "--out", default="shot.png")
     ap.add_argument("--shots", type=int, default=1)
     args = ap.parse_args()
 
-    with Machine([args.boot] + args.disk, ram_mb=args.ram) as mac:
+    with Machine([args.boot] + args.disk, ram_mb=args.ram,
+                 cdrom=args.cdrom) as mac:
         shots = max(1, args.shots)
         for i in range(shots):
             mac.wait(args.seconds * (i + 1) / shots)
