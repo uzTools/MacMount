@@ -55,13 +55,17 @@ MODEL_ID = 14
 CPU_68040 = 4
 
 
-def write_prefs(path, rom, disks, ramsize, cdrom=None):
+def write_prefs(path, rom, disks, ramsize, cdrom=None, extfs_root=None):
     """Basilisk II's prefs file, one key per line.
 
     Written per run rather than kept: a run that inherited a prefs file
     from the last one would boot a different machine than it reported,
     which is the harness lying about what it measured.
     """
+    if extfs_root is None:
+        extfs_root = os.path.join(os.path.dirname(os.path.abspath(path)),
+                                  "unix-root")
+    os.makedirs(extfs_root, exist_ok=True)
     lines = ["disk %s" % d for d in disks]
     lines += [
         "rom %s" % rom,
@@ -91,6 +95,24 @@ def write_prefs(path, rom, disks, ramsize, cdrom=None):
         # that is never coming.
         "nogui true",
         "frameskip 0",
+        # WHERE THE `Unix` VOLUME POINTS, and it has to be said rather
+        # than left out.  Basilisk II's own help says the root of its
+        # external file system defaults to none; what it actually does
+        # with no `extfs` line is mount the HOST'S ROOT DIRECTORY, which
+        # was measured by opening the volume in the Finder and finding
+        # `bin`, `etc`, `opt` and the rest of this machine in it.
+        #
+        # That is this repository, the emulator's own disk images and
+        # everything else here, read/write, inside a guest whose Finder
+        # this harness drives by coordinate — and several runs drag
+        # things to the Trash.  Nothing has ever been lost to it, and
+        # the reason is luck rather than design.
+        #
+        # So it points at a scratch directory instead.  The volume still
+        # appears, in the same place on the desktop, because the runs
+        # below are laid out by coordinate and a volume disappearing
+        # would move every icon beside it.
+        "extfs %s" % extfs_root,
     ]
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")

@@ -1816,6 +1816,33 @@ emulator never started.
 *Where:* `tools/bii/quadra.py` (`stop`), `tools/vmac/run.py`
 (`Display.screenshot_root`).
 
+### Basilisk II's `Unix` volume is the host's ROOT directory, whatever `--help` says
+
+*Found on:* Mac OS 8.1, Basilisk II 1.1, by opening the volume in the
+Finder and photographing what is in it.
+
+`BasiliskII --help` says `--extfs STRING  root path of ExtFS
+[default=none]`, and neither prefs file this harness can see sets it.
+The emulated desktop has a volume called `Unix` on it all the same, and
+**it is `/`** — `bin`, `boot`, `etc`, `opt`, `srv`, `sys`, `lib32`,
+`lib64`, `run` and the rest of this machine, 22 items, read/write under
+the account the emulator runs as.
+
+That reaches this repository, the sibling repositories, and the
+emulator's own disk images, inside a guest whose Finder these harnesses
+drive **by coordinate** — and several runs drag things to the Trash,
+where Basilisk's external file system deletes the host's file. Nothing
+has ever been lost to it, which is luck and not design.
+
+So `write_prefs` names an `extfs` root of its own: a scratch directory
+beside the run's other artefacts. The volume still appears, in the same
+place — measured, because a volume that vanished would move every icon
+beside it and the runs are laid out by coordinate. The desktop before
+and after differs by the 18 pixels of the clock, and a panel run mounts
+and draws the same icon it drew before, to the pixel.
+
+*Where:* `tools/bii/quadra.py` (`write_prefs`).
+
 ### Which Systems ship the ISO 9660 stack, checked one at a time
 
 *Found on:* the install media and the disk images themselves, read with
