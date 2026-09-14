@@ -2440,6 +2440,20 @@ fixed disk — Drive Setup carries `RemIcon`, `SonyOpticalIcon` and
 icon at all. A Finder drawing a hard disk for a real one is drawing it
 from somewhere no driver can ask.
 
+**AND WHAT A FINDER DOES WITH THE ANSWER IS NOT THE SAME ON EVERY
+TIER**, which is the part no amount of reading the call would have said:
+
+| | the driver's `ICN#` |
+|---|---|
+| System 6.0.8 | asked for and **drawn** |
+| Mac OS 8.1 | **ignored** — that Finder draws its own, even for Basilisk II's own CD-ROM driver, which supplies one |
+| Mac OS 9.2.2 | **drawn**, in the 1-bit it was given, beside the system's own colour icons |
+
+So a bitmap is worth carrying, 8.1 is the exception rather than the rule,
+and the thing to reach for on a system that ignores it is a
+CLASSIFICATION rather than a picture — except that 8.1 does not take the
+drive type either (`OPEN_ITEMS.md` 2.32 has all three runs).
+
 *Where:* `driver/mm_drvr.c` (`iconask`), `OPEN_ITEMS.md` 2.32.
 
 ### Other things that only bite once

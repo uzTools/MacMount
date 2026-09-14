@@ -3315,6 +3315,36 @@ containers Mini vMac will take as a floppy. This one was made by
 wrapping 2352-byte sectors round the payload of an image the harness had
 already primed.
 
+### And the same question on Mac OS 9.2.2, where the answer is the other one
+
+`tools/qemu/panel.py --image` with the 2352-wrapped HFS volume, on the
+**Power Macintosh G4 under QEMU**, 512 MB, in colour — the panel opened
+from the boot CD's Startup Items, the image loaded and mounted by
+clicking, and the desktop photographed:
+
+| | what the desktop drew |
+|---|---|
+| `Test Volume`, mounted by MacMount | **Apple's CD-ROM disc in its caddy** — the driver's own `ICN#`, in black and white |
+| `MacOS9Lives`, the boot CD in QEMU's real CD-ROM drive | the Finder's **rainbow disc**, in colour, on the same screen |
+
+**So 9.2.2 DOES take a driver's picture and 8.1 does not**, which is the
+opposite of what the 8.1 runs made anybody expect and is why this one was
+worth the boot. The two icons are eighty pixels apart in the same
+photograph, which is what makes it a measurement rather than a reading:
+the caddy is a drawing that exists in exactly one place on that machine —
+inside `.MacMount` — and the system's own picture for a disc is the other
+one.
+
+*What this run does NOT say.* The ring was not read: there is no MMLog
+step on that tier, so which of csCode 22, 21 and 20 was asked is unknown
+here and only the answer is visible. And the picture is 1-bit against a
+desktop of colour icons, which is what `OPEN_ITEMS.md` 2.32 now has left:
+on the one tier that takes what a driver draws, what a driver can draw is
+a bitmap.
+
+*The panel row says the kind arrived*: "Test.img — 2352-byte CD track,
+HFS, 800K", with "Tracks: unknown (choose the .cue file)" under the list.
+
 ### Which images have been mounted by clicking
 
 Every one of these is System 6.0.8 at the 1 MB floor, with the Finder and

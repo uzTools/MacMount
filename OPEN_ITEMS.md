@@ -471,11 +471,25 @@ in the system heap has no resource file to serve an icon ID out of, and
 an ID resolved against whatever chain is current is a version test in
 disguise.
 
-*What is actually left.* **Mac OS 9.2.2 has not been asked** — same
-question, different Finder, and `tools/qemu/panel.py` can mount but
-cannot press a button. And on 8.1 what remains is finding what that
-Finder does read: the SCSI device type behind the drive is the obvious
-candidate and is not something a drive queue entry has.
+**MAC OS 9.2.2 TAKES THE PICTURE, WHICH IS THE OPPOSITE OF 8.1.** Asked
+now (`VERIFIED.md`): the G4 under QEMU mounts the same wrapped image by
+clicking and draws **Apple's CD-ROM disc in its caddy** — the driver's
+own `ICN#`, the one drawing that exists nowhere on that machine but
+inside `.MacMount` — eighty pixels from the boot CD, which that Finder
+draws as its own rainbow disc in colour. So the bitmap is worth carrying
+on two tiers of three, and 8.1 is the odd one.
+
+*So what is left is colour on the tier that does take a bitmap.* Our
+disc is 1-bit on a 9.2.2 desktop where everything else is not, and
+csCode 21 and 22 carry 128 bytes of icon and 128 of mask and nothing
+else. Whether that Finder would take a colour family by some other route
+is unmeasured, and the ring was not read on that tier either — there is
+no MMLog step under QEMU, so which call it asked is unknown. Both are
+the same run to do again with a way to read the log.
+
+*And on 8.1 what remains is finding what that Finder does read*: the
+SCSI device type behind the drive is the obvious candidate and is not
+something a drive queue entry has.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
