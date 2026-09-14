@@ -2445,6 +2445,25 @@ with that bit clear. Code that reads a driver's name only through the
 handle finds nothing there — and finding nothing looks exactly like
 "this machine has no such drive".
 
+*A SYSTEM 6 THAT HAS NEVER SEEN A SCSI DISK HAS NO HARD DISK ICON, and
+that is the reason these calls exist at all.* Every 32-by-32 icon on a
+stock 6.0.8 disk was dumped — the System file's `ICN#` and `ICON` and
+the Finder's, 27 of them — and they are: a floppy (twice), the Trash
+(twice), four folders, a document, a Macintosh, a printer, two
+telephones, a walking man, a stop hand, a caution triangle and six
+speaker-volume icons. **There is no hard disk among them, and no disc.**
+A hard disk of that period carried its picture in the driver its
+formatter wrote into the disk's own driver partition, and the Finder
+got it by asking that driver — csCode 21 and 22, the calls this driver
+answers. A machine with no such disk has nothing to be asked and draws
+its floppy.
+
+Which is why borrowing is right rather than merely cheap: the machine
+that HAS a hard disk has a hard disk's picture, and it is that machine's
+own. The same is true through 7.5.3 — its System file has a floppy at
+`ICN#` −3998 and no hard disk, and its Finder's eleven icons are
+floppies, documents and windows.
+
 *AND ON MAC OS 9 THEY EXIST, IN A FILE OF THEIR OWN.* `System
 Resources`, beside the System file in the System Folder, holds **159
 `icns` families** — the standard icon suites, at the identifiers the old
