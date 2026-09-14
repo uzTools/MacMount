@@ -3380,6 +3380,34 @@ worse than what is carried, on the one tier that has nothing else.
 `.Sony` and `.AppleCD` are both skipped as donors for a hard disk now,
 by name, and a real Plus's SCSI disk is named neither.
 
+### The icon on the desktop, every tier, on the shipping build
+
+One table, because the question is per system and per kind. Each cell is
+a run with the desktop photographed and, on the Plus tiers, the driver's
+ring read back.
+
+| | a CD image | a hard disk image | a floppy image |
+|---|---|---|---|
+| **System 6.0.8**, Plus, 1 MB | ✓ Apple's `cddr` disc, `icon 22 1` ×10 | ✓ Apple's `hdsk` box, `icon 22 2` ×9 | ✓ the Finder's own, refused by us |
+| **System 7.0.1**, Plus, 4 MB | ✓ the disc, `icon 22 1` | not run | ✓ the Finder's own |
+| **System 7.5.3**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
+| **Mac OS 8.1**, Quadra | ✗ its own colour floppy | ✗ its own colour floppy | ✓ its own colour floppy |
+| **Mac OS 9.2.2**, G4 | ✓ the Finder's **colour disc** | ✓ the Finder's **colour hard disk** | ✓ the Finder's own |
+
+**Four systems of five draw the right picture**, and the fifth draws the
+same wrong one whatever it is told — 8.1 ignores a carried icon, a
+borrowed one and a drive type alike (`OPEN_ITEMS.md` 2.33).
+
+*On 9.2.2 the colour is the Finder's own, from bytes we carry*: no drive
+was borrowed from in either run, because there is nothing left to borrow
+with. The Finder matches `lgri`'s `cddr` and `hdsk` and draws its own
+family for the type.
+
+*And 7.5.3 asks csCode 23 where System 6 never does* — `iconask 23` three
+times in that ring, before and after the icon call it does answer. It
+draws our icon regardless, so the refusal costs nothing there; it is the
+same call 8.1 is presumed to be deciding on.
+
 ### Borrowing, built and then taken back out
 
 A mount used to ask a drive this machine already has for the ADDRESS of
