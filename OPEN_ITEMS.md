@@ -393,35 +393,60 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.32 The disc icon is answered in black and white, and nothing else is
+### 2.32 The icons are answered in black and white, and nothing else is
 
-A CD image is drawn as a disc now: the Finder asks a driver for the icon
-of the medium in its drive — **Control** csCode 22, then 21, then 20 —
-and `.MacMount` answers 21 and 22 with a pointer to 128 bytes of icon,
-128 of mask and an empty Pascal name, which is Mini vMac's own Sony
-emulation's convention (`MACOS-NOTES.md`). Run on System 6.0.8 at the
-1 MB floor with an ISO 9660 volume in front of CD File Access: a disc on
-the desktop where a floppy was. 424 bytes of driver, 258 of them the
-drawing, and the floor still opens the same number of mount slots.
+A CD image is drawn as a disc and a hard disk image as a drive: the
+Finder asks a driver for the icon of the medium in its drive — **Control**
+csCode 22, then 21, then 20 — and `.MacMount` answers 21 and 22 with a
+pointer to 128 bytes of icon, 128 of mask and an empty Pascal name, which
+is Mini vMac's own Sony emulation's convention (`MACOS-NOTES.md`).
+
+**The drawings are Apple's**, read off software already on the shelf: the
+disc is `Apple CD-ROM`'s `ICN#` 128 and the drive is the Mac OS 8.1
+Finder's `ICN#` 800. What is wanted on a desktop is the picture that
+system already draws for the thing rather than one that says MacMount —
+and `.AppleCD` itself turned out to carry no icon at all and never to
+load that resource, so Apple's CD-ROM artwork is as original as this
+gets.
+
+Both run on System 6.0.8 at the 1 MB floor with the desktop photographed
+and the driver's log read back (`VERIFIED.md`). 8012 bytes of driver
+against 7686 with one icon and 7262 with none, and `open -32 8` — the
+same eight mount slots the floor gave before any of this.
+
+**A floppy image is answered by nobody and that is the rule rather than
+the gap:** an icon is carried only where the Finder's own default is
+wrong. A floppy image's default is right and costs the floor nothing,
+which is the same test the next icon has to pass.
 
 **What is left is COLOUR**, and it is the reason this item is still here.
 A 1-bit `ICN#` is all csCode 21 and 22 carry. Mac OS 8.1 and 9.2.2 draw
-colour icons for every other volume on the desktop, so a disc of ours
-there is a black-and-white picture among colour ones. Whether colour
-arrives at all is unmeasured, and there are three candidate routes, none
-of them tried: csCode **20**, which offers an icon RESOURCE ID and needs
-a resource file a DRVR in the system heap has not got; csCode **23**,
-which says what kind of drive this is and might let a Finder choose its
-own colour disc; or a colour icon family somewhere a Finder will look for
-one. *To close it:* run the 8.1 and 9.2.2 tiers with a CD image and see
-what the black-and-white answer looks like there first, then try 23 with
-each drive type a Finder might know.
+colour icons for every other volume on the desktop, and 8.1 ignores what
+this driver answers: the same image mounts, the panel row reads
+"2352-byte CD track, HFS, 800K" — so the kind reached the driver — and
+the desktop still draws 8.1's own colour floppy.
 
-**And the second icon is not drawn either.** A hard-disk image gets the
-floppy a floppy image correctly gets, because only `MM_MEDIA_DISC`
-answers. That is another 256 bytes of system heap at the floor for a
-case the floor rarely meets, and it is a decision to take with a run
-rather than in passing.
+*What would close it, cheapest first.* **Basilisk II's own CD-ROM driver
+is the control experiment**, and it costs no change to ours: its
+`cdrom.cpp` answers 21 and 22 with a 1-bit bitmap of its own and csCode
+23 with `$00000b01`, "unspecified external removable SCSI". So mount a
+real ISO through that emulator's CD drive on the 8.1 tier and photograph
+the desktop. If it draws Basilisk's black-and-white disc, then 8.1 does
+take a driver's `ICN#` and ours is being refused for some other reason;
+if it draws a colour disc, colour comes from somewhere a driver reply
+cannot reach and the two routes below are what is left to try.
+
+The routes, and neither is guessed at here: csCode **23**, which says
+what kind of drive this is — Basilisk's value is a measured starting
+point, and anything claiming *removable* has to be weighed against
+decision 27, where `diskInPlace = 8` says non-ejectable and is
+load-bearing for the Trash; and csCode **20**, which offers an icon
+RESOURCE ID, where the ID would be resolved out of whatever resource
+chain is current and the System file's disk icons are not the same
+resources from one system to the next — `-3998` is the floppy on 7.5.3
+and on 8.1, and `-3995` and `-3987` are absent from both. A route that
+has to know which System it is on is decision 13's version test wearing
+a different hat.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 

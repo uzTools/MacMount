@@ -3239,6 +3239,44 @@ change no pixel: a compact disc with no colour to draw it in is a plain
 silver disc, which is what the Plus has always shown. Nothing was
 branched, disabled or version-tested to arrive at that.
 
+### And the icon on the DESKTOP, which is the same question asked by the Finder
+
+The row icon above is ours to draw; the desktop's is the Finder's to ask
+for, through **Control** csCode 22 (`MACOS-NOTES.md`). Two runs of
+`panel.py` on **System 6.0.8 at the 1 MB floor**, each mounting an image
+with an icon and then a Disk Copy floppy that has none, with the desktop
+photographed and the driver's ring read back through MMLog afterwards:
+
+| the image | the log says | the desktop draws |
+|---|---|---|
+| a CD track wrapped round an HFS volume | `icon 22 1`, ten times | Apple's CD-ROM disc in its caddy |
+| `apm_hfs.img`, partitioned | `icon 22 2`, ten times | the Mac OS 8.1 Finder's drive |
+| the second image, a Disk Copy floppy | `iconkind 22 0`, `iconkind 21 0`, `iconask 20 0` | the Finder's own floppy |
+
+**What the log says that the pictures cannot: the Finder asks 22 first
+and stops the moment it is answered.** 21 and then 20 are reached only
+when 22 is refused, which is why the floppy row has all three lines and
+the other two have none — and it is why the drive's icon and the
+medium's are one picture here rather than two.
+
+*The drawings are Apple's*, off software already on the shelf: `Apple
+CD-ROM`'s `ICN#` 128, out of the Extensions folder of the 7.5.3 image,
+and the Mac OS 8.1 Finder's `ICN#` 800, out of `bii/MacOS81.dsk`. Both
+are photographed *inverted* on the desktop, because a volume that has
+just been mounted is selected and a selected icon is drawn in reverse.
+
+*What the floor paid:* 8012 bytes of driver against 7686 with the disc
+alone and 7262 with neither, and `open -32 8` in both runs — the same
+eight mount slots the floor has given since it was asked for them.
+
+*The CD fixture is not in `fixtures/`*, and making one is not free: a
+disc image that mounts on a Macintosh with no translator has to hold an
+**HFS** volume, and a System 6 Finder will not show a read-only volume
+that has no Desktop file, which `panel.py` can only put there for
+containers Mini vMac will take as a floppy. This one was made by
+wrapping 2352-byte sectors round the payload of an image the harness had
+already primed.
+
 ### Which images have been mounted by clicking
 
 Every one of these is System 6.0.8 at the 1 MB floor, with the Finder and

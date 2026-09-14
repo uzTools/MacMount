@@ -274,13 +274,22 @@ typedef struct {
  * application context by detection, so the kind travels with the mount
  * rather than being guessed from a block count.
  *
- * Only the disc has an icon here.  A floppy image already gets the right
- * one by default and costs nothing; a hard disk image gets the wrong one
- * and would cost a second 256 bytes of system heap, which is a decision
- * to take at the floor rather than in passing (`OPEN_ITEMS.md` 2.32).
+ * THE DISC AND THE DRIVE HAVE ICONS; the floppy deliberately has not.
+ * A floppy image already gets the right picture by default and costs the
+ * floor nothing, and that is the rule the other two are here under as
+ * well: an icon is carried only where the default is WRONG.  Each costs
+ * 258 resident bytes of a system heap that is fixed at boot on the floor
+ * target, which is decision 34's cost and was run there (`VERIFIED.md`).
+ *
+ * These are the panel's own three kinds with the fourth folded into the
+ * default: `mm_media_kind` decides which (`include/macmount.h`), so the
+ * icon on the desktop and the icon in the panel's row are the same
+ * answer to the same question, and a disagreement between them is not
+ * possible rather than merely unlikely.
  */
 #define MM_MEDIA_DEFAULT  0
 #define MM_MEDIA_DISC     1
+#define MM_MEDIA_HARDDISK 2
 
 #define MM_MOUNT_SPEC_VERSION  7
 
@@ -300,8 +309,8 @@ typedef struct {
      * is the fallback if a host driver turns out not to honour async.
      */
     uint8_t     asyncReads;
-    /* What the medium is: MM_MEDIA_DISC for a CD image, and the default
-       for everything else.  See above. */
+    /* What the medium is: MM_MEDIA_DISC, MM_MEDIA_HARDDISK, or the
+       default for everything else.  See above. */
     uint8_t     mediaKind;
     /*
      * The image file, held open by whoever captured it, purely so it can

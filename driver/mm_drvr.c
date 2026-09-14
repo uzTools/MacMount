@@ -109,94 +109,206 @@ static void drvr_mark(short which)
 #endif
 
 /*
- * THE ICON A FINDER IS HANDED FOR A DISC, and the shape of the reply is
- * not ours: `csParam[0]` holds a POINTER to 128 bytes of icon, 128 of
- * mask and a Pascal string, which is what Mini vMac's own Sony emulation
- * hands back and therefore a working implementation's convention rather
- * than a remembered one (`MACOS-NOTES.md`).
+ * THE ICON A FINDER IS HANDED, and the shape of the reply is not ours:
+ * `csParam[0]` holds a POINTER to 128 bytes of icon, 128 of mask and a
+ * Pascal string, which is what Mini vMac's own Sony emulation hands back
+ * and therefore a working implementation's convention rather than a
+ * remembered one (`MACOS-NOTES.md`).
  *
  * The name is empty, as Mini vMac's is.  It is the drive's name rather
  * than the volume's, nothing on the desktop shows it, and two bytes of
  * system heap for a string nobody reads is two bytes the floor keeps.
  *
- * The drawing is ours, and a disc is what a 1-bit icon can still say at
- * this size: a rim, a hub, a hole, and a quarter of shading so that it
- * reads as a disc rather than as a ring.  Colour is a separate question
- * and this is not it -- `OPEN_ITEMS.md` 2.32.
+ * THE DRAWINGS ARE APPLE'S, which is the whole point of them.  What is
+ * wanted on the desktop is not a picture that says MacMount, it is the
+ * picture that system already draws for a disc and for a drive, so a
+ * mounted image looks like the thing it is standing in for and like
+ * nothing else.  Both are 32 by 32 and 1-bit because that is all csCode
+ * 21 and 22 carry, and both are read off software already on the shelf
+ * rather than drawn here:
  *
- * IT IS RESIDENT, all 258 bytes of it, in a system heap that is fixed at
- * boot on the floor target.  That is decision 34's cost and it is paid
- * for one icon: a floppy image already gets the right icon for nothing.
+ *   the disc       `Apple CD-ROM`'s ICN# 128, the extension that put
+ *                  discs on a Macintosh of this period, out of the
+ *                  Extensions folder of the 7.5.3 image `setup.sh`
+ *                  fetches.  Apple's CD-ROM artwork -- and NOT the bytes
+ *                  its driver hands a Finder: `.AppleCD` carries no icon
+ *                  at all and never loads that resource, so there is no
+ *                  more original original to be had.
+ *   the hard disk  the Mac OS 8.1 Finder's ICN# 800, its generic hard
+ *                  disk, out of `bii/MacOS81.dsk`.  The System 6-era one
+ *                  is not here to take: a hard disk of that period got
+ *                  its icon from the SCSI driver in its own partition,
+ *                  which is a disk nobody has imaged into this project.
+ *
+ * COLOUR IS A SEPARATE QUESTION AND THIS IS NOT IT -- `OPEN_ITEMS.md`
+ * 2.32.  Mac OS 8.1 ignores what is answered here.
+ *
+ * THEY ARE RESIDENT, 258 bytes each, in a system heap that is fixed at
+ * boot on the floor target.  That is decision 34's cost, paid twice, and
+ * both were run there before being believed (`VERIFIED.md`).  A floppy
+ * image is still answered for by nobody: the Finder's own floppy is
+ * already the right picture and costs nothing at all, which is the same
+ * rule these two are here under.
  */
 static const uint8_t kDiscIcon[] = {
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
-    0x00, 0x60, 0x06, 0x00,   /* .........##..........##......... */
-    0x01, 0x9F, 0xC1, 0x80,   /* .......##..#######.....##....... */
-    0x03, 0x7F, 0xC0, 0xC0,   /* ......##.#########......##...... */
-    0x06, 0xFF, 0xC0, 0x60,   /* .....##.##########.......##..... */
-    0x0D, 0xFF, 0x80, 0x30,   /* ....##.##########.........##.... */
-    0x0B, 0xFF, 0x80, 0x10,   /* ....#.###########..........#.... */
-    0x11, 0xFC, 0x00, 0x08,   /* ...#...#######..............#... */
-    0x10, 0x70, 0x00, 0x08,   /* ...#.....###................#... */
-    0x20, 0x27, 0xE0, 0x04,   /* ..#.......#..######..........#.. */
-    0x20, 0x0C, 0x30, 0x04,   /* ..#.........##....##.........#.. */
-    0x20, 0x1B, 0xD8, 0x04,   /* ..#........##.####.##........#.. */
-    0x20, 0x17, 0xE8, 0x04,   /* ..#........#.######.#........#.. */
-    0x20, 0x16, 0x68, 0x04,   /* ..#........#.##..##.#........#.. */
-    0x20, 0x16, 0x68, 0x04,   /* ..#........#.##..##.#........#.. */
-    0x20, 0x17, 0xE8, 0x04,   /* ..#........#.######.#........#.. */
-    0x20, 0x1B, 0xD8, 0x04,   /* ..#........##.####.##........#.. */
-    0x20, 0x0C, 0x30, 0x04,   /* ..#.........##....##.........#.. */
-    0x20, 0x07, 0xE0, 0x04,   /* ..#..........######..........#.. */
-    0x10, 0x00, 0x00, 0x08,   /* ...#........................#... */
-    0x10, 0x00, 0x00, 0x08,   /* ...#........................#... */
-    0x08, 0x00, 0x00, 0x10,   /* ....#......................#.... */
-    0x0C, 0x00, 0x00, 0x30,   /* ....##....................##.... */
-    0x06, 0x00, 0x00, 0x60,   /* .....##..................##..... */
-    0x03, 0x00, 0x00, 0xC0,   /* ......##................##...... */
-    0x01, 0x80, 0x01, 0x80,   /* .......##..............##....... */
-    0x00, 0x60, 0x06, 0x00,   /* .........##..........##......... */
-    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    /* and the mask, which is the whole disc */
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
+    0x00, 0x3F, 0xFC, 0x00,   /* ..........############.......... */
+    0x00, 0x40, 0x02, 0x00,   /* .........#............#......... */
+    0x00, 0x20, 0x04, 0x00,   /* ..........#..........#.......... */
+    0x7F, 0xF0, 0x0F, 0xFE,   /* .###########........###########. */
+    0x80, 0x00, 0x00, 0x01,   /* #..............................# */
+    0x80, 0x00, 0x00, 0x01,   /* #..............................# */
+    0x80, 0x07, 0xE0, 0x01,   /* #............######............# */
+    0x80, 0x18, 0x18, 0x01,   /* #..........##......##..........# */
+    0x80, 0x60, 0x06, 0x01,   /* #........##..........##........# */
+    0x80, 0xC0, 0x03, 0x01,   /* #.......##............##.......# */
+    0x80, 0x88, 0x01, 0x01,   /* #.......#...#..........#.......# */
+    0x81, 0x10, 0x00, 0x81,   /* #......#...#............#......# */
+    0x81, 0x24, 0x00, 0x81,   /* #......#..#..#..........#......# */
+    0x82, 0x0B, 0xC0, 0x41,   /* #.....#.....#.####.......#.....# */
+    0x82, 0x04, 0x20, 0x41,   /* #.....#......#....#......#.....# */
+    0x82, 0x04, 0x20, 0x41,   /* #.....#......#....#......#.....# */
+    0x82, 0x04, 0x20, 0x41,   /* #.....#......#....#......#.....# */
+    0x82, 0x04, 0x20, 0x41,   /* #.....#......#....#......#.....# */
+    0x82, 0x03, 0xD0, 0x41,   /* #.....#.......####.#.....#.....# */
+    0x81, 0x00, 0x24, 0x81,   /* #......#..........#..#..#......# */
+    0x81, 0x00, 0x08, 0x81,   /* #......#............#...#......# */
+    0x80, 0x80, 0x11, 0x01,   /* #.......#..........#...#.......# */
+    0x80, 0xC0, 0x03, 0x01,   /* #.......##............##.......# */
+    0x80, 0x60, 0x06, 0x01,   /* #........##..........##........# */
+    0x80, 0x18, 0x18, 0x01,   /* #..........##......##..........# */
+    0x80, 0x07, 0xE0, 0x01,   /* #............######............# */
+    0x80, 0x00, 0x00, 0x01,   /* #..............................# */
+    0x80, 0x00, 0x00, 0x01,   /* #..............................# */
+    0x80, 0x7F, 0xFE, 0x01,   /* #........##############........# */
+    0x80, 0x80, 0x01, 0x01,   /* #.......#..............#.......# */
+    0x80, 0x40, 0x02, 0x01,   /* #........#............#........# */
+    0x7F, 0xE0, 0x07, 0xFE,   /* .##########..........##########. */
+    /* and the mask */
+    0x00, 0x3F, 0xFC, 0x00,   /* ..........############.......... */
     0x00, 0x7F, 0xFE, 0x00,   /* .........##############......... */
-    0x01, 0xFF, 0xFF, 0x80,   /* .......##################....... */
-    0x03, 0xFF, 0xFF, 0xC0,   /* ......####################...... */
-    0x07, 0xFF, 0xFF, 0xE0,   /* .....######################..... */
-    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
-    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
-    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
-    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
-    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
-    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
-    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
-    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
-    0x07, 0xFF, 0xFF, 0xE0,   /* .....######################..... */
-    0x03, 0xFF, 0xFF, 0xC0,   /* ......####################...... */
-    0x01, 0xFF, 0xFF, 0x80,   /* .......##################....... */
-    0x00, 0x7F, 0xFE, 0x00,   /* .........##############......... */
-    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
-    0x00, 0x00, 0x00, 0x00,   /* ................................ */
-    0x00, 0x00, 0x00, 0x00    /* ................................ */,
+    0x00, 0x3F, 0xFC, 0x00,   /* ..........############.......... */
+    0x7F, 0xFF, 0xFF, 0xFE,   /* .##############################. */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0xFF, 0xFF, 0xFF,   /* ################################ */
+    0xFF, 0x80, 0x01, 0xFF,   /* #########..............######### */
+    0xFF, 0xC0, 0x03, 0xFF,   /* ##########............########## */
+    0x7F, 0xE0, 0x07, 0xFE,   /* .##########..........##########. */
     /* an empty Pascal string, which is the drive's name */
     0x00, 0x00
 };
+
+/*
+ * And the drive, for an image that holds one.  The same 258 bytes and
+ * the same provenance; see above.
+ */
+static const uint8_t kHardDiskIcon[] = {
+    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
+    0x02, 0x00, 0x01, 0x00,   /* ......#................#........ */
+    0x02, 0x00, 0x01, 0x00,   /* ......#................#........ */
+    0x02, 0x00, 0x01, 0x00,   /* ......#................#........ */
+    0x02, 0x00, 0x01, 0x80,   /* ......#................##....... */
+    0x06, 0x00, 0x01, 0x40,   /* .....##................#.#...... */
+    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
+    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
+    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
+    0x0A, 0x00, 0x01, 0x60,   /* ....#.#................#.##..... */
+    0x7F, 0xFD, 0x7F, 0xFC,   /* .#############.#.#############.. */
+    0x80, 0x03, 0x80, 0x02,   /* #.............###.............#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x15, 0x50, 0x02,   /* #..........#.#.#.#.#..........#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x80, 0x00, 0x00, 0x02,   /* #.............................#. */
+    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
+    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0x8B, 0xFF, 0xFF, 0xA2,   /* #...#.###################.#...#. */
+    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
+    0x88, 0x00, 0x00, 0x22,   /* #...#.....................#...#. */
+    0x88, 0x0F, 0xE0, 0x22,   /* #...#.......#######.......#...#. */
+    0x8F, 0xF0, 0x1F, 0xE2,   /* #...########.......########...#. */
+    0x7F, 0xFF, 0xFF, 0xFC,   /* .#############################.. */
+    /* and the mask */
+    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
+    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
+    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
+    0x03, 0xFF, 0xFF, 0x00,   /* ......##################........ */
+    0x03, 0xFF, 0xFF, 0x80,   /* ......###################....... */
+    0x07, 0xFF, 0xFF, 0xC0,   /* .....#####################...... */
+    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
+    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
+    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
+    0x0F, 0xFF, 0xFF, 0xE0,   /* ....#######################..... */
+    0x7F, 0xFF, 0xFF, 0xFC,   /* .#############################.. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0xFF, 0xFF, 0xFF, 0xFE,   /* ###############################. */
+    0x7F, 0xFF, 0xFF, 0xFC,   /* .#############################.. */
+    /* an empty Pascal string, which is the drive's name */
+    0x00, 0x00
+};
+
+/*
+ * WHICH OF THE TWO, OR NEITHER, and neither is an answer rather than a
+ * gap: a floppy image gets the Finder's own floppy, which is already the
+ * picture it should have, and a row we could not name gets whatever the
+ * Finder draws for a drive it has not been told about.  Both cost the
+ * floor nothing, which is why neither is a table here.
+ */
+static const uint8_t *drvr_icon_for(uint8_t kind)
+{
+    if (kind == MM_MEDIA_DISC)
+        return &kDiscIcon[0];
+    if (kind == MM_MEDIA_HARDDISK)
+        return &kHardDiskIcon[0];
+    return (const uint8_t *)0;
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -1315,33 +1427,32 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
          * drive's icon and the medium's are the same picture.  A Finder
          * asks 22 first and 21 after it (MACOS-NOTES.md).
          *
-         * ONLY A DISC ANSWERS.  A floppy image already gets the icon it
-         * should have, for nothing, and a second 256 bytes of system
-         * heap for the hard-disk case is a decision to take at the floor
-         * (OPEN_ITEMS.md 2.32) rather than in passing.
+         * A DISC AND A DRIVE ANSWER; a floppy image does not, and that
+         * is the picture it should have anyway (drvr_icon_for).
          */
         if (mnt == (MMMount *)0) {
             /* Which drive the question was about, because a call that
-               finds no mount and a mount that is not a disc are two
+               finds no mount and a mount with no icon of its own are two
                different answers and one tag cannot say which. */
             mm_log_event(&st->log, "iconnodrv", csCode,
                          pb->cntrlParam.ioVRefNum);
             return (short)controlErr;
         }
-        if (mnt->mediaKind != MM_MEDIA_DISC) {
-            mm_log_event(&st->log, "iconkind", csCode, mnt->mediaKind);
-            return (short)controlErr;
-        }
         {
-            uint8_t *p = (uint8_t *)&pb->cntrlParam.csParam[0];
+            const uint8_t *icon = drvr_icon_for(mnt->mediaKind);
+            uint8_t       *p    = (uint8_t *)&pb->cntrlParam.csParam[0];
 
+            if (icon == (const uint8_t *)0) {
+                mm_log_event(&st->log, "iconkind", csCode, mnt->mediaKind);
+                return (short)controlErr;
+            }
             /* Byte-wise, like every other long that crosses this
                boundary: csParam is an array of words and a long written
                through a cast is both an aliasing bug and, on a 68000, a
                misaligned access waiting for the wrong offset. */
-            mm_put_be32(p, (uint32_t)(uintptr_t)&kDiscIcon[0]);
+            mm_put_be32(p, (uint32_t)(uintptr_t)icon);
         }
-        mm_log_event(&st->log, "icon", csCode, MM_MEDIA_DISC);
+        mm_log_event(&st->log, "icon", csCode, mnt->mediaKind);
         return (short)noErr;
 
     case kIconIDCode:

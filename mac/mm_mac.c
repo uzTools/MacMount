@@ -3048,22 +3048,26 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
      * WHAT THE MEDIUM IS, which a Finder asks the driver for and the
      * driver cannot work out: it sees a block count and nothing else.
      *
-     * A disc is what the FILE SYSTEM says first — ISO 9660 and High
-     * Sierra exist nowhere but a disc — and what the sector geometry
-     * says where the volume inside is HFS: a 2352, 2448 or 2336-byte
-     * track is a CD rip whatever is in it, and so is a disc with a
-     * table of contents behind it.  A raw image is not evidence either
-     * way, which is why the answer is taken from these and not from the
-     * size: an 800K file and a 650 MB one are both `kMMContainerRaw`.
+     * `mm_media_kind` is what decides, rather than a test written out
+     * again here, and it is the same call the panel's row icon goes
+     * through — so the picture on the desktop and the picture in the row
+     * cannot disagree.  It is also the version that is TESTED
+     * (`tests/unit_text.c`) and the one that gets a hybrid disc right: a
+     * hybrid presents its HFS volume, so a rule asking what was
+     * PRESENTED calls a CD-ROM a floppy, and that function asks what the
+     * image was found to HOLD instead.
+     *
+     * Its one guess — that an image too big to be a floppy is a hard
+     * disk — is allowed here for the reason stated where it lives: the
+     * kind reaches an icon and nothing else, so a 650 MB raw HFS image
+     * that was really somebody's CD-ROM is a wrong picture and never a
+     * wrong mount.
      */
-    spec->mediaKind      = (uint8_t)
-        ((cap->info.fs == kMMFSISO9660
-          || cap->info.fs == kMMFSHighSierra
-          || cap->info.container == kMMContainerRaw2352
-          || cap->info.container == kMMContainerRaw2448
-          || cap->info.container == kMMContainerRaw2336
-          || cap->info.audioDisc)
-         ? MM_MEDIA_DISC : MM_MEDIA_DEFAULT);
+    switch (mm_media_kind(&cap->info)) {
+    case kMMMediaCD:       spec->mediaKind = MM_MEDIA_DISC;     break;
+    case kMMMediaHardDisk: spec->mediaKind = MM_MEDIA_HARDDISK; break;
+    default:               spec->mediaKind = MM_MEDIA_DEFAULT;  break;
+    }
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;

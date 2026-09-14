@@ -1055,8 +1055,14 @@ typedef struct {
 
 /*
  * WHAT MEDIUM the image is of, for the icon the panel draws in front of
- * a row.  A CD image and an 800K diskette are different objects and the
- * row should say so before the user reads a word of it.
+ * a row — and, since the Finder started asking, for the icon on the
+ * DESKTOP as well.  A CD image and an 800K diskette are different
+ * objects and the row should say so before the user reads a word of it.
+ *
+ * Two pictures, one answer, on purpose: `mm_mac_mount` puts what this
+ * returns into the mount spec and the driver hands the matching icon
+ * back through Control csCode 21 and 22 (`driver/mm_drvr.h`), so the
+ * desktop and the row cannot disagree about what an image is.
  *
  * Over the detection result, first match wins:
  *
@@ -1079,6 +1085,11 @@ typedef struct {
  * The icon selects no code path, gates no control and changes no mount,
  * and the row's second line still reads "Raw, HFS, 650.0 MB" whatever
  * this returns.  The moment an icon decides anything, rule 5 has to go.
+ *
+ * THE DESKTOP DID NOT CHANGE THAT, which is worth saying because it
+ * looks like it might have: what reaches the driver is a number that
+ * chooses between three pictures, no path is taken because of it, and a
+ * volume guessed wrong mounts, reads and unmounts exactly as before.
  *
  * Here rather than in the cdev because it is arithmetic over a detection
  * result, and the only place it could be tested if it lived in the panel
