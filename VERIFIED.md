@@ -4334,6 +4334,27 @@ the panel's borrowed STACK** through `mark[]` and `carry[]` in
 take ~1160 bytes of the 3639 a System 7.0.1 panel has before the
 Finder's heap, and overspending it does not fail, it corrupts.
 
+*The three numbers in the paragraph above are superseded, and the run
+they came from is not.* The shared extent pool landed after it: a mount
+slot stopped carrying a whole `MMExtentMap`, and the pool moved into the
+block's base. Re-measured 2026-09-14 by linking a probe against
+`driver/mm_drvr.h` with the shipping `M68K_FLAGS` and reading the array
+sizes back out of the object, so the figures are the m68k layout and not
+the host's:
+
+| | then | now |
+|---|---|---|
+| `sizeof(MMDriver)` | 4142 + 76L | **8294** (L = 24) |
+| `sizeof(MMMount)` | 1530 | **264** |
+| `MM_DRVR_BYTES(8)` | 18206 | **10406** |
+
+The conclusion the paragraph draws is unchanged and is now further from
+the edge: the block is still not what limits the list. **Total resident
+system heap for the driver is 10406 plus the `DRVR`'s own 8012 = 18418**
+— which is the number decision 49 wants, and 4096 is the `sysz` growth
+rather than any of it. The `sysz` is also no longer the 32768 this run
+used; `mac/mm_cdev.r` asks 20480, being 4096 wanted plus the 16384 toll.
+
 Seven where the floor answered two this morning, and every step of the
 distance is a measurement rather than a budget: six bytes of `sysz`, a
 ceiling taken off the machine instead of out of this file, and a gate
