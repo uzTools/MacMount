@@ -470,9 +470,23 @@ three ways of asking, one answer (`VERIFIED.md`). A real disk on that
 desktop is drawn as a box and ours as a floppy, so its Finder is
 choosing from something a synthetic drive queue entry cannot say. The
 one thing left untried is csCode **23** relayed from a donor drive —
-`.Disk` answers `$0601` and this driver refuses the call — and that
-needs the harness to pick a file with a disc in the machine, which it
-cannot do yet: a CD on that desktop moves what Standard File shows.
+`.Disk` answers `$0601` and this driver refuses the call.
+
+**And "a drive type was tried" needs its footnote, or the next reader
+closes this item for the wrong reason.** What was tried is `$00000B01`,
+Basilisk's own CD-ROM value, which says *removable external SCSI* — and
+8.1 drew its floppy anyway. The value that machine's own hard disk
+answers with is `$0601`, and **that one has never been sent**. So the
+route is not disproved; one point of it is. The difference matters
+because it is also the only lead left.
+
+*Where to try it, and it is not 8.1.* System 7.5.3 asks csCode 23 three
+times in a single mount — where no System 6 Finder asks it at all — and
+draws our icon regardless, so answering it there changes a picture that
+is already right and costs nothing if the value is wrong
+(`VERIFIED.md`). The 8.1 run needs the harness to pick a file with a
+disc in the machine, which it cannot do yet: a CD on that desktop moves
+what Standard File shows.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
