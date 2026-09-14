@@ -379,6 +379,121 @@ static VCB *find_vcb_holding(const unsigned char *name, short skip)
  * queue entry of its own, so it is worth getting familiar with here:
  * ioVRefNum on a mount is a DRIVE number, not a volume reference.
  */
+/*
+ * WHAT EVERY OTHER DRIVE ON THIS MACHINE ANSWERS WHEN IT IS ASKED FOR ITS
+ * ICON, which is the question behind "point at the system's picture
+ * instead of carrying one".
+ *
+ * The reply to Control csCode 21 and 22 is a POINTER, so the bytes need
+ * not be ours: if a drive the machine already has will hand back the
+ * address of a disc or a drive, a mount could pass that address on and
+ * carry no artwork at all.  Whether there is such an address is not
+ * something reasoning answers -- Apple's own `.AppleCD` carries no icon,
+ * and the colour disc on an 8.1 desktop comes from the Finder rather
+ * than from any driver (`MACOS-NOTES.md`).
+ *
+ * So this asks every drive in the queue, and prints what came back: the
+ * driver's reference number, the csCode, the result, and -- where one
+ * was handed over -- how many of the icon's 1024 bits are set, which is
+ * what tells a real drawing from a block of zeroes at a plausible
+ * address.
+ */
+static void icon_line_add(unsigned char *line, const char *label, long v)
+{
+    unsigned char num[32];
+    short i, n = line[0];
+
+    while (*label != '\0' && n < 200)
+        line[++n] = (unsigned char)*label++;
+    NumToString(v, num);
+    for (i = 1; i <= num[0] && n < 250; i++)
+        line[++n] = num[i];
+    line[0] = (unsigned char)n;
+}
+
+static void say_drive_icons(void)
+{
+    QHdrPtr q = &LMGetDrvQHdr();
+    DrvQEl *d;
+    short   codes[2];
+    short   i;
+
+    codes[0] = 22;                      /* the medium in the drive */
+    codes[1] = 21;                      /* the drive itself        */
+
+    for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
+        /* Which driver this is, because "-53 answers with a disc" is
+           only useful if -53 has a name. */
+        say_drvr("drive drvr", d->dQRefNum);
+        for (i = 0; i < 2; i++) {
+            CntrlParam    cpb;
+            OSErr         err;
+            long          addr;
+            long          bits = 0;
+            unsigned char line[256];
+
+            cpb.ioCompletion = 0;
+            cpb.ioNamePtr    = 0;
+            cpb.ioVRefNum    = d->dQDrive;
+            cpb.ioCRefNum    = d->dQRefNum;
+            cpb.csCode       = codes[i];
+            cpb.csParam[0]   = 0;
+            cpb.csParam[1]   = 0;
+            err = PBControlSync((ParmBlkPtr)&cpb);
+
+            addr = (long)mm_be32((const uint8_t *)&cpb.csParam[0]);
+            if (err == noErr && addr != 0) {
+                const uint8_t *p = (const uint8_t *)addr;
+                short          n;
+
+                for (n = 0; n < 128; n++) {
+                    uint8_t b = p[n];
+                    while (b) { bits += (b & 1); b = (uint8_t)(b >> 1); }
+                }
+            }
+
+            /* One short line: the probe's columns are 250 pixels and a
+               line that runs past one is overdrawn by the next column,
+               which is how the first run of this lost every bit count
+               it had gone to get. */
+            /*
+             * AND WHAT IT LOOKS LIKE, drawn pixel by pixel beside the
+             * line.  A bit count says an icon is there; it does not say
+             * whether it is a disc, and the whole question here is what
+             * a mount would be pointing AT.
+             *
+             * By hand rather than through CopyBits: this runs on a
+             * Macintosh Plus and on a G4, and a colour port's portBits
+             * is not a BitMap at all, so the obvious call is the one
+             * that would work on one tier and corrupt the other.
+             */
+            if (err == noErr && addr != 0 && bits > 0) {
+                const uint8_t *p = (const uint8_t *)addr;
+                short          row, col;
+
+                for (row = 0; row < 32; row++) {
+                    for (col = 0; col < 32; col++) {
+                        if (p[row * 4 + (col >> 3)] & (0x80 >> (col & 7))) {
+                            MoveTo((short)(150 + col), (short)(gLine + row));
+                            Line(0, 0);
+                        }
+                    }
+                }
+                gLine += 22;            /* room the drawing took */
+            }
+
+            line[0] = 0;
+            icon_line_add(line, "d", d->dQDrive);
+            icon_line_add(line, " r", d->dQRefNum);
+            icon_line_add(line, " c", codes[i]);
+            icon_line_add(line, " e", err);
+            icon_line_add(line, " b", bits);
+            next_line();
+            DrawString(line);
+        }
+    }
+}
+
 static void mount_all_drives(void)
 {
     QHdrPtr       q = &LMGetDrvQHdr();
@@ -2371,6 +2486,7 @@ static void run(void)
     say("MacMount probe: host extent capture");
     say_deferred_task();
     say_fsm();
+    say_drive_icons();
 
     /* ---- the image file ---- */
 

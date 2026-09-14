@@ -3315,6 +3315,38 @@ containers Mini vMac will take as a floppy. This one was made by
 wrapping 2352-byte sectors round the payload of an image the harness had
 already primed.
 
+### What every OTHER drive answers when it is asked for its icon
+
+The reply to Control csCode 21 and 22 is a **pointer**, so the bytes need
+not be ours: if a drive the machine already has will hand back the
+address of a disc, a mount could pass that address on and carry no
+artwork at all. Whether there is such an address is not something
+reasoning answers, so `say_drive_icons` in MMProbe asks every drive in
+the queue its own 21 and 22 and **draws what comes back**, pixel by
+pixel, beside the line.
+
+| tier | drive | driver | 22, the medium | 21, the drive | what it drew |
+|---|---|---|---|---|---|
+| System 6.0.8, Plus | 1 | `.Sony` | `-17`, refused | 239 bits | the classic **floppy** — Mini vMac's `my_disk_icon`, which is why every volume on that machine is one |
+| | 2 | `.Sony` | `-65`, no disk | `-65` | — |
+| Mac OS 9.2.2, G4 | 8 | `.ATADisk` | 79 bits | 79 bits | an empty rounded **box** with one dot: an outline, not a hard disk |
+| | 4 | `.AppleCD` | 473 bits | 473 bits | a **disc in a drive**, and a real drawing |
+
+**So the addresses exist, and what is behind them is whatever kind of
+drive the machine HAS.** A Macintosh Plus with no CD-ROM drive has no
+disc picture anywhere to point at — the one borrowable icon there is the
+floppy, which is also the one we already get for nothing by refusing.
+The tier that can lend a disc is the tier that needs the bytes least.
+
+*And `.Sony` refuses 22 while answering 21*, which is worth keeping: the
+two calls are not interchangeable on every driver, so anything that
+borrows has to ask both and take whichever answers.
+
+*The drawing is how the bit count is read.* 79 bits at a plausible
+address looks like an icon until it is drawn and turns out to be an
+empty frame; `.AppleCD`'s 473 is a disc. A count alone would have been
+believed.
+
 ### And the same question on Mac OS 9.2.2, where the answer is the other one
 
 `tools/qemu/panel.py --image` with the 2352-wrapped HFS volume, on the

@@ -501,6 +501,31 @@ in a raw image is fine, and the bytes are provably not at fault
 needs a primed volume. Why that Finder treats the two differently is
 unexplained and is the one loose thread left in this item.
 
+### 2.33 The icon could be BORROWED instead of carried, on a machine that has the drive
+
+The reply to csCode 21 and 22 is an address, so the pixels need not be
+ours. `MMProbe` asks every drive in the queue for its own icon and draws
+what comes back (`VERIFIED.md`), and the answer is that the addresses are
+real: on Mac OS 9.2.2 `.AppleCD` hands back a disc in a drive, 473 bits
+of it, and on System 6.0.8 `.Sony` hands back the classic floppy.
+
+*What it would buy* is a picture that belongs to the machine it is drawn
+on rather than one from 1992, for no resident bytes at all — a mount
+would keep a pointer where it now keeps a kind.
+
+*What it cannot do is remove the drawing*, and that is the shape of the
+thing rather than an objection: a Macintosh Plus with no CD-ROM drive has
+no disc picture anywhere to point at, so the tier that would need the
+bytes back is exactly the tier with nothing to borrow. Decision 25 — the
+remedy fails in the conditions that make it worth having, so it is an
+addition and never the fix.
+
+*What it would cost.* A walk of the drive queue in application context,
+both csCodes asked because `.Sony` refuses 22 and answers 21, a check
+that what came back is a drawing rather than an empty frame — `.ATADisk`
+answers with 79 bits and an outline — and the pointer carried through
+`MMMountSpec` beside the kind. The driver end is one line.
+
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
 `tools/vmac/installer.py --extfs` did it, by driving the installer's own
