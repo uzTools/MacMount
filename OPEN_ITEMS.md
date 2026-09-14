@@ -393,6 +393,37 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.32 A mounted CD image is drawn as a floppy, and the call that would fix it is one nobody makes
+
+A driver says what icon its drive and its medium have through Status
+csCode **21** and **22**, and what kind of drive it is through **23**.
+`.MacMount` refuses all three — there is a `TODO(spike)` on them in
+`driver/mm_drvr.c` older than most of this file — so every volume it
+mounts gets whatever the Finder draws for a drive it has not been told
+about, which on these tiers is a floppy whatever the image holds.
+
+**The obvious fix is measured and it is not a fix.** The driver now logs
+every Status call it cannot answer, and across System 6.0.8, 7.0.1 and
+7.5.3 — mount, desktop, window, eject, unmount — **not one of those three
+codes is ever asked** (`MACOS-NOTES.md`). Answering them would be code
+no Finder here reaches, and 256 bytes of icon in the system heap is
+decision 34's kind of cost: paid at the 1 MB floor, which is the tier
+with the least room and the one certain not to ask.
+
+*What would close it* is a run on the tiers this has not been asked on:
+Mac OS 8.1 on the Quadra and 9.2.2 on the G4, whose Finders are the ones
+that grew custom drive icons, with the same `status?` line in the log. If
+they ask, the icon is worth drawing and the trade is the floor's bytes
+against the big machines' looks — and the answer might be to draw it
+anyway, since a CD image drawn as a floppy is wrong on every tier and
+only fixable on some. If they do not ask, nothing short of patching a
+Finder does it, and this becomes a line in `MACOS-NOTES.md` rather than
+work.
+
+*And the icon a CD image deserves is not the only one.* Same call, same
+cost: a floppy image should keep the floppy, which is right for it
+already.
+
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
 `tools/vmac/installer.py --extfs` did it, by driving the installer's own

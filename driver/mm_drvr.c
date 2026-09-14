@@ -1335,8 +1335,19 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
         return (short)noErr;
     }
 
-    if (csCode != kDrvStsCode)
+    if (csCode != kDrvStsCode) {
+        /*
+         * WHAT SOMEBODY ASKED THAT THIS COULD NOT ANSWER, which is the
+         * only way to find out that a Finder wants something.  The icon
+         * on the desktop is the case in hand: csCode 21 and 22 are how a
+         * driver supplies its own drive and media icons, 23 is what says
+         * what kind of drive it is, and whether any Finder on these tiers
+         * ASKS is a question no reasoning answers.  A refusal that leaves
+         * no trace is a question nobody can ask twice.
+         */
+        mm_log_event(&st->log, "status?", csCode, 0);
         return (short)statusErr;
+    }
 
     mnt = drvr_mount_for_drive(st, pb->cntrlParam.ioVRefNum);
     if (mnt == (MMMount *)0)

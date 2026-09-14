@@ -1594,7 +1594,20 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.release(60, CONTROL_PANEL_Y[system])
         if system != "6":
             mac.shot("control-panels-folder-" + name, settle=4.0)
-            mac.click(*CDEV_ICON[system], count=2)
+            if system in CDEV_ICON:
+                mac.click(*CDEV_ICON[system], count=2)
+            else:
+                # THE SAME ROUTE THE FIRST VISIT TOOK, for the same
+                # reason: a stock 7.5.3 keeps forty-three control panels
+                # and MacMount is not on the screen when the folder
+                # opens.  This step used to index CDEV_ICON directly and
+                # stopped the 7.5 tier with a KeyError, four steps before
+                # the run reads the driver's log.
+                mac.type_text(CDEV_TYPE_SELECT)
+                mac.press(*FILE_MENU[system])
+                mac.move(FILE_MENU[system][0], FILE_MENU[system][1] + 30)
+                mac.shot("file-menu-" + name, settle=1.0, park=False)
+                mac.release(*FILE_OPEN[system])
         mac.shot(name, settle=4.0)
 
     def reopen():
@@ -3105,7 +3118,10 @@ CDEV_ICON = {"7": (365, 95), "6": (0, 0)}
 CDEV_TYPE_SELECT = "macm"
 
 # System 7's "are you sure you want to remove the disk" confirmation.
-TRASH_CONFIRM = {"7": (400, 160), "6": (0, 0)}
+# 7.5.3 is 7.0.1's dialog on the same 512 x 342 screen, so the button
+# is at the same point; the step photographs before and after, so a
+# click that lands on the desktop instead shows up as a picture.
+TRASH_CONFIRM = {"7": (400, 160), "7.5": (400, 160), "6": (0, 0)}
 
 # The boot volume's icon, and the companion log reader inside its window.
 #
@@ -3205,7 +3221,9 @@ LOG_FILE_NAME = "MacMount Log"
 # --getinfo needs it on System 7 as well, and there it IS reachable: the
 # panel's window is still open and in front of the folder window, because
 # that run never closes it.  Read off panel-sys7-*-chosen.
-CP_TITLE = {"6": (300, 43), "7": (215, 45)}
+# 7.5.3 opens the panel four pixels left and five lower than 7.0.1
+# does (CP_ORIGIN), and its title bar moves with it.
+CP_TITLE = {"6": (300, 43), "7": (215, 45), "7.5": (211, 50)}
 
 
 def collect_saved_log(boot, work, tag):
