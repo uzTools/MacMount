@@ -2475,6 +2475,18 @@ the system had any. Apple's own generic set went colour with Mac OS 8:
 — documents, folders, the floppy at −3998 — and **still no hard disk and
 no CD-ROM**, because those two were never the System's to hold.
 
+*AND ON 8.1 THE DRIVE PICTURES ARE IN NO FILE AT ALL*, which was looked
+for properly: the System file's 45 icons (40 of them in colour), the
+Finder's 79 — all desktop printers — the 27 `cicn` colour icons in both,
+the four extensions of Apple's CD-ROM stack, and an icon-and-mask scan
+of the Quadra ROM. A floppy at −3998 and nothing else that is a disk.
+Yet that desktop draws a colour hard disk for its own volumes and a
+colour disc for a CD. So 8.1's Finder gets those from somewhere a file
+survey cannot reach, and chooses them by something other than the
+picture a driver hands it — which is the one lead left in
+`OPEN_ITEMS.md` 2.32: `.Disk` answers csCode 23 with `$0601` and this
+driver refuses it.
+
 *AND ON MAC OS 9 THEY EXIST, IN A FILE OF THEIR OWN.* `System
 Resources`, beside the System file in the System Folder, holds **159
 `icns` families** — the standard icon suites, at the identifiers the old
