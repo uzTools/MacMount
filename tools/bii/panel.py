@@ -75,7 +75,6 @@ CP_ORIGIN = (14, 62)
 # had pressed.  tools/ditl.py has the whole of it.
 _ITEM = rects()
 LOAD_BTN = centre(CP_ORIGIN, _ITEM["Load Image"])
-INSTALL_BTN = centre(CP_ORIGIN, _ITEM["Install"])
 UNLOAD_BTN = centre(CP_ORIGIN, _ITEM["Unload"])
 MOUNT_BTN = centre(CP_ORIGIN, _ITEM["Mount"])
 # Unmount is not a second button: it is Mount with a different title, so

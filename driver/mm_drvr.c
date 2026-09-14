@@ -33,6 +33,7 @@
 #define kVerifyCode      5
 #define kFormatCode      6
 #define kEjectCode       7
+#define kIconIDCode     20
 #define kDriveIconCode  21
 #define kMediaIconCode  22
 #define kDriveInfoCode  23
@@ -1213,16 +1214,32 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
         mm_log_event(&st->log, "refuse", csCode, 0);
         return (short)controlErr;
 
+    case kIconIDCode:
     case kDriveIconCode:
     case kMediaIconCode:
     case kDriveInfoCode:
-        /* TODO(spike): these are how the Finder decides what icon to draw
-           and whether the volume looks removable.  Present the volume as
-           ejectable so that dragging to the Trash and "Put Away" unmount
-           it the way MountImage behaved. */
+        /*
+         * THE ICON ON THE DESKTOP, AND THIS IS THE DOOR IT COMES TO.
+         *
+         * A CONTROL call and not a Status one, which is worth saying
+         * because the obvious reading is the other way round and cost a
+         * measurement: csCode 21 hands back a POINTER to 256 bytes of
+         * icon and mask followed by a Pascal name, 23 hands back a long
+         * saying what kind of drive this is, 20 hands back an icon
+         * resource ID, and 22 is the medium rather than the drive.
+         * Mini vMac's own Sony emulation implements 21 and 23 and is
+         * where the convention here is read from — a working
+         * implementation rather than a recollection.
+         *
+         * Still refused, and logged so that the refusal can be counted:
+         * whether any Finder ASKS decides whether an icon is worth 256
+         * bytes of system heap at the 1 MB floor.  `OPEN_ITEMS.md` 2.32.
+         */
+        mm_log_event(&st->log, "iconask", csCode, 0);
         return (short)controlErr;
 
     default:
+        mm_log_event(&st->log, "control?", csCode, 0);
         return (short)controlErr;
     }
 }

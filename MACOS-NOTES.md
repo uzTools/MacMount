@@ -2390,32 +2390,43 @@ harness reports "no MacMount Log on the boot volume", which reads as the
 log path being broken. Put the strip away by its tab at the right-hand
 end first. (`tools/vmac/panel.py`, `log_app`)
 
-### No Finder through System 7.5.3 asks a driver what icon its drive has
+### The Finder asks a driver for its icon, and it asks by CONTROL
 
-*Found on:* System 6.0.8, 7.0.1 and 7.5.3, all three run — a mount, the
-volume drawn on the desktop, a window opened on it, eject and unmount.
+*Found on:* System 6.0.8, run — and found twice, because the first
+reading looked in the wrong place and reported the opposite.
 
-A driver supplies its own icons through **Status** calls: csCode **21**
-is the drive icon, **22** the medium in it, **23** what kind of drive it
-is. That is how a CD-ROM driver of the period puts a disc on the
-desktop, and it is the only route a driver has. `.MacMount` refuses all
-three, which is why a mounted image gets the Finder's default.
+A driver supplies its own icons through **Control** calls: csCode **20**
+is an icon resource ID, **21** the drive's icon, **22** the icon of the
+medium in it, **23** what kind of drive it is.  The natural assumption
+is that a question is a Status call, and it is wrong: Mini vMac's own
+Sony emulation implements 21 and 23 in its `Sony_Control` — the
+`SONYEMDV.c` inside the source tarball `tools/vmac/setup.sh` fetches —
+which is a working implementation rather than a recollection, and `.MacMount` had them in the Control switch all
+along.
 
-**And answering them would change nothing on these tiers, because
-nothing asks.** `mm_drvr_status` logs every Status call it cannot
-answer — `status?` and the csCode — and across three systems the ring
-holds not one: `open`, `loaded`, `mount`, `readnow`, `eject`,
-`unmount`, and nothing else. The Finder is choosing the icon out of
-what it can already see.
+**A first pass logged unanswered STATUS calls, found none on three
+Systems, and concluded that no Finder asks.**  The log was right and the
+conclusion was backwards.  With the same line moved to the Control
+switch, a System 6.0.8 Finder says this, immediately after the mount:
 
-*What it does see is worth a second look before anything is built.* On
-7.5.3 the boot volume draws as a hard disk and MacMount's volume as a
-floppy, so that Finder has more than one icon and a rule for picking —
-but the rule is not a question it asks us. On the emulated Plus under
-Mini vMac every other volume is a floppy too, including the 20 MB boot
-disk, which is what that ROM's disk driver makes of them.
+```
+iconask 22      the medium
+iconask 21      the drive
+iconask 20      an icon resource ID
+```
 
-*Where:* `driver/mm_drvr.c` (the `status?` line), `OPEN_ITEMS.md` 2.32.
+Three calls, in that order, on the machine that was supposed not to ask
+at all.  Refused, which is why a mounted image gets the Finder's default
+and a CD image is drawn as a floppy.
+
+*What the reply looks like*, from the same source: csCode 21 hands back
+a POINTER in `csParam[0]` to 128 bytes of icon, 128 of mask and a Pascal
+string, and csCode 23 hands back a long whose low byte is the drive type
+— 1 unspecified, 2 a 400K drive, 3 an 800K drive — with `$0900` added
+for a secondary external drive.  Mini vMac answers 21 and 23 and refuses
+20 and 22.
+
+*Where:* `driver/mm_drvr.c` (`iconask`), `OPEN_ITEMS.md` 2.32.
 
 ### Other things that only bite once
 

@@ -393,36 +393,39 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.32 A mounted CD image is drawn as a floppy, and the call that would fix it is one nobody makes
+### 2.32 A mounted CD image is drawn as a floppy, and the Finder is asking
 
-A driver says what icon its drive and its medium have through Status
-csCode **21** and **22**, and what kind of drive it is through **23**.
-`.MacMount` refuses all three — there is a `TODO(spike)` on them in
-`driver/mm_drvr.c` older than most of this file — so every volume it
-mounts gets whatever the Finder draws for a drive it has not been told
-about, which on these tiers is a floppy whatever the image holds.
+A driver says what icon its drive and its medium have through **Control**
+csCode 21 and 22, offers an icon resource ID through 20, and says what
+kind of drive it is through 23.  `.MacMount` refuses all four, so every
+volume it mounts gets whatever the Finder draws for a drive it has not
+been told about — a floppy, whatever the image holds.
 
-**The obvious fix is measured and it is not a fix.** The driver now logs
-every Status call it cannot answer, and across System 6.0.8, 7.0.1 and
-7.5.3 — mount, desktop, window, eject, unmount — **not one of those three
-codes is ever asked** (`MACOS-NOTES.md`). Answering them would be code
-no Finder here reaches, and 256 bytes of icon in the system heap is
-decision 34's kind of cost: paid at the 1 MB floor, which is the tier
-with the least room and the one certain not to ask.
+**And the Finder does ask.**  Logged in the Control switch, a System
+6.0.8 Finder makes three calls immediately after the mount: `iconask
+22`, `iconask 21`, `iconask 20`, the medium first.  (An earlier pass
+logged unanswered STATUS calls, found none, and wrote this item up as
+"nothing asks" — the door was wrong, and `MACOS-NOTES.md` keeps both
+halves because the mistake is the reusable part.)
 
-*What would close it* is a run on the tiers this has not been asked on:
-Mac OS 8.1 on the Quadra and 9.2.2 on the G4, whose Finders are the ones
-that grew custom drive icons, with the same `status?` line in the log. If
-they ask, the icon is worth drawing and the trade is the floor's bytes
-against the big machines' looks — and the answer might be to draw it
-anyway, since a CD image drawn as a floppy is wrong on every tier and
-only fixable on some. If they do not ask, nothing short of patching a
-Finder does it, and this becomes a line in `MACOS-NOTES.md` rather than
-work.
+*What is left is the work, and it has three parts.*  **The reply**:
+csCode 21 and 22 hand back a pointer to 256 bytes of icon and mask and a
+Pascal name, which is Mini vMac's own Sony emulation's convention and
+therefore a working implementation's.  **Which icon**: the driver has to
+be told what the image IS — a CD gets a disc, a floppy image keeps the
+floppy it already gets right, a big HFS image should arguably get a hard
+disk — so `MMMountSpec` grows a media kind and the panel fills it in
+from what detection already knows.  **The floor pays for it**: 256 bytes
+an icon in the system heap, at the 1 MB floor, which is decision 34's
+kind of cost and gets a run there before it is believed.
 
-*And the icon a CD image deserves is not the only one.* Same call, same
-cost: a floppy image should keep the floppy, which is right for it
-already.
+*And COLOUR is a second question that this does not answer.*  A 1-bit
+`ICN#` is what csCode 21 and 22 carry, and Mac OS 8.1 and 9.2.2 draw
+colour icons for every other volume on the desktop.  Whether a colour
+one arrives through csCode 20's resource ID, through the drive type in
+csCode 23 letting the Finder pick its own, or not at all, is unmeasured
+— and the tiers that would say are the two with no driver-log reader on
+them yet.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
