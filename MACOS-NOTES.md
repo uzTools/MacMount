@@ -2445,8 +2445,20 @@ with that bit clear. Code that reads a driver's name only through the
 handle finds nothing there — and finding nothing looks exactly like
 "this machine has no such drive".
 
-*And where the system keeps its own disk pictures, which is mostly
-nowhere.* The **System file** has a floppy, the Trash and a Macintosh:
+*AND ON MAC OS 9 THEY EXIST, IN A FILE OF THEIR OWN.* `System
+Resources`, beside the System file in the System Folder, holds **159
+`icns` families** — the standard icon suites, at the identifiers the old
+System file never had: **−3987 the CD-ROM disc, −3995 the hard disk,
+−3998 the floppy**. The colour disc a Mac OS 9.2.2 desktop draws for a
+CD is the −3987 family, and the grey drive with the red light is −3995.
+That is where a Finder's own pictures come from on that system, and it
+is not where they come from on any older one — the 9.2.2 System file
+itself holds nine `icns` and none of these. A route that loaded an icon
+by identifier would therefore work on exactly one tier, which is the
+same objection csCode 20 has.
+
+*And where the system keeps its own disk pictures on the systems below
+it, which is mostly nowhere.* The **System file** has a floppy, the Trash and a Macintosh:
 `ICN#` −15711 on System 6.0.8 and −3998 on 7.5.3 and 8.1 — *different
 identifiers for the same picture*, which is what makes csCode 20's
 resource-ID route a version test in disguise. There is **no hard disk
