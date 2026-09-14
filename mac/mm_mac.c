@@ -3094,8 +3094,9 @@ static const uint8_t *drive_icon(short drvrRef, short driveNum)
  * machine nobody here has to test on.
  */
 static const unsigned char kAppleCDName[] = "\010.AppleCD";
+static const unsigned char kSonyName[]    = "\005.Sony";
 
-static Boolean drive_is_apple_cd(short drvrRef)
+static Boolean drive_driver_named(short drvrRef, const unsigned char *want)
 {
     DCtlPtr              dce = dce_for(drvrRef);
     const unsigned char *name;
@@ -3121,19 +3122,43 @@ static Boolean drive_is_apple_cd(short drvrRef)
         name = (const unsigned char *)dce->dCtlDriver;
     name += MM_DRVR_NAME_OFFSET;
 
-    if (name[0] != kAppleCDName[0])
+    if (name[0] != want[0])
         return false;
-    for (i = 1; i <= kAppleCDName[0]; i++) {
-        if (name[i] != kAppleCDName[i])
+    for (i = 1; i <= want[0]; i++) {
+        if (name[i] != want[i])
             return false;
     }
     return true;
 }
 
+static Boolean drive_is_apple_cd(short drvrRef)
+{
+    return drive_driver_named(drvrRef, kAppleCDName);
+}
+
+/*
+ * IS THE DISK THE IMAGE IS ON A FLOPPY DRIVE, which decides whether its
+ * picture is worth borrowing for a hard disk image.
+ *
+ * Asked because of Mini vMac rather than in spite of it: that emulator
+ * has no SCSI at all, so its 20 MB boot disk is served by `.Sony` and
+ * the only icon it can lend is a diskette — which is a worse answer
+ * than the hard disk this driver carries, and it would be handed out on
+ * the one tier that has nothing else.  A real Macintosh Plus boots off
+ * a SCSI disk whose own driver has the right picture, and that is not
+ * named `.Sony` either, so it is still borrowed from.
+ */
+static Boolean drive_is_floppy(short drvrRef)
+{
+    return drive_driver_named(drvrRef, kSonyName);
+}
+
 static const uint8_t *borrow_icon(uint8_t kind, short hostRef, short hostDrive)
 {
     if (kind == MM_MEDIA_HARDDISK) {
-        if (drive_is_apple_cd(hostRef))
+        /* The disk the image is sitting on, unless it is the wrong kind
+           of drive to be copying: a disc, or a floppy drive. */
+        if (drive_is_apple_cd(hostRef) || drive_is_floppy(hostRef))
             return (const uint8_t *)0;
         return drive_icon(hostRef, hostDrive);
     }

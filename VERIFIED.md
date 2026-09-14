@@ -3315,6 +3315,36 @@ containers Mini vMac will take as a floppy. This one was made by
 wrapping 2352-byte sectors round the payload of an image the harness had
 already primed.
 
+### And what is CARRIED is Apple's own too, for the machine with nothing to lend
+
+The two drawings the driver falls back to are `icns` **−3987**, the
+CD-ROM disc, and **−3995**, the hard disk, out of **System Resources** in
+a Mac OS 9.2.2 System Folder — the 1-bit member of each, because a 1-bit
+member is all csCode 21 and 22 can carry at any system version. Run on
+**System 6.0.8 at the 1 MB floor**, desktop photographed:
+
+| the image | the log says | the desktop draws |
+|---|---|---|
+| a CD track wrapped round an HFS volume | `icon 22 1` ×10 | Apple's **CD-ROM disc** |
+| `apm_hfs.img`, partitioned | `icon 22 2` ×3 | Apple's **hard disk** |
+| a Disk Copy floppy | `iconkind 22 0`, `21 0`, `iconask 20 0` | the Finder's own floppy |
+
+**So the floor now draws the right picture for all three**, which it has
+never done: the machine has no disc and no hard disk anywhere in it to
+lend — 27 icons on a stock 6.0.8 disk and neither among them
+(`MACOS-NOTES.md`) — and these are the pictures a Macintosh that DID
+have those drives would have shown.
+
+`open -32 8` in both runs, the same eight mount slots, and 8060 bytes of
+driver against 7786 with one icon and 7262 with none.
+
+*And the host drive is not borrowed from when it is a floppy drive.*
+Mini vMac serves its 20 MB boot disk through `.Sony`, so borrowing "the
+disk the image is on" handed back a diskette for a hard disk image —
+worse than what is carried, on the one tier that has nothing else.
+`.Sony` and `.AppleCD` are both skipped as donors for a hard disk now,
+by name, and a real Plus's SCSI disk is named neither.
+
 ### The icon BORROWED, and Mac OS 9.2.2 drawing its own in colour
 
 `mm_mac_borrow_icon` asks a drive this machine already has for the
