@@ -4730,3 +4730,75 @@ picture for nothing, by being refused.
 7.0.1 and 7.5.3 on a Macintosh Plus under Mini vMac with the ring read
 back through MMLog, Mac OS 8.1 on a Quadra 650 under Basilisk II in
 colour, and Mac OS 9.2.2 on a Power Macintosh G4 under QEMU.
+
+## M103 — the row icons are Apple's too, at the depth the screen has
+
+The 16×16 icon in front of a row is no longer ours. It is the small
+member of the same `icns` family whose 32×32 relative the driver hands
+the Finder for the desktop, so a row and the volume it mounts are one
+picture at two sizes — `ics#` on a screen shallower than four bits, which
+is every Macintosh Plus this program is built for, and `ics8` in the
+icon's own colours on anything deeper.
+
+**What it replaced was a documented refusal**, and each of its three
+reasons has an answer rather than a dismissal. CopyBits from a resource
+needs the destination port's BitMap, and a port is a `GrafPort` on System
+6 and a `CGrafPort` from System 7 on: that hazard is real and is still
+not taken — nothing here calls CopyBits, the art is plotted a run of
+pixels at a time. One-, four- and eight-bit drawings are three
+descriptions that can drift: they cannot here, because one generator
+reads one family and writes both members. And a hand-drawn diskette would
+not be the one the Plus has always drawn: nor was ours, and this one is
+Apple's.
+
+**THE PALETTE IS NOT IN ANY FILE, and reconstructing it is where the
+work was.** An `ics8` pixel is an index into the standard 256-colour
+table, which lives in ROM — `clut` 9 in the 9.2.2 and 8.1 System files is
+a different table, starting mid-grey. So `tools/make_icons.py` builds it
+from its documented construction and carries only the ten, eleven and
+twenty-four colours the three icons actually use.
+
+*And it is checked against a member of the same family that needs no
+table.* `is32` is the icon in 24-bit colour. Equality is the wrong test —
+Apple redrew these between depths, and the floppy's outline is black at
+eight bits and mid-grey at 32 — so what is compared is the shape of the
+lighting: **0.846, 0.958 and 0.890** luminance correlation, against
+**−0.18, 0.25, 0.13** for a shuffled table and **0.33, 0.85, 0.46** for
+one out by a single entry. The threshold is 0.80 on all three. Decision
+24 arriving in a build tool: a check a wrong answer passes is not a
+check.
+
+**MEASURED ON THE MACHINES, by counting colours rather than by looking.**
+System 6.0.8 at the 1 MB floor draws Apple's diskette, disc and hard disk
+in one gallery frame. On Mac OS 8.1 and Mac OS 9.2.2 the rows come back
+with 10, 23–24 and 10–11 distinct colours in their 16×16 rects — and
+**not one colour on either screen is a colour this program did not
+carry**, which is the whole path proved at once: Apple's index, our
+palette, `RGBForeColor`, the screen.
+
+**What it cost is addressing range, not heap.** The cdev is 61850 bytes
+against 59604 and `.MacMount` is unchanged byte for byte, because none of
+this is system heap (decision 43). Two things had to be true for it to
+link at all, and both are worth knowing:
+
+- **A code resource may hold no pointer.** The obvious shape for this
+  data — a table of `{ mono, pixels, palette }` — is a relocation with
+  nothing to relocate it, and `tools/check_driver.py --code-resource`
+  exists to fail exactly that. One flat array and offsets into it is the
+  only form that builds.
+- **Where a kilobyte of constants SITS decides whether the resource
+  links.** Left among the shared constants it lands inside the longest
+  PC-relative span in the cdev — `detect_body` reaching back to
+  `mm_dart_parse` — and spends that margin for nothing. It has a section
+  of its own, `.rodata.mmicons`, placed in front of the span. Moving all
+  of `mm_cdev.o`'s constants instead was tried and broke a different
+  reference: merged string literals went with them.
+
+*And a stale object told a lie for three builds.* `mac/mm_icons.h` was
+not a prerequisite of `mm_cdev.o`, so the first attempts linked yesterday's
+data and the failures made no sense. The Makefile names it now.
+
+**Checked by** `./ci.sh`, which gained a step: where the Mac OS 9.2.2
+image is present, `tools/make_icons.py --check` fails the build if
+`mac/mm_icons.h` has been edited by hand or has drifted from the
+families it came out of.

@@ -35,17 +35,22 @@ are the Finder's chrome and the screen's depth, and neither is ours.
 
 The icon in front of a row says what MEDIUM the image is of, classified
 from the detection result rather than from the file's name: a diskette, a
-disc, a hard disk. It is drawn in QuickDraw calls from one shape table
-per icon rather than plotted from an `ICN#`, and each shape's ink carries
-both a colour and — named, never derived from lightness — which of black
-or white it becomes on a screen that has neither.
+disc, a hard disk. **They are Apple's own icons** — the small members of
+the same families whose 32×32 relatives the driver hands the Finder for
+the desktop, so a row and the volume it mounts are the same picture at
+two sizes. A screen shallower than four bits gets the one-bit member,
+which is what a Macintosh Plus was always shown; anything deeper gets the
+eight-bit one, in the icon's own colours.
 
 ![The three icons, monochrome above and in colour below](docs/screenshots/icons.png)
 
-Those are the same three icons: the Macintosh Plus's above, Mac OS
-9.2.2's below. The monochrome diskette is *pixel for pixel* the one the
-Plus drew before any of the colour existed, which every floor run checks
-— `VERIFIED.md` § "The icon in front of a row".
+Those are the same three icons: the Macintosh Plus's above, the Quadra's
+in colour below. Nothing is plotted with `CopyBits` — a port is a
+`GrafPort` on System 6 and a `CGrafPort` from System 7 on, and reading
+one as the other is the classic way to draw garbage on a colour machine
+— so the art is drawn a run of pixels at a time. `tools/make_icons.py`
+generates it, and `VERIFIED.md` § "Apple's own row icons" has what the
+screens actually showed.
 
 ## What it does
 

@@ -244,6 +244,7 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	    || echo '$(MAC_DEFS)' > $@
 
 $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h mac/mm_drag.h \
+                         mac/mm_icons.h \
                          driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
                          | $(M68K_BUILD)

@@ -25,6 +25,18 @@ fail() { echo "CI: FAILED: $*" >&2; exit 1; }
 echo "=== documentation points at things that exist ==="
 python3 tools/check_docs.py || fail "documentation checks"
 
+# The row icons are Apple's, generated out of a Mac OS 9.2.2 System
+# Resources file by tools/make_icons.py.  That file is Apple's and is not
+# in this repository, so the check runs only where the emulator's disk
+# image has been fetched — and where it has, a hand-edited mm_icons.h
+# fails here rather than shipping.
+echo "=== the row icons still come out of Apple's families ==="
+if [ -f qemu/MacOS922.iso ]; then
+    python3 tools/make_icons.py --check || fail "mac/mm_icons.h is stale"
+else
+    echo "    (no qemu/MacOS922.iso; skipped)"
+fi
+
 echo "=== fixtures are reproducible ==="
 rm -rf build/fixture-check
 mkdir -p build/fixture-check

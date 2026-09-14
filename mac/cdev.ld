@@ -80,12 +80,16 @@ SECTIONS
      * real constraint, which was mm_mac's reach into the core, 313
      * bytes over in its turn.
      *
-     * THE MARGIN, MEASURED RATHER THAN ESTIMATED.  The largest
-     * PC-relative displacement in the cdev as it stands is **31198
+     * THE MARGIN, MEASURED RATHER THAN ESTIMATED.  The longest
+     * PC-relative displacement in the cdev as it stands is **29004
      * bytes**, from detect_body to mm_dart_parse — a backwards call from
      * the core's tail into the leaf parsers in front of mm_mac — against
-     * the 32767 the instruction set allows: 1569 bytes of headroom.  It
-     * is read straight off the disassembly —
+     * the 32767 the instruction set allows: 3763 bytes of headroom.  The
+     * two ends are symbols, so
+     *
+     *   m68k-apple-macos-nm -n build/m68k/cdev_at_0.elf
+     *
+     * subtracted is the number, and it is also read off the disassembly —
      *
      *   m68k-apple-macos-objdump -d build/m68k/cdev_at_0.elf
      *
@@ -111,7 +115,7 @@ SECTIONS
      * AND THE CEILING, which no layout gets past: everything shared has
      * to be within 32767 of both ends at once, so a -mpcrel code
      * resource on a 68000 stops at about 64 KB however it is arranged.
-     * This one is 59604 bytes with the drag sender and 55166 without.
+     * This one is 61850 bytes with the drag sender and 57412 without.
      * That is decision 34's question asked about the panel's CODE rather
      * than about the system heap — and the panel is not system heap
      * (decision 43), so what runs out here is addressing range and
@@ -131,6 +135,23 @@ SECTIONS
            -ffunction-sections produces is all in .text.* — an exclusion
            written once silently covers .text alone, which is empty. */
         *mm_cdev.o(.text .text.*)
+        /*
+         * THE ROW ICONS, HERE RATHER THAN WITH THE SHARED CONSTANTS.
+         * Apple's artwork (`mac/mm_icons.h`), about a kilobyte of it,
+         * named by one function in mm_cdev.o.  Left in the constants
+         * below it sits INSIDE the longest displacement in the resource
+         * — detect_body reaching back to mm_dart_parse — and spends
+         * that margin for nothing.  Here it is in front of the span and
+         * costs it nothing, while staying next to the code that reads
+         * it.
+         *
+         * A SECTION OF ITS OWN and not all of mm_cdev.o's constants:
+         * moving those moved the merged string literals with them, and
+         * `.rodata.say_path.str1.1` — a string mm_cdev.o happens to own
+         * and the core's tail also names — went out of reach of
+         * mm_detect.  The blob is the only thing that had to move.
+         */
+        *(.rodata.mmicons)
         *mm_text.o(.text .text.*)
         /*
          * The parsers NOTHING above the core branches to by name.  They

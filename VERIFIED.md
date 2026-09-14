@@ -3098,6 +3098,12 @@ prime a desktop file.
 
 ### The icon in front of a row, and what it says the medium is
 
+*The DRAWINGS in this section and the next are superseded: they were
+ours, a shape table of rectangles and ovals with named inks, and they
+are now Apple's own `ics#` and `ics8` members (below, "Apple's own row
+icons"). What still holds is everything about WHICH icon a row gets,
+which is the same question answered by the same function.*
+
 `panel.py --until file`, three runs at the 1 MB floor with one image
 each, and the 16×16 icon rect cropped out of each screenshot. Then
 `tools/bii/panel.py --until loaded` on Mac OS 8.1, which is the same
@@ -3238,6 +3244,85 @@ Five inks, each named WHITE, so on the floor the five bars are drawn and
 change no pixel: a compact disc with no colour to draw it in is a plain
 silver disc, which is what the Plus has always shown. Nothing was
 branched, disabled or version-tested to arrive at that.
+
+### Apple's own row icons, at the depth the screen has
+
+The row icons are no longer drawn by us. They are the small members of
+the same `icns` families the driver hands the Finder for the desktop —
+`ics#` for a screen shallower than four bits, `ics8` for anything deeper
+— generated into `mac/mm_icons.h` by `tools/make_icons.py` out of a Mac
+OS 9.2.2 `System Resources` file.
+
+**System 6.0.8, Macintosh Plus, 1 MB**, `panel.py --gallery` with four
+images loaded and nothing mounted, one photograph holding one row of
+each kind:
+
+| the row | the icon |
+|---|---|
+| `hfs_800k.img`, "Raw image, HFS, 800K" | Apple's **diskette**, shutter and label |
+| a Disk Copy 4.2 image | the same diskette |
+| `cd_mode1_2352.bin` | Apple's **disc**, hub and all |
+| `apm_hfs.img`, partitioned | Apple's **hard disk**, the flat box |
+
+**Mac OS 8.1, Quadra 650, in colour**, `tools/bii/panel.py --until
+loaded`, one run per kind, with the icon rect's colours counted rather
+than looked at:
+
+| the row | distinct colours in the 16×16 rect | against the icon's own palette |
+|---|---|---|
+| floppy | **10** | 10 of 10, exactly |
+| hard disk | **11** | 11 of 11, exactly |
+| disc | **23** | 23 of its 24, and **no colour on screen that is not one of them** |
+
+**Mac OS 9.2.2, Power Macintosh G4 under QEMU**, `tools/qemu/panel.py
+--gallery`, three images loaded and nothing mounted, one frame holding
+all three rows:
+
+| the row | distinct colours | against the icon's own palette |
+|---|---|---|
+| floppy | **10** | 10 of 10 |
+| disc | **24** | **24 of 24** |
+| hard disk | **10** | 10 of 11 |
+
+**That last column is the end-to-end check**, and it is stronger than a
+picture: **no colour on either machine's screen is one this program did
+not carry**, which means Apple's 8-bit index, the reconstructed palette,
+`RGBForeColor` and the screen all agree. Where a count falls one short it
+is the crop rather than the drawing — a palette entry the sixteen columns
+photographed do not reach.
+
+*The palette is not carried and could not be.* An `ics8` pixel is an
+index into the standard 256-colour table, which lives in ROM: it is not
+in the 9.2.2 System file (`clut` 9 there is a different table, starting
+mid-grey), nor in 8.1's. So the generator reconstructs it — the 6×6×6
+cube, then ramps of red, green, blue and grey, then black — and each
+icon carries only the ten, eleven or twenty-four colours it uses.
+
+*And the reconstruction is CHECKED, against a member of the same family
+that needs no table.* `is32` is the same icon in 24-bit colour. It
+cannot be compared for equality — Apple redrew these between the depths,
+and the floppy's outline is black at eight bits and mid-grey at 32 — so
+what is compared is the shape of the lighting: luminance correlation
+across the icon, which survives a redrawing and does not survive a wrong
+table. **0.846, 0.958 and 0.890** for the three, against **−0.18, 0.25
+and 0.13** for a shuffled table and **0.33, 0.85 and 0.46** for one out
+by a single entry. The threshold is 0.80 on all three, which the right
+table passes and neither wrong one does — decision 24, in a build tool.
+
+*What it cost the panel, which is addressing range and not heap.* The
+cdev is **61850 bytes** with the drag sender against 59604, and
+`.MacMount` is unchanged byte for byte — none of this is system heap
+(decision 43). The icon blob is a kilobyte of constants in a section of
+its own, `.rodata.mmicons`, placed in front of the resource's longest
+PC-relative span rather than inside it; left among the shared constants
+it spent that margin for nothing. `mac/cdev.ld` carries the arithmetic,
+and the longest displacement is now 29004 bytes of the 32767 available.
+
+*And the first attempt did not link at all*, which is worth writing
+down: the obvious shape for this data is a table of `{ mono, pixels,
+palette }` pointers, and a pointer inside a code resource is a
+relocation with nothing to relocate it. One flat array and offsets into
+it is not a style preference here; it is the only form that builds.
 
 ### And the icon on the DESKTOP, which is the same question asked by the Finder
 

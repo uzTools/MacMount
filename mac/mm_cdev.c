@@ -1668,279 +1668,53 @@ static MMRow *row_add(MMPanel *pan)
  * The small icon in front of a row, which says what MEDIUM the image is
  * of: a diskette, a disc, a hard disk, or nothing we can name.
  *
- * DRAWN rather than plotted from a resource, and that is the oldest
- * decision here.  CopyBits from an ICN# needs the destination port's
- * BitMap, and a port is a GrafPort on System 6 and a CGrafPort from
- * System 7 on — `portBits` on the second is a PixMap handle wearing a
- * BitMap's clothes, and reading it as one is the classic way to draw
- * garbage on a colour machine.  Sixteen pixels of diskette is a dozen
- * QuickDraw calls with none of that in them.
+ * THE DRAWINGS ARE APPLE'S OWN, generated into `mm_icons.h` by
+ * `tools/make_icons.py` out of the `icns` families in a Mac OS 9.2.2
+ * System Resources file — the small members of the very families whose
+ * 32x32 relatives the driver hands the Finder for the desktop.  So a row
+ * and the volume it mounts are drawn as the same thing at two sizes,
+ * which is what the desktop work made possible and what replacing a
+ * hand-drawn set was for.
  *
- * ONE DESCRIPTION, TWO RENDERINGS.  A shape is a rectangle, a line or an
- * oval and an ink, and the ink carries both a colour and — NAMED, never
- * derived from lightness — which of black or white it becomes on a
- * screen that has neither.  So the black-and-white icon and the colour
- * icon are the same list and cannot drift apart, and a fifth icon is
- * data rather than a function.  What must not happen is this table
- * growing into a drawing language: five ops, no state, no conditionals.
+ * WHAT WAS HERE BEFORE, and why it went, because this is the file
+ * somebody would change back.  These four icons were a table of
+ * rectangles, lines and ovals with named inks, drawn with QuickDraw
+ * calls.  Three objections stood against pixel art and each has an
+ * answer now:
  *
- * Deriving the monochrome ink from the colour's lightness is the obvious
- * thing and it is the bug: a light body derives to white, and on a
- * one-bit screen the icon becomes an outline with nothing inside it.
- * That is the same failure kIconDepthMin exists to prevent, arriving
- * from the other side.
+ *   - CopyBits from a resource needs the destination port's BitMap, and
+ *     a port is a GrafPort on System 6 and a CGrafPort from System 7 on.
+ *     That hazard is real and is still not taken: nothing here calls
+ *     CopyBits.  The art is PLOTTED, a run of pixels at a time, the way
+ *     mac/mm_probe.c already draws an icon it has been handed.
+ *   - One-, four- and eight-bit drawings are three descriptions that can
+ *     drift.  They cannot drift here: one generator reads one family and
+ *     writes both members, and rerunning it is the only way to change
+ *     either.
+ *   - A hand-drawn diskette would not be the one the Macintosh Plus has
+ *     always drawn.  Nor was ours; this one is Apple's own `ics#`, which
+ *     is what that machine's Finder draws for a diskette.
  *
- * PIXEL ART WAS OFFERED FOR THESE AND NOT TAKEN, and the reasons are
- * here rather than in a document because this is the file somebody
- * would change.  Beyond the port problem above: one-, four- and
- * eight-bit drawings are three descriptions that can drift where one
- * table cannot, and a hand-drawn diskette would not have been the one
- * the Macintosh Plus has always drawn — which is a claim every floor
- * run checks and which no amount of nicer art is worth retracting.
+ * WHAT A SCREEN GETS.  Shallower than four bits — every Macintosh Plus
+ * this program is built for — gets the one-bit member, which is what a
+ * one-bit machine was always shown.  Deeper gets the eight-bit member in
+ * the icon's own colours, and QuickDraw brings those to a four-bit
+ * screen itself rather than us carrying a third drawing for it.
+ *
+ * THE MASK IS USED AT BOTH DEPTHS.  A pixel outside it is not drawn at
+ * all, so whatever is behind the row shows through and the corners stay
+ * the shape Apple drew rather than becoming a white square.
  */
-
-typedef struct {
-    RGBColor rgb;                /* on a screen with colour             */
-    Boolean  black;              /* on a screen without: named, not derived */
-} MMInk;
-
-enum {
-    kInkOutline = 0,             /* every outline, on every icon        */
-    kInkPaper,                   /* the panel's own white               */
-    kInkDiskBody,
-    kInkDiskShutter,
-    kInkLabelInk,                /* what is written on a diskette label */
-    kInkDiscFace,
-    kInkBoxFace,
-    kInkBoxPanel,
-    kInkSpot,
-    /*
-     * The prism: five rays of light coming off the disc, in spectrum
-     * order.  Every one of them is named WHITE, which is the whole
-     * decision — see kInks below.
-     */
-    kInkPrismRed,
-    kInkPrismAmber,
-    kInkPrismGreen,
-    kInkPrismCyan,
-    kInkPrismViolet,
-    kInkCount
-};
+#include "mm_icons.h"
 
 /*
- * Chosen to read as the period's icons rather than as the eight QuickDraw
- * colours, which are the primaries and look like a test pattern at this
- * size.  A BEIGE diskette with a grey shutter and a white label, one of
- * the two lines written on that label in red; a silver-blue disc; a
- * platinum box with one small green light.
- *
- * Beige rather than grey, and it is the plastic a 3.5-inch diskette was
- * actually made of — which also parts it from the hard disk's platinum,
- * two warm light colours that would otherwise be a shade apart at
- * sixteen pixels.
- *
- * The monochrome column is what the floor sees, and for the DISKETTE it
- * is not a choice: it is what mac/mm_cdev.c already drew before there
- * were any others, so that the Macintosh Plus's floppy row is pixel for
- * pixel the icon it has always had.  THAT IS WHY THE RED IS NAMED BLACK.
- * A line the user sees as red is a line the Plus has always drawn in
- * black, and naming it so is what keeps the two the same drawing —
- * where deriving the monochrome value from the colour's lightness would
- * have made this particular red black by luck and the beige body white
- * by luck, and neither would have been a decision anybody took.
- *
- * AND WHAT HAPPENS AT FOUR BITS IS ACCEPTED, said here so it is not
- * rediscovered as a bug.  The Macintosh's sixteen-colour palette holds
- * neither this beige nor this silver-blue, so on such a screen the
- * diskette's body and the disc's face both quantise towards light grey
- * and the two stop being told apart by their colour.  They are still
- * told apart by their SHAPE, which is what a sixteen-pixel icon is read
- * by, and the inks are not being bent towards a palette that three of
- * the five tiers do not have.  Nothing here should be changed to
- * "improve" that.
- */
-static const MMInk kInks[kInkCount] = {
-    { { 0x0000, 0x0000, 0x0000 }, true  },   /* outline: black          */
-    { { 0xFFFF, 0xFFFF, 0xFFFF }, false },   /* paper: white            */
-    { { 0xE0E0, 0xD8D8, 0xC0C0 }, false },   /* diskette body, beige    */
-    { { 0x7777, 0x7777, 0x7777 }, true  },   /* its shutter, grey       */
-    { { 0xCCCC, 0x1111, 0x1111 }, true  },   /* the red line, written   */
-    { { 0xBBBB, 0xC4C4, 0xDDDD }, false },   /* disc face, silver-blue  */
-    { { 0xDDDD, 0xDDDD, 0xD4D4 }, false },   /* hard disk, platinum     */
-    { { 0x9999, 0x9999, 0x9191 }, false },   /* its front panel         */
-    { { 0x2222, 0xAAAA, 0x4444 }, true  },   /* one small green light   */
-
-    /*
-     * And the prism, NAMED WHITE, every one of them.
-     *
-     * Not because these colours are light — two of them are not — but
-     * because of what a compact disc IS on a screen with no colour: a
-     * plain silver disc.  The dispersion is the thing colour adds, and
-     * on the Macintosh Plus it is not drawn at all.  White is how a
-     * shape says "not on this screen", since the disc it is drawn on is
-     * white there too.
-     *
-     * Which also keeps the floor's disc the icon that has already been
-     * photographed on it, and costs the floor nothing but five line
-     * draws that change no pixel.
-     */
-    { { 0xDDDD, 0x2222, 0x2222 }, false },   /* prism: red              */
-    { { 0xEEEE, 0x9999, 0x2222 }, false },   /* amber                   */
-    { { 0x3333, 0xAAAA, 0x3333 }, false },   /* green                   */
-    { { 0x2222, 0xAAAA, 0xCCCC }, false },   /* cyan                    */
-    { { 0x7777, 0x3333, 0xCCCC }, false }    /* violet                  */
-};
-
-enum {
-    kShapeEnd = 0,
-    kShapeFillRect,
-    kShapeFrameRect,
-    kShapeLine,                  /* l,t to r,b, inclusive               */
-    kShapeFillOval,
-    kShapeFrameOval
-};
-
-/*
- * Coordinates are relative to the icon's top-left and fit in a byte
- * because the icon is 16 pixels square and always will be: the rect is
- * computed from the row's name item and no DITL coordinate moves for
- * this.  A rect's right and bottom are exclusive, QuickDraw's way.
- */
-typedef struct {
-    unsigned char op;
-    unsigned char l, t, r, b;
-    unsigned char ink;
-} MMShape;
-
-/*
- * THE DISKETTE, AND WHY ITS LIST IS SHAPED LIKE THIS.
- *
- * Every step below is one of the QuickDraw calls the old draw_floppy
- * made, in the same order, with an ink whose monochrome value is what
- * that call painted.  On a screen with no colour the result is therefore
- * identical to the previous build, which is a claim a screenshot can
- * check rather than a hope — and it is the only stake the 1 MB floor has
- * in any of this.
- *
- * The one addition is the first step, which paints the body.  The old
- * code left the body unpainted and let the dialog's white show through;
- * this fills it, with an ink that is white on a monochrome screen, so
- * the pixels are the same ones and a colour screen gets a diskette that
- * is a light grey object rather than an outline.
- */
-static const MMShape kIconFloppy[] = {
-    { kShapeFillRect,   0,  0, 16, 16, kInkDiskBody    },
-    { kShapeFrameRect,  0,  0, 16, 16, kInkOutline     },
-    { kShapeFillRect,   4,  1, 12,  6, kInkDiskShutter },
-    { kShapeFillRect,   5,  2,  7,  6, kInkPaper       },  /* the slot   */
-    { kShapeFillRect,   3,  9, 13, 15, kInkPaper       },  /* the label  */
-    { kShapeFrameRect,  3,  9, 13, 15, kInkOutline     },
-    { kShapeLine,       5, 11, 10, 11, kInkLabelInk    },  /* in red     */
-    { kShapeLine,       5, 13, 10, 13, kInkOutline     },
-    { kShapeEnd,        0,  0,  0,  0, 0               }
-};
-
-/*
- * The disc: a face, five rays of dispersed light, an outline, and a hub
- * with a hole in it.  The hub is paper rather than a colour of its own
- * because the hole in a CD really is the colour of whatever is behind
- * the disc.
- *
- * FIVE BARS RATHER THAN FIVE RAYS, and the difference is legibility.
- * A fan of rays radiating from the hub is what dispersion actually looks
- * like, and it was built and photographed on Mac OS 9 first: at sixteen
- * pixels each ray past the first two is one or two diagonal pixels, and
- * five of those read as confetti rather than as light.  Stacked bars
- * that step inwards at the bottom to follow the rim read as a rainbow
- * from across the room, which is where a row icon is looked at.
- *
- * THE ORDER IS WHAT KEEPS THEM INSIDE THE DISC.  There is no clip here
- * and there is not going to be one — a clip is state, and this table has
- * none.  What there is instead is a drawing order: the bars go down
- * before the rim and before the hub, so either can repaint over anything
- * they touch.  Every bar is aimed between the two anyway, and that was
- * checked pixel by pixel against the oval a MACINTOSH draws rather than
- * against the one the arithmetic gives — they are not the same, and a
- * bar one pixel long outside the rim would sit on the panel's background
- * with nothing to tidy it.
- */
-static const MMShape kIconCD[] = {
-    { kShapeFillOval,   0,  0, 16, 16, kInkDiscFace    },
-    { kShapeLine,      11,  7, 14,  7, kInkPrismRed    },
-    { kShapeLine,      11,  8, 14,  8, kInkPrismAmber  },
-    { kShapeLine,      11,  9, 14,  9, kInkPrismGreen  },
-    { kShapeLine,      10, 10, 13, 10, kInkPrismCyan   },
-    { kShapeLine,      10, 11, 12, 11, kInkPrismViolet },
-    { kShapeFrameOval,  0,  0, 16, 16, kInkOutline     },
-    { kShapeFillOval,   5,  5, 11, 11, kInkPaper       },
-    { kShapeFrameOval,  5,  5, 11, 11, kInkOutline     },
-    { kShapeEnd,        0,  0,  0,  0, 0               }
-};
-
-/*
- * The hard disk: ONE box, a slot in its front and one small light.
- *
- * It was two boxes overlapping, for a stacked drive, and one is better
- * for a reason worth writing down: at sixteen pixels the second box is
- * not read as depth, it is read as clutter, and it took the width the
- * front of the drive needed.  With one, the box is the full sixteen and
- * the slot inside it is legible.
- *
- * The slot is three pixels tall and not two, which is not cosmetic
- * either.  A FrameRect over a rectangle two pixels tall IS that whole
- * rectangle, so the fill under it was entirely overdrawn and
- * kInkBoxPanel never reached the screen — an ink and a shape that cost
- * their bytes and drew nothing, found by reading the pixels off a
- * Mac OS 9 screenshot rather than by looking at the code.  One more row
- * gives the frame something to be a frame around.
- */
-static const MMShape kIconHardDisk[] = {
-    { kShapeFillRect,   0,  3, 16, 13, kInkBoxFace  },
-    { kShapeFrameRect,  0,  3, 16, 13, kInkOutline  },
-    { kShapeFillRect,   2,  6, 11,  9, kInkBoxPanel },
-    { kShapeFrameRect,  2,  6, 11,  9, kInkOutline  },
-    { kShapeFillRect,  12,  6, 14,  8, kInkSpot     },
-    { kShapeEnd,        0,  0,  0,  0, 0            }
-};
-
-/*
- * And nothing we can name, which is a real state and not a fallback:
- * an adopted row has no image file behind it, and a row restored across
- * a visit while its volume is mounted must not be read again (decision
- * 41).  Both are honest, and both get their real icon the moment the
- * volume goes and the row is captured.
- *
- * A bar and a dot, which is as much question mark as sixteen pixels and
- * five ops will hold.
- */
-static const MMShape kIconUnknown[] = {
-    { kShapeFillRect,   3,  1, 13, 15, kInkPaper   },
-    { kShapeFrameRect,  3,  1, 13, 15, kInkOutline },
-    { kShapeFillRect,   7,  4,  9,  9, kInkOutline },
-    { kShapeFillRect,   7, 11,  9, 13, kInkOutline },
-    { kShapeEnd,        0,  0,  0,  0, 0           }
-};
-
-static const MMShape *icon_for(MMMediaKind kind)
-{
-    switch (kind) {
-    case kMMMediaFloppy:   return kIconFloppy;
-    case kMMMediaCD:       return kIconCD;
-    case kMMMediaHardDisk: return kIconHardDisk;
-    default:               return kIconUnknown;
-    }
-}
-
-/*
- * WILL THE INKS' COLOURS REACH THE SCREEN?  Three questions, asked at
- * draw time and never cached, because the user can change the screen's
- * depth or drag the panel to another monitor while the panel is open.
- * The answer travels down the drawing in a struct on the stack; a cdev
- * has no globals to keep it in and would not want one if it had.
+ * WILL THE COLOURS REACH THE SCREEN?  Three questions, asked at draw
+ * time and never cached, because the user can change the screen's depth
+ * or drag the panel to another monitor while the panel is open.
  */
 #define kTrapUnimplemented   0x9Fu   /* _Unimplemented                  */
 #define kTrapSysEnvirons     0x90u   /* _SysEnvirons = $A090, an OS trap */
-#define kIconDepthMin        4       /* below this, use the mono inks   */
+#define kIconDepthMin        4       /* below this, the one-bit member  */
 
 static Boolean icon_in_colour(const Rect *where)
 {
@@ -1980,7 +1754,7 @@ static Boolean icon_in_colour(const Rect *where)
      * The panel does not make its own window — the Control Panel does —
      * so having Color QuickDraw is not the same as being drawn into it.
      * A Macintosh II under System 6 has Color QuickDraw and a plain
-     * GrafPort, and correctly gets the monochrome inks.
+     * GrafPort, and correctly gets the one-bit member.
      *
      * The test is portBits.rowBytes: in a CGrafPort that word is
      * portVersion, whose top two bits are set, which makes it negative
@@ -1996,9 +1770,10 @@ static Boolean icon_in_colour(const Rect *where)
      *
      * The question a naive implementation skips and the one that shows.
      * A colour port on a one-bit screen is an ordinary thing — Basilisk
-     * II set to black and white is exactly it — and QuickDraw resolves a
-     * light grey body to white against a white background, leaving an
-     * outline with nothing in it.  No error, no log: an invisible icon.
+     * II set to black and white is exactly it — and the colour members
+     * of these icons are mostly light greys, so such a screen would
+     * quantise a whole diskette to white where the one-bit member is a
+     * crisp drawing.
      *
      * GetMaxDevice over the icon's own rectangle rather than the port's
      * pixmap, so a window straddling two monitors is asked about the
@@ -2014,48 +1789,89 @@ static Boolean icon_in_colour(const Rect *where)
     return (*(*gd)->gdPMap)->pixelSize >= kIconDepthMin;
 }
 
-static void icon_ink(const MMInk *ink, Boolean colour)
+/* Where a kind's art starts in the blob.  Unknown is last and has none
+   of Apple's, because "nothing we can name" is not a medium anybody
+   drew: it gets ours, one bit, at every depth. */
+static short icon_at(MMMediaKind kind)
 {
-    if (colour) {
-        RGBColor rgb = ink->rgb;    /* RGBForeColor wants a writable one */
-
-        RGBForeColor(&rgb);
-    } else {
-        ForeColor(ink->black ? (long)blackColor : (long)whiteColor);
+    switch (kind) {
+    case kMMMediaFloppy:   return (short)kIconAt[0];
+    case kMMMediaCD:       return (short)kIconAt[1];
+    case kMMMediaHardDisk: return (short)kIconAt[2];
+    default:               return (short)kIconAt[3];
     }
+}
+
+/* One pixel of a 16x16 bitmap, as 0 or 1. */
+static short icon_bit(const unsigned char *bits, short row, short col)
+{
+    return (bits[row * 2 + (col >> 3)] >> (7 - (col & 7))) & 1;
 }
 
 /*
  * Draw one icon, 16 pixels square, at the top-left of `where`.
  *
+ * A RUN AT A TIME rather than a pixel at a time: a stretch of one colour
+ * is one MoveTo and one LineTo, and a row costs a handful of calls
+ * instead of sixteen.  That matters on the floor, where the visible rows
+ * are redrawn on every update and the machine is a 7.8 MHz 68000.
+ *
+ * LineTo stops one pixel short of where it is sent, so a run covering
+ * columns a..b inclusive ends at b + 1.
+ *
  * The foreground colour goes back to black before this returns.  Without
  * that, the row frames, the separators and every static text the Dialog
- * Manager draws afterwards come out in whatever ink the last shape left
+ * Manager draws afterwards come out in whatever ink the last run left
  * behind — which is the defect this would otherwise have shipped with,
  * and it looks like a fault in the panel rather than in the icon.
  */
 static void draw_media_icon(const Rect *where, MMMediaKind kind)
 {
-    const MMShape *s      = icon_for(kind);
-    Boolean        colour = icon_in_colour(where);
+    short                at     = icon_at(kind);
+    const unsigned char *mono   = &kIconBlob[at];
+    const unsigned char *mask   = mono + 32;
+    short                nCol   = kIconBlob[at + kIconMonoBytes];
+    const unsigned char *pal    = &kIconBlob[at + kIconMonoBytes + 1];
+    const unsigned char *pix    = pal + nCol * 3;
+    Boolean              colour = (nCol > 0) && icon_in_colour(where);
+    short                row;
 
     PenNormal();
-    for (; s->op != kShapeEnd; s++) {
-        Rect r;
+    for (row = 0; row < 16; row++) {
+        short col = 0;
 
-        icon_ink(&kInks[s->ink], colour);
-        SetRect(&r, (short)(where->left + s->l), (short)(where->top + s->t),
-                    (short)(where->left + s->r), (short)(where->top + s->b));
-        switch (s->op) {
-        case kShapeFillRect:   PaintRect(&r);  break;
-        case kShapeFrameRect:  FrameRect(&r);  break;
-        case kShapeFillOval:   PaintOval(&r);  break;
-        case kShapeFrameOval:  FrameOval(&r);  break;
-        case kShapeLine:
-            MoveTo(r.left, r.top);
-            LineTo(r.right, r.bottom);
-            break;
-        default:               break;
+        while (col < 16) {
+            short ink, run;
+
+            if (!icon_bit(mask, row, col)) {      /* outside the shape */
+                col++;
+                continue;
+            }
+            ink = colour ? (short)pix[row * 16 + col]
+                         : icon_bit(mono, row, col);
+            for (run = (short)(col + 1); run < 16; run++) {
+                if (!icon_bit(mask, row, run))
+                    break;
+                if ((colour ? (short)pix[row * 16 + run]
+                            : icon_bit(mono, row, run)) != ink)
+                    break;
+            }
+            if (colour) {
+                const unsigned char *c = pal + ink * 3;
+                RGBColor             rgb;
+
+                /* Eight bits a channel becoming sixteen: the byte
+                   repeated, so 0xFF is white and not almost-white. */
+                rgb.red   = (unsigned short)((c[0] << 8) | c[0]);
+                rgb.green = (unsigned short)((c[1] << 8) | c[1]);
+                rgb.blue  = (unsigned short)((c[2] << 8) | c[2]);
+                RGBForeColor(&rgb);
+            } else {
+                ForeColor(ink ? (long)blackColor : (long)whiteColor);
+            }
+            MoveTo((short)(where->left + col), (short)(where->top + row));
+            LineTo((short)(where->left + run), (short)(where->top + row));
+            col = run;
         }
     }
     ForeColor((long)blackColor);
