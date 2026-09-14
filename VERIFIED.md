@@ -3241,6 +3241,11 @@ branched, disabled or version-tested to arrive at that.
 
 ### And the icon on the DESKTOP, which is the same question asked by the Finder
 
+*Superseded by "The icon on the desktop, every tier" below: this run
+carried the `Apple CD-ROM` extension's caddy and answered nothing for a
+hard disk. Kept because what it measured about the ORDER of the calls
+still holds.*
+
 The row icon above is ours to draw; the desktop's is the Finder's to ask
 for, through **Control** csCode 22 (`MACOS-NOTES.md`). Two runs of
 `panel.py` on **System 6.0.8 at the 1 MB floor**, each mounting an image
@@ -3352,6 +3357,10 @@ driver.
 
 ### And what is CARRIED is Apple's own too, for the machine with nothing to lend
 
+*Superseded in two ways by the sections below: what is carried is now
+`lgri`'s `cddr` and `hdsk` rather than these `icns` members, and there
+is no borrowing left to skip a donor for. Kept for the floor numbers.*
+
 The two drawings the driver falls back to are `icns` **−3987**, the
 CD-ROM disc, and **−3995**, the hard disk, out of **System Resources** in
 a Mac OS 9.2.2 System Folder — the 1-bit member of each, because a 1-bit
@@ -3432,92 +3441,6 @@ at the 1 MB floor with `apm_hfs.img`: `icon 22 2` nine times, the flat
 box, `open -32 8`. Mac OS 9.2.2 with a CD image: the Finder's **colour
 disc**, unchanged, because recognition never needed the borrow. 8012
 bytes of driver against 8060, and 438 bytes back in the panel's code.
-
-### And what is CARRIED is Apple's own too, for the machine with nothing to lend### And what is CARRIED is Apple's own too, for the machine with nothing to lend
-
-The two drawings the driver falls back to are `icns` **−3987**, the
-CD-ROM disc, and **−3995**, the hard disk, out of **System Resources** in
-a Mac OS 9.2.2 System Folder — the 1-bit member of each, because a 1-bit
-member is all csCode 21 and 22 can carry at any system version. Run on
-**System 6.0.8 at the 1 MB floor**, desktop photographed:
-
-| the image | the log says | the desktop draws |
-|---|---|---|
-| a CD track wrapped round an HFS volume | `icon 22 1` ×10 | Apple's **CD-ROM disc** |
-| `apm_hfs.img`, partitioned | `icon 22 2` ×3 | Apple's **hard disk** |
-| a Disk Copy floppy | `iconkind 22 0`, `21 0`, `iconask 20 0` | the Finder's own floppy |
-
-**So the floor now draws the right picture for all three**, which it has
-never done: the machine has no disc and no hard disk anywhere in it to
-lend — 27 icons on a stock 6.0.8 disk and neither among them
-(`MACOS-NOTES.md`) — and these are the pictures a Macintosh that DID
-have those drives would have shown.
-
-`open -32 8` in both runs, the same eight mount slots, and 8060 bytes of
-driver against 7786 with one icon and 7262 with none.
-
-*And the host drive is not borrowed from when it is a floppy drive.*
-Mini vMac serves its 20 MB boot disk through `.Sony`, so borrowing "the
-disk the image is on" handed back a diskette for a hard disk image —
-worse than what is carried, on the one tier that has nothing else.
-`.Sony` and `.AppleCD` are both skipped as donors for a hard disk now,
-by name, and a real Plus's SCSI disk is named neither.
-
-### The icon BORROWED, and Mac OS 9.2.2 drawing its own in colour
-
-`mm_mac_borrow_icon` asks a drive this machine already has for the
-address of its picture and passes that address on, so a mount carries no
-artwork. What it produced on the **G4 under QEMU**, `panel.py --image`,
-desktop photographed:
-
-| the image | what was borrowed | what the desktop drew |
-|---|---|---|
-| `cd_hfs_2352.bin`, a CD track | `.AppleCD`'s icon, address 12652516 | the Finder's **rainbow disc, in colour** — the same picture as the boot CD beside it |
-| `apm_hfs.img`, partitioned | `.ATADisk`'s icon | the Finder's **hard disk, in colour**, grey box and red light |
-
-**So the Finder does not simply draw what it is handed: it RECOGNISES
-it.** Handed Apple's own driver icon it substitutes its own colour icon
-family, which is the answer to the colour question three earlier runs
-could not get — and it is why the carried 1-bit caddy was drawn
-literally, in black and white, on that same desktop an hour earlier.
-Pointing at the system's picture is not a way of saving 258 bytes; it is
-the only way to be drawn in colour at all.
-
-*The probe says the address, so the desktop is not the only evidence*:
-`tools/qemu/probe.py --image fixtures/cd_hfs_2352.bin` prints `borrowed
-icon 12652516`, and that is the number the drive census printed for
-`.AppleCD` two sections above.
-
-*The first attempt borrowed nothing and the desktop looked identical*,
-which is the failure this comparison was built to catch: the panel's
-icon matched the carried caddy **1024 pixels of 1024**, which is how it
-was caught at all. The cause was `dRAMBased`: a drive's driver on a
-Power Macintosh comes out of the Mac OS ROM file, so `dCtlDriver` is a
-pointer rather than a handle, and the name check read it as a handle and
-found nothing.
-
-**And the floor is unchanged, which is the other half of the claim.**
-System 6.0.8 at 1 MB, the same two-image run: `icon 22 1` in the ring and
-the carried caddy on the desktop, because a Macintosh Plus has no CD-ROM
-drive to lend one — `open -32 8`, the same eight slots, and 7786 bytes of
-driver against 7734 before the borrow.
-
-**AND 8.1 IGNORES A BORROWED ICON TOO, which narrows what it can be
-reading.** `apm_hfs.img` on the Quadra, borrowing `.Disk`'s own box —
-the picture that machine's real disks are drawn with — and the volume
-still appears as 8.1's colour **floppy**, on a desktop where a Basilisk
-disk beside it is drawn as a box. So that Finder is not refusing our
-drawing for being ours or for being unfamiliar: it is not reading the
-icon calls at all for this drive. What our drive does differently from
-`.Disk`'s is csCode **23**, which we refuse and which `.Disk` answers
-with `$0601` — the same value `.ATADisk` gives on 9.2.2 — and that is
-the next thing to try, relaying the donor's answer rather than inventing
-one. `$00000B01` was tried and is not that value.
-
-*What has not been asked* is Mac OS 8.1 with a CD-ROM drive present.
-`tools/bii/panel.py --cdrom` now attaches one, but a CD on that desktop
-changes what Standard File shows and the run picks the wrong file — the
-coordinates are the work, not the question.
 
 ### What every OTHER drive answers when it is asked for its icon
 
