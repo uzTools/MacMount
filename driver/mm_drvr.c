@@ -146,20 +146,26 @@ static void drvr_mark(short which)
  * these, and carrying the same bytes means a mounted image looks the
  * same whether the machine had a drive to borrow from or not.
  *
- * WHY CARRY THEM WHEN A MACHINE CAN LEND ONE.  Because a machine can
- * only lend a picture for a kind of drive it HAS, and the one that
- * cannot is the floor: a Macintosh Plus with no CD-ROM drive has no
- * disc anywhere in it, and a 6.0.8 that never met a SCSI disk has no
+ * WHY CARRY THEM RATHER THAN BORROW ONE.  Borrowing was built: a mount
+ * asked a drive the machine already had for the ADDRESS of its icon and
+ * passed that address on, carrying nothing.  It was taken out because
+ * every drive ever measured lends these very bytes -- `.ATADisk` lends
+ * `hdsk`, `.AppleCD` lends `cddr`, `.Sony` lends `flpy` -- so the two
+ * routes drew one picture, and only one of them costs a walk of the
+ * drive queue at every mount (`VERIFIED.md`).  The machine that could
+ * lend nothing is the floor: a Macintosh Plus with no CD-ROM drive has
+ * no disc anywhere in it, and a 6.0.8 that never met a SCSI disk has no
  * hard disk either -- every 32-by-32 icon on a stock 6.0.8 disk was
  * dumped to check, and there are 27 of them and neither is among them.
- * So `mm_mac_borrow_icon` asks first and these answer when nobody can.
  *
- * COLOUR IS A SEPARATE QUESTION AND THIS IS NOT IT -- `OPEN_ITEMS.md`
- * 2.32.  Mac OS 8.1 ignores what is answered here.
+ * COLOUR IS A FINDER'S ANSWER RATHER THAN OURS, and carrying exactly
+ * these bytes is how it is reached: a Mac OS 9.2.2 Finder matches them
+ * against that same table and draws its own colour family for the type.
  *
- * IT IS RESIDENT, all 258 bytes of it, in a system heap that is fixed at
- * boot on the floor target.  That is decision 34's cost and it is paid
- * for one icon: a floppy image already gets the right one for nothing.
+ * THEY ARE RESIDENT, all 516 bytes of them, in a system heap that is
+ * fixed at boot on the floor target.  That is decision 34's cost, and it
+ * is paid for two icons and not three: a floppy image already gets the
+ * right one for nothing.
  */
 static const uint8_t kDiscIcon[] = {
     0x3F, 0xFF, 0xFF, 0xF0,   /* ..##########################.... */
@@ -1470,16 +1476,21 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
          * were TRIED.
          *
          * 23 says what kind of drive this is, and it looked like the
-         * road to a colour icon: Mac OS 8.1 draws no driver's `ICN#` at
-         * all -- the control is not even ours, since Basilisk II's own
-         * CD-ROM driver hands back a 1-bit bitmap and a disc through it
-         * appears on that desktop as the FINDER's rainbow disc -- so
-         * what that Finder takes from a driver looked like the
-         * CLASSIFICATION.  Answered with `$00000B01`, the value
-         * Basilisk's cdrom.cpp uses, our volume is drawn as a floppy
-         * anyway, and so is a genuine ISO 9660 volume mounted through
-         * 8.1's own translator.  Whatever that Finder is reading, a
-         * synthetic drive cannot say it.  What the answer cost was 86
+         * road to a picture on Mac OS 8.1, which draws no driver's
+         * `ICN#` at all -- not even Basilisk II's own CD-ROM driver's,
+         * whose disc that Finder draws as its own rainbow one.  So what
+         * 8.1 took from a driver looked like the CLASSIFICATION.  It was
+         * answered TWICE and taken back out twice: with `$00000B01`,
+         * Basilisk's cdrom.cpp value, and later with `$0601`, which is
+         * what that very machine's own hard disk answers.  Same picture
+         * both times as refusing.
+         *
+         * What was wrong was the question.  8.1 reads the VOLUME and not
+         * the drive: a volume of floppy size is drawn as a floppy
+         * whatever is answered here, and an 8 MB one is drawn as that
+         * Finder's colour hard disk with this call refused
+         * (`VERIFIED.md`).  Every 8.1 run that looked like a Finder
+         * ignoring us had mounted 800K.  What the answer cost was 134
          * bytes of a system heap fixed at boot, so it is out: decision
          * 36, unreachable code is not free here.
          *

@@ -4625,3 +4625,91 @@ the emulator got a File Access extension onto a boot disk, and the
 `maccdev` run that mounted an ISO depended on the machine it left
 behind. Both are gone from the `maccdev` sequence — `OPEN_ITEMS.md`
 part 1 is what rebuilding that needs.
+
+## M102 — the icon on the desktop, and the Finder that was reading the volume
+
+A mounted image is drawn as what it IS on five systems' desktops: a disc
+for a disc, a hard disk for a hard disk, and the Finder's own floppy for
+a floppy, with no code selected by system version and none by machine.
+
+**The Finder asks by CONTROL, and the first pass concluded the
+opposite.** csCode 22 is the medium, 21 the drive, 20 an icon resource
+ID; a pass that logged unanswered STATUS calls found none on three
+Systems and reported that no Finder asks. Moved into the Control switch,
+a System 6.0.8 Finder says `iconask 22`, `iconask 21`, `iconask 20`
+immediately after the mount — and stops at whichever is answered, which
+is why an answered 22 is the only line in a successful ring.
+
+**What is answered is a POINTER to 258 bytes** — 128 of icon, 128 of
+mask and an empty Pascal name — which is Mini vMac's own Sony
+emulation's convention and therefore a working implementation's rather
+than a remembered one. The kind travels with the mount
+(`MMMountSpec.mediaKind`), because what an image is was decided in
+application context by `mm_media_kind`, so the icon on the desktop and
+the icon in front of the panel's row are the same answer to the same
+question.
+
+**THE DRAWINGS ARE APPLE'S, AND FINDING WHICH ONES TOOK THE MILESTONE.**
+A generic hard disk taken out of the Mac OS 8.1 Finder shipped for one
+commit and was a **desktop printer** — all 79 of that Finder's `ICN#`
+resources are. There is no hard disk and no disc in any System file on
+any of these tiers, and none in a stock 6.0.8 disk's 27 icons: a period
+hard disk carried its picture in the driver its formatter wrote into the
+disk's own driver partition, which is why these calls exist at all. What
+the driver carries now is `lgri` 0 out of the Mac OS 9.2.2 System file —
+thirteen 260-byte records keyed by four-character type — and the two
+that matter, `cddr` and `hdsk`, are the very bytes `.AppleCD` and
+`.ATADisk` hand back, pixel for pixel.
+
+**And a Finder may RECOGNISE the picture rather than draw it**, which is
+how colour was reached without drawing anything in colour. A 1-bit
+`ICN#` is all csCode 21 and 22 carry at any system version; hand Mac OS
+9.2.2 those `lgri` bytes and the volume appears as the Finder's own
+colour disc or colour hard disk, from `icns` families in System
+Resources. So carrying Apple's exact bytes is not thrift, it is the only
+route to colour — and **a pixel changed in those tables is a match lost,
+silently and prettily**.
+
+**Borrowing was built and taken back out.** A mount asked a drive the
+machine already had for the ADDRESS of its icon and passed it on,
+carrying nothing; it worked, on the G4 in colour. The census killed it:
+every drive ever measured lends the bytes we already carry, so two
+routes drew one picture and only one of them costs a drive-queue walk at
+every mount, two drivers matched by name, a pointer through
+`MMMountSpec` and 203 lines of `mac/mm_mac.c`.
+
+**MAC OS 8.1 WAS READING THE VOLUME ALL ALONG.** Three runs said that
+Finder drew its floppy whatever it was handed — a carried icon, a
+borrowed one, csCode 23 answered `$00000B01` — and a fourth answered 23
+with `$0601`, which is what that machine's own `.Disk` lends, and drew
+the floppy again. What none of them varied is the thing that decides it:
+**every one had mounted an 800K volume**. An 8 MB HFS image is drawn as
+8.1's colour hard disk and a 10 MB ISO 9660 volume as its colour disc,
+both with csCode 23 refused — and the same 8 MB image with 23 answered
+draws the identical picture, which is the A/B that took the drive type
+back out for the second time (134 bytes of system heap, decision 36).
+
+*That is decision 24 arriving in the fixtures.* Every committed fixture
+is floppy-sized, on purpose and for good reasons, so a Finder's rule
+about SIZE could not show itself in any run this project had ever made.
+The inputs that exercise a capability have to be derived from what the
+capability branches on, and here the branch was somebody else's.
+
+**Where it stands, one cell per system and per kind** (`VERIFIED.md`):
+6.0.8 at the 1 MB floor, 7.0.1 and 7.5.3 on the Plus draw Apple's `cddr`
+disc and `hdsk` box; 9.2.2 draws the Finder's colour families for both;
+8.1 draws the right thing for any volume big enough to be it. csCode 20
+stays refused — a `DRVR` in the system heap has no resource file to
+serve an ID out of, and an ID resolved against whatever chain is current
+is a version test in disguise.
+
+**What the floor paid.** 8012 bytes of `.MacMount` against 7262 with no
+icon at all: 516 resident bytes of artwork for two pictures, in a system
+heap fixed at boot. It cost no mount slot — `open -32 8` in every ring
+read back, before and after — and a floppy image still gets its right
+picture for nothing, by being refused.
+
+**Checked by** `./ci.sh`, and by runs on four machines: System 6.0.8,
+7.0.1 and 7.5.3 on a Macintosh Plus under Mini vMac with the ring read
+back through MMLog, Mac OS 8.1 on a Quadra 650 under Basilisk II in
+colour, and Mac OS 9.2.2 on a Power Macintosh G4 under QEMU.

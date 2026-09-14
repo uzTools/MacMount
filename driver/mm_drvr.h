@@ -274,18 +274,18 @@ typedef struct {
  * application context by detection, so the kind travels with the mount
  * rather than being guessed from a block count.
  *
- * THE DISC HAS AN ICON; the floppy deliberately has not, and the hard
- * disk has not got one to have.  A floppy image already gets the right
- * picture by default and costs the floor nothing, which is the rule the
- * disc is here under as well: an icon is carried only where the default
- * is WRONG.  It costs 258 resident bytes of a system heap that is fixed
- * at boot on the floor target — decision 34's cost, run there
- * (`VERIFIED.md`).
+ * THE DISC AND THE HARD DISK HAVE AN ICON; the floppy deliberately has
+ * not.  A floppy image already gets the right picture by default and
+ * costs the floor nothing, which is the rule the other two are here
+ * under as well: an icon is carried only where the default is WRONG.
+ * The two cost 516 resident bytes of a system heap that is fixed at boot
+ * on the floor target — decision 34's cost, run there (`VERIFIED.md`).
  *
- * MM_MEDIA_HARDDISK is carried and not answered: there is no hard-disk
- * picture in the system to take, and drawing one is a separate question
- * from the plumbing (`drvr_icon_for`, `OPEN_ITEMS.md` 2.32).  The kind
- * still travels, so the log says what an image was taken for.
+ * MM_MEDIA_HARDDISK is answered too, and with Apple's own drawing: there
+ * is no hard-disk picture in any System file to take, so the bytes are
+ * `lgri`'s `hdsk` -- the table a Macintosh's own disk drivers hand back
+ * (`drvr_icon_for`).  The kind travels either way, so the log says what
+ * an image was taken for.
  *
  * These are the panel's own three kinds with the fourth folded into the
  * default: `mm_media_kind` decides which (`include/macmount.h`), so the

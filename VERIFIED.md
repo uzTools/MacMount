@@ -3277,7 +3277,7 @@ has given since it was asked for them. The run in between carried a
 second icon at 8012 bytes and did not cost a slot either, which is the
 measurement that stands even though the picture did not: it was a
 **desktop printer**, read out of the Mac OS 8.1 Finder, whose `ICN#`
-resources are all printers. `OPEN_ITEMS.md` 2.32 has where a hard disk's
+resources are all printers. `MACOS-NOTES.md` has where a hard disk's
 picture is not.
 
 **And the Trash still works with a disc on the desktop**, which is what
@@ -3398,14 +3398,25 @@ ring read back.
 | | a CD image | a hard disk image | a floppy image |
 |---|---|---|---|
 | **System 6.0.8**, Plus, 1 MB | ✓ Apple's `cddr` disc, `icon 22 1` ×10 | ✓ Apple's `hdsk` box, `icon 22 2` ×9 | ✓ the Finder's own, refused by us |
-| **System 7.0.1**, Plus, 4 MB | ✓ the disc, `icon 22 1` | not run | ✓ the Finder's own |
+| **System 7.0.1**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
 | **System 7.5.3**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
 | **Mac OS 8.1**, Quadra | ✗ its own colour floppy | ✗ its own colour floppy | ✓ its own colour floppy |
 | **Mac OS 9.2.2**, G4 | ✓ the Finder's **colour disc** | ✓ the Finder's **colour hard disk** | ✓ the Finder's own |
 
-**Four systems of five draw the right picture**, and the fifth draws the
-same wrong one whatever it is told — 8.1 ignores a carried icon, a
-borrowed one and a drive type alike (`OPEN_ITEMS.md` 2.33).
+**Four systems of five draw the right picture, and the fifth was asked
+the wrong question.** 8.1 takes neither a carried icon nor a borrowed
+one nor a drive type — it draws from the VOLUME, and every cell in its
+row is an **800K** volume, which is a floppy whatever container it
+arrived in. An 8 MB image on that same machine is drawn as its colour
+hard disk with nothing answered at all. The four runs that settled it
+are the section after this one.
+
+*The 7.0.1 hard-disk cell was the last one unrun, and it is run now*:
+`apm_hfs.img` at 4 MB, ring read back through MMLog — `open -32 8`,
+`icon 22 2` once, and `iconkind 22 0`, `iconkind 21 0`, `iconask 20 0`
+for the Disk Copy floppy mounted after it. The desktop draws `lgri`'s
+`hdsk`, the flat rounded box with its one stray pixel, the same picture
+6.0.8 and 7.5.3 draw.
 
 *On 9.2.2 the colour is the Finder's own, from bytes we carry*: no drive
 was borrowed from in either run, because there is nothing left to borrow
@@ -3414,8 +3425,53 @@ family for the type.
 
 *And 7.5.3 asks csCode 23 where System 6 never does* — `iconask 23` three
 times in that ring, before and after the icon call it does answer. It
-draws our icon regardless, so the refusal costs nothing there; it is the
-same call 8.1 is presumed to be deciding on.
+draws our icon regardless, so the refusal costs nothing there. It was
+the call 8.1 was presumed to be deciding on, and it is not.
+
+### Mac OS 8.1 draws from the volume, and every run that said otherwise was 800K
+
+Four runs on the **Quadra 650 under Basilisk II**, in colour, each one
+mounting by clicking and photographing the desktop with the panel still
+open:
+
+| what was mounted | what the driver answered | what the desktop drew |
+|---|---|---|
+| `apm_hfs.img`, an **800K** HFS volume in a partition | csCode 23 answered **`$0601`**, the value that machine's own `.Disk` lends | 8.1's own **floppy** |
+| an **8 MB** HFS volume | the same driver, 23 answered | its own colour **hard disk** |
+| the same 8 MB volume | the **shipping** driver, 23 refused, 8012 bytes | its own colour **hard disk**, the same picture |
+| a **10 MB** ISO 9660 volume, through 8.1's own Foreign File Access | the shipping driver | its own colour **disc** |
+
+**So nothing was being ignored.** Three earlier runs had said 8.1 drew a
+floppy whatever it was handed — a carried icon, a borrowed one, and
+csCode 23 answered `$00000B01` — and the fourth value to try was `$0601`,
+that machine's own hard disk's, which is why it was the last lead
+`OPEN_ITEMS.md` had. It drew the floppy too. What every one of those runs
+had in common is the thing nobody had varied: **the volume was 800K**,
+and a Finder drawing a floppy for a floppy-sized volume is not ignoring
+anybody.
+
+**The A/B is the second and third rows**, which is what makes this a
+measurement rather than a reading: the same 8 MB image, on the same
+machine, with csCode 23 answered and then refused, draws the same colour
+hard disk. So the drive type buys nothing at either size, and it came
+back out — 8146 bytes of driver against the shipping 8012, and decision
+36 is why 134 bytes of a system heap fixed at boot are not free.
+
+*What the two images are, because neither is committed*: an 8 MB HFS
+volume made with `hformat` and one file copied onto it
+(`tools/vmac/hfsvol.py`'s own `make_volume`), and a 10 MB ISO 9660 volume
+from `tools/make_fixtures.py`'s `build_iso` with a 10 MB file in it. The
+committed fixtures are all floppy-sized on purpose, which is exactly how
+this went unseen: a repository of small images cannot ask a Finder what
+it does with a big one.
+
+*What these runs do NOT say is which number that Finder reads.* The
+volume's size and the size in the drive queue entry are one number here,
+since the driver takes the entry's from the map; and the disc row changes
+the file system as well as the size. What is settled is the half that
+matters: nothing the driver ANSWERS changes the picture on 8.1, at either
+size, and the picture is right whenever the volume is big enough to be
+what the image says it is.
 
 ### Borrowing, built and then taken back out
 
@@ -3512,9 +3568,9 @@ one.
 *What this run does NOT say.* The ring was not read: there is no MMLog
 step on that tier, so which of csCode 22, 21 and 20 was asked is unknown
 here and only the answer is visible. And the picture is 1-bit against a
-desktop of colour icons, which is what `OPEN_ITEMS.md` 2.32 now has left:
-on the one tier that takes what a driver draws, what a driver can draw is
-a bitmap.
+desktop of colour icons — which looked at the time like the limit of
+what a driver can reach, and was not: carrying `lgri`'s own bytes gets
+that Finder's colour family for the type, two sections below.
 
 *The panel row says the kind arrived*: "Test.img — 2352-byte CD track,
 HFS, 800K", with "Tracks: unknown (choose the .cue file)" under the list.

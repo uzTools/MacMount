@@ -1340,6 +1340,12 @@ Enough orientation to stop a cold session rebuilding something:
   panel also runs on System 4.1, which nothing had asked before.
 - **Four file systems on the same drive queue entry, with no code selected
   by file system:** HFS, MFS, ISO 9660 and High Sierra.
+- **A mounted volume is drawn as what it is** — the Finder asks a driver
+  for the picture of the medium in its drive, and `.MacMount` hands back
+  Apple's own bytes for a disc and for a hard disk, refusing for a floppy
+  because the default is already right. Mac OS 9.2.2 recognises those
+  bytes and draws its own colour family; Mac OS 8.1 draws from the volume
+  and not from any driver.
 - **The container axis is filled in** — every format listed in scope
   above, including mixed-mode discs through a cue sheet. Fragmented images
   mount, including seams inside a volume block and inside a sector's

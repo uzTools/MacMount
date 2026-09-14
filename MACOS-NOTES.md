@@ -2436,7 +2436,7 @@ it is drawn as the Finder's hard disk, grey box and red light
 (`VERIFIED.md`). So pointing at the system's picture is not a way of
 saving the bytes a drawing costs: on that system it is the only way to
 be drawn in colour at all. Mac OS 8.1 ignores a carried drawing
-altogether and has not been asked with a CD-ROM drive present.
+altogether, and draws from the volume instead — below.
 
 *AND A DRIVE'S DRIVER MAY NOT BE RAM-BASED.* `dCtlDriver` is a handle
 when `dRAMBased` is set and a POINTER when it is not, and on a Power
@@ -2458,11 +2458,14 @@ got it by asking that driver — csCode 21 and 22, the calls this driver
 answers. A machine with no such disk has nothing to be asked and draws
 its floppy.
 
-Which is why borrowing is right rather than merely cheap: the machine
-that HAS a hard disk has a hard disk's picture, and it is that machine's
-own. The same is true through 7.5.3 — its System file has a floppy at
-`ICN#` −3998 and no hard disk, and its Finder's eleven icons are
-floppies, documents and windows.
+Which is why the driver carries the two pictures rather than borrowing
+one. Borrowing was built — a mount asked a drive the machine already had
+for the ADDRESS of its icon — and it was taken back out when the census
+showed every drive lending the very bytes we carry (`VERIFIED.md`). The
+machine with nothing to lend is the floor, and it is the one that needs
+the picture. The same is true through 7.5.3 — its System file has a
+floppy at `ICN#` −3998 and no hard disk, and its Finder's eleven icons
+are floppies, documents and windows.
 
 *AND A COLOUR MONITOR DOES NOT CHANGE THAT, which is worth saying
 because it is surprising.* On 7.5.3 the System file's icons are **1-bit
@@ -2482,10 +2485,19 @@ the four extensions of Apple's CD-ROM stack, and an icon-and-mask scan
 of the Quadra ROM. A floppy at −3998 and nothing else that is a disk.
 Yet that desktop draws a colour hard disk for its own volumes and a
 colour disc for a CD. So 8.1's Finder gets those from somewhere a file
-survey cannot reach, and chooses them by something other than the
-picture a driver hands it — which is the one lead left in
-`OPEN_ITEMS.md` 2.32: `.Disk` answers csCode 23 with `$0601` and this
-driver refuses it.
+survey cannot reach.
+
+*AND WHAT IT CHOOSES BETWEEN THEM BY IS THE VOLUME, NOT THE DRIVER.*
+Three runs said 8.1 drew a floppy for a MacMount volume whatever it was
+handed — a carried icon, a borrowed one, and csCode 23 answered
+`$00000B01` — and a fourth answered 23 with `$0601`, which is what that
+very machine's own hard disk lends, and drew the floppy again. Every one
+of those runs had mounted a volume of **800K**. An 8 MB HFS image, with
+csCode 23 refused, is drawn as that Finder's own **colour hard disk**,
+and a 10 MB ISO 9660 volume through its own translator as its **colour
+disc** (`VERIFIED.md`). So nothing was being ignored that a bigger
+volume would not have got: 8.1 draws a floppy for a floppy-sized volume,
+which is what a floppy-sized volume is.
 
 *THE DRIVER-FACING SET IS `lgri`, AND IT IS NOT THE DESKTOP SET.* The
 Mac OS 9.2.2 System file holds a resource `lgri` 0: thirteen records of
@@ -2535,14 +2547,15 @@ TIER**, which is the part no amount of reading the call would have said:
 |---|---|
 | System 6.0.8 | asked for and **drawn** |
 | Mac OS 8.1 | **ignored** — that Finder draws its own, even for Basilisk II's own CD-ROM driver, which supplies one |
-| Mac OS 9.2.2 | **drawn**, in the 1-bit it was given, beside the system's own colour icons |
+| Mac OS 9.2.2 | **drawn** — literally, in the 1-bit it was given, unless the bytes are one of Apple's `lgri` records, and then the Finder's own colour family for that type |
 
-So a bitmap is worth carrying, 8.1 is the exception rather than the rule,
-and the thing to reach for on a system that ignores it is a
-CLASSIFICATION rather than a picture — except that 8.1 does not take the
-drive type either (`OPEN_ITEMS.md` 2.32 has all three runs).
+So a bitmap is worth carrying, and 8.1 is the exception rather than the
+rule — but not the exception it looked like: it takes neither the
+picture nor the drive type, and draws from the volume instead, which is
+why it is right for every image big enough to be what it says it is
+(above, and `VERIFIED.md`).
 
-*Where:* `driver/mm_drvr.c` (`iconask`), `OPEN_ITEMS.md` 2.32.
+*Where:* `driver/mm_drvr.c` (`iconask`), `VERIFIED.md`.
 
 ### A System 6 Finder can refuse a read-only volume it cannot write a Desktop file onto, and the same volume in a different container is fine
 

@@ -102,6 +102,7 @@ a machine stops with nothing on the screen.
 | MFS | M25, M54, M55, M66, M67 |
 | the control panel | M12, M13, M14, M18, M27, M30, M34, M47, M48, M52, M54, M55, M57, M68 |
 | dragging a file onto the panel | M58, M59, M60 |
+| the icon a mounted volume is drawn with | M102 |
 | cue sheets and mixed-mode discs | M21, M23, M68 |
 | the log ring and MMLog | M15, M17, M55 |
 | writing and the shadow (parked) | M26, M27, M28 |
