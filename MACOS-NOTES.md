@@ -1841,6 +1841,22 @@ beside it and the runs are laid out by coordinate. The desktop before
 and after differs by the 18 pixels of the clock, and a panel run mounts
 and draws the same icon it drew before, to the pixel.
 
+*AND ITS ICON IS THE EMULATOR'S OWN, which is worth knowing because it
+is the one volume here with no drive behind it.* MMProbe's drive census
+finds four drives on that machine — `.Sony` twice and `.Disk` twice —
+and none of them is `Unix`, so there is no driver for a Finder to ask
+csCode 22. It gets a picture all the same: a flat box with two diagonal
+strokes, drawn in 1-bit on a colour desktop. Those bytes are **inside
+`/usr/bin/BasiliskII`**, found by packing the drawn rows off a
+screenshot and searching the executable for them, so the artwork is
+Basilisk's rather than Apple's or the Finder's. How it reaches the
+Finder without a drive was not measured — the File System Manager is the
+obvious route and that is a guess.
+
+What it corroborates is the rule in the icon entry above: the bytes are
+not one of Apple's own drive-icon records, so 8.1 draws them literally,
+exactly as it draws `.Disk`'s near-miss box.
+
 *Where:* `tools/bii/quadra.py` (`write_prefs`).
 
 ### Which Systems ship the ISO 9660 stack, checked one at a time
