@@ -2487,6 +2487,28 @@ Yet that desktop draws a colour hard disk for its own volumes and a
 colour disc for a CD. So 8.1's Finder gets those from somewhere a file
 survey cannot reach.
 
+*HOW A VOLUME GETS ITS ICON, on every tier here, in one place.* Each
+step is measured (`VERIFIED.md`); nothing in it is reasoning.
+
+1. The Finder asks the drive's DRIVER: Control csCode 22 for the medium,
+   21 for the drive, 20 for a resource ID, stopping at the first one
+   answered.
+2. A bitmap that comes back is **drawn literally** — on System 6.0.8,
+   7.0.1, 7.5.3, Mac OS 8.1 and 9.2.2 alike, in the 1 bit it was given,
+   colour desktop or not.
+3. **Except** that 8.1 and 9.2.2 match those bytes against Apple's own
+   drive-icon table and substitute their own COLOUR family for a hit:
+   9.2.2 for `cddr` and `hdsk` both, 8.1 for `hdsk` only, because 8.1
+   has no disc icon of its own anywhere. The match is exact — one pixel
+   moved in `hdsk` and 8.1 draws the bitmap instead, measured.
+4. If no driver answers, the Finder uses its own idea of the volume:
+   System 6 and 7 draw a floppy, 8.1 draws a floppy below about 2.88 MB
+   (the line is between 2 MB and 8 MB, unmeasured) and its colour hard
+   disk above it — for an ISO 9660 volume too, which is why refusing is
+   worse than carrying a disc there.
+5. And on 8.1 that floppy-size rule beats everything: a floppy-sized
+   volume is drawn as a floppy whatever the driver answered.
+
 *AND 8.1 DOES TAKE A DRIVER'S BITMAP — the three runs that said
 otherwise had all mounted 800K.* That Finder draws a floppy for a
 floppy-sized volume whatever anybody answers, and every early run was

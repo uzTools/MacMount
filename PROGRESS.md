@@ -4685,12 +4685,18 @@ fourth answered 23 with `$0601`, that machine's own `.Disk`'s value, and
 drew the floppy again. What none of them varied is what decides it:
 **every one had mounted an 800K volume**, and 8.1 draws a floppy for a
 floppy-sized volume whatever anybody answers. Past that size it is
-9.2.2's rule again — hand it a disc drawing for an 8 MB HFS volume and
-the desktop gets a 1-bit disc, and Basilisk's own `.Disk` box, Apple's
-`hdsk` a pixel or two out, is drawn literally at 16 MB, while our exact
-`lgri` bytes come back as that Finder's own colour hard disk. csCode 23
-changes nothing at either size for either kind, and went out for the
-second time (134 bytes of system heap, decision 36).
+9.2.2's rule again, and **one pixel is the test**: move a single pixel in
+our `hdsk` and 8.1 draws our bitmap instead of its colour hard disk, same
+driver, same volume, same run. Which is also why Basilisk's own `.Disk`
+box — Apple's drawing a pixel or two out — arrives on that desktop in
+black and white. csCode 23 changes nothing at either size for either
+kind, and went out for the second time (134 bytes of system heap,
+decision 36).
+
+*And what 8.1 does with NO answer settles what to carry for a disc*:
+refuse the call on a 10 MB ISO 9660 volume and it draws its colour hard
+disk, because it has no disc of its own. So `cddr` in black and white is
+the better of the two pictures available there, and there is no third.
 
 *And the icons were read by COUNTING COLOURS in the icon rect, not by
 looking at the screenshot.* Two readings taken off a 1:1 photograph were

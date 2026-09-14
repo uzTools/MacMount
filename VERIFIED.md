@@ -3446,24 +3446,39 @@ same shape at 1:1 and a reading off the picture got it wrong twice:
 | the same | our `cddr` — a disc, deliberately wrong | refused | our **1-bit disc**, drawn literally: 3 colours on a colour desktop |
 | **10 MB** ISO 9660, through 8.1's own translator | our `cddr` | refused | our 1-bit disc, drawn literally |
 | the same | our `cddr` | **`$00000B01`** | the same, pixel for pixel |
+| 8 MB HFS | our `hdsk` with **one pixel moved** | refused | our bitmap, **drawn literally** — the colour icon lost to one pixel |
+| 10 MB ISO 9660 | **refused** | refused | 8.1's own colour **hard disk** — that Finder has no disc to fall back to |
 | `MMTest`, the harness's own disk, at **2 MB** and at **16 MB** | Basilisk `.Disk`'s own box | — | the colour floppy at 2 MB; **its box, literally** at 16 MB |
+| `Unix`, Basilisk's host folder, no disk driver at all | its own hatched box | — | that box, literally, in 1-bit |
 
 **So 8.1 DOES take a driver's bitmap**, which three earlier runs had
-concluded it never does. Two rows prove it: hand it a disc for an HFS
-volume and a disc is what the desktop gets, and Basilisk's own `.Disk`
-box arrives on that desktop in black and white at 16 MB.
+concluded it never does. Hand it a disc for an HFS volume and a disc is
+what the desktop gets; Basilisk's own `.Disk` box arrives there in black
+and white at 16 MB; and `Unix`, which has no disk driver behind it at
+all, is a 1-bit box too.
 
-**What it substitutes its own colour icon for is Apple's OWN bytes**,
-which is 9.2.2's rule on a second system: our `hdsk` is `lgri`'s record
-to the pixel and comes back as the Finder's colour hard disk, while
-`.Disk`'s box — the same drawing a pixel or two out — is drawn as it
-was given. That is what "a pixel changed in those tables is a colour
-icon lost" looks like in somebody else's driver.
+**What it substitutes its own colour icon for is Apple's OWN bytes, and
+ONE PIXEL is the whole of the test.** Our `hdsk` is `lgri`'s record to
+the pixel and comes back as the Finder's colour hard disk. Move a single
+pixel in it — same driver, same volume, same run — and the desktop draws
+our bitmap instead, in three colours. That is 9.2.2's recognition rule on
+a second system, and it is why `.Disk`'s box, Apple's drawing a pixel or
+two out, is drawn as it was given.
+
+**8.1 has no disc of its own to fall back to**, which is the other half
+of why a CD image is drawn in black and white there: refuse the icon
+call on a 10 MB ISO 9660 volume and that Finder draws its colour **hard
+disk**, not a disc. So carrying `cddr` is the better of the two answers
+on that tier — the right shape in the wrong palette beats the wrong
+shape in colour — and there is no third answer a driver can give.
 
 **And a floppy-sized volume is drawn as a floppy whatever anybody
 answers**, which is what made the earlier runs read as a Finder ignoring
 us: every one of them had mounted 800K, and `MMTest` at 2 MB gets the
 colour floppy too while the same volume at 16 MB gets its driver's box.
+**Where the line is has not been measured** — it is somewhere between
+2 MB, which is drawn as a floppy, and 8 MB, which is not, and 2.88 MB is
+the obvious candidate for a reason that is a guess.
 
 **csCode 23 is dead, and now it is dead measured**: `$0601` on a hard
 disk and `$00000B01` on a disc, at both sizes, change nothing at all. It
@@ -3471,13 +3486,12 @@ came out for the second time — 8146 bytes of driver against the shipping
 8012 — and decision 36 is why bytes of a system heap fixed at boot are
 not free.
 
-*What this leaves for a CD image on 8.1*: the right shape in the wrong
-palette. Our `cddr` is drawn literally, in black and white, and the only
-colour disc that desktop has ever shown came from Basilisk's own CD-ROM
-**drive** — a real removable drive rather than a synthetic queue entry.
-Whether the drive or the bytes is what earns the colour there is not
-measured: it wants a run with a CD-ROM drive present, which moves what
-Standard File lists and is why that run has never been made.
+*The one thing still open on this tier*: the only colour disc that
+desktop has ever shown came from Basilisk's own CD-ROM **drive** — a
+real removable drive rather than a synthetic queue entry — and since
+Apple's own `cddr` bytes do not earn it, something about the DRIVE
+probably does. Not measured: it wants a run with a CD-ROM drive present,
+which moves what Standard File lists.
 
 *What the two big images are, because neither is committed*: an 8 MB HFS
 volume made with `hformat` and one file copied onto it
