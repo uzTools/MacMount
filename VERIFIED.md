@@ -3380,6 +3380,61 @@ worse than what is carried, on the one tier that has nothing else.
 `.Sony` and `.AppleCD` are both skipped as donors for a hard disk now,
 by name, and a real Plus's SCSI disk is named neither.
 
+### Borrowing, built and then taken back out
+
+A mount used to ask a drive this machine already has for the ADDRESS of
+its icon and pass that address on, carrying nothing. It worked: on the
+G4 a CD image drew the Finder's colour disc and a partitioned image its
+colour hard disk. It was removed anyway, and the measurement that
+removed it is the one above — **every drive ever measured lends the
+bytes we already carry**: `.ATADisk`'s icon is `lgri`'s `hdsk` to the
+pixel, `.AppleCD`'s is `cddr`, `.Sony`'s is `flpy`, and Basilisk's own
+`.Disk` lends the same `hdsk` as Apple's ATA driver. Two routes, one
+picture, on every tier that can be run.
+
+What it cost to keep was a walk of the drive queue at every mount, two
+drivers matched BY NAME (`.AppleCD` to find a donor, `.Sony` to refuse
+one), a pointer through `MMMountSpec`, and 203 lines. What removing it
+costs is a machine whose drivers draw something we have never seen —
+and such a machine gets Apple's own picture for the kind, which is what
+it would have lent.
+
+*Same desktop afterwards, which is the check that matters.* System 6.0.8
+at the 1 MB floor with `apm_hfs.img`: `icon 22 2` nine times, the flat
+box, `open -32 8`. Mac OS 9.2.2 with a CD image: the Finder's **colour
+disc**, unchanged, because recognition never needed the borrow. 8012
+bytes of driver against 8060, and 438 bytes back in the panel's code.
+
+### And what is CARRIED is Apple's own too, for the machine with nothing to lend### And what is CARRIED is Apple's own too, for the machine with nothing to lend
+
+The two drawings the driver falls back to are `icns` **−3987**, the
+CD-ROM disc, and **−3995**, the hard disk, out of **System Resources** in
+a Mac OS 9.2.2 System Folder — the 1-bit member of each, because a 1-bit
+member is all csCode 21 and 22 can carry at any system version. Run on
+**System 6.0.8 at the 1 MB floor**, desktop photographed:
+
+| the image | the log says | the desktop draws |
+|---|---|---|
+| a CD track wrapped round an HFS volume | `icon 22 1` ×10 | Apple's **CD-ROM disc** |
+| `apm_hfs.img`, partitioned | `icon 22 2` ×3 | Apple's **hard disk** |
+| a Disk Copy floppy | `iconkind 22 0`, `21 0`, `iconask 20 0` | the Finder's own floppy |
+
+**So the floor now draws the right picture for all three**, which it has
+never done: the machine has no disc and no hard disk anywhere in it to
+lend — 27 icons on a stock 6.0.8 disk and neither among them
+(`MACOS-NOTES.md`) — and these are the pictures a Macintosh that DID
+have those drives would have shown.
+
+`open -32 8` in both runs, the same eight mount slots, and 8060 bytes of
+driver against 7786 with one icon and 7262 with none.
+
+*And the host drive is not borrowed from when it is a floppy drive.*
+Mini vMac serves its 20 MB boot disk through `.Sony`, so borrowing "the
+disk the image is on" handed back a diskette for a hard disk image —
+worse than what is carried, on the one tier that has nothing else.
+`.Sony` and `.AppleCD` are both skipped as donors for a hard disk now,
+by name, and a real Plus's SCSI disk is named neither.
+
 ### The icon BORROWED, and Mac OS 9.2.2 drawing its own in colour
 
 `mm_mac_borrow_icon` asks a drive this machine already has for the

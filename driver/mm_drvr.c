@@ -302,43 +302,15 @@ static const uint8_t kDriveIcon[] = {
 };
 
 /*
- * WHICH KIND HAS A PICTURE, and for now that is the disc alone.
+ * WHICH KIND HAS A PICTURE, and for a floppy the answer is nobody.
  *
  * Refusing is an answer rather than a gap: what the Finder then draws is
- * its own, which for a floppy image is already right and costs the floor
- * nothing.  An icon is carried here only where the default is WRONG and
- * something better exists to carry.
- *
- * MM_MEDIA_HARDDISK IS RECOGNISED AND NOT ANSWERED, which is the honest
- * state rather than an oversight.  The drawing that was here was read
- * out of the Mac OS 8.1 Finder and was a DESKTOP PRINTER: every one of
- * that Finder's 79 `ICN#` resources is one, three states apiece.  And
- * the icon it was meant to be is not anywhere to take — Apple's own
- * drivers supply a picture only for media that is NOT an ordinary fixed
- * disk (Drive Setup carries three, a cartridge, an optical and a Zip),
- * the System file carries a floppy, a Trash and a Macintosh and no hard
- * disk at all on 6.0.8, 7.5.3 or 8.1, and a Finder that draws one for a
- * real disk is drawing it from somewhere no driver can reach.
- * `OPEN_ITEMS.md` 2.32.
+ * its own, and for a floppy image that is already right and costs the
+ * floor nothing.  An icon is carried here only where the default is
+ * WRONG and there is something better to carry.
  */
 static const uint8_t *drvr_icon_for(const MMMount *mnt)
 {
-    /*
-     * THE MACHINE'S OWN PICTURE FIRST, because a mounted image should
-     * look like what this Macintosh calls a disc rather than like what
-     * some other Macintosh called one in 1992.  The panel found it by
-     * asking a drive this machine already has (`mm_mac_borrow_icon`),
-     * and what is here is that drive's address, handed on unread.
-     */
-    if (mnt->icon != (const uint8_t *)0)
-        return mnt->icon;
-
-    /*
-     * And what we carry, for the machine that had nothing to lend —
-     * which is the floor, every time: a Macintosh Plus with no CD-ROM
-     * drive has no disc picture anywhere in it.  Decision 25's shape,
-     * and the reason the drawing stays.
-     */
     if (mnt->mediaKind == MM_MEDIA_DISC)
         return &kDiscIcon[0];
     if (mnt->mediaKind == MM_MEDIA_HARDDISK)
@@ -1049,9 +1021,6 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     /* What a Finder is told is in the drive, decided by detection in
        application context and carried here (MMMountSpec). */
     mnt->mediaKind      = spec->mediaKind;
-    /* And the machine's own picture for it, where the panel found one to
-       point at.  Null is ordinary and means "use what we carry". */
-    mnt->icon           = spec->icon;
     mnt->driveNumber    = spec->driveNumber;
     mnt->hostDrvrRefNum = spec->hostDrvrRefNum;
     mnt->hostDriveNum   = spec->hostDriveNum;

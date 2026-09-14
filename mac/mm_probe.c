@@ -2423,11 +2423,6 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
         LMSetToExtFS(savedExtFS);
     }
 
-    /* Whether this machine lent a picture for the volume, and which
-       address: null is the ordinary answer on a machine with no drive of
-       that kind, and the driver then draws what it carries. */
-    say2("borrowed icon   ", (long)(uintptr_t)spec.icon);
-
     if (gExtFSCalls >= 0)
         say2("extfs calls     ", gExtFSCalls);
     if (gExtFSCalls > 0) {

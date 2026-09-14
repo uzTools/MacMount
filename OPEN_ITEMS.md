@@ -463,24 +463,16 @@ disk icon identifiers are not the same from one System to the next
 of a system heap fixed at boot for a call no System 6.0.8 Finder makes
 at all.
 
-### 2.33 Mac OS 8.1 has not been asked with a CD-ROM drive in the machine
+### 2.33 Mac OS 8.1 draws its own floppy whatever it is told
 
-Borrowing is built and run (`VERIFIED.md`): a mount asks a drive this
-machine already has for the address of its picture and hands that address
-to the Finder, and on Mac OS 9.2.2 the result is the Finder's own
-**colour** disc and hard disk, because that Finder recognises Apple's
-driver icons and substitutes its own family.
-
-What is left is the tier in between. Mac OS 8.1 ignored a carried
-drawing in three separate runs, and every one of them was on a machine
-with **no CD-ROM drive** — so what it would do with Apple's own icon
-address is unmeasured. `tools/bii/panel.py --cdrom` attaches a drive
-through Basilisk II's `cdrom.cpp`, and the run it makes possible does
-not work yet: a CD on that desktop changes what Standard File shows, so
-the harness picks the wrong file and never reaches the mount. *To close
-it:* the file-choosing coordinates for a machine with a disc in it,
-which is measurement work on the harness rather than a question about
-the product.
+8.1 ignores a carried icon, a borrowed one, and a drive type: three runs,
+three ways of asking, one answer (`VERIFIED.md`). A real disk on that
+desktop is drawn as a box and ours as a floppy, so its Finder is
+choosing from something a synthetic drive queue entry cannot say. The
+one thing left untried is csCode **23** relayed from a donor drive —
+`.Disk` answers `$0601` and this driver refuses the call — and that
+needs the harness to pick a file with a disc in the machine, which it
+cannot do yet: a CD on that desktop moves what Standard File shows.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 
