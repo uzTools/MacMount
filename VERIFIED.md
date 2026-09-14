@@ -3318,6 +3318,11 @@ PC-relative span rather than inside it; left among the shared constants
 it spent that margin for nothing. `mac/cdev.ld` carries the arithmetic,
 and the longest displacement is now 29004 bytes of the 32767 available.
 
+*That last figure is WRONG, and the correction is below* — 29004 is two
+symbols subtracted, which is not the same question as how far the
+instruction is from what it names. The margin at this commit was 823 and
+not 3763.
+
 *And the first attempt did not link at all*, which is worth writing
 down: the obvious shape for this data is a table of `{ mono, pixels,
 palette }` pointers, and a pointer inside a code resource is a
@@ -5532,3 +5537,91 @@ through either carried sibling on any machine. No physical Macintosh has
 run the installer at all. The sibling is a beta verified under emulation
 only, and the one thing measured here is that its exact bytes are inside
 our application and reachable by the code that will copy them out.
+
+## The panel's addressing margin, measured off the instruction — and the layout balanced
+
+2026-09-14, on the Linux host, and then on the floor. Nothing here is a
+new capability: it is a number that was wrong, the way it was wrong, and
+what the arrangement had left.
+
+**What `mac/cdev.ld` recorded was 29004 bytes used and 3763 left. The
+margin was 823.** The two figures are two different questions. The
+recorded one is `nm -n` with two symbols subtracted — `detect_body` at
+0xc378 and `mm_dart_parse` at 0x522c — and what the instruction set
+limits is not how far two functions are apart but how far an
+INSTRUCTION is from what it names:
+
+    cef2:   6100 8338    bsrw 522c <mm_dart_parse>
+
+0x8338 is −31944, and 32767 − 31944 = **823**. The `bsrw` sits 2938
+bytes into `detect_body`, which is a 3264-byte function, so the symbol
+subtraction undercounted by 2940 — the whole of the difference, and it
+undercounts in the direction that gets spent.
+
+*The method is the finding.* The comment recommended `nm -n` and offered
+the disassembly as a second opinion; they are not two ways of measuring
+one thing. Only the second is the number, and it is the one the linker
+is checking.
+
+**And the room was not theoretical.** `-fno-inline-functions-called-once`
+— one ordinary codegen flag, 1826 bytes of extra text across the
+objects — does not link:
+
+    mm_detect.c:(.text.detect_body+0x316): relocation truncated to fit:
+    R_68K_PC16 against symbol `mm_apm_choose'
+
+It still does not, after the change below. That is what 1827 bytes of
+headroom looks like from the outside, and it is why the number being
+wrong mattered.
+
+**The layout is now balanced, 823 → 1827.** `mm_dart.o` and
+`mm_macbinary.o` moved from in front of `mm_mac` to behind
+`mm_runtime` — nothing above the core names either, so which side they
+sit is free, and which side is best is arithmetic. It shortens the core
+tail's reach backwards and lengthens `mm_mac`'s forwards by the same
+bytes:
+
+| | longest span | margin |
+|---|---|---|
+| before | 31944, detect_body → mm_dart_parse | 823 |
+| after | 30940, catalog_extents → mm_hfsplus_catalog_find | **1827** |
+
+The three longest are now 30940, 30902 and 30870 — `catalog_extents`
+twice and `DRAW_LIST` reaching the shared constants, within seventy
+bytes of each other. **A balanced layout is one where no further move
+helps**, so this is the end of shuffling as a lever and
+`OPEN_ITEMS.md` §2.32 is what comes after it.
+
+*Identical on both panels, and that is not obvious.* 823 before and 1827
+after on the panel with the drag sender and on the one without: the
+sender is in FRONT of every long span, so its 4438 bytes cost resource
+and not margin. Shrinking `mac/mm_cdev.c`, the biggest object in the
+resource, would buy nothing either — it is also in front.
+
+**Neither resource changed size:** 61850 with the sender, 57412 without,
+72064 and 67712 as MacBinary, the same before and after. Both linked at
+two addresses and compared byte for byte, both through
+`tools/check_driver.py --code-resource`. **`.MacMount` is untouched** —
+no driver object and no `driver/drvr.ld` is in this change, and it
+builds to the same 8012 bytes.
+
+**`./ci.sh` green.**
+
+**And the relaid-out panel was run, on two systems**, because a layout
+change moves every byte in the resource and the check that matters is
+that it still executes:
+
+| | `tools/vmac/panel.py` | `--system 7` |
+|---|---|---|
+| System | 6.0.8, Plus, 1 MB | 7.0.1, Plus, 1 MB |
+| the driver's own log | `open -32 8` | `open -32 8` |
+| first image | `A Test.img`, mounted on drive 7 | the same |
+| read back in the Finder | padlock, *1 item, 7K in disk, 778K available*, `Read Me` in the window | the same |
+| the slot freed | dragged to the Trash, `eject 7 0` / `unmount 7 0` | the panel's own Unmount |
+| second image | `B Test.img`, mounted in the slot the first left | the same |
+| the panel reopened | two rows, described from the files again | two rows |
+
+24 photographs on System 6 and 29 on System 7, each read rather than
+counted. What this does NOT say is anything about the tiers above the
+Plus: no Quadra and no G4 has run the rebalanced panel, and no physical
+Macintosh has run any of it.

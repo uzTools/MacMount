@@ -52,6 +52,10 @@ SECTIONS
      *                     paragraph below is why
      *   mm_runtime        memcpy, memset, and __udivsi3 — which the
      *                     extent map needs on every block lookup
+     *   two leaf parsers  mm_dart and mm_macbinary, the same kind of
+     *                     thing as the group above and behind mm_mac
+     *                     rather than in front of it, which is a
+     *                     BALANCE and is measured below
      *   the constants     named from everywhere
      *   the rest of the core
      *
@@ -62,8 +66,9 @@ SECTIONS
      * essentially all of the core at once.  In front of the core it is
      * within reach of the near end and not the far end, and there is no
      * arrangement of the core itself that fixes that: what fixes it is
-     * putting seven kilobytes of parsers that mm_mac does NOT call in
-     * front of mm_mac, which moves it in far enough to see both ends.
+     * putting the parsers that mm_mac does NOT call in front of mm_mac,
+     * which moves it in far enough to see both ends.  3320 bytes of
+     * them, measured; how many is the balance below.
      *
      * HOW THIS WAS ARRIVED AT, because it looks arbitrary and is not.
      * The layout that stood here for a long time put mm_runtime and the
@@ -80,22 +85,42 @@ SECTIONS
      * real constraint, which was mm_mac's reach into the core, 313
      * bytes over in its turn.
      *
-     * THE MARGIN, MEASURED RATHER THAN ESTIMATED.  The longest
-     * PC-relative displacement in the cdev as it stands is **29004
-     * bytes**, from detect_body to mm_dart_parse — a backwards call from
-     * the core's tail into the leaf parsers in front of mm_mac — against
-     * the 32767 the instruction set allows: 3763 bytes of headroom.  The
-     * two ends are symbols, so
-     *
-     *   m68k-apple-macos-nm -n build/m68k/cdev_at_0.elf
-     *
-     * subtracted is the number, and it is also read off the disassembly —
+     * THE MARGIN, AND IT IS MEASURED OFF THE INSTRUCTION RATHER THAN
+     * OFF THE SYMBOL.  The longest PC-relative displacement in the cdev
+     * as it stands is **30940 bytes**, from catalog_extents in mm_mac
+     * forward to mm_hfsplus_catalog_find in the core's tail, against the
+     * 32767 the instruction set allows: **1827 bytes of headroom**.  It
+     * is read off the disassembly —
      *
      *   m68k-apple-macos-objdump -d build/m68k/cdev_at_0.elf
      *
-     * and the biggest `%pc@(...)` or `bsrw` displacement in it is the
-     * number.  Worth re-measuring rather than re-deriving whenever this
-     * is touched.
+     * — where the biggest `%pc@(...)` or `bsrw` displacement is the
+     * number.  Re-measure rather than re-derive whenever this is
+     * touched.
+     *
+     * SUBTRACTING TWO SYMBOLS OUT OF `nm -n` IS NOT THAT NUMBER, and
+     * this comment recommended it for a while.  It measures from the
+     * START of the calling function rather than from the call, so it
+     * undercounts by however deep into the caller the instruction sits.
+     * What stood here was 29004 with 3763 of headroom, taken that way
+     * from detect_body to mm_dart_parse; the `bsrw` was 2938 bytes into
+     * detect_body, which is a 3264-byte function, and the real margin
+     * was **823**.  The correction is worth more than the number: a
+     * margin that is wrong in this direction is read as room and spent,
+     * and the thing that spends it fails somewhere else.
+     *
+     * WHAT THE BALANCE BOUGHT, and why there is no more of it.  Moving
+     * mm_dart and mm_macbinary from in front of mm_mac to behind
+     * mm_runtime shortens the tail's reach backwards into the leaf
+     * parsers and lengthens mm_mac's reach forwards by the same bytes:
+     * 823 to 1827, on both panels alike, with neither resource changing
+     * size.  The three longest spans are now 30940, 30902 and 30870 —
+     * catalog_extents twice and DRAW_LIST reaching the shared constants
+     * — within seventy bytes of each other, which is what a balanced
+     * layout looks like and is the sign that shuffling is spent.  The
+     * next 1827 bytes are all this arrangement has; after them the
+     * lever is the one below, or `OPEN_ITEMS.md` §2.32, and not a
+     * fourth look at the order.
      *
      * IT WAS MET AGAIN, and the fix was not a layout.  The spanning
      * capture (decision 48) pushed mm_mac_container_map past
@@ -115,7 +140,9 @@ SECTIONS
      * AND THE CEILING, which no layout gets past: everything shared has
      * to be within 32767 of both ends at once, so a -mpcrel code
      * resource on a 68000 stops at about 64 KB however it is arranged.
-     * This one is 61850 bytes with the drag sender and 57412 without.
+     * This one is 61850 bytes with the drag sender and 57412 without —
+     * and the sender is in FRONT of every long span, so it costs 4438
+     * bytes of resource and not one byte of margin.
      * That is decision 34's question asked about the panel's CODE rather
      * than about the system heap — and the panel is not system heap
      * (decision 43), so what runs out here is addressing range and
@@ -139,11 +166,10 @@ SECTIONS
          * THE ROW ICONS, HERE RATHER THAN WITH THE SHARED CONSTANTS.
          * Apple's artwork (`mac/mm_icons.h`), about a kilobyte of it,
          * named by one function in mm_cdev.o.  Left in the constants
-         * below it sits INSIDE the longest displacement in the resource
-         * — detect_body reaching back to mm_dart_parse — and spends
-         * that margin for nothing.  Here it is in front of the span and
-         * costs it nothing, while staying next to the code that reads
-         * it.
+         * below it sits INSIDE every long displacement in the resource
+         * and spends that margin for nothing.  Here it is in front of
+         * them all and costs nothing, while staying next to the code
+         * that reads it.
          *
          * A SECTION OF ITS OWN and not all of mm_cdev.o's constants:
          * moving those moved the merged string literals with them, and
@@ -161,11 +187,9 @@ SECTIONS
          * far enough in to reach the other end of the core.
          */
         *mm_apm.o(.text .text.*)
-        *mm_dart.o(.text .text.*)
         *mm_dart_rle.o(.text .text.*)
         *mm_dc42.o(.text .text.*)
         *mm_iso9660.o(.text .text.*)
-        *mm_macbinary.o(.text .text.*)
         *mm_mfs.o(.text .text.*)
         *mm_nrg.o(.text .text.*)
         *mm_pool.o(.text .text.*)
@@ -175,6 +199,15 @@ SECTIONS
         *mm_merge.o(.text .text.*)
         *mm_mac.o(.text .text.*)
         *mm_runtime.o(.text .text.*)
+        /*
+         * TWO OF THE LEAF PARSERS, BEHIND mm_mac RATHER THAN IN FRONT
+         * OF IT.  Nothing above the core names either, so they may sit
+         * at either end; which end is a balance, and the paragraph at
+         * the top has the arithmetic.  In front, they were what the
+         * core's tail reached furthest back for.
+         */
+        *mm_dart.o(.text .text.*)
+        *mm_macbinary.o(.text .text.*)
         *(.rodata .rodata.*)
         *(EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o
                        *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o

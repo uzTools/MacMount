@@ -4802,3 +4802,37 @@ data and the failures made no sense. The Makefile names it now.
 image is present, `tools/make_icons.py --check` fails the build if
 `mac/mm_icons.h` has been edited by hand or has drifted from the
 families it came out of.
+
+## M104 — the margin was measured wrong, and the layout had a thousand bytes left in it
+
+The panel's scarce resource is not heap and not the resource's size: a
+`-mpcrel` code resource on a 68000 reaches 32767 bytes from any
+instruction to anything it names, and `mac/cdev.ld` exists to arrange
+the pieces so that nothing is further. What it recorded was **3763 bytes
+of headroom**. The real figure was **823**.
+
+**The two numbers answer different questions.** The recorded one
+subtracts two symbols out of `nm -n`; the limit applies to the
+instruction, and the `bsrw` in question sat 2938 bytes into a 3264-byte
+`detect_body`. A margin wrong in that direction is read as room and
+spent, and what spends it fails somewhere else — so the correction is
+worth more than the number, and the comment now says to measure off the
+disassembly and not to subtract symbols.
+
+**Then the arrangement gave up 1004 bytes.** `mm_dart.o` and
+`mm_macbinary.o` moved from in front of `mm_mac` to behind
+`mm_runtime`: nothing above the core names either, so which side they
+sit on is free, and it trades the core tail's reach backwards against
+`mm_mac`'s reach forwards. 823 → **1827**, with neither panel changing
+size by a byte and `.MacMount` not rebuilt at all.
+
+**And it is the end of that lever.** The three longest spans are now
+within seventy bytes of each other, which is what a balanced layout is;
+no further move helps. What comes after it is `OPEN_ITEMS.md` §2.32 —
+take code out of the span, which is a much smaller set of code than the
+resource, or stop needing the far reference.
+
+*Run rather than reasoned about:* `tools/vmac/panel.py` on System 6.0.8
+and `--system 7` on System 7.0.1, both on a Macintosh Plus at the 1 MB
+floor, both mounting two images in turn and reading `Read Me` back out
+of the volume in the Finder. `VERIFIED.md` has the tables.
