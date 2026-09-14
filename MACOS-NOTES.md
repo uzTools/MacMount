@@ -2426,6 +2426,25 @@ string, and csCode 23 hands back a long whose low byte is the drive type
 for a secondary external drive.  Mini vMac answers 21 and 23 and refuses
 20 and 22.
 
+*A FINDER MAY RECOGNISE THE ICON RATHER THAN DRAW IT.* Mac OS 9.2.2
+draws a driver's `ICN#` literally — a carried 1-bit drawing appears on
+the desktop in black and white among colour icons — **unless it is one
+of Apple's own**, in which case it substitutes its own colour icon
+family. Hand that Finder the address `.AppleCD` answers with and the
+volume is drawn as the Finder's rainbow disc; hand it `.ATADisk`'s and
+it is drawn as the Finder's hard disk, grey box and red light
+(`VERIFIED.md`). So pointing at the system's picture is not a way of
+saving the bytes a drawing costs: on that system it is the only way to
+be drawn in colour at all. Mac OS 8.1 ignores a carried drawing
+altogether and has not been asked with a CD-ROM drive present.
+
+*AND A DRIVE'S DRIVER MAY NOT BE RAM-BASED.* `dCtlDriver` is a handle
+when `dRAMBased` is set and a POINTER when it is not, and on a Power
+Macintosh the disk and CD-ROM drivers come out of the Mac OS ROM file
+with that bit clear. Code that reads a driver's name only through the
+handle finds nothing there — and finding nothing looks exactly like
+"this machine has no such drive".
+
 *And where the system keeps its own disk pictures, which is mostly
 nowhere.* The **System file** has a floppy, the Trash and a Macintosh:
 `ICN#` −15711 on System 6.0.8 and −3998 on 7.5.3 and 8.1 — *different

@@ -297,7 +297,7 @@ typedef struct {
 #define MM_MEDIA_DISC     1
 #define MM_MEDIA_HARDDISK 2
 
-#define MM_MOUNT_SPEC_VERSION  7
+#define MM_MOUNT_SPEC_VERSION  8
 
 typedef struct {
     uint32_t    version;
@@ -318,6 +318,19 @@ typedef struct {
     /* What the medium is: MM_MEDIA_DISC, MM_MEDIA_HARDDISK, or the
        default for everything else.  See above. */
     uint8_t     mediaKind;
+    /*
+     * A PICTURE THAT IS NOT OURS, and the better answer when the machine
+     * has one: the address of an icon belonging to a drive this Macintosh
+     * already has, found in application context by asking that drive the
+     * same Control call a Finder asks us (`mm_mac_borrow_icon`).
+     *
+     * Null where nothing suitable was found, and then the driver falls
+     * back to what it carries.  The driver never dereferences this — it
+     * hands the address on and the Finder reads it — so the only thing
+     * that matters here is that the bytes outlive the mount, which they
+     * do: they belong to a loaded driver's own storage or to ROM.
+     */
+    const uint8_t *icon;
     /*
      * The image file, held open by whoever captured it, purely so it can
      * be handed back when the mount goes.  The driver never uses it —
@@ -379,6 +392,10 @@ typedef struct {
     uint8_t     inUse;
     uint8_t     writeProtected;   /* announced, not merely enforced */
     uint8_t     mediaKind;        /* what a Finder is told is in the drive */
+    /* The machine's own picture for this kind of drive, or null.  Copied
+       from the spec and handed back to a Finder as an address; never
+       read here.  See MMMountSpec. */
+    const uint8_t *icon;
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     imageRefNum;      /* carried, never used — see above */
     int16_t     imageVRefNum;     /* and which file it names, which  */

@@ -586,6 +586,13 @@ def main():
     ap.add_argument("--image", default=os.path.join(REPO, "fixtures",
                                                     "hfs_800k.img"))
     ap.add_argument("--ram", type=int, default=64, help="megabytes")
+    ap.add_argument("--cdrom", default=None,
+                    help="give the machine a CD-ROM drive with this image "
+                         "in it, through Basilisk II's own cdrom.cpp.  What "
+                         "it is for is not the disc: it is the DRIVER.  A "
+                         "machine with a CD drive has an icon for a disc, "
+                         "and a mount can borrow the address of it rather "
+                         "than carrying one (mac/mm_mac.c, borrow_icon)")
     ap.add_argument("--boot-seconds", type=float, default=50.0)
     ap.add_argument("--until", default=None, choices=STEPS,
                     help="stop after this step, with its photograph taken")
@@ -677,7 +684,8 @@ def main():
     make_volume(imgvol, kb, IMAGE_VOLUME, contents)
     boot = build_boot(work, args.cdev, args.extension)
 
-    with Machine([boot, imgvol], ram_mb=args.ram, work=work) as mac:
+    with Machine([boot, imgvol], ram_mb=args.ram, work=work,
+                 cdrom=args.cdrom) as mac:
         steps = sequence(mac, args, work, boot)
         for name, step in steps:
             step()

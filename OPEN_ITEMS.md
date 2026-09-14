@@ -442,89 +442,45 @@ has a CD drive or a SCSI disk. Mini vMac serves every volume through
 `.Sony`, whose icon is the floppy, so at the floor a borrow returns
 exactly the default it was meant to improve on.
 
-**COLOUR IS NOT REACHABLE FROM A DRIVER ON MAC OS 8.1**, and that is
-measured now rather than open. A 1-bit `ICN#` is all csCode 21 and 22
-carry, and 8.1 draws colour icons for every other volume — so the
-question was where its Finder gets them. Three runs, and they close all
-three routes:
+**COLOUR TURNED OUT TO BE REACHABLE, AND NOT BY DRAWING.** A 1-bit
+`ICN#` is all csCode 21 and 22 carry, and three runs said Mac OS 8.1
+ignores what a driver draws — the control being Basilisk II's own CD-ROM
+driver, whose 1-bit bitmap loses to the Finder's rainbow disc. What that
+looked like was a dead end; what it actually meant is that **a Finder may
+recognise the picture rather than draw it**. Hand Mac OS 9.2.2 the
+address `.AppleCD` answers with and the volume is drawn as the Finder's
+own colour disc; hand it `.ATADisk`'s and it gets the colour hard disk
+(`VERIFIED.md`). So the carried drawing is what a machine with no such
+drive falls back to, and pointing at the system's own is both the
+prettier answer and the cheaper one.
 
-- **the control, which is not ours.** Basilisk II's own CD-ROM driver
-  answers 21 and 22 with a 1-bit bitmap of its own; a disc offered
-  through it arrives on the 8.1 desktop as **the Finder's rainbow
-  disc**. So that Finder ignores what a driver draws.
-- **so we answered csCode 23 instead**, with `$00000B01` — the value
-  Basilisk's `cdrom.cpp` answers, "unspecified external removable SCSI".
-  Our volume is still drawn as a floppy.
-- **and it is not the file system either**: a genuine ISO 9660 volume,
-  mounted by MacMount and read by 8.1's own translator, is drawn as a
-  floppy too.
+csCode **20** stays refused: a DRVR in the system heap has no resource
+file to serve an icon ID out of, and an ID resolved against whatever
+chain is current is a version test in disguise — the System file's own
+disk icon identifiers are not the same from one System to the next
+(`MACOS-NOTES.md`). csCode **23** was answered for a while with
+`$00000B01`, changed nothing anywhere, and was taken back out: 86 bytes
+of a system heap fixed at boot for a call no System 6.0.8 Finder makes
+at all.
 
-Whatever that Finder reads to choose a rainbow disc, a synthetic drive
-queue entry cannot say it. The 23 answer was taken back out — 86 bytes
-of a system heap fixed at boot, for a call **no System 6.0.8 Finder ever
-makes** (it asks 22, then 21, then 20, and stops at whichever is
-answered) and no 8.1 Finder acts on. Decision 36: unreachable code is
-not free here.
+### 2.33 Mac OS 8.1 has not been asked with a CD-ROM drive in the machine
 
-csCode **20** is refused for a reason that does not need a run: a DRVR
-in the system heap has no resource file to serve an icon ID out of, and
-an ID resolved against whatever chain is current is a version test in
-disguise.
+Borrowing is built and run (`VERIFIED.md`): a mount asks a drive this
+machine already has for the address of its picture and hands that address
+to the Finder, and on Mac OS 9.2.2 the result is the Finder's own
+**colour** disc and hard disk, because that Finder recognises Apple's
+driver icons and substitutes its own family.
 
-**MAC OS 9.2.2 TAKES THE PICTURE, WHICH IS THE OPPOSITE OF 8.1.** Asked
-now (`VERIFIED.md`): the G4 under QEMU mounts the same wrapped image by
-clicking and draws **Apple's CD-ROM disc in its caddy** — the driver's
-own `ICN#`, the one drawing that exists nowhere on that machine but
-inside `.MacMount` — eighty pixels from the boot CD, which that Finder
-draws as its own rainbow disc in colour. So the bitmap is worth carrying
-on two tiers of three, and 8.1 is the odd one.
-
-*So what is left is colour on the tier that does take a bitmap.* Our
-disc is 1-bit on a 9.2.2 desktop where everything else is not, and
-csCode 21 and 22 carry 128 bytes of icon and 128 of mask and nothing
-else. Whether that Finder would take a colour family by some other route
-is unmeasured, and the ring was not read on that tier either — there is
-no MMLog step under QEMU, so which call it asked is unknown. Both are
-the same run to do again with a way to read the log.
-
-*And on 8.1 what remains is finding what that Finder does read*: the
-SCSI device type behind the drive is the obvious candidate and is not
-something a drive queue entry has.
-
-*The CD fixture is committed now* — `fixtures/cd_hfs_2352.bin`, an HFS
-volume inside 2352-byte Mode 1 sectors, which is the ordinary shape of a
-Macintosh CD-ROM ripped to a `.bin` and the only disc image here that
-needs no translator. **It does not solve the floor run**: a System 6.0.8
-Finder refuses that volume and puts it away, where the identical volume
-in a raw image is fine, and the bytes are provably not at fault
-(`MACOS-NOTES.md`). A floor run that wants a disc on the desktop still
-needs a primed volume. Why that Finder treats the two differently is
-unexplained and is the one loose thread left in this item.
-
-### 2.33 The icon could be BORROWED instead of carried, on a machine that has the drive
-
-The reply to csCode 21 and 22 is an address, so the pixels need not be
-ours. `MMProbe` asks every drive in the queue for its own icon and draws
-what comes back (`VERIFIED.md`), and the answer is that the addresses are
-real: on Mac OS 9.2.2 `.AppleCD` hands back a disc in a drive, 473 bits
-of it, and on System 6.0.8 `.Sony` hands back the classic floppy.
-
-*What it would buy* is a picture that belongs to the machine it is drawn
-on rather than one from 1992, for no resident bytes at all — a mount
-would keep a pointer where it now keeps a kind.
-
-*What it cannot do is remove the drawing*, and that is the shape of the
-thing rather than an objection: a Macintosh Plus with no CD-ROM drive has
-no disc picture anywhere to point at, so the tier that would need the
-bytes back is exactly the tier with nothing to borrow. Decision 25 — the
-remedy fails in the conditions that make it worth having, so it is an
-addition and never the fix.
-
-*What it would cost.* A walk of the drive queue in application context,
-both csCodes asked because `.Sony` refuses 22 and answers 21, a check
-that what came back is a drawing rather than an empty frame — `.ATADisk`
-answers with 79 bits and an outline — and the pointer carried through
-`MMMountSpec` beside the kind. The driver end is one line.
+What is left is the tier in between. Mac OS 8.1 ignored a carried
+drawing in three separate runs, and every one of them was on a machine
+with **no CD-ROM drive** — so what it would do with Apple's own icon
+address is unmeasured. `tools/bii/panel.py --cdrom` attaches a drive
+through Basilisk II's `cdrom.cpp`, and the run it makes possible does
+not work yet: a CD on that desktop changes what Standard File shows, so
+the harness picks the wrong file and never reaches the mount. *To close
+it:* the file-choosing coordinates for a machine with a disc in it,
+which is measurement work on the harness rather than a question about
+the product.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 

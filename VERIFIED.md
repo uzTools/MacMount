@@ -3315,6 +3315,50 @@ containers Mini vMac will take as a floppy. This one was made by
 wrapping 2352-byte sectors round the payload of an image the harness had
 already primed.
 
+### The icon BORROWED, and Mac OS 9.2.2 drawing its own in colour
+
+`mm_mac_borrow_icon` asks a drive this machine already has for the
+address of its picture and passes that address on, so a mount carries no
+artwork. What it produced on the **G4 under QEMU**, `panel.py --image`,
+desktop photographed:
+
+| the image | what was borrowed | what the desktop drew |
+|---|---|---|
+| `cd_hfs_2352.bin`, a CD track | `.AppleCD`'s icon, address 12652516 | the Finder's **rainbow disc, in colour** — the same picture as the boot CD beside it |
+| `apm_hfs.img`, partitioned | `.ATADisk`'s icon | the Finder's **hard disk, in colour**, grey box and red light |
+
+**So the Finder does not simply draw what it is handed: it RECOGNISES
+it.** Handed Apple's own driver icon it substitutes its own colour icon
+family, which is the answer to the colour question three earlier runs
+could not get — and it is why the carried 1-bit caddy was drawn
+literally, in black and white, on that same desktop an hour earlier.
+Pointing at the system's picture is not a way of saving 258 bytes; it is
+the only way to be drawn in colour at all.
+
+*The probe says the address, so the desktop is not the only evidence*:
+`tools/qemu/probe.py --image fixtures/cd_hfs_2352.bin` prints `borrowed
+icon 12652516`, and that is the number the drive census printed for
+`.AppleCD` two sections above.
+
+*The first attempt borrowed nothing and the desktop looked identical*,
+which is the failure this comparison was built to catch: the panel's
+icon matched the carried caddy **1024 pixels of 1024**, which is how it
+was caught at all. The cause was `dRAMBased`: a drive's driver on a
+Power Macintosh comes out of the Mac OS ROM file, so `dCtlDriver` is a
+pointer rather than a handle, and the name check read it as a handle and
+found nothing.
+
+**And the floor is unchanged, which is the other half of the claim.**
+System 6.0.8 at 1 MB, the same two-image run: `icon 22 1` in the ring and
+the carried caddy on the desktop, because a Macintosh Plus has no CD-ROM
+drive to lend one — `open -32 8`, the same eight slots, and 7786 bytes of
+driver against 7734 before the borrow.
+
+*What has not been asked* is Mac OS 8.1 with a CD-ROM drive present.
+`tools/bii/panel.py --cdrom` now attaches one, but a CD on that desktop
+changes what Standard File shows and the run picks the wrong file — the
+coordinates are the work, not the question.
+
 ### What every OTHER drive answers when it is asked for its icon
 
 The reply to Control csCode 21 and 22 is a **pointer**, so the bytes need

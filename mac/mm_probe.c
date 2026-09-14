@@ -421,6 +421,22 @@ static void say_drive_icons(void)
     codes[0] = 22;                      /* the medium in the drive */
     codes[1] = 21;                      /* the drive itself        */
 
+    /*
+     * AND TWO QUESTIONS ABOUT WHICH DRIVE TO ASK, because borrowing a
+     * picture means knowing which drive has the RIGHT one.
+     *
+     * 23 says what kind of drive this is, in a vocabulary this project
+     * knows only three words of (Mini vMac's Sony: 1 unspecified, 2
+     * 400K, 3 800K).  Printed rather than interpreted.
+     *
+     * 100 is the table of contents, which is the content-based question:
+     * a drive that can list tracks is a drive with a disc in it, and
+     * that is a check the wrong drive fails.  What has to be measured
+     * before anything relies on it is what a drive that is NOT a CD
+     * player does when it is asked -- an error is the answer wanted;
+     * anything else and this route is out.
+     */
+
     for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
         /* Which driver this is, because "-53 answers with a disc" is
            only useful if -53 has a name. */
@@ -488,6 +504,43 @@ static void say_drive_icons(void)
             icon_line_add(line, " c", codes[i]);
             icon_line_add(line, " e", err);
             icon_line_add(line, " b", bits);
+            next_line();
+            DrawString(line);
+        }
+
+        {
+            CntrlParam    cpb;
+            OSErr         err23, err100;
+            long          info;
+            unsigned char line[256];
+            MMDiscTOC     toc;
+
+            cpb.ioCompletion = 0;
+            cpb.ioNamePtr    = 0;
+            cpb.ioVRefNum    = d->dQDrive;
+            cpb.ioCRefNum    = d->dQRefNum;
+            cpb.csCode       = 23;
+            cpb.csParam[0]   = 0;
+            cpb.csParam[1]   = 0;
+            err23 = PBControlSync((ParmBlkPtr)&cpb);
+            info  = (long)mm_be32((const uint8_t *)&cpb.csParam[0]);
+
+            /* The table of contents, asked of a drive that may well not
+               be a CD player.  Its own buffer, so that a driver which
+               answers writes somewhere this function owns. */
+            cpb.ioCompletion = 0;
+            cpb.ioNamePtr    = 0;
+            cpb.ioVRefNum    = d->dQDrive;
+            cpb.ioCRefNum    = d->dQRefNum;
+            cpb.csCode       = 100;
+            mm_put_be32((uint8_t *)&cpb.csParam[0], (uint32_t)(uintptr_t)&toc);
+            err100 = PBControlSync((ParmBlkPtr)&cpb);
+
+            line[0] = 0;
+            icon_line_add(line, "d", d->dQDrive);
+            icon_line_add(line, " i23 e", err23);
+            icon_line_add(line, " v", info);
+            icon_line_add(line, " toc e", err100);
             next_line();
             DrawString(line);
         }
@@ -2369,6 +2422,11 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
 
         LMSetToExtFS(savedExtFS);
     }
+
+    /* Whether this machine lent a picture for the volume, and which
+       address: null is the ordinary answer on a machine with no drive of
+       that kind, and the driver then draws what it carries. */
+    say2("borrowed icon   ", (long)(uintptr_t)spec.icon);
 
     if (gExtFSCalls >= 0)
         say2("extfs calls     ", gExtFSCalls);
