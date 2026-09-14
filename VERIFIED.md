@@ -3400,16 +3400,16 @@ ring read back.
 | **System 6.0.8**, Plus, 1 MB | ✓ Apple's `cddr` disc, `icon 22 1` ×10 | ✓ Apple's `hdsk` box, `icon 22 2` ×9 | ✓ the Finder's own, refused by us |
 | **System 7.0.1**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
 | **System 7.5.3**, Plus, 4 MB | ✓ the disc, `icon 22 1` | ✓ the box, `icon 22 2` | ✓ the Finder's own |
-| **Mac OS 8.1**, Quadra | ✗ its own colour floppy | ✗ its own colour floppy | ✓ its own colour floppy |
+| **Mac OS 8.1**, Quadra | ✗ its own colour floppy (800K) | ✗ its own colour floppy (800K) | ✓ its own colour floppy |
 | **Mac OS 9.2.2**, G4 | ✓ the Finder's **colour disc** | ✓ the Finder's **colour hard disk** | ✓ the Finder's own |
 
 **Four systems of five draw the right picture, and the fifth was asked
-the wrong question.** 8.1 takes neither a carried icon nor a borrowed
-one nor a drive type — it draws from the VOLUME, and every cell in its
-row is an **800K** volume, which is a floppy whatever container it
-arrived in. An 8 MB image on that same machine is drawn as its colour
-hard disk with nothing answered at all. The four runs that settled it
-are the section after this one.
+the wrong question.** Every cell in the 8.1 row is an **800K** volume,
+and that Finder draws a floppy for a floppy-sized volume whatever a
+driver answers. Bigger, it takes the bitmap like the others do: an 8 MB
+image is its colour hard disk and a 10 MB ISO is our own disc drawing.
+The section after this one is the eight runs that replace this row's
+reading.
 
 *The 7.0.1 hard-disk cell was the last one unrun, and it is run now*:
 `apm_hfs.img` at 4 MB, ring read back through MMLog — `open -32 8`,
@@ -3428,50 +3428,64 @@ times in that ring, before and after the icon call it does answer. It
 draws our icon regardless, so the refusal costs nothing there. It was
 the call 8.1 was presumed to be deciding on, and it is not.
 
-### Mac OS 8.1 draws from the volume, and every run that said otherwise was 800K
+### Mac OS 8.1, measured properly: it does take the bitmap, and 800K beats everything
 
-Four runs on the **Quadra 650 under Basilisk II**, in colour, each one
-mounting by clicking and photographing the desktop with the panel still
-open:
+**Read this instead of the three earlier runs that said 8.1 ignores a
+driver.** Eight runs on the **Quadra 650 under Basilisk II**, in colour,
+each mounting by clicking and photographing the desktop — and each icon
+read by **counting the colours in its 32×32 rect** rather than by looking
+at the screenshot, because a 1-bit box and a colour hard disk are the
+same shape at 1:1 and a reading off the picture got it wrong twice:
 
-| what was mounted | what the driver answered | what the desktop drew |
-|---|---|---|
-| `apm_hfs.img`, an **800K** HFS volume in a partition | csCode 23 answered **`$0601`**, the value that machine's own `.Disk` lends | 8.1's own **floppy** |
-| an **8 MB** HFS volume | the same driver, 23 answered | its own colour **hard disk** |
-| the same 8 MB volume | the **shipping** driver, 23 refused, 8012 bytes | its own colour **hard disk**, the same picture |
-| a **10 MB** ISO 9660 volume, through 8.1's own Foreign File Access | the shipping driver | its own colour **disc** |
+| the volume | what 21 and 22 answered | csCode 23 | what the desktop drew |
+|---|---|---|---|
+| **800K** HFS (`apm_hfs.img`) | our `lgri` `hdsk` | refused | 8.1's own colour **floppy** |
+| the same | our `hdsk` | **`$0601`** | the same colour floppy |
+| **8 MB** HFS | our `hdsk` | refused | 8.1's own colour **hard disk** |
+| the same | **refused** | refused | the same picture, **pixel for pixel** |
+| the same | our `cddr` — a disc, deliberately wrong | refused | our **1-bit disc**, drawn literally: 3 colours on a colour desktop |
+| **10 MB** ISO 9660, through 8.1's own translator | our `cddr` | refused | our 1-bit disc, drawn literally |
+| the same | our `cddr` | **`$00000B01`** | the same, pixel for pixel |
+| `MMTest`, the harness's own disk, at **2 MB** and at **16 MB** | Basilisk `.Disk`'s own box | — | the colour floppy at 2 MB; **its box, literally** at 16 MB |
 
-**So nothing was being ignored.** Three earlier runs had said 8.1 drew a
-floppy whatever it was handed — a carried icon, a borrowed one, and
-csCode 23 answered `$00000B01` — and the fourth value to try was `$0601`,
-that machine's own hard disk's, which is why it was the last lead
-`OPEN_ITEMS.md` had. It drew the floppy too. What every one of those runs
-had in common is the thing nobody had varied: **the volume was 800K**,
-and a Finder drawing a floppy for a floppy-sized volume is not ignoring
-anybody.
+**So 8.1 DOES take a driver's bitmap**, which three earlier runs had
+concluded it never does. Two rows prove it: hand it a disc for an HFS
+volume and a disc is what the desktop gets, and Basilisk's own `.Disk`
+box arrives on that desktop in black and white at 16 MB.
 
-**The A/B is the second and third rows**, which is what makes this a
-measurement rather than a reading: the same 8 MB image, on the same
-machine, with csCode 23 answered and then refused, draws the same colour
-hard disk. So the drive type buys nothing at either size, and it came
-back out — 8146 bytes of driver against the shipping 8012, and decision
-36 is why 134 bytes of a system heap fixed at boot are not free.
+**What it substitutes its own colour icon for is Apple's OWN bytes**,
+which is 9.2.2's rule on a second system: our `hdsk` is `lgri`'s record
+to the pixel and comes back as the Finder's colour hard disk, while
+`.Disk`'s box — the same drawing a pixel or two out — is drawn as it
+was given. That is what "a pixel changed in those tables is a colour
+icon lost" looks like in somebody else's driver.
 
-*What the two images are, because neither is committed*: an 8 MB HFS
+**And a floppy-sized volume is drawn as a floppy whatever anybody
+answers**, which is what made the earlier runs read as a Finder ignoring
+us: every one of them had mounted 800K, and `MMTest` at 2 MB gets the
+colour floppy too while the same volume at 16 MB gets its driver's box.
+
+**csCode 23 is dead, and now it is dead measured**: `$0601` on a hard
+disk and `$00000B01` on a disc, at both sizes, change nothing at all. It
+came out for the second time — 8146 bytes of driver against the shipping
+8012 — and decision 36 is why bytes of a system heap fixed at boot are
+not free.
+
+*What this leaves for a CD image on 8.1*: the right shape in the wrong
+palette. Our `cddr` is drawn literally, in black and white, and the only
+colour disc that desktop has ever shown came from Basilisk's own CD-ROM
+**drive** — a real removable drive rather than a synthetic queue entry.
+Whether the drive or the bytes is what earns the colour there is not
+measured: it wants a run with a CD-ROM drive present, which moves what
+Standard File lists and is why that run has never been made.
+
+*What the two big images are, because neither is committed*: an 8 MB HFS
 volume made with `hformat` and one file copied onto it
 (`tools/vmac/hfsvol.py`'s own `make_volume`), and a 10 MB ISO 9660 volume
-from `tools/make_fixtures.py`'s `build_iso` with a 10 MB file in it. The
-committed fixtures are all floppy-sized on purpose, which is exactly how
-this went unseen: a repository of small images cannot ask a Finder what
-it does with a big one.
-
-*What these runs do NOT say is which number that Finder reads.* The
-volume's size and the size in the drive queue entry are one number here,
-since the driver takes the entry's from the map; and the disc row changes
-the file system as well as the size. What is settled is the half that
-matters: nothing the driver ANSWERS changes the picture on 8.1, at either
-size, and the picture is right whenever the volume is big enough to be
-what the image says it is.
+from `tools/make_fixtures.py`'s `build_iso`. Every committed fixture is
+floppy-sized on purpose, which is exactly how a rule about size stayed
+invisible: a shelf of small images cannot ask a Finder what it does with
+a big one. Decision 24, arriving in the fixtures.
 
 ### Borrowing, built and then taken back out
 

@@ -1485,14 +1485,16 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
          * what that very machine's own hard disk answers.  Same picture
          * both times as refusing.
          *
-         * What was wrong was the question.  8.1 reads the VOLUME and not
-         * the drive: a volume of floppy size is drawn as a floppy
-         * whatever is answered here, and an 8 MB one is drawn as that
-         * Finder's colour hard disk with this call refused
-         * (`VERIFIED.md`).  Every 8.1 run that looked like a Finder
-         * ignoring us had mounted 800K.  What the answer cost was 134
-         * bytes of a system heap fixed at boot, so it is out: decision
-         * 36, unreachable code is not free here.
+         * What was wrong was the question.  8.1 takes the ICON like
+         * every other Finder here -- it drew a disc for an HFS volume
+         * when it was handed one -- but only above floppy size: every
+         * 8.1 run that looked like a Finder ignoring us had mounted
+         * 800K, and that Finder draws a floppy for a floppy-sized
+         * volume whatever anybody answers (`VERIFIED.md`).  The drive
+         * type changes nothing at either size for either kind.  What
+         * the answer cost was 134 bytes of a system heap fixed at boot,
+         * so it is out: decision 36, unreachable code is not free
+         * here.
          *
          * And it was never asked at the floor at all.  A System 6.0.8
          * Finder asks 22, then 21, then 20, and stops at whichever is

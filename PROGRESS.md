@@ -4678,16 +4678,26 @@ routes drew one picture and only one of them costs a drive-queue walk at
 every mount, two drivers matched by name, a pointer through
 `MMMountSpec` and 203 lines of `mac/mm_mac.c`.
 
-**MAC OS 8.1 WAS READING THE VOLUME ALL ALONG.** Three runs said that
-Finder drew its floppy whatever it was handed — a carried icon, a
-borrowed one, csCode 23 answered `$00000B01` — and a fourth answered 23
-with `$0601`, which is what that machine's own `.Disk` lends, and drew
-the floppy again. What none of them varied is the thing that decides it:
-**every one had mounted an 800K volume**. An 8 MB HFS image is drawn as
-8.1's colour hard disk and a 10 MB ISO 9660 volume as its colour disc,
-both with csCode 23 refused — and the same 8 MB image with 23 answered
-draws the identical picture, which is the A/B that took the drive type
-back out for the second time (134 bytes of system heap, decision 36).
+**MAC OS 8.1 TAKES A DRIVER'S BITMAP TOO, AND 800K IS WHY NOBODY SAW
+IT.** Three runs said that Finder drew its floppy whatever it was handed
+— a carried icon, a borrowed one, csCode 23 answered `$00000B01` — and a
+fourth answered 23 with `$0601`, that machine's own `.Disk`'s value, and
+drew the floppy again. What none of them varied is what decides it:
+**every one had mounted an 800K volume**, and 8.1 draws a floppy for a
+floppy-sized volume whatever anybody answers. Past that size it is
+9.2.2's rule again — hand it a disc drawing for an 8 MB HFS volume and
+the desktop gets a 1-bit disc, and Basilisk's own `.Disk` box, Apple's
+`hdsk` a pixel or two out, is drawn literally at 16 MB, while our exact
+`lgri` bytes come back as that Finder's own colour hard disk. csCode 23
+changes nothing at either size for either kind, and went out for the
+second time (134 bytes of system heap, decision 36).
+
+*And the icons were read by COUNTING COLOURS in the icon rect, not by
+looking at the screenshot.* Two readings taken off a 1:1 photograph were
+wrong — a 1-bit box and a colour hard disk are the same shape at that
+size — and the first version of this milestone was written on one of
+them. What settles a picture is a measurement of the pixels, which is
+decision 24 again and in the same week.
 
 *That is decision 24 arriving in the fixtures.* Every committed fixture
 is floppy-sized, on purpose and for good reasons, so a Finder's rule
@@ -4698,7 +4708,8 @@ capability branches on, and here the branch was somebody else's.
 **Where it stands, one cell per system and per kind** (`VERIFIED.md`):
 6.0.8 at the 1 MB floor, 7.0.1 and 7.5.3 on the Plus draw Apple's `cddr`
 disc and `hdsk` box; 9.2.2 draws the Finder's colour families for both;
-8.1 draws the right thing for any volume big enough to be it. csCode 20
+8.1 draws the right thing for any volume big enough to be it, except a
+CD image, which it draws as our 1-bit disc among colour icons. csCode 20
 stays refused — a `DRVR` in the system heap has no resource file to
 serve an ID out of, and an ID resolved against whatever chain is current
 is a version test in disguise.
