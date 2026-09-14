@@ -3044,6 +3044,26 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
      */
     spec->toc            = (cap->info.audioDisc && toc != 0)
                          ? toc : (const MMDiscTOC *)0;
+    /*
+     * WHAT THE MEDIUM IS, which a Finder asks the driver for and the
+     * driver cannot work out: it sees a block count and nothing else.
+     *
+     * A disc is what the FILE SYSTEM says first — ISO 9660 and High
+     * Sierra exist nowhere but a disc — and what the sector geometry
+     * says where the volume inside is HFS: a 2352, 2448 or 2336-byte
+     * track is a CD rip whatever is in it, and so is a disc with a
+     * table of contents behind it.  A raw image is not evidence either
+     * way, which is why the answer is taken from these and not from the
+     * size: an 800K file and a 650 MB one are both `kMMContainerRaw`.
+     */
+    spec->mediaKind      = (uint8_t)
+        ((cap->info.fs == kMMFSISO9660
+          || cap->info.fs == kMMFSHighSierra
+          || cap->info.container == kMMContainerRaw2352
+          || cap->info.container == kMMContainerRaw2448
+          || cap->info.container == kMMContainerRaw2336
+          || cap->info.audioDisc)
+         ? MM_MEDIA_DISC : MM_MEDIA_DEFAULT);
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;

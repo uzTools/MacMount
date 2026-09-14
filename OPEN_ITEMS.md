@@ -393,39 +393,35 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.32 A mounted CD image is drawn as a floppy, and the Finder is asking
+### 2.32 The disc icon is answered in black and white, and nothing else is
 
-A driver says what icon its drive and its medium have through **Control**
-csCode 21 and 22, offers an icon resource ID through 20, and says what
-kind of drive it is through 23.  `.MacMount` refuses all four, so every
-volume it mounts gets whatever the Finder draws for a drive it has not
-been told about — a floppy, whatever the image holds.
+A CD image is drawn as a disc now: the Finder asks a driver for the icon
+of the medium in its drive — **Control** csCode 22, then 21, then 20 —
+and `.MacMount` answers 21 and 22 with a pointer to 128 bytes of icon,
+128 of mask and an empty Pascal name, which is Mini vMac's own Sony
+emulation's convention (`MACOS-NOTES.md`). Run on System 6.0.8 at the
+1 MB floor with an ISO 9660 volume in front of CD File Access: a disc on
+the desktop where a floppy was. 424 bytes of driver, 258 of them the
+drawing, and the floor still opens the same number of mount slots.
 
-**And the Finder does ask.**  Logged in the Control switch, a System
-6.0.8 Finder makes three calls immediately after the mount: `iconask
-22`, `iconask 21`, `iconask 20`, the medium first.  (An earlier pass
-logged unanswered STATUS calls, found none, and wrote this item up as
-"nothing asks" — the door was wrong, and `MACOS-NOTES.md` keeps both
-halves because the mistake is the reusable part.)
+**What is left is COLOUR**, and it is the reason this item is still here.
+A 1-bit `ICN#` is all csCode 21 and 22 carry. Mac OS 8.1 and 9.2.2 draw
+colour icons for every other volume on the desktop, so a disc of ours
+there is a black-and-white picture among colour ones. Whether colour
+arrives at all is unmeasured, and there are three candidate routes, none
+of them tried: csCode **20**, which offers an icon RESOURCE ID and needs
+a resource file a DRVR in the system heap has not got; csCode **23**,
+which says what kind of drive this is and might let a Finder choose its
+own colour disc; or a colour icon family somewhere a Finder will look for
+one. *To close it:* run the 8.1 and 9.2.2 tiers with a CD image and see
+what the black-and-white answer looks like there first, then try 23 with
+each drive type a Finder might know.
 
-*What is left is the work, and it has three parts.*  **The reply**:
-csCode 21 and 22 hand back a pointer to 256 bytes of icon and mask and a
-Pascal name, which is Mini vMac's own Sony emulation's convention and
-therefore a working implementation's.  **Which icon**: the driver has to
-be told what the image IS — a CD gets a disc, a floppy image keeps the
-floppy it already gets right, a big HFS image should arguably get a hard
-disk — so `MMMountSpec` grows a media kind and the panel fills it in
-from what detection already knows.  **The floor pays for it**: 256 bytes
-an icon in the system heap, at the 1 MB floor, which is decision 34's
-kind of cost and gets a run there before it is believed.
-
-*And COLOUR is a second question that this does not answer.*  A 1-bit
-`ICN#` is what csCode 21 and 22 carry, and Mac OS 8.1 and 9.2.2 draw
-colour icons for every other volume on the desktop.  Whether a colour
-one arrives through csCode 20's resource ID, through the drive type in
-csCode 23 letting the Finder pick its own, or not at all, is unmeasured
-— and the tiers that would say are the two with no driver-log reader on
-them yet.
+**And the second icon is not drawn either.** A hard-disk image gets the
+floppy a floppy image correctly gets, because only `MM_MEDIA_DISC`
+answers. That is another 256 bytes of system heap at the floor for a
+case the floor rarely meets, and it is a decision to take with a run
+rather than in passing.
 
 ### 2.31 No way to put a File Access extension on an emulated boot disk
 

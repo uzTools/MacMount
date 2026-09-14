@@ -263,7 +263,26 @@ typedef struct {
  * device offsets, and which driver and drive to read them from.  The
  * driver copies it and thereafter needs nobody.
  */
-#define MM_MOUNT_SPEC_VERSION  6
+/*
+ * WHAT THE MEDIUM IS, which is a question the driver is ASKED and cannot
+ * work out for itself.
+ *
+ * A Finder asks a driver for the icon of the medium in its drive —
+ * Control csCode 22, then 21 for the drive, then 20 for a resource ID
+ * (`MACOS-NOTES.md`) — and a driver that refuses gets the default, which
+ * is a floppy whatever the image holds.  What an image IS was decided in
+ * application context by detection, so the kind travels with the mount
+ * rather than being guessed from a block count.
+ *
+ * Only the disc has an icon here.  A floppy image already gets the right
+ * one by default and costs nothing; a hard disk image gets the wrong one
+ * and would cost a second 256 bytes of system heap, which is a decision
+ * to take at the floor rather than in passing (`OPEN_ITEMS.md` 2.32).
+ */
+#define MM_MEDIA_DEFAULT  0
+#define MM_MEDIA_DISC     1
+
+#define MM_MOUNT_SPEC_VERSION  7
 
 typedef struct {
     uint32_t    version;
@@ -281,6 +300,9 @@ typedef struct {
      * is the fallback if a host driver turns out not to honour async.
      */
     uint8_t     asyncReads;
+    /* What the medium is: MM_MEDIA_DISC for a CD image, and the default
+       for everything else.  See above. */
+    uint8_t     mediaKind;
     /*
      * The image file, held open by whoever captured it, purely so it can
      * be handed back when the mount goes.  The driver never uses it —
@@ -341,6 +363,7 @@ struct MMDriver;
 typedef struct {
     uint8_t     inUse;
     uint8_t     writeProtected;   /* announced, not merely enforced */
+    uint8_t     mediaKind;        /* what a Finder is told is in the drive */
     int16_t     driveNumber;      /* drive queue entry number       */
     int16_t     imageRefNum;      /* carried, never used — see above */
     int16_t     imageVRefNum;     /* and which file it names, which  */

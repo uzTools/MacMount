@@ -108,6 +108,96 @@ static void drvr_mark(short which)
 #define drvr_mark(which)  ((void)0)
 #endif
 
+/*
+ * THE ICON A FINDER IS HANDED FOR A DISC, and the shape of the reply is
+ * not ours: `csParam[0]` holds a POINTER to 128 bytes of icon, 128 of
+ * mask and a Pascal string, which is what Mini vMac's own Sony emulation
+ * hands back and therefore a working implementation's convention rather
+ * than a remembered one (`MACOS-NOTES.md`).
+ *
+ * The name is empty, as Mini vMac's is.  It is the drive's name rather
+ * than the volume's, nothing on the desktop shows it, and two bytes of
+ * system heap for a string nobody reads is two bytes the floor keeps.
+ *
+ * The drawing is ours, and a disc is what a 1-bit icon can still say at
+ * this size: a rim, a hub, a hole, and a quarter of shading so that it
+ * reads as a disc rather than as a ring.  Colour is a separate question
+ * and this is not it -- `OPEN_ITEMS.md` 2.32.
+ *
+ * IT IS RESIDENT, all 258 bytes of it, in a system heap that is fixed at
+ * boot on the floor target.  That is decision 34's cost and it is paid
+ * for one icon: a floppy image already gets the right icon for nothing.
+ */
+static const uint8_t kDiscIcon[] = {
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
+    0x00, 0x60, 0x06, 0x00,   /* .........##..........##......... */
+    0x01, 0x9F, 0xC1, 0x80,   /* .......##..#######.....##....... */
+    0x03, 0x7F, 0xC0, 0xC0,   /* ......##.#########......##...... */
+    0x06, 0xFF, 0xC0, 0x60,   /* .....##.##########.......##..... */
+    0x0D, 0xFF, 0x80, 0x30,   /* ....##.##########.........##.... */
+    0x0B, 0xFF, 0x80, 0x10,   /* ....#.###########..........#.... */
+    0x11, 0xFC, 0x00, 0x08,   /* ...#...#######..............#... */
+    0x10, 0x70, 0x00, 0x08,   /* ...#.....###................#... */
+    0x20, 0x27, 0xE0, 0x04,   /* ..#.......#..######..........#.. */
+    0x20, 0x0C, 0x30, 0x04,   /* ..#.........##....##.........#.. */
+    0x20, 0x1B, 0xD8, 0x04,   /* ..#........##.####.##........#.. */
+    0x20, 0x17, 0xE8, 0x04,   /* ..#........#.######.#........#.. */
+    0x20, 0x16, 0x68, 0x04,   /* ..#........#.##..##.#........#.. */
+    0x20, 0x16, 0x68, 0x04,   /* ..#........#.##..##.#........#.. */
+    0x20, 0x17, 0xE8, 0x04,   /* ..#........#.######.#........#.. */
+    0x20, 0x1B, 0xD8, 0x04,   /* ..#........##.####.##........#.. */
+    0x20, 0x0C, 0x30, 0x04,   /* ..#.........##....##.........#.. */
+    0x20, 0x07, 0xE0, 0x04,   /* ..#..........######..........#.. */
+    0x10, 0x00, 0x00, 0x08,   /* ...#........................#... */
+    0x10, 0x00, 0x00, 0x08,   /* ...#........................#... */
+    0x08, 0x00, 0x00, 0x10,   /* ....#......................#.... */
+    0x0C, 0x00, 0x00, 0x30,   /* ....##....................##.... */
+    0x06, 0x00, 0x00, 0x60,   /* .....##..................##..... */
+    0x03, 0x00, 0x00, 0xC0,   /* ......##................##...... */
+    0x01, 0x80, 0x01, 0x80,   /* .......##..............##....... */
+    0x00, 0x60, 0x06, 0x00,   /* .........##..........##......... */
+    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    /* and the mask, which is the whole disc */
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
+    0x00, 0x7F, 0xFE, 0x00,   /* .........##############......... */
+    0x01, 0xFF, 0xFF, 0x80,   /* .......##################....... */
+    0x03, 0xFF, 0xFF, 0xC0,   /* ......####################...... */
+    0x07, 0xFF, 0xFF, 0xE0,   /* .....######################..... */
+    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
+    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
+    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
+    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x3F, 0xFF, 0xFF, 0xFC,   /* ..############################.. */
+    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
+    0x1F, 0xFF, 0xFF, 0xF8,   /* ...##########################... */
+    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
+    0x0F, 0xFF, 0xFF, 0xF0,   /* ....########################.... */
+    0x07, 0xFF, 0xFF, 0xE0,   /* .....######################..... */
+    0x03, 0xFF, 0xFF, 0xC0,   /* ......####################...... */
+    0x01, 0xFF, 0xFF, 0x80,   /* .......##################....... */
+    0x00, 0x7F, 0xFE, 0x00,   /* .........##############......... */
+    0x00, 0x1F, 0xF8, 0x00,   /* ...........##########........... */
+    0x00, 0x00, 0x00, 0x00,   /* ................................ */
+    0x00, 0x00, 0x00, 0x00    /* ................................ */,
+    /* an empty Pascal string, which is the drive's name */
+    0x00, 0x00
+};
+
 /* ------------------------------------------------------------------ */
 
 /*
@@ -808,6 +898,9 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
         return (short)fBsyErr;
 
     mnt->writeProtected = spec->writeProtected;
+    /* What a Finder is told is in the drive, decided by detection in
+       application context and carried here (MMMountSpec). */
+    mnt->mediaKind      = spec->mediaKind;
     mnt->driveNumber    = spec->driveNumber;
     mnt->hostDrvrRefNum = spec->hostDrvrRefNum;
     mnt->hostDriveNum   = spec->hostDriveNum;
@@ -1214,26 +1307,58 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
         mm_log_event(&st->log, "refuse", csCode, 0);
         return (short)controlErr;
 
-    case kIconIDCode:
     case kDriveIconCode:
     case kMediaIconCode:
+        /*
+         * THE ICON, and which of the two is asked does not change the
+         * answer: this drive holds one thing for its whole life, so the
+         * drive's icon and the medium's are the same picture.  A Finder
+         * asks 22 first and 21 after it (MACOS-NOTES.md).
+         *
+         * ONLY A DISC ANSWERS.  A floppy image already gets the icon it
+         * should have, for nothing, and a second 256 bytes of system
+         * heap for the hard-disk case is a decision to take at the floor
+         * (OPEN_ITEMS.md 2.32) rather than in passing.
+         */
+        if (mnt == (MMMount *)0) {
+            /* Which drive the question was about, because a call that
+               finds no mount and a mount that is not a disc are two
+               different answers and one tag cannot say which. */
+            mm_log_event(&st->log, "iconnodrv", csCode,
+                         pb->cntrlParam.ioVRefNum);
+            return (short)controlErr;
+        }
+        if (mnt->mediaKind != MM_MEDIA_DISC) {
+            mm_log_event(&st->log, "iconkind", csCode, mnt->mediaKind);
+            return (short)controlErr;
+        }
+        {
+            uint8_t *p = (uint8_t *)&pb->cntrlParam.csParam[0];
+
+            /* Byte-wise, like every other long that crosses this
+               boundary: csParam is an array of words and a long written
+               through a cast is both an aliasing bug and, on a 68000, a
+               misaligned access waiting for the wrong offset. */
+            mm_put_be32(p, (uint32_t)(uintptr_t)&kDiscIcon[0]);
+        }
+        mm_log_event(&st->log, "icon", csCode, MM_MEDIA_DISC);
+        return (short)noErr;
+
+    case kIconIDCode:
     case kDriveInfoCode:
         /*
-         * THE ICON ON THE DESKTOP, AND THIS IS THE DOOR IT COMES TO.
+         * THE TWO THAT ARE STILL REFUSED, and both are refused for the
+         * same reason: there is nothing honest to say yet.
          *
-         * A CONTROL call and not a Status one, which is worth saying
-         * because the obvious reading is the other way round and cost a
-         * measurement: csCode 21 hands back a POINTER to 256 bytes of
-         * icon and mask followed by a Pascal name, 23 hands back a long
-         * saying what kind of drive this is, 20 hands back an icon
-         * resource ID, and 22 is the medium rather than the drive.
-         * Mini vMac's own Sony emulation implements 21 and 23 and is
-         * where the convention here is read from — a working
-         * implementation rather than a recollection.
-         *
-         * Still refused, and logged so that the refusal can be counted:
-         * whether any Finder ASKS decides whether an icon is worth 256
-         * bytes of system heap at the 1 MB floor.  `OPEN_ITEMS.md` 2.32.
+         * 20 offers an icon RESOURCE ID, and a DRVR in the system heap
+         * has no resource file for a Finder to load one out of.  23 says
+         * what kind of drive this is, as a number whose encoding is
+         * known here for floppies and not for a disc — Mini vMac's Sony
+         * answers 1, 2 and 3 for unspecified, 400K and 800K — and a
+         * guessed drive type is how a volume gets told it is something
+         * it is not.  Both are logged, because whether a Finder falls
+         * back to them is what decides whether a COLOUR icon is
+         * reachable at all (`OPEN_ITEMS.md` 2.32).
          */
         mm_log_event(&st->log, "iconask", csCode, 0);
         return (short)controlErr;
