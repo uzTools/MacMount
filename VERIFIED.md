@@ -3354,6 +3354,18 @@ the carried caddy on the desktop, because a Macintosh Plus has no CD-ROM
 drive to lend one — `open -32 8`, the same eight slots, and 7786 bytes of
 driver against 7734 before the borrow.
 
+**AND 8.1 IGNORES A BORROWED ICON TOO, which narrows what it can be
+reading.** `apm_hfs.img` on the Quadra, borrowing `.Disk`'s own box —
+the picture that machine's real disks are drawn with — and the volume
+still appears as 8.1's colour **floppy**, on a desktop where a Basilisk
+disk beside it is drawn as a box. So that Finder is not refusing our
+drawing for being ours or for being unfamiliar: it is not reading the
+icon calls at all for this drive. What our drive does differently from
+`.Disk`'s is csCode **23**, which we refuse and which `.Disk` answers
+with `$0601` — the same value `.ATADisk` gives on 9.2.2 — and that is
+the next thing to try, relaying the donor's answer rather than inventing
+one. `$00000B01` was tried and is not that value.
+
 *What has not been asked* is Mac OS 8.1 with a CD-ROM drive present.
 `tools/bii/panel.py --cdrom` now attaches one, but a CD on that desktop
 changes what Standard File shows and the run picks the wrong file — the
@@ -3376,15 +3388,30 @@ pixel, beside the line.
 | Mac OS 9.2.2, G4 | 8 | `.ATADisk` | 79 bits | 79 bits | an empty rounded **box** with one dot: an outline, not a hard disk |
 | | 4 | `.AppleCD` | 473 bits | 473 bits | a **disc in a drive**, and a real drawing |
 
+| Mac OS 8.1, Quadra | 1, 2 | `.Sony` | 213 bits | 213 bits | a **floppy** |
+| | 3, 4 | `.Disk` | 78 bits | 78 bits | the same empty **box** `.ATADisk` gives |
+
 **So the addresses exist, and what is behind them is whatever kind of
 drive the machine HAS.** A Macintosh Plus with no CD-ROM drive has no
 disc picture anywhere to point at — the one borrowable icon there is the
 floppy, which is also the one we already get for nothing by refusing.
 The tier that can lend a disc is the tier that needs the bytes least.
 
-*And `.Sony` refuses 22 while answering 21*, which is worth keeping: the
-two calls are not interchangeable on every driver, so anything that
-borrows has to ask both and take whichever answers.
+*And `.Sony` refuses 22 while answering 21* on the Plus, and answers
+both on the Quadra: the two calls are not interchangeable on every
+driver, so anything that borrows has to ask both and take whichever
+answers.
+
+**WHAT THE FLOOR CANNOT SAY HERE IS THE EMULATOR'S DOING, NOT SYSTEM
+6's.** Mini vMac has no SCSI: every volume on that machine, the 20 MB
+boot disk included, is served by `.Sony`, so the only picture there is
+to lend is a floppy. A real Macintosh Plus boots off a SCSI disk whose
+driver — the one its formatter wrote into the driver partition — is
+exactly the kind of driver that answers these calls, and would lend a
+hard disk. So "a hard disk image draws a floppy at the floor" is a fact
+about the emulator, and no tier in this project can say what a real Plus
+would draw. The Quadra row above is the nearest thing: a machine with a
+disk driver that is not the floppy driver, and it lends the box.
 
 *The drawing is how the bit count is read.* 79 bits at a plausible
 address looks like an icon until it is drawn and turns out to be an

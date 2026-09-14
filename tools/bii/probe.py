@@ -77,6 +77,11 @@ def main():
                          "is a 'bcem' resource, and unwrapped it is in a fork "
                          "only the File Manager can open")
     ap.add_argument("--ram", type=int, default=64, help="megabytes")
+    ap.add_argument("--cdrom", default=None,
+                    help="give the machine a CD-ROM drive with this image in "
+                         "it, through Basilisk II's own cdrom.cpp.  What it "
+                         "is for is the DRIVER rather than the disc: a drive "
+                         "of that kind is a drive with an icon to lend")
     ap.add_argument("--seconds", type=float, default=90.0)
     ap.add_argument("-o", "--out", default="probe81.png")
     ap.add_argument("--work", default=None)
@@ -173,7 +178,7 @@ def main():
             if r.returncode != 0:
                 raise SystemExit("probe: %s failed: %s" % (cmd[0], r.stderr or r.stdout))
 
-    with Machine(disks, ram_mb=args.ram, work=work) as mac:
+    with Machine(disks, ram_mb=args.ram, work=work, cdrom=args.cdrom) as mac:
         mac.wait(args.seconds)
         mac.shot(args.out)
     print("probe: %s (Mac OS 8.1, Quadra 650, %d MB, %s%s%s)"
