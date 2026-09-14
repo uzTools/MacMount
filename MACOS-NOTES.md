@@ -2464,6 +2464,17 @@ own. The same is true through 7.5.3 — its System file has a floppy at
 `ICN#` −3998 and no hard disk, and its Finder's eleven icons are
 floppies, documents and windows.
 
+*AND A COLOUR MONITOR DOES NOT CHANGE THAT, which is worth saying
+because it is surprising.* On 7.5.3 the System file's icons are **1-bit
+only** — no `icl4`, no `icl8`, no `cicn` in it at all — while
+applications on the same disk carry full colour families of their own:
+SimpleText has ten, General Controls seven. So a colour System 7 desktop
+is colourful because every PROGRAM brought its own icons, not because
+the system had any. Apple's own generic set went colour with Mac OS 8:
+8.1's System file carries `icl8` for the same identifiers as its `ICN#`
+— documents, folders, the floppy at −3998 — and **still no hard disk and
+no CD-ROM**, because those two were never the System's to hold.
+
 *AND ON MAC OS 9 THEY EXIST, IN A FILE OF THEIR OWN.* `System
 Resources`, beside the System file in the System Folder, holds **159
 `icns` families** — the standard icon suites, at the identifiers the old
