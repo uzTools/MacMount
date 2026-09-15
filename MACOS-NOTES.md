@@ -1912,6 +1912,13 @@ an answer back:
 | 3 | `[1..2]` a buffer, `[3]` its length, `[4]` the track to start at | the buffer, **four bytes a track** |
 | 5 | the track number | `[1]` low byte = its control field, `[3]` high byte = ADR |
 
+*There are SIX types and this lists four.* The four above were read out
+of `Audio CD Access`, which is a caller and only ever asks for what it
+needs. The driver's own worker bounds-checks the type against 5 and
+indexes a six-entry jump table, so **4 and 6 exist** and what they
+answer has not been read. Anything that treats an unlisted type as
+unsupported is wrong about the drive rather than about the disc.
+
 A type 3 entry is `control | minute | second | frame`, the last three
 BCD, and **bit 2 of the control byte is the whole of what says data or
 audio** — Apple's module walks the array with a stride of 4, tests
