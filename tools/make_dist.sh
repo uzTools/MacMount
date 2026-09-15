@@ -114,7 +114,18 @@ two ways Nero writes one. Disc-at-once is the default and it puts two
 seconds of silence in front of the volume, which is why renaming an
 .nrg to .iso does not work; MacMount reads the track list at the end of
 the file and starts where the volume does. A disc of more than one
-session is named and refused, and so is an audio disc.
+session is named and refused.
+
+An audio CD mounts as a drive with its table of contents on it, which is
+what a Macintosh CD drive presented and is all of what MacMount
+presents: no sound file is made here, and none ever will be. What puts
+track icons in front of that drive is a translator -- Apple's Audio CD
+Access, which System 7.5 ships -- and with one installed the disc
+appears with one empty file per track, the way it always did. Without
+one there is a drive and nothing on the desktop. Either way the panel
+counts the tracks and says how long they run. What is refused is a rip
+with one file per TRACK, because nothing in it says where the next one
+begins.
 
 It reads what is in the file rather than what the file is called, so a
 .toast holding an HFS partition mounts as one, a .iso that is really a
