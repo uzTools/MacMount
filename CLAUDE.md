@@ -1238,26 +1238,26 @@ and what tells you when a new situation is the same shape.
     ripper called them.
 
 49. **A sibling is NAMED here and carried elsewhere.** `CD File Access`
-    replaces Apple's Foreign File Access and its two format modules, and
-    `MFS File Access` puts MFS back on Mac OS 8 and 9. Neither is built,
-    shipped or versioned with this program, no source is shared, and
-    **this repository does not carry either of them** — the UzTools
-    Installer does (decision 43).
+    replaces Apple's Foreign File Access, its two format modules and
+    `Audio CD Access`, and `MFS File Access` puts MFS back on Mac OS 8
+    and 9. Neither is built, shipped or versioned with this program, no
+    source is shared, and **this repository does not carry either of
+    them** — the UzTools Installer does (decision 43).
 
     *What is kept here is the reason the first one exists*, because it
     is a fact about the floor and the panel's refusal depends on it:
-    Apple's three grow a System 6 machine's system heap by 140288 bytes
-    at startup, whether or not a disc is ever put in the drive — about
-    thirteen per cent of a 1 MB Macintosh, against 4096 for MacMount —
-    which is a STARTUP cost and not a size. MacMount has no `INIT`: the
-    one in `mac/mm_cdev.r` is an `RTS`, present only because the loader
-    will not read a `sysz` off a file it is loading no `INIT` from. So a
-    boot that never opens the panel pays that 4096 and nothing else,
-    where Apple's three are resident from startup because a translator
-    has to be in front of the File Manager before a disc appears. The
-    driver's own **18418 bytes** of system heap arrive when the panel
-    installs it, and the panel's 61850 are not system heap at all
-    (decision 43).
+    Foreign File Access and its two format modules grow a System 6
+    machine's system heap by 140288 bytes at startup, whether or not a
+    disc is ever put in the drive — about thirteen per cent of a 1 MB
+    Macintosh, against 4096 for MacMount — which is a STARTUP cost and
+    not a size. MacMount has no `INIT`: the one in `mac/mm_cdev.r` is an
+    `RTS`, present only because the loader will not read a `sysz` off a
+    file it is loading no `INIT` from. So a boot that never opens the
+    panel pays that 4096 and nothing else, where Apple's are resident
+    from startup because a translator has to be in front of the File
+    Manager before a disc appears. The driver's own **18418 bytes** of
+    system heap arrive when the panel installs it, and the panel's 61850
+    are not system heap at all (decision 43).
 
     *And the step that is not a copy*, for the same reason: there is one
     `ToExtFS` at `$03F2`, it holds one address rather than a chain, and
