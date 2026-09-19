@@ -1,10 +1,17 @@
 # PARKED.md — what was built, measured, and taken back out
 
 Not a to-do list and not a history. Each entry here is a capability that
-**ran on real hardware** and is no longer in the program, kept in enough
-detail to be rebuilt rather than rediscovered — the decisions it obeys,
-the measured failure behind each of its parts, and what putting it back
-would cost.
+is **not in the running program** and is kept in enough detail to be
+rebuilt rather than rediscovered — the decisions it obeys, the measured
+failure behind each of its parts, and what putting it back would cost.
+
+Most of them ran on real hardware and were then wired out, which is the
+usual way in. **§2.33 is the exception and says so**: it was built to
+join §2.4 rather than taken out of anything, it has never run on a
+Macintosh, and it is here because what it needs is the parked half of the
+write path. An entry has to say which of the two it is, because "built
+and measured" and "built and not yet run" are worth different amounts to
+whoever picks it up.
 
 `OPEN_ITEMS.md` says what is missing; this says what a thing was. The
 difference matters at the moment somebody proposes building one of these
@@ -217,7 +224,7 @@ M73. Under System 6 a cdev is a desk accessory's code in the system heap,
 so what a rebuild spends is spent at the 1 MB floor — decision 34 applies
 and it needs a run there before it is believed.
 
-### 2.33 Mounting a compressed DART — parked, and what the last piece costs
+### 2.33 Mounting a compressed DART — parked, and what reconnecting costs
 
 An uncompressed DART mounts and always did: its blocks are in the file,
 so it compiles to one `VExtent` and the driver never learns the word.
@@ -268,25 +275,60 @@ table in bytes rather than words. Both go red.
 3. `mm_detect` goes on refusing by method; something has to stop it for
    the archive the panel is about to expand, and the panel has to ask
    first — this writes an 800K or 1.4 MB file and the user should say so.
+   Both methods expand, so what the panel would offer is every DART
+   there is: `kMMFormatDARTFast` and `kMMFormatDARTBest` alike.
 4. Decision 28 is the wall and is not addressed by any of this: a
    scratch file is persistent state outliving a panel that remembers
    nothing, so a crash leaves an orphan with nothing on the machine that
    knows it is rubbish. Discarding at Unmount is what §2.4 already does
    with the shadow, and the crash case is what is left.
 
-*And the one piece that is not ours to decide.* DART's "fast" method is
-a word-oriented RLE and is ours — `mm_dart_rle_expand`, written from the
-format description. Its "best" method is a modified Yoshizaki/Okumura
-LZHUF, there is no decoder for it here, and `mm_dart_expand_step`
-answers `kMMErrUnsupported` on the first block that needs one. **That is
-a licensing question before it is a technical one.** MacMount is under a
-permissive licence; the implementations within reach are not — MacExtract
-is LGPL-2.1-or-later precisely because its decoders transcribe
-XADMaster, and it says so in its own `NOTICE`. Writing one here from the
-published algorithm is possible and would want its own decision about
-provenance, which nobody has taken. Until then the engine reaches the
-method the real corpus has least of: both A/UX archives are "best" and
-`Studio8_Program` is "fast".
+*And the codec, which was a licensing question before it was a
+technical one.* DART writes "fast" as a word-oriented RLE and "best" as a
+modified Yoshizaki/Okumura LZHUF. Both are here now and neither owes
+anything to the implementations within reach of this machine, all of
+which are copyleft — MacExtract is LGPL-2.1-or-later precisely because
+its decoders transcribe XADMaster, and LHa for UNIX is GPL. MacMount is
+permissively licensed and stays that way by **owing them nothing**:
+`src/mm_lzhuf.c` is written from the published LZHUF algorithm, which
+Yoshizaki and Okumura distributed to be used, modified and redistributed
+freely, and from ciderpress2's notes on the two things DART changed
+about it — no leading length word, and a match window preloaded with
+0x00 rather than 0x20.
+
+The one thing that had to come from somewhere is the 64-entry table of
+distance-code LENGTHS, and it is a fact about the format rather than
+anybody's expression of it: every reader of these bytes uses the same
+numbers. It is checked rather than trusted — the lengths satisfy Kraft's
+equality exactly, so a mistyped entry cannot tile the 256 slots — and the
+256-entry decode tables the original publishes are DERIVED from it by
+canonical construction rather than copied. Mistyping one entry is a
+`kMMErrCorrupt` before a bit is read; that was run.
+
+*What says the codec is right is somebody else's bytes.* Both real
+archives — A/UX 3.0.1's 800K ReadMe disk and its 1.4 MB installation boot
+disk, 40 blocks and 72 — expand **byte for byte identically** to
+MacExtract's independent decoder, used as an instrument and not as a
+source. `hfsutils` then walks both volumes: *Read Me*, 239104 bytes free,
+`TeachText` and a System Folder; *Installation Boot Disk*, `A/UX
+Installer Startup`, 1993 dates. What the committed test can assert is
+smaller and just as sharp, because `fixtures/real` is not committed: the
+Disk Copy 4.2 checksum of each expanded volume — the algorithm DART
+itself records in its `CKSM` resources — against a constant taken from
+that independent expansion, plus HFS's alternate master directory block
+agreeing with the primary about the volume's geometry. The alternate is
+in the last block a decoder produces, which is decision 45's rule about
+where a check has to look.
+
+*And the mutation that matters was run.* Preloading the window with the
+original's 0x20 instead of DART's 0x00 is the difference that shows up
+as plausible rubbish rather than as a failure — it only affects matches
+reaching behind the first byte ever written. It turns the checksum red on
+both archives and the alternate MDB red as well.
+
+*What none of this says* is that a compressed DART has ever mounted. No
+Macintosh has run any of this: it is host-side logic with no caller, and
+the run at the 1 MB floor that §2.4 owes is this entry's debt too.
 
 *Cost, measured.* Nothing. `.MacMount` is **byte for byte identical** —
 same sha256 through the MacBinary wrapper — and both panels' code

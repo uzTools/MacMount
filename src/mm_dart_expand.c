@@ -130,9 +130,13 @@ MMStatus mm_dart_expand_step(MMDartExpand *x)
             st = mm_dart_rle_expand(x->in, srcBytes, x->out,
                                     MM_DART_BLOCK_BYTES);
     } else if (x->hdr.compression == (uint8_t)kMMDartBest) {
-        /* The decoder that is not here.  Named by method, not by
-           "compressed", because the other method expands. */
-        st = kMMErrUnsupported;
+        /* Bytes, not words — the unit that does not generalise from the
+           method above (ARCHAEOLOGY.md). */
+        srcBytes = entry;
+        st = expand_read(&x->src, x->fileOffset, x->in, srcBytes);
+        if (st == kMMOk)
+            st = mm_lzhuf_expand(x->in, srcBytes, x->out,
+                                 MM_DART_BLOCK_BYTES, &x->lzh);
     } else {
         /* Compression "not", and an entry that is not a stored block:
            the header and the table contradict each other. */

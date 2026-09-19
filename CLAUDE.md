@@ -231,8 +231,9 @@ scratch file was considered and refused — it is persistent state
 outliving a panel that remembers nothing (decision 28), and unpacking an
 archive is **MacExtract**'s job, not this program's. *The engine for that
 expansion exists and is PARKED with the shadow file it writes into
-(`PARKED.md` §2.33): the refusal above is what ships, nothing calls it,
-and the `DRVR` is byte for byte unchanged. It is not a decision reversed
+(`PARKED.md` §2.33) — both of DART's methods, ours and owing no copyleft
+decoder anything. The refusal above is what ships, nothing calls it, and
+the `DRVR` is byte for byte unchanged. It is not a decision reversed
 — do not wire it up without reversing decision 28 first, and do not
 delete it as contradicting this paragraph.*
 

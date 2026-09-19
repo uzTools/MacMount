@@ -2460,50 +2460,141 @@ void test_dart_expand(void)
 /* ------------------------------------------------------------------ */
 
 /*
- * THE METHOD THAT HAS NO DECODER, refused by the engine as it is refused
- * by detection: "best" is a modified Yoshizaki/Okumura LZHUF and there is
- * none here.  kMMErrUnsupported and not kMMErrCorrupt, because the
- * archive is fine and it is this program that cannot read it — the same
- * distinction the panel's refusal draws.
+ * DART'S "BEST" METHOD, ON THE TWO REAL ARCHIVES APPLE WROTE.  LZSS over
+ * a 4 KB window with an adaptive Huffman tree, expanded by src/mm_lzhuf.c
+ * — written from the published LZHUF algorithm rather than from any
+ * implementation on this machine, for the licensing reason that file
+ * states.  Parked with the engine around it (`PARKED.md` §2.33).
+ *
+ * THE ORACLE IS A CHECKSUM AND NOT A FIXTURE, because fixtures/real is
+ * not committed: what is asserted here is the Disk Copy 4.2 checksum of
+ * the expanded volume — the same algorithm DART itself records in its
+ * 'CKSM' resources — and the two constants were taken from an
+ * INDEPENDENT expansion of the same archives (MacExtract's LGPL decoder,
+ * used as an instrument and not as a source).  So a decoder that is
+ * merely self-consistent fails: it would have to produce another
+ * implementation's bytes by accident.
+ *
+ * Two more things the checksum could not tell apart on its own are
+ * checked, and both are FAR from block 0 — decision 45's rule, that a
+ * check has to be something the wrong answer fails.  The volume detects
+ * as HFS with its real name, and HFS's ALTERNATE master directory block,
+ * 1024 bytes from the end of the volume, has to agree with the primary
+ * at byte 1024.  The alternate lives in the last block expanded, so it
+ * is the furthest thing in the file from where a decoder starts.
  */
-void test_dart_expand_lzh(void)
+
+/* Disk Copy 4.2's checksum: add each big-endian word, then rotate the
+   running total right by one.  DART stores one of these for the data and
+   another for the tags, in 'CKSM' 2 and 'CKSM' 1. */
+static uint32_t dc42_checksum(const uint8_t *p, uint32_t n)
+{
+    uint32_t sum = 0u, i;
+
+    for (i = 0u; i + 1u < n; i += 2u) {
+        sum += ((uint32_t)p[i] << 8) | (uint32_t)p[i + 1u];
+        sum = (sum >> 1) | ((sum & 1u) << 31);
+    }
+    return sum;
+}
+
+static void dart_best_case(const char *name, uint16_t blocks,
+                           uint32_t volBytes, uint32_t expectSum,
+                           const char *volName)
 {
     MMDartExpand *x;
     MMDartHeader  h;
     uint8_t      *raw, *volume;
-    uint32_t      len;
+    uint32_t      len, steps;
     MemImage      img;
     MemFile       shadowFile;
     MMReader      rd;
     MMBlockIO     io;
 
-    if (!fixture_exists("real/AUX301_ReadMe_MacSE.dart"))
+    if (!fixture_exists(name))
         return;
 
-    raw = fixture_load("real/AUX301_ReadMe_MacSE.dart", &len);
+    raw = fixture_load(name, &len);
     x = (MMDartExpand *)malloc(sizeof(*x));
-    if (!raw || !x) {
-        free(raw); free(x);
+    volume = (uint8_t *)malloc(volBytes);
+    if (!raw || !x || !volume) {
+        free(raw); free(x); free(volume);
         return;
     }
 
     CHECK_EQ(mm_dart_parse(raw, len, len, &h), kMMOk);
     CHECK_EQ(h.compression, (uint8_t)kMMDartBest);
+    CHECK_EQ(h.blocks, blocks);
+    CHECK_EQ(h.volumeBytes, volBytes);
+    CHECK_EQ(h.allStored, 0);
 
-    volume = (uint8_t *)malloc(h.volumeBytes);
-    if (volume) {
-        img.data = raw; img.len = len; img.reads = 0;
-        mem_reader(&img, &rd);
-        shadowFile.data = volume; shadowFile.len = h.volumeBytes;
-        memfile_blockio(&shadowFile, &io);
+    img.data = raw; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+    shadowFile.data = volume; shadowFile.len = volBytes;
+    memfile_blockio(&shadowFile, &io);
 
-        /* It begins: the table is readable and the shadow is big enough,
-           and what fails is the first block rather than the archive. */
-        CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
-        CHECK_EQ(mm_dart_expand_step(x), kMMErrUnsupported);
-        CHECK(!mm_dart_expand_done(x));
-        CHECK_EQ(x->blocksDone, 0u);
-        free(volume);
+    CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
+    for (steps = 0u; steps <= MM_DART_MAX_BLOCKS; steps++) {
+        if (mm_dart_expand_done(x))
+            break;
+        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
     }
-    free(raw); free(x);
+    CHECK(mm_dart_expand_done(x));
+    CHECK_EQ(x->blocksDone, (uint32_t)blocks);
+
+    /* Somebody else's bytes, to the word. */
+    CHECK_EQ(dc42_checksum(volume, volBytes), expectSum);
+
+    /* And the far end of the volume, twice over. */
+    {
+        MMImageInfo   info;
+        MMDetectWork *work = (MMDetectWork *)malloc(sizeof(*work));
+        uint8_t      *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+        MemImage      vimg;
+        MMReader      vrd;
+
+        if (work && scratch) {
+            vimg.data = volume; vimg.len = volBytes; vimg.reads = 0;
+            mem_reader(&vimg, &vrd);
+            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &info),
+                     kMMOk);
+            CHECK_EQ(info.container, kMMContainerRaw);
+            CHECK_EQ(info.fs, kMMFSHFS);
+            CHECK_STR(info.volName, volName);
+        }
+        free(work); free(scratch);
+
+        /*
+         * The alternate MDB, which lives in the LAST block the decoder
+         * produced — as far from where it started as the volume goes.
+         *
+         * Only the geometry is compared, and that is the point rather
+         * than a concession: the two copies differ in exactly the fields
+         * a mounted volume moves on — drLsMod, drAtrb, drNmFls,
+         * drAllocPtr and drFreeBks — and agree on the ones that describe
+         * the disk itself.  So the signature and drCrDate are compared,
+         * then drVBMSt, then drNmAlBlks through drAlBlSt, stepping over
+         * drAllocPtr between them.  Those are what a wrong decoder cannot
+         * reproduce at both ends of a volume by accident.
+         */
+        CHECK(volume[volBytes - 1024u] == 0x42
+              && volume[volBytes - 1023u] == 0x44);
+        CHECK(memcmp(volume + 1024u, volume + volBytes - 1024u, 6u) == 0);
+        CHECK(memcmp(volume + 1024u + 14u,
+                     volume + volBytes - 1024u + 14u, 2u) == 0);
+        CHECK(memcmp(volume + 1024u + 18u,
+                     volume + volBytes - 1024u + 18u, 12u) == 0);
+    }
+
+    free(raw); free(x); free(volume);
+}
+
+void test_dart_expand_lzh(void)
+{
+    /* A/UX 3.0.1's two floppies: the 800K ReadMe disk and the 1.4 MB
+       installation boot disk, which are also the two table lengths. */
+    dart_best_case("real/AUX301_ReadMe_MacSE.dart", 40, 819200u,
+                   0xE257EF53u, "Read Me");
+    dart_best_case("real/AUX301_BootDisk_Quadra.dart", 72, 1474560u,
+                   0x3DF12BA6u, "Installation Boot Disk");
 }

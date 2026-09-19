@@ -748,9 +748,27 @@ if you like. There is no attribution requirement — credit is welcome and
 never owed.
 
 Nothing here is transcribed from anybody else's implementation, which is
-what makes that grant possible to give. The one thing that came from
-outside is the handful of Drag Manager routine selectors in
-`mac/mm_drag.c`, read out of Apple's `Drag.h`: numbers rather than code,
-and named as such where they are used. Apple's headers are not in this
-repository and are not needed to build it — the toolchain's own generated
-interfaces are.
+what makes that grant possible to give. Two things came from outside and
+both are numbers rather than code, named as such where they are used:
+
+- the handful of Drag Manager routine selectors in `mac/mm_drag.c`, read
+  out of Apple's `Drag.h`. Apple's headers are not in this repository and
+  are not needed to build it — the toolchain's own generated interfaces
+  are;
+- the 64 distance-code **lengths** DART's "best" method uses, in
+  `src/mm_lzhuf.c`. Every reader of those bytes uses the same numbers, so
+  they are a fact about the format; they are checked against Kraft's
+  equality at run time rather than trusted, and the 256-entry decode
+  tables the published algorithm prints are derived from them rather than
+  copied.
+
+**The codecs were written rather than borrowed, and that was a choice
+with a cost.** Working decoders for both of DART's methods were within
+reach on the machine this was developed on, and all of them are copyleft:
+MacExtract is LGPL-2.1-or-later precisely because its decoders transcribe
+XADMaster, and LHa for UNIX is GPL. Taking any of them would have made
+this program theirs to license. `src/mm_dart_rle.c` and `src/mm_lzhuf.c`
+are written from the published formats instead — Yoshizaki and Okumura's
+LZHUF, which their authors released to be used, modified and
+redistributed freely, and ciderpress2's notes on what DART changed about
+it. Respecting somebody's licence includes not needing it.

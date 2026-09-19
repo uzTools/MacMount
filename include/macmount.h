@@ -2311,6 +2311,35 @@ MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
  * of a real archive equals the raw image beside it byte for byte.
  */
 
+/*
+ * DART's "best" method: LZSS over a 4 KB window with an adaptive Huffman
+ * tree over its literals and match lengths.  Written from the published
+ * LZHUF algorithm rather than from any implementation on this machine —
+ * `src/mm_lzhuf.c` says why that mattered.  Parked with the rest.
+ *
+ * The tree, the window and the derived distance tables are one
+ * caller-owned block of about nine kilobytes: no globals and no
+ * allocation, which is the same rule everything here obeys.
+ */
+typedef struct {
+    const uint8_t *in;
+    uint32_t       inLen;
+    uint32_t       inPos;
+    uint8_t        bitBuf;
+    uint8_t        bitCount;
+    uint8_t        overrun;        /* the stream ran out mid-symbol     */
+    uint16_t       freq[628];
+    uint16_t       son[627];
+    uint16_t       prnt[941];
+    uint8_t        distHigh[256];  /* derived, not copied               */
+    uint8_t        distBits[256];
+    uint8_t        text[4096];
+} MMLzhufWork;
+
+MMStatus mm_lzhuf_expand(const uint8_t *src, uint32_t srcLen,
+                         uint8_t *dst, uint32_t dstLen,
+                         MMLzhufWork *w);
+
 #define MM_DART_TABLE_OFFSET  4u     /* three fields, then the table     */
 #define MM_DART_TABLE_MAX     144u   /* 72 entries, the 1.4 MB table     */
 #define MM_DART_MAX_BLOCKS    72u
@@ -2334,6 +2363,7 @@ typedef struct {
     uint8_t           table[MM_DART_TABLE_MAX];
     uint8_t           in[MM_DART_BLOCK_BYTES];
     uint8_t           out[MM_DART_BLOCK_BYTES];
+    MMLzhufWork       lzh;         /* the "best" method's tree         */
 } MMDartExpand;
 
 /* dst is the shadow, preallocated to the volume's size: this refuses

@@ -64,11 +64,13 @@ the shadow file and the merge: built, measured on the machine, wired out.
 Read it before proposing to write to an image, and before deleting
 anything in `src/mm_shadow.c` or `src/mm_merge.c`.
 
-`PARKED.md` § `2.33 Mounting a compressed DART — parked, and what the last piece costs`
-— the expansion engine and the "fast" codec, built and reaching nothing,
-because the file they expand into is the parked shadow. Read it before
-proposing to decode anything, and before deleting `src/mm_dart_expand.c`
-or `src/mm_dart_rle.c` as unreachable.
+`PARKED.md` § `2.33 Mounting a compressed DART — parked, and what reconnecting costs`
+— the expansion engine and BOTH of DART's codecs, built and reaching
+nothing, because the file they expand into is the parked shadow. Read it
+before proposing to decode anything, before deleting
+`src/mm_dart_expand.c`, `src/mm_dart_rle.c` or `src/mm_lzhuf.c` as
+unreachable, and before importing anybody's codec: it says why this one
+was written rather than borrowed.
 
 `PARKED.md` § `2.16 The drag sender on System 7 — parked, and what rebuilding it costs`
 — why dragging onto the panel works on System 4.1 and 6.0.8 and not on a

@@ -173,12 +173,14 @@ an archive is **MacExtract**'s job. What shipped is the half that needs
 no decoder at all.
 
 *And the other half is here now, parked.* The RLE codec became
-`src/mm_dart_rle.c` and the walk around it `src/mm_dart_expand.c`, which
-turns an archive into the raw volume it stands for, one block per call,
-into the file that preallocated shadow already is. **Nothing calls
-either**, the shipping refusal is unchanged, and `.MacMount` is byte for
-byte what it was — `PARKED.md` §2.33 is the entry, and the paragraph
-above is still why it is parked rather than wired.
+`src/mm_dart_rle.c`, the LZHUF one `src/mm_lzhuf.c`, and the walk around
+them `src/mm_dart_expand.c`, which turns an archive into the raw volume
+it stands for, one block per call, into the file that preallocated shadow
+already is. Both of A/UX 3.0.1's floppies expand byte for byte the way an
+independent decoder expands them. **Nothing calls any of it**, the
+shipping refusal is unchanged, and `.MacMount` is byte for byte what it
+was — `PARKED.md` §2.33 is the entry, and the paragraph above is still
+why it is parked rather than wired.
 
 ### Making a "best"-mode archive with Apple's DART, and the wall that stopped it
 
