@@ -450,16 +450,22 @@ maccdev: cdev macapp
 	# image file, unloading does NOT unlock it, and the box says so
 	# both times, because the bit belongs to the file rather than to
 	# the visit.
-	# INSTALLING IS NOT HERE ANY MORE, and neither is the run that
-	# depended on it.  The installer is a separate program in a
-	# separate repository now; its three runs moved with it, and so
-	# did `--extfs`, which was what put a File Access extension on the
-	# boot disk so that the ISO run below it had something to mount.
+	# INSTALLING IS NOT HERE ANY MORE.  The installer is a separate
+	# program in a separate repository now and its three runs moved
+	# with it, along with `tools/vmac/installer.py --extfs` — which set
+	# a machine up by driving MacMount's own Install button.  What
+	# followed it here was one run that mounted an ISO on the disk that
+	# left behind, and testing the installer's machine is the
+	# installer's business.
 	#
-	# What that costs is written down rather than left to be found:
-	# OPEN_ITEMS.md part 1.  Mounting an ISO under emulation needs a
-	# way to set a machine up that does not go through somebody else's
-	# application, and there is not one yet.
+	# WHAT DID NOT GO IS THE MACHINE SETUP, and this comment used to
+	# say it had.  `--extfs` is a flag on probe.py and panel.py too,
+	# and there it means something else: mkboot.py --resource writes
+	# Apple's three into the System Folder of the boot image directly,
+	# out of vmac/extfs/, which setup.sh unpacks from Apple's CD-ROM
+	# Software floppy with hfsutils.  No application is involved and it
+	# predates the extraction.  So the ISO runs never depended on the
+	# installer — they live in `macextfs` and they run.
 	python3 tools/vmac/panel.py --system 6 --no-prime --unload
 	python3 tools/vmac/panel.py --system 7 --no-prime --unload
 	# And the sequence decision 35 tells the user to perform, end to

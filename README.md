@@ -633,7 +633,7 @@ Finder has no other way to tell anybody anything.
 
 | what | machine | system | setup | run |
 |---|---|---|---|---|
-| Mini vMac | Macintosh Plus, 68000 | 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make macprobe7`, `make macprobe75`, `make maccdev` |
+| Mini vMac | Macintosh Plus, 68000 | 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make macprobe7`, `make macprobe75`, `make maccdev`, `make macextfs` |
 | Basilisk II | Quadra 650, 68040 | Mac OS 8.1 | `tools/bii/setup.sh` | `make macos8`, `make macos8panel` |
 | QEMU `mac99` | Power Macintosh G4 | Mac OS 9.2.2 | `tools/qemu/setup.sh` | `make macos9` |
 
@@ -641,6 +641,14 @@ Finder has no other way to tell anybody anything.
 SHA-256: a Macintosh Plus ROM, the Systems and Apple's CD-ROM software
 are Apple's and must never be committed. It is deliberately not under
 `build/`, which `make clean` removes.
+
+**`make macextfs` is the one that mounts an ISO 9660 volume**, and it is
+listed here because a target nothing names is a target nobody finds. An
+ISO needs an external file system in front of it, so those runs pass
+`--extfs`: Apple's Foreign File Access and its two format modules, taken
+out of the CD-ROM software `setup.sh` fetched and written into the boot
+image's System Folder by `mkboot.py --resource`. Nothing is installed by
+anything, and nothing of Apple's is committed.
 
 **All three can be clicked, and the third took some finding.** Mini vMac
 and Basilisk II place the cursor from the host pointer's absolute

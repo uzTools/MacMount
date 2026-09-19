@@ -5627,3 +5627,65 @@ that it still executes:
 counted. What this does NOT say is anything about the tiers above the
 Plus: no Quadra and no G4 has run the rebalanced panel, and no physical
 Macintosh has run any of it.
+
+## ISO 9660 under emulation runs today, and §2.31 was two flags with one name
+
+2026-09-19, on the Linux host under Mini vMac. Nothing here is a new
+capability. It is an open item that was not open, and the runs that say
+so.
+
+`OPEN_ITEMS.md` §2.31 said that putting a File Access extension on an
+emulated boot disk went to the installer's repository at M100, that the
+ISO run in `maccdev` had depended on it, and that "the claim *ISO 9660
+mounts under emulation* rests on runs recorded in `VERIFIED.md` and on
+nothing that runs today". All three are wrong, and the mistake is one
+flag name meaning two things:
+
+| | what it does | where it is |
+|---|---|---|
+| `installer.py --extfs` | sets a machine up by driving MacMount's own Install button | gone, with the installer |
+| `probe.py --extfs`, `panel.py --extfs` | `mkboot.py --resource` writes Apple's three into the boot image's System Folder with `hcopy -m` | here since 446ea6e, 28 August |
+
+The second is what §2.31 asked somebody to build — "a way to drop a file
+into a System Folder on a boot image **without an application** …  a step
+in that script rather than a new harness". It was already that step, and
+it predates the extraction by a fortnight. Apple's three are not
+committed: `setup.sh` unpacks them out of the CD-ROM Software 5.0.1
+floppy it fetches, which is the condition the item set.
+
+And the ISO runs were never in `maccdev`. They are in **`macextfs`**, a
+target no document mentions, which is how the whole of it became
+invisible to a reader holding the item.
+
+**`make macextfs`, end to end: 21 emulated boots, exit 0.** Ten MMProbe
+runs and eleven panel runs, every one on a boot disk this tree set up
+with Apple's Foreign File Access on it:
+
+| through MMProbe, System 6.0.8 at 1 MB unless said | |
+|---|---|
+| `iso_basic.iso` | ✓ |
+| `cd_mode1_2352.bin`, fragmented | ✓ |
+| `cd_mode1_2448.bin` | ✓ |
+| `cd_mode2_2352.bin`, and the same through its sheet | ✓ |
+| `cd_mode2xa_2352.bin` — the pressing plant's Form 2 system area | ✓ |
+| `hs_basic.iso` — High Sierra | ✓ |
+| `cd_manytracks.cue`, `cd_audiofirst_2352.cue` | ✓ |
+| `iso_basic.iso`, System 7.0.1 at 4 MB | ✓ |
+
+**Three photographs read rather than counted**, which is what says the
+volumes were real and not merely mounted:
+
+- `panel-sys6-isobasiciso-extfs-09-volume-window.png` — `MACMOUNT TEST`,
+  padlocked, *2 items, 46K in disk, OK available*, `README.TXT` and
+  `DATA.BIN`. The panel behind it: `A Test.img`, *Raw image, ISO 9660,
+  46K*, Unload greyed because the volume is up, Unmount live, Locked
+  ticked.
+- `panel-sys6-hsbasiciso-extfs-09-volume-window.png` — the same window
+  off a High Sierra disc.
+- `panel-sys7-cdmixed2352cue-extfs-11-volume-window.png` — the mixed-mode
+  disc through its cue sheet on System 7.0.1, *zero K available*.
+
+**What this does NOT say.** The translator in every run is Apple's own,
+fetched from Apple's floppy; no disc has been read through `CD File
+Access` on any machine, which is unchanged and recorded above. And no
+physical Macintosh has run any of it.

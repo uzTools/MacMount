@@ -436,27 +436,6 @@ own run on the floor before it is believed — an extra branch on the
 detection path is cheap, and a wrong island is a panel that jumps into
 the middle of something.
 
-### 2.31 No way to put a File Access extension on an emulated boot disk
-
-`tools/vmac/installer.py --extfs` did it, by driving the installer's own
-window, and it went to the installer's repository with everything else
-(`PROGRESS.md` M100). What went with it is not the installing — that was
-never this program's — but the **machine setup**: the `maccdev` sequence
-used the disk that run left behind to mount `fixtures/iso_basic.iso`,
-and that was the only place in this tree where an ISO was mounted on an
-emulated Macintosh end to end.
-
-Both are out of `maccdev` now rather than failing, which is the safe
-direction and not a fix. What closes this is a way to drop a file into a
-System Folder on a boot image **without an application** — `hfsutils`
-can already write into the volume `tools/vmac/mkboot.py` builds, so this
-is a step in that script rather than a new harness. Apple's three cannot
-be committed, so it has to take them from wherever the machine's own
-copy is, exactly as `--extfs` did.
-
-Until then the claim "ISO 9660 mounts under emulation" rests on runs
-recorded in `VERIFIED.md` and on nothing that runs today.
-
 ### 2.29 There is no real rip that declares a PREGAP to check against
 
 A disc whose one volume spans its tracks mounts from its cue sheet
