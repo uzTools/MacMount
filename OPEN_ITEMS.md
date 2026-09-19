@@ -588,20 +588,6 @@ photograph where it stopped. The cost, said so it is not discovered: the
 `fBsyErr` branch becomes hard to reach deliberately, so what used to
 exercise that sentence no longer does.
 
-### 2.14 The file names for Apple's drag extension are a guess
-
-*What is left of this item.* The installer has now been run on 7.0.1 as
-well as at the floor — both branches of `install_destination`, and an
-image mounted from the panel it placed (`VERIFIED.md`). This is the one
-part no run here can settle, because it is a fact about somebody else's
-disk.
-
-`pkg_files_drag` in `src/mm_text.c` has one name, "Macintosh Drag and
-Drop", and carries a `TODO(spike)` saying so. If the release also drops a second file, the
-package's all-present test passes on a folder holding one of them and the
-installer copies half a product. Read the names off a copy of the disk
-before that row is believed.
-
 ### 2.10 Dropping an image file onto the panel
 
 Built both ways — a Drag Manager receiver where there is one, a sender

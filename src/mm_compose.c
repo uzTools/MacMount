@@ -150,11 +150,13 @@ MMStatus mm_hfs_file_extents(const MMHfsGeometry *geom,
     out->totalBytes = covered;
 
     /* Fewer bytes than the file has means the caller handed us only part
-       of the extents — the first three from an FCB, with the rest still
-       in the extents overflow file.
-       TODO(spike): walking that B-tree is what lifts this.  Until then a
-       file in more than three runs is refused by name rather than mounted
-       with a hole in the middle of it. */
+       of the extents.  The overflow B-tree is walked now
+       (mm_hfs_file_extents, mm_hfs_overflow_extents), so what is left
+       here is the file that needs more runs than MM_MAX_EXTENTS holds,
+       and the caller whose capture stopped early for any other reason.
+       Either way it is refused by name rather than mounted with a hole in
+       the middle of it — decision 19, and the last of the three checks
+       that decision names. */
     if (covered < fileBytes)
         return kMMErrFragmented;
 

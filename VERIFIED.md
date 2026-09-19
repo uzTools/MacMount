@@ -5237,7 +5237,9 @@ file names, and the photographs are the other half of this: the MFS row
 reads `1 file. Carried in this installer.` with no sentence about Apple's
 in it, and the report after Install is `Installed. Restart to use it.`
 and nothing more.
-(`/tmp/mm-mfs/panel-installer-sys6-05-mfs-selected.png` and `-06-`.)
+(Two shots, the row selected and the report after Install. They were
+written into the run's own scratch directory and are not recoverable;
+what they said is the paragraph above.)
 
 ---
 

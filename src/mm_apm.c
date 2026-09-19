@@ -106,10 +106,15 @@ MMStatus mm_apm_parse_entry(const uint8_t *buf, uint32_t len,
  * patch partition — so the choice is made by exclusion, with Apple_HFS
  * preferred when there is more than one candidate.
  *
- * TODO(spike): a hybrid CD can carry both an Apple_HFS partition and an
- * ISO 9660 file system covering the same blocks.  Which one the user
- * wants is a question for the interface once mounting works; until then
- * HFS wins, because it needs nothing but the ROM.
+ * A hybrid CD carries both an Apple_HFS partition and an ISO 9660 file
+ * system over the same blocks, and this was once left for the interface
+ * to ask about.  It is not a question: decision 31 presents what a
+ * Macintosh CD drive would have presented, which is the HFS volume, and
+ * it needs nothing but the ROM.  What the type alone cannot say is
+ * whether the volume in there is one we can present at all — an
+ * Apple_HFS holding an HFS PLUS volume is the case — so the caller
+ * probes the partition through the map before it narrows to it.  The
+ * choice made here is a candidate; mm_detect.c is where it is checked.
  */
 MMStatus mm_apm_choose(const MMPartitionMap *map, uint16_t *index)
 {

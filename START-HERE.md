@@ -56,8 +56,8 @@ proposed and refused for a reason that is not obvious.
 
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
-§2.10 dragging a file onto the panel, §2.14 a file name on somebody
-else's disk.
+§2.10 dragging a file onto the panel, §2.32 the panel's addressing
+margin.
 
 `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` —
 the shadow file and the merge: built, measured on the machine, wired out.
