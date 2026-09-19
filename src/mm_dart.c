@@ -33,14 +33,21 @@
  * to the file's length to the byte and the 40-entry reading is short by
  * 407486.
  *
- * ONE NUMBER HERE IS STILL MEASURED ON AN 800K DISK ALONE, and it is
- * MM_DART_BLOCK_BYTES: what a STORED block occupies, 40 sectors of 512
- * followed by 40 tags of 12.  A 1.4 MB floppy carries no tags on the
- * platter, and no real HD archive here has a stored block to say whether
- * DART writes the tag area for one anyway — both are compressed
- * throughout.  If it does not, a stored HD block is 20480 and the
- * `avail < need` check below refuses a good archive as truncated.
- * `VERIFIED.md` lists it among the things that have never been run.
+ * MM_DART_BLOCK_BYTES IS THE SAME ON EVERY DISK, and it was an
+ * assumption for eighty milestones because it looks as though it could
+ * not be.  A stored block is 40 sectors of 512 and then 40 tags of 12; a
+ * 1.4 MB floppy carries no tags on the platter, so whether DART writes
+ * the tag area for one anyway decided whether the `avail < need` check
+ * below refuses a good HD archive as truncated.
+ *
+ * It does.  Apple's own DartIntf.h — Ken McLeod, 1.5.3 — says the block
+ * is read into "a buffer capable of holding 20960 bytes", of which "the
+ * remaining 480 bytes at the end of the buffer are filled with tag data
+ * (or zeroed, if tags are not supported)", and DDBLOCKSIZE is 20960 with
+ * no second value beside it.  A real HD archive says the same thing in
+ * bytes: `AUX301_BootDisk_Quadra.dart`'s seventy-two LZH blocks expand
+ * to exactly 20960 each with the last 480 of every one zero, and the
+ * volume behind them walks — `VERIFIED.md` has the run.
  */
 
 #include "macmount.h"

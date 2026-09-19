@@ -2234,7 +2234,10 @@ uint32_t mm_dc42_checksum(const uint8_t *data, uint32_t len, uint32_t seed);
  */
 
 #define MM_DART_BLOCK_DATA    20480u   /* 40 sectors of 512                */
-#define MM_DART_BLOCK_BYTES   20960u   /* the same, plus 40 tags of 12     */
+#define MM_DART_BLOCK_BYTES   20960u   /* the same, plus 40 tags of 12 —
+                                          on a 1.4 MB disk too, where the
+                                          tag area is written zeroed
+                                          (src/mm_dart.c)               */
 #define MM_DART_STORED        0xFFFFu  /* a block written uncompressed     */
 
 typedef enum {

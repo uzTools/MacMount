@@ -1983,6 +1983,28 @@ def main():
         # HFS volume as hfs_800k.img behind a header and a tag run.
         write(out_dir, "dart_800k_stored.dart", build_dart_stored(raw800))
 
+        # AND THE SAME ON A 1.4 MB DISK, which is the other half of the
+        # table length and the half nothing here had.  Seventy-two slots
+        # instead of forty, a 148-byte header instead of 84, and source
+        # type 16 — kMacHiDDisk, which is what Apple's own HD archives
+        # carry.
+        #
+        # It exists because MM_DART_BLOCK_BYTES used to be an assumption
+        # on this disk: an HD floppy's sectors have no tags, so whether
+        # DART writes the 480-byte tag area anyway decided whether a good
+        # archive was refused as truncated.  It does — Apple's DartIntf.h
+        # says the buffer is 20960 and the tag area is "zeroed, if tags
+        # are not supported", and a real HD archive decodes to exactly
+        # that (VERIFIED.md).  So a stored HD block is 20960 like any
+        # other, and this fixture is that arithmetic in a file.
+        #
+        # The tags here are 0xA5 rather than the zeroes a real HD archive
+        # carries, for build_dart_stored's reason: they are the bytes the
+        # map must step over, and noise fails loudly where zeroes might
+        # not.  The fixture is deliberately harder than the real thing.
+        write(out_dir, "dart_1440k_stored.dart",
+              build_dart_stored(raw1440, src_type=16))
+
         # A MACINTOSH CD-ROM, which is the disc every other CD fixture
         # here is not: 2352-byte Mode 1 sectors round an HFS volume
         # rather than round an ISO 9660 one.

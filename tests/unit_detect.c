@@ -590,6 +590,36 @@ void test_detect(void)
         CHECK_EQ(info.refused, kMMFormatUnknown);
     }
 
+    /*
+     * THE SAME ON A 1.4 MB DISK, which is where the table length and the
+     * block length are both the other one.  Seventy-two slots and a
+     * 148-byte header, and a stored block that is still 20960 bytes —
+     * because an HD floppy carries no tags on the platter and DART
+     * writes the tag area anyway, zeroed.  That was an assumption for as
+     * long as this container has been here, and getting it wrong refuses
+     * a good archive as truncated rather than mounting a wrong volume.
+     * `VERIFIED.md` has what settled it: Apple's DartIntf.h, and a real
+     * HD archive whose seventy-two LZH blocks decode to exactly 20960
+     * bytes each with the last 480 of each one zero.
+     *
+     * 1509268 is the same length the real archive decodes to, which is
+     * the arithmetic closing from both ends.
+     */
+    if (fixture_exists("dart_1440k_stored.dart")) {
+        CHECK_EQ(detect_fixture("dart_1440k_stored.dart", &info, &len),
+                 kMMOk);
+        CHECK_EQ(info.container, kMMContainerDART);
+        CHECK_EQ(info.wrapper, kMMWrapperNone);
+        CHECK_EQ(info.fs, kMMFSHFS);
+        CHECK_EQ(info.payloadOffset, 148);
+        CHECK_EQ(info.payloadBytes, 1474560);
+        CHECK_EQ(info.sectorSize, 20960);
+        CHECK_EQ(info.dataOffset, 0);
+        CHECK_EQ(info.dataLength, 20480);
+        CHECK_EQ(len, 1509268);       /* 148 + 72 * 20960, to the byte */
+        CHECK_EQ(info.refused, kMMFormatUnknown);
+    }
+
     /* A 'koly' trailer with no property list behind it, which is the UDIF
        of about 2003: its block map is in a resource fork instead.  Named
        as a .dmg whose map cannot be read, rather than guessed at — and
@@ -724,8 +754,10 @@ void test_detect_false_positives(void)
         { "iso_badblocksize.iso",     kMMContainerUnknown    },
         { "dart_800k.dart",           kMMContainerUnknown    },
         { "dart_800k_rle.dart",       kMMContainerUnknown    },
-        /* The one DART that is a container rather than a refusal. */
+        /* The two DARTs that are a container rather than a refusal, on
+           the two table lengths the format has. */
         { "dart_800k_stored.dart",    kMMContainerDART       },
+        { "dart_1440k_stored.dart",   kMMContainerDART       },
         { "udif_trailer.dmg",         kMMContainerUnknown    },
         { "stuffit.sit",              kMMContainerUnknown    },
         { "binhex.hqx",               kMMContainerUnknown    }
@@ -743,6 +775,7 @@ void test_detect_false_positives(void)
         "tag524_800k.img", "tag524_800k_datafirst.img", "apm_hfs.img",
         "hybrid_apm_iso.img", "mfs_400k.img", "dart_800k.dart",
         "dart_800k_rle.dart", "dart_800k_stored.dart",
+        "dart_1440k_stored.dart",
         "udif_trailer.dmg", "stuffit.sit", "binhex.hqx", "garbage.bin"
     };
     MMImageInfo info;
@@ -898,6 +931,13 @@ void test_detect_geometry(void)
        of every one of the forty blocks. */
     if (fixture_exists("dart_800k_stored.dart"))
         volume_matches("dart_800k_stored.dart", "hfs_800k.img");
+
+    /* And on the 1.4 MB disk, where the same claim rests on a block
+       length that used to be an assumption: seventy-two gaps of 480
+       bytes to step over rather than forty, and the volume behind them
+       has to be hfs_1440k.img exactly. */
+    if (fixture_exists("dart_1440k_stored.dart"))
+        volume_matches("dart_1440k_stored.dart", "hfs_1440k.img");
 
     /* And the CD sector sizes: both tracks were made from the same ISO,
        so both must read back as it.  This is the check that would fail if

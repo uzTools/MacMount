@@ -5394,28 +5394,22 @@ session is most likely to think is helpful.
   `extfs_destination` have run — 6.0.8 into the System Folder and 7.0.1
   into Extensions — and above those there is nothing to install, because
   8.1 and 9 ship all three.
-- **A real UNCOMPRESSED DART.** The one that mounts is
-  `dart_800k_stored.dart`, which `tools/make_fixtures.py` writes, and all
-  three real archives in `fixtures/real` are compressed and therefore
-  refused. So the container that mounts has only ever been checked
-  against a header this repository writes — the exact weakness
-  `tools/find_dart.py` exists to complain about, arriving on the other
-  side of the format. What the fixture does carry is a real HFS volume
-  and real geometry, and the block layout it is built from was measured
-  off `Studio8_Program.dart`'s ten stored blocks. **Makeable rather than
-  findable:** DART 1.5.3 runs on every system here at 224K, so an archive
-  written with its "not" method under Mini vMac would be a real specimen,
-  and nothing else would.
+- **A real UNCOMPRESSED DART.** The two that mount are
+  `dart_800k_stored.dart` and `dart_1440k_stored.dart`, which
+  `tools/make_fixtures.py` writes, and all three real archives in
+  `fixtures/real` are compressed and therefore refused. So the container
+  that mounts has only ever been checked against a header this repository
+  writes — the exact weakness `tools/find_dart.py` exists to complain
+  about, arriving on the other side of the format. What the fixtures do
+  carry is a real HFS volume, real geometry, and a block length that is
+  now Apple's rather than ours (below).
 
-  **And on a 1.4 MB disk that is not a sample missing but a NUMBER
-  unverified.** `MM_DART_BLOCK_BYTES` is 20960 — 40 sectors of 512 plus
-  40 tags of 12 — and those ten stored blocks are an 800K disk's, whose
-  sectors carry tags. An HD floppy's do not. Both real HD archives are
-  compressed throughout, so nothing has ever seen a stored HD block, and
-  whether DART writes the tag area for one anyway is an assumption. If it
-  does not, a stored HD block is 20480 and `mm_dart_parse` refuses a good
-  archive as truncated. The 1440K half that IS checked is the block-length
-  table, against `AUX301_BootDisk_Quadra.dart` — 72 entries, above.
+  **It is not makeable, and this entry used to say it was.** DART 1.5.3
+  runs under Mini vMac and cannot see the emulator's disks as drives —
+  `MFM Status error: -18` at every launch, Start dimmed, and no
+  file-to-file route offered because DART requires one side to be a real
+  drive. `ARCHAEOLOGY.md` has that run. So this one is findable only, and
+  `tools/find_dart.py` is the search.
 - **A UDF disc, refused by name on a machine.** `udf_disc.img` is
   recognised on the host and under qemu; nothing has put it in front of
   the panel, and no real UDF disc has been in front of anything here.
@@ -5689,3 +5683,78 @@ volumes were real and not merely mounted:
 fetched from Apple's floppy; no disc has been read through `CD File
 Access` on any machine, which is unchanged and recorded above. And no
 physical Macintosh has run any of it.
+
+## A stored DART block is 20960 bytes on a 1.4 MB disk too
+
+2026-09-19, on the Linux host. `MM_DART_BLOCK_BYTES` had been an
+assumption since the container was added, and it was the kind that looks
+as though it cannot be true: a stored block is forty sectors of 512 and
+then their forty tags of 12, and **a 1.4 MB floppy carries no tags on the
+platter**. If DART left the tag area out, a stored HD block would be
+20480 and `mm_dart_parse` would refuse a good archive as truncated.
+
+**Apple says it writes them anyway.** `DartIntf.h`, Ken McLeod, version
+1.5.3, describing the format "for READ-ONLY use":
+
+> DART™ reads data from a 3.5" disk in blocks of 20480 bytes … Each block
+> is read into a buffer capable of holding 20960 bytes. The remaining 480
+> bytes at the end of the buffer are filled with tag data (**or zeroed, if
+> tags are not supported**.)
+
+`DDBLOCKSIZE` is 20960 and there is no second value beside it. The
+document is the one `src/mm_dart.c`'s block-length rules already came
+from, by way of ciderpress2's notes.
+
+**And a real HD archive says the same thing in bytes**, which is the half
+that is a measurement rather than a citation.
+`fixtures/real/AUX301_BootDisk_Quadra.dart` is Apple's A/UX 3.0.1
+installation floppy: source type 16, 1440K, LZH, all seventy-two blocks
+compressed. Expanded — by MacExtract, which has the decoder this program
+deliberately has not — it comes to **1509268 bytes**, which is 148 + 72 ×
+20960 with nothing left over, and **the last 480 bytes of every one of
+the seventy-two blocks are zero**. A format that wrote no tag area for an
+HD disk could not produce either number.
+
+*The check is deep in the volume and not at byte 1024, which is decision
+45's rule.* An MDB sits at volume byte 1024 whatever the stride is, so it
+says nothing. Flattening at a 20960 stride and walking the result with
+`hfsutils` does:
+
+```
+Volume name is "Installation Boot Disk"
+Volume was created on Fri Mar 12 12:04:36 1993
+Volume has 112128 bytes free
+f  APPL/SASH    201459         0 Mar 12  1993 A/UX Installer Startup
+f  COFF/SASH      1232     19660 Mar 12  1993 boot_cd
+d          7 items               Feb 22  1993 System Folder
+```
+
+A catalog B-tree that reads at all is one whose stride was right across
+all seventy-two blocks, not just the first.
+
+**What is in the program is the fixture that makes it a test.**
+`dart_1440k_stored.dart` — 72 slots, a 148-byte header, source type 16,
+and 1509268 bytes, the same length the real archive expands to. It is
+read back against `hfs_1440k.img` block for block, and the tag areas are
+0xA5 rather than the zeroes a real HD archive carries, because a map that
+failed to step over noise fails loudly where one that stepped into zeroes
+might not.
+
+**And it was made to go red**, because the point of the fixture is the
+constant. `MM_DART_BLOCK_BYTES` set to 20480:
+
+```
+FAIL detect [tests/unit_detect.c:616] info.sectorSize: got 20480, want 20960
+FAIL geometry [tests/unit_detect.c:891] dart_1440k_stored.dart against hfs_1440k.img: block 40 differs
+950517 checks, 112 failures        (20480)
+950629 checks,   0 failures        (restored)
+```
+
+Block 40 is the first block past the first gap, which is where a wrong
+stride first has anywhere to go wrong.
+
+**What this does NOT say.** No DART anybody else wrote with method "not"
+has been read here, on any disk size. That is unchanged and is above: the
+container that mounts is still checked against a header this repository
+writes, and the block length is the one thing about it that is now
+Apple's.
