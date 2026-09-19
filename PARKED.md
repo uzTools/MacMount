@@ -216,3 +216,80 @@ whole receiver path are shared and are still here.
 M73. Under System 6 a cdev is a desk accessory's code in the system heap,
 so what a rebuild spends is spent at the 1 MB floor — decision 34 applies
 and it needs a run there before it is believed.
+
+### 2.33 Mounting a compressed DART — parked, and what the last piece costs
+
+An uncompressed DART mounts and always did: its blocks are in the file,
+so it compiles to one `VExtent` and the driver never learns the word.
+A compressed one cannot be addressed at any price — the byte is not in
+the file until something decodes it — so mounting one means the volume's
+bytes have to exist somewhere, and the only somewhere is a file. That
+file is **the shadow**, which is why this is here rather than in
+`OPEN_ITEMS.md`: the capability is one piece short of the parked write
+path rather than one piece short of nothing.
+
+*What is built.* `src/mm_dart_expand.c` walks the block table and turns
+an archive into the raw volume it stands for, **one block per call** —
+`mm_merge_step`'s shape, and for its reason: seventy-two blocks of
+twenty kilobytes on an 8 MHz 68000 is not a wait to sit through without
+a thermometer, and a caller that owns the loop can let the user stop.
+`MMDartExpand` is forty-one kilobytes of caller-owned memory, so it is
+never a stack local (decision 42) and never the driver's.
+
+*What it writes is the VOLUME and not the block*, which is decision 32
+arriving from the other side. The shadow is volume-indexed, so what goes
+into it is each block's 20480 data bytes and not the 20960 it occupies;
+the forty twelve-byte tags are dropped. That is not a loss — a raw 800K
+image has no tags either — and it has the property decision 32 already
+liked: **the mounted volume is a raw image whatever the archive was**, so
+the extent map over it is the identity and the container's own map is
+never consulted again.
+
+*What it is checked against is not a fixture.* `Studio8_Program.dart` is
+a real 1990 program disk, method 0, with ten stored blocks among forty,
+and `Studio8_Program.dart.data` beside it is what it stands for — made by
+the Python spike and then mounted on a real System 6.0.8 machine at the
+1 MB floor, where the Finder drew the application's own `BNDL` icons out
+of it. The engine reproduces it byte for byte, and what comes out
+detects as *Raw image, HFS, "Studio/8"*. Two mutations were run to make
+sure the oracle could say no: keeping the tags, and reading the block
+table in bytes rather than words. Both go red.
+
+*To reconnect, in the order it matters:*
+
+1. **§2.4 first.** This needs `mm_mac_shadow_create` and the
+   preallocation back — there is nothing to expand into until there is.
+   Everything in §2.4's list is a prerequisite, and its run at the 1 MB
+   floor is this one's too.
+2. The shadow is preallocated to **the volume's** size, which
+   `mm_dart_parse` states before a byte is read — so the refusal for a
+   machine without room is `kMMErrNoSpace` from `mm_dart_expand_begin`,
+   in front of the user, rather than a half-filled file.
+3. `mm_detect` goes on refusing by method; something has to stop it for
+   the archive the panel is about to expand, and the panel has to ask
+   first — this writes an 800K or 1.4 MB file and the user should say so.
+4. Decision 28 is the wall and is not addressed by any of this: a
+   scratch file is persistent state outliving a panel that remembers
+   nothing, so a crash leaves an orphan with nothing on the machine that
+   knows it is rubbish. Discarding at Unmount is what §2.4 already does
+   with the shadow, and the crash case is what is left.
+
+*And the one piece that is not ours to decide.* DART's "fast" method is
+a word-oriented RLE and is ours — `mm_dart_rle_expand`, written from the
+format description. Its "best" method is a modified Yoshizaki/Okumura
+LZHUF, there is no decoder for it here, and `mm_dart_expand_step`
+answers `kMMErrUnsupported` on the first block that needs one. **That is
+a licensing question before it is a technical one.** MacMount is under a
+permissive licence; the implementations within reach are not — MacExtract
+is LGPL-2.1-or-later precisely because its decoders transcribe
+XADMaster, and it says so in its own `NOTICE`. Writing one here from the
+published algorithm is possible and would want its own decision about
+provenance, which nobody has taken. Until then the engine reaches the
+method the real corpus has least of: both A/UX archives are "best" and
+`Studio8_Program` is "fast".
+
+*Cost, measured.* Nothing. `.MacMount` is **byte for byte identical** —
+same sha256 through the MacBinary wrapper — and both panels' code
+resources are identical too, because `--gc-sections` drops every byte of
+this: nothing in `mac/` names it. The panel's addressing margin
+(`OPEN_ITEMS.md` §2.32) is therefore unchanged as well.

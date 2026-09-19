@@ -2286,6 +2286,69 @@ MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
                             uint8_t *dst, uint32_t dstLen);
 
 /* ------------------------------------------------------------------ */
+/* DART expansion — PARKED, and reached by nothing                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A compressed DART turned into the raw volume it stands for, one block
+ * per call, so that it can be mounted out of a shadow file.
+ *
+ * NOTHING IN THE PROGRAM CALLS THIS.  Mounting a compressed archive
+ * needs somewhere for the volume's bytes to exist, and the only place
+ * they can go is a file — the shadow, whose wiring decision 36 removed.
+ * So this is the logic without the wiring, which is what `mm_shadow.c`
+ * and `mm_merge.c` already are; `PARKED.md` §2.33 has what reconnecting
+ * costs and `mm_detect` goes on refusing a compressed DART by method.
+ *
+ * WHERE IT MAY RUN is `mm_dart_rle_expand`'s rule and is not relaxed by
+ * being wrapped: at mount, in application context, into memory the
+ * caller allocated.  MMDartExpand is forty-one kilobytes and is
+ * therefore never a stack local (decision 42) and never the driver's.
+ *
+ * What it writes is the volume and not the block: the forty 12-byte tags
+ * at the end of each block are dropped, so the shadow holds a raw image
+ * whatever the archive was — decision 32, and the reason the expansion
+ * of a real archive equals the raw image beside it byte for byte.
+ */
+
+#define MM_DART_TABLE_OFFSET  4u     /* three fields, then the table     */
+#define MM_DART_TABLE_MAX     144u   /* 72 entries, the 1.4 MB table     */
+#define MM_DART_MAX_BLOCKS    72u
+
+typedef enum {
+    kMMDartExpandIdle = 0,
+    kMMDartExpandRun,
+    kMMDartExpandDone,
+    kMMDartExpandFailed
+} MMDartExpandState;
+
+typedef struct {
+    MMDartExpandState state;
+    MMDartHeader      hdr;
+    MMReader          src;
+    MMBlockIO         dst;
+    uint32_t          fileOffset;    /* the next block's bytes           */
+    uint32_t          volOffset;     /* where they land in the volume    */
+    uint32_t          blocksDone;    /* for a thermometer                */
+    uint16_t          next;
+    uint8_t           table[MM_DART_TABLE_MAX];
+    uint8_t           in[MM_DART_BLOCK_BYTES];
+    uint8_t           out[MM_DART_BLOCK_BYTES];
+} MMDartExpand;
+
+/* dst is the shadow, preallocated to the volume's size: this refuses
+   with kMMErrNoSpace rather than discovering it half way through. */
+MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
+                              const MMDartHeader *hdr, const MMBlockIO *dst);
+
+/* One block per call, so the caller keeps the machine — mm_merge_step's
+   shape.  kMMErrUnsupported is the "best" method, which has no decoder
+   here. */
+MMStatus mm_dart_expand_step(MMDartExpand *x);
+
+int      mm_dart_expand_done(const MMDartExpand *x);
+
+/* ------------------------------------------------------------------ */
 /* MacBinary                                                           */
 /* ------------------------------------------------------------------ */
 

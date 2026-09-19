@@ -229,7 +229,12 @@ something decodes it, the map has no decode step, and the buffer a
 decoder needs cannot be allocated in driver context. Expanding to a
 scratch file was considered and refused — it is persistent state
 outliving a panel that remembers nothing (decision 28), and unpacking an
-archive is **MacExtract**'s job, not this program's.
+archive is **MacExtract**'s job, not this program's. *The engine for that
+expansion exists and is PARKED with the shadow file it writes into
+(`PARKED.md` §2.33): the refusal above is what ships, nothing calls it,
+and the `DRVR` is byte for byte unchanged. It is not a decision reversed
+— do not wire it up without reversing decision 28 first, and do not
+delete it as contradicting this paragraph.*
 
 A **mixed-mode disc** is in scope as its data track, and the way in is the
 `.cue` sheet: the user picks it, it names its image, and it says where the

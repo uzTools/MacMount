@@ -1,0 +1,185 @@
+/*
+ * mm_dart_expand.c — a compressed DART turned into the raw volume it
+ * stands for, one block per call.
+ *
+ * PARKED, AND NOTHING REACHES IT.  This is the engine behind mounting a
+ * compressed DART, and mounting one needs somewhere for the volume's
+ * bytes to exist: the shadow file, which decision 36 wired out of the
+ * driver and the panel.  So this is built and tested and called by
+ * nothing, exactly as `mm_shadow.c` and `mm_merge.c` are, and
+ * `PARKED.md` §2.33 says what reconnecting it costs.  `mm_detect` still
+ * refuses a compressed DART by name and by method.
+ *
+ * WHAT IT PRODUCES IS A RAW IMAGE OF THE VOLUME, which is decision 32
+ * arriving from the other side.  The shadow is volume-indexed — "virtual
+ * block N lives at block N of the shadow" can only mean the volume's
+ * block N, because the driver addresses volume bytes and nothing else —
+ * so what goes into it is the 20480 data bytes of each block and not the
+ * 20960 the block occupies.  The forty twelve-byte tags are dropped, and
+ * that is not a loss: a raw 800K floppy image has no tags either, which
+ * is why the expansion of a real archive is byte for byte the raw image
+ * beside it (`fixtures/real/Studio8_Program.dart.data`).
+ *
+ * So the mounted volume is a raw image whatever the archive was, and the
+ * extent map over it is the identity — one extent, no gap term.  The
+ * container's own map is not consulted again after the expansion, which
+ * is the same property that makes merge-to-a-copy produce a raw image.
+ *
+ * ONE BLOCK PER CALL, which is `mm_merge_step`'s shape and for the same
+ * reason: the caller keeps control of the machine.  Seventy-two blocks
+ * of twenty kilobytes on an 8 MHz 68000 is not a modal wait anybody
+ * should be asked to sit through without being told what is happening,
+ * and a caller that owns the loop can draw a thermometer and let the
+ * user stop.
+ *
+ * WHAT IS EXACT, because a codec is where decision 19 arrives next.  A
+ * block consumes exactly its table entry and produces exactly
+ * MM_DART_BLOCK_BYTES, or it is refused; the archive is consumed to its
+ * last byte, or it is refused.  A partial expansion would fill the
+ * shadow with a volume that mounts, lists its directory and reads
+ * rubbish past the first block that went wrong — which is the failure
+ * every other check in this program exists to make impossible.
+ *
+ * THE CODEC SEAM IS ONE SWITCH, and one of its two arms is empty.  DART
+ * writes "fast" as a word-oriented RLE, which is ours
+ * (`mm_dart_rle_expand`), and "best" as a modified Yoshizaki/Okumura
+ * LZHUF, which is not here: `kMMErrUnsupported`, named by block.  That
+ * is a licensing question rather than a technical one and `PARKED.md`
+ * §2.33 states it.
+ */
+
+#include "macmount.h"
+#include "mm_bytes.h"
+
+static MMStatus expand_read(const MMReader *src, uint32_t off,
+                            uint8_t *buf, uint32_t len)
+{
+    if (!src->read)
+        return kMMErrParam;
+    if (off > src->size || len > src->size - off)
+        return kMMErrTruncated;
+    return src->read(src->ctx, off, buf, len);
+}
+
+MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
+                              const MMDartHeader *hdr, const MMBlockIO *dst)
+{
+    uint32_t tableBytes;
+    MMStatus st;
+
+    if (!x || !src || !hdr || !dst)
+        return kMMErrParam;
+
+    mm_zero(x, (uint32_t)sizeof(*x));
+
+    if (hdr->blocks == 0u || hdr->blocks > MM_DART_MAX_BLOCKS)
+        return kMMErrCorrupt;
+    if (hdr->headerBytes < MM_DART_TABLE_OFFSET)
+        return kMMErrCorrupt;
+
+    tableBytes = (uint32_t)hdr->headerBytes - MM_DART_TABLE_OFFSET;
+    if (tableBytes > (uint32_t)sizeof(x->table))
+        return kMMErrCorrupt;
+
+    /* The shadow has to be able to hold the whole volume before a byte
+       of it is written.  Decision 7's preallocation is what makes that
+       knowable in advance rather than discovered half way through. */
+    if (!dst->write || dst->size < hdr->volumeBytes)
+        return kMMErrNoSpace;
+
+    st = expand_read(src, MM_DART_TABLE_OFFSET, x->table, tableBytes);
+    if (st != kMMOk)
+        return st;
+
+    x->hdr        = *hdr;
+    x->src        = *src;
+    x->dst        = *dst;
+    x->fileOffset = hdr->headerBytes;
+    x->state      = kMMDartExpandRun;
+    return kMMOk;
+}
+
+MMStatus mm_dart_expand_step(MMDartExpand *x)
+{
+    uint32_t entry, srcBytes = 0u, volBytes;
+    MMStatus st;
+
+    if (!x)
+        return kMMErrParam;
+    if (x->state != kMMDartExpandRun)
+        return (x->state == kMMDartExpandDone) ? kMMOk : kMMErrParam;
+
+    entry = mm_be16(x->table + 2u * (uint32_t)x->next);
+
+    if (entry == MM_DART_STORED || entry == MM_DART_BLOCK_BYTES) {
+        /* Stored inside a compressed archive, which is the ordinary case
+           rather than an oddity: a block that did not shrink is written
+           whole, and the real sample has ten of them among forty. */
+        srcBytes = MM_DART_BLOCK_BYTES;
+        st = expand_read(&x->src, x->fileOffset, x->out, srcBytes);
+    } else if (entry == 0u) {
+        /* A zero entry inside the disk is a table that stops early, and
+           a volume with a hole in it is what this whole file is against. */
+        st = kMMErrCorrupt;
+    } else if (x->hdr.compression == (uint8_t)kMMDartFast) {
+        /* Words, not bytes — ARCHAEOLOGY.md, and the unit that does not
+           generalise to the other method. */
+        srcBytes = entry * 2u;
+        st = expand_read(&x->src, x->fileOffset, x->in, srcBytes);
+        if (st == kMMOk)
+            st = mm_dart_rle_expand(x->in, srcBytes, x->out,
+                                    MM_DART_BLOCK_BYTES);
+    } else if (x->hdr.compression == (uint8_t)kMMDartBest) {
+        /* The decoder that is not here.  Named by method, not by
+           "compressed", because the other method expands. */
+        st = kMMErrUnsupported;
+    } else {
+        /* Compression "not", and an entry that is not a stored block:
+           the header and the table contradict each other. */
+        st = kMMErrCorrupt;
+    }
+
+    if (st != kMMOk) {
+        x->state = kMMDartExpandFailed;
+        return st;
+    }
+
+    /* Only the data half goes to the shadow.  The tags are the bytes a
+       raw image does not have. */
+    volBytes = MM_DART_BLOCK_DATA;
+    if (volBytes > x->hdr.volumeBytes - x->volOffset)
+        volBytes = x->hdr.volumeBytes - x->volOffset;
+
+    st = x->dst.write(x->dst.ctx, x->volOffset, x->out, volBytes);
+    if (st != kMMOk) {
+        x->state = kMMDartExpandFailed;
+        return st;
+    }
+
+    x->fileOffset += srcBytes;
+    x->volOffset  += volBytes;
+    x->next++;
+    x->blocksDone++;
+
+    if (x->next >= x->hdr.blocks) {
+        /* Both ends, and the second one is the archive rather than the
+           block: a file with bytes left over is not the file the table
+           describes, and one that ran short would already have been
+           refused by expand_read. */
+        if (x->fileOffset != x->src.size) {
+            x->state = kMMDartExpandFailed;
+            return kMMErrCorrupt;
+        }
+        if (x->volOffset != x->hdr.volumeBytes) {
+            x->state = kMMDartExpandFailed;
+            return kMMErrCorrupt;
+        }
+        x->state = kMMDartExpandDone;
+    }
+    return kMMOk;
+}
+
+int mm_dart_expand_done(const MMDartExpand *x)
+{
+    return x && x->state == kMMDartExpandDone;
+}

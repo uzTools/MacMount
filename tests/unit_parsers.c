@@ -2341,3 +2341,169 @@ void test_cue_toc(void)
         }
     }
 }
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * THE EXPANSION ENGINE, WHICH NOTHING IN THE PROGRAM CALLS.  A
+ * compressed DART turned into the raw volume it stands for, one block
+ * per call, so that it can be mounted out of a shadow file — and the
+ * shadow's wiring is what decision 36 took out, so this is logic without
+ * a caller exactly as mm_shadow.c and mm_merge.c are (`PARKED.md` §2.33).
+ *
+ * The oracle is the archive nobody here wrote and the raw image beside
+ * it: fixtures/real/Studio8_Program.dart is method 0 with ten stored
+ * blocks among forty, and Studio8_Program.dart.data is what it stands
+ * for — produced by the Python spike, and mounted on a real System 6.0.8
+ * machine at the 1 MB floor, where the Finder drew the application's own
+ * BNDL icons out of it (`ARCHAEOLOGY.md`).  So a byte-for-byte match is
+ * against something two independent things already agreed about.
+ *
+ * What the engine adds over the codec is the WALK: the table read in
+ * words, stored blocks taken whole, the tags dropped because a shadow
+ * holds a raw image of the VOLUME (decision 32), and both ends exact.
+ */
+void test_dart_expand(void)
+{
+    MMDartExpand *x;
+    MMDartHeader  h;
+    uint8_t      *raw, *golden, *volume;
+    uint32_t      len, glen, steps;
+    MemImage      img;
+    MemFile       shadowFile;
+    MMReader      rd;
+    MMBlockIO     io;
+
+    if (!fixture_exists("real/Studio8_Program.dart")
+        || !fixture_exists("real/Studio8_Program.dart.data"))
+        return;
+
+    raw = fixture_load("real/Studio8_Program.dart", &len);
+    golden = fixture_load("real/Studio8_Program.dart.data", &glen);
+    x = (MMDartExpand *)malloc(sizeof(*x));
+    volume = (uint8_t *)malloc(glen ? glen : 1u);
+    if (!raw || !golden || !x || !volume) {
+        free(raw); free(golden); free(x); free(volume);
+        return;
+    }
+    memset(volume, 0xEE, glen);
+
+    CHECK_EQ(mm_dart_parse(raw, len, len, &h), kMMOk);
+    CHECK_EQ(h.compression, (uint8_t)kMMDartFast);
+    CHECK_EQ(h.blocks, 40);
+    CHECK_EQ(h.allStored, 0);
+    CHECK_EQ(h.volumeBytes, glen);
+
+    img.data = raw; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+    shadowFile.data = volume; shadowFile.len = glen;
+    memfile_blockio(&shadowFile, &io);
+
+    CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
+
+    /* One block per call, and the count is bounded by the header rather
+       than by the loop running out of patience: a step that stopped
+       advancing would hang a panel, so the test would hang too. */
+    for (steps = 0; steps <= MM_DART_MAX_BLOCKS; steps++) {
+        if (mm_dart_expand_done(x))
+            break;
+        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
+    }
+    CHECK(mm_dart_expand_done(x));
+    CHECK_EQ(x->blocksDone, 40u);
+    CHECK_EQ(steps, 40u);
+
+    /* The whole volume, byte for byte.  A map that kept the tags, or a
+       table read in bytes, or a stored block taken as compressed, all
+       produce the right NUMBER of bytes and the wrong ones. */
+    CHECK(memcmp(volume, golden, glen) == 0);
+
+    /* And what came out is a thing this program would mount: the same
+       raw HFS image the golden is, detected rather than asserted. */
+    {
+        MMImageInfo   info;
+        MMDetectWork *work = (MMDetectWork *)malloc(sizeof(*work));
+        uint8_t      *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+        MemImage      vimg;
+        MMReader      vrd;
+
+        if (work && scratch) {
+            vimg.data = volume; vimg.len = glen; vimg.reads = 0;
+            mem_reader(&vimg, &vrd);
+            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &info),
+                     kMMOk);
+            CHECK_EQ(info.container, kMMContainerRaw);
+            CHECK_EQ(info.fs, kMMFSHFS);
+            CHECK_STR(info.volName, "Studio/8");
+        }
+        free(work); free(scratch);
+    }
+
+    /* ---- A shadow too small is refused before a byte is written. ---- */
+    {
+        MMDartExpand *y = (MMDartExpand *)malloc(sizeof(*y));
+        MemFile       small;
+        MMBlockIO     smallIO;
+
+        if (y) {
+            small.data = volume; small.len = glen - 1u;
+            memfile_blockio(&small, &smallIO);
+            CHECK_EQ(mm_dart_expand_begin(y, &rd, &h, &smallIO),
+                     kMMErrNoSpace);
+            free(y);
+        }
+    }
+
+    free(raw); free(golden); free(x); free(volume);
+}
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * THE METHOD THAT HAS NO DECODER, refused by the engine as it is refused
+ * by detection: "best" is a modified Yoshizaki/Okumura LZHUF and there is
+ * none here.  kMMErrUnsupported and not kMMErrCorrupt, because the
+ * archive is fine and it is this program that cannot read it — the same
+ * distinction the panel's refusal draws.
+ */
+void test_dart_expand_lzh(void)
+{
+    MMDartExpand *x;
+    MMDartHeader  h;
+    uint8_t      *raw, *volume;
+    uint32_t      len;
+    MemImage      img;
+    MemFile       shadowFile;
+    MMReader      rd;
+    MMBlockIO     io;
+
+    if (!fixture_exists("real/AUX301_ReadMe_MacSE.dart"))
+        return;
+
+    raw = fixture_load("real/AUX301_ReadMe_MacSE.dart", &len);
+    x = (MMDartExpand *)malloc(sizeof(*x));
+    if (!raw || !x) {
+        free(raw); free(x);
+        return;
+    }
+
+    CHECK_EQ(mm_dart_parse(raw, len, len, &h), kMMOk);
+    CHECK_EQ(h.compression, (uint8_t)kMMDartBest);
+
+    volume = (uint8_t *)malloc(h.volumeBytes);
+    if (volume) {
+        img.data = raw; img.len = len; img.reads = 0;
+        mem_reader(&img, &rd);
+        shadowFile.data = volume; shadowFile.len = h.volumeBytes;
+        memfile_blockio(&shadowFile, &io);
+
+        /* It begins: the table is readable and the shadow is big enough,
+           and what fails is the first block rather than the archive. */
+        CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
+        CHECK_EQ(mm_dart_expand_step(x), kMMErrUnsupported);
+        CHECK(!mm_dart_expand_done(x));
+        CHECK_EQ(x->blocksDone, 0u);
+        free(volume);
+    }
+    free(raw); free(x);
+}

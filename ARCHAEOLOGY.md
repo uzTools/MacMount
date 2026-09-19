@@ -160,17 +160,25 @@ on **System 6.0.8 at the 1 MB floor**, and the Finder drew the
 application's own `BNDL` icons — which it could only do by reading
 resources back through the driver.
 
-**None of that is in MacMount, and the decoder is why.** The spike proved
-the format, not a feature: mounting a compressed DART needs the volume's
-bytes to exist somewhere, and the only place they can go is a file. That
-was worked out in full — expand at Mount into a preallocated file, mount
-it read-only, discard at Unmount, with `PBHGetVInfo` gating on the exact
-size the header states — and refused. A scratch file is persistent state
-outliving a panel that remembers nothing (decision 28), so a crash leaves
-an 800K orphan with nothing on the machine that knows it is rubbish; it
-needs a hard disk the floor may not have; and unpacking an archive is
-**MacExtract**'s job. What survived into the program is the half that
-needs no decoder at all.
+**None of that was in MacMount, and the decoder is why.** The spike
+proved the format, not a feature: mounting a compressed DART needs the
+volume's bytes to exist somewhere, and the only place they can go is a
+file. That was worked out in full — expand at Mount into a preallocated
+file, mount it read-only, discard at Unmount, with `PBHGetVInfo` gating
+on the exact size the header states — and refused. A scratch file is
+persistent state outliving a panel that remembers nothing (decision 28),
+so a crash leaves an 800K orphan with nothing on the machine that knows
+it is rubbish; it needs a hard disk the floor may not have; and unpacking
+an archive is **MacExtract**'s job. What shipped is the half that needs
+no decoder at all.
+
+*And the other half is here now, parked.* The RLE codec became
+`src/mm_dart_rle.c` and the walk around it `src/mm_dart_expand.c`, which
+turns an archive into the raw volume it stands for, one block per call,
+into the file that preallocated shadow already is. **Nothing calls
+either**, the shipping refusal is unchanged, and `.MacMount` is byte for
+byte what it was — `PARKED.md` §2.33 is the entry, and the paragraph
+above is still why it is parked rather than wired.
 
 ### Making a "best"-mode archive with Apple's DART, and the wall that stopped it
 

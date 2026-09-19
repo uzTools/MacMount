@@ -243,6 +243,8 @@ static const struct TestCase kTests[] = {
     { "dc42",       test_dc42       },
     { "dart",       test_dart       },
     { "dartrle",    test_dart_rle   },
+    { "dartexp",    test_dart_expand },
+    { "dartlzh",    test_dart_expand_lzh },
     { "macbinary",  test_macbinary  },
     { "apm",        test_apm        },
     { "cue",        test_cue         },

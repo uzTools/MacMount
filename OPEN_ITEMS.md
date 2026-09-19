@@ -123,11 +123,21 @@ anybody noticing.
 
   **WHERE A DECODER WOULD GO, because "not yet" is a different
   statement from "never" and the difference is worth being precise
-  about.** Nothing here is foreclosed and nothing is prepared: no hook
-  is left in the driver, deliberately, because decision 36 measured what
-  unreachable machinery costs — 3280 bytes of a System 6 system heap,
-  for the write path, and a `DRVR` is loaded into that heap whether or
-  not anything reaches its code.
+  about.** Nothing here is foreclosed and **no hook is left in the
+  driver**, deliberately, because decision 36 measured what unreachable
+  machinery costs — 3280 bytes of a System 6 system heap, for the write
+  path, and a `DRVR` is loaded into that heap whether or not anything
+  reaches its code.
+
+  *That is about decoding ON THE READ PATH, which is the route described
+  below and is still nobody's.* The other route — expand once, at mount,
+  into a file, and then serve a raw volume that needs no decoder at all —
+  is built for DART and parked with the shadow it writes into
+  (`PARKED.md` §2.33). It costs the driver nothing, measured: the `DRVR`
+  is byte for byte what it was, because nothing in `mac/` names it and
+  `--gc-sections` drops the lot. Which of the two routes a compressed
+  NDIF or UDIF would take is open; the shipping refusals are unchanged
+  for all three.
 
   *The shape already exists one layer down, and decision 44 is what put
   it there.* A fill extent is an extent whose bytes are not read but
@@ -181,6 +191,13 @@ anybody noticing.
   scratch file was measured, worked, and was refused — it is persistent
   state outliving a panel that remembers nothing (decision 28), and
   unpacking an archive belongs to **MacExtract**.
+
+  *The engine for it exists now and is PARKED*, because the scratch file
+  it writes into is the shadow and the shadow is parked (`PARKED.md`
+  §2.33). The refusal above is unchanged and so is the shipping program:
+  what is built is the walk and the "fast" codec, reaching nothing, and
+  the sentence a user gets is still "DART: RLE-compressed, cannot be
+  mounted".
 
 - **CD image containers authored elsewhere** — `.cdi`, `.mdf`/`.mds`,
   `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could
