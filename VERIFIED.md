@@ -5815,6 +5815,15 @@ where the Finder put it: 1 item, 7K in disk, 778K available, its
 `Read Me` inside. `build/vmac512w/panel-sys4-24-all-on-desktop.png` and
 `-26-last-volume-window.png`.
 
+**And the drag sender runs there too**, which matters because this tier
+was built for it and has just had its default size halved under it:
+`panel.py --system 4 --drop` at 512 KB places two icons in a window,
+drags one onto the panel with two trap patches and no Drag Manager, and
+mounts the row the drag made — `open -32 5`, `loaded 1 0`, `mount 7
+1600` in the ring, twenty-three photographs in `build/vmac512drop/`.
+`--mem 1M` is still how to repeat the offsets in `MACOS-NOTES.md`, which
+were measured there.
+
 **What the floor cannot say yet** is that a file's own BYTES came off one
 of those volumes: the drag that copies the `Read Me` onto the boot disk
 does nothing on System 4.1, at 512 KB and at 1 MB alike. It is therefore
