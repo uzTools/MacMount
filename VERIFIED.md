@@ -5837,9 +5837,10 @@ know any of that.
 *Opened rather than copied, and the fixture is what decides which.* The
 gesture the wall run uses — drag the file onto the boot disk, read it
 back on the host — does nothing on System 4.1, at 512 KB and at 1 MB
-alike, so it is the Finder or the harness rather than the machine
-(`OPEN_ITEMS.md` §2.34). A double-click has no drag in it at all, and it
-needs only a file whose creator the boot disk has an application for:
+alike, so it is the Finder or the harness rather than the machine;
+`copy_off_last` in `tools/vmac/panel.py` carries what was measured. A
+double-click has no drag in it at all, and it needs only a file whose
+creator the boot disk has an application for:
 `fixtures/mfs_400k.img` carries creator `ttxt`, where the HFS
 fixtures carry creator `UNIX`, which nothing on any System disk here
 claims.

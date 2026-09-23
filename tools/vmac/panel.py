@@ -1945,6 +1945,28 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         read it off the disk image afterwards and compare it with the
         image the volume was mounted from. Every image carries its own
         sentence, so what lands says WHICH volume it came out of.
+
+        **THIS DOES NOT WORK ON SYSTEM 4.1 and the reason is not known.**
+        The press lands on the icon (it goes selected), the boot volume
+        inverts while the button is down — a drop highlight, so that
+        Finder is tracking a drag and would accept it — and after the
+        release nothing has been copied, with no alert and no error. The
+        same run at 1 MB behaves identically, so it is Finder 5.5 or the
+        way this makes the gesture, and not the machine.
+
+        It is a defect in here rather than a gap in MacMount: what the
+        step exists to prove — that a file's own bytes come through the
+        map — is proved at the floor by `--read-file`, which opens the
+        document with an application and photographs the sentence.
+
+        Worth trying, in order, by whoever meets this next: a slower drag
+        (press, pause, a few small steps before the long ones, a hold
+        before the release); the drop into an open WINDOW of the boot
+        volume rather than onto its icon; and the driver's log read back
+        across the gesture, which is the one thing that would say whether
+        the Finder ever asked .MacMount for a byte — the wall sequence
+        ends in a shutdown with no log step, so that needs the sequence
+        changed before it can be asked.
         """
         where = read_me_point(system, len(rows))
         mac.drag(where[0], where[1],
@@ -4484,8 +4506,10 @@ def main():
                 "panel: nothing called `Read Me` reached the boot disk.  "
                 "The drag from the mounted volume's window to the boot "
                 "volume's icon did not copy anything — on System 4.1 it "
-                "does not, at 512 KB and at 1 MB alike (OPEN_ITEMS.md "
-                "part 2), so a 4.1 run cannot make this claim yet.")
+                "never does, at 512 KB and at 1 MB alike, which is a "
+                "defect in this file rather than in MacMount: see "
+                "copy_off_last, and use --read-file to ask the same "
+                "question with no drag in it.")
         print("panel: the boot disk's `Read Me` is %d bytes, %r"
               % (len(got), got[:64]))
 

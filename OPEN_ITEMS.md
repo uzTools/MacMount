@@ -410,50 +410,6 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.34 One Finder will not copy a file off a mounted volume for the harness
-
-`panel.py --wall`'s last step drags the `Read Me` out of a mounted
-volume's window and onto the boot disk, and the host reads it back off
-the disk image afterwards. On System 4.1 nothing is copied: the Finder
-highlights the boot volume while the button is down — so it is tracking
-a drag and would accept the drop — and after the release the file is not
-there. No alert, no error.
-
-**It is not the floor, and it is not what the floor needed it for.** The
-same run at 1 MB on the same System behaves identically, so whatever
-this is belongs to Finder 5.5 or to the way the harness makes the
-gesture rather than to the machine having half the memory. And the
-question the step exists to answer — whether a file's own bytes come
-through the map rather than just its catalog entry — **is answered at
-the floor by another route**: `panel.py --read-file` opens the document
-with TeachText and photographs the sentence (`VERIFIED.md`). So what is
-left here is a gesture the harness cannot make on one tier, not a claim
-the floor cannot support.
-
-**The System 6 control is what makes it a comparison.** It copies, from
-the same pixel at the same number of mounted volumes, and the host reads
-**27 bytes, `MacMount 800K HFS fixture.`** back. It did not at first:
-the coordinate had been measured with thirty-six volumes mounted and the
-window moves with the count, so every five-image run had been dragging
-from twenty pixels above the icon.
-
-*It fails loudly now, which it did not before.* The step could not fail
-— a copy leaves the original in the window, so a drag that landed
-nowhere photographed exactly like one that worked, and three runs
-reported a copy nobody had made. `read_file` in `tools/vmac/hfsvol.py`
-reads the boot volume afterwards and the run stops if the file is not
-there (decision 24). The first thing it caught was System 6's own
-coordinate.
-
-**What would close it:** find out what Finder 5.5 wants. In order — a
-slower drag (the press, a pause, a few small steps before the long ones,
-a hold before the release); the drop into an open WINDOW of the boot
-volume rather than onto its icon; and the driver's log read back across
-the gesture, which is the one thing that would say whether the Finder
-ever asked `.MacMount` for a byte. The wall sequence ends in a shutdown
-with no log step, so that last one needs the sequence changed before it
-can be asked.
-
 ### 2.32 The panel has 1827 bytes of addressing range and no layout left
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a

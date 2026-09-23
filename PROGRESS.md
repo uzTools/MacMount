@@ -4867,11 +4867,13 @@ Copy 4.2 image in the slot that freed; `--wall` with five images puts
 five volumes on the desktop at once and opens the last one, which lists
 its file with its size and its free space. `VERIFIED.md` has both tables.
 
-**One gesture on that tier does not work, and it is not the floor.** The
-`--wall` run's last step drags a file off the mounted volume onto the
-boot disk. On System 4.1 the Finder highlights the destination and
-copies nothing — and does the same at 1 MB, so it belongs to Finder 5.5
-or to the gesture rather than to the memory. `OPEN_ITEMS.md` §2.34.
+**One gesture in the HARNESS does not work there, and it is not the
+floor.** The `--wall` run's last step drags a file off the mounted
+volume onto the boot disk. On System 4.1 the Finder highlights the
+destination and copies nothing — and does the same at 1 MB, so it
+belongs to Finder 5.5 or to how the harness makes the gesture rather
+than to the memory. What was measured is beside the step it belongs to,
+in `tools/vmac/panel.py`.
 
 **So the data fork was asked for by a route with no drag in it**, which
 is `panel.py --read-file`: TeachText opens the `Read Me` inside the
