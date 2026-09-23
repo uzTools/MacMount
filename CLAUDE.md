@@ -10,6 +10,17 @@ hardest edge case.** Support for System 7, Mac OS 8 and 9.2.2 is later
 polish on the same codebase. Design decisions are settled in favour of the
 Plus whenever they conflict.
 
+**The FLOOR is lower than the target and is not the same thing: 512 KB
+under System 4.1**, which is a Macintosh 512Ke. The target is what the
+program is designed for; the floor is the smallest machine it must still
+run on, and it is what a budget decision (34, 40, 42) is measured
+against. **System 4.1 is where the floor stops, and the reason is the
+cdev:** a System 3.0 System file has not one occurrence of `cdev` in it
+and its Control Panel is a single desk accessory, so the panel has no
+form there — measured on the disks, not assumed. Reaching System 3.0
+would take an application front end, which is a second interface and
+decision 12.
+
 The product value is **not** filling a technical gap on modern Classic
 systems — Disk Copy 6.3.3, Toast, ShrinkWrap and Virtual CD/DVD-ROM
 Utility already cover Mac OS 8/9. The value is that a user with five
@@ -62,8 +73,8 @@ its build input, not the reverse.
 
 ## Why the constraints are unusual
 
-- **Target floor is a 68000 with 1–4 MB RAM.** No MMU, no FPU, no 64-bit
-  types.
+- **Target floor is a 68000 with 512 KB–4 MB RAM.** No MMU, no FPU, no
+  64-bit types.
 - **The 68000 raises an address error on misaligned word/long access.**
   All binary parsing must be byte-wise. No struct overlays on file data,
   ever.
@@ -86,8 +97,8 @@ System 6 to Mac OS 9.
 
 | Layer | Varies? | Notes |
 |---|---|---|
-| Interface | implementation only | A `cdev` everywhere, System 6 through 9.2.2 — settled. Setting the machine up is a separate application (decision 43), so the panel is for mounting and nothing else. Under System 6 without MultiFinder, launching an application quits the current one, so a cdev is the only viable form; from System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. One rectangle starting at x=87 serves System 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, in `VERIFIED.md`. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of loaded images, one row each, with Unload and Mount, and what the state actually is. How many may be mounted at once is the machine's answer rather than ours — decision 40. |
-| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and which the **UzTools Installer** carries (decision 43). No source of ours in this program for it, and it is not built, shipped or versioned with it. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at the 1 MB floor — Apple's Foreign File Access, or **CD File Access**, a sibling the **UzTools Installer** carries and which displaces Apple's three (decision 43). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
+| Interface | implementation only | A `cdev` everywhere, System 4.1 through 9.2.2 — settled, and the floor is where it is because System 3.0 has no cdev mechanism at all. Setting the machine up is a separate application (decision 43), so the panel is for mounting and nothing else. Under System 6 without MultiFinder, launching an application quits the current one, so a cdev is the only viable form; from System 7 on, a control panel opens in its own window sized by the cdev, so the System 6 layout carries forward. One rectangle starting at x=87 serves System 4.1, 6, 7, 7.5, 8.1 and 9.2.2 — four measured origins, in `VERIFIED.md`, 4.1 sharing System 6's. Design for the System 6 panel rectangle; never the reverse. Scope it as a settings and management panel: a **list** of loaded images, one row each, with Unload and Mount, and what the state actually is. How many may be mounted at once is the machine's answer rather than ours — decision 40. |
+| File system | yes | The volume INSIDE an image. HFS is free (in ROM) and so is **MFS**, with no code of ours added for it. MFS was the one thing that did not survive the climb — Apple removed it after System 7, so Mac OS 8.1 refuses it — and what closes that is **MFS File Access**, a sibling repository: an extension for Apple's File System Manager, which the panel names when a mount is refused and which the **UzTools Installer** carries (decision 43). No source of ours in this program for it, and it is not built, shipped or versioned with it. ISO 9660 and **High Sierra** go through an external file system, settled and run on our synthetic drive queue entry on a Macintosh Plus at 1 MB — Apple's Foreign File Access, or **CD File Access**, a sibling the **UzTools Installer** carries and which displaces Apple's three (decision 43). Either is in front of us and neither is ours to be: the "write our own external file system" fallback is cancelled, and a sibling repository is not this repository. |
 | Virtual volume | **no** | `DRVR` + drive queue entry + `PBMountVol`. A 68K `DRVR` runs everywhere, including under Mac OS 9.2.2's own 68K emulator on a G4 — measured, not claimed. No native PPC driver: mounting is I/O-bound. |
 | Image file access | yes | Extent capture at mount time, then asynchronous reads issued to the host disk's driver via the Device Manager at absolute block addresses. Where the file's bytes are comes from the File Manager's control blocks where those can be read and from the host volume's own catalog where they cannot, which is Mac OS 9 — one question, two routes, chosen by asking the machine (decision 37). The host volume may be HFS or HFS+ (decision 38). Writes go through the same map — synchronously — and never to the image; the shadow file they went to is **parked** (decision 36). |
 | Container parser | **no** | Pure C, no Toolbox calls, fully testable on Linux. |
@@ -655,7 +666,7 @@ and what tells you when a new situation is the same shape.
     write path cost about eight kilobytes across the driver, the mac layer
     and the panel — and on a System 6 machine that is *system heap*, fixed
     at boot and not growing with RAM. `.MacMount` stopped installing at
-    the 1 MB floor with the Finder resident, and the panel said
+    1 MB with the Finder resident, and the panel said
     `memFullErr` with no driver behind it. Constants paid for it, and the
     choice of which is the decision: `MM_MAX_EXTENTS`,
     `MM_DRVR_BOUNCE_BYTES` and a presence bitmap were all cut, read-ahead
@@ -667,6 +678,13 @@ and what tells you when a new situation is the same shape.
     **The rule: anything that grows a resident structure gets a run at the
     floor before it is believed.** It fails intermittently before it fails
     reliably, because it is heap fragmentation as much as exhaustion.
+
+    *Which machine that is has moved down, and the rule has not.* The
+    measurements above were taken at 1 MB under System 6.0.8, which was
+    the floor when they were made and is the primary target now; the
+    floor is 512 KB under System 4.1. Where the two disagree the smaller
+    one is the floor, and a run at 1 MB is no longer the run this rule
+    asks for.
 35. **The read-only status is the image file's own locked bit, and the
     system owns it.** Decisions 1 and 3 described a preference the panel
     held for the length of a mount. What replaced it is smaller and harder
@@ -903,14 +921,22 @@ and what tells you when a new situation is the same shape.
     to a G4, not scaled by the System and not scaled by RAM. A bigger
     machine could afford more and the gate would hand it over — and
     finding out how many would be a second capacity to test on every
-    tier, in service of a case nobody has. Eight is what the floor grants
-    and feeds, which makes it the number that has been *run* rather than
-    the number some larger machine would tolerate; uniformity of use is
-    the product, and that is as true of how many volumes a user gets as
-    of what the panel looks like. What still varies is what a SMALL
-    machine gets, because the gate comes down where the block will not
-    allocate. Asking the machine decides how far *down* to go, never how
-    far up.
+    tier, in service of a case nobody has. Eight is what the primary
+    target grants and feeds — System 6.0.8 at 1 MB — which makes it the
+    number that has been *run* rather than the number some larger machine
+    would tolerate; uniformity of use is the product, and that is as true
+    of how many volumes a user gets as of what the panel looks like. What
+    still varies is what a SMALL machine gets, because the gate comes
+    down where the block will not allocate. Asking the machine decides
+    how far *down* to go, never how far up.
+
+    *And the FLOOR is where it comes down, which is this paragraph's own
+    prediction arriving.* System 4.1 at 512 KB answers **five**, out of
+    the driver's own ring — `open -32 5` — and feeds all five: five
+    volumes on the desktop at once and the last one opened and read.
+    Half the RAM of the primary target and three slots fewer, with **not
+    one constant changed** to get there, which is the whole of why the
+    capacity is asked for rather than stated.
 41. **The list of LOADED images outlives a visit, and the session is what
     holds it. Nothing displayed is remembered — every row is captured
     again before it is drawn.**
@@ -1348,10 +1374,14 @@ Everything through milestone M60 is done. **Do not re-plan or re-do any of
 it.** This file does not track state; `VERIFIED.md` is what to believe.
 Enough orientation to stop a cold session rebuilding something:
 
-- **It mounts, on five systems, with no code selected by version** —
-  System 6.0.8, 7.0.1 and 7.5.3 on a Macintosh Plus at the 1 MB floor, Mac
-  OS 8.1 on a Quadra 650, and Mac OS 9.2.2 on a Power Macintosh G4. The
-  panel also runs on System 4.1, which nothing had asked before.
+- **It mounts, on six systems, with no code selected by version** —
+  System 4.1 at the 512 KB floor, System 6.0.8, 7.0.1 and 7.5.3 on a
+  Macintosh Plus at 1 MB and 4 MB, Mac OS 8.1 on a Quadra 650, and Mac
+  OS 9.2.2 on a Power Macintosh G4. **The floor is System 4.1 at
+  512 KB**, and what it took to get there was harness and documents:
+  the shipping build is unchanged, and the machine handed back five
+  mount slots rather than the primary target's eight because the
+  capacity is asked for (decision 40).
 - **Four file systems on the same drive queue entry, with no code selected
   by file system:** HFS, MFS, ISO 9660 and High Sierra.
 - **A mounted volume is drawn as what it is** — the Finder asks a driver
@@ -1375,9 +1405,14 @@ Enough orientation to stop a cold session rebuilding something:
   and not by dragging (`PARKED.md` §2.16 is what that cost and what
   rebuilding it needs). The list survives the panel being closed and
   reopened.
-- **System 4.1 is a tier now**, for the drag sender and nothing else: it
-  is the oldest Finder the sender runs on, so a rule about the Finder
-  that only works by accident fails there first, and twice it has.
+- **System 4.1 is the FLOOR now, and was a tier for the drag sender
+  before that**: it is the oldest Finder the sender runs on, so a rule
+  about the Finder that only works by accident fails there first, and
+  twice it has — and it is the oldest System that can load a `cdev` at
+  all, which is what stops the floor there rather than at System 3.0
+  (`VERIFIED.md`). Its runs default to 512 KB; the drag-sender numbers
+  were taken at 1 MB and `panel.py --system 4 --mem 1M` is how to
+  repeat them.
 - **Every mount is read-only**; writing into a shadow file is parked
   (decision 36).
 - **Installing is somebody else's program now.** The UzTools Installer
@@ -1389,8 +1424,10 @@ Enough orientation to stop a cold session rebuilding something:
 
 **What the tiers above the Plus cannot say:** a 68040 has an MMU and does
 not fault on a misaligned word, and a G4 is not a 68000 at all. Every
-claim about alignment or about the 1 MB floor comes from the Plus and only
-from the Plus.
+claim about alignment or about the floor comes from the Plus and only
+from the Plus — and the floor itself is an emulated Plus with 512 KB in
+it, which is a 512Ke's RAM on a Plus's ROM. Mini vMac has no 512Ke, and
+the difference a real one would make is the SCSI port it has not got.
 
 The rest is in seven files, and **you are not meant to read them all**.
 **Read `START-HERE.md` first** — a routing file holding no facts of its

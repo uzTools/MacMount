@@ -153,6 +153,34 @@ def list_files(volume):
     return sorted(names, key=lambda s: s.lower())
 
 
+def read_file(volume, name):
+    """The data fork of one file, or None if the volume has not got it.
+
+    For reading back what a run put THERE — a file the Finder copied out
+    of a mounted volume and onto the boot disk, which is the only way to
+    say that the bytes went through the extent map rather than that a
+    window listed a name.  The alternative is a photograph of a Finder
+    window, and a window can list a file whose contents never arrived.
+    """
+    run("hmount", volume)
+    try:
+        out = run("hdir", "-a")
+        names = [line.split(None, 7)[7]
+                 for line in out.splitlines() if line.strip()]
+        if name not in names:
+            return None
+        with tempfile.NamedTemporaryFile(delete=False) as t:
+            tmp = t.name
+        try:
+            run("hcopy", "-r", name, tmp)
+            with open(tmp, "rb") as f:
+                return f.read()
+        finally:
+            os.unlink(tmp)
+    finally:
+        subprocess.run(["humount", volume], capture_output=True)
+
+
 def add_file(volume, path, name, macbinary=False):
     """One more file on a volume that already exists.
 

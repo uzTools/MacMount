@@ -18,13 +18,14 @@ Nothing may be marked run here that has not been run.
 | **host** | x86-64, `make test`, plus ASan + UBSan + alignment sanitizer and a 32-bit build in `ci.sh` | reads past a buffer; misaligned access the 68000 would fault on |
 | **qemu** | m68k-linux under `qemu-m68k`, `make m68ktest` | big-endian and 32-bit `long` under real target codegen |
 | **link** | Retro68 cross build, `make m68k` | absolute addresses in a DRVR, A5-addressed data, an outside dependency |
+| **Plus 512K** | System 4.1, an emulated Macintosh Plus with **512 KB** — a Macintosh 512Ke's memory on a Plus's ROM, Mini vMac having no 512Ke — booted with the Finder and driven by the mouse; **the FLOOR** | what the smallest machine grants rather than what a megabyte does; anything a cdev needs that the oldest Control Panel that has one has not got |
 | **Plus 4M** | System 6.0.8, Macintosh Plus, 4 MB, Mini vMac | anything involving the real OS |
-| **Plus 1M** | the same at 1 MB — the floor target | running out of memory |
+| **Plus 1M** | the same at 1 MB — the primary target | running out of memory |
 | **Sys 7** | System 7.0.1, the same Plus, 4 MB | anything the operating system decides rather than the machine |
 | **Sys 7.5** | System 7.5.3, the same Plus again, 4 MB | the top of what this machine will run, with the machine held still |
 | **OS 8.1** | Mac OS 8.1, an emulated **Quadra 650** (68040), 64 MB, Basilisk II | anything that is the machine rather than the system |
 | **OS 9.2.2** | Mac OS 9.2.2, an emulated **Power Macintosh G4**, 512 MB, QEMU `mac99` | our 68K code under somebody else's 68K emulator, the Appearance Manager, a File Manager with no readable file control blocks, a partitioned disk, and a host driver that really does return asynchronously |
-| **panel** | any of the three Systems, the same Plus, booted with the **Finder** and driven by the mouse — System 6 at the 1 MB floor, System 7 and 7.5 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
+| **panel** | any of the Systems, the same Plus, booted with the **Finder** and driven by the mouse — System 4.1 at the 512 KB floor, System 6 at 1 MB, System 7 and 7.5 at 4 MB | anything about being used: what the Finder does, what a click does, what is on the screen |
 | **panel 8.1** | Mac OS 8.1 on the Quadra, with the Finder, driven by the mouse | the same, two major versions up — and the only tier above the Plus that can press a button |
 
 `ci.sh` runs host, qemu and link. The Mac tiers need an emulator, a ROM
@@ -33,7 +34,7 @@ and a System image, none of which can be committed, so they are **not** in
 
 **The tiers above the Plus cannot stand in for it.** A Quadra is a 68040
 with an MMU, an FPU and no address error on a misaligned word; the G4 is
-not a 68000 at all. Every claim about alignment and about the 1 MB floor
+not a 68000 at all. Every claim about alignment and about the floor
 comes from the Plus and only from the Plus. What the upper tiers buy is
 the other axis — that nothing is selected by system version or by machine.
 
@@ -5758,3 +5759,117 @@ has been read here, on any disk size. That is unchanged and is above: the
 container that mounts is still checked against a header this repository
 writes, and the block length is the one thing about it that is now
 Apple's.
+
+## The floor is 512 KB under System 4.1, and the machine grants five mounts
+
+2026-09-23, Mini vMac. The floor moved down from 1 MB under System 6.0.8,
+and **nothing in the shipping build changed to get there**: same
+`MacMount.bin` (72064 bytes), same `MM_DRVR_MAX_MOUNTS` of 8, same
+`sysz` of 20480, `.MacMount` not rebuilt. What was built is a smaller
+emulator and four coordinates.
+
+**The machine.** An emulated Macintosh Plus with **512 KB** in it —
+`vmac/mv-512K`, built by `tools/vmac/setup.sh` — which is a Macintosh
+512Ke's memory on a Plus's ROM. Mini vMac has no 512Ke model; the
+difference a real one would make is the SCSI port it has not got, and
+nothing here reaches SCSI except through the host disk's own driver. No
+physical Macintosh has run any of this.
+
+**It mounts.** `tools/vmac/panel.py --system 4 --mem 512K`, the ordinary
+sequence, twenty-four photographs in `build/vmac512/`:
+
+| | System 4.1, 512 KB |
+|---|---|
+| the Control Panel opens on MacMount | ✓ |
+| Load Image…, Standard File, the image volume | ✓ |
+| a raw 800K HFS image mounted | ✓ `Test Volume`, 1 item, 7K in disk, 778K available, padlocked |
+| its window opened in the Finder | ✓ the `Read Me` inside it |
+| the panel's own Unmount, refused with the Finder holding the volume | ✓ |
+| the volume dragged to the Trash | ✓ |
+| a **Disk Copy 4.2** image mounted in the slot that freed | ✓ |
+| MMLog read the driver's ring back | ✓ 24 lines |
+
+The ring is the third witness and it is clean end to end:
+
+```
+open -32 5     loaded 1 0    mount 7 1600   readnow ×5
+iconkind 22 0  iconkind 21 0 iconask 20 0
+eject 7 0      unmount 7 0
+loaded 2 0     mount 7 1600  readnow ×5
+```
+
+**`open -32 5` is the number this tier exists for.** The primary target
+grants eight — the ceiling — and the floor comes down to five, which is
+decision 40's gate doing exactly what it is for: the capacity is asked
+for at Open, one slot at a time, and no constant anywhere states it. Five
+is what this build asks of this machine; it is not a property of 512 KB
+in general, since the `sysz` is what the heap was grown by first.
+
+**And it feeds all five.** `panel.py --system 4 --mem 512K --wall` with
+five images — three raw HFS, two Disk Copy 4.2 — loads and mounts each in
+turn: five rows in the list, the fifth reading `Unmount`, and five
+`Test Volume` icons on the desktop beside the boot disk and the image
+volume. The last one mounted is opened through File → Open, which acts
+on the selection and so asks for "the one just mounted" without knowing
+where the Finder put it: 1 item, 7K in disk, 778K available, its
+`Read Me` inside. `build/vmac512w/panel-sys4-24-all-on-desktop.png` and
+`-26-last-volume-window.png`.
+
+**What the floor cannot say yet** is that a file's own BYTES came off one
+of those volumes: the drag that copies the `Read Me` onto the boot disk
+does nothing on System 4.1, at 512 KB and at 1 MB alike. It is therefore
+the Finder or the gesture rather than the machine, which is the half that
+matters — `OPEN_ITEMS.md` §2.34.
+
+*The control for that is a System 6 run of the same shape*, five images
+and all: it copies, and the host reads **27 bytes,
+`MacMount 800K HFS fixture.`** off the boot disk afterwards. It did not
+at first, and the reason is worth keeping — the pixel the drag starts
+from had been measured with thirty-six volumes mounted and the window
+moves with the count, so every five-image run had been dragging from
+twenty pixels above the icon and reporting a copy nobody had made. The
+step could not fail: a copy leaves the original in the window, so
+landing nowhere photographs exactly like working. It fails loudly now
+(`read_file` in `tools/vmac/hfsvol.py`), and what it caught first was
+System 6's own coordinate rather than System 4.1's.
+
+**And the stack the panel runs on is not the thing to worry about at
+the floor**, which is worth a number because decision 42 cost sixty
+milestones of wrong attribution. `MM_STK_PROBE` at 512 KB, reading the
+room between the capture's own frame and the Finder's heap through the
+driver's ring: **31643 bytes** at the first Load, 32139 and 31903 across
+the mount and the teardown, 31643 at the second Load. A control panel
+opening on System 7.0.1 has **3639**. So the tightest machine for stack
+is still the one two tiers up, and halving the floor's memory did not
+change that — the cdev's working memory comes from the caller's handle
+in the application heap (decision 42), and what varies with the System
+is where the Finder's heap ends rather than how much of it a panel is
+allowed to borrow.
+
+**Why the floor stops at System 4.1 and not at System 3.0**, which is
+where MacExtract's application reaches. The panel is a `cdev`, and the
+modular Control Panel that loads one arrives with System 4.0. Read off
+the disks rather than argued from dates: System 4.1's System Folder holds
+six `cdev` files and the four bytes `cdev` occur four times in its System
+file; System 3.0's System Folder holds none and its System file has **not
+one occurrence**. So there is nothing on a System 3.0 machine that would
+ever open the file. `MACOS-NOTES.md` has the recipe.
+
+**What this tier still cannot answer.** MMProbe boots as a shell and has
+only ever been run on 6.0.8 and up, so the map's own questions are
+answered a tier above the floor; an ISO 9660 volume needs an external
+file system, and Apple's wants System 6; and the HFS+ host path cannot
+run on a machine whose File Manager has no HFS+ in it, which was already
+true at 1 MB.
+
+**What it cost the harness.** `mv-512K` in `setup.sh`; `panel.py
+--system 4` now defaults to 512 KB (`--mem 1M` repeats the drag-sender
+runs, which were measured there); and four coordinates measured off
+photographs rather than carried over — the Drive button (x 316..395,
+y 173..190, which is where System 6's is, the same Standard File in both
+Systems), Standard File's row 0 at y=127 (System 6's again), the Control
+Panel's title bar (x 105..427, y 31..49, which is three pixels higher
+than 6.0.8's), and the `Read Me` icon in a volume window at five mounted.
+Every `system != "6"` branch in `panel.py` became `system not in PRE7`,
+because 4.1 and 6.0.8 agree about Standard File, the Trash and the Apple
+menu.

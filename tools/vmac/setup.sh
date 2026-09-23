@@ -30,7 +30,9 @@
 #     System7.hfv       System 7.0.1 hard-disk image (4 MB builds only)
 #     System75.hfv      System 7.5.3 hard-disk image (4 MB builds only)
 #     mv-4M/minivmac    4 MB Mac Plus, all out
-#     mv-1M/minivmac    1 MB Mac Plus, all out — the floor target
+#     mv-1M/minivmac    1 MB Mac Plus, all out — the primary target
+#     mv-512K/minivmac  512 KB Mac Plus, all out — the FLOOR, and System
+#                       4.1 is the only System here that boots on it
 #     mv-4M-1x, mv-1M-1x  the same at authentic 7 MHz
 #     cdromsetup.dsk    Apple's CD-ROM software 5.0.1, an 800K floppy image
 #     extfs/            four files unpacked out of it, as MacBinary:
@@ -240,6 +242,12 @@ build_mv() {    # build_mv <dir> <memsize> <speed>
 # takes a minute of Mac Plus time takes a second of this.
 build_mv mv-4M 4M a
 build_mv mv-1M 1M a
+# The FLOOR: 512 KB, which is what a Macintosh 512Ke has.  Mini vMac has
+# no 512Ke model, so this is a Plus with half the RAM — the same 68000 and
+# the same 128K ROM, which is what a 512Ke is but for the SCSI port it has
+# not got, and nothing here reaches SCSI except through the host disk's
+# own driver.  Only System 4.1 runs on it: System 6 wants a megabyte.
+build_mv mv-512K 512K a
 # 'z' is authentic 7 MHz, and the only build a timing claim may come from.
 build_mv mv-4M-1x 4M z
 build_mv mv-1M-1x 1M z

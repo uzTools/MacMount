@@ -9,9 +9,10 @@ truth**; this is an index so a fresh session does not rediscover them.
 one entry you need.
 
 Most of it was found on System 6.0.8 on an emulated Macintosh Plus, the
-floor target. Where a fact came from somewhere else the entry says so,
+primary target. Where a fact came from somewhere else the entry says so,
 because "the Macintosh does this" and "this one machine does this" are
-different claims.
+different claims. The floor is lower than the primary target — System 4.1
+in 512 KB — and an entry measured at 1 MB says 1 MB.
 
 ---
 
@@ -291,6 +292,34 @@ fix, and it is safe to repeat.
 *Symptom:* none at the time. The machine stops later, on the next read
 through a driver whose code has been freed.
 *Where:* `mac/mm_mac.c`, `mm_mac_open_driver`.
+
+### System 3.0 has no `cdev` mechanism at all, which is what stops the floor at System 4.1
+
+The modular Control Panel — the one that scans the System Folder for
+files of type `cdev` and lists them down the left — arrives with System
+4.0. Before that the Control Panel is a single desk accessory inside the
+System file, with Apple's own settings drawn in one dialog and no way to
+add anything to it.
+
+*Measured on the disks rather than argued from dates.* Mounting System
+4.1's boot floppy shows **six `cdev` files** in its System Folder —
+General, Keyboard, Monitors, Mouse, Sound, Startup Device — and the
+literal four bytes `cdev` occur **four times** in its System file.
+System 3.0's System Folder has none, and its System file has **not one
+occurrence**:
+
+    hmount Sys30.img && hcd ":System Folder:" && hls -l
+    hcopy -m System sys30.bin && grep -c cdev sys30.bin     # 0
+    # the same on System41.img                              # 4
+
+So a control panel cannot appear there whatever it is compiled as, and
+the floor is System 4.1 rather than the System 3.0 MacExtract's
+application reaches. Nothing else about the machine is in the way: the
+512Ke is the same 68000 and the same 128K ROM, with HFS in it.
+
+*Symptom:* there is none. The file sits in the System Folder and nothing
+on the machine ever opens it.
+*Where:* `CLAUDE.md` "What we are building"; `VERIFIED.md` § the floor.
 
 ### Where a cdev's dialog items land is not the same on 6 and 7
 

@@ -4836,3 +4836,53 @@ resource, or stop needing the far reference.
 and `--system 7` on System 7.0.1, both on a Macintosh Plus at the 1 MB
 floor, both mounting two images in turn and reading `Read Me` back out
 of the volume in the Finder. `VERIFIED.md` has the tables.
+
+## M105 — the floor moves down to 512 KB, and the shipping build does not move at all
+
+The floor was 1 MB under System 6.0.8 and is now **512 KB under System
+4.1**, which is a Macintosh 512Ke — the same machine MacExtract's
+application runs on, one System higher.
+
+**What stopped it going lower is the panel's form, and it was measured
+rather than argued.** The modular Control Panel — the one that scans the
+System Folder for files of type `cdev` — arrives with System 4.0. System
+3.0's Control Panel is a single desk accessory inside the System file:
+its System Folder holds no `cdev` file and its System file has not one
+occurrence of the four bytes, against six files and four occurrences on
+System 4.1. So on a System 3.0 machine nothing would ever open
+`MacMount`, whatever it was compiled as. Reaching that System means an
+application front end, which is a second interface and decision 12.
+
+**Nothing in the program changed.** Same `MacMount.bin`, same
+`MM_DRVR_MAX_MOUNTS` of 8, same `sysz` of 20480, `.MacMount` not rebuilt.
+What the machine did was answer differently: `open -32 5` in the driver's
+own ring, where the primary target answers eight. That is decision 40's
+gate working — the capacity is asked for at Open, one slot at a time, and
+no constant anywhere states it — and it is the first time the gate has
+been seen to come *down* on a machine that could still do the job.
+
+**And it feeds the five it granted.** `panel.py --system 4 --mem 512K`
+mounts a raw HFS image, has it unmounted by the Trash, and mounts a Disk
+Copy 4.2 image in the slot that freed; `--wall` with five images puts
+five volumes on the desktop at once and opens the last one, which lists
+its file with its size and its free space. `VERIFIED.md` has both tables.
+
+**One thing on that tier does not work, and it is not the floor.** The
+`--wall` run's last step drags a file off the mounted volume onto the
+boot disk, which is what proves a data fork rather than a catalog. On
+System 4.1 the Finder highlights the destination and copies nothing —
+and does the same at 1 MB, so it belongs to Finder 5.5 or to the gesture
+rather than to the memory. `OPEN_ITEMS.md` §2.34.
+
+*And the step used to pass by not being able to fail*, which is decision
+24 arriving in the harness again: a copy leaves the original in the
+window, so a drag that landed nowhere photographed exactly like one that
+worked. `read_file` in `tools/vmac/hfsvol.py` now reads the boot volume
+afterwards and the run stops when the file is not there.
+
+*The harness:* `mv-512K` in `setup.sh` — a Plus with half the RAM, Mini
+vMac having no 512Ke — `--system 4` defaulting to 512 KB, and four
+coordinates measured off photographs. Every `system != "6"` branch became
+`system not in PRE7`: 4.1 and 6.0.8 agree about Standard File, the Trash
+and the Apple menu, and a test against one of them was a test against
+both the moment 4.1 stopped being a tier for the drag sender alone.

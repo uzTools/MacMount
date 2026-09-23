@@ -4,7 +4,10 @@ A disk-image mounting utility for Classic Mac OS. It presents an image
 file — CD or floppy — as a mounted volume on the desktop.
 
 **System 6.0.8 on a Macintosh Plus is the primary target**, with System 7,
-Mac OS 8 and 9.2.2 as later polish on the same codebase. Disk Copy 6.3.3,
+Mac OS 8 and 9.2.2 as later polish on the same codebase. It runs lower
+than that: the floor is **System 4.1 in 512 KB**, which is a Macintosh
+512Ke, and it stops there because the Control Panel that can hold
+MacMount does — System 3.0 has no `cdev` mechanism at all. Disk Copy 6.3.3,
 Toast and Virtual CD/DVD-ROM Utility already cover Mac OS 8 and 9; what
 none of them offer is one file that works identically on all five of your
 machines. Uniformity of use is the product.
@@ -61,7 +64,10 @@ it to the Trash to put it away. Unload lets go of the image.
 
 The panel is a **list**, one row per loaded image, with Unload and Mount
 acting on the selected row. Up to **24 images loaded** and **8 mounted at
-once**, on every machine.
+once** — the same numbers on a Power Macintosh G4 as on a Macintosh Plus,
+because they are a choice rather than a limit. A machine too small to
+afford eight is handed what it can: 512 KB under System 4.1 gives five,
+which MacMount asks the System for rather than assuming.
 
 **Restart after installing.** MacMount asks the System for the memory
 those mounts need as the machine starts up, so until the first restart it
@@ -69,7 +75,7 @@ holds fewer.
 
 ![Thirty-six volumes mounted at once on a Macintosh Plus](docs/screenshots/desktop-full-of-volumes.png)
 
-**That is a Macintosh Plus at the 1 MB floor with thirty-six mounted
+**That is a Macintosh Plus at 1 MB with thirty-six mounted
 volumes on it**, every one an image file on the disk in the corner,
 served through one `DRVR`. The names are the point: each is read out of
 that image's own catalog through its own extent map, so thirty-six
@@ -99,7 +105,7 @@ MacMount. The checkbox beside the name is that bit, read off the file
 rather than remembered, and MacMount never clears it; Get Info is where it
 changes back, and the panel says so. Writing into a shadow file beside the
 image was built and measured on real hardware, and is **parked** because
-it cost the 1 MB floor system heap it could not spare: `PARKED.md`
+it cost a 1 MB machine system heap it could not spare: `PARKED.md`
 §2.4.
 
 No code in MacMount is selected by system version, by machine or by file
@@ -583,7 +589,7 @@ anybody ever pressed. CD File Access has been run under emulation only —
 no physical Macintosh, no real CD-ROM drive — and it is a beta that says
 so. What it buys is 140288 bytes of system heap on a System 6 machine,
 taken at boot whether or not a disc is ever inserted, which is about an
-eighth of a 1 MB Macintosh. On the floor machine that is the difference
+eighth of a 1 MB Macintosh. On the smallest machine that is the difference
 between having CD support and affording it.
 
 A row says what it is for until it is installed, and then says
@@ -633,9 +639,18 @@ Finder has no other way to tell anybody anything.
 
 | what | machine | system | setup | run |
 |---|---|---|---|---|
-| Mini vMac | Macintosh Plus, 68000 | 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make macprobe7`, `make macprobe75`, `make maccdev`, `make macextfs` |
+| Mini vMac | Macintosh Plus, 68000 | 4.1, 6.0.8, 7.0.1, 7.5.3 | `tools/vmac/setup.sh` | `make macprobe`, `make macprobe7`, `make macprobe75`, `make maccdev`, `make macextfs` |
 | Basilisk II | Quadra 650, 68040 | Mac OS 8.1 | `tools/bii/setup.sh` | `make macos8`, `make macos8panel` |
 | QEMU `mac99` | Power Macintosh G4 | Mac OS 9.2.2 | `tools/qemu/setup.sh` | `make macos9` |
+
+**The floor is the first row with half the memory in it:** System 4.1 on
+a Plus with 512 KB, which is a Macintosh 512Ke's RAM on a Plus's ROM —
+Mini vMac has no 512Ke model, and the difference a real one would make is
+the SCSI port it has not got. `tools/vmac/panel.py --system 4` runs there
+by default and `setup.sh` builds the `mv-512K` emulator for it. **What
+the floor says is what the PANEL says**: MMProbe boots as a shell, which
+has only ever been done on 6.0.8 and up, so the probe's questions are
+answered a tier above the floor.
 
 `setup.sh` fetches into gitignored directories, verifying every file by
 SHA-256: a Macintosh Plus ROM, the Systems and Apple's CD-ROM software

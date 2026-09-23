@@ -45,9 +45,15 @@ row will mean more than it should.
 can close. Read it before proposing work that assumes coverage.
 
 `VERIFIED.md` § `Somebody else's mounter, on the same machine` — what the
-System 6 system heap actually holds, measured by running MountImage on the
-floor target beside us. Read it before saying what the machine can afford:
+System 6 system heap actually holds, measured by running MountImage on a
+1 MB Plus beside us. Read it before saying what the machine can afford:
 the limit that matters is this program's footprint, not the machine's.
+
+`VERIFIED.md` § `The floor is 512 KB under System 4.1` — the smallest
+machine this runs on, what it grants, and why it stops there rather than
+at System 3.0. Read it before quoting a floor number: the 1 MB figures
+elsewhere in that file are the PRIMARY TARGET's, and the two are no
+longer the same machine.
 
 `OPEN_ITEMS.md` § `1. Out of scope, on purpose` — what is deliberately not
 being built, with the reasoning. Read it before proposing a format, a
@@ -57,7 +63,7 @@ proposed and refused for a reason that is not obvious.
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
 §2.10 dragging a file onto the panel, §2.32 the panel's addressing
-margin.
+margin, §2.34 what the floor cannot say yet.
 
 `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` —
 the shadow file and the merge: built, measured on the machine, wired out.

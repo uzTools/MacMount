@@ -15,15 +15,17 @@ installs MacMount in the System Folder, and works the mouse.
     tools/vmac/panel.py --image fixtures/cd_mode1_2352.bin --no-prime \
                         --until mount          # a format that will not mount
 
-The sequence mounts two images, one after the other, because the driver
-has one mount slot and the interesting question is whether it comes back.
-What frees the slot is not the same on the two systems, so the order is
-not either: on System 6 the first volume is dragged to the Trash, which is
-the Finder unmounting it behind the panel's back, and the second image is
-mounted in the slot it left; on System 7 the panel's own Unmount succeeds
-— that Finder does not hold the volume — so the second image goes into the
-slot the button freed, and the Trash gesture is exercised on the second
-volume afterwards.  Both systems run both.
+The sequence mounts two images, one after the other, because a slot that
+is given back has to come back — which was the whole question when the
+driver had one of them, and is still the question now that a machine
+grants five or eight.  What frees the slot is not the same on the two
+systems, so the order is not either: on the pre-7 Finders the first
+volume is dragged to the Trash, which is the Finder unmounting it behind
+the panel's back, and the second image is mounted in the slot it left; on
+System 7 the panel's own Unmount succeeds — that Finder does not hold the
+volume — so the second image goes into the slot the button freed, and the
+Trash gesture is exercised on the second volume afterwards.  Both systems
+run both.
 
 Every step photographs the screen afterwards, into build/vmac/panel-NN-*.png,
 because a click that lands in the wrong place produces a plausible-looking
@@ -60,7 +62,7 @@ from run import Display                                    # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry, list_files, file_flags,
                     extents_overflow, file_runs, folder_listing,
-                    add_file, add_folder, fd_location)
+                    add_file, add_folder, fd_location, read_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 from ditl import (alert_ok, centre, rects, row_band, row_slots,  # noqa: E402
@@ -100,17 +102,22 @@ IMAGE_NAMES = ("A Test.img", "B Test.img", "C Test.img",
                "7 Test.img", "8 Test.img", "9 Test.img")
 
 # The stock system images setup.sh fetches, and the memory each one runs
-# in by default.  System 6 gets 1 MB because that is the floor target
-# CLAUDE.md names and there is no reason for a control panel to be tested
-# anywhere else; System 7 will not boot in 1 MB at all.
+# in by default.  Each one gets the smallest size CLAUDE.md asks it to
+# run in: System 4.1 the 512 KB floor, System 6 the megabyte it is the
+# primary target at; System 7 will not boot in 1 MB at all.
 SYSTEMS = {
-    # System 4.1 is here for the drag sender and for nothing else.  It is
-    # not a target — CLAUDE.md's floor is 6.0.8 — but it is the OLDEST
-    # Finder the sender is expected to work on, so it is where a rule
-    # about the Finder is worth testing: anything that only works because
-    # of something 6.0.8 has and 4.1 has not fails here first.  The panel
-    # itself runs on it, which nothing had asked before.
-    "4": ("System41.img", "1M"),
+    # System 4.1 at 512 KB is THE FLOOR — a Macintosh 512Ke's RAM on a
+    # Plus's ROM, which is what Mini vMac can be asked for, and the
+    # oldest System that can load a cdev at all: a System 3.0 System
+    # file has not one occurrence of `cdev` in it and its Control Panel
+    # is a single desk accessory.
+    #
+    # It is also still the oldest Finder the drag sender runs on, which
+    # is what this tier was originally for — anything that only works
+    # because of something 6.0.8 has and 4.1 has not fails here first.
+    # Those runs were measured at 1 MB and `--mem 1M` is how to repeat
+    # them; what changed is which size this tier defaults to.
+    "4": ("System41.img", "512K"),
     "6": ("System6.hfv", "1M"),
     "7": ("System7.hfv", "4M"),
     # System 7.5.3, the same emulated Plus again and the lowest system
@@ -121,6 +128,13 @@ SYSTEMS = {
     # pins, for the reason it pins one.
     "7.5": ("System75.hfv", "4M"),
 }
+
+# The Finders that lay out Standard File, the Trash and the Apple menu the
+# pre-System-7 way.  Every branch below that used to read `system != "6"`
+# reads this instead: System 4.1 agrees with 6.0.8 about all three, and a
+# test against one of them was a test against both the moment 4.1 stopped
+# being a tier for the drag sender alone.
+PRE7 = ("4", "6")
 
 # Apple's external file system, unpacked by setup.sh, and where an
 # extension lives on each system.  Same list and same rule as probe.py,
@@ -1408,7 +1422,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("special-menu", settle=1.0, park=False)
         mac.release(*EMPTY_TRASH[system])
         mac.shot("emptying", settle=3.0)
-        if system != "6":
+        if system not in PRE7:
             # System 7's item carries an ellipsis and asks first; System
             # 6's does not and does not.  Read off the menus both runs
             # photograph, rather than assumed from one of them.
@@ -1422,7 +1436,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # one more click to go into the one wanted.
         mac.click(*DRIVE_BTN[system])
         mac.shot("other-drive", settle=1.5)
-        if system != "6":
+        if system not in PRE7:
             mac.click(*DESKTOP_VOLUME[system], count=2)
             mac.shot("image-volume", settle=2.0)
 
@@ -1608,7 +1622,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.press(14, 10)
         mac.move(20, 40)
         mac.release(60, CONTROL_PANEL_Y[system])
-        if system != "6":
+        if system not in PRE7:
             mac.shot("control-panels-folder-" + name, settle=4.0)
             if system in CDEV_ICON:
                 mac.click(*CDEV_ICON[system], count=2)
@@ -1696,7 +1710,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         time.sleep(1.5)
         mac.drag(MOUNTED_DISK[system][0], MOUNTED_DISK[system][1],
                  TRASH[system][0], TRASH[system][1])
-        if system != "6":
+        if system not in PRE7:
             # System 7 asks before it removes a non-ejectable disk from
             # the desktop, which is what a MacMount volume is: "it will
             # reappear when the Macintosh is restarted".  It will not, and
@@ -1724,7 +1738,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         a panel that has just been created finds a mount that has just
         gone.
         """
-        if system != "6":
+        if system not in PRE7:
             open_panel("panel-after-trash")
             return
         mac.click(*CP_TITLE[system])
@@ -1909,8 +1923,9 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         image the volume was mounted from. Every image carries its own
         sentence, so what lands says WHICH volume it came out of.
         """
-        mac.drag(READ_ME_IN_WINDOW[system][0], READ_ME_IN_WINDOW[system][1],
-                 BOOT_DISK[0], BOOT_DISK[1])
+        where = read_me_point(system, len(rows))
+        mac.drag(where[0], where[1],
+                 BOOT_DISK[0], BOOT_DISK[1], midshot="dragging-off")
         mac.shot("copied-off", settle=8.0)
 
     def unmount_row_0():
@@ -2437,20 +2452,21 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # clicked afterwards, because a restored row that cannot be
         # selected and acted on is a picture rather than a list.
         #
-        # The floor is where it has to run: the driver has one mount slot
-        # on a Macintosh Plus at 1 MB (decision 40), so five of the six
-        # rows there can only ever be images that are loaded and not
-        # mounted — which is what makes losing them on close matter at all.
+        # A small machine is where it has to run: a list holds far more
+        # rows than the machine grants mounts (decision 40), so most rows
+        # can only ever be images that are loaded and not mounted — which
+        # is what makes losing them on close matter at all.
         steps = [("boot", boot), ("apple", apple_menu),
                  ("panel", control_panel), ("load", load),
                  ("drive", pick_drive), ("file", pick_file),
                  ("load2", choose_second)]
-        # System 7 can hold two volumes, so it mounts both and the
-        # reopened panel has to put each one back on its own row.  The
-        # floor mounts one, so there the second row is the mounted one
-        # and the first is the row that is only loaded — which is the
-        # question that machine is for.
-        if system != "6":
+        # Two arms of one question, split by system rather than by
+        # capacity — every tier here grants more than two mounts now.
+        # System 7 mounts BOTH, so the reopened panel has to put each
+        # volume back on its own row; the pre-7 arm mounts the second
+        # only, so the reopened panel meets one mounted row and one that
+        # is merely loaded, which is the harder of the two to get right.
+        if system not in PRE7:
             steps += [("mount1", mount_row_0)]
         steps += [("mount2", mount_row_1),
                   ("close", close_panel), ("reopen", reopen),
@@ -2973,12 +2989,19 @@ WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
 # panel-sys7.5-*-07-standard-file.png rather than assumed: this tier
 # existed for the drag sender only, which never opens Standard File,
 # so nothing here had ever clicked in one on 7.5.
-DRIVE_BTN = {"6": (357, 182), "7": (352, 150), "7.5": (352, 150)}
-DESKTOP_VOLUME = {"7": (150, 115), "6": (0, 0), "7.5": (150, 115)}
+# System 4.1 puts up the same Standard File System 6 does, and the two
+# agree to the pixel: the Drive button's box is x 316..395, y 173..190 on
+# both, measured off panel-sys4-04-standard-file.png rather than assumed
+# from the package's age.  It is the same PACK 3 in both Systems, which
+# is why this tier needed no numbers of its own.
+DRIVE_BTN = {"4": (357, 182), "6": (357, 182),
+             "7": (352, 150), "7.5": (352, 150)}
+DESKTOP_VOLUME = {"7": (150, 115), "4": (0, 0), "6": (0, 0),
+                  "7.5": (150, 115)}
 # The file list.  Rows are 16 pixels tall — the list definition
 # procedure's business, not ours — and the centre of row 0 was measured
 # off a photograph on each system.
-SF_ROW0 = {"6": 127, "7": 117, "7.5": 117}
+SF_ROW0 = {"4": 127, "6": 127, "7": 117, "7.5": 117}
 SF_ROW_PITCH = 16
 
 
@@ -3178,11 +3201,15 @@ LOG_QUIT_BTN = (228, 322)
 # The Finder's File menu, and New Folder — its first item — in it.  Read
 # off panel-*-file-menu, which is photographed open before the item is
 # chosen for exactly that reason.
-FILE_MENU = {"6": (44, 10), "7": (44, 10), "7.5": (44, 10)}
+FILE_MENU = {"4": (44, 10), "6": (44, 10), "7": (44, 10), "7.5": (44, 10)}
 NEW_FOLDER = {"6": (44, 30), "7": (44, 30)}
 # Open, the second item in that menu, under New Folder.  Read off
 # panel-sys7.5-drop-06-file-menu.
-FILE_OPEN = {"7.5": (44, 46), "6": (44, 46), "7": (44, 46)}
+# Finder 5.5 puts New Folder and Open at the top of that menu exactly
+# where 6.0.8 does — unlike the Special menu below, where 5.5 has an item
+# 6.0.8 has not and everything under it moves.  Read off
+# panel-sys4-*-file-menu rather than carried over.
+FILE_OPEN = {"4": (44, 46), "7.5": (44, 46), "6": (44, 46), "7": (44, 46)}
 # The Read Me inside a mounted volume's window, which --wall drags out of
 # it and onto the boot disk.  Read off panel-sys6-fill-*-volume-window.
 # It MOVES between runs -- the window opens where the volume's own
@@ -3191,7 +3218,28 @@ FILE_OPEN = {"7.5": (44, 46), "6": (44, 46), "7": (44, 46)}
 # at 36 mounted; at 3 it is (140, 164).  A coordinate for the icon in a
 # window whose position is somebody else's arithmetic is the fragile step
 # in this run, and the photograph after it is what says whether it landed.
-READ_ME_IN_WINDOW = {"6": (150, 185), "7": (150, 185)}
+# **So it is keyed by HOW MANY are mounted as well as by system**, which
+# is the thing the sentence above describes and the table did not do.  At
+# five, both Finders put the icon in the same place — x 148..172,
+# y 190..221 on System 4.1 and x 148..172, y 191..221 on 6.0.8, read off
+# each run's own `-last-volume-window` — and the single System 6 value
+# here was the 36-mounted one, so the five-image run dragged from twenty
+# pixels above the icon and copied nothing.  On BOTH systems: the point
+# was never 4.1's to be wrong about.
+#
+# A count with no entry falls back to the system's own value and the
+# readback at the end of the run is what says whether it landed —
+# loudly, which is new (decision 24).
+READ_ME_IN_WINDOW = {"4": (160, 205), "6": (150, 185), "7": (150, 185)}
+READ_ME_AT_COUNT = {("4", 5): (160, 205),
+                    ("6", 3): (140, 164),
+                    ("6", 5): (160, 206),
+                    ("6", 36): (150, 185)}
+
+
+def read_me_point(system, mounted):
+    return READ_ME_AT_COUNT.get((system, mounted),
+                                READ_ME_IN_WINDOW[system])
 
 # The Finder's Special menu, and Shut Down in it.  Both read off
 # panel-*-special-menu.
@@ -3239,7 +3287,13 @@ LOG_FILE_NAME = "MacMount Log"
 # that run never closes it.  Read off panel-sys7-*-chosen.
 # 7.5.3 opens the panel four pixels left and five lower than 7.0.1
 # does (CP_ORIGIN), and its title bar moves with it.
-CP_TITLE = {"6": (300, 43), "7": (215, 45), "7.5": (211, 50)}
+# System 4.1's Control Panel window is three pixels higher than 6.0.8's
+# and its frame runs x 105..427, y 31..49 — measured off
+# panel-sys4-03-control-panel.png.  The two systems put the WINDOW in the
+# same place (CP_ORIGIN) and its title bar in different ones, which is
+# why this is the one table of the pair that could not be shared.
+CP_TITLE = {"4": (300, 40), "6": (300, 43), "7": (215, 45),
+            "7.5": (211, 50)}
 
 
 
@@ -3683,10 +3737,10 @@ def main():
                          "the sheet names its image, so the image has to be "
                          "there under the name the sheet uses")
     ap.add_argument("--system", default="6", choices=sorted(SYSTEMS))
-    ap.add_argument("--mem", default=None, choices=["1M", "4M"],
-                    help="default: the floor for the system chosen — 1 MB "
-                         "for System 6, 4 MB for System 7, which will not "
-                         "boot in less")
+    ap.add_argument("--mem", default=None, choices=["512K", "1M", "4M"],
+                    help="default: the floor for the system chosen — 512 KB "
+                         "for System 4.1, 1 MB for System 6, 4 MB for "
+                         "System 7, which will not boot in less")
     ap.add_argument("--both", action="store_true",
                     help="load two images and mount BOTH, at the same time")
     ap.add_argument("--wall", action="store_true",
@@ -4355,6 +4409,28 @@ def main():
                 "run exists to catch — or the Trash never emptied."
                 % (names[0], IMAGE_VOLUME))
         print("panel: the image file is gone, so nothing had it open")
+
+    # The file --wall dragged off the last volume mounted, read back off
+    # the boot disk.  The window listing says the CATALOG came through the
+    # extent map; only this says the file's own bytes did.
+    #
+    # It is a check because the step could not fail.  A drag that lands
+    # nowhere photographs as a window with the file still in it — which
+    # is also what a successful copy looks like, the original staying put
+    # — so three runs in a row reported a copy nobody had made.  Decision
+    # 24: derive the thing the step was for and check that, or the green
+    # result could not have gone red.
+    if "copy" in ran:
+        got = read_file(boot, "Read Me")
+        if got is None:
+            raise SystemExit(
+                "panel: nothing called `Read Me` reached the boot disk.  "
+                "The drag from the mounted volume's window to the boot "
+                "volume's icon did not copy anything — on System 4.1 it "
+                "does not, at 512 KB and at 1 MB alike (OPEN_ITEMS.md "
+                "part 2), so a 4.1 run cannot make this claim yet.")
+        print("panel: the boot disk's `Read Me` is %d bytes, %r"
+              % (len(got), got[:64]))
 
     # --heap-spike is not out of this because it is awkward: it never
     # loads an image, so the bit it would check is one nothing in that

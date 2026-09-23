@@ -410,6 +410,53 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.34 The floor cannot yet say that a file's BYTES came off a volume
+
+The floor is System 4.1 in 512 KB, and what it has shown is a mount: the
+panel loads an image, mounts it, the Finder opens the volume and lists
+what is in it — name, size, free space, all read through the extent map.
+Five at once, and the fifth as good as the first.
+
+**What it has not shown is a data fork.** The gesture that asks for one
+is `panel.py --wall`'s last step: drag the `Read Me` out of the mounted
+volume's window and onto the boot disk, then read it back off the disk
+image on the host. On System 4.1 it does not work — the Finder
+highlights the boot volume while the button is down, which says it is
+tracking a drag and will accept the drop, and then nothing is copied.
+
+**The same run on System 6 does work, and that was worth establishing
+rather than assuming**: it did not, at first, because the coordinate the
+icon is dragged from had been measured at a different number of mounted
+volumes, and the window moves with that. With the five-mounted point —
+which is the same point on both Finders — System 6 copies, and the host
+reads **27 bytes, `MacMount 800K HFS fixture.`**, off the boot disk
+afterwards. So the comparison is now two runs at the same count from the
+same pixel, and only one of them copies.
+
+**It is not the floor.** The same run at 1 MB on the same System behaves
+identically, so whatever this is belongs to Finder 5.5 or to the way the
+harness makes the gesture, and not to the machine having half the
+memory. That is the useful half of the result, because it is the half
+that would have been a defect.
+
+*It fails loudly now, which it did not before.* The step could not fail:
+a copy leaves the original in the window, so a drag that landed nowhere
+photographed exactly like one that worked, and three runs reported a
+copy nobody had made. `read_file` in `tools/vmac/hfsvol.py` reads the
+boot volume afterwards and the run stops if the file is not there
+(decision 24) — **and the first thing it caught was System 6's own
+coordinate**, which had been wrong for every five-image run and was
+invisible because nothing looked.
+
+**What would close it:** find out what Finder 5.5 wants. Worth trying in
+order — a slower drag (the press, a pause, a few small steps before the
+long ones, a hold before the release); the drop into an open WINDOW of
+the boot volume rather than onto its icon; and the driver's log read
+back across the gesture, which is the one thing that would say whether
+the Finder ever asked `.MacMount` for a byte. The wall sequence ends in
+a shutdown with no log step, so that last one needs the sequence changed
+before it can be asked.
+
 ### 2.32 The panel has 1827 bytes of addressing range and no layout left
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
