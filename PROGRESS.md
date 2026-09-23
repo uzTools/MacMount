@@ -4867,12 +4867,21 @@ Copy 4.2 image in the slot that freed; `--wall` with five images puts
 five volumes on the desktop at once and opens the last one, which lists
 its file with its size and its free space. `VERIFIED.md` has both tables.
 
-**One thing on that tier does not work, and it is not the floor.** The
+**One gesture on that tier does not work, and it is not the floor.** The
 `--wall` run's last step drags a file off the mounted volume onto the
-boot disk, which is what proves a data fork rather than a catalog. On
-System 4.1 the Finder highlights the destination and copies nothing —
-and does the same at 1 MB, so it belongs to Finder 5.5 or to the gesture
-rather than to the memory. `OPEN_ITEMS.md` §2.34.
+boot disk. On System 4.1 the Finder highlights the destination and
+copies nothing — and does the same at 1 MB, so it belongs to Finder 5.5
+or to the gesture rather than to the memory. `OPEN_ITEMS.md` §2.34.
+
+**So the data fork was asked for by a route with no drag in it**, which
+is `panel.py --read-file`: TeachText opens the `Read Me` inside the
+mounted volume and draws `MacMount 400K MFS fixture.` on a 512 KB
+screen. A window listing is the catalog; this is the file's own bytes,
+through the map, on the floor machine. What made it possible is the
+fixture rather than anything clever — `fixtures/mfs_400k.img` carries a
+creator the boot disk has an application for, and the HFS ones carry
+one nothing claims. It mounts an **MFS** volume while it is there,
+which is the third file system to come up at the floor.
 
 *And the step used to pass by not being able to fail*, which is decision
 24 arriving in the harness again: a copy leaves the original in the

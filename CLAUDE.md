@@ -1381,7 +1381,9 @@ Enough orientation to stop a cold session rebuilding something:
   512 KB**, and what it took to get there was harness and documents:
   the shipping build is unchanged, and the machine handed back five
   mount slots rather than the primary target's eight because the
-  capacity is asked for (decision 40).
+  capacity is asked for (decision 40). HFS, Disk Copy 4.2 and MFS all
+  mount there, and a file opened on one of those volumes draws its own
+  bytes on the screen.
 - **Four file systems on the same drive queue entry, with no code selected
   by file system:** HFS, MFS, ISO 9660 and High Sierra.
 - **A mounted volume is drawn as what it is** — the Finder asks a driver

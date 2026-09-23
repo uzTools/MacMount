@@ -833,7 +833,7 @@ def dump_ring(tag, _pid):
 def sequence(mac, system, rows, write=False, unload_only=False,
              getinfo_only=False, reactivate_only=False,
              delete_only=False, both_only=False, pool_only=False,
-             wall_only=False,
+             wall_only=False, readfile_only=False,
              survive_only=False, drop_only=False, gallery_only=False,
              arrives=False, spike_only=False, many_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
@@ -1572,6 +1572,29 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """
         mac.click(*MOUNTED_DISK[system], count=2)
         mac.shot("volume-window", settle=4.0)
+
+    def open_document():
+        """Open the document INSIDE the mounted volume, with an application.
+
+        The one gesture that pulls a DATA FORK through the extent map
+        without leaving the machine.  A window listing is the catalog:
+        names, sizes, free space, all of it read through .MacMount and
+        all of it the directory.  A document's own bytes are a different
+        question, and the answer to it arrives here as a sentence on the
+        screen — TeachText opens the file, and what it draws came out of
+        an image file on another disk, at device offsets composed before
+        the volume existed.
+
+        Which application is not ours to choose: it is whatever claims
+        the file's creator.  `fixtures/mfs_400k.img` carries `TEXT/ttxt`
+        and every System disk here has TeachText; the HFS fixtures carry
+        `TEXT/UNIX`, which nothing on any of them claims, and a
+        double-click on one of those is an alert rather than a read.
+        """
+        mac.click(*DOCUMENT_IN_WINDOW[system], count=2)
+        # Long, because this is an application LAUNCHING on a 512 KB
+        # machine that has to unload the Finder to do it.
+        mac.shot("document-open", settle=20.0)
 
     def new_folder():
         """Make a folder on the mounted volume, from the Finder's menu.
@@ -2709,6 +2732,23 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                         ("copy", copy_off_last),
                         ("shutdown", shut_down)]
 
+    if readfile_only:
+        # Mount, open the volume, and open the file in it.  Nothing is
+        # dragged anywhere: the copy-off gesture the wall run uses does
+        # not work on System 4.1 (OPEN_ITEMS.md 2.34), and this asks the
+        # same question by a route that has no drag in it at all.
+        #
+        # It ends at the photograph.  Launching an application unloads
+        # the Finder on a single-tasking system, so there is no desktop
+        # left to shut down from and no panel left to read a log with —
+        # and neither would add anything to a screen with the file's own
+        # sentence on it.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("mount", mount), ("desktop", desktop),
+                ("open", open_volume), ("read", open_document)]
+
     if pool_only:
         # The driver keeps every mount's extents in one pool, and giving a
         # run back COMPACTS it: the extents of every mount above the one
@@ -3127,6 +3167,13 @@ SECOND_MOUNTED_DISK = {"7": (471, 200), "7.5": (471, 200)}
 # The Read Me inside that volume's window, which is the first icon in it.
 # Read off panel-sys7-17-survivor-window.png.
 SURVIVOR_FILE = {"7": (40, 88), "7.5": (40, 88)}
+# And the document in the window of the ONLY mounted volume, which is
+# where --read-file double-clicks.  Not the same point as
+# READ_ME_IN_WINDOW: that one is measured with five volumes up and the
+# window opens under the volume's icon, which moves with how many there
+# are.  System 4.1 with one: the icon's box is x 98..122, y 90..121,
+# read off panel-sys4-mfs400kimg-09-volume-window.png.
+DOCUMENT_IN_WINDOW = {"4": (110, 105)}
 # And the OK of the box the Finder puts up about it, read off
 # panel-sys7-18-survivor-file.png: x 371..435, y 148..171.
 SIMPLETEXT_OK = {"7": (403, 160), "7.5": (403, 160)}
@@ -3750,6 +3797,15 @@ def main():
                          "has: how many volumes a Macintosh can hold at "
                          "once, and whether the last one up is as readable "
                          "as the first")
+    ap.add_argument("--read-file", action="store_true",
+                    help="open the document INSIDE the mounted volume "
+                         "with an application, which is the only gesture "
+                         "that pulls a DATA FORK through the map — the "
+                         "window listing is the catalog.  Wants an image "
+                         "whose file has a creator the boot disk has an "
+                         "application for: fixtures/mfs_400k.img carries "
+                         "TEXT/ttxt and the HFS fixtures carry TEXT/UNIX, "
+                         "which nothing claims")
     ap.add_argument("--pool", action="store_true",
                     help="mount two images, then unmount the FIRST while "
                          "the second is still up, and open the second's "
@@ -4302,6 +4358,7 @@ def main():
                                    delete_only=args.delete_image,
                                    both_only=args.both,
                                    pool_only=args.pool,
+                                   readfile_only=args.read_file,
                                    wall_only=args.wall,
                                    survive_only=args.survive,
                                    drop_only=args.drop,

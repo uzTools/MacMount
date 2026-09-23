@@ -5824,11 +5824,30 @@ mounts the row the drag made — `open -32 5`, `loaded 1 0`, `mount 7
 `--mem 1M` is still how to repeat the offsets in `MACOS-NOTES.md`, which
 were measured there.
 
-**What the floor cannot say yet** is that a file's own BYTES came off one
-of those volumes: the drag that copies the `Read Me` onto the boot disk
-does nothing on System 4.1, at 512 KB and at 1 MB alike. It is therefore
-the Finder or the gesture rather than the machine, which is the half that
-matters — `OPEN_ITEMS.md` §2.34.
+**And a file's own BYTES come off a volume there**, which is the claim a
+window listing cannot make: a listing is the catalog — names, sizes,
+free space — and a document's contents are a different read. TeachText
+opens the `Read Me` inside the mounted volume and draws
+**`MacMount 400K MFS fixture.`** on the screen of a 512 KB Macintosh
+(`build/vmacmfs2/panel-sys4-mfs400kimg-10-document-open.png`). Those
+bytes came out of an image file on another disk, at device offsets
+composed before the volume existed, through an application that does not
+know any of that.
+
+*Opened rather than copied, and the fixture is what decides which.* The
+gesture the wall run uses — drag the file onto the boot disk, read it
+back on the host — does nothing on System 4.1, at 512 KB and at 1 MB
+alike, so it is the Finder or the harness rather than the machine
+(`OPEN_ITEMS.md` §2.34). A double-click has no drag in it at all, and it
+needs only a file whose creator the boot disk has an application for:
+`fixtures/mfs_400k.img` carries creator `ttxt`, where the HFS
+fixtures carry creator `UNIX`, which nothing on any System disk here
+claims.
+
+*And it is an **MFS** volume*, which came free with the choice of
+fixture and is worth its own line: `MFS Disk`, 1 item, 5K in disk, 386K
+available, padlocked, on the floor machine. Three file systems have now
+mounted there — HFS raw, HFS through Disk Copy 4.2, and MFS.
 
 *The control for that is a System 6 run of the same shape*, five images
 and all: it copies, and the host reads **27 bytes,
