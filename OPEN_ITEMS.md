@@ -121,53 +121,6 @@ anybody noticing.
   is what a census needs and what whoever writes the next codec needs
   first.
 
-### 2.35 The Finder puts an expanded volume away, and only an expanded one
-
-**What happens.** A compressed image is expanded on System 6.0.8, the
-result mounts — `mount 7 1600` in the driver's log, and the volume's
-blocks served — and then the Finder says *"Please unlock the disk 'Test
-Volume' and try again. The desktop file couldn't be created."* On OK it
-ejects and unmounts. `fixtures/dart_800k_fast.dart` and
-`fixtures/udif_udzo_800k.dmg` both do it, which is the point: it is not
-about the container.
-
-**What it is NOT, each ruled out by a measurement rather than by
-reasoning:**
-
-- *Not wrong bytes.* The expanded file was read back off the emulator's
-  disk with `hfsutils` and is **byte for byte `fixtures/hfs_800k.img`**,
-  which is the volume it was built from.
-- *Not fragmentation.* `file_runs` says the expanded file is in **one
-  run**, so the composed map is a single extent — the most-tested path
-  in the program.
-- *Not the container.* DART and UDIF do it alike.
-- *Not the auto-mount's context.* Mounting the same expanded file again
-  by hand, from the row, does it too.
-- *Not "a read-only volume with no Desktop file".* That is exactly what
-  `A Test.img` is in every ordinary run, and mounting IT shows no alert
-  and opens its window: `panel-sys6-09-volume-window.png`, 1 item, 778K
-  available, padlocked.
-- *Not every expanded volume.* The two REAL Apple archives —
-  `AUX301_ReadMe_MacSE.dart` and `Studio8_Program.dart` — expanded,
-  mounted, and had their windows opened by the Finder with no alert at
-  all. Both of those volumes HAVE a Desktop file; the synthetic one does
-  not.
-
-**What is left, and it is where to start.** The two host files differ in
-exactly two ways: the expanded one has **no type and no creator**, where
-the fixture's is `????/UNIX`, and it was written by the Macintosh in
-this session rather than being on the disk at boot. Neither of those is
-obviously a fact about the VOLUME, which is what the alert names, and
-that is the part that does not add up yet.
-
-**It does not block the feature and it is not silent corruption**: the
-expansion is correct, the mount happens, and the failure is a Finder
-alert with a button on it. But a volume that puts itself away is not
-something to leave unexplained, and the next session should reach for
-MMProbe — which mounts with no Finder in the way — to say whether the
-driver is serving the right bytes for this file, since that is the one
-thing above that is inferred rather than measured.
-
 - **CD image containers authored elsewhere** — `.cdi`, `.mdf`/`.mds`,
   `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could
   otherwise describe.

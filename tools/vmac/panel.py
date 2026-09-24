@@ -1630,6 +1630,30 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # CONTEXT matters or only its output does.
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-by-hand", settle=6.0)
+        mac.key("Return")
+
+    def expand_fresh_visit():
+        """The same row, mounted in a VISIT OF ITS OWN.
+
+        Under System 6 without MultiFinder the Control Panel is a desk
+        accessory running inside the Finder, so the alert, the Standard
+        File PUT box and the thermometer all went up and came down in the
+        Finder's own heap and event loop — none of which happens on an
+        ordinary load.  Closing the panel and opening it again is what
+        separates "the state that left behind" from "the file".
+
+        The row survives the panel being closed, which is decision 41,
+        so there is nothing to reload: the list comes back with the
+        expanded image on it.
+        """
+        mac.click(*CLOSE_BOX[system])
+        mac.shot("panel-closed-after-expand", settle=3.0)
+        apple_menu()
+        control_panel()
+        mac.click(*row_click(system, 0))
+        mac.shot("row-selected-again", settle=1.5)
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("mounted-fresh-visit", settle=8.0)
 
     def desktop():
         # Close the Control Panel and look at the desktop: a mounted volume
@@ -2378,6 +2402,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 # so the row has to be brought back to be read.
                 ("reactivate", panel_front_by_strip),
                 ("expanded", expand_done),
+                ("freshvisit", expand_fresh_visit),
                 ("desktop", desktop), ("open", open_volume),
                 ("log", log_app)]
 

@@ -161,6 +161,39 @@ MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
     if (claim_room(job->refNum, volumeBytes) != noErr)
         return kMMErrNoSpace;
 
+    /*
+     * A TYPE AND A CREATOR, which PBHCreate leaves as nulls.
+     *
+     * Not decoration, and not the type/creator CLAIMING CLAUDE.md
+     * forbids — that is about seizing OTHER people's files so a
+     * double-click mounts them.  This is a file this program just made,
+     * and a file with a null type is one the Finder draws as a blank
+     * document and treats as nothing in particular.
+     *
+     * 'BINA' rather than Disk Copy's 'dImg': what comes out is a RAW
+     * image and not a Disk Copy document, and stamping it as one would
+     * be a claim about its shape that is false.  The creator is ours,
+     * so the file says which program wrote it.
+     *
+     * Allowed to fail without failing the expansion: a volume that will
+     * not take the change still holds the bytes, and the bytes are what
+     * was asked for.
+     */
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)name;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    hpb.fileParam.ioFDirIndex  = 0;
+    if (PBHGetFInfoSync(&hpb) == noErr) {
+        hpb.fileParam.ioFlFndrInfo.fdType    = 'BINA';
+        hpb.fileParam.ioFlFndrInfo.fdCreator = 'MMnt';
+        hpb.fileParam.ioCompletion = 0;
+        hpb.fileParam.ioNamePtr    = (StringPtr)name;
+        hpb.fileParam.ioVRefNum    = vRefNum;
+        hpb.fileParam.ioDirID      = dirID;
+        (void)PBHSetFInfoSync(&hpb);
+    }
+
     job->io.ctx   = job;
     job->io.size  = volumeBytes;
     job->io.read  = dest_read;

@@ -5902,3 +5902,60 @@ than 6.0.8's), and the `Read Me` icon in a volume window at five mounted.
 Every `system != "6"` branch in `panel.py` became `system not in PRE7`,
 because 4.1 and 6.0.8 agree about Standard File, the Trash and the Apple
 menu.
+
+### Expanding a compressed image, on a Macintosh Plus and on System 7
+
+**Three formats and four codecs, clicked through end to end.**  A
+compressed image is loaded, refused, offered an expansion, saved where
+the user says, expanded with a thermometer, and mounted — and the row
+REPOINTS to what came out.
+
+| archive | codec | what mounted |
+|---|---|---|
+| `fixtures/real/AUX301_ReadMe_MacSE.dart` | LZHUF | `Read Me` — 5 items, 546K in disk, 234K available, System Folder, TeachText, `Autologin.4.Z` |
+| `fixtures/real/Studio8_Program.dart` | DART RLE | the Studio 8 program disk — 5 items, 779K in disk, the application's own `BNDL` icons drawn |
+| `fixtures/dart_800k_fast.dart` | DART RLE | `Test Volume`, 800K |
+| `fixtures/udif_udzo_800k.dmg` | deflate | `Test Volume`, 800K |
+| `fixtures/ndif_800k_adc.bin` | ADC | host and `MMProbe` only |
+
+All on System 6.0.8 at the 1 MB floor except the last; the DART fixture
+was run on System 7.0.1 as well, where the row reads `A Test.image / Raw
+image, HFS, 800K` and `Test Volume` lands on the desktop.
+
+**The thermometer had to be photographed at a QUARTER OF A SECOND.**  At
+two seconds the whole 800K expansion was already over and the volume
+mounted, so the bar had never been caught at all and the claim that it
+draws was unchecked.  `tools/vmac/panel.py --expand` now shoots at 0.25s
+and again at 1.0s: 45% and finished.
+
+**What the Macintosh wrote is byte for byte what the host writes.**  The
+expanded file was read back off the emulator's disk with `hfsutils` and
+compared against `fixtures/hfs_800k.img`: identical.
+
+**And the map over it agrees with the disk**, which is MMProbe on the
+very file the Macintosh had just written — `tools/vmac/probe.py
+--prebuilt`, which exists for that:
+
+```
+file bytes 819200   host runs 1   composed extents 1   catalog agrees 1
+volume blocks 1600  blocks compared 62   gaps in the map 0
+map agrees with the disk 1
+volume name Test Volume    root item Read Me
+--- read through the mounted volume ---
+MacMount 800K HFS fixture.
+```
+
+**The System 6 Finder then alerts, and it is the KNOWN one** — "Please
+unlock the disk … the desktop file couldn't be created", two sections
+back, and what `--no-prime` exists to exercise.  An expanded image is a
+hand-made image: `prime_desktop_file` never touched it, so it has no
+Desktop file, and a System 6 Finder meeting a read-only volume without
+one says so and puts it away.  The two REAL Apple archives do not alert,
+because the floppies they hold have Desktop files on them.  It cost four
+hypotheses to rediscover — wrong bytes, fragmentation, the auto-mount's
+context, and the file's type and creator were each ruled out by a
+measurement before the harness's own `--no-prime` help text turned out
+to say it.  **The file's type and creator were the useful half of
+that**: the expansion used to write a file with neither, which the
+Finder draws as a blank document, and it now stamps `BINA`/`MMnt`.  It
+changed nothing about the alert.

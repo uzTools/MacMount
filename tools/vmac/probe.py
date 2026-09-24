@@ -35,6 +35,7 @@ that branch is otherwise covered on the host only.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 
@@ -169,6 +170,15 @@ def main():
                          "did — PARKED.md 2.4.  The shadow is parked and "
                          "MMProbe no longer has a write mode, so this says "
                          "so rather than booting a Macintosh to find out")
+    ap.add_argument("--prebuilt", default=None,
+                    help="an HFS volume that already holds the image, used "
+                         "as it is instead of building one.  For probing a "
+                         "file the MACINTOSH wrote — an expansion's output "
+                         "— where the question is about that file's own "
+                         "placement and catalog entry and a freshly built "
+                         "volume would answer about a different file.  The "
+                         "volume must be called %s and the image %s."
+                         % (VOLUME_NAME, IMAGE_NAME))
     ap.add_argument("--fragment", action="store_true",
                     help="put the image on a volume whose free space is in "
                          "pieces, so the capture must walk the extents "
@@ -280,6 +290,13 @@ def main():
             raise SystemExit("probe: the extents tree is %d level deep, so "
                              "the root is the leaf and no index node would "
                              "be descended through" % depth)
+    elif args.prebuilt:
+        # Taken as it is.  Nothing is placed on it and nothing is checked
+        # about it here: what it holds is what some earlier run left, and
+        # the machine is the oracle for whether that is readable — which
+        # is the whole reason for this path.
+        shutil.copyfile(args.prebuilt, imgvol)
+        print("probe: using %s as it stands" % args.prebuilt)
     else:
         make_volume(imgvol, max(2048, image_kb * 2), VOLUME_NAME, on_volume)
 
