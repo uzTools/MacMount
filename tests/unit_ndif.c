@@ -1477,6 +1477,12 @@ void test_image_expand(void)
 {
     expand_case("ndif_800k_adc.bin", kMMFormatNDIFCompressed);
     expand_case("udif_udzo_800k.dmg", kMMFormatUDIFCompressed);
+    /* UDIF's OTHER codec, which no real `.dmg` in the corpus uses: every
+       compressed one anybody publishes is UDZO.  Without this the map
+       from chunk type 0x80000004 to the ADC decoder is a case label
+       nothing ever takes — decision 24's green result that could not
+       have gone red. */
+    expand_case("udif_udco_800k.dmg", kMMFormatUDIFCompressed);
 
     /*
      * AND A CODEC WE HAVE NOT IS STILL REFUSED, by the walk rather than

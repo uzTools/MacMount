@@ -348,3 +348,27 @@ underscore, one digit against two — and segment 1 of a set is sometimes
 derive a sibling's name from, which is why the gather matches on the
 identifier and reads every file in the folder rather than looking for a
 name it expects.
+
+### What the `.dmg` codecs would actually buy, which is less than it looks
+
+The chunk-type constants for ADC, bzip2, LZFSE and LZMA all exist and
+MacMount decodes two of them.  Whether the other two are worth writing
+is not a question about codecs at all.
+
+`RealZoomosx12.dmg` settles it by being the corpus's only compressed
+`.dmg` and one we handle completely: expanded, it is a partitioned disk
+whose `Apple_HFS` partition holds an **HFS Plus** volume.  bzip2 and
+LZFSE belong to a later era than that one, so anything they are wrapped
+around is HFS+ at best and APFS at worst — file systems that are out of
+scope INSIDE an image and are not becoming in scope (decision 38 is
+about the host volume and says so).  A decoder for them would expand
+files whose volumes are then refused.
+
+So what UDZO is for is the `.dmg` holding an **HFS** volume, which is a
+disk somebody made of a classic disk rather than anything Apple shipped
+in the OS X years.  That is a real case and it is why the codec was
+worth writing; it is not the download shelf.
+
+The same argument does not apply to NDIF, and the numbers say why: every
+compressed chunk in every real NDIF read here is ADC, and what those
+images hold is HFS, because Disk Copy 6 imaged floppies.

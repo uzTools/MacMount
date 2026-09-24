@@ -1192,6 +1192,7 @@ def build_udif(payload_kb=8):
 # them are addressable and the rest are somebody's codec.
 UDIF_ZERO, UDIF_RAW, UDIF_IGNORE = 0x00000000, 0x00000001, 0x00000002
 UDIF_COMMENT, UDIF_END = 0x7FFFFFFE, 0xFFFFFFFF
+UDIF_ADC  = 0x80000004
 UDIF_ZLIB = 0x80000005
 
 
@@ -1348,7 +1349,7 @@ def nrg_place(image, at, data):
 
 
 def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
-                     min_fill=8, deflate=False):
+                     min_fill=8, deflate=False, adc=False):
     """A whole uncompressed UDIF: the disk's bytes, a property list, a
     trailer.
 
@@ -1382,6 +1383,20 @@ def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
             else:
                 at = len(fork) - data_off
                 run = piece[start * 512:(start + span) * 512]
+                if adc:
+                    # THE OTHER CODEC A UDIF MAY NAME, and the one the
+                    # corpus has never shown: every compressed `.dmg`
+                    # anybody has is UDZO.  MacMount maps 0x80000004 to
+                    # the same ADC decoder a compressed NDIF goes
+                    # through, and without this fixture that mapping is
+                    # a case label nothing ever takes.
+                    packed = adc_encode(run)
+                    if len(packed) < len(run):
+                        fork += packed
+                        chunks.append((UDIF_ADC, start, span, at,
+                                       len(packed)))
+                        seen += 1
+                        continue
                 if deflate:
                     # REALLY compressed, which codec_at above is not: that
                     # relabels a raw chunk, because a refusal is decided
@@ -2453,6 +2468,11 @@ def main():
         # hfs_800k.img byte for byte.
         write(out_dir, "udif_udzo_800k.dmg",
               build_udif_image(raw800, deflate=True))
+
+        # And the same disk with ADC chunks instead, which is UDIF's
+        # other codec and the one no real `.dmg` in the corpus uses.
+        write(out_dir, "udif_udco_800k.dmg",
+              build_udif_image(raw800, adc=True))
 
         # A partitioned disk, cut into regions the way Apple's writer
         # cuts one — the map and its free space, then the volume — with a
