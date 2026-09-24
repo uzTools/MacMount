@@ -599,8 +599,11 @@ left:
   ships no `Drag.h` — the whole 68K interface is one trap with a
   selector in D0 — so `mac/mm_drag.c` declares the ten calls it uses.
   `tools/upstream/multiversal-dragmgr.patch` is the fix at the source,
-  written and compiled against and **not submitted**: multiversal's
-  redistribution rests on its definitions being clean-room from
-  Executor, Executor never implemented the Drag Manager, and the
-  selector numbers exist nowhere but Apple's header. That is the
-  maintainer's call and the patch's commit message puts it to them.
+  and it is **submitted** — multiversal issue 15 and PR 16, opened
+  2026-09-17 and 2026-09-24. What it waits on is not review but a
+  judgement: multiversal's redistribution rests on its definitions being
+  clean-room from Executor, Executor never implemented the Drag Manager,
+  and the selector numbers exist nowhere but Apple's header. That is the
+  maintainer's call, the PR puts it to them, and it offers to withdraw.
+  Declined or ignored, the declarations in `mac/mm_drag.c` stay as they
+  are and nothing here changes.
