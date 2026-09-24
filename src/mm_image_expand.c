@@ -25,6 +25,28 @@
 #include "macmount.h"
 #include "mm_bytes.h"
 
+/*
+ * Put a walked image back to the state the scan left it in, so it can be
+ * walked again.
+ *
+ * For a reader over the expansion, which restarts from chunk zero for
+ * every read and STOPS EARLY once it has what it wants — and stopping
+ * early is a sink refusing a run, which is indistinguishable here from a
+ * sink that failed, so the walk is left in kMMImageExpandFailed either
+ * way.  The caller knows which it was; this is how it says so.
+ *
+ * It does not touch the chunk list or the volume size: those came out of
+ * the container and do not change.
+ */
+void mm_image_expand_rewind(MMImageExpand *x)
+{
+    if (!x || x->count == 0)
+        return;
+    x->state   = kMMImageExpandScanned;
+    x->next    = 0;
+    x->written = 0;
+}
+
 MMStatus mm_image_expand_begin(MMImageExpand *x, const MMBlockIO *dst)
 {
     if (!x || !dst || !dst->write)

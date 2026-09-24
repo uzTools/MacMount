@@ -911,6 +911,59 @@ static void volume_matches(const char *name, const char *reference)
 static void spanning_disc(void);
 static void spanning_disc_gaps(void);
 
+/*
+ * MAC OS EXTENDED, INSIDE AN IMAGE, is named rather than left as "not a
+ * recognised disk image".
+ *
+ * It is out of scope and is not becoming in scope — decision 38 put HFS+
+ * on the HOST volume and nowhere else — so the question was never
+ * whether to mount it but what to SAY.  mm_hfs_parse_mdb has recognised
+ * the signature on its way to refusing it for as long as there has been
+ * a host-volume check; detection threw the fact away until the panel
+ * learned to expand a compressed image, where a user can spend minutes
+ * decoding a `.dmg` to be told it is not an image at all.
+ */
+void test_detect_hfsplus_named(void)
+{
+    static uint8_t vol[64u * 1024u];
+    MMImageInfo    info;
+    MMDetectWork  *work = (MMDetectWork *)malloc(sizeof(*work));
+    uint8_t       *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+    MemImage       img;
+    MMReader       r;
+
+    if (!work || !scratch) {
+        free(work); free(scratch);
+        return;
+    }
+    memset(vol, 0, sizeof vol);
+    /* A volume header where an HFS master directory block would be.  The
+       signature is the whole of what names it; nothing here pretends to
+       be a usable HFS+ volume, because what is being checked is the
+       sentence rather than the file system. */
+    vol[1024] = 'H';
+    vol[1025] = '+';
+
+    img.data = vol; img.len = sizeof vol; img.reads = 0;
+    mem_reader(&img, &r);
+    CHECK_EQ(mm_detect(&r, scratch, MM_SCRATCH_MIN, work, &info),
+             kMMErrNotFound);
+    CHECK_EQ(info.refused, kMMFormatHFSPlus);
+    CHECK(strlen(mm_format_text(info.refused)) > 0);
+
+    /* And 'HX', which is the same volume with a case-sensitive catalog
+       and exactly as far out of scope. */
+    vol[1024] = 'H';
+    vol[1025] = 'X';
+    img.data = vol; img.len = sizeof vol; img.reads = 0;
+    mem_reader(&img, &r);
+    CHECK_EQ(mm_detect(&r, scratch, MM_SCRATCH_MIN, work, &info),
+             kMMErrNotFound);
+    CHECK_EQ(info.refused, kMMFormatHFSPlus);
+
+    free(work); free(scratch);
+}
+
 void test_detect_geometry(void)
 {
     /* The wrapper: the volume inside is the unwrapped file, exactly. */

@@ -564,6 +564,14 @@ MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
 /* The chunks of a compressed image, with the resource fork opened where
    that is where the block map is.  See the definition for why this is
    the platform layer's and not the panel's. */
+/*
+ * What a compressed image would expand TO, found before expanding it.
+ * The real detector, over a reader that expands on demand — see the
+ * definition for why it has no buffer of its own.
+ */
+MMStatus mm_mac_image_probe(MMImageExpand *x, MMMacWork *work,
+                            MMImageInfo *info);
+
 MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,
                            MMImageExpand *x);
 

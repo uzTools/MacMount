@@ -121,30 +121,6 @@ anybody noticing.
   is what a census needs and what whoever writes the next codec needs
   first.
 
-### 2.36 An expanded image whose volume we cannot present is refused without a name
-
-`fixtures/real/RealZoomosx12.dmg` is the corpus's only compressed `.dmg`
-and MacMount decodes every chunk of it.  What it expands to is a
-partitioned disk whose `Apple_HFS` partition holds an **HFS Plus**
-volume — `H+` at its byte 1024 — which is out of scope inside an image
-and always was (decision 38 puts HFS+ on the HOST volume and nowhere
-else).
-
-That is the right refusal and it arrives as the WRONG SENTENCE:
-`mm_detect` returns `kMMErrNotFound` with `refused` unset, so the panel
-says "Not a recognised disk image" about a file it has just spent
-minutes expanding.  `MMImageInfo.embeddedHFSPlus` already exists for
-exactly this fact and nothing consults it here.
-
-It is small and it is not urgent — the mount is correctly refused and
-nothing is damaged — but it is decision 3's rule unmet: the reason
-belongs next to the thing that cannot happen, and "unrecognised" is the
-one thing this file demonstrably is not.
-
-*Why it matters more now than it did:* before the expansion existed, a
-compressed `.dmg` was refused by method before anything was decoded and
-the user lost nothing.  Now the work happens first.
-
 - **CD image containers authored elsewhere** — `.cdi`, `.mdf`/`.mds`,
   `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could
   otherwise describe.

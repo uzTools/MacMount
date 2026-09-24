@@ -1267,6 +1267,22 @@ static void probe_filesystems(const MMReader *r, const MMExtentMap *map,
                boot blocks and bitmap in front of them. */
             info->fsBytes = (uint32_t)hfs.allocBlockCount * hfs.allocBlockSize;
             set_names(info, hfs.volName, hfs.volNameLen);
+        } else if (hfs.sigIsHFSPlus) {
+            /*
+             * Mac OS Extended, which mm_hfs_parse_mdb recognised on its
+             * way to refusing it.  The fact was computed and thrown away
+             * here until the panel started expanding compressed images:
+             * a `.dmg` of that era holds one, and "not a recognised disk
+             * image" about a file just decoded out of one is the wrong
+             * sentence for the one thing it demonstrably is not.
+             *
+             * It does not stop the walk.  A partitioned disc is probed
+             * partition by partition (decision 31) and a later one may
+             * hold something presentable, so this is a name for the
+             * refusal IF nothing else answers — set here and overwritten
+             * by any volume that does.
+             */
+            info->refused = kMMFormatHFSPlus;
         } else if (mm_mfs_parse_mdb(scratch, MM_VBLOCK_BYTES, &mfs) == kMMOk) {
             info->fsFound |= MM_FSBIT_MFS;
             info->fs = kMMFSMFS;

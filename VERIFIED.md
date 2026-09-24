@@ -5990,3 +5990,43 @@ ordinary load opens it on the way past (decision 41) and `do_mount`
 opens it again before every mount, and a volume in memory reaches
 neither, because `offer_expand` mounts it itself.  The panel was holding
 a reference number of zero and the Control call was refusing.
+
+### A compressed image is refused for what is INSIDE it, before it is expanded
+
+`fixtures/real/RealZoomosx12.dmg` is the corpus's only compressed `.dmg`
+and MacMount decodes every chunk of it.  What it holds is a partitioned
+disk whose `Apple_HFS` partition is an **HFS Plus** volume, which is out
+of scope inside an image and is not becoming in scope (decision 38).
+
+On System 7.0.1 the panel now says **"Mac OS Extended: HFS+ is not
+presented. Nothing was expanded."** — and says it BEFORE the offer box,
+so no memory is taken, no file is named and no chunk is decoded.  That
+is decision 3's rule where it was previously unmet: the reason next to
+the thing that cannot happen, and in front of the work rather than
+behind it.
+
+*How it knows without expanding.*  `mm_mac_image_probe` runs the REAL
+detector over a reader that expands on demand — the chunk walk run again
+per read, discarding everything outside the window, with no buffer of
+its own.  Detection asks about the first few kilobytes of a volume and
+stops, so each pass decodes a chunk or two.  A second opinion about file
+systems was deliberately not written: what the panel says here is what
+it would have said about the expanded image.
+
+*And a verdict it cannot NAME is not a refusal.*  Only a positive
+identification stops the offer, which is decision 30a's shape — the
+wrong answer has to fail the check rather than pass it.
+
+*Two defects found by running it, both in the same place.*  The probe
+stops the walk early on purpose, and a stopped walk is indistinguishable
+from a failed one, so it ends in `kMMImageExpandFailed` either way.  The
+first run left it there and every read after the first was refused, so
+the probe never reached HFS+ and the offer appeared anyway.  The second
+left it there at the END, so the real expansion could not start and a
+good image was refused.  `mm_image_expand_rewind` is what says which it
+was, and the probe calls it on the way out — that is its job and not its
+caller's.
+
+*What did NOT change*: `fixtures/udif_udzo_800k.dmg`, whose volume is
+HFS, still expands and mounts at the 1 MB floor, and
+`fixtures/dart_800k_fast.dart` still expands into memory on System 7.

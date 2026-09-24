@@ -3102,25 +3102,6 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
             return false;
     }
 
-    pset(msg, isDart ? "This DART archive is compressed"
-                     : "This disk image is compressed");
-    pcat(msg, ", so the volume's bytes are not in the file. MacMount can "
-              "expand it into a disk image and mount that. The image will "
-              "be ");
-    pcatsize(msg, volumeBytes);
-    pcat(msg, ". It is held in memory if there is room, and saved to a "
-              "disk if not.");
-
-    GetPort(&save);
-    ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
-              (ConstStr255Param)"\p");
-    if (Alert(kMMExpandAlert, (ModalFilterUPP)0) != 1) {
-        SetPort(save);
-        return false;
-    }
-
-    SetPort(save);
-
     /*
      * THE WORKING MEMORY, asked for only now.  Both of these are tens of
      * kilobytes — decision 42 says they can be neither a local nor the
@@ -3162,6 +3143,34 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
         }
         volumeBytes = image->volumeBytes;
         total       = image->count;
+
+        /*
+         * AND WHAT IS INSIDE IT, asked BEFORE the user is offered
+         * anything.  A `.dmg` of the Mac OS X years holds an HFS Plus
+         * volume, which is out of scope inside an image and is not
+         * becoming in scope (decision 38) — and expanding one costs
+         * minutes and a floppy's worth of disk or memory to arrive at
+         * no.  Decision 3's rule: the reason belongs next to the thing
+         * that cannot happen, and it belongs there BEFORE the work.
+         *
+         * It is the real detector over a reader that expands on demand,
+         * so what is said here is what the panel would have said about
+         * the expanded image.  A verdict it cannot name is not a
+         * refusal: only a positive identification stops this.
+         */
+        {
+            MMImageInfo inner;
+
+            if (mm_mac_image_probe(image, &pan->work, &inner) != kMMOk
+                && inner.refused != kMMFormatUnknown) {
+                DisposePtr((Ptr)image);
+                pset(msg, mm_format_text(inner.refused));
+                pstop(msg);
+                pcat(msg, " Nothing was expanded.");
+                say(pan, msg);
+                return false;
+            }
+        }
     }
 
     /*
@@ -3169,6 +3178,25 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
      * under System 6, used with a directory of zero — the same pair
      * do_load passes to load_file, and for the same reason.
      */
+    pset(msg, isDart ? "This DART archive is compressed"
+                     : "This disk image is compressed");
+    pcat(msg, ", so the volume's bytes are not in the file. MacMount can "
+              "expand it into a disk image and mount that. The image will "
+              "be ");
+    pcatsize(msg, volumeBytes);
+    pcat(msg, ". It is held in memory if there is room, and saved to a "
+              "disk if not.");
+
+    GetPort(&save);
+    ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
+              (ConstStr255Param)"\p");
+    if (Alert(kMMExpandAlert, (ModalFilterUPP)0) != 1) {
+        SetPort(save);
+        return false;
+    }
+
+    SetPort(save);
+
     /*
      * MEMORY FIRST, and asked for rather than worked out (decision 13):
      * the heap either gives up the block or it does not, and no sum over

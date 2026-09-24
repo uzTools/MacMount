@@ -542,6 +542,17 @@ typedef enum {
      */
     kMMFormatUDF,           /* UDF: a file system we cannot present         */
     /*
+     * Mac OS Extended, INSIDE an image, which is out of scope and is not
+     * becoming in scope: decision 38 put HFS+ on the HOST volume and
+     * nowhere else.  Named rather than left as "not a recognised disk
+     * image", which is what it used to get — and the difference became
+     * worth paying for when the panel learned to EXPAND a compressed
+     * image, because every `.dmg` of the Mac OS X years holds one and
+     * the user would otherwise spend minutes decoding a file to be told
+     * it is not an image at all.
+     */
+    kMMFormatHFSPlus,
+    /*
      * A cue sheet, and the three ways one the user picked does not lead
      * to a mount.  Separate values rather than one, because they need
      * different things done about them: nothing, find the image, rip
@@ -2650,6 +2661,11 @@ MMStatus mm_image_expand_scan(MMImageExpand *x, const MMImageInfo *info,
 /* Attach the destination, which the caller has just created and
    preallocated to volumeBytes. */
 MMStatus mm_image_expand_begin(MMImageExpand *x, const MMBlockIO *dst);
+
+/* Back to the state the scan left, so the walk can be run again.  For a
+   reader over the expansion, which restarts for every read — see the
+   definition. */
+void mm_image_expand_rewind(MMImageExpand *x);
 
 /* One chunk per call. */
 MMStatus mm_image_expand_step(MMImageExpand *x);

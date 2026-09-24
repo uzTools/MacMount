@@ -158,6 +158,7 @@ void test_detect_cue(void);
 void test_detect_false_positives(void);
 void test_detect_real(void);
 void test_detect_geometry(void);
+void test_detect_hfsplus_named(void);
 void test_truncation(void);
 void test_shadow(void);
 void test_merge(void);

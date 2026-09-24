@@ -64,8 +64,19 @@ MMStatus mm_hfs_parse_mdb(const uint8_t *buf, uint32_t len, MMHfsVolume *out)
          * "cannot read that disk" would have nothing to act on, where a
          * user told the format has something to check.
          */
-        if (mm_be16(buf + MDB_OFF_SIG) == HFSPLUS_SIG)
-            out->sigIsHFSPlus = 1;
+        /*
+         * 'HX' as well as 'H+', which is the same volume with a
+         * case-sensitive catalog.  Both mean the same two things to the
+         * two callers: a HOST volume to be read by mm_hfsplus (which has
+         * always accepted both), and a volume INSIDE an image that is
+         * out of scope and now says so by name.
+         */
+        {
+            uint16_t sig = mm_be16(buf + MDB_OFF_SIG);
+
+            if (sig == MM_HFSPLUS_SIG || sig == MM_HFSX_SIG)
+                out->sigIsHFSPlus = 1;
+        }
         return kMMErrNotFound;
     }
 

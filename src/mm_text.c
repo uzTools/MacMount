@@ -202,6 +202,12 @@ const char *mm_format_text(MMFormatId id)
      */
     case kMMFormatUDF:
         return "UDF disc: no Mac OS here can read it";
+    /* Named so that a user holding a modern `.dmg` is told what is in it
+       rather than that it is not an image — decision 38 is why it cannot
+       be presented, and it is a fact about the volume rather than a
+       fault in the file. */
+    case kMMFormatHFSPlus:
+        return "Mac OS Extended: HFS+ is not presented";
     /*
      * A cue sheet is the right file to pick, so none of these is "you
      * picked the wrong thing".  Each says what stopped, and the three are
