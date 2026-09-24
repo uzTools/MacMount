@@ -332,39 +332,44 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.32 The panel has 283 bytes of addressing range and needs the island
+### 2.32 The panel has 1909 bytes of addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
 68000 addresses everything as a signed 16-bit displacement from the
 program counter, so what is scarce is how far any instruction is from
 what it names.  32767 is the whole of it.  `mac/cdev.ld` carries the
-arithmetic and the measuring recipe; the number today is **32484 used,
-283 left**, and the resource is 73966 bytes.
+arithmetic and the measuring recipe; the number today is **30858 used,
+1909 left**, and the resource is 70172 bytes.
 
-**SHUFFLING IS SPENT, and that is now measured rather than asserted.**
-The longest span has been `catalog_extents` in `mm_mac` reaching
-`mm_hfsplus_catalog_find` in the tail for as long as HFS+ has been a
-host file system, so moving `mm_hfsplus.o` to the near end of the tail
-is the single biggest move available.  It was tried: it immediately put
-`mm_detect` out of reach of `mm_iso9660` and `mm_nrg` BACKWARDS.  The
-layout is balanced in both directions and there is no third place to
-take bytes from.
+**IT WAS 283, AND WHAT BOUGHT THE REST WAS NOT A LAYOUT.**  Retro68
+puts a MacsBug name after every function it compiles, INTERLEAVED with
+the code — `.text.foo` then `.text.foo.macsbug` — so every one of them
+between the two ends of a span is inside it.  6098 bytes across this
+build.  Discarding the lot gives 2263 of margin and a 69232-byte
+resource; discarding all but `mm_cdev.o` and `mm_drag.o` gives 1909 and
+70172, and that is what is done, because **names are kept where a crash
+is diagnosed on the MACHINE and dropped where it is diagnosed on
+Linux**.  The driver is untouched and keeps every name it had.
 
-**So the next change needs the other lever**, and it is the one this
-entry has held in reserve from the start: a **trampoline island**, six
-bytes of `bra.w` per far call placed midway, so one 32 KB hop becomes
-two and the resource's ceiling goes from about 64 KB to about 96 KB.  It
-is UNTRIED.  An extra branch on the detection path is cheap; a wrong
-island is a panel that jumps into the middle of something, so it wants
-its own run on the floor before it is believed.
+**SHUFFLING WAS ALREADY SPENT, and that is measured rather than
+asserted.**  When the margin was 283 the longest span was
+`catalog_extents` in `mm_mac` reaching `mm_hfsplus_catalog_find`, so
+moving `mm_hfsplus.o` to the near end of the tail was the single biggest
+move available.  It was tried: it immediately put `mm_detect` out of
+reach of `mm_iso9660` and `mm_nrg` BACKWARDS.  The layout is balanced in
+both directions.
 
-**What still buys margin without it**, in the order it is worth trying:
-take code out of the SPAN, which is a much smaller set than the resource
-— only the bytes between `catalog_extents` and the tail count, so
-shrinking `mac/mm_cdev.c` buys nothing because it is in front of it; or
-stop needing the far reference, which has now worked four times
-(`mm_build_map_forked`, the icon blob, `CSWTCH.206`, and the identity
-map moving behind `mm_mac_mount_ram`).
+**And nothing in the CODE is obviously fat** — the largest functions in
+the resource are `detect_body` at 3396 bytes, `capture_image` at 2628
+and `load_file` at 2504, all of them doing work rather than carrying
+it.
+
+**What is left when this runs out** is the lever this entry has held in
+reserve from the start: a **trampoline island**, six bytes of `bra.w`
+per far call placed midway, so one 32 KB hop becomes two and the
+ceiling goes from about 64 KB to about 96 KB.  Still UNTRIED, and a
+wrong island is a panel that jumps into the middle of something, so it
+wants its own run on the floor before it is believed.
 
 ### 2.29 There is no real rip that declares a PREGAP to check against
 

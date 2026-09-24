@@ -16,6 +16,40 @@ ENTRY(CdevStart)
 
 SECTIONS
 {
+    /*
+     * MACSBUG NAMES, DISCARDED FROM THE CORE AND KEPT IN THE PANEL.
+     *
+     * Retro68 puts a MacsBug name after every function it compiles, so a
+     * debugger can name it in a stack crawl.  They are INTERLEAVED with
+     * the code — `.text.foo` then `.text.foo.macsbug` — which is why
+     * they cost margin rather than only size: every one of them between
+     * two ends of a span is inside it.  6098 bytes across this build.
+     *
+     * Discarding the lot took the margin from 283 to 2263 and the
+     * resource from 73966 to 69232.  Keeping the two objects below costs
+     * 354 of that and is worth it: **names are kept where a crash is
+     * diagnosed on the MACHINE and discarded where it is diagnosed on
+     * Linux.**  mm_cdev and mm_drag are the panel's own code and the
+     * trap patches, which is where this program has actually crashed —
+     * the Finder-heap overrun took sixty milestones to find (decision
+     * 42) and the drag sender's Finders are still the tier that breaks
+     * first.  The core is exercised by host tests under the address
+     * sanitizer, where a MacsBug name is worth nothing.
+     *
+     * The measured settlement: **1909 bytes of margin, 70172 of
+     * resource.**
+     *
+     * BEFORE the .text below, because an input section goes to the FIRST
+     * output section in script order that matches it, and .text's
+     * `*(.text .text.*)` would otherwise take them.
+     *
+     * The DRIVER is untouched — `driver/drvr.ld` is a different script,
+     * and `.MacMount` keeps every name it had.  It is the thing that
+     * runs at interrupt time and the thing a bug report is most likely
+     * to be about, and it is nowhere near an addressing limit.
+     */
+    /DISCARD/ : { *(EXCLUDE_FILE(*mm_cdev.o *mm_drag.o) .text.*.macsbug) }
+
     . = CDEV_BASE;
 
     /*
@@ -166,10 +200,12 @@ SECTIONS
      * implementation of it uses.  A cluster at the front of the resource
      * cannot see the middle, so "it is only memcpy" is not an answer.
      *
-     * THE MARGIN IS NOW 283 BYTES, the longest span still being
-     * catalog_extents forward to mm_hfsplus_catalog_find at 32484, and
-     * the resource is 73966.  **That is not room to work in**, and the
-     * next thing that grows mm_mac.o or the tail will not link.
+     * THE MARGIN IS NOW 1909 BYTES and the resource 70172, after the
+     * MacsBug names came out of the core (the /DISCARD/ at the top of
+     * this script).  It was 283 and 73966 before that, which was not
+     * room to work in.  The longest span is no longer mm_mac reaching
+     * the tail at all: it is the panel reaching the shared constants,
+     * which is where it was two features ago.
      *
      * SHUFFLING IS SPENT, measured rather than assumed: moving
      * mm_hfsplus.o to the near end of the tail — the single biggest win
