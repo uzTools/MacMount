@@ -1051,6 +1051,23 @@ typedef struct {
      * census and for whoever writes the decoder.
      */
     uint32_t      compressedKind;
+    /*
+     * WHERE THE REFUSED CONTAINER BEGINS in the file, when the refusal
+     * was about compression.  Zero for everything else, and zero is also
+     * the right answer for an unwrapped archive, which is why it has to
+     * be read beside a refusal that names a codec rather than on its
+     * own.
+     *
+     * It is here for compressedKind's reason and is the second half of
+     * the same fact: a caller that is about to EXPAND the thing needs
+     * both which codec and where it starts.  Detection has the offset in
+     * hand at the moment it gives up — it has just unwrapped a
+     * MacBinary to get there — and throwing it away would make the
+     * expander unwrap the file a second time, which is decision 12's
+     * duplication with the seam in the worst possible place: two answers
+     * to "where does the archive begin", one of which mounts.
+     */
+    uint32_t      compressedAt;
 } MMImageInfo;
 
 /*

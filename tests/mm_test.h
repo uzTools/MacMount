@@ -145,6 +145,7 @@ void test_dart(void);
 void test_dart_rle(void);
 void test_dart_expand(void);
 void test_dart_expand_lzh(void);
+void test_dart_expand_fixture(void);
 void test_macbinary(void);
 void test_apm(void);
 void test_cue(void);

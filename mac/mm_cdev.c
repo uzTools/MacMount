@@ -53,6 +53,7 @@
 #include "macmount.h"
 #include "mm_drvr.h"
 #include "mm_mac.h"
+#include "mm_expand.h"
 #include "mm_drag.h"
 
 /*
@@ -236,6 +237,15 @@
  * box sized for a log is the wrong size for every message that has none.
  */
 #define kMMSayLogAlert  4066
+
+/*
+ * The offer to expand a compressed archive, and the thermometer that
+ * runs while it happens.  The offer is the one box in this program with
+ * a second button: every other one reports, and this one asks before
+ * writing a floppy's worth of file onto somebody's disk.
+ */
+#define kMMExpandAlert  4067
+#define kMMExpandDialog 4068
 
 /*
  * How many logged events go in it.
@@ -2805,6 +2815,303 @@ static Boolean restore_loaded(MMPanel *pan)
     return dropped;
 }
 
+/* ------------------------------------------------------------------ */
+/* Expanding a compressed archive                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Which refusals have a way out that this panel can take.
+ *
+ * DART and nothing else, for now, and that is the whole of what this
+ * first pass claims: the two DART codecs are written and measured, and
+ * a compressed NDIF or UDIF is still refused by method.  When those
+ * arrive they arrive HERE, as two more cases, and nothing else in the
+ * expansion path changes — which is the point of proving the walk on
+ * the format whose engine already exists.
+ */
+/* Declared here because load_file mounts what it has just expanded, and
+   do_mount is below it: the alternative is moving a 200-line function to
+   satisfy the order, which would make the diff the wrong shape. */
+static void do_mount(MMPanel *pan, short index);
+
+static Boolean expandable(MMFormatId id)
+{
+    return (Boolean)(id == kMMFormatDARTFast || id == kMMFormatDARTBest);
+}
+
+/*
+ * What to call the file that comes out.
+ *
+ * The archive's name with its last extension taken off and `.image` put
+ * on, which is what the sibling unarchiver calls the same product and is
+ * the useful default rather than a rule: Standard File puts it in front
+ * of the user, who may type anything they like over it.  Clamped so that
+ * the suffix still fits inside an HFS name.
+ */
+static void suggest_name(unsigned char *dst, const unsigned char *src)
+{
+    short n = (short)src[0];
+    short cut = n, i;
+
+    for (i = n; i > 1; i--) {
+        if (src[i] == '.') {
+            cut = (short)(i - 1);
+            break;
+        }
+    }
+    if (cut > 25)                     /* 25 + ".image" is 31             */
+        cut = 25;
+    if (cut < 0)
+        cut = 0;
+
+    dst[0] = (unsigned char)cut;
+    for (i = 1; i <= cut; i++)
+        dst[i] = src[i];
+    dst[cut + 1] = '\0';
+    pcat(dst, ".image");
+}
+
+/*
+ * The bar, drawn straight into the userItem's own rectangle.
+ *
+ * The rectangle is read off the item rather than repeated here, which is
+ * the same rule the row width follows: the number lives in
+ * `mac/mm_cdev.r` and moving the box moves the bar.
+ */
+static void draw_thermo(DialogPtr dlg, uint16_t done, uint16_t total)
+{
+    Rect     box, fill;
+    uint32_t width;
+
+    (void)item_handle(dlg, 0, 3, &box);
+    FrameRect(&box);
+
+    fill = box;
+    InsetRect(&fill, 1, 1);
+    EraseRect(&fill);
+    if (total == 0 || fill.right <= fill.left)
+        return;
+    if (done > total)
+        done = total;
+
+    /*
+     * UNSIGNED, and that is not a style choice: the core provides
+     * __udivsi3 and nothing else (src/mm_runtime.c), because a cdev
+     * links against no library, so a signed division here is a link that
+     * fails on __divsi3.  Every value in it is a count or a width.
+     */
+    width = (uint32_t)(fill.right - fill.left) * (uint32_t)done
+          / (uint32_t)total;
+    fill.right = (short)(fill.left + (short)width);
+    if (fill.right > fill.left)
+        PaintRect(&fill);
+}
+
+/*
+ * Did the user ask for it to stop?
+ *
+ * Polled between blocks rather than waited on, because the panel keeps
+ * the machine for the length of the expansion and hands it back one
+ * block at a time.  A box that called ModalDialog would not return until
+ * something was clicked, and what has to happen in between is the work.
+ *
+ * Command-period as well as the button, which is what a Macintosh of
+ * this period means by "stop" and costs two lines.
+ */
+static Boolean expand_stop(DialogPtr dlg)
+{
+    EventRecord ev;
+    DialogPtr   hit;
+    short       item;
+
+    if (!GetNextEvent(mDownMask | keyDownMask | autoKeyMask, &ev))
+        return false;
+
+    if (ev.what == keyDown || ev.what == autoKey) {
+        char c = (char)(ev.message & charCodeMask);
+        if (c == 0x1B)                                   /* Escape      */
+            return true;
+        return (Boolean)((ev.modifiers & cmdKey) != 0 && c == '.');
+    }
+    if (IsDialogEvent(&ev) && DialogSelect(&ev, &hit, &item))
+        return (Boolean)(hit == dlg && item == 1);
+    return false;
+}
+
+/*
+ * A compressed archive, and the way out TAKEN rather than described.
+ *
+ * The panel used to say "Expand it first: an uncompressed DART mounts",
+ * which is true, names no product, and leaves the user holding a file
+ * and a sentence.  This does it: ask, let them say where, write the
+ * volume out, and hand the caller the file that came out so that the
+ * image they asked for is the one that ends up in the list.  One drag,
+ * and the row that appears is the expanded image — which is what makes
+ * it a row that can be captured again, mounted again and unloaded like
+ * any other.
+ *
+ * WHERE THE MEMORY COMES FROM.  MMDartExpand is about forty-one
+ * kilobytes and is asked for with NewPtr only when a user has said yes
+ * to this box, and given straight back — decision 38's shape, so a
+ * machine that never meets a compressed archive never pays for one, and
+ * decision 42's, because it is far too big to be anybody's local.  It is
+ * the application heap and not the system heap, so the driver's room is
+ * untouched.
+ *
+ * Returns true when a file was written.  *vRefNum, *dirID and name then
+ * name it, and the CAPTURE HAS BEEN CLOSED: the caller is about to open
+ * a different file with it.
+ */
+static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
+                            unsigned char *name)
+{
+    MMDartHeader  hdr;
+    MMReader      rd;
+    MMExpandJob   job;
+    MMDartExpand *work;
+    DialogPtr     dlg;
+    SFReply       reply;
+    GrafPtr       save;
+    Str255        msg;
+    Str63         suggested;
+    Point         where;
+    uint8_t       head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
+    uint32_t      at, avail, take;
+    MMStatus      st;
+    Boolean       kept = false;
+
+    if (pan->nRows >= MM_PANEL_MAX_IMAGES)
+        return false;
+
+    /*
+     * Where the archive begins, which detection recorded when it named
+     * the refusal — `base` and not zero for one inside a MacBinary
+     * wrapper, and not worked out a second time here (decision 12).
+     */
+    at = pan->cap.info.compressedAt;
+    mm_mac_reader(&pan->cap, &rd);
+    if (rd.size <= at)
+        return false;
+
+    avail = rd.size - at;
+    take  = (avail < (uint32_t)sizeof head) ? avail : (uint32_t)sizeof head;
+    if (rd.read(rd.ctx, at, head, take) != kMMOk)
+        return false;
+    if (mm_dart_parse(head, take, avail, &hdr) != kMMOk)
+        return false;
+
+    pset(msg, "This DART archive is compressed, so the volume's bytes "
+              "are not in the file. MacMount can expand it into a disk "
+              "image and mount that. The image will be ");
+    pcatsize(msg, hdr.volumeBytes);
+    pcat(msg, ", and it will take a few minutes.");
+
+    GetPort(&save);
+    ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
+              (ConstStr255Param)"\p");
+    if (Alert(kMMExpandAlert, (ModalFilterUPP)0) != 1) {
+        SetPort(save);
+        return false;
+    }
+
+    suggest_name(suggested, pan->cap.name);
+    where.h = 60;
+    where.v = 80;
+    /* SHORT, because System 6's put-file box cuts the prompt off rather
+       than wrapping it: "Save the expanded image as:" drew as "Save the
+       expanded image" on a Macintosh Plus, losing the two words that
+       said it was a prompt.  This is shorter than the part that fitted.
+       MACOS-NOTES.md has the same failure in a StaticText. */
+    SFPutFile(where, (ConstStr255Param)"\pSave the image as:",
+              suggested, (DlgHookUPP)0, &reply);
+    SetPort(save);
+    if (!reply.good)
+        return false;
+
+    work = (MMDartExpand *)NewPtr((Size)sizeof(MMDartExpand));
+    if (work == 0) {
+        say_c(pan, "Not enough memory to expand this archive. "
+                   "Close some windows and try again.");
+        return false;
+    }
+
+    /*
+     * Standard File hands back a working directory reference number
+     * under System 6, used with a directory of zero — the same pair
+     * do_load passes to load_file, and for the same reason.
+     */
+    st = mm_mac_expand_begin(&job, &rd, &hdr, work,
+                             reply.vRefNum, 0L, reply.fName);
+    if (st != kMMOk) {
+        (void)mm_mac_expand_end(&job, 0);
+        DisposePtr((Ptr)work);
+        say_c(pan, st == kMMErrNoSpace
+                   ? "There is not enough room on that disk for the "
+                     "expanded image."
+                   : "The expanded image could not be created.");
+        return false;
+    }
+
+    dlg = GetNewDialog(kMMExpandDialog, (Ptr)0, (WindowPtr)-1L);
+    if (dlg != 0) {
+        GetPort(&save);
+        SetPort((GrafPtr)dlg);
+        pset(msg, "Expanding ");
+        pcatp(msg, pan->cap.name);
+        pcat(msg, "\xC9");                        /* an ellipsis        */
+        ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
+                  (ConstStr255Param)"\p");
+        ShowWindow((WindowPtr)dlg);
+        DrawDialog(dlg);
+    }
+
+    while (!mm_mac_expand_done(&job)) {
+        st = mm_mac_expand_step(&job);
+        if (st != kMMOk)
+            break;
+        if (dlg != 0) {
+            draw_thermo(dlg, mm_mac_expand_progress(&job), hdr.blocks);
+            if (expand_stop(dlg)) {
+                st = kMMErrParam;                 /* the user's answer  */
+                break;
+            }
+        }
+    }
+
+    if (dlg != 0) {
+        DisposeDialog(dlg);
+        SetPort(save);
+    }
+
+    kept = (Boolean)(st == kMMOk && mm_mac_expand_done(&job));
+    (void)mm_mac_expand_end(&job, kept ? 1 : 0);
+    DisposePtr((Ptr)work);
+
+    if (!kept) {
+        /*
+         * Whatever went wrong, the half-written file has gone with it —
+         * mm_mac_expand_end deleted it — so this says so rather than
+         * leaving the user to wonder what is on their disk now.  A
+         * cancellation is not an error and does not get a box.
+         */
+        if (st != kMMErrParam)
+            say_c(pan, "The archive could not be expanded. "
+                       "Nothing was left on the disk.");
+        return false;
+    }
+
+    /*
+     * The archive is finished with, and the caller's next act is to
+     * capture the file that came out — with the same MMCapture.
+     */
+    mm_mac_capture_close(&pan->cap);
+
+    *vRefNum = reply.vRefNum;
+    *dirID   = 0L;
+    pcopy(name, reply.fName, (unsigned char)63);
+    return true;
+}
+
 /*
  * Load an image from a place, whoever named it.
  *
@@ -2821,15 +3128,38 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
     MMRow      *r;
     Str255      image;
     const char *hint;
+    /*
+     * The name is a local copy because an expansion REPLACES it: what
+     * gets loaded is then the file that came out, and the row the user
+     * ends up with is the image rather than the archive it was inside.
+     * That is what makes it an ordinary row — capturable again,
+     * mountable again, unloadable — where a row naming the archive
+     * would have to re-expand a floppy every time it was touched.
+     */
+    Str63       name;
+    Boolean     expanded = false;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return;
 
-    status = capture_row(pan, vRefNum, dirID, nm);
+    pcopy(name, nm, (unsigned char)(sizeof name - 1));
 
-    describe_image(pan, status, image);
-
-    if (status != kMMOk) {
+    for (;;) {
+        status = capture_row(pan, vRefNum, dirID, name);
+        describe_image(pan, status, image);
+        if (status == kMMOk)
+            break;
+        /*
+         * A refusal this panel has a way out of: offer it, and start
+         * again on whatever the user let it write.  The loop cannot
+         * spin — what an expansion produces is a raw image, and
+         * expandable() is false for every refusal a raw image can get.
+         */
+        if (expandable(pan->cap.info.refused)
+            && offer_expand(pan, &vRefNum, &dirID, name)) {
+            expanded = true;
+            continue;
+        }
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */
         mm_mac_capture_close(&pan->cap);
@@ -2859,7 +3189,8 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
 
     /*
      * Already in the list, which is the one thing a second load of the
-     * same file can be.  Refused, and the row it is already on is
+     * same file can be.  Also reached by an expansion the user has just
+     * done twice over the same destination, which is the same non-event.  Refused, and the row it is already on is
      * SELECTED — the user asked for that image to be available and it is,
      * so this is a non-event rather than an error.
      *
@@ -2875,7 +3206,7 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
     {
         const unsigned char *picked =
             pan->cap.cueName[0] != 0 ? pan->cap.cueName
-                                     : (const unsigned char *)nm;
+                                     : (const unsigned char *)name;
         MMRow *have = row_already_holding(pan, pan->cap.hostVRefNum,
                                           pan->cap.fileID, picked);
 
@@ -2911,7 +3242,7 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
      */
     pcopy(r->fileName,
           pan->cap.cueName[0] != 0 ? pan->cap.cueName
-                                   : (const unsigned char *)nm,
+                                   : (const unsigned char *)name,
           (unsigned char)(sizeof r->fileName - 1));
     pcopy(r->imageName, pan->cap.name,
           (unsigned char)(sizeof r->imageName - 1));
@@ -2968,6 +3299,23 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
        it (decision 41). */
     save_loaded(pan);
     report_lock(pan, r);
+
+    /*
+     * AND IF WE EXPANDED IT, MOUNT IT — because that is what the user
+     * asked for.  They put an archive in front of the panel meaning to
+     * get a volume, said yes to a box, named a file and watched a
+     * thermometer; stopping at a row in a list and making them click
+     * Mount is asking for the same intention twice.
+     *
+     * Nothing else that lands here mounts by itself, and that is not an
+     * inconsistency: an ordinary load is one click and Mount is the
+     * next, where this has already cost minutes and several decisions.
+     *
+     * report_lock has already spoken, and do_mount speaks for itself
+     * when it fails, so there is no third box.
+     */
+    if (expanded)
+        do_mount(pan, pan->sel);
 }
 
 

@@ -1,0 +1,242 @@
+/*
+ * mm_expand.c — the Macintosh side of an expansion.
+ *
+ * mm_expand.h says what this is for and why the destination is an
+ * ordinary file rather than the shadow.  What is here is the File
+ * Manager work the portable engine cannot do: make the file, get the
+ * room for it up front, and hand mm_dart_expand a place to put bytes.
+ *
+ * Everything runs in application context.  The driver never calls any of
+ * it, and nothing here is reachable from the driver's link.
+ */
+
+#include "mm_expand.h"
+
+/* ------------------------------------------------------------------ */
+/* An MMBlockIO over an open file                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The engine writes at byte offsets and the File Manager takes them, so
+ * this is a parameter block and nothing else.  Synchronous, because
+ * there is nobody to be asynchronous for: the caller is sitting in a
+ * modal loop watching a thermometer.
+ */
+static MMStatus dest_write(void *ctx, uint32_t offset, const void *buf,
+                           uint32_t len)
+{
+    MMExpandJob *job = (MMExpandJob *)ctx;
+    ParamBlockRec pb;
+
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = job->refNum;
+    pb.ioParam.ioBuffer     = (Ptr)buf;
+    pb.ioParam.ioReqCount   = (long)len;
+    pb.ioParam.ioPosMode    = fsFromStart;
+    pb.ioParam.ioPosOffset  = (long)offset;
+
+    if (PBWriteSync(&pb) != noErr)
+        return kMMErrIO;
+    if (pb.ioParam.ioActCount != (long)len)
+        return kMMErrIO;
+    return kMMOk;
+}
+
+/*
+ * Reading the destination back is not something the expansion does, and
+ * a null here would be a crash rather than a refusal if anything ever
+ * did.  So it refuses by name instead: mm_dart_expand never calls it,
+ * and something that did is a mistake worth seeing.
+ */
+static MMStatus dest_read(void *ctx, uint32_t offset, void *buf,
+                          uint32_t len)
+{
+    (void)ctx; (void)offset; (void)buf; (void)len;
+    return kMMErrParam;
+}
+
+/* ------------------------------------------------------------------ */
+/* Making the file                                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Get the room BEFORE any of it is written.
+ *
+ * ONE CALL, and it is PBAllocate rather than PBAllocContig — which is
+ * decision 32's answer arriving for a second reason.  Decision 32 had
+ * already decided that contiguity is preferred and never required,
+ * because insisting on it refuses to write where the volume is full
+ * enough for it to matter, which is decision 25's remedy failing in the
+ * same conditions as the problem.
+ *
+ * What settles it here is that PBAllocContig CANNOT BE CALLED.  The
+ * multiversal headers have no trap inline for it — it is a glue function
+ * — and a cdev links against no library at all, by construction, so the
+ * only File Manager calls available are the ones that are traps.
+ * Guessing its trap word to get round that would be exactly the kind of
+ * unverified constant this program does not carry.
+ *
+ * Nothing here needs contiguity anyway: the destination is written
+ * sequentially and read back through the File Manager at byte offsets,
+ * never at composed device offsets.  Where it would matter is the MOUNT
+ * afterwards, whose map spends MM_MAX_EXTENTS on the host file's runs —
+ * and a file too broken up for that is refused by name with
+ * kMMErrFragmented, which is a correct refusal rather than a wrong
+ * answer.  Asking for the whole volume in one call is what makes HFS
+ * give a single run whenever it has one.
+ */
+static OSErr claim_room(short refNum, uint32_t bytes)
+{
+    ParamBlockRec pb;
+    OSErr         err;
+
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = refNum;
+    pb.ioParam.ioReqCount   = (long)bytes;
+    err = PBAllocateSync(&pb);
+    if (err != noErr)
+        return err;
+
+    /*
+     * And the logical end of file, which PBAllocate does not move.  A
+     * file whose physical size is the volume's and whose logical size is
+     * zero detects as nothing at all — the reader would hand back zero
+     * bytes for every offset — so this is not tidiness.
+     */
+    pb.ioParam.ioCompletion = 0;
+    pb.ioParam.ioRefNum     = refNum;
+    pb.ioParam.ioMisc       = (Ptr)(long)bytes;
+    return PBSetEOFSync(&pb);
+}
+
+MMStatus mm_mac_expand_begin(MMExpandJob *job, const MMReader *src,
+                             const MMDartHeader *hdr, MMDartExpand *work,
+                             short vRefNum, long dirID,
+                             ConstStr255Param name)
+{
+    HParamBlockRec hpb;
+    MMBlockIO      io;
+    OSErr          err;
+    short          i;
+
+    if (!job || !src || !hdr || !work || !name)
+        return kMMErrParam;
+
+    job->work        = work;
+    job->refNum      = 0;
+    job->vRefNum     = vRefNum;
+    job->dirID       = dirID;
+    job->volumeBytes = hdr->volumeBytes;
+    job->blocks      = hdr->blocks;
+    job->open        = false;
+    job->created     = false;
+    for (i = 0; i <= (short)name[0] && i < (short)sizeof job->name; i++)
+        job->name[i] = name[i];
+
+    /*
+     * Create it.  Standard File has already asked the user about
+     * replacing an existing file, so dupFNErr here means they said yes
+     * and the old one is still there: it is truncated by the SetEOF
+     * below rather than deleted, which keeps whatever the Finder knew
+     * about its position and leaves no window for a file to exist in
+     * neither state.
+     */
+    hpb.fileParam.ioCompletion = 0;
+    hpb.fileParam.ioNamePtr    = (StringPtr)name;
+    hpb.fileParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID      = dirID;
+    err = PBHCreateSync(&hpb);
+    if (err == noErr)
+        job->created = true;
+    else if (err != dupFNErr)
+        return kMMErrIO;
+
+    hpb.ioParam.ioCompletion = 0;
+    hpb.ioParam.ioNamePtr    = (StringPtr)name;
+    hpb.ioParam.ioVRefNum    = vRefNum;
+    hpb.fileParam.ioDirID    = dirID;
+    hpb.ioParam.ioPermssn    = fsRdWrPerm;
+    hpb.ioParam.ioMisc       = 0;
+    if (PBHOpenSync(&hpb) != noErr)
+        return kMMErrIO;
+    job->refNum = hpb.ioParam.ioRefNum;
+    job->open   = true;
+
+    if (claim_room(job->refNum, hdr->volumeBytes) != noErr)
+        return kMMErrNoSpace;
+
+    io.ctx   = job;
+    io.size  = hdr->volumeBytes;
+    io.read  = dest_read;
+    io.write = dest_write;
+
+    return mm_dart_expand_begin(work, src, hdr, &io);
+}
+
+MMStatus mm_mac_expand_step(MMExpandJob *job)
+{
+    if (!job || !job->open)
+        return kMMErrParam;
+    return mm_dart_expand_step(job->work);
+}
+
+int mm_mac_expand_done(const MMExpandJob *job)
+{
+    if (!job || !job->work)
+        return 0;
+    return mm_dart_expand_done(job->work);
+}
+
+uint16_t mm_mac_expand_progress(const MMExpandJob *job)
+{
+    if (!job || !job->work)
+        return 0;
+    return (uint16_t)job->work->blocksDone;
+}
+
+OSErr mm_mac_expand_end(MMExpandJob *job, int keep)
+{
+    HParamBlockRec hpb;
+    ParamBlockRec  pb;
+    OSErr          err = noErr;
+
+    if (!job)
+        return paramErr;
+
+    if (job->open) {
+        pb.ioParam.ioCompletion = 0;
+        pb.ioParam.ioRefNum     = job->refNum;
+        err = PBCloseSync(&pb);
+        job->open = false;
+
+        /* The volume's own copy of where the file ends, which nothing
+           else writes: without it a machine that loses power between
+           here and the next mount finds a file the catalog still calls
+           empty. */
+        if (keep) {
+            pb.ioParam.ioCompletion = 0;
+            pb.ioParam.ioNamePtr    = (StringPtr)0;
+            pb.ioParam.ioVRefNum    = job->vRefNum;
+            (void)PBFlushVolSync(&pb);
+        }
+    }
+
+    /*
+     * A file that is the right SIZE and the wrong contents is the
+     * dangerous leftover, because the size is what makes it look
+     * finished: it detects, it mounts, and it reads zeroes from wherever
+     * the expansion stopped.  So an abandoned one goes, and only one we
+     * created does — a user who said "replace" and then cancelled still
+     * has their own file, damaged, and deleting it on top of that would
+     * be this program destroying something it did not make.
+     */
+    if (!keep && job->created) {
+        hpb.fileParam.ioCompletion = 0;
+        hpb.fileParam.ioNamePtr    = (StringPtr)job->name;
+        hpb.fileParam.ioVRefNum    = job->vRefNum;
+        hpb.fileParam.ioDirID      = job->dirID;
+        (void)PBHDeleteSync(&hpb);
+        job->created = false;
+    }
+    return err;
+}

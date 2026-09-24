@@ -839,7 +839,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
              placed_only=False, in_folder=False, sheet_slot=0,
              logwrap_only=False, cycles=0, ring_probe=None,
-             ring_grab=None):
+             ring_grab=None, expand_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1554,6 +1554,60 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         print("panel: %d cycles and the ring has not wrapped.  The log step "
               "still runs — what says the run fell short is the check after "
               "it, not this message." % cycles)
+
+    def expand_offer():
+        """The refusal that offers a way out, and the button taken.
+
+        The photograph is the point of the step: what the box has to say
+        is that the archive is compressed, that MacMount can expand it,
+        and HOW BIG the result will be — decision 32's rule that the
+        panel says before it writes, which is the only reason this box
+        exists rather than the expansion just happening.
+        """
+        mac.shot("expand-offer", settle=2.0)
+        mac.click(*EXPAND_BTN)
+        mac.shot("expand-chosen", settle=2.5)
+
+    def expand_saveas():
+        """Where it goes, which is the user's to say (decision 30's
+        direction: nothing here derives a path from another one).
+
+        The name is Standard File's own suggestion — the archive's, with
+        `.image` on it — and RETURN takes it, because Save is the default
+        button.  Typing over it would be testing the emulator's keyboard
+        rather than the panel.
+        """
+        mac.shot("save-as", settle=1.5)
+        mac.key("Return")
+        # AS SOON AS POSSIBLE, because the thermometer is the thing this
+        # shot exists for and Mini vMac is not an 8 MHz machine: at two
+        # seconds the whole 800K expansion was already over and mounted,
+        # so the bar had never been photographed at all and the claim
+        # that it draws was unchecked.  A quarter of a second catches it.
+        mac.shot("saving", settle=0.25)
+
+    def expand_watch():
+        """The thermometer, photographed WHILE it runs.
+
+        Two shots a few seconds apart, and what they have to show is a
+        bar that has moved.  A run that only photographed the end could
+        not tell an expansion from a file that was created at the right
+        size and never written — which is precisely the failure
+        mm_mac_expand_end deletes a file to prevent.
+        """
+        mac.shot("expanding-1", settle=0.4)
+        mac.shot("expanding-2", settle=1.0)
+        mac.shot("expanding-3", settle=20.0)
+
+    def expand_done():
+        """The panel afterwards.
+
+        The row has REPOINTED: what is in the list is the image that was
+        written, not the archive that was picked, which is what makes it
+        an ordinary row.  And the mount has already happened, because an
+        expansion is not a thing to ask somebody for twice.
+        """
+        mac.shot("expanded", settle=6.0)
 
     def desktop():
         # Close the Control Panel and look at the desktop: a mounted volume
@@ -2274,6 +2328,36 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("one", spike_select_one),
                 ("two", spike_select_two),
                 ("shutdown", shut_down)]
+
+    if expand_only:
+        # A COMPRESSED ARCHIVE, REFUSED AND THEN EXPANDED.
+        #
+        # What this run certifies is the WALK and not the codec: the two
+        # DART codecs already reproduce two real Apple archives byte for
+        # byte on the host, and none of that has ever run on a Macintosh
+        # or written a file through the File Manager.  So what has to be
+        # photographed is the whole way through — the offer, the Save
+        # box, the thermometer, and a volume on the desktop that came out
+        # of a file that did not exist when the run started.
+        #
+        # It is DART because DART's engine is the one that exists.  When
+        # NDIF and UDIF arrive they arrive as two more cases in
+        # expandable(), and every step below is the same.
+        return [("boot", boot),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("load", load),
+                ("drive", pick_drive),
+                ("pick", pick_file),
+                ("offer", expand_offer),
+                ("saveas", expand_saveas),
+                ("expanding", expand_watch),
+                # The Finder opens a newly mounted volume's window by
+                # itself on System 6, and it lands on top of the panel —
+                # so the row has to be brought back to be read.
+                ("reactivate", panel_front_by_strip),
+                ("expanded", expand_done),
+                ("desktop", desktop), ("open", open_volume),
+                ("log", log_app)]
 
     if placed_only:
         # The same drag, from a window whose icons the CATALOG places —
@@ -3042,6 +3126,17 @@ INSTALL_CANCEL = (76 + (178 + 248) // 2, 86 + (153 + 173) // 2)
 # coordinates are here because the write sequence below still names them
 # and will need them again if writing comes back.
 WRITE_CHECK = {s: centre(CP_ORIGIN[s], _ITEM["Locked"]) for s in CP_ORIGIN}
+
+# The Expand button in ALRT 4067, in GLOBAL coordinates, worked out from
+# mac/mm_cdev.r rather than measured off a photograph: the alert's own
+# rectangle is noAutoCenter, so the item rectangle inside it lands at a
+# known place on every screen.  {100, 96} is the alert's top left and
+# {132, 232, 152, 300} is the button's box inside it, so the centre is
+# (96 + (232 + 300) / 2, 100 + (132 + 152) / 2) — x from the LEFT pair
+# and y from the TOP pair, which is the order a Rect is written in and
+# the one thing easy to get backwards here.
+EXPAND_BTN = (96 + (232 + 300) // 2, 100 + (132 + 152) // 2)
+
 
 # Standard File: the button that leaves the volume it opened on, and —
 # System 7 only — the image's volume in the Desktop listing.
@@ -3943,6 +4038,11 @@ def main():
                          "not merely that the driver handed its reference "
                          "number back.  The file it deletes is the "
                          "harness's own copy on a volume it builds")
+    ap.add_argument("--expand", action="store_true",
+                    help="load a COMPRESSED archive, take the offer to "
+                         "expand it, and mount what comes out.  Use with "
+                         "--image fixtures/dart_800k.dart (LZH) or "
+                         "dart_800k_rle.dart (the other method).")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)
@@ -4394,6 +4494,7 @@ def main():
                                    placed_only=args.placed,
                                    in_folder=args.in_folder,
                                    sheet_slot=sheet_slot,
+                                   expand_only=args.expand,
                                    logwrap_only=args.log_wrap,
                                    cycles=args.cycles,
                                    ring_probe=((lambda: ring_len(proc.pid))

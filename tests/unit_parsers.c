@@ -2598,3 +2598,132 @@ void test_dart_expand_lzh(void)
     dart_best_case("real/AUX301_BootDisk_Quadra.dart", 72, 1474560u,
                    0x3DF12BA6u, "Installation Boot Disk");
 }
+
+/*
+ * THE WALK, ON A COMMITTED FIXTURE — which is what the two tests above
+ * are not.
+ *
+ * Both of them are gated on fixtures/real, and fixtures/real is not in
+ * the repository: on a clean checkout they return before their first
+ * assertion, so until this existed `ci.sh` covered the expansion engine
+ * with nothing at all.  What that hid is not the codec — the codec is
+ * checked against two real Apple archives by an independent decoder —
+ * but the WALK around it: the block table, the stored branch, the tags
+ * being dropped, and both ends being exact.
+ *
+ * The oracle is hfs_800k.img, which is what the archive was built from
+ * (tools/make_fixtures.py), so this is a round trip rather than a
+ * comparison against a number somebody wrote down.
+ */
+void test_dart_expand_fixture(void)
+{
+    MMDartExpand *x;
+    MMDartHeader  h;
+    uint8_t      *arc, *golden, *volume;
+    uint32_t      len, glen, steps;
+    MemImage      img;
+    MemFile       out;
+    MMReader      rd;
+    MMBlockIO     io;
+    MMImageInfo   info;
+
+    arc    = fixture_load("dart_800k_fast.dart", &len);
+    golden = fixture_load("hfs_800k.img", &glen);
+    x      = (MMDartExpand *)malloc(sizeof(*x));
+    volume = (uint8_t *)malloc(glen ? glen : 1u);
+    if (!arc || !golden || !x || !volume) {
+        free(arc); free(golden); free(x); free(volume);
+        return;
+    }
+    /* Not zero: a step that wrote nothing would leave a buffer that
+       compares equal to a volume of zeroes, and an HFS image has a great
+       many of those in it. */
+    memset(volume, 0xEE, glen);
+
+    /* Detection refuses it by METHOD and says where it starts, which is
+       the pair a panel offering to expand one needs.  Zero here is the
+       right answer and not an unset field: the archive is not inside a
+       MacBinary wrapper. */
+    CHECK_EQ(detect_fixture("dart_800k_fast.dart", &info, (uint32_t *)0),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatDARTFast);
+    CHECK_EQ(info.compressedAt, 0u);
+
+    CHECK_EQ(mm_dart_parse(arc, len, len, &h), kMMOk);
+    CHECK_EQ(h.compression, (uint8_t)kMMDartFast);
+    CHECK_EQ(h.blocks, 40);
+    CHECK_EQ(h.allStored, 0);
+    CHECK_EQ(h.volumeBytes, glen);
+
+    img.data = arc; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+    out.data = volume; out.len = glen;
+    memfile_blockio(&out, &io);
+
+    CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
+    for (steps = 0; steps <= MM_DART_MAX_BLOCKS; steps++) {
+        if (mm_dart_expand_done(x))
+            break;
+        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
+    }
+    CHECK(mm_dart_expand_done(x));
+    CHECK_EQ(steps, 40u);
+
+    /* Byte for byte the volume it was built from.  Block 1 is STORED and
+       the other thirty-nine are encoded, so both branches of the walk
+       have run and a mistake in either shows up here rather than as a
+       plausible volume. */
+    CHECK(memcmp(volume, golden, glen) == 0);
+
+    /* And what came out is a thing this program mounts — detected, not
+       asserted, which is the whole point of expanding into a raw image
+       (decision 32). */
+    {
+        MMDetectWork *work = (MMDetectWork *)malloc(sizeof(*work));
+        uint8_t      *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+        MemImage      vimg;
+        MMReader      vrd;
+
+        if (work && scratch) {
+            vimg.data = volume; vimg.len = glen; vimg.reads = 0;
+            mem_reader(&vimg, &vrd);
+            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &info),
+                     kMMOk);
+            CHECK_EQ(info.container, kMMContainerRaw);
+            CHECK_EQ(info.fs, kMMFSHFS);
+        }
+        free(work); free(scratch);
+    }
+
+    /*
+     * AND A TRUNCATED ARCHIVE IS REFUSED RATHER THAN SHORTENED, which is
+     * decision 19 arriving in the expander: a walk that stopped early
+     * would leave a file of the right size holding a volume that mounts
+     * and reads rubbish from the cut on.  Cut inside the last block, so
+     * the table is intact and only the bytes are missing — the case a
+     * length check on the header alone would miss.
+     */
+    {
+        MMStatus st = kMMOk;
+        uint32_t i;
+
+        memset(volume, 0xEE, glen);
+        img.data = arc; img.len = len - 32u; img.reads = 0;
+        mem_reader(&img, &rd);
+        out.data = volume; out.len = glen;
+        memfile_blockio(&out, &io);
+
+        CHECK_EQ(mm_dart_expand_begin(x, &rd, &h, &io), kMMOk);
+        for (i = 0; i <= MM_DART_MAX_BLOCKS; i++) {
+            if (mm_dart_expand_done(x))
+                break;
+            st = mm_dart_expand_step(x);
+            if (st != kMMOk)
+                break;
+        }
+        CHECK_EQ(st, kMMErrTruncated);
+        CHECK(!mm_dart_expand_done(x));
+    }
+
+    free(arc); free(golden); free(x); free(volume);
+}

@@ -795,6 +795,21 @@ static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
             info->refused = kMMFormatDARTBest;
         else
             info->refused = kMMFormatDART;
+        /*
+         * And where it starts, which is `base` and not zero whenever the
+         * archive arrived inside a MacBinary wrapper.  A caller that
+         * wants to expand it needs this, and it is recorded HERE rather
+         * than worked out again by whoever expands: the unwrap has
+         * already happened to get this far, and doing it twice is two
+         * answers to one question where the wrong one produces a
+         * plausible volume (decision 12).
+         *
+         * compressedKind is left alone: for DART the method is already
+         * in `refused`, which names kMMFormatDARTFast and
+         * kMMFormatDARTBest apart, so a second copy of it would be a
+         * fact in two places.
+         */
+        info->compressedAt = base;
         return kMMErrUnsupported;
     }
 

@@ -157,6 +157,35 @@ SECTIONS
            trap patch has no A5 world to reach a global through. */
         *(.text.patch)
         *mm_drag.o(.text .text.*)
+        /*
+         * THE EXPANSION CLUSTER, HERE FOR THE DRAG SENDER'S REASON.
+         *
+         * mm_expand, mm_dart_expand, mm_dart_rle and mm_lzhuf are about
+         * three kilobytes between them, and the margin was 1827 — so
+         * there is nowhere in the middle of the resource they can go.
+         * In FRONT of every long span they cost resource size and not
+         * one byte of margin, which is measured and is exactly what the
+         * sender's 4438 bytes cost.
+         *
+         * IT ONLY WORKS BECAUSE THE CLUSTER IS SELF-CONTAINED, and that
+         * is a property the code was changed to have rather than one it
+         * happened to possess: mm_mac_expand_begin takes an MMReader
+         * instead of the MMCapture it came out of, so nothing in here
+         * names mm_mac.o.  What is left reaching out of the group is
+         * mm_lzhuf's own 64-byte table, placed with it below, and the
+         * runtime helpers — which are a long way forward and fit.
+         *
+         * mm_dart_rle IS MOVED HERE from the leaf-parser group, where it
+         * used to sit next to mm_dart.  The two are not a pair: mm_dart
+         * is the parser detection runs and mm_dart_rle is a codec only
+         * mm_dart_expand calls, so it belongs with the thing that calls
+         * it and not with the thing it shares a name with.
+         */
+        *mm_expand.o(.text .text.*)
+        *mm_dart_expand.o(.text .text.*)
+        *mm_dart_rle.o(.text .text.*)
+        *mm_lzhuf.o(.text .text.*)
+        *mm_lzhuf.o(.rodata .rodata.*)
         /* EXCLUDE_FILE is repeated because it binds to the pattern that
            follows it and not to the whole list, and the code that
            -ffunction-sections produces is all in .text.* — an exclusion
@@ -178,6 +207,22 @@ SECTIONS
          * mm_detect.  The blob is the only thing that had to move.
          */
         *(.rodata.mmicons)
+        /*
+         * AND THE PANEL'S SWITCH TABLE, for the icons' reason and found
+         * the same way — by measuring, after the expansion cluster made
+         * mm_cdev.o bigger and this became the longest span in the
+         * resource at 32586 of 32767.
+         *
+         * `CSWTCH.206` is a table GCC generates for a switch in
+         * mm_cdev.c; it is owned by mm_cdev.o and named by nothing else,
+         * which is what makes it safe to move where the rest of that
+         * object's constants are not (the note above: the merged string
+         * literals go with them, and the core's tail names one of
+         * those).  Sitting among the shared constants it was inside
+         * every long displacement in the resource and spent that margin
+         * for nothing.
+         */
+        *(.rodata.CSWTCH.*)
         *mm_text.o(.text .text.*)
         /*
          * The parsers NOTHING above the core branches to by name.  They
@@ -213,12 +258,14 @@ SECTIONS
                        *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
                        *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
                        *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
-                       *mm_merge.o) .text
+                       *mm_merge.o *mm_expand.o *mm_dart_expand.o
+                       *mm_lzhuf.o) .text
           EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o
                        *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
                        *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
                        *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
-                       *mm_merge.o) .text.*)
+                       *mm_merge.o *mm_expand.o *mm_dart_expand.o
+                       *mm_lzhuf.o) .text.*)
     }
 
     /*

@@ -462,6 +462,76 @@ resource 'DITL' (4066, "MacMount says, with the log", purgeable) {
 };
 
 /* ------------------------------------------------------------------ */
+/* Expanding a compressed archive                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The offer, which is the one alert in this program with a second
+ * button.  Every other box reports something that has already happened;
+ * this one asks, because what it is about to do writes a file the size
+ * of a floppy onto somebody's disk and takes minutes of an 8 MHz machine
+ * to do it.  Decision 32's rule — say before writing, not after.
+ *
+ * "Expand" is item 1 and therefore the default, with the outline the
+ * Dialog Manager draws round it: the user has just asked for this image
+ * and expanding is what gets it, so Cancel is the second thought rather
+ * than the safe one.
+ */
+resource 'ALRT' (4067, "MacMount offers to expand", purgeable) {
+    {100, 96, 264, 416},
+    4067,
+    { OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent;
+      OK, visible, silent },
+    noAutoCenter
+};
+
+resource 'DITL' (4067, "MacMount offers to expand", purgeable) {
+    {
+    /*  1 */ {132, 232, 152, 300}, Button    { enabled,  "Expand" },
+    /*  2 */ {132, 148, 152, 216}, Button    { enabled,  "Cancel" },
+    /*
+     * Seven lines at the sixteen pixels a line the system font actually
+     * draws — the number DITL 4065's comment had to be corrected to, and
+     * the reason this box is not 4065's height with more words in it.
+     */
+    /*  3 */ { 10,  20, 122, 300}, StaticText{ disabled, "^0" }
+    }
+};
+
+/*
+ * And the thermometer.
+ *
+ * A DLOG rather than an ALRT because it is not modal in the Alert sense:
+ * the panel keeps the machine while the expansion runs and hands it back
+ * one block at a time, so this is a window it draws into and watches for
+ * a click, not a call that does not return.
+ *
+ * Item 3 is a userItem and is left with no proc: the bar is drawn by the
+ * panel straight into the item's rectangle, which is read off the item
+ * rather than repeated here, so moving the box moves the bar.
+ */
+resource 'DLOG' (4068, "MacMount is expanding", purgeable) {
+    {120, 96, 232, 416},
+    dBoxProc,
+    invisible,
+    noGoAway,
+    0,
+    4068,
+    "",
+    noAutoCenter
+};
+
+resource 'DITL' (4068, "MacMount is expanding", purgeable) {
+    {
+    /*  1 */ { 80, 232, 100, 300}, Button    { enabled,  "Cancel" },
+    /*  2 */ { 10,  20,  42, 300}, StaticText{ disabled, "^0" },
+    /*  3 */ { 50,  20,  66, 300}, UserItem  { disabled }
+    }
+};
+
+/* ------------------------------------------------------------------ */
 /* Icons                                                               */
 /* ------------------------------------------------------------------ */
 

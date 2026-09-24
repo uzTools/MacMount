@@ -223,6 +223,10 @@ $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
 
+$(M68K_BUILD)/mm_expand.o: mac/mm_expand.c mac/mm_expand.h mac/mm_mac.h \
+                           driver/mm_drvr.h $(CORE_HDR) | $(M68K_BUILD)
+	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_INC) -c $< -o $@
+
 # MAC_DEFS is for diagnostic builds and is empty in every ordinary one.
 # -DMM_CDEV_SCREEN_MARKS=1 makes the panel paint its progress up the left
 # edge of the screen, which is the only thing that can be read back off a
@@ -289,7 +293,7 @@ CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o \
 
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
            $(M68K_BUILD)/mm_drag.o $(M68K_BUILD)/mm_drag_asm.o \
-           $(M68K_BUILD)/mm_mac.o $(CDEV_CORE_OBJ)
+           $(M68K_BUILD)/mm_mac.o $(M68K_BUILD)/mm_expand.o $(CDEV_CORE_OBJ)
 
 $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
 	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0 --gc-sections \

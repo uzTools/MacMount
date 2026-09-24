@@ -985,6 +985,94 @@ def build_dart_stored(raw, src_type=1):
     return bytes(out)
 
 
+def dart_rle_words(block):
+    """One DART block, run-length encoded the way the "fast" method does.
+
+    A stream of signed 16-bit counts: a positive n is followed by n
+    literal words, a negative n by one word to be repeated -n times.  The
+    unit is the WORD and not the byte, here and in the block-length table
+    — which is the thing that does not generalise to the other method
+    (ARCHAEOLOGY.md).
+
+    This is an ENCODER, which nothing in the program has or needs, and it
+    is here for one reason: without it there is no committed fixture a
+    compressed DART can be EXPANDED from, and the walk that expands one
+    is then covered by nothing a test can run.  Only the real archives in
+    fixtures/real exercised it, and those are not committed.
+    """
+    words = [block[i] << 8 | block[i + 1] for i in range(0, len(block), 2)]
+    out = bytearray()
+    i, n = 0, len(words)
+    while i < n:
+        run = 1
+        while i + run < n and words[i + run] == words[i] and run < 32767:
+            run += 1
+        if run >= 3:
+            out += struct.pack(">hH", -run, words[i])
+            i += run
+            continue
+        # A literal span runs until a repeat worth encoding begins.
+        start = i
+        while i < n:
+            run = 1
+            while i + run < n and words[i + run] == words[i] and run < 4:
+                run += 1
+            if run >= 3:
+                break
+            i += 1
+            if i - start == 32767:
+                break
+        out += struct.pack(">h", i - start)
+        for w in words[start:i]:
+            out += struct.pack(">H", w)
+    return bytes(out)
+
+
+def build_dart_rle_real(raw, src_type=1):
+    """A COMPRESSED DART that actually expands, method "fast".
+
+    build_dart above writes a header with filler behind it, because what
+    it exists for is the REFUSAL and the refusal is decided by the
+    header alone.  That made it useless for the other half of the
+    question — a panel that offers to expand a compressed archive, and
+    an engine that walks one — which until this fixture existed could
+    only be tried against archives in fixtures/real, which are not
+    committed.
+
+    ONE BLOCK IS STORED ON PURPOSE, and that is the part worth
+    explaining.  A real archive writes a block whole when it did not
+    shrink — Apple's Studio/8 disk has ten such among forty (PARKED.md
+    2.33) — and an encoder run over an almost-empty HFS volume produces
+    none at all, because every block of it compresses to nothing.  A
+    fixture like that leaves the stored branch of the walk untested on
+    every machine, which is decision 24's green result that could not
+    have gone red.  So block 1 is marked 0xFFFF and written whole even
+    though it compressed: a decoder cannot tell that from a block that
+    genuinely did not shrink, and it is the only way to get both
+    branches out of this volume.
+
+    LZHUF is deliberately not encoded here.  It is a much larger thing to
+    write, nothing in the program would ever use it, and what it would
+    buy is a second path through the same walk — the codec itself is
+    checked against two real Apple archives, byte for byte, by an
+    independent decoder.
+    """
+    kb = len(raw) // 1024
+    blocks = len(raw) // DART_BLOCK_DATA
+    lengths, body = [], bytearray()
+    for i in range(blocks):
+        whole = (raw[i * DART_BLOCK_DATA:(i + 1) * DART_BLOCK_DATA]
+                 + b"\xA5" * (DART_BLOCK_BYTES - DART_BLOCK_DATA))
+        packed = dart_rle_words(whole)
+        if i == 1 or len(packed) >= DART_BLOCK_BYTES:
+            lengths.append(0xFFFF)
+            body += whole
+        else:
+            lengths.append(len(packed) // 2)     # the table counts WORDS
+            body += packed
+    return bytes(dart_header(kb, 0, src_type, lengths)) + bytes(body)
+
+
 def build_udif(payload_kb=8):
     """A 'koly' trailer with nothing behind it: version 4, header size
     512, and no property list at all.
@@ -1982,6 +2070,11 @@ def main():
         # The one DART that mounts: every block stored, so it is the same
         # HFS volume as hfs_800k.img behind a header and a tag run.
         write(out_dir, "dart_800k_stored.dart", build_dart_stored(raw800))
+
+        # And the one that has to be EXPANDED before it mounts, holding
+        # the same volume: what comes out of it is hfs_800k.img byte for
+        # byte, which is what makes it an oracle rather than a sample.
+        write(out_dir, "dart_800k_fast.dart", build_dart_rle_real(raw800))
 
         # AND THE SAME ON A 1.4 MB DISK, which is the other half of the
         # table length and the half nothing here had.  Seventy-two slots
