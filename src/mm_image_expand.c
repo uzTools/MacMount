@@ -1,0 +1,207 @@
+/*
+ * mm_image_expand.c — a compressed NDIF or UDIF, expanded into the raw
+ * volume it stands for.
+ *
+ * macmount.h says what this is and why the scan is separate from the
+ * write.  What is worth saying here is what it ISN'T: it is not a second
+ * container parser.  The two containers are walked by the same
+ * mm_ndif_parse and mm_udif_parse a mount goes through, with a chunk
+ * sink in place of an extent map — one walk, two consumers — so a
+ * mistake in either walk shows up in both and there is no second place
+ * for "where does this chunk begin" to be answered differently.
+ *
+ * THE ONE BEHAVIOURAL DIFFERENCE a sink makes is that a chunk needing a
+ * codec is reported rather than refused, and only for the two codecs
+ * this program has.  Everything else — bzip2, LZFSE, LZMA, and NDIF's
+ * older kinds — is still refused by method, in the same place, with the
+ * same name, so a MOUNT of a compressed image is exactly as refused as
+ * it always was.
+ *
+ * WHAT COMES OUT IS A RAW IMAGE, so the extent map over it is the
+ * identity and nothing below detection ever learns that a codec was
+ * involved (decision 32).
+ */
+
+#include "macmount.h"
+#include "mm_bytes.h"
+
+MMStatus mm_image_expand_begin(MMImageExpand *x, const MMBlockIO *dst)
+{
+    if (!x || !dst || !dst->write)
+        return kMMErrParam;
+    if (x->state != kMMImageExpandScanned)
+        return kMMErrParam;
+    if (dst->size < x->volumeBytes)
+        return kMMErrNoSpace;
+
+    /*
+     * FIELD BY FIELD RATHER THAN A STRUCT ASSIGNMENT, which is not a
+     * style choice: GCC turns `*a = *b` into a call to memcpy, and this
+     * object is laid out at the near end of the panel's code resource
+     * where mm_runtime is out of a 68000's 16-bit reach (`mac/cdev.ld`).
+     * It is four words either way.
+     */
+    x->dst.ctx   = dst->ctx;
+    x->dst.size  = dst->size;
+    x->dst.read  = dst->read;
+    x->dst.write = dst->write;
+    x->next    = 0;
+    x->written = 0;
+    x->state   = kMMImageExpandRun;
+    return kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing one chunk                                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Where a decoded run goes.  The codecs hand over the volume's bytes in
+ * order, a run at a time, and this is the only thing that knows they are
+ * going into a file at an offset.
+ */
+static MMStatus put_run(void *ctx, const uint8_t *p, uint32_t n)
+{
+    MMImageExpand *x = (MMImageExpand *)ctx;
+    MMStatus       st;
+
+    if (n > x->volumeBytes - x->written)
+        return kMMErrCorrupt;
+    st = x->dst.write(x->dst.ctx, x->written, p, n);
+    if (st != kMMOk)
+        return st;
+    x->written += n;
+    return kMMOk;
+}
+
+/* A chunk that is in the file as it stands: copied, a buffer at a
+   time, because the whole of one may be a quarter of a megabyte. */
+static MMStatus copy_raw(MMImageExpand *x, const MMChunk *c)
+{
+    uint32_t done = 0;
+
+    /* A stored chunk must hold exactly the volume bytes it claims — the
+       check that makes "stored" a fact rather than a reading, and the
+       walks make it too. */
+    if (c->fileBytes != c->volBytes)
+        return kMMErrCorrupt;
+
+    while (done < c->volBytes) {
+        uint32_t take = c->volBytes - done;
+        MMStatus st;
+
+        if (take > (uint32_t)sizeof x->buf)
+            take = (uint32_t)sizeof x->buf;
+        st = x->src.read(x->src.ctx, c->fileOffset + done, x->buf, take);
+        if (st != kMMOk)
+            return st;
+        st = put_run(x, x->buf, take);
+        if (st != kMMOk)
+            return st;
+        done += take;
+    }
+    return kMMOk;
+}
+
+/*
+ * A chunk that is ZEROES AND IS IN NO FILE — decision 44's fill, met
+ * here rather than in the map.  A mount describes such a run with a fill
+ * extent and never reads it; an expansion has to actually write the
+ * zeroes, because what it is making is a flat file somebody else will
+ * mount.
+ */
+static MMStatus write_fill(MMImageExpand *x, const MMChunk *c)
+{
+    uint32_t done = 0;
+
+    if (c->fileBytes != 0)
+        return kMMErrCorrupt;
+    mm_zero(x->buf, (uint32_t)sizeof x->buf);
+
+    while (done < c->volBytes) {
+        uint32_t take = c->volBytes - done;
+        MMStatus st;
+
+        if (take > (uint32_t)sizeof x->buf)
+            take = (uint32_t)sizeof x->buf;
+        st = put_run(x, x->buf, take);
+        if (st != kMMOk)
+            return st;
+        done += take;
+    }
+    return kMMOk;
+}
+
+MMStatus mm_image_expand_step(MMImageExpand *x)
+{
+    const MMChunk *c;
+    MMStatus       st;
+
+    if (!x)
+        return kMMErrParam;
+    if (x->state != kMMImageExpandRun)
+        return (x->state == kMMImageExpandDone) ? kMMOk : kMMErrParam;
+
+    c = &x->chunk[x->next];
+
+    /* Where this chunk's output must land.  It is the running total
+       rather than the chunk's own offset because the two are required to
+       be equal — collect() is what made that true — and checking it here
+       is what would catch a list reordered between the scan and now. */
+    if (c->volOffset != x->written) {
+        x->state = kMMImageExpandFailed;
+        return kMMErrCorrupt;
+    }
+
+    switch ((MMChunkKind)c->kind) {
+    case kMMChunkRaw:
+        st = copy_raw(x, c);
+        break;
+    case kMMChunkFill:
+        st = write_fill(x, c);
+        break;
+    case kMMChunkADC:
+        mm_codec_reset(&x->codec, &x->src, c->fileOffset, c->fileBytes);
+        st = mm_adc_expand(&x->codec, c->volBytes, put_run, x);
+        break;
+    case kMMChunkDeflate:
+        mm_codec_reset(&x->codec, &x->src, c->fileOffset, c->fileBytes);
+        st = mm_inflate_zlib(&x->codec, c->volBytes, put_run, x);
+        break;
+    default:
+        st = kMMErrUnsupported;
+        break;
+    }
+
+    if (st != kMMOk) {
+        x->state = kMMImageExpandFailed;
+        return st;
+    }
+
+    /*
+     * Both ends, per chunk: exactly the volume bytes the block map
+     * declared were produced.  A codec that stopped early would leave
+     * the rest of the chunk as whatever the preallocation put there and
+     * every chunk after it at the wrong offset — decision 19, which is
+     * why this is checked here and not only at the end.
+     */
+    if (x->written != c->volOffset + c->volBytes) {
+        x->state = kMMImageExpandFailed;
+        return kMMErrCorrupt;
+    }
+
+    x->next++;
+    if (x->next >= x->count) {
+        if (x->written != x->volumeBytes) {
+            x->state = kMMImageExpandFailed;
+            return kMMErrCorrupt;
+        }
+        x->state = kMMImageExpandDone;
+    }
+    return kMMOk;
+}
+
+int mm_image_expand_done(const MMImageExpand *x)
+{
+    return x && x->state == kMMImageExpandDone;
+}

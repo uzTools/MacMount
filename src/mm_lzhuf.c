@@ -1,7 +1,8 @@
 /*
  * mm_lzhuf.c — LZSS over a 4 KB window whose literals and match lengths
  * come from an ADAPTIVE Huffman tree, which is what DART's "best" method
- * is.  PARKED with everything else that decodes (`PARKED.md` §2.33).
+ * is.  Reached through mm_dart_expand, which the panel drives when a
+ * user takes the offer to expand a compressed archive (decision 50).
  *
  * WHERE THIS CAME FROM, because with a codec that is the first question
  * and the answer decides what this program may be licensed as.  It is

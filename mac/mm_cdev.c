@@ -2822,12 +2822,16 @@ static Boolean restore_loaded(MMPanel *pan)
 /*
  * Which refusals have a way out that this panel can take.
  *
- * DART and nothing else, for now, and that is the whole of what this
- * first pass claims: the two DART codecs are written and measured, and
- * a compressed NDIF or UDIF is still refused by method.  When those
- * arrive they arrive HERE, as two more cases, and nothing else in the
- * expansion path changes — which is the point of proving the walk on
- * the format whose engine already exists.
+ * THREE FORMATS AND FOUR CODECS, and the list is exactly what this
+ * program has a decoder for: DART's two, ADC, and deflate.  Everything
+ * else a chunked image may name — bzip2, LZFSE, LZMA, NDIF's older
+ * kinds — is still refused by method, in the walk, with the same name
+ * it always had.  A refusal that is not on this list is a refusal the
+ * panel has nothing to offer about, and it says so and stops.
+ *
+ * The DART pair went in first on purpose: proving the WALK on the
+ * format whose engine already existed is what made adding the other two
+ * a question about containers rather than about everything at once.
  */
 /* Declared here because load_file mounts what it has just expanded, and
    do_mount is below it: the alternative is moving a 200-line function to
@@ -2836,7 +2840,9 @@ static void do_mount(MMPanel *pan, short index);
 
 static Boolean expandable(MMFormatId id)
 {
-    return (Boolean)(id == kMMFormatDARTFast || id == kMMFormatDARTBest);
+    return (Boolean)(id == kMMFormatDARTFast || id == kMMFormatDARTBest
+                  || id == kMMFormatNDIFCompressed
+                  || id == kMMFormatUDIFCompressed);
 }
 
 /*
@@ -2965,45 +2971,66 @@ static Boolean expand_stop(DialogPtr dlg)
 static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
                             unsigned char *name)
 {
-    MMDartHeader  hdr;
-    MMReader      rd;
-    MMExpandJob   job;
-    MMDartExpand *work;
-    DialogPtr     dlg;
-    SFReply       reply;
-    GrafPtr       save;
-    Str255        msg;
-    Str63         suggested;
-    Point         where;
-    uint8_t       head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
-    uint32_t      at, avail, take;
-    MMStatus      st;
-    Boolean       kept = false;
+    MMDartHeader   hdr;
+    MMReader       rd;
+    MMExpandJob    job;
+    MMDartExpand  *dart  = 0;
+    MMImageExpand *image = 0;
+    DialogPtr      dlg;
+    SFReply        reply;
+    GrafPtr        save;
+    Str255         msg;
+    Str63          suggested;
+    Point          where;
+    uint8_t        head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
+    uint32_t       at, avail, take, volumeBytes = 0;
+    uint16_t       total = 0;
+    MMFormatId     why = pan->cap.info.refused;
+    MMStatus       st;
+    Boolean        isDart = (Boolean)(why == kMMFormatDARTFast
+                                      || why == kMMFormatDARTBest);
+    Boolean        kept = false;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return false;
 
-    /*
-     * Where the archive begins, which detection recorded when it named
-     * the refusal — `base` and not zero for one inside a MacBinary
-     * wrapper, and not worked out a second time here (decision 12).
-     */
-    at = pan->cap.info.compressedAt;
     mm_mac_reader(&pan->cap, &rd);
-    if (rd.size <= at)
-        return false;
 
-    avail = rd.size - at;
-    take  = (avail < (uint32_t)sizeof head) ? avail : (uint32_t)sizeof head;
-    if (rd.read(rd.ctx, at, head, take) != kMMOk)
-        return false;
-    if (mm_dart_parse(head, take, avail, &hdr) != kMMOk)
-        return false;
+    /*
+     * HOW BIG THE RESULT WILL BE, asked before anything else and asked
+     * CHEAPLY, because the user has to be told before a byte is written
+     * (decision 32) and may well say no.  Every one of these is a number
+     * detection already read on its way to the refusal — MMImageInfo
+     * carries it — except DART's, whose header is four bytes and a table
+     * and is parsed here rather than kept.
+     */
+    if (isDart) {
+        at = pan->cap.info.compressedAt;
+        if (rd.size <= at)
+            return false;
+        avail = rd.size - at;
+        take  = (avail < (uint32_t)sizeof head) ? avail
+                                                : (uint32_t)sizeof head;
+        if (rd.read(rd.ctx, at, head, take) != kMMOk)
+            return false;
+        if (mm_dart_parse(head, take, avail, &hdr) != kMMOk)
+            return false;
+        volumeBytes = hdr.volumeBytes;
+        total       = hdr.blocks;
+    } else {
+        volumeBytes = (why == kMMFormatNDIFCompressed)
+                    ? pan->cap.info.ndifVolumeBytes
+                    : pan->cap.info.udifVolumeBytes;
+        if (volumeBytes == 0)
+            return false;
+    }
 
-    pset(msg, "This DART archive is compressed, so the volume's bytes "
-              "are not in the file. MacMount can expand it into a disk "
-              "image and mount that. The image will be ");
-    pcatsize(msg, hdr.volumeBytes);
+    pset(msg, isDart ? "This DART archive is compressed"
+                     : "This disk image is compressed");
+    pcat(msg, ", so the volume's bytes are not in the file. MacMount can "
+              "expand it into a disk image and mount that. The image will "
+              "be ");
+    pcatsize(msg, volumeBytes);
     pcat(msg, ", and it will take a few minutes.");
 
     GetPort(&save);
@@ -3028,11 +3055,47 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
     if (!reply.good)
         return false;
 
-    work = (MMDartExpand *)NewPtr((Size)sizeof(MMDartExpand));
-    if (work == 0) {
-        say_c(pan, "Not enough memory to expand this archive. "
+    /*
+     * THE WORKING MEMORY, asked for only now.  Both of these are tens of
+     * kilobytes — decision 42 says they can be neither a local nor the
+     * driver's — and decision 38's shape says when: on meeting one, and
+     * given straight back, so a machine that never expands anything
+     * never pays for it.  The application heap, so the driver's room is
+     * untouched.
+     */
+    if (isDart) {
+        dart = (MMDartExpand *)NewPtr((Size)sizeof(MMDartExpand));
+    } else {
+        image = (MMImageExpand *)NewPtr((Size)sizeof(MMImageExpand));
+    }
+    if (dart == 0 && image == 0) {
+        say_c(pan, "Not enough memory to expand this image. "
                    "Close some windows and try again.");
         return false;
+    }
+
+    /*
+     * A CHUNKED IMAGE IS WALKED FIRST, which a DART does not need: its
+     * header states the size and the block count, where NDIF and UDIF
+     * have to be walked to know how many chunks there are and what kind
+     * each one is.  The walk is the same one a mount goes through, with
+     * a chunk sink in place of an extent map.
+     *
+     * The resource fork is opened only when the block map is IN it,
+     * which for every MacBinary-wrapped image it is not — the wrapper
+     * put the fork in the data fork's bytes already.
+     */
+    if (!isDart) {
+        st = mm_mac_image_scan(&pan->cap, &pan->work, image);
+        if (st != kMMOk) {
+            DisposePtr((Ptr)image);
+            say_c(pan, st == kMMErrFragmented
+                       ? "That image is in too many pieces to expand."
+                       : "That image's block map could not be read.");
+            return false;
+        }
+        volumeBytes = image->volumeBytes;
+        total       = image->count;
     }
 
     /*
@@ -3040,11 +3103,15 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
      * under System 6, used with a directory of zero — the same pair
      * do_load passes to load_file, and for the same reason.
      */
-    st = mm_mac_expand_begin(&job, &rd, &hdr, work,
-                             reply.vRefNum, 0L, reply.fName);
+    st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
+                              reply.fName);
+    if (st == kMMOk) {
+        st = isDart ? mm_dart_expand_begin(dart, &rd, &hdr, &job.io)
+                    : mm_image_expand_begin(image, &job.io);
+    }
     if (st != kMMOk) {
         (void)mm_mac_expand_end(&job, 0);
-        DisposePtr((Ptr)work);
+        DisposePtr(dart ? (Ptr)dart : (Ptr)image);
         say_c(pan, st == kMMErrNoSpace
                    ? "There is not enough room on that disk for the "
                      "expanded image."
@@ -3065,12 +3132,25 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
         DrawDialog(dlg);
     }
 
-    while (!mm_mac_expand_done(&job)) {
-        st = mm_mac_expand_step(&job);
+    /*
+     * ONE LOOP FOR BOTH ENGINES, which is decision 23's rule rather than
+     * a convenience: the two differ in what a step IS — a DART block or
+     * an image chunk — and in nothing else the caller can see, so this
+     * asks one question about its input and does not fork.
+     */
+    for (;;) {
+        uint16_t done;
+
+        if (isDart ? mm_dart_expand_done(dart)
+                   : mm_image_expand_done(image))
+            break;
+        st = isDart ? mm_dart_expand_step(dart)
+                    : mm_image_expand_step(image);
         if (st != kMMOk)
             break;
         if (dlg != 0) {
-            draw_thermo(dlg, mm_mac_expand_progress(&job), hdr.blocks);
+            done = isDart ? (uint16_t)dart->blocksDone : image->next;
+            draw_thermo(dlg, done, total);
             if (expand_stop(dlg)) {
                 st = kMMErrParam;                 /* the user's answer  */
                 break;
@@ -3083,9 +3163,10 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
         SetPort(save);
     }
 
-    kept = (Boolean)(st == kMMOk && mm_mac_expand_done(&job));
+    kept = (Boolean)(st == kMMOk && (isDart ? mm_dart_expand_done(dart)
+                                            : mm_image_expand_done(image)));
     (void)mm_mac_expand_end(&job, kept ? 1 : 0);
-    DisposePtr((Ptr)work);
+    DisposePtr(dart ? (Ptr)dart : (Ptr)image);
 
     if (!kept) {
         /*
@@ -3095,7 +3176,7 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
          * cancellation is not an error and does not get a box.
          */
         if (st != kMMErrParam)
-            say_c(pan, "The archive could not be expanded. "
+            say_c(pan, "The image could not be expanded. "
                        "Nothing was left on the disk.");
         return false;
     }

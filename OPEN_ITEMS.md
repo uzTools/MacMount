@@ -93,111 +93,80 @@ anybody noticing.
   and the fix would be reading the wrapper in two more places: the scan,
   and where each segment's data fork begins in the concatenation.
 
-- **Compressed images** — a **compressed UDIF**, a **compressed DART**,
-  and a **compressed NDIF**. Chunked decompression breaks random access
-  without a cache. DART is named rather than left unmentioned because it is the
-  format a user of these machines is most likely to be holding — it was
-  Apple's own floppy archive format. Being out of scope is not the same
-  as being unexpected; it is refused by name, and the name says which
-  method, because that is the one useful thing left to say about a file
-  nothing here can read.
+- **Compressed images, ON THE READ PATH** — which is the route that is
+  still nobody's, and is a different question from expanding one.
 
-  **An UNCOMPRESSED NDIF is not out of scope either, and it is the one
-  that took a change to the contract.** Its stored chunks are extents and
-  its empty chunks are FILL extents — zeroes, in no file — which is
-  decision 44 and the first thing the map ever said that was not an
-  address. What is refused is a chunk needing a codec, by method, and the
-  block map that says which is a `'bcem'` resource: the only container
-  here compiled out of the resource fork.
+  **A compressed image is EXPANDED and the result is mounted** (decision
+  50): the panel offers, the user says where, and what lands in the list
+  is the raw image. So what is left here is the other route — decoding
+  while a volume is being SERVED — and the three things it needs are the
+  three the floor cannot pay for: a codec in the `DRVR`, a window buffer
+  far bigger than `MM_DRVR_BOUNCE_BYTES`, and a cache, because a chunk
+  decodes whole and a read wants 512 bytes of it. None can be allocated
+  in driver context, and a `DRVR` carries its code on every machine.
 
-  **An UNCOMPRESSED UDIF is not out of scope either, and what it cost
-  was where to look.** A `.dmg`'s chunks divide exactly as an NDIF's do,
-  so nothing below detection is new — what is new is that the block map
-  is named by a `koly` trailer in the LAST 512 bytes of the file and
-  lives in an XML property list, base64 a region at a time. It is
-  streamed rather than held, because a compressed image of a CD carries a
-  megabyte of list. And it is asked BEFORE the front of the file is
-  looked at, which is decision 46: an uncompressed one begins with the
-  disk it holds, so anything reading the front finds a raw image and
-  exposes the list and the trailer with it.
+  So it stays decision 12's shape when it comes — an addition gated by
+  capability, a Plus refusing by method and a G4 decoding — and the
+  measurement to make first is what it costs the floor. Nothing about
+  the expansion above brings it closer: `.MacMount` is unchanged byte
+  for byte and no hook was left in it, deliberately, because decision 36
+  measured what unreachable machinery costs.
 
-  **WHERE A DECODER WOULD GO, because "not yet" is a different
-  statement from "never" and the difference is worth being precise
-  about.** Nothing here is foreclosed and **no hook is left in the
-  driver**, deliberately, because decision 36 measured what unreachable
-  machinery costs — 3280 bytes of a System 6 system heap, for the write
-  path, and a `DRVR` is loaded into that heap whether or not anything
-  reaches its code.
+  *What is NOT here any more*: "which of the two routes a compressed
+  image would take is open". The expansion route is taken and built.
 
-  *That is about decoding ON THE READ PATH, which is the route described
-  below and is still nobody's.* The other route — expand once, at mount,
-  into a file, and then serve a raw volume that needs no decoder at all —
-  is built for DART and parked with the shadow it writes into
-  (`PARKED.md` §2.33). It costs the driver nothing, measured: the `DRVR`
-  is byte for byte what it was, because nothing in `mac/` names it and
-  `--gc-sections` drops the lot. Which of the two routes a compressed
-  NDIF or UDIF would take is open; the shipping refusals are unchanged
-  for all three.
+  **What stays refused by method, in the walk, with the name it always
+  had:** bzip2, LZFSE and LZMA in a UDIF, and NDIF's kinds other than
+  ADC. `MMImageInfo.compressedKind` still carries the raw number, which
+  is what a census needs and what whoever writes the next codec needs
+  first.
 
-  *The shape already exists one layer down, and decision 44 is what put
-  it there.* A fill extent is an extent whose bytes are not read but
-  PRODUCED — `mm_transfer_next` fills the destination and moves the
-  cursor on, issuing no device read at all. A compressed chunk is the
-  same idea with a different producer: bytes that are in the file, and
-  are not the volume's until something expands them. So the contract
-  does not have to change to admit one, and `VExtent` does not have to
-  grow: `sectorSize == 0 && dataLength == 0` is already a sentinel, and
-  a second one costs the twenty bytes it costs now.
+### 2.35 The Finder puts an expanded volume away, and only an expanded one
 
-  *The seam is ONE FUNCTION.* `mm_transfer_finish` is where a bounced
-  read is copied out of the scratch into the caller's buffer. A decode
-  is that copy with a codec in it — the compressed bytes land in the
-  scratch exactly as they do today, and what differs is the transform
-  applied on the way out. Everything above it is unchanged: the map
-  still says where the bytes are, `mm_map_locate` still does the same
-  arithmetic, and the driver still issues the same reads.
+**What happens.** A compressed image is expanded on System 6.0.8, the
+result mounts — `mount 7 1600` in the driver's log, and the volume's
+blocks served — and then the Finder says *"Please unlock the disk 'Test
+Volume' and try again. The desktop file couldn't be created."* On OK it
+ejects and unmounts. `fixtures/dart_800k_fast.dart` and
+`fixtures/udif_udzo_800k.dmg` both do it, which is the point: it is not
+about the container.
 
-  *What is actually missing is not a hook but three things the floor
-  cannot pay for.* A codec; a window buffer far bigger than
-  `MM_DRVR_BOUNCE_BYTES`, which is 2048 and is system heap; and a cache,
-  because a chunk decodes whole and a read wants 512 bytes of it, so
-  without one every read of a 32 KB chunk decodes 32 KB. None of those
-  can be allocated in driver context (they would have to be taken at
-  Open, per mount, out of the heap decision 40 already rations), and
-  none of them is affordable at 1 MB.
+**What it is NOT, each ruled out by a measurement rather than by
+reasoning:**
 
-  *So it is decision 12's shape when it comes, and decision 12 already
-  says so* — "read-ahead cache size, simultaneous mounts, background
-  checksum verification, **decompression**: all *additions*, gated by
-  capability". A Plus would go on refusing by method and a G4 would
-  decode. What that costs is the one thing to measure first, and it is
-  measured at the floor: a `DRVR` that carries a decoder carries it on
-  every machine.
+- *Not wrong bytes.* The expanded file was read back off the emulator's
+  disk with `hfsutils` and is **byte for byte `fixtures/hfs_800k.img`**,
+  which is the volume it was built from.
+- *Not fragmentation.* `file_runs` says the expanded file is in **one
+  run**, so the composed map is a single extent — the most-tested path
+  in the program.
+- *Not the container.* DART and UDIF do it alike.
+- *Not the auto-mount's context.* Mounting the same expanded file again
+  by hand, from the row, does it too.
+- *Not "a read-only volume with no Desktop file".* That is exactly what
+  `A Test.img` is in every ordinary run, and mounting IT shows no alert
+  and opens its window: `panel-sys6-09-volume-window.png`, 1 item, 778K
+  available, padlocked.
+- *Not every expanded volume.* The two REAL Apple archives —
+  `AUX301_ReadMe_MacSE.dart` and `Studio8_Program.dart` — expanded,
+  mounted, and had their windows opened by the Finder with no alert at
+  all. Both of those volumes HAVE a Desktop file; the synthetic one does
+  not.
 
-  *And the one piece of machinery that IS here is the cheap one.*
-  `MMImageInfo.compressedKind` carries the raw kind the container
-  stated — NDIF's kind byte, UDIF's 32-bit chunk type — because that is
-  the fact a refusal by method otherwise throws away and the first thing
-  whoever writes a decoder needs. It is four bytes of a structure that
-  belongs to a capture, it is not displayed, and it makes the census
-  above a measurement rather than a memory.
+**What is left, and it is where to start.** The two host files differ in
+exactly two ways: the expanded one has **no type and no creator**, where
+the fixture's is `????/UNIX`, and it was written by the Macintosh in
+this session rather than being on the disk at boot. Neither of those is
+obviously a fact about the VOLUME, which is what the alert names, and
+that is the part that does not add up yet.
 
-  **An UNCOMPRESSED DART is not out of scope: it mounts.** DART's third
-  method writes each block whole — forty sectors and then their tags —
-  which is a raw image with a gap every 20480 bytes, so it compiles to
-  one extent and needs no decoder at all. What separates the two is not
-  how expensive the codec is but whether the volume's bytes are in the
-  file: they are, or they are not. Expanding a compressed one into a
-  scratch file was measured, worked, and was refused — it is persistent
-  state outliving a panel that remembers nothing (decision 28), and
-  unpacking an archive belongs to **MacExtract**.
-
-  *The engine for it exists now and is PARKED*, because the scratch file
-  it writes into is the shadow and the shadow is parked (`PARKED.md`
-  §2.33). The refusal above is unchanged and so is the shipping program:
-  what is built is the walk and the "fast" codec, reaching nothing, and
-  the sentence a user gets is still "DART: RLE-compressed, cannot be
-  mounted".
+**It does not block the feature and it is not silent corruption**: the
+expansion is correct, the mount happens, and the failure is a Finder
+alert with a button on it. But a volume that puts itself away is not
+something to leave unexplained, and the next session should reach for
+MMProbe — which mounts with no Finder in the way — to say whether the
+driver is serving the right bytes for this file, since that is the one
+thing above that is inferred rather than measured.
 
 - **CD image containers authored elsewhere** — `.cdi`, `.mdf`/`.mds`,
   `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could

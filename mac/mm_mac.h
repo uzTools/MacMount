@@ -560,6 +560,28 @@ int mm_mac_segments_reader(MMMacWork *work, MMReader *r);
  */
 MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
                               MMExtentMap *out);
+
+/* The chunks of a compressed image, with the resource fork opened where
+   that is where the block map is.  See the definition for why this is
+   the platform layer's and not the panel's. */
+MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,
+                           MMImageExpand *x);
+
+/*
+ * The RESOURCE FORK of an open capture's file, as an ordinary reader.
+ *
+ * Public because the expansion path needs it and mm_mac_container_map is
+ * not the way in: that compiles a map, and a compressed image has none
+ * to compile.  Zero when there is no fork to be had, which is not an
+ * error — see the note above the definition.
+ *
+ * The caller closes it with mm_mac_close_file.  Kept here rather than
+ * wrapped in an expand_scan of its own so that mm_mac.o does not gain a
+ * reference to the expansion cluster, which sits at the far end of the
+ * panel's layout (`mac/cdev.ld`).
+ */
+int mm_mac_rsrc_reader(short vRefNum, long dirID, const unsigned char *name,
+                       MMMacFile *file, MMReader *r);
 void mm_mac_device(MMCapture *cap, MMDevice *d);
 
 /*

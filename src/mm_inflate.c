@@ -42,23 +42,22 @@
 /* ------------------------------------------------------------------ */
 
 typedef struct {
-    const uint8_t *src;
-    uint32_t       srcLen;
-    uint32_t       in;        /* next byte to read                     */
-    uint32_t       bitBuf;
-    uint32_t       bitCnt;
+    MMCodecWork *w;           /* where the bytes come from             */
+    uint32_t     bitBuf;
+    uint32_t     bitCnt;
 } MMInfBits;
 
-/* -1 when the stream runs out, which every caller turns into
+/* -1 when the chunk runs out, which every caller turns into
    kMMErrTruncated rather than into a shorter answer. */
 static int32_t inf_bits(MMInfBits *s, uint32_t need)
 {
     uint32_t val = s->bitBuf;
 
     while (s->bitCnt < need) {
-        if (s->in >= s->srcLen)
+        uint8_t b;
+        if (mm_codec_byte(s->w, &b) != kMMOk)
             return -1;
-        val |= (uint32_t)s->src[s->in++] << s->bitCnt;
+        val |= (uint32_t)b << s->bitCnt;
         s->bitCnt += 8u;
     }
     s->bitBuf = val >> need;
@@ -236,6 +235,8 @@ static MMStatus inf_stored(MMInfBits *s, MMCodecWork *w,
                            uint32_t chunkStart, uint32_t outLen)
 {
     uint32_t len, nlen, done;
+    uint8_t  b[4];
+    uint32_t i;
     MMStatus st;
 
     /* Whatever is left of the current byte is discarded: a stored block
@@ -243,28 +244,31 @@ static MMStatus inf_stored(MMInfBits *s, MMCodecWork *w,
     s->bitBuf = 0;
     s->bitCnt = 0;
 
-    if (s->srcLen - s->in < 4u)
-        return kMMErrTruncated;
-    len  = (uint32_t)s->src[s->in] | ((uint32_t)s->src[s->in + 1u] << 8);
-    nlen = (uint32_t)s->src[s->in + 2u] | ((uint32_t)s->src[s->in + 3u] << 8);
-    s->in += 4u;
+    for (i = 0; i < 4u; i++) {
+        st = mm_codec_byte(s->w, &b[i]);
+        if (st != kMMOk)
+            return st;
+    }
+    len  = (uint32_t)b[0] | ((uint32_t)b[1] << 8);
+    nlen = (uint32_t)b[2] | ((uint32_t)b[3] << 8);
     if ((len ^ 0xFFFFu) != nlen)
         return kMMErrCorrupt;
 
-    if (s->srcLen - s->in < len)
-        return kMMErrTruncated;
     done = w->pos - chunkStart;
     if (len > outLen - done)
         return kMMErrCorrupt;
 
     while (len-- > 0u) {
+        uint8_t c;
         /* Flushed a byte at a time would be a call per byte; the window
            is 65536 and a stored block is at most 65535, so one flush in
            front of the copy is enough to keep the two from meeting. */
-        mm_codec_put(w, s->src[s->in++]);
+        st = mm_codec_byte(s->w, &c);
+        if (st != kMMOk)
+            return st;
+        mm_codec_put(w, c);
     }
-    st = mm_codec_flush(w, sink, ctx);
-    return st;
+    return mm_codec_flush(w, sink, ctx);
 }
 
 static MMStatus inf_fixed_tables(MMCodecWork *w)
@@ -402,6 +406,40 @@ typedef struct {
 /* The most bytes that can be summed before s2 could overflow 32 bits. */
 #define ADLER_NMAX   5552u
 
+/*
+ * x mod 65521, WITHOUT A DIVISION.
+ *
+ * Not an optimisation.  `%` compiles to __umodsi3, which lives in
+ * mm_runtime at the middle of the panel's code resource, and this object
+ * is laid out at the near end where that is out of a 68000's 16-bit
+ * reach (`mac/cdev.ld`).  The identity is the one every Adler-32
+ * implementation uses: 65536 is 15 more than 65521, so folding the high
+ * half back in with a multiply by 15 is the same number modulo the base.
+ * It converges in three or four turns, and the conditional subtract
+ * after it is what stops a value between the base and 65536 — which the
+ * fold leaves alone — from spinning for ever.
+ */
+/*
+ * v mod 31, for RFC 1950's header check, and division-free for
+ * adler_mod's reason.  32 is one more than 31, so the five-bit groups of
+ * a number sum to it modulo 31 — the same fold, a different base.
+ */
+static uint32_t mod31(uint32_t v)
+{
+    while (v >= 32u)
+        v = (v >> 5) + (v & 31u);
+    return (v == 31u) ? 0u : v;
+}
+
+static uint32_t adler_mod(uint32_t x)
+{
+    while (x >= 65536u)
+        x = (x & 0xFFFFu) + (x >> 16) * 15u;
+    if (x >= ADLER_BASE)
+        x -= ADLER_BASE;
+    return x;
+}
+
 static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
 {
     MMInfAdler *a  = (MMInfAdler *)vctx;
@@ -417,8 +455,8 @@ static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
             s1 += p[i++];
             s2 += s1;
         }
-        s1 %= ADLER_BASE;
-        s2 %= ADLER_BASE;
+        s1 = adler_mod(s1);
+        s2 = adler_mod(s2);
     }
     *a->adler = (s2 << 16) | s1;
 
@@ -429,42 +467,42 @@ static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
 /* The chunk                                                           */
 /* ------------------------------------------------------------------ */
 
-MMStatus mm_inflate_zlib(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
-                         MMCodecWork *w, MMExpandSink sink, void *ctx,
-                         uint32_t *srcUsed)
+MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
+                         MMExpandSink sink, void *ctx)
 {
     MMInfBits   s;
     MMInfAdler  a;
     uint32_t    chunkStart;
     uint32_t    cmf, flg, want;
+    uint8_t     b[4];
+    uint32_t    i;
     MMStatus    st;
 
-    if (!src || !w || !sink)
+    if (!w || !sink)
         return kMMErrParam;
-    if (srcUsed)
-        *srcUsed = 0;
+
+    s.w      = w;
+    s.bitBuf = 0;
+    s.bitCnt = 0;
 
     /* RFC 1950's two bytes.  A UDIF's deflate chunks are wrapped, not
        raw, and reading them as raw yields a stream that decodes to
        rubbish rather than failing — so the header is checked. */
-    if (srcLen < 2u)
-        return kMMErrTruncated;
-    cmf = src[0];
-    flg = src[1];
+    st = mm_codec_byte(w, &b[0]);
+    if (st == kMMOk)
+        st = mm_codec_byte(w, &b[1]);
+    if (st != kMMOk)
+        return st;
+    cmf = b[0];
+    flg = b[1];
     if ((cmf & 0x0Fu) != 8u)            /* deflate, and nothing else    */
         return kMMErrUnsupported;
     if (((cmf & 0xF0u) >> 4) > 7u)      /* a window past 32 KB          */
         return kMMErrCorrupt;
-    if (((cmf << 8) | flg) % 31u != 0u)
+    if (mod31((cmf << 8) | flg) != 0u)
         return kMMErrCorrupt;
     if ((flg & 0x20u) != 0u)            /* a preset dictionary we have not */
         return kMMErrUnsupported;
-
-    s.src    = src;
-    s.srcLen = srcLen;
-    s.in     = 2u;
-    s.bitBuf = 0;
-    s.bitCnt = 0;
 
     w->adler   = 1u;
     a.sink     = sink;
@@ -508,17 +546,23 @@ MMStatus mm_inflate_zlib(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
     if (w->pos - chunkStart != outLen)
         return kMMErrCorrupt;
 
-    /* And the checksum behind it, on the byte boundary after the
-       stream. */
-    if (s.srcLen - s.in < 4u)
-        return kMMErrTruncated;
-    want = ((uint32_t)s.src[s.in] << 24) | ((uint32_t)s.src[s.in + 1u] << 16)
-         | ((uint32_t)s.src[s.in + 2u] << 8) | (uint32_t)s.src[s.in + 3u];
-    s.in += 4u;
+    /*
+     * And the checksum behind it, on the byte boundary after the stream
+     * — so whatever bits are left of the current byte are dropped first.
+     * They are deflate's padding and belong to the stream, not to the
+     * checksum.
+     */
+    s.bitBuf = 0;
+    s.bitCnt = 0;
+    for (i = 0; i < 4u; i++) {
+        st = mm_codec_byte(w, &b[i]);
+        if (st != kMMOk)
+            return st;
+    }
+    want = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16)
+         | ((uint32_t)b[2] << 8)  |  (uint32_t)b[3];
     if (want != w->adler)
         return kMMErrCorrupt;
 
-    if (srcUsed)
-        *srcUsed = s.in;
     return kMMOk;
 }

@@ -2,13 +2,14 @@
  * mm_dart_expand.c — a compressed DART turned into the raw volume it
  * stands for, one block per call.
  *
- * PARKED, AND NOTHING REACHES IT.  This is the engine behind mounting a
- * compressed DART, and mounting one needs somewhere for the volume's
- * bytes to exist: the shadow file, which decision 36 wired out of the
- * driver and the panel.  So this is built and tested and called by
- * nothing, exactly as `mm_shadow.c` and `mm_merge.c` are, and
- * `PARKED.md` §2.33 says what reconnecting it costs.  `mm_detect` still
- * refuses a compressed DART by name and by method.
+ * WHAT REACHES IT is the panel, when a user takes the offer to expand a
+ * compressed archive (decision 50).  Mounting one needs somewhere for
+ * the volume's bytes to exist, and for eighty milestones that somewhere
+ * was assumed to be the parked shadow — which is why this file sat here
+ * called by nothing.  It is not the shadow: it is a file the user named
+ * in Standard File, which engages none of decision 28 and needs none of
+ * the parked write path.  `mm_detect` still refuses a compressed DART by
+ * name and by method, because a compressed one still cannot be MOUNTED.
  *
  * WHAT IT PRODUCES IS A RAW IMAGE OF THE VOLUME, which is decision 32
  * arriving from the other side.  The shadow is volume-indexed — "virtual
@@ -91,9 +92,27 @@ MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
     if (st != kMMOk)
         return st;
 
-    x->hdr        = *hdr;
-    x->src        = *src;
-    x->dst        = *dst;
+    x->hdr.compression = hdr->compression;
+    x->hdr.srcType     = hdr->srcType;
+    x->hdr.diskKB      = hdr->diskKB;
+    x->hdr.headerBytes = hdr->headerBytes;
+    x->hdr.blocks      = hdr->blocks;
+    x->hdr.volumeBytes = hdr->volumeBytes;
+    x->hdr.allStored   = hdr->allStored;
+    /*
+     * FIELD BY FIELD RATHER THAN A STRUCT ASSIGNMENT, which is not a
+     * style choice: GCC turns `*a = *b` into a call to memcpy, and this
+     * object is laid out at the near end of the panel's code resource
+     * where mm_runtime is out of a 68000's 16-bit reach (`mac/cdev.ld`).
+     * It is four words either way.
+     */
+    x->src.ctx    = src->ctx;
+    x->src.size   = src->size;
+    x->src.read   = src->read;
+    x->dst.ctx    = dst->ctx;
+    x->dst.size   = dst->size;
+    x->dst.read   = dst->read;
+    x->dst.write  = dst->write;
     x->fileOffset = hdr->headerBytes;
     x->state      = kMMDartExpandRun;
     return kMMOk;

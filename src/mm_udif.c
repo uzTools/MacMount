@@ -91,6 +91,11 @@
  */
 #define CHUNK_ZERO      0x00000000uL
 #define CHUNK_RAW       0x00000001uL
+/* The two this program can decode.  ADC is Apple's own and is what a
+   compressed NDIF is made of; zlib is what every distributed `.dmg`
+   is — UDZO.  bzip2, LZFSE and LZMA stay refused by method. */
+#define CHUNK_ADC       0x80000004uL
+#define CHUNK_ZLIB      0x80000005uL
 #define CHUNK_IGNORE    0x00000002uL
 #define CHUNK_COMMENT   0x7FFFFFFEuL
 #define CHUNK_END       0xFFFFFFFFuL
@@ -179,6 +184,7 @@ typedef struct {
     uint32_t     volumeBytes;   /* what the trailer says the disk is      */
     MMExtentMap *map;
     MMFormatId  *refused;
+    const MMChunkSink *sink;
     uint32_t    *codec;         /* which one a chunk wanted, if any       */
 
     uint32_t nextSector;        /* where the next region must begin       */
@@ -250,6 +256,9 @@ static MMStatus region_begin(Udif *u)
 }
 
 /* One 40-byte entry. */
+static MMStatus emit(Udif *u, MMChunkKind kind, uint32_t sector,
+                     uint32_t bytes, uint32_t fileOff, uint32_t fileBytes);
+
 static MMStatus region_chunk(Udif *u)
 {
     uint32_t type = mm_be32(u->entry + MISH_E_TYPE);
@@ -318,13 +327,29 @@ static MMStatus region_chunk(Udif *u)
             return kMMErrCorrupt;
         if (u->base > MM_MAX_IMAGE_BYTES - off)
             return kMMErrRange;
-        st = mm_map_append(u->map, bytes, u->base + off, 0);
+        st = emit(u, kMMChunkRaw, sector, bytes, u->base + off, len);
     } else if (type == CHUNK_ZERO || type == CHUNK_IGNORE) {
         /* A chunk with no bytes must claim none: a length here would mean
            the file holds something this is about to say is nowhere. */
         if (len != 0)
             return kMMErrCorrupt;
-        st = mm_map_append(u->map, bytes, 0, 1);
+        st = emit(u, kMMChunkFill, sector, bytes, 0, 0);
+    } else if (u->sink && (type == CHUNK_ADC || type == CHUNK_ZLIB)) {
+        /*
+         * A codec this program has, reported rather than refused —
+         * which happens only for a walk that was given a sink, so a
+         * MOUNT of the same file is refused by method exactly as it
+         * always was.
+         */
+        if (u->regionDataOff > u->avail || at > u->avail - u->regionDataOff)
+            return kMMErrCorrupt;
+        off = u->regionDataOff + at;
+        if (len > u->avail - off)
+            return kMMErrCorrupt;
+        if (u->base > MM_MAX_IMAGE_BYTES - off)
+            return kMMErrRange;
+        st = emit(u, (type == CHUNK_ADC) ? kMMChunkADC : kMMChunkDeflate,
+                  sector, bytes, u->base + off, len);
     } else {
         /*
          * A chunk needing a decoder, which is every other kind this
@@ -343,6 +368,38 @@ static MMStatus region_chunk(Udif *u)
         return st;
     u->chunkNext += count;
     return kMMOk;
+}
+
+/*
+ * One chunk, to whichever consumer this walk has.
+ *
+ * The map and the sink are the two of them and they are never both
+ * present: a caller building a map cannot describe a compressed chunk
+ * and a caller expanding one has no use for an extent.  Written once
+ * here so that the four kinds above do not each have to remember which
+ * they are talking to.
+ *
+ * The VOLUME offset is the sector the region's own count has already
+ * been added to — u->nextSector — plus this chunk's sector within it,
+ * because a mish entry's sector number is RELATIVE to its region and
+ * the expander writes into one flat volume.
+ */
+static MMStatus emit(Udif *u, MMChunkKind kind, uint32_t sector,
+                     uint32_t bytes, uint32_t fileOff, uint32_t fileBytes)
+{
+    MMChunk ch;
+
+    if (!u->sink)
+        return mm_map_append(u->map, bytes,
+                             (kind == kMMChunkFill) ? 0u : fileOff,
+                             (kind == kMMChunkFill) ? 1 : 0);
+
+    ch.kind       = (uint16_t)kind;
+    ch.volOffset  = (u->nextSector + sector) * UDIF_SECTOR_BYTES;
+    ch.volBytes   = bytes;
+    ch.fileOffset = fileOff;
+    ch.fileBytes  = fileBytes;
+    return u->sink->chunk(u->sink->ctx, &ch);
 }
 
 /* One decoded byte of a blob. */
@@ -468,14 +525,14 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
                        const MMUdifTrailer *koly,
                        void *scratch, uint32_t scratchLen,
                        MMExtentMap *map, MMFormatId *refused,
-                       uint32_t *codec)
+                       uint32_t *codec, const MMChunkSink *sink)
 {
     Udif     u;
     uint8_t *buf = (uint8_t *)scratch;
     uint32_t at, left;
     MMStatus st;
 
-    if (!r || !r->read || !koly || !buf || !map || !refused)
+    if (!r || !r->read || !koly || !buf || !refused || (!map && !sink))
         return kMMErrParam;
     if (scratchLen < MM_SCRATCH_MIN)
         return kMMErrNoSpace;
@@ -483,7 +540,8 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
     *refused = kMMFormatUnknown;
     if (codec)
         *codec = 0;
-    mm_zero(map, (uint32_t)sizeof(*map));
+    if (map)
+        mm_zero(map, (uint32_t)sizeof(*map));
     mm_zero(&u, (uint32_t)sizeof(u));
 
     /*
@@ -505,6 +563,7 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
     u.volumeBytes = koly->volumeBytes;
     u.map         = map;
     u.refused     = refused;
+    u.sink        = sink;
     u.codec       = codec;
 
     at   = base + koly->xmlOffset;
@@ -535,10 +594,16 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
      */
     if (!u.complete)
         return kMMErrCorrupt;
-    if (map->totalBytes != koly->volumeBytes)
+    /* What the chunks added up to, against what the trailer declared.
+       A walk with a sink has no map to total, and the caller does this
+       check on the sum it accumulated instead — mm_image_expand_scan. */
+    if (map && map->totalBytes != koly->volumeBytes)
         return kMMErrCorrupt;
 
-    return mm_map_validate(map);
+    /* Only a walk that BUILT one has a map to validate; a walk with a
+       sink handed every chunk to the caller as it went and has nothing
+       of its own left to check. */
+    return map ? mm_map_validate(map) : kMMOk;
 }
 
 /* ------------------------------------------------------------------ */
@@ -592,7 +657,8 @@ MMStatus mm_build_map_udif(const MMImageInfo *info, const MMReader *r,
         return kMMErrCorrupt;
 
     st = mm_udif_parse(r, info->payloadOffset, info->udifFileBytes, &koly,
-                       scratch, scratchLen, map, &refused, (uint32_t *)0);
+                       scratch, scratchLen, map, &refused, (uint32_t *)0,
+                       (const MMChunkSink *)0);
     if (st != kMMOk)
         return st;
 

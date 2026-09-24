@@ -110,8 +110,8 @@ void mm_mac_reader(MMCapture *cap, MMReader *r)
  * thing here, which is that there is no block map to be had and the
  * image is whatever its data fork says it is.
  */
-static int open_rsrc_fork(short vRefNum, long dirID, const unsigned char *name,
-                          MMMacFile *file, MMReader *r)
+int mm_mac_rsrc_reader(short vRefNum, long dirID, const unsigned char *name,
+                       MMMacFile *file, MMReader *r)
 {
     HParamBlockRec hpb;
     FCBPBRec       fcb;
@@ -158,6 +158,51 @@ static int open_rsrc_fork(short vRefNum, long dirID, const unsigned char *name,
  * allocated — this runs in application context, but it runs on the
  * panel's stack, which is somebody else's (decision 42).
  */
+/*
+ * Walk a compressed image for its chunks, opening the resource fork if
+ * that is where its block map is.
+ *
+ * TWO THINGS MAKE THIS THE PLATFORM LAYER'S, and only one of them is
+ * about the Macintosh.  The fork is: an NDIF keeps its map in the
+ * resource fork unless a MacBinary wrapper has already put that fork in
+ * the data fork's bytes, and opening one is a File Manager call the core
+ * may not make.
+ *
+ * The other is LAYOUT, and it is the same argument mm_mac_container_map
+ * makes one function up: the panel is at the near end of a -mpcrel code
+ * resource, the two container walks are at the far end, and nothing can
+ * see both.  mm_mac is in the middle by construction, so the platform
+ * layer names ONE symbol in the core and the core does the rest —
+ * `mac/cdev.ld`, and decision 48's link failure is where that was
+ * learned.
+ */
+MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,
+                           MMImageExpand *x)
+{
+    MMReader  reader, rsrcReader;
+    MMMacFile rsrcFile;
+    MMStatus  st;
+    int       haveRsrc = 0;
+
+    if (!cap || !work || !x)
+        return kMMErrParam;
+
+    mm_mac_reader(cap, &reader);
+
+    if (cap->info.refused == kMMFormatNDIFCompressed
+        && !cap->info.ndifMapInDataFork) {
+        haveRsrc = mm_mac_rsrc_reader(cap->vRefNum, cap->dirID, cap->name,
+                                      &rsrcFile, &rsrcReader);
+    }
+
+    st = mm_image_expand_scan(x, &cap->info, &reader,
+                              haveRsrc ? &rsrcReader : (const MMReader *)0,
+                              work->scratch, (uint32_t)sizeof(work->scratch));
+    if (haveRsrc)
+        (void)mm_mac_close_file(rsrcFile.refNum);
+    return st;
+}
+
 MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
                               MMExtentMap *out)
 {
@@ -187,8 +232,8 @@ MMStatus mm_mac_container_map(MMCapture *cap, MMMacWork *work,
                                    work->scratch, sizeof(work->scratch),
                                    out);
 
-    if (!open_rsrc_fork(cap->vRefNum, cap->dirID, cap->name, &rsrcFile,
-                        &rsrcReader))
+    if (!mm_mac_rsrc_reader(cap->vRefNum, cap->dirID, cap->name, &rsrcFile,
+                            &rsrcReader))
         return kMMErrIO;
 
     st = mm_build_map_forked(&cap->info, &reader, &rsrcReader, work->scratch,
@@ -1325,7 +1370,7 @@ static int segment_here(short vRefNum, long dirID, ConstStr255Param name,
     MMReader  rsrcReader;
     MMStatus  st;
 
-    if (!open_rsrc_fork(vRefNum, dirID, name, &rsrcFile, &rsrcReader))
+    if (!mm_mac_rsrc_reader(vRefNum, dirID, name, &rsrcFile, &rsrcReader))
         return 0;
     st = mm_ndif_find_segment(&rsrcReader, 0, rsrcReader.size,
                               work->scratch, sizeof(work->scratch), got);
@@ -2285,7 +2330,7 @@ static MMStatus capture_image(short vRefNum, long dirID,
         MMReader  rsrcReader;
         int       haveRsrc;
 
-        haveRsrc = open_rsrc_fork(vRefNum, dirID, name, &rsrcFile,
+        haveRsrc = mm_mac_rsrc_reader(vRefNum, dirID, name, &rsrcFile,
                                   &rsrcReader);
 
         st = mm_detect_forks(&reader,

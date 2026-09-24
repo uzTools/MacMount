@@ -297,7 +297,11 @@ void test_udif_map(void)
     (void)ub_simple(&b, 8, ch, 2);
     CHECK_EQ(ub_detect(&b, &info), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatUDIFCompressed);
-    CHECK(strlen(mm_format_hint_text(info.refused)) > 0);
+    /* NO HINT, and that is the assertion rather than an omission: the
+       panel offers to expand this one, so a sentence telling the user to
+       go and do it by hand would contradict the box they were just
+       shown (src/mm_text.c). */
+    CHECK_EQ(strlen(mm_format_hint_text(info.refused)), 0);
     ch[0].type = UDIF_RAW;
     ch[0].len  = 4u * 512u;
 

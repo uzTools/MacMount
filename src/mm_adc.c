@@ -42,24 +42,20 @@
 #include "macmount.h"
 #include "mm_codec.h"
 
-MMStatus mm_adc_expand(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
-                       MMCodecWork *w, MMExpandSink sink, void *ctx,
-                       uint32_t *srcUsed)
+MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
+                       MMExpandSink sink, void *ctx)
 {
-    uint32_t in    = 0;
     uint32_t start;
 
-    if (!src || !w || !sink)
+    if (!w || !sink)
         return kMMErrParam;
 
     start = w->pos;
-    if (srcUsed)
-        *srcUsed = 0;
 
     while (w->pos - start < outLen) {
         uint32_t remain = outLen - (w->pos - start);
         uint32_t len, dist;
-        uint8_t  c;
+        uint8_t  c, hi, lo;
         MMStatus st;
 
         /* At the head of every code, which is what bounds the span
@@ -68,33 +64,37 @@ MMStatus mm_adc_expand(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
         if (st != kMMOk)
             return st;
 
-        if (in >= srcLen)
-            return kMMErrTruncated;
-        c = src[in++];
+        st = mm_codec_byte(w, &c);
+        if (st != kMMOk)
+            return st;
 
         if ((c & 0x80u) != 0u) {
             len = (uint32_t)(c & 0x7Fu) + 1u;
             if (len > remain)
                 return kMMErrCorrupt;
-            if (srcLen - in < len)
-                return kMMErrTruncated;
-            while (len-- > 0u)
-                mm_codec_put(w, src[in++]);
+            while (len-- > 0u) {
+                st = mm_codec_byte(w, &c);
+                if (st != kMMOk)
+                    return st;
+                mm_codec_put(w, c);
+            }
             continue;
         }
 
         if ((c & 0x40u) != 0u) {
             len = (uint32_t)(c & 0x3Fu) + 4u;
-            if (srcLen - in < 2u)
-                return kMMErrTruncated;
-            dist = (((uint32_t)src[in] << 8) | (uint32_t)src[in + 1u]) + 1u;
-            in += 2u;
+            st = mm_codec_byte(w, &hi);
+            if (st == kMMOk)
+                st = mm_codec_byte(w, &lo);
+            if (st != kMMOk)
+                return st;
+            dist = (((uint32_t)hi << 8) | (uint32_t)lo) + 1u;
         } else {
             len = (uint32_t)((c >> 2) & 0x0Fu) + 3u;
-            if (srcLen - in < 1u)
-                return kMMErrTruncated;
-            dist = (((uint32_t)(c & 0x03u) << 8) | (uint32_t)src[in]) + 1u;
-            in += 1u;
+            st = mm_codec_byte(w, &lo);
+            if (st != kMMOk)
+                return st;
+            dist = (((uint32_t)(c & 0x03u) << 8) | (uint32_t)lo) + 1u;
         }
 
         /*
@@ -112,7 +112,5 @@ MMStatus mm_adc_expand(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
         mm_codec_match(w, dist, len);
     }
 
-    if (srcUsed)
-        *srcUsed = in;
     return mm_codec_flush(w, sink, ctx);
 }

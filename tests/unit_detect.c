@@ -558,7 +558,11 @@ void test_detect(void)
     CHECK_EQ(detect_fixture("dart_800k.dart", &info, NULL), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatDARTBest);
     CHECK(strlen(mm_format_text(info.refused)) > 0);
-    CHECK(strlen(mm_format_hint_text(info.refused)) > 0);
+    /* NO HINT, and that is the assertion rather than an omission: the
+       panel offers to expand this one, so a sentence telling the user to
+       go and do it by hand would contradict the box they were just
+       shown (src/mm_text.c). */
+    CHECK_EQ(strlen(mm_format_hint_text(info.refused)), 0);
 
     /* The same archive run-length encoded, which is the other refusal and
        the one the real sample in fixtures/real is. */

@@ -58,27 +58,27 @@
  * arriving through a cancelled operation.
  */
 typedef struct {
-    MMDartExpand *work;          /* the caller's, about 41 KB           */
+    MMBlockIO     io;            /* over the destination, for an engine */
     short         refNum;        /* the destination, open               */
     short         vRefNum;
     long          dirID;
     Str63         name;
     uint32_t      volumeBytes;   /* what it will be when it is done     */
-    uint16_t      blocks;        /* how many steps, for the thermometer */
     Boolean       open;
     Boolean       created;       /* we made it, so we may delete it     */
 } MMExpandJob;
 
 /*
- * Open the destination and get ready to write the volume into it.
+ * Create the destination, get the room for it, and hand back an
+ * MMBlockIO the portable engines write through.
  *
- * `src` reads the ARCHIVE, and is a reader rather than the capture it
- * came out of ON PURPOSE: it is the only thing this file would otherwise
- * need from mm_mac.o, and not needing it is what lets the whole
- * expansion cluster sit in front of every long span in the panel
- * (`mac/cdev.ld`).  The caller has a capture in hand and one call —
- * mm_mac_reader — turns it into this.  `hdr` is what mm_dart_parse made
- * of the same bytes.
+ * WHICH ENGINE IS NOT THIS FILE'S BUSINESS, and that is the whole shape
+ * of it: a DART goes through mm_dart_expand and a chunked image through
+ * mm_image_expand, and what they have in common is a file to put bytes
+ * in.  Keeping the dispatch out of here is also what keeps this object
+ * free of any reference to mm_mac.o or the core's tail, which is what
+ * lets the expansion cluster sit in front of every long span in the
+ * panel (`mac/cdev.ld`).
  *
  * THE FILE IS PREALLOCATED to the volume's size before a byte is
  * expanded, which is §2.33 point 2 and decision 7's surviving half: a
@@ -92,23 +92,9 @@ typedef struct {
  * Returns kMMErrNoSpace when the volume has not got room, which is the
  * refusal worth having by name.
  */
-MMStatus mm_mac_expand_begin(MMExpandJob *job, const MMReader *src,
-                             const MMDartHeader *hdr, MMDartExpand *work,
-                             short vRefNum, long dirID,
-                             ConstStr255Param name);
-
-/*
- * One block.  kMMOk while there is more to do, and the caller stops when
- * mm_mac_expand_done says so.  Anything else is a refusal and the job
- * must then be ended with keep = false.
- */
-MMStatus mm_mac_expand_step(MMExpandJob *job);
-
-int      mm_mac_expand_done(const MMExpandJob *job);
-
-/* How far along, in blocks, for a thermometer that needs no arithmetic
-   of its own. */
-uint16_t mm_mac_expand_progress(const MMExpandJob *job);
+MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
+                              short vRefNum, long dirID,
+                              ConstStr255Param name);
 
 /*
  * Close the destination.

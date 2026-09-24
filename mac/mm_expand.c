@@ -109,25 +109,21 @@ static OSErr claim_room(short refNum, uint32_t bytes)
     return PBSetEOFSync(&pb);
 }
 
-MMStatus mm_mac_expand_begin(MMExpandJob *job, const MMReader *src,
-                             const MMDartHeader *hdr, MMDartExpand *work,
-                             short vRefNum, long dirID,
-                             ConstStr255Param name)
+MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
+                              short vRefNum, long dirID,
+                              ConstStr255Param name)
 {
     HParamBlockRec hpb;
-    MMBlockIO      io;
     OSErr          err;
     short          i;
 
-    if (!job || !src || !hdr || !work || !name)
+    if (!job || !name || volumeBytes == 0)
         return kMMErrParam;
 
-    job->work        = work;
     job->refNum      = 0;
     job->vRefNum     = vRefNum;
     job->dirID       = dirID;
-    job->volumeBytes = hdr->volumeBytes;
-    job->blocks      = hdr->blocks;
+    job->volumeBytes = volumeBytes;
     job->open        = false;
     job->created     = false;
     for (i = 0; i <= (short)name[0] && i < (short)sizeof job->name; i++)
@@ -162,36 +158,14 @@ MMStatus mm_mac_expand_begin(MMExpandJob *job, const MMReader *src,
     job->refNum = hpb.ioParam.ioRefNum;
     job->open   = true;
 
-    if (claim_room(job->refNum, hdr->volumeBytes) != noErr)
+    if (claim_room(job->refNum, volumeBytes) != noErr)
         return kMMErrNoSpace;
 
-    io.ctx   = job;
-    io.size  = hdr->volumeBytes;
-    io.read  = dest_read;
-    io.write = dest_write;
-
-    return mm_dart_expand_begin(work, src, hdr, &io);
-}
-
-MMStatus mm_mac_expand_step(MMExpandJob *job)
-{
-    if (!job || !job->open)
-        return kMMErrParam;
-    return mm_dart_expand_step(job->work);
-}
-
-int mm_mac_expand_done(const MMExpandJob *job)
-{
-    if (!job || !job->work)
-        return 0;
-    return mm_dart_expand_done(job->work);
-}
-
-uint16_t mm_mac_expand_progress(const MMExpandJob *job)
-{
-    if (!job || !job->work)
-        return 0;
-    return (uint16_t)job->work->blocksDone;
+    job->io.ctx   = job;
+    job->io.size  = volumeBytes;
+    job->io.read  = dest_read;
+    job->io.write = dest_write;
+    return kMMOk;
 }
 
 OSErr mm_mac_expand_end(MMExpandJob *job, int keep)

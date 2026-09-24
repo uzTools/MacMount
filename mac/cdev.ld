@@ -137,9 +137,46 @@ SECTIONS
      * mm_mac at all, and the binding constraint moved to a call that was
      * always there.
      *
+     * AND THEN THE EXPANSION ARRIVED, twice, and both times the fix was
+     * the lever above rather than a fourth look at the order.
+     *
+     * The DART half went in FRONT of every long span, which is the drag
+     * sender's position and costs resource size rather than margin — and
+     * it only works because the group is self-contained.  That is a
+     * property the code was given rather than one it had:
+     * mm_mac_expand_begin became mm_mac_expand_create and takes no
+     * capture, so mm_expand.o names nothing in mm_mac.o.
+     *
+     * The CHUNKED half would not fit in one piece at all, and the reason
+     * is worth writing down because it will recur.  Scanning a container
+     * names mm_ndif_parse and mm_udif_parse, which are at the FAR end;
+     * stepping through the chunks names the two codecs, which are at the
+     * near end with the rest of the expansion.  No single object can be
+     * placed to reach both.  So src/mm_image_scan.c and
+     * src/mm_image_expand.c are two files with no call between them —
+     * the split costs a note and nothing else — and the panel reaches
+     * the scan through mm_mac_image_scan, which is mm_build_map_forked's
+     * trick again: the middle layer names one symbol and the core does
+     * the rest.
+     *
+     * WHAT IT COST TO KEEP THE FRONT GROUP SELF-CONTAINED was three
+     * calls into mm_runtime, all of them removed rather than reached
+     * for: two struct assignments GCC was turning into memcpy, and
+     * Adler-32's two divisions, which are now the fold every
+     * implementation of it uses.  A cluster at the front of the resource
+     * cannot see the middle, so "it is only memcpy" is not an answer.
+     *
+     * THE MARGIN IS NOW 865 BYTES, the longest span still being
+     * catalog_extents forward to mm_hfsplus_catalog_find at 31902, and
+     * the resource is 72640.
+     *
      * AND THE CEILING, which no layout gets past: everything shared has
      * to be within 32767 of both ends at once, so a -mpcrel code
-     * resource on a 68000 stops at about 64 KB however it is arranged.
+     * resource on a 68000 stops at about 64 KB however it is arranged —
+     * for the SHARED part of it.  The resource is past that now and
+     * links, which is the front group's whole point: code that nothing
+     * in the middle or the tail calls is outside every long span and
+     * does not count against this.
      * This one is 61850 bytes with the drag sender and 57412 without —
      * and the sender is in FRONT of every long span, so it costs 4438
      * bytes of resource and not one byte of margin.
@@ -186,6 +223,17 @@ SECTIONS
         *mm_dart_rle.o(.text .text.*)
         *mm_lzhuf.o(.text .text.*)
         *mm_lzhuf.o(.rodata .rodata.*)
+        /* And the chunked half of it, which joined the group when NDIF
+           and UDIF learned to expand.  Same argument: mm_image_expand
+           names only the two codecs and the two container walks, and
+           the walks are reached through function pointers — a chunk
+           sink — so nothing in this group reaches forward into the
+           core's tail by name. */
+        *mm_image_expand.o(.text .text.*)
+        *mm_adc.o(.text .text.*)
+        *mm_inflate.o(.text .text.*)
+        *mm_inflate.o(.rodata .rodata.*)
+        *mm_codec.o(.text .text.*)
         /* EXCLUDE_FILE is repeated because it binds to the pattern that
            follows it and not to the whole list, and the code that
            -ffunction-sections produces is all in .text.* — an exclusion
@@ -259,13 +307,15 @@ SECTIONS
                        *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
                        *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
                        *mm_merge.o *mm_expand.o *mm_dart_expand.o
-                       *mm_lzhuf.o) .text
+                       *mm_lzhuf.o *mm_image_expand.o *mm_adc.o
+                       *mm_inflate.o *mm_codec.o) .text
           EXCLUDE_FILE(*mm_cdev.o *mm_mac.o *mm_text.o *mm_runtime.o
                        *mm_apm.o *mm_dart.o *mm_dart_rle.o *mm_dc42.o
                        *mm_iso9660.o *mm_macbinary.o *mm_mfs.o *mm_nrg.o
                        *mm_pool.o *mm_segs.o *mm_transfer.o *mm_shadow.o
                        *mm_merge.o *mm_expand.o *mm_dart_expand.o
-                       *mm_lzhuf.o) .text.*)
+                       *mm_lzhuf.o *mm_image_expand.o *mm_adc.o
+                       *mm_inflate.o *mm_codec.o) .text.*)
     }
 
     /*

@@ -224,114 +224,24 @@ M73. Under System 6 a cdev is a desk accessory's code in the system heap,
 so what a rebuild spends is spent at the 1 MB floor — decision 34 applies
 and it needs a run there before it is believed.
 
-### 2.33 Mounting a compressed DART — parked, and what reconnecting costs
+### 2.33 — CLOSED, and what it turned into
 
-An uncompressed DART mounts and always did: its blocks are in the file,
-so it compiles to one `VExtent` and the driver never learns the word.
-A compressed one cannot be addressed at any price — the byte is not in
-the file until something decodes it — so mounting one means the volume's
-bytes have to exist somewhere, and the only somewhere is a file. That
-file is **the shadow**, which is why this is here rather than in
-`OPEN_ITEMS.md`: the capability is one piece short of the parked write
-path rather than one piece short of nothing.
+Mounting a compressed DART is no longer parked: the panel offers to
+expand one and mounts what comes out (decision 50), and NDIF and UDIF
+went the same way behind it.  This entry described the engine waiting
+for the shadow to come back; it is not waiting for anything, and what
+it wanted was never the shadow.
 
-*What is built.* `src/mm_dart_expand.c` walks the block table and turns
-an archive into the raw volume it stands for, **one block per call** —
-`mm_merge_step`'s shape, and for its reason: seventy-two blocks of
-twenty kilobytes on an 8 MHz 68000 is not a wait to sit through without
-a thermometer, and a caller that owns the loop can let the user stop.
-`MMDartExpand` is forty-one kilobytes of caller-owned memory, so it is
-never a stack local (decision 42) and never the driver's.
+What was WRONG in it is worth one line, because it is the kind of
+mistake this file exists to stop somebody repeating: it said the only
+somewhere the volume's bytes could go was the shadow.  The shadow is
+mount-lifetime scratch serving writes INTO an image; an expansion wants
+a file the user named, which engages none of decision 28 and needs none
+of §2.4.  Reading "one piece short of the parked write path" as "blocked
+on the parked write path" cost this capability about eighty milestones.
 
-*What it writes is the VOLUME and not the block*, which is decision 32
-arriving from the other side. The shadow is volume-indexed, so what goes
-into it is each block's 20480 data bytes and not the 20960 it occupies;
-the forty twelve-byte tags are dropped. That is not a loss — a raw 800K
-image has no tags either — and it has the property decision 32 already
-liked: **the mounted volume is a raw image whatever the archive was**, so
-the extent map over it is the identity and the container's own map is
-never consulted again.
-
-*What it is checked against is not a fixture.* `Studio8_Program.dart` is
-a real 1990 program disk, method 0, with ten stored blocks among forty,
-and `Studio8_Program.dart.data` beside it is what it stands for — made by
-the Python spike and then mounted on a real System 6.0.8 machine at the
-1 MB floor, where the Finder drew the application's own `BNDL` icons out
-of it. The engine reproduces it byte for byte, and what comes out
-detects as *Raw image, HFS, "Studio/8"*. Two mutations were run to make
-sure the oracle could say no: keeping the tags, and reading the block
-table in bytes rather than words. Both go red.
-
-*To reconnect, in the order it matters:*
-
-1. **§2.4 first.** This needs `mm_mac_shadow_create` and the
-   preallocation back — there is nothing to expand into until there is.
-   Everything in §2.4's list is a prerequisite, and its run at the 1 MB
-   floor is this one's too.
-2. The shadow is preallocated to **the volume's** size, which
-   `mm_dart_parse` states before a byte is read — so the refusal for a
-   machine without room is `kMMErrNoSpace` from `mm_dart_expand_begin`,
-   in front of the user, rather than a half-filled file.
-3. `mm_detect` goes on refusing by method; something has to stop it for
-   the archive the panel is about to expand, and the panel has to ask
-   first — this writes an 800K or 1.4 MB file and the user should say so.
-   Both methods expand, so what the panel would offer is every DART
-   there is: `kMMFormatDARTFast` and `kMMFormatDARTBest` alike.
-4. Decision 28 is the wall and is not addressed by any of this: a
-   scratch file is persistent state outliving a panel that remembers
-   nothing, so a crash leaves an orphan with nothing on the machine that
-   knows it is rubbish. Discarding at Unmount is what §2.4 already does
-   with the shadow, and the crash case is what is left.
-
-*And the codec, which was a licensing question before it was a
-technical one.* DART writes "fast" as a word-oriented RLE and "best" as a
-modified Yoshizaki/Okumura LZHUF. Both are here now and neither owes
-anything to the implementations within reach of this machine, all of
-which are copyleft — MacExtract is LGPL-2.1-or-later precisely because
-its decoders transcribe XADMaster, and LHa for UNIX is GPL. MacMount is
-permissively licensed and stays that way by **owing them nothing**:
-`src/mm_lzhuf.c` is written from the published LZHUF algorithm, which
-Yoshizaki and Okumura distributed to be used, modified and redistributed
-freely, and from ciderpress2's notes on the two things DART changed
-about it — no leading length word, and a match window preloaded with
-0x00 rather than 0x20.
-
-The one thing that had to come from somewhere is the 64-entry table of
-distance-code LENGTHS, and it is a fact about the format rather than
-anybody's expression of it: every reader of these bytes uses the same
-numbers. It is checked rather than trusted — the lengths satisfy Kraft's
-equality exactly, so a mistyped entry cannot tile the 256 slots — and the
-256-entry decode tables the original publishes are DERIVED from it by
-canonical construction rather than copied. Mistyping one entry is a
-`kMMErrCorrupt` before a bit is read; that was run.
-
-*What says the codec is right is somebody else's bytes.* Both real
-archives — A/UX 3.0.1's 800K ReadMe disk and its 1.4 MB installation boot
-disk, 40 blocks and 72 — expand **byte for byte identically** to
-MacExtract's independent decoder, used as an instrument and not as a
-source. `hfsutils` then walks both volumes: *Read Me*, 239104 bytes free,
-`TeachText` and a System Folder; *Installation Boot Disk*, `A/UX
-Installer Startup`, 1993 dates. What the committed test can assert is
-smaller and just as sharp, because `fixtures/real` is not committed: the
-Disk Copy 4.2 checksum of each expanded volume — the algorithm DART
-itself records in its `CKSM` resources — against a constant taken from
-that independent expansion, plus HFS's alternate master directory block
-agreeing with the primary about the volume's geometry. The alternate is
-in the last block a decoder produces, which is decision 45's rule about
-where a check has to look.
-
-*And the mutation that matters was run.* Preloading the window with the
-original's 0x20 instead of DART's 0x00 is the difference that shows up
-as plausible rubbish rather than as a failure — it only affects matches
-reaching behind the first byte ever written. It turns the checksum red on
-both archives and the alternate MDB red as well.
-
-*What none of this says* is that a compressed DART has ever mounted. No
-Macintosh has run any of this: it is host-side logic with no caller, and
-the run at the 1 MB floor that §2.4 owes is this entry's debt too.
-
-*Cost, measured.* Nothing. `.MacMount` is **byte for byte identical** —
-same sha256 through the MacBinary wrapper — and both panels' code
-resources are identical too, because `--gc-sections` drops every byte of
-this: nothing in `mac/` names it. The panel's addressing margin
-(`OPEN_ITEMS.md` §2.32) is therefore unchanged as well.
+The codec provenance that was here — LZHUF written from the published
+algorithm, the distance-code table checked against Kraft's equality
+rather than trusted, and the mutation that turns the window preload red
+— is in `src/mm_lzhuf.c`, where it belongs.  What the real archives
+prove is in `VERIFIED.md`.

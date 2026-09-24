@@ -8,7 +8,8 @@
 #include "macmount.h"
 #include "mm_codec.h"
 
-void mm_codec_reset(MMCodecWork *w)
+void mm_codec_reset(MMCodecWork *w, const MMReader *src,
+                    uint32_t at, uint32_t len)
 {
     if (!w)
         return;
@@ -19,6 +20,47 @@ void mm_codec_reset(MMCodecWork *w)
        empty one, which is the useful direction for a mistake but not
        one to leave to chance. */
     w->adler   = 1u;
+    w->src     = src;
+    w->srcAt   = at;
+    w->srcLen  = len;
+    w->srcUsed = 0;
+    w->inLen   = 0;
+    w->inPos   = 0;
+}
+
+uint32_t mm_codec_used(const MMCodecWork *w)
+{
+    /* What has been TAKEN, not what has been read into the window: the
+       refill reads ahead, and a caller comparing this against the block
+       map's compressed length wants the first number. */
+    return w ? w->srcUsed : 0u;
+}
+
+MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out)
+{
+    if (w->inPos >= w->inLen) {
+        uint32_t want = w->srcLen - w->srcUsed;
+        MMStatus st;
+
+        /* The end of the CHUNK, which is not the end of the file: a
+           codec that ran past it would decode the next chunk's bytes,
+           which is decision 19's failure with a codec in front of it. */
+        if (want == 0)
+            return kMMErrTruncated;
+        if (want > MM_CODEC_IN_BYTES)
+            want = MM_CODEC_IN_BYTES;
+        if (!w->src || !w->src->read)
+            return kMMErrParam;
+
+        st = w->src->read(w->src->ctx, w->srcAt + w->srcUsed, w->inBuf, want);
+        if (st != kMMOk)
+            return st;
+        w->inLen = want;
+        w->inPos = 0;
+    }
+    *out = w->inBuf[w->inPos++];
+    w->srcUsed++;
+    return kMMOk;
 }
 
 MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx)

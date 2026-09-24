@@ -28,6 +28,7 @@ import struct
 import subprocess
 import sys
 import time
+import zlib
 
 SECTOR = 2048
 VBLOCK = 512
@@ -652,6 +653,104 @@ def build_ndif(name, raw, chunks=None, kinds=None):
                            ]))
 
 
+def adc_encode(data):
+    """ADC, encoded — the other direction from src/mm_adc.c.
+
+    Here for dart_rle_words' reason and it is the same reason: without an
+    encoder there is no COMMITTED fixture a compressed NDIF can be
+    expanded from, and the walk that expands one is covered by nothing
+    ci.sh can run.  The real archives that exercise it are in
+    fixtures/real, which is not in the repository.
+
+    Greedy and only ever looking back one byte, which is not laziness: an
+    HFS volume is mostly zeroes, so a distance of 1 turns every run of
+    them into a match, and what has to be exercised is the three CODES
+    rather than the quality of anybody's match finder.  Both match forms
+    are emitted — the two-byte one for short runs and the three-byte one
+    past eighteen — so neither goes untested.
+    """
+    out = bytearray()
+    lit = bytearray()
+    i, n = 0, len(data)
+
+    def flush():
+        while lit:
+            take = bytes(lit[:128])
+            out.append(0x80 | (len(take) - 1))
+            out.extend(take)
+            del lit[:len(take)]
+
+    while i < n:
+        run = 0
+        if i > 0:
+            while i + run < n and run < 67 and data[i + run - 1] == data[i + run]:
+                run += 1
+        if run >= 4:
+            flush()
+            out.append(0x40 | (run - 4))
+            out += struct.pack(">H", 0)          # distance 1
+            i += run
+        elif run == 3:
+            flush()
+            out.append(((run - 3) << 2) | 0)
+            out.append(0)                        # distance 1
+            i += run
+        else:
+            lit.append(data[i])
+            i += 1
+            if len(lit) == 128:
+                flush()
+    flush()
+    return bytes(out)
+
+
+def build_ndif_adc(name, raw):
+    """An NDIF whose compressed chunks are REALLY compressed, with ADC.
+
+    build_ndif's `kinds` makes the refusal fixture by relabelling a raw
+    chunk, which is all a refusal needs and is useless for anything else:
+    the bytes behind the label are not ADC and never were.  This one is
+    the same file with the bytes to match, so it can be expanded and the
+    result compared against the volume it was built from.
+
+    A chunk is left STORED where ADC would not shrink it, which is what a
+    real encoder does and what keeps both branches of the walk live.
+    """
+    chunks = ndif_chunks(raw)
+    entries, fork = [], bytearray()
+    for start, kind, span in chunks:
+        if kind == NDIF_FILL:
+            entries.append((NDIF_FILL, start, span, 0, 0))
+            continue
+        piece = raw[start * 512:(start + span) * 512]
+        packed = adc_encode(piece)
+        at = len(fork)
+        if len(packed) < len(piece):
+            fork += packed
+            entries.append((0x83, start, span, at, len(packed)))
+        else:
+            fork += piece
+            entries.append((NDIF_STORED, start, span, at, len(piece)))
+
+    total = len(raw) // 512
+    bcem = bytearray(128)
+    struct.pack_into(">HH", bcem, 0, 0x000A, 0)
+    nb = name.encode("mac_roman")[:63]
+    bcem[4] = len(nb)
+    bcem[5:5 + len(nb)] = nb
+    struct.pack_into(">I", bcem, 68, total)
+    struct.pack_into(">I", bcem, 124, len(entries) + 1)
+    for kind, start, span, at, ln in entries:
+        bcem += struct.pack(">III", (start << 8) | kind, at, ln)
+    bcem += struct.pack(">III", (total << 8) | NDIF_END, len(fork), 0)
+
+    return build_macbinary(name, bytes(fork), ftype=b"rohd", creator=b"ddsk",
+                           rsrc=build_resource_fork([
+                               (b"bcem", bytes(bcem)),
+                               (b"vers", b"\x00" * 8),
+                           ]))
+
+
 def build_bcm_hash(number, count, ident, checksum=0x01020304):
     """The 'bcm#' resource, which is what says a file is one segment of a
     set — 24 bytes, read off Apple's own segmented images rather than out
@@ -1249,7 +1348,7 @@ def nrg_place(image, at, data):
 
 
 def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
-                     min_fill=8):
+                     min_fill=8, deflate=False):
     """A whole uncompressed UDIF: the disk's bytes, a property list, a
     trailer.
 
@@ -1282,7 +1381,22 @@ def build_udif_image(raw, bounds=None, codec_at=None, comment=False,
                 chunks.append((UDIF_ZERO, start, span, 0, 0))
             else:
                 at = len(fork) - data_off
-                fork += piece[start * 512:(start + span) * 512]
+                run = piece[start * 512:(start + span) * 512]
+                if deflate:
+                    # REALLY compressed, which codec_at above is not: that
+                    # relabels a raw chunk, because a refusal is decided
+                    # by the label alone.  zlib-WRAPPED and not raw
+                    # deflate, which is what a UDZO chunk is (RFC 1950),
+                    # and left raw where it would not shrink — what
+                    # hdiutil does, and what keeps both branches live.
+                    packed = zlib.compress(run, 9)
+                    if len(packed) < len(run):
+                        fork += packed
+                        chunks.append((UDIF_ZLIB, start, span, at,
+                                       len(packed)))
+                        seen += 1
+                        continue
+                fork += run
                 chunks.append((UDIF_RAW, start, span, at, span * 512))
             if codec_at is not None and seen == codec_at:
                 kind_, s_, n_, at_, ln_ = chunks[-1]
@@ -2150,6 +2264,14 @@ def main():
         write(out_dir, "ndif_800k_compressed.bin",
               build_ndif("Disk Copy 6 Image", raw800, kinds={1: 0x08}))
 
+        # And one whose compressed chunks really are compressed, with
+        # ADC — the kind every compressed chunk in the real corpus turns
+        # out to be, and the one this program decodes.  The fixture above
+        # relabels a raw chunk, which is all a REFUSAL needs; this one
+        # can be expanded, and what comes out is hfs_800k.img.
+        write(out_dir, "ndif_800k_adc.bin",
+              build_ndif_adc("Disk Copy 6 Image", raw800))
+
         # A SELF-MOUNTING IMAGE of the same volume: the same chunk table,
         # the same data fork, inside the resource fork of a 68K
         # application instead of a Disk Copy document.  It has to mount,
@@ -2324,6 +2446,13 @@ def main():
         # of the chunk kind rather than of anything else.
         write(out_dir, "udif_zlib_800k.dmg",
               build_udif_image(raw800, codec_at=1))
+
+        # And one that really IS deflated, so it can be expanded rather
+        # than only refused.  UDZO, which is what every distributed
+        # `.dmg` is, over the same volume — so what comes out of it is
+        # hfs_800k.img byte for byte.
+        write(out_dir, "udif_udzo_800k.dmg",
+              build_udif_image(raw800, deflate=True))
 
         # A partitioned disk, cut into regions the way Apple's writer
         # cuts one — the map and its free space, then the volume — with a

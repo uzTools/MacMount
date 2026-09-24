@@ -87,7 +87,7 @@ void test_ndif_map(void)
     /* ---- The table that works, and what it compiles to. ---- */
 
     bcem_good(&b);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0), kMMOk);
     CHECK_EQ(refused, kMMFormatUnknown);
     CHECK_EQ(map.count, 3);
     CHECK_EQ(map.totalBytes, 12u * 512u);
@@ -106,7 +106,7 @@ void test_ndif_map(void)
 
     /* The data fork's base is added to every stored chunk, which is what
        a MacBinary wrapper's 128 bytes arrive as. */
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 128, 4096, &map, &refused, &codec), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 128, 4096, &map, &refused, &codec, (const MMChunkSink *)0), kMMOk);
     CHECK_EQ(map.extent[0].fileOffset, 128);
     CHECK_EQ(map.extent[2].fileOffset, 128 + 2048);
 
@@ -116,7 +116,7 @@ void test_ndif_map(void)
     bcem_entry(&b, 0,  0x02, 0,    2048);
     bcem_entry(&b, 4,  0x02, 2048, 4096);
     bcem_entry(&b, 12, 0xFF, 6144, 0);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 6144, &map, &refused, &codec), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 6144, &map, &refused, &codec, (const MMChunkSink *)0), kMMOk);
     CHECK_EQ(map.count, 1);
     CHECK_EQ(map.extent[0].byteCount, 6144);
 
@@ -126,7 +126,7 @@ void test_ndif_map(void)
     bcem_entry(&b, 4,  0x00, 0, 0);
     bcem_entry(&b, 8,  0x02, 0, 2048);
     bcem_entry(&b, 12, 0xFF, 2048, 0);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 2048, &map, &refused, &codec), kMMOk);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 2048, &map, &refused, &codec, (const MMChunkSink *)0), kMMOk);
     CHECK_EQ(map.count, 2);
     CHECK_EQ(mm_extent_is_fill(&map.extent[0]), 1);
     CHECK_EQ(map.extent[0].byteCount, 4096);
@@ -135,7 +135,7 @@ void test_ndif_map(void)
 
     bcem_good(&b);
     b.buf[128 + 12 + 3] = 0x08;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrUnsupported);
     CHECK_EQ(refused, kMMFormatNDIFCompressed);
     CHECK(strlen(mm_format_text(refused)) > 0);
@@ -162,7 +162,7 @@ void test_ndif_map(void)
        or an overlap, and both are volume bytes nothing describes. */
     bcem_good(&b);
     b.buf[128 + 12 + 2] = 5;                  /* the empty chunk starts at 5 */
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* A stored chunk whose byte length is not the sectors it claims.
@@ -171,14 +171,14 @@ void test_ndif_map(void)
     bcem_good(&b);
     b.buf[128 + 11] = 0x00;                   /* 2048 becomes 2048 - 8 */
     b.buf[128 + 10] = 0x07;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* An empty chunk that claims bytes: it is about to say they are
        nowhere, so it must not also say where. */
     bcem_good(&b);
     b.buf[128 + 12 + 11] = 0x01;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /*
@@ -194,39 +194,39 @@ void test_ndif_map(void)
      * missing" or "the block map is damaged" accordingly.
      */
     bcem_good(&b);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4095, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4095, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrTruncated);
 
     /* No end marker, so nothing says the table is all here. */
     bcem_good(&b);
     b.buf[128 + 36 + 3] = 0x02;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* An end marker at the wrong sector: the two places this resource
        states the volume's length have to agree. */
     bcem_good(&b);
     b.buf[128 + 36 + 2] = 13;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* A header sector count that no chunk reaches. */
     bcem_good(&b);
     b.buf[71] = 13;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* An entry count larger than the resource holds. */
     bcem_good(&b);
     b.buf[127] = 40;
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* Nothing at all, and a header with no entries behind it. */
-    CHECK_EQ(mm_ndif_parse(b.buf, 12, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, 12, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrTruncated);
     bcem_begin(&b, 12);
-    CHECK_EQ(mm_ndif_parse(b.buf, BCEM_BYTES, 0, 4096, &map, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, BCEM_BYTES, 0, 4096, &map, &refused, &codec, (const MMChunkSink *)0),
              kMMErrCorrupt);
 
     /* ---- More chunks than a map has room for. ---- */
@@ -245,16 +245,16 @@ void test_ndif_map(void)
          * working one.
          */
         CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 1024u * 1024u, &map,
-                               &refused, &codec),
+                               &refused, &codec, (const MMChunkSink *)0),
                  kMMErrFragmented);
     }
 
     /* Arguments. */
-    CHECK_EQ(mm_ndif_parse(NULL, 0, 0, 0, &map, &refused, &codec), kMMErrParam);
+    CHECK_EQ(mm_ndif_parse(NULL, 0, 0, 0, &map, &refused, &codec, (const MMChunkSink *)0), kMMErrParam);
     bcem_good(&b);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, NULL, &refused, &codec),
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, NULL, &refused, &codec, (const MMChunkSink *)0),
              kMMErrParam);
-    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, NULL, &codec), kMMErrParam);
+    CHECK_EQ(mm_ndif_parse(b.buf, b.len, 0, 4096, &map, NULL, &codec, (const MMChunkSink *)0), kMMErrParam);
 }
 
 /* ------------------------------------------------------------------ */
@@ -489,7 +489,11 @@ void test_ndif_detect(void)
     CHECK_EQ(detect_fixture("ndif_800k_compressed.bin", &info, NULL),
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
-    CHECK(strlen(mm_format_hint_text(info.refused)) > 0);
+    /* NO HINT, and that is the assertion rather than an omission: the
+       panel offers to expand this one, so a sentence telling the user to
+       go and do it by hand would contradict the box they were just
+       shown (src/mm_text.c). */
+    CHECK_EQ(strlen(mm_format_hint_text(info.refused)), 0);
 
     /* A 'bcem' that is not a block map.  Named as an NDIF, because that
        is what the fork says it is, and a damaged one of a format we read
@@ -1370,4 +1374,176 @@ void test_ndif_partitioned(void)
                  kMMErrRange);
     }
     free(image);
+}
+
+/*
+ * EXPANDING A COMPRESSED IMAGE, which is the other half of refusing one.
+ *
+ * Both containers go through the same mm_ndif_parse and mm_udif_parse a
+ * mount goes through — with a chunk sink in place of an extent map — so
+ * what this checks is that one walk serves two consumers and that the
+ * two codecs put the volume back together.  The oracle is hfs_800k.img,
+ * which is what both fixtures were built from, so it is a round trip
+ * rather than a comparison against a number somebody wrote down.
+ */
+static void expand_case(const char *name, MMFormatId want)
+{
+    MMImageExpand *x;
+    MMImageInfo    info;
+    uint8_t       *arc, *golden, *volume, *scratch;
+    uint32_t       len, glen, steps;
+    MemImage       img;
+    MemFile        out;
+    MMReader       rd;
+    MMBlockIO      io;
+    MMStatus       st;
+
+    mm_test_current = name;
+
+    arc     = fixture_load(name, &len);
+    golden  = fixture_load("hfs_800k.img", &glen);
+    x       = (MMImageExpand *)malloc(sizeof(*x));
+    volume  = (uint8_t *)malloc(glen ? glen : 1u);
+    scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+    if (!arc || !golden || !x || !volume || !scratch) {
+        free(arc); free(golden); free(x); free(volume); free(scratch);
+        return;
+    }
+    /* Not zero: a chunk that wrote nothing would compare equal to the
+       great many zero bytes an HFS volume has in it. */
+    memset(volume, 0xEE, glen);
+
+    /* Refused by METHOD, and the refusal carries what an expander needs:
+       where the container begins, how much of the file it is, and how
+       big the volume will be. */
+    CHECK_EQ(detect_fixture(name, &info, (uint32_t *)0), kMMErrUnsupported);
+    CHECK_EQ(info.refused, want);
+    CHECK(info.compressedBytes != 0);
+
+    img.data = arc; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+
+    /*
+     * The data fork and the resource fork are the same reader here: both
+     * fixtures are MacBinary, where the resource fork is bytes of the
+     * file the data fork is in, and ndifMapInDataFork is what says so.
+     */
+    st = mm_image_expand_scan(x, &info, &rd, &rd, scratch, MM_SCRATCH_MIN);
+    CHECK_EQ(st, kMMOk);
+    if (st != kMMOk) {
+        free(arc); free(golden); free(x); free(volume); free(scratch);
+        return;
+    }
+    CHECK_EQ(x->volumeBytes, glen);
+    CHECK(x->count > 1);
+
+    out.data = volume; out.len = glen;
+    memfile_blockio(&out, &io);
+    CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+
+    for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+        if (mm_image_expand_done(x))
+            break;
+        CHECK_EQ(mm_image_expand_step(x), kMMOk);
+    }
+    CHECK(mm_image_expand_done(x));
+    CHECK_EQ(steps, x->count);
+
+    /* Byte for byte the volume both fixtures were built from. */
+    CHECK(memcmp(volume, golden, glen) == 0);
+
+    /* And what came out is a thing this program mounts — detected rather
+       than asserted, which is the point of expanding into a raw image. */
+    {
+        MMDetectWork *work = (MMDetectWork *)malloc(sizeof(*work));
+        MemImage      vimg;
+        MMReader      vrd;
+
+        if (work) {
+            vimg.data = volume; vimg.len = glen; vimg.reads = 0;
+            mem_reader(&vimg, &vrd);
+            CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, work, &info),
+                     kMMOk);
+            CHECK_EQ(info.container, kMMContainerRaw);
+            CHECK_EQ(info.fs, kMMFSHFS);
+        }
+        free(work);
+    }
+
+    free(arc); free(golden); free(x); free(volume); free(scratch);
+}
+
+void test_image_expand(void)
+{
+    expand_case("ndif_800k_adc.bin", kMMFormatNDIFCompressed);
+    expand_case("udif_udzo_800k.dmg", kMMFormatUDIFCompressed);
+
+    /*
+     * AND A CODEC WE HAVE NOT IS STILL REFUSED, by the walk rather than
+     * by the expander: the fixtures above are labelled with kinds this
+     * program decodes, and these two are labelled with kinds it does
+     * not.  A sink does not make every chunk expandable — it makes the
+     * two we can decode reportable — and that is the line that keeps
+     * "refused by method" true.
+     */
+    {
+        MMImageExpand *x = (MMImageExpand *)malloc(sizeof(*x));
+        uint8_t       *scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+        uint8_t       *arc;
+        uint32_t       len;
+        MMImageInfo    info;
+        MemImage       img;
+        MMReader       rd;
+
+        mm_test_current = "expand/refused";
+        if (x && scratch) {
+            arc = fixture_load("ndif_800k_compressed.bin", &len);
+            if (arc) {
+                CHECK_EQ(detect_fixture("ndif_800k_compressed.bin", &info,
+                                        (uint32_t *)0), kMMErrUnsupported);
+                CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+                img.data = arc; img.len = len; img.reads = 0;
+                mem_reader(&img, &rd);
+                CHECK_EQ(mm_image_expand_scan(x, &info, &rd, &rd, scratch,
+                                              MM_SCRATCH_MIN),
+                         kMMErrUnsupported);
+                free(arc);
+            }
+            arc = fixture_load("udif_zlib_800k.dmg", &len);
+            if (arc) {
+                /* This one IS labelled zlib, and the bytes behind the
+                   label are raw — so the walk reports it and the CODEC
+                   refuses it.  Which of the two says no is the useful
+                   half: a wrong label cannot produce a plausible
+                   volume. */
+                CHECK_EQ(detect_fixture("udif_zlib_800k.dmg", &info,
+                                        (uint32_t *)0), kMMErrUnsupported);
+                img.data = arc; img.len = len; img.reads = 0;
+                mem_reader(&img, &rd);
+                if (mm_image_expand_scan(x, &info, &rd, &rd, scratch,
+                                         MM_SCRATCH_MIN) == kMMOk) {
+                    static uint8_t vol[819200];
+                    MemFile   out;
+                    MMBlockIO io;
+                    MMStatus  st = kMMOk;
+                    uint32_t  i;
+
+                    out.data = vol; out.len = sizeof vol;
+                    memfile_blockio(&out, &io);
+                    CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+                    for (i = 0; i <= MM_EXPAND_MAX_CHUNKS; i++) {
+                        if (mm_image_expand_done(x))
+                            break;
+                        st = mm_image_expand_step(x);
+                        if (st != kMMOk)
+                            break;
+                    }
+                    CHECK(st != kMMOk);
+                    CHECK(!mm_image_expand_done(x));
+                }
+                free(arc);
+            }
+        }
+        free(x); free(scratch);
+    }
 }

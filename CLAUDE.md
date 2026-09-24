@@ -313,10 +313,17 @@ it is as long as the disk has chunks. `mm_build_map` refuses this
 container by name as it refuses NDIF, and `mm_build_map_udif` compiles it
 — out of the data fork, with no second fork to open.
 
-**Explicitly out of scope:** a **compressed** DART, NDIF or UDIF. All
-need chunked decompression, which breaks random access without a cache —
-and each is refused by method, because the uncompressed one of each
-mounts.
+**Explicitly out of scope FOR MOUNTING:** a **compressed** DART, NDIF or
+UDIF. All need chunked decompression, which breaks random access without
+a cache — and each is refused by method, because the uncompressed one of
+each mounts.
+
+**But the panel OFFERS TO EXPAND one, and the mount is then of what came
+out** (decision 50). Nothing above changes: the map has no decode step,
+`.MacMount` is unchanged byte for byte, and a compressed image is
+refused exactly as it was. What expands is DART's two methods, ADC and
+deflate — the codecs this program has. bzip2, LZFSE, LZMA and NDIF's
+older kinds are refused by method in the walk, as before.
 
 **Out of scope is not the same as unrecognised.** A format that is refused
 is refused *by name*: `mm_detect` sets `MMImageInfo.refused` and the panel
@@ -1304,6 +1311,49 @@ and what tells you when a new situation is the same shape.
     driver is unchanged, byte for byte, because nothing in the driver
     ever reached any of it, and the panel is unchanged because decision
     43 had already taken the last reference out.
+
+50. **What cannot be ADDRESSED can still be MADE, and the panel offers
+    that rather than describing it.** A compressed image's bytes are not
+    in the file until something decodes them, so no extent map can
+    describe one and no driver may try — that is decisions 19 and 44 and
+    it does not move. What it never settled is what the PANEL should do
+    about it, and what it did was print a sentence: "expand it first",
+    "save it uncompressed", "convert it with Disk Utility". All three
+    were true, none named a product, and each left the user holding a
+    file and an instruction.
+
+    So the panel expands it, into a file the user names, and mounts
+    that. **The row REPOINTS** — what lands in the list is the image,
+    not the archive — which is what makes it an ordinary row that can be
+    captured, mounted and unloaded, where a row naming the archive would
+    re-expand a floppy every time it was touched.
+
+    *It is not the shadow, and that is the part to get right.*
+    `PARKED.md` §2.33 assumed it would be, because the engine was built
+    to join the parked write path. A shadow is mount-lifetime scratch
+    with a presence bitmap and a fingerprint of a base it is a
+    difference against — all of which serve WRITES into an image and
+    none of which an expansion uses. Writing a file the user named
+    instead means **decision 28 is not engaged**: it is a Save As, not
+    persistent state outliving a panel that remembers nothing, and a
+    crash leaves a partial file the user can see rather than an orphan.
+    The parked write path is not a prerequisite for any of it.
+
+    *What it costs the floor is nothing and what it costs the panel is
+    measured.* `.MacMount` is unchanged byte for byte — nothing in the
+    driver reaches any of it — and the working memory is asked for with
+    `NewPtr` only when a user says yes to the box, in the application
+    heap, given straight back (decision 38's shape, decision 42's rule).
+    The panel grew from 61850 bytes to 72640 and its addressing margin
+    fell from 1827 to 865.
+
+    *And the LINE is still DART's*, which is the one thing that does not
+    move: whether the volume's bytes are in the file, or are known
+    without being anywhere. A codec this program has turns the second
+    into the first. A codec it has not — bzip2, LZFSE, LZMA — is refused
+    by method in the walk, in the same place and with the same name it
+    always was, so a MOUNT of a compressed image is exactly as refused
+    as it ever was. **Do not make the driver decode anything.**
 
 ## Cutting a release
 

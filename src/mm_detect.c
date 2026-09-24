@@ -931,7 +931,7 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
     }
 
     st = mm_ndif_parse(buf, mapBytes, base, avail, map, &refused,
-                       &info->compressedKind);
+                       &info->compressedKind, (const MMChunkSink *)0);
     if (st != kMMOk) {
         /*
          * A table that is right about a longer stream than it was given
@@ -950,6 +950,27 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
         else
             info->refused = (refused != kMMFormatUnknown) ? refused
                                                           : kMMFormatNDIF;
+        /*
+         * WHERE THE BLOCK MAP IS, for a refusal that a caller can do
+         * something about — compressedAt's reason (see MMImageInfo) and
+         * the same shape.  Everything here was in hand a moment ago and
+         * is thrown away otherwise, so an expander would have to walk
+         * the resource fork a second time to find a 'bcem' this already
+         * found, which is decision 12's duplication in the worst place:
+         * two answers to "where is the map", one of which mounts.
+         *
+         * The VOLUME SIZE comes with it, out of the map's own header,
+         * because the panel has to say how big the expansion will be
+         * before it does any of the work.
+         */
+        if (info->refused == kMMFormatNDIFCompressed) {
+            info->compressedAt      = base;
+            info->compressedBytes   = avail;
+            info->ndifMapOffset     = mapAt;
+            info->ndifMapBytes      = mapBytes;
+            info->ndifMapInDataFork = (uint8_t)(inDataFork ? 1 : 0);
+            info->ndifVolumeBytes   = mm_be32(buf + 68) * 512u;
+        }
         return kMMErrUnsupported;
     }
 
@@ -1029,10 +1050,20 @@ static MMStatus detect_udif(const MMReader *r, uint32_t base, uint32_t avail,
     }
 
     st = mm_udif_parse(r, base, avail, &koly, buf, MM_SCRATCH_MIN, map,
-                       &refused, &info->compressedKind);
+                       &refused, &info->compressedKind,
+                       (const MMChunkSink *)0);
     if (st != kMMOk) {
         info->refused = (refused != kMMFormatUnknown) ? refused
                                                       : kMMFormatUDIF;
+        /* The window and the size, for the expander — NDIF's reason
+           above, and here it is the whole of what is needed: the trailer
+           is found by counting back from the end of the container, which
+           is exactly these two numbers. */
+        if (info->refused == kMMFormatUDIFCompressed) {
+            info->compressedAt    = base;
+            info->compressedBytes = avail;
+            info->udifVolumeBytes = koly.volumeBytes;
+        }
         return kMMErrUnsupported;
     }
 

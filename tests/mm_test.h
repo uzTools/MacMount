@@ -189,6 +189,7 @@ void test_ndif_detect(void);
 void test_ndif_round_trip(void);
 void test_ndif_partitioned(void);
 void test_ndif_segments(void);
+void test_image_expand(void);
 void test_udif_map(void);
 void test_udif_detect(void);
 void test_udif_round_trip(void);

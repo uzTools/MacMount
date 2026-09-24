@@ -1608,6 +1608,28 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         expansion is not a thing to ask somebody for twice.
         """
         mac.shot("expanded", settle=6.0)
+        # A read-only volume with no Desktop file on it makes the System 6
+        # Finder say "please unlock the disk ... the desktop file couldn't
+        # be created", and it is MODAL — nothing after it is clickable
+        # until it goes.  Every MacMount mount is read-only, so this is
+        # not about expansion at all: the DART runs never saw it because
+        # the Apple floppies they expanded HAVE Desktop files, and this
+        # fixture's volume was built by hfsutils and has none.
+        #
+        # Return rather than a click at a measured point: OK is the
+        # default button, and a Return with no box up does nothing, where
+        # a click at the wrong place lands on the desktop and every click
+        # after it is aimed at the wrong window.
+        mac.key("Return")
+        mac.shot("expanded-clear", settle=3.0)
+        # And mount it AGAIN, by hand, from the row the expansion left.
+        # The auto-mount happens inside the load, with a Standard File
+        # dialog and a progress dialog just disposed of behind it; this
+        # is the same file and the same row reached the ordinary way, so
+        # the two together say whether anything about the expansion's
+        # CONTEXT matters or only its output does.
+        mac.click(*MOUNT_BTN[system])
+        mac.shot("mounted-by-hand", settle=6.0)
 
     def desktop():
         # Close the Control Panel and look at the desktop: a mounted volume

@@ -245,14 +245,23 @@ const char *mm_format_text(MMFormatId id)
 const char *mm_format_hint_text(MMFormatId id)
 {
     switch (id) {
+    /*
+     * A DART whose METHOD is not one of the two: the header says it is
+     * compressed and says nothing this program recognises about how, so
+     * there is no offer to make and the hint is all there is.
+     *
+     * THE THREE THAT ARE EXPANDABLE HAVE NO HINT ANY MORE — kMMFormatDARTFast,
+     * kMMFormatDARTBest, kMMFormatNDIFCompressed and kMMFormatUDIFCompressed.
+     * They used to say "expand it first", "save it uncompressed" and
+     * "convert it with Disk Utility", which were true and are now the
+     * wrong thing to say: the panel OFFERS to do exactly that, and a
+     * user who reaches this sentence has just declined the offer.  A
+     * line telling somebody to go and do by hand the thing they were
+     * offered a moment ago reads as the program not knowing what it just
+     * did.
+     */
     case kMMFormatDART:
-    case kMMFormatDARTFast:
-    case kMMFormatDARTBest:
-        return "Expand it first: an uncompressed DART mounts.";
-    /* The same two things, and the second is the one a user cannot
-       guess: this program does read Disk Copy 6 images. */
-    case kMMFormatNDIFCompressed:
-        return "Save it uncompressed: Disk Copy 6 can, and that mounts.";
+        return "That method is not one MacMount can expand.";
     /*
      * The two segment hints, and each is the thing a user cannot guess.
      *
@@ -271,10 +280,6 @@ const char *mm_format_hint_text(MMFormatId id)
         return "Load the first segment: it names the others.";
     case kMMFormatNDIFSegments:
         return "Put every segment in one folder, beside the first.";
-    /* And the same sentence for the same reason, naming the program that
-       is actually in front of somebody holding a .dmg. */
-    case kMMFormatUDIFCompressed:
-        return "Convert it to read/write: Disk Utility can.";
     /* The only one of the three Nero refusals with an action behind it,
        and it is the ordinary way such a disc is held anyway: a rip is
        made per session, because no drive hands over a lead-in. */

@@ -280,6 +280,59 @@ typedef struct MMBlockIO {
     MMStatus (*write)(void *ctx, uint32_t offset, const void *buf, uint32_t len);
 } MMBlockIO;
 
+/*
+ * A CHUNK, as the two chunked containers describe one.
+ *
+ * NDIF and UDIF have nothing in common as containers — one keeps its
+ * block map in a resource and the other in an XML property list behind
+ * a trailer — and everything BELOW the map is the same idea: a disk cut
+ * into runs, each stored, dropped as free space, or compressed.  This is
+ * that idea, and it is what the expander walks.
+ *
+ * IT IS NOT A VExtent AND MUST NOT BECOME ONE.  An extent map says where
+ * the volume's bytes ARE, and the whole point of these three kinds is
+ * that for a compressed chunk they are nowhere until something decodes
+ * them — which is why such an image is refused for MOUNTING and can
+ * still be expanded.  The map keeps its contract; this is a second thing
+ * that exists only in application context, at expansion time, and the
+ * driver never hears of it.
+ */
+typedef enum {
+    kMMChunkFill = 0,      /* zeroes, and no bytes in the file         */
+    kMMChunkRaw,           /* stored: the volume's bytes, as they are  */
+    kMMChunkADC,
+    kMMChunkDeflate        /* zlib-wrapped, which is what UDZO is      */
+} MMChunkKind;
+
+typedef struct {
+    uint32_t volOffset;    /* where in the VOLUME this chunk starts    */
+    uint32_t volBytes;
+    uint32_t fileOffset;   /* where its bytes are; 0 for a fill        */
+    uint32_t fileBytes;
+    uint16_t kind;         /* MMChunkKind                              */
+} MMChunk;
+
+/*
+ * Where a walked chunk goes.
+ *
+ * Handed to mm_ndif_parse and mm_udif_parse INSTEAD of a map, and that
+ * is the whole of how expansion reuses the two parsers rather than
+ * gaining two of its own: one walk over the container, two consumers of
+ * what it finds.  Decision 23's rule — a property of the data branching
+ * one function, never forking into two implementations — and the test is
+ * the one decision 23 states: a new container does not have to be
+ * written twice.
+ *
+ * WITH A SINK, A COMPRESSED CHUNK IS REPORTED RATHER THAN REFUSED.  That
+ * is the only behavioural difference, and it is the right way round: a
+ * caller that cannot decode passes no sink and gets today's refusal by
+ * method, unchanged, byte for byte.
+ */
+typedef struct {
+    MMStatus (*chunk)(void *ctx, const MMChunk *c);
+    void     *ctx;
+} MMChunkSink;
+
 /* ------------------------------------------------------------------ */
 /* Detection                                                           */
 /* ------------------------------------------------------------------ */
@@ -1068,6 +1121,20 @@ typedef struct {
      * to "where does the archive begin", one of which mounts.
      */
     uint32_t      compressedAt;
+    /*
+     * And how much of the file it occupies, which is the other thing an
+     * expander needs and the detector has in hand: a UDIF's block map is
+     * a trailer in the LAST 512 bytes of the container (decision 46), so
+     * without this there is nothing to count back from.
+     *
+     * Zero for every refusal that is not about compression.  Where these
+     * two are set, so is the volume size in the container's own field —
+     * ndifVolumeBytes or udifVolumeBytes — because a panel about to
+     * offer an expansion has to say how big the result will be before
+     * it does any work, and the detector read the number on its way to
+     * giving up.
+     */
+    uint32_t      compressedBytes;
 } MMImageInfo;
 
 /*
@@ -1318,7 +1385,7 @@ MMStatus mm_ndif_find_map(const MMReader *r, uint32_t rsrcAt, uint32_t rsrcLen,
 MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
                        MMExtentMap *map, MMFormatId *refused,
-                       uint32_t *codec);
+                       uint32_t *codec, const MMChunkSink *sink);
 
 
 /* ------------------------------------------------------------------ */
@@ -1378,7 +1445,7 @@ MMStatus mm_udif_parse(const MMReader *r, uint32_t base, uint32_t avail,
                        const MMUdifTrailer *koly,
                        void *scratch, uint32_t scratchLen,
                        MMExtentMap *map, MMFormatId *refused,
-                       uint32_t *codec);
+                       uint32_t *codec, const MMChunkSink *sink);
 
 /* ------------------------------------------------------------------ */
 /* Nero                                                                */
@@ -2310,12 +2377,12 @@ MMStatus mm_dart_rle_expand(const uint8_t *src, uint32_t srcLen,
  * A compressed DART turned into the raw volume it stands for, one block
  * per call, so that it can be mounted out of a shadow file.
  *
- * NOTHING IN THE PROGRAM CALLS THIS.  Mounting a compressed archive
- * needs somewhere for the volume's bytes to exist, and the only place
- * they can go is a file — the shadow, whose wiring decision 36 removed.
- * So this is the logic without the wiring, which is what `mm_shadow.c`
- * and `mm_merge.c` already are; `PARKED.md` §2.33 has what reconnecting
- * costs and `mm_detect` goes on refusing a compressed DART by method.
+ * THE PANEL CALLS THIS when a user takes the offer to expand a
+ * compressed archive (decision 50).  The bytes go into a file the user
+ * named — not the parked shadow, which is what this waited on for
+ * eighty milestones and never actually needed.  `mm_detect` goes on
+ * refusing a compressed DART by method, because a compressed one still
+ * cannot be mounted; what mounts is what comes out.
  *
  * WHERE IT MAY RUN is `mm_dart_rle_expand`'s rule and is not relaxed by
  * being wrapped: at mount, in application context, into memory the
@@ -2414,7 +2481,6 @@ int      mm_dart_expand_done(const MMDartExpand *x);
  * can be a quarter of a megabyte and modern writers make them larger.
  */
 typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
-
 /*
  * The window, shared by both codecs, and sized by the FURTHER-REACHING
  * of the two: ADC's match distance runs to 65536 where deflate's stops
@@ -2433,21 +2499,60 @@ typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
 #define MM_CODEC_WINDOW_BYTES  65536u
 #define MM_CODEC_WINDOW_MASK   (MM_CODEC_WINDOW_BYTES - 1u)
 
+/*
+ * THE INPUT IS STREAMED TOO, which is the other half of the sink and
+ * arrived for a measured reason.  A codec taking its chunk as one buffer
+ * makes the caller hold that chunk: the largest compressed chunk in
+ * `fixtures/real/RealZoomosx12.dmg` is 149012 bytes, and a Macintosh
+ * Plus at the 1 MB floor has nowhere to put it.  Both codecs read
+ * strictly FORWARD and never seek back in their input — that is a
+ * property of deflate and of ADC rather than a convenience — so a small
+ * window refilled from the file serves either, and no chunk is bounded
+ * by anything the caller had to size.
+ *
+ * 2048 bytes of it, which is MM_DRVR_BOUNCE_BYTES' size and chosen the
+ * same way: big enough that the refill is not per byte, small enough to
+ * disappear beside the 64 KB window it sits next to.
+ */
+#define MM_CODEC_IN_BYTES  2048u
+
 typedef struct {
     uint32_t pos;            /* bytes produced, ever                   */
     uint32_t flushed;        /* bytes handed to the sink, ever         */
     uint32_t adler;          /* deflate's running checksum             */
+    /* The input window: where the chunk is, and what of it is in hand. */
+    const MMReader *src;
+    uint32_t srcAt;          /* the chunk's first byte, in the file    */
+    uint32_t srcLen;         /* how long the chunk is                  */
+    uint32_t srcUsed;        /* how much of it has been consumed       */
+    uint32_t inLen;          /* valid bytes in inBuf                   */
+    uint32_t inPos;          /* the next one to take                   */
     /* Deflate's two canonical tables, rebuilt at every dynamic block. */
     uint16_t lenCnt[16];
     uint16_t lenSym[288];
     uint16_t distCnt[16];
     uint16_t distSym[32];
+    uint8_t  inBuf[MM_CODEC_IN_BYTES];
     uint8_t  window[MM_CODEC_WINDOW_BYTES];
 } MMCodecWork;
 
-/* Before the first chunk, and between chunks: each one decodes alone and
-   may not reach into the last one's bytes. */
-void mm_codec_reset(MMCodecWork *w);
+/*
+ * Before each chunk: say where its bytes are and forget the last one's.
+ *
+ * The window is NOT cleared, and does not need to be — a chunk decodes
+ * alone, so both codecs refuse a back-reference that would reach behind
+ * where this chunk's output began, and what is still in the window from
+ * the previous one is therefore unreachable rather than merely stale.
+ */
+void mm_codec_reset(MMCodecWork *w, const MMReader *src,
+                    uint32_t at, uint32_t len);
+
+/* The next input byte, or kMMErrTruncated at the end of the chunk. */
+MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out);
+
+/* How much of the chunk has been read, which a caller holding the block
+   map's compressed length can check against it. */
+uint32_t mm_codec_used(const MMCodecWork *w);
 
 /*
  * ADC — "Apple Data Compression": the codec inside every compressed NDIF
@@ -2456,13 +2561,12 @@ void mm_codec_reset(MMCodecWork *w);
  * outLen is the chunk's expanded length, which the block map states and
  * which is the only thing that says where the stream ends: ADC has no
  * header, no tables and no end marker.  Exactly that many bytes are
- * produced or the chunk is refused, and *srcUsed reports how much of the
- * input that took, so a caller holding the map's compressed length can
- * check the two against each other.
+ * produced or the chunk is refused, and mm_codec_used then reports how
+ * much of the input that took, so a caller holding the map's compressed
+ * length can check the two against each other.
  */
-MMStatus mm_adc_expand(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
-                       MMCodecWork *w, MMExpandSink sink, void *ctx,
-                       uint32_t *srcUsed);
+MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
+                       MMExpandSink sink, void *ctx);
 
 /*
  * Deflate, zlib-wrapped — what a UDZO chunk is.  RFC 1950's two-byte
@@ -2472,9 +2576,85 @@ MMStatus mm_adc_expand(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
  * where a partial or wrong expansion would otherwise fill a volume that
  * mounts and reads rubbish.
  */
-MMStatus mm_inflate_zlib(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
-                         MMCodecWork *w, MMExpandSink sink, void *ctx,
-                         uint32_t *srcUsed);
+MMStatus mm_inflate_zlib(MMCodecWork *w, uint32_t outLen,
+                         MMExpandSink sink, void *ctx);
+
+/* ------------------------------------------------------------------ */
+/* Expanding a chunked image                                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A compressed NDIF or UDIF, turned into the raw volume it stands for.
+ *
+ * THE SAME SHAPE AS mm_dart_expand AND FOR THE SAME REASONS: one chunk
+ * per call, so the caller keeps the machine and can draw a thermometer
+ * and offer a Cancel; the working memory is the caller's, because this
+ * runs in a code resource with no A5 world (decision 42); and what comes
+ * out is a RAW IMAGE whatever the container was, which is decision 32's
+ * property and the reason the result mounts through a path that has run
+ * on five systems with the driver unchanged.
+ *
+ * ONE ENGINE FOR BOTH CONTAINERS, which is what the chunk sink bought.
+ * NDIF keeps its block map in a resource and UDIF in an XML property
+ * list behind a trailer, and neither of those differences survives the
+ * walk: what reaches this file is MMChunks, and the only thing it asks
+ * about one is which of four kinds it is.
+ *
+ * THE SCAN IS SEPARATE FROM THE WRITE, and that is not symmetry for its
+ * own sake.  The panel has to say how big the result will be and ask
+ * where it goes BEFORE it creates anything, so the chunk list is
+ * collected first and the destination attached afterwards.
+ */
+#define MM_EXPAND_MAX_CHUNKS  192u
+
+typedef enum {
+    kMMImageExpandIdle = 0,
+    kMMImageExpandScanned,
+    kMMImageExpandRun,
+    kMMImageExpandDone,
+    kMMImageExpandFailed
+} MMImageExpandState;
+
+typedef struct {
+    MMImageExpandState state;
+    uint32_t     volumeBytes;      /* what the chunks add up to        */
+    uint32_t     written;
+    uint16_t     count;
+    uint16_t     next;             /* for a thermometer                */
+    MMReader     src;
+    MMBlockIO    dst;
+    MMChunk      chunk[MM_EXPAND_MAX_CHUNKS];
+    /* A run of bytes on its way through, for a stored chunk and for a
+       fill.  The codec does not use it: those stream through the window
+       below and out to the sink. */
+    uint8_t      buf[2048];
+    MMCodecWork  codec;
+} MMImageExpand;
+
+/*
+ * Walk the container and collect its chunks.  Nothing is written and no
+ * destination is needed yet; afterwards volumeBytes says how big the
+ * image will be.
+ *
+ * `info` is the one detection REFUSED, carrying compressedAt and the
+ * block map's whereabouts (see MMImageInfo).  rsrc may be null where the
+ * map is in the data fork, which is every MacBinary-wrapped NDIF.
+ *
+ * kMMErrFragmented for an image with more chunks than this can hold,
+ * which is a refusal by name and not a truncation: decision 19.
+ */
+MMStatus mm_image_expand_scan(MMImageExpand *x, const MMImageInfo *info,
+                              const MMReader *data, const MMReader *rsrc,
+                              void *scratch, uint32_t scratchLen);
+
+/* Attach the destination, which the caller has just created and
+   preallocated to volumeBytes. */
+MMStatus mm_image_expand_begin(MMImageExpand *x, const MMBlockIO *dst);
+
+/* One chunk per call. */
+MMStatus mm_image_expand_step(MMImageExpand *x);
+
+int      mm_image_expand_done(const MMImageExpand *x);
 
 /* ------------------------------------------------------------------ */
 /* MacBinary                                                           */

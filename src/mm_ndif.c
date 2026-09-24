@@ -324,6 +324,10 @@ int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b)
    and covers nothing. */
 #define NDIF_KIND_FILL    0x00
 #define NDIF_KIND_STORED  0x02
+/* The one compressed kind this program decodes, and the one every
+   compressed chunk in the corpus is: ADC.  src/mm_adc.c says how that
+   was established and whose measurement it was. */
+#define NDIF_KIND_ADC     0x83
 #define NDIF_KIND_END     0xFF
 
 /*
@@ -340,17 +344,22 @@ int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b)
 MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        uint32_t dataBase, uint32_t dataBytes,
                        MMExtentMap *map, MMFormatId *refused,
-                       uint32_t *codec)
+                       uint32_t *codec, const MMChunkSink *sink)
 {
+    MMChunk  ch;
     uint32_t entries, sectors, i, next = 0;
 
-    if (!buf || !map || !refused)
+    /* The map is the consumer a mount wants and the sink is the one an
+       expansion wants; exactly one of them is required, because a walk
+       with neither has nowhere to put what it finds. */
+    if (!buf || !refused || (!map && !sink))
         return kMMErrParam;
 
     *refused = kMMFormatUnknown;
     if (codec)
         *codec = 0;
-    mm_zero(map, (uint32_t)sizeof(*map));
+    if (map)
+        mm_zero(map, (uint32_t)sizeof(*map));
 
     if (len < BCEM_ENTRIES_OFF + BCEM_ENTRY_BYTES)
         return kMMErrTruncated;
@@ -369,7 +378,15 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
      * chunks is reported as one this cannot hold rather than as damage:
      * both are refusals, and only one of them is true about the file.
      */
-    if (entries > NDIF_MAX_ENTRIES)
+    /*
+     * The bound is the MAP's and not the format's, so it does not apply
+     * to a walk that is not building one: an expansion spends no
+     * extents, and refusing a hundred-chunk image as "too fragmented to
+     * mount" when the caller is about to turn it into a raw image would
+     * be a refusal about the wrong thing.  What still bounds a walk is
+     * the resource's own length, checked below.
+     */
+    if (!sink && entries > NDIF_MAX_ENTRIES)
         return kMMErrFragmented;
     /* And a count that does not fit the resource is a resource being read
        as something it is not. */
@@ -428,7 +445,16 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                 return kMMErrTruncated;
             if (dataBase > MM_MAX_IMAGE_BYTES - at)
                 return kMMErrRange;
-            st = mm_map_append(map, spanBytes, dataBase + at, 0);
+            if (sink) {
+                ch.kind       = (uint16_t)kMMChunkRaw;
+                ch.volOffset  = start * NDIF_SECTOR_BYTES;
+                ch.volBytes   = spanBytes;
+                ch.fileOffset = dataBase + at;
+                ch.fileBytes  = bytes;
+                st = sink->chunk(sink->ctx, &ch);
+            } else {
+                st = mm_map_append(map, spanBytes, dataBase + at, 0);
+            }
             break;
 
         case NDIF_KIND_FILL:
@@ -437,7 +463,16 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                say is nowhere. */
             if (bytes != 0)
                 return kMMErrCorrupt;
-            st = mm_map_append(map, spanBytes, 0, 1);
+            if (sink) {
+                ch.kind       = (uint16_t)kMMChunkFill;
+                ch.volOffset  = start * NDIF_SECTOR_BYTES;
+                ch.volBytes   = spanBytes;
+                ch.fileOffset = 0;
+                ch.fileBytes  = 0;
+                st = sink->chunk(sink->ctx, &ch);
+            } else {
+                st = mm_map_append(map, spanBytes, 0, 1);
+            }
             break;
 
         default:
@@ -447,6 +482,27 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
              * file is not wrong, it is one this program cannot address,
              * and an uncompressed one mounts.
              */
+            /*
+             * ADC is the one this program can decode, and it is the one
+             * every compressed chunk in the corpus turns out to be.  A
+             * walk with a sink reports it; a walk without one refuses by
+             * method exactly as it always did, which is what keeps a
+             * MOUNT of a compressed image refused while an EXPANSION of
+             * it is possible.
+             */
+            if (sink && kind == NDIF_KIND_ADC) {
+                if (at > dataBytes || bytes > dataBytes - at)
+                    return kMMErrTruncated;
+                if (dataBase > MM_MAX_IMAGE_BYTES - at)
+                    return kMMErrRange;
+                ch.kind       = (uint16_t)kMMChunkADC;
+                ch.volOffset  = start * NDIF_SECTOR_BYTES;
+                ch.volBytes   = spanBytes;
+                ch.fileOffset = dataBase + at;
+                ch.fileBytes  = bytes;
+                st = sink->chunk(sink->ctx, &ch);
+                break;
+            }
             *refused = kMMFormatNDIFCompressed;
             if (codec)
                 *codec = kind;
@@ -475,7 +531,10 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
             return kMMErrCorrupt;
     }
 
-    return mm_map_validate(map);
+    /* Only a walk that BUILT one has a map to validate; a walk with a
+       sink handed every chunk to the caller as it went and has nothing
+       of its own left to check. */
+    return map ? mm_map_validate(map) : kMMOk;
 }
 
 /* ------------------------------------------------------------------ */
@@ -522,7 +581,7 @@ MMStatus mm_build_map_ndif(const MMImageInfo *info, const MMReader *rsrc,
 
     st = mm_ndif_parse((const uint8_t *)scratch, info->ndifMapBytes,
                        info->payloadOffset, info->ndifDataBytes, map,
-                       &refused, (uint32_t *)0);
+                       &refused, (uint32_t *)0, (const MMChunkSink *)0);
     if (st != kMMOk)
         return st;
 

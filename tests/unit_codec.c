@@ -162,13 +162,16 @@ static void check_inflate(const char *what, const uint8_t *z, uint32_t zlen,
 {
     static uint8_t got[2048];
     SinkBuf  s;
-    uint32_t used = 0;
+    MemImage img;
+    MMReader r;
     MMStatus st;
     uint32_t i;
 
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    mm_codec_reset(w);
-    st = mm_inflate_zlib(z, zlen, wantLen, w, sink_append, &s, &used);
+    img.data = z; img.len = zlen; img.reads = 0;
+    mem_reader(&img, &r);
+    mm_codec_reset(w, &r, 0, zlen);
+    st = mm_inflate_zlib(w, wantLen, sink_append, &s);
 
     mm_test_current = what;
     CHECK_EQ(st, kMMOk);
@@ -176,7 +179,7 @@ static void check_inflate(const char *what, const uint8_t *z, uint32_t zlen,
     /* The whole stream, including the four checksum bytes behind it:
        a chunk's compressed length is what the block map will be
        compared against. */
-    CHECK_EQ(used, zlen);
+    CHECK_EQ(mm_codec_used(w), zlen);
     for (i = 0; i < wantLen && i < s.len; i++) {
         if (got[i] != want[i]) {
             mm_test_fail(__FILE__, __LINE__, "%s: byte %lu got %02X want %02X",
@@ -214,20 +217,23 @@ void test_codec_inflate_refuses(void)
     static uint8_t     got[2048];
     static uint8_t     bad[sizeof kDynZ];
     SinkBuf  s;
+    MemImage img;
+    MMReader r;
     uint32_t i;
 
     /* A chunk whose declared length is not what the stream holds is the
        failure decision 19 is about: it would mount and read rubbish. */
+    img.data = kDynZ; img.len = sizeof kDynZ; img.reads = 0;
+    mem_reader(&img, &r);
+
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_inflate_zlib(kDynZ, sizeof kDynZ, DYN_LEN - 1u,
-                             &work, sink_append, &s, (uint32_t *)0),
+    mm_codec_reset(&work, &r, 0, sizeof kDynZ);
+    CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN - 1u, sink_append, &s),
              kMMErrCorrupt);
 
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_inflate_zlib(kDynZ, sizeof kDynZ, DYN_LEN + 1u,
-                             &work, sink_append, &s, (uint32_t *)0),
+    mm_codec_reset(&work, &r, 0, sizeof kDynZ);
+    CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN + 1u, sink_append, &s),
              kMMErrCorrupt);
 
     /* Truncated at every length: never a short answer, never a read
@@ -235,9 +241,8 @@ void test_codec_inflate_refuses(void)
     for (i = 1u; i < sizeof kDynZ; i++) {
         MMStatus st;
         s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-        mm_codec_reset(&work);
-        st = mm_inflate_zlib(kDynZ, i, DYN_LEN, &work, sink_append, &s,
-                             (uint32_t *)0);
+        mm_codec_reset(&work, &r, 0, i);
+        st = mm_inflate_zlib(&work, DYN_LEN, sink_append, &s);
         if (st != kMMErrTruncated && st != kMMErrCorrupt) {
             mm_test_fail(__FILE__, __LINE__,
                          "inflate truncated to %lu: got %d",
@@ -252,23 +257,30 @@ void test_codec_inflate_refuses(void)
         bad[i] = kDynZ[i];
     bad[sizeof kDynZ - 1u] = (uint8_t)(bad[sizeof kDynZ - 1u] ^ 0x01u);
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_inflate_zlib(bad, sizeof bad, DYN_LEN, &work,
-                             sink_append, &s, (uint32_t *)0),
-             kMMErrCorrupt);
+    {
+        MemImage bimg; MMReader br;
+        bimg.data = bad; bimg.len = sizeof bad; bimg.reads = 0;
+        mem_reader(&bimg, &br);
+        mm_codec_reset(&work, &br, 0, sizeof bad);
+        CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN, sink_append, &s),
+                 kMMErrCorrupt);
+    }
 
     /* Not a zlib wrapper at all: a UDIF chunk read as raw deflate
        decodes to rubbish rather than failing, so the header is what
        stops that. */
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_inflate_zlib((const uint8_t *)"\x00\x00", 2u, 4u, &work,
-                             sink_append, &s, (uint32_t *)0),
-             kMMErrUnsupported);
+    {
+        MemImage nimg; MMReader nr;
+        nimg.data = (const uint8_t *)"\x00\x00"; nimg.len = 2; nimg.reads = 0;
+        mem_reader(&nimg, &nr);
+        mm_codec_reset(&work, &nr, 0, 2u);
+        CHECK_EQ(mm_inflate_zlib(&work, 4u, sink_append, &s),
+                 kMMErrUnsupported);
+    }
 
     /* The sink's own failure arrives unchanged. */
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_inflate_zlib(kDynZ, sizeof kDynZ, DYN_LEN, &work,
-                             sink_refuse, (void *)0, (uint32_t *)0),
+    mm_codec_reset(&work, &r, 0, sizeof kDynZ);
+    CHECK_EQ(mm_inflate_zlib(&work, DYN_LEN, sink_refuse, (void *)0),
              kMMErrIO);
 }
 
@@ -305,7 +317,9 @@ void test_codec_adc(void)
     uint8_t  got[64];
     uint8_t  want[ADC_LEN];
     SinkBuf  s;
-    uint32_t used = 0, i;
+    MemImage img;
+    MMReader r;
+    uint32_t i;
 
     for (i = 0; i < sizeof kAdc; i++)
         stream[i] = kAdc[i];
@@ -317,12 +331,14 @@ void test_codec_adc(void)
     for (i = 32u; i < ADC_LEN; i++)
         want[i] = 'A';
 
+    img.data = stream; img.len = sizeof stream; img.reads = 0;
+    mem_reader(&img, &r);
+
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_adc_expand(stream, sizeof stream, ADC_LEN, &work,
-                           sink_append, &s, &used), kMMOk);
+    mm_codec_reset(&work, &r, 0, sizeof stream);
+    CHECK_EQ(mm_adc_expand(&work, ADC_LEN, sink_append, &s), kMMOk);
     CHECK_EQ(s.len, ADC_LEN);
-    CHECK_EQ(used, sizeof stream);
+    CHECK_EQ(mm_codec_used(&work), sizeof stream);
     for (i = 0; i < ADC_LEN && i < s.len; i++) {
         if (got[i] != want[i]) {
             mm_test_fail(__FILE__, __LINE__, "adc: byte %lu got %02X want %02X",
@@ -338,16 +354,23 @@ void test_codec_adc(void)
      * left to the buffer: chunks decode alone.
      */
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    CHECK_EQ(mm_adc_expand(kAdcRun, sizeof kAdcRun, 10u, &work,
-                           sink_append, &s, (uint32_t *)0), kMMErrCorrupt);
+    {
+        MemImage rimg; MMReader rr;
+        rimg.data = kAdcRun; rimg.len = sizeof kAdcRun; rimg.reads = 0;
+        mem_reader(&rimg, &rr);
+        /* reset SAYS where the next chunk is and leaves the window
+           holding the last one's bytes, which is exactly the state a
+           real second chunk decodes in. */
+        mm_codec_reset(&work, &rr, 0, sizeof kAdcRun);
+        CHECK_EQ(mm_adc_expand(&work, 10u, sink_append, &s), kMMErrCorrupt);
+    }
 
     /* Truncated at every length, as above. */
     for (i = 1u; i < sizeof stream; i++) {
         MMStatus st;
         s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-        mm_codec_reset(&work);
-        st = mm_adc_expand(stream, i, ADC_LEN, &work, sink_append, &s,
-                           (uint32_t *)0);
+        mm_codec_reset(&work, &r, 0, i);
+        st = mm_adc_expand(&work, ADC_LEN, sink_append, &s);
         if (st != kMMErrTruncated && st != kMMErrCorrupt) {
             mm_test_fail(__FILE__, __LINE__, "adc truncated to %lu: got %d",
                          (unsigned long)i, (int)st);
@@ -358,14 +381,12 @@ void test_codec_adc(void)
     /* A chunk shorter than its stream stops on the byte, and does not
        run on into whatever follows. */
     s.buf = got; s.cap = sizeof got; s.len = 0; s.calls = 0;
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_adc_expand(stream, sizeof stream, 8u, &work,
-                           sink_append, &s, &used), kMMOk);
+    mm_codec_reset(&work, &r, 0, sizeof stream);
+    CHECK_EQ(mm_adc_expand(&work, 8u, sink_append, &s), kMMOk);
     CHECK_EQ(s.len, 8u);
-    CHECK_EQ(used, 9u);
+    CHECK_EQ(mm_codec_used(&work), 9u);
 
     /* And the sink's refusal, unchanged. */
-    mm_codec_reset(&work);
-    CHECK_EQ(mm_adc_expand(stream, sizeof stream, ADC_LEN, &work,
-                           sink_refuse, (void *)0, (uint32_t *)0), kMMErrIO);
+    mm_codec_reset(&work, &r, 0, sizeof stream);
+    CHECK_EQ(mm_adc_expand(&work, ADC_LEN, sink_refuse, (void *)0), kMMErrIO);
 }
