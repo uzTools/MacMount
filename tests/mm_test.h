@@ -194,5 +194,8 @@ void test_udif_round_trip(void);
 void test_nrg_detect(void);
 void test_nrg_round_trip(void);
 void test_nrg_real(void);
+void test_codec_adc(void);
+void test_codec_inflate(void);
+void test_codec_inflate_refuses(void);
 
 #endif /* MM_TEST_H */

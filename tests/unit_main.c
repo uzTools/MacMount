@@ -289,7 +289,10 @@ static const struct TestCase kTests[] = {
     { "udifread",   test_udif_round_trip },
     { "nrg",        test_nrg_detect },
     { "nrgread",    test_nrg_round_trip },
-    { "nrgreal",    test_nrg_real }
+    { "nrgreal",    test_nrg_real },
+    { "adc",        test_codec_adc },
+    { "inflate",    test_codec_inflate },
+    { "inflatebad", test_codec_inflate_refuses }
 };
 
 int main(int argc, char **argv)

@@ -2379,6 +2379,87 @@ MMStatus mm_dart_expand_step(MMDartExpand *x);
 int      mm_dart_expand_done(const MMDartExpand *x);
 
 /* ------------------------------------------------------------------ */
+/* The chunk codecs: ADC and deflate                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * What a compressed NDIF or UDIF chunk needs, and the rule it obeys is
+ * mm_dart_rle_expand's: the bytes are produced ONCE, at mount, in
+ * application context, into memory the caller owns.  Nothing here runs
+ * while a volume is being served, the extent map gains no decode step,
+ * and mm_map_locate does not learn the word "compressed".
+ *
+ * THE BYTES LEAVE THROUGH A SINK, a run at a time and in order, because
+ * where they go differs by more than a pointer: a file the user named,
+ * or a block of memory holding the whole expanded volume.  The codec
+ * knows neither, and a chunk is therefore not bounded by any buffer the
+ * caller had to size in advance — which matters, because a UDIF chunk
+ * can be a quarter of a megabyte and modern writers make them larger.
+ */
+typedef MMStatus (*MMExpandSink)(void *ctx, const uint8_t *p, uint32_t n);
+
+/*
+ * The window, shared by both codecs, and sized by the FURTHER-REACHING
+ * of the two: ADC's match distance runs to 65536 where deflate's stops
+ * at 32768.  One buffer for both is decision 23's shape — a property of
+ * the data branching one function, rather than two engines — and it also
+ * means a UDIF carrying chunks of both kinds, which is legal, needs one
+ * allocation rather than a choice.
+ *
+ * A power of two, so the wrap is a mask.  It is far too big for a stack
+ * local and far too big for the driver's block: decision 42 says whose
+ * it is, and the answer is the panel's working memory, asked for with
+ * NewPtr only on meeting a compressed image and freed when the
+ * expansion is over — decision 38's shape, so the floor pays nothing
+ * until a user expands something.
+ */
+#define MM_CODEC_WINDOW_BYTES  65536u
+#define MM_CODEC_WINDOW_MASK   (MM_CODEC_WINDOW_BYTES - 1u)
+
+typedef struct {
+    uint32_t pos;            /* bytes produced, ever                   */
+    uint32_t flushed;        /* bytes handed to the sink, ever         */
+    uint32_t adler;          /* deflate's running checksum             */
+    /* Deflate's two canonical tables, rebuilt at every dynamic block. */
+    uint16_t lenCnt[16];
+    uint16_t lenSym[288];
+    uint16_t distCnt[16];
+    uint16_t distSym[32];
+    uint8_t  window[MM_CODEC_WINDOW_BYTES];
+} MMCodecWork;
+
+/* Before the first chunk, and between chunks: each one decodes alone and
+   may not reach into the last one's bytes. */
+void mm_codec_reset(MMCodecWork *w);
+
+/*
+ * ADC — "Apple Data Compression": the codec inside every compressed NDIF
+ * chunk in the corpus, and one of the six a UDIF may name.
+ *
+ * outLen is the chunk's expanded length, which the block map states and
+ * which is the only thing that says where the stream ends: ADC has no
+ * header, no tables and no end marker.  Exactly that many bytes are
+ * produced or the chunk is refused, and *srcUsed reports how much of the
+ * input that took, so a caller holding the map's compressed length can
+ * check the two against each other.
+ */
+MMStatus mm_adc_expand(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
+                       MMCodecWork *w, MMExpandSink sink, void *ctx,
+                       uint32_t *srcUsed);
+
+/*
+ * Deflate, zlib-wrapped — what a UDZO chunk is.  RFC 1950's two-byte
+ * header in front and its Adler-32 behind, and the Adler-32 is the only
+ * per-chunk integrity check either disk-image format has, so it is
+ * CHECKED rather than skipped: decision 19's rule reaching a codec,
+ * where a partial or wrong expansion would otherwise fill a volume that
+ * mounts and reads rubbish.
+ */
+MMStatus mm_inflate_zlib(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
+                         MMCodecWork *w, MMExpandSink sink, void *ctx,
+                         uint32_t *srcUsed);
+
+/* ------------------------------------------------------------------ */
 /* MacBinary                                                           */
 /* ------------------------------------------------------------------ */
 

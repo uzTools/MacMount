@@ -1,0 +1,524 @@
+/*
+ * mm_inflate.c — deflate, zlib-wrapped: what a UDZO chunk holds, and
+ * what makes every `.dmg` anybody distributes readable.
+ *
+ * WHERE THIS CAME FROM, and it is the same question mm_lzhuf.c and
+ * mm_adc.c answer.  The format is a public standard — RFC 1951 for
+ * deflate, RFC 1950 for the two-byte wrapper and the Adler-32 — and the
+ * decoder below is written from it, in the shape Mark Adler's `puff.c`
+ * describes: counts-and-offsets canonical construction, and a decode
+ * that walks the code bit by bit carrying `first` and `index` beside it.
+ * `puff.c` is under the zlib licence, which is permissive, so unlike
+ * LZHUF there was no licensing trap here at all.
+ *
+ * WHAT WAS DELIBERATELY NOT DONE is take the sibling's.  MacExtract
+ * reads these same chunks by routing them through a vendored zlib, which
+ * is the right answer in a program that already carries zlib for Zip and
+ * gzip and the wrong one here twice over: the panel is a -mpcrel code
+ * resource with about two kilobytes of addressing range left
+ * (`OPEN_ITEMS.md` §2.32), where a full zlib is an order of magnitude
+ * too big to place, and CLAUDE.md does not vendor anybody's bytes into
+ * this repository.  What a UDZO chunk needs is inflate and nothing else.
+ *
+ * THE MEMORY IS THE CALLER'S, all of it: one MMCodecWork, shared with
+ * ADC, holding the window and the two canonical tables.  No allocation,
+ * no globals, and the tables are rebuilt in place at every dynamic
+ * block rather than kept per block — decision 42, and the same rule
+ * mm_lzhuf.c obeys.
+ *
+ * BOTH ENDS ARE EXACT.  The chunk's expanded length comes from the block
+ * map and is produced to the byte or the chunk is refused, and the
+ * Adler-32 behind the stream is CHECKED — it is the only per-chunk
+ * integrity check either disk-image format carries, and decision 19 is
+ * why throwing it away would be the expensive kind of shortcut: a
+ * wrongly expanded chunk mounts and reads rubbish rather than failing.
+ */
+
+#include "macmount.h"
+#include "mm_codec.h"
+
+/* ------------------------------------------------------------------ */
+/* The bit stream: LSB first, which is deflate's order and not LZHUF's  */
+/* ------------------------------------------------------------------ */
+
+typedef struct {
+    const uint8_t *src;
+    uint32_t       srcLen;
+    uint32_t       in;        /* next byte to read                     */
+    uint32_t       bitBuf;
+    uint32_t       bitCnt;
+} MMInfBits;
+
+/* -1 when the stream runs out, which every caller turns into
+   kMMErrTruncated rather than into a shorter answer. */
+static int32_t inf_bits(MMInfBits *s, uint32_t need)
+{
+    uint32_t val = s->bitBuf;
+
+    while (s->bitCnt < need) {
+        if (s->in >= s->srcLen)
+            return -1;
+        val |= (uint32_t)s->src[s->in++] << s->bitCnt;
+        s->bitCnt += 8u;
+    }
+    s->bitBuf = val >> need;
+    s->bitCnt -= need;
+    return (int32_t)(val & ((1u << need) - 1u));
+}
+
+/* ------------------------------------------------------------------ */
+/* Canonical Huffman: RFC 1951 section 3.2.2                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The code lengths alone determine every code — codes of one length are
+ * consecutive in symbol order, shorter codes come first, and the
+ * shortest is all zeros — so this builds a decode table out of nothing
+ * but a count per length and the symbols in order.
+ *
+ * *left is what Kraft's inequality has to spare: 0 is a complete code,
+ * positive is incomplete, and negative is over-subscribed and refused
+ * here.  The caller decides whether incomplete is legal, because it is
+ * for a distance code with one symbol and is not for anything else.
+ */
+static MMStatus inf_build(uint16_t *cnt, uint16_t *sym,
+                          const uint8_t *lengths, uint32_t n,
+                          int32_t *left)
+{
+    uint16_t offs[16];
+    uint32_t i;
+    int32_t  avail;
+
+    for (i = 0; i < 16u; i++)
+        cnt[i] = 0;
+    for (i = 0; i < n; i++)
+        cnt[lengths[i]]++;
+
+    avail = 1;
+    for (i = 1u; i < 16u; i++) {
+        avail <<= 1;
+        avail -= (int32_t)cnt[i];
+        if (avail < 0)
+            return kMMErrCorrupt;
+    }
+    *left = avail;
+
+    offs[1] = 0;
+    for (i = 1u; i < 15u; i++)
+        offs[i + 1u] = (uint16_t)(offs[i] + cnt[i]);
+    for (i = 0; i < n; i++) {
+        if (lengths[i] != 0u)
+            sym[offs[lengths[i]]++] = (uint16_t)i;
+    }
+    return kMMOk;
+}
+
+/* -1 out of input, -2 a code no length matched. */
+static int32_t inf_decode(MMInfBits *s, const uint16_t *cnt,
+                          const uint16_t *sym)
+{
+    int32_t  code = 0, first = 0, index = 0;
+    uint32_t len;
+
+    for (len = 1u; len <= 15u; len++) {
+        int32_t b = inf_bits(s, 1u);
+        int32_t count;
+
+        if (b < 0)
+            return -1;
+        code |= b;
+        count = (int32_t)cnt[len];
+        if (code - count < first)
+            return (int32_t)sym[index + (code - first)];
+        index += count;
+        first  = (first + count) << 1;
+        code <<= 1;
+    }
+    return -2;
+}
+
+/* ------------------------------------------------------------------ */
+/* The length and distance codes, RFC 1951 section 3.2.5               */
+/* ------------------------------------------------------------------ */
+
+static const uint16_t kLenBase[29] = {
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+    35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258
+};
+static const uint8_t kLenExtra[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
+};
+static const uint16_t kDistBase[30] = {
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+    257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
+    8193, 12289, 16385, 24577
+};
+static const uint8_t kDistExtra[30] = {
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13
+};
+
+/*
+ * One block's worth of symbols, whichever way its tables were arrived
+ * at.  chunkStart is where this chunk's output began: a match reaching
+ * behind it is a match on bytes belonging to the PREVIOUS chunk, which
+ * are still in the window and would copy perfectly — so the check is
+ * about a chunk decoding alone rather than about the buffer, exactly as
+ * it is in mm_adc.c.
+ */
+static MMStatus inf_codes(MMInfBits *s, MMCodecWork *w,
+                          MMExpandSink sink, void *ctx,
+                          uint32_t chunkStart, uint32_t outLen)
+{
+    for (;;) {
+        int32_t  symbol;
+        uint32_t len, dist, done;
+        MMStatus st;
+
+        st = mm_codec_flush(w, sink, ctx);
+        if (st != kMMOk)
+            return st;
+
+        symbol = inf_decode(s, w->lenCnt, w->lenSym);
+        if (symbol == -1)
+            return kMMErrTruncated;
+        if (symbol < 0)
+            return kMMErrCorrupt;
+
+        done = w->pos - chunkStart;
+
+        if (symbol < 256) {
+            if (done >= outLen)
+                return kMMErrCorrupt;
+            mm_codec_put(w, (uint8_t)symbol);
+            continue;
+        }
+        if (symbol == 256)
+            return kMMOk;
+
+        symbol -= 257;
+        if (symbol >= 29)
+            return kMMErrCorrupt;
+        {
+            int32_t extra = inf_bits(s, kLenExtra[symbol]);
+            if (extra < 0)
+                return kMMErrTruncated;
+            len = (uint32_t)kLenBase[symbol] + (uint32_t)extra;
+        }
+
+        symbol = inf_decode(s, w->distCnt, w->distSym);
+        if (symbol == -1)
+            return kMMErrTruncated;
+        if (symbol < 0 || symbol >= 30)
+            return kMMErrCorrupt;
+        {
+            int32_t extra = inf_bits(s, kDistExtra[symbol]);
+            if (extra < 0)
+                return kMMErrTruncated;
+            dist = (uint32_t)kDistBase[symbol] + (uint32_t)extra;
+        }
+
+        if (dist > done)
+            return kMMErrCorrupt;
+        if (len > outLen - done)
+            return kMMErrCorrupt;
+        mm_codec_match(w, dist, len);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* The three block types                                               */
+/* ------------------------------------------------------------------ */
+
+static MMStatus inf_stored(MMInfBits *s, MMCodecWork *w,
+                           MMExpandSink sink, void *ctx,
+                           uint32_t chunkStart, uint32_t outLen)
+{
+    uint32_t len, nlen, done;
+    MMStatus st;
+
+    /* Whatever is left of the current byte is discarded: a stored block
+       starts on a byte boundary. */
+    s->bitBuf = 0;
+    s->bitCnt = 0;
+
+    if (s->srcLen - s->in < 4u)
+        return kMMErrTruncated;
+    len  = (uint32_t)s->src[s->in] | ((uint32_t)s->src[s->in + 1u] << 8);
+    nlen = (uint32_t)s->src[s->in + 2u] | ((uint32_t)s->src[s->in + 3u] << 8);
+    s->in += 4u;
+    if ((len ^ 0xFFFFu) != nlen)
+        return kMMErrCorrupt;
+
+    if (s->srcLen - s->in < len)
+        return kMMErrTruncated;
+    done = w->pos - chunkStart;
+    if (len > outLen - done)
+        return kMMErrCorrupt;
+
+    while (len-- > 0u) {
+        /* Flushed a byte at a time would be a call per byte; the window
+           is 65536 and a stored block is at most 65535, so one flush in
+           front of the copy is enough to keep the two from meeting. */
+        mm_codec_put(w, s->src[s->in++]);
+    }
+    st = mm_codec_flush(w, sink, ctx);
+    return st;
+}
+
+static MMStatus inf_fixed_tables(MMCodecWork *w)
+{
+    uint8_t  lengths[288];
+    uint32_t i;
+    int32_t  left;
+    MMStatus st;
+
+    for (i = 0; i < 144u; i++)   lengths[i] = 8;
+    for (i = 144u; i < 256u; i++) lengths[i] = 9;
+    for (i = 256u; i < 280u; i++) lengths[i] = 7;
+    for (i = 280u; i < 288u; i++) lengths[i] = 8;
+    st = inf_build(w->lenCnt, w->lenSym, lengths, 288u, &left);
+    if (st != kMMOk)
+        return st;
+
+    for (i = 0; i < 30u; i++)
+        lengths[i] = 5;
+    return inf_build(w->distCnt, w->distSym, lengths, 30u, &left);
+}
+
+/* The permuted order the code-length code's own lengths arrive in. */
+static const uint8_t kClOrder[19] = {
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+};
+
+static MMStatus inf_dynamic_tables(MMInfBits *s, MMCodecWork *w)
+{
+    uint8_t  lengths[320];
+    uint32_t nlen, ndist, ncode, i;
+    int32_t  v, left;
+    MMStatus st;
+
+    v = inf_bits(s, 5u); if (v < 0) return kMMErrTruncated;
+    nlen  = (uint32_t)v + 257u;
+    v = inf_bits(s, 5u); if (v < 0) return kMMErrTruncated;
+    ndist = (uint32_t)v + 1u;
+    v = inf_bits(s, 4u); if (v < 0) return kMMErrTruncated;
+    ncode = (uint32_t)v + 4u;
+    if (nlen > 286u || ndist > 30u)
+        return kMMErrCorrupt;
+
+    for (i = 0; i < ncode; i++) {
+        v = inf_bits(s, 3u);
+        if (v < 0) return kMMErrTruncated;
+        lengths[kClOrder[i]] = (uint8_t)v;
+    }
+    for (; i < 19u; i++)
+        lengths[kClOrder[i]] = 0;
+
+    /* The code-length code is built into the LENGTH tables, which are
+       about to be overwritten by what it decodes.  That is deliberate
+       and is what keeps MMCodecWork to two tables rather than three. */
+    st = inf_build(w->lenCnt, w->lenSym, lengths, 19u, &left);
+    if (st != kMMOk)
+        return st;
+    if (left != 0)
+        return kMMErrCorrupt;
+
+    i = 0;
+    while (i < nlen + ndist) {
+        int32_t  symbol = inf_decode(s, w->lenCnt, w->lenSym);
+        uint32_t repeat;
+        uint8_t  fill;
+
+        if (symbol == -1) return kMMErrTruncated;
+        if (symbol < 0)   return kMMErrCorrupt;
+
+        if (symbol < 16) {
+            lengths[i++] = (uint8_t)symbol;
+            continue;
+        }
+        if (symbol == 16) {
+            if (i == 0) return kMMErrCorrupt;
+            fill = lengths[i - 1u];
+            v = inf_bits(s, 2u); if (v < 0) return kMMErrTruncated;
+            repeat = 3u + (uint32_t)v;
+        } else if (symbol == 17) {
+            fill = 0;
+            v = inf_bits(s, 3u); if (v < 0) return kMMErrTruncated;
+            repeat = 3u + (uint32_t)v;
+        } else {
+            fill = 0;
+            v = inf_bits(s, 7u); if (v < 0) return kMMErrTruncated;
+            repeat = 11u + (uint32_t)v;
+        }
+        if (i + repeat > nlen + ndist)
+            return kMMErrCorrupt;
+        while (repeat-- > 0u)
+            lengths[i++] = fill;
+    }
+
+    /* A missing end-of-block code is a stream that cannot terminate. */
+    if (lengths[256] == 0u)
+        return kMMErrCorrupt;
+
+    st = inf_build(w->lenCnt, w->lenSym, lengths, nlen, &left);
+    if (st != kMMOk)
+        return st;
+    if (left != 0)
+        return kMMErrCorrupt;
+
+    st = inf_build(w->distCnt, w->distSym, lengths + nlen, ndist, &left);
+    if (st != kMMOk)
+        return st;
+    /*
+     * Incomplete is legal here and only here: a block with one distance
+     * code, or none at all because every match was a literal run, leaves
+     * Kraft's inequality with room.  More than one symbol and room to
+     * spare is a stream that can decode to a code that was never
+     * assigned, which is corrupt.
+     */
+    if (left != 0 && ndist - (uint32_t)w->distCnt[0] > 1u)
+        return kMMErrCorrupt;
+    return kMMOk;
+}
+
+/* ------------------------------------------------------------------ */
+/* Adler-32, RFC 1950                                                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Interposed between the codec and the caller's sink so that the
+ * checksum sees exactly the bytes that leave, once each, in order —
+ * rather than being computed somewhere that could disagree with them.
+ */
+typedef struct {
+    MMExpandSink sink;
+    void        *ctx;
+    uint32_t    *adler;
+} MMInfAdler;
+
+#define ADLER_BASE  65521u
+/* The most bytes that can be summed before s2 could overflow 32 bits. */
+#define ADLER_NMAX   5552u
+
+static MMStatus inf_adler_sink(void *vctx, const uint8_t *p, uint32_t n)
+{
+    MMInfAdler *a  = (MMInfAdler *)vctx;
+    uint32_t    s1 = *a->adler & 0xFFFFu;
+    uint32_t    s2 = (*a->adler >> 16) & 0xFFFFu;
+    uint32_t    i  = 0;
+
+    while (i < n) {
+        uint32_t run = n - i;
+        if (run > ADLER_NMAX)
+            run = ADLER_NMAX;
+        while (run-- > 0u) {
+            s1 += p[i++];
+            s2 += s1;
+        }
+        s1 %= ADLER_BASE;
+        s2 %= ADLER_BASE;
+    }
+    *a->adler = (s2 << 16) | s1;
+
+    return a->sink(a->ctx, p, n);
+}
+
+/* ------------------------------------------------------------------ */
+/* The chunk                                                           */
+/* ------------------------------------------------------------------ */
+
+MMStatus mm_inflate_zlib(const uint8_t *src, uint32_t srcLen, uint32_t outLen,
+                         MMCodecWork *w, MMExpandSink sink, void *ctx,
+                         uint32_t *srcUsed)
+{
+    MMInfBits   s;
+    MMInfAdler  a;
+    uint32_t    chunkStart;
+    uint32_t    cmf, flg, want;
+    MMStatus    st;
+
+    if (!src || !w || !sink)
+        return kMMErrParam;
+    if (srcUsed)
+        *srcUsed = 0;
+
+    /* RFC 1950's two bytes.  A UDIF's deflate chunks are wrapped, not
+       raw, and reading them as raw yields a stream that decodes to
+       rubbish rather than failing — so the header is checked. */
+    if (srcLen < 2u)
+        return kMMErrTruncated;
+    cmf = src[0];
+    flg = src[1];
+    if ((cmf & 0x0Fu) != 8u)            /* deflate, and nothing else    */
+        return kMMErrUnsupported;
+    if (((cmf & 0xF0u) >> 4) > 7u)      /* a window past 32 KB          */
+        return kMMErrCorrupt;
+    if (((cmf << 8) | flg) % 31u != 0u)
+        return kMMErrCorrupt;
+    if ((flg & 0x20u) != 0u)            /* a preset dictionary we have not */
+        return kMMErrUnsupported;
+
+    s.src    = src;
+    s.srcLen = srcLen;
+    s.in     = 2u;
+    s.bitBuf = 0;
+    s.bitCnt = 0;
+
+    w->adler   = 1u;
+    a.sink     = sink;
+    a.ctx      = ctx;
+    a.adler    = &w->adler;
+    chunkStart = w->pos;
+
+    for (;;) {
+        int32_t last, type;
+
+        last = inf_bits(&s, 1u);
+        if (last < 0) return kMMErrTruncated;
+        type = inf_bits(&s, 2u);
+        if (type < 0) return kMMErrTruncated;
+
+        if (type == 0) {
+            st = inf_stored(&s, w, inf_adler_sink, &a, chunkStart, outLen);
+        } else if (type == 1) {
+            st = inf_fixed_tables(w);
+            if (st == kMMOk)
+                st = inf_codes(&s, w, inf_adler_sink, &a, chunkStart, outLen);
+        } else if (type == 2) {
+            st = inf_dynamic_tables(&s, w);
+            if (st == kMMOk)
+                st = inf_codes(&s, w, inf_adler_sink, &a, chunkStart, outLen);
+        } else {
+            return kMMErrCorrupt;       /* type 3 is reserved           */
+        }
+        if (st != kMMOk)
+            return st;
+        if (last != 0)
+            break;
+    }
+
+    st = mm_codec_flush(w, inf_adler_sink, &a);
+    if (st != kMMOk)
+        return st;
+
+    /* Exactly the chunk the block map declared, which is decision 19's
+       rule: a short expansion mounts and reads rubbish. */
+    if (w->pos - chunkStart != outLen)
+        return kMMErrCorrupt;
+
+    /* And the checksum behind it, on the byte boundary after the
+       stream. */
+    if (s.srcLen - s.in < 4u)
+        return kMMErrTruncated;
+    want = ((uint32_t)s.src[s.in] << 24) | ((uint32_t)s.src[s.in + 1u] << 16)
+         | ((uint32_t)s.src[s.in + 2u] << 8) | (uint32_t)s.src[s.in + 3u];
+    s.in += 4u;
+    if (want != w->adler)
+        return kMMErrCorrupt;
+
+    if (srcUsed)
+        *srcUsed = s.in;
+    return kMMOk;
+}
