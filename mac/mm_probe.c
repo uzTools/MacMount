@@ -2500,8 +2500,8 @@ static void probe_mount_and_read(MMCapture *cap, const MMDiscTOC *toc,
         uerr = mm_mac_unmount(drvrRef, driveNum);
         say2("unmount          ", (long)uerr);
         if (uerr == noErr) {
-            say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef));
-            say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef));
+            say2("orphan, first ask", (long)mm_mac_take_orphan(drvrRef, (void **)0));
+            say2("orphan, again    ", (long)mm_mac_take_orphan(drvrRef, (void **)0));
         }
     }
 

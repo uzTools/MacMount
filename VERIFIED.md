@@ -5959,3 +5959,34 @@ to say it.  **The file's type and creator were the useful half of
 that**: the expansion used to write a file with neither, which the
 Finder draws as a blank document, and it now stamps `BINA`/`MMnt`.  It
 changed nothing about the alert.
+
+### The expansion goes into memory where there is room, and to disk where there is not
+
+**System 7.0.1 on a Macintosh Plus, 4 MB.**  `fixtures/dart_800k_fast.dart`
+is loaded, refused, and offered an expansion; `NewPtrSys` gives up 800K,
+so nothing is written to disk at all — no Standard File box appears — and
+the row reads **`A Test.img` / `Expanded in memory, 800K`** with Unmount
+live, Unload greyed, the locked box ticked, and `Test Volume` on the
+desktop.  The row is the ARCHIVE, which is the one row in the panel whose
+capture was refused (decision 51).
+
+**System 6.0.8 at the 1 MB floor.**  The same archive, and the heap will
+not give it: *"There is not enough memory to hold the expanded image, so
+it has to be saved on a disk first."*  Then Standard File, then the file
+route decision 50 already proved — the row reads `A Test.image / Raw
+image, HFS, 800K`.  The System 6 system heap is fixed at boot, so this is
+the answer at the floor always, and it is the right one rather than a
+failure.
+
+*What it cost the driver is 284 bytes*, 8012 to 8296, spent on every
+machine including the floor that can never use it — decision 36's rule,
+paid knowingly.  The panel is 73966 with **283 bytes of addressing
+margin** (`OPEN_ITEMS.md` §2.32), which is not room to work in.
+
+*One thing this found and it was a real defect.*  The first System 7 run
+said "the expanded image could not be mounted", and the driver's log was
+EMPTY — which is what said it: nothing had opened `.MacMount`.  An
+ordinary load opens it on the way past (decision 41) and `do_mount`
+opens it again before every mount, and a volume in memory reaches
+neither, because `offer_expand` mounts it itself.  The panel was holding
+a reference number of zero and the Control call was refusing.

@@ -3024,14 +3024,14 @@ static void put_ctl_pointer(short *csParam, const void *p)
     b[3] = (uint8_t)v;
 }
 
+static OSErr mount_spec(MMMountSpec *spec, short drvrRef, short driveNum,
+                        short *driveOut, short *vRefOut);
+
 OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
                    short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut)
 {
-    CntrlParam    cpb;
-    ParamBlockRec vpb;
-    short         driveNum;
-    OSErr         err;
+    short driveNum;
 
     /*
      * A writable mount is refused here rather than made read-only: the
@@ -3114,6 +3114,100 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
     default:               spec->mediaKind = MM_MEDIA_DEFAULT;  break;
     }
 
+
+    return mount_spec(spec, drvrRef, driveNum, driveOut, vRefOut);
+}
+
+/*
+ * A VOLUME IN MEMORY, mounted.
+ *
+ * Everything the host-disk mount says about where the bytes are means
+ * nothing here — there is no driver to read through and no offsets to
+ * compose — so the spec is filled differently and the Control call and
+ * the PBMountVol behind it are the same, which is why they are
+ * `mount_spec` and not written twice.
+ *
+ * THE MAP IS THE IDENTITY and the caller supplies it, because the core
+ * is where a map is made: what expanded into this block is a RAW image,
+ * so volume byte N is byte N, and `mm_build_map` over a raw MMImageInfo
+ * says exactly that.
+ *
+ * THE IDENTITY IS THE ARCHIVE'S.  There is no open file, so imageRefNum
+ * is 0 — nothing to hand back — but the volume reference number and
+ * file ID are the COMPRESSED file the user picked, which is the row this
+ * mount belongs to.  The driver only carries those three (MMMountSpec),
+ * so putting the archive's there is what makes decision 41's matching
+ * work for a mount with no file of its own.
+ */
+OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
+                       short drvrRef, MMMountSpec *spec,
+                       short *driveOut, short *vRefOut)
+{
+    MMImageInfo raw;
+    short       driveNum;
+
+    if (!ram || !cap || !spec || bytes == 0)
+        return paramErr;
+
+    /*
+     * The map is made HERE rather than by the caller, and that is a
+     * layout decision as much as a tidy one: it is always the identity —
+     * what expanded into the block is a raw image, so volume byte N is
+     * byte N — and the panel naming mm_build_map for it puts a call from
+     * the near end of the code resource into the core's tail, which is a
+     * link that does not reach (`mac/cdev.ld`).  One symbol out of the
+     * platform layer, which is mm_build_map_forked's rule again.
+     */
+    mm_zero(&raw, (uint32_t)sizeof raw);
+    raw.container     = kMMContainerRaw;
+    raw.payloadOffset = 0;
+    raw.payloadBytes  = bytes;
+    raw.sectorSize    = 512;
+    raw.dataLength    = 512;
+    if (mm_build_map(&raw, &cap->composed) != kMMOk)
+        return paramErr;
+
+    driveNum = free_drive_number();
+
+    spec->version        = MM_MOUNT_SPEC_VERSION;
+    spec->driveNumber    = driveNum;
+    spec->hostDrvrRefNum = 0;
+    spec->hostDriveNum   = 0;
+    spec->hostBlockSize  = 512;
+    spec->hostBlockCount = bytes / 512u;
+    spec->writeProtected = 1;
+    spec->asyncReads     = 0;      /* the driver forces this too */
+    spec->imageRefNum    = 0;
+    spec->imageVRefNum   = cap->hostVRefNum;
+    spec->imageFileID    = cap->fileID;
+    spec->map            = &cap->composed;
+    spec->toc            = (const MMDiscTOC *)0;
+    spec->ramBase        = ram;
+    spec->ramBytes       = bytes;
+    /*
+     * What the medium is, from the ARCHIVE's info, which is all there is
+     * — the expansion produced bytes rather than a detection.  Every
+     * image small enough to hold in memory on these machines is a
+     * floppy, which is what that answers, and the kind reaches an icon
+     * and nothing else (mm_media_kind).
+     */
+    switch (mm_media_kind(&cap->info)) {
+    case kMMMediaCD:       spec->mediaKind = MM_MEDIA_DISC;     break;
+    case kMMMediaHardDisk: spec->mediaKind = MM_MEDIA_HARDDISK; break;
+    default:               spec->mediaKind = MM_MEDIA_DEFAULT;  break;
+    }
+
+    return mount_spec(spec, drvrRef, driveNum, driveOut, vRefOut);
+}
+
+/* The Control call and the PBMountVol behind it, which is all the two
+   mounts above have in common and is therefore written once. */
+static OSErr mount_spec(MMMountSpec *spec, short drvrRef, short driveNum,
+                        short *driveOut, short *vRefOut)
+{
+    CntrlParam    cpb;
+    ParamBlockRec vpb;
+    OSErr         err;
 
     cpb.ioCompletion = 0;
     cpb.ioNamePtr    = 0;
@@ -3214,11 +3308,13 @@ OSErr mm_mac_unmount(short drvrRef, short driveNum)
     return PBControlSync((ParmBlkPtr)&cpb);
 }
 
-short mm_mac_take_orphan(short drvrRef)
+short mm_mac_take_orphan(short drvrRef, void **ptrOut)
 {
     CntrlParam     spb;
     const uint8_t *c;
 
+    if (ptrOut)
+        *ptrOut = (void *)0;
     if (drvrRef == 0)
         return 0;
 
@@ -3230,12 +3326,19 @@ short mm_mac_take_orphan(short drvrRef)
     if (PBStatusSync((ParmBlkPtr)&spb) != noErr)
         return 0;
 
-    /* The driver still answers two longs and the second is still the
-       shadow's, always 0 now.  Not read: a caller that collected it would
-       be collecting a file nothing opens. */
+    /*
+     * BOTH LONGS, out of the one call.  The second used to be the shadow
+     * file of a writable mount and stood at 0 for as long as writing was
+     * parked; it is now the block of memory a RAM-backed volume was
+     * being served out of.  The driver clears both, so a caller that
+     * read only one would throw the other away.
+     */
     c = (const uint8_t *)&spb.csParam[0];
+    if (ptrOut)
+        *ptrOut = (void *)mm_be32(c + 4);
     return (short)(int32_t)mm_be32(c);
 }
+
 
 /*
  * The driver's state block, straight out of its device control entry.

@@ -1577,6 +1577,13 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         button.  Typing over it would be testing the emulator's keyboard
         rather than the panel.
         """
+        # THREE STATES ARE POSSIBLE HERE and one Return handles all of
+        # them.  On a machine with the memory the expansion has already
+        # happened in it and there is no box at all; on one without,
+        # there is first an alert saying WHY a file is being asked for,
+        # and then Standard File.  A Return takes whichever is up, and
+        # goes nowhere on a panel that has no default button.
+        mac.key("Return")
         mac.shot("save-as", settle=1.5)
         mac.key("Return")
         # AS SOON AS POSSIBLE, because the thermometer is the thing this

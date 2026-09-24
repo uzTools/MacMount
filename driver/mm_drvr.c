@@ -407,6 +407,37 @@ static void drvr_park_orphan(MMDriver *st, int16_t refNum)
     mm_log_event(&st->log, "orphanfull", refNum, 0);
 }
 
+/* The same for a block of memory, and for the same reason: DisposePtr is
+   a Memory Manager call and drvr_unmount may be interrupt time. */
+static void drvr_park_orphan_ptr(MMDriver *st, void *p)
+{
+    int i;
+
+    if (p == 0)
+        return;
+    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+        if (st->orphanPtr[i] == 0) {
+            st->orphanPtr[i] = p;
+            return;
+        }
+    }
+    mm_log_event(&st->log, "orphanptr", 0, 0);
+}
+
+static void *drvr_take_orphan_ptr(MMDriver *st)
+{
+    int i;
+
+    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
+        if (st->orphanPtr[i] != 0) {
+            void *p = st->orphanPtr[i];
+            st->orphanPtr[i] = 0;
+            return p;
+        }
+    }
+    return (void *)0;
+}
+
 /*
  * Hand one back and forget it, which is the only way it is ever read: a
  * reference number given out twice is one that gets closed twice, and by
@@ -581,6 +612,33 @@ static void drvr_fill_host_pb(MMMount *mnt, const MMReadRequest *req,
 }
 
 /*
+ * THE VOLUME IN MEMORY, which is the whole of what a RAM-backed mount
+ * does differently.
+ *
+ * No Device Manager, no host disk, no composed offsets: the map over
+ * such a volume is the identity, so firstBlock IS the block, and a read
+ * is a copy.  It cannot fail except by being asked for something outside
+ * the block — which is decision 19's rule, and the reason the length is
+ * carried rather than assumed from the map.
+ *
+ * BlockMove rather than a byte loop: it is a Toolbox call with no memory
+ * management in it, legal at interrupt time, and the one the Memory
+ * Manager itself uses.
+ */
+static MMStatus drvr_read_ram_blocks(void *ctx, uint32_t firstBlock,
+                                     uint32_t count, void *buf)
+{
+    MMMount *mnt = (MMMount *)ctx;
+    uint32_t at    = firstBlock * (uint32_t)mnt->hostBlockSize;
+    uint32_t bytes = count * (uint32_t)mnt->hostBlockSize;
+
+    if (at > mnt->ramBytes || bytes > mnt->ramBytes - at)
+        return kMMErrRange;
+    BlockMove((Ptr)((char *)mnt->ramBase + at), (Ptr)buf, (long)bytes);
+    return kMMOk;
+}
+
+/*
  * The synchronous form, which is still the canonical path and stays live
  * everywhere — decision 14.  Forcing it is a free A/B when a mount
  * misbehaves, and it is the fallback if a host driver turns out not to
@@ -620,7 +678,14 @@ static void drvr_setup_device(MMMount *mnt)
     mnt->dev.ctx         = mnt;
     mnt->dev.blockSize   = mnt->hostBlockSize;
     mnt->dev.blockCount  = mnt->hostBlockCount;
-    mnt->dev.readBlocks  = drvr_read_blocks;
+    /*
+     * ONE QUESTION ABOUT THE MOUNT, not two implementations of a driver
+     * — decision 23.  Everything above this line and everything below it
+     * is the same for both; what differs is where a block comes from,
+     * which is what MMDevice exists to say.
+     */
+    mnt->dev.readBlocks  = mnt->ramBase ? drvr_read_ram_blocks
+                                        : drvr_read_blocks;
     /*
      * Null, always.  Nothing this driver serves is writable, and the way
      * to say so is not to have a way to write.  What a write path needs
@@ -1032,7 +1097,17 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->hostDriveNum   = spec->hostDriveNum;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
-    mnt->asyncReads     = spec->asyncReads;
+    mnt->ramBase        = spec->ramBase;
+    mnt->ramBytes       = spec->ramBytes;
+    /*
+     * A volume in memory is read SYNCHRONOUSLY whatever the caller asked
+     * for, and that is not a restriction being apologised for: the read
+     * is a BlockMove that has already finished by the time it returns, so
+     * there is no completion to wait for and going asynchronous would be
+     * a queue entry and an IODone for nothing.  Decision 14 keeps the
+     * synchronous path canonical anyway.
+     */
+    mnt->asyncReads     = (uint8_t)(spec->ramBase ? 0 : spec->asyncReads);
     mnt->imageRefNum    = spec->imageRefNum;
     mnt->imageVRefNum   = spec->imageVRefNum;
     mnt->imageFileID    = spec->imageFileID;
@@ -1167,6 +1242,12 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      */
     drvr_park_orphan(st, mnt->imageRefNum);
     mnt->imageRefNum    = 0;
+
+    /* And the volume itself, where it was in memory rather than in a
+       file.  Parked and not freed, for the reason above it. */
+    drvr_park_orphan_ptr(st, mnt->ramBase);
+    mnt->ramBase        = (void *)0;
+    mnt->ramBytes       = 0;
 
     /*
      * And the extents, after the drive queue entry is out: nothing can
@@ -1595,12 +1676,19 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
     if (csCode == kMMOrphanRefCode) {
         uint8_t *p = (uint8_t *)&pb->cntrlParam.csParam[0];
 
-        /* Two longs: there is no 16-bit writer in mm_bytes.h and two uses
-           do not earn one.  The second was the shadow file of a writable
-           mount and is always 0 now, kept so that a caller written against
-           either version reads the same two longs. */
+        /*
+         * Two longs: there is no 16-bit writer in mm_bytes.h and two uses
+         * do not earn one.  The second was the shadow file of a writable
+         * mount and stood at 0 for as long as writing was parked; it is
+         * now the BLOCK OF MEMORY a RAM-backed mount was serving, which
+         * needs handing back for exactly the reason the file does and
+         * arrives by the same route rather than by a second Status code.
+         *
+         * The two are independent — a mount has one or the other, never
+         * both — so a caller asks until it has had a zero for each.
+         */
         mm_put_be32(p + 0, (uint32_t)(int32_t)drvr_take_orphan(st));
-        mm_put_be32(p + 4, 0);
+        mm_put_be32(p + 4, (uint32_t)drvr_take_orphan_ptr(st));
         return (short)noErr;
     }
 

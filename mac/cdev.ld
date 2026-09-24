@@ -166,9 +166,25 @@ SECTIONS
      * implementation of it uses.  A cluster at the front of the resource
      * cannot see the middle, so "it is only memcpy" is not an answer.
      *
-     * THE MARGIN IS NOW 865 BYTES, the longest span still being
-     * catalog_extents forward to mm_hfsplus_catalog_find at 31902, and
-     * the resource is 72640.
+     * THE MARGIN IS NOW 283 BYTES, the longest span still being
+     * catalog_extents forward to mm_hfsplus_catalog_find at 32484, and
+     * the resource is 73966.  **That is not room to work in**, and the
+     * next thing that grows mm_mac.o or the tail will not link.
+     *
+     * SHUFFLING IS SPENT, measured rather than assumed: moving
+     * mm_hfsplus.o to the near end of the tail — the single biggest win
+     * available, since that span has been the longest in the resource
+     * for as long as HFS+ has been a host file system — immediately put
+     * mm_detect out of reach of mm_iso9660 and mm_nrg BACKWARDS.  The
+     * layout is balanced in both directions and there is no third place
+     * to take bytes from.
+     *
+     * So the next change here needs the other lever, and it is the one
+     * `OPEN_ITEMS.md` §2.32 has been holding in reserve: a trampoline
+     * island, six bytes of `bra.w` per far call placed midway, which
+     * turns one 32 KB hop into two and takes the ceiling from about
+     * 64 KB to about 96 KB.  It is UNTRIED and wants its own run on the
+     * floor before it is believed.
      *
      * AND THE CEILING, which no layout gets past: everything shared has
      * to be within 32767 of both ends at once, so a -mpcrel code

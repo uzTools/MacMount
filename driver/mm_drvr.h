@@ -315,6 +315,24 @@ typedef struct {
      * is the fallback if a host driver turns out not to honour async.
      */
     uint8_t     asyncReads;
+    /*
+     * THE VOLUME IN MEMORY, when there is no file behind it at all.
+     *
+     * An expanded image may be held in the system heap rather than
+     * written to disk (decision 51), and then every field above about a
+     * host disk means nothing: there is no driver to read through and no
+     * offsets to compose.  A read is a BlockMove out of this.
+     *
+     * NewPtrSys memory, so it is NON-RELOCATABLE and has the driver's
+     * own lifetime — the same allocation the driver's storage is.  A
+     * handle would have to be locked, and a locked handle's master
+     * pointer carries flag bits in its high byte that the Toolbox
+     * compares against a stripped address.
+     *
+     * Null on every mount that has a file, which is almost all of them.
+     */
+    void       *ramBase;
+    uint32_t    ramBytes;
     /* What the medium is: MM_MEDIA_DISC, MM_MEDIA_HARDDISK, or the
        default for everything else.  See above. */
     uint8_t     mediaKind;
@@ -434,6 +452,11 @@ typedef struct {
     /* ---- an asynchronous request in flight ---- */
 
     uint8_t     asyncReads;       /* what the mount was set up with    */
+    /* The volume in memory, or null — see MMMountSpec.  A mount that has
+       one reads through drvr_read_ram_blocks and never touches a host
+       disk. */
+    void       *ramBase;
+    uint32_t    ramBytes;
     uint8_t     busy;             /* a request is outstanding          */
 
     /*
@@ -528,6 +551,13 @@ typedef struct MMDriver {
      * keep the second reference number and lose the first.
      */
     int16_t  orphanRefNum[MM_DRVR_MAX_MOUNTS];
+    /*
+     * And the same for a BLOCK OF MEMORY a mount was serving, parked for
+     * the same reason and collected by the same caller: drvr_unmount may
+     * run at interrupt time, where DisposePtr is exactly as illegal as
+     * the FSClose beside it.  Four bytes a slot.
+     */
+    void    *orphanPtr[MM_DRVR_MAX_MOUNTS];
     /*
      * How many slots mount[] actually has.  Fixed at Open and never
      * changed; every loop in the driver is over this and never over

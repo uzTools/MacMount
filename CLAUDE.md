@@ -266,8 +266,12 @@ one is refused by name, saying to load the sheet.
 
 **Floppy images are the on-ramp, not an extension.** A raw floppy image is
 a single extent; a Disk Copy 4.2 image is a single extent past its header.
-**Do not add a "small image fits in RAM" path** — one extent map for every
-size, or the duplication this design exists to avoid comes back.
+**Do not add a "small image fits in RAM" path FOR READING A FILE** — one
+extent map for every size, or the duplication this design exists to
+avoid comes back. An EXPANSION held in memory is not that (decision 51):
+there is no file to read either way, the map is the identity, and what
+differs is one `MMDevice.readBlocks` rather than a second path through
+the same question.
 
 **NDIF is in scope where it needs no decoder, which is the DART line and
 one thing more.** What Disk Copy 6 writes is chunks: a chunk stored whole
@@ -1354,6 +1358,54 @@ and what tells you when a new situation is the same shape.
     by method in the walk, in the same place and with the same name it
     always was, so a MOUNT of a compressed image is exactly as refused
     as it ever was. **Do not make the driver decode anything.**
+
+51. **Where the expanded bytes go is asked of the machine, and memory is
+    asked first.** Decision 50 put the expansion in a file the user
+    named. That is the right answer when it is the only one; it is not
+    the only one on a machine with room, where writing a floppy's worth
+    of file to disk to mount it back again is work nobody asked for and
+    a file nobody wanted.
+
+    So `NewPtrSys` is tried for the volume's size, and what happens next
+    is decided by whether the heap gives it up — decision 13, asked
+    rather than predicted, because no sum over `FreeMem` answers it as
+    well as trying. It succeeds on a 4 MB System 7 machine and above. It
+    never succeeds at the 1 MB floor, where the System 6 system heap is
+    fixed at boot, and that is the right answer rather than a failure:
+    the panel says so and asks where to put a file, which is the path
+    decision 50 already built and proved.
+
+    *Why the system heap and not Temp Memory.* The bytes have to outlive
+    the PANEL — a cdev is thrown away between visits and a mount is not
+    — so they need the driver's own lifetime, which is exactly what
+    `NewPtrSys` has. A pointer rather than a handle because nothing may
+    move under a driver that is reading from it, and because a locked
+    handle's master pointer carries flag bits in its high byte that the
+    Toolbox does not expect to be compared.
+
+    *What the driver gained is one branch and one number.*
+    `MMDevice.readBlocks` is the whole of the difference — a `BlockMove`
+    instead of a Device Manager call — which is what that abstraction is
+    for, and the same shape decision 23 calls one function asking one
+    question. **284 bytes of `DRVR`**, measured, spent on every machine
+    including the floor that can never use it: decision 36's rule, paid
+    knowingly rather than discovered.
+
+    *The block is PARKED and not freed at unmount*, for the reason the
+    image file already was: `drvr_unmount` may run at interrupt time,
+    where `DisposePtr` is exactly as illegal as the `FSClose` beside it.
+    So it goes into the orphan list the panel already drains, and comes
+    back through the second of the two longs that call has always
+    answered — which used to be the shadow's and stood at zero.
+
+    *And the ROW is the archive*, which is the one row in the panel whose
+    capture was refused. There is nothing else it could name: the volume
+    is in the system heap and in no file. What makes it match its volume
+    is that the mount carries the ARCHIVE's volume reference number and
+    file ID (decision 41's pair), so the panel finds the row by number as
+    it does for every other. Unload and Mount then mean what they say —
+    Mount expands again, because nothing kept the decoded bytes and the
+    archive is the only thing that can produce them.
 
 ## Cutting a release
 

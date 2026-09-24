@@ -2323,13 +2323,31 @@ static void collect_orphans(MMPanel *pan)
 {
     short ref;
     short i;
+    void *ram;
 
-    while ((ref = mm_mac_take_orphan(pan->drvrRef)) != 0) {
-        for (i = 0; i < pan->nRows; i++) {
-            if (pan->row[i].imageRefNum == ref)
-                pan->row[i].imageRefNum = 0;
+    /*
+     * Both, from one call, until neither comes back — the driver hands
+     * over one of each and clears both, so asking for them separately
+     * would discard whichever was not asked for.
+     *
+     * The BLOCK is what a RAM-backed volume was being served out of
+     * (decision 51).  It is freed here rather than by the driver because
+     * drvr_unmount may run at interrupt time, where DisposePtr is as
+     * illegal as the FSClose beside it — so the driver parks both and
+     * whoever can call the Memory Manager collects them.
+     */
+    for (;;) {
+        ref = mm_mac_take_orphan(pan->drvrRef, &ram);
+        if (ref == 0 && ram == 0)
+            break;
+        if (ref != 0) {
+            for (i = 0; i < pan->nRows; i++) {
+                if (pan->row[i].imageRefNum == ref)
+                    pan->row[i].imageRefNum = 0;
+            }
+            (void)mm_mac_close_file(ref);
         }
-        (void)mm_mac_close_file(ref);
+        mm_mac_expand_free_ram(ram);
     }
 }
 
@@ -2945,6 +2963,63 @@ static Boolean expand_stop(DialogPtr dlg)
 }
 
 /*
+ * A ROW FOR A VOLUME THAT IS IN MEMORY, which is the one row in this
+ * panel whose capture was REFUSED.
+ *
+ * Every other row is a file that detected as something mountable.  This
+ * one is the ARCHIVE the user picked — the thing that was refused — and
+ * what is mounted on it came out of a decode.  There is nothing else it
+ * could name: the volume is in the system heap and in no file, so a row
+ * pointing at a file would be pointing at the wrong thing, and a row
+ * pointing at nothing could not be matched to its volume at all.
+ *
+ * WHAT MAKES THE MATCHING WORK is that mm_mac_mount_ram put the
+ * archive's own volume reference number and file ID into the mount
+ * (decision 41's pair), so the panel finds this row for that volume by
+ * number exactly as it does for every other.
+ *
+ * Mount is what the user presses to get it back after unloading, and it
+ * expands again — which is right: nothing kept the decoded bytes, and
+ * the archive is the only thing that can produce them.
+ */
+static MMRow *ram_row(MMPanel *pan, short vRefNum, long dirID,
+                      const unsigned char *name, uint32_t volumeBytes)
+{
+    MMRow *r = row_add(pan);
+
+    if (r == 0)
+        return 0;
+
+    r->vRefNum     = vRefNum;
+    r->dirID       = dirID;
+    pcopy(r->fileName, name, (unsigned char)(sizeof r->fileName - 1));
+    pcopy(r->imageName, pan->cap.name,
+          (unsigned char)(sizeof r->imageName - 1));
+    r->hostVRefNum = pan->cap.hostVRefNum;
+    r->fileID      = pan->cap.fileID;
+    r->kind        = (unsigned char)mm_media_kind(&pan->cap.info);
+    r->lockErr     = mm_mac_lock_image(&pan->cap);
+
+    /*
+     * Said rather than derived, because there is no capture behind it to
+     * describe: what detection has to say about this file is that it is
+     * compressed, which is the one thing the row must NOT say now that
+     * its volume is up.
+     */
+    {
+        Str255 full;
+        Str63  tail;
+
+        pset(full, "Expanded in memory, ");
+        pcatsize(full, volumeBytes);
+        split_line(full, pan->rowWidth, r->typeText, tail);
+        r->infoText[0][0] = 0;
+        r->infoText[1][0] = 0;
+    }
+    return r;
+}
+
+/*
  * A compressed archive, and the way out TAKEN rather than described.
  *
  * The panel used to say "Expand it first: an uncompressed DART mounts",
@@ -2969,7 +3044,7 @@ static Boolean expand_stop(DialogPtr dlg)
  * a different file with it.
  */
 static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
-                            unsigned char *name)
+                            unsigned char *name, Boolean *inRam)
 {
     MMDartHeader   hdr;
     MMReader       rd;
@@ -2986,11 +3061,13 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
     uint32_t       at, avail, take, volumeBytes = 0;
     uint16_t       total = 0;
     MMFormatId     why = pan->cap.info.refused;
+    Boolean        toRam = false;
     MMStatus       st;
     Boolean        isDart = (Boolean)(why == kMMFormatDARTFast
                                       || why == kMMFormatDARTBest);
     Boolean        kept = false;
 
+    *inRam = false;
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return false;
 
@@ -3031,7 +3108,8 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
               "expand it into a disk image and mount that. The image will "
               "be ");
     pcatsize(msg, volumeBytes);
-    pcat(msg, ", and it will take a few minutes.");
+    pcat(msg, ". It is held in memory if there is room, and saved to a "
+              "disk if not.");
 
     GetPort(&save);
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
@@ -3041,19 +3119,7 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
         return false;
     }
 
-    suggest_name(suggested, pan->cap.name);
-    where.h = 60;
-    where.v = 80;
-    /* SHORT, because System 6's put-file box cuts the prompt off rather
-       than wrapping it: "Save the expanded image as:" drew as "Save the
-       expanded image" on a Macintosh Plus, losing the two words that
-       said it was a prompt.  This is shorter than the part that fitted.
-       MACOS-NOTES.md has the same failure in a StaticText. */
-    SFPutFile(where, (ConstStr255Param)"\pSave the image as:",
-              suggested, (DlgHookUPP)0, &reply);
     SetPort(save);
-    if (!reply.good)
-        return false;
 
     /*
      * THE WORKING MEMORY, asked for only now.  Both of these are tens of
@@ -3103,8 +3169,44 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
      * under System 6, used with a directory of zero — the same pair
      * do_load passes to load_file, and for the same reason.
      */
-    st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
-                              reply.fName);
+    /*
+     * MEMORY FIRST, and asked for rather than worked out (decision 13):
+     * the heap either gives up the block or it does not, and no sum over
+     * FreeMem predicts that as well as trying.  At the 1 MB floor it
+     * never does, which is the right answer and not a failure — the
+     * System 6 system heap is fixed at boot.
+     */
+    if (mm_mac_expand_to_ram(&job, volumeBytes) == kMMOk) {
+        toRam = true;
+    } else {
+        /*
+         * And the way it always worked, which is now the fallback: say
+         * WHY the user is being asked for somewhere to put it, because
+         * "save this" out of nowhere reads as a choice they were meant
+         * to have made.
+         */
+        say_c(pan, "There is not enough memory to hold the expanded "
+                   "image, so it has to be saved on a disk first.");
+        suggest_name(suggested, pan->cap.name);
+        where.h = 60;
+        where.v = 80;
+        /* SHORT, because System 6's put-file box cuts the prompt off
+           rather than wrapping it: "Save the expanded image as:" drew as
+           "Save the expanded image" on a Macintosh Plus, losing the two
+           words that said it was a prompt.  This is shorter than the
+           part that fitted.  MACOS-NOTES.md has the same failure in a
+           StaticText. */
+        GetPort(&save);
+        SFPutFile(where, (ConstStr255Param)"\pSave the image as:",
+                  suggested, (DlgHookUPP)0, &reply);
+        SetPort(save);
+        if (!reply.good) {
+            DisposePtr(dart ? (Ptr)dart : (Ptr)image);
+            return false;
+        }
+        st = mm_mac_expand_create(&job, volumeBytes, reply.vRefNum, 0L,
+                                  reply.fName);
+    }
     if (st == kMMOk) {
         st = isDart ? mm_dart_expand_begin(dart, &rd, &hdr, &job.io)
                     : mm_image_expand_begin(image, &job.io);
@@ -3182,6 +3284,64 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
     }
 
     /*
+     * A VOLUME IN MEMORY IS MOUNTED HERE, because there is nothing for
+     * the caller to go and capture: the bytes are in the system heap and
+     * in no file at all.  A file goes back the other way, as a location
+     * the caller loads in the ordinary manner.
+     */
+    if (toRam) {
+        MMRow *r;
+        short  drive = 0, vol = 0;
+        OSErr  err;
+
+        /*
+         * THE DRIVER, OPENED HERE, because nothing else on this path
+         * does: an ordinary load opens it on its way past (decision 41)
+         * and do_mount opens it again before every mount, and a volume
+         * in memory reaches neither — offer_expand mounts it itself.
+         * The first run of this found the panel holding a reference
+         * number of zero and the Control call refusing, which reads as
+         * "the expanded image could not be mounted" and is really "there
+         * is no driver".
+         */
+        err = mm_mac_open_driver(&pan->drvrRef);
+        if (err != noErr) {
+            mm_mac_expand_free_ram(job.ram);
+            pset(msg, "The driver would not open: error ");
+            pcatnum(msg, (long)err);
+            say(pan, msg);
+            return false;
+        }
+
+        r = ram_row(pan, *vRefNum, *dirID, name, volumeBytes);
+        if (r == 0) {
+            mm_mac_expand_free_ram(job.ram);
+            say_c(pan, "No room for another image. Unload one first.");
+            return false;
+        }
+
+        err = mm_mac_mount_ram(job.ram, volumeBytes, &pan->cap,
+                               pan->drvrRef, &pan->spec, &drive, &vol);
+        mm_mac_capture_close(&pan->cap);
+        if (err != noErr) {
+            /*
+             * Nothing took the block, so it is still ours to give back —
+             * the mount is what would have owned it from here on.
+             */
+            mm_mac_expand_free_ram(job.ram);
+            row_remove(pan, (short)(r - pan->row));
+            say_c(pan, "The expanded image could not be mounted.");
+            return false;
+        }
+        r->driveNum = drive;
+        r->volRef   = vol;
+        pan->sel    = (short)(pan->nRows - 1);
+        save_loaded(pan);
+        *inRam = true;
+        return true;
+    }
+
+    /*
      * The archive is finished with, and the caller's next act is to
      * capture the file that came out — with the same MMCapture.
      */
@@ -3219,6 +3379,7 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
      */
     Str63       name;
     Boolean     expanded = false;
+    Boolean     inRam    = false;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return;
@@ -3237,7 +3398,11 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
          * expandable() is false for every refusal a raw image can get.
          */
         if (expandable(pan->cap.info.refused)
-            && offer_expand(pan, &vRefNum, &dirID, name)) {
+            && offer_expand(pan, &vRefNum, &dirID, name, &inRam)) {
+            /* A volume in memory is already mounted and already has its
+               row: there is no file for this loop to go and capture. */
+            if (inRam)
+                return;
             expanded = true;
             continue;
         }

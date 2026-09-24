@@ -621,6 +621,17 @@ OSErr mm_mac_open_driver(short *drvrRefOut);
  * On success *driveOut is the drive queue entry the driver created and
  * *vRefOut is the volume the File Manager mounted on it.
  */
+/*
+ * Mount a volume that is in MEMORY and in no file — an expansion that
+ * never had to be written to disk (decision 51).  The map is the
+ * identity, made by the core; the identity carried is the ARCHIVE's, so
+ * the row the user is looking at is the one this volume belongs to.  See
+ * the definition.
+ */
+OSErr mm_mac_mount_ram(void *ram, uint32_t bytes, MMCapture *cap,
+                       short drvrRef, MMMountSpec *spec,
+                       short *driveOut, short *vRefOut);
+
 OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
                    short drvrRef, Boolean writable,
                    MMMountSpec *spec, short *driveOut, short *vRefOut);
@@ -660,7 +671,17 @@ OSErr mm_mac_close_file(short refNum);
  * not read: a caller that collected it would be closing a file nothing
  * opens.
  */
-short mm_mac_take_orphan(short drvrRef);
+/*
+ * What a torn-down mount left behind: an open file's reference number,
+ * and the block of memory a RAM-backed volume was being served out of.
+ *
+ * BOTH COME BACK FROM ONE CALL because the driver clears both in one —
+ * asking separately would discard whichever was not asked for.  A mount
+ * has one or the other and never both, so one of the two is always
+ * empty.  Asked until the pair is 0 and null.  ptrOut may be null only
+ * where the caller is a diagnostic that is about to discard everything.
+ */
+short mm_mac_take_orphan(short drvrRef, void **ptrOut);
 
 /*
  * The panel's loaded list, into the driver and back out again.

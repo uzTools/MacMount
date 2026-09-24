@@ -59,6 +59,12 @@
  */
 typedef struct {
     MMBlockIO     io;            /* over the destination, for an engine */
+    /*
+     * The destination when it is MEMORY rather than a file, which is
+     * what an expansion tries FIRST (decision 51).  Null for a file, and
+     * exactly one of the two is ever set.
+     */
+    void         *ram;
     short         refNum;        /* the destination, open               */
     short         vRefNum;
     long          dirID;
@@ -95,6 +101,32 @@ typedef struct {
 MMStatus mm_mac_expand_create(MMExpandJob *job, uint32_t volumeBytes,
                               short vRefNum, long dirID,
                               ConstStr255Param name);
+
+/*
+ * The same, into MEMORY, which is what a caller tries before it asks the
+ * user for anywhere to put a file.
+ *
+ * NewPtrSys, and the three reasons are all lifetime.  It is the SYSTEM
+ * heap because the volume has to outlive the panel — a cdev is thrown
+ * away between visits and the mount is not (decision 41's lifetime, and
+ * the driver's own storage is the same allocation).  It is a POINTER and
+ * not a handle because a locked handle's master pointer carries flag
+ * bits the Toolbox does not expect to compare, and because nothing may
+ * move under a driver that is reading from it.  And it is freed by
+ * whoever collects the driver's orphans, because drvr_unmount may run at
+ * interrupt time where DisposePtr is as illegal as FSClose.
+ *
+ * kMMErrNoSpace when the heap will not give it, which is the ordinary
+ * answer at the 1 MB floor and is not an error: the caller falls back to
+ * asking where to put a file.
+ */
+MMStatus mm_mac_expand_to_ram(MMExpandJob *job, uint32_t volumeBytes);
+
+/*
+ * Give back a block that was handed to a mount and is now orphaned, or
+ * one an expansion allocated and then could not use.  Null is a no-op.
+ */
+void mm_mac_expand_free_ram(void *p);
 
 /*
  * Close the destination.

@@ -332,48 +332,39 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.32 The panel has 1827 bytes of addressing range and no layout left
+### 2.32 The panel has 283 bytes of addressing range and needs the island
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
 68000 addresses everything as a signed 16-bit displacement from the
 program counter, so what is scarce is how far any instruction is from
-what it names. 32767 is the whole of it. `mac/cdev.ld` carries the
-arithmetic and the measuring recipe; the number today is **30940 bytes
-used, 1827 left**, and it is the same on both panels because the drag
-sender sits in front of every long span.
+what it names.  32767 is the whole of it.  `mac/cdev.ld` carries the
+arithmetic and the measuring recipe; the number today is **32484 used,
+283 left**, and the resource is 73966 bytes.
 
-**What has just been spent is the last of the shuffling.** Moving
-mm_dart and mm_macbinary behind mm_mac took the margin from 823 to 1827
-and left the three longest spans at 30940, 30902 and 30870 — within
-seventy bytes of each other. A balanced layout is one where no further
-move helps, and this is now one.
+**SHUFFLING IS SPENT, and that is now measured rather than asserted.**
+The longest span has been `catalog_extents` in `mm_mac` reaching
+`mm_hfsplus_catalog_find` in the tail for as long as HFS+ has been a
+host file system, so moving `mm_hfsplus.o` to the near end of the tail
+is the single biggest move available.  It was tried: it immediately put
+`mm_detect` out of reach of `mm_iso9660` and `mm_nrg` BACKWARDS.  The
+layout is balanced in both directions and there is no third place to
+take bytes from.
 
-**What it fails as** is a link that stops, naming the two symbols too
-far apart — the good kind of limit, and the reason this is an item
-rather than a hazard. What is NOT good is meeting it while doing
-something else: the build fails on whatever landed last, which is
-usually not what is at fault.
+**So the next change needs the other lever**, and it is the one this
+entry has held in reserve from the start: a **trampoline island**, six
+bytes of `bra.w` per far call placed midway, so one 32 KB hop becomes
+two and the resource's ceiling goes from about 64 KB to about 96 KB.  It
+is UNTRIED.  An extra branch on the detection path is cheap; a wrong
+island is a panel that jumps into the middle of something, so it wants
+its own run on the floor before it is believed.
 
-Two things would close it, and the first is the one to reach for:
-
-**Take code out of the span.** Only the bytes between the two ends buy
-anything, which is a much smaller set than the resource: `mm_mac.o`
-10238, `mm_cue.o` 4518, `mm_detect.o` 4292, the merged string pool 3694,
-`mm_btree.o` 2154, `mm_compose.o` 1852, `mm_nrg.o` 1560. Shrinking
-`mac/mm_cdev.c`, which is the biggest object in the resource, buys
-**nothing** — it is in front of the span. Neither does the drag sender.
-That is the non-obvious half and the reason this is written down.
-
-**Or stop needing the far reference**, which has worked twice —
-`mm_build_map_forked` (decision 48's link failure) and the icon blob
-moving to a section of its own. The general form of it is UNTRIED and is
-the answer if the ceiling has to move rather than be lived under: a
-trampoline island, six bytes of `bra.w` per far call placed midway, so
-one 32 KB hop becomes two and the resource's ceiling goes from about
-64 KB to about 96 KB. Nothing here needs it yet, and it would want its
-own run on the floor before it is believed — an extra branch on the
-detection path is cheap, and a wrong island is a panel that jumps into
-the middle of something.
+**What still buys margin without it**, in the order it is worth trying:
+take code out of the SPAN, which is a much smaller set than the resource
+— only the bytes between `catalog_extents` and the tail count, so
+shrinking `mac/mm_cdev.c` buys nothing because it is in front of it; or
+stop needing the far reference, which has now worked four times
+(`mm_build_map_forked`, the icon blob, `CSWTCH.206`, and the identity
+map moving behind `mm_mac_mount_ram`).
 
 ### 2.29 There is no real rip that declares a PREGAP to check against
 
