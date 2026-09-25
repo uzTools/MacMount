@@ -704,21 +704,15 @@ def adc_encode(data):
     return bytes(out)
 
 
-def build_ndif_adc(name, raw):
-    """An NDIF whose compressed chunks are REALLY compressed, with ADC.
+def adc_entries(raw):
+    """The chunk table and data fork of an ADC-compressed NDIF.
 
-    build_ndif's `kinds` makes the refusal fixture by relabelling a raw
-    chunk, which is all a refusal needs and is useless for anything else:
-    the bytes behind the label are not ADC and never were.  This one is
-    the same file with the bytes to match, so it can be expanded and the
-    result compared against the volume it was built from.
-
-    A chunk is left STORED where ADC would not shrink it, which is what a
-    real encoder does and what keeps both branches of the walk live.
-    """
-    chunks = ndif_chunks(raw)
+    Split out of build_ndif_adc so the SEGMENTED variant can use exactly
+    the same table and fork and then cut the fork up, which is what a
+    real segmented image is: the offsets stay offsets into the whole
+    stream, and only the stream is divided."""
     entries, fork = [], bytearray()
-    for start, kind, span in chunks:
+    for start, kind, span in ndif_chunks(raw):
         if kind == NDIF_FILL:
             entries.append((NDIF_FILL, start, span, 0, 0))
             continue
@@ -731,7 +725,40 @@ def build_ndif_adc(name, raw):
         else:
             fork += piece
             entries.append((NDIF_STORED, start, span, at, len(piece)))
+    return entries, fork
 
+
+def adc_bcem(name, raw, entries, fork_len, segmented=False):
+    """The 'bcem' for those entries."""
+    total = len(raw) // 512
+    bcem = bytearray(128)
+    struct.pack_into(">HH", bcem, 0, 0x000C if segmented else 0x000A, 0)
+    nb = name.encode("mac_roman")[:63]
+    bcem[4] = len(nb)
+    bcem[5:5 + len(nb)] = nb
+    struct.pack_into(">I", bcem, 68, total)
+    struct.pack_into(">I", bcem, 124, len(entries) + 1)
+    for kind, start, span, at, ln in entries:
+        bcem += struct.pack(">III", (start << 8) | kind, at, ln)
+    bcem += struct.pack(">III", (total << 8) | NDIF_END, fork_len, 0)
+    if segmented:
+        struct.pack_into(">I", bcem, 0x54, 1)
+    return bytes(bcem)
+
+
+def build_ndif_adc(name, raw):
+    """An NDIF whose compressed chunks are REALLY compressed, with ADC.
+
+    build_ndif's `kinds` makes the refusal fixture by relabelling a raw
+    chunk, which is all a refusal needs and is useless for anything else:
+    the bytes behind the label are not ADC and never were.  This one is
+    the same file with the bytes to match, so it can be expanded and the
+    result compared against the volume it was built from.
+
+    A chunk is left STORED where ADC would not shrink it, which is what a
+    real encoder does and what keeps both branches of the walk live.
+    """
+    entries, fork = adc_entries(raw)
     total = len(raw) // 512
     bcem = bytearray(128)
     struct.pack_into(">HH", bcem, 0, 0x000A, 0)
@@ -766,7 +793,8 @@ def build_bcm_hash(number, count, ident, checksum=0x01020304):
             + struct.pack(">I", checksum))
 
 
-def build_ndif_segments(name, raw, nsegs, ident, chunks=None):
+def build_ndif_segments(name, raw, nsegs, ident, chunks=None,
+                        adc=False):
     """One NDIF, cut into nsegs files the way Disk Copy 6 cuts one.
 
     WHAT MAKES THIS FIXTURE WORTH ANYTHING is that the cutting is the
@@ -786,9 +814,22 @@ def build_ndif_segments(name, raw, nsegs, ident, chunks=None):
     make a fixture that passes without ever exercising that, which is
     decision 24: a green result that could not have gone red.
     """
-    if chunks is None:
-        chunks = ndif_chunks(raw)
-    bcem, fork = build_bcem(name, raw, chunks)
+    if adc:
+        # THE SAME CUTTING, over a COMPRESSED fork.  Every segmented
+        # image anybody published is compressed (ARCHAEOLOGY.md), so
+        # this is the combination a user meets and the uncompressed one
+        # above is the artefact.  Only the fork's contents differ:
+        # everything below — the cuts, the 'bcm#', the types, the two
+        # bytes a segmented 'bcem' differs in — is shared, which is what
+        # makes the pair a test of compression rather than of two
+        # builders.
+        entries, forkb = adc_entries(raw)
+        bcem = adc_bcem(name, raw, entries, len(forkb))
+        fork = bytes(forkb)
+    else:
+        if chunks is None:
+            chunks = ndif_chunks(raw)
+        bcem, fork = build_bcem(name, raw, chunks)
 
     # The two bytes a real segmented image differs from its twin in: a
     # version of 12 rather than 11, and a flag at 0x54.  Neither is read
@@ -2286,6 +2327,17 @@ def main():
         # can be expanded, and what comes out is hfs_800k.img.
         write(out_dir, "ndif_800k_adc.bin",
               build_ndif_adc("Disk Copy 6 Image", raw800))
+
+        # A COMPRESSED segmented set -- `adc=True` above -- is NOT
+        # written, and the reason is worth keeping because it is a
+        # property of the fixture rather than of the code.  hfs_800k.img
+        # is nearly empty, so ADC takes its whole fork to 667 bytes; cut
+        # into three that is 260 bytes in segment 1, and a MacBinary
+        # whose DATA FORK is under one 512-byte block is not an image at
+        # all (detect_ready).  Real segments are megabytes.  What this
+        # would need is a source volume with incompressible content in
+        # it, and what it would VERIFY is the one path nothing else
+        # reaches -- see OPEN_ITEMS.md.
 
         # A SELF-MOUNTING IMAGE of the same volume: the same chunk table,
         # the same data fork, inside the resource fork of a 68K

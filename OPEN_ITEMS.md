@@ -121,6 +121,39 @@ anybody noticing.
   is what a census needs and what whoever writes the next codec needs
   first.
 
+### 2.36 A compressed SEGMENTED image has never been expanded on a machine
+
+Every segmented image anybody published is compressed
+(`ARCHAEOLOGY.md`), so before the panel could expand one the
+combination could not arise: such a set was refused by method whether or
+not it was cut up.  It arises now, and it is the one path in the
+expansion that nothing has run.
+
+**The code is right as far as inspection goes.**  A segmented image's
+chunk table holds offsets into all of its data forks end to end
+(decision 47), so the scan has to read the CONCATENATION and not the
+first file — `mm_mac_image_scan` asks `mm_mac_segments_reader` first and
+falls back to the capture's reader, which is what it did unconditionally
+until this was noticed.  Reading the wrong one fails rather than lying,
+because every read is bounded, but it fails saying the block map could
+not be read, which is not what is wrong.
+
+**What stopped it being verified is the FIXTURE and not the code.**
+`tools/make_fixtures.py` will build one — `build_ndif_segments(...,
+adc=True)` — and what comes out is degenerate: `hfs_800k.img` is nearly
+empty, so ADC takes its whole fork to 667 bytes, and cut into three that
+is 260 bytes in segment 1.  A MacBinary whose data fork is under one
+512-byte block is not an image at all (`detect_ready`), so detection
+never reaches the segment logic.  Measured: 260 and 371 are refused,
+667 is not.
+
+*Two ways to close it, and the first is better.*  Fetch one of Apple's
+five real segmented sets — `ARCHAEOLOGY.md` names them and
+`tools/get_real_samples.py` is where a URL and a SHA-256 would go — and
+run `panel.py --expand --segment`.  Or build a source volume with
+incompressible content in it, so that a synthetic set has segments a
+real size, which is also what `fixtures/real` exists to avoid needing.
+
 - **CD image containers authored elsewhere** — `.cdi`, `.mdf`/`.mds`,
   `.ccd`/`.sub`. Each is a proprietary descriptor beside sectors we could
   otherwise describe.

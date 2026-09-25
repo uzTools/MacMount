@@ -338,7 +338,22 @@ MMStatus mm_mac_image_scan(MMCapture *cap, MMMacWork *work,
     if (!cap || !work || !x)
         return kMMErrParam;
 
-    mm_mac_reader(cap, &reader);
+    /*
+     * THE CONCATENATION WHERE THERE IS ONE, and that is not a detail: a
+     * segmented image's chunk table holds offsets into all of its data
+     * forks end to end (decision 47), so scanning it against the first
+     * file alone reads the wrong bytes the moment a chunk starts past
+     * that file's end.  It fails rather than lying — the reader bounds
+     * every read — but it fails saying the block map could not be read,
+     * which is not what is wrong.
+     *
+     * This became reachable with the expansion.  Every segmented set
+     * anybody published is compressed (ARCHAEOLOGY.md), so before there
+     * was anything to expand they were all refused by method and the
+     * combination could not arise.
+     */
+    if (!mm_mac_segments_reader(work, &reader))
+        mm_mac_reader(cap, &reader);
 
     if (cap->info.refused == kMMFormatNDIFCompressed
         && !cap->info.ndifMapInDataFork) {
