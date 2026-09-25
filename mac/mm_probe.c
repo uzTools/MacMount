@@ -597,8 +597,6 @@ static void mount_all_drives(void)
     ParamBlockRec pb;
 
     for (d = (DrvQEl *)q->qHead; d != 0; d = (DrvQEl *)d->qLink) {
-        OSErr err;
-
         pb.volumeParam.ioCompletion = 0;
         pb.volumeParam.ioNamePtr    = 0;
         pb.volumeParam.ioVRefNum    = d->dQDrive;
@@ -624,7 +622,10 @@ static void mount_all_drives(void)
 static VCB *await_volume(const unsigned char *name, const unsigned char *file,
                          short skip, long ticks)
 {
-    long deadline = TickCount() + ticks;
+    /* TickCount is unsigned, so the deadline is too: comparing the two as
+       different signednesses is a warning and, on a machine left up long
+       enough to wrap, a wrong answer. */
+    unsigned long deadline = TickCount() + (unsigned long)ticks;
 
     for (;;) {
         VCB *v;
