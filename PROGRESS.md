@@ -4897,3 +4897,260 @@ coordinates measured off photographs. Every `system != "6"` branch became
 `system not in PRE7`: 4.1 and 6.0.8 agree about Standard File, the Trash
 and the Apple menu, and a test against one of them was a test against
 both the moment 4.1 stopped being a tier for the drag sender alone.
+
+## M106 — the two chunk codecs, measured, and nothing calls them
+
+`src/mm_adc.c`, `src/mm_inflate.c`, `src/mm_codec.c`. A compressed NDIF
+or UDIF needs a decoder before the map can say anything about its bytes,
+and this milestone exists to answer what carrying one costs before
+anything depends on the answer.
+
+**ADC** is the codec in every compressed NDIF chunk in the corpus and
+one of six a UDIF may name; its provenance is a published description
+and not a copyleft implementation. **Deflate** is written from RFC 1951
+and RFC 1950 in `puff.c`'s shape rather than taken from the sibling,
+which routes these chunks through a vendored zlib: a full zlib is an
+order of magnitude past the panel's addressing range, and this
+repository vendors nobody's bytes. Both stream in and out, so no chunk
+is bounded by a buffer sized in advance, and both obey decision 19 — the
+declared length is produced to the byte or the chunk is refused.
+
+**Checked by** nine real chunks against nine independent oracles, no
+disagreements and the input consumed exactly in every one: eight zlib
+chunks out of `RealZoomosx12.dmg`, 22 to 149012 bytes in, against
+Python's zlib, and `NetBootDriveUnmount1.1`'s one ADC chunk against an
+independent Python ADC. `fixtures/real` is not committed, so what
+`tests/unit_codec.c` asserts on a clean checkout is smaller and does not
+drift: three real zlib streams, one per block type, whose expansions are
+rules the test recomputes in C; a hand-built ADC stream exercising all
+three codes and an overlapping run; and both codecs truncated at every
+length, where the verdict is never a short answer.
+
+**Cost, on m68k at `-Os`:** 3280 bytes for the pair. **And the shipping
+program is byte for byte what it was**, both panels and the driver,
+confirmed against a build of `main` — nothing in `mac/` names any of it
+and `--gc-sections` drops the lot.
+
+## M107 — a compressed DART is offered a way out, and the row repoints
+
+Decision 50. The panel said "Expand it first: an uncompressed DART
+mounts" — true, naming no product, and leaving the user holding a file
+and a sentence. Now it does it: the user says where the image goes, and
+what they get is the volume they asked for.
+
+**DART first on purpose**, because its two codecs were already written
+and measured, so this proves the WALK rather than a codec — the offer,
+the Save box, the File Manager work, the thermometer, and a mount of a
+file that did not exist when the run started.
+
+**The row repoints.** What lands in the list is the IMAGE and not the
+archive, which is what makes it an ordinary row that can be captured,
+mounted and unloaded; a row naming the archive would re-expand a floppy
+every time it was touched.
+
+**Not the shadow**, which is where `PARKED.md` §2.33 assumed this would
+land. An expansion wants none of a shadow's bitmap or fingerprint, and
+writing a file the user named engages none of decision 28.
+`mac/mm_expand.c` is 832 bytes.
+
+**Checked by** a run on System 6.0.8, on a Macintosh Plus at 1 MB, on
+both codecs: `AUX301_ReadMe_MacSE.dart` (LZH) expanded and mounted as
+`Read Me`, 5 items, 546K in disk; `Studio8_Program.dart` (RLE) mounted
+as the Studio 8 program disk, 779K in disk, with the application's own
+`BNDL` icons drawn. The
+thermometer was photographed at a quarter of a second — at two seconds
+the whole 800K was already done. And `fixtures/dart_800k_fast.dart` is a
+real RLE archive of `hfs_800k.img`, so `ci.sh` covers the walk, which it
+could not while both expansion tests were gated on `fixtures/real`.
+
+Three things the machine decided: `PBAllocContig` cannot be called from
+a cdev, so the preallocation is one `PBAllocate`; the thermometer's
+arithmetic is unsigned, because `__udivsi3` is the only division helper
+the core provides; and System 6's put-file box cuts a prompt off rather
+than wrapping it.
+
+## M108 — NDIF and UDIF expand too, and the alert was the known one
+
+**One walk, two consumers.** `mm_ndif_parse` and `mm_udif_parse` gained
+an `MMChunkSink`, and a walk given one reports a chunk instead of
+appending an extent. That is the only behavioural difference: a caller
+with no sink gets the old refusal by method, unchanged, so nothing about
+a MOUNT moved and `.MacMount` is byte for byte what it was.
+
+**The codecs stream their input, and that was measured rather than
+preferred:** the largest compressed chunk in `RealZoomosx12.dmg` is
+149012 bytes, and a Macintosh Plus at 1 MB has nowhere to put it. Both
+read strictly forward, so a 2 KB window refilled from the file serves
+either.
+
+**The layout is the interesting half** and `mac/cdev.ld` records it.
+Scanning a container names the two parsers, at the far end of the code
+resource; stepping through chunks names the two codecs, at the near end.
+No single object can reach both — so `src/mm_image_scan.c` and
+`src/mm_image_expand.c` are two files with no call between them.
+
+**Checked by** System 6.0.8 at 1 MB: the UDZO image expands, mounts, the
+row repoints, and the file the Macintosh wrote — read back off the
+emulator's disk with hfsutils — is byte for byte `hfs_800k.img`.
+
+**And the alert that was left unexplained is explained**, which is what
+`9b2f0ff` closed. A System 6 Finder meeting a read-only volume with no
+Desktop file alerts and puts it away; an expanded image is a hand-made
+image and has none, and running the ORDINARY path with `--no-prime`
+reproduces it exactly. Four hypotheses were ruled out by measurement
+first — wrong bytes, fragmentation, the auto-mount's context, and the
+file's type and creator — and **MMProbe settled the one thing that had
+been inferred**, run on the very file the Macintosh had just written:
+one host run, one composed extent, map agrees with the disk, and the
+file read back through the mounted volume. The type and creator are
+stamped now anyway, `BINA` rather than Disk Copy's `dImg`, because what
+comes out is a raw image and claiming otherwise would be false.
+
+## M109 — the expansion goes into memory where there is room
+
+Decision 51. Writing a floppy's worth of file to disk to mount it back
+again is work nobody asked for, on a machine with room to skip it.
+
+`NewPtrSys` for the volume's size, and what happens next is decided by
+whether the heap gives it up — asked rather than predicted (decision
+13). The system heap and not Temp Memory because the bytes must outlive
+the PANEL; a pointer and not a handle because nothing may move under a
+driver reading from it.
+
+**What the driver gained is one branch:** `MMDevice.readBlocks` becomes
+a `BlockMove` instead of a Device Manager call. **284 bytes of `DRVR`**,
+8012 to 8296, spent on every machine including the floor that can never
+use it. The block is parked and not freed at unmount, for the reason the
+image file already was, and comes back through the second of the two
+longs that call has always answered — which used to be the shadow's and
+stood at zero.
+
+**And the row is the archive**, the one row whose capture was refused:
+the volume is in the system heap and in no file, so the mount carries
+the archive's volume reference number and file ID and the panel matches
+row to volume by number as it does for every other.
+
+**Checked by** both tiers. System 7.0.1 at 4 MB: nothing written to
+disk, no Standard File box, the row reads `A Test.img / Expanded in
+memory, 800K` with `Test Volume` on the desktop. System 6.0.8 at 1 MB:
+the memory is refused, the panel says so, and the file route runs
+unchanged.
+
+**One real defect this found:** the first System 7 run could not mount
+the expanded image and the driver's log was EMPTY — which is what said
+it. Nothing had opened `.MacMount`, because a volume in memory reaches
+neither of the two places that open it.
+
+**And the margin it spent was bought back without a layout.** Retro68
+puts a MacsBug name after every function, interleaved with the code, so
+every one between the two ends of a span is inside it — 6098 bytes here.
+Discarding all but `mm_cdev.o` and `mm_drag.o` took the panel from 283
+bytes of addressing margin to 1909, on a line worth stating: **names are
+kept where a crash is diagnosed on the MACHINE and dropped where it is
+diagnosed on Linux.** The driver is untouched and keeps every name it
+had, byte for byte identical with and without the change.
+
+## M110 — UDIF's other codec, and a refusal before anything is decoded
+
+**ADC-in-a-UDIF was a case label nothing ever took** — every compressed
+`.dmg` anybody publishes is UDZO. `fixtures/udif_udco_800k.dmg` is that
+path with bytes behind it, and mutating one byte of it turns exactly one
+check red. The answer to "what else is there" is measured rather than
+guessed: 2460 compressed NDIF chunks across seven real images and every
+one is ADC, DART's three methods are all done, and nothing here has ever
+met a bzip2, LZFSE or LZMA UDIF — all of which belong to a later era
+than the last file system this program can present.
+
+**And a compressed image is now refused for what is INSIDE it, before
+it is expanded.** `RealZoomosx12.dmg` decodes completely and holds an
+HFS Plus volume, which is out of scope inside an image; until now the
+panel expanded it — minutes, and a floppy's worth of disk or memory —
+and then said "Not a recognised disk image", the one thing that file
+demonstrably is not. It now says so before the offer box and before
+anything is allocated.
+
+Two halves. The first is a one-line fact that was being thrown away:
+`mm_hfs_parse_mdb` has recognised an HFS+ signature for as long as there
+has been a host-volume check, and `mm_detect` never read it — which also
+fixes the plain load of a raw HFS+ image. The second is **a reader over
+the expansion**: the real detector runs over an `MMReader` whose `read`
+runs the chunk walk again and discards everything outside the window, so
+there is no second opinion about file systems and no seam between two
+answers for a wrong refusal to live in. A verdict it cannot NAME is not
+a refusal — only a positive identification stops the offer.
+
+**Checked by** `RealZoomosx12.dmg` refused by name on System 7 before
+the offer; and one gap closed on the way — a chunked expansion had only
+ever run on System 7, and `MMImageExpand` is 74 KB, so
+`udif_udzo_800k.dmg` was expanded and mounted at the 1 MB floor.
+
+## M111 — the sweep: every tier re-run, and the floor still grants eight
+
+The driver grew, the panel grew a great deal, and the cdev's layout
+changed under all of it, so every tier was re-run on this branch's
+binaries rather than assumed.
+
+**The capacity is the one that mattered**, and it is the one decision 34
+demands: `MMDriver` gained a pointer and a length per mount slot and an
+orphan pointer per slot. The floor still answers **eight slots at Open**
+and still mounts four volumes at once — four images, four `Test Volume`s
+on one 1 MB desktop.
+
+**Passed:** System 4.1 at 512 KB dragged onto the panel and mounted,
+three slots at Open; System 6.0.8 at 1 MB filled to four, and expanded
+both a DART and a UDZO to a file; System 7.0.1 expanded into memory;
+System 7.5.3 loaded, mounted and opened its volume; Mac OS 8.1 the same
+through `tools/bii`.
+
+**Mac OS 9.2.2 is NOT verified for this work, and the reason is the
+host.** Three runs gave three different failures, and the same harness
+on `main` fails too, in a fourth way — the load average was 9.3
+throughout and the emulator's boot had stretched past the harness's
+settling times. `VERIFIED.md` says what to re-run and on what kind of
+machine, rather than glossing it.
+
+## M112 — a compressed image in three files, gathered, expanded, mounted
+
+Every segmented image anybody published is compressed, so until the
+panel could expand one this combination could not arise — and it was the
+last path in the expansion that nothing had run.
+
+**`mm_mac_image_scan` read the first file's data fork unconditionally.**
+A segmented image's chunk table holds offsets into all of its data forks
+end to end (decision 47), so scanning one that way reads the wrong bytes
+the moment a chunk starts past segment 1. It asks
+`mm_mac_segments_reader` first now.
+
+**The fixture had to be made to be a disk image at all**, which is what
+stopped this for eighty milestones: `hfs_800k.img` is nearly empty, so
+ADC takes its whole fork to 667 bytes and segment 1 of three is 260 —
+under one 512-byte block, which is not an image, so detection never
+reached the segment logic. Eight kilobytes of a linear congruential
+sequence now go into the volume's FREE SPACE, and the segments come out
+3035, 2998 and 2959 bytes. A sequence rather than random bytes because
+the fixture is reproducible byte for byte and the test recomputes the
+same rule in C.
+
+**Segment 1 was refused for the wrong reason.** The walk meets the codec
+chunk before it notices the stream is short, so it said "compressed" —
+and a caller gathers a set only when told the stream is truncated, so
+the other segments were never fetched. The end marker's offset field is
+the table's own statement of how long the data fork is, and a stream
+shorter than that is not the whole image whatever its chunks say.
+
+**And the machine found a lifetime defect.** The panel gave the
+gathering workspace back the moment the second capture returned. A mount
+does not miss it; an expansion does, and fell back to segment 1 alone.
+It is freed at `closeDev` instead and EMPTIED by every capture, which is
+the half that matters — kept without that, one image's set would
+describe the next image's capture.
+
+**Checked by** System 6.0.8 at 1 MB: the panel gathers the set by its
+`bcm#`, decodes 38 chunks of ADC out of the concatenation of three data
+forks, writes the image the user names and mounts it — and the 819200
+bytes the Macintosh wrote, read back with hfsutils, are byte for byte
+the volume the fixture was built from. **And Apple's own set**, on the
+host because 5.6 MB of fork is not a floppy: `AppleShare_Client_3.8` is
+the one folder on the mirror holding an image BOTH ways, so the oracle
+is the same image never cut up, and both expand to 9901056 identical
+bytes.

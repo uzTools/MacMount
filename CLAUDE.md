@@ -237,16 +237,15 @@ exactly as it does for a CD sector's ECC. No new code below detection,
 and the driver is unchanged byte for byte. A block that is compressed
 cannot be addressed at any price: the byte is not in the file until
 something decodes it, the map has no decode step, and the buffer a
-decoder needs cannot be allocated in driver context. Expanding to a
-scratch file was considered and refused — it is persistent state
-outliving a panel that remembers nothing (decision 28), and unpacking an
-archive is **MacExtract**'s job, not this program's. *The engine for that
-expansion exists and is PARKED with the shadow file it writes into
-(`PARKED.md` §2.33) — both of DART's methods, ours and owing no copyleft
-decoder anything. The refusal above is what ships, nothing calls it, and
-the `DRVR` is byte for byte unchanged. It is not a decision reversed
-— do not wire it up without reversing decision 28 first, and do not
-delete it as contradicting this paragraph.*
+decoder needs cannot be allocated in driver context. *What expands one
+is the PANEL — into memory, or into a file the user named, and the mount
+is then of what came out (decisions 50 and 51). Both of DART's methods
+are ours and owe no copyleft decoder anything. The refusal above is what
+the DRIVER does and it is unchanged, byte for byte: decoding happens
+once, at the panel, in application context. Decision 28 is not engaged,
+because a file the user named is a Save As rather than state the panel
+remembers — and unpacking an archive that is not a disk image is still
+**MacExtract**'s job, not this program's.*
 
 A **mixed-mode disc** is in scope as its data track, and the way in is the
 `.cue` sheet: the user picks it, it names its image, and it says where the
@@ -1348,8 +1347,9 @@ and what tells you when a new situation is the same shape.
     driver reaches any of it — and the working memory is asked for with
     `NewPtr` only when a user says yes to the box, in the application
     heap, given straight back (decision 38's shape, decision 42's rule).
-    The panel grew from 61850 bytes to 72640 and its addressing margin
-    fell from 1827 to 865.
+    The panel grew from 61850 bytes, and what it spends is addressing
+    margin rather than heap — `OPEN_ITEMS.md` §2.32 carries both figures,
+    because both move and this file does not track state.
 
     *And the LINE is still DART's*, which is the one thing that does not
     move: whether the volume's bytes are in the file, or are known

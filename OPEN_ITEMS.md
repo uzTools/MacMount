@@ -332,7 +332,7 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
-### 2.32 The panel has 1909 bytes of addressing range
+### 2.32 The panel is near the end of its addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
 68000 addresses everything as a signed 16-bit displacement from the
