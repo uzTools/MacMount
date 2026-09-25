@@ -52,7 +52,33 @@ def both16(v, msb=None):
     return struct.pack("<H", v) + struct.pack(">H", msb)
 
 
-def dir_record(lba, length, flags, name):
+def apple_aa(ftype, creator, flags=0x0000):
+    """Apple's `AA` System Use entry: the type and creator of a file on a
+    disc mastered for a Macintosh.
+
+    The layout is copied off a real disc rather than reasoned about --
+    Let's Explore The Farm (Windows/Macintosh), THE_FARM.ISO, whose
+    AUTORUN.INF carries
+
+        41 41 0e 02 54 45 58 54 4c 4d 41 4e 41 00
+        'A' 'A'  14  v2   "TEXT"      "LMAN"   flags
+
+    -- signature, entry length, a version of 2, then four bytes of type,
+    four of creator and two of Finder flags.  That is fourteen and it
+    agrees with the length byte, which is what says there is no
+    system-use ID byte in version 2: assuming one is what makes every
+    field come out shifted by one and still plausible.
+    """
+    e = bytearray(b"AA")
+    e += bytes([14, 2])
+    e += ftype
+    e += creator
+    e += bytes([(flags >> 8) & 0xFF, flags & 0xFF])
+    assert len(e) == 14
+    return bytes(e)
+
+
+def dir_record(lba, length, flags, name, sysuse=b""):
     """A directory record.  Records are padded to an even length, which is
     where the odd-offset reads that break a struct overlay come from."""
     name = name if isinstance(name, bytes) else name.encode("ascii")
@@ -67,6 +93,12 @@ def dir_record(lba, length, flags, name):
     rec += both16(1)                     # volume sequence number
     rec += bytes([len(name)])
     rec += name
+    # The System Use area begins at the next EVEN offset after the name,
+    # which is what this padding byte is for: it is not there to make the
+    # record even, it is there to align whatever may follow it.
+    if len(rec) % 2:
+        rec += b"\x00"
+    rec += sysuse
     if len(rec) % 2:
         rec += b"\x00"
     rec[0] = len(rec)
@@ -108,6 +140,82 @@ def path_table(root_lba, big):
     return bytes(rec)
 
 
+def path_table_multi(entries, big):
+    """A path table with more than the root in it.
+
+    `entries` is [(lba, parent, name)] and the ORDER is part of the
+    format rather than a convenience: the parent a record carries is the
+    one-based index of its parent in this very table, so the root has to
+    be first and every directory has to follow the one that holds it.
+    """
+    out = bytearray()
+    for lba, parent, name in entries:
+        rec, l, par = path_table_record(lba, parent, name)
+        rec = bytearray(rec)
+        struct.pack_into(">I" if big else "<I", rec, 2, l)
+        struct.pack_into(">H" if big else "<H", rec, 6, par)
+        out += rec
+    return bytes(out)
+
+
+def build_iso_nested(volume_id, root_files, dir_name, dir_files):
+    """An ISO 9660 volume with a directory in it, which is the one thing
+    every other ISO fixture here has never had.
+
+    They are all built by build_iso, whose path table describes a volume
+    whose only directory is the root -- so nothing on this machine has
+    ever made a reader WALK INTO anything, and what a Finder asks for
+    when it opens a folder on a foreign volume was unmeasured because
+    there was no folder to open.
+    """
+    lpt_lba = 18
+    mpt_lba = 19
+    root_lba = 20
+    sub_lba = 21
+    data_lba = 22
+
+    dname = dir_name if isinstance(dir_name, bytes) else dir_name.encode()
+
+    root = bytearray()
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x00")   # "."
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x01")   # ".."
+    root += dir_record(sub_lba, SECTOR, 0x02, dname)
+
+    lba = data_lba
+    for name, content in root_files:
+        root += dir_record(lba, len(content), 0x00, name)
+        lba += (len(content) + SECTOR - 1) // SECTOR
+
+    sub = bytearray()
+    sub += dir_record(sub_lba, SECTOR, 0x02, b"\x00")     # "."
+    sub += dir_record(root_lba, SECTOR, 0x02, b"\x01")    # ".." -- the root
+    for name, content in dir_files:
+        sub += dir_record(lba, len(content), 0x00, name)
+        lba += (len(content) + SECTOR - 1) // SECTOR
+
+    root += b"\x00" * (SECTOR - len(root))
+    sub += b"\x00" * (SECTOR - len(sub))
+
+    # The root is entry 1 and is its own parent; the directory is entry 2
+    # and its parent is 1.
+    entries = [(root_lba, 1, b"\x00"), (sub_lba, 1, dname)]
+    lpt = path_table_multi(entries, False)
+    mpt = path_table_multi(entries, True)
+
+    out = bytearray()
+    out += b"\x00" * (16 * SECTOR)
+    out += pvd(volume_id, lba, root_lba, SECTOR,
+               pt_size=len(lpt), lpt_lba=lpt_lba, mpt_lba=mpt_lba)
+    out += terminator()
+    out += lpt + b"\x00" * (SECTOR - len(lpt))
+    out += mpt + b"\x00" * (SECTOR - len(mpt))
+    out += bytes(root)
+    out += bytes(sub)
+    for _name, content in list(root_files) + list(dir_files):
+        out += content + b"\x00" * ((-len(content)) % SECTOR)
+    return bytes(out)
+
+
 def pvd(volume_id, space_blocks, root_lba, root_len,
         block_size=SECTOR, msb_space=None, version=1,
         pt_size=0, lpt_lba=0, mpt_lba=0):
@@ -137,6 +245,42 @@ def terminator():
     s[1:6] = b"CD001"
     s[6] = 1
     return bytes(s)
+
+
+def build_iso_sysuse(volume_id, files):
+    """build_iso, with an Apple `AA` entry on every file.
+
+    `files` is [(name, content, type, creator)].  It asks Apple's ISO
+    9660 File Access one question no fixture here could ask before: does
+    it READ the extension, or answer with blanks?  The codes below are
+    deliberately not real ones -- an echo of MMTY/MMCR cannot have come
+    from a default, where "TEXT" could have.
+    """
+    lpt_lba, mpt_lba, root_lba, data_lba = 18, 19, 20, 21
+
+    root = bytearray()
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x00")
+    root += dir_record(root_lba, SECTOR, 0x02, b"\x01")
+    lba = data_lba
+    for name, content, ftype, creator in files:
+        root += dir_record(lba, len(content), 0x00, name,
+                           apple_aa(ftype, creator))
+        lba += (len(content) + SECTOR - 1) // SECTOR
+    root += b"\x00" * (SECTOR - len(root))
+
+    lpt = path_table(root_lba, False)
+    mpt = path_table(root_lba, True)
+    out = bytearray()
+    out += b"\x00" * (16 * SECTOR)
+    out += pvd(volume_id, lba, root_lba, SECTOR,
+               pt_size=len(lpt), lpt_lba=lpt_lba, mpt_lba=mpt_lba)
+    out += terminator()
+    out += lpt + b"\x00" * (SECTOR - len(lpt))
+    out += mpt + b"\x00" * (SECTOR - len(mpt))
+    out += bytes(root)
+    for _n, content, _t, _c in files:
+        out += content + b"\x00" * ((-len(content)) % SECTOR)
+    return bytes(out)
 
 
 def build_iso(volume_id, files, msb_space=None, block_size=SECTOR,
@@ -1835,6 +1979,24 @@ def main():
         (b"DATA.BIN;1", bytes(range(256)) * 8),
     ])
     write(out_dir, "iso_basic.iso", iso)
+
+    # Apple's own extension to ISO 9660, carrying a type and a creator.
+    write(out_dir, "iso_appleext.iso",
+          build_iso_sysuse("MACMOUNT APPLEEXT",
+                           [(b"README.TXT;1", b"apple extension fixture\n",
+                             b"MMTY", b"MMCR"),
+                            (b"DATA.BIN;1", bytes(range(256)) * 4,
+                             b"MMT2", b"MMC2")]))
+
+    # A directory to walk into.  Every fixture above has a path table
+    # describing a volume whose only directory is the root, so no reader
+    # here has ever been asked to enter one.
+    write(out_dir, "iso_nested.iso",
+          build_iso_nested("MACMOUNT NEST",
+                           [(b"README.TXT;1", b"MacMount nested fixture.\n")],
+                           b"FOLDER",
+                           [(b"INNER.TXT;1", b"inside the folder\n"),
+                            (b"DEEP.BIN;1", bytes(range(256)) * 4)]))
 
     # A volume identifier that uses all 32 bytes.  An HFS volume name is
     # 27 characters, so mounting this must shorten the displayed name, and

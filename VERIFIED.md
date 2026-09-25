@@ -1163,6 +1163,49 @@ Edition (1990), read through three HTTP range requests: a High Sierra path
 table record puts the **extent first**, where ISO 9660 puts the two length
 bytes, and swaps those two bytes as well.
 
+### What Apple's translator is ASKED, measured through a tap in front of it
+
+Not a claim about MacMount: a measurement of Apple's Foreign File Access,
+taken so that a replacement has a specification. `mac/mm_extfs.S` records
+a call, hands it to whoever was in `ToExtFS` before, records the result
+and returns it — so the volume mounts and works throughout, and the
+numbers cost it nothing.
+
+**System 6.0.8, Macintosh Plus, `iso_basic.iso`, Apple's Foreign File
+Access installed.** `tools/vmac/tapfinder.py --system 6 --open-file`
+boots to the Finder, launches MMProbe (which installs the resident tap,
+mounts, and quits), lets the **Finder** open the volume's window and
+double-click a document, then launches MMProbe again to read the table
+back. Everything measured is the Finder's.
+
+    43 calls, 15 distinct
+
+    $A00F _MountVol          1    0     $A260/48 PBHGetVolParms  1    0
+    $A207 _HGetVInfo        13    0     $A260/32 PBDTGetPath     1    0
+    $A00C _GetFileInfo       3  -43     $A260/43 PBDTFlush       1    0
+    $A000 _Open              2    0     $A260/9  PBGetCatInfo    5  -43
+    $A002 _Read              1    0     $A260/36 PBDTGetIconInfo 2  -43
+    $A001 _Close             1    0     $A260/35 PBDTGetIcon     1  -43
+    $A013 _FlushVol          4    0     $A260/39 PBDTGetAPPL     6  -50
+    $A007 _GetVolInfo        1    0
+
+**Eleven are served and four are refused, and the Finder does not care:**
+the window draws, both files are listed with generic icons, and "the
+application is busy or missing" is the right answer to double-clicking a
+document whose creator is not on the disk. The four Apple declines are
+the four that would cost most to implement — a catalog call and three
+Desktop Manager ones.
+
+*The table key is the trap word AND D0 on entry.* Every ordinary trap
+arrives with `extFSErr` in D0, but `_HFSDispatch` arrives with a routine
+selector, so keying on the trap alone collapsed fifteen calls into one
+row naming the trap and not the call.
+
+*Re-run on merged `main` and identical to the branch measurement* — same
+43, same 15, same counts and results in every row. A tap that had stopped
+working would have reported zero calls or a different table, which is
+what makes the agreement worth stating.
+
 ### Real pressed XA discs: one that corrected the rule, one that mounts
 
 **No XA disc had ever been near this project**, and the corpus had none:

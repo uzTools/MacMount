@@ -157,6 +157,15 @@ def main():
                          "Also tells MMProbe to leave "
                          "ToExtFS alone, since its measuring stub declines "
                          "every volume and would decline this one")
+    ap.add_argument("--selectors", action="store_true",
+                    help="install Apple's Foreign File Access as --extfs "
+                         "does, and put a PASS-THROUGH tap in ToExtFS in "
+                         "front of it: every call the File Manager routes "
+                         "to the external file system is counted and handed "
+                         "on, so the volume still mounts.  What comes back "
+                         "is the call surface an external file system of "
+                         "ours would have to serve, and which selectors "
+                         "Apple's own declines")
     ap.add_argument("--stock-extfs", action="store_true",
                     help="tell MMProbe to leave ToExtFS alone, and install "
                          "NOTHING — so the question becomes what the System "
@@ -205,6 +214,11 @@ def main():
 
     if args.deep_tree:
         args.fragment = True
+
+    # A tap in front of nobody measures nothing, so this implies --extfs
+    # rather than being combined with it by hand.
+    if args.selectors:
+        args.extfs = True
 
     if not os.path.exists(args.app):
         raise SystemExit("probe: no %s — build it with `make macapp`" % args.app)
@@ -259,6 +273,11 @@ def main():
         with open(marker, "wb"):
             pass
         on_volume.append((marker, "Catalog"))
+    if args.selectors:
+        marker = os.path.join(work, "Selectors")
+        with open(marker, "wb"):
+            pass
+        on_volume.append((marker, "Selectors"))
     if args.floppy:
         # 1440 KB exactly: a size a Macintosh would call a floppy.  The
         # question is whether Mini vMac serves it through anything other
@@ -334,6 +353,7 @@ def main():
              + (", deferring host" if args.defer else "")
              + (", catalog route" if args.catalog else "")
              + (", Foreign File Access" if args.extfs else "")
+             + (", ToExtFS tap" if args.selectors else "")
              + (", whatever the System already has" if args.stock_extfs
                 else "")
              ))

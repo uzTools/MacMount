@@ -18,6 +18,7 @@ finding the rest without reading all of it.
 | changing the core (`src/`, parsing, detection, the map) | the `OPEN_ITEMS.md` item for that area, and the `PROGRESS.md` milestone that built it |
 | touching the driver, `mac/`, or anything that runs on a Macintosh | the relevant `MACOS-NOTES.md` entries — **always**, and see below for how to find them without reading the file |
 | anything about installing, or about a sibling's bytes | `CLAUDE.md` decisions 43 and 49 — both are in another repository now, and those two say what is still true here |
+| measuring what an external file system must serve | `mac/mm_extfs.S` and `tools/vmac/tapfinder.py` — the ToExtFS tap, which is MacMount's instrument for a program in another repository. `probe.py --selectors` measures MMProbe's own calls; `tapfinder.py` measures the **Finder's**, through a tap that outlives the application that installed it |
 | running or changing a harness (`tools/`) | `README.md` "On a real Macintosh", plus the `MACOS-NOTES.md` entries for that emulator |
 | about to claim something works | `VERIFIED.md`, the section for that tier. Nothing may be marked run there that has not been run |
 | picking up new work | `OPEN_ITEMS.md` part 2, which is ordered by what unblocks the most |
