@@ -5087,6 +5087,102 @@ unconditionally would have failed at the FIRST mount, which succeeded;
 one that never greyed it would have left the alert in shot 11, and shot
 11 is shot 10.
 
+## The eject that arrives from inside the File Manager, and the look that avoids it
+
+Branch `drvr-eject-no-volume`. `_Eject` with a DRIVE in `ioVRefNum` and
+no volume on it has nobody to route to, so the File Manager passes it to
+that drive's own driver — and `drvr_eject` answered by calling
+`PBUnmountVol`, which is a File Manager call made from inside a File
+Manager call. Decision 33's deadlock, reached by a route the entry for
+it did not consider: the two recorded before this were about a DIRTY
+volume and about the ejectable value, and both are about a volume that
+is live. This one has no volume at all.
+
+**The A/B, one driver apart.** Macintosh Plus, System 6.0.8, 1 MB, an
+ISO 9660 volume on drive 7 presented by `.MacMount` and mounted by CD
+File Access, whose report asks the question on a page of its own. The
+same report binary, the same disc, the same boot sequence, two
+worktrees:
+
+| `.MacMount` | `PBEject` on drive 7 | the drive | the machine |
+|---|---|---|---|
+| `build/m68k/MacMount.drvr` 6532 bytes, at `4a07b06` | never returns | still there | **stopped**, and the next keystroke changes nothing |
+| the same +24 bytes, this branch | `0` | `no entry: the drive is gone` | draws its next page |
+
+**And the control that says it is the CONTEXT and not the call.** In the
+same boot, minutes earlier, the identical eject control call issued by an
+APPLICATION — `PBControl`, `csCode` 7, to the refNum the drive queue
+names — answers `0` and removes the entry on both builds. Same driver,
+same code, one context apart. That is also why the Trash has always
+worked on System 6: that Finder sends a Control call.
+
+**It was measured twice over with the translator swapped**, because a
+machine that stops says nothing about who stopped it: Apple's Foreign
+File Access in front for one run and CD File Access for the other, both
+stopping at the same line of the same page. Two translators, one hang.
+
+**The floor, which is what a resident structure growing 24 bytes owes
+(decision 34).** `panel.py --system 6`, Macintosh Plus at 1 MB, on this
+branch:
+
+```
+open -32 8          eight mount slots, which is what the floor granted before
+loaded 1 0
+mount 7 1600
+readnow 2 0 … 29 0
+eject 7 0           the Trash, with the volume LIVE — unchanged by this
+unmount 7 0
+loaded 2 0
+mount 7 1600        the second image on drive 7 again
+```
+
+Twenty-four photographs, the volume on the desktop and its window open,
+Unmount refused while the Finder holds the desktop file, the Trash
+putting it away, a second image mounting on the drive the first gave
+back, MMLog saving nineteen lines, and Shut Down. **The live-volume path
+is untouched on purpose** — it still calls `PBUnmountVol`, it still
+works, and its own hazard is still the first `MACOS-NOTES.md` entry on
+the subject.
+
+*What this run did NOT do* is reach the case from the Finder rather than
+from a program. Nothing here sends `_Eject` by drive except a test, and
+which Systems' Finders do is unmeasured — System 7's reaches the driver
+not at all, which is already recorded above.
+
+**AND THEN IT WAS REVERTED, AND SHIPPED REVERTED, WHICH IS THE PART TO
+READ.**  `e288a34` — the pregap commit, about cue sheets and fill
+extents, touching nothing to do with ejecting — put `drvr_eject` back
+the way it was, comment and all, and deleted this section and the
+`MACOS-NOTES.md` entry beside it.  It was authored in a tree that
+predated the fix, in a checkout two sessions share; its own message ends
+"`VERIFIED.md` carries a removal another session had staged in this
+shared tree", which is the tell.  So `.MacMount` called `PBUnmountVol`
+from inside `drvr_eject` again for **74 commits**, through the v0.5.0 and
+v0.6.0 releases.
+
+*Nothing caught it, and the reason is worth keeping.*  The fix's own
+evidence went with it, so no document named `drvr_volume_on_drive` any
+more and `tools/check_docs.py` had nothing left to check — a check that
+verifies documents against the code cannot see a change that edits both.
+What would have caught it is a test, and there is none: the case needs
+`PBEject` on a drive with no volume, which is a machine and not a host
+run.
+
+*Restored after v0.6.0, and re-measured rather than assumed*, because
+the driver is 1792 bytes larger than it was when this was first run:
+
+| | `.MacMount` | floor at 1 MB |
+|---|---|---|
+| v0.6.0 as tagged, the fix absent | 8296 | 8 slots |
+| the fix restored | **8324** (+28) | **8 slots**, unchanged |
+
+`panel.py --system 6`, Macintosh Plus at 1 MB, 24 photographs: `open -32
+8`, an image loaded and mounted on drive 7, its window opened, Unmount
+refused while the Finder holds the desktop file, the Trash putting it
+away — `eject 7 0`, `unmount 7 0`, the live-volume path that still calls
+`PBUnmountVol` and is still untouched — and a second image mounting on
+the drive the first gave back.
+
 ---
 
 ## CD File Access installed, Apple's three moved aside, and both put back
