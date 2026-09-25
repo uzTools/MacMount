@@ -142,7 +142,7 @@ generalises produces a plausible wrong offset rather than an obvious
 failure. It came from ciderpress2's format notes, which agreed with the
 reconciliation above on every point the file could test.
 
-### The decoder that proved the container, and is not in the program
+### The decoder that proved the container, and was refused for eighty milestones
 
 Compression 0 is a word-oriented RLE — a signed count, positive meaning
 *n* literal words and negative meaning the next word repeated *-n* times.
@@ -160,8 +160,9 @@ on **System 6.0.8 at the 1 MB floor**, and the Finder drew the
 application's own `BNDL` icons — which it could only do by reading
 resources back through the driver.
 
-**None of that was in MacMount, and the decoder is why.** The spike
-proved the format, not a feature: mounting a compressed DART needs the
+**None of that was in MacMount, and the decoder is why — and the
+reasoning below is kept because it was WRONG, not because it stands.**
+The spike proved the format, not a feature: mounting a compressed DART needs the
 volume's bytes to exist somewhere, and the only place they can go is a
 file. That was worked out in full — expand at Mount into a preallocated
 file, mount it read-only, discard at Unmount, with `PBHGetVInfo` gating
@@ -172,15 +173,25 @@ it is rubbish; it needs a hard disk the floor may not have; and unpacking
 an archive is **MacExtract**'s job. What shipped is the half that needs
 no decoder at all.
 
-*And the other half is here now, parked.* The RLE codec became
-`src/mm_dart_rle.c`, the LZHUF one `src/mm_lzhuf.c`, and the walk around
-them `src/mm_dart_expand.c`, which turns an archive into the raw volume
-it stands for, one block per call, into the file that preallocated shadow
-already is. Both of A/UX 3.0.1's floppies expand byte for byte the way an
-independent decoder expands them. **Nothing calls any of it**, the
-shipping refusal is unchanged, and `.MacMount` is byte for byte what it
-was — `PARKED.md` §2.33 is the entry, and the paragraph above is still
-why it is parked rather than wired.
+*And the other half SHIPPED, which is where the paragraph above comes
+apart.* The RLE codec became `src/mm_dart_rle.c`, the LZHUF one
+`src/mm_lzhuf.c`, and the walk around them `src/mm_dart_expand.c`; both
+of A/UX 3.0.1's floppies expand byte for byte the way an independent
+decoder expands them, and the panel now drives that loop (decision 50).
+`.MacMount` is still byte for byte what it was, because none of it is in
+the driver.
+
+**Every clause of the refusal was answered by one change of destination.**
+The scratch file was the whole objection, and a file the USER names is
+not one: it is a Save As, so decision 28 is not engaged and a crash
+leaves a partial file the user can see rather than an orphan; the floor
+without a hard disk is told so in front of the box rather than half way
+through, and on a machine with room the bytes never reach a disk at all
+(decision 51). Only the last clause survives, narrowed — unpacking an
+archive that is not a disk image is still **MacExtract**'s job. What is
+worth carrying is the shape of the error: the objection was to a
+mechanism this feature turned out not to need, and `PARKED.md` §2.33 is
+where the eighty milestones that cost are counted.
 
 ### Making a "best"-mode archive with Apple's DART, and the wall that stopped it
 

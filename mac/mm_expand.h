@@ -87,7 +87,7 @@ typedef struct {
  * panel (`mac/cdev.ld`).
  *
  * THE FILE IS PREALLOCATED to the volume's size before a byte is
- * expanded, which is §2.33 point 2 and decision 7's surviving half: a
+ * expanded, which is decision 7's surviving half: a
  * machine without room says so in front of the user rather than half
  * way through, and nothing grows while the expansion is running.  In one
  * piece or several — contiguity is asked for by requesting the whole

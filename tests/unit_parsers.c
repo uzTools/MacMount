@@ -2345,11 +2345,12 @@ void test_cue_toc(void)
 /* ------------------------------------------------------------------ */
 
 /*
- * THE EXPANSION ENGINE, WHICH NOTHING IN THE PROGRAM CALLS.  A
- * compressed DART turned into the raw volume it stands for, one block
- * per call, so that it can be mounted out of a shadow file — and the
- * shadow's wiring is what decision 36 took out, so this is logic without
- * a caller exactly as mm_shadow.c and mm_merge.c are (`PARKED.md` §2.33).
+ * THE EXPANSION ENGINE, WHICH THE PANEL CALLS.  A compressed DART turned
+ * into the raw volume it stands for, one block per call, into a file the
+ * user named — not a shadow, which is `PARKED.md` §2.33's mistake and the
+ * one thing worth carrying forward from it.  So this is not logic without
+ * a caller: `mac/mm_cdev.c` drives the loop when a user takes the offer
+ * to expand (decision 50).
  *
  * The oracle is the archive nobody here wrote and the raw image beside
  * it: fixtures/real/Studio8_Program.dart is method 0 with ten stored
@@ -2464,7 +2465,7 @@ void test_dart_expand(void)
  * a 4 KB window with an adaptive Huffman tree, expanded by src/mm_lzhuf.c
  * — written from the published LZHUF algorithm rather than from any
  * implementation on this machine, for the licensing reason that file
- * states.  Parked with the engine around it (`PARKED.md` §2.33).
+ * states.  Both methods reach the panel (decision 50); neither is parked.
  *
  * THE ORACLE IS A CHECKSUM AND NOT A FIXTURE, because fixtures/real is
  * not committed: what is asserted here is the Disk Copy 4.2 checksum of

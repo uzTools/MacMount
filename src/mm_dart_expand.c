@@ -37,16 +37,21 @@
  * block consumes exactly its table entry and produces exactly
  * MM_DART_BLOCK_BYTES, or it is refused; the archive is consumed to its
  * last byte, or it is refused.  A partial expansion would fill the
- * shadow with a volume that mounts, lists its directory and reads
+ * file with a volume that mounts, lists its directory and reads
  * rubbish past the first block that went wrong — which is the failure
  * every other check in this program exists to make impossible.
  *
- * THE CODEC SEAM IS ONE SWITCH, and one of its two arms is empty.  DART
- * writes "fast" as a word-oriented RLE, which is ours
- * (`mm_dart_rle_expand`), and "best" as a modified Yoshizaki/Okumura
- * LZHUF, which is not here: `kMMErrUnsupported`, named by block.  That
- * is a licensing question rather than a technical one and `PARKED.md`
- * §2.33 states it.
+ * THE CODEC SEAM IS ONE SWITCH, and both of its arms are filled.  DART
+ * writes "fast" as a word-oriented RLE (`mm_dart_rle_expand`) and "best"
+ * as a modified Yoshizaki/Okumura LZHUF (`mm_lzhuf_expand`), and both
+ * codecs are ours — written from the published algorithms rather than
+ * from anybody's implementation, which is the licensing reason
+ * `src/mm_lzhuf.c` states and the reason decision 50 owes no copyleft
+ * decoder anything.  **What the two arms do not share is the unit a
+ * table entry is in:** words for "fast", bytes for "best", measured
+ * rather than assumed (ARCHAEOLOGY.md).  A method this program has no
+ * codec for is refused by method in the walk above detection and never
+ * reaches here.
  */
 
 #include "macmount.h"

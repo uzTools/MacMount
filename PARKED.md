@@ -6,12 +6,15 @@ rebuilt rather than rediscovered — the decisions it obeys, the measured
 failure behind each of its parts, and what putting it back would cost.
 
 Most of them ran on real hardware and were then wired out, which is the
-usual way in. **§2.33 is the exception and says so**: it was built to
-join §2.4 rather than taken out of anything, it has never run on a
-Macintosh, and it is here because what it needs is the parked half of the
-write path. An entry has to say which of the two it is, because "built
-and measured" and "built and not yet run" are worth different amounts to
+usual way in. **An entry has to say whether it ran**, because "built and
+measured" and "built and not yet run" are worth different amounts to
 whoever picks it up.
+
+**§2.33 is the exception and says so**: it is CLOSED, the capability
+shipped (decision 50), and one paragraph is kept because the mistake in
+it is the kind this file exists to stop somebody repeating — it read "one
+piece short of the parked write path" as "blocked on it". That is the
+only closed entry here, and it is not a precedent for a second.
 
 `OPEN_ITEMS.md` says what is missing; this says what a thing was. The
 difference matters at the moment somebody proposes building one of these
