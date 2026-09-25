@@ -6130,7 +6130,7 @@ panel grew a great deal, and the cdev's layout changed under all of it.
 | System 7.0.1, 4 MB | `--expand` | expanded into MEMORY and mounted |
 | System 7.5.3, 4 MB | ordinary | loaded, mounted, `Test Volume` window open |
 | Mac OS 8.1 | `tools/bii/panel.py` | loaded, mounted, window open, put away |
-| Mac OS 9.2.2 | `tools/qemu/panel.py` | **not reproduced — see below** |
+| Mac OS 9.2.2 | `tools/qemu/panel.py` | loaded, mounted, `Test Volume` window open — **on the quiet host, at the release** |
 
 **THE CAPACITY IS THE ONE THAT MATTERED.**  `MMDriver` gained a pointer
 and a length per mount slot and an orphan pointer per slot, and the
@@ -6140,20 +6140,32 @@ the floor before it is believed.  It was believed after this one: the
 floor still answers **eight** slots at Open and still mounts four
 volumes at once.
 
-**MAC OS 9.2.2 IS NOT VERIFIED FOR THIS BRANCH, and the reason is the
-host rather than the code.**  Three runs gave three different failures —
+**MAC OS 9.2.2 WAS NOT REPRODUCED AT THE TIME, AND THE REASON WAS THE
+HOST RATHER THAN THE CODE.**  Three runs gave three different failures —
 a click that landed on a desktop alias, a Mount click that went to an
 inactive panel, and a screenshot taken while the machine was still
-showing "Starting Up…".  **The same harness on `main` fails too**, in a
-fourth way ("Bad argument. Nothing was loaded."), which is what says it
-is not the branch.  The host's load average was 9.3 throughout and the
+showing "Starting Up…".  **The same harness on `main` failed too**, in a
+fourth way ("Bad argument. Nothing was loaded."), which is what said it
+was not the branch.  The host's load average was 9.3 throughout and the
 emulator's boot was taking long enough that the harness's settling times
 no longer held.
 
-*Re-run it on a quiet machine before believing anything about 9.2.2.*
-The tier that says the MAP is right there is `tools/qemu/probe.py`,
-which needs no mouse at all, and it did not get far enough to report
-either.
+***And the quiet machine settled it, which is why this entry is worth
+reading twice.***  Re-run at the 0.6.0 release with the host's load
+average at 0.44 and `--boot-timeout 600`: the menu bar arrived in 15
+seconds against the minutes it had been taking, and the run went
+straight through — Standard File, the image chosen and loaded, mounted,
+and `Test Volume` open on the desktop showing `Read Me`, 1 item, 785 K
+available, with the panel behind it offering **Unmount** and greying
+**Unload**.  `/tmp/q922-8-volume-open.png` is the photograph.
+
+*So a tier that fails four ways on a loaded host is evidence about the
+HOST.*  Nothing in the program changed between the failures and the
+pass — same binaries, same disc, same harness — and the only thing that
+moved was the load average.  The lesson is the settling times: this
+harness times its clicks against a machine that is supposed to have
+finished booting, and under load it clicks into a Finder that has not.
+Turn `--boot-timeout` up before concluding anything about the build.
 
 *And one flake worth knowing about*: the 7.5.3 run failed once because a
 double-click in Standard File selected the row without opening it, and

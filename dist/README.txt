@@ -1,4 +1,4 @@
-MacMount 0.5.0
+MacMount 0.6.0
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
@@ -43,6 +43,12 @@ application, so an uncompressed one mounts as one. That is worth most on
 the oldest machine: an .smi needs System 7 to run itself, so on a
 Macintosh Plus under System 6 this is the only way to open one.
 
+A Disk Copy 6 image cut into SEGMENTS mounts as one image, and a
+compressed set expands as one. Load the FIRST segment -- it is the one
+carrying the map, and a middle one is refused by name -- and the rest
+are found by what is written inside them rather than by what they are
+called, so all of them have to be in the same folder.
+
 CD tracks in every sector form that carries an ordinary 2048-byte block:
 Mode 1/2352 and Mode 1/2448, Mode 2 Form 1 / XA, plain Mode 2, and a
 track of 2336-byte sectors in either framing. A mixed-mode disc mounts
@@ -72,12 +78,23 @@ It reads what is in the file rather than what the file is called, so a
 2336-byte-sector track mounts as one, and an image with an Apple
 Partition Map gives you the partition rather than the whole file.
 
-What it cannot mount it names. A compressed DART, a compressed Disk Copy
-6 image and a compressed .dmg all need a decoder this program does not
-have, and each is refused by its own name rather than as "not a
-recognised disk image". Disk Utility writes a compressed .dmg unless it
-is told otherwise, and most .smi files ever published are compressed
-too, so that is the answer you should expect for both.
+A COMPRESSED IMAGE IS EXPANDED AND THEN MOUNTED, which is new in this
+version. A compressed DART, a compressed Disk Copy 6 image and a
+compressed .dmg cannot be mounted as they are -- their bytes are not in
+the file until something decodes them -- so the panel offers to expand
+one, and what you get is the volume. It goes into memory if there is
+room for it, and onto a disk as a file you name if there is not, which
+is what happens on a small machine; the row in the list then names the
+image rather than the archive. That matters more than it sounds: Disk
+Utility writes a compressed .dmg unless it is told otherwise, and most
+.smi files ever published are compressed too.
+
+An image compressed with something this program has no decoder for --
+bzip2, LZFSE or LZMA inside a .dmg -- is still refused, by its own name
+rather than as "not a recognised disk image". So is one that expands to
+a volume MacMount cannot present, such as Mac OS Extended (HFS+), and
+that refusal comes BEFORE the expansion rather than after minutes of
+work.
 
 Every mount is READ-ONLY. Writing into a shadow file beside the image was
 built and measured and is not in this version.
@@ -111,10 +128,14 @@ shipped an MFS module for anything to be moved aside for.
 
 BEFORE YOU COMMIT A FLOPPY TO IT
 
-Verified on emulators only: System 4.1, 6.0.8, 7.0.1 and 7.5.3 on a
-Macintosh Plus at the 1 MB floor under Mini vMac, Mac OS 8.1 on a Quadra
-650 under Basilisk II, and Mac OS 9.2.2 on a Power Macintosh G4 under
-QEMU. NO PHYSICAL MACINTOSH HAS EVER RUN IT.
+Verified on emulators only: System 4.1 on a Macintosh Plus with 512 KB
+-- the smallest machine this runs on -- and 6.0.8, 7.0.1 and 7.5.3 on
+the same Plus under Mini vMac, Mac OS 8.1 on a Quadra 650 under
+Basilisk II, and Mac OS 9.2.2 on a Power Macintosh G4 under QEMU. NO
+PHYSICAL MACINTOSH HAS EVER RUN IT.
+
+Expanding a compressed image was run on System 6.0.8 at 1 MB, where it
+writes a file, and on System 7.0.1 at 4 MB, where it fits in memory.
 
 Up to 24 images loaded in the panel and 8 mounted at once, on every
 machine.  A machine too small for eight is told when it runs out.

@@ -5102,12 +5102,18 @@ both a DART and a UDZO to a file; System 7.0.1 expanded into memory;
 System 7.5.3 loaded, mounted and opened its volume; Mac OS 8.1 the same
 through `tools/bii`.
 
-**Mac OS 9.2.2 is NOT verified for this work, and the reason is the
+**Mac OS 9.2.2 did not reproduce at the time, and the reason was the
 host.** Three runs gave three different failures, and the same harness
-on `main` fails too, in a fourth way — the load average was 9.3
+on `main` failed too, in a fourth way — the load average was 9.3
 throughout and the emulator's boot had stretched past the harness's
-settling times. `VERIFIED.md` says what to re-run and on what kind of
-machine, rather than glossing it.
+settling times. It was written down rather than glossed, with what to
+re-run and on what kind of machine.
+
+**And the quiet machine settled it**, at the 0.6.0 release: load average
+0.44, `--boot-timeout 600`, the menu bar in 15 seconds, and the run
+straight through to `Test Volume` open on the desktop. Same binaries,
+same disc, same harness — the only thing that had changed was the load,
+which is what makes those four failures evidence about the host.
 
 ## M112 — a compressed image in three files, gathered, expanded, mounted
 
