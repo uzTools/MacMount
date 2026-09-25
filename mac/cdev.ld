@@ -43,10 +43,16 @@ SECTIONS
      * output section in script order that matches it, and .text's
      * `*(.text .text.*)` would otherwise take them.
      *
-     * The DRIVER is untouched — `driver/drvr.ld` is a different script,
-     * and `.MacMount` keeps every name it had.  It is the thing that
-     * runs at interrupt time and the thing a bug report is most likely
-     * to be about, and it is nowhere near an addressing limit.
+     * THE DRIVER DROPS ALL OF THEM, and this paragraph used to say the
+     * opposite: that `.MacMount` keeps every name because it runs at
+     * interrupt time and is what a bug report is most likely to be
+     * about.  What was wrong with that is that it weighed the names
+     * against an ADDRESSING limit, which the driver is nowhere near,
+     * when what they actually cost there is 700 bytes of SYSTEM HEAP —
+     * the scarcest thing on the floor.  `driver/drvr.ld` says the rest,
+     * including that no crash here has ever been diagnosed from a stack
+     * crawl.  The rule below is unchanged and is what the panel still
+     * goes by.
      */
     /DISCARD/ : { *(EXCLUDE_FILE(*mm_cdev.o *mm_drag.o) .text.*.macsbug) }
 

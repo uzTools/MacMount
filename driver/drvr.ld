@@ -19,6 +19,41 @@ ENTRY(DriverStart)
 
 SECTIONS
 {
+    /*
+     * THE MACSBUG NAMES GO, AND WHAT THEY COST IS THE FLOOR.
+     *
+     * Retro68 puts a length-prefixed name after every function it
+     * compiles, for a debugger to print in a stack crawl.  In a `DRVR`
+     * that is 700 bytes of SYSTEM HEAP — fixed at boot on System 6,
+     * spent whether or not anything ever reads them, and measured:
+     * 8324 bytes with, 7624 without.
+     *
+     * Nothing has ever read them.  Every bug this program has had was
+     * found by the driver's own log ring through `MMLog`, by `MMProbe`,
+     * by the stack probes that found decision 42's overrun, or by an A/B
+     * of two builds — `VERIFIED.md`, `ARCHAEOLOGY.md` and
+     * `MACOS-NOTES.md` do not mention MacsBug once between them.  And
+     * whether a debugger that reads them runs on a 68000 at all is an
+     * open question in `CLAUDE.md`, so the machine paying for them is
+     * the one least likely to be able to use them.  That is decision
+     * 36's rule: code for a capability nobody can reach is not free, and
+     * the thing it costs is the floor.
+     *
+     * The DRVR's own NAME is untouched and is a different thing — it is
+     * in the header, it is what `.MacMount` shows in a unit-table
+     * listing and in an extension-conflict report, and `CLAUDE.md` says
+     * not to shorten it.
+     *
+     * BEFORE `.text` below, because an input section goes to the FIRST
+     * output section in script order that matches it, and `.text`'s
+     * `*(.text .text.*)` takes `.text.foo.macsbug` before a later
+     * /DISCARD/ ever sees it.  Put it after and the build succeeds, the
+     * size does not move, and the names are still there — which is
+     * exactly what happened on the first attempt at this.  `mac/cdev.ld`
+     * has the same block in the same place for the same reason.
+     */
+    /DISCARD/ : { *(.text.*.macsbug) }
+
     . = DRVR_BASE;
 
     /*

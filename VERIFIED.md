@@ -6266,3 +6266,74 @@ Turn `--boot-timeout` up before concluding anything about the build.
 *And one flake worth knowing about*: the 7.5.3 run failed once because a
 double-click in Standard File selected the row without opening it, and
 passed on the next run with nothing changed.
+
+---
+
+## The MacsBug names came out of the DRIVER, and the floor doubled
+
+`Retro68` puts a length-prefixed name after every function it compiles,
+for a debugger to print in a stack crawl. `mac/cdev.ld` has dropped them
+from the panel's core since the expansion work; `driver/drvr.ld` kept
+every one, on the reasoning that `.MacMount` is what runs at interrupt
+time and is nowhere near an addressing limit. **That weighed them
+against the wrong scarcity.** In a `DRVR` they are not addressing range,
+they are SYSTEM HEAP — fixed at boot on System 6, spent whether or not
+anything reads them.
+
+| `driver/drvr.ld` | `.MacMount` | System 4.1, 512 KB | System 6.0.8, 1 MB |
+|---|---|---|---|
+| names kept | 8324 | `open -32 3` | `open -32 8` |
+| names dropped | **7624** (−700) | **`open -32 6`** | `open -32 8` |
+
+**THE A/B IS ONE DRIVER APART AND NOTHING ELSE.** Same harness, same
+command, same fixtures, same boot — `panel.py --system 4`, twice, with
+`drvr.ld` the only file that differed. Three slots became six. The 1 MB
+tier does not move because eight is `MM_DRVR_MAX_MOUNTS` and it was
+already there: **the saving shows up only where the heap is the binding
+constraint**, which is decision 40's gate behaving exactly as it says it
+does — the capacity comes down where the block will not allocate, so
+giving the block back is what lifts it.
+
+**And the six are FED, which is the half a slot count does not prove.**
+`panel.py --system 4 --fill` with six images, at 512 KB, out of the
+driver's own ring:
+
+```
+open -32 6
+loaded 1 0   mount 7 1600      loaded 4 0   mount 10 800
+loaded 2 0   mount 8 1600      loaded 5 0   mount 11 1600
+loaded 3 0   mount 9 2880      loaded 6 0   mount 12 1600
+```
+
+Six volumes up at once on drives 7 to 12, across four geometries — 800K
+HFS, a 1.4 MB HFS, a 400K **MFS**, and an HFS partition inside an Apple
+Partition Map — and `Test Volume` opened with the other five still
+mounted, 1 item, 7K in disk, 778K available, `Read Me` drawn in its
+window. Thirty photographs.
+
+**WHY THE NAMES WERE WORTH NOTHING HERE, measured rather than argued.**
+Across every document that records what was run, what was learnt and
+what was abandoned — `VERIFIED.md`, `ARCHAEOLOGY.md`, `MACOS-NOTES.md`
+and `PARKED.md` — MacsBug is not mentioned once. Every bug this program
+has had was found by something else: the driver's log ring through
+`MMLog` (the System 7 expansion that would not mount said so by leaving
+the log EMPTY), `MMProbe`, the stack probes that found decision 42's
+Finder-heap overrun after sixty milestones, an A/B of two builds one
+driver apart, and host tests under the address sanitizer. And whether a
+debugger that reads these names runs on a 68000 at all is an open
+question in `CLAUDE.md` — so the machine paying the 700 bytes is the one
+least able to use them.
+
+*What is NOT dropped is the DRVR's own name.* `.MacMount` is in the
+header, it is what a unit-table listing and an extension-conflict report
+show, and `check_driver.py` reads it back on every build.
+
+*And the placement is the trap, recorded because it cost a wrong
+measurement here.* Added to `drvr.ld`'s existing `/DISCARD/` — which
+sits AFTER `.text` — the build succeeds, the size does not move, and the
+names are still in the binary: an input section goes to the first output
+section in script order that matches it, and `.text`'s `*(.text .text.*)`
+takes `.text.foo.macsbug` first. The first run of this experiment
+reported "no change" for exactly that reason, and `strings` on the
+`DRVR` is what caught it. `/DISCARD/` goes BEFORE `.text`, as
+`mac/cdev.ld` has always had it.

@@ -5160,3 +5160,52 @@ host because 5.6 MB of fork is not a floppy: `AppleShare_Client_3.8` is
 the one folder on the mirror holding an image BOTH ways, so the oracle
 is the same image never cut up, and both expand to 9901056 identical
 bytes.
+
+## M113 — the eject fix restored, and the names that were costing the floor three mounts
+
+Two things the branch cleanup turned up, neither of them new work so
+much as work that had gone missing.
+
+**The eject fix had been reverted by an unrelated commit.** `_Eject`
+with a DRIVE in `ioVRefNum` and no volume on it is handed to that
+drive's own driver, and `drvr_eject` answered by calling `PBUnmountVol`
+— a File Manager call from inside a File Manager call, which stops the
+machine. Fixed in `9123370`; `e288a34`, a commit about cue-sheet
+pregaps, put it back the way it was and deleted the 64 lines of
+`VERIFIED.md` and 40 of `MACOS-NOTES.md` that recorded it. It shipped
+reverted in v0.5.0 and v0.6.0.
+
+**Nothing caught it and nothing could have**, which is the part worth
+keeping: the fix's evidence went with the fix, so no document named
+`drvr_volume_on_drive` and `check_docs.py` had nothing to check. A check
+that verifies documents against code cannot see a change that edits
+both. What would have caught it is a test, and the case needs `PBEject`
+on a drive with no volume — a machine, not a host run.
+
+**And the MacsBug names came out of the driver.** `mac/cdev.ld` had
+dropped them from the panel's core already; `driver/drvr.ld` kept every
+one, weighed against an addressing limit the driver is nowhere near. In
+a `DRVR` they are system heap instead, fixed at boot: **700 bytes**,
+8324 down to 7624.
+
+**What that buys is three mounts at the floor**, which is the whole
+reason for doing it and was measured rather than assumed (decision 36).
+System 4.1 at 512 KB, the same harness twice with `drvr.ld` the only
+difference: `open -32 3` with the names, `open -32 6` without. The 1 MB
+tier stays at eight because that is `MM_DRVR_MAX_MOUNTS` and it was
+already there — the saving appears only where the heap is what binds.
+
+**Checked by** `panel.py --system 4 --fill` with six images at 512 KB:
+six volumes mounted at once on drives 7 to 12 — 800K HFS, 1.4 MB HFS,
+400K MFS and an HFS partition in an Apple Partition Map — with one
+opened and read while the other five were up. And `panel.py --system 6`
+at 1 MB for the restored eject: `open -32 8`, mount, the Trash putting
+the volume away, and a second image mounting on the drive the first gave
+back.
+
+**Why the names were worth nothing here:** MacsBug is not mentioned once
+in `VERIFIED.md`, `ARCHAEOLOGY.md`, `MACOS-NOTES.md` or `PARKED.md`.
+Every bug this program has had was found by `MMLog`, `MMProbe`, the
+stack probes of decision 42, an A/B of two builds, or the host
+sanitizers — and whether a debugger that reads them runs on a 68000 at
+all is still an open question.

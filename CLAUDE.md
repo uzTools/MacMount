@@ -941,12 +941,24 @@ and what tells you when a new situation is the same shape.
     how far *down* to go, never how far up.
 
     *And the FLOOR is where it comes down, which is this paragraph's own
-    prediction arriving.* System 4.1 at 512 KB answers **five**, out of
-    the driver's own ring — `open -32 5` — and feeds all five: five
-    volumes on the desktop at once and the last one opened and read.
-    Half the RAM of the primary target and three slots fewer, with **not
-    one constant changed** to get there, which is the whole of why the
-    capacity is asked for rather than stated.
+    prediction arriving.* System 4.1 at 512 KB answers **six**, out of
+    the driver's own ring — `open -32 6` — and feeds all six: six
+    volumes on the desktop at once, across four geometries, and one of
+    them opened and read while the other five are up. Half the RAM of
+    the primary target and two slots fewer, with **not one constant
+    changed** to get there, which is the whole of why the capacity is
+    asked for rather than stated.
+
+    *The number has MOVED TWICE, and what moved it was the driver's
+    size rather than any decision here.* It was five; the expansion work
+    grew `.MacMount` and the floor answered **three**; dropping the
+    MacsBug names gave 700 bytes back and it answers six. Nothing about
+    the gate changed on either occasion. So the figure above is what the
+    floor granted on the day it was last measured and not a property of
+    this program — which is the difference between a capacity asked for
+    and a capacity stated, said once here so that a future session
+    reading "six" treats it as a measurement to repeat rather than a
+    number to preserve.
 41. **The list of LOADED images outlives a visit, and the session is what
     holds it. Nothing displayed is remembered — every row is captured
     again before it is drawn.**
