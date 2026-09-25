@@ -5991,6 +5991,92 @@ opens it again before every mount, and a volume in memory reaches
 neither, because `offer_expand` mounts it itself.  The panel was holding
 a reference number of zero and the Control call was refusing.
 
+### A compressed image in THREE FILES, gathered and expanded on a Macintosh Plus
+
+**System 6.0.8, 1 MB.**  `tools/vmac/panel.py --expand --segment` loads
+segment 1 of a compressed segmented NDIF, with the other two beside it
+on the same volume.  The panel gathers the set by its `bcm#` identifier,
+reads the block map out of segment 1's resource fork, decodes 38
+chunks' worth of ADC **out of the concatenation of the three data
+forks**, writes the 800K image the user names, and mounts it: the row
+repoints to `A Test.image / Raw image, HFS, 800K` and `Test Volume`
+arrives, with the known Desktop-file alert behind it (two sections up —
+an expanded image is a hand-made image and has no Desktop file).  Then
+the same row mounts again by hand, and again in a VISIT OF ITS OWN
+after the panel is closed and reopened.  The driver's own log says
+`open -32 8`, `loaded 1 0`, `mount 7 1600`, the reads, `eject 7 0`,
+`unmount 7 0`.
+
+**And what the Macintosh wrote is byte for byte what the host writes.**
+`A Test.image`, type `BINA` creator `MMnt`, 819200 bytes, read back off
+the emulator's disk with `hfsutils` after the shutdown that flushed it
+and compared against the volume the fixture was built from: identical.
+That is the check that says the segments were decoded in the right
+order and joined in the right places, and a photograph could not have
+said it.
+
+**IT FAILED THE FIRST TIME, AND THE DEFECT WAS A LIFETIME.**  The panel
+allocates the 1.5 KB gathering workspace on meeting a segmented image
+and used to give it back the moment the second capture returned.  A
+MOUNT does not miss it — the files' runs are in `cap->host` by then and
+the driver reads the host disk at composed device offsets — but an
+EXPANSION does: `mm_mac_image_scan` asks for a reader over those very
+files, and with the block gone it fell back to the capture's reader,
+which is segment 1 alone.  So the walk read the map, said 800K, offered
+the expansion, took a filename, and then stopped at segment 1's last
+byte: *"The image could not be expanded. Nothing was left on the
+disk."*  Bounded, so it was a refusal rather than another disk's bytes
+— but about the wrong thing.
+
+The workspace is now freed at `closeDev` and EMPTIED by every capture,
+which is the half that matters: kept without that, one image's set
+would describe the next image's capture, and `mm_mac_segments_reader`
+would hand out a reader over somebody else's files.  It answers only
+when a concatenation was actually computed (`total != 0`), so a set with
+a hole in it cannot be read as one either.
+
+*What it cost.*  `.MacMount` is **byte for byte unchanged**, 8296 bytes
+— nothing in the driver reaches any of this — and the panel grew 72
+bytes, from 1247 bytes of addressing margin to **1199**
+(`OPEN_ITEMS.md` §2.32).
+
+**The thermometer was not photographed here and could not be.**  8992
+bytes of ADC expand to 800K faster than the quarter-second shutter that
+catches a DART doing it, so by the first shot the volume was already
+mounted.  The bar is verified in the section above and this run does not
+add to it.
+
+**The fixture had to be MADE to be a disk image at all**, which is why
+this took a machine run to reach: `hfs_800k.img` is nearly empty, so ADC
+takes its whole fork to 667 bytes and segment 1 of three is 260 — under
+one 512-byte block, which is not an image (`detect_ready`), so detection
+never reached the segment logic.  Eight kilobytes of a linear
+congruential sequence in the volume's free space make the segments 3035,
+2998 and 2959 bytes, and `ARCHAEOLOGY.md` has the measurement.
+
+### And Apple's own set, expanded against its unsegmented twin
+
+On the host, because 5.6 MB of fork and a 9.4 MB volume are not a
+floppy: `AppleShare_Client_3.8` is the one folder on Apple's FTP mirror
+that holds an image BOTH ways — five segments and the whole of it — so
+the oracle is the same image never cut up rather than anything this
+repository wrote.
+
+Both are expanded by `tests/unit_ndif.c` (`ndifsegreal`) and the
+**9901056 bytes come out identical**, and detect as a raw HFS volume.
+Segment 1 is a SELF-MOUNTING image as well — `APPL`/`oneb`, the block
+map a kilobyte into an application's resource map — and the other four
+are `dseg`/`ddsk` carrying a `bcm#` and nothing else; the five data
+forks end to end are 5654018 bytes, which is the twin's exactly.  38 of
+its 42 chunks are ADC, the codec the census says is the only one Disk
+Copy 6 ever wrote.
+
+This is the corpus reaching a combination it never could before: every
+segmented set anybody published is compressed, so until the panel could
+expand one these six files were refused by method.  They are pinned by
+SHA-256 in `tools/get_real_samples.py` and are not committed, so the
+test skips where they are not.
+
 ### A compressed image is refused for what is INSIDE it, before it is expanded
 
 `fixtures/real/RealZoomosx12.dmg` is the corpus's only compressed `.dmg`

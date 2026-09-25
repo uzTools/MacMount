@@ -293,6 +293,8 @@ static const struct TestCase kTests[] = {
     { "nrgreal",    test_nrg_real },
     { "dartwalk",   test_dart_expand_fixture },
     { "imgexpand",  test_image_expand },
+    { "ndifsegzip", test_ndif_segments_compressed },
+    { "ndifsegreal", test_ndif_segments_real },
     { "adc",        test_codec_adc },
     { "inflate",    test_codec_inflate },
     { "inflatebad", test_codec_inflate_refuses }

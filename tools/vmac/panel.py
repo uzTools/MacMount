@@ -1661,6 +1661,15 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("row-selected-again", settle=1.5)
         mac.click(*MOUNT_BTN[system])
         mac.shot("mounted-fresh-visit", settle=8.0)
+        # THE THIRD ALERT, and the one that used to strand the run.  Every
+        # mount of an expanded image raises the Desktop-file alert
+        # described in expand_done, and it is modal: left up, it swallows
+        # the menu click that follows, so the machine never reached the
+        # shutdown screen and nothing could be read off the disk image
+        # afterwards — which is the only way to compare what the Macintosh
+        # WROTE against what the host writes.  A Return with no box up
+        # does nothing, exactly as in the two steps above.
+        mac.key("Return")
 
     def desktop():
         # Close the Control Panel and look at the desktop: a mounted volume

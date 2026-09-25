@@ -1473,6 +1473,396 @@ static void expand_case(const char *name, MMFormatId want)
     free(arc); free(golden); free(x); free(volume); free(scratch);
 }
 
+/*
+ * The eight kilobytes make_fixtures.py writes into the source volume's
+ * free space, REPRODUCED rather than copied: the compressed segmented
+ * fixture cannot be built from hfs_800k.img as it stands, because that
+ * volume is nearly empty and ADC takes its whole fork to 667 bytes —
+ * which cut into three is a segment too small to be an image at all.
+ *
+ * So the oracle here is hfs_800k.img plus the same linear congruential
+ * run, at the same place, which keeps it a RULE the two sides agree on
+ * rather than a second 800K file in the fixtures.  The sequence is
+ * masked to 31 bits in Python and wraps at 32 in C; the low 31 are the
+ * same either way, which is all that is read.
+ */
+static void dense_patch(uint8_t *raw, uint32_t len)
+{
+    uint32_t i, x = 12345u;
+
+    if (len < 16384u + 8192u)
+        return;
+    for (i = 0; i < 8192u; i++) {
+        x = (x * 1103515245u + 12345u) & 0x7FFFFFFFu;
+        raw[16384u + i] = (uint8_t)((x >> 16) & 0xFFu);
+    }
+}
+
+/*
+ * THE SET, EXPANDED — which is the one path in the expansion that
+ * nothing had ever run (OPEN_ITEMS 2.36).
+ *
+ * A segmented image's chunk table holds offsets into all of its data
+ * forks end to end (decision 47), so the expansion has to decode out of
+ * the CONCATENATION and not out of the file the user picked.  The cuts
+ * fall inside chunks on purpose (make_fixtures.py), so a decoder served
+ * from segment 1 alone cannot pass this: it runs out of bytes in the
+ * middle of a chunk.
+ *
+ * Below `mm_image_expand_scan` there is no segmented branch at all —
+ * the reader is the whole of the difference, which is decision 12 and
+ * the reason this cost a reader rather than a container.
+ */
+static void expand_segments(void)
+{
+    SegFile        sf[3];
+    MemImage       dimg[3], rimg;
+    MMReader       dr[3], rr, one;
+    MMSegStream    stream;
+    MMImageExpand *x;
+    MMImageInfo    info;
+    MemFile        out;
+    MMBlockIO      io;
+    uint8_t       *golden, *volume, *scratch;
+    uint32_t       glen, steps;
+    int            n;
+
+    for (n = 0; n < 3; n++) {
+        char name[32];
+
+        sprintf(name, "ndif_adcseg%dof3.bin", n + 1);
+        if (!seg_open(&sf[n], name)) {
+            while (n-- > 0)
+                free(sf[n].file);
+            return;
+        }
+    }
+
+    mm_seg_stream_reset(&stream);
+    for (n = 0; n < 3; n++) {
+        dimg[n].data = sf[n].file + sf[n].dataAt;
+        dimg[n].len  = sf[n].dataLen;
+        dimg[n].reads = 0;
+        mem_reader(&dimg[n], &dr[n]);
+        CHECK_EQ(mm_seg_stream_add(&stream, &dr[n]), kMMOk);
+    }
+    mm_seg_stream_reader(&stream, &one);
+
+    golden  = fixture_load("hfs_800k.img", &glen);
+    x       = (MMImageExpand *)malloc(sizeof(*x));
+    volume  = (uint8_t *)malloc(glen ? glen : 1u);
+    scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+    if (!golden || !x || !volume || !scratch) {
+        free(golden); free(x); free(volume); free(scratch);
+        for (n = 0; n < 3; n++)
+            free(sf[n].file);
+        return;
+    }
+    dense_patch(golden, glen);
+    memset(volume, 0xEE, glen);
+
+    /*
+     * Gathered, the stream is the whole fork, so it is not a set any
+     * more: it is one compressed image and is refused by METHOD, which
+     * is what the panel offers an expansion for.
+     */
+    rimg.data = sf[0].file + sf[0].rsrcAt;
+    rimg.len  = sf[0].rsrcLen;
+    rimg.reads = 0;
+    mem_reader(&rimg, &rr);
+    memset(&info, 0, sizeof(info));
+    CHECK_EQ(mm_detect_forks(&one, &rr, scratch, MM_SCRATCH_MIN, &g_dw,
+                             &info), kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+    CHECK_EQ(info.ndifSeg.count, 3);
+
+    /*
+     * AND THE WRONG READER CANNOT PASS, which is what makes the run
+     * below a result rather than a green light (decision 24).  The same
+     * table and the same scan, served from segment 1's fork alone: the
+     * table is in that file's own resource fork so the walk starts, and
+     * then it runs out of bytes in the middle of a chunk, because 3035
+     * of the fork's 8992 are in the file the user picked.  Bounded, so
+     * what comes back is a refusal and never another disk's bytes.
+     */
+    out.data = volume; out.len = glen;
+    {
+        MMStatus st = kMMOk;
+
+        mem_reader(&rimg, &rr);
+        CHECK_EQ(mm_image_expand_scan(x, &info, &dr[0], &rr, scratch,
+                                      MM_SCRATCH_MIN), kMMOk);
+        memfile_blockio(&out, &io);
+        CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+        for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+            if (mm_image_expand_done(x))
+                break;
+            st = mm_image_expand_step(x);
+            if (st != kMMOk)
+                break;
+        }
+        CHECK(st != kMMOk);
+        CHECK(!mm_image_expand_done(x));
+        mm_image_expand_rewind(x);
+    }
+    memset(volume, 0xEE, glen);
+
+    mem_reader(&rimg, &rr);
+    CHECK_EQ(mm_image_expand_scan(x, &info, &one, &rr, scratch,
+                                  MM_SCRATCH_MIN), kMMOk);
+    CHECK_EQ(x->volumeBytes, glen);
+
+    memfile_blockio(&out, &io);
+    CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+    for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+        if (mm_image_expand_done(x))
+            break;
+        CHECK_EQ(mm_image_expand_step(x), kMMOk);
+    }
+    CHECK(mm_image_expand_done(x));
+    CHECK_EQ(steps, x->count);
+
+    /* Byte for byte the volume the three segments were cut from. */
+    CHECK(memcmp(volume, golden, glen) == 0);
+
+    /* And what came out is a thing this program mounts. */
+    {
+        MemImage vimg;
+        MMReader vrd;
+
+        vimg.data = volume; vimg.len = glen; vimg.reads = 0;
+        mem_reader(&vimg, &vrd);
+        memset(&info, 0, sizeof(info));
+        CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, &g_dw, &info),
+                 kMMOk);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSHFS);
+    }
+
+    free(golden); free(x); free(volume); free(scratch);
+    for (n = 0; n < 3; n++)
+        free(sf[n].file);
+}
+
+/*
+ * SEGMENT 1 OF A COMPRESSED SET IS A SEGMENT SET, and not "compressed".
+ *
+ * The walk meets the codec chunk before it notices the stream is short,
+ * so it used to refuse by method — and the caller gathers a set only
+ * when it is told the stream is truncated, so the rest of the segments
+ * were never fetched.  Every segmented image anybody published is
+ * compressed (ARCHAEOLOGY.md), which made that the refusal a user got
+ * for all of them.
+ *
+ * What decides it is the end marker's offset field, which is the
+ * table's own statement of how long the data fork is.  A stream shorter
+ * than that is not the whole image whatever its chunks say.
+ */
+void test_ndif_segments_compressed(void)
+{
+    MMImageInfo info;
+
+    mm_test_current = "ndifsegzip";
+
+    CHECK_EQ(detect_fixture("ndif_adcseg1of3.bin", &info, (uint32_t *)0),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFSegments);
+    /* And it knows how many there are, which is what gathers them. */
+    CHECK_EQ(info.ndifSeg.count, 3);
+
+    /*
+     * The UNSEGMENTED compressed image is still refused by method, which
+     * is the other half: the check must not turn every compressed image
+     * into a missing set.  Its fork is all present, so it is not one.
+     */
+    CHECK_EQ(detect_fixture("ndif_800k_adc.bin", &info, (uint32_t *)0),
+             kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+
+    /* ---- And the set, gathered, refused by method, and EXPANDED. ---- */
+    expand_segments();
+}
+
+/*
+ * APPLE'S OWN SEGMENTED SET, EXPANDED AND COMPARED AGAINST ITS TWIN.
+ *
+ * `AppleShare_Client_3.8` is the one place the mirror holds an image
+ * both ways — five segments and the whole of it, in one folder
+ * (ARCHAEOLOGY.md) — so the oracle is not a number written down here
+ * and not a fixture this repository wrote: it is the SAME IMAGE, not
+ * cut up, expanded by the same code.  Where the synthetic set proves
+ * the code, this proves the format.
+ *
+ * It is a self-mounting image as well, which no synthetic segment is:
+ * segment 1 is type 'APPL' with the block map a kilobyte into an
+ * application's resource map, and the other four are 'dseg' carrying a
+ * 'bcm#' and nothing else.
+ *
+ * 9901056 bytes of volume out of 5654018 of fork, 38 of the 42 chunks
+ * ADC — which is the codec the census says is the only one Disk Copy 6
+ * ever wrote (ARCHAEOLOGY.md).
+ */
+void test_ndif_segments_real(void)
+{
+    static const char *kSeg[5] = {
+        "real/AppleShare_Client_3.8-1of5.smi.bin",
+        "real/AppleShare_Client_3.8-2of5.part.bin",
+        "real/AppleShare_Client_3.8-3of5.part.bin",
+        "real/AppleShare_Client_3.8-4of5.part.bin",
+        "real/AppleShare_Client_3.8-5of5.part.bin"
+    };
+    const char    *twinName = "real/AppleShare_Client_3.8.smi.bin";
+    SegFile        sf[5], twin;
+    MemImage       dimg[5], rimg;
+    MMReader       dr[5], rr, one;
+    MMSegStream    stream;
+    MMImageExpand *x;
+    MMImageInfo    info;
+    MemFile        out;
+    MMBlockIO      io;
+    uint8_t       *set = 0, *whole = 0, *scratch = 0;
+    uint32_t       bytes, steps;
+    int            n;
+
+    mm_test_current = "ndifsegreal";
+
+    for (n = 0; n < 5; n++) {
+        if (!fixture_exists(kSeg[n]))
+            return;
+    }
+    if (!fixture_exists(twinName))
+        return;
+
+    for (n = 0; n < 5; n++) {
+        if (!seg_open(&sf[n], kSeg[n])) {
+            while (n-- > 0)
+                free(sf[n].file);
+            return;
+        }
+    }
+    if (!seg_open(&twin, twinName)) {
+        for (n = 0; n < 5; n++)
+            free(sf[n].file);
+        return;
+    }
+
+    x       = (MMImageExpand *)malloc(sizeof(*x));
+    scratch = (uint8_t *)malloc(MM_SCRATCH_MIN);
+    if (!x || !scratch)
+        goto done;
+
+    /* ---- The set, as one stream. ---- */
+
+    mm_seg_stream_reset(&stream);
+    for (n = 0; n < 5; n++) {
+        dimg[n].data = sf[n].file + sf[n].dataAt;
+        dimg[n].len  = sf[n].dataLen;
+        dimg[n].reads = 0;
+        mem_reader(&dimg[n], &dr[n]);
+        CHECK_EQ(mm_seg_stream_add(&stream, &dr[n]), kMMOk);
+    }
+    mm_seg_stream_reader(&stream, &one);
+    /* The five forks end to end are the twin's, byte for byte, which is
+       the claim decision 47 rests on and the reason the chunk table is
+       not rewritten. */
+    CHECK_EQ(stream.total, twin.dataLen);
+
+    rimg.data = sf[0].file + sf[0].rsrcAt;
+    rimg.len  = sf[0].rsrcLen;
+    rimg.reads = 0;
+    mem_reader(&rimg, &rr);
+    memset(&info, 0, sizeof(info));
+    CHECK_EQ(mm_detect_forks(&one, &rr, scratch, MM_SCRATCH_MIN, &g_dw,
+                             &info), kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+    CHECK_EQ(info.ndifSeg.count, 5);
+
+    mem_reader(&rimg, &rr);
+    CHECK_EQ(mm_image_expand_scan(x, &info, &one, &rr, scratch,
+                                  MM_SCRATCH_MIN), kMMOk);
+    bytes = x->volumeBytes;
+    CHECK_EQ(bytes, 9901056u);
+
+    set   = (uint8_t *)malloc(bytes);
+    whole = (uint8_t *)malloc(bytes);
+    if (!set || !whole)
+        goto done;
+    memset(set, 0xEE, bytes);
+    memset(whole, 0xDD, bytes);
+
+    out.data = set; out.len = bytes;
+    memfile_blockio(&out, &io);
+    CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+    for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+        if (mm_image_expand_done(x))
+            break;
+        CHECK_EQ(mm_image_expand_step(x), kMMOk);
+    }
+    CHECK(mm_image_expand_done(x));
+
+    /* ---- And the same image, never cut up. ---- */
+
+    {
+        MemImage twinData, twinRsrc;
+        MMReader tdr, trr;
+
+        twinData.data = twin.file + twin.dataAt;
+        twinData.len  = twin.dataLen;
+        twinData.reads = 0;
+        mem_reader(&twinData, &tdr);
+        twinRsrc.data = twin.file + twin.rsrcAt;
+        twinRsrc.len  = twin.rsrcLen;
+        twinRsrc.reads = 0;
+        mem_reader(&twinRsrc, &trr);
+
+        memset(&info, 0, sizeof(info));
+        CHECK_EQ(mm_detect_forks(&tdr, &trr, scratch, MM_SCRATCH_MIN,
+                                 &g_dw, &info), kMMErrUnsupported);
+        CHECK_EQ(info.refused, kMMFormatNDIFCompressed);
+        /* Not a set: the twin carries no 'bcm#' at all. */
+        CHECK_EQ(info.ndifSeg.count, 0);
+
+        mem_reader(&twinRsrc, &trr);
+        CHECK_EQ(mm_image_expand_scan(x, &info, &tdr, &trr, scratch,
+                                      MM_SCRATCH_MIN), kMMOk);
+        CHECK_EQ(x->volumeBytes, bytes);
+
+        out.data = whole; out.len = bytes;
+        memfile_blockio(&out, &io);
+        CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+        for (steps = 0; steps <= MM_EXPAND_MAX_CHUNKS; steps++) {
+            if (mm_image_expand_done(x))
+                break;
+            CHECK_EQ(mm_image_expand_step(x), kMMOk);
+        }
+        CHECK(mm_image_expand_done(x));
+    }
+
+    /* The whole of Apple's disk, arrived at two ways. */
+    CHECK(memcmp(set, whole, bytes) == 0);
+
+    /* And it is a volume this program mounts, which is what the
+       expansion is for. */
+    {
+        MemImage vimg;
+        MMReader vrd;
+
+        vimg.data = set; vimg.len = bytes; vimg.reads = 0;
+        mem_reader(&vimg, &vrd);
+        memset(&info, 0, sizeof(info));
+        CHECK_EQ(mm_detect(&vrd, scratch, MM_SCRATCH_MIN, &g_dw, &info),
+                 kMMOk);
+        CHECK_EQ(info.container, kMMContainerRaw);
+        CHECK_EQ(info.fs, kMMFSHFS);
+    }
+
+done:
+    free(set); free(whole); free(x); free(scratch);
+    free(twin.file);
+    for (n = 0; n < 5; n++)
+        free(sf[n].file);
+}
+
 void test_image_expand(void)
 {
     expand_case("ndif_800k_adc.bin", kMMFormatNDIFCompressed);

@@ -793,6 +793,36 @@ def build_bcm_hash(number, count, ident, checksum=0x01020304):
             + struct.pack(">I", checksum))
 
 
+def dense_patch(raw, at=16384, count=8192):
+    """`raw` with an INCOMPRESSIBLE run written into its free space.
+
+    A compressed segmented fixture needs segments of a realistic size,
+    and hfs_800k.img is nearly empty: ADC takes its whole fork to 667
+    bytes, which cut into three is 260 in segment 1 — and a MacBinary
+    whose data fork is under one 512-byte block is not an image at all
+    (detect_ready), so detection never reaches the segment logic.
+    Measured: 260 and 371 are refused, 667 is not.
+
+    So eight kilobytes of a linear congruential sequence go into the
+    volume's FREE SPACE — past the master directory block, the bitmap
+    and the one file, and well short of the alternate MDB in the last
+    block.  The volume still mounts; what changes is that the chunks
+    covering that run do not shrink, so they are stored whole and the
+    fork comes out about nine kilobytes.
+
+    The sequence rather than random bytes because a fixture has to be
+    reproducible byte for byte (`ci.sh` checks it), and this one is also
+    reproduced in C by the test that uses it — so the expected bytes are
+    a RULE rather than a second copy of an 800K file.
+    """
+    out = bytearray(raw)
+    x = 12345
+    for i in range(count):
+        x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+        out[at + i] = (x >> 16) & 0xFF
+    return bytes(out)
+
+
 def build_ndif_segments(name, raw, nsegs, ident, chunks=None,
                         adc=False):
     """One NDIF, cut into nsegs files the way Disk Copy 6 cuts one.
@@ -2328,16 +2358,16 @@ def main():
         write(out_dir, "ndif_800k_adc.bin",
               build_ndif_adc("Disk Copy 6 Image", raw800))
 
-        # A COMPRESSED segmented set -- `adc=True` above -- is NOT
-        # written, and the reason is worth keeping because it is a
-        # property of the fixture rather than of the code.  hfs_800k.img
-        # is nearly empty, so ADC takes its whole fork to 667 bytes; cut
-        # into three that is 260 bytes in segment 1, and a MacBinary
-        # whose DATA FORK is under one 512-byte block is not an image at
-        # all (detect_ready).  Real segments are megabytes.  What this
-        # would need is a source volume with incompressible content in
-        # it, and what it would VERIFY is the one path nothing else
-        # reaches -- see OPEN_ITEMS.md.
+        # A COMPRESSED SEGMENTED SET, which is what every segmented
+        # image anybody published actually is -- and the one path the
+        # expansion has that nothing else reaches, because the chunk
+        # offsets are into the CONCATENATION rather than into any one
+        # file (decision 47).  dense_patch says why the source is not
+        # hfs_800k.img as it stands.
+        for i, seg in enumerate(build_ndif_segments(
+                "Disk Copy 6 Image", dense_patch(raw800), 3,
+                b"AdcSegIdent00001", adc=True)):
+            write(out_dir, "ndif_adcseg%dof3.bin" % (i + 1), seg)
 
         # A SELF-MOUNTING IMAGE of the same volume: the same chunk table,
         # the same data fork, inside the resource fork of a 68K

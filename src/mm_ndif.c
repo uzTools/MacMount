@@ -503,6 +503,30 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                 st = sink->chunk(sink->ctx, &ch);
                 break;
             }
+            /*
+             * A CODEC IS ONLY THE ANSWER FOR A STREAM THAT HAS THE
+             * BYTES.  The end marker's offset field is the table's own
+             * statement of how long the data fork is, so a stream
+             * shorter than that is not the whole image — it is segment
+             * 1 of a set, and saying "compressed" about it hides the
+             * fact that the rest are missing.  The caller would never
+             * gather them, because gathering is what kMMErrTruncated
+             * asks for (detect_ndif).
+             *
+             * Every segmented image anybody published is compressed
+             * (ARCHAEOLOGY.md), so without this the refusal that
+             * reaches a user is about the wrong thing for every one of
+             * them.  A stored chunk has had this check since the
+             * beginning, two cases up; this is the same check where the
+             * walk stops early instead of carrying on.
+             */
+            {
+                const uint8_t *last = buf + BCEM_ENTRIES_OFF
+                                    + (entries - 1u) * BCEM_ENTRY_BYTES;
+
+                if (mm_be32(last + 4) > dataBytes)
+                    return kMMErrTruncated;
+            }
             *refused = kMMFormatNDIFCompressed;
             if (codec)
                 *codec = kind;

@@ -10,7 +10,7 @@ understanding that wrote it.  A MacBinary header this repository generated
 and then parses proves the arithmetic is consistent; it does not prove it
 is right about MacBinary.
 
-So these are the other half: twenty-seven files made by period software with
+So these are the other half: thirty-three files made by period software with
 no knowledge of this project, pinned by SHA-256.  Most are off the
 Internet Archive; three are members of an archive, because a real DART is
 not to be had any other way; and three come over FTP from Macintosh
@@ -65,6 +65,14 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+
+# Apple's own FTP mirror, as the Internet Archive holds it: one 9 GB zip
+# that archive.org will serve a single member out of, by path.  Seven
+# samples here come from it, so the part they share is written once — and
+# it is the part most likely to move, which is the other reason.
+APPLE_FTP = ("https://archive.org/download/Apple_Computer_FTP_Mirror_2018-11/"
+             "Apple%20FTP%20mirror.zip/Apple%20FTP%20mirror/"
+             "English-North_American/")
 
 # name, URL, SHA-256 OF THE SAMPLE, the member to take out of the archive
 # at that URL (None when the URL is the file itself — a `.zip` is unpacked
@@ -357,6 +365,86 @@ SAMPLES = [
         # out on its own.  It does not.  It looks like a working volume.
     ),
     (
+        "AppleShare_Client_3.8-1of5.smi.bin",
+        APPLE_FTP + "Macintosh/Networking-Communications/AppleShare_Client/"
+        "AppleShare_Client_3.8-1of5.smi.bin",
+        "82a9563de2c9c77121be83caa51d8513cf850bb89d0cc30175810411d70d0891",
+        None,
+        # ONE IMAGE IN SIX FILES, AND THAT IS THE POINT: the five
+        # segments below and the unsegmented twin after them, which
+        # Apple published in the same directory.  It is the only folder
+        # on the mirror that holds an image BOTH WAYS (ARCHAEOLOGY.md),
+        # so the oracle for expanding the set is the same image never cut
+        # up rather than a number anybody here wrote down —
+        # tests/unit_ndif.c expands both and compares the 9901056 bytes.
+        #
+        # WHAT IT IS, BY CONTENT.  Segment 1 is a SELF-MOUNTING image —
+        # MacBinary type 'APPL', creator 'oneb', 1310720 bytes of data
+        # fork and 119584 of resource fork carrying the 'bcem' block map
+        # a kilobyte into an application's resource map — and the other
+        # four are type 'dseg', creator 'ddsk', with a 'bcm#' and a
+        # 'vers' and no block map anywhere.  The five data forks end to
+        # end are 5654018 bytes, which is the twin's exactly.
+        #
+        # AND IT IS COMPRESSED, WHICH IS WHY IT COULD NOT BE USED
+        # BEFORE.  Every segmented set anybody published is (the census
+        # is in ARCHAEOLOGY.md), so until the panel could expand one this
+        # was five files MacMount refused by method.  38 of its 42 chunks
+        # are ADC, which the census also says is the only codec Disk Copy
+        # 6 ever wrote — so the corpus reaches this now, and the
+        # synthetic set in fixtures/ is what it is checked against rather
+        # than the other way round.
+    ),
+    (
+        "AppleShare_Client_3.8-2of5.part.bin",
+        APPLE_FTP + "Macintosh/Networking-Communications/AppleShare_Client/"
+        "AppleShare_Client_3.8-2of5.part.bin",
+        "ad192fcc2c60965abced81b8ae4587cd2714f924fa5e5dbe66f1a90226c02248",
+        None,
+        # Segment 2 of the set above.  A middle segment is also the file
+        # a user picks by mistake, and it is refused BY NAME for what it
+        # is rather than as "not a recognised disk image".
+    ),
+    (
+        "AppleShare_Client_3.8-3of5.part.bin",
+        APPLE_FTP + "Macintosh/Networking-Communications/AppleShare_Client/"
+        "AppleShare_Client_3.8-3of5.part.bin",
+        "c4745d1354ab61b256a96dd1135ef476e3b558843ffd71df3055973c21ffc625",
+        None,
+        # Segment 3.
+    ),
+    (
+        "AppleShare_Client_3.8-4of5.part.bin",
+        APPLE_FTP + "Macintosh/Networking-Communications/AppleShare_Client/"
+        "AppleShare_Client_3.8-4of5.part.bin",
+        "4372b9a41ff594ce49bf23f23f328430655e471e6bf9985417f7647c48aef3c7",
+        None,
+        # Segment 4.
+    ),
+    (
+        "AppleShare_Client_3.8-5of5.part.bin",
+        APPLE_FTP + "Macintosh/Networking-Communications/AppleShare_Client/"
+        "AppleShare_Client_3.8-5of5.part.bin",
+        "ad84af373cebcbdd856e16eb0476f5553a73c076d6fc9c331907352d7cc42ca1",
+        None,
+        # Segment 5, and the short one: 411138 bytes of fork against the
+        # others' 1310720, which is what the last piece of a cut image
+        # looks like.
+    ),
+    (
+        "AppleShare_Client_3.8.smi.bin",
+        APPLE_FTP + "Macintosh/Networking-Communications/AppleShare_Client/"
+        "AppleShare_Client_3.8.smi.bin",
+        "a6d118615e210c3772eb857fcdb128ddafeda6d504a55c30d698e44892796a36",
+        None,
+        # THE TWIN, never cut up, and the reason the five above are worth
+        # fetching.  5654018 bytes of data fork — the concatenation, byte
+        # for byte — and a 'bcem' that differs from segment 1's at two
+        # offsets only: a version of 12 against 11, and a flag at 0x54.
+        # Nothing here reads either; the 'bcm#' is what says a file is a
+        # segment.
+    ),
+    (
         "RadiusWare3.4.1.smi.bin",
         "ftp://mirror:mirror@ftp.macintosh.garden/apps/"
         "RadiusWare_v3.4.1.smi_.hqx",
@@ -399,9 +487,7 @@ SAMPLES = [
     ),
     (
         "NetBootDriveUnmount1.1.smi.bin",
-        "https://archive.org/download/Apple_Computer_FTP_Mirror_2018-11/"
-        "Apple%20FTP%20mirror.zip/Apple%20FTP%20mirror/"
-        "English-North_American/Mac_OS_X_Server/NetBoot_Desktop_Admin/"
+        APPLE_FTP + "Mac_OS_X_Server/NetBoot_Desktop_Admin/"
         "NetBootDriveUnmount_1.1.smi.bin",
         "6ee9518708b9ea5331a03c3136977c57507dc7f86647b8ab16cb6b6b7fc51bc4",
         None,

@@ -2542,6 +2542,18 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
      *
      * Once, and not in a loop: the second capture either gathers the set
      * or reports what is missing, and there is no third answer.
+     *
+     * AND THE ROOM IS KEPT WHILE THE CAPTURE IS, which is where this was
+     * wrong: it used to be given back the moment the second capture
+     * returned.  A mount does not need it — the files' runs are in
+     * cap->host by then and the driver reads the host disk — but an
+     * EXPANSION does, because the chunks are decoded out of the
+     * concatenation and `mm_mac_image_scan` asks for a reader over these
+     * very files (decision 47).  With the block gone that reader was
+     * segment 1 alone and the expansion stopped at its first byte past
+     * it, saying the image could not be expanded.  So it is freed at
+     * closeDev instead, and emptied by every capture, which is what
+     * stops one image's set describing the next one's.
      */
     if (status != kMMOk
         && (pan->cap.info.refused == kMMFormatNDIFSegments
@@ -2552,8 +2564,13 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
         if (pan->work.segs != 0) {
             status = mm_mac_capture(vRefNum, dirID, name,
                                     &pan->work, &pan->cap, kMMRouteAsk);
-            DisposePtr((Ptr)pan->work.segs);
-            pan->work.segs = 0;
+            /* Nothing was gathered, so nothing is holding it: a set with
+               a hole in it, a folder with the rest of it somewhere else,
+               or a sheet that named files that are not there. */
+            if (pan->work.segs->total == 0) {
+                DisposePtr((Ptr)pan->work.segs);
+                pan->work.segs = 0;
+            }
         }
     }
     return status;
@@ -4763,7 +4780,19 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          *
          * A row that is merely loaded holds nothing open, so there is
          * nothing to let go of.
+         *
+         * The gathering workspace IS let go of, because it is the one
+         * allocation the panel makes that outlives the call that asked
+         * for it: a segmented image or a spanning disc is captured once
+         * and read through a reader over that block for as long as the
+         * capture stands (capture_row).  It is the application heap, so
+         * this costs the driver's room nothing either way, and a visit
+         * that met no such image never allocated it.
          */
+        if (pan->work.segs != 0) {
+            DisposePtr((Ptr)pan->work.segs);
+            pan->work.segs = 0;
+        }
         HUnlock((Handle)h);
         DisposeHandle((Handle)h);
         return cdevUnset;

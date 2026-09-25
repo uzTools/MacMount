@@ -1505,9 +1505,19 @@ static void segs_reader(MMMacSegments *sg, MMReader *r)
     r->read = segs_read;
 }
 
+/*
+ * A reader over the set, WHERE ONE WAS GATHERED.
+ *
+ * `total` is what says so rather than `count`, and the difference is a
+ * set with a hole in it: gather_segments fills the count in from the
+ * 'bcm#' before it goes looking, so a set missing its third file has a
+ * count of three and no concatenation at all.  The total is computed by
+ * gather_rest, which only runs when every file has been found.
+ */
 int mm_mac_segments_reader(MMMacWork *work, MMReader *r)
 {
-    if (work == 0 || r == 0 || work->segs == 0 || work->segs->count < 2u)
+    if (work == 0 || r == 0 || work->segs == 0 || work->segs->count < 2u
+        || work->segs->total == 0)
         return 0;
     segs_reader(work->segs, r);
     return 1;
@@ -2744,6 +2754,20 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
     uint16_t track = 0, fileIndex = 0, i;
     int      wasSheet = 0;
     MMStatus st;
+
+    /*
+     * THE SEGMENTS WORKSPACE DESCRIBES THIS CAPTURE AND NO OTHER, which
+     * is why it is emptied here rather than where it is allocated.  The
+     * caller keeps the block across captures — the expansion reads the
+     * image through a reader over those files long after the capture
+     * returned — and a set left in it from the image before would be
+     * handed to mm_mac_segments_reader as if it were this one's, which
+     * is another disk's bytes arriving by the route decision 19 names.
+     * Emptying costs a memset of 1.5 KB per capture, in application
+     * context.
+     */
+    if (work != 0 && work->segs != 0)
+        mm_zero(work->segs, (uint32_t)sizeof(*work->segs));
 
     /*
      * The sibling is probed BEFORE the picked file is captured, not after

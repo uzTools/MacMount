@@ -349,6 +349,27 @@ derive a sibling's name from, which is why the gather matches on the
 identifier and reads every file in the folder rather than looking for a
 name it expects.
 
+### The synthetic compressed set that was too small to be a disk image
+
+A compressed segmented fixture was buildable for eighty milestones
+before one was written, and what stopped it was arithmetic rather than
+code. `hfs_800k.img` holds one small file, so ADC takes its whole
+819200 bytes to **667** — and cut into three that is **260** bytes in
+segment 1. A MacBinary whose data fork is under one 512-byte block is
+not an image at all (`detect_ready`), so detection never reached the
+segment logic and the fixture proved nothing. Measured rather than
+reasoned about: 260 and 371 are refused, 667 is not.
+
+What fixed it is eight kilobytes of a linear congruential sequence
+written into the volume's FREE SPACE — past the master directory block,
+the bitmap and the one file, and short of the alternate MDB in the last
+block. The volume still mounts, the chunks covering that run cannot
+shrink, and the fork comes out to 8992 bytes: segments of 3035, 2998
+and 2959, which are images. The sequence rather than random
+bytes because a fixture is byte-for-byte reproducible (`ci.sh` checks
+it) and because the test reproduces the same rule in C, so the oracle is
+a rule both sides compute rather than a second 800K file in `fixtures/`.
+
 ### What the `.dmg` codecs would actually buy, which is less than it looks
 
 The chunk-type constants for ADC, bzip2, LZFSE and LZMA all exist and
