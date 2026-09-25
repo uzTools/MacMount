@@ -6030,3 +6030,45 @@ caller's.
 *What did NOT change*: `fixtures/udif_udzo_800k.dmg`, whose volume is
 HFS, still expands and mounts at the 1 MB floor, and
 `fixtures/dart_800k_fast.dart` still expands into memory on System 7.
+
+### The sweep after the expansion work
+
+Every tier re-run on the branch's binaries, because the driver grew, the
+panel grew a great deal, and the cdev's layout changed under all of it.
+
+| tier | run | result |
+|---|---|---|
+| System 4.1, 512 KB | `--drop` | dragged onto the panel, mounted, `Test Volume` window open — **3 slots** at Open |
+| System 6.0.8, 1 MB | `--fill` | **8 slots at Open and FOUR volumes mounted at once** |
+| System 6.0.8, 1 MB | `--expand` | DART to a file, UDZO to a file, both mounted |
+| System 7.0.1, 4 MB | `--expand` | expanded into MEMORY and mounted |
+| System 7.5.3, 4 MB | ordinary | loaded, mounted, `Test Volume` window open |
+| Mac OS 8.1 | `tools/bii/panel.py` | loaded, mounted, window open, put away |
+| Mac OS 9.2.2 | `tools/qemu/panel.py` | **not reproduced — see below** |
+
+**THE CAPACITY IS THE ONE THAT MATTERED.**  `MMDriver` gained a pointer
+and a length per mount slot and an orphan pointer per slot, and the
+`DRVR` grew 284 bytes — all of it System 6 system heap, fixed at boot.
+Decision 34 says anything that grows a resident structure gets a run at
+the floor before it is believed.  It was believed after this one: the
+floor still answers **eight** slots at Open and still mounts four
+volumes at once.
+
+**MAC OS 9.2.2 IS NOT VERIFIED FOR THIS BRANCH, and the reason is the
+host rather than the code.**  Three runs gave three different failures —
+a click that landed on a desktop alias, a Mount click that went to an
+inactive panel, and a screenshot taken while the machine was still
+showing "Starting Up…".  **The same harness on `main` fails too**, in a
+fourth way ("Bad argument. Nothing was loaded."), which is what says it
+is not the branch.  The host's load average was 9.3 throughout and the
+emulator's boot was taking long enough that the harness's settling times
+no longer held.
+
+*Re-run it on a quiet machine before believing anything about 9.2.2.*
+The tier that says the MAP is right there is `tools/qemu/probe.py`,
+which needs no mouse at all, and it did not get far enough to report
+either.
+
+*And one flake worth knowing about*: the 7.5.3 run failed once because a
+double-click in Standard File selected the row without opening it, and
+passed on the next run with nothing changed.
