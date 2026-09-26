@@ -1978,8 +1978,17 @@ an answer back:
 |---|---|---|
 | 1 | — | `[0]` = first track BCD in the high byte, last track BCD in the low |
 | 2 | — | `[0]` = the lead-out's minutes and seconds, BCD, the same way |
-| 3 | `[1..2]` a buffer, `[3]` its length, `[4]` the track to start at | the buffer, **four bytes a track** |
+| 3 | `[1..2]` a buffer, `[3]` its length, `[4]` the track to start at — **BCD in the HIGH byte**, like every other track number here | the buffer, **four bytes a track** |
 | 5 | the track number | `[1]` low byte = its control field, `[3]` high byte = ADR |
+
+*Which half of `[4]` holds the starting track is not a detail, and the
+row above used to leave it out.* **CDdriver**'s probe asked for it as a
+plain number in the low byte — which is a request for track 0, a track
+no disc has — and the driver answered `noErr` and a complete, plausible
+table of zeroes, every track marked audio because a zero control byte
+means audio. A wrong answer that looks right, from the call this whole
+section exists to get right. Our own driver reads the high byte and
+always did (`driver/mm_drvr.c`); the sibling read this table.
 
 *There are SIX types and this lists four.* The four above were read out
 of `Audio CD Access`, which is a caller and only ever asks for what it
@@ -1987,6 +1996,15 @@ needs. The driver's own worker bounds-checks the type against 5 and
 indexes a six-entry jump table, so **4 and 6 exist** and what they
 answer has not been read. Anything that treats an unlisted type as
 unsupported is wrong about the drive rather than about the disc.
+
+*And row 5 is the caller's use of the call rather than the call's
+meaning.* Apple's own worker, read in the `Apple CD-ROM` `DRVR` in
+**CDdriver**, makes type 5 the **multi-session** query — twelve bytes
+back, one of them BCD — and Basilisk II's independent reimplementation
+implements it that way too. Both readings agree on the byte the caller
+tests, which is the control field of one track, so nothing here is
+wrong about what to answer; what is unsettled is what the call is
+called. A drive is what settles it.
 
 A type 3 entry is `control | minute | second | frame`, the last three
 BCD, and **bit 2 of the control byte is the whole of what says data or
