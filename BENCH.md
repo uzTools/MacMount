@@ -99,19 +99,28 @@ published, and nothing here depends on it.
       the address is static rather than a lease and the bridge wants a
       power cycle whenever the cable moves to another Macintosh.
 
-## Session 0 — the LC475, no drive yet
+## Session 0 — the LC475 on its own
 
 The point of this session is that everything after it can be trusted.
 
+**The CD 300 is already attached and Apple's CD-ROM software is already
+resident**, which Session 1 needs anyway and which this session cannot
+undo. So **N below is that machine's answer and not a bare machine's** —
+Apple's software is system heap, and the capacity is asked for rather
+than stated (decision 40). That is why the configuration is written down
+beside the number instead of being assumed from the model.
+
+- [ ] **Install the panel first**, because nothing else here runs without
+      it. Take `dist/MacMount.bin` off the share, decode it on the
+      machine, and put the file in the System Folder. Do not use the
+      installer — it is unproven and it is Session 6.
+- [ ] **Try loading an image while it is still on the share**, once, and
+      before anything is copied down. Expect the panel to refuse it with
+      **"That volume has no disk driver."** — the capture reads the host
+      volume through its own disk driver and a file server has none
+      (`kMMHostNoDriver`). This refusal has never run on any machine
+      anywhere. Ten seconds, and it retires it.
 - [ ] **Copy an image from the NAS to the LC475's own disk.**
-- [ ] **Try loading one while it is still on the share**, once. Expect
-      the panel to refuse it with **"That volume has no disk driver."** —
-      the capture reads the host volume through its own disk driver and a
-      file server has none (`kMMHostNoDriver`). This refusal has never
-      run on any machine anywhere. Ten seconds, and it retires it.
-- [ ] **Install the panel** by hand: put `dist/MacMount.bin`'s decoded
-      file in the System Folder. Do not use the installer yet — it is
-      unproven and it is Session 6.
 - [ ] **Mount the local copy.** Expect the volume on the desktop,
       padlocked, with its real name and size. Open its window.
 - [ ] **Run MMLog.** Expect `open -32 N`, a `loaded` line, a `mount`
@@ -122,13 +131,16 @@ The point of this session is that everything after it can be trusted.
       MMLog and one small image on it too.
 - [ ] **Read that floppy back** before switching anything off.
 
-Record: N, the panel's version, and whether the drag-and-drop works here
+Record: N **and what was installed on the machine when it was
+measured**, the panel's version, and whether the drag-and-drop works here
 (7.6.1 has a real Drag Manager; the Plus does not).
 
 ## Session 1 — the LC475 with the CD 300 on it
 
-Three boots, and they do not need repeating. Leave the drive attached
-afterwards.
+Three boots, and they do not need repeating. The drive is attached and
+Apple's software is installed already — Boot A reads that driver's own
+version and the byte it writes, so this session needs both in place and
+never asked for a bare machine.
 
 ### Boot A — drive powered on, no disc in it
 
