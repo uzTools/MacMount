@@ -51,7 +51,7 @@ software in four versions, Mac OS 8.1, and three third-party CD drivers.
 Read-only as far as this repository is concerned: nothing in it is
 published, and nothing here depends on it.
 
-## What has to exist before Session 1
+## What has to exist before you start
 
 - [x] **CDProbe, both binaries.** The ordinary one and the variant with
       the empty-drive skip removed. Built on the Linux side, never at the
@@ -72,6 +72,13 @@ published, and nothing here depends on it.
       an 800K image does not fit on an 800K floppy beside anything at
       all. A real HFS-in-image mount on the Plus therefore wants a SCSI
       disk, or it happens on the SE/30 off a 1.4 MB disk.
+- [ ] **The three siblings' binaries**, built in their own repositories
+      and needed here: **CD File Access** (Session 1 Boot C and again on
+      the Plus in Session 2), **MFS File Access** (Session 5) and the
+      **UzTools Installer** (Session 6). None of them is built in this
+      repository, and the LC475 is the only machine that writes floppies
+      — so a binary missing when Session 0 writes its disks costs a trip
+      back rather than a rebuild.
 - [ ] **Discs**: a pressed data CD, a pressed Macintosh or hybrid CD, an
       audio CD, and a CD-R if you have one. A multisession or Photo CD
       disc if one exists in the house — it closes three open items at
@@ -212,10 +219,15 @@ One boot, two results, which is why it is worth its own restart.
 
 - [ ] **Run CDProbe.** Apple's driver should decline to install for want
       of a mechanism.
-- [ ] That gives the **system heap with Apple's CD software not
-      installed**, which is the contrast for the figure Boot A already
-      took — and the whole "wrong drive" chain in one report. Do not
-      spend two boots on them.
+- [ ] That gives the **system heap with Apple's DRIVER not installed**,
+      against the figure Boot A already took — and the whole "wrong
+      drive" chain in one report. Do not spend two boots on them.
+- [ ] **It does not give the heap without Apple's CD software**, and the
+      difference matters because that figure is this program's argument.
+      Foreign File Access and its modules are extensions: they load at
+      startup whether or not a mechanism ever answers, so they are
+      resident in this boot too. The only thing that takes them out is
+      moving them, which is Boot C.
 
 ### Boot C — CD File Access in front of the machine
 
@@ -275,7 +287,9 @@ anything that surprised you, and for images too big for an 800K floppy.
 Zero risk, and it closes the claims that currently rest entirely on an
 emulated G4.
 
-- [ ] Install the panel. Mount an image **off the internal disk**, which
+- [ ] Install the panel — **off the share, because this machine has no
+      floppy drive**, which makes it the one tier the carry floppies
+      cannot serve. Mount an image **off the internal disk**, which
       is almost certainly HFS+. That exercises the Mac OS 9 route: there
       are no readable file control blocks there, so the file's extents
       come out of the volume's own catalog, found by file number.
