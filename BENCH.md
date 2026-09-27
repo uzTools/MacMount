@@ -6,10 +6,12 @@ emulator. This file is the plan for changing that, ordered so that the
 fewest sessions produce the most, and written to be read on a phone at
 the machine.
 
-**Results do not go in this file.** They go in the `VERIFIED.md` of the
-repository the run is about — MacMount's for the panel and the driver, CD
-File Access's for a disc read through it, CDdriver's for anything CDProbe
-reported, MFS File Access's for a floppy. This file is imperative and
+**Results do not go in this file.** They go in the record of the repository
+the run is about — MacMount's `VERIFIED.md` for the panel and the driver,
+CDdriver's for anything CDProbe reported, MFS File Access's for a floppy,
+CD Player's for an audio disc, and CD File Access's **`SPEC.md`**, which
+is where that repository keeps what has been run because it has no
+`VERIFIED.md`. The list at the foot of this file is the one to trust. This file is imperative and
 predictive throughout. Where the day contradicts a step, fix the step
 here and put the run in the other file. A runbook that has started
 reporting is a runbook nobody can use twice.
@@ -75,7 +77,8 @@ published, and nothing here depends on it.
 - [ ] **The three siblings' binaries**, built in their own repositories
       and needed here: **CD File Access** (Session 1 Boot C and again on
       the Plus in Session 2), **MFS File Access** (Session 5) and the
-      **UzTools Installer** (Session 6). None of them is built in this
+      **UzTools Installer** (Session 6) and **CD Player** (Session 1,
+      Boot A with the audio disc). None of them is built in this
       repository, and the LC475 is the only machine that writes floppies
       — so a binary missing when Session 0 writes its disks costs a trip
       back rather than a rebuild.
@@ -205,6 +208,11 @@ No restart. Insert the disc and run CDProbe again.
 - [ ] Repeat with each disc: the Macintosh or hybrid one, the audio one,
       the multisession one. One report each, renamed on the floppy before
       the next.
+- [ ] **Play the audio disc with CD Player.** Nothing else in this plan
+      does, and a result is routed for it at the foot of this file. That
+      repository has no release for one reason: no real mechanism has
+      ever answered it, and `csCode` 101 and 107 two bullets up are the
+      calls it is built on. Yours is the first drive that can.
 - [ ] **Try the CD-R.** The CD 300 is a 1993 two-speed mechanism and may
       simply refuse it. A refusal is a result — and it decides whether
       you can ever make your own test discs, so find out now rather than
@@ -236,8 +244,8 @@ One boot, two results, which is why it is worth its own restart.
       Sierra File Access, Audio CD Access. Moving is enough; do not
       delete anybody's file.
 - [ ] **This step fails silently if you skip the move.** There is one
-      external-file-system hook and no chain, extensions load in
-      alphabetical order, and "CD File Access" sorts before "Foreign File
+      external-file-system hook and no chain, extensions load in catalog
+      order — by name, so in practice alphabetical — and "CD File Access" sorts before "Foreign File
       Access" — so with Apple's still there the machine boots, mounts
       discs perfectly, and ours does nothing at all.
 - [ ] Leave the `Apple CD-ROM` driver in place. It is the device driver
