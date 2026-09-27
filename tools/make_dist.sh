@@ -66,18 +66,17 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One program, the same on every machine from a
 Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
-WHAT CHANGED IN 0.6.1
+WHAT CHANGED IN 0.6.2
 
-Two things, both in the driver. Ejecting a drive that had no volume on
-it could hang the machine, and does not now -- a narrow path, since
-dragging a volume to the Trash never took it, but a hang is a hang, and
-0.5.0 and 0.6.0 both have it.
+Nothing in the program, and that is the whole of it: the control panel
+and the driver are the 0.6.1 bytes, and the only difference anything can
+measure is the three bytes of the version they report. If you have 0.6.1
+there is no reason to take this.
 
-And the driver is 700 bytes smaller, which on a small machine is mount
-slots rather than disk space: a 512 KB Macintosh under System 4.1 held
-three volumes at once and now holds six. Nothing was configured to get
-that -- MacMount asks the System what it can afford at startup, and the
-answer changed because there was more left to give.
+It exists so that the version on the download page is the version the
+source tree says, after a release's worth of work that went nowhere near
+the panel: documentation, and a measurement harness that ships in no
+release.
 
 WHAT TO DOWNLOAD
 
