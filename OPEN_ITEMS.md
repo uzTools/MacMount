@@ -555,7 +555,9 @@ left:
   `mm_drag.o` **byte for byte** the object the tree builds today, 13720
   bytes, identical disassembly. The inlines upstream generates are the
   ones that have been run on a Macintosh, so the change carries the
-  hardware evidence with it and needs no run to believe. What is left
-  undecided is only whether to sit behind an `__has_include(<Drag.h>)`
-  guard so the day the toolchain moves is uneventful, or to let the
-  build break loudly and do the two-minute edit then.
+  hardware evidence with it and needs no run to believe. **No guard is
+  going in for it** — an `__has_include(<Drag.h>)` would make the day
+  the toolchain moves uneventful, at the price of a branch in
+  `mac/mm_drag.c` that nothing here can exercise until it does. Ten
+  errors in one file, naming themselves, with the edit written in this
+  paragraph is the cheaper failure.
