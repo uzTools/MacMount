@@ -339,7 +339,7 @@ Not heap, and not the resource's size: a `-mpcrel` code resource on a
 program counter, so what is scarce is how far any instruction is from
 what it names.  32767 is the whole of it.  `mac/cdev.ld` carries the
 arithmetic and the measuring recipe; the number today is **31580 used,
-1187 left**, and the resource is 70974 bytes.  It was 1909 when the
+1187 left**, and the resource is 71060 bytes.  It was 1909 when the
 MacsBug names came out, and what has been spent since is the expansion
 work — 48 bytes of it by the gathered set outliving its capture
 (`VERIFIED.md`, the segmented expansion) — and **12 bytes by
@@ -356,6 +356,20 @@ resource; discarding all but `mm_cdev.o` and `mm_drag.o` gives 1909 and
 70172, and that is what is done, because **names are kept where a crash
 is diagnosed on the MACHINE and dropped where it is diagnosed on
 Linux**.  The driver is untouched and keeps every name it had.
+
+**A NEW FUNCTION IS NOT THE SAME PRICE AS THE SAME CODE INLINE, and the
+difference is 1136 bytes.**  The list's erase was first written with a
+six-line helper beside it, `row_icon_rect`, so that the two places
+needing the icon's rectangle did not each compute it.  That is ordinarily
+the right call and here it cost the margin: a new `.text.*` section in
+`mm_cdev.o` reshuffled the layout, the caller of the longest span moved
+**944 bytes forward** while its target moved 192 back, and the headroom
+went from 1187 to **51** — a link that still succeeded and was one
+trivial edit from "relocation truncated to fit".  Written without the
+helper the same fix costs **0 bytes of margin** and 86 of resource.  So:
+measure after adding a function to this object, not only after adding
+code to one, and prefer the duplicated expression where the margin is
+this thin.
 
 **SHUFFLING WAS ALREADY SPENT, and that is measured rather than
 asserted.**  When the margin was 283 the longest span was
@@ -619,3 +633,49 @@ bit, over the same two files, so the two items land together. **The
 published filenames do not move** — `MacMount.bin` is the panel that
 patches nothing and `MacMount-dragging.bin` is the one with the sender,
 and the UzTools Installer pins both.
+
+### 2.37 An image on a volume with no disk driver cannot be mounted
+
+A file on a file server, or on anything else an external file system
+owns, is refused by name: `mm_mac_capture` sees a non-zero `vcbFSID`,
+knows there is no disk driver to compose device offsets against, and
+says **"That volume has no disk driver."** rather than handing back a
+map naming blocks on a disk that is not there.  Correct, and it is not a
+mount — the user copies the file to a local disk first, every time, and
+on the bench that is the standing instruction.
+
+*Why the driver cannot simply read the file.* The File Manager is not
+reentrant and a read of our volume ARRIVES from it: the Finder asks the
+File Manager, which asks `.MacMount`.  Serving that by asking the File
+Manager for bytes of the host file is the deadlock decision 33 describes,
+and it is a property of the call chain rather than of any one system —
+an `INIT`, a faceless application or a deferred task changes where the
+code lives and not which call is already in progress.  `_DTInstall` is
+`_Unimplemented` on the Plus's 128K ROM besides.
+
+*What WOULD work is already built.*  Decision 51 put a whole volume in
+the system heap and made `MMDevice.readBlocks` a `BlockMove` instead of
+a Device Manager call, for an expansion.  A network image is the same
+shape: the PANEL reads the file, in application context, where the File
+Manager is free; the driver serves from the pointer and never learns
+where the bytes came from.  284 bytes of `DRVR` are already spent on
+that branch.  Nothing below the panel would be new.
+
+*What it costs is the argument rather than the code.*  It needs the
+whole image resident, so it is an 800K floppy image on a machine with
+room and never a disc, and it can never work at the floor, where the
+System 6 system heap is fixed at boot.  That makes it **a bonus on the
+later systems and nothing at all on the primary target**, which is the
+opposite of how every other capability here is shaped.  And it collides
+head-on with CLAUDE.md's "do not add a small image fits in RAM path FOR
+READING A FILE" — a rule written before decision 51 existed, and whose
+reason was duplication that decision 51 has since shown costs one
+branch.  Reversing it is a decision to take deliberately, in CLAUDE.md,
+not a thing to slide in under an open item.
+
+*And the refusal has to survive it.*  Asking for the memory is decision
+13 — try `NewPtrSys` and let the machine answer — so the failure is
+ordinary and must stay **named**: too big for this machine, said before
+any reading starts rather than after minutes of it, and never degraded
+into "Not a recognised disk image".  The refusal above is what a machine
+that cannot do this must keep saying.

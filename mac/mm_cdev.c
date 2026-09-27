@@ -1862,6 +1862,15 @@ static void draw_media_icon(const Rect *where, MMMediaKind kind)
     short                row;
 
     PenNormal();
+    /*
+     * The whole square first, because what follows draws only the
+     * pixels the MASK lets through — so a row whose kind had changed
+     * would show the UNION of the two shapes, a floppy with a disc's
+     * corners still on it.  A row's kind does change: it is captured
+     * again every time it is drawn unmounted, and an expansion repoints
+     * the row at a different container (decision 50).
+     */
+    EraseRect(where);
     for (row = 0; row < 16; row++) {
         short col = 0;
 
@@ -1943,6 +1952,44 @@ static pascal void draw_list(WindowPtr wp, short item)
     (void)item_handle(dlg, base, kScrollBar, &bar);
 
     PenNormal();
+
+    /*
+     * FIRST, whatever is left below the last occupied row.
+     *
+     * The Dialog Manager redraws a static text item by erasing its
+     * rectangle and drawing into it, so a row that has gone takes its
+     * TEXT with it.  Nothing does that for a USER item: this procedure
+     * only ever drew, so an unloaded row left its box and its floppy
+     * behind — the opposite of the "frame with nothing in it" the
+     * paragraph below says an empty list should be, and what the
+     * machine showed after Unload.
+     *
+     * ONE erase and not one per slot.  draw_row hides the slots from
+     * `nRows` on, so the empty ones are always the LAST ones: the first
+     * hidden slot down to the foot of the list is the whole of what can
+     * be stale, and finding it costs the loop it is already in.
+     *
+     * A hidden item has been moved SIDEWAYS — HideDialogItem adds 16384
+     * to left and right, which is why `left > 8192` reads as hidden all
+     * through this file — so its top is untouched and an empty slot can
+     * still say where it begins.  Two pixels above it, which is what the
+     * box below is inset by.
+     *
+     * Before the divider and the outer frame rather than after, because
+     * the erase reaches the frame's own line and would take a bite out
+     * of it.
+     */
+    for (slot = 0; slot < kRowsVisible; slot++) {
+        Rect gone;
+
+        (void)item_handle(dlg, base, kRowItem(slot, kRowName), &gone);
+        if (gone.left <= 8192)
+            continue;                        /* occupied */
+        SetRect(&gone, (short)(frame.left + 1), (short)(gone.top - 2),
+                       bar.left, bar.bottom);
+        EraseRect(&gone);
+        break;
+    }
 
     /* The divider under the Load button, at the top of this item's own
        rectangle, so it is inside the region the Dialog Manager will

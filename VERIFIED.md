@@ -6413,3 +6413,40 @@ user's own setting, and Mini vMac samples the host mouse once per
 emulated frame. The harness leaves 0.24 s between the two mouse-downs,
 about 14 ticks against a default 32. A machine whose double-click speed
 is set to the fastest setting is the case no run here has.
+
+## The list left its boxes behind, and a user item is why
+
+Reported off an LC475 under 7.6.1 — "the text clears but not the icon
+nor the border" — and reproduced on the first attempt with
+`panel.py --unload` on System 7.0.1: after unloading the only image the
+list held an empty box with a floppy in it, where `draw_list`'s own
+comment says an empty list should be "a frame with nothing in it".
+
+**The two halves of the list are redrawn by different things.** The
+Dialog Manager redraws a static text item by erasing its rectangle and
+drawing into it, so a row that goes takes its text with it. A USER item
+gets its procedure called and nothing else — no erase — and the boxes,
+the floppies and the selection are all drawn by one. `draw_list` only
+ever drew. Everything it had painted for a row survived the row.
+
+*The fix is one erase and not one per slot*, because `draw_row` hides
+the slots from `nRows` on: the empty ones are always the last, so the
+first hidden slot down to the foot of the list is the whole of what can
+be stale. A hidden item has moved sideways — `HideDialogItem` adds
+16384 to left and right — so its TOP is untouched and an empty slot can
+still say where it begins.
+
+*The partial case is settled by the DITL rather than by a run.* Row 0's
+box is inset two pixels around items ending at y=82, so its line lands
+at y=83; an empty slot 1 erases from its own top less two, which is
+y=85. One clear pixel, and no bite out of the row above.
+
+*A second fault of the same kind, found while reading:* `draw_media_icon`
+draws only the pixels its mask lets through, so a row whose kind changed
+would show the union of two shapes. It erases its square first now. A
+row's kind does change — it is captured again whenever it is drawn
+unmounted, and an expansion repoints the row at another container.
+
+*Cost: 86 bytes of resource and NO addressing margin* — but only in the
+second version. See `OPEN_ITEMS.md` §2.32 for what the first one cost
+and why a helper function is not the same price as the same code inline.
