@@ -76,7 +76,7 @@ published, and nothing here depends on it.
       audio CD, and a CD-R if you have one. A multisession or Photo CD
       disc if one exists in the house — it closes three open items at
       once.
-- [ ] **A SCSI terminator and a cable.**
+- [x] **A SCSI terminator and a cable.** In hand.
 - [x] **Apple's CD-ROM software.** Already on the share, unpacked, at
       Utilities/6 — Apple's own Installer and its Tome, which places the
       driver and the four File Access extensions itself. The kit adds
@@ -89,10 +89,10 @@ published, and nothing here depends on it.
 
 The point of this session is that everything after it can be trusted.
 
-- [ ] **Copy an image from the NAS to the LC475's own disk.** Then, once,
-      try loading one while it is *still on the share*. Expect the panel
-      to refuse it with **"That volume has no disk driver."** — the
-      capture reads the host volume through its own disk driver and a
+- [ ] **Copy an image from the NAS to the LC475's own disk.**
+- [ ] **Try loading one while it is still on the share**, once. Expect
+      the panel to refuse it with **"That volume has no disk driver."** —
+      the capture reads the host volume through its own disk driver and a
       file server has none (`kMMHostNoDriver`). This refusal has never
       run on any machine anywhere. Ten seconds, and it retires it.
 - [ ] **Install the panel** by hand: put `dist/MacMount.bin`'s decoded
