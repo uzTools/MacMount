@@ -516,15 +516,29 @@ bullets that used to be here — the catalog's frame, the second kind of
 item record, and what a calibration of eight items could not do. What is
 left:
 
-- **The declarations are ours, and should not have to be.** Retro68
-  ships no `Drag.h` — the whole 68K interface is one trap with a
+- **The declarations are still ours, and the reason has changed.**
+  Retro68 ships no `Drag.h` — the whole 68K interface is one trap with a
   selector in D0 — so `mac/mm_drag.c` declares the ten calls it uses.
-  `tools/upstream/multiversal-dragmgr.patch` is the fix at the source,
-  and it is **submitted** — multiversal issue 15 and PR 16, opened
-  2026-09-17 and 2026-09-24. What it waits on is not review but a
-  judgement: multiversal's redistribution rests on its definitions being
-  clean-room from Executor, Executor never implemented the Drag Manager,
-  and the selector numbers exist nowhere but Apple's header. That is the
-  maintainer's call, the PR puts it to them, and it offers to withdraw.
-  Declined or ignored, the declarations in `mac/mm_drag.c` stay as they
-  are and nothing here changes.
+  The fix at the source is **in**: multiversal PR 16 was merged on
+  2026-09-26 (issue 15 opened 2026-09-17, PR opened 2026-09-24, commit
+  `9c304b4`), all three files byte for byte as submitted, so
+  `multiversal/defs/DragMgr.yaml` defines the Drag Manager's 39 calls
+  upstream and `#include <Drag.h>` works there. The judgement the PR put to the
+  maintainer — that multiversal's definitions are clean-room from
+  Executor, that Executor never implemented the Drag Manager, and that
+  the selector numbers exist nowhere but Apple's header — was theirs to
+  make and they made it. Our copy of the patch is deleted with this
+  note, because upstream is now the copy to keep true.
+
+  **What is left is that the toolchain here is older than the fix.**
+  `/opt/Retro68/multiversal/defs` has no `DragMgr.yaml`, so nothing here
+  can include the generated header yet and the declarations stay where
+  they are. When a Retro68 built after that date is in place, switching
+  is a judgement rather than a tidy-up: `#include <Drag.h>` makes this
+  repository refuse every older toolchain, in order to delete ten
+  declarations that already match what upstream generates — the 39
+  inline sequences were compared name by name before the patch was sent,
+  and `multiversal/tests/dragmgr_selectors.rb` is that check. What has
+  been **run** on a Macintosh is our own inlines, so a build against
+  the generated header is the measurement to repeat before believing
+  the swap is free.

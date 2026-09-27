@@ -2477,8 +2477,17 @@ above is the IDLE walk's, which is where it was finally instrumented.
 The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,
 0xABED — with a routine number in D0: `MOVEQ #n,D0` then the trap, which
 Apple's header writes as `TWOWORDINLINE(0x70nn, 0xABED)`. Retro68's headers
-do not include `Drag.h` and Multiverse has no definition for it, so
-anything using the Drag Manager here declares the calls itself.
+do not include `Drag.h`, so anything using the Drag Manager here declares
+the calls itself.
+
+**Multiversal defines them since 2026-09-26** —
+`multiversal/defs/DragMgr.yaml`, the patch this repository sent, merged
+verbatim — so a Retro68 built after that date generates a `Drag.h` and
+the paragraph above stops being true of it. The toolchain in `/opt/Retro68` predates it and the declarations
+in `mac/mm_drag.c` are still what this program builds against
+(`OPEN_ITEMS.md` §2.10). Everything below is unchanged either way: it is
+the same ten numbers, from the same place, and they are what a wrong one
+costs.
 
 **Do not derive the numbers.** A wrong routine number on a live trap is not
 an error code, it is a machine that stops — and there is no way to probe

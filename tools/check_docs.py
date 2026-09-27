@@ -104,7 +104,12 @@ def moved_out(doc, name):
 
 
 NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
-               "fixtures/real/")
+               "fixtures/real/",
+               # Somebody else's repository, named with its own prefix so
+               # that it reads as theirs: multiversal has carried the Drag
+               # Manager definitions since 2026-09-26, and a document that
+               # says where they live is not naming a file of ours.
+               "multiversal/")
 
 
 def markdown_files():
