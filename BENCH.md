@@ -1,0 +1,276 @@
+# BENCH.md — the hardware sessions, in order
+
+**No physical Macintosh has run any of this.** Everything claimed in
+`VERIFIED.md`, in this repository and in every sibling, comes off an
+emulator. This file is the plan for changing that, ordered so that the
+fewest sessions produce the most, and written to be read on a phone at
+the machine.
+
+**Results do not go in this file.** They go in the `VERIFIED.md` of the
+repository the run is about — MacMount's for the panel and the driver, CD
+File Access's for a disc read through it, CDdriver's for anything CDProbe
+reported, MFS File Access's for a floppy. This file is imperative and
+predictive throughout. Where the day contradicts a step, fix the step
+here and put the run in the other file. A runbook that has started
+reporting is a runbook nobody can use twice.
+
+**Every "expect" below is a prediction**, read out of somebody else's
+code or off an emulator. A machine that disagrees is the result, not a
+fault.
+
+## How to use this
+
+Sessions are in order. Do not skip forward: each one leaves the next one
+with a machine you can trust.
+
+Each step says what to do, what to expect, and what to write down.
+Photograph the screen — there is no screenshot on a Macintosh Plus, and a
+bomb box is a photograph. Reports come home on a floppy to the LC475 and
+onto the NAS from there.
+
+## The hardware, and what only each machine can say
+
+- **Plus, 1 MB** — the only 68000. Every claim about misaligned access
+  and about the floor comes from an emulated Plus and from nothing else.
+  Reads 800K floppies and **not** 1.4 MB ones.
+- **SE/30, 4 MB** — a 68030 with SCSI and a SuperDrive. The repeat
+  machine, and the one with room.
+- **LC475, 7.5.3** — the transport hub: it writes the floppies. Also the
+  only machine here that can run Mac OS 8.1 *and* has a floppy drive,
+  which is one whole session on its own.
+- **iMac G3, OS 9** — real PowerPC, a real HFS+ disk, a driver that
+  really defers. No floppy, and the SCSI drive cannot reach it.
+- **Apple CD 300** — SCSI, goes on any of the three old machines.
+
+## What has to exist before Session 1
+
+- [ ] **CDProbe, both binaries.** The ordinary one and the variant with
+      the empty-drive skip removed. Built on the Linux side, never at the
+      bench. Which one you need is decided in Session 1 and you cannot
+      build the other one there.
+- [ ] **MMLog**, built the same way (`mac/mm_logapp.c`). It reads the
+      driver's log ring back and is the third witness for every mount.
+- [ ] **`dist/MacMount.dsk`** — an 800K HFS floppy image holding both
+      panels, already built. This is the Plus's carry disk; nothing needs
+      making by hand.
+- [ ] **Two or three small images** on the NAS: a raw 800K HFS one, a
+      Disk Copy 4.2 one, and `fixtures/mfs_400k.img`.
+- [ ] **Discs**: a pressed data CD, a pressed Macintosh or hybrid CD, an
+      audio CD, and a CD-R if you have one. A multisession or Photo CD
+      disc if one exists in the house — it closes three open items at
+      once.
+- [ ] **A SCSI terminator and a cable.**
+
+## Session 0 — the LC475, no drive yet
+
+The point of this session is that everything after it can be trusted.
+
+- [ ] **Copy an image from the NAS to the LC475's own disk.** Then, once,
+      try loading one while it is *still on the share*. Expect the panel
+      to refuse it with **"That volume has no disk driver."** — the
+      capture reads the host volume through its own disk driver and a
+      file server has none (`kMMHostNoDriver`). This refusal has never
+      run on any machine anywhere. Ten seconds, and it retires it.
+- [ ] **Install the panel** by hand: put `dist/MacMount.bin`'s decoded
+      file in the System Folder. Do not use the installer yet — it is
+      unproven and it is Session 6.
+- [ ] **Mount the local copy.** Expect the volume on the desktop,
+      padlocked, with its real name and size. Open its window.
+- [ ] **Run MMLog.** Expect `open -32 N`, a `loaded` line, a `mount`
+      line, and `readnow` lines. Write **N** down: it is how many mount
+      slots this machine granted, and no constant anywhere states it.
+- [ ] **Write `dist/MacMount.dsk` to an 800K floppy.** Double-density
+      media, formatted 800K — the Plus cannot read a 1.4 MB disk. Put
+      MMLog and one small image on it too.
+- [ ] **Read that floppy back** before switching anything off.
+
+Record: N, the panel's version, and whether the drag-and-drop works here
+(7.5.3 has a real Drag Manager; the Plus does not).
+
+## Session 1 — the LC475 with the CD 300 on it
+
+Three boots, and they do not need repeating. Leave the drive attached
+afterwards.
+
+### Boot A — drive powered on, no disc in it
+
+- [ ] **Run CDProbe. Write the report to the floppy.**
+- [ ] Read off the report, and these are the numbers the whole family has
+      been waiting for:
+  - the **INQUIRY product string**. Expect `CD-ROM CDU-8003`.
+  - the **firmware revision**, INQUIRY bytes 32–35. Apple's driver
+    compares it against `1.9a`, and it is the only field any version of
+    that driver looks at. Below it your drive gets capability word
+    `$0C3C`; at or above it, `$1C3C`.
+  - **MODE SENSE page `$30`, raw.** Expect the 22 bytes at reply+14 to
+    read `APPLE COMPUTER, INC   `. **Nobody in this family has ever seen
+    this reply from a real mechanism.**
+  - the **`Apple CD-ROM` driver version**. It matters: 5.0.1 writes zero
+    into the drive queue's disk-in-place byte where 5.4 and 7.5.3's write
+    one.
+  - **`diskInPlace` for every drive.** If the CD drive's is zero with a
+    disc in it, the ordinary CDProbe will report "drive empty, skipped"
+    for the table of contents and you need the variant binary. This is
+    the only reason the variant exists.
+  - **`Gestalt('CDfa')`.** Expect "not resident" — nothing of ours is
+    installed yet. This is the instrument that later tells "CD File
+    Access in front" from "CD File Access silently displaced".
+
+### Boot A, continued — put a pressed data disc in
+
+No restart. Insert the disc and run CDProbe again.
+
+- [ ] Expect the drive queue entry to appear, and `csCode` 100 sub-types
+      1, 2, 3 and 5 to answer off a real driver reading a real disc.
+- [ ] **`csCode` 101 and 107** — these come off READ SUB-CHANNEL, they
+      have been refused all four times they have ever been asked, and the
+      code that unpacks either reply has never executed on any machine.
+      Your drive can answer them.
+- [ ] **Sub-type 5** is the multisession ask. Your drive's capability
+      word has bit 10 set, so Apple's driver makes it.
+- [ ] Repeat with each disc: the Macintosh or hybrid one, the audio one,
+      the multisession one. One report each, renamed on the floppy before
+      the next.
+- [ ] **Try the CD-R.** The CD 300 is a 1993 two-speed mechanism and may
+      simply refuse it. A refusal is a result — and it decides whether
+      you can ever make your own test discs, so find out now rather than
+      in Session 4.
+- [ ] **Take the disc out and ask again.** Expect `offLinErr` (−65)
+      rather than an eject: your drive's capability field says so. This is
+      the media-change path CD File Access lists as needing hardware.
+
+### Boot B — the drive powered off
+
+One boot, two results, which is why it is worth its own restart.
+
+- [ ] **Run CDProbe.** Apple's driver should decline to install for want
+      of a mechanism.
+- [ ] That gives the **system heap with Apple's CD software not
+      installed**, which is the contrast for the figure Boot A already
+      took — and the whole "wrong drive" chain in one report. Do not
+      spend two boots on them.
+
+### Boot C — CD File Access in front of the machine
+
+- [ ] Put **CD File Access** in the Extensions folder, and **move Apple's
+      four out of it**: Foreign File Access, ISO 9660 File Access, High
+      Sierra File Access, Audio CD Access. Moving is enough; do not
+      delete anybody's file.
+- [ ] **This step fails silently if you skip the move.** There is one
+      external-file-system hook and no chain, extensions load in
+      alphabetical order, and "CD File Access" sorts before "Foreign File
+      Access" — so with Apple's still there the machine boots, mounts
+      discs perfectly, and ours does nothing at all.
+- [ ] Leave the `Apple CD-ROM` driver in place. It is the device driver
+      and CD File Access does not replace it.
+- [ ] **Restart. Run CDProbe first.** Expect `Gestalt('CDfa')` to answer
+      with an address now. That is the difference between installed and
+      displaced, and nothing on the screen says it.
+- [ ] **Mount a pressed disc.** Expect the disc's own name, its files
+      with their types, and a file that opens and reads. Then the audio
+      disc: expect a volume of empty track files.
+- [ ] **Write down what the system heap grew by.** Apple's four take
+      about 140288 bytes at startup and ours asks 32768. That difference
+      is this program's entire argument and it has never been measured on
+      metal.
+
+## Session 2 — the Plus at 1 MB, with the drive
+
+The most valuable machine you have, and the argument's home: 140288 bytes
+is thirteen per cent of this machine.
+
+- [ ] Boot System 6.0.8. Install the panel off the 800K floppy.
+- [ ] **Mount an image. Open its window. Run MMLog.** Write down
+      `open -32 N` again — this is the primary target, where the ceiling
+      is `MM_DRVR_MAX_MOUNTS`.
+- [ ] **Drag an image file onto the panel's window.** There is no Drag
+      Manager here, so this is the sender that patches two traps and
+      reads the Finder's selection out of its heap at offsets measured
+      under emulation. It is the most "works by accident" thing in the
+      program. Try two files in one drag.
+- [ ] **Attach the CD 300 and repeat Session 1's Boot C** on this
+      machine: Apple's four in the System Folder against CD File Access
+      alone, a pressed disc through each, and the heap figure for both.
+- [ ] If you have a SCSI hard disk for the Plus, use it. A real SCSI disk
+      on a real 68000 is the only thing that can produce a **completion
+      arriving from a real interrupt on a 68000** — all three emulators
+      finish every read inside the call, so that branch has never
+      executed on hardware.
+
+## Session 3 — the SE/30, only if something disagreed
+
+Not a tier of its own. It is a 68030, so it cannot speak for the Plus on
+alignment, and it runs the same Systems the LC475 does. Use it to repeat
+anything that surprised you, and for images too big for an 800K floppy.
+
+## Session 4 — the iMac G3, no drive
+
+Zero risk, and it closes the claims that currently rest entirely on an
+emulated G4.
+
+- [ ] Install the panel. Mount an image **off the internal disk**, which
+      is almost certainly HFS+. That exercises the Mac OS 9 route: there
+      are no readable file control blocks there, so the file's extents
+      come out of the volume's own catalog, found by file number.
+- [ ] Mount an ISO image and let Apple's own ISO 9660 support claim it.
+- [ ] Unmount by dragging to the Trash, and again with Put Away.
+- [ ] Run MMLog and look at the `readnow` lines: a real ATA driver may
+      defer where emulators complete inline.
+
+## Session 5 — the LC475 on Mac OS 8.1
+
+The only configuration in the house that can test MFS File Access at all:
+Mac OS 8.1 removed MFS, and this is the only machine you have that runs
+8.1 with a floppy drive attached.
+
+- [ ] Get a **real MFS floppy**. An original 400K disk is the best
+      sample. Failing that, write `fixtures/mfs_400k.img` to a 400K disk
+      on the Plus or the SE/30 with Disk Copy.
+- [ ] Install MFS File Access. Restart.
+- [ ] **Insert the disk and read it.** Expect it to mount and list. Note
+      that a disk present *at boot* is taken by the ROM before any
+      extension runs, which is the case the extension's boot-time
+      takeover exists for — so test both: inserted into a running
+      machine, and present at startup.
+- [ ] **Then, and only then, write to it.** Image the disk first. The
+      shipped build is the read/write one, no emulator here has ever
+      presented a floppy drive at all, and this is the only piece of the
+      family that can damage somebody's data.
+
+## Session 6 — the installer, last
+
+By now you know the panel works when placed by hand, so anything that
+goes wrong here is the installer's.
+
+- [ ] On the Plus at 1 MB, with the Finder resident, run the UzTools
+      Installer and install the panel. Its riskiest claim is that this
+      exact machine has room for the copy.
+- [ ] Install CD File Access with it and check that Apple's four were
+      moved aside. Then Put Back, and check they returned.
+- [ ] Install MFS File Access with it and check that Apple's four were
+      **not** touched.
+
+## What this hardware cannot reach
+
+- **A non-Apple mechanism being refused.** Your CD 300 is Apple-branded,
+  so it passes Apple's vendor test by construction — it is the positive
+  control. The negative one needs a second, junk SCSI CD-ROM drive, and
+  that is the only gap in this plan that money closes.
+- **Both mechanisms on the bus at once**, for the same reason.
+- **CD File Access on Mac OS 8 or 9.** That route is read out of Apple's
+  own example and has never been compiled. It is work, not a test.
+- **A 512 KB machine under System 4.1**, which is the emulated floor.
+  Your Plus at 1 MB is the primary target instead.
+
+## Where the results go
+
+- the panel, the driver, a mount, a drag, a mount slot count → this
+  repository's `VERIFIED.md`
+- anything CDProbe reported → CDdriver's VERIFIED.md
+- a disc read through our translator → CD File Access's SPEC.md
+- an MFS floppy → MFS File Access's VERIFIED.md
+- an audio disc played → CD Player's VERIFIED.md
+- the installer → the UzTools Installer's VERIFIED.md
+
+Nothing may be marked run in any of them that was not run, and a claim
+names the machine.

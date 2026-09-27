@@ -22,6 +22,7 @@ finding the rest without reading all of it.
 | running or changing a harness (`tools/`) | `README.md` "On a real Macintosh", plus the `MACOS-NOTES.md` entries for that emulator |
 | about to claim something works | `VERIFIED.md`, the section for that tier. Nothing may be marked run there that has not been run |
 | picking up new work | `OPEN_ITEMS.md` part 2, which is ordered by what unblocks the most |
+| taking any of this to a real Macintosh | `BENCH.md`, the sessions in order — and nothing else, because it is the only document here written for somebody standing at the machine rather than at this one |
 
 **Before believing any claim about what runs, check `VERIFIED.md`.** That
 rule is not task-scoped and never was.
@@ -37,6 +38,12 @@ thing you are about to do has already cost somebody an afternoon. Do that
 before touching driver or Mac code, every time.
 
 ## Where each thing lives
+
+`BENCH.md` § `The hardware, and what only each machine can say` — the four
+real machines, the SCSI drive, and which claim each one is the only thing
+that can settle. Read it before proposing a hardware run; the sessions
+after it are ordered so that the fewest boots produce the most, and that
+order is the part that cannot be worked out at the bench.
 
 `VERIFIED.md` § `Tiers` — what each test tier is and what only it can
 catch. Read this before reading any other table in that file, or a green

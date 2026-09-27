@@ -1545,7 +1545,7 @@ from the Plus — and the floor itself is an emulated Plus with 512 KB in
 it, which is a 512Ke's RAM on a Plus's ROM. Mini vMac has no 512Ke, and
 the difference a real one would make is the SCSI port it has not got.
 
-The rest is in seven files, and **you are not meant to read them all**.
+The rest is in eight files, and **you are not meant to read them all**.
 **Read `START-HERE.md` first** — a routing file holding no facts of its
 own, saying which section of which file a task needs, so that this file
 does not have to carry a second copy of that map. `VERIFIED.md` is what
@@ -1555,7 +1555,11 @@ what is missing, `PARKED.md` what was built and measured and then taken
 back out, `PROGRESS.md` what each milestone delivered, `ARCHAEOLOGY.md`
 the run that measured a number or the approach that was abandoned — what
 used to sit inside a function and does not have to be read to understand
-it — and `README.md` how to build and run.
+it — and `README.md` how to build and run. `BENCH.md` is the one that is
+not a record: the hardware sessions, in the order that produces the most,
+written for a person at a real Macintosh with a phone in their hand.
+Predictive throughout, and what a session finds goes in `VERIFIED.md`
+rather than back into it.
 
 Two of those are not task-scoped: check `VERIFIED.md` before claiming
 anything runs, and grep `MACOS-NOTES.md` before touching the driver or the
