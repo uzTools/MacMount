@@ -42,24 +42,48 @@ onto the NAS from there.
   really defers. No floppy, and the SCSI drive cannot reach it.
 - **Apple CD 300** — SCSI, goes on any of the three old machines.
 
+## Where the kit is
+
+Everything named below is assembled on the NAS, in **MacMountBench** at
+the top of the Mac share, with a READ-FIRST and a NOTES file per folder.
+Built programs, the carry floppy images, the test images, Apple's CD-ROM
+software in four versions, Mac OS 8.1, and three third-party CD drivers.
+Read-only as far as this repository is concerned: nothing in it is
+published, and nothing here depends on it.
+
 ## What has to exist before Session 1
 
-- [ ] **CDProbe, both binaries.** The ordinary one and the variant with
+- [x] **CDProbe, both binaries.** The ordinary one and the variant with
       the empty-drive skip removed. Built on the Linux side, never at the
       bench. Which one you need is decided in Session 1 and you cannot
-      build the other one there.
-- [ ] **MMLog**, built the same way (`mac/mm_logapp.c`). It reads the
+      build the other one there. Both are on the CDProbe floppy, and the
+      variant announces itself in its own report banner so two reports
+      cannot be confused.
+- [x] **MMLog**, built the same way (`mac/mm_logapp.c`). It reads the
       driver's log ring back and is the third witness for every mount.
-- [ ] **`dist/MacMount.dsk`** — an 800K HFS floppy image holding both
-      panels, already built. This is the Plus's carry disk; nothing needs
-      making by hand.
-- [ ] **Two or three small images** on the NAS: a raw 800K HFS one, a
-      Disk Copy 4.2 one, and `fixtures/mfs_400k.img`.
+- [x] **Four 800K carry floppies**, each holding what one session needs,
+      with every program already unpacked and its resource fork intact —
+      so no MacBinary decoder is needed on any machine. Write them with
+      Disk Copy on the LC475, on **double-density media formatted 800K**:
+      the Plus cannot read a 1.4 MB disk.
+- [x] **Test images**, synthetic and real, in the kit. Two of the carry
+      floppies hold a 400K MFS image so that whichever disk is in the
+      machine there is something to mount — and 400K is what fits, since
+      an 800K image does not fit on an 800K floppy beside anything at
+      all. A real HFS-in-image mount on the Plus therefore wants a SCSI
+      disk, or it happens on the SE/30 off a 1.4 MB disk.
 - [ ] **Discs**: a pressed data CD, a pressed Macintosh or hybrid CD, an
       audio CD, and a CD-R if you have one. A multisession or Photo CD
       disc if one exists in the house — it closes three open items at
       once.
 - [ ] **A SCSI terminator and a cable.**
+- [x] **Apple's CD-ROM software.** Already on the share, unpacked, at
+      Utilities/6 — Apple's own Installer and its Tome, which places the
+      driver and the four File Access extensions itself. The kit adds
+      5.1.1, two patched builds and both audio players. **The version you
+      have is 5.3.x and it is not one of the three whose code has been
+      read**, so the disk-in-place byte and the class table are
+      predictions for it and not measurements.
 
 ## Session 0 — the LC475, no drive yet
 
