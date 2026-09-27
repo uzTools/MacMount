@@ -80,10 +80,16 @@ published, and nothing here depends on it.
 - [x] **Apple's CD-ROM software.** Already on the share, unpacked, at
       Utilities/6 — Apple's own Installer and its Tome, which places the
       driver and the four File Access extensions itself. The kit adds
-      5.1.1, two patched builds and both audio players. **The version you
-      have is 5.3.x and it is not one of the three whose code has been
-      read**, so the disk-in-place byte and the class table are
-      predictions for it and not measurements.
+      5.1.1, two patched builds and both audio players. **What is
+      installed on the LC475 is `Apple CD-ROM` 5.3.3, and it is not one
+      of the three whose code has been read**, so the disk-in-place byte
+      and the class table are predictions for it and not measurements.
+      Its translators are a version of their own and older than it —
+      `Foreign File Access`, `ISO 9660 File Access`, `High Sierra File
+      Access` and `Audio CD Access` all 5.1, with `Apple Photo Access`
+      2.1 beside them. The driver and the translators do not move
+      together, so a session that records one of those numbers has not
+      recorded the other.
 - [x] **A route from the LC475 to the share**, which is not a given and
       cost a session to find. The NAS speaks AFP over TCP and **no
       AppleTalk at all**, so it never appears in the Chooser's list of
@@ -109,6 +115,17 @@ undo. So **N below is that machine's answer and not a bare machine's** —
 Apple's software is system heap, and the capacity is asked for rather
 than stated (decision 40). That is why the configuration is written down
 beside the number instead of being assumed from the model.
+
+*The configuration, as it stands:* System 7.6.1, 12 MB, `Apple CD-ROM`
+5.3.3 with the five translators above, and **nothing disabled**. Expect
+**N = 8**, the ceiling and `MM_DRVR_MAX_MOUNTS` — because System 7 grows
+the system heap on demand where System 6 fixes it at boot, so the gate
+should come down nowhere. A smaller N is the result worth having: it
+says Apple's resident software cost more than this machine's heap would
+grow back, which is the one thing no emulator tier here has ever been
+asked. **Read it off MMLog and not off About This Macintosh** — that
+window's largest unused block is the application zone's, and a mount
+slot comes out of the system heap.
 
 - [ ] **Install the panel first**, because nothing else here runs without
       it. Take `dist/MacMount.bin` off the share, decode it on the
