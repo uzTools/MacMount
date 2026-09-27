@@ -84,6 +84,20 @@ published, and nothing here depends on it.
       have is 5.3.x and it is not one of the three whose code has been
       read**, so the disk-in-place byte and the class table are
       predictions for it and not measurements.
+- [x] **A route from the LC475 to the share**, which is not a given and
+      cost a session to find. The NAS speaks AFP over TCP and **no
+      AppleTalk at all**, so it never appears in the Chooser's list of
+      servers: only **Server IP Address…** reaches it. It offers
+      `DHX2` and `DHCAST128` and nothing else, so the machine needs
+      Apple's **DHX UAM** — and under 7.6.1 the AppleShare 3.8.3
+      installer places neither that file nor the `AppleShare Folder` in
+      Extensions it belongs in, because Apple's own Read Me makes both
+      conditional on System 8.5. Create the folder, drop the file in,
+      close and reopen the Chooser; no restart. The UAM is on the share
+      at `Network/DHX UAM/`, in MacBinary, and it is 68K code.
+      The Wi-Fi bridge in front of the machine learns one wired MAC, so
+      the address is static rather than a lease and the bridge wants a
+      power cycle whenever the cable moves to another Macintosh.
 
 ## Session 0 — the LC475, no drive yet
 
