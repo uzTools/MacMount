@@ -213,10 +213,15 @@ No restart. Insert the disc and run CDProbe again.
       repository has no release for one reason: no real mechanism has
       ever answered it, and `csCode` 101 and 107 two bullets up are the
       calls it is built on. Yours is the first drive that can.
-- [ ] **Try the CD-R.** The CD 300 is a 1993 two-speed mechanism and may
-      simply refuse it. A refusal is a result — and it decides whether
-      you can ever make your own test discs, so find out now rather than
-      in Session 4.
+- [ ] **Try READING a CD-R.** The CD 300 is a 1993 two-speed mechanism
+      and may simply refuse the dye, which is a result. It decides
+      something wider than itself: a disc this house has not got — the
+      multisession one, the Photo CD — can only ever be written on a
+      modern machine and carried here, so a refusal means the disc list
+      in the prerequisites is the whole disc list, for ever. Every
+      session that wants one is this one and Session 2, and the drive
+      leaves for the Plus after that, so the answer is worth nothing
+      later than now.
 - [ ] **Take the disc out and ask again.** Expect `offLinErr` (−65)
       rather than an eject: your drive's capability field says so. This is
       the media-change path CD File Access lists as needing hardware.
