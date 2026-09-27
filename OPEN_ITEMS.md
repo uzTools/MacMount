@@ -561,3 +561,32 @@ left:
   `mac/mm_drag.c` that nothing here can exercise until it does. Ten
   errors in one file, naming themselves, with the edit written in this
   paragraph is the cheaper failure.
+
+### 2.35 The panel's icon never reaches the Finder
+
+A decoded `MacMount` shows the system's generic icon rather than its
+own. Everything the Finder needs is in `mac/mm_cdev.r` and correct:
+`ICN#` 128, a `FREF` 128 naming `cdev`, a `BNDL` 128 signed `MMnt`, and
+the `MMnt` signature resource beside them. None of it is read, because
+**`hasBundle` is clear on the file**, and the Finder does not go looking
+for a bundle it has not been told about.
+
+The bit is `0x2000` in the Finder flags of the MacBinary header, at
+offset 73, and it is **zero** in `dist/MacMount.bin` and in
+`dist/MacMount-dragging.bin` — measured, not inferred. `Rez ... -o
+MacMount.bin -t cdev -c MMnt` (`Makefile:354`) writes the type and the
+creator and leaves the flags at nothing, so whatever decodes the wrapper
+faithfully reproduces a file with no bundle bit. The carry floppies have
+it clear for the same reason: `make_volume(..., macbinary=True)` copies
+the header's flags through.
+
+*What closes it* is a step after Rez, over both `.bin` files, setting
+the bit and recomputing the header CRC at offset 124. The sibling
+already has one: MacExtract sets the bit as a step after its own Rez,
+and says so as it builds — `0x0000 -> 0x2000, CRC 0xF50E`. Its `.bin` carries
+`hasBundle` where ours does not, which is why its icon arrives and ours
+does not. Rebuilding `dist/` afterwards is a release matter (decision
+43), so this does not land alone.
+
+*The A/B costs nothing at the bench.* MacExtract and MacMount are in one
+Finder window on the Siblings floppy, and only one of them has the bit.
