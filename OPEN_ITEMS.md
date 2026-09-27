@@ -590,3 +590,29 @@ does not. Rebuilding `dist/` afterwards is a release matter (decision
 
 *The A/B costs nothing at the bench.* MacExtract and MacMount are in one
 Finder window on the Siblings floppy, and only one of them has the bit.
+
+### 2.36 `MacMount-dragging.bin` decodes to a file called `MacMount`
+
+Decoding the two panels out of a MacBinary gives `MacMount-nodrag` and
+`MacMount` — and the second of those is the build **with** the System 6
+drag sender in it. The carry floppy says the opposite, and the floppy is
+the one that is right: `MacMount` there is 76512 bytes, the build with no
+sender, and `MacMount dragging` is 80950. So one name means opposite
+things depending on which route the file arrived by, and the way that
+fails is the wrong panel installed on the Plus — the tier the sender
+exists for, and the tier where nothing on screen would say so.
+
+*Where it comes from.* The MacBinary name is whatever Rez was told to
+call its output, and in `build/m68k` the dragging build **is**
+`MacMount.bin` (`Makefile:354`); `tools/make_dist.sh` swaps the two as it
+copies them into `dist/`, because the published names are fixed the other
+way round (decision 43). The inner name is baked before the swap and
+nothing rewrites it.
+
+*What closes it is the missing step from §2.35.* Nothing fixes up the
+MacBinary header after Rez. Rewriting the name at offsets 1–64 and
+recomputing the header CRC at 124 is the same edit that sets the bundle
+bit, over the same two files, so the two items land together. **The
+published filenames do not move** — `MacMount.bin` is the panel that
+patches nothing and `MacMount-dragging.bin` is the one with the sender,
+and the UzTools Installer pins both.
