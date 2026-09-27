@@ -249,9 +249,14 @@ One boot, two results, which is why it is worth its own restart.
       with their types, and a file that opens and reads. Then the audio
       disc: expect a volume of empty track files.
 - [ ] **Write down what the system heap grew by.** Apple's four take
-      about 140288 bytes at startup and ours asks 32768. That difference
-      is this program's entire argument and it has never been measured on
-      metal.
+      about 140288 bytes at startup and ours asks 32768.
+- [ ] **But the figure that is the argument is not this one.** 140288
+      bytes is thirteen per cent of a 1 MB machine and nothing at all of
+      a 12 MB one — and this machine's System 7 grows its system heap on
+      demand where System 6 fixes it at boot, so what you measure here
+      cannot be quoted as the cost. Take it anyway, because it is the
+      same software and a second reading is cheap; the reading that
+      settles anything is Session 2's, on the Plus.
 
 ## Session 2 — the Plus at 1 MB, with the drive
 
@@ -267,9 +272,17 @@ is thirteen per cent of this machine.
       reads the Finder's selection out of its heap at offsets measured
       under emulation. It is the most "works by accident" thing in the
       program. Try two files in one drag.
+- [ ] **Install Apple's CD-ROM software on this System 6 disk first** —
+      5.1.1 from the kit, off a carry floppy. Session 1 met a machine
+      that already had it; this one has never had any of it, and there is
+      nothing to displace until it does. Take the heap figure before and
+      after, which Session 1 could not take at all.
 - [ ] **Attach the CD 300 and repeat Session 1's Boot C** on this
       machine: Apple's four in the System Folder against CD File Access
       alone, a pressed disc through each, and the heap figure for both.
+      **This is the reading that is the argument** — the same one taken
+      on the LC475 is a second opinion from a machine the number does not
+      matter to.
 - [ ] If you have a SCSI hard disk for the Plus, use it. A real SCSI disk
       on a real 68000 is the only thing that can produce a **completion
       arriving from a real interrupt on a 68000** — all three emulators
@@ -304,6 +317,12 @@ The only configuration in the house that can test MFS File Access at all:
 Mac OS 8.1 removed MFS, and this is the only machine you have that runs
 8.1 with a floppy drive attached.
 
+- [ ] **Install Mac OS 8.1 — and understand what it costs before you
+      do.** No step above does it, and it is not free: this machine is
+      the 7.6.1 tier that Sessions 0 and 1 measured, and an upgrade in
+      place ends that tier for good. Put 8.1 on its own volume and keep
+      7.6.1 bootable, or finish every 7.6.1 question first and accept
+      that none of them can be asked again.
 - [ ] Get a **real MFS floppy**. An original 400K disk is the best
       sample. Failing that, write `fixtures/mfs_400k.img` to a 400K disk
       on the Plus or the SE/30 with Disk Copy.
@@ -326,6 +345,12 @@ goes wrong here is the installer's.
 - [ ] On the Plus at 1 MB, with the Finder resident, run the UzTools
       Installer and install the panel. Its riskiest claim is that this
       exact machine has room for the copy.
+- [ ] **Take the hand-installed panel out of the System Folder first.**
+      Session 2 put one there, so what you would otherwise be testing is
+      an installer replacing its own product — a fair test one day, and
+      not the one this session exists for. Removing it also means a
+      failure leaves a machine with no panel, which is the state that
+      tells you the installer failed.
 - [ ] Install CD File Access with it and check that Apple's four were
       moved aside. Then Put Back, and check they returned.
 - [ ] Install MFS File Access with it and check that Apple's four were
