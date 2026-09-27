@@ -6380,3 +6380,36 @@ takes `.text.foo.macsbug` first. The first run of this experiment
 reported "no change" for exactly that reason, and `strings` on the
 `DRVR` is what caught it. `/DISCARD/` goes BEFORE `.text`, as
 `mac/cdev.ld` has always had it.
+
+## Double-clicking a row mounts it, on three tiers
+
+`tools/vmac/panel.py --dblclick`, which loads one image, double-clicks
+its row, photographs, double-clicks the same row again and photographs.
+Nothing presses the Mount button in that run at all.
+
+| system | RAM | first double-click | second |
+|---|---|---|---|
+| 4.1 | 512 KB | mounted — button reads Unmount, Unload grey, `Test Volume` on the desktop | refused, the Finder holds it |
+| 6.0.8 | 1 MB | mounted, same three signs | refused, same box the BUTTON is refused with |
+| 7.0.1 | 4 MB | mounted | unmounted — volume gone, button back to Mount |
+
+**The refusal on 4.1 and 6.0.8 is the result and not a failure of the
+gesture.** Those Finders hold the volume, so an unmount is refused with
+`fBsyErr` whichever control asks for it, and the box that came up is the
+one the Unmount button has always produced there — which is what says
+the second click was recognised, because a click that had not been would
+have produced no box at all. System 7's Finder does not hold it, so the
+same gesture completes.
+
+*What it cost:* **12 bytes of addressing margin** and 14 of resource
+(`OPEN_ITEMS.md` §2.32). A double-click ends in `do_mount_toggle`, which
+is the function the Mount button already called — the button is what
+decides which way round it goes, since it retitles itself to Unmount,
+so the row's default action is a toggle and the two cannot disagree.
+
+*What the emulators cannot answer, and why the run is still worth
+having:* the pairing is `event->when` against `LMGetDoubleTime()`, the
+user's own setting, and Mini vMac samples the host mouse once per
+emulated frame. The harness leaves 0.24 s between the two mouse-downs,
+about 14 ticks against a default 32. A machine whose double-click speed
+is set to the fastest setting is the case no run here has.

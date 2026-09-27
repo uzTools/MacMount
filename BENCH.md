@@ -137,17 +137,17 @@ asked. **Read it off MMLog and not off About This Macintosh** — that
 window's largest unused block is the application zone's, and a mount
 slot comes out of the system heap.
 
-- [ ] **Install the panel first**, because nothing else here runs without
+- [x] **Install the panel first**, because nothing else here runs without
       it. Take `dist/MacMount.bin` off the share, decode it on the
       machine, and put the file in the System Folder. Do not use the
       installer — it is unproven and it is Session 6.
-- [ ] **Try loading an image while it is still on the share**, once, and
+- [x] **Try loading an image while it is still on the share**, once, and
       before anything is copied down. Expect the panel to refuse it with
       **"That volume has no disk driver."** — the capture reads the host
       volume through its own disk driver and a file server has none
       (`kMMHostNoDriver`). This refusal has never run on any machine
       anywhere. Ten seconds, and it retires it.
-- [ ] **Copy an image from the NAS to the LC475's own disk.**
+- [x] **Copy an image from the NAS to the LC475's own disk.**
 - [ ] **Mount the local copy.** Expect the volume on the desktop,
       padlocked, with its real name and size. Open its window.
 - [ ] **Run MMLog.** Expect `open -32 N`, a `loaded` line, a `mount`

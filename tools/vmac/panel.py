@@ -839,7 +839,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
              placed_only=False, in_folder=False, sheet_slot=0,
              logwrap_only=False, cycles=0, ring_probe=None,
-             ring_grab=None, expand_only=False):
+             ring_grab=None, expand_only=False,
+             dblclick_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1494,6 +1495,48 @@ def sequence(mac, system, rows, write=False, unload_only=False,
     def mount():
         mac.click(*MOUNT_BTN[system])
         dismiss_desktop_box(mac.shot("mounted", settle=3.0))
+
+    def mount_dbl():
+        """Mount by double-clicking the row rather than by pressing Mount.
+
+        The row and not the button, and row 0 rather than "the selected
+        one", because the point is that the click LANDS somewhere: a
+        double-click that missed the row and hit the list's white space
+        leaves the selection alone and mounts nothing, which looks
+        exactly like a double-click that was not recognised.
+
+        Photographed before and after.  The "before" is what says the
+        first click of the pair only selected -- if the row were already
+        mounted going in, a passing photograph afterwards would prove
+        nothing about which click did it.
+        """
+        mac.shot("before-dbl")
+        mac.click(*row_click(system, 0), count=2)
+        dismiss_desktop_box(mac.shot("mounted-dbl", settle=3.0))
+
+    def unmount_dbl():
+        """And the same gesture the other way, which is the half that
+        could have been left out and should not be: the panel's Mount
+        button retitles itself to Unmount, so the row's default action is
+        a TOGGLE, and a double-click that only ever mounted would
+        disagree with the control sitting underneath it.
+
+        What the photograph has to show is the volume GONE from the
+        right-hand edge, and the button back to saying Mount.
+
+        ON SYSTEM 4 AND 6 IT SHOWS THE REFUSAL INSTEAD, and that is the
+        right answer rather than a failure of the gesture: the Finder
+        holds the volume, so the unmount is refused with the same box
+        the Unmount BUTTON is refused with -- which is what the shot
+        proves, since a double-click that had not been recognised would
+        have produced no box at all.  The box is modal and has to go,
+        or every click after it lands on an alert (the `unmount` step
+        above, and the paragraph in it about why `dismiss` may only be
+        called where a box is known to be up)."""
+        mac.click(*row_click(system, 0), count=2)
+        mac.shot("unmounted-dbl", settle=3.0)
+        if system in ("4", "6"):
+            dismiss()
 
     def mount_cycles():
         """Mount and unmount until the driver's log ring has WRAPPED.
@@ -2965,6 +3008,24 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("unload", unload), ("close", close_panel),
                 ("shutdown", shut_down)]
 
+    if dblclick_only:
+        # Short on purpose.  Everything after the mount is the ordinary
+        # run's business and is covered there; what this one exists to
+        # photograph is the two clicks, and a long tail after them only
+        # adds ways to fail that say nothing about the gesture.
+        # BOTH double-clicks happen before `desktop`, because `desktop`
+        # CLOSES the panel -- the first version of this sequence put it
+        # between them, and the unmount's clicks landed in the Finder
+        # window that was underneath.  The volume is visible at the
+        # right-hand edge of the panel shots anyway, so nothing is lost
+        # by photographing the desktop once, at the end, with the volume
+        # gone from it.
+        return [("boot", boot), ("apple", apple_menu),
+                ("panel", control_panel), ("load", load),
+                ("drive", pick_drive), ("file", pick_file),
+                ("mountdbl", mount_dbl), ("unmountdbl", unmount_dbl),
+                ("desktop", desktop), ("shutdown", shut_down)]
+
     steps = [("boot", boot), ("apple", apple_menu), ("panel", control_panel),
              ("load", load), ("drive", pick_drive), ("file", pick_file),
              ("mount", mount), ("desktop", desktop), ("open", open_volume),
@@ -3977,6 +4038,14 @@ def main():
                          "has: how many volumes a Macintosh can hold at "
                          "once, and whether the last one up is as readable "
                          "as the first")
+    ap.add_argument("--dblclick", action="store_true",
+                    help="mount by DOUBLE-CLICKING the row instead of by "
+                         "pressing Mount, and then unmount the same way. "
+                         "The two gestures end in one function in the "
+                         "panel, so what this asks is only whether the "
+                         "second click is recognised as a second click -- "
+                         "which is the user's own double-click time and "
+                         "the one thing no host test can answer")
     ap.add_argument("--read-file", action="store_true",
                     help="open the document INSIDE the mounted volume "
                          "with an application, which is the only gesture "
@@ -4537,6 +4606,7 @@ def main():
         # wrong branch would have photographed a plausible screen.
         for name, step in sequence(mac, args.system, rows,
                                    write=args.write,
+                                   dblclick_only=args.dblclick,
                                    unload_only=args.unload,
                                    getinfo_only=args.getinfo,
                                    reactivate_only=args.reactivate,

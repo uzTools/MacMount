@@ -489,6 +489,21 @@ typedef struct {
      */
     short       sel;
     /*
+     * The last click in the list: which row it landed on, and when.
+     * What a double-click needs and the whole of it.
+     *
+     * This visit's own state, like the selection above it — and the
+     * cheapest possible version of it, because the alternative is
+     * asking the Event Manager for a second click ourselves, which
+     * means a cdev running its own event loop inside somebody else's.
+     * Two shorts and a long instead, compared on the next hitDev.
+     *
+     * -1 means no click to pair with, and a double-click sets it back
+     * to -1 so that a third click is not a second one.
+     */
+    short       lastRow;
+    long        lastWhen;
+    /*
      * How wide a row's second line is, read off the DITL once at initDev
      * so that the three places that write one do not each need the
      * dialog.  The number itself lives in mac/mm_cdev.r and nowhere
@@ -4291,6 +4306,7 @@ static long panel_init(DialogPtr dlg, short base)
     pan = *h;
 
     pan->spec.asyncReads = 1;           /* what mm_mac_mount will ask for */
+    pan->lastRow         = -1;          /* no click to pair a double with */
 
     /*
      * The frame's drawing procedure, which is the one address this code
@@ -4355,6 +4371,26 @@ pascal long mm_cdev_main(short message, short item, short numItems,
  * A click landed on one of the panel's own items.  False means the
  * click changed nothing and the panel does not need redrawing.
  */
+/*
+ * What the Mount button does — and what a double-click in the list does,
+ * which is why it is a function rather than two arms of a switch.
+ *
+ * The BUTTON is what says which way round it goes: it retitles itself to
+ * Unmount when the selected row's volume is up, so the row's default
+ * action is a toggle and a double-click that only ever mounted would
+ * disagree with the control sitting under it.  One implementation,
+ * because two would be two things to keep in step (decision 12).
+ */
+static void do_mount_toggle(MMPanel *pan)
+{
+    if (pan->sel >= 0 && pan->sel < pan->nRows
+        && (row_mounted(&pan->row[pan->sel])
+            || row_stranded(&pan->row[pan->sel])))
+        do_unmount(pan, pan->sel);
+    else
+        do_mount(pan, pan->sel);
+}
+
 static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
                         short numItems, EventRecord *event)
 {
@@ -4409,20 +4445,45 @@ static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
                         slot = -1;
                 }
             }
-            if (slot >= 0 && slot < kRowsVisible
-                && (short)(pan->first + slot) < pan->nRows)
-                pan->sel = (short)(pan->first + slot);
+            {
+                short   hitRow = -1;
+                Boolean dbl    = false;
+
+                if (slot >= 0 && slot < kRowsVisible
+                    && (short)(pan->first + slot) < pan->nRows)
+                    hitRow = (short)(pan->first + slot);
+
+                /*
+                 * A double-click is the second click on the SAME ROW
+                 * inside the user's own double-click time, which is
+                 * theirs to set and is read rather than assumed.
+                 *
+                 * Same row and not merely nearby, because the rows are
+                 * the only thing here a click can be aimed at and a
+                 * pointer that has moved to another one has aimed
+                 * somewhere else.  A click that hit no row pairs with
+                 * nothing: it leaves the selection alone (above), so
+                 * mounting on the next click would mount a row the
+                 * user had just clicked away from.
+                 */
+                if (hitRow >= 0) {
+                    dbl = (Boolean)(event != 0
+                                    && hitRow == pan->lastRow
+                                    && event->when - pan->lastWhen
+                                           <= LMGetDoubleTime());
+                    pan->sel = hitRow;
+                }
+                pan->lastRow  = dbl ? -1 : hitRow;
+                pan->lastWhen = (event != 0) ? event->when : 0L;
+
+                if (dbl)
+                    do_mount_toggle(pan);
+            }
         }
         else if (which == kUnloadBtn)
             do_unload(pan, pan->sel);
-        else if (which == kMountBtn) {
-            if (pan->sel >= 0 && pan->sel < pan->nRows
-                && (row_mounted(&pan->row[pan->sel])
-                    || row_stranded(&pan->row[pan->sel])))
-                do_unmount(pan, pan->sel);
-            else
-                do_mount(pan, pan->sel);
-        }
+        else if (which == kMountBtn)
+            do_mount_toggle(pan);
         else
             return false;
 
