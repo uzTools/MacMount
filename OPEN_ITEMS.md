@@ -530,15 +530,32 @@ left:
   make and they made it. Our copy of the patch is deleted with this
   note, because upstream is now the copy to keep true.
 
-  **What is left is that the toolchain here is older than the fix.**
-  `/opt/Retro68/multiversal/defs` has no `DragMgr.yaml`, so nothing here
-  can include the generated header yet and the declarations stay where
-  they are. When a Retro68 built after that date is in place, switching
-  is a judgement rather than a tidy-up: `#include <Drag.h>` makes this
-  repository refuse every older toolchain, in order to delete ten
-  declarations that already match what upstream generates — the 39
-  inline sequences were compared name by name before the patch was sent,
-  and `multiversal/tests/dragmgr_selectors.rb` is that check. What has
-  been **run** on a Macintosh is our own inlines, so a build against
-  the generated header is the measurement to repeat before believing
-  the swap is free.
+  **What is left is that the toolchain here is older than the fix**, and
+  Retro68 is what decides when that stops being true: its submodule is
+  pinned at multiversal `ac0a295` (2026-06-06), which predates the
+  MacTCP definitions as well as ours, and the pointer has moved six
+  times in 2019, then 2020-03, 2023-12, 2024-04, 2024-05 and 2026-06.
+  So the date is not ours to set. The declarations stay until it moves.
+
+  **The swap was measured rather than guessed, and it is not a
+  judgement after all.** Multiversal has no per-manager headers: `Drag.h`
+  is `#pragma once` and `#include "Multiverse.h"`, and every Toolbox
+  header is that same two lines, so the Drag Manager's declarations
+  arrive through the `<Devices.h>` at the top of `mac/mm_drag.c`
+  whether anything asks for them or not. Generating the headers from
+  multiversal master and building the m68k tree against them: 42
+  translation units compile unchanged and `mac/mm_drag.c` fails with
+  **ten conflicting-type errors**, our `void *` against `DragRef` and
+  our handler types against the UPPs. A newer Retro68 therefore does not
+  offer the switch, it requires it.
+
+  **And it costs nothing, which is the half worth having measured.**
+  Deleting the ten prototypes and making `MMDragRef` a `DragRef` — 1861
+  bytes of source down to 384 — compiles clean and produces
+  `mm_drag.o` **byte for byte** the object the tree builds today, 13720
+  bytes, identical disassembly. The inlines upstream generates are the
+  ones that have been run on a Macintosh, so the change carries the
+  hardware evidence with it and needs no run to believe. What is left
+  undecided is only whether to sit behind an `__has_include(<Drag.h>)`
+  guard so the day the toolchain moves is uneventful, or to let the
+  build break loudly and do the two-minute edit then.

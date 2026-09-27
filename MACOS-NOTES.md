@@ -2483,11 +2483,23 @@ the calls itself.
 **Multiversal defines them since 2026-09-26** —
 `multiversal/defs/DragMgr.yaml`, the patch this repository sent, merged
 verbatim — so a Retro68 built after that date generates a `Drag.h` and
-the paragraph above stops being true of it. The toolchain in `/opt/Retro68` predates it and the declarations
-in `mac/mm_drag.c` are still what this program builds against
-(`OPEN_ITEMS.md` §2.10). Everything below is unchanged either way: it is
-the same ten numbers, from the same place, and they are what a wrong one
-costs.
+the paragraph above stops being true of it. The toolchain in
+`/opt/Retro68` predates it and the declarations in `mac/mm_drag.c` are
+still what this program builds against. Everything below is unchanged
+either way: it is the same ten numbers, from the same place, and they
+are what a wrong one costs.
+
+**Multiversal is ONE header, and that is what makes the update a build
+break rather than an option.** Every name in its `CIncludes` — 39 of
+them — is `#pragma once` and `#include "Multiverse.h"`; the generator
+appends each definition file to that one header, so nothing here can
+avoid a declaration by not including it. Built against headers
+generated from multiversal master, 42 of this tree's m68k translation
+units are unaffected and `mac/mm_drag.c` fails with ten
+conflicting-type errors. The fix is measured and free — drop the
+prototypes, make `MMDragRef` a `DragRef`, and the object is byte for
+byte the one built today — but it has to happen in the same commit as
+the toolchain moving (`OPEN_ITEMS.md` §2.10).
 
 **Do not derive the numbers.** A wrong routine number on a live trap is not
 an error code, it is a machine that stops — and there is no way to probe
