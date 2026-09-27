@@ -35,7 +35,7 @@ onto the NAS from there.
   Reads 800K floppies and **not** 1.4 MB ones.
 - **SE/30, 4 MB** — a 68030 with SCSI and a SuperDrive. The repeat
   machine, and the one with room.
-- **LC475, 7.5.3** — the transport hub: it writes the floppies. Also the
+- **LC475, 7.6.1** — the transport hub: it writes the floppies. Also the
   only machine here that can run Mac OS 8.1 *and* has a floppy drive,
   which is one whole session on its own.
 - **iMac G3, OS 9** — real PowerPC, a real HFS+ disk, a driver that
@@ -109,7 +109,7 @@ The point of this session is that everything after it can be trusted.
 - [ ] **Read that floppy back** before switching anything off.
 
 Record: N, the panel's version, and whether the drag-and-drop works here
-(7.5.3 has a real Drag Manager; the Plus does not).
+(7.6.1 has a real Drag Manager; the Plus does not).
 
 ## Session 1 — the LC475 with the CD 300 on it
 
