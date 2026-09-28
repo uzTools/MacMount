@@ -171,19 +171,26 @@ slot comes out of the system heap.
 - [x] **Copy an image from the NAS to the LC475's own disk.**
 - [ ] **Mount the local copy.** Expect the volume on the desktop,
       padlocked, with its real name and size. Open its window.
-- [ ] **Run MMLog.** Expect `open -32 N`, a `loaded` line, a `mount`
+- [x] **Run MMLog.** Expect `open -32 N`, a `loaded` line, a `mount`
       line, and `readnow` lines. Write **N** down: it is how many mount
       slots this machine granted, and no constant anywhere states it.
+      **Run on 2026-09-28: `N = 8`**, the ceiling and `MM_DRVR_MAX_MOUNTS`,
+      which is what this session predicted (`VERIFIED.md`).
       **A 7.6.1 Finder asks the driver about a mounted volume's icon over
       and over**, and on a panel built before 2026-09-28 every one of
       those refusals wrote a line: the ring came back holding 150
       `iconask 23 0` and none of the four lines above (`VERIFIED.md`).
       The ring now counts a repeat instead of writing it, so the step
-      reads as written. **On an older panel, the way to N is to run MMLog
-      BEFORE mounting anything** — the flood is the Finder asking about a
-      volume, so with no volume up there is none, and `open -32 N` is
-      written when the panel opens the driver rather than when anything
-      mounts.
+      reads as written. **On an older panel, the way to N is to LOAD an
+      image and run MMLog before mounting it** — the flood is the Finder
+      asking about a volume, so with no volume up there is none.
+      **Opening the panel is not enough**, and MMLog says ".MacMount is
+      not installed." until an image is loaded: the shipping panel opens
+      the driver when an image is LOADED (decision 41), when one is
+      mounted, and when one is expanded — never merely because the panel
+      was opened. Only the drag-diagnostic build opens it at panel-open,
+      and `mac/mm_cdev.c` says why. So the sequence that answers this step
+      on any build is **load, then MMLog, then mount**.
 - [ ] **Write `dist/MacMount.dsk` to an 800K floppy.** Double-density
       media, formatted 800K — the Plus cannot read a 1.4 MB disk. Put
       MMLog and one small image on it too.

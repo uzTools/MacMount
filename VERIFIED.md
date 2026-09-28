@@ -6754,3 +6754,53 @@ old panel: the flood only starts once a volume is on the desktop, because
 it is the Finder asking about that volume. Restart, open the panel — which
 is what opens `.MacMount` and writes `open -32 N` — and run MMLog **before
 mounting anything**.
+
+## N = 8 on the LC475 — the capacity, asked of a real machine
+
+*LC475, System 7.6.1, 12 MB, `Apple CD-ROM` 5.3.3 with five translators
+resident and nothing disabled, 2026-09-28. MMLog, photographed.*
+
+```
+sys heap: 74108 free, 57616 largest
+.MacMount refNum -32, log 22 of 2048
+open -32 8
+loaded 1 0
+```
+
+**`open -32 8`. The machine granted eight mount slots** — the ceiling,
+`MM_DRVR_MAX_MOUNTS`, and what `BENCH.md` predicted for this
+configuration: System 7 grows the system heap on demand where System 6
+fixes it at boot, so decision 40's gate comes down nowhere. **The first
+physical Macintosh ever to answer this question**, and it answers the
+same as the primary target.
+
+*The reading worth having would have been a smaller one* — it would have
+said Apple's resident CD software cost more than this machine's heap
+would grow back. It did not.
+
+*Beside the two the floor gives.* Six at 512 KB under System 4.1 and
+eight here is decision 40 working in both directions: the capacity is
+asked for, comes down where the block will not allocate, and is never
+scaled by the System or by RAM.
+
+**And the log is 22 bytes long**, which is the same finding as the flood
+from the other end: before anything is mounted the Finder has no volume
+to ask about, so the ring holds only what the driver put there.
+
+## Opening the panel does not open the driver — MMLog says so
+
+*Same run.* MMLog reports **".MacMount is not installed." until an image
+is LOADED**, and opening the control panel is not enough.
+
+That is the shipping build behaving as designed rather than a fault. The
+panel opens `.MacMount` when an image is loaded (decision 41 — the driver
+is where the loaded list lives), when one is mounted, and when one is
+expanded. It never opens it merely because the panel was opened: only the
+drag-diagnostic build does that, and `mac/mm_cdev.c` says why in as many
+words — *"the ring lives in the driver, so a run that never loads an
+image has nowhere to write."*
+
+**So the sequence that answers Session 0's MMLog step is load, then
+MMLog, then mount.** Written down because the obvious order — open the
+panel, run MMLog — reports "not installed" and reads exactly like a
+failed installation.
