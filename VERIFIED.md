@@ -6450,3 +6450,37 @@ unmounted, and an expansion repoints the row at another container.
 *Cost: 86 bytes of resource and NO addressing margin* — but only in the
 second version. See `OPEN_ITEMS.md` §2.32 for what the first one cost
 and why a helper function is not the same price as the same code inline.
+
+## The one warning whose error path invented itself
+
+Chasing a box a bench session saw once on a first mount and could not
+reproduce — not across a restart, which is what made it interesting.
+Not identified; what the hunt found instead is a defect in the same
+place, and it is the shape the report described.
+
+`do_mount` reads the mounted volume's lock state off the VCB rather than
+out of the request it made (decision 28), so that the panel says
+something if the File Manager ever disagrees with what the driver told
+it. `volLocked` started `false` and `PBHGetVInfoSync`'s failure fell
+straight through to the alarm:
+
+> `The volume` mounted on drive N WRITABLE, which this version never
+> asks for.
+
+— about a volume that is read-only, because `writeProt` and `wPrErr`
+are announced unconditionally (decision 2), and named "The volume"
+because the same failed call was what would have supplied its name.
+**An unanswerable question produced a confident claim of the opposite of
+the truth**, which is decision 22 arriving in a message rather than in a
+B-tree descent. It now reports that the check did not run, and says the
+error number.
+
+*Regression run:* `panel.py` on System 7.0.1 at 4 MB. The ordinary mount
+is **silent** — volume on the desktop, button reading Unmount, no box —
+which is what says the new branch sits in front of the old one rather
+than in the path of a healthy mount. 151 bytes of addressing margin,
+1036 left.
+
+*It is not established that this is what the session saw.* The other
+post-mount notice is decision 15's truncated volume name, and either
+would have to be photographed to tell.

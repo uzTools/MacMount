@@ -3927,17 +3927,47 @@ static void do_mount(MMPanel *pan, short index)
         HParamBlockRec hp;
         Str255         volName;
         Boolean        volLocked = false;
+        OSErr          volErr;
 
         hp.volumeParam.ioCompletion = 0;
         hp.volumeParam.ioNamePtr    = volName;
         hp.volumeParam.ioVRefNum    = vol;
         hp.volumeParam.ioVolIndex   = 0;
-        if (PBHGetVInfoSync(&hp) == noErr)
+        volErr = PBHGetVInfoSync(&hp);
+        if (volErr == noErr)
             volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
         else
             pset(volName, "The volume");
 
-        if (!volLocked) {
+        /*
+         * THE QUESTION CAN GO UNANSWERED, and that is not the same as
+         * the answer being no.
+         *
+         * `volLocked` starts false, so a failed PBHGetVInfo used to fall
+         * straight into the branch below and announce that the volume had
+         * mounted WRITABLE — about a volume that is read-only, since the
+         * driver sets `writeProt` and returns `wPrErr` whatever anybody
+         * asks (decision 2).  The one message here whose ERROR PATH
+         * invented a warning, and it invented the alarming one: an
+         * unanswerable question produced a confident claim of the
+         * opposite of the truth, which is what decision 22 is about.
+         *
+         * So the check reports that it did not run, rather than reporting
+         * its default.  It is worth saying rather than swallowing: this
+         * whole block exists because the state is read off the VCB and
+         * not out of the request (decision 28), and a consistency check
+         * that quietly stops running is worse than one that fails.
+         */
+        if (volErr != noErr) {
+            pset(s, "");
+            pcatp(s, volName);
+            pcat(s, " is mounted, but the system would not say whether "
+                    "it is locked: error ");
+            pcatnum(s, (long)volErr);
+            pcat(s, ".");
+            say(pan, s);
+        }
+        else if (!volLocked) {
             pset(s, "");
             pcatp(s, volName);
             pcat(s, " mounted on drive ");
