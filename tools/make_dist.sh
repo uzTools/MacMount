@@ -82,10 +82,25 @@ Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
 WHAT CHANGED IN 0.6.3
 
-The control panel and the driver are the 0.6.2 bytes, to the byte. What
-this release fixes is the WRAPPER each download arrives in, and both of
-its faults were things you would have seen rather than things the
-program did.
+The driver is 0.6.2's, byte for byte. The control panel is not: three
+changes had landed since 0.6.2 without a download carrying them, and
+this is the first one that does.
+
+  Double-clicking a row in the list mounts it, which is what the Mount
+  button under the list already did.
+
+  The list stops leaving boxes behind. Scrolling or reselecting could
+  leave the frame of an old row on the screen, because the item the
+  panel draws the list into is never erased for it.
+
+  And a mount that could not read back the volume's lock state said the
+  opposite of the truth: it announced a volume mounted WRITABLE, about a
+  volume that is read-only like every volume this program mounts. It now
+  says the check did not run. The ordinary mount is silent, as before.
+
+The rest of this release is the WRAPPER each download arrives in, and
+both of its faults were things you would have seen rather than things
+the program did.
 
 The panel carries its own icon now. Everything the Finder needs to draw
 it has been inside the file all along and the file never told the Finder
