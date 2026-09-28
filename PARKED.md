@@ -223,9 +223,28 @@ pointer, the `_FindWindow` and `_HFSDispatch` patches themselves and the
 whole receiver path are shared and are still here.
 
 *Cost, measured:* the sender was 9,694 bytes of a 50,486-byte cdev before
-M73. Under System 6 a cdev is a desk accessory's code in the system heap,
-so what a rebuild spends is spent at the 1 MB floor — decision 34 applies
-and it needs a run there before it is believed.
+M73; today it is **4,438** of 71,212, which is `MacMount.cdev` against
+`MacMount-nodrag.cdev`, and the whole of `mm_drag.c` plus its assembly
+half is 7,308 bytes of text.
+
+**WHAT A REBUILD SPENDS IS NOT SYSTEM HEAP, and this entry said it was.**
+It read "under System 6 a cdev is a desk accessory's code in the system
+heap, so what a rebuild spends is spent at the 1 MB floor — decision 34
+applies". `MACOS-NOTES.md` measures the opposite and has since long
+before this was written: the cdev is 49394 bytes against a free system
+heap of 15180 on a 1 MB Plus, so the code resource is demonstrably in the
+Control Panel desk accessory's own space. What comes out of the system
+heap is the panel's storage handle, the `DRVR` and the driver's state
+block. **Shrinking the panel buys no mounts; shrinking the driver does**
+— so the budget a rebuild is measured against is the cdev's addressing
+margin (`OPEN_ITEMS.md` §2.32), not decision 34's heap.
+
+*What it DOES spend is somebody else's stack, and that is unmeasured
+rather than wrong.* `mmd_track` runs inside a trap patch, so its 912-byte
+frame plus `folder_of`'s 388 — about 1332 bytes a press — come off the
+Finder's stack mid-press, which is not the stack decision 42 measured.
+`MM_DRAG_STK` in `mac/mm_drag.c` is the instrument; nothing has run it
+yet.
 
 ### 2.33 — CLOSED, and what it turned into
 

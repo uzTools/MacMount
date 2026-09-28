@@ -35,17 +35,30 @@
  *
  * IT STAYS EQUAL TO THE LIST, and the alternative was looked at and
  * turned down rather than never considered.  This number is what sizes
- * `mark[]` and `carry[]` in mm_drag.c — twelve bytes of the panel's
- * BORROWED stack per entry, on a stack that had 3639 bytes before the
- * Finder's heap on System 7.0.1 (decision 42) — so a long list makes the
- * drag path expensive in the one place where overspending corrupts
- * rather than fails.  Relaxing the check to `<=` would let the list grow
- * while this stayed small, and what it would cost is the promise: a
- * gesture that brings fewer files than the list could hold, for a reason
- * the user cannot see.  At 24 the drag path takes about 290 bytes of
- * that stack, which is affordable, so the promise is kept and the number
- * is not split in two.  If a longer list is ever wanted, this is the
- * measurement to take first and `MM_STK_PROBE` is what takes it.
+ * `mark[]` and `carry[]` in mm_drag.c — twelve bytes of BORROWED stack
+ * per entry — so a long list makes the drag path expensive in the one
+ * place where overspending corrupts rather than fails.  Relaxing the
+ * check to `<=` would let the list grow while this stayed small, and what
+ * it would cost is the promise: a gesture that brings fewer files than
+ * the list could hold, for a reason the user cannot see.  So the promise
+ * is kept and the number is not split in two.
+ *
+ * *WHOSE stack, and how much of it — both were wrong here and the
+ * disassembly is what said so.* This comment used to name the panel's
+ * stack and its 3639 bytes, and to put the drag path's share at "about
+ * 290 bytes", which is `mark[]` and `carry[]` added up.  Neither is the
+ * figure.  `mmd_track` runs inside a TRAP PATCH, so the stack it spends
+ * is whoever's was current when the Finder called `_FindWindow` — the
+ * Finder's own, mid-press, which is not the stack decision 42 measured.
+ * And it opens `linkw %fp,#-912`: the arrays are less than a third of
+ * its frame, the rest being the locals of the six statics `-Os` inlines
+ * into it.  `folder_of` is a further 388 on top, so a press costs about
+ * **1332 bytes** rather than 290.
+ *
+ * If a longer list is ever wanted, that is the measurement to take
+ * first — and `MM_STK_PROBE` is NOT what takes it, because it asks about
+ * the panel's stack and this is not run on it.  `MM_DRAG_STK` in
+ * mm_drag.c is.
  */
 #define MMD_MAX_DROPS  MM_MAX_IMAGES
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */

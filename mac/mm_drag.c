@@ -224,6 +224,81 @@ extern short         MMD_DGNOTE;
 #define DGINC(i)  ((void)0)
 #endif
 
+/*
+ * MM_DRAG_STK: how close the sender comes to the Finder's heap.
+ *
+ * `MM_STK_PROBE` in mm_cdev.c asks this question about the PANEL's stack,
+ * and decision 42 is what it found there.  It cannot ask it here, because
+ * the sender does not run on the panel's stack: it runs inside a trap
+ * patch, so the stack it spends is whoever's was current when the Finder
+ * called `_FindWindow` — the Finder's own, in the middle of handling a
+ * press.  That is the one stack in this program nothing has measured.
+ *
+ * Two numbers, and the second is the one that matters.  `dg16/dg17` is
+ * the room left at the moment a real press is taken, which says what
+ * there was to spend.  `dg18/dg19` is the LOW WATER mark — the least room
+ * this code has ever left between itself and the heap, kept across every
+ * press of the session — which says what was actually spent at the
+ * bottom.  A long in two words because a 4 MB machine's answer does not
+ * fit in one, and 0 means "never taken".
+ *
+ * Measured rather than painted, unlike the panel's probe.  A paint needs
+ * the room below to stay untouched while the work runs, and the work here
+ * is an interactive drag: it holds the CPU for as long as the user's hand
+ * takes, with interrupts landing on this very stack throughout, so what
+ * came back would be the deepest interrupt frame rather than the drag's
+ * own depth.  Asking at the bottom costs a subtraction and cannot be
+ * wrong about whose frame it is.
+ *
+ * TWO THINGS MAKE THE ANSWER PESSIMISTIC, and both are the safe
+ * direction.  This needs MM_DRAG_DIAG for somewhere to put the words, and
+ * a diagnostic build's `folder_of` carries a second `Str255` the shipping
+ * one has not — 256 bytes of frame that will not be there in the build a
+ * user runs.  And the probe's own frame sits below the frame it is
+ * reporting on.  So a comfortable answer here is comfortable; a tight one
+ * wants the arithmetic doing before anything is moved.
+ */
+#if defined(MM_DRAG_STK) && defined(MM_DRAG_DIAG)
+#define kStkRoomHi  16
+#define kStkRoomLo  17
+#define kStkLowHi   18
+#define kStkLowLo   19
+
+static long stk_room(void)
+{
+    char here;
+
+    return (long)&here - (long)LMGetHeapEnd();
+}
+
+/* What there was to spend, at the moment this press was taken. */
+static void stk_note(void)
+{
+    long room = stk_room();
+
+    DG(kStkRoomHi, (short)((room >> 16) & 0xFFFFL));
+    DG(kStkRoomLo, (short)(room & 0xFFFFL));
+}
+
+/* And the least there has ever been, which is the answer being looked
+   for.  Called from the deepest frames on the path rather than from the
+   top, because the top is not where the spending happens. */
+static void stk_low(void)
+{
+    long room = stk_room();
+    long seen = ((long)(unsigned short)MMD_DG[kStkLowHi] << 16)
+                | (long)(unsigned short)MMD_DG[kStkLowLo];
+
+    if (seen != 0 && room >= seen)
+        return;
+    DG(kStkLowHi, (short)((room >> 16) & 0xFFFFL));
+    DG(kStkLowLo, (short)(room & 0xFFFFL));
+}
+#else
+#define stk_note()  ((void)0)
+#define stk_low()   ((void)0)
+#endif
+
 /* Read and write longs in the blob byte-wise: it is a byte array to C,
    and a long store would be an alignment assumption about a label. */
 static long blob_long(const unsigned char *p)
@@ -488,6 +563,10 @@ static long folder_of(WindowPeek w, short *vRefNum)
 
     newest[0] = 0;
 #endif
+
+    /* The deepest frame on the drag path — a `Str255` and a parameter
+       block — so this is where the low-water mark is taken. */
+    stk_low();
 
     if (w->titleHandle == 0 || *w->titleHandle == 0)
         return 0;
@@ -1661,6 +1740,15 @@ void mmd_track(long packed)
     }
 
     /*
+     * Here rather than at entry, and the flood is why: `_FindWindow` is
+     * called thousands of times by event loops that are handling no press
+     * at all, and the room those calls report is somebody else's
+     * arithmetic.  A press inside a Finder window is the gesture this
+     * code spends stack on, so it is the one worth a number.
+     */
+    stk_note();
+
+    /*
      * One loop, two jobs, and the order of them is the whole point.
      *
      * A press is not a drag until it moves, and nothing is looked up
@@ -2176,6 +2264,11 @@ static long deep_scan(const unsigned char *p, const unsigned char *title,
 {
     Str255 name;
     short  off, v, hits, hitVol = 0;
+
+    /* The other deep frame, and the one `folder_from_record` reaches
+       through — so a press answered by the heap sweep is measured here
+       rather than at `folder_of`, which that press never reached. */
+    stk_low();
 
     for (off = 0; off + 4 <= kDeepBytes; off = (short)(off + 2)) {
         long cand = ((long)p[off] << 24) | ((long)p[off + 1] << 16)
