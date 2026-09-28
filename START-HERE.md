@@ -39,7 +39,7 @@ before touching driver or Mac code, every time.
 
 ## Where each thing lives
 
-`BENCH.md` § `The hardware, and what only each machine can say` — the four
+`BENCH.md` § `The machines` — the four
 real machines, the SCSI drive, and which claim each one is the only thing
 that can settle. Read it before proposing a hardware run; the sessions
 after it are ordered so that the fewest boots produce the most, and that

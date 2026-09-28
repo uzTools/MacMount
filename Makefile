@@ -108,9 +108,23 @@ m68ktest: $(M68KL_BUILD)/unit_tests
 $(M68K_BUILD)/%.o: src/%.c $(CORE_HDR) | $(M68K_BUILD)
 	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -c $< -o $@
 
+# Extra defines for the DRIVER, the way MAC_DEFS does it for mac/ -- and
+# through a stamp for the same reason, which that comment paid an hour to
+# learn: Make decides by timestamp and cannot see a flag, so a rebuild
+# with a different define leaves the old object in place and links the
+# old code, silently.
+#
+# What it is for today is MM_DRVR_EJECTABLE=1, the variant in
+# OPEN_ITEMS.md 2.38.  `make eject-variant` is the whole recipe.
+DRVR_DEFS ?=
+
+$(M68K_BUILD)/drvr_defs.stamp: force | $(M68K_BUILD)
+	@echo '$(DRVR_DEFS)' | cmp -s - $@ 2>/dev/null \
+	    || echo '$(DRVR_DEFS)' > $@
+
 $(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h $(CORE_HDR) \
-                         | $(M68K_BUILD)
-	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(INC) -Idriver -c $< -o $@
+                         $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
+	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
 
 $(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
@@ -429,6 +443,36 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
 	python3 tools/fix_macbinary.py $@ --name "MacMount"
 
 cdev: $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-nodrag.bin
+
+# THE EJECTABLE VARIANT, for the bench and not for dist/.
+#
+# OPEN_ITEMS.md 2.38: the drive announces diskInPlace = 2, an eject on a
+# live volume takes the medium out instead of unmounting, and Prime
+# answers offLinErr once it is out.  What it is FOR is one A/B at a real
+# machine -- does Eject Disk go live, does the Trash stop warning, and is
+# the volume ever left dimmed and offline (decision 18).
+#
+# It is deliberately NOT in dist/.  Decision 43 pins two published panels
+# by name and sha256 in the UzTools Installer, and a third download would
+# be a third thing for somebody to install by mistake.  This one is
+# carried to the bench and nowhere else.
+#
+# A clean build rather than an incremental one: the flag changes the
+# driver, the driver is carried inside the panel, and the stamp only
+# guards the object it is attached to.
+.PHONY: eject-variant
+eject-variant:
+	$(MAKE) clean-m68k
+	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_EJECTABLE=1
+	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-eject.bin
+	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject.bin \
+	    --name "MacMount ejectable"
+	@echo "    $(M68K_BUILD)/MacMount-eject.bin -- decodes to 'MacMount ejectable'"
+	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
+
+.PHONY: clean-m68k
+clean-m68k:
+	rm -rf $(M68K_BUILD)
 
 
 # The panel, driven by the mouse on an emulated Macintosh Plus.
