@@ -398,6 +398,46 @@ a write to it is refused. That separates "presented wrong" from "not
 read-only at all" and decides which of the two faults above this is.
 Then the byte, on 7.6.1, against the table.
 
+#### "Where: Siblings, unknown drive" — the same refusal as the log flood
+
+`Get Info` on a mounted volume on 7.6.1 says **"unknown drive"**, and
+that is almost certainly `csCode` 23 being refused: the Finder builds
+that line out of `DriveInfo`, gets `controlErr`, and has nothing to
+print. It is the same question whose refusal filled the log ring, so one
+answer would settle both — and the reason it was not noticed is that 23
+was only ever judged on the ICON, where answering it changed nothing and
+was taken back out twice (`driver/mm_drvr.c`, decision 36).
+
+*What `DriveInfo` can and cannot say, decoded from Basilisk II's four
+drivers* — `sony.cpp` `0x0004` internal and `0x0104` external SuperDrive,
+`disk.cpp` `0x0601` fixed SCSI and `0x0201` unspecified SCSI, `cdrom.cpp`
+`0x00000b01` external SCSI. Consistent across all five: **the low byte is
+a drive TYPE** (`04` SuperDrive, `01` unspecified) and **the next byte is
+bit flags** — bit 0 external, bit 1 SCSI, bit 2 fixed rather than
+removable, bit 3 secondary.
+
+**So it cannot say "MacMount".** There is no name in the reply and no
+string anywhere in the call; what the Finder prints is one of Apple's own
+canned phrases chosen by those bits. The reachable improvement is
+therefore "unknown drive" becoming something true but generic, not the
+program's name. Worth knowing before anybody spends a day on it.
+
+*And it is not free.* Decision 36 — unreachable code is not free in a
+system heap fixed at boot — and answering 23 cost 134 bytes the last
+time it was in. It has to earn that back on presentation now rather than
+on the icon, which is a different argument from the one that rejected it.
+
+*Decoded from an emulator, so it is a NAMING oracle and not a deciding
+one* — check the bits against Inside Macintosh: Devices before shipping a
+value, which is the standing rule for anything read out of macemu.
+
+**The two questions are one question.** Whatever is decided about
+`diskInPlace` above and about `DriveInfo` here, the Finder is being told
+what kind of drive this is by both, and it is currently being told
+"non-ejectable" by one and nothing at all by the other. A volume that
+draws no padlock, says "unknown drive" and greys `Eject Disk` may be
+three symptoms of one inconsistent description rather than three faults.
+
 ### 2.32 The panel is near the end of its addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
