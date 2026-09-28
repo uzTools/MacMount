@@ -346,23 +346,27 @@ behaved. Decision 27: the byte that produces exactly that on a System 6
 Finder is `diskInPlace = 8`, *non-ejectable* — the behaviour is the
 decision and the value is an implementation detail to be measured.
 
-**What reopened them.** A mounted floppy image on 7.6.1 shows **no
-padlock**. Every tier measured before it draws one — System 6.0.8, 7.0.1,
-7.5.3, Mac OS 8.1 and 9.2.2, across HFS, MFS, ISO 9660, Disk Copy 4.2,
-DART, SMI and a real 1986 MFS disk (`VERIFIED.md`, twenty-odd rows). The
-padlock is not decoration: decision 2 says to ANNOUNCE the protection
-rather than merely refuse writes, and the padlock is the announcement the
-user sees. A read-only volume that does not say so is decision 2 failing
-in the one place a person would notice.
+**What reopened them, and what has since been RETRACTED.** The reopening
+was called on a mounted floppy image showing no padlock on 7.6.1. **The
+padlock is there** — in the Finder window header, beside "10 items",
+which is where it is on every other tier. The first report was of the
+desktop icon, which never carries one.
 
-*It is not yet known to be caused by these two decisions*, and that is
-the first thing to find out rather than assume. The suspicion is that
-`diskInPlace = 8` makes that Finder treat the volume as a non-ejectable
-hard disk and present it as one. The alternative is that the VCB is not
-being marked read-only at mount time on this System at all, which is
-decision 2's mechanism and a different and worse fault — `writeProt` in
-the `DrvSts` a Status call returns (`driver/mm_drvr.c`, `driveFlags[0]`)
-is what the File Manager is supposed to read to set it.
+*So the worse of the two candidates is ruled out.* Decision 2's mechanism
+works on this System: the volume IS marked read-only at mount time, the
+`writeProt` byte in the `DrvSts` a Status call returns is being read, and
+the announcement a person sees is being made. Nothing here is a
+correctness fault, and no volume is at risk.
+
+**What is left is presentation, and it is smaller.** A mounted volume on
+7.6.1 says "Where: unknown drive" in `Get Info` (below), greys `Eject
+Disk`, and raises a confirmation before the Trash takes it. The second is
+intended — decision 18 wants no eject reaching a live volume — and the
+third matches Mac OS 8 and 9.2.2 exactly. The first is a real gap.
+
+*Whether that is enough to reopen two decisions is the maintainer's
+call*, and this entry stands until they say otherwise. What it is NOT is
+the emergency the first paragraph described.
 
 **THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
 and are the reason this entry exists rather than a deletion:
@@ -391,12 +395,9 @@ Decision 27's own rule still stands whatever replaces it — the behaviour
 is the decision, the value is measured, and the measurement goes next to
 the value.
 
-**What to do next, in order.** Ask the machine what it is actually
-showing: whether the missing padlock is on the desktop icon or in the
-window header, whether `Get Info` on the volume says locked, and whether
-a write to it is refused. That separates "presented wrong" from "not
-read-only at all" and decides which of the two faults above this is.
-Then the byte, on 7.6.1, against the table.
+**What to do next.** The separating question has been answered — the
+padlock is in the window header — so what remains is the `DriveInfo`
+refusal below, and then the byte on 7.6.1 against the table.
 
 #### "Where: Siblings, unknown drive" — the same refusal as the log flood
 

@@ -6692,6 +6692,19 @@ ejecting a virtual volume would leave the dimmed offline icon with no way
 back. A greyed `Eject Disk` and a live Trash is exactly the pair those
 two decisions ask for.
 
+**The padlock is there, in the window header beside the item count** —
+so decision 2's announcement works on this System. The volume is marked
+read-only at mount time, which is what `writeProt` in the `DrvSts` a
+Status call returns is for, and 7.6.1 reads it like every other tier. It
+was first reported missing, from the DESKTOP ICON, which never carries
+one: the padlock lives in the window header and that is where it is.
+Nothing about this mount is a correctness fault.
+
+*Worth stating because of what it rules out.* A read-only volume that did
+not say so would have been decision 2 failing in the one place a person
+notices, and would have meant the File Manager believed it could write.
+It did not happen.
+
 **The loaded list survives the panel closing and reopening, with the
 volume still up.** Decision 41's whole point, on hardware for the first
 time: `Siblings.image` is still in the list after a close and a reopen,
@@ -6712,7 +6725,10 @@ exactly this.
 the unmount and leaves the row at **Mount**, and whether the icon and the
 description ARRIVE on the unmount — one click each, and the second is the
 hardware half of the `--arrives` table above. Both emulated tiers do both;
-the hardware has not been asked.
+the hardware has not been asked. Nor has a write to the volume been
+attempted; the padlock says the File Manager believes it is locked, which
+is the announcement rather than the refusal (decision 2 asks for both, and
+`wPrErr` is the other half).
 
 ## A real 7.6.1 Finder asks csCode 23 in a loop, and it deleted the log
 
