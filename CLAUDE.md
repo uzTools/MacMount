@@ -418,9 +418,14 @@ for itself (decision 30).
     distinct images can display the same one. Never treat the displayed
     name as an identifier, and show the full name alongside the truncated
     one.
-16. **Present the volume as ejectable**, so dragging to the Trash and "Put
-    Away" unmount it the way MountImage behaved. *The byte that produces
-    this is not the ejectable one — decision 27.*
+16. **REOPENED — `OPEN_ITEMS.md` §2.38.** It said: present the volume as
+    ejectable, so dragging to the Trash and "Put Away" unmount it the way
+    MountImage behaved, the byte that produces this being not the
+    ejectable one (decision 27). A mounted volume shows **no padlock** on
+    a real 7.6.1, which is decision 2's announcement missing, so how the
+    volume is presented is an open question again. The number stays
+    because the code and the documents name it; what it no longer is, is
+    settled.
 17. **Writing matters far more for floppy images than for CD images.**
     Nobody edits a CD; everybody wants to save into an 800K image. A
     shadow file for a 1.4 MB image costs nothing, so shadow mode is the
@@ -503,29 +508,27 @@ and what tells you when a new situation is the same shape.
     precondition is shown to the user rather than discovered by them. *The
     copy itself is out of scope — `OPEN_ITEMS.md` part 1 — because the
     thing that always works was built.*
-27. **A decision names a behaviour; the byte that produces it may say the
-    opposite, and only the machine knows which.** Decision 16 asks for the
-    volume to be presented as ejectable so that dragging it to the Trash
-    unmounts it. The drive-queue byte that produces exactly that on a
-    System 6 Finder is `diskInPlace = 8`, *non-ejectable*; setting it to
-    2, *ejectable*, makes the drag do nothing at all. Both were tried on
-    the machine. So the behaviour is the decision and the value is an
-    implementation detail to be measured — and where the two read as
-    contradictory, **the measurement goes next to the value**, or the next
-    reader sees `8`, reads it as a violation of decision 16, and changes
-    it back.
+27. **REOPENED — `OPEN_ITEMS.md` §2.38**, with decision 16, and the
+    general rule in it is the part worth keeping: *a decision names a
+    behaviour; the byte that produces it may say the opposite, and only
+    the machine knows which.* Decision 16 asked for ejectable; the byte
+    that produced it on a System 6 Finder is `diskInPlace = 8`,
+    *non-ejectable*. So the behaviour is the decision, the value is an
+    implementation detail to be measured, and **the measurement goes next
+    to the value** — or the next reader sees `8`, reads it as a violation
+    of decision 16, and changes it back.
 
-    *The byte varies; the value does not.* A drive is plugged in empty,
-    has a disk put into it, has it taken out, and is unplugged. So
-    `drvr_mount` enqueues with `diskInPlace = 0` and no size and fills
-    both in afterwards, and `drvr_unmount` empties the entry before it
-    dequeues it. **8 is unchanged wherever there IS a disk**, including in
-    the `DrvSts` a Status call hands back — which reads the byte rather
-    than restating it, because a drive with nothing in it must not answer
-    that it has. One reason to announce 8 was later retracted: "the
-    ejectable value stops the floor" was a property of `drvr_eject`
-    calling `PBUnmountVol` on a live volume (decision 33), not of the
-    value.
+    **What ships today is still 8**, and the drive-queue lifecycle around
+    it is unchanged: `drvr_mount` enqueues with `diskInPlace = 0` and no
+    size and fills both in afterwards, `drvr_unmount` empties the entry
+    before it dequeues it, and 8 is unchanged wherever there IS a disk,
+    including in the `DrvSts` a Status call hands back.
+
+    **Do not set the byte to 2 without reading §2.38 first.** The value
+    that reads as the obvious fix froze a System 6.0.8 Plus inside
+    `drvr_eject`, and the table that says which variants did what is in
+    `VERIFIED.md`.
+
 28. **The control panel remembers nothing; it asks the machine.** A cdev
     is a code resource thrown away between visits, so there is nowhere to
     keep anything even if it were wise — and it is not, because the state

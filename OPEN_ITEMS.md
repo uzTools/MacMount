@@ -332,6 +332,72 @@ anybody noticing.
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
 
+### 2.38 How the volume is PRESENTED is reopened — decisions 16 and 27
+
+**Reopened on 2026-09-28, by the maintainer, off the LC475.** Both
+decisions kept their numbers in `CLAUDE.md` as stubs pointing here,
+because 25 places in the code and the documents name them and because
+one of the measurements below is what stops a machine being frozen. What
+moved here is the substance: they are no longer settled.
+
+**What they said.** Decision 16: present the volume as ejectable, so that
+dragging it to the Trash and "Put Away" unmount it the way MountImage
+behaved. Decision 27: the byte that produces exactly that on a System 6
+Finder is `diskInPlace = 8`, *non-ejectable* — the behaviour is the
+decision and the value is an implementation detail to be measured.
+
+**What reopened them.** A mounted floppy image on 7.6.1 shows **no
+padlock**. Every tier measured before it draws one — System 6.0.8, 7.0.1,
+7.5.3, Mac OS 8.1 and 9.2.2, across HFS, MFS, ISO 9660, Disk Copy 4.2,
+DART, SMI and a real 1986 MFS disk (`VERIFIED.md`, twenty-odd rows). The
+padlock is not decoration: decision 2 says to ANNOUNCE the protection
+rather than merely refuse writes, and the padlock is the announcement the
+user sees. A read-only volume that does not say so is decision 2 failing
+in the one place a person would notice.
+
+*It is not yet known to be caused by these two decisions*, and that is
+the first thing to find out rather than assume. The suspicion is that
+`diskInPlace = 8` makes that Finder treat the volume as a non-ejectable
+hard disk and present it as one. The alternative is that the VCB is not
+being marked read-only at mount time on this System at all, which is
+decision 2's mechanism and a different and worse fault — `writeProt` in
+the `DrvSts` a Status call returns (`driver/mm_drvr.c`, `driveFlags[0]`)
+is what the File Manager is supposed to read to set it.
+
+**THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
+and are the reason this entry exists rather than a deletion:
+
+- `diskInPlace = 2`, *ejectable*, with eject unmounting and then leaving
+  the drive plugged, **froze a System 6.0.8 Plus at the drag**, screen
+  intact. `MM_DRVR_SCREEN_MARKS` put the hang inside `drvr_eject`, where
+  `PBUnmountVol` never returns — decision 33's deadlock, reached because
+  an ejectable drive is put away medium-first so the eject arrives while
+  the volume is live.
+- `diskInPlace = 2` with eject emptying the drive and unmounting nothing
+  is clean on both System 6.0.8 and 7.0.1, and on 7.0.1 the Finder sends
+  the eject.
+- `diskInPlace = 8` on System 7.0.1: the Trash reaches the driver **not
+  at all** and the drive queue entry is stranded.
+- `$48` is inert: the Trash does nothing and no call arrives.
+
+The full table is in `VERIFIED.md`. **Nobody may set the byte to 2
+without reading it first.**
+
+**What a rethink has to satisfy at once**, which is why this was hard the
+first time: the Trash and Put Away must unmount on every tier; no eject
+may reach a live volume (decision 33); the drive queue entry must not be
+stranded; and the volume must present as read-only, padlock included.
+Decision 27's own rule still stands whatever replaces it — the behaviour
+is the decision, the value is measured, and the measurement goes next to
+the value.
+
+**What to do next, in order.** Ask the machine what it is actually
+showing: whether the missing padlock is on the desktop icon or in the
+window header, whether `Get Info` on the volume says locked, and whether
+a write to it is refused. That separates "presented wrong" from "not
+read-only at all" and decides which of the two faults above this is.
+Then the byte, on 7.6.1, against the table.
+
 ### 2.32 The panel is near the end of its addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
