@@ -3376,6 +3376,24 @@ typedef struct {
     uint32_t head;                 /* next byte to write                   */
     uint32_t wrapped;
     uint32_t dropped;
+    /*
+     * THE PREVIOUS EVENT, so that an identical one does not write a
+     * second line.  A ring is a fixed number of lines, so a question the
+     * system asks in a loop does not merely add noise — it DELETES the
+     * log.  A real 7.6.1 Finder asks csCode 23 over and over, and the
+     * ring came back holding 150 refusals and none of the `open`,
+     * `loaded` or `mount` lines anybody reads it for.
+     *
+     * `lastTag` is compared by POINTER and not by text: every tag here is
+     * a string literal, so one call site always presents the same
+     * address, and two sites that happen to share wording simply fail to
+     * collapse — which errs towards writing a line rather than towards
+     * losing one.
+     */
+    const char *lastTag;
+    int32_t  lastA;
+    int32_t  lastB;
+    uint32_t repeat;               /* identical events since lastTag's     */
 } MMLog;
 
 void mm_log_init(MMLog *log, uint8_t *buf, uint32_t size);

@@ -24,6 +24,10 @@ void mm_log_init(MMLog *log, uint8_t *buf, uint32_t size)
     log->head    = 0;
     log->wrapped = 0;
     log->dropped = 0;
+    log->lastTag = (const char *)0;
+    log->lastA   = 0;
+    log->lastB   = 0;
+    log->repeat  = 0;
 }
 
 static void log_byte(MMLog *log, uint8_t c)
@@ -78,17 +82,57 @@ static void log_dec(MMLog *log, int32_t v)
  * fits that shape, and keeping it fixed means the writer needs no format
  * parser at all.
  */
-void mm_log_event(MMLog *log, const char *tag, int32_t a, int32_t b)
+static void log_line(MMLog *log, const char *tag, int32_t a, int32_t b)
 {
-    if (!log || !log->buf || log->size == 0)
-        return;
-
     mm_log_puts(log, tag);
     log_byte(log, (uint8_t)' ');
     log_dec(log, a);
     log_byte(log, (uint8_t)' ');
     log_dec(log, b);
     log_byte(log, (uint8_t)'\n');
+}
+
+void mm_log_event(MMLog *log, const char *tag, int32_t a, int32_t b)
+{
+    if (!log || !log->buf || log->size == 0)
+        return;
+
+    /*
+     * A REPEAT DOES NOT WRITE A LINE.  The ring holds a fixed number of
+     * them, so an event the system asks for in a loop would push out
+     * everything worth reading — which is what a real 7.6.1 Finder did
+     * with csCode 23, leaving a log of nothing but `iconask`.
+     *
+     * The first of a run is written as it always was, so nothing is ever
+     * invisible; what the repeats cost is one counter instead of one
+     * line each.
+     */
+    if (log->lastTag == tag && log->lastA == a && log->lastB == b) {
+        log->repeat++;
+        return;
+    }
+
+    /*
+     * A run that has ENDED says how long it was, in the same
+     * tag-and-two-numbers shape every other line has, so the reader
+     * needs no new parser.
+     *
+     * Only when the run ends, which is the one limit worth stating: a
+     * log read while the Finder is still asking shows the first
+     * `iconask` and no count, because the count is not final until a
+     * different event arrives.  The alternative is a non-const
+     * mm_log_read that flushes, and the line that matters — the one
+     * that would otherwise have been pushed out — is already there.
+     */
+    if (log->repeat > 0) {
+        log_line(log, "repeat", (int32_t)log->repeat, 0);
+        log->repeat = 0;
+    }
+
+    log_line(log, tag, a, b);
+    log->lastTag = tag;
+    log->lastA   = a;
+    log->lastB   = b;
 }
 
 uint32_t mm_log_read(const MMLog *log, char *out, uint32_t len)

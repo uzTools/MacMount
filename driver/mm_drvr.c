@@ -1630,7 +1630,17 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
          *
          * And it was never asked at the floor at all.  A System 6.0.8
          * Finder asks 22, then 21, then 20, and stops at whichever is
-         * answered -- 23 appears in no ring this project has read.
+         * answered, and an emulated 7.0.1 does the same.
+         *
+         * A REAL 7.6.1 ASKS 23, AND ASKS IT IN A LOOP.  That is off an
+         * LC475 and it is why the ring collapses repeats: 150 of these
+         * refusals came back in one log and the `open`, `loaded` and
+         * `mount` lines it is read for had all been pushed out.  The
+         * line below still runs on every ask; what changed is that
+         * mm_log_event counts an identical repeat instead of writing it
+         * (`src/mm_log.c`).  A refusal that leaves no trace is a
+         * question nobody can ask twice, and a refusal that leaves 150
+         * is a log nobody can read.
          *
          * 20 offers an icon RESOURCE ID, which a DRVR in the system
          * heap has no resource file to serve; an ID resolved against

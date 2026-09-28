@@ -387,6 +387,47 @@ void test_log(void)
     out[n] = '\0';
     CHECK_STR(out, "open 1 2\nread -5 1234567\n");
 
+    /*
+     * A REPEATED EVENT WRITES ONE LINE AND THEN A COUNT.  The ring holds
+     * a fixed number of lines, so an event the system asks for in a loop
+     * used to delete the log rather than merely crowd it.
+     */
+    mm_log_init(&log, ring, sizeof(ring));
+    mm_log_event(&log, "open", -32, 6);
+    {
+        int i;
+        for (i = 0; i < 200; i++)
+            mm_log_event(&log, "iconask", 23, 0);
+    }
+    /* Mid-run: the first is there, the count is not final yet. */
+    n = mm_log_read(&log, out, sizeof(out));
+    out[n] = '\0';
+    CHECK_STR(out, "open -32 6\niconask 23 0\n");
+    CHECK_EQ(log.wrapped, 0);
+
+    /* A different event ends the run and is what writes the count. */
+    mm_log_event(&log, "mount", 7, 1600);
+    n = mm_log_read(&log, out, sizeof(out));
+    out[n] = '\0';
+    CHECK_STR(out,
+              "open -32 6\niconask 23 0\nrepeat 199 0\nmount 7 1600\n");
+
+    /*
+     * THE FAILURE THIS EXISTS TO PREVENT, stated as the test: 200
+     * identical refusals must not push `open` out of a ring that could
+     * not hold 200 lines.  Without the collapse the line the whole log
+     * is read for is the first thing lost.
+     */
+    CHECK(strstr(out, "open -32 6") != NULL);
+
+    /* Two events that differ in one number do not collapse. */
+    mm_log_init(&log, ring, sizeof(ring));
+    mm_log_event(&log, "ev", 1, 0);
+    mm_log_event(&log, "ev", 2, 0);
+    n = mm_log_read(&log, out, sizeof(out));
+    out[n] = '\0';
+    CHECK_STR(out, "ev 1 0\nev 2 0\n");
+
     /* The most negative long has no positive counterpart; negating it is
        undefined, so it goes through the unsigned value instead. */
     mm_log_init(&log, ring, sizeof(ring));

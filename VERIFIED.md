@@ -6692,7 +6692,65 @@ ejecting a virtual volume would leave the dimmed offline icon with no way
 back. A greyed `Eject Disk` and a live Trash is exactly the pair those
 two decisions ask for.
 
-*What this run does NOT yet say.* Whether OK on that alert completes the
-unmount and leaves the row at **Mount** — the photograph is of the alert.
-Both emulated tiers that ask do complete it; the hardware has not been
-asked.
+**The loaded list survives the panel closing and reopening, with the
+volume still up.** Decision 41's whole point, on hardware for the first
+time: `Siblings.image` is still in the list after a close and a reopen,
+and the row says **"Mounted."** and carries the **unknown icon** rather
+than its medium.
+
+*That is the designed answer and not a defect.* Decision 41 forbids
+re-reading an image file while its own volume is being served from it —
+doing it stops System 7 with an illegal instruction — so a restored row
+has nothing it may ask that would tell it the medium, and "Mounted." plus
+the unknown icon is the honest best available. `row_lost_volume` throws
+both away the moment the volume goes, `describe_rows` captures the image
+again, and the real icon and description arrive. Measured under emulation
+by `panel.py --system 7 --survive --arrives`, which exists to photograph
+exactly this.
+
+*What this run does NOT yet say.* Whether OK on the Trash alert completes
+the unmount and leaves the row at **Mount**, and whether the icon and the
+description ARRIVE on the unmount — one click each, and the second is the
+hardware half of the `--arrives` table above. Both emulated tiers do both;
+the hardware has not been asked.
+
+## A real 7.6.1 Finder asks csCode 23 in a loop, and it deleted the log
+
+*LC475, System 7.6.1, 2026-09-28. MMLog, photographed.*
+
+Session 0 asks for `open -32 N` off MMLog, because no constant anywhere
+states how many mount slots a machine granted. What came back was a ring
+holding **`iconask 23 0` and almost nothing else** — "showing the last
+105 of 158 lines", with `open`, `loaded` and `mount` all pushed out, and
+five `readasy` lines the only survivors.
+
+**`iconask 23 0` is the driver refusing `kDriveInfoCode`**, the question
+"what kind of drive is this". Every tier measured before this one asks
+the icon questions a fixed number of times and stops: a System 6.0.8
+Finder asks 22, then 21, then 20, and the emulated 7.0.1 run beside this
+one ends its log with `iconkind 22 0`, `iconkind 21 0`, `iconask 20 0` —
+one each. `driver/mm_drvr.c` said so in as many words: *"23 appears in no
+ring this project has read."* **A real 7.6.1 asks it over and over.**
+
+*The failure is not noise, it is deletion.* A ring is a fixed number of
+lines, so an event the system asks for in a loop does not crowd the log,
+it empties it — and what it empties first is the oldest line, which is
+`open -32 N`, the one thing the step exists to read. The reasoning the
+refusal was logged under — *"a refusal that leaves no trace is a question
+nobody can ask twice"* — is right about a question asked once and wrong
+about one asked continuously.
+
+**What changed is the ring and not the refusal.** `mm_log_event` collapses
+a consecutive identical event into a counter and writes `repeat N 0` when
+the run ends, in the same tag-and-two-numbers shape, so MMLog needs no new
+parser and the first of any run is still written. The refusal itself is
+unchanged and still runs on every ask.
+
+*The cost, measured because decision 34 says to measure it:* **134 bytes
+of `DRVR`** and 16 bytes of `MMLog` inside the driver's block.
+
+*And the workaround that needs no build*, for anyone at a bench with the
+old panel: the flood only starts once a volume is on the desktop, because
+it is the Finder asking about that volume. Restart, open the panel — which
+is what opens `.MacMount` and writes `open -32 N` — and run MMLog **before
+mounting anything**.

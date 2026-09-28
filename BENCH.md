@@ -174,6 +174,16 @@ slot comes out of the system heap.
 - [ ] **Run MMLog.** Expect `open -32 N`, a `loaded` line, a `mount`
       line, and `readnow` lines. Write **N** down: it is how many mount
       slots this machine granted, and no constant anywhere states it.
+      **A 7.6.1 Finder asks the driver about a mounted volume's icon over
+      and over**, and on a panel built before 2026-09-28 every one of
+      those refusals wrote a line: the ring came back holding 150
+      `iconask 23 0` and none of the four lines above (`VERIFIED.md`).
+      The ring now counts a repeat instead of writing it, so the step
+      reads as written. **On an older panel, the way to N is to run MMLog
+      BEFORE mounting anything** — the flood is the Finder asking about a
+      volume, so with no volume up there is none, and `open -32 N` is
+      written when the panel opens the driver rather than when anything
+      mounts.
 - [ ] **Write `dist/MacMount.dsk` to an 800K floppy.** Double-density
       media, formatted 800K — the Plus cannot read a 1.4 MB disk. Put
       MMLog and one small image on it too.
