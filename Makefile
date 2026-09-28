@@ -352,6 +352,13 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes \
 	    $(CURDIR)/mac/mm_cdev.r -o MacMount.bin -t cdev -c MMnt
+	# And the two header fields Rez leaves wrong: the bundle bit, without
+	# which the Finder never reads the BNDL that is already there, and the
+	# NAME, which is a build name here and is not what a Macintosh should
+	# call this file.  This is the build WITH the drag sender; make_dist.sh
+	# publishes it as MacMount-dragging.bin.  tools/fix_macbinary.py says
+	# why both are wrong and why the rename cannot move anything.
+	python3 tools/fix_macbinary.py $@ --name "MacMount with dragging"
 
 # ---- and the same panel with no trap patches in it ----
 #
@@ -417,6 +424,9 @@ $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
 	    -I$(RETRO68)/RIncludes \
 	    $(CURDIR)/mac/mm_cdev.r -o MacMount-nodrag.bin -t cdev -c MMnt
 	mv $(M68K_BUILD)/MacMount.cdev.full $(M68K_BUILD)/MacMount.cdev
+	# The plain panel, and the plain name: this is the one published as
+	# MacMount.bin and the one a user who reads nothing ends up with.
+	python3 tools/fix_macbinary.py $@ --name "MacMount"
 
 cdev: $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-nodrag.bin
 

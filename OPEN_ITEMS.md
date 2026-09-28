@@ -579,61 +579,6 @@ left:
   errors in one file, naming themselves, with the edit written in this
   paragraph is the cheaper failure.
 
-### 2.35 The panel's icon never reaches the Finder
-
-A decoded `MacMount` shows the system's generic icon rather than its
-own. Everything the Finder needs is in `mac/mm_cdev.r` and correct:
-`ICN#` 128, a `FREF` 128 naming `cdev`, a `BNDL` 128 signed `MMnt`, and
-the `MMnt` signature resource beside them. None of it is read, because
-**`hasBundle` is clear on the file**, and the Finder does not go looking
-for a bundle it has not been told about.
-
-The bit is `0x2000` in the Finder flags of the MacBinary header, at
-offset 73, and it is **zero** in `dist/MacMount.bin` and in
-`dist/MacMount-dragging.bin` — measured, not inferred. `Rez ... -o
-MacMount.bin -t cdev -c MMnt` (`Makefile:354`) writes the type and the
-creator and leaves the flags at nothing, so whatever decodes the wrapper
-faithfully reproduces a file with no bundle bit. The carry floppies have
-it clear for the same reason: `make_volume(..., macbinary=True)` copies
-the header's flags through.
-
-*What closes it* is a step after Rez, over both `.bin` files, setting
-the bit and recomputing the header CRC at offset 124. The sibling
-already has one: MacExtract sets the bit as a step after its own Rez,
-and says so as it builds — `0x0000 -> 0x2000, CRC 0xF50E`. Its `.bin` carries
-`hasBundle` where ours does not, which is why its icon arrives and ours
-does not. Rebuilding `dist/` afterwards is a release matter (decision
-43), so this does not land alone.
-
-*The A/B costs nothing at the bench.* MacExtract and MacMount are in one
-Finder window on the Siblings floppy, and only one of them has the bit.
-
-### 2.36 `MacMount-dragging.bin` decodes to a file called `MacMount`
-
-Decoding the two panels out of a MacBinary gives `MacMount-nodrag` and
-`MacMount` — and the second of those is the build **with** the System 6
-drag sender in it. The carry floppy says the opposite, and the floppy is
-the one that is right: `MacMount` there is 76512 bytes, the build with no
-sender, and `MacMount dragging` is 80950. So one name means opposite
-things depending on which route the file arrived by, and the way that
-fails is the wrong panel installed on the Plus — the tier the sender
-exists for, and the tier where nothing on screen would say so.
-
-*Where it comes from.* The MacBinary name is whatever Rez was told to
-call its output, and in `build/m68k` the dragging build **is**
-`MacMount.bin` (`Makefile:354`); `tools/make_dist.sh` swaps the two as it
-copies them into `dist/`, because the published names are fixed the other
-way round (decision 43). The inner name is baked before the swap and
-nothing rewrites it.
-
-*What closes it is the missing step from §2.35.* Nothing fixes up the
-MacBinary header after Rez. Rewriting the name at offsets 1–64 and
-recomputing the header CRC at 124 is the same edit that sets the bundle
-bit, over the same two files, so the two items land together. **The
-published filenames do not move** — `MacMount.bin` is the panel that
-patches nothing and `MacMount-dragging.bin` is the one with the sender,
-and the UzTools Installer pins both.
-
 ### 2.37 An image on a volume with no disk driver cannot be mounted
 
 A file on a file server, or on anything else an external file system

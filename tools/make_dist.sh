@@ -51,10 +51,24 @@ python3 - "$VERSION" <<'PY'
 import sys, os
 sys.path.insert(0, os.path.join("tools", "vmac"))
 from hfsvol import make_volume
+
+
+def macname(path):
+    """What the wrapper says the file is called.
+
+    Read rather than repeated.  The name is set once, at the Rez that
+    built the file (tools/fix_macbinary.py), and a literal here would be
+    a second copy of it -- which is how the floppy and the download came
+    to disagree about which panel is called what in the first place.
+    """
+    with open(path, "rb") as f:
+        head = f.read(128)
+    return head[2:2 + head[1]].decode("mac-roman")
+
+
+files = ["dist/MacMount.bin", "dist/MacMount-dragging.bin"]
 make_volume("dist/MacMount.dsk", 800, "MacMount %s" % sys.argv[1],
-            [("dist/MacMount.bin",           "MacMount"),
-             ("dist/MacMount-dragging.bin",  "MacMount with dragging")],
-            macbinary=True)
+            [(f, macname(f)) for f in files], macbinary=True)
 PY
 
 cat > dist/README.txt <<TXT
@@ -225,8 +239,15 @@ ls -l dist/
 # fork -- which is the whole of a cdev -- has to match byte for byte.
 python3 - <<'PY'
 import os, subprocess, sys, tempfile
-pairs = [("MacMount", "dist/MacMount.bin"),
-         ("MacMount with dragging", "dist/MacMount-dragging.bin")]
+def macname(path):
+    with open(path, "rb") as f:
+        head = f.read(128)
+    return head[2:2 + head[1]].decode("mac-roman")
+
+
+# The names the floppy was built with, asked of the same place it asked.
+pairs = [(macname(p), p) for p in ("dist/MacMount.bin",
+                                   "dist/MacMount-dragging.bin")]
 if not subprocess.run(["which", "hmount"], capture_output=True).returncode == 0:
     print("make_dist: no hfsutils, the .dsk is unchecked")
     sys.exit(0)

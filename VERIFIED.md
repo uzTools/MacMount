@@ -6534,3 +6534,71 @@ is the figure that made this look alarming in the first place. A rebuild
 there takes its own run. Both runs here were at 1 MB, which is where the
 drag-sender numbers have always been taken; 4.1's own floor is 512 KB,
 and `open -32 6` in that log is decision 40's six slots, unchanged.
+
+## The panel's icon arrives, and the wrapper was the whole of it
+
+*System 7.5.3 and System 6.0.8, emulated Macintosh Plus, 2026-09-28.*
+
+Everything the Finder needs to draw this program's icon has been in
+`mac/mm_cdev.r` and correct for a long time — `ICN#` 128, a `FREF` 128
+naming `cdev`, a `BNDL` 128 signed `MMnt`, and the signature resource
+beside them — and none of it was read, because **`hasBundle` was clear
+on the file**. Rez takes `-t` and `-c` and leaves the Finder flags at
+`0x0000`, so `dist/MacMount.bin` and `dist/MacMount-dragging.bin` both
+shipped with no bundle bit, and the Finder does not go looking for a
+bundle it has not been told about.
+
+**The A/B, one boot apart, both panels at the root of the same stock
+volume.** With the bytes as they were published, `flags 0x0000`, the
+Finder draws the **generic blank document** for both. With the bit set,
+it draws this:
+
+```
+   ####################
+   #...................#
+   #....................#
+   #.......##########.....#
+   ...
+   ##########################
+```
+
+— which is `ICN#` 128 out of the file's own resource fork, **compared
+row by row** rather than recognised: 32 rows, and the pixels on the
+screen are the bits in the resource. The same on System 6.0.8, where
+the window lists both panels with the same icon.
+
+**And the name in the wrapper was a build name.** `build/m68k` calls the
+panel WITH the drag sender `MacMount.bin`, and `tools/make_dist.sh`
+swaps the two as it copies them into `dist/` because the published
+filenames are fixed the other way round (decision 43) — so the download
+called `MacMount-dragging.bin` decoded to a file called `MacMount`, and
+the plain one decoded to `MacMount-nodrag`. One name meaning opposite
+things by route, and the way that fails is the wrong panel installed on
+the Plus, which is the tier the sender exists for. They now decode to
+`MacMount` and `MacMount with dragging`, which are the names the carry
+floppy uses.
+
+*Where the names live is once.* `tools/fix_macbinary.py` sets the name
+at the Rez that builds each file, and `make_dist.sh` READS it back off
+the wrapper for the floppy rather than repeating it — the literal it
+used to carry is how the two routes came to disagree in the first
+place.
+
+*What it cost the program: nothing.* The resource forks are byte for
+byte what they were — 76764 and 81202, checked against the previous
+`dist/` — and what changed is eighteen bytes of the 128-byte header: the
+name, byte 73, and the CRC at 124. `fix_macbinary.py` recomputes that
+CRC and **checks its own arithmetic first**: the CRC it computes for the
+header as Rez left it has to equal the one Rez wrote, or it refuses to
+rewrite a file it does not understand.
+
+*And `hcopy -m` carries the flags*, so the floppy in `dist/` and every
+boot image the harness builds inherit the bit — measured by copying both
+files back out of `dist/MacMount.dsk` and reading byte 73.
+
+*What this does NOT say.* There is no colour icon here (no `icl8`, no
+`ics8`), and nothing here says what a machine that has already seen the
+OLD file does: the Finder caches bundle information in the Desktop file,
+so a user upgrading in place may need a desktop rebuild before the icon
+appears. Every run above is a fresh boot volume, which is the case where
+the Desktop file has never heard of either name.

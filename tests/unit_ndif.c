@@ -1499,8 +1499,8 @@ static void dense_patch(uint8_t *raw, uint32_t len)
 }
 
 /*
- * THE SET, EXPANDED — which is the one path in the expansion that
- * nothing had ever run (OPEN_ITEMS 2.36).
+ * THE SET, EXPANDED — which was the one path in the expansion that
+ * nothing had ever run.
  *
  * A segmented image's chunk table holds offsets into all of its data
  * forks end to end (decision 47), so the expansion has to decode out of
