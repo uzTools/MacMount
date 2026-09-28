@@ -338,7 +338,7 @@ Not heap, and not the resource's size: a `-mpcrel` code resource on a
 68000 addresses everything as a signed 16-bit displacement from the
 program counter, so what is scarce is how far any instruction is from
 what it names.  32767 is the whole of it.  `mac/cdev.ld` carries the
-arithmetic and the measuring recipe; the number today is **31580 used,
+arithmetic and the measuring recipe; the number today is **31731 used,
 1036 left**, and the resource is 71212 bytes.  It was 1909 when the
 MacsBug names came out, and what has been spent since is the expansion
 work — 48 bytes of it by the gathered set outliving its capture
