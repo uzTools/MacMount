@@ -346,31 +346,48 @@ behaved. Decision 27: the byte that produces exactly that on a System 6
 Finder is `diskInPlace = 8`, *non-ejectable* — the behaviour is the
 decision and the value is an implementation detail to be measured.
 
-**What reopened them, and what has since been RETRACTED.** The reopening
-was called on a mounted floppy image showing no padlock on 7.6.1. **The
-padlock is there** — in the Finder window header, beside "10 items",
-which is where it is on every other tier. The first report was of the
-desktop icon, which never carries one.
+**What reopened them: there is no clean way to unmount from OUTSIDE
+MacMount.** That is decision 16's whole purpose — "dragging to the Trash
+and Put Away unmount it the way MountImage behaved" — and on 7.6.1
+neither route is clean:
 
-*So the worse of the two candidates is ruled out.* Decision 2's mechanism
-works on this System: the volume IS marked read-only at mount time, the
-`writeProt` byte in the `DrvSts` a Status call returns is being read, and
-the announcement a person sees is being made. Nothing here is a
-correctness fault, and no volume is at risk.
+- **`Eject Disk` is greyed out.** `diskInPlace = 8` announces a
+  non-ejectable drive, so the Finder offers nothing.
+- **Dragging to the Trash works, but nags**, and the nag is WRONG: "It
+  will reappear on the desktop when the Macintosh is restarted" is untrue
+  of a virtual volume. It is the Finder's sentence and not ours, and it
+  is the sentence a user is asked to agree to.
 
-**What is left is presentation, and it is smaller.** A mounted volume on
-7.6.1 says "Where: unknown drive" in `Get Info` (below), greys `Eject
-Disk`, and raises a confirmation before the Trash takes it. The second is
-intended — decision 18 wants no eject reaching a live volume — and the
-third matches Mac OS 8 and 9.2.2 exactly. The first is a real gap.
+So the only unmount a user can trust is the panel's own button, which
+means opening a control panel to put away a volume that is sitting on the
+desktop in front of them. Decision 18 already says eject and unmount must
+not be conflated; this is the other end of the same problem — the volume
+is not conflated with anything, it is simply hard to put down.
 
-**NARROWED, 2026-09-28, by the maintainer: this entry is now about
-"unknown drive" and nothing else.** Decisions 16 and 27 stay reopened
-until `DriveInfo` is answered, because that call is what tells the Finder
-what kind of drive this is and `diskInPlace` is the other half of the
-same description — settling one without the other is how they came apart.
-Nothing about `diskInPlace = 8` has been shown wrong; what has been shown
-is that the Finder is being told half a story.
+*The padlock scare that first opened this entry is RETRACTED*, and so is
+every correctness worry that came with it. The padlock is in the window
+header beside the item count, a write to the volume is refused with "the
+disk is locked", OK on the Trash alert completes the unmount and the row
+goes back to **Mount**, and Unmount on a restored row brings its icon
+back. All measured on the machine. **Decision 2 works, both halves, and
+nothing here is a correctness fault.** What is wrong is ergonomics, which
+is what decision 16 was about in the first place.
+
+**THE CANDIDATE IS ALREADY IN THE TABLE, and nobody noticed because the
+question was different then.** The third variant below — `diskInPlace =
+2`, *ejectable*, with `drvr_eject` emptying the drive and unmounting
+**nothing** — was **clean on both** System 6.0.8 and 7.0.1, and on 7.0.1
+**the Finder sends the eject**. That is `Eject Disk` live, which is
+exactly what this entry wants. It was measured while the question was
+"which value does not freeze the machine", answered that, and was not
+adopted because 8 was already working for the Trash.
+
+*What it must not become.* Decision 18's dimmed offline volume: an eject
+that empties the drive and leaves the VCB up strands the user with an
+icon the system keeps demanding a disk for. The 6.0.8 row says `eject`,
+`diskout`, `unmount` and the drive reused, so the unmount did follow —
+the Finder puts an ejectable volume away medium-first. **That is the
+thing to verify first on 7.6.1**, before anything ships.
 
 **THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
 and are the reason this entry exists rather than a deletion:
@@ -399,9 +416,11 @@ Decision 27's own rule still stands whatever replaces it — the behaviour
 is the decision, the value is measured, and the measurement goes next to
 the value.
 
-**What to do next.** The separating question has been answered — the
-padlock is in the window header — so what remains is the `DriveInfo`
-refusal below, and then the byte on 7.6.1 against the table.
+**What to do next, in order.** Try `diskInPlace = 2` with the
+unmount-nothing eject on 7.6.1 and at the floor: does `Eject Disk` go
+live, does the Trash still work, does the nag go, and — the one that
+matters — is the volume ever left dimmed and offline. Then `DriveInfo`
+below, which is the other half of the same description.
 
 #### "Where: Siblings, unknown drive" — the same refusal as the log flood
 

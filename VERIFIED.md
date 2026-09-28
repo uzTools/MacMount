@@ -6721,14 +6721,37 @@ again, and the real icon and description arrive. Measured under emulation
 by `panel.py --system 7 --survive --arrives`, which exists to photograph
 exactly this.
 
-*What this run does NOT yet say.* Whether OK on the Trash alert completes
-the unmount and leaves the row at **Mount**, and whether the icon and the
-description ARRIVE on the unmount — one click each, and the second is the
-hardware half of the `--arrives` table above. Both emulated tiers do both;
-the hardware has not been asked. Nor has a write to the volume been
-attempted; the padlock says the File Manager believes it is locked, which
-is the announcement rather than the refusal (decision 2 asks for both, and
-`wPrErr` is the other half).
+**And the three that were outstanding all pass.**
+
+| asked | the machine |
+|---|---|
+| a **write** to the mounted volume | **refused — "the disk is locked"** |
+| **OK** on the Trash alert | the unmount completes and **the row goes back to Mount** |
+| **Unmount** on a row restored across a visit | **the icon comes back** |
+
+*The first is decision 2 entire, on hardware.* The padlock is the
+announcement and `wPrErr` is the refusal, and this program has now been
+seen to do both on a real Macintosh. Nothing about this mount is a
+correctness fault.
+
+*The second is the whole teardown chain*, which no physical machine had
+run: the Finder unmounts in application context, `drvr_eject` finds no
+volume and removes the drive queue entry (decision 33), and the panel —
+which remembers nothing and asks the machine — reconciles the row back to
+**Mount** on its own (decisions 28 and 41).
+
+*The third is the `--arrives` transition*, the one part of the icon that
+changes over time. A restored row may not be re-captured while its volume
+is up (decision 41), so it draws the unknown icon and says "Mounted."; the
+moment the volume goes, `row_lost_volume` throws that away,
+`describe_rows` captures the image again, and the real icon and
+description arrive. Measured on three emulated tiers and now on a real
+one.
+
+*What is left is not a fault but an ergonomics gap*, and it is
+`OPEN_ITEMS.md` §2.38: from outside MacMount, `Eject Disk` is greyed and
+the Trash asks the user to agree to a sentence that is untrue of a virtual
+volume, so the only unmount to trust is the panel's own button.
 
 ## A real 7.6.1 Finder asks csCode 23 in a loop, and it deleted the log
 

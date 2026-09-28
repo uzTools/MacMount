@@ -421,12 +421,13 @@ for itself (decision 30).
 16. **REOPENED — `OPEN_ITEMS.md` §2.38.** It said: present the volume as
     ejectable, so dragging to the Trash and "Put Away" unmount it the way
     MountImage behaved, the byte that produces this being not the
-    ejectable one (decision 27). What reopened it is that a real 7.6.1
-    Finder cannot say what kind of drive this is — `Get Info` reads
-    "unknown drive", because `DriveInfo` is refused — and that call and
-    `diskInPlace` are two halves of one description. **The padlock scare
-    was retracted:** it is in the window header, where it belongs, so
-    decision 2 is intact and nothing here is a correctness fault. The
+    ejectable one (decision 27). **What reopened it is that there is no
+    clean way to unmount from outside MacMount**, which is what this
+    decision existed to provide: on a real 7.6.1 `Eject Disk` is greyed,
+    and the Trash works but asks the user to agree to a sentence that is
+    untrue of a virtual volume. The only unmount to trust is the panel's
+    own button. Nothing here is a correctness fault — decision 2 works,
+    both halves, measured — and the padlock scare was retracted. The
     number stays because the code and the documents name it; what it no
     longer is, is settled.
 17. **Writing matters far more for floppy images than for CD images.**
