@@ -141,6 +141,20 @@ slot comes out of the system heap.
       it. Take `dist/MacMount.bin` off the share, decode it on the
       machine, and put the file in the System Folder. Do not use the
       installer — it is unproven and it is Session 6.
+      **It decodes to a file called `MacMount`** — the download names and
+      the decoded names agree from 0.6.3 on, and the other download,
+      `MacMount-dragging.bin`, decodes to `MacMount with dragging`. That
+      pair is how you tell them apart on the machine, and Session 2 is
+      where it matters.
+      **Expect the file to carry MacMount's own icon** — a small disk
+      above a list of rows, inside a bordered panel — rather than the
+      generic blank document. That is the
+      bundle bit, which no physical Macintosh has ever read off this
+      file: two emulated Finders draw it (`VERIFIED.md`), a real one has
+      not been asked. If the generic icon appears instead, the answer is
+      probably the Desktop file rather than the download — rebuild the
+      desktop with Command and Option held down at startup, and write
+      down which of the two it was.
 - [x] **Try loading an image while it is still on the share**, once, and
       before anything is copied down. Expect the panel to refuse it with
       **"That volume has no disk driver."** — the capture reads the host
@@ -276,7 +290,12 @@ One boot, two results, which is why it is worth its own restart.
 The most valuable machine you have, and the argument's home: 140288 bytes
 is thirteen per cent of this machine.
 
-- [ ] Boot System 6.0.8. Install the panel off the 800K floppy.
+- [ ] Boot System 6.0.8. Install the panel off the 800K floppy, and
+      **take the one called `MacMount with dragging`** — the floppy
+      carries both, and the plain `MacMount` is the build with no trap
+      patches in it. The next step is the sender, and it is not in the
+      plain one; a run that used the wrong file would find dragging
+      quietly doing nothing and nothing on the screen would say why.
 - [ ] **Mount an image. Open its window. Run MMLog.** Write down
       `open -32 N` again — this is the primary target, where the ceiling
       is `MM_DRVR_MAX_MOUNTS`.

@@ -1,4 +1,4 @@
-MacMount 0.6.2
+MacMount 0.6.3
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
@@ -6,17 +6,26 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One program, the same on every machine from a
 Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
-WHAT CHANGED IN 0.6.2
+WHAT CHANGED IN 0.6.3
 
-Nothing in the program, and that is the whole of it: the control panel
-and the driver are the 0.6.1 bytes, and the only difference anything can
-measure is the three bytes of the version they report. If you have 0.6.1
-there is no reason to take this.
+The control panel and the driver are the 0.6.2 bytes, to the byte. What
+this release fixes is the WRAPPER each download arrives in, and both of
+its faults were things you would have seen rather than things the
+program did.
 
-It exists so that the version on the download page is the version the
-source tree says, after a release's worth of work that went nowhere near
-the panel: documentation, and a measurement harness that ships in no
-release.
+The panel carries its own icon now. Everything the Finder needs to draw
+it has been inside the file all along and the file never told the Finder
+to look, so a decoded MacMount showed the generic blank document. If you
+are replacing an older copy and the old icon stays, rebuild the desktop
+-- hold Command and Option down while the Finder starts.
+
+And each download decodes to the file it says it is. MacMount-dragging.bin
+used to decode to a file called "MacMount", and MacMount.bin to one
+called "MacMount-nodrag": the wrong way round and the wrong name, so on
+a System 6 machine -- the one place where the choice between them
+matters -- the file you ended up with did not say which one it was. They
+are "MacMount" and "MacMount with dragging" now, which is what the
+floppy has always called them.
 
 WHAT TO DOWNLOAD
 
