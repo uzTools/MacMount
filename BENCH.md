@@ -311,6 +311,21 @@ is thirteen per cent of this machine.
       reads the Finder's selection out of its heap at offsets measured
       under emulation. It is the most "works by accident" thing in the
       program. Try two files in one drag.
+      **THIS IS THE RUN THAT DECIDES WHETHER THE SECOND PANEL EXISTS**,
+      so record it either way. Session 0 found dragging working on the
+      LC475 with `MacMount.bin`, the build with no sender in it — which
+      proves nothing, because 7.6.1 has a real Drag Manager and the
+      receiver is in both builds (`VERIFIED.md`). Here there is no Drag
+      Manager, so the sender is the whole mechanism and this is the only
+      tier where the two panels differ in behaviour at all. If dragging
+      works here, `MacMount-dragging.bin` is earning its place; if it
+      does not, the case to ship one panel is made and it is a
+      cross-repository change, because the UzTools Installer pins both
+      by name and sha256 (decision 43).
+      **For the A/B, install the plain `MacMount` afterwards** and drag
+      onto it: it should do nothing at all. A sender that turns out to be
+      unnecessary and a sender that is silently not running look
+      identical from the other side.
 - [ ] **Install Apple's CD-ROM software on this System 6 disk first** —
       5.1.1 from the kit, off a carry floppy. Session 1 met a machine
       that already had it; this one has never had any of it, and there is
