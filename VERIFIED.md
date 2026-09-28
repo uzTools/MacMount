@@ -6602,3 +6602,54 @@ OLD file does: the Finder caches bundle information in the Desktop file,
 so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
+
+## The icon, on a real Macintosh — and the description in BENCH.md was wrong
+
+*LC475, System 7.6.1, 2026-09-28. The first physical Macintosh to read
+the bundle bit off this file.*
+
+`dist/MacMount.bin` 0.6.3 off the share, decoded on the machine, and the
+file called `MacMount` **draws this program's icon on the desktop** —
+photographed. Everything the section above measured on two emulated
+Finders is true of a real one: `hasBundle` set in byte 73 of the wrapper,
+`BNDL` 128 read, `ICN#` 128 drawn.
+
+**What the run corrected is this repository, not the program.** Session 0
+told the reader to expect "a small disk above a list of rows, inside a
+bordered panel". No such icon exists and none ever did. `ICN#` 128 in
+`mac/mm_cdev.r` is a **3.5-inch diskette** — shutter at the top, three
+lines on the label — and the comment above it has said so since the
+resource was written: *"A diskette rather than a disc, because a floppy
+image is the on-ramp and the case people have most of."* The prose in
+BENCH.md described a panel mockup rather than the resource, and the way
+that failed is the expensive way: the bench saw the icon, read the
+sentence, and reported the step as failed. **A description of an asset is
+checked against the asset, or it is a prediction of its own.**
+
+*And the wrapper's icon is not the test.* The same desktop had
+`MacMount.bin` on it drawing a generic blank document, which is correct:
+the `.bin` is stamped `BINA`/`SITx` and that machine has no StuffIt
+Expander to claim it. Two files, two icons, one of them meaningless —
+and the step did not say which one it meant.
+
+## Drag and drop on the LC475 — with the build that has no sender
+
+*LC475, System 7.6.1, 2026-09-28.*
+
+The panel installed was `MacMount.bin`, the build compiled
+`-DMM_DRAG_SENDER=0`, and **dragging image files onto its window works.**
+
+**This is the expected result and it does not distinguish the builds.**
+`mmd_install` asks `mmd_have_drag_manager()` first and, where the answer
+is yes, installs `InstallTrackingHandler` / `InstallReceiveHandler` and
+returns before `patch_install()` — which is the only thing
+`MM_DRAG_SENDER` gates. The receiver is in both builds; 7.6.1 has a real
+Drag Manager. So on this machine the two panels are byte-different and
+behaviourally identical on this axis, and a run here can never say
+whether the sender is needed.
+
+**What can say is Session 2**, on the Plus under System 6.0.8, where
+`Gestalt('drag')` fails and the sender is the whole of the mechanism.
+That has never run on hardware. Until it does, "dragging works" is a
+statement about the Drag Manager and not about `mac/mm_drag.c`'s
+trap-patching half.

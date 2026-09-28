@@ -146,19 +146,22 @@ slot comes out of the system heap.
       `MacMount-dragging.bin`, decodes to `MacMount with dragging`. That
       pair is how you tell them apart on the machine, and Session 2 is
       where it matters.
-      **Expect the DECODED file — the one called `MacMount`, not the
-      `.bin` — to carry MacMount's own icon**: a small disk above a list
-      of rows, inside a bordered panel, rather than the generic blank
-      document. The `.bin` is stamped `BINA`/`SITx` and draws as a
-      generic document on any machine that has not got StuffIt Expander,
-      which says nothing about the panel and is not this test. Decode
-      first, then look.
-      The icon is the bundle bit, which no physical Macintosh has ever
-      read off this file: two emulated Finders draw it (`VERIFIED.md`),
-      a real one has not been asked. If the generic icon appears on the
-      DECODED file, the answer is probably the Desktop file rather than
-      the download — rebuild the desktop with Command and Option held
-      down at startup, and write down which of the two it was.
+      **The icon test is on the DECODED file — the one called
+      `MacMount`, not the `.bin`.** The `.bin` is stamped `BINA`/`SITx`
+      and draws as a generic document on any machine without StuffIt
+      Expander; that says nothing about the panel. Decode first, then
+      look. **Expect a 3.5-inch diskette**, a shutter at the top and
+      three lines on its label. It is a diskette and not a disc on
+      purpose (`mac/mm_cdev.r`), because a floppy image is the on-ramp —
+      so "it looks like a floppy" is the icon working, not the Finder
+      falling back to a disk icon.
+      *Run on the LC475, 7.6.1, 2026-09-28, and it draws* — the first
+      physical Macintosh to read the bundle bit off this file, where
+      before there were only two emulated Finders (`VERIFIED.md`). If
+      the generic icon appears on the DECODED file, the answer is
+      probably the Desktop file — rebuild the desktop with Command and
+      Option held down at startup, and write down which of the two it
+      was.
 - [x] **Try loading an image while it is still on the share**, once, and
       before anything is copied down. Expect the panel to refuse it with
       **"That volume has no disk driver."** — the capture reads the host
