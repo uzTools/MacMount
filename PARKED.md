@@ -239,12 +239,19 @@ block. **Shrinking the panel buys no mounts; shrinking the driver does**
 — so the budget a rebuild is measured against is the cdev's addressing
 margin (`OPEN_ITEMS.md` §2.32), not decision 34's heap.
 
-*What it DOES spend is somebody else's stack, and that is unmeasured
-rather than wrong.* `mmd_track` runs inside a trap patch, so its 912-byte
-frame plus `folder_of`'s 388 — about 1332 bytes a press — come off the
-Finder's stack mid-press, which is not the stack decision 42 measured.
-`MM_DRAG_STK` in `mac/mm_drag.c` is the instrument; nothing has run it
-yet.
+*What it DOES spend is somebody else's stack.* `mmd_track` runs inside a
+trap patch, so its 912-byte frame plus `folder_of`'s 388 — about 1332
+bytes a press — come off the Finder's stack mid-press, which is not the
+stack decision 42 measured. `MM_DRAG_STK` in `mac/mm_drag.c` is the
+instrument and it has now run: about **31 KB** under the Finder at a
+press on System 4.1 and 6.0.8 alike, so the sender costs four per cent of
+what is there (`VERIFIED.md`, the Finder's stack under the drag sender).
+
+**That is a reason to rebuild rather than a cost of rebuilding — but it
+is not this tier's answer.** 7.0.1 is exactly where decision 42 found a
+control panel with 3639 bytes under it, and it is the tier the sender is
+parked on, so it is the one number this measurement does not have. A
+rebuild takes its own run before anything is believed.
 
 ### 2.33 — CLOSED, and what it turned into
 

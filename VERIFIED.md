@@ -6484,3 +6484,53 @@ than in the path of a healthy mount. 151 bytes of addressing margin,
 *It is not established that this is what the session saw.* The other
 post-mount notice is decision 15's truncated volume name, and either
 would have to be photographed to tell.
+
+## The Finder's stack, under the drag sender, on two tiers
+
+The one stack in this program nothing had measured. `mmd_track` runs
+inside a trap patch, so what it spends is whoever's stack was current
+when the Finder called `_FindWindow` — the Finder's own, in the middle
+of handling a press. `MM_STK_PROBE` cannot ask about it, because it asks
+about the panel's; `MM_DRAG_STK` in `mac/mm_drag.c` is what does, and
+this is its first run.
+
+`panel.py --drop`, which drags an image out of a Finder window onto the
+panel and then mounts the row the drag made. Built
+`MAC_DEFS="-DMM_DRAG_DIAG -DMM_DRAG_STK"`; the words come back through
+MMLog as `dg16`/`dg17` (room at the press) and `dg18`/`dg19` (the
+low-water mark across the session). Both high words stayed 0, so both
+figures are under 65536 and the low words are the whole number.
+
+| system | RAM | room at the press | low water | spent |
+|---|---|---|---|---|
+| 4.1 | 1 MB | 31971 | 31187 | 784 |
+| 6.0.8 | 1 MB | 31821 | 31037 | 784 |
+
+**784 bytes below the probe point on both, to the byte**, which is what
+says the number is the code's rather than the machine's — same frames,
+same path, two Finders seven years apart. The drag loaded and mounted on
+both, so this is a measurement of the path that works and not of one
+that refused early.
+
+*What it settles.* A press costs about 1332 bytes counting `mmd_track`'s
+912-byte frame from its entry, against roughly 31 KB of headroom —
+**four per cent**. So `mark[]` and `carry[]` stay where they are: moving
+them into the blob would have spent about 292 of the 1036 bytes of
+addressing margin (`OPEN_ITEMS.md` §2.32) to buy down that. The figures
+are pessimistic by about 256 bytes anyway, a diagnostic `folder_of`
+carrying a `Str255` the shipping one has not — measured on the two
+builds, 388 bytes of frame against 644.
+
+*And it retires the question `mm_drag.h` was holding open.* That comment
+said a longer list wanted this measurement first: `MMD_MAX_DROPS` at 24
+costs 292 bytes of a 31 KB budget, so the list is not stack-bound and a
+longer one would not be either. What bounds it is the panel, not the
+drag.
+
+*What this does NOT say.* The tier that has never run the sender is
+System 7.0.1, where it is parked (`PARKED.md` §2.16) — and 7.0.1 is
+where decision 42 found a control panel with 3639 bytes under it, which
+is the figure that made this look alarming in the first place. A rebuild
+there takes its own run. Both runs here were at 1 MB, which is where the
+drag-sender numbers have always been taken; 4.1's own floor is 512 KB,
+and `open -32 6` in that log is decision 40's six slots, unchanged.

@@ -462,4 +462,12 @@ cdev's addressing margin (`OPEN_ITEMS.md` §2.32), which stood at 1036.
 **That is why `MM_DRAG_STK` exists and why nothing was moved**: buying
 down an unmeasured risk with a quarter of a scarce measured resource is
 the wrong way round, and decision 42's own lesson is that the stack
-question gets answered by painting a machine rather than by reasoning.
+question gets answered by measuring a machine rather than by reasoning.
+
+And the machine answered: about 31 KB under the Finder at a press on
+System 4.1 and 6.0.8, so the 1332 is four per cent and the 912 was never
+the number to be alarmed by (`VERIFIED.md`, the Finder's stack under the
+drag sender). The alarm came from reading it against decision 42's 3639,
+which is a control panel's stack under its own window on 7.0.1 and not
+this stack at all — **two figures in the same units, about different
+things**, which is the shape of the mistake worth remembering here.

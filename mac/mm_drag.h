@@ -55,10 +55,15 @@
  * into it.  `folder_of` is a further 388 on top, so a press costs about
  * **1332 bytes** rather than 290.
  *
- * If a longer list is ever wanted, that is the measurement to take
- * first — and `MM_STK_PROBE` is NOT what takes it, because it asks about
- * the panel's stack and this is not run on it.  `MM_DRAG_STK` in
- * mm_drag.c is.
+ * **AND THE MEASUREMENT HAS BEEN TAKEN, so a longer list is not waiting
+ * on it.**  `MM_DRAG_STK` in mm_drag.c — not `MM_STK_PROBE`, which asks
+ * about the panel's stack and this is not run on it — reports about
+ * 31 KB under the Finder at a press, on System 4.1 and 6.0.8 alike, and
+ * 784 bytes spent below the probe point on both.  So 1332 against 31000
+ * is four per cent, this array is not what bounds the list, and nothing
+ * was moved on the strength of the 912 (`VERIFIED.md`, the Finder's
+ * stack under the drag sender).  System 7.0.1 is unmeasured because the
+ * sender is parked there.
  */
 #define MMD_MAX_DROPS  MM_MAX_IMAGES
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
