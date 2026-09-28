@@ -4525,6 +4525,7 @@ static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
             {
                 short   hitRow = -1;
                 Boolean dbl    = false;
+                short   wasSel = pan->sel;
 
                 if (slot >= 0 && slot < kRowsVisible
                     && (short)(pan->first + slot) < pan->nRows)
@@ -4555,6 +4556,28 @@ static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
 
                 if (dbl)
                     do_mount_toggle(pan);
+                /*
+                 * A CLICK THAT SELECTED WHAT WAS ALREADY SELECTED HAS
+                 * CHANGED NOTHING, so it must not redraw.  `set_text`
+                 * invalidates every line it sets whether or not the
+                 * words differ — it has to, because a stale line is the
+                 * failure it exists to prevent — so a refresh repaints
+                 * the whole list, and the erase in front of that repaint
+                 * is a white flash across the row the user just clicked.
+                 *
+                 * Returning false is the same "nothing happened" this
+                 * function already answers for an item it does not know,
+                 * and it covers the click on white space too: that
+                 * leaves the selection alone by design, so it has
+                 * nothing to redraw either.
+                 *
+                 * After the double-click test and not before it, because
+                 * the second click of a double-click lands on a row the
+                 * first one selected — always an unchanged selection,
+                 * and the one that has work to do.
+                 */
+                else if (pan->sel == wasSel)
+                    return false;
             }
         }
         else if (which == kUnloadBtn)

@@ -542,9 +542,15 @@ That last pair is the point of running both: the Finder unmounting behind
 the panel's back and the panel doing it itself end in the same place.
 
 **Mac OS 8 asks before it puts a volume away** — "It will reappear on the
-desktop when the computer is restarted." Neither System 6 nor 7 asks, and
-the second sentence is untrue of a virtual volume and is the Finder's
-sentence rather than ours.
+desktop when the computer is restarted." System 6.0.8 and System 7.0.1
+and 7.5.3 do not ask, and the second sentence is untrue of a virtual
+volume and is the Finder's sentence rather than ours.
+
+*Amended by hardware:* a real **7.6.1 DOES ask**, in the same words (the
+LC475 section at the foot of this file). So the boundary is inside
+System 7 rather than at Mac OS 8, and "neither System 6 nor 7 asks" —
+which is what this paragraph used to say — was a generalisation over the
+two 7.x tiers that had been run.
 
 *This tier's coordinates went stale between M52 and M54, and the runs in
 between photographed a panel nobody had pressed.* `tools/ditl.py` now
@@ -6653,3 +6659,40 @@ whether the sender is needed.
 That has never run on hardware. Until it does, "dragging works" is a
 statement about the Drag Manager and not about `mac/mm_drag.c`'s
 trap-patching half.
+
+## The LC475 mounts, unmounts, and asks before the Trash takes a volume
+
+*LC475, System 7.6.1, 12 MB, `Apple CD-ROM` 5.3.3 resident, 2026-09-28.
+The first physical Macintosh to mount an image with this program.*
+
+**Session 0's "mount the local copy" passes, by both gestures.** An image
+copied down from the share mounts and unmounts from the panel's
+Mount/Unmount button **and** by double-clicking its row, the two ending in
+`do_mount_toggle` as they do under emulation. Double-click had been run on
+three emulated tiers and never on hardware.
+
+**The Trash asks first on 7.6.1, which narrows a boundary this file had
+in the wrong place.** Dragging the volume to the Trash raises the
+Finder's "Are you sure you want to remove the disk "Siblings" from the
+desktop? It will reappear on the desktop when the Macintosh is
+restarted." That is decision 27's `diskInPlace = 8` read back to us, and
+it is the same sentence Mac OS 8 and Mac OS 9.2.2 both produce.
+
+What was recorded above is "Neither System 6 nor 7 asks", off emulated
+7.0.1 and 7.5.3. **A real 7.6.1 does**, so the confirmation arrives
+between 7.5.3 and 7.6.1 rather than at Mac OS 8, and the claim as
+written was true of the two Systems it was measured on and wrong about
+the one it was generalised to.
+
+**`Eject Disk` is greyed out on that volume, and that is the intended
+state rather than a fault.** `diskInPlace = 8` announces a NON-ejectable
+drive, which is decision 27 — the byte that produces decision 16's
+behaviour says the opposite of it — and decision 18 is why we want it:
+ejecting a virtual volume would leave the dimmed offline icon with no way
+back. A greyed `Eject Disk` and a live Trash is exactly the pair those
+two decisions ask for.
+
+*What this run does NOT yet say.* Whether OK on that alert completes the
+unmount and leaves the row at **Mount** — the photograph is of the alert.
+Both emulated tiers that ask do complete it; the hardware has not been
+asked.
