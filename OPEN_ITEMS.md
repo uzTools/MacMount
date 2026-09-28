@@ -364,9 +364,13 @@ Disk`, and raises a confirmation before the Trash takes it. The second is
 intended — decision 18 wants no eject reaching a live volume — and the
 third matches Mac OS 8 and 9.2.2 exactly. The first is a real gap.
 
-*Whether that is enough to reopen two decisions is the maintainer's
-call*, and this entry stands until they say otherwise. What it is NOT is
-the emergency the first paragraph described.
+**NARROWED, 2026-09-28, by the maintainer: this entry is now about
+"unknown drive" and nothing else.** Decisions 16 and 27 stay reopened
+until `DriveInfo` is answered, because that call is what tells the Finder
+what kind of drive this is and `diskInPlace` is the other half of the
+same description — settling one without the other is how they came apart.
+Nothing about `diskInPlace = 8` has been shown wrong; what has been shown
+is that the Finder is being told half a story.
 
 **THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
 and are the reason this entry exists rather than a deletion:
