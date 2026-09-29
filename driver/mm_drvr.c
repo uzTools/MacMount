@@ -1408,7 +1408,30 @@ static short drvr_eject(MMDriver *st, MMMount *mnt)
      * guard that went with the shadow put back (ARCHAEOLOGY.md).
      */
     if (drvr_volume_on_drive(mnt->driveNumber)) {
-#if MM_DRVR_EJECTABLE
+#if MM_DRVR_EJECTABLE == 2
+        /*
+         * MODE 2: ANSWER, AND CHANGE NOTHING.
+         *
+         * Mode 1 below took the medium out and hung a real 7.6.1 at
+         * `Eject Disk` — not because the File Manager did anything to
+         * us, but because a mounted volume whose disk has gone is
+         * decision 18's offline state and there is no way back into it.
+         * The driver was never re-entered; it answered and returned.
+         *
+         * So this mode does not create that state at all: the disk stays
+         * in place, the volume stays mounted, and the eject answers
+         * `noErr` having done nothing. What it is FOR is one question
+         * the bench has not been asked — whether `Eject Disk` then does
+         * nothing quietly, or whether the Finder unmounts on its own
+         * once its eject has "succeeded", which would be the whole thing
+         * working.
+         *
+         * It cannot unmount from here. That is `PBUnmountVol` from
+         * inside a File Manager call, decision 33, measured twice.
+         */
+        mm_log_event(&st->log, "ejectnop", mnt->driveNumber, 0);
+        return (short)noErr;
+#elif MM_DRVR_EJECTABLE
         /*
          * TAKE THE MEDIUM OUT AND STOP.  No File Manager call, so
          * decision 33's deadlock cannot be reached; Prime answers

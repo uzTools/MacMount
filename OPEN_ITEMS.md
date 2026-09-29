@@ -421,7 +421,40 @@ be reached, and the gap is cosmetic and Apple's.
 *The variant is kept* — `make eject-variant`, off in every shipping build
 — because the next person to wonder why the drive is not ejectable should
 be able to run it rather than rebuild it, and because the hang is
-reproducible in one gesture. **It is not a candidate any more.**
+reproducible in one gesture.
+
+**BUT "BOTH WAYS" WAS TOO FEW, and the reason the hang happened narrows
+the question rather than closing it.** Mode 1 hung because it CREATED
+decision 18's offline volume — a mounted volume whose disk has gone. The
+driver was never re-entered: it answered and returned. So the hang is
+not the File Manager doing something to us, and a third handler is
+available that neither old variant tried.
+
+*What the Trash proves, which is the maintainer's point and it stands.*
+The mechanism already exists and already works: with `8` the Finder
+unmounts in its own context and THEN sends us an eject, which we treat
+as teardown. An eject already is an unmount here. What differs about
+`Eject Disk` is only WHO unmounts and in WHAT CONTEXT — the File Manager
+ejects first and expects the volume to go offline, so our eject arrives
+from inside a File Manager call and `PBUnmountVol` from there is decision
+33's deadlock. Deferring it needs `_DTInstall`, which is
+`_Unimplemented` on the Plus's 128K ROM.
+
+**Mode 2 — `make eject-variant2`, `MacMount eject2`.** Ejectable, and
+the eject answers `noErr` having changed nothing: the disk stays in
+place, the volume stays mounted, no offline state is ever created. One
+question, which no run has asked: does `Eject Disk` then fail quietly,
+or does the Finder unmount on its own once its eject has succeeded? The
+second would be the whole thing working, with no File Manager call from
+the driver at all.
+
+**And one measurement is missing that decides whether any of this is
+worth having.** Nobody has said whether the Trash's warning — "It will
+reappear on the desktop when the Macintosh is restarted" — still appears
+under `2`. That warning is the Finder's text for a NON-ejectable volume.
+If it goes away under `2`, then `2` plus a safe eject is strictly better
+than `8` and this is worth finishing. If it stays, `2` buys nothing and
+`8` stands.
 
 **THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
 and are the reason this entry exists rather than a deletion:

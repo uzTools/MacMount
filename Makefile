@@ -470,6 +470,20 @@ eject-variant:
 	@echo "    $(M68K_BUILD)/MacMount-eject.bin -- decodes to 'MacMount ejectable'"
 	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
 
+# Mode 2: ejectable, and the eject answers without changing anything.
+# Mode 1 hung at Eject Disk by creating decision 18's offline volume;
+# this one never creates it.  The open question is whether the Finder
+# then unmounts on its own.
+.PHONY: eject-variant2
+eject-variant2:
+	$(MAKE) clean-m68k
+	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_EJECTABLE=2
+	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-eject2.bin
+	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-eject2.bin \
+	    --name "MacMount eject2"
+	@echo "    $(M68K_BUILD)/MacMount-eject2.bin -- decodes to 'MacMount eject2'"
+	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
+
 .PHONY: clean-m68k
 clean-m68k:
 	rm -rf $(M68K_BUILD)
