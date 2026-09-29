@@ -528,10 +528,16 @@ and what tells you when a new situation is the same shape.
     before it dequeues it, and 8 is unchanged wherever there IS a disk,
     including in the `DrvSts` a Status call hands back.
 
-    **Do not set the byte to 2 without reading §2.38 first.** The value
-    that reads as the obvious fix froze a System 6.0.8 Plus inside
-    `drvr_eject`, and the table that says which variants did what is in
-    `VERIFIED.md`.
+    **Do not set the byte to 2. It has now failed both ways it can be
+    spent**, which is the argument 8 was never made on. An eject on a
+    live volume can only unmount it — `PBUnmountVol` from inside a
+    Control call, decision 33's deadlock, which froze a System 6.0.8
+    Plus — or take the medium out, which is decision 18's offline volume
+    with no way back and **hangs a real 7.6.1 at `Eject Disk`**. There is
+    no third thing. So 8 does not merely make the Trash work: it greys
+    out a menu item that leads into a hang. `VERIFIED.md` and
+    `OPEN_ITEMS.md` §2.38; `make eject-variant` still builds the losing
+    variant, so the next person can run it rather than rebuild it.
 
 28. **The control panel remembers nothing; it asks the machine.** A cdev
     is a code resource thrown away between visits, so there is nowhere to

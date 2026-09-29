@@ -2078,11 +2078,27 @@ static pascal void draw_list(WindowPtr wp, short item)
              * being inverted because it has a mask; this one does not, so
              * the highlight starts where the text does and the icon is
              * left alone.
+             *
+             * AND IT INVERTS EXACTLY WHAT THE DIALOG MANAGER REDRAWS,
+             * which is the row's own items and not a pixel more.  This
+             * used to invert the box's interior — one pixel outside the
+             * items on the top, the bottom and the right, and two to the
+             * left to meet the floppy.  Nothing ever put that ring back:
+             * a static text item is redrawn by erasing ITS rectangle, so
+             * moving the selection cleared the middle of the old row and
+             * left its ring behind, and clicking down a list drew a dark
+             * border round every row the selection had rested on.
+             *
+             * The rule, because it will recur wherever something is drawn
+             * over items somebody else owns: **what you invert has to be
+             * what gets redrawn**, or the difference is permanent.
              */
-            extent.left = (short)(icon.right + 2);
-            InsetRect(&extent, 0, 1);
-            extent.right = (short)(extent.right - 1);
-            InvertRect(&extent);
+            {
+                Rect hilite;
+
+                row_extent(dlg, base, slot, &hilite);
+                InvertRect(&hilite);
+            }
         }
     }
 }

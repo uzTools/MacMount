@@ -6843,3 +6843,51 @@ image has nowhere to write."*
 MMLog, then mount.** Written down because the obvious order — open the
 panel, run MMLog — reports "not installed" and reads exactly like a
 failed installation.
+
+## The ejectable value hangs at `Eject Disk` — and decision 18 said so
+
+*LC475, System 7.6.1, `MacMount-eject.bin` (`MM_DRVR_EJECTABLE=1`),
+2026-09-29.*
+
+| gesture | result |
+|---|---|
+| **`Eject Disk` from the Finder** | **the machine hangs** |
+| dragging the volume to the Trash | unmounts correctly |
+
+The variant does what it was built to do — `diskInPlace = 2` makes
+`Eject Disk` live — and what it makes live is a hang.
+
+**Decision 18 predicted this in the first eighteen, before anything ran:**
+*"Ejecting a real floppy leaves the volume offline: dimmed icon, and the
+system demands the disk back on the next access. That state is
+meaningless for a virtual volume and there is no way out of it."* An
+ejectable drive's eject arrives while the volume is still live; the
+medium goes; the File Manager holds a mounted volume whose disk can never
+be put back.
+
+**Why the old A/B called this clean.** The branch that measured
+`diskInPlace = 2` in 2026-09 went through the **Trash** and **Put Away**,
+which is what `panel.py` drives — and both of those still work here. No
+emulated run has ever used the Finder's own `Eject Disk` menu item,
+because no harness clicks it. "Clean 2 of 2" was true of the gestures
+that were tried.
+
+*Decision 24 again, and this is the shape it takes in a harness rather
+than in a probe:* a green result that could not have gone red is not a
+result. The gesture the change was FOR was the one nobody automated.
+
+**Both ways of spending the ejectable value now fail, by opposite
+routes.** An eject on a live volume can only unmount it — `PBUnmountVol`
+from inside a Control call, decision 33's deadlock, which froze a System
+6.0.8 Plus — or take the medium out, which is the offline volume above.
+There is no third thing.
+
+**So `diskInPlace = 8` is vindicated by an argument it was never made
+on.** It does not merely make the Trash work: it **greys out a menu item
+that leads into a hang**. That measurement belongs beside the value, which
+is decision 27's own rule.
+
+*What is left of decision 16* is cosmetic and Apple's: the Trash and Put
+Away both unmount, `Eject Disk` cannot be made to, and the warning the
+Trash raises is the Finder's own text for a non-ejectable volume — its
+second sentence untrue of a virtual volume, and unreachable from a driver.

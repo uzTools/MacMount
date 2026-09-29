@@ -373,21 +373,55 @@ back. All measured on the machine. **Decision 2 works, both halves, and
 nothing here is a correctness fault.** What is wrong is ergonomics, which
 is what decision 16 was about in the first place.
 
-**THE CANDIDATE IS ALREADY IN THE TABLE, and nobody noticed because the
-question was different then.** The third variant below — `diskInPlace =
-2`, *ejectable*, with `drvr_eject` emptying the drive and unmounting
-**nothing** — was **clean on both** System 6.0.8 and 7.0.1, and on 7.0.1
-**the Finder sends the eject**. That is `Eject Disk` live, which is
-exactly what this entry wants. It was measured while the question was
-"which value does not freeze the machine", answered that, and was not
-adopted because 8 was already working for the Trash.
+**THE CANDIDATE WAS BUILT AND IT HANGS THE MACHINE.** `MM_DRVR_EJECTABLE=1`
+— `diskInPlace = 2`, an eject on a live volume taking the medium out
+instead of unmounting, Prime answering `offLinErr` after it — was carried
+to the LC475 on 2026-09-28. The result:
 
-*What it must not become.* Decision 18's dimmed offline volume: an eject
-that empties the drive and leaves the VCB up strands the user with an
-icon the system keeps demanding a disk for. The 6.0.8 row says `eject`,
-`diskout`, `unmount` and the drive reused, so the unmount did follow —
-the Finder puts an ejectable volume away medium-first. **That is the
-thing to verify first on 7.6.1**, before anything ships.
+| gesture | 7.6.1 |
+|---|---|
+| **`Eject Disk` from the Finder** | **the machine hangs** |
+| dragging to the Trash | unmounts correctly |
+
+So the value does what it was meant to — `Eject Disk` goes live — and
+what it makes live is a path into a hang.
+
+*This is decision 18, arriving exactly as decision 18 predicted it.*
+"Ejecting a real floppy leaves the volume offline: dimmed icon, and the
+system demands the disk back on the next access. **That state is
+meaningless for a virtual volume and there is no way out of it.**" An
+ejectable drive's eject arrives while the volume is still live, the
+medium goes, and the File Manager is left holding a mounted volume whose
+disk can never be put back. The old A/B never found it because no harness
+run ever used the Finder's own Eject Disk — the emulated runs went through
+the Trash and Put Away, which is why it read as "clean 2 of 2".
+
+**BOTH WAYS OF SPENDING THE EJECTABLE VALUE NOW FAIL, by opposite
+routes.** An eject on a live volume has exactly two things it can do:
+
+- **unmount it** — `PBUnmountVol` from inside a Control call, decision
+  33's deadlock. Froze a System 6.0.8 Plus at the drag, convicted by
+  screen marks inside `drvr_eject`.
+- **take the medium out** — decision 18's offline volume, with no way
+  back. Hangs a 7.6.1 LC475 at `Eject Disk`.
+
+There is no third thing, so **`diskInPlace = 2` cannot be adopted** and
+decision 27's `8` is vindicated by a route it was never argued on: 8 does
+not merely make the Trash work, it *greys out a menu item that leads into
+a hang*. That belongs next to the value, which is decision 27's own rule.
+
+**What that leaves of decision 16.** The Trash works and Put Away works;
+`Eject Disk` cannot be made to. The only remaining complaint is the
+warning the Trash raises, whose second sentence — "It will reappear on
+the desktop when the Macintosh is restarted" — is untrue of a virtual
+volume and is the Finder's own text for a non-ejectable volume. Nothing
+in a driver changes it. So decision 16's goal is reached as far as it can
+be reached, and the gap is cosmetic and Apple's.
+
+*The variant is kept* — `make eject-variant`, off in every shipping build
+— because the next person to wonder why the drive is not ejectable should
+be able to run it rather than rebuild it, and because the hang is
+reproducible in one gesture. **It is not a candidate any more.**
 
 **THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
 and are the reason this entry exists rather than a deletion:
