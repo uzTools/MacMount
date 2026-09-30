@@ -6851,8 +6851,16 @@ failed installation.
 
 | gesture | result |
 |---|---|
-| **`Eject Disk` from the Finder** | **the machine hangs** |
+| **`Eject Disk` from the Finder** | **the machine hangs — power switch to recover** |
 | dragging the volume to the Trash | unmounts correctly |
+
+*A hang and not a disk-switch wait, which was asked and answered.* The
+obvious hope was that the system had greyed the icon, kept the VCB and
+put up "Please insert the disk:" — a modal wait, escapable with Cmd-.,
+and a state the panel might one day have satisfied by putting the image
+back. It had not. There was no dialog and no icon change; the machine
+stopped and needed the switch. **The system never got as far as asking
+for the medium.**
 
 The variant does what it was built to do — `diskInPlace = 2` makes
 `Eject Disk` live — and what it makes live is a hang.

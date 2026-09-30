@@ -346,115 +346,39 @@ behaved. Decision 27: the byte that produces exactly that on a System 6
 Finder is `diskInPlace = 8`, *non-ejectable* — the behaviour is the
 decision and the value is an implementation detail to be measured.
 
-**What reopened them: there is no clean way to unmount from OUTSIDE
-MacMount.** That is decision 16's whole purpose — "dragging to the Trash
-and Put Away unmount it the way MountImage behaved" — and on 7.6.1
-neither route is clean:
+**THE EJECT STRAND IS CLOSED — the maintainer's call, 2026-09-30, and
+the reason is honesty rather than feasibility.**
 
-- **`Eject Disk` is greyed out.** `diskInPlace = 8` announces a
-  non-ejectable drive, so the Finder offers nothing.
-- **Dragging to the Trash works, but nags**, and the nag is WRONG: "It
-  will reappear on the desktop when the Macintosh is restarted" is untrue
-  of a virtual volume. It is the Finder's sentence and not ours, and it
-  is the sentence a user is asked to agree to.
+It was reopened because there is no clean way to unmount from outside
+MacMount: `Eject Disk` is greyed and the Trash asks the user to agree to
+a sentence untrue of a virtual volume. Everything tried since says the
+greyed menu item is RIGHT:
 
-So the only unmount a user can trust is the panel's own button, which
-means opening a control panel to put away a volume that is sitting on the
-desktop in front of them. Decision 18 already says eject and unmount must
-not be conflated; this is the other end of the same problem — the volume
-is not conflated with anything, it is simply hard to put down.
+- **Eject does not mean unmount, it means the medium leaves and the
+  volume stays**, offline, until the medium comes back. That is what the
+  machine was built for — a 128K with one drive and no hard disk — and
+  it is why `PBEject` and `PBUnmountVol` are two calls (`MACOS-NOTES.md`).
+- **We have a medium analogue**: the image is still a file and still in
+  the list, so the offline state is representable. What is missing is any
+  way OUT of it. During the modal "Please insert the disk:" wait a control
+  panel cannot run, a deferred task fires at interrupt time and may not
+  call the File Manager, and the driver only runs when something calls
+  it.
+- **And the machine never got that far anyway.** `MM_DRVR_EJECTABLE=1`
+  did not grey an icon and ask for a disk. It hung outright, needing the
+  power switch (`VERIFIED.md`).
 
-*The padlock scare that first opened this entry is RETRACTED*, and so is
-every correctness worry that came with it. The padlock is in the window
-header beside the item count, a write to the volume is refused with "the
-disk is locked", OK on the Trash alert completes the unmount and the row
-goes back to **Mount**, and Unmount on a restored row brings its icon
-back. All measured on the machine. **Decision 2 works, both halves, and
-nothing here is a correctness fault.** What is wrong is ergonomics, which
-is what decision 16 was about in the first place.
+So a live `Eject Disk` would be a menu item that cannot do what it says.
+**A greyed one is honest**: it tells the user this volume has no medium
+to eject, which is true, where a live one that silently unmounted would
+be a lie about which command they had chosen — and the command that means
+"put this away" already exists, already works, and is the Trash.
 
-**THE CANDIDATE WAS BUILT AND IT HANGS THE MACHINE.** `MM_DRVR_EJECTABLE=1`
-— `diskInPlace = 2`, an eject on a live volume taking the medium out
-instead of unmounting, Prime answering `offLinErr` after it — was carried
-to the LC475 on 2026-09-28. The result:
-
-| gesture | 7.6.1 |
-|---|---|
-| **`Eject Disk` from the Finder** | **the machine hangs** |
-| dragging to the Trash | unmounts correctly |
-
-So the value does what it was meant to — `Eject Disk` goes live — and
-what it makes live is a path into a hang.
-
-*This is decision 18, arriving exactly as decision 18 predicted it.*
-"Ejecting a real floppy leaves the volume offline: dimmed icon, and the
-system demands the disk back on the next access. **That state is
-meaningless for a virtual volume and there is no way out of it.**" An
-ejectable drive's eject arrives while the volume is still live, the
-medium goes, and the File Manager is left holding a mounted volume whose
-disk can never be put back. The old A/B never found it because no harness
-run ever used the Finder's own Eject Disk — the emulated runs went through
-the Trash and Put Away, which is why it read as "clean 2 of 2".
-
-**BOTH WAYS OF SPENDING THE EJECTABLE VALUE NOW FAIL, by opposite
-routes.** An eject on a live volume has exactly two things it can do:
-
-- **unmount it** — `PBUnmountVol` from inside a Control call, decision
-  33's deadlock. Froze a System 6.0.8 Plus at the drag, convicted by
-  screen marks inside `drvr_eject`.
-- **take the medium out** — decision 18's offline volume, with no way
-  back. Hangs a 7.6.1 LC475 at `Eject Disk`.
-
-There is no third thing, so **`diskInPlace = 2` cannot be adopted** and
-decision 27's `8` is vindicated by a route it was never argued on: 8 does
-not merely make the Trash work, it *greys out a menu item that leads into
-a hang*. That belongs next to the value, which is decision 27's own rule.
-
-**What that leaves of decision 16.** The Trash works and Put Away works;
-`Eject Disk` cannot be made to. The only remaining complaint is the
-warning the Trash raises, whose second sentence — "It will reappear on
-the desktop when the Macintosh is restarted" — is untrue of a virtual
-volume and is the Finder's own text for a non-ejectable volume. Nothing
-in a driver changes it. So decision 16's goal is reached as far as it can
-be reached, and the gap is cosmetic and Apple's.
-
-*The variant is kept* — `make eject-variant`, off in every shipping build
-— because the next person to wonder why the drive is not ejectable should
-be able to run it rather than rebuild it, and because the hang is
-reproducible in one gesture.
-
-**BUT "BOTH WAYS" WAS TOO FEW, and the reason the hang happened narrows
-the question rather than closing it.** Mode 1 hung because it CREATED
-decision 18's offline volume — a mounted volume whose disk has gone. The
-driver was never re-entered: it answered and returned. So the hang is
-not the File Manager doing something to us, and a third handler is
-available that neither old variant tried.
-
-*What the Trash proves, which is the maintainer's point and it stands.*
-The mechanism already exists and already works: with `8` the Finder
-unmounts in its own context and THEN sends us an eject, which we treat
-as teardown. An eject already is an unmount here. What differs about
-`Eject Disk` is only WHO unmounts and in WHAT CONTEXT — the File Manager
-ejects first and expects the volume to go offline, so our eject arrives
-from inside a File Manager call and `PBUnmountVol` from there is decision
-33's deadlock. Deferring it needs `_DTInstall`, which is
-`_Unimplemented` on the Plus's 128K ROM.
-
-**Mode 2 — `make eject-variant2`, `MacMount eject2`.** Ejectable, and
-the eject answers `noErr` having changed nothing: the disk stays in
-place, the volume stays mounted, no offline state is ever created. One
-question, which no run has asked: does `Eject Disk` then fail quietly,
-or does the Finder unmount on its own once its eject has succeeded? The
-second would be the whole thing working, with no File Manager call from
-the driver at all.
-
-**And one measurement is missing that decides whether any of this is
-worth having.** Nobody has said whether the Trash's warning — "It will
-reappear on the desktop when the Macintosh is restarted" — still appears
-under `2`. That warning is the Finder's text for a NON-ejectable volume.
-If it goes away under `2`, then `2` plus a safe eject is strictly better
-than `8` and this is worth finishing. If it stays, `2` buys nothing and
-`8` stands.
+*What stays available and unused:* `make eject-variant` and
+`eject-variant2`, both off in every shipping build and costing the
+driver nothing, so the next person to ask this question can run it in one
+boot rather than rebuild it. **Mode 1 hangs the machine. Do not install
+it except to reproduce that.**
 
 **THE MEASUREMENTS THAT MUST SURVIVE THE RETHINK.** These were expensive
 and are the reason this entry exists rather than a deletion:
