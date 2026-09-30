@@ -577,8 +577,8 @@ than a fix.
   fault.
 
 *Reproduction under emulation has not been attempted.* Mini vMac can be
-handed a disk while it runs — PhotoCD Viewer's `tools/vmac/insert.py` is
-an XDND source written for exactly that — so a harness run that boots
+handed a disk while it runs — **PhotoCD Viewer** carries a hand-written
+XDND source for exactly that, in its own harness — so a run that boots
 with the panel installed and then inserts a floppy image is buildable. It
 is the right next step if the bench cannot narrow it first.
 
