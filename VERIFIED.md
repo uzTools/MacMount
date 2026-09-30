@@ -6945,3 +6945,52 @@ controlled elimination before it is anybody's. But an elimination that
 comes back clean is not permission to hand the fault to the hardware
 either — this session did that, deleted the entry, and had to restore it,
 because the bench had already tested the cable and said so.
+
+## `DriveInfo` off three real drivers, and Apple's own translator refuses it too
+
+*LC475, System 7.6.1, MMProbe, 2026-09-30, photographed.*
+
+| drive | driver | `csCode` 23 | meaning |
+|---|---|---|---|
+| 1 | `.Sony` | `e0 v4` | **4** — internal SuperDrive |
+| 5 | `.CMS_SCSI2` | `e0 v2817` | **0x0B01** — external SCSI |
+| 3 | `.AFPTranslator` | **`e-17`** | **refused**, `controlErr` |
+
+**The first two confirm Basilisk II on real hardware.** `sony.cpp` writes
+`0x0004` for an internal SuperDrive and `cdrom.cpp` `0x00000b01`; a real
+`.Sony` and a real third-party SCSI driver answer exactly those. The
+decoding taken off the emulator — low byte a drive type, next byte the
+flags external / SCSI / fixed / secondary — is therefore safe to use.
+
+**The third is the one that matters here.** `OPEN_ITEMS.md` §2.38 was
+left holding one complaint: a mounted MacMount volume says "Where:
+unknown drive" in `Get Info`, because we refuse `DriveInfo`. **Apple's
+own AppleShare translator refuses it too, with the same `controlErr`, on
+the same machine** — so a mounted file server must produce the same
+"unknown drive", and ours is not a wrong answer but the only answer
+available to a volume with no drive behind it.
+
+*This is the argument this session got wrong twice and it is now in the
+right place.* Not "a network volume presents like ours" in general — it
+does not, and the drive queue bytes differ — but specifically: **on the
+one call that produces the complaint, the one comparable volume on the
+machine behaves identically.** A ten-second check settles it for good:
+`Get Info` on the mounted NAS share and read its Where line.
+
+*And two facts taken in passing.* `DTInstall trap 1` — the Deferred Task
+Manager **is** available on this machine, where it is `_Unimplemented` on
+the Plus's 128K ROM; that is the one mechanism by which an eject could
+hand an unmount to application context, and it exists above the floor and
+not at it. `FSM version 294` — the File System Manager is present.
+
+## MMProbe would not quit
+
+*Same run.* MMProbe ends in `for (;;) SystemTask();` because it is
+normally **the shell**, launched in the Finder's place by the harness,
+where falling out of `main` is a system error. Run from a Finder, which
+is what a person at a bench does, that is a machine that will not quit.
+
+It now says `Finished.  Click to quit.` and watches `Button()`. `Button`
+rather than an event loop because this program initialises three managers
+and not the Event Manager. The harness is unaffected: it photographs and
+shuts the machine down and never clicks.

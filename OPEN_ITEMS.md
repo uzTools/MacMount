@@ -489,7 +489,21 @@ live, does the Trash still work, does the nag go, and — the one that
 matters — is the volume ever left dimmed and offline. Then `DriveInfo`
 below, which is the other half of the same description.
 
-#### "Where: Siblings, unknown drive" — the same refusal as the log flood
+#### "Where: unknown drive" — and Apple's own translator says it too
+
+**MEASURED, 2026-09-30, and it very nearly closes this.** MMProbe asked
+all three of the LC475's drivers for `DriveInfo`: `.Sony` answers 4,
+`.CMS_SCSI2` answers `0x0B01`, and **`.AFPTranslator` refuses it with
+`controlErr`** — exactly as MacMount does. So a mounted AppleShare
+volume must show the same "unknown drive", and what looked like our
+defect is the only answer available to a volume with no drive behind it
+(`VERIFIED.md`).
+
+*What would close it outright:* `Get Info` on the mounted NAS share, and
+read the Where line. If it says "unknown drive", this complaint is
+retired and §2.38 has nothing left in it.
+
+#### The original reading, kept because the cost is still the cost
 
 `Get Info` on a mounted volume on 7.6.1 says **"unknown drive"**, and
 that is almost certainly `csCode` 23 being refused: the Finder builds
@@ -580,10 +594,17 @@ failing period was full of — testing eject, which needs a volume up —
 has not been reproduced. **Mount an image, leave the volume on the
 desktop, then insert a floppy.** That is the one-minute experiment.
 
-*If it reproduces there*, the next questions are whether one mount does
-it or several, and whether it survives unmounting. *If it does not*,
-this stays an unexplained report against a machine that has since been
-opened, and the honest thing is to leave it recorded and stop looking.
+**IT WAS TRIED, 2026-09-30, and it does not reproduce either.** All
+three panels installed, an image mounted, the volume on the desktop, a
+floppy inserted — it reads. So the elimination is complete: every state
+the failing period was in has been reproduced and none of them fails.
+
+*This is where it stops.* A real fault, consistently observed, correlated
+with the panels, with the cable ruled out at the bench and boot-versus-
+insertion ruled out as a hardware signature — and no mechanism, and no
+reproduction under any state that has been tried. It is recorded so that
+a second sighting is recognised instantly, and nothing further is worth
+doing until there is one.
 
 ### 2.32 The panel is near the end of its addressing range
 

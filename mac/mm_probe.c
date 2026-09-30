@@ -3104,8 +3104,31 @@ int main(void)
     if (gLeftMounted)
         ExitToShell();
 
-    /* A real call, so the loop cannot be optimised away.  There is no
-       Finder to return to and falling out of main is a system error. */
-    for (;;)
+    /*
+     * A real call, so the loop cannot be optimised away.
+     *
+     * THIS PROGRAM IS NORMALLY THE SHELL, launched in the Finder's place
+     * by the harness, and then there is nothing to return to: falling
+     * out of main is a system error, so it spins.
+     *
+     * Run from a Finder, which is what a person at a bench does, that
+     * spin is a machine that will not quit — reported off the LC475.
+     * So it says it is finished and watches for a click.  `Button` and
+     * not an event loop, because this program initialises three managers
+     * and not the Event Manager, and the cheapest thing that cannot be
+     * got wrong is the one to use here.
+     *
+     * The harness is unaffected: it photographs and shuts the machine
+     * down, and never clicks. If it ever does, `ExitToShell` from a
+     * shell relaunches the shell, which is this program again — the
+     * screen redraws and nothing is lost.
+     */
+    say("");
+    say("Finished.  Click to quit.");
+
+    for (;;) {
         SystemTask();
+        if (Button())
+            ExitToShell();      /* does not return to a Finder-launched app */
+    }
 }
