@@ -6891,3 +6891,46 @@ is decision 27's own rule.
 Away both unmount, `Eject Disk` cannot be made to, and the warning the
 Trash raises is the Finder's own text for a non-ejectable volume — its
 second sentence untrue of a virtual volume, and unreachable from a driver.
+
+## A floppy that would not read, and the elimination that cleared the panels
+
+*LC475, System 7.6.1, 2026-09-30.*
+
+**The report.** With three MacMount control panels in the Control Panels
+folder — `MacMount`, `MacMount ejectable`, `MacMount eject2` — a real
+floppy inserted into the machine raised **"unreadable disk, initialize?"**
+The fault was consistent enough that the machine was opened on the
+suspicion of a loose floppy cable. Removing every panel and restarting
+restored floppy access.
+
+**The elimination, run properly at the bench.** Each panel added back on
+its own, with a restart every time; then a floppy inserted with an image
+loaded, and again with none. **It does not reproduce.** The floppy reads
+every time, with the panels present.
+
+**And there is no mechanism.** Two things were checked by reading what
+ships rather than the source:
+
+| | |
+|---|---|
+| what runs at boot | `INIT` 0 is **2 bytes, `4E75` — one `RTS`**. `sysz` 0 grows the system heap by **4096** after the Start Manager's 16384 toll. `DRVR` 31 is inside the panel and is not loaded at boot. |
+| whether we can take drive 1 | **No.** `free_drive_number` walks the drive queue for the HIGHEST number and adds one — 6 and up on this machine, where the floppy is 1. There is no path by which a mount lands on the floppy's drive. |
+
+So nothing of ours runs at startup, nothing patches a trap, and a drive
+number collision — the one way this program could have made a floppy
+unreadable — cannot happen by construction.
+
+*What this entry is for.* Not a fix and not an exoneration: a record, so
+that a second sighting is recognised as a second sighting. If it returns,
+the facts to take are which single panel is present, whether the panel
+had been OPENED in that boot (an installed `.MacMount` is a different
+machine from a file in a folder), and whether the same physical disk
+fails in another Macintosh.
+
+**The lesson is about attribution rather than about the code.** A fault
+that is consistent, that correlates with the thing you have just
+installed, and that has no mechanism in it is still a fault that needs a
+controlled elimination before it is anybody's — and the bench ran one and
+the correlation did not survive it. A physical intervention happened in
+the same window, which is the other candidate and the one no software
+change can rule out.

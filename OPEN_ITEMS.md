@@ -529,59 +529,6 @@ what kind of drive this is by both, and it is currently being told
 draws no padlock, says "unknown drive" and greys `Eject Disk` may be
 three symptoms of one inconsistent description rather than three faults.
 
-### 2.39 A floppy would not read with the panels in the System Folder
-
-**Reported off the LC475, 2026-09-30, and NOT reproduced or explained.**
-With MacMount control panels in the Control Panels folder, a real floppy
-inserted into the machine would not read. Removing every MacMount panel
-and restarting restored floppy access.
-
-*This is recorded before it is understood, because it is the most
-serious thing the bench has reported:* a utility that breaks the floppy
-drive by being installed is worse than one that does not work.
-
-**What has been ruled out, by reading the shipped file rather than the
-source.** `dist/MacMount.bin`'s resource fork carries exactly three
-things that a startup can reach:
-
-| resource | what it is |
-|---|---|
-| `INIT` 0 | **2 bytes, `4E75` — one `RTS`.** It runs and returns. |
-| `sysz` 0 | 20480, which grows the system heap by **4096** (the Start Manager takes a 16384 toll) |
-| `DRVR` 31 | 7758 bytes, carried inside the panel and **not loaded at boot** |
-
-So nothing of ours runs at startup, nothing patches a trap, and the cost
-is 4096 bytes of system heap per panel on a 12 MB machine. None of that
-should be able to stop a floppy, which is why this entry exists rather
-than a fix.
-
-**The facts that would narrow it, none of which has been established:**
-
-- **How many panels were in the folder.** Three were put there —
-  `MacMount`, `MacMount ejectable`, `MacMount eject2`. If one panel does
-  it, the `sysz` is irrelevant; if only three do, it is the first thing
-  to look at.
-- **Which panel.** The two eject variants differ from the shipping one
-  only in the driver, which is not loaded at boot — so if only a variant
-  does it, the cause is not in the difference between them.
-- **What the machine actually did** — nothing at all, an "unreadable
-  disk, initialize?" box, or a hang. Those are three different faults.
-- **Whether the panel had been OPENED in that boot** before the floppy
-  went in. Opening it installs `.MacMount` and, on a system with no Drag
-  Manager, patches two traps. 7.6.1 has a Drag Manager so the sender
-  installs nothing there, but the driver is still installed, and an
-  installed driver is a different machine from a file sitting in a
-  folder.
-- **Whether it reproduces with one panel, freshly booted, never opened.**
-  That is the one-boot experiment that turns this from a report into a
-  fault.
-
-*Reproduction under emulation has not been attempted.* Mini vMac can be
-handed a disk while it runs — **PhotoCD Viewer** carries a hand-written
-XDND source for exactly that, in its own harness — so a run that boots
-with the panel installed and then inserts a floppy image is buildable. It
-is the right next step if the bench cannot narrow it first.
-
 ### 2.32 The panel is near the end of its addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
