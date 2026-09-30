@@ -33,6 +33,37 @@ and return to it.
 *Symptom:* a hung Macintosh with nothing on the screen.
 *Where:* `driver/mm_drvr_header.S`.
 
+### Eject leaves a volume MOUNTED and offline; only Put Away unmounts it
+
+Ejecting a disk does not unmount it. The VCB stays in the VCB queue, the
+Finder dims the icon, and the next access to that volume raises **"Please
+insert the disk:"** and waits. Dragging to the Trash is **Put Away**,
+which unmounts first and ejects after — which is why the icon goes
+instead of greying.
+
+*It is not a quirk; it is what the machine was for.* A Macintosh 128K had
+one 400K drive and no hard disk, and the work needed two disks — System
+and application, or source and destination. Keeping the volume mounted
+across an ejection is what let the File Manager hold its VCB, its working
+directories and its open files while the medium was out, so a swap
+resumed instead of failing. `PBEject` and `PBUnmountVol` are two calls for
+that reason, and `Eject` and `Put Away` are two menu items for it.
+
+**For a virtual volume there is no such state.** The medium cannot be
+absent and later present, so an offline volume is one nothing can ever
+satisfy: the system asks for a disk that does not exist and waits for
+ever. That is decision 18, and it is not theoretical — `MM_DRVR_EJECTABLE=1`
+announced `diskInPlace = 2`, took the medium out on an eject, and hung a
+real 7.6.1 LC475 at `Eject Disk` doing exactly this.
+
+So the shipping value, `8`, is not merely what makes the Trash work: it
+greys out a menu item whose semantics this program cannot supply.
+
+*Symptom:* a machine that stops after `Eject Disk`, with the volume's
+icon dimmed and nothing that can un-dim it.
+*Where:* `driver/mm_drvr.c` (`drvr_mount`, `drvr_eject`); decisions 16, 18
+and 27; `OPEN_ITEMS.md` §2.38.
+
 ### A driver's DRVR resource ID is its unit table index
 
 For a driver opened by name, the Device Manager uses the resource ID as an
