@@ -6927,10 +6927,21 @@ had been OPENED in that boot (an installed `.MacMount` is a different
 machine from a file in a folder), and whether the same physical disk
 fails in another Macintosh.
 
-**The lesson is about attribution rather than about the code.** A fault
-that is consistent, that correlates with the thing you have just
-installed, and that has no mechanism in it is still a fault that needs a
-controlled elimination before it is anybody's — and the bench ran one and
-the correlation did not survive it. A physical intervention happened in
-the same window, which is the other candidate and the one no software
-change can rule out.
+**And the hardware explanation is ruled out, by the bench and not by
+reasoning.** The floppy cable was reseated and **it changed nothing** —
+inserted disks still failed until the panels came out. More decisive: a
+floppy **present at boot reads fine**, observed before the case was ever
+opened, while one **inserted while running** does not. Boot and runtime
+are different paths and a marginal cable cannot tell them apart.
+
+*So this is a real, cdev-correlated fault with no mechanism in it, that
+has stopped reproducing* — `OPEN_ITEMS.md` §2.39, with the one variable
+the elimination did not cover: a MOUNTED volume rather than a loaded
+row.
+
+**The lesson is about attribution, in both directions.** A consistent
+fault that correlates with what you have just installed still needs a
+controlled elimination before it is anybody's. But an elimination that
+comes back clean is not permission to hand the fault to the hardware
+either — this session did that, deleted the entry, and had to restore it,
+because the bench had already tested the cable and said so.

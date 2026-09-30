@@ -529,6 +529,62 @@ what kind of drive this is by both, and it is currently being told
 draws no padlock, says "unknown drive" and greys `Eject Disk` may be
 three symptoms of one inconsistent description rather than three faults.
 
+### 2.39 A floppy INSERTED while running would not read, with the panels installed
+
+**Reported off the LC475, 2026-09-30. Real, correlated, and without a
+mechanism. Not currently reproducible.**
+
+*This entry was deleted once, an hour after it was written, on the
+strength of a cable having been touched in the same window. That was
+wrong: the cable had already been ruled out at the bench. It is restored
+with the fact that rules it out.*
+
+**The signature, which is the whole of what makes this worth keeping.**
+
+| | |
+|---|---|
+| a floppy **present at boot** | **reads fine** — observed before the case was ever opened |
+| a floppy **inserted while running** | **"unreadable disk, initialize?"** |
+| the floppy cable reseated | **no change** — still unreadable |
+| every MacMount panel removed, restart | inserted floppies read fine |
+
+Boot and runtime are different paths: a disk present at startup is taken
+before the desktop is up, and an inserted one goes through the
+disk-inserted event and a mount attempt. **A marginal cable does not
+tell those apart**, which is why reseating changed nothing and why this
+is not a hardware report.
+
+**The elimination afterwards does not reproduce it.** Each panel added
+back alone, restart each time, floppy inserted — it reads. With an image
+loaded, and with none. So the fault is real, was consistent, and has
+stopped.
+
+**No mechanism has been found, and three were looked for and excluded:**
+
+- *Nothing of ours runs at boot.* `INIT` 0 is 2 bytes, `4E75`, one `RTS`;
+  `sysz` 0 grows the system heap by 4096; `DRVR` 31 is inside the panel
+  and not loaded at startup. Read out of `dist/MacMount.bin`, not the
+  source.
+- *We cannot take the floppy's drive number.* `free_drive_number` walks
+  the drive queue for the HIGHEST number and adds one — 6 and up on this
+  machine, where the floppy is 1.
+- *The panel does not hook `ToExtFS`.* `mac/mm_extfs.S` is not linked
+  into the cdev; only MMProbe installs a tap there, and MMProbe was not
+  run.
+
+**THE VARIABLE THAT HAS NOT BEEN TRIED is a MOUNTED volume.** The
+elimination covered an image loaded and an image unloaded. A loaded row
+holds no drive queue entry at all (decision 40 — a row is not a
+capture); only a MOUNTED image puts one in the queue. So the state the
+failing period was full of — testing eject, which needs a volume up —
+has not been reproduced. **Mount an image, leave the volume on the
+desktop, then insert a floppy.** That is the one-minute experiment.
+
+*If it reproduces there*, the next questions are whether one mount does
+it or several, and whether it survives unmounting. *If it does not*,
+this stays an unexplained report against a machine that has since been
+opened, and the honest thing is to leave it recorded and stop looking.
+
 ### 2.32 The panel is near the end of its addressing range
 
 Not heap, and not the resource's size: a `-mpcrel` code resource on a
