@@ -6985,6 +6985,19 @@ one call that produces the complaint, the one comparable volume on the
 machine behaves identically.** A ten-second check settles it for good:
 `Get Info` on the mounted NAS share and read its Where line.
 
+**And a real floppy's `diskInPlace`, which is the fair comparison for
+what we announce.** CDProbe on 2026-10-01, with a disk in the drive:
+`drive 1 .Sony` reads **`diskInPlace 2`**, `write-locked 1`,
+`installed 1`. Basilisk II's `sony.cpp` goes 0 empty, 1 on insertion, 2
+on first access, and a real `.Sony` does exactly that.
+
+*So the contrast is measured rather than predicted.* A real floppy drive
+holding a disk says **1 or 2**; MacMount says **8**, deliberately, because
+8 is "non-ejectable disk in place" and this volume has no medium to
+eject (`MACOS-NOTES.md`, decision 27). The program is knowingly unlike
+the thing it presents, and that is now a fact about two measured bytes
+rather than an argument.
+
 *And two facts taken in passing.* `DTInstall trap 1` — the Deferred Task
 Manager **is** available on this machine, where it is `_Unimplemented` on
 the Plus's 128K ROM; that is the one mechanism by which an eject could

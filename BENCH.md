@@ -98,7 +98,11 @@ Three boots. The drive is attached and Apple's software installed already.
 
 ### Boot A — drive on, no disc
 
-- [ ] **Run CDProbe, report to the floppy.** Read off:
+- [x] **Run CDProbe, report to the floppy.** *Ran 2026-10-01 — the report
+      is in CDdriver's `VERIFIED.md`. `Apple CD-ROM` 5.3.3 writes **1**
+      into `diskInPlace`, so **the ordinary build is the right one and the
+      variant is not needed**. Section 9 was NOT armed, so the three SCSI
+      items below are still unmeasured.* Read off:
   - **INQUIRY product string** — expect `CD-ROM CDU-8003`.
   - **firmware revision**, bytes 32–35. Apple's driver compares against
     `1.9a`: below it the drive gets `$0C3C`, at or above `$1C3C`.
@@ -112,12 +116,14 @@ Three boots. The drive is attached and Apple's software installed already.
 
 ### Boot A continued — insert a pressed data disc
 
-- [ ] No restart. Run CDProbe again. Expect the drive queue entry, and
-      `csCode` 100 sub-types 1, 2, 3, 5 answered off a real disc.
-- [ ] **`csCode` 101 and 107** — READ SUB-CHANNEL. Refused all four times
-      they have ever been asked; the unpacking code has never run.
-- [ ] **Sub-type 5**, the multisession ask — your capability word has bit
-      10 set, so Apple's driver makes it.
+- [x] No restart. Run CDProbe again. Expect the drive queue entry, and
+      `csCode` 100 sub-types 1, 2, 3, 5 answered off a real disc. *Ran:
+      drive 4 `.AppleCD` appears only with a disc in; type 1, 5, 6 and 4
+      all answered; the disc read back as ISO 9660, volume `STILLLIFE_1`.*
+- [x] **`csCode` 101 and 107** — READ SUB-CHANNEL. Refused all four times
+      they had ever been asked; the unpacking code had never run.
+      ***ANSWERED, 2026-10-01 — the first time anywhere in this family.***
+- [x] **Sub-type 5**, the multisession ask — answered.
 - [ ] **Repeat per disc** — Mac/hybrid, audio, multisession. One report
       each, renamed before the next.
 - [ ] **Play the audio disc with CD Player.** Yours is the first drive
