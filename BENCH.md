@@ -188,9 +188,24 @@ Three boots. The drive is attached and Apple's software installed already.
 - [ ] Put **CD File Access** in Extensions and **move Apple's four out**:
       Foreign File Access, ISO 9660, High Sierra, Audio CD Access. Move,
       do not delete.
-- [ ] **Skipping the move fails silently** — one hook, no chain, catalog
-      order, and "CD File Access" sorts first. The machine boots and
-      mounts discs perfectly using Apple's.
+- [ ] **DO NOT SKIP THE MOVE. It does not fail silently — it can HANG
+      THE MACHINE.** Tried on 2026-10-02 with Apple's four left in place:
+      the machine booted, AppleShare connected to the NAS and listed its
+      shares, and **the moment the volume would have appeared on the
+      desktop it hung**, wall switch to recover. An AppleShare volume is
+      an external file system volume — CDProbe shows `.AFPTranslator`
+      with `FSID 1` — so AFP mounts traverse the same one-address
+      `ToExtFS` hook, and two translators in it is not a configuration
+      anybody has made work. CD File Access's `SPEC.md` has what is known
+      and the two boots that would localise it.
+      *What was expected instead*, and is still what happens to DISCS:
+      one hook, no chain, catalog order, "CD File Access" sorts first and
+      Apple's displaces it, so the machine mounts discs perfectly using
+      Apple's and ours does nothing.
+- [ ] **Run `CDFA Report` before connecting to anything**, in whichever
+      configuration you are testing. It reads `ToExtFS` and says what is
+      in it and what it is chained to, which is the only thing that can
+      say whether ours is live or orphaned.
 - [ ] Leave the `Apple CD-ROM` driver alone. It is the device driver.
 - [ ] **Restart, CDProbe first.** Expect `Gestalt('CDfa')` to answer with
       an address — installed versus displaced, which nothing on screen
