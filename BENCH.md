@@ -154,10 +154,19 @@ Three boots. The drive is attached and Apple's software installed already.
 
 ### Boot B — drive powered off
 
-- [ ] **Run CDProbe.** Apple's driver should decline to install.
-- [ ] Gives the heap **without Apple's driver**, against Boot A. It does
-      **not** give the heap without Apple's CD software — the translators
-      are extensions and load regardless. Only Boot C moves those.
+- [x] **Run CDProbe.** *Ran 2026-10-02, with and without section 9.*
+      **The prediction was wrong**: Apple's driver does **not** decline to
+      install. `.AppleCD` is in the unit table at refNum −36 and opens by
+      name with nothing answering at its target; it loads like any
+      extension and simply has no drive to enqueue.
+- [x] **So this boot does NOT give the heap without Apple's driver**,
+      which was the whole reason for it. The driver is resident either
+      way, and only moving the file takes it out — which is what Boot C
+      already does for the translators. *Nothing is left here that
+      another boot can answer; the figure needs the file moved aside.*
+- [x] *Worth having anyway:* armed, the bus census shows **target 3
+      gone** while 2 and 6 are unchanged, so section 9 is reading the bus
+      rather than a table somebody else built.
 
 ### Boot C — CD File Access in front
 
