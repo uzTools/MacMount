@@ -2574,8 +2574,18 @@ static Boolean probe_read_markers(short vRefNum, MMCaptureRoute *route)
             mount_extra_drive();
             return false;
         }
+        /*
+         * AN external file system, and not Apple's by name.
+         *
+         * `gExtFSInstalled` says only that something is in `ToExtFS`.
+         * This line named Apple's product for it, written when Apple's
+         * was the only candidate — and it now reads as a detection that
+         * it is not: a run with CD File Access installed and ALONE
+         * printed "Foreign File Access installed", and nearly convinced
+         * a session that the run had not done what it asked for.
+         */
         if (gExtFSInstalled)
-            say("--- Foreign File Access installed ---");
+            say("--- an external file system is installed ---");
 
         fpb.fileParam.ioNamePtr   = (StringPtr)CATALOG_MARKER;
         fpb.fileParam.ioFDirIndex = 0;
