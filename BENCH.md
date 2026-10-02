@@ -176,6 +176,13 @@ Three boots. The drive is attached and Apple's software installed already.
       are unchanged, so section 9 is reading the bus rather than a table
       somebody else built.*
 
+- [x] **RESTART WITH THE DRIVE ON BEFORE BOOT C.** Apple's driver binds to
+      the mechanism **once, at startup**, in both directions: switching
+      the drive on after a drive-off boot installs nothing, and a disc
+      then spins for ever without mounting — a failure that looks exactly
+      like broken hardware. *Measured 2026-10-02; the front eject button
+      working is the signature of a mechanism no driver owns.*
+
 ### Boot C — CD File Access in front
 
 - [ ] Put **CD File Access** in Extensions and **move Apple's four out**:
