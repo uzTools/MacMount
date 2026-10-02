@@ -106,11 +106,19 @@ Three boots. The drive is attached and Apple's software installed already.
       into `diskInPlace`, so **the ordinary build is the right one and the
       variant is not needed**. Section 9 was NOT armed, so the three SCSI
       items below are still unmeasured.* Read off:
-  - **INQUIRY product string** — expect `CD-ROM CDU-8003`.
+  - **INQUIRY product string.** *Measured 2026-10-02:* **`MATSHITA`
+    `CD-ROM CR-8005  `** — **not** the `CD-ROM CDU-8003` this file
+    predicted. An Apple-badged enclosure does not tell you the mechanism
+    inside it.
   - **firmware revision**, bytes 32–35. Apple's driver compares against
     `1.9a`: below it the drive gets `$0C3C`, at or above `$1C3C`.
-  - **MODE SENSE page `$30`** — expect `APPLE COMPUTER, INC   ` at
-    reply+14. **Nobody in this family has seen this off a real mechanism.**
+    *Measured: `2.0h`, so this drive gets `$1C3C`* — multisession bit set.
+  - **MODE SENSE page `$30`** — *answered:* **`APPLE COMPUTER, INC   `**
+    at reply+14, the first time any real mechanism has shown it to this
+    family. Apple's driver would accept this drive.
+    **These three need section 9 ARMED** — at the end of the run, click
+    inside the `ISSUE SCSI COMMANDS` box at the bottom. Clicking anywhere
+    else, or any key, finishes without touching the bus.
   - **`Apple CD-ROM` version** — 5.0.1 writes 0 into disk-in-place where
     5.4 and 7.5.3 write 1.
   - **`diskInPlace` for every drive.** Zero with a disc in → you need the
