@@ -53,9 +53,12 @@ one wired MAC, so power-cycle it when the cable moves machines.
 - [ ] **The siblings' binaries** — CD File Access (Sessions 1, 2), MFS
       File Access (5), UzTools Installer (6), CD Player (1). None is built
       here, and only the LC475 writes floppies.
-- [ ] **Discs** — pressed data, pressed Mac or hybrid, audio, a CD-R if
-      you have one. A multisession or Photo CD disc closes three open
-      items at once.
+- [x] **Discs** — in hand and read, 2026-10-02: a PC ISO disc, a **Mac
+      disc with no ISO on it at all**, a **mixed-mode** disc (track 1
+      data, 2–22 audio), a **pure audio** disc, and a **CD-Extra — two
+      sessions**, which is the multisession disc. Some are **CD-R and the
+      drive reads them**, so discs can now be MADE rather than only
+      found. A Photo CD is still the one missing kind.
 
 ## Session 0 — the LC475 alone
 
@@ -123,14 +126,21 @@ Three boots. The drive is attached and Apple's software installed already.
 - [x] **`csCode` 101 and 107** — READ SUB-CHANNEL. Refused all four times
       they had ever been asked; the unpacking code had never run.
       ***ANSWERED, 2026-10-01 — the first time anywhere in this family.***
-- [x] **Sub-type 5**, the multisession ask — answered.
-- [ ] **Repeat per disc** — Mac/hybrid, audio, multisession. One report
-      each, renamed before the next.
-- [ ] **Play the audio disc with CD Player.** Yours is the first drive
-      that can.
-- [ ] **Try reading a CD-R.** A 1993 two-speed may refuse the dye. A
-      refusal means the disc list above is the whole disc list for ever —
-      and the drive leaves for the Plus after Session 2.
+- [x] **Sub-type 5**, the multisession ask — answered, and on the
+      CD-Extra it answers **2 sessions** where every single-session disc
+      answers 1.
+- [x] **Repeat per disc** — done, five discs, one report each
+      (CDdriver's `VERIFIED.md` and its `reports/`).
+- [ ] **Play the audio disc with CD Player** — **ours**, the sibling, not
+      Apple's. Apple's Audio CD Player has played the disc (2026-10-02),
+      which proves the drive and the mechanism; it does not exercise one
+      line of CD Player, the repository with no release because nothing
+      has ever answered it. `csCode` 101 and 107 — the two calls it is
+      built on — now answer on real media, so this is the run worth
+      making.
+- [x] **Try reading a CD-R.** *It reads them* (2026-10-02). So the disc
+      list is **not** fixed: a multisession or Photo CD disc can be
+      written on a modern machine and carried here.
 - [ ] **Take the disc out and ask again.** Expect `offLinErr` (−65), not
       an eject.
 

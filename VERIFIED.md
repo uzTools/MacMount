@@ -7015,3 +7015,41 @@ It now says `Finished.  Click to quit.` and watches `Button()`. `Button`
 rather than an event loop because this program initialises three managers
 and not the Event Manager. The harness is unaffected: it photographs and
 shuts the machine down and never clicks.
+
+## The disc corpus exists now, and what it lets this program be tested on
+
+*LC475, Apple CD 300, 2026-10-02. The reports and their decoding are
+CDdriver's; what follows is what they mean for MacMount.*
+
+Five real discs have been read: a **PC ISO** disc, a **Mac disc with no
+`CD001` on it at all**, a **mixed-mode** disc (track 1 data, tracks 2–22
+audio, ISO 9660 present), a **pure audio** disc (12 tracks, no volume and
+never had one), and a **CD-Extra with two sessions**.
+
+**Every presentation rule decision 31 states now has a real disc behind
+it**, where before each had only a synthetic fixture or a cue sheet:
+
+| decision 31 says | the disc that tests it |
+|---|---|
+| a hybrid disc shows the HFS volume | the Mac disc — one data track, **no ISO at all**, so nothing can be read from a volume descriptor |
+| a mixed-mode disc's volume ends where its audio begins | SatCD — data first, 21 audio tracks after it |
+| a multisession disc shows its **last** session | the CD-Extra, and its two tables genuinely disagree |
+| an audio disc presents the drive and a table of contents | Music CD2, 12 audio tracks |
+
+**And the CD-Extra is the one that could not be synthesised.** Its
+sub-type 4 lead-in says `A1 16` — the first session's last track — while
+type 1 says `0x0117` and seventeen entries come back with track 17 marked
+data. That is decision 31's "later sessions reference earlier files by
+absolute disc address" arriving as two tables that disagree, and no
+fixture this repository writes has ever produced it.
+
+*One thing to know before anything names a volume from it:* the
+mixed-mode disc's **ISO 9660 volume identifier is blank**. Decision 15
+says the displayed name is never an identifier; an empty one is the case
+that proves it.
+
+**The CD-R result changes what can be reached.** The 1993 mechanism reads
+the dye, so the missing kinds — a Photo CD above all — can be **written
+on a modern machine and carried here** rather than hunted for. That was
+the question `BENCH.md` said decides whether the disc list is fixed for
+ever. It is not.
