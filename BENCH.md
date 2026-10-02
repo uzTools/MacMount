@@ -154,19 +154,27 @@ Three boots. The drive is attached and Apple's software installed already.
 
 ### Boot B — drive powered off
 
-- [x] **Run CDProbe.** *Ran 2026-10-02, with and without section 9.*
-      **The prediction was wrong**: Apple's driver does **not** decline to
-      install. `.AppleCD` is in the unit table at refNum −36 and opens by
-      name with nothing answering at its target; it loads like any
-      extension and simply has no drive to enqueue.
-- [x] **So this boot does NOT give the heap without Apple's driver**,
-      which was the whole reason for it. The driver is resident either
-      way, and only moving the file takes it out — which is what Boot C
-      already does for the translators. *Nothing is left here that
-      another boot can answer; the figure needs the file moved aside.*
-- [x] *Worth having anyway:* armed, the bus census shows **target 3
-      gone** while 2 and 6 are unchanged, so section 9 is reading the bus
-      rather than a table somebody else built.
+- [x] **Run CDProbe. Apple's driver should decline to install.** *Ran
+      2026-10-02 — it does, and the drive must be off **at startup**.*
+      `.AppleCD` is absent from the unit table, opening it by name is
+      `refused, err -43` (`fnfErr`), `named drivers` is 23 against 24.
+- [x] **Gives the heap without Apple's DRIVER**, against a drive-on boot:
+      zone 4200752 with it, **3981248 without — about 219 KB**. An
+      estimate, not a measurement: two runs in the same configuration
+      differ by 62 KB on their own, so repeat it if the number is ever
+      load-bearing. It still does **not** give the heap without Apple's
+      CD software — the translators are extensions and load regardless.
+      Only Boot C moves those.
+- [x] **SWITCHING THE DRIVE OFF IS NOT THIS TEST.** Done without a
+      restart, the driver that installed at the previous boot stays
+      resident — in the unit table, opening fine, `named drivers` 24 —
+      and only loses its drive queue entry. It is a real result about a
+      disappearing mechanism and it is not this step; a session that
+      conflates them concludes the opposite of the truth, which is what
+      happened here first.
+- [x] *And armed, the bus census shows **target 3 gone** while 2 and 6
+      are unchanged, so section 9 is reading the bus rather than a table
+      somebody else built.*
 
 ### Boot C — CD File Access in front
 
