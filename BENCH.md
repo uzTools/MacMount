@@ -188,13 +188,21 @@ Three boots. The drive is attached and Apple's software installed already.
 - [ ] Put **CD File Access** in Extensions and **move Apple's four out**:
       Foreign File Access, ISO 9660, High Sierra, Audio CD Access. Move,
       do not delete.
-- [ ] **AN APPLESHARE MOUNT HANGS THIS MACHINE with CD File Access
-      installed** — with Apple's four present *and* with them removed,
-      so it is ours and not a conflict. Localised 2026-10-02 to a read
-      issued to `.AFPTranslator` from inside the File Manager; a fix is
-      in (`someone_elses_fs`, declining any drive whose `dQFSID` belongs
-      to another external file system) and **has never been run**. *Copy
-      anything you need off the NAS before testing this.*
+- [ ] **DO NOT INSTALL CD FILE ACCESS ON THIS MACHINE.** An AppleShare
+      mount hangs it — with Apple's four present and with them removed,
+      and with a build whose hook answers **nothing at all**, so no code
+      of CD File Access's need run for it to happen. Four boots bisected
+      it on 2026-10-02. The likely cause is structural: **MMProbe reports
+      `FSM version 294` here**, and on a machine with a File System
+      Manager it is FSM's dispatcher that owns `ToExtFS` — so CD File
+      Access displaces the system's own router. That is a design change
+      (`InstallFS` rather than the hook), not a patch, and it is CD File
+      Access's `SPEC.md`.
+      **The confirmation costs nothing and should be taken before
+      anything else here:** boot WITHOUT the extension and run `CDFA
+      Report`, which reads `ToExtFS` and says what is in it.
+      *This blocks Boot C on this machine.* **MacMount is unaffected** —
+      it installs no external file system at all.
 - [ ] **DO NOT SKIP THE MOVE.** It does not fail silently. Tried on
       2026-10-02 with Apple's four left in place:
       the machine booted, AppleShare connected to the NAS and listed its
