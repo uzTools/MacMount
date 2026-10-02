@@ -188,8 +188,15 @@ Three boots. The drive is attached and Apple's software installed already.
 - [ ] Put **CD File Access** in Extensions and **move Apple's four out**:
       Foreign File Access, ISO 9660, High Sierra, Audio CD Access. Move,
       do not delete.
-- [ ] **DO NOT SKIP THE MOVE. It does not fail silently — it can HANG
-      THE MACHINE.** Tried on 2026-10-02 with Apple's four left in place:
+- [ ] **AN APPLESHARE MOUNT HANGS THIS MACHINE with CD File Access
+      installed** — with Apple's four present *and* with them removed,
+      so it is ours and not a conflict. Localised 2026-10-02 to a read
+      issued to `.AFPTranslator` from inside the File Manager; a fix is
+      in (`someone_elses_fs`, declining any drive whose `dQFSID` belongs
+      to another external file system) and **has never been run**. *Copy
+      anything you need off the NAS before testing this.*
+- [ ] **DO NOT SKIP THE MOVE.** It does not fail silently. Tried on
+      2026-10-02 with Apple's four left in place:
       the machine booted, AppleShare connected to the NAS and listed its
       shares, and **the moment the volume would have appeared on the
       desktop it hung**, wall switch to recover. An AppleShare volume is
