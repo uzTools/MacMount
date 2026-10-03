@@ -6646,9 +6646,30 @@ names a symptom, not a cause.
 here, a floppy in a one-drive machine there. That is the condition
 `MACOS-NOTES.md` now has an entry for and the driver now refuses — the
 host disk being swapped under a live mount. **It is a mechanism with a
-measured gap behind it and a negative control, not a proven cause of the
-bomb**, and the run that would settle it is a floppy-hosted image in
-emulation, which the harness cannot yet set up.
+measured gap behind it, not a proven cause of anything the bench saw**,
+and the run that would settle it is a floppy-hosted image in emulation,
+which the harness cannot yet set up.
+
+**AND A SECOND THEORY WAS TESTED AND IS DEAD, which is why this entry
+does not name a cause.** `panel.py` primes every image before a System 6
+run — it hands it to Mini vMac as a real floppy, lets the Finder write a
+**Desktop file** into it, and puts it back, saying in its own comment
+that this is "so that a System 6 Finder will show a read-only volume".
+The bench's image was never primed, every mount this build makes is
+read-only, and the bench's message named the Desktop file. It fitted
+exactly.
+
+It is wrong. `--no-prime` with `fixtures/mfs_400k.img` — which contains
+no `Desktop` anywhere, checked — mounts on System 6 at 1 MB and the
+volume **is on the desktop**, photographed. So the Finder shows a
+read-only volume without one, the harness's comment overstates what
+priming buys, and the bench's mount refusal is **unexplained**.
+
+*Two theories, both fitting, both refuted or unproven, is the reason
+this file says "unexplained" rather than picking one.* What emulation
+still does not model is the bench's actual configuration: one drive with
+real swapping, the image hosted on a floppy, and a genuine System Tools
+6.0.8 boot floppy rather than the harness's stock volume.
 
 **AND IT COST THE FLOOR A MOUNT SLOT, which is decision 34's rule
 arriving as written.** The host-identity guard is **164 bytes of

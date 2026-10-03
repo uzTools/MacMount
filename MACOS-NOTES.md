@@ -322,6 +322,13 @@ only because GCC left the one existing walk behind a call boundary it
 would not fold. A second walk inlined into Prime made it visible and the
 build stopped. The Makefile now states the exemption where it applies.
 
+*What this does NOT explain is the bench's mount refusal*, and the
+record says so: the image was unprimed and the message named the Desktop
+file, which looked decisive and is not — an unprimed image mounts on
+System 6 at 1 MB and appears on the desktop (`VERIFIED.md`). The guard
+below is for a gap read out of the code, not a diagnosis of that
+evening.
+
 *Symptom:* a mounted volume that lists correctly and reads another
 disk's blocks; a Finder reporting "minor repairs" then "damaged" on a
 disk that was sound minutes earlier.
