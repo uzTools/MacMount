@@ -420,6 +420,35 @@ typedef struct {
     uint16_t    hostBlockSize;
     uint32_t    hostBlockCount;
     /*
+     * WHICH DISK those absolute block addresses belong to, because the
+     * drive number does not say.  A one-drive Macintosh with the image
+     * on a floppy is the case: the user has to swap disks to get at the
+     * System, and every read after the swap would land on whatever is in
+     * the drive now -- decision 19's failure arriving through the host
+     * rather than through a short map.  Nothing checked it.
+     *
+     * The host volume's creation date is what identifies it: four bytes
+     * off the VCB, unique enough that two floppies do not collide, and
+     * reachable in driver context because the VCB queue is a low-memory
+     * list and walking it is pointer-chasing rather than a File Manager
+     * call -- drvr_volume_on_drive already does it here.
+     *
+     * `hostGone` LATCHES, and it is a BYTE BESIDE the stamp rather than
+     * a reserved value inside it, which was measured both ways: folding
+     * the latch into the stamp saves four bytes of the driver's block
+     * and costs EIGHTEEN of its code, because testing a byte is cheaper
+     * than comparing a long against a constant.  Both come out of the
+     * same system heap, so the cheaper total wins.
+     *
+     * Once the disk we captured has been away we cannot know that what
+     * came back is the same one, so a mount that has seen the stamp
+     * change is finished: it answers offLinErr from then on and the
+     * Finder does its own unmount.  Zero on a RAM-backed mount, which
+     * has no host disk to lose.
+     */
+    uint32_t    hostVolStamp;
+    uint8_t     hostGone;
+    /*
      * The composed map: its fileOffset field holds a byte offset on the
      * host device, not in the image file.  The driver may not call the
      * File Manager, so a file offset would be a question it cannot ask;

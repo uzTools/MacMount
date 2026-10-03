@@ -124,7 +124,7 @@ $(M68K_BUILD)/drvr_defs.stamp: force | $(M68K_BUILD)
 
 $(M68K_BUILD)/mm_drvr.o: driver/mm_drvr.c driver/mm_drvr.h $(CORE_HDR) \
                          $(M68K_BUILD)/drvr_defs.stamp | $(M68K_BUILD)
-	$(M68K_CC) $(M68K_WARN) $(M68K_FLAGS) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
+	$(M68K_CC) $(LOWMEM_WARN) $(M68K_FLAGS) $(DRVR_DEFS) $(INC) -Idriver -c $< -o $@
 
 $(M68K_BUILD)/mm_drvr_header.o: driver/mm_drvr_header.S | $(M68K_BUILD)
 	$(M68K_CC) -c $< -o $@
@@ -225,12 +225,21 @@ $(M68K_BUILD)/core_complete.elf: $(CORE_ABS_OBJ) driver/drvr.ld
 # rather than through Retro68's application format, which puts a
 # relocation stub at offset zero where the Control Panel expects code.
 #
-# -Wno-array-bounds is only for mac/: the low-memory globals are
-# dereferences of literal addresses, LMGetFCBSPtr is *(Ptr*)0x034E, and
-# GCC reads every one as a subscript outside its object.  It is right
+# -Wno-array-bounds, for mac/ AND for the driver: the low-memory globals
+# are dereferences of literal addresses, LMGetFCBSPtr is *(Ptr*)0x034E,
+# and GCC reads every one as a subscript outside its object.  It is right
 # about the C and wrong about the machine, and there is no other way to
 # reach them.
-MAC_WARN = $(M68K_WARN) -Wno-array-bounds
+#
+# IT USED TO SAY "only for mac/", and that was true by accident rather
+# than by design.  driver/mm_drvr.c has walked the VCB queue since
+# drvr_eject was written; it compiled because GCC left that walk behind
+# a call boundary it would not fold.  The moment a second walk was
+# inlined into Prime the same dereference became visible and the build
+# stopped.  A warning suppressed by luck is not suppressed, so the
+# exemption is stated where it applies.
+LOWMEM_WARN = $(M68K_WARN) -Wno-array-bounds
+MAC_WARN = $(LOWMEM_WARN)
 MAC_INC  = $(INC) -Idriver -Imac
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \

@@ -6609,6 +6609,70 @@ so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
 
+## The Plus at 1 MB under 6.0.8 mounts and runs MMLog — in EMULATION, and the bench disagreed
+
+*Mini vMac, Macintosh Plus, 1 MB, System 6.0.8, `mfs_400k.img` hosted on
+the boot hard disk, 2026-10-03.*
+
+```
+open -32 8          eight mount slots
+loaded 1 0
+mount 7 800         the volume up, read-only like every mount this build makes
+readnow x27         the Finder reading it
+iconkind 22 / 21, iconask 20
+```
+
+The volume appeared on the desktop, its window opened, the boot volume
+was opened beside it, and **MMLog ran and saved**. So on the primary
+target: a read-only mount is accepted by a System 6 Finder, and MMLog
+does not bomb.
+
+**WHICH IS A NEGATIVE CONTROL, because the real machine did neither.** An
+LC475-written floppy carried to a real Plus at 1 MB under 6.0.8 gave, in
+order: a volume that "needs minor repairs", then "the disk couldn't be
+mounted because it was read only and couldn't write the desktop file",
+then MMLog bombing with **"unimplemented trap"**. None of the three
+reproduces here.
+
+*The bomb is not a missing trap, and that is measured rather than
+argued.* MMLog and MMProbe resolve identical trap sets — 19
+`_StripAddress`, 1 `_SysEnvirons`, 2 `_OSDispatch`, all out of Retro68's
+shared glue — so a trap MMLog uniquely needs does not exist. And on a
+128K ROM the unimplemented handler is `moveq #12,D0`, so **any** A-line
+word reached by a wild jump raises the same System Error 12. The box
+names a symptom, not a cause.
+
+*What the two runs differ in is where the image file lives:* a hard disk
+here, a floppy in a one-drive machine there. That is the condition
+`MACOS-NOTES.md` now has an entry for and the driver now refuses — the
+host disk being swapped under a live mount. **It is a mechanism with a
+measured gap behind it and a negative control, not a proven cause of the
+bomb**, and the run that would settle it is a floppy-hosted image in
+emulation, which the harness cannot yet set up.
+
+**AND IT COST THE FLOOR A MOUNT SLOT, which is decision 34's rule
+arriving as written.** The host-identity guard is **164 bytes of
+`DRVR`**, measured by building both ways, and System 4.1 at 512 KB came
+back `open -32 5` where it answered six before. The mount still works
+there — `mount 7 800`, same run. Two attempts to buy the slot back were
+measured and both lost: consolidating the new VCB walk with the one
+`drvr_eject` already had made the driver BIGGER (186 bytes, GCC inlining
+the shared loop into three call sites rather than two), and folding the
+latch into a reserved value inside the stamp saved four bytes of the
+driver's block for eighteen of its code. Both halves come out of the same
+system heap, so the straightforward version is the small one.
+
+*The trade is taken deliberately:* not serving another disk's blocks is
+what decisions 19, 21 and 22 all exist to enforce, and this is a fourth
+mechanism for it. A sixth volume on a 512 KB machine is the price.
+
+*And the floppy itself is a second unexplained thing.* The Plus
+initialised a disk, wrote a file to it and read that file back correctly.
+The LC475 then wrote one small file to the same disk, and the Plus could
+not read it: `Duplicate` answered a disk error. One disk, not repeated,
+not a finding — recorded because it cost an evening and because every
+carry floppy in `BENCH.md` is written on the LC475.
+
 ## The icon, on a real Macintosh — and the description in BENCH.md was wrong
 
 *LC475, System 7.6.1, 2026-09-28. The first physical Macintosh to read

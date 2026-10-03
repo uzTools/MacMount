@@ -264,6 +264,30 @@ Three boots. The drive is attached and Apple's software installed already.
 
 The argument's home: 140288 bytes is thirteen per cent of this machine.
 
+**READ THIS FIRST: DO NOT HOST THE IMAGE ON A FLOPPY IF THERE IS ONE
+DRIVE.** A mount reads the image file through the host disk's driver at
+absolute block addresses, so the disk holding the image has to stay in
+the drive for as long as the volume is up. On a one-drive Plus you must
+swap disks to reach the System, and before 0.7.0 every read after the
+swap went to whatever disk was in the drive — listing correctly and
+reading somebody else's blocks. 0.7.0 answers `offLinErr` instead and the
+Finder unmounts; that makes it safe, not usable. The first bench attempt
+spent an evening on symptoms of this: "needs minor repairs", then
+"damaged", then an application dying on data it had no reason to
+distrust.
+
+*So the image wants to be somewhere that stays put:* a SCSI hard disk,
+or a second floppy drive on the back port. Everything on one 800K floppy
+does not fit — a System Folder plus the 77 KB panel plus a 400 KB image
+is over the disk.
+
+*And a floppy written on the LC475 may not read on the Plus at all*,
+which cost the same evening: the Plus initialised a disk, read back a
+file it wrote itself, and then could not read one small file the LC475
+had written to the same disk — `Duplicate` failed with a disk error.
+Unexplained, one disk, not yet a finding. Write the carry floppy, then
+read it back **on the Plus** before trusting it.
+
 - [ ] **Write the MacMount floppy to an 800K disk** — the kit's
       MacMount.image, in the 1-Floppies folder on the share.
       Double-density, formatted 800K, because the Plus cannot read a

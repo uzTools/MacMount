@@ -287,6 +287,46 @@ root directory record begins at 180. The real disc has 34 at 148 and 98 at
 *Symptom:* a High Sierra volume that mounts with nothing in its root.
 *Where:* `tools/make_fixtures.py`, `hs_path_table`.
 
+### The host disk can be swapped under a mount, and the drive number does not say
+
+A mount reads the image file's bytes through the HOST disk's driver at
+absolute block addresses — that is the whole design, and it is what keeps
+the File Manager off the read path. The parameter block carries
+`ioRefNum` (the driver) and `ioVRefNum` (the DRIVE). **Neither identifies
+the DISK.** On a Macintosh with one floppy drive and the image on a
+floppy, the user has to swap disks to reach the System — and every read
+after the swap lands on whatever is in the drive now, at offsets composed
+for a different disk. Decision 19's failure arriving through the host
+rather than through a short map.
+
+Nothing checked it until 0.7.0. What checks it now is the host volume's
+**creation date**, `vcbCrDate`, recorded at mount time and compared
+before each Prime: a different volume on that drive, or none, answers
+`offLinErr` and **latches**, because a disk that has been away cannot be
+shown to be the one that came back. `drvr_host_stamp` and
+`drvr_host_present` in `driver/mm_drvr.c`. **164 bytes of `DRVR`**,
+measured, spent on every machine.
+
+*What it cannot catch, said so it is not mistaken for more:* a disk taken
+out and put back between two reads, same volume remounted, is
+indistinguishable from one that never moved — and that case is harmless,
+because it is the same disk.
+
+*And walking the VCB queue in driver context is legal* — it is a linked
+list in low memory, so reading it is pointer-chasing and not a File
+Manager call. `drvr_volume_on_drive` has done it since the eject work.
+What is NOT free is reaching low memory under `-Werror`: GCC reads every
+literal-address dereference as a subscript outside its object, `mac/` is
+given `-Wno-array-bounds` for it, and the driver was not — it compiled
+only because GCC left the one existing walk behind a call boundary it
+would not fold. A second walk inlined into Prime made it visible and the
+build stopped. The Makefile now states the exemption where it applies.
+
+*Symptom:* a mounted volume that lists correctly and reads another
+disk's blocks; a Finder reporting "minor repairs" then "damaged" on a
+disk that was sound minutes earlier.
+*Where:* `driver/mm_drvr.c`, `drvr_host_present`.
+
 ### An external file system serves the calls it chooses to
 
 On a volume Foreign File Access has mounted, `PBGetCatInfo` and `PBHOpen`

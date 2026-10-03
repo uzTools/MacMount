@@ -399,6 +399,66 @@ static void *ctl_pointer(const short *csParam)
     return (void *)(uintptr_t)v;
 }
 
+/*
+ * WHICH VOLUME IS ON A DRIVE, as a number that changes when the disk
+ * does.  The same low-memory queue drvr_volume_on_drive walks, and the
+ * same reason it is legal here: a queue of VCBs is a linked list in low
+ * memory, so reading one is not a File Manager call.
+ *
+ * 0 means no volume is on that drive at all -- the disk is out, or what
+ * is in it has not been mounted.  A caller that recorded a non-zero
+ * stamp treats 0 as "gone", because it is.
+ */
+static uint32_t drvr_host_stamp(short drive)
+{
+    /*
+     * The queue head read through a VOLATILE pointer to its low-memory
+     * address, and not through LMGetVCBQHdr.  Two reasons, and the
+     * second is why this does not look like drvr_volume_on_drive below:
+     * the File Manager changes this list under us, which is what
+     * volatile is for -- and `&LMGetVCBQHdr()` takes the address of a
+     * returned struct, which GCC reads as a subscript outside its
+     * object.  mac/ is given -Wno-array-bounds for exactly that and the
+     * driver deliberately is not (see the Makefile), so the driver says
+     * what it means instead of being excused.
+     *
+     * VCBQHdr is the QHdr at $0356; qFlags is two bytes, so qHead is at
+     * $0358.
+     */
+    VCB *v = *(VCB *volatile *)0x0358L;
+
+    for (; v != (VCB *)0; v = (VCB *)v->qLink) {
+        if (v->vcbDrvNum == drive)
+            return (uint32_t)v->vcbCrDate;
+    }
+    return 0;
+}
+
+/*
+ * HAS THE HOST DISK BEEN SWAPPED UNDER US?  Asked before a read rather
+ * than after it, because the answer decides whether the blocks about to
+ * be served belong to this image or to somebody else's disk.
+ *
+ * What it cannot catch is said here so it is not mistaken for more than
+ * it is: a disk taken out and put back between two reads, with the same
+ * volume remounted, is indistinguishable from one that never moved --
+ * and that case is harmless, because it IS the same disk.  What it
+ * catches is the one that matters: a DIFFERENT volume in the drive, or
+ * none.
+ */
+static Boolean drvr_host_present(MMMount *mnt)
+{
+    if (mnt->hostVolStamp == 0)
+        return true;                /* RAM-backed, or nothing recorded */
+    if (mnt->hostGone)
+        return false;               /* latched -- see the header       */
+    if (drvr_host_stamp(mnt->hostDriveNum) != mnt->hostVolStamp) {
+        mnt->hostGone = 1;
+        return false;
+    }
+    return true;
+}
+
 static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
 {
     int i;
@@ -912,6 +972,19 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     }
 #endif
 
+    /*
+     * AND THE HOST DISK, which is a different question from our own
+     * drive having something in it.  Unconditional, because it is not a
+     * property of the ejectable variant: any mount whose image file sits
+     * on removable media can have that medium swapped, and on a
+     * one-drive machine it will be.
+     */
+    if (!drvr_host_present(mnt)) {
+        mm_log_event(&st->log, "hostgone", mnt->driveNumber,
+                     (int32_t)mnt->hostDriveNum);
+        return (short)offLinErr;
+    }
+
     /* The Device Manager puts the trap word in ioTrap; the low byte
        distinguishes a read from a write. */
     writing = ((pb->ioParam.ioTrap & 0x00FF) == 0x03);
@@ -1142,6 +1215,10 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
     mnt->driveNumber    = spec->driveNumber;
     mnt->hostDrvrRefNum = spec->hostDrvrRefNum;
     mnt->hostDriveNum   = spec->hostDriveNum;
+    /* Taken here, in application context, while the disk the capture was
+       made from is by definition the one in the drive. */
+    mnt->hostVolStamp   = drvr_host_stamp(spec->hostDriveNum);
+    mnt->hostGone       = 0;
     mnt->hostBlockSize  = spec->hostBlockSize;
     mnt->hostBlockCount = spec->hostBlockCount;
     mnt->ramBase        = spec->ramBase;
