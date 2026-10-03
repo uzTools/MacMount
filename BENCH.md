@@ -264,10 +264,13 @@ Three boots. The drive is attached and Apple's software installed already.
 
 The argument's home: 140288 bytes is thirteen per cent of this machine.
 
-- [ ] **Write `dist/MacMount.dsk` to an 800K floppy** — double-density,
-      formatted 800K, because the Plus cannot read a 1.4 MB disk. Put
-      MMLog and one small image on it. **Read it back on the LC475 before
-      you carry it.**
+- [ ] **Write the MacMount floppy to an 800K disk** — the kit's
+      MacMount.image, in the 1-Floppies folder on the share.
+      Double-density, formatted 800K, because the Plus cannot read a
+      1.4 MB disk. It already holds both panels, MMLog, MMProbe and a
+      400K MFS image, so there is nothing to add. **Read it back on the
+      LC475 before you carry it.** *Not `dist/MacMount.dsk` — that is
+      the release floppy and carries the two panels alone.*
 - [ ] Boot System 6.0.8. Install the panel off that floppy — **take
       `MacMount with dragging`**, not the plain `MacMount`. The next step
       is the sender and it is not in the plain one.
