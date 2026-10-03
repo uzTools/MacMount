@@ -65,7 +65,8 @@ the panel or the driver, which is what keeps that knowingly on the bench.
 
 *Symptom:* a machine that stops dead on a mount somebody else's hook
 would have claimed, with nothing of yours running.
-*Where:* `mac/mm_extfs.S` here; `mac/cdfa_hook.S` in CD File Access.
+*Where:* `mac/mm_extfs.S` here; the hook file in **CD File Access**,
+whose 0.2 is the release that fixed it.
 
 ### Eject leaves a volume MOUNTED and offline; only Put Away unmounts it
 

@@ -1471,6 +1471,15 @@ Five things bite, and the sibling project paid for each one:
 - **The release notes are `dist/README.txt`, verbatim** — a download
   page, not a changelog. Re-read it before tagging, and check what it
   claims against `VERIFIED.md`: no physical Macintosh has ever run this.
+- **A RELEASE IS NOT FINISHED UNTIL THE INSTALLER'S PIN HAS MOVED.** The
+  UzTools Installer carries `MacMount.bin` and `MacMount-dragging.bin`
+  pinned by tag and sha256, so tagging here changes nothing there: it
+  goes on handing out the version it was pinned to, and the better the
+  fix the worse that is. So tag, then move the pin in that repository
+  and commit it, in the same sitting. The pin carries a TAG as well as a
+  digest and its `--update` writes only the digest — the tag is edited by
+  hand, and a digest that moved while the tag did not is a manifest lying
+  about which release it holds.
 - **This machine cannot see the release page.** Confirm the TAG with
   `git ls-remote --tags origin`, report that, and leave the page to
   somebody who can load it. Report a tag pushed, never a release
