@@ -320,6 +320,8 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
 	cmp $@ $(M68K_BUILD)/cdev_moved.bin \
 	    || (echo "FAIL: cdev is not position-independent" >&2; exit 1)
 	python3 tools/check_driver.py --code-resource $(M68K_BUILD)/cdev_at_0.elf
+	python3 tools/check_margin.py $(M68K_BUILD)/cdev_at_0.elf \
+	    --min $(CDEV_MARGIN_FLOOR)
 
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
@@ -389,6 +391,16 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 # exactly what this build is trying to produce; the ordinary build keeps
 # -Werror with no exemption, so a genuinely unused function is still
 # caught there.
+# HOW CLOSE THE PANEL MAY COME to the end of its PC-relative addressing
+# range before the build stops.  Not a budget -- a tripwire.  A cdev
+# addresses everything as a signed 16-bit displacement, 32767 is the
+# whole of it, and OPEN_ITEMS.md Sec 2.32 records a six-line helper that
+# took the margin from 1187 to 51: a link that SUCCEEDED and was one
+# edit from "relocation truncated to fit".  Nobody re-measures after a
+# change that small, so the build does it.  Raising this number is not
+# the fix; Sec 2.32 says what is.
+CDEV_MARGIN_FLOOR = 512
+
 NODRAG = $(M68K_BUILD)/nodrag
 
 $(NODRAG)/mm_drag.o: mac/mm_drag.c mac/mm_drag.h \
@@ -423,6 +435,8 @@ $(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) mac/cdev.ld
 	    || (echo "FAIL: the no-drag cdev is not position-independent" \
 	        >&2; exit 1)
 	python3 tools/check_driver.py --code-resource $(NODRAG)/cdev_at_0.elf
+	python3 tools/check_margin.py $(NODRAG)/cdev_at_0.elf \
+	    --min $(CDEV_MARGIN_FLOOR)
 
 # Rez runs in build/m68k, where $$read finds both binaries -- so the
 # variant's code resource is copied to the name mac/mm_cdev.r reads and

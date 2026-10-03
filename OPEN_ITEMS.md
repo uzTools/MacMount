@@ -536,14 +536,43 @@ Not heap, and not the resource's size: a `-mpcrel` code resource on a
 68000 addresses everything as a signed 16-bit displacement from the
 program counter, so what is scarce is how far any instruction is from
 what it names.  32767 is the whole of it.  `mac/cdev.ld` carries the
-arithmetic and the measuring recipe; the number today is **31731 used,
-1036 left**, and the resource is 71212 bytes.  It was 1909 when the
-MacsBug names came out, and what has been spent since is the expansion
-work — 48 bytes of it by the gathered set outliving its capture
-(`VERIFIED.md`, the segmented expansion) — and **12 bytes by
-double-clicking a row to mount it**, which is the whole of what that
-gesture cost because it ends in the function the Mount button already
-called.
+arithmetic and the reasoning.
+
+**THE BUILD MEASURES IT NOW, which is the change this entry most
+needed.**  `tools/check_margin.py` reads the displacement back out of
+the ENCODING — the extension word that actually holds it — and both cdev
+links run it against `CDEV_MARGIN_FLOOR`, 512 bytes in the `Makefile`.
+That exists because the two things that have gone wrong here were the
+MEASUREMENT and not the code: the `nm -n` subtraction below, which
+undercounted by 2940 bytes, and the helper below, which took the margin
+to 51 in a link that still succeeded.  Nobody re-measures after a
+six-line change unless it is free.  **Raising the floor is not the fix**
+and the failure message says so.
+
+*At 0.7.0, measured on both panels and IDENTICAL on each:* **31744
+used, 1023 left**, against resources of 77046 bytes plain and 81484
+with the sender.  The previously recorded pair was 1036 against a
+71212-byte resource, so the panel has grown about six kilobytes for
+thirteen bytes of margin — growth in places that span nothing is very
+nearly free, and that is the shape to aim for rather than a coincidence.
+
+**AND THE LONGEST SPAN HAS MOVED, which changes which lever applies.**
+It was `catalog_extents` in `mm_mac` reaching `mm_hfsplus_catalog_find`
+in the core's tail; that is now THIRD at 31046, with 1721 to spare.
+First is `say` in `mm_cdev` doing two `pea`s on the shared string
+constants in the rodata that follows `mm_macbinary_parse` — 31744 and
+31740, four bytes apart, the two operands of one `_DrawString` pair.
+So the binding constraint is the PANEL reaching its own text, forwards,
+and not the platform layer reaching the parsers.  A fix that shortens
+the core's tail now buys nothing; what would buy something is fewer
+bytes between `mm_cdev` and the rodata, or a `say` that does not name
+two constants from there.
+
+What was spent before this measurement is the expansion work — 48 bytes
+of it by the gathered set outliving its capture (`VERIFIED.md`, the
+segmented expansion) — and **12 bytes by double-clicking a row to mount
+it**, which is the whole of what that gesture cost because it ends in
+the function the Mount button already called.
 
 **IT WAS 283, AND WHAT BOUGHT THE REST WAS NOT A LAYOUT.**  Retro68
 puts a MacsBug name after every function it compiles, INTERLEAVED with
