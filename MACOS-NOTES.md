@@ -33,6 +33,40 @@ and return to it.
 *Symptom:* a hung Macintosh with nothing on the screen.
 *Where:* `driver/mm_drvr_header.S`.
 
+### Chaining a `ToExtFS` hook with `jsr` can hang the machine
+
+`ToExtFS` ($03F2) holds **one address and not a chain**, so a hook that
+declines has to hand the call to whoever was there before it. Doing that
+with a `jsr` puts **a return address on the stack the File Manager did
+not put there**, and the next hook is entered one long deeper than it was
+written for.
+
+**Measured, on an LC475 under 7.6.1, by the sibling it happened to.**
+`CD File Access` chained with a `jsr`; an AppleShare mount hung the
+machine dead, needing the power switch. Seven boots narrowed it — it hung
+with Apple's package present and absent, with no `_HFSDispatch` patch,
+and with a hook that **answered nothing at all**, which is what finally
+said no code of its own was involved. Changing the one instruction to
+`jmp` fixed it: the next hook is entered with the stack exactly as the
+File Manager left it.
+
+*The occupant was legitimate and the address looked wrong.* It read
+`$00BCE9C4` with the system heap ending at 3948800 — outside every heap,
+because an extension had taken the memory by **lowering `BufPtr`**, which
+is how resident code gets space more permanent than the system heap.
+Refusing to chain to it on those grounds was tried and answered
+`extFSErr` to a mount that hook would have claimed.
+
+**So: `jmp` to decline, and `jsr` only if you need the result** — and if
+you need it, know that you are the hazard above. MacMount's own
+`mm_extfs.S` chains with `jsr` deliberately, because it scores what the
+chained hook answered; it is linked into **MMProbe alone** and never into
+the panel or the driver, which is what keeps that knowingly on the bench.
+
+*Symptom:* a machine that stops dead on a mount somebody else's hook
+would have claimed, with nothing of yours running.
+*Where:* `mac/mm_extfs.S` here; `mac/cdfa_hook.S` in CD File Access.
+
 ### Eject leaves a volume MOUNTED and offline; only Put Away unmounts it
 
 Ejecting a disk does not unmount it. The VCB stays in the VCB queue, the

@@ -188,8 +188,13 @@ Three boots. The drive is attached and Apple's software installed already.
 - [ ] Put **CD File Access** in Extensions and **move Apple's four out**:
       Foreign File Access, ISO 9660, High Sierra, Audio CD Access. Move,
       do not delete.
-- [ ] **DO NOT INSTALL CD FILE ACCESS ON THIS MACHINE.** An AppleShare
-      mount hangs it — with Apple's four present and with them removed,
+- [x] **The AppleShare hang is FIXED** (2026-10-03). It was CD File
+      Access chaining its `ToExtFS` decline with a `jsr` instead of a
+      `jmp`, putting a return address on the stack the File Manager had
+      not put there; `MACOS-NOTES.md` has it as a platform fact. **Boot C
+      is unblocked.** What follows is the history, kept because the
+      bisection is the useful part:
+      An AppleShare mount hung it — with Apple's four present and with them removed,
       and with a build whose hook answers **nothing at all**, so no code
       of CD File Access's need run for it to happen. Four boots bisected
       it on 2026-10-02. The likely cause is structural: **MMProbe reports
