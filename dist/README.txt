@@ -1,4 +1,4 @@
-MacMount 0.6.3
+MacMount 0.7.0
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
@@ -6,27 +6,34 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One program, the same on every machine from a
 Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
-WHAT CHANGED IN 0.6.3
+WHAT CHANGED IN 0.7.0
 
-The driver is 0.6.2's, byte for byte. The control panel is not: three
-changes had landed since 0.6.2 without a download carrying them, and
-this is the first one that does.
+A REAL MACINTOSH HAS RUN IT. Every version before this one was verified
+on emulators and said so. An LC475 under System 7.6.1 has now mounted
+images off this panel, drawn its icon, filled all eight mount slots,
+and found four things no emulator had -- three of which are fixed here.
 
-  Double-clicking a row in the list mounts it, which is what the Mount
-  button under the list already did.
+  A single click on a row that was already selected flashed it white.
+  The click changed nothing, so the panel now redraws nothing.
 
-  The list stops leaving boxes behind. Scrolling or reselecting could
-  leave the frame of an old row on the screen, because the item the
-  panel draws the list into is never erased for it.
+  Clicking between rows left a dark border behind on the row you left.
+  The panel was inverting a rectangle larger than the one the Dialog
+  Manager redraws, and the difference stayed on the screen.
 
-  And a mount that could not read back the volume's lock state said the
-  opposite of the truth: it announced a volume mounted WRITABLE, about a
-  volume that is read-only like every volume this program mounts. It now
-  says the check did not run. The ordinary mount is silent, as before.
+  The log stops flooding. A real 7.6.1 Finder asks this driver the same
+  question over and over -- something no emulated Finder here does --
+  and the ring filled with one repeated line, pushing out everything
+  worth reading. Identical consecutive events are now counted and
+  reported as a count.
 
-The rest of this release is the WRAPPER each download arrives in, and
-both of its faults were things you would have seen rather than things
-the program did.
+  And MMProbe can be quit. It ended its report with a loop that no
+  click or key would leave, so the only way out was the power switch.
+  It now says so and waits for the mouse.
+
+The fourth is not fixed and is not a fault: a volume this program mounts
+cannot be ejected from the Finder's Eject Disk item, which is greyed.
+Dragging it to the Trash works and asks you to confirm first. The panel's
+own Unmount button is the one to trust. There is more on this below.
 
 The panel carries its own icon now. Everything the Finder needs to draw
 it has been inside the file all along and the file never told the Finder
@@ -150,9 +157,11 @@ Apple's three. Installing it MOVES
 Apple's three into "Extensions (Disabled)" in your System Folder, because
 only one translator can be in front at a time and Apple's would win.
 It moves them; it does not delete them, and the same row's button then
-says Put Back. It is a BETA, it has run under emulation only, and
-Apple's is the mature one: on a machine with plenty of memory there is
-no reason to change. What it buys is 137K of system heap on a System 6
+says Put Back. It is a BETA, and Apple's is the mature one: on a machine
+with plenty of memory there is no reason to change. It has run on the
+same LC475, where it mounted discs and an AppleShare share -- the second
+of those only after a hang was found there and fixed, so take the
+version dated with this one and not an older copy. What it buys is 137K of system heap on a System 6
 machine -- about an eighth of a 1 MB Macintosh, taken at startup whether
 or not you ever insert a disc.
 
@@ -164,11 +173,16 @@ shipped an MFS module for anything to be moved aside for.
 
 BEFORE YOU COMMIT A FLOPPY TO IT
 
-Verified on emulators only: System 4.1 on a Macintosh Plus with 512 KB
--- the smallest machine this runs on -- and 6.0.8, 7.0.1 and 7.5.3 on
-the same Plus under Mini vMac, Mac OS 8.1 on a Quadra 650 under
-Basilisk II, and Mac OS 9.2.2 on a Power Macintosh G4 under QEMU. NO
-PHYSICAL MACINTOSH HAS EVER RUN IT.
+ONE PHYSICAL MACINTOSH HAS RUN IT: an LC475 with 12 MB under System
+7.6.1, which mounted images, unmounted them, drew the icon, and held
+eight volumes on the desktop at once.
+
+The rest is emulators, and they are most of the range: System 4.1 on a
+Macintosh Plus with 512 KB -- the smallest machine this runs on -- and
+6.0.8, 7.0.1 and 7.5.3 on the same Plus under Mini vMac, Mac OS 8.1 on
+a Quadra 650 under Basilisk II, and Mac OS 9.2.2 on a Power Macintosh
+G4 under QEMU. SO THE MACHINE THIS PROGRAM IS DESIGNED FOR -- a
+Macintosh Plus running System 6 -- HAS STILL NEVER RUN IT.
 
 Expanding a compressed image was run on System 6.0.8 at 1 MB, where it
 writes a file, and on System 7.0.1 at 4 MB, where it fits in memory.
