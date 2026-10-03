@@ -281,6 +281,19 @@ or a second floppy drive on the back port. Everything on one 800K floppy
 does not fit — a System Folder plus the 77 KB panel plus a 400 KB image
 is over the disk.
 
+**AND WITH ONE DRIVE IT IS NOT MERELY AWKWARD, IT IS IMPOSSIBLE.**
+Measured in emulation against Apple's own System Tools 6.0.8 floppy
+(`VERIFIED.md`, `tools/vmac/swapcount.py`): with the Control Panel open,
+Standard File's Drive button is grey, Eject is the only way to another
+disk, and ejecting the boot floppy makes System 6 put up **"Please insert
+the disk: System Tools"** and refuse every other disk until it is given
+back. Standard File never gets to show the second floppy. Nothing of
+ours runs during that stall and no panel could fix it.
+
+**So do not plan Session 2 around two floppies.** Get a second drive on
+the back port or a SCSI disk first; without one, the load and mount steps
+below cannot be reached on this machine.
+
 *And a floppy written on the LC475 may not read on the Plus at all*,
 which cost the same evening: the Plus initialised a disk, read back a
 file it wrote itself, and then could not read one small file the LC475

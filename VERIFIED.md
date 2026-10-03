@@ -6609,6 +6609,51 @@ so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
 
+## One drive, measured: a second floppy cannot be reached from Standard File
+
+*Mini vMac, Macintosh Plus, 1 MB, booted from Apple's own `System
+Tools.image` for System 6.0.8 (md5 `de65a718…`) with the Installer and
+its script removed and `MacMount with dragging` in the System Folder —
+the bench's disk, rebuilt. `tools/vmac/swapcount.py`, 2026-10-03.*
+
+**Every other run in this harness hands Mini vMac all its disks at
+once**, so the emulated machine has as many DRIVES as images and nothing
+is ever swapped. That is why none of this had been seen. `swapcount.py`
+boots ONE disk and puts the other in only when the machine asks, which is
+what a person at the bench does — and counts by polling `/proc/<pid>/fd`,
+because Mini vMac holds a descriptor per inserted image, so the drive
+state is readable exactly rather than guessed off a dialog.
+
+```
+Control Panel open, MacMount selected, Load Image -> Standard File
+  Drive button  GREY            one drive, so Eject is the only way out
+  click Eject   -> no disk      "Please insert the disk: System Tools"
+  drop disk B   -> REFUSED      the machine takes no other disk
+  drop A back   -> accepted     the machine resumes
+  drop disk B   -> accepted     ...but now there are TWO drives
+```
+
+**The finding: ejecting the boot floppy while the Control Panel is open
+is not a swap, it is a stall.** System 6 wants the volume its System file
+is on back at once and will accept nothing else, so Standard File never
+gets to show the other disk. The run only proceeded because Mini vMac
+then had two drives — a configuration the bench machine does not have and
+cannot be given.
+
+*So on a one-drive Macintosh Plus, an image on a SECOND floppy cannot be
+loaded through Standard File at all.* Not a defect of this program —
+nothing of ours runs during that stall — and not something a better panel
+could fix. What it bounds is `BENCH.md`: the image has to be on the boot
+volume, and a System Folder plus the 77 KB panel plus a 400 KB image does
+not fit on 800 KB. A second drive or a hard disk is the only way Session
+2's load-and-mount steps can happen.
+
+*And the Apple menu is not where the harness thinks.* Apple's System
+Tools 6.0.8 ships two desk accessories — Chooser and Control Panel — so
+Control Panel sits at y 73, where the harness's stock volume puts it at
+106. `--cp-y` exists for that, and it is a reminder that a volume this
+project builds is not the volume a user boots.
+
 ## The Plus at 1 MB under 6.0.8 mounts and runs MMLog — in EMULATION, and the bench disagreed
 
 *Mini vMac, Macintosh Plus, 1 MB, System 6.0.8, `mfs_400k.img` hosted on
