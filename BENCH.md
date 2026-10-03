@@ -197,18 +197,42 @@ Three boots. The drive is attached and Apple's software installed already.
       An AppleShare mount hung it — with Apple's four present and with them removed,
       and with a build whose hook answers **nothing at all**, so no code
       of CD File Access's need run for it to happen. Four boots bisected
-      it on 2026-10-02. The likely cause is structural: **MMProbe reports
-      `FSM version 294` here**, and on a machine with a File System
-      Manager it is FSM's dispatcher that owns `ToExtFS` — so CD File
-      Access displaces the system's own router. That is a design change
-      (`InstallFS` rather than the hook), not a patch, and it is CD File
-      Access's `SPEC.md`.
-      **The confirmation costs nothing and should be taken before
-      anything else here:** boot WITHOUT the extension and run `CDFA
-      Report`, which reads `ToExtFS` and says what is in it.
-      *This blocks Boot C on this machine.* **MacMount is unaffected** —
-      it installs no external file system at all.
-- [ ] **DO NOT SKIP THE MOVE.** It does not fail silently. Tried on
+      it on 2026-10-02.
+- [x] **AND THE HOOK IS NOT CD FILE ACCESS'S DOOR ON THIS MACHINE ANY
+      MORE** (2026-10-03, same day, later). That program now registers
+      with the File System Manager where there is one and does not write
+      `ToExtFS` at all, chosen by `Gestalt('fsm ')` — which answers 294
+      here. So on the LC475 it takes the other door, and the hang the
+      bullet above describes has nothing left to happen through.
+      **It is a prediction until this bench says otherwise**, and the
+      reading that settles it is one line of `CDFA Report`: `door` says
+      `2  FSM, ToExtFS untouched`, and `ToExtFS` beside it should hold
+      whatever it held with nothing of ours installed — `$00BCE9C4`.
+      *Two guesses in the bullet above were measured and are wrong, and
+      they are corrected here rather than deleted because the next
+      session will otherwise make them again.* **FSM's dispatcher does
+      NOT own `ToExtFS`:** on a bare System 7.5.3 with an FSM answering
+      292, the hook holds −1, and what holds it on a machine with Apple's
+      CD package is Apple's CD package. And the design change was made
+      for the other reason — one address and no chain means standing
+      there makes you liable for whoever else is behind it — rather than
+      because FSM was the occupant.
+      *MacMount is unaffected* and never was — it installs no external
+      file system at all.
+- [ ] **DO NOT SKIP THE MOVE, AND REGISTERING WITH FSM DID NOT CHANGE
+      THAT.** It was the obvious hope — two translators, routed by file
+      system ID, nobody displaced — and it is measured false: with CD
+      File Access registered as an FSM component and Apple's package
+      left in Extensions, **`ToExtFS` is asked first and FSM is never
+      reached.** Ours came back installed, enabled, listed by FSM, and
+      asked precisely nothing; Apple's mounted the disc. System 7.5.3
+      under emulation, one run apart from the run where the move was
+      made and ours mounted it.
+      *The direction of that is the right way round* — a machine that
+      gains Apple's package falls back to the mature implementation
+      rather than to a young one — but it means this step stands exactly
+      as written, on every System.
+- [ ] **It does not fail silently.** Tried on
       2026-10-02 with Apple's four left in place:
       the machine booted, AppleShare connected to the NAS and listed its
       shares, and **the moment the volume would have appeared on the
