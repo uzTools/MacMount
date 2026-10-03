@@ -6633,20 +6633,30 @@ Control Panel open, MacMount selected, Load Image -> Standard File
   drop disk B   -> accepted     ...but now there are TWO drives
 ```
 
+**AND THE SAME HAPPENS BY THE ROUTE THE BENCH ACTUALLY TOOK**, which
+was not Standard File at all: leave the panel open, bring the Finder
+forward, File ▸ Eject (System 6 keeps Eject in the FILE menu — Special
+has Erase Disk and no eject), then drag the image off the other floppy.
+The boot disk comes out and the same dialog arrives, and the image
+floppy is refused exactly as before. Two different routes, one
+behaviour.
+
 **The finding: ejecting the boot floppy while the Control Panel is open
 is not a swap, it is a stall.** System 6 wants the volume its System file
-is on back at once and will accept nothing else, so Standard File never
-gets to show the other disk. The run only proceeded because Mini vMac
-then had two drives — a configuration the bench machine does not have and
-cannot be given.
+is on back at once and will accept nothing else. On real hardware that
+means the wrong disk goes in, comes straight back out, and the question
+is asked again — which is what the bench experienced as "a lot of back
+and forth". The run only proceeded by giving System Tools back, after
+which Mini vMac had TWO drives: a configuration the bench machine does
+not have and cannot be given.
 
-*So on a one-drive Macintosh Plus, an image on a SECOND floppy cannot be
-loaded through Standard File at all.* Not a defect of this program —
-nothing of ours runs during that stall — and not something a better panel
-could fix. What it bounds is `BENCH.md`: the image has to be on the boot
-volume, and a System Folder plus the 77 KB panel plus a 400 KB image does
-not fit on 800 KB. A second drive or a hard disk is the only way Session
-2's load-and-mount steps can happen.
+*It is not impossible and this file must not say it is — the bench got
+through it and mounted.* What it is, is expensive: every attempt costs
+repeated swapping, and nothing of ours runs during any of it. What it
+bounds is `BENCH.md`: the image wants to be on the boot volume, and a
+System Folder plus the 77 KB panel plus a 400 KB image does not fit on
+800 KB. A second drive or a hard disk is what turns Session 2 back into
+a sequence a person can run.
 
 *And the Apple menu is not where the harness thinks.* Apple's System
 Tools 6.0.8 ships two desk accessories — Chooser and Control Panel — so

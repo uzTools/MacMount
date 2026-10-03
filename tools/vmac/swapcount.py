@@ -32,7 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from run import Display                                   # noqa: E402
-from panel import Mac, CONTROL_PANEL_Y, LOAD_BTN, MOUNT_BTN, DRIVE_BTN, sf_row  # noqa: E402
+from panel import (Mac, CONTROL_PANEL_Y, LOAD_BTN, MOUNT_BTN, DRIVE_BTN,
+                   SPECIAL_MENU, DROP_TARGET, sf_row)  # noqa: E402
 from hfsvol import make_volume                            # noqa: E402
 from insert import drop_file                              # noqa: E402
 
@@ -143,6 +144,17 @@ def main():
     ap.add_argument("--eject", type=lambda s: tuple(int(v) for v in s.split(",")),
                     default=(357, 155),
                     help="Standard File's Eject button")
+    ap.add_argument("--drag", action="store_true",
+                    help="the bench's path: eject from the Finder with the "
+                         "panel open, then drag the image onto it")
+    ap.add_argument("--disk-icon",
+                    type=lambda s: tuple(int(v) for v in s.split(",")),
+                    default=(478, 50), help="the boot disk's desktop icon")
+    ap.add_argument("--file-menu",
+                    type=lambda s: tuple(int(v) for v in s.split(",")),
+                    default=(60, 10), help="the Finder's File menu")
+    ap.add_argument("--eject-item", type=int, default=68,
+                    help="y of Eject Disk in the Special menu")
     ap.add_argument("--cp-y", type=int, default=106,
                     help="where Control Panel sits in THIS disk's Apple "
                          "menu; the stock harness volume is not this one")
@@ -203,6 +215,39 @@ def main():
         # selected because it is first; this disk has two cdevs on it.
         mac.click(*args.cdev)
         step("04-macmount-selected", 4.0)
+
+        if args.drag:
+            # THE PATH THE BENCH ACTUALLY TOOK.  Not Standard File: the
+            # panel is left open, the Finder is brought forward, the boot
+            # floppy is ejected from the FINDER, the image floppy goes in,
+            # and the file is dragged onto the panel's window.  Whether
+            # System 6 stalls here the way it does inside Standard File is
+            # the question, and it is a different question.
+            mac.click(300, 200)                 # the desktop, behind the DA
+            step("05-finder-forward", 2.0)
+            mac.click(*args.disk_icon)          # select System Tools
+            step("06-disk-selected", 2.0)
+            # System 6 keeps Eject in the FILE menu; Special has Erase
+            # Disk and no eject at all.  Photographed, not assumed.
+            mac.press(*args.file_menu)
+            mac.move(args.file_menu[0], args.file_menu[1] + 20)
+            time.sleep(1.5)
+            mac.shot("07-file-menu", settle=0, park=False)
+            mac.release(args.file_menu[0], args.eject_item)
+            time.sleep(4.0)
+            drives.poll("Finder eject")
+            print("swapcount: after the Finder's Eject Disk, inserted: %s"
+                  % (", ".join(sorted(drives.last)) or "nothing"))
+            mac.shot("08-after-finder-eject", settle=0)
+
+            took = drop_file(dpy.env(), dpy.window(), os.path.abspath(diskB),
+                             seconds=12.0)
+            print("swapcount: dropped the image floppy: %s" % took)
+            step("09-image-floppy-in", 8.0)
+            print("swapcount: %d swap(s)" % drives.swaps())
+            for kind, name, when in drives.events:
+                print("swapcount:   %-6s %-20s %s" % (kind, name, when))
+            return
 
         # Load Image, which puts up Standard File on the BOOT disk --
         # the only one in the machine.
