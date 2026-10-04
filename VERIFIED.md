@@ -6664,6 +6664,24 @@ this emulator it never does: no descriptor ever appears for the second
 image. On real hardware the wrong disk goes in and comes straight back
 out, and the bench got through it.
 
+**BASILISK II DOES BOOT SYSTEM 6.0.8 FROM A FLOPPY**, which answers
+"can another emulator do this" with a yes. It has a single `--floppy`,
+so one drive is the configuration rather than an accident. `modelid 14`
+is refused by the floppy's own System — "System 6.0.8 does not work on
+this model" — and `modelid 5`, a Mac IIci, is accepted; it then stops on
+"This Macintosh is set for 32-bit addressing", offering 24-Bit and
+Restart. **Those are the floppy's System's own dialogs**, so it is
+genuinely running from the floppy.
+
+*What has not worked is the CLICK.* The Mac cursor stays where it
+started however the host pointer is moved — display sized to the
+emulated screen so root coordinates are Mac coordinates, separate
+mousedown and mouseup, motion events first, `windowactivate` and
+`windowfocus` — and the technique is `quadra.py`'s, which delivers input
+in its own runs. Unresolved, and it is an input question rather than an
+emulator one. `tools/bii/swapfloppy.py` carries where it got to and what
+to try next.
+
 **PCE IS THE INSTRUMENT THAT COULD SETTLE IT, and how far it got is
 written down so the next session does not start over.** `pce-macplus`
 0.2.2 emulates a Plus with a configurable number of drives and a real
