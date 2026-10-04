@@ -175,10 +175,10 @@ BEFORE YOU COMMIT A FLOPPY TO IT
 
 TWO PHYSICAL MACINTOSHES HAVE RUN IT. An LC475 with 12 MB under System
 7.6.1 mounted images, unmounted them, drew the icon, and held eight
-volumes on the desktop at once. And a Macintosh Plus with 1 MB under
-System 6.0.8, booted from a floppy, opened the panel from the Control
-Panel and put up its file dialog -- the machine this program is designed
-for, running it for the first time.
+volumes on the desktop at once. And a Macintosh Plus under System 6.0.8,
+booted from a floppy, opened the panel from the Control Panel and put up
+its file dialog -- the machine this program is designed for, running it
+for the first time.
 
 THAT PLUS HAS NOT MOUNTED ANYTHING YET. Its floppy drive failed before
 the session got that far, so on the primary target the panel is known to

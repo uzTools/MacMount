@@ -6611,15 +6611,22 @@ the Desktop file has never heard of either name.
 
 ## The primary target runs the panel — a real Macintosh Plus, System 6.0.8
 
-*Macintosh Plus, 1 MB, System 6.0.8 booted from Apple's System Tools
+*Macintosh Plus, **4 MB**, System 6.0.8 booted from Apple's System Tools
 floppy, `MacMount with dragging` in its System Folder, 2026-10-04.
 Reported from the bench.*
+
+*The RAM is stated because this file got it wrong first.* It said 1 MB,
+which nobody had measured or reported — it was taken from `BENCH.md`'s
+plan for Session 2 and written down as though it were a reading. The
+machine has 4 MB; its 1 MB SIMMs are in the post. **So nothing here
+touches the memory pressure Session 2 is for**, and the heap figures that
+session wants are still unmeasured on metal.
 
 **The machine this program is designed for has run it.** The panel was
 installed in the System Folder of the boot floppy, the Control Panel desk
 accessory opened it, and **Load Image put up Standard File** — so the
-`cdev` loads, draws, and answers a click on a 68000 at 1 MB under the
-System it was written for. Every claim about the Plus before this came
+`cdev` loads, draws, and answers a click on a 68000 under the System it
+was written for. Every claim about the Plus before this came
 from Mini vMac.
 
 **AND NOTHING PAST THAT IS KNOWN FROM METAL.** The drive's cog failed
