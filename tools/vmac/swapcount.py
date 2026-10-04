@@ -151,6 +151,9 @@ def main():
                          "changes which disk it reads")
     ap.add_argument("--trace", default="",
                     help="strace the emulator into this file and decode it")
+    ap.add_argument("--single", action="store_true",
+                    help="one floppy holding the System, the panel AND the "
+                         "image: the configuration with nothing to swap")
     ap.add_argument("--row", type=int, default=1,
                     help="Standard File row the image is on")
     ap.add_argument("--open-btn",
@@ -201,7 +204,7 @@ def main():
     try:
         # ONE disk on the command line.  That is the whole point.
         cmd = [emu, "-r", rom, os.path.abspath(bootA)]
-        if args.pattern:
+        if args.pattern and not args.single:
             cmd.append(os.path.abspath(diskB))
         if args.trace:
             cmd = ["strace", "-f", "-tt", "-o", args.trace, "-e",
@@ -239,9 +242,10 @@ def main():
             step("04-macmount", 4.0)
             mac.click(*LOAD_BTN["6"])
             step("05-standard-file", 3.0)
-            # Two drives, so Drive is live and there is no Eject dance.
-            mac.click(*DRIVE_BTN["6"])
-            step("06-other-drive", 3.0)
+            if not args.single:
+                # Two drives, so Drive is live and there is no Eject dance.
+                mac.click(*DRIVE_BTN["6"])
+                step("06-other-drive", 3.0)
             mac.click(*sf_row("6", args.row))
             step("07-image-chosen", 2.0)
             mac.click(*args.open_btn)

@@ -304,9 +304,15 @@ sentence that used to be here, about a one-drive Mac, is gone.
 
 *It is not impossible — the bench got through it* — but every attempt
 costs repeated swapping, which is what "a lot of back and forth" was.
-**So do not plan Session 2 around two floppies.** A second drive on the
-back port or a SCSI disk turns the whole sequence back into one a person
-can run.
+
+**THE FLOPPY TO CARRY IS ONE DISK WITH EVERYTHING ON IT.** Measured:
+System, panel and image on separate floppies is **six swaps** to load and
+mount; all three on ONE floppy is **zero** (`VERIFIED.md`). A stripped
+6.0.8 System Folder — System, Finder, the panel, and nothing else —
+leaves about 200 KB on an 800 KB disk, so the image has to be small: the
+400 KB MFS fixture does not fit and a 184 KB one does. Build that disk
+before the next session on a one-drive machine; a second drive or a SCSI
+disk is what lifts the size limit.
 
 *And a floppy written on the LC475 may not read on the Plus at all*,
 which cost the same evening: the Plus initialised a disk, read back a

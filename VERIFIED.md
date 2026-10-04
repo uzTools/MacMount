@@ -6609,6 +6609,62 @@ so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
 
+## One floppy, zero swaps — and why two floppies cost six
+
+*`tools/vmac/swapcount.py --pattern`, Macintosh Plus, 1 MB, System 6.0.8,
+2026-10-04.*
+
+```
+System + panel on one floppy, image on another    7 runs,  6 SWAPS, 267 accesses
+System + panel + a 184 KB image on ONE floppy     1 run,   0 SWAPS, 166 accesses
+```
+
+Both mount. The second needs nothing swapped at all, and it fits: a
+stripped 6.0.8 System Folder (System, Finder, the panel) leaves about
+200 KB on an 800 KB floppy, which is an image if the image is small. The
+400 KB MFS fixture does not fit; a 184 KB one built by overriding
+`MFS_ALLOC_COUNT` does. **That is the configuration to put on a bench
+floppy for a one-drive machine**, and it is the only one measured to
+cost nothing.
+
+**WHY THE SWAP BACK HAPPENS, which is the part that is not obvious.** The
+expectation is reasonable: the panel is open, the image's floppy is in
+the drive, so the mount should need no other disk. The trace says
+otherwise, and names the file:
+
+```
+--- IMAGE  --- Load: the image's catalog written, its data read
+--- SYSTEM --- blk 40  Desktop/rsrc
+               blk 48  MacMount with dragging/rsrc   <- the panel's own code
+               blk 56  MacMount with dragging/rsrc
+               blk 1104 System/rsrc
+--- IMAGE  --- Mount: the image read again
+--- SYSTEM --- blk 368 Finder/rsrc, blk 936 System/rsrc
+```
+
+**The panel is not resident.** Blocks 48 and 56 are fork bytes 3072 and
+7168 of `MacMount with dragging`, inside its 71368-byte `cdev` code
+resource, and they are read again between Load and Mount. So the return
+to the image disk is not the panel choosing to re-read it — it is the
+panel itself being fetched back, and the Mount is work it had not
+finished. The `cdev` is declared `locked`, so this is not a purge we
+permit; the Control Panel desk accessory hosts many panels in a small
+heap and drops the code between messages. Nothing declared in
+`mac/mm_cdev.r` changes it.
+
+*Which was tested rather than assumed.* Every runtime resource the panel
+owns — five `DITL`, three `ALRT`, `DLOG`, `CNTL`, `nrct`, `mach`, 737
+bytes — was made `preload` and non-purgeable, the attribute bits
+verified in the built fork, and the run repeated. **267 accesses became
+267, six swaps stayed six**, and the resource map went from 7 reads to 6.
+The change was reverted: it bought one disk access in 267 for 737 bytes
+of the panel's heap. The six map reads are the resource FILE being
+opened and closed, which no attribute of ours touches.
+
+*The remaining swap that IS ours* is decision 40's: `Mount` captures
+again what `Load` captured, deliberately, because the file may have
+moved. On one drive that is a whole swap pair. On one floppy it is free.
+
 ## Both floppies in at once: six swaps to load and mount one image
 
 *`tools/vmac/swapcount.py --pattern`, Macintosh Plus, 1 MB, System 6.0.8
