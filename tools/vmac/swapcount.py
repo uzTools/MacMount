@@ -36,6 +36,7 @@ from panel import (Mac, CONTROL_PANEL_Y, LOAD_BTN, MOUNT_BTN, DRIVE_BTN,
                    SPECIAL_MENU, DROP_TARGET, sf_row)  # noqa: E402
 from hfsvol import make_volume                            # noqa: E402
 from insert import drop_file                              # noqa: E402
+from diskwatch import decode                              # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 VMAC_HOME = os.path.join(ROOT, "vmac")
@@ -144,6 +145,17 @@ def main():
     ap.add_argument("--eject", type=lambda s: tuple(int(v) for v in s.split(",")),
                     default=(357, 155),
                     help="Standard File's Eject button")
+    ap.add_argument("--pattern", action="store_true",
+                    help="both floppies in at once, load and mount from "
+                         "the second, and count how often the machine "
+                         "changes which disk it reads")
+    ap.add_argument("--trace", default="",
+                    help="strace the emulator into this file and decode it")
+    ap.add_argument("--row", type=int, default=1,
+                    help="Standard File row the image is on")
+    ap.add_argument("--open-btn",
+                    type=lambda s: tuple(int(v) for v in s.split(",")),
+                    default=(357, 227))
     ap.add_argument("--bare", action="store_true",
                     help="the control: eject the boot floppy with nothing "
                          "of ours open at all")
@@ -188,8 +200,14 @@ def main():
     dpy = Display()
     try:
         # ONE disk on the command line.  That is the whole point.
-        proc = subprocess.Popen([emu, "-r", rom, os.path.abspath(bootA)],
-                                env=dpy.env(), stdout=subprocess.DEVNULL,
+        cmd = [emu, "-r", rom, os.path.abspath(bootA)]
+        if args.pattern:
+            cmd.append(os.path.abspath(diskB))
+        if args.trace:
+            cmd = ["strace", "-f", "-tt", "-o", args.trace, "-e",
+                   "trace=openat,close,lseek,read,write"] + cmd
+        proc = subprocess.Popen(cmd, env=dpy.env(),
+                                stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL)
         drives = Drives(proc.pid, [bootA, diskB])
         mac = Mac(dpy, args.work, "swap")
@@ -203,6 +221,34 @@ def main():
 
         time.sleep(26)                      # boot, and the Finder settling
         step("01-desktop", 0)
+
+        if args.pattern:
+            # BOTH FLOPPIES IN AT ONCE, which Mini vMac can do and a Plus
+            # cannot -- and it does not matter.  The I/O a load and mount
+            # provokes is the same work whether the disks are in two
+            # drives or one, so every time the machine changes which disk
+            # it is reading, a one-drive user has to swap.  Counting those
+            # changes is the swap count that could not be measured by
+            # swapping.
+            mac.press(14, 10)
+            mac.move(20, 40)
+            time.sleep(1.5)
+            mac.release(60, args.cp_y)
+            step("03-control-panel", 5.0)
+            mac.click(*args.cdev)
+            step("04-macmount", 4.0)
+            mac.click(*LOAD_BTN["6"])
+            step("05-standard-file", 3.0)
+            # Two drives, so Drive is live and there is no Eject dance.
+            mac.click(*DRIVE_BTN["6"])
+            step("06-other-drive", 3.0)
+            mac.click(*sf_row("6", args.row))
+            step("07-image-chosen", 2.0)
+            mac.click(*args.open_btn)
+            step("08-loaded", 5.0)
+            mac.click(*MOUNT_BTN["6"])
+            step("09-mounted", 8.0)
+            return
 
         if args.bare:
             # THE CONTROL: no Control Panel, no panel, nothing of ours
@@ -322,6 +368,32 @@ def main():
         except Exception:
             pass
         dpy.close()
+        report_trace(args, bootA, diskB)
+
+
+def report_trace(args, bootA, diskB):
+    if args.trace and os.path.exists(args.trace):
+        images = {os.path.realpath(bootA): "SYSTEM",
+                  os.path.realpath(diskB): "IMAGE "}
+        ev = decode(args.trace, images)
+        print("\nswapcount: %d accesses across both floppies" % len(ev))
+
+        # EVERY CHANGE OF DISK IS A SWAP on a machine with one drive.
+        # The disks being in two drives here changes nothing about the
+        # work: the same blocks are read in the same order either way.
+        runs = []
+        for when, img, kind, at, n in ev:
+            if not runs or runs[-1][0] != img:
+                runs.append([img, 0, when, when, 0])
+            runs[-1][1] += 1
+            runs[-1][3] = when
+            if kind == "write":
+                runs[-1][4] += 1
+        print("swapcount: %d runs, so %d SWAPS on one drive\n"
+              % (len(runs), max(0, len(runs) - 1)))
+        for img, n, first, last, w in runs:
+            print("  %s  %4d access(es)%s  %s .. %s"
+                  % (img, n, " %d wr" % w if w else "      ", first, last))
 
 
 if __name__ == "__main__":

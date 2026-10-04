@@ -6609,6 +6609,55 @@ so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
 
+## Both floppies in at once: six swaps to load and mount one image
+
+*`tools/vmac/swapcount.py --pattern`, Macintosh Plus, 1 MB, System 6.0.8
+off Apple's System Tools floppy with the panel in its System Folder, the
+image on a second floppy, 2026-10-04. The method is the maintainer's.*
+
+**Mini vMac cannot model one drive — so give it two, and count the I/O
+instead.** The work a load and a mount provoke is the same blocks in the
+same order whether the disks sit in two drives or one; what changes is
+only that on one drive every change of disk is a SWAP. So both floppies
+go in, nothing is ever swapped, and the trace is read for how often the
+machine changes which disk it is reading. That is the swap count that
+could not be got by swapping.
+
+```
+SYSTEM   92 accesses  1 write    boot
+IMAGE    28 accesses  9 writes   the Finder mounting the second floppy
+SYSTEM  126 accesses 12 writes   desktop, Control Panel, the cdev, Standard File
+IMAGE     6 accesses  1 write    Load -- the panel captures the image
+SYSTEM    3 accesses             2 ms later
+IMAGE    10 accesses  1 write    Mount -- the volume is read
+SYSTEM    2 accesses             8 ms later
+```
+
+**Seven runs, so SIX SWAPS, to load and mount one image.** And the shape
+matters more than the number: every time the panel touches the image the
+machine is back on the System disk within milliseconds. They cannot be
+batched, deferred or sequenced around — there is no point in that
+exchange where a person could have the right disk in the drive. That is
+what the bench met as "a lot of back and forth", and it is why a
+one-drive Plus wants a second drive or a hard disk rather than a better
+panel.
+
+**AND THE BENCH'S ERROR IS REPRODUCED HERE**, which nothing before had
+managed: with the image on a floppy the mount succeeds — the panel's
+button reads Unmount and its tick box is Locked — and the Finder then
+says *"Please unlock the disk "MFS Disk" and try again. The desktop file
+couldn't be created."* Word for word what the bench photographed. So the
+message is about the MOUNTED VOLUME being read-only and not about any
+floppy's write-protect tab, and every mount this build makes is
+read-only by decision 35.
+
+*Why it did not reproduce before is the thing to keep.* An earlier run
+with `--no-prime` mounted an unprimed image on System 6 with no
+complaint, and that was taken as refuting the Desktop-file explanation.
+The difference is where the image FILE sits: on the boot volume then, on
+a floppy now. Which of those matters is not yet established, and this
+file says so rather than guessing a third time.
+
 ## Disk accesses are watchable on Mini vMac, and an idle Finder makes none
 
 *`tools/vmac/diskwatch.py`, Macintosh Plus, 1 MB, booted from Apple's
