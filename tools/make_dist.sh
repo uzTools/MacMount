@@ -247,16 +247,28 @@ shipped an MFS module for anything to be moved aside for.
 
 BEFORE YOU COMMIT A FLOPPY TO IT
 
-ONE PHYSICAL MACINTOSH HAS RUN IT: an LC475 with 12 MB under System
-7.6.1, which mounted images, unmounted them, drew the icon, and held
-eight volumes on the desktop at once.
+TWO PHYSICAL MACINTOSHES HAVE RUN IT. An LC475 with 12 MB under System
+7.6.1 mounted images, unmounted them, drew the icon, and held eight
+volumes on the desktop at once. And a Macintosh Plus with 1 MB under
+System 6.0.8, booted from a floppy, opened the panel from the Control
+Panel and put up its file dialog -- the machine this program is designed
+for, running it for the first time.
+
+THAT PLUS HAS NOT MOUNTED ANYTHING YET. Its floppy drive failed before
+the session got that far, so on the primary target the panel is known to
+load and open and nothing past that is known from metal.
 
 The rest is emulators, and they are most of the range: System 4.1 on a
 Macintosh Plus with 512 KB -- the smallest machine this runs on -- and
 6.0.8, 7.0.1 and 7.5.3 on the same Plus under Mini vMac, Mac OS 8.1 on
 a Quadra 650 under Basilisk II, and Mac OS 9.2.2 on a Power Macintosh
-G4 under QEMU. SO THE MACHINE THIS PROGRAM IS DESIGNED FOR -- a
-Macintosh Plus running System 6 -- HAS STILL NEVER RUN IT.
+G4 under QEMU.
+
+AND ON A ONE-DRIVE MACHINE, PUT EVERYTHING ON ONE DISK. A System Folder,
+this panel and an image on three separate floppies costs six disk swaps
+to mount once; all three on one floppy costs none. A stripped System 6
+folder leaves about 200K of an 800K disk, so the image has to be small.
+With a hard disk or a second drive the question does not arise.
 
 Expanding a compressed image was run on System 6.0.8 at 1 MB, where it
 writes a file, and on System 7.0.1 at 4 MB, where it fits in memory.

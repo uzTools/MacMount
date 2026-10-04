@@ -6609,6 +6609,28 @@ so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
 
+## The primary target runs the panel — a real Macintosh Plus, System 6.0.8
+
+*Macintosh Plus, 1 MB, System 6.0.8 booted from Apple's System Tools
+floppy, `MacMount with dragging` in its System Folder, 2026-10-04.
+Reported from the bench.*
+
+**The machine this program is designed for has run it.** The panel was
+installed in the System Folder of the boot floppy, the Control Panel desk
+accessory opened it, and **Load Image put up Standard File** — so the
+`cdev` loads, draws, and answers a click on a 68000 at 1 MB under the
+System it was written for. Every claim about the Plus before this came
+from Mini vMac.
+
+**AND NOTHING PAST THAT IS KNOWN FROM METAL.** The drive's cog failed
+during the session, so this machine has mounted nothing, run no MMLog,
+exercised no drag sender and reported no mount-slot count. `CLAUDE.md`'s
+`open -32 N` figures for the Plus remain emulator numbers.
+
+*What the step after Load showed is in the one-drive entry below:* Eject,
+and the machine asks for the system disk at once — which is what made the
+floppy-to-floppy route a dead end and is not a fault of this program.
+
 ## One floppy, zero swaps — and why two floppies cost six
 
 *`tools/vmac/swapcount.py --pattern`, Macintosh Plus, 1 MB, System 6.0.8,
