@@ -144,6 +144,9 @@ def main():
     ap.add_argument("--eject", type=lambda s: tuple(int(v) for v in s.split(",")),
                     default=(357, 155),
                     help="Standard File's Eject button")
+    ap.add_argument("--bare", action="store_true",
+                    help="the control: eject the boot floppy with nothing "
+                         "of ours open at all")
     ap.add_argument("--drag", action="store_true",
                     help="the bench's path: eject from the Finder with the "
                          "panel open, then drag the image onto it")
@@ -200,6 +203,31 @@ def main():
 
         time.sleep(26)                      # boot, and the Finder settling
         step("01-desktop", 0)
+
+        if args.bare:
+            # THE CONTROL: no Control Panel, no panel, nothing of ours
+            # open.  Boot the floppy, eject it, offer another.  If the
+            # machine stalls here too then the stall is a property of a
+            # one-drive Mac booted from a floppy and NOT of anything this
+            # program does, and every sentence written about it has to
+            # say so.
+            mac.click(*args.disk_icon)
+            step("02-disk-selected", 2.0)
+            mac.press(*args.file_menu)
+            mac.move(args.file_menu[0], args.file_menu[1] + 20)
+            time.sleep(1.5)
+            mac.shot("03-file-menu", settle=0, park=False)
+            mac.release(args.file_menu[0], args.eject_item)
+            time.sleep(4.0)
+            drives.poll("bare eject")
+            print("swapcount: after Eject with NOTHING open, inserted: %s"
+                  % (", ".join(sorted(drives.last)) or "nothing"))
+            mac.shot("04-after-bare-eject", settle=0)
+            took = drop_file(dpy.env(), dpy.window(), os.path.abspath(diskB),
+                             seconds=12.0)
+            print("swapcount: dropped the other floppy: %s" % took)
+            step("05-other-floppy", 8.0)
+            return
 
         # The Apple menu, then Control Panel.  MacMount is the only cdev
         # on this disk, so it opens already selected.

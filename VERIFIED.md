@@ -6641,9 +6641,24 @@ The boot disk comes out and the same dialog arrives, and the image
 floppy is refused exactly as before. Two different routes, one
 behaviour.
 
-**The finding: ejecting the boot floppy while the Control Panel is open
-is not a swap, it is a stall.** System 6 wants the volume its System file
-is on back at once and will accept nothing else. On real hardware that
+**AND THE CONTROL SAYS IT IS NOT ABOUT THIS PROGRAM AT ALL.** With
+nothing of ours open — no Control Panel, no panel, just the Finder and
+the boot floppy's icon — File ▸ Eject produces the same dialog and the
+same refusal. So the two runs above were not measuring what they said
+they were measuring: the stall is what a ONE-DRIVE MAC BOOTED FROM A
+FLOPPY does, and MacMount is irrelevant to it. The earlier wording tied
+it to the Control Panel being open, which the control disproves.
+
+**The finding: ejecting the boot floppy of a one-drive machine is not a
+swap, it is a stall.** System 6 wants the volume its System file is on
+back at once and will accept nothing else.
+
+*And the instrument cannot say WHOSE refusal it is.* No descriptor ever
+appears for the other image, so either the Macintosh took the disk and
+rejected it or Mini vMac never offered it — and on real hardware the
+first is what happens, the wrong floppy going in and coming straight back
+out. The bench got through it; this harness does not, which is a limit of
+the harness and not a fact about the machine. On real hardware that
 means the wrong disk goes in, comes straight back out, and the question
 is asked again — which is what the bench experienced as "a lot of back
 and forth". The run only proceeded by giving System Tools back, after

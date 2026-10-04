@@ -281,15 +281,16 @@ or a second floppy drive on the back port. Everything on one 800K floppy
 does not fit — a System Folder plus the 77 KB panel plus a 400 KB image
 is over the disk.
 
-**AND WITH ONE DRIVE EVERY SWAP IS A FIGHT.** Measured in emulation
-against Apple's own System Tools 6.0.8 floppy (`VERIFIED.md`,
-`tools/vmac/swapcount.py`), by BOTH routes: Standard File's Eject, and
-the Finder's File ▸ Eject with the panel left open. Either way the boot
-floppy comes out and System 6 immediately puts up **"Please insert the
-disk: System Tools"** and **refuses the other floppy** — on real hardware
-that means it takes the wrong disk, spits it out, and asks again. Nothing
-of ours runs during it and no panel could fix it. Standard File's Drive
-button is grey throughout, because there is one drive.
+**AND WITH ONE DRIVE EVERY SWAP IS A FIGHT — AND IT IS NOT THIS
+PROGRAM.** Measured in emulation against Apple's own System Tools 6.0.8
+floppy (`VERIFIED.md`, `tools/vmac/swapcount.py`) three ways: Standard
+File's Eject, the Finder's File ▸ Eject with the panel open, and **with
+nothing of ours open at all**. All three are identical — the boot floppy
+comes out, System 6 puts up **"Please insert the disk: System Tools"**,
+and the other floppy is refused. On real hardware that means the wrong
+disk goes in, comes straight back out, and the question is asked again.
+The third run is the one that matters: MacMount is not involved. Standard
+File's Drive button is grey throughout, because there is one drive.
 
 *It is not impossible — the bench got through it* — but every attempt
 costs repeated swapping, which is what "a lot of back and forth" was.
