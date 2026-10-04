@@ -287,10 +287,14 @@ floppy (`VERIFIED.md`, `tools/vmac/swapcount.py`) three ways: Standard
 File's Eject, the Finder's File ▸ Eject with the panel open, and **with
 nothing of ours open at all**. All three are identical — the boot floppy
 comes out, System 6 puts up **"Please insert the disk: System Tools"**,
-and the other floppy is refused. On real hardware that means the wrong
-disk goes in, comes straight back out, and the question is asked again.
-The third run is the one that matters: MacMount is not involved. Standard
-File's Drive button is grey throughout, because there is one drive.
+and the other floppy is refused. The third run is the one that matters:
+MacMount is not involved in any of it.
+
+*But do not read the refusal as the machine's.* Mini vMac gives every
+image a drive of its own and cannot model one drive with disks going in
+and out, so what those runs measure is the emulator. **Swapping works on
+the bench** — this was reported from the hardware, and it is why the
+sentence that used to be here, about a one-drive Mac, is gone.
 
 *It is not impossible — the bench got through it* — but every attempt
 costs repeated swapping, which is what "a lot of back and forth" was.

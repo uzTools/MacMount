@@ -6645,20 +6645,37 @@ behaviour.
 nothing of ours open — no Control Panel, no panel, just the Finder and
 the boot floppy's icon — File ▸ Eject produces the same dialog and the
 same refusal. So the two runs above were not measuring what they said
-they were measuring: the stall is what a ONE-DRIVE MAC BOOTED FROM A
-FLOPPY does, and MacMount is irrelevant to it. The earlier wording tied
-it to the Control Panel being open, which the control disproves.
+they were measuring, and the earlier wording, which tied the stall to the
+Control Panel being open, is withdrawn.
 
-**The finding: ejecting the boot floppy of a one-drive machine is not a
-swap, it is a stall.** System 6 wants the volume its System file is on
-back at once and will accept nothing else.
+**BUT THE REMAINING CLAIM IS WITHDRAWN TOO, AND THIS IS THE IMPORTANT
+PART.** This file said the stall is "what a one-drive Mac booted from a
+floppy does". It is not: it is what MINI VMAC does, which the maintainer
+pointed out from the bench, where swapping works. Mini vMac gives every
+image a drive of its own and has no way to model one drive with disks
+going in and out of it, so **no claim about single-drive behaviour may be
+taken from this harness at all** — including the three runs above. What
+they measured is the emulator.
 
-*And the instrument cannot say WHOSE refusal it is.* No descriptor ever
-appears for the other image, so either the Macintosh took the disk and
-rejected it or Mini vMac never offered it — and on real hardware the
-first is what happens, the wrong floppy going in and coming straight back
-out. The bench got through it; this harness does not, which is a limit of
-the harness and not a fact about the machine. On real hardware that
+*Everything the dialog itself shows is still true* — one drive, grey
+Drive button, the machine asking for its boot volume. What cannot be
+read off it is what happens when the other floppy goes in, because on
+this emulator it never does: no descriptor ever appears for the second
+image. On real hardware the wrong disk goes in and comes straight back
+out, and the bench got through it.
+
+**PCE IS THE INSTRUMENT THAT COULD SETTLE IT, and how far it got is
+written down so the next session does not start over.** `pce-macplus`
+0.2.2 emulates a Plus with a configurable number of drives and a real
+IWM, and carries `emu.disk.insert` / `emu.disk.eject` as runtime monitor
+messages — exactly the three things Mini vMac has not got. It builds
+here with `CFLAGS=-fcommon` (0.2.2 predates GCC 10 and has tentative
+definitions in a header), and boots the ROM. It does **not** read a disk
+yet: `sony { enable = 1 }` wants a `macplus-pcex.rom` extension that
+`configure` did not build, and with `sony { enable = 0 }` the real IWM
+did not read an 800K image converted with `pfdc -N mac 800 -p load`,
+at insert delays of 2 and 30 and waits to a minute. That is where it
+stands, and it is a disk-format question rather than a wrong idea. On real hardware that
 means the wrong disk goes in, comes straight back out, and the question
 is asked again — which is what the bench experienced as "a lot of back
 and forth". The run only proceeded by giving System Tools back, after
