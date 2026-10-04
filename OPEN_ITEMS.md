@@ -36,6 +36,33 @@ anybody noticing.
 
 ## 1. Out of scope, on purpose
 
+- **A FLOPPY-ONLY MACINTOSH WITH ONE DRIVE, which is a bound rather than
+  a bug.** Measured (`VERIFIED.md`): System and panel on one floppy with
+  the image on another costs **six disk swaps** to load and mount, and
+  the swaps are tightly interleaved — the panel's own `cdev` code is
+  re-read off the System disk between Load and Mount, so the machine
+  wants the other disk back within milliseconds. Everything on ONE
+  floppy costs **zero**, and that is the configuration to use.
+
+  **The bound is arithmetic.** A stripped 6.0.8 System Folder — System,
+  Finder, the panel, nothing else — leaves about 200 KB of an 800 KB
+  disk. So an image that shares the boot floppy is an image small enough
+  that its files could have been copied onto the floppy instead, and on
+  that machine this program is not buying much. It earns its place when
+  there is a **SCSI hard disk or a second drive**: images that stay put,
+  no swapping, no size limit — which is also where its own argument
+  lives, 4096 bytes against Apple's 140288.
+
+  *Nothing here is ours to fix.* The interleaving is the Control Panel
+  desk accessory dropping a `cdev`'s code between messages and the File
+  Manager fetching it back; the `cdev` is already declared `locked` and
+  making every runtime resource `preload` changed 267 accesses into 267.
+  **The one thing that would help is decision 40's**, and it is
+  deliberately not done: `Mount` re-captures what `Load` captured, which
+  is two of the six swaps, and it re-captures because the file may have
+  moved or been replaced since. Spending that safety to improve a
+  configuration this entry recommends against is the wrong trade.
+
 - **Holding the image file open past the panel on Mac OS 9.** `.MacMount`
   keeps the image open for the length of a mount, and that open file is
   what stops the image being deleted out from under a mounted volume. On
