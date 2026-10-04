@@ -589,7 +589,9 @@ anybody ever pressed. CD File Access has been run under emulation only —
 no physical Macintosh, no real CD-ROM drive — and it is a beta that says
 so. What it buys is 140288 bytes of system heap on a System 6 machine,
 taken at boot whether or not a disc is ever inserted, which is about an
-eighth of a 1 MB Macintosh. On the smallest machine that is the difference
+eighth of a 1 MB Macintosh. That is Foreign File Access's own
+reservation — a `sysz` of 156672, and the heap grows by the request less
+16384. The format modules carry no `sysz` and load into it. On the smallest machine that is the difference
 between having CD support and affording it.
 
 A row says what it is for until it is installed, and then says

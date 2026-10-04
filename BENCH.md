@@ -256,8 +256,9 @@ Three boots. The drive is attached and Apple's software installed already.
       says.
 - [ ] **Mount a pressed disc** — name, files, types, a file that opens.
       Then the audio disc: a volume of empty track files.
-- [ ] **Heap growth.** Apple's four take ~140288 bytes at startup, ours
-      asks 32768. Take it, but **the reading that settles it is Session
+- [ ] **Heap growth.** ~140288 bytes at startup, reserved by **Foreign
+      File Access alone** — the other three carry no `sysz` — against
+      32768 asked by ours. Take it, but **the reading that settles it is Session
       2's** — System 7 grows its heap on demand.
 
 ## Session 2 — the Plus at 1 MB, with the drive

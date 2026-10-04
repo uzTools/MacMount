@@ -935,7 +935,16 @@ System Folder with nothing else in it:
 | 156672 (Foreign File Access) | 282560 | 140288 |
 
 Five values including Apple's own, all on the same rule, and the 65536
-row was run as a prediction to break it. What the 16384 IS was not
+row was run as a prediction to break it.
+
+**AND THE 156672 IS FOREIGN FILE ACCESS'S ALONE**, which matters because
+this figure is quoted as what Apple's package costs. Read out of the
+four resource forks: `Foreign File Access` carries `sysz` 156672;
+`Audio CD Access`, `High Sierra File Access` and `ISO 9660 File Access`
+carry **none**. The modules load into the heap Foreign File Access
+reserved rather than asking for their own, and the four forks together
+are 80142 bytes of code against a 140288-byte reservation — so what is
+reserved is working space for mounted volumes, not the files. What the 16384 IS was not
 established. **The failure mode is the reason this is written down:** a
 request under the toll is not refused and not reported, it simply does
 nothing, and what the machine then says is one mount slot fewer with no

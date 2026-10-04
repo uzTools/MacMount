@@ -1317,11 +1317,17 @@ and what tells you when a new situation is the same shape.
 
     *What is kept here is the reason the first one exists*, because it
     is a fact about the floor and the panel's refusal depends on it:
-    Foreign File Access and its two format modules grow a System 6
-    machine's system heap by 140288 bytes at startup, whether or not a
-    disc is ever put in the drive — about thirteen per cent of a 1 MB
-    Macintosh, against 4096 for MacMount — which is a STARTUP cost and
-    not a size. MacMount has no `INIT`: the one in `mac/mm_cdev.r` is an
+    **Foreign File Access ALONE** grows a System 6 machine's system heap
+    by 140288 bytes at startup, whether or not a disc is ever put in the
+    drive — about thirteen per cent of a 1 MB Macintosh, against 4096 for
+    MacMount — which is a RESERVATION and not a size. It is a `sysz` of
+    156672 and the heap grows by the request minus 16384
+    (`MACOS-NOTES.md`). **The format modules ask for nothing**: Audio CD
+    Access, High Sierra File Access and ISO 9660 File Access carry no
+    `sysz` at all, measured in their own resource forks, and they load
+    into what Foreign File Access reserved. Their four forks come to
+    80142 bytes of code against that 140288, so the reservation is
+    working space and not the files. MacMount has no `INIT`: the one in `mac/mm_cdev.r` is an
     `RTS`, present only because the loader will not read a `sysz` off a
     file it is loading no `INIT` from. So a boot that never opens the
     panel pays that 4096 and nothing else, where Apple's are resident
