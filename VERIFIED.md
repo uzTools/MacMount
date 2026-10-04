@@ -6609,6 +6609,45 @@ so a user upgrading in place may need a desktop rebuild before the icon
 appears. Every run above is a fresh boot volume, which is the case where
 the Desktop file has never heard of either name.
 
+## Disk accesses are watchable on Mini vMac, and an idle Finder makes none
+
+*`tools/vmac/diskwatch.py`, Macintosh Plus, 1 MB, booted from Apple's
+System Tools 6.0.8 floppy, 2026-10-04.*
+
+Mini vMac reads its images with stdio, so `strace` on `openat`, `lseek`,
+`read` and `write` — with each descriptor mapped back to the file it
+belongs to — is a timeline of every access to every disk, including the
+ones nothing of ours touched. The driver's own log cannot say any of
+this: it reports what MacMount read, and on a floppy-booted machine most
+of the drive's work is the System's.
+
+```
+boot to the Finder          91 accesses, 428 KiB, blocks 0..1440, in 27 ms
+then nothing                42 SECONDS of silence, idle at the desktop
+open the Control Panel     104 more accesses, 9 writes, out to block 1481
+```
+
+**IT IS THE MACINTOSH'S ACCESSES AND NOT MINI VMAC'S, which took a
+control to establish.** A burst at boot followed by silence looks exactly
+like an emulator that slurps the image once and serves the machine from
+memory — in which case the instrument would be worthless. So the run was
+repeated with a poke that makes the machine read something it cannot
+already hold: the Apple menu, then Control Panel, which loads a `cdev`
+off the disk. The second burst appears, 42 seconds later. Mini vMac reads
+on demand, the silence is a genuinely idle Finder, and the timeline means
+what it says.
+
+*The one limit, stated so a reading is not over-trusted:* stdio buffers
+4096 bytes, so a 512-byte sector read arrives as a 4096-byte one and a
+position is known to **eight sectors** rather than one. Enough to say
+which disk, roughly where and exactly when; not enough to say which
+sector. Patching Mini vMac is the way to one-sector granularity and
+nothing has needed it yet.
+
+*What makes it worth having is the quiet periods*, which the tool ranks:
+a gap with no access to a disk is the interval in which that disk could
+have been out of the drive.
+
 ## One drive, measured: a second floppy cannot be reached from Standard File
 
 *Mini vMac, Macintosh Plus, 1 MB, booted from Apple's own `System

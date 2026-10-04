@@ -290,6 +290,12 @@ comes out, System 6 puts up **"Please insert the disk: System Tools"**,
 and the other floppy is refused. The third run is the one that matters:
 MacMount is not involved in any of it.
 
+**THE STALL IS CONFIRMED ON HARDWARE.** The bench ran Control Panel ▸
+Load Image ▸ Eject on the Plus and the machine asked for the system disk
+immediately, exactly as in emulation. So that route is dead on the real
+machine too, and the demand for the boot volume is a Macintosh behaviour
+rather than an emulator artefact.
+
 *But do not read the refusal as the machine's.* Mini vMac gives every
 image a drive of its own and cannot model one drive with disks going in
 and out, so what those runs measure is the emulator. **Swapping works on
