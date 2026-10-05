@@ -6302,7 +6302,9 @@ seconds against the minutes it had been taking, and the run went
 straight through — Standard File, the image chosen and loaded, mounted,
 and `Test Volume` open on the desktop showing `Read Me`, 1 item, 785 K
 available, with the panel behind it offering **Unmount** and greying
-**Unload**.  `/tmp/q922-8-volume-open.png` is the photograph.
+**Unload**.  The photograph went to `/tmp` and has not survived the
+machine, so the description above is the record -- which is the reason
+not to cite a scratch path as evidence.
 
 *So a tier that fails four ways on a loaded host is evidence about the
 HOST.*  Nothing in the program changed between the failures and the
