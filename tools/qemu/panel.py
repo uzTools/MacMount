@@ -37,7 +37,6 @@ something for Load Image to find without rebuilding anything.
 """
 import argparse
 import os
-import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,9 +44,11 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools"))
 
-from bootcd import PARTITION, build, hfs                   # noqa: E402
+import guard                                                # noqa: E402
+from bootcd import build                                    # noqa: E402
 from disk import template_path                             # noqa: E402
 from ditl import alert_ok, centre, rects, row_band         # noqa: E402
+from hfsoverlay import keep, snapshot                       # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
 # Where an item's DITL rectangle lands on screen, measured off the
@@ -403,7 +404,12 @@ def check_copied(disk, image_path, stem):
     kilobytes of the image have to appear somewhere in the disk, which
     says the data was written and not merely that a name was.  Reading
     the file while QEMU has it open is safe — the host page cache is what
-    both are looking at.
+    both are looking at.  The disk is a qcow2 overlay now, and that still
+    holds: what the guest writes lands in the overlay's data clusters
+    as the guest's own bytes, and the 4 KB looked for is split across
+    two clusters — which need not be adjacent in the file — only if it
+    starts in the last 4 KB of a 64 KB cluster of the disk.  Hypothesis:
+    no run has yet met that case.
     """
     with open(image_path, "rb") as f:
         want = f.read(4096)
@@ -658,18 +664,36 @@ def main():
     if not os.path.exists(args.cdev):
         raise SystemExit("panel: no %s — build it with `make cdev`" % args.cdev)
 
-    work = args.work or os.path.join(REPO, "build", "qemu")
-    os.makedirs(work, exist_ok=True)
+    # One directory per run under .tmp/, and what is bulky in it deleted
+    # when the run ends however it ends (tools/guard.py).
+    work = guard.work_dir(args.work, "qemu-panel")
+    try:
+        run(args, work)
+    finally:
+        # The filler is twenty-nine megabytes of nothing in files small
+        # enough for finish() to keep, so it goes by name.
+        for i in range(FILL_COUNT):
+            path = os.path.join(work, "ff%02d" % i)
+            if os.path.exists(path):
+                os.unlink(path)
+        guard.finish(work)
+
+
+def run(args, work):
     out = args.out or os.path.join(work, "panel-macos9.png")
 
     folder = None
     if args.fragment_host:
         folder = (FILL_FOLDER, filler_files(work))
+    # Into the System Folder of the disc, by bootcd.build: the disc is a
+    # qcow2 overlay, which hfsutils cannot open once it is built.
+    extensions = ([(args.extension, "MFS File Access")]
+                  if args.extension else [])
     if args.survive:
         # Two images at the root, and a SECOND copy of the cdev where the
         # Apple menu can find it.  The Startup Items copy still opens the
         # panel on the way up; this is the one that opens it again.
-        cd = build(os.path.join(work, "panel922.iso"),
+        cd = build(os.path.join(work, "panel922.qcow2"),
                    startup=[(args.cdev, "MacMount")],
                    panels=[(args.cdev, "MacMount")],
                    # ...and one at the root, which is the copy the run
@@ -678,30 +702,20 @@ def main():
                    # or a menu drag, and a menu drag does not work here.
                    root=([(args.image, n) for n in SURVIVE_NAMES]
                          + [(args.cdev, "MacMount")]),
-                   folder=folder)
+                   folder=folder, extensions=extensions)
     elif args.gallery:
         # Three images at the root under names that sort, so the
         # type-ahead below picks each one by its first character.
-        cd = build(os.path.join(work, "panel922.iso"),
+        cd = build(os.path.join(work, "panel922.qcow2"),
                    startup=[(args.cdev, "MacMount")],
                    root=list(zip((args.image, args.image2, args.image3),
                                  GALLERY_NAMES)),
-                   folder=folder)
+                   folder=folder, extensions=extensions)
     else:
-        cd = build(os.path.join(work, "panel922.iso"),
+        cd = build(os.path.join(work, "panel922.qcow2"),
                    startup=[(args.cdev, "MacMount")],
                    root=[(args.image, "Test.img")],
-                   folder=folder)
-
-    if args.extension:
-        # Into the System Folder of the disc bootcd.build has already
-        # copied.  It has no argument for this because it owns the edits
-        # MacMount needs of its own, and an extension of somebody else's
-        # is not one of them.
-        hfs("hmount", cd, PARTITION)
-        hfs("hcopy", "-m", os.path.abspath(args.extension),
-            ":System Folder:Extensions:MFS File Access")
-        hfs("humount")
+                   folder=folder, extensions=extensions)
 
     disks = []
     if args.host_disk:
@@ -715,12 +729,21 @@ def main():
         # opened and a modal alert asking whether to replace Test.img —
         # which swallowed every click after it and photographed a panel
         # that had never been reached.
-        host = os.path.join(work, "host-disk.dsk")
-        shutil.copyfile(args.host_disk, host)
+        #
+        # Fresh as an OVERLAY, not as a copy: the template is the
+        # read-only backing file and what the Macintosh writes lands in a
+        # qcow2 in this run's directory (tools/guard.py, rule 4).
+        host = snapshot(args.host_disk,
+                        os.path.join(work, "host-disk.qcow2"))
         disks = [host]
 
     stem = os.path.splitext(out)[0]
-    with Machine(disks, ram_mb=args.ram, work=work, cd=cd) as mac:
+    # The boot wait, the settle, and a Finder drag of a dozen megabytes
+    # with its holes punched, generously: a run past this is one to
+    # diagnose rather than to retry.
+    limit = int(args.boot_timeout * 2 + args.seconds + 900)
+    with Machine(disks, ram_mb=args.ram, work=work, cd=cd,
+                 limit=limit) as mac:
         mac.booted(timeout=args.boot_timeout, settle=args.seconds)
         mac.shot(out, park=False)
         if args.open_only:
@@ -880,7 +903,9 @@ def main():
         # After the machine has gone, and not inside the block: QEMU has
         # the disk open, and what makes this artefact worth keeping is
         # the Finder's copy having reached it rather than a page cache.
-        shutil.copyfile(host, args.keep_host_disk)
+        # Converted out of the overlay, never copied: the overlay alone is
+        # a qcow2 of the Finder's writes and nothing else reads one.
+        keep(host, args.keep_host_disk)
         print("panel: kept the filled host disk as %s" % args.keep_host_disk)
     print("panel: %s and the sequence after it (Mac OS 9.2.2, mac99, %d MB)"
           % (out, args.ram))

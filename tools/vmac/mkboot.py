@@ -35,6 +35,10 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import guard                                                # noqa: E402,F401
 
 BOOT_SHELL_OFFSET = 0x1A          # Str15, normally "Finder"
 SYS_FOLDER = "System Folder"      # where the ROM looks for the shell
@@ -161,12 +165,31 @@ def main():
                     help="leave the stock System Folder alone")
     args = ap.parse_args()
 
+    # hfsutils keeps its current volume in $HOME/.hcwd.  A HOME of this
+    # run's own, under .tmp/ and removed below, so that two runs cannot
+    # meet in one file and nothing is left in the real one.
+    home = tempfile.mkdtemp(prefix="hfshome-")
+    os.environ["HOME"] = home
+    try:
+        build(args)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def build(args):
     # Same path means the caller has already made the copy, which is what
     # a two-gigabyte Mac OS 8 volume wants: tools/bii/probe.py copies it
-    # with cp --sparse=always, and shutil would write out the 1.8 GB of
-    # zeros that copy exists to avoid.  Anything else is copied here.
+    # with cp --sparse=always.  Anything else is copied here, the same
+    # way.  This is the vMac exception to tools/guard.py's rule 4: Mini
+    # vMac and Basilisk II cannot open a qcow2 overlay, so a run that
+    # boots the stock System gets a COPY of it — sparse, in the caller's
+    # run directory, and deleted when that run ends.  The stock image
+    # itself is never written.
     if os.path.abspath(args.stock) != os.path.abspath(args.out):
-        shutil.copyfile(args.stock, args.out)
+        if os.path.exists(args.out):
+            os.unlink(args.out)
+        subprocess.run(["cp", "--sparse=always", args.stock, args.out],
+                       check=True)
 
     hfs("hmount", args.out)
     try:

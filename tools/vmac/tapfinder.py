@@ -34,6 +34,7 @@ import panel                                    # noqa: E402
 import probe                                    # noqa: E402
 from hfsvol import make_volume                  # noqa: E402
 from run import Display                         # noqa: E402
+import guard                                    # noqa: E402  (panel's path)
 
 
 # Icon coordinates, read off the screenshots this run takes.  The boot
@@ -80,8 +81,9 @@ def main():
         raise SystemExit("tapfinder: no %s -- build it with `make macapp`"
                          % args.app)
 
-    work = args.work or os.path.join(REPO, "build", "vmac")
-    os.makedirs(work, exist_ok=True)
+    # A run directory under .tmp/, its disks deleted at the end
+    # (tools/guard.py).
+    work = guard.work_dir(args.work, "tapfinder")
     boot = os.path.join(work, "tap-boot.hfv")
     imgvol = os.path.join(work, "tap-test.hfv")
 
@@ -116,14 +118,15 @@ def main():
         mkboot += ["--resource", "%s:%s:%s" % (host, folder, name)]
     panel.run(*mkboot)
 
-    dpy = Display()
+    dpy = None
     proc = None
     try:
-        proc = subprocess.Popen([panel.emulator(mem), "-r", panel.rom(),
-                                 boot, imgvol],
-                                env=dpy.env(),
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+        dpy = Display(limit=panel.SHORT_LIMIT + 30)
+        proc = guard.spawn([panel.emulator(mem), "-r", panel.rom(),
+                            boot, imgvol], limit=panel.SHORT_LIMIT,
+                           env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
         mac = panel.Mac(dpy, work, "tapfinder-sys%s" % args.system)
 
         time.sleep(24)
@@ -161,13 +164,9 @@ def main():
         mac.click(*APP_ICON[args.system], count=2)
         mac.shot("probe-phase2", settle=12.0)
     finally:
-        if proc is not None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
 
     print("tapfinder: shots in %s" % work)
 

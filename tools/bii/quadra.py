@@ -39,7 +39,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
+sys.path.insert(0, os.path.join(REPO, "tools"))
 
+import guard                                              # noqa: E402
 from run import Display                                   # noqa: E402
 
 # bii/ in the repository, gitignored, holding Apple's ROM and Apple's
@@ -119,18 +121,9 @@ def write_prefs(path, rom, disks, ramsize, cdrom=None, extfs_root=None):
 
 
 def stop(proc):
-    """Basilisk II ignores SIGTERM inside the emulator loop."""
-    if proc is None or proc.poll() is not None:
-        return
-    proc.terminate()
-    try:
-        proc.wait(timeout=3)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            pass
+    """Basilisk II ignores SIGTERM inside the emulator loop, so this is
+    guard.reap's TERM and then KILL, to the whole process group."""
+    guard.reap(proc, grace=3.0)
 
 
 class Machine:
@@ -141,15 +134,18 @@ class Machine:
     two of them competing for two cores is the next run timing out.
     """
 
-    def __init__(self, disks, ram_mb=64, work=None, cdrom=None):
+    def __init__(self, disks, ram_mb=64, work=None, cdrom=None, limit=None):
         self.rom = os.path.join(BII_HOME, "Quadra650.ROM")
         if not os.path.exists(self.rom):
             raise SystemExit("quadra: no %s — run tools/bii/setup.sh" % self.rom)
         for d in disks:
             if not os.path.exists(d):
                 raise SystemExit("quadra: no such disk %s" % d)
-        work = work or os.path.join(REPO, "build", "bii")
+        # A run directory under .tmp/ unless the caller has one
+        # (tools/guard.py), and hard seconds for the emulator.
+        work = work or guard.run_dir("quadra")
         os.makedirs(work, exist_ok=True)
+        self.limit = limit or guard.LIMIT
         self.cfg = os.path.join(work, "prefs")
         if cdrom and not os.path.exists(cdrom):
             raise SystemExit("quadra: no such CD image %s" % cdrom)
@@ -160,11 +156,18 @@ class Machine:
         self.proc = None
 
     def __enter__(self):
-        self.dpy = Display("%dx%dx24" % (SCREEN_W, SCREEN_H))
-        self.proc = subprocess.Popen(
-            ["BasiliskII", "--config", self.cfg],
-            env=self.dpy.env(), stdout=open(self.log, "w"),
-            stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            self.dpy = Display("%dx%dx24" % (SCREEN_W, SCREEN_H),
+                               limit=self.limit + 30)
+            # The log is closed here: the child holds its own descriptor.
+            with open(self.log, "w") as log:
+                self.proc = guard.spawn(
+                    ["BasiliskII", "--config", self.cfg], limit=self.limit,
+                    env=self.dpy.env(), stdout=log,
+                    stderr=subprocess.STDOUT)
+        except BaseException:
+            self.__exit__()
+            raise
         self.started = time.time()
         return self
 
@@ -178,8 +181,8 @@ class Machine:
         target = self.started + seconds
         while time.time() < target:
             if self.proc.poll() is not None:
-                raise SystemExit("quadra: emulator exited early (rc=%s); see %s"
-                                 % (self.proc.returncode, self.log))
+                raise SystemExit("quadra: %s; see %s"
+                                 % (guard.why(self.proc), self.log))
             time.sleep(0.2)
 
     # ---------------------------------------------------------- pointer

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """disk.py — the hard disk Mac OS 9 mounts everything of ours off.
 
-A copy of the template `tools/qemu/mkdisk.py` made, with its one volume
-reformatted and filled.  `hformat` takes a partition number, so the volume
+A qcow2 overlay on the template `tools/qemu/mkdisk.py` made, with its one
+volume reformatted and filled (`hfsoverlay.py`: the template is the
+read-only backing file and is never copied).  Read one back with
+`hfsoverlay.raw()`, since hfsutils cannot open a qcow2.  `hformat` takes a partition number, so the volume
 is replaced in place and Apple's partition map and driver partitions are
 left exactly as Drive Setup wrote them.
 
@@ -19,7 +21,6 @@ on the desktop.  Only this one needs a partition map at all, because only
 this one presents a disk through the ATA Manager.
 """
 import os
-import shutil
 import subprocess
 import sys
 
@@ -28,6 +29,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from mac99 import QEMU_HOME                                 # noqa: E402
+from hfsoverlay import overlay, raw                         # noqa: E402,F401
 
 # hfsutils takes a partition number, and Drive Setup makes exactly one HFS
 # partition — everything else on the disk is drivers and the map itself.
@@ -99,7 +101,7 @@ def has_drivers(path):
 
 
 def make_disk(out, label, data_files=(), resource_files=()):
-    """Fill a copy of the template.
+    """Fill an overlay on the template, a qcow2 at `out`.
 
     data_files and resource_files are both (host path, name on the volume)
     pairs.  The split is the fork that matters: a disk image is a data
@@ -119,8 +121,12 @@ def make_disk(out, label, data_files=(), resource_files=()):
             "partition map built here is one Mac OS 9 will not mount."
             % template)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    shutil.copyfile(template, out)
+    return overlay(template, out, PARTITION,
+                   lambda scratch: _fill(scratch, label, data_files,
+                                         resource_files))
 
+
+def _fill(out, label, data_files, resource_files):
     # Reformats the VOLUME, not the disk: the map and the drivers in front
     # of it are untouched, which is the whole point of the template.
     run("hformat", "-l", label, out, PARTITION)
@@ -135,4 +141,3 @@ def make_disk(out, label, data_files=(), resource_files=()):
             run("hcopy", "-m", os.path.abspath(path), ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)
-    return out

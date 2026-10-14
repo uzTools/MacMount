@@ -32,13 +32,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from run import Display                                       # noqa: E402
+from run import Display, sparse_copy                          # noqa: E402
 from hfsvol import make_volume, list_files, run as hrun       # noqa: E402
 import panel                                                  # noqa: E402
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
+import guard                                                  # noqa: E402
 from make_fixtures import build_macbinary                     # noqa: E402
 
+# Where the downloaded archive is kept between runs: a cache, not a run's
+# scratch.  A run's own files go in a run directory under .tmp/
+# (tools/guard.py).
 WORK = os.path.join(REPO, "build", "mountimage")
 SIT_MD5 = "d971ba073e2a7e7a87b84f0e351285b1"
 # The second is Macintosh Garden's own file repository, over FTP with the
@@ -101,7 +105,7 @@ def macbinary(sit, out):
     survive the trip: unar writes it as AppleDouble, and hcopy -m wants
     MacBinary, and this is the twenty lines between them.
     """
-    unpacked = os.path.join(WORK, "unpacked")
+    unpacked = os.path.join(os.path.dirname(out), "unpacked")
     shutil.rmtree(unpacked, ignore_errors=True)
     panel.run("unar", "-o", unpacked, sit)
     ad = None
@@ -163,7 +167,9 @@ def main():
                     help="MMLog, for its system-heap line.  It reads a "
                          "machine with no .MacMount on it, which is what "
                          "this run is")
-    ap.add_argument("--work", default=WORK)
+    ap.add_argument("--work", default=None,
+                    help="by default a run directory under .tmp/, its "
+                         "images deleted at the end (tools/guard.py)")
     ap.add_argument("--no-prime", dest="prime", action="store_false")
     ap.add_argument("--without", action="store_true",
                     help="do not install MountImage at all: a stock "
@@ -172,11 +178,16 @@ def main():
                          "measured against")
     ap.add_argument("--reuse-images", action="store_true",
                     help="the copies from the last run are already primed, "
-                         "so skip a boot each and use them as they are")
+                         "so skip a boot each and use them as they are.  "
+                         "Needs that run's --work, run with "
+                         "HARNESS_KEEP_IMAGES=1 so its images were kept")
     args = ap.parse_args()
 
-    work = args.work
-    os.makedirs(work, exist_ok=True)
+    if args.reuse_images and not args.work:
+        raise SystemExit("mountimage: --reuse-images needs the --work of "
+                         "the run that primed them, run with "
+                         "HARNESS_KEEP_IMAGES=1")
+    work = guard.work_dir(args.work, "mountimage")
     boot = os.path.join(work, "boot.hfv")
     imgvol = os.path.join(work, "images.hfv")
     cdev = macbinary(fetch_sit(args.sit), os.path.join(work,
@@ -187,7 +198,7 @@ def main():
     for n in range(len(names)):
         dst = os.path.join(work, "image-%d.image" % (n + 1))
         if not args.reuse_images:
-            shutil.copyfile(args.image, dst)
+            sparse_copy(args.image, dst)
         images.append(dst)
 
     mkboot = [sys.executable, os.path.join(HERE, "mkboot.py"),
@@ -208,14 +219,15 @@ def main():
         place_images(imgvol, images, names)
     print("mountimage: %s holds %s" % (imgvol, ", ".join(list_files(imgvol))))
 
-    dpy = Display()
+    dpy = None
     proc = None
     try:
-        proc = subprocess.Popen([panel.emulator("1M"), "-r", panel.rom(),
-                                 boot, imgvol],
-                                env=dpy.env(),
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+        dpy = Display(limit=630)
+        proc = guard.spawn([panel.emulator("1M"), "-r", panel.rom(),
+                            boot, imgvol], limit=600,
+                           env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
         mac = panel.Mac(dpy, work, "mountimage")
         time.sleep(22)
         mac.shot("desktop", settle=0)
@@ -259,9 +271,9 @@ def main():
         mac.click(*panel.LOG_APP_ICON["6"], count=2)
         mac.shot("heap", settle=10.0)
     finally:
-        if proc:
-            proc.terminate()
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
 
 
 if __name__ == "__main__":

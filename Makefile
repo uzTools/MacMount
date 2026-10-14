@@ -512,6 +512,10 @@ clean-m68k:
 	rm -rf $(M68K_BUILD)
 
 
+# Every emulator run below is under `timeout --kill-after=10 N`, and each
+# harness bounds its own processes as well (tools/guard.py).  A run that
+# hits N is a failed run to diagnose, never one to retry.
+
 # The panel, driven by the mouse on an emulated Macintosh Plus.
 #
 # MMProbe reports by drawing numbers on a screen with no Finder on it,
@@ -533,8 +537,8 @@ clean-m68k:
 # the companion log reader, which is one of the applications CMake builds
 # rather than something the cdev carries.
 maccdev: cdev macapp
-	python3 tools/vmac/panel.py --system 6
-	python3 tools/vmac/panel.py --system 7
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7
 	# Load and Unload, which is the pair that does not mount anything:
 	# an image is taken up and put down again, and what the last frame
 	# has to show is a panel all the way back to having none — Mount
@@ -561,8 +565,8 @@ maccdev: cdev macapp
 	# Software floppy with hfsutils.  No application is involved and it
 	# predates the extraction.  So the ISO runs never depended on the
 	# installer — they live in `macextfs` and they run.
-	python3 tools/vmac/panel.py --system 6 --no-prime --unload
-	python3 tools/vmac/panel.py --system 7 --no-prime --unload
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --unload
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7 --no-prime --unload
 	# And the sequence decision 35 tells the user to perform, end to
 	# end: load an image, which locks it; unlock it in the Finder's own
 	# Get Info; come back to the panel.  What the last photograph has to
@@ -572,8 +576,8 @@ maccdev: cdev macapp
 	#
 	# The Finder's Get Info is also the only place in this whole tier
 	# that says MacMount locked the file WITHOUT asking MacMount.
-	python3 tools/vmac/panel.py --system 6 --no-prime --getinfo
-	python3 tools/vmac/panel.py --system 7 --no-prime --getinfo
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --getinfo
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7 --no-prime --getinfo
 	# And the panel a user actually has in front of them: one cdev
 	# instance, through a mount and a teardown, brought back to the
 	# front at the end of it.  The runs above all reach the desktop by
@@ -582,16 +586,16 @@ maccdev: cdev macapp
 	# promises, and not the one both defects in PROGRESS.md M30 lived
 	# in.  Those were found on Mac OS 8.1 for want of this, and they
 	# were on the Plus all along.
-	python3 tools/vmac/panel.py --system 6 --reactivate
-	python3 tools/vmac/panel.py --system 7 --reactivate
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --reactivate
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7 --reactivate
 	# And the image FILE being let go afterwards, which the driver
 	# handing its reference number back cannot say: the number is not
 	# the file.  Classic Mac OS will not delete a file anything has
 	# open, so the Finder deleting it is the only gesture that can tell
 	# the two apart — and what it deletes is this program's own copy on
 	# a volume it built two minutes earlier.
-	python3 tools/vmac/panel.py --system 6 --delete-image
-	python3 tools/vmac/panel.py --system 7 --delete-image
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --delete-image
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7 --delete-image
 	# Writing by clicking used to run here, on both systems, and it is
 	# gone rather than broken: this build does not offer a writable
 	# mount at all — MM_WRITE_IMPLEMENTED in mac/mm_cdev.c — so the
@@ -599,7 +603,7 @@ maccdev: cdev macapp
 	# and is never clickable.  panel.py --write refuses rather than
 	# clicking a dead control and failing eight steps later.  What
 	# those runs proved is in VERIFIED.md, marked as no longer offered.
-	python3 tools/vmac/panel.py --system 6 --fragment
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --fragment
 	# The same volume broken up two ways it is not broken up above, and
 	# both are about the extents overflow B-tree rather than the panel.
 	#
@@ -614,10 +618,10 @@ maccdev: cdev macapp
 	# file is too fragmented to mount" and stay where it is.  A short
 	# volume that mounted would be decision 19's failure, so the refusal
 	# is the result.
-	python3 tools/vmac/panel.py --system 6 --deep-tree
-	python3 tools/vmac/panel.py --system 6 --too-fragmented \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --deep-tree
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --too-fragmented \
 		--no-prime --until file
-	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/cd_mode1_2352.bin
 	# The rest of the fixtures, through the interface rather than
 	# through the probe.  Two of them mount and two are refused, and
@@ -629,44 +633,44 @@ maccdev: cdev macapp
 	# is the ordinary case — a 1.4 MB floppy image — rather than an
 	# awkward one.  Clicking on it is what found the panel calling it
 	# "1M".
-	python3 tools/vmac/panel.py --system 6 --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --until open \
 		--image fixtures/hfs_1440k.img
-	python3 tools/vmac/panel.py --system 6 --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --until open \
 		--image fixtures/apm_hfs.img
 	# An ISO with no Foreign File Access installed: the mount is refused
 	# by the system, -57, and the panel says what to install.  It is
 	# also the run that photographs the LOG BOX — a refused mount is the
 	# one failure the driver had a hand in, so the last few things
 	# .MacMount logged go under the sentence (OPEN_ITEMS 2.7).
-	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/iso_basic.iso
 	# MFS.  It used to stop at the mount, because the fixture was a
 	# master directory block with nothing behind it and the File
 	# Manager was right to refuse it.  It is a whole volume now, so it
 	# goes all the way to the Finder opening it — and it primes like
 	# any other floppy image.
-	python3 tools/vmac/panel.py --system 6 --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --until open \
 		--image fixtures/mfs_400k.img
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/iso_longname.iso
-	python3 tools/vmac/panel.py --system 7 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 7 --no-prime --until file \
 		--image fixtures/iso_longname.iso
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/hfs_maxname.img
 	# The containers added last: a MacBinary wrapper, which primes like
 	# any other because its payload is a window in the file, and a
 	# 524-byte dump, which cannot be primed at all — Mini vMac takes a
 	# floppy with 512-byte sectors and this has 524 — so it stops at the
 	# mount rather than at the Finder's desktop-file alert.
-	python3 tools/vmac/panel.py --system 6 --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --until open \
 		--image fixtures/macbin_hfs_800k.bin
-	python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until mount \
 		--image fixtures/tag524_800k.img
 	# A refusal that names the format, which is the other half of
 	# handling a format: the panel says "DART: compressed, cannot be
 	# mounted" where every unsupported file used to get the sentence a
 	# file of noise gets.
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/dart_800k.dart
 	# Mixed-mode discs, which need the cue sheet beside the image to be
 	# more than their first track.  What these three photograph is the
@@ -678,16 +682,16 @@ maccdev: cdev macapp
 	# not match, and the capture falls back on position and checks the
 	# bytes.  That is the ordinary state of a downloaded disc image and
 	# it is deliberately what runs here.
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.cue \
 		--companion fixtures/cd_mixed_2352.bin
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_split_data.cue \
 		--companion fixtures/cd_split_data.bin
 	# The same disc without its sheet, which is the other half of the
 	# decision: a lone .bin mounts as its first track and the panel
 	# says the track list is unknown and what to pick to get one.
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.bin
 	# And the same .bin with its sheet in the folder, which is what
 	# decision 30a added: nothing is picked but the .bin, the panel
@@ -695,14 +699,14 @@ maccdev: cdev macapp
 	# and the volume's end come back.  --image-name is what makes this
 	# a test at all — the picked file's own name is the input here, so
 	# the harness may not rename it to "A Test.img".
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.bin \
 		--image-name cd_mixed_2352.bin \
 		--companion fixtures/cd_mixed_2352.cue
 	# A sheet whose image is not in the folder — no --companion, so it
 	# is not there — refused by name, with what to do about it, rather
 	# than "not a recognised disk image".
-	python3 tools/vmac/panel.py --system 6 --no-prime --until file \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
 		--image fixtures/cd_mixed_2352.cue
 	# And what that found sheet is worth once the panel has been closed
 	# and opened again, which is the only sequence that tells a
@@ -717,34 +721,34 @@ maccdev: cdev macapp
 	# vanished for some other reason photographs identically, so the
 	# same clicks with the sheet left alone have to bring the row back
 	# — naming both files and describing the 46K track.
-	MM_KEEP_SHEET=1 python3 tools/vmac/panel.py --system 6 --no-prime \
+	MM_KEEP_SHEET=1 timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime \
 		--delete-sheet \
 		--image fixtures/cd_mixed_2352.bin \
 		--image-name cd_mixed_2352.bin \
 		--companion fixtures/cd_mixed_2352.cue
-	python3 tools/vmac/panel.py --system 6 --no-prime --delete-sheet \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --delete-sheet \
 		--image fixtures/cd_mixed_2352.bin \
 		--image-name cd_mixed_2352.bin \
 		--companion fixtures/cd_mixed_2352.cue
 
 macprobe: macapp
-	python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
-	python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 4M -o build/vmac/probe-4M.png
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M -o build/vmac/probe-1M.png
 	# An ISO image, for the external file system hook.  The HFS runs
 	# above are the control: the File Manager identifies those itself
 	# and never consults the hook, which is what makes a hook call on
 	# this one mean something.
-	python3 tools/vmac/probe.py --mem 1M --image fixtures/iso_basic.iso \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-iso-1M.png
 	# The two containers whose geometry cannot be checked from the
 	# outside: a wrapper that is 128 bytes of header before the volume,
 	# and a sector with twelve tag bytes in front of every 512.  Both
 	# would mount and be wrong if the offset were off, so what these
 	# runs add is the File Manager reading a file back out of them.
-	python3 tools/vmac/probe.py --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M \
 	    --image fixtures/macbin_hfs_800k.bin \
 	    -o build/vmac/probe-macbin-1M.png
-	python3 tools/vmac/probe.py --mem 1M --image fixtures/tag524_800k.img \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --image fixtures/tag524_800k.img \
 	    -o build/vmac/probe-tag524-1M.png
 	# An uncompressed NDIF, which is the one container whose map is a
 	# RESOURCE and the one that compiles to a map with gaps in it.
@@ -761,19 +765,19 @@ macprobe: macapp
 	# last, derived from the map rather than sampled, because a fill
 	# extent's boundaries are 512-aligned and the seam check skips them
 	# (decision 24).
-	python3 tools/vmac/probe.py --mem 1M --image fixtures/ndif_800k.bin \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --image fixtures/ndif_800k.bin \
 	    -o build/vmac/probe-ndif-1M.png
-	python3 tools/vmac/probe.py --mem 1M --unwrap \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --unwrap \
 	    --image fixtures/ndif_800k.bin \
 	    -o build/vmac/probe-ndif-forks-1M.png
-	python3 tools/vmac/probe.py --mem 1M --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --fragment \
 	    --image fixtures/real/DiskCopy6.2.smi.bin \
 	    -o build/vmac/probe-ndif-real-1M.png
 	# A mixed-mode disc, with the cue sheet beside it.  What this adds is
 	# the volume ending where the audio begins: the file is 742K and the
 	# volume is 92 blocks, and the map has to agree with the disk over
 	# every one of them.
-	python3 tools/vmac/probe.py --mem 1M --image fixtures/cd_mixed_2352.cue \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --image fixtures/cd_mixed_2352.cue \
 	    --companion fixtures/cd_mixed_2352.bin \
 	    -o build/vmac/probe-mixed-1M.png
 	# The deferred branch: .MMDefer between .MacMount and the disk, so
@@ -784,7 +788,7 @@ macprobe: macapp
 	# commits to reach; leaving it out of the suite is how it rots.
 	# Apple's own drivers do defer, on Mac OS 9 and nowhere below --
 	# MACOS-NOTES, "Mac OS 9's disk drivers defer".
-	python3 tools/vmac/probe.py --defer --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --defer --mem 1M \
 	    -o build/vmac/probe-defer-1M.png
 	# The catalog route, TAKEN on a 68000 rather than only cross-checked
 	# on one.  Mac OS 9 is the only tier whose file control blocks are
@@ -799,7 +803,7 @@ macprobe: macapp
 	# run there is: 26 runs, an index node descended through to find
 	# them, and seams inside volume blocks -- so the map the catalog
 	# composed is the hardest one to compose rather than the easiest.
-	python3 tools/vmac/probe.py --catalog --deep-tree --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --catalog --deep-tree --mem 1M \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-catalog-deeptree-dc42-1M.png
 	$(MAKE) macprobefrag
@@ -833,14 +837,14 @@ macprobe: macapp
 # System 7 rather than a relaxation of the floor: the System 6 runs above
 # still happen at 1 MB.
 macprobe7: macapp
-	python3 tools/vmac/probe.py --system 7 -o build/vmac/probe-sys7.png
-	python3 tools/vmac/probe.py --system 7 --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7 -o build/vmac/probe-sys7.png
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7 --fragment \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-sys7-frag-dc42.png
-	python3 tools/vmac/probe.py --system 7 --unwrap \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7 --unwrap \
 	    --image fixtures/ndif_800k.bin \
 	    -o build/vmac/probe-ndif-forks-sys7.png
-	python3 tools/vmac/probe.py --system 7 --image fixtures/iso_basic.iso \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7 --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-sys7-iso.png
 
 # And the top of what a Macintosh Plus will run.  Third System, one
@@ -854,15 +858,15 @@ macprobe7: macapp
 # a disk that already boots, and the gap between the two is a patch
 # level.  Say 7.5.3 everywhere rather than round it up.
 macprobe75: macapp
-	python3 tools/vmac/probe.py --system 7.5 -o build/vmac/probe-sys75.png
-	python3 tools/vmac/probe.py --system 7.5 --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7.5 -o build/vmac/probe-sys75.png
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7.5 --fragment \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-sys75-frag-dc42.png
-	python3 tools/vmac/probe.py --system 7.5 --image fixtures/iso_basic.iso \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7.5 --image fixtures/iso_basic.iso \
 	    -o build/vmac/probe-sys75-iso.png
-	python3 tools/vmac/probe.py --system 7.5 --image fixtures/mfs_400k.img \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7.5 --image fixtures/mfs_400k.img \
 	    -o build/vmac/probe-sys75-mfs.png
-	python3 tools/vmac/probe.py --system 7.5 --extfs \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7.5 --extfs \
 	    --image fixtures/iso_basic.iso \
 	    -o build/vmac/iso-extfs-sys75.png
 
@@ -886,13 +890,13 @@ macprobe75: macapp
 # The flag survives because MMProbe still has to be told to keep its
 # measuring stub out of ToExtFS.
 macos8: macapp
-	python3 tools/bii/probe.py -o build/bii/probe81.png
-	python3 tools/bii/probe.py --fragment \
+	timeout --kill-after=10 600 python3 tools/bii/probe.py -o build/bii/probe81.png
+	timeout --kill-after=10 600 python3 tools/bii/probe.py --fragment \
 	    --image fixtures/dc42_800k.image \
 	    -o build/bii/probe81-frag-dc42.png
-	python3 tools/bii/probe.py --extfs --image fixtures/iso_basic.iso \
+	timeout --kill-after=10 600 python3 tools/bii/probe.py --extfs --image fixtures/iso_basic.iso \
 	    -o build/bii/probe81-iso.png
-	python3 tools/bii/probe.py --extfs \
+	timeout --kill-after=10 600 python3 tools/bii/probe.py --extfs \
 	    --image fixtures/cd_mode1_2352.bin \
 	    -o build/bii/probe81-cd2352.png
 	# MFS, and this one is expected to FAIL with -58.  Apple took MFS
@@ -904,9 +908,9 @@ macos8: macapp
 	# --extfs is what makes that reading unambiguous: without it,
 	# MMProbe's own measuring stub is in ToExtFS declining every
 	# volume, and it would be the refusal rather than the system.
-	python3 tools/bii/probe.py --extfs --image fixtures/mfs_400k.img \
+	timeout --kill-after=10 600 python3 tools/bii/probe.py --extfs --image fixtures/mfs_400k.img \
 	    -o build/bii/probe81-mfs.png
-	python3 tools/bii/probe.py --extfs \
+	timeout --kill-after=10 600 python3 tools/bii/probe.py --extfs \
 	    --image fixtures/cd_mixed_2352.cue \
 	    --companion fixtures/cd_mixed_2352.bin \
 	    -o build/bii/probe81-mixed.png
@@ -931,15 +935,15 @@ macos8: macapp
 # Mac OS 8.1 ships Foreign File Access itself, so a disc image mounts by
 # clicking with nothing added to the System Folder.
 macos8panel: cdev
-	python3 tools/bii/panel.py
-	python3 tools/bii/panel.py --unmount --tag=-unmount \
+	timeout --kill-after=10 2400 python3 tools/bii/panel.py
+	timeout --kill-after=10 2400 python3 tools/bii/panel.py --unmount --tag=-unmount \
 	    --image fixtures/iso_basic.iso
 	# And an MFS image, which this system cannot read and says so.  The
 	# refusal is the point: `-58` is what an ISO gets on a machine with
 	# no translator as well, so the number alone does not say which
 	# happened, and the sentence after it does (OPEN_ITEMS 2.9).  There
 	# is nothing to click past it, so the run stops at the box.
-	python3 tools/bii/panel.py --image fixtures/mfs_400k.img \
+	timeout --kill-after=10 2400 python3 tools/bii/panel.py --image fixtures/mfs_400k.img \
 	    --until mounted --tag=-mfs
 
 # Mac OS 9.2.2, on QEMU's `mac99` — a Power Macintosh G4.
@@ -976,15 +980,15 @@ macos8panel: cdev
 #
 # Not part of `macprobe` — a third emulator with its own setup script.
 macos9: macapp cdev
-	python3 tools/qemu/panel.py -o build/qemu/panel-macos9.png
-	python3 tools/qemu/probe.py -o build/qemu/probe-macos9.png
+	timeout --kill-after=10 3000 python3 tools/qemu/panel.py -o build/qemu/panel-macos9.png
+	timeout --kill-after=10 1800 python3 tools/qemu/probe.py -o build/qemu/probe-macos9.png
 	# The same mount with the volume arriving as a CD-ROM instead of a
 	# hard disk, which needs neither a partition map nor drivers -- and
 	# needs no template, so it is the one step of this target that runs
 	# on a machine mkdisk.py has never been driven on.  Same report,
 	# which is what says the mount is about the File Manager and the map
 	# rather than about how the volume got there.
-	python3 tools/qemu/probe.py --on-cd \
+	timeout --kill-after=10 1800 python3 tools/qemu/probe.py --on-cd \
 	    -o build/qemu/probe-macos9-oncd.png
 	# And once more with the host's page cache kept out of the drive, so
 	# that Apple's own driver has a reason to answer later rather than
@@ -994,13 +998,13 @@ macos9: macapp cdev
 	# arrives from an interrupt.  Warm, that happens on some runs and
 	# not others; cold, it is the ordinary case.  MACOS-NOTES,
 	# "Mac OS 9's disk drivers defer".
-	python3 tools/qemu/probe.py --on-cd --cold \
+	timeout --kill-after=10 1800 python3 tools/qemu/probe.py --on-cd --cold \
 	    -o build/qemu/probe-macos9-cold.png
 	# ISO 9660, through the Foreign File Access Mac OS 9 ships itself --
 	# no installation step, as on the Quadra.  --extfs keeps MMProbe's
 	# own measuring stub out of ToExtFS, which would otherwise be the
 	# thing declining the volume.
-	python3 tools/qemu/probe.py --extfs --image fixtures/iso_basic.iso \
+	timeout --kill-after=10 1800 python3 tools/qemu/probe.py --extfs --image fixtures/iso_basic.iso \
 	    -o build/qemu/probe-macos9-iso.png
 	# And the one disk MacMount will not read an image off, which is the
 	# one Drive Setup makes when nobody stops it: Mac OS Extended.  The
@@ -1008,7 +1012,7 @@ macos9: macapp cdev
 	# HFS+, and the panel then says so by name.  NEEDS
 	# `python3 tools/qemu/mkdisk.py --extended` first, once, beside the
 	# HFS template.
-	python3 tools/qemu/panel.py --host-disk \
+	timeout --kill-after=10 3000 python3 tools/qemu/panel.py --host-disk \
 	    --keep-host-disk qemu/host-extended.dsk \
 	    -o build/qemu/panel-macos9-extended.png
 	# And the probe against that disk, which is the two-way check on a
@@ -1017,7 +1021,7 @@ macos9: macapp cdev
 	# sampled block through the File Manager and through the disk driver
 	# and compares them.  It uses the disk the step above just kept,
 	# because nothing on Linux writes HFS+.
-	python3 tools/qemu/probe.py --host-extended \
+	timeout --kill-after=10 1800 python3 tools/qemu/probe.py --host-extended \
 	    -o build/qemu/probe-macos9-extended.png
 	# The same, on the volume M45 had the Finder tear holes in, where
 	# the image needs more runs than a catalog record's eight
@@ -1026,15 +1030,15 @@ macos9: macapp cdev
 	# tests/unit_hfsplus_real.c; this is it composing a map and being
 	# read through, on the machine.  --fragment-host is what makes the
 	# disk, once.
-	python3 tools/qemu/probe.py --host-extended qemu/host-extended-frag.dsk \
+	timeout --kill-after=10 1800 python3 tools/qemu/probe.py --host-extended qemu/host-extended-frag.dsk \
 	    -o build/qemu/probe-macos9-extended-frag.png
 	# And out again, both ways, because they are two callers asking for
 	# the same teardown (decision 33) and the driver's eject has to find
 	# no volume either way.  The button is the panel asking, in
 	# application context; the Trash is the Finder asking.
-	python3 tools/qemu/panel.py --unmount \
+	timeout --kill-after=10 3000 python3 tools/qemu/panel.py --unmount \
 	    -o build/qemu/panel-macos9-unmount.png
-	python3 tools/qemu/panel.py --put-away \
+	timeout --kill-after=10 3000 python3 tools/qemu/panel.py --put-away \
 	    -o build/qemu/panel-macos9-putaway.png
 
 # The files nobody here wrote, in front of the panel, on the floor target.
@@ -1052,11 +1056,11 @@ macos9: macapp cdev
 # matters: the 800K floppy inside it came with its own Desktop file in
 # 1995, so nothing here touches a byte of it.
 macreal: cdev macapp
-	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/Lineshare3.2.image.bin --until open
-	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/SerialNumbersV2.0.sit.bin --until file
-	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/RealZoomosx12.dmg --until file
 	# And a Boston Computer Society disk from the middle eighties: a real
 	# Disk Copy 4.2 file, tags and all, around a real MFS volume.  Both
@@ -1065,14 +1069,14 @@ macreal: cdev macapp
 	# until this file there was no other kind of MFS to have
 	# (OPEN_ITEMS 2.9).  --no-prime, like the MacBinary one: the disk
 	# came with its own DeskTop file in about 1986.
-	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/BCSUtilities3.image --until open
 	# And the one this project went looking for: a real DART archive,
 	# an 800K program disk somebody compressed with Apple's own tool in
 	# 1990.  DART is the format a user of these machines is most likely
 	# to be holding, and until this file the panel had only ever said
 	# its name over four bytes make_fixtures.py writes.
-	python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --mem 1M --no-prime \
 	    --image fixtures/real/Studio8_Program.dart --until file
 	# And a REAL Mode 2 Form 1 / XA disc, which this project could not
 	# make and had to go and find: BigDisk, Syncronys Softcorp, 1997.
@@ -1080,10 +1084,10 @@ macreal: cdev macapp
 	# four ways.  What a pressed disc adds is the part that is not in the
 	# standard — what a plant puts in the sixteen sectors of system area,
 	# which is where the first version of this rule went wrong.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/real/bigdisk_xa.bin \
 	    -o build/vmac/xa-real-extfs-sys6-1M.png
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/real/bigdisk_xa.bin
 
 # MFS, which is in ROM beside HFS and needed no code of ours at all.
@@ -1100,20 +1104,20 @@ macreal: cdev macapp
 #
 # The panel run for the same image is in maccdev with the other clicking.
 macmfs: macapp
-	python3 tools/vmac/panel.py --system 6 --as-floppy \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --as-floppy \
 	    --image fixtures/mfs_400k.img
-	python3 tools/vmac/probe.py --mem 1M --image fixtures/mfs_400k.img \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --image fixtures/mfs_400k.img \
 	    -o build/vmac/probe-mfs-1M.png
-	python3 tools/vmac/probe.py --system 7 --image fixtures/mfs_400k.img \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --system 7 --image fixtures/mfs_400k.img \
 	    -o build/vmac/probe-sys7-mfs.png
 
 macprobefrag: macapp
-	python3 tools/vmac/probe.py --mem 1M --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --fragment \
 	    -o build/vmac/probe-frag-1M.png
-	python3 tools/vmac/probe.py --mem 1M --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --fragment \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-frag-dc42-1M.png
-	python3 tools/vmac/probe.py --mem 1M --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --fragment \
 	    --image fixtures/cd_mode1_2352.bin \
 	    -o build/vmac/probe-frag-cd-1M.png
 	# And one out of a two-level extents tree, which the three above
@@ -1124,7 +1128,7 @@ macprobefrag: macapp
 	# image because it is the richest of the three — its seams fall
 	# inside volume blocks — so one run covers the descent and the seams
 	# together (PROGRESS.md M33).
-	python3 tools/vmac/probe.py --mem 1M --deep-tree \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --mem 1M --deep-tree \
 	    --image fixtures/dc42_800k.image \
 	    -o build/vmac/probe-deeptree-dc42-1M.png
 
@@ -1141,21 +1145,21 @@ macprobefrag: macapp
 # says somebody can do it by clicking, with a Finder in memory at the
 # 1 MB floor.
 macextfs: macapp cdev
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/iso_basic.iso \
 	    -o build/vmac/iso-extfs-sys6-1M.png
 	# The one that needs every part of the machinery at once: five runs
 	# out of the extents overflow B-tree, seams inside a sector's
 	# payload, sync and ECC stripped per sector, and an ISO 9660 file
 	# system on top of all of it.
-	python3 tools/vmac/probe.py --extfs --mem 1M --fragment \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M --fragment \
 	    --image fixtures/cd_mode1_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-cd2352-frag.png
 	# 2352 plus 96 bytes of subchannel.  Its first sector is byte for
 	# byte the 2352-byte track's, so nothing but where the second sync
 	# pattern falls distinguishes them, and a wrong answer is a volume
 	# whose sectors drift 96 bytes each.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_mode1_2448.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-cd2448.png
 	# Mode 2 Form 1 / XA: the same 2048-byte logical block, eight bytes
@@ -1164,23 +1168,23 @@ macextfs: macapp cdev
 	# it has to mount and be READ here rather than be checked on the
 	# host: eight bytes of skew composes a map that looks right, agrees
 	# with the disk block for block, and hands the translator rubbish.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_mode2_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-mode2.png
 	# The same track through a sheet, because MODE2/2352 is now a track
 	# the cue path CHOOSES rather than one it names and refuses.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_mode2_2352.cue \
 	    --companion fixtures/cd_mode2_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-mode2cue.png
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_mode2_2352.bin
 	# The layout a PRESSING PLANT writes, which is not the one a fixture
 	# generator guesses: an empty FORM 2 system area in front of Form 1
 	# descriptors, measured off a real Philips Video CD.  The rule that
 	# reads the form off the first sector that says anything refuses this
 	# disc at sector 0, and the disc mounts.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_mode2xa_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-mode2xa.png
 	# And the two Mode 2 sectors that are NOT Form 1, refused by name in
@@ -1188,11 +1192,11 @@ macextfs: macapp cdev
 	# the only thing separating three outcomes is eight bytes at offset
 	# 16 — and what the machine adds is that each sentence fits the
 	# dialog it has to fit in.
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_mode2form2_2352.bin
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_mode2plain_2352.bin
-	python3 tools/vmac/probe.py --extfs --system 7 \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --system 7 \
 	    --image fixtures/iso_basic.iso \
 	    -o build/vmac/iso-extfs-sys7.png
 	# High Sierra, the format ISO 9660 was standardised from and the one
@@ -1204,7 +1208,7 @@ macextfs: macapp cdev
 	# output: the probe prints them, and they are what showed that the
 	# translator was reading the path table and stopping there when the
 	# fixture had the record layout wrong.  MACOS-NOTES.md has it.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/hs_basic.iso \
 	    -o build/vmac/hs-extfs-sys6-1M.png
 	# --no-prime: priming hands the image to the emulator as a writable
@@ -1212,11 +1216,11 @@ macextfs: macapp cdev
 	# vMac takes 800K and 1.4M raw floppies and nothing else.  An ISO
 	# 9660 volume is read-only anyway and its translator does not want
 	# one.
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/iso_basic.iso
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_mode1_2352.bin
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 7 --image fixtures/iso_basic.iso
 	# The soundtrack disc: forty tracks, and a sheet of six and a half
 	# kilobytes because every track carries a title.  Three times the
@@ -1224,17 +1228,17 @@ macextfs: macapp cdev
 	# was parsed a chunk at a time this file was not recognised as a cue
 	# sheet at all, and what a disc could say about itself was bounded
 	# by a buffer rather than by the disc.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_manytracks.cue \
 	    --companion fixtures/cd_manytracks_data.bin \
 	    -o build/vmac/manytracks-extfs-sys6-1M.png
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_manytracks.cue \
 	    --companion fixtures/cd_manytracks_data.bin
 	# The same High Sierra image with a Finder in memory: the panel says
 	# "High Sierra, 46K" and "Mounted read-only on drive 7", and the
 	# Finder opens the volume and lists what is in it.
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/hs_basic.iso
 	# The disc whose data track is not at the start of the file: a
 	# hundred and fifty sectors of pregap and a second of music in front
@@ -1242,14 +1246,14 @@ macextfs: macapp cdev
 	# this file is not recognised at all — there is no sync pattern at
 	# byte 0 — so it is the one that says the cue path works rather than
 	# merely runs.
-	python3 tools/vmac/probe.py --extfs --mem 1M \
+	timeout --kill-after=10 600 python3 tools/vmac/probe.py --extfs --mem 1M \
 	    --image fixtures/cd_audiofirst_2352.cue \
 	    --companion fixtures/cd_audiofirst_2352.bin \
 	    -o build/vmac/iso-extfs-sys6-1M-audiofirst.png
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_audiofirst_2352.cue \
 	    --companion fixtures/cd_audiofirst_2352.bin
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 7 --image fixtures/cd_mixed_2352.cue \
 	    --companion fixtures/cd_mixed_2352.bin
 	# The sheet found rather than picked — decision 30a.  Nothing is
@@ -1257,7 +1261,7 @@ macextfs: macapp cdev
 	# begins: 46K mounted, not the 646K the file holds.  --image-name
 	# is what makes it a test, since the picked file's own name is the
 	# input and the harness would otherwise rename it.
-	python3 tools/vmac/panel.py --extfs --no-prime --until open \
+	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --extfs --no-prime --until open \
 	    --system 6 --image fixtures/cd_mixed_2352.bin \
 	    --image-name cd_mixed_2352.bin \
 	    --companion fixtures/cd_mixed_2352.cue

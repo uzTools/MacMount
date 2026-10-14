@@ -27,7 +27,6 @@ volume is 2 GB apparent and 231 MB real.
 """
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 
@@ -39,6 +38,7 @@ sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry)
 from quadra import BII_HOME, Machine                       # noqa: E402
+import guard                                               # noqa: E402  (quadra's path)
 
 # Must match IMAGE_VOLUME and IMAGE_NAME in mac/mm_probe.c — the same two
 # names tools/vmac/probe.py uses, because it is the same MMProbe.
@@ -113,8 +113,9 @@ def main():
     if not os.path.exists(stock):
         raise SystemExit("probe: no %s — run tools/bii/setup.sh" % stock)
 
-    work = args.work or os.path.join(REPO, "build", "bii")
-    os.makedirs(work, exist_ok=True)
+    # A run directory under .tmp/, and the boot volume copied into it is
+    # deleted when the run ends (tools/guard.py).
+    work = guard.work_dir(args.work, "bii-probe")
     imgvol = os.path.join(work, "mmtest.hfv")
     boot = os.path.join(work, "probe-boot.dsk")
 
@@ -167,7 +168,7 @@ def main():
     extra = []
     if args.extra_disk:
         extra = [os.path.join(work, "inserted.img")]
-        shutil.copy(args.extra_disk, extra[0])
+        sparse_copy(args.extra_disk, extra[0])
     disks = [boot, imgvol] + extra
     if args.install_extension:
         for cmd in (["hmount", boot],
@@ -178,7 +179,8 @@ def main():
             if r.returncode != 0:
                 raise SystemExit("probe: %s failed: %s" % (cmd[0], r.stderr or r.stdout))
 
-    with Machine(disks, ram_mb=args.ram, work=work, cdrom=args.cdrom) as mac:
+    with Machine(disks, ram_mb=args.ram, work=work, cdrom=args.cdrom,
+                 limit=int(args.seconds) + 120) as mac:
         mac.wait(args.seconds)
         mac.shot(args.out)
     print("probe: %s (Mac OS 8.1, Quadra 650, %d MB, %s%s%s)"

@@ -28,6 +28,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+import guard                                              # noqa: E402
 from run import Display                                   # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -122,12 +124,14 @@ def main():
     ap.add_argument("--mem", default="1M", choices=["1M", "4M"])
     ap.add_argument("--seconds", type=float, default=60.0)
     ap.add_argument("--trace", help="decode an existing strace file instead")
-    ap.add_argument("-o", "--out", default="/tmp/diskwatch.strace")
+    ap.add_argument("-o", "--out", default=None,
+                    help="the strace file; by default in this run's "
+                         "directory under .tmp/ (tools/guard.py)")
     ap.add_argument("--shots", type=int, default=2)
     ap.add_argument("--poke", type=int, default=0,
                     help="open the Control Panel at this Apple-menu y, to "
                          "force a read the machine cannot have cached")
-    ap.add_argument("--shot-prefix", default="/tmp/diskwatch")
+    ap.add_argument("--shot-prefix", default=None)
     args = ap.parse_args()
 
     if args.trace:
@@ -145,12 +149,24 @@ def main():
                                             for d in args.disk]
     images = {os.path.realpath(d): os.path.basename(d) for d in disks}
 
-    dpy = Display()
+    # Never /tmp: a run directory under .tmp/, pruned to the last few.
+    if not (args.out and args.shot_prefix):
+        work = guard.run_dir("diskwatch")
+        args.out = args.out or os.path.join(work, "diskwatch.strace")
+        args.shot_prefix = (args.shot_prefix
+                            or os.path.join(work, "diskwatch"))
+
+    dpy = None
+    p = None
+    limit = int(args.seconds) + 120
     try:
-        p = subprocess.Popen(
+        dpy = Display(limit=limit + 30)
+        # strace and the emulator under it are one process group, so
+        # reaping the group takes both (tools/guard.py).
+        p = guard.spawn(
             ["strace", "-f", "-tt", "-o", args.out,
              "-e", "trace=openat,close,lseek,read,write",
-             emu, "-r", rom] + disks,
+             emu, "-r", rom] + disks, limit=limit,
             env=dpy.env(), stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         # Photographed, because a trace with no reads in it means either
@@ -175,12 +191,9 @@ def main():
                                    capture_output=True)
                     time.sleep(0.6)
     finally:
-        try:
-            p.terminate()
-            p.wait(timeout=5)
-        except Exception:
-            pass
-        dpy.close()
+        guard.reap(p)
+        if dpy:
+            dpy.close()
     report(decode(args.out, images))
 
 

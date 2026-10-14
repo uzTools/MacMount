@@ -31,33 +31,52 @@ WHAT TO TRY NEXT, in the order they are likely to pay:
 """
 
 import os, subprocess, sys, time
-sys.path.insert(0, "/home/claude/macmount/tools/vmac")
-sys.path.insert(0, "/home/claude/macmount/tools/bii")
-from run import Display
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import guard
+from run import Display, child_pid, sparse_copy
 from quadra import BII_HOME, write_prefs
 
 MODELID = sys.argv[1] if len(sys.argv) > 1 else "5"
 args_x = int(sys.argv[2]) if len(sys.argv) > 2 else 431
 args_y = int(sys.argv[3]) if len(sys.argv) > 3 else 188
-work = "/tmp/biiswap"; os.makedirs(work, exist_ok=True)
-A = os.path.join(work, "floppy.img")
-subprocess.run(["cp", "/home/claude/macmount/build/swap/A-SystemTools.dsk", A])
-B = "/home/claude/macmount/build/swap/B-MacMount.hfv"
+# A run directory under .tmp/, never /tmp (tools/guard.py).
+work = guard.run_dir("biiswap")
+# The floppy swapcount.py builds.  It deletes its disks when it ends, so
+# keep one for this with `HARNESS_KEEP_IMAGES=1 tools/vmac/swapcount.py
+# --work build/swap`, or point MM_SWAP_FLOPPY at one.
+A_SRC = os.environ.get("MM_SWAP_FLOPPY", os.path.join(
+    REPO, "build", "swap", "A-SystemTools.dsk"))
+if not os.path.exists(A_SRC):
+    raise SystemExit("swapfloppy: no %s" % A_SRC)
+A = sparse_copy(A_SRC, os.path.join(work, "floppy.img"))
+# The pinned Mac OS 8.1 volume used to be booted writable IN PLACE.
+# Basilisk II cannot open a qcow2 overlay, so it gets a sparse copy in the
+# run directory — the one per-run copy tools/guard.py allows — deleted
+# when the run ends.
+SYS = sparse_copy(os.path.join(BII_HOME, "MacOS81.dsk"),
+                  os.path.join(work, "MacOS81.dsk"))
 
 prefs = os.path.join(work, "prefs")
-write_prefs(prefs, os.path.join(BII_HOME, "Quadra650.ROM"),
-            [os.path.join(BII_HOME, "MacOS81.dsk")], 64)
+write_prefs(prefs, os.path.join(BII_HOME, "Quadra650.ROM"), [SYS], 64)
 import re
 _txt = open(prefs).read()
 open(prefs, "w").write(re.sub(r"modelid \d+", "modelid %s" % MODELID, _txt))
 with open(prefs, "a") as f:
     f.write("floppy %s\n" % A)          # ONE floppy drive
 
-dpy = Display("640x480x24")
-log = open(os.path.join(work, "bii.log"), "w")
+dpy = None
+p = None
+LIMIT = 300                 # 140 s of waits, a boot, and a margin
 try:
-    p = subprocess.Popen(["BasiliskII", "--config", prefs],
-                         env=dpy.env(), stdout=log, stderr=subprocess.STDOUT)
+    dpy = Display("640x480x24", limit=LIMIT + 30)
+    with open(os.path.join(work, "bii.log"), "w") as log:
+        p = guard.spawn(["BasiliskII", "--config", prefs], limit=LIMIT,
+                        env=dpy.env(), stdout=log, stderr=subprocess.STDOUT)
+    emu = child_pid(p)      # Basilisk's own descriptors, not timeout's
     def shot(n, wait):
         time.sleep(wait)
         dpy.screenshot_root(os.path.join(work, "bii-%d.png" % n))
@@ -103,9 +122,10 @@ try:
     for n, wait in ((2, 45), (3, 25)):
         shot(n, wait)
         print("shot %d, floppy fd open: %s" % (n, any(
-            os.path.realpath("/proc/%d/fd/%s" % (p.pid, f)) == os.path.realpath(A)
-            for f in os.listdir("/proc/%d/fd" % p.pid))))
+            os.path.realpath("/proc/%d/fd/%s" % (emu, f)) == os.path.realpath(A)
+            for f in os.listdir("/proc/%d/fd" % emu))))
 finally:
-    try: p.terminate(); p.wait(timeout=5)
-    except Exception: pass
-    log.close(); dpy.close()
+    guard.reap(p)
+    if dpy:
+        dpy.close()
+    guard.finish(work)

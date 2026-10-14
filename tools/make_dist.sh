@@ -288,7 +288,7 @@ ls -l dist/
 # downloads: each one round-trips back out of the image and its resource
 # fork -- which is the whole of a cdev -- has to match byte for byte.
 python3 - <<'PY'
-import os, subprocess, sys, tempfile
+import os, shutil, subprocess, sys, tempfile
 def macname(path):
     with open(path, "rb") as f:
         head = f.read(128)
@@ -302,7 +302,10 @@ if not subprocess.run(["which", "hmount"], capture_output=True).returncode == 0:
     print("make_dist: no hfsutils, the .dsk is unchecked")
     sys.exit(0)
 home = os.environ["HOME"]
-tmp = tempfile.mkdtemp()
+# hfsutils' $HOME, in the repository's .tmp/ rather than /tmp, and removed
+# in the finally below -- it used to be left behind on every build.
+os.makedirs(".tmp", exist_ok=True)
+tmp = tempfile.mkdtemp(prefix="make_dist-", dir=".tmp")
 os.environ["HOME"] = tmp
 try:
     subprocess.run(["hmount", "dist/MacMount.dsk"], capture_output=True, check=True)
@@ -323,4 +326,5 @@ try:
     subprocess.run(["humount"], capture_output=True)
 finally:
     os.environ["HOME"] = home
+    shutil.rmtree(tmp, ignore_errors=True)
 PY

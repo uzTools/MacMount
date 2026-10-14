@@ -41,7 +41,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 
+import guard                                                # noqa: E402
 from mac99 import Machine, QEMU_HOME, INSTALL_CD           # noqa: E402
 from disk import WANT, template_path                        # noqa: E402
 
@@ -110,9 +112,25 @@ def main():
     ap.add_argument("--ram", type=int, default=512)
     args = ap.parse_args()
 
-    work = args.work or os.path.join(REPO, "build", "qemu")
-    os.makedirs(work, exist_ok=True)
+    # The photographs go in a run directory under .tmp/ (tools/guard.py).
+    # The TEMPLATE does not: it is a persistent artefact in qemu/, made
+    # once, and template_path() says why it is not in a scratch place.
+    work = guard.work_dir(args.work, "qemu-mkdisk")
     out = args.out or template_path(extended=args.extended)
+    # Unless the caller pointed --out into the run directory, in which
+    # case the one thing worth keeping is an image finish() would take —
+    # both here and in guard's own finish at exit.
+    mine = os.path.dirname(os.path.abspath(out)) == os.path.abspath(work)
+    if mine and work in guard._runs:
+        guard._runs.remove(work)
+    try:
+        make(args, work, out)
+    finally:
+        if not mine:
+            guard.finish(work)
+
+
+def make(args, work, out):
 
     cd = os.path.join(QEMU_HOME, INSTALL_CD)
     if not os.path.exists(cd):

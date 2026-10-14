@@ -5,7 +5,9 @@ Nothing on this tier can be clicked (tools/qemu/mac99.py has the
 measurements), so the only way to start a program is to have the Finder
 start it: the **Startup Items** folder of the boot System Folder, which is
 opened for us on the way up.  That folder is on the CD, so the CD is what
-gets edited — a copy of it, per run, on the host.
+gets edited — through a qcow2 overlay, per run, on the host
+(`hfsoverlay.py`): the pinned image is the overlay's read-only backing
+file, and a run costs about a megabyte rather than a 500 MB copy.
 
 Two things have to happen to the pinned image and both are worth naming:
 
@@ -20,17 +22,19 @@ Two things have to happen to the pinned image and both are worth naming:
     top of that.  Both go, so that what is photographed is ours.
 
 The result is a boot CD identical to Apple's in every part that runs.
-Editing a pinned artefact is worth being uneasy about, so: it is a COPY,
-the original is never opened for writing, and every edit is in this
-function where it can be read.
+Editing a pinned artefact is worth being uneasy about, so: it is an
+OVERLAY, the original is never opened for writing, and every edit is in
+this function where it can be read.
 """
 import os
-import shutil
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from hfsoverlay import overlay                              # noqa: E402
 
 QEMU_HOME = os.environ.get("MM_QEMU_HOME", os.path.join(REPO, "qemu"))
 INSTALL_CD = "MacOS922.iso"
@@ -43,6 +47,7 @@ PARTITION = "1"
 RESTORE_IMAGE = ":MacOS9Lives.img"
 STARTUP = ":System Folder:Startup Items"
 PANELS = ":System Folder:Control Panels"
+EXTENSIONS = ":System Folder:Extensions"
 
 # The trailing spaces are in the names on the disc.  They are not a typo
 # here and removing them makes hdel fail.
@@ -75,8 +80,8 @@ def is_macbinary(path):
             and 1 <= head[1] <= 63)
 
 
-def build(out, startup=(), root=(), folder=None, panels=()):
-    """A boot CD that opens `startup` at boot.
+def build(out, startup=(), root=(), folder=None, panels=(), extensions=()):
+    """A boot CD that opens `startup` at boot, as a qcow2 at `out`.
 
     `startup` and `root` are both (host MacBinary or data file, name) pairs;
     startup items go in the Startup Items folder and are opened, root items
@@ -98,6 +103,10 @@ def build(out, startup=(), root=(), folder=None, panels=()):
     folder, because the Finder can select a whole window with Command-A
     and copy it in a single drag — and a drag is the gesture on this tier
     that is worth doing once rather than fifty times.
+
+    `extensions` goes in the System Folder's Extensions folder.  It used
+    to be hcopied by the caller onto the finished CD; the CD is a qcow2
+    now, which hfsutils cannot open, so every edit happens in here.
     """
     stock = os.path.join(QEMU_HOME, INSTALL_CD)
     if not os.path.exists(stock):
@@ -106,10 +115,12 @@ def build(out, startup=(), root=(), folder=None, panels=()):
     # which removes build/ whole, and a caller that only wanted a CD
     # should not have to know that.
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    if os.path.exists(out):
-        os.unlink(out)
-    shutil.copyfile(stock, out)
+    return overlay(stock, out, PARTITION,
+                   lambda scratch: _edit(scratch, startup, root, folder,
+                                         panels, extensions))
 
+
+def _edit(out, startup, root, folder, panels, extensions=()):
     hfs("hmount", out, PARTITION)
     try:
         hfs("hdel", RESTORE_IMAGE)
@@ -119,6 +130,9 @@ def build(out, startup=(), root=(), folder=None, panels=()):
             hfs("hcopy", "-m", os.path.abspath(path), "%s:%s" % (STARTUP, name))
         for path, name in panels:
             hfs("hcopy", "-m", os.path.abspath(path), "%s:%s" % (PANELS, name))
+        for path, name in extensions:
+            hfs("hcopy", "-m", os.path.abspath(path),
+                "%s:%s" % (EXTENSIONS, name))
         if folder:
             fname, files = folder
             hfs("hmkdir", ":" + fname)
@@ -143,9 +157,8 @@ def build(out, startup=(), root=(), folder=None, panels=()):
             hfs("hcopy", flag, os.path.abspath(path), ":" + name)
     finally:
         subprocess.run(["humount", out], capture_output=True)
-    return out
 
 
 if __name__ == "__main__":
     print(build(sys.argv[1] if len(sys.argv) > 1
-                else os.path.join(REPO, "build", "qemu", "boot922.iso")))
+                else os.path.join(REPO, "build", "qemu", "boot922.qcow2")))

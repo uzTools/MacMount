@@ -1664,3 +1664,8 @@ expensive.
   built (decision 31); putting bytes behind one would be.
 - Do not introduce a second image-access engine "for modern systems". The
   System 6 path is correct and sufficient on 9.2.2.
+- Do not put harness temp files in /tmp, wrap a harness in a retry loop,
+  or copy a full disk image per run. Every emulator and Xvfb goes through
+  `tools/guard.py` (hard limit, process group reaped, files in `.tmp/`);
+  QEMU gets a qcow2 overlay, Mini vMac and Basilisk II a sparse copy in
+  the run directory that is deleted when the run ends.

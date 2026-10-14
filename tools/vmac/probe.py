@@ -35,14 +35,16 @@ that branch is otherwise covered on the host only.
 """
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 
+import guard                                                # noqa: E402
+from run import sparse_copy                                 # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry, extents_overflow, file_runs)
 
@@ -236,8 +238,9 @@ def main():
               % (args.system, args.mem))
         args.mem = "4M"
 
-    work = args.work or os.path.join(REPO, "build", "vmac")
-    os.makedirs(work, exist_ok=True)
+    # A run directory under .tmp/, its disks deleted at the end
+    # (tools/guard.py).
+    work = guard.work_dir(args.work, "vmac-probe")
 
     imgvol = os.path.join(work, "mmtest.hfv")
     boot = os.path.join(work, "probe-boot.hfv")
@@ -314,7 +317,7 @@ def main():
         # about it here: what it holds is what some earlier run left, and
         # the machine is the oracle for whether that is readable — which
         # is the whole reason for this path.
-        shutil.copyfile(args.prebuilt, imgvol)
+        sparse_copy(args.prebuilt, imgvol)
         print("probe: using %s as it stands" % args.prebuilt)
     else:
         make_volume(imgvol, max(2048, image_kb * 2), VOLUME_NAME, on_volume)
@@ -340,10 +343,19 @@ def main():
             mkboot.append("%s:%s:%s" % (host, folder, name))
     run(*mkboot)
 
-    subprocess.run([sys.executable, os.path.join(HERE, "run.py"), boot,
-                    "--disk", imgvol, "--mem", args.mem,
-                    "--seconds", str(args.seconds), "-o", args.out],
-                   check=True)
+    # Under a hard limit of its own and reaped as a group, so that this
+    # process dying cannot leave run.py's emulator behind (tools/guard.py).
+    r = None
+    try:
+        r = guard.spawn([sys.executable, os.path.join(HERE, "run.py"), boot,
+                         "--disk", imgvol, "--mem", args.mem,
+                         "--seconds", str(args.seconds), "-o", args.out],
+                        limit=int(args.seconds) + 150)
+        r.wait()
+    finally:
+        guard.reap(r)
+    if r.returncode != 0:
+        raise SystemExit("probe: " + guard.why(r, "run.py"))
     print("probe: %s (System %s, %s, %s%s%s)"
           % (args.out, args.system, args.mem, os.path.basename(args.image),
              (", unwrapped to two forks" if args.unwrap else "")

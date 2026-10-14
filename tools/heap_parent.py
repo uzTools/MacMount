@@ -29,7 +29,10 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "vmac"))
+sys.path.insert(0, HERE)
 
+import guard                                                # noqa: E402,F401
+import tempfile                                             # noqa: E402
 from hfsvol import dir_id                                   # noqa: E402
 
 # Where the position sits, which is what says a name is an item record at
@@ -42,7 +45,9 @@ SPAN = 160
 
 def dump_bytes(volume, name="HeapA"):
     """One heap dump off the volume spike_dump wrote it to."""
-    out = os.path.join("/tmp", "mm-%s" % name)
+    # In .tmp/ (guard points tempfile there), and gone once read.
+    fd, out = tempfile.mkstemp(prefix="mm-%s-" % name)
+    os.close(fd)
     subprocess.run(["hmount", volume], capture_output=True, check=True)
     try:
         r = subprocess.run(["hcopy", "-r", ":" + name, out],
@@ -52,7 +57,9 @@ def dump_bytes(volume, name="HeapA"):
                              % (name, volume, r.stderr.strip()))
     finally:
         subprocess.run(["humount", volume], capture_output=True)
-    data = open(out, "rb").read()
+    with open(out, "rb") as f:
+        data = f.read()
+    os.unlink(out)
     if data[:4] != b"MMSP":
         raise SystemExit("heap_parent: %s is not a spike dump" % name)
     base = int.from_bytes(data[8:12], "big")

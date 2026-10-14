@@ -48,6 +48,7 @@ sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
 from ditl import centre, rects, row_band                   # noqa: E402
 from hfsvol import make_volume, list_files                 # noqa: E402
 from quadra import BII_HOME, Machine, SCREEN_W, SCREEN_H   # noqa: E402
+import guard                                               # noqa: E402
 
 STOCK = "MacOS81.dsk"
 IMAGE_VOLUME = "MMTest"
@@ -209,6 +210,9 @@ def build_boot(work, cdev, extension=None):
     if not os.path.exists(stock):
         raise SystemExit("panel: no %s — run tools/bii/setup.sh" % stock)
     boot = os.path.join(work, "panel-boot.dsk")
+    # Basilisk II cannot open a qcow2 overlay, so this is the one kind of
+    # per-run copy tools/guard.py allows: sparse, in the run directory,
+    # and deleted when the run ends.
     run("cp", "--sparse=always", stock, boot)
     run("hmount", boot)
     try:
@@ -666,8 +670,9 @@ def main():
     if not os.path.exists(args.cdev):
         raise SystemExit("panel: no %s — build it with `make cdev`" % args.cdev)
 
-    work = args.work or os.path.join(REPO, "build", "bii")
-    os.makedirs(work, exist_ok=True)
+    # A run directory under .tmp/, its disks deleted when the run ends
+    # (tools/guard.py).
+    work = guard.work_dir(args.work, "bii-panel")
 
     imgvol = os.path.join(work, "mmtest.hfv")
     if args.survive or args.drop_many:
@@ -684,8 +689,11 @@ def main():
     make_volume(imgvol, kb, IMAGE_VOLUME, contents)
     boot = build_boot(work, args.cdev, args.extension)
 
+    # Hard seconds for the whole sequence: the longest one here, --survive
+    # or --drop-many, is well inside this, and a run that reaches it is a
+    # failed run to diagnose rather than to retry.
     with Machine([boot, imgvol], ram_mb=args.ram, work=work,
-                 cdrom=args.cdrom) as mac:
+                 cdrom=args.cdrom, limit=1800) as mac:
         steps = sequence(mac, args, work, boot)
         for name, step in steps:
             step()

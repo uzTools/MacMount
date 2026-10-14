@@ -87,6 +87,11 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+sys.path.insert(0, HERE)
+
+import guard                                                # noqa: E402
+from hfsoverlay import is_qcow2                             # noqa: E402
 
 from run import Display                                   # noqa: E402
 
@@ -121,7 +126,7 @@ class Machine:
     """
 
     def __init__(self, disks, ram_mb=512, work=None, cd=None, extra_cds=(),
-                 cold=False):
+                 cold=False, limit=None):
         self.cd = cd or os.path.join(QEMU_HOME, INSTALL_CD)
         if not os.path.exists(self.cd):
             raise SystemExit("mac99: no %s — run tools/qemu/setup.sh"
@@ -136,7 +141,9 @@ class Machine:
         self.extra_cds = [os.path.abspath(d) for d in extra_cds]
         self.ram_mb = ram_mb
         self.cold = cold
-        self.work = work or os.path.join(REPO, "build", "qemu")
+        # Hard seconds for QEMU and its X server together (tools/guard.py).
+        self.limit = limit or guard.LIMIT
+        self.work = work or guard.run_dir("mac99")
         os.makedirs(self.work, exist_ok=True)
         self.sock_path = os.path.join(self.work, "qmp.sock")
         self.log = os.path.join(self.work, "qemu.log")
@@ -173,13 +180,19 @@ class Machine:
     def __enter__(self):
         if os.path.exists(self.sock_path):
             os.unlink(self.sock_path)
-        self.dpy = Display("%dx%dx24" % (ROOT_W, ROOT_H))
+        self.dpy = Display("%dx%dx24" % (ROOT_W, ROOT_H),
+                           limit=self.limit + 30)
         # The boot CD is FIRST, and that is not a preference: OpenBIOS
         # resolves `cd:` to the first CD-ROM device it finds, and with a
         # second disc in front of it the machine stops at an `0 >` prompt
         # having found no `\\:tbxi` on ours.  Measured.
-        drives = ["-drive", "file=%s,format=raw,media=cdrom,if=none,id=cd"
-                            % os.path.abspath(self.cd),
+        # The format is read off the file, never assumed: a run's CD and
+        # disk are qcow2 overlays on the pinned images (hfsoverlay.py).
+        def fmt(path):
+            return "qcow2" if is_qcow2(path) else "raw"
+
+        drives = ["-drive", "file=%s,format=%s,media=cdrom,if=none,id=cd"
+                            % (os.path.abspath(self.cd), fmt(self.cd)),
                   "-device", "ide-cd,drive=cd,bus=ide.0,unit=0"]
         # Then everything else, in the three slots that are left.
         slots = [("ide.0", 1), ("ide.1", 0), ("ide.1", 1)]
@@ -196,8 +209,8 @@ class Machine:
         cold = ",cache=none" if self.cold else ""
         for i, ((kind, path), (bus, unit)) in enumerate(zip(attached, slots)):
             media = "disk" if kind == "ide-hd" else "cdrom"
-            drives += ["-drive", "file=%s,format=raw,media=%s,if=none,id=d%d%s"
-                                 % (path, media, i, cold),
+            drives += ["-drive", "file=%s,format=%s,media=%s,if=none,id=d%d%s"
+                                 % (path, fmt(path), media, i, cold),
                        "-device", "%s,drive=d%d,bus=%s,unit=%d"
                                   % (kind, i, bus, unit)]
         # via=cuda, and an ADB mouse on it.  Not `via=pmu`, which is what
@@ -213,10 +226,11 @@ class Machine:
             "-g", "%dx%dx32" % (SCREEN_W, SCREEN_H),
             "-display", "sdl",
             "-qmp", "unix:%s,server=on,wait=off" % self.sock_path]
-        self.proc = subprocess.Popen(
-            cmd, env=dict(self.dpy.env(), SDL_VIDEODRIVER="x11"),
-            stdout=open(self.log, "w"), stderr=subprocess.STDOUT,
-            start_new_session=True)
+        with open(self.log, "w") as log:
+            self.proc = guard.spawn(
+                cmd, limit=self.limit,
+                env=dict(self.dpy.env(), SDL_VIDEODRIVER="x11"),
+                stdout=log, stderr=subprocess.STDOUT)
 
         deadline = time.time() + 30
         while True:
@@ -246,14 +260,13 @@ class Machine:
         return self
 
     def __exit__(self, *exc):
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
+        if self.qmp:
+            self.qmp.close()
+        guard.reap(self.proc)
         if self.dpy:
             self.dpy.close()
+        if os.path.exists(self.sock_path):
+            os.unlink(self.sock_path)
         return False
 
     def wait(self, seconds):
@@ -261,8 +274,8 @@ class Machine:
         target = time.time() + seconds
         while time.time() < target:
             if self.proc.poll() is not None:
-                raise SystemExit("mac99: QEMU exited early (rc=%s); see %s"
-                                 % (self.proc.returncode, self.log))
+                raise SystemExit("mac99: %s; see %s"
+                                 % (guard.why(self.proc, "QEMU"), self.log))
             time.sleep(0.2)
 
     def booted(self, timeout=360.0, poll=5.0, settle=25.0):

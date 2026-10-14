@@ -25,6 +25,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+
+import guard                                                # noqa: E402
 
 # vmac/ in the repository, not a shared cache: the emulator, the ROM and
 # the System image are this project's own copies, so nothing here can be
@@ -43,11 +46,79 @@ signal.signal(signal.SIGTERM, _die_cleanly)
 signal.signal(signal.SIGINT, _die_cleanly)
 
 
+def sparse_copy(src, dst):
+    """`cp --sparse=always`, the one way a harness here may copy a disk.
+
+    Mini vMac and Basilisk II cannot open a qcow2 overlay, so for them a
+    run that writes to a disk gets a copy — in its run directory, sparse,
+    and deleted when the run ends (tools/guard.py, rule 4).  QEMU never
+    needs this: it gets an overlay."""
+    if os.path.exists(dst):
+        os.unlink(dst)
+    subprocess.run(["cp", "--sparse=always", src, dst], check=True)
+    return dst
+
+
+def _exe(pid):
+    try:
+        return os.readlink("/proc/%d/exe" % pid)
+    except OSError:
+        return None
+
+
+def _children(pid):
+    try:
+        with open("/proc/%d/task/%d/children" % (pid, pid)) as f:
+            return [int(k) for k in f.read().split()]
+    except OSError:
+        pass
+    kids = []
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open("/proc/%s/stat" % d) as f:
+                    if int(f.read().rsplit(")", 1)[1].split()[1]) == pid:
+                        kids.append(int(d))
+            except (OSError, ValueError, IndexError):
+                continue
+    return kids
+
+
+def child_pid(p, exe=None, wait=5.0):
+    """The emulator's own pid, for a process started with guard.spawn().
+
+    `p.pid` is timeout(1)'s, which holds no file descriptors and no
+    emulated RAM, so anything reading /proc for the emulator — its fds
+    (swapcount.py), its memory (panel.py's ring) — asks for this instead.
+    With `exe`, the first descendant whose executable has that base name,
+    which reaches through an strace in between; without, timeout's child
+    once it has exec'd (straight after the fork it is timeout itself)."""
+    deadline = time.time() + wait
+    mine = _exe(p.pid)
+    while True:
+        todo = _children(p.pid)
+        while todo:
+            pid = todo.pop(0)
+            e = _exe(pid)
+            if exe is None:
+                if e not in (None, mine):
+                    return pid
+            elif e and os.path.basename(e) == exe:
+                return pid
+            else:
+                todo += _children(pid)
+        if p.poll() is not None or time.time() > deadline:
+            raise SystemExit("run: no %s under timeout pid %d"
+                             % (exe or "child", p.pid))
+        time.sleep(0.05)
+
+
 class Display:
     """A private Xvfb, so concurrent runs cannot photograph each other."""
 
-    def __init__(self, size="800x600x24"):
+    def __init__(self, size="800x600x24", limit=None):
         self._win = None
+        self.proc = None
         # Depth 24, not 8: Mini vMac's X11 glue picks a visual it can
         # XPutImage into, and on an 8-bit server the first PutImage dies
         # with BadMatch a few seconds after boot, taking the emulator with
@@ -79,10 +150,16 @@ class Display:
             # reported an ImageMagick error several steps later and the
             # cause was already gone.  A server that dies should leave a
             # note.
-            self._log = open("/tmp/mm-xvfb-%d.log" % num, "wb")
-            self.proc = subprocess.Popen(
-                ["Xvfb", ":%d" % num, "-screen", "0", size, "-nolisten", "tcp"],
-                stdout=subprocess.DEVNULL, stderr=self._log)
+            #
+            # In the repository's .tmp/, never /tmp (tools/guard.py), and
+            # deleted by close() unless the server died and it says why.
+            self._logpath = os.path.join(guard.TMP, "xvfb-%d-%d.log"
+                                         % (num, os.getpid()))
+            with open(self._logpath, "wb") as log:
+                self.proc = guard.spawn(
+                    ["Xvfb", ":%d" % num, "-screen", "0", size,
+                     "-nolisten", "tcp"], limit=limit,
+                    stdout=subprocess.DEVNULL, stderr=log)
             self.num = num
             for _ in range(200):
                 if self.proc.poll() is not None:
@@ -140,13 +217,13 @@ class Display:
         return r.returncode == 0 and os.path.exists(path)
 
     def close(self):
-        for p in (getattr(self, "proc", None),):
-            if p and p.poll() is None:
-                p.terminate()
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    p.kill()
+        died = self.proc is not None and self.proc.poll() is not None
+        guard.reap(self.proc)
+        self.proc = None
+        path = getattr(self, "_logpath", None)
+        if path and os.path.exists(path) and not (died and
+                                                  os.path.getsize(path)):
+            os.unlink(path)
 
 
 def main():
@@ -181,11 +258,11 @@ def main():
     try:
         # start_new_session: a stray signal to our process group must not
         # take the emulator down in the middle of a write-back.
-        proc = subprocess.Popen([emu, "-r", rom] + disks,
-                                env=dpy.env(),
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                start_new_session=True)
+        proc = guard.spawn([emu, "-r", rom] + disks,
+                           limit=args.seconds + 60,
+                           env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
 
         # Park the host pointer in a corner.  Mini vMac drives the Mac
         # cursor from it, and the cursor's saved background stamps the
@@ -200,8 +277,7 @@ def main():
             target = started + args.seconds * (taken + 1) / shots
             while time.time() < target:
                 if proc.poll() is not None:
-                    raise SystemExit("run: emulator exited early (rc=%s)"
-                                     % proc.returncode)
+                    raise SystemExit("run: " + guard.why(proc))
                 time.sleep(0.2)
 
             path = args.out if shots == 1 else "%s-%d%s" % (
@@ -212,12 +288,7 @@ def main():
             print("run: %s at %.1fs" % (path, time.time() - started))
             taken += 1
     finally:
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        guard.reap(proc)
         dpy.close()
 
 

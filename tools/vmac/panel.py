@@ -27,7 +27,8 @@ volume — so the second image goes into the slot the button freed, and the
 Trash gesture is exercised on the second volume afterwards.  Both systems
 run both.
 
-Every step photographs the screen afterwards, into build/vmac/panel-NN-*.png,
+Every step photographs the screen afterwards, into the run's directory
+under .tmp/ (tools/guard.py) as panel-NN-*.png,
 because a click that lands in the wrong place produces a plausible-looking
 screen rather than an error and the only way to know is to look.
 
@@ -44,7 +45,6 @@ this tier produces that is not a photograph somebody has to read.
 import argparse
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -56,15 +56,24 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 # places need to agree about it: the argument's default and the check
 # that it is not older than the code it is supposed to be.
 DEFAULT_PANEL = os.path.join(REPO, "build", "m68k", "MacMount.bin")
+
+# Hard seconds per emulator (tools/guard.py).  A helper boot — priming,
+# placing, the ROM floppy check — is half a minute of sleeps and a few
+# drags; the sequence is the longest thing here, and --log-wrap's cycles
+# make it longer still.  A run that reaches either is a failed run to
+# diagnose, not to retry.
+SHORT_LIMIT = 300
+LONG_LIMIT = 1800
 sys.path.insert(0, HERE)
 
-from run import Display                                    # noqa: E402
+from run import Display, child_pid, sparse_copy            # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry, list_files, file_flags,
                     extents_overflow, file_runs, folder_listing,
                     add_file, add_folder, fd_location, read_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
+import guard                                                # noqa: E402
 from ditl import (alert_ok, centre, rects, row_band, row_slots,  # noqa: E402
                   SAY_LOG_ALERT)
 from make_fixtures import dc42_checksum                    # noqa: E402
@@ -328,12 +337,16 @@ def prime_floppy(boot, image, mem, work, system, tag="prime"):
     the Finder's alert was about the Desktop file and not about anything
     MacMount presents.
     """
-    dpy = Display()
+    dpy = None
     proc = None
     try:
-        proc = subprocess.Popen([emulator(mem), "-r", rom(), boot, image],
-                                env=dpy.env(), stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
+        # Inside the try whose finally reaps, and under a hard limit
+        # (tools/guard.py): one boot and one drag.
+        dpy = Display(limit=SHORT_LIMIT + 30)
+        proc = guard.spawn([emulator(mem), "-r", rom(), boot, image],
+                           limit=SHORT_LIMIT, env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
         mac = Mac(dpy, work, tag)
         time.sleep(24)
         mac.shot("desktop", settle=0)
@@ -352,13 +365,9 @@ def prime_floppy(boot, image, mem, work, system, tag="prime"):
                  TRASH[system][0], TRASH[system][1])
         mac.shot("put-away", settle=4.0)
     finally:
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
 
 
 def place_and_flush(boot, imgvol, mem, work, system, tag="placed",
@@ -381,13 +390,14 @@ def place_and_flush(boot, imgvol, mem, work, system, tag="placed",
     installed the sender takes this drag and the Finder never sees it, and
     then nothing gets placed at all.
     """
-    dpy = Display()
+    dpy = None
     proc = None
     try:
-        proc = subprocess.Popen([emulator(mem), "-r", rom(), boot, imgvol],
-                                env=dpy.env(), stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                start_new_session=True)
+        dpy = Display(limit=SHORT_LIMIT + 30)
+        proc = guard.spawn([emulator(mem), "-r", rom(), boot, imgvol],
+                           limit=SHORT_LIMIT, env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
         mac = Mac(dpy, work, tag)
         time.sleep(24)
         mac.shot("desktop", settle=0)
@@ -416,13 +426,9 @@ def place_and_flush(boot, imgvol, mem, work, system, tag="placed",
         mac.shot("shut-down", settle=6.0)
         await_shutdown(dpy, work)
     finally:
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
 
 
 def rom_floppy(image, mem, work, system, tag="romfloppy"):
@@ -442,30 +448,33 @@ def rom_floppy(image, mem, work, system, tag="romfloppy"):
     mounted and looked like a working volume, which is what decision 19 is
     about.  Cheaper here than after a day on the driver.
     """
-    stock = os.path.join(VMAC_HOME, SYSTEMS[system][0])
-    copy = os.path.join(work, "romfloppy-" + os.path.basename(image))
-    shutil.copyfile(image, copy)
+    # Both disks are COPIES, and the System is the one that matters: Mini
+    # vMac opens every disk writable, and this used to boot the pinned
+    # stock System in place.  Mini vMac cannot open a qcow2 overlay, so a
+    # sparse copy in the run directory is the one exception tools/guard.py
+    # allows, and the run's finish() deletes both.
+    stock = sparse_copy(os.path.join(VMAC_HOME, SYSTEMS[system][0]),
+                        os.path.join(work, "romfloppy-system.dsk"))
+    copy = sparse_copy(image, os.path.join(
+        work, "romfloppy-" + os.path.basename(image)))
 
-    dpy = Display()
+    dpy = None
     proc = None
     try:
-        proc = subprocess.Popen([emulator(mem), "-r", rom(), stock, copy],
-                                env=dpy.env(), stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                start_new_session=True)
+        dpy = Display(limit=SHORT_LIMIT + 30)
+        proc = guard.spawn([emulator(mem), "-r", rom(), stock, copy],
+                           limit=SHORT_LIMIT, env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
         mac = Mac(dpy, work, tag)
         time.sleep(26)
         mac.shot("desktop", settle=0)
         mac.click(PRIMED_DISK[0], PRIMED_DISK[1], count=2)
         mac.shot("window", settle=4.0)
     finally:
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
 
 
 # The second disk icon on the desktop, and the Trash.  Both read off the
@@ -4077,13 +4086,16 @@ def main():
                          "having no image, which every other run reaches "
                          "only by closing the Control Panel")
     ap.add_argument("--reuse-boot", action="store_true",
-                    help="boot the disk the last run left in build/vmac "
+                    help="boot the disk the last run left in --work "
                          "instead of building a fresh one from the stock "
                          "System.  What it is for is the run after "
                          "--install: the same machine, started again, "
                          "with the three files that run put in its System "
                          "Folder — which is the restart, and is the only "
-                         "thing that makes an extension load.")
+                         "thing that makes an extension load.  Needs "
+                         "--work, the same one the install run used with "
+                         "HARNESS_KEEP_IMAGES=1, since every run's images "
+                         "are otherwise deleted when it ends.")
     ap.add_argument("--getinfo", action="store_true",
                     help="load an image, unlock it in the Finder's Get "
                          "Info, and come back to the panel.  The run that "
@@ -4253,8 +4265,7 @@ def main():
         # Before the panel checks: this mode needs neither the cdev nor
         # the log reader, and requiring a build to run it would be a
         # reason not to bother.
-        work = args.work or os.path.join(REPO, "build", "vmac")
-        os.makedirs(work, exist_ok=True)
+        work = guard.work_dir(args.work, "vmac-panel")
         mem = args.mem or SYSTEMS[args.system][1]
         rom_floppy(args.image, mem, work, args.system,
                    tag=photo_tag(args) + "-romfloppy")
@@ -4281,8 +4292,15 @@ def main():
     if not os.path.exists(stock):
         raise SystemExit("panel: no %s — run tools/vmac/setup.sh" % stock)
 
-    work = args.work or os.path.join(REPO, "build", "vmac")
-    os.makedirs(work, exist_ok=True)
+    # One directory per run under .tmp/ (tools/guard.py), its images
+    # deleted when the run ends.  --reuse-boot needs the last run's boot
+    # disk, so it needs that run's --work, kept with HARNESS_KEEP_IMAGES=1.
+    if args.reuse_boot and not args.work:
+        raise SystemExit("panel: --reuse-boot boots the disk a previous "
+                         "run left in its --work; give the same --work, "
+                         "and run that one with HARNESS_KEEP_IMAGES=1 so "
+                         "its images are kept")
+    work = guard.work_dir(args.work, "vmac-panel")
 
     imgvol = os.path.join(work, "paneltest.hfv")
     boot = os.path.join(work, "panel-boot.hfv")
@@ -4311,8 +4329,7 @@ def main():
     for n, src in enumerate(sources):
         dst = os.path.join(work, "panel-image-%d%s"
                            % (n + 1, os.path.splitext(src)[1]))
-        shutil.copyfile(src, dst)
-        images.append(dst)
+        images.append(sparse_copy(src, dst))
 
     # The machine the last run left, started again.  That is what a
     # restart IS here: Mini vMac ejects its images when the emulated Mac
@@ -4562,8 +4579,9 @@ def main():
     global FRESH
     FRESH = bool(args.fresh)
 
-    dpy = Display()
+    dpy = None
     proc = None
+    emu = None
     ran = []
     # Where the host's own copy of the ring goes, and it is removed first:
     # a copy left by an earlier run would be checked as though it were
@@ -4572,12 +4590,15 @@ def main():
     if os.path.exists(ring_path):
         os.unlink(ring_path)
     try:
-        proc = subprocess.Popen([emulator(args.mem), "-r", rom(), boot,
-                                 imgvol] + spike_disk,
-                                env=dpy.env(),
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                start_new_session=True)
+        dpy = Display(limit=LONG_LIMIT + 30)
+        proc = guard.spawn([emulator(args.mem), "-r", rom(), boot,
+                            imgvol] + spike_disk,
+                           limit=LONG_LIMIT, env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+        # The emulator's own pid, not timeout(1)'s: the ring is read out
+        # of its memory.
+        emu = child_pid(proc)
         mac = Mac(dpy, work, photo_tag(args))
 
         def grab_ring():
@@ -4587,7 +4608,7 @@ def main():
             through the driver, the panel or MMLog — which is the point:
             it is the answer MMLog's screen is compared against.
             """
-            spans = ring_spans(proc.pid)
+            spans = ring_spans(emu)
             if not spans:
                 print("panel: the ring is not in the emulator's memory, so "
                       "there will be nothing to check the saved log against")
@@ -4630,17 +4651,16 @@ def main():
                                    expand_only=args.expand,
                                    logwrap_only=args.log_wrap,
                                    cycles=args.cycles,
-                                   ring_probe=((lambda: ring_len(proc.pid))
+                                   ring_probe=((lambda: ring_len(emu))
                                                if args.log_wrap else None),
                                    ring_grab=(grab_ring if args.log_wrap
                                               else None)):
             if proc.poll() is not None:
-                raise SystemExit("panel: emulator exited early (rc=%s)"
-                                 % proc.returncode)
+                raise SystemExit("panel: " + guard.why(proc))
             step()
             ran.append(name)
             if os.environ.get("MM_RINGAT") == name:
-                dump_ring("after " + name, proc.pid)
+                dump_ring("after " + name, emu)
             if args.until == name:
                 break
 
@@ -4658,13 +4678,9 @@ def main():
         if "shutdown" in ran or "log" in ran:
             await_shutdown(dpy, work)
     finally:
-        if proc and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
 
     # After the emulator has stopped, so that nothing is still writing to
     # the disk image while it is read.

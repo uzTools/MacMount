@@ -44,3 +44,6 @@ __pycache__/
 # somebody else's software and they are large; the tests that use them are
 # skipped when they are not here.
 /fixtures/real/
+
+# Harness scratch: run directories, logs, per-run disks (tools/guard.py).
+/.tmp/

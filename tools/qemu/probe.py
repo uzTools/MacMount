@@ -40,16 +40,18 @@ MMProbe's own asynchronous read still outstanding.
 """
 import argparse
 import os
-import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools", "vmac"))
+sys.path.insert(0, os.path.join(REPO, "tools"))
 
+import guard                                                # noqa: E402
 from bootcd import build                                   # noqa: E402
 from disk import host_disk_path, make_disk                # noqa: E402
+from hfsoverlay import snapshot                             # noqa: E402
 from hfsvol import make_volume                             # noqa: E402
 from mac99 import Machine                                  # noqa: E402
 
@@ -158,11 +160,19 @@ def main():
                              "test volume, and nothing here writes HFS+")
         check_extended(args.host_extended)
 
-    work = args.work or os.path.join(REPO, "build", "qemu")
-    os.makedirs(work, exist_ok=True)
+    # One directory per run under .tmp/, its images deleted at the end
+    # however the run ends (tools/guard.py).
+    work = guard.work_dir(args.work, "qemu-probe")
+    try:
+        run(args, work)
+    finally:
+        guard.finish(work)
+
+
+def run(args, work):
     out = args.out or os.path.join(work, "probe-macos9.png")
 
-    cd = build(os.path.join(work, "probe922.iso"),
+    cd = build(os.path.join(work, "probe922.qcow2"),
                startup=[(args.app, "MMProbe")])
 
     on_volume = [(args.image, IMAGE_NAME, args.unwrap)]
@@ -180,10 +190,10 @@ def main():
         # A fresh copy every run, for the reason panel.py gives: a
         # Macintosh writes more to a volume than the file it was asked to
         # copy, and the artefact is meant to stay the one the Finder
-        # filled.
-        host = os.path.join(work, "mmtest-extended.dsk")
-        shutil.copyfile(args.host_extended, host)
-        disks = [host]
+        # filled.  An OVERLAY rather than a copy: the artefact is its
+        # read-only backing file (tools/guard.py, rule 4).
+        disks = [snapshot(args.host_extended,
+                          os.path.join(work, "mmtest-extended.qcow2"))]
     elif args.on_cd:
         vol = os.path.join(work, "mmtest.hfv")
         make_volume(vol, max(2048, os.path.getsize(args.image) // 1024 * 2),
@@ -193,8 +203,10 @@ def main():
         disks = [make_disk(os.path.join(work, "mmtest.dsk"), VOLUME_NAME,
                            data_files=on_volume)]
 
+    # The default boot wait, its one reset, the settle, and a margin.
     with Machine(disks, ram_mb=args.ram, work=work, cd=cd,
-                 extra_cds=cds, cold=args.cold) as mac:
+                 extra_cds=cds, cold=args.cold,
+                 limit=int(2 * 360 + args.seconds + 300)) as mac:
         mac.booted(settle=args.seconds)
         mac.shot(out, park=False)
     print("probe: %s (Mac OS 9.2.2, mac99, %d MB, %s, image on a %s%s%s)"

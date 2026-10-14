@@ -31,7 +31,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from run import Display                                   # noqa: E402
+sys.path.insert(0, os.path.dirname(HERE))
+import guard                                              # noqa: E402
+from run import Display, child_pid                        # noqa: E402
 from panel import (Mac, CONTROL_PANEL_Y, LOAD_BTN, MOUNT_BTN, DRIVE_BTN,
                    SPECIAL_MENU, DROP_TARGET, sf_row)  # noqa: E402
 from hfsvol import make_volume                            # noqa: E402
@@ -136,7 +138,9 @@ def main():
                                                     "MacMount-dragging.bin"))
     ap.add_argument("--image", default=os.path.join(ROOT, "fixtures",
                                                     "mfs_400k.img"))
-    ap.add_argument("--work", default=os.path.join(ROOT, "build", "swap"))
+    ap.add_argument("--work", default=None,
+                    help="by default a run directory under .tmp/ "
+                         "(tools/guard.py), its disks deleted at the end")
     ap.add_argument("--seconds", type=float, default=90.0)
     ap.add_argument("--cdev", type=lambda s: tuple(int(v) for v in s.split(",")),
                     default=(120, 135),
@@ -178,7 +182,7 @@ def main():
                          "menu; the stock harness volume is not this one")
     args = ap.parse_args()
 
-    os.makedirs(args.work, exist_ok=True)
+    args.work = guard.work_dir(args.work, "swapcount")
     home = os.path.join(args.work, "hfshome")
     os.makedirs(home, exist_ok=True)
 
@@ -200,8 +204,13 @@ def main():
         if not os.path.exists(p):
             raise SystemExit("swapcount: missing %s — run setup.sh" % p)
 
-    dpy = Display()
+    dpy = None
+    proc = None
+    # Every step's sleep, the boot, and a margin: a run that reaches it is
+    # a failed run to diagnose (tools/guard.py).
+    limit = int(args.seconds) + 600
     try:
+        dpy = Display(limit=limit + 30)
         # ONE disk on the command line.  That is the whole point.
         cmd = [emu, "-r", rom, os.path.abspath(bootA)]
         if args.pattern and not args.single:
@@ -209,10 +218,12 @@ def main():
         if args.trace:
             cmd = ["strace", "-f", "-tt", "-o", args.trace, "-e",
                    "trace=openat,close,lseek,read,write"] + cmd
-        proc = subprocess.Popen(cmd, env=dpy.env(),
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
-        drives = Drives(proc.pid, [bootA, diskB])
+        proc = guard.spawn(cmd, limit=limit, env=dpy.env(),
+                           stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+        # The EMULATOR's descriptors, not timeout's or strace's.
+        drives = Drives(child_pid(proc, exe=os.path.basename(emu)),
+                        [bootA, diskB])
         mac = Mac(dpy, args.work, "swap")
 
         def step(label, seconds=2.0):
@@ -366,12 +377,9 @@ def main():
             print("swapcount:   %-6s %-20s %s" % (kind, name, when))
         print("swapcount: %d swap(s)" % drives.swaps())
     finally:
-        try:
-            proc.terminate()
-            proc.wait(timeout=5)
-        except Exception:
-            pass
-        dpy.close()
+        guard.reap(proc)
+        if dpy:
+            dpy.close()
         report_trace(args, bootA, diskB)
 
 
