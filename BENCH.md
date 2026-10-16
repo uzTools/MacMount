@@ -7,6 +7,11 @@ leaves the next a machine you can trust.
 "expect" is a **prediction**, read off an emulator or somebody else's
 code; a machine that disagrees is the result, not a fault. Where the day contradicts a step, fix the step here.
 
+**Every step here tests MacMount.** Measuring Apple's CD-ROM software,
+a SCSI mechanism or another program's extension is not this file's
+business. Session numbers are identifiers — `VERIFIED.md` cites them —
+so a session that is removed leaves a gap rather than a renumbering.
+
 Photograph the screen — there is no screenshot on a Plus, and a bomb box
 is a photograph.
 
@@ -19,7 +24,6 @@ is a photograph.
   with a floppy drive.
 - **iMac G3, OS 9** — real PowerPC, real HFS+, a driver that defers. No
   floppy.
-- **Apple CD 300** — SCSI, goes on any of the three old machines.
 
 ## The kit
 
@@ -42,22 +46,15 @@ one wired MAC, so power-cycle it when the cable moves machines.
 - [x] **Test images**, synthetic and real. Two floppies carry a 400K MFS
       image so there is always something to mount.
 - [x] **A SCSI terminator and a cable.**
-- [x] **Apple's CD-ROM software**, on the share at Utilities/6, plus
-      5.1.1, two patched builds and both audio players. Installed on the
-      LC475: `Apple CD-ROM` **5.3.3**, translators all **5.1**, `Apple
-      Photo Access` 2.1. Driver and translators do not move together.
-- [x] **Discs** — in hand and read, 2026-10-02: a PC ISO disc, a **Mac
-      disc with no ISO on it at all**, a **mixed-mode** disc (track 1
-      data, 2–22 audio), a **pure audio** disc, and a **CD-Extra — two
-      sessions**, which is the multisession disc. Some are **CD-R and the
-      drive reads them**, so discs can now be MADE rather than only
-      found. A Photo CD is still the one missing kind.
+- [x] **Apple's Foreign File Access and its modules**, for the ISO
+      images — on the share at Utilities/6. Only the System 6 tier
+      lacks them.
 
 ## Session 0 — the LC475 alone
 
-The CD 300 is attached and Apple's software resident, so **N is this
-machine's answer, not a bare machine's**. Config: 7.6.1, 12 MB, `Apple
-CD-ROM` 5.3.3, nothing disabled.
+**N is this machine's answer with what was installed at the time**:
+7.6.1, 12 MB, Apple's CD-ROM software resident and a CD 300 attached,
+nothing disabled.
 
 - [x] **Install the panel.** `dist/MacMount.bin` off the share, decoded on
       the machine, into the System Folder.
@@ -87,47 +84,11 @@ Record: N **and what was installed when it was measured**. Drag-and-drop
 here proves nothing about the sender — 7.6.1 has a real Drag Manager and
 the receiver is in both builds. That is Session 2.
 
-## Session 1 — the LC475 with the CD 300
+## Session 2 — the Plus at 1 MB
 
-Done, 2026-10-01 to 2026-10-03. What it leaves this file is how Apple's
-CD-ROM software behaves on a real machine, which Session 2 stands on.
-
-- [x] **Apple's driver declines to install with the drive powered off
-      at startup.** *Ran 2026-10-02 — and the drive must be off **at
-      startup**.* `.AppleCD` is absent from the unit table and opening it
-      by name is refused with `fnfErr` (−43).
-- [x] **Gives the heap without Apple's DRIVER**, against a drive-on boot:
-      zone 4200752 with it, **3981248 without — about 219 KB**. An
-      estimate, not a measurement: two runs in the same configuration
-      differ by 62 KB on their own, so repeat it if the number is ever
-      load-bearing. It does **not** give the heap without Apple's CD
-      software — the translators are extensions and load regardless.
-- [x] **SWITCHING THE DRIVE OFF IS NOT THIS TEST.** Done without a
-      restart, the driver that installed at the previous boot stays
-      resident — in the unit table, opening fine — and only loses its
-      drive queue entry. It is a real result about a disappearing
-      mechanism and it is not this step; a session that conflates them
-      concludes the opposite of the truth, which is what happened here
-      first.
-- [x] **RESTART WITH THE DRIVE ON BEFORE ANYTHING THAT NEEDS IT.** Apple's
-      driver binds to the mechanism **once, at startup**, in both
-      directions: switching the drive on after a drive-off boot installs
-      nothing, and a disc then spins for ever without mounting — a failure
-      that looks exactly like broken hardware. *Measured 2026-10-02; the
-      front eject button working is the signature of a mechanism no driver
-      owns.*
-- [x] **Try reading a CD-R.** *It reads them* (2026-10-02). So the disc
-      list is **not** fixed: a multisession or Photo CD disc can be
-      written on a modern machine and carried here.
-- [ ] **Heap growth.** ~140288 bytes at startup, reserved by **Foreign
-      File Access alone** — the other three carry no `sysz`. Take it, but
-      **the reading that settles it is Session 2's** — System 7 grows its
-      heap on demand.
-
-## Session 2 — the Plus at 1 MB, with the drive
-
-The primary target: the 140288 bytes Foreign File Access reserves are
-thirteen per cent of this machine.
+The primary target, and the only 68000: the first mount on metal, the
+mount-slot count at the memory the program is designed for, and the drag
+sender, which exists for this System alone.
 
 **READ THIS FIRST: DO NOT HOST THE IMAGE ON A FLOPPY IF THERE IS ONE
 DRIVE.** A mount reads the image file through the host disk's driver at
@@ -206,9 +167,11 @@ read it back **on the Plus** before trusting it.
       plain `MacMount` and drag onto it: **it should do nothing at all.**
       A sender that is unnecessary and one that is silently not running
       look identical otherwise.
-- [ ] **Install Apple's CD-ROM software** — 5.1.1 from the kit. This
-      machine has never had any. Heap figure before and after, which
-      Session 1 could not take.
+- [ ] **Mount an ISO image** with Foreign File Access and its modules
+      in the System Folder — System 6 has none of its own. Expect the
+      volume; without them, the panel's -57 refusal naming the missing
+      kind of extension. Then MMLog: `open -32 N` again, because the
+      translator's reservation comes out of the same system heap.
 - [ ] **A SCSI hard disk, if you have one.** The only way to get a
       completion from a real interrupt on a 68000 — all three emulators
       finish every read inside the call.
