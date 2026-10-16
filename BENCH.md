@@ -41,14 +41,13 @@ one wired MAC, so power-cycle it when the cable moves machines.
 ## Before you start
 
 - [x] **MMLog**, and **MMProbe**.
-- [x] **Four 800K carry floppies**, everything unpacked, resource forks
-      intact — no MacBinary decoder needed anywhere.
-- [x] **Test images**, synthetic and real. Two floppies carry a 400K MFS
-      image so there is always something to mount.
-- [x] **A SCSI terminator and a cable.**
-- [x] **Apple's Foreign File Access and its modules**, for the ISO
-      images — on the share at Utilities/6. Only the System 6 tier
-      lacks them.
+- [x] **The MacMount carry floppy**, everything unpacked, resource forks
+      intact — no MacBinary decoder needed anywhere. It carries a 400K
+      MFS image so there is always something to mount.
+- [x] **Test images**, synthetic and real.
+- [x] **A SCSI terminator and a cable**, for a SCSI hard disk.
+- [x] **Apple CD-ROM 5.1.1**, in the kit's `4-Apple`, for Foreign File
+      Access and its modules — the ISO step on System 6, which has none.
 
 ## Session 0 — the LC475 alone
 
@@ -71,14 +70,10 @@ nothing disabled.
       opens the driver on load, not on open, and MMLog says "not
       installed" until then. Expect `open -32 N`, `loaded`, `mount`,
       `readnow`. Write **N** down. *Ran: **N = 8**, the ceiling.*
-- [ ] **The ejectable A/B** (`OPEN_ITEMS.md` §2.38). Install
-      `MacMount-eject.bin` — decodes to `MacMount ejectable` — in place of
-      the ordinary panel, restart, mount an image. Four questions: does
-      **Eject Disk** go live, does the **Trash** still put it away, does
-      the warning go, and **is the volume ever left dimmed and offline**
-      (decision 18 — the one that decides it). Then MMLog: expect `eject`,
-      `diskout`, and an `unmount` once the volume has gone. Put the
-      ordinary panel back afterwards.
+- [x] **The ejectable A/B is closed** (`OPEN_ITEMS.md` §2.38).
+      `MacMount-eject.bin` hung this machine at **Eject Disk**,
+      2026-09-30, and the shipping panel keeps the non-ejectable value.
+      Do not install either eject build except to reproduce that.
 
 Record: N **and what was installed when it was measured**. Drag-and-drop
 here proves nothing about the sender — 7.6.1 has a real Drag Manager and
@@ -168,7 +163,9 @@ read it back **on the Plus** before trusting it.
       A sender that is unnecessary and one that is silently not running
       look identical otherwise.
 - [ ] **Mount an ISO image** with Foreign File Access and its modules
-      in the System Folder — System 6 has none of its own. Expect the
+      in the System Folder — System 6 has none of its own; they are in
+      the kit's `4-Apple`, as Apple CD-ROM 5.1.1. First try it WITHOUT
+      them, once, and photograph the refusal. Expect the
       volume; without them, the panel's -57 refusal naming the missing
       kind of extension. Then MMLog: `open -32 N` again, because the
       translator's reservation comes out of the same system heap.
