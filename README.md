@@ -12,16 +12,9 @@ Toast and Virtual CD/DVD-ROM Utility already cover Mac OS 8 and 9; what
 none of them offer is one file that works identically on all five of your
 machines. Uniformity of use is the product.
 
-**One file to carry: the installer.** `MacMount Installer` holds the
-control panel and puts it where each System keeps one — the Control
-Panels folder where there is one, the System Folder where there is not —
-and offers the optional pieces beside it: **CD File Access** for CD-ROM
-discs and **MFS File Access** for MFS floppies on Mac OS 8 and 9, both
-of which it carries, and Apple's drag extension for System 7.0 and 7.1,
-which comes off a disk of yours.
-
-MacMount is a sibling to MacExtract, an unarchiver for the same
-platforms; the two are meant to read as one family.
+**Installing it is one file**: drag the control panel into the System
+Folder — the Control Panels folder, where the System has one — and
+restart.
 
 ## What it looks like
 
@@ -123,7 +116,7 @@ a recognised disk image".
 | | meaning |
 |---|---|
 | ✅ | mounts as it stands, nothing to install |
-| 🟠 | mounts once Apple's File Access modules are there, which these systems do not ship — the installer is for exactly this |
+| 🟠 | mounts once Apple's File Access modules are there, which these systems do not ship |
 | ❌ | does not mount, for the reason under the table |
 
 **File systems**
@@ -218,17 +211,13 @@ Convert it to read/write: Disk Utility can."* What mounts is the
 uncompressed kind the same program writes, UDRW and UDTO, where the
 disk's bytes really are in the file.
 
-**The orange is not MacMount's to fix, and the installer now carries the
-fix.** ISO 9660 and High Sierra volumes are read by an external file
+**The orange is not MacMount's to fix.** ISO 9660 and High Sierra volumes are read by an external file
 system, not by the File Manager. Apple's is Foreign File Access and its
 two modules, which this project cannot ship; which Systems already have
 them was checked one at a time: **6.0.8 no, 7.0.1 no, 7.5.3 yes, 7.6.1
 yes, 8.1 yes.** So the orange cells are System 6 and 7.0.1, and what
 turns them green is a Macintosh that ever had a CD-ROM drive — the
-software came with the drive — or **CD File Access**, a sibling project
-the installer carries. That one is a beta and has never run on a physical
-Macintosh; installing it moves Apple's aside, and the installer puts them
-back.
+software came with the drive.
 
 **MFS on Mac OS 8 and 9 is Apple's removal, not ours.** MFS writing went
 in 7.6.1 and MFS itself in 8.0, so those systems have nothing that can
@@ -256,8 +245,7 @@ are described and never presented; nothing plays or extracts them.
 a disc with no data track on it and MacMount presents what a Macintosh CD
 drive presented: the disc, and its table of contents. What puts *files*
 on the desktop is the same kind of extension that reads an ISO 9660 disc
-— Apple's `Audio CD Access`, or `CD File Access`, which does it on a
-System that never had Apple's. The row reads "Audio CD" and the line
+— Apple's `Audio CD Access`. The row reads "Audio CD" and the line
 under it counts the tracks. **There is no audio in those files**, under
 any of them: Apple's were empty too, and what opens one plays the disc
 rather than the file. Run on a Macintosh Plus: `VERIFIED.md`, "An AUDIO
@@ -328,9 +316,8 @@ buffer in driver context. Every other tick in those rows includes the
 compressed kind.
 
 **§ — the CD rows need an external file system on System 6 and 7.0.1**,
-which is what the orange cells above are and what the installer is for:
-Apple's Foreign File Access, or CD File Access, which the installer
-carries. MacMount unwraps the sectors on every system; reading an ISO
+which is what the orange cells above are: Apple's Foreign File Access
+and its modules. MacMount unwraps the sectors on every system; reading an ISO
 9660 volume out of them is the translator's job.
 
 **Mode 2 Form 2 is the Video CD, and our cross costs a reader nothing.**
@@ -388,8 +375,7 @@ make m68ktest # the same suite on big-endian m68k, under qemu-m68k
 make m68k     # cross-compile the core, the .MacMount driver and the cdev
 make cdev     # the control panel, as a Control Panel document -- both
               # builds of it: with the System 6 drag sender and without
-make macapp   # MMLog, MMProbe, and the installer, which carries the
-              # cdev and CD File Access
+make macapp   # MMLog and MMProbe
 make check    # all three
 ./ci.sh       # everything: sanitizers, a 32-bit build, m68k, the apps
 ```
@@ -399,13 +385,9 @@ the Makefile expects in `/opt/Retro68-build/toolchain`, overridable with
 `RETRO68=`. Regenerating the fixtures needs `hfsutils`. Neither is needed
 for `make test`.
 
-**Nothing here is built out of anybody else's bytes.** It was, while
-this repository held the installer; the installer is a separate program
-now (`CLAUDE.md` decision 43) and the pinning runs the other way — it
-carries a released `MacMount.bin` and `MacMount-dragging.bin` of ours,
-by tag and sha256. Two consequences for this side: `dist/` has to be
-current before a tag, because that is what gets pinned, and the two
-panels keep their published names.
+**Nothing here is built out of anybody else's bytes.** `dist/` has to
+be current before a tag, because a release publishes what is committed
+there, and the two panels keep their published names.
 
 **Two things about the cdev build that each cost an afternoon.**
 
@@ -553,14 +535,14 @@ it shows. It does the same with a real locked floppy. An image made from
 a real disk already has one; the way to give a hand-made image one is to
 let a Finder write it once with the image somewhere writable.
 
-### A CD image needs a translator, and the installer carries one
+### A CD image needs a translator
 
 Mount an ISO 9660 or High Sierra image on System 6 or 7 and the panel is
 likely to say "The system refused: error -57. No File Access extension
 for CD-ROM is installed." Nothing is wrong with the image or the mount:
 the File Manager found nothing on the machine that could read what is on
 the volume. What reads it is an *external file system*, they are all
-called "… File Access", and there are two you can get.
+called "… File Access".
 
 Apple's is three files — **Foreign File Access**, which claims a drive
 the File Manager cannot make sense of, and the **ISO 9660** and **High
@@ -568,59 +550,12 @@ Sierra** modules, which read the volume. They came with Apple's CD-ROM
 drive software and with the System from 7.5 on, and this project cannot
 ship them.
 
-**CD File Access** is a sibling project: one file of 12K doing the work
-of Apple's three, and the installer carries it, so there is nothing to go
-and find. Run `MacMount Installer`, pick the row, press **Install**,
-restart.
+**On System 6 they are not free.** Foreign File Access takes 140288 bytes
+of system heap at boot whether or not a disc is ever inserted, which is
+about an eighth of a 1 MB Macintosh. That is its own reservation — a
+`sysz` of 156672, and the heap grows by the request less 16384. The
+format modules carry no `sysz` and load into it.
 
-**Installing it moves Apple's out of the way, and that is not optional.**
-There is one place in the System where a translator registers itself and
-it holds one address rather than a list; extensions load in alphabetical
-order, so `Foreign File Access` loads after `CD File Access` and takes
-that place. A machine with both boots and mounts discs perfectly — using
-Apple's, while the other sits doing nothing, and nothing on screen says
-so. So the installer moves whichever of Apple's three it finds into
-**Extensions (Disabled)** inside the System Folder. It moves them; it
-never deletes them, and the row's button becomes **Put Back**, which
-takes CD File Access out and puts Apple's three back where they were.
-
-**Which to use.** Apple's is thirty years old and has read every disc
-anybody ever pressed. CD File Access has been run under emulation only —
-no physical Macintosh, no real CD-ROM drive — and it is a beta that says
-so. What it buys is 140288 bytes of system heap on a System 6 machine,
-taken at boot whether or not a disc is ever inserted, which is about an
-eighth of a 1 MB Macintosh. That is Foreign File Access's own
-reservation — a `sysz` of 156672, and the heap grows by the request less
-16384. The format modules carry no `sysz` and load into it. On the smallest machine that is the difference
-between having CD support and affording it.
-
-A row says what it is for until it is installed, and then says
-`installed`. **Choose…** is there for a copy of something the installer
-does *not* carry and the search cannot find: it walks four folders deep
-on up to twelve mounted volumes, so it can miss. A folder is accepted
-only if it holds **all** of a package's names — one on its own is not
-evidence — so missing leaves you pointing at the disk yourself, and it
-cannot install out of the wrong folder.
-
-### The installer, and the two panels it carries
-
-It is the one file to take to a machine. It puts the control panel where
-that System keeps one, and it carries **two builds of it**:
-
-| row | what it is |
-|---|---|
-| `MacMount` | mounts disk images, and patches nothing |
-| `MacMount, with dragging` | the same, plus dragging files onto the panel where the system has no Drag Manager — System 6. Two trap patches, and it stands aside on any system that has one |
-
-The window marks one of them `recommended`, asked of the machine rather
-than of a version: `Gestalt('drag')` for a Drag Manager, and whether the
-Process Manager is there for the Finder those patches were measured
-against. That single word is the only thing in the window that varies
-with the system — the descriptions read the same everywhere.
-
-Both write a file called `MacMount`, so which one is installed is
-answered by the length of its resource fork against the two the installer
-carries, and the description says which one is there.
 
 ## On a real Macintosh
 
@@ -725,8 +660,8 @@ carry the most weight:
 - **The alignment sanitizer**, in `ci.sh`. x86 does not care about
   misaligned access and the 68000 does, so this is the only thing on a
   development machine that fails the way the target would.
-- **The Macintosh applications, compiled.** `ci.sh` builds MMProbe, MMLog
-  and the installer, because nothing else does: they are the only callers
+- **The Macintosh applications, compiled.** `ci.sh` builds MMProbe and
+  MMLog, because nothing else does: they are the only callers
   of some of the core, and a signature change that broke one of them was
   green on every other check here.
 - **The whole suite on m68k**, under `qemu-m68k`: big-endian and 32-bit,
@@ -782,8 +717,7 @@ both are numbers rather than code, named as such where they are used:
 **The codecs were written rather than borrowed, and that was a choice
 with a cost.** Working decoders for both of DART's methods were within
 reach on the machine this was developed on, and all of them are copyleft:
-MacExtract is LGPL-2.1-or-later precisely because its decoders transcribe
-XADMaster, and LHa for UNIX is GPL. Taking any of them would have made
+the LGPL-2.1 ones transcribe XADMaster, and LHa for UNIX is GPL. Taking any of them would have made
 this program theirs to license. `src/mm_dart_rle.c` and `src/mm_lzhuf.c`
 are written from the published formats instead — Yoshizaki and Okumura's
 LZHUF, which their authors released to be used, modified and

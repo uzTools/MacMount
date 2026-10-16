@@ -170,7 +170,7 @@ on the exact size the header states — and refused. A scratch file is
 persistent state outliving a panel that remembers nothing (decision 28),
 so a crash leaves an 800K orphan with nothing on the machine that knows
 it is rubbish; it needs a hard disk the floor may not have; and unpacking
-an archive is **MacExtract**'s job. What shipped is the half that needs
+an archive is an unarchiver's job, not this program's. What shipped is the half that needs
 no decoder at all.
 
 *And the other half SHIPPED, which is where the paragraph above comes
@@ -188,7 +188,7 @@ leaves a partial file the user can see rather than an orphan; the floor
 without a hard disk is told so in front of the box rather than half way
 through, and on a machine with room the bytes never reach a disk at all
 (decision 51). Only the last clause survives, narrowed — unpacking an
-archive that is not a disk image is still **MacExtract**'s job. What is
+archive that is not a disk image is still an unarchiver's job. What is
 worth carrying is the shape of the error: the objection was to a
 mechanism this feature turned out not to need, and `PARKED.md` §2.33 is
 where the eighty milestones that cost are counted.
@@ -356,7 +356,7 @@ own segments are named `AppleShare Client 3.8-2of5.part` in one set and
 `Mac OS 9.1 Update_02of15.part` in another — a hyphen against an
 underscore, one digit against two — and segment 1 of a set is sometimes
 `...-1of5.smi` and sometimes just `....smi`. There is no convention to
-derive a sibling's name from, which is why the gather matches on the
+derive another segment's name from, which is why the gather matches on the
 identifier and reads every file in the folder rather than looking for a
 name it expects.
 

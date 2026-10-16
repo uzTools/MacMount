@@ -109,8 +109,8 @@ anybody noticing.
 - **A segmented image still inside its MacBinary wrappers.** What says a
   file is a segment is a `bcm#` RESOURCE, and the gather opens the
   resource fork of each candidate in the folder; a set of `.bin` files
-  as downloaded has empty resource forks, so the siblings are there and
-  are invisible and the first one says "segments are missing".
+  as downloaded has empty resource forks, so the other segments are there
+  and are invisible and the first one says "segments are missing".
 
   Not a defect to fix in place. An uncompressed segmented image is one a
   user MAKES with Disk Copy 6, where the files have real forks — every
@@ -222,13 +222,9 @@ anybody noticing.
 - **Reading an MFS volume on a system that removed it.** MacMount
   presents the drive; the volume on it is the File Manager's business, and
   above System 7.6.1 there is no MFS in the File Manager to do it. What
-  closes that is **MFS File Access**, a separate product which the
-  installer now carries and puts in place — so the user installs it and
-  does not have to go and find it first. The boundary between the two is
-  unchanged and is in `MACOS-NOTES.md`, under the Mac OS 8 note: MacMount
-  reads a master directory block to name the volume in a row, and shares
-  no file, build step or version with it. Carrying a released artifact
-  is a build input and not a shared library (decision 49).
+  closes that is an extension for Apple's File System Manager, which is
+  a separate program and not this one (§2.40). MacMount reads a master
+  directory block to name the volume in a row, and nothing more.
 
 - **A second image-access engine for modern systems.** The System 6 path
   is correct and sufficient on 9.2.2.
@@ -358,6 +354,32 @@ anybody noticing.
 **Parked work is in `PARKED.md`**, with its numbers: §2.4 writing, §2.16
 the drag sender's System 7 half — built, measured on the machine, taken
 back out, and kept in the detail a rebuild would need.
+
+### 2.40 The companion programs are not integrated, because they are not published
+
+MacMount is published alone, and nothing it ships or says names a
+program a reader cannot get. Four of ours meet it and are kept out of
+every document here until they are public:
+
+- **an installer** that puts the panel in place, with the external file
+  systems below beside it — the one that left this repository
+  (decision 43);
+- **an external file system for ISO 9660, High Sierra and audio
+  discs**, replacing Apple's three Foreign File Access files at a
+  fraction of their system heap (decision 49);
+- **an MFS external file system for Mac OS 8 and 9**, which is what
+  turns the panel's "Mac OS 8 removed MFS" refusal into a mount;
+- **an unarchiver**, which is the answer for an archive that is not a
+  disk image.
+
+**What closes this, per program, when it is released:** name it in
+`README.md` and in `tools/make_dist.sh`'s release notes, where the
+translator and MFS paragraphs say today that nothing else is available;
+put the installer's pin duty back under "Cutting a release" in
+`CLAUDE.md` (a tag here changes nothing in the installer until its pin
+moves); and restore the emulator run that mounted an ISO on a machine
+the installer had set up (part 1, `--extfs`). The panel's own strings
+need nothing — they name no product by decision 43, and stay that way.
 
 ### 2.38 How the volume is PRESENTED is reopened — decisions 16 and 27
 

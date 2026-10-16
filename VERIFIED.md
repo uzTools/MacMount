@@ -146,7 +146,7 @@ why `--stock-extfs` mounts an ISO here and answers `-58` on 7.0.1.
 | the image file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the shadow file carried, parked and handed back once | — | — | ✓ | ✓ |
 | the control panel | — | — | ✓ | ✓ |
-| Apple's File Access modules, installed by the installer | — | — | ✓ | ✓ |
+| Apple's File Access modules, installed by a separate installer | — | — | ✓ | ✓ |
 | the log ring, written | ✓ | ✓ | ✓ | ✓ |
 | the log ring, read back through a Status call | — | — | ✓ | ✓ |
 | the log ring, read out of a driver too busy to answer | — | — | ✓ | ✓ |
@@ -404,7 +404,8 @@ FSM what it had stored rather than trusting what we had passed — the
 same rule as reading the disk's own MDB rather than the VCB's copy.
 
 **And then it mounted.** A file system replaced the stub — hosted by
-MMProbe, since deleted, and the ancestor of MFS File Access next door: a
+MMProbe, since deleted, and the ancestor of a separate MFS file system
+that is not part of this program: a
 read-only, one-directory MFS file system for FSM, reading the volume
 through
 `src/mm_mfs.c` and the disk through our own driver, taking every byte
@@ -465,7 +466,8 @@ the new volume for two files it has not got, most likely the Desktop
 Manager; harmless, and worth naming when the Finder is on the machine.
 
 **And what Mac OS 8.1 does with an MFS disk in a drive at boot — measured
-for MFS File Access, and it decides how that extension gets in.** The
+for an MFS external file system that is not part of this program, and it
+decides how such an extension gets in.** The
 fixture inserted as a plain Basilisk disk, MMProbe as the boot shell,
 nothing installed (`tools/bii/probe.py --extra-disk`):
 
@@ -479,7 +481,7 @@ The Quadra's ROM File Manager still has MFS, and mounts a disk present
 at boot before the System's patches remove MFS and before any extension
 runs — a VCB with the MFS signature and the ROM's own FSID that answers
 `GetVInfo` and nothing else: `-43` on a listing, and the Finder's "error
-of type -127", which MFS File Access had first read as its own failure
+of type -127", which that MFS file system had first read as its own failure
 and its control run showed to be the ROM's. **A fresh `MountVol` of the
 same disk goes through the patched File Manager, which declines MFS to
 `ToExtFS`** — the path the File System Manager, and a file system of
@@ -743,7 +745,7 @@ that drive answers before the instruction that looks.
 
 *The boot is a coin toss on a loaded host*, which decides how long this
 tier takes to answer anything: OpenBIOS stopped after
-`Trying cd:,\:tbxi...` on five of seven attempted runs while a sibling
+`Trying cd:,\:tbxi...` on five of seven attempted runs while another
 project had the other core. Idle, it boots in about a minute.
 
 ### The two routes to a file's extents, on every tier
@@ -908,7 +910,7 @@ the Trash, a second mount follows, the log saves, and the machine shuts
 down. Twenty-four frames in `build/vmac/`, none of them a bomb.
 
 **And again at 49414**, after the MFS reader became one file shared with
-MFS File Access and the name copy the two parsers share became a
+a separate MFS file system and the name copy the two parsers share became a
 `static inline` in `mm_bytes.h`: 28 bytes over the run above, which is
 two inlined copies against one out-of-line one (an exported function was
 tried first and cost 66 more). Same panel sequence at 1 MB, same
@@ -1762,13 +1764,13 @@ every earlier message had been shorter (`MACOS-NOTES.md`).
 the same two items plus the driver's log and the change moved all of
 them: the compressed SMI refusal now reads whole, and `iso_basic.iso`
 with no Foreign File Access installed draws its three parts with room —
-"The system refused: error −57. The MacMount Installer adds Foreign File
-Access.", the path line, and `Driver: mount 7 92; readnow 2 0; unmount
-7 0`.
+"The system refused: error −57." followed by a sentence naming a separate
+installer as the way to add Foreign File Access, the path line, and
+`Driver: mount 7 92; readnow 2 0; unmount 7 0`.
 
 *The sentence has changed twice since and is shorter both times*, so the
 layout result above holds with room to spare. It named Apple's package
-here, then the carried sibling, and now no product at all: "No File
+here, then a separate translator, and now no product at all: "No File
 Access extension for CD-ROM is installed." Any translator will do, so
 naming one told a user who had another that they were missing something
 they had.
@@ -1993,8 +1995,8 @@ out.
 floor cannot run it**: 6.0.8 ships none of Apple's CD-ROM stack
 (`MACOS-NOTES.md`, "Which Systems ship the ISO 9660 stack"), so there
 is nothing on that machine to present an audio disc at all.  A floor
-run needs a translator that fits there, which is what `CD File Access`
-is for.
+run needs a translator that fits there, which is what a separate
+external file system, not part of MacMount, is for.
 
 ## The control panel
 
@@ -2335,9 +2337,9 @@ a 1 MB Plus with the Finder resident.
 ### Install, and Load and Unload
 
 **The Install button this section drove is gone** — installing moved to
-an application of its own at M75, and `tools/vmac/installer.py` is what
-covers it now (see *The installer*, below). What is kept here is the
-measurement, because the copy engine is the same code in its new home:
+an application of its own at M75, and that application is a separate
+program now (see below). What is kept here is the measurement, because
+the copy engine went across unchanged:
 both forks, type and creator intact, and the destination decided by
 asking whether `_FindFolder` is there.
 
@@ -2501,130 +2503,26 @@ and refuses it. The compaction itself is covered on every tier by
 `tests/unit_pool.c`, which takes and gives in every rotation and compares
 every surviving reference's extents against the map it was given.
 
-**The installer, which is a SEPARATE PROGRAM now.** Everything from
-here to the end of this section was run in this repository, against a
-`MacMount Installer` built from `mac/mm_installer.c`. That program was
-extracted at M100 and is the **UzTools Installer**; the runs are kept
-because they happened and because the C they exercised is the C that
-went across, but **the harness and the sources they name are not in this
-tree any more**, and nothing here re-runs them.
+**Installing is a SEPARATE PROGRAM now.** From M75 to M100 an
+installing application was built in this repository round the panel's
+copy engine and run here, on **System 6.0.8 at the 1 MB floor** and on
+**System 7.0.1 at 4 MB**, on boot disks with no MacMount on them. At M100
+it left, with its harness and its sources, and nothing here re-runs those
+runs. What they said about MacMount is kept.
 
-`tools/vmac/installer.py`, on **System 6.0.8 at the 1 MB floor**. The
-boot disk holds a stock System, a Finder and one application: **there is
-no MacMount on the machine.**
+**The two builds of the panel, read back off the boot volume.** `hdir`
+afterwards, not a photograph: type `cdev`, creator `MMnt`, **54105 bytes
+of resource fork** for the build with the System 6 drag sender and
+**49667** for the one that patches nothing — in the System Folder on
+6.0.8 and in **`System Folder:Control Panels`** on 7.0.1, the
+`_FindFolder` branch of the destination question executing for the first
+time anywhere. A copy that lost the fork would leave a file the Finder
+draws and the Control Panel cannot open, which is the failure a
+screenshot cannot see.
 
-| | System 6.0.8, 1 MB |
-|---|---|
-| the application launches and draws its window at the floor | ✓ |
-| four rows: MacMount, and the three that come off a disk | ✓ |
-| MacMount says **1 file. Carried in this installer.** | ✓ |
-| the destination line says **Into "System Folder" on "Macintosh"** | ✓ |
-| Choose… is grey for it — there is nowhere to point it at | ✓ |
-| **the Return key presses Install**, which is what the ring promises | ✓ |
-| it then says **Installed. Restart to use it.**, and the row says installed | ✓ |
-| Done quits and the Finder comes back | ✓ |
-| **the System Folder holds a file that was not there** | ✓ |
-
-The last row is not a photograph. The boot volume is read back with
-`hdir` afterwards: type `cdev`, creator `MMnt`, **54105 bytes of resource fork**, against
-a 54272-byte MacBinary — the header and the padding are the difference.
-A copy that lost the fork would leave a file the Finder draws and the
-Control Panel cannot open, which is the failure a screenshot cannot see.
-
-**And the choice, which is two rows rather than an option.** The list
-holds both builds of MacMount: `installer.py` takes the one the window
-recommends, `--nodrag` clicks the other.
-
-| | recommended row | standard row |
-|---|---|---|
-| the window opens with the recommended row selected | ✓ | ✓ |
-| the right-hand slot says **recommended** on one and **patches nothing** on the other | ✓ | ✓ |
-| the description is the same text on every system | ✓ | ✓ |
-| what lands in the System Folder | 54105 bytes | **49667 bytes** |
-
-**The second column is what gives the choice teeth, and it has already
-earned its keep** — as a tick box it was once drawn, tickable from the
-code and unclickable, and the ordinary run passed throughout because a
-control that cannot be changed installs exactly what that run expects
-(`MACOS-NOTES.md`). Only the run that asks for the other file fails.
-
-**The row's right-hand slot holds one of three things** — installed,
-recommended, or what the package is for — and one at a time is not a
-saving of pixels: the name takes most of 224 and there is no width at
-which two of them fit beside a long one. `tests/unit_text.c` measures
-the pair against that budget with the average character widths read off
-these screenshots.
-
-*Which of the two is installed is answered exactly*, by the length of
-the resource fork on disk against the two the installer carries: both
-write a file called MacMount, so a test on the NAME would have both rows
-claiming it. The run launches the installer **a second time**, on the
-machine it has just installed to, and photographs the answer — the row
-that was installed says `installed`, the other says what it is for.
-That state is what every returning user sees and no other step reaches
-it.
-
-*What the second build adds is the PATCHING, not the dragging.* The Drag
-Manager receiver is in both and works in both. Which row is recommended
-is asked of the machine — `Gestalt('drag')` for a Drag Manager and
-`_OSDispatch` for the Finder the patches were measured against — and it
-is the only thing in that window that varies with the system. The
-descriptions do not.
-
-**And Apple's three, through the same window.** `installer.py --extfs`,
-System 6.0.8 at the 1 MB floor, with Apple's disk in the machine:
-Foreign File Access is row four, it says **3 files. Not installed. Found
-on "MMTest"**, and Install copies all three. Read back off the boot
-volume afterwards and compared against the SOURCE disk rather than
-against numbers written here: type INIT creator ufox and 34692 bytes of
-resource fork for Foreign File Access, type thng and 17699 and 18089 for
-the two modules, data forks empty. A copy that lost a resource fork would leave
-three files the Finder draws and the system loads nothing out of, which
-the window itself would report as a success.
-
-*Superseded, and kept because it happened.* There is no Foreign File
-Access row any more (decision 49), and `--extfs` no longer means "offer
-Apple's disk": it installs Apple's three ON the boot disk, so that a run
-has something to move aside — or, with `--mfs`, something that must be
-left alone. The copy engine that run exercised is the same one; what
-changed is who asks it and for which files.
-
-*That check came out of `panel.py` with the Install button and was nearly
-lost in the move.* It is `installer.py`'s now.
-
-**And the other branch of the destination, which is System 7.0.1.**
-`installer.py --system 7`, a 4 MB Macintosh Plus, the same stock-System
-boot disk with no MacMount on it. Until this run the INSTALLER's
-`install_destination` had only ever been asked on a machine without
-`_FindFolder` — and its **Control Panels** answer had never executed
-anywhere at all, in the panel's Install button or after it. The
-Extensions answer is the one the section above ran on 7.0.1 before M75
-moved installing out of the panel; what is new here is that the
-installer's own copy of the question gives it.
-
-| | System 7.0.1, 4 MB |
-|---|---|
-| the destination line says **Into "Control Panels" on "System_7_0_1"** | ✓ |
-| the row this machine is recommended is **MacMount**, the one that patches nothing | ✓ |
-| Return presses Install, and it says **Installed. Restart to use it.** | ✓ |
-| **`System Folder:Control Panels` holds it** — type `cdev`, creator `MMnt`, 49667 bytes of resource fork | ✓ |
-| it is the **no-patches** build, which is the one recommended here | ✓ |
-| `--extfs`: the line says **Into "Extensions" on "System_7_0_1"** | ✓ |
-| **`System Folder:Extensions` holds Apple's three**, forks and types intact | ✓ |
-
-*The build is checked and not assumed, and this is where that mattered.*
-Both rows write a file called MacMount, so the run compares the resource
-fork on disk against the two the installer carries — and the FIRST System
-7 run was red on exactly that, against a harness that expected System 6's
-answer. `old_finder()` is no Drag Manager AND no Process Manager, so
-7.0.1 is recommended the plain build where 6.0.8 is recommended the
-dragging one; `installer.py` now asks the same question the program does.
-`--nodrag` on 6.0.8 installs 49667 bytes and the recommended row installs
-54105, which is the same pair of files by the two routes.
-
-**And a panel this installer placed, mounting an image.**
-`panel.py --system 7 --reuse-boot --until clear` against the disk the run
-above wrote — no `mkboot`, nothing put in place by the harness, the
+**And a panel that program placed, mounting an image.**
+`panel.py --system 7 --reuse-boot --until clear` against the 7.0.1 disk
+the install wrote — no `mkboot`, nothing put in place by the harness, the
 Control Panels folder holding thirteen items where a stock 7.0.1 has
 twelve. The panel opens from that folder, loads `A Test.img`, mounts it —
 Finder window, `Test Volume`, 1 item, 784K available, padlocked — is
@@ -2633,12 +2531,12 @@ the Trash, mounts a second image and lets it go. That is the ordinary
 sequence, on a panel nothing here installed.
 
 *It stops at `clear` for a reason worth writing down:* the disk has no
-MMLog on it — the installer carries a control panel and nothing else — so
-the log steps that follow would click whatever is in MMLog's place, which
-on this disk is the installer itself. It did, the first time.
+MMLog on it — only the control panel was installed — so the log steps
+that follow would click whatever is in MMLog's place, which on that disk
+was the installing application. It did, the first time.
 
-*And the Shut Down at the end of `installer.py` was found by these two
-runs meeting.* The first System 7 install reported success and the disk
+*And a run that installs ends with a Shut Down, found by these runs
+meeting.* The first System 7 install reported success and the disk
 afterwards had no MacMount in the Control Panels folder, that folder's
 modification date untouched: nothing was wrong with the install, and
 what a run leaves in the host's image is only what was flushed. Shut
@@ -4063,8 +3961,8 @@ checksum corrected.
 
 MMProbe hosted a whole MFS file system for four milestones, to answer
 whether the File System Manager would dispatch a mount to a file system
-of ours. It would, and the answer is above. That code is now a product
-of its own next door — **MFS File Access**, an extension that installs
+of ours. It would, and the answer is above. That code is now a separate
+program that is not part of MacMount — an MFS extension that installs
 itself and has been driven through a Finder on Mac OS 8.1 and 9.2.2 —
 so the copy here was two file systems diverging with no rule saying
 which was right, and it is deleted.
@@ -4096,11 +3994,12 @@ rather than the assumption.
 
 The one thing the two programs are for and neither had run. Every MFS
 mount either had measured was of a disk the machine already had; nobody
-had pointed this panel at an MFS image and had MFS File Access mount the
-drive **this driver** puts in the queue.
+had pointed this panel at an MFS image and had that separate MFS file
+system mount the drive **this driver** puts in the queue.
 
-`tools/qemu/panel.py --image fixtures/mfs_400k.img --extension "MFS File
-Access.bin" --volume-name "MFS Disk"`, Mac OS 9.2.2 on the emulated G4:
+`tools/qemu/panel.py --image fixtures/mfs_400k.img --extension <the MFS
+extension's MacBinary> --volume-name "MFS Disk"`, Mac OS 9.2.2 on the
+emulated G4:
 
     Test.img   Raw image, MFS, 400K        [Unmount]
     MFS Disk on the desktop
@@ -4117,7 +4016,7 @@ installed anything.** The same run with no extension: the panel loads the
 image, says what it is, and the mount is refused in words —
 
     The system refused: error -58. Mac OS 8 removed MFS. Install
-    MFS File Access.
+    [the MFS extension, named by the panel at the time].
 
     Path: extents + Device Manager, 2K buffer, async
     Driver: readasy 2 1; readnow 2 0; unmount 5 0
@@ -4131,7 +4030,7 @@ ALPHANUMERICS: right for `Test Volume`, where the space falls past the
 fifth character, and wrong for `MFS Disk`, where it types `mfsd` at a
 name whose fourth character is a space. It selected nothing, Command-O
 opened the Trash, and the frame was of a step that had not happened —
-in this harness and, earlier the same day, in the one next door. A space
+in this harness and, earlier the same day, in another project's. A space
 is `spc` now, and a character that cannot be typed ends the prefix rather
 than being skipped. `--volume-name` is the other: the volume inside the
 image is not always `Test Volume`.
@@ -4140,7 +4039,7 @@ image is not always `Test Volume`.
 
 The same pairing one tier down, on the emulated Quadra, where the panel
 can be driven by the mouse: `tools/bii/panel.py --image
-fixtures/mfs_400k.img --extension "MFS File Access.bin"`. That option is
+fixtures/mfs_400k.img --extension <the MFS extension's MacBinary>`. That option is
 new here and is the one `tools/qemu/panel.py` already had, doing the same
 thing — the extension into the boot volume's Extensions folder, and
 nothing else about the run changed.
@@ -4154,8 +4053,8 @@ nothing else about the run changed.
 
 **And the control, on the same tier**: the same run with no extension
 installed refuses in words, which is what says the paired run could have
-gone red — *"The system refused: error -58. Mac OS 8 removed MFS.
-Install MFS File Access."*, with the path and driver counters under it
+gone red — *"The system refused: error -58. Mac OS 8 removed MFS."*
+and a sentence naming the extension to install, with the path and driver counters under it
 (`panel81mfsnone-08-mounted.png`).
 
 So the pairing is two systems now, not one, and the two that have it are
@@ -4165,8 +4064,8 @@ other on either.
 ## The two programs, separated
 
 `src/mm_mfs.c` was the whole MFS reader — directory, block map, fork
-chains — kept byte for byte identical with the copy MFS File Access
-carries, by a rule in `CLAUDE.md`. **MacMount called forty lines of it**:
+chains — kept byte for byte identical with the copy a separate MFS file
+system carries, by a rule in `CLAUDE.md`. **MacMount called forty lines of it**:
 the master directory block, which is what says a volume is MFS and gives
 the panel a name and a size. Everything else was another program's code
 held here against a promise of sameness.
@@ -4183,8 +4082,8 @@ had always dropped what nothing called, which OPEN_ITEMS had measured and
 said. The 204 bytes are the master directory block parse filling four
 fields instead of eleven, and `MMMfsVolume` being four fields instead of
 eleven. The host suite is 405845 checks, from 406545: the 701 that went
-are exactly the reader's, which is the number MFS File Access's own suite
-reports.
+are exactly the reader's, which is the number that other program's own
+suite reports.
 
 ## The sentence for the file that does not stay open
 
@@ -4388,7 +4287,7 @@ seam, which is why this run rather than a smaller one.
 of the change is six bytes of resource: `mac/mm_cdev.r` carries a `sysz`
 and an `INIT` that is one `RTS`, so the Start Manager grows the System 6
 system heap before the panel ever runs. A file of type `cdev` is scanned
-by the loader that reads `sysz`, wherever the installer put it, so this
+by the loader that reads `sysz`, wherever it was installed, so this
 needs no second installed file and no Apple extension.
 
 **On main as it stands, System 6.0.8, Macintosh Plus, 1 MB, a System
@@ -5167,7 +5066,8 @@ worked on System 6: that Finder sends a Control call.
 
 **It was measured twice over with the translator swapped**, because a
 machine that stops says nothing about who stopped it: Apple's Foreign
-File Access in front for one run and CD File Access for the other, both
+File Access in front for one run and a separate external file system,
+not part of MacMount, for the other, both
 stopping at the same line of the same page. Two translators, one hang.
 
 **The floor, which is what a resident structure growing 24 bytes owes
@@ -5234,171 +5134,19 @@ the drive the first gave back.
 
 ---
 
-## CD File Access installed, Apple's three moved aside, and both put back
+## A separate installer, run here before it left
 
-`tools/vmac/installer.py --extfs --cdfa --put-back`, and
-`--extfs --cdfa`, on
-**System 6.0.8 on a Macintosh Plus at the 1 MB floor** under Mini vMac.
-The boot disk is a stock System and Finder with `MacMount Installer` on
-it and **Apple's three File Access files already in the System Folder**,
-which is what gives the install something to move.
+Until M100 a separate installer was built and run in this repository,
+on System 6.0.8 on a Macintosh Plus at the 1 MB floor: it moved Apple's
+three File Access files aside when it installed a separate external file
+system for CD-ROM, put them back when that was removed, and left them
+alone when it installed an MFS one. Those runs measured that program and
+not this one, and went with it.
 
-What the run does is press Install on the CD File Access row. What
-settles it is the disk image afterwards, read with `hdir` and none of
-MacMount involved:
-
-```
-=== System Folder ===
-    f  INIT/CDfa     12322         0  CD File Access
-    d          3 items                Extensions (Disabled)
-    f  FNDR/MACS    109177         0  Finder
-    f  cdev/MMnt     68116         0  MacMount
-    f  ZSYS/MACS   1221287       860  System
-=== System Folder:Extensions (Disabled) ===
-    f  INIT/ufox     34692         0  Foreign File Access
-    f  thng/ufox     17699         0  High Sierra File Access
-    f  thng/ufox     18089         0  ISO 9660 File Access
-```
-
-Five things in one listing, and each of them could have gone the other
-way:
-
-- **12322 bytes of resource fork**, which is `vendor/CDFileAccess.bin`'s
-  own MacBinary header read back — so the copy took the RESOURCE fork.
-  A data-fork copy installs a file that boots and does nothing.
-- **`INIT`/`CDfa`**, off the wrapper rather than out of a constant here.
-- **The name is `CD File Access`**, not `CDFileAccess`, which is what the
-  wrapper says its file was called. The table decides the name; the day
-  it does not, the Start Manager loads a file nothing looks for.
-- **`Extensions (Disabled)` was created**, in the System Folder, on a
-  System that has no such convention of its own.
-- **Apple's three are not in the System Folder**: they
-  are in that folder, with their forks, types and creators unchanged
-  against the bytes that went onto the disk. This is the half a
-  photograph cannot show, and it is the half that decides whether any of
-  it works — Apple's loads after ours in catalog order, so a machine with
-  them still in place would boot, mount discs and list them perfectly
-  using Apple's, while ours sat resident and orphaned.
-
-**And the way back, in the same run.** With `--put-back` the button on
-that row reads **Put Back** rather than Install — it is retitled off the
-same enum that decides what the click does — and pressing it leaves:
-
-```
-=== System Folder ===
-    d          0 items                Extensions (Disabled)
-    f  INIT/ufox     34692         0  Foreign File Access
-    f  thng/ufox     17699         0  High Sierra File Access
-    f  thng/ufox     18089         0  ISO 9660 File Access
-    f  cdev/MMnt     68116         0  MacMount
-```
-
-CD File Access gone from both folders it could be in, Apple's three back
-where the Start Manager loads them from, and the window saying "Removed,
-and Apple's files are back. Restart." The empty folder stays, which is
-where a later install would put them again.
-
-*What the run says before it does anything*, which is decision 3's rule
-and `INSTALLING.md`'s: the facts line on the unselected row reads `1
-file. Carried in this installer. Apple's files will be moved to
-"Extensions (Disabled)".` — the sentence naming what will happen to
-somebody else's files, before it happens.
-(`build/installer/panel-installer-sys6-05-cdfa-selected.png`.)
-
-**And the other sentence, on a machine that has none of Apple's:**
-`tools/vmac/installer.py --cdfa`, same System and same floor, on a boot
-disk with no File Access files on it at all. The facts line reads `1
-file. Carried in this installer. Apple's files were not found.`, the
-report afterwards is `Installed. Restart to use it.` with no claim about
-moving anything, and the disk holds:
-
-```
-=== System Folder ===
-    f  INIT/CDfa     12322         0  CD File Access
-    f  FNDR/MACS    109177         0  Finder
-    f  cdev/MMnt     68116         0  MacMount
-    f  ZSYS/MACS   1221287       860  System
-```
-
-**No `Extensions (Disabled)`**, which is the result: an installer that
-created the folder unconditionally would leave an empty one in somebody's
-System Folder for ever, and this one does not make it until it has
-something to put in it.
-
-*That check went red first, and for the wrong reason* — worth writing
-down because it is decision 24 in its other form. It listed the disabled
-folder and treated "did not fail" as "exists"; `hdir` returns nothing and
-succeeds both for a folder that is empty and for one that is not there,
-so the two cases it had to tell apart were the two it could not. The
-machine had done exactly the right thing. It asks the PARENT's listing
-for a `d` line now, which is unambiguous.
-
-*And a note about the harness, paid for once.* `./ci.sh` runs `make
-clean`, which empties `build/` — so a run of it while one of these is in
-flight deletes the disk image the emulator is writing to, and the run
-dies with nothing to read back. The results above were read off the
-image before that happened; the third case had to be run again.
-
-*And one red on the way, which is why the quotes are worth mentioning.*
-The first run of this drew `AppleÕs files will be moved to Ò…Ó` on the
-screen: the Mac Roman quote bytes had been written into the C source as
-UTF-8, so each was two characters. Caught by looking at the photograph,
-which is what the photographs are for.
-
----
-
-### And the second carried sibling, which must displace NOTHING
-
-`tools/vmac/installer.py --extfs --mfs`, same System and same floor: the
-boot disk has Apple's three installed, and the run presses Install on
-**MFS File Access** instead.
-
-```
-=== System Folder ===
-    f  FNDR/MACS    109177         0 Apr 17  1991  Finder
-    f  INIT/ufox     34692         0 Dec  8  1993  Foreign File Access
-    f  thng/ufox     17699         0 Dec  8  1993  High Sierra File Access
-    f  thng/ufox     18089         0 Mar 28  1994  ISO 9660 File Access
-    f  cdev/MMnt     68116         0                MacMount
-    f  INIT/MFSA      9168         0                MFS File Access
-    f  ZSYS/MACS   1221287       860                System
-```
-
-`INIT`/`MFSA` and **9168 bytes of resource fork**, which is
-`vendor/MFSFileAccess.bin`'s own header. And the result is the four lines
-ABOVE it: **Apple's three are where they were**, with the dates they were
-written with, and there is no `Extensions (Disabled)` on the disk at all.
-
-*This run exists because the opposite happened.* The installer asked
-"carried, and not the panel" before deciding to move Apple's aside, which
-named exactly one package for exactly one commit; the moment MFS File
-Access was carried it named that too. Installing it took Apple's CD
-translator out of the System Folder, and the row's facts line said so —
-about files the user had not selected, on a machine where they had asked
-to read MFS floppies. `CLAUDE.md` had said "the second one displaces
-nothing" since the day before; nothing enforced it.
-
-So displacing is `mm_pkg_displaces` now, in the core table beside the
-file names, and the photographs are the other half of this: the MFS row
-reads `1 file. Carried in this installer.` with no sentence about Apple's
-in it, and the report after Install is `Installed. Restart to use it.`
-and nothing more.
-(Two shots, the row selected and the report after Install. They were
-written into the run's own scratch directory and are not recoverable;
-what they said is the paragraph above.)
-
----
-
-**What this run does NOT say.** No disc was mounted afterwards, because
-that needs a restart the harness does not do, and the sibling's own
-verification is emulation-only. So this says the files went where they
-go; it does not say a CD reads through them. What was §2.30 here went
-to the installer's own OPEN_ITEMS at M100 and is §1.4 there; it is
-what is left, and it is most of the interesting half: System 7, where
-the folders are different and the move crosses directories, and a machine
-holding a NEWER CD File Access than the installer carries, which is the
-only way the version comparison is exercised in the direction that
-matters.
+*One note about the harness, paid for there and true here.* `./ci.sh`
+runs `make clean`, which empties `build/` — so a run of it while an
+emulator run is in flight deletes the disk image the emulator is writing
+to, and the run dies with nothing to read back.
 
 ---
 
@@ -5425,10 +5173,9 @@ made and removed — and the File Manager then refused the volume because
 nothing on the machine could read ISO 9660. So the sentence has to say
 what the MACHINE lacks, not what MacMount failed at.
 
-*And it names no product, which is the change.* It said "The MacMount
-Installer adds Foreign File Access." once, then "…adds CD File Access."
-Both were wrong the same way: any external file system that reads the
-format will do, so naming one tells a user who has another that they are
+*And it names no product, which is the change.* It named a separate
+installer once, then a separate translator. Both were wrong the same
+way: any external file system that reads the format will do, so naming one tells a user who has another that they are
 missing something they have. `tests/unit_text.c` now fails if the hint
 contains any of seven product names, ours included — the one a future
 session is most likely to think is helpful.
@@ -5620,65 +5367,15 @@ session is most likely to think is helpful.
 - **An image chosen through the panel on a volume that is not the one
   Standard File opens on.** Both images in a run sit on `MMTest`.
 
-## The second carried sibling, read back out of the installer
+## An MFS extension, packaged into a separate installer
 
-2026-09-11, on the Linux host. MFS File Access moved from a row the user
-fetched off a disk to a row the installer carries. What follows is what
-was run, not what was arranged.
-
-**The artifact, before it was pinned.** The core's own
-`mm_macbinary_parse`, `mm_resfork_header`, `mm_resfork_find` and
-`mm_resfork_version` were compiled on the host and pointed at the
-sibling's released file — the same four calls `mac/mm_install.c` makes
-on a Macintosh, in the same order:
-
-    macbinary ok: data 0 rsrc 9168
-    vers = 0x00106002
-    INIT 128: 8826 bytes at 256
-
-Its data fork is empty and its program is in the resource fork, which is
-the shape `tools/fetch_siblings.py` checks for and the shape that, got
-wrong, installs a file that boots and does nothing.
-
-**And out of the built installer afterwards**, which is the half that
-could have gone wrong silently — Rez reads the bytes with `$$read` and
-nothing about a successful build says WHICH bytes it read:
-
-    MMpk 128: 68352 bytes      (the panel with dragging)
-    MMpk 129: 63872 bytes      (the panel without)
-    MMpk 130: 12544 bytes      (CD File Access)
-    MMpk 131:  9344 bytes      -> vendor/MFSFileAccess.bin, 9344 bytes,
-                                  BYTE FOR BYTE IDENTICAL
-
-The comparison is against the pinned file rather than against a length,
-because a truncated or a stale copy has a plausible length.
-
-**`./ci.sh` green, 950538 checks**, up five from the invariant added
-below. The installer is 254592 bytes against 245120; `dist/` rebuilt and
-the three code resources reported identical across the two link
-addresses. **The driver is unchanged, byte for byte.**
-
-**An invariant that had been holding by tidiness now has a test.**
-`pkg_slot` in `mac/mm_installer.c` returns a carried package's index
-unchanged and every other index plus one, so the carried packages must
-be contiguous from zero or two rows draw in the same slot. Nothing
-asserted it; `tests/unit_text.c` walks the table and requires no carried
-package after an uncarried one.
-
-**And it was made to go red**, because a test of an invariant that
-nothing has ever violated is decision 24's green result that could not
-have failed. `kMMPkgMFSFileAccess` was moved back below
-`kMMPkgDragAndDrop`, the suite run, and the enum restored:
-
-    FAIL text [tests/unit_text.c:494] !seenUncarried
-    950538 checks, 1 failures        (mis-ordered)
-    950538 checks, 0 failures        (restored)
-
-**What none of this says.** No MFS floppy and no disc has been read
-through either carried sibling on any machine. No physical Macintosh has
-run the installer at all. The sibling is a beta verified under emulation
-only, and the one thing measured here is that its exact bytes are inside
-our application and reachable by the code that will copy them out.
+2026-09-11, on the Linux host, while that installer was still built here:
+the core's own `mm_macbinary_parse`, `mm_resfork_header`,
+`mm_resfork_find` and `mm_resfork_version` read a separate program's
+released MacBinary on the host, and the built installer was checked to
+hold its bytes byte for byte. **The driver was unchanged, byte for
+byte.** Nothing in it says a floppy or a disc reads through that
+program, and no physical Macintosh has run any of it.
 
 ## The panel's addressing margin, measured off the instruction — and the layout balanced
 
@@ -5775,7 +5472,7 @@ capability. It is an open item that was not open, and the runs that say
 so.
 
 `OPEN_ITEMS.md` §2.31 said that putting a File Access extension on an
-emulated boot disk went to the installer's repository at M100, that the
+emulated boot disk went with a separate installer at M100, that the
 ISO run in `maccdev` had depended on it, and that "the claim *ISO 9660
 mounts under emulation* rests on runs recorded in `VERIFIED.md` and on
 nothing that runs today". All three are wrong, and the mistake is one
@@ -5783,7 +5480,7 @@ flag name meaning two things:
 
 | | what it does | where it is |
 |---|---|---|
-| `installer.py --extfs` | sets a machine up by driving MacMount's own Install button | gone, with the installer |
+| that installer's harness, `--extfs` | sets a machine up by driving MacMount's own Install button | gone, with that program |
 | `probe.py --extfs`, `panel.py --extfs` | `mkboot.py --resource` writes Apple's three into the boot image's System Folder with `hcopy -m` | here since 446ea6e, 28 August |
 
 The second is what §2.31 asked somebody to build — "a way to drop a file
@@ -5855,8 +5552,8 @@ from, by way of ciderpress2's notes.
 that is a measurement rather than a citation.
 `fixtures/real/AUX301_BootDisk_Quadra.dart` is Apple's A/UX 3.0.1
 installation floppy: source type 16, 1440K, LZH, all seventy-two blocks
-compressed. Expanded — by MacExtract, which has the decoder this program
-deliberately has not — it comes to **1509268 bytes**, which is 148 + 72 ×
+compressed. Expanded — by a separate unarchiver, which has the decoder
+this program deliberately has not — it comes to **1509268 bytes**, which is 148 + 72 ×
 20960 with nothing left over, and **the last 480 bytes of every one of
 the seventy-two blocks are zero**. A format that wrote no tag area for an
 HD disk could not produce either number.
@@ -6021,7 +5718,7 @@ is where the Finder's heap ends rather than how much of it a panel is
 allowed to borrow.
 
 **Why the floor stops at System 4.1 and not at System 3.0**, which is
-where MacExtract's application reaches. The panel is a `cdev`, and the
+where an application, rather than a panel, can reach. The panel is a `cdev`, and the
 modular Control Panel that loads one arrives with System 4.0. Read off
 the disks rather than argued from dates: System 4.1's System Folder holds
 six `cdev` files and the four bytes `cdev` occur four times in its System
@@ -7351,7 +7048,8 @@ machine behaves identically.** A ten-second check settles it for good:
 `Get Info` on the mounted NAS share and read its Where line.
 
 **And a real floppy's `diskInPlace`, which is the fair comparison for
-what we announce.** CDProbe on 2026-10-01, with a disk in the drive:
+what we announce.** A separate bench probe, not part of MacMount, on
+2026-10-01, with a disk in the drive:
 `drive 1 .Sony` reads **`diskInPlace 2`**, `write-locked 1`,
 `installed 1`. Basilisk II's `sony.cpp` goes 0 empty, 1 on insertion, 2
 on first access, and a real `.Sony` does exactly that.
@@ -7383,8 +7081,8 @@ shuts the machine down and never clicks.
 
 ## The disc corpus exists now, and what it lets this program be tested on
 
-*LC475, Apple CD 300, 2026-10-02. The reports and their decoding are
-CDdriver's; what follows is what they mean for MacMount.*
+*LC475, Apple CD 300, 2026-10-02. The reports and their decoding belong
+to a separate project; what follows is what they mean for MacMount.*
 
 Five real discs have been read: a **PC ISO** disc, a **Mac disc with no
 `CD001` on it at all**, a **mixed-mode** disc (track 1 data, tracks 2–22

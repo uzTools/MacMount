@@ -1308,10 +1308,8 @@ recognise on sight, in a folder structure it could walk itself. Now it
 walks it: `mm_install_find_pkg` searches one volume for a directory
 holding the set, `mm_install_volume_index` walks the volumes, and
 `mm_install_pkg_installed` asks the question that comes first. (All
-three took a package argument later, and then moved out of the panel
-into the installer application entirely; they are named here as they are
-now, because a name that is not in the tree sends a reader looking for
-code that is not there.) Three
+three took a package argument later, then moved out of the panel into an
+installer application, and have since left this repository with it.) Three
 behaviours, and only the last has a box in it.
 
 **The check is the whole design.** A folder is taken only if it holds all
@@ -1658,8 +1656,8 @@ general one, but the half MacMount needs, which is the **sender**.
 `_FindWindow`, work out which file a press landed on, hold the mouse, and
 hand back a volume, a directory and a name. So `do_load` was split:
 `load_file` takes those three, and both Standard File and a drop reach it.
-**One loading path, a second door to it.** Every constant was measured in
-the sibling `macdrag` project on System 4.1, 6.0.8, 7.0.1 and 7.5.3, and
+**One loading path, a second door to it.** Every constant was measured
+outside this repository on System 4.1, 6.0.8, 7.0.1 and 7.5.3, and
 all of the state lives in the assembly, addressed PC-relative.
 
 **It stands aside where the system has its own** — `Gestalt('drag')`, and
@@ -2090,8 +2088,8 @@ path — and one longer than the volume has blocks has looped and says so.
 `MMMfsVolume` gained the numbers a presenting file system needs and a
 reader does not (`drAlBlSt`, `drNmFls`, `drFreeBks`, `drCrDate`,
 `drAtrb`), and the by-index lookup counts from 1 because `ioFDirIndex`
-does.  *(All of that is MFS File Access's now, and this repository keeps
-only the master directory block — see MACOS-NOTES.md.)* What says the format is Apple's rather than ours is
+does.  *(All of that has since moved to a repository of its own, and this
+one keeps only the master directory block — see MACOS-NOTES.md.)* What says the format is Apple's rather than ours is
 `fixtures/real/BCSUtilities3.image`, a 1986 user-group floppy: its own
 header says 27 entries, the walk finds 27, by index as well as in
 sequence, and every fork's chain covers its length.
@@ -2635,11 +2633,12 @@ image is done every day. Apple drew the same line, and the thing that
 settles it is what an installer can do that a panel cannot: **put the
 panel in place.**
 
-`MacMount Installer` carries the cdev inside itself as the MacBinary file
-`make cdev` produces, and writes it where each System keeps control
+The installer application carries the cdev inside itself as the MacBinary
+file `make cdev` produces, and writes it where each System keeps control
 panels. So the file a user takes to five machines is the installer, and
 "one file, one identical interface everywhere" is intact — the one file
-is that one.
+is that one. *(The installer has since moved out of this repository, at
+M100.)*
 
 *What the panel lost:* the button, the box, the package table, the search
 and the copy engine — 49,670 bytes of code resource down to 46,652 at the
@@ -2990,8 +2989,8 @@ floor**.
 was worked out in full and rejected: a temporary file is persistent state
 outliving a panel that remembers nothing (decision 28), it needs
 800K-1.4M of hard disk the floor may not have, and unpacking an archive
-belongs to **MacExtract** — which already carries the LZHUF family that
-DART's "best" mode is a variant of. `ARCHAEOLOGY.md` has the format as
+belongs to an unarchiver rather than to a disk-image mounter — DART's
+"best" mode is a variant of the LZHUF family. `ARCHAEOLOGY.md` has the format as
 decoded, so nobody re-derives it.
 
 ## M79 — the log ring comes round, and the newest line stops falling off
@@ -4390,49 +4389,49 @@ ours crosses the hole. `OPEN_ITEMS.md` §2.29 is what that leaves.
 `-mpcrel` work gave some back. The driver is unchanged, byte for byte,
 for the third milestone running.
 
-## M97 — the installer carries the translator, and takes Apple's out of the way
+## M97 — the installer carries a translator, and takes Apple's out of the way
 
 **It runs on a Macintosh Plus at the 1 MB floor**, System 6.0.8 under
 Mini vMac, in three states: the file is copied, Apple's three are moved
 into `Extensions (Disabled)`, Put Back returns them, and a machine with
 none of Apple's gets no folder made for it — all read back off the disk
-image with `hdir` rather than believed off a photograph (`VERIFIED.md`, "CD
-File Access installed, Apple's three moved aside"). What has NOT run is
-System 7, where the folders differ and the move crosses directories, and
-a machine holding a newer CD File Access than the installer carries,
-which is the only way the version comparison goes in the direction that
-matters. That item is the installer's now — its OPEN_ITEMS §1.4, as of
+image with `hdir` rather than believed off a photograph (`VERIFIED.md`).
+What has NOT run is System 7, where the folders differ and the move
+crosses directories, and a machine holding a newer copy of the extension
+than the installer carries, which is the only way the version comparison
+goes in the direction that matters. That item left with the installer at
 M100, and this repository's §2.30 is a hole rather than a renumbering.
 
-*What it is.* `CD File Access` is a sibling project — one 12K extension
-doing the work of Apple's Foreign File Access and its two modules — and
-the installer now carries it, as it has carried the control panel since
-M80. Apple's package is no longer a row: installing ours **moves**
-whichever of Apple's three it finds into `Extensions (Disabled)` in the
-System Folder, and the row's button becomes **Put Back**, which takes
-ours out and moves Apple's back. Decision 49, and the contract it
-implements is `INSTALLING.md` in the sibling's repository.
+*What it is.* A separate external file system, built in a repository of
+its own — one 12K extension doing the work of Apple's Foreign File Access
+and its two modules — and the installer now carries it, as it has carried
+the control panel since M80. Apple's package is no longer a row:
+installing the replacement **moves** whichever of Apple's three it finds
+into `Extensions (Disabled)` in the System Folder, and the row's button
+becomes **Put Back**, which takes the replacement out and moves Apple's
+back. Decision 49.
 
 *Why the move is the whole thing.* There is one `ToExtFS` at `$03F2` and
 it holds one address rather than a chain, and the Start Manager loads
-extensions in catalog order. `Foreign File Access` sorts after `CD File
-Access`, so on a machine with both, Apple's loads second and takes the
-hook — and the machine boots, mounts discs and lists them perfectly,
-using Apple's, while ours sits resident and orphaned. **Nothing on the
+extensions in catalog order. `Foreign File Access` sorts after the
+replacement's name, so on a machine with both, Apple's loads second and
+takes the hook — and the machine boots, mounts discs and lists them
+perfectly, using Apple's, while the replacement sits resident and
+orphaned. **Nothing on the
 screen says so.** An installer that only copied the file in would have
 installed nothing, and would have said "Installed. Restart to use it."
 
 *What crosses between the two repositories, and what does not.* The
-bytes, and nothing else. `vendor/CDFileAccess.bin` is the released
-artifact, pinned to tag `v0.1b1` and its sha256 in `vendor/SIBLINGS`;
-`tools/fetch_siblings.py` fetches, verifies and refuses, and `make macapp`
-checks the digest before Rez reads a byte. No shared source, no shared
-build, and `MM_VERSION` does not move when theirs does. It is committed
+bytes, and nothing else. A `vendor` directory holds the released
+artifact, pinned to its tag and its sha256 in a manifest; a fetch script
+fetches, verifies and refuses, and `make macapp` checks the digest before
+Rez reads a byte. No shared source, no shared build, and `MM_VERSION`
+does not move when the extension's does. It is committed
 rather than fetched per build for the reason `dist/` is committed: the
 release workflow publishes what is in the tree and does not build.
 
 *The version comparison, which is new and is the only one this program
-makes.* A carried sibling is on its own release schedule, so the user may
+makes.* A carried extension is on its own release schedule, so the user may
 hold a newer copy than the installer does. `src/mm_resfork.c` is a
 byte-wise resource-fork reader — header, map, type list, reference list —
 that finds a `vers` in the bytes in hand and in the file on the disk, and
@@ -4455,7 +4454,7 @@ Control Panels" and "replace an older copy" at once, which was true while
 the only carried package was the panel; it is now `mm_pkg_is_carried` and
 `mm_pkg_is_panel`, and the replacement rule falls out of the pair. And
 the installer's divider slot was the constant 2 — it is derived from the
-table now, because CD File Access made it 3 and a constant edited in step
+table now, because the new row made it 3 and a constant edited in step
 with the table is exactly the drift the one-table rule exists to stop.
 
 *The row limit is reached, and the check that guards it was wrong.* The
@@ -4464,49 +4463,50 @@ count the divider's slot. Six rows in six slots: the next package fails
 the build, which is what it is for.
 
 *Cost:* the installer 244864 bytes against 224768, of which 12544 is the
-sibling itself. Decision 43 licences it — the installer is not resident
-and is not running when anything is mounted. **The driver is unchanged,
+carried extension itself. Decision 43 licences it — the installer is
+not resident and is not running when anything is mounted. **The driver is unchanged,
 byte for byte**, for the fourth milestone running: nothing in it reaches
 the new core file, and `--gc-sections` drops it. `./ci.sh` green, 950519
 checks.
 
-## M98 — the second sibling is carried, and a released filename had to lose its spaces
+## M98 — a second extension is carried, and a released filename had to lose its spaces
 
-MFS File Access had a row in the installer from the day the box had one,
-and that row sent the user to a disk of their own: `src/mm_text.c` said
-so in as many words — *"the sibling that has no release for this
-installer to pin, and the day it has one this row joins the carried ones
-and nothing else here changes."* It has one, and that prediction held.
+A second separate extension — one that puts MFS back on Mac OS 8 and 9 —
+had a row in the installer from the day the box had one, and that row
+sent the user to a disk of their own: `src/mm_text.c` said so in as many
+words, that it had no release for this installer to pin, and that the
+day it had one the row would join the carried ones and nothing else here
+would change. It has one, and that prediction held.
 `mm_pkg_is_carried` gained a case, the enum gained a position, and the
 divider moved by itself because `divider_slot` counts.
 
-*What the sibling needed first was a release at all,* and that was most
+*What the extension needed first was a release at all,* and that was most
 of the work. It had no workflow, no tag and no version anywhere but a
 `vers` resource nothing read. It has a version check now, and one that
 reads the **four numeric bytes** as well as the strings — the bytes are
 what this installer compares to decide whether to overwrite an installed
-copy, and `src/mm_resfork.c` had written down that the sibling's own
-check looked only at the string and that the fix belonged over there.
-It does, and over there is where it lives.
+copy, and `src/mm_resfork.c` had written down that the extension's own
+check looked only at the string and that the fix belonged in its
+repository. It does, and that is where it lives.
 
 *A filename was load-bearing and nobody could have predicted which.*
-The first tag published `MFS File Access.bin`. `vendor/SIBLINGS` pins
-one artifact per line and splits on whitespace, so that name cannot be
-written down at all — and the failure was not subtle, it was
-`fetch_siblings.py` refusing to run. `v0.1b2` renamed the assets
-`MFSFileAccess.bin` and `MFAStatus.bin`, which is what the first sibling
-had always been called and the reason this had never come up. Nothing
+The first tag published an asset with spaces in its name. The pin
+manifest holds one artifact per line and splits on whitespace, so that
+name cannot be written down at all — and the failure was not subtle, it
+was the fetch script refusing to run. The next tag renamed the assets
+without spaces, which is how the first carried extension had always been
+named and the reason this had never come up. Nothing
 downstream sees it: MacBinary carries a file's real name in its header,
 read off the artifact rather than assumed.
 
-*`--only` is new and is what made `--from` usable.* Two siblings live in
+*`--only` is new and is what made `--from` usable.* Two extensions live in
 two checkouts, so there is no single directory the bytes can all come
 out of; without it the second row failed looking for the first's file.
 The check at the end still covers the whole manifest.
 
 *Measured rather than asserted.* The installer's `'MMpk'` 131 was read
 back out of the built application through the core's own MacBinary and
-resource-fork parsers and compared with `vendor/MFSFileAccess.bin`:
+resource-fork parsers and compared with the pinned artifact:
 9344 bytes, **byte for byte identical**. The same parsers were pointed
 at the artifact before it was ever pinned, answering `vers = 0x00106002`
 and finding its `INIT`.
@@ -4518,28 +4518,28 @@ row draws on top of another. That was true because somebody kept the
 enum tidy; `tests/unit_text.c` asserts it now.
 
 *Cost:* the installer 254592 bytes against 245120, of which 9344 is the
-sibling. **The driver is unchanged, byte for byte** — nothing in it
+extension. **The driver is unchanged, byte for byte** — nothing in it
 reaches any of this. `./ci.sh` green, 950538 checks.
 
 **What is NOT verified:** no disc and no MFS floppy has been read
-through either carried sibling on any machine, and no physical Macintosh
-has run the installer. The sibling itself is a beta measured under
-emulation only.
+through either carried extension on any machine, and no physical
+Macintosh has run the installer. The MFS extension was itself a beta
+measured under emulation only.
 
 ## M99 — displacing is a property of the package, not of being carried
 
-M98 carried a second sibling and M97's installer moved somebody else's
-files for it. Between them was a predicate that had been right once:
-`mm_pkg_is_carried(pkg) && !mm_pkg_is_panel(pkg)`, which named CD File
-Access and nothing else — for exactly one commit.
+M98 carried a second extension and M97's installer moved somebody
+else's files for the first. Between them was a predicate that had been
+right once: `mm_pkg_is_carried(pkg) && !mm_pkg_is_panel(pkg)`, which
+named the CD extension and nothing else — for exactly one commit.
 
-**What it did.** Installing **MFS File Access** on a machine with Apple's
+**What it did.** Installing **the MFS extension** on a machine with Apple's
 translator moved Foreign File Access, ISO 9660 File Access and High
 Sierra File Access into `Extensions (Disabled)`. A user who asked to read
 MFS floppies lost CD-ROM support, and the row's facts line told them so in
 a sentence about a package they had not selected. Put Back on that row
-would then have moved Apple's three back OUT, undoing a CD File Access
-install made deliberately. Four sites, one wrong question.
+would then have moved Apple's three back OUT, undoing an install of the
+CD extension made deliberately. Four sites, one wrong question.
 
 `CLAUDE.md` decision 49 already said "The second one displaces nothing."
 It had said so since the day before. **A correct instruction sheet
@@ -4547,14 +4547,14 @@ enforces nothing** — decision 29's failure the other way round, and the
 reason this is a predicate rather than a paragraph.
 
 *The fix is a third question in the core table.* `mm_pkg_displaces`, true
-for CD File Access alone, beside the file names for the reason they are
+for the CD extension alone, beside the file names for the reason they are
 there: what a row SAYS and what the install DOES must not be able to
 drift apart. What decides it is not ours — it is whether **Apple shipped
 a rival for the same hook**. There is one `ToExtFS` holding one address,
 Apple's translator is in it, and the Start Manager loads in catalog
-order, so CD File Access can only be in front if Apple's moves. Apple
+order, so the CD extension can only be in front if Apple's moves. Apple
 never shipped an MFS module for the File System Manager — which is the
-whole reason that sibling exists — and the File System Manager holds a
+whole reason the MFS extension exists — and the File System Manager holds a
 LIST. Nothing is in its way and nothing has to move.
 
 *And the button stopped over-promising.* "Put Back" names the second half
@@ -4570,8 +4570,8 @@ would have agreed with it. Both are read out of `include/macmount.h` and
 it was believed.
 
 **Run on a Macintosh Plus at the 1 MB floor**, System 6.0.8, on a boot
-disk carrying Apple's three: MFS File Access installed as `INIT`/`MFSA`
-with 9168 bytes of resource fork — `vendor/MFSFileAccess.bin`'s own
+disk carrying Apple's three: the MFS extension installed as an `INIT`
+with 9168 bytes of resource fork — the pinned artifact's own
 header — and **Apple's three still in the System Folder with their 1993
 and 1994 dates**, no `Extensions (Disabled)` anywhere on the disk. The
 row's facts line carries no sentence about Apple's and neither does the
@@ -4579,17 +4579,17 @@ report. `VERIFIED.md` has the listing.
 
 *Cost:* nothing resident. The driver is unchanged, byte for byte, for the
 sixth milestone running. `./ci.sh` green, 950546 checks, of which the new
-ones assert both directions — CD File Access displaces, MFS File Access
-does not, and exactly one package in the table does.
+ones assert both directions — the CD extension displaces, the MFS
+extension does not, and exactly one package in the table does.
 
 ## M100 — installing is a separate program, and the pinning turns round
 
 `mac/mm_installer.c`, `mac/mm_install.c`, `mac/mm_install.h`,
 `mac/mm_installer.r`, `src/mm_resfork.c`, the package table out of
-`src/mm_text.c`, `tests/unit_resfork.c`, `vendor/`,
-`tools/fetch_siblings.py` and `tools/vmac/installer.py` left this
-repository for the **UzTools Installer**, extracted with `git
-filter-repo` so its eighteen commits went with it.
+`src/mm_text.c`, `tests/unit_resfork.c`, the `vendor` directory, the
+fetch script and `tools/vmac/installer.py` left this repository for a
+repository of the installer's own, extracted with `git filter-repo` so
+its eighteen commits went with it.
 
 **What actually changed is one direction.** This tree used to carry
 somebody else's released bytes and build an installer around them; it
@@ -4840,8 +4840,7 @@ of the volume in the Finder. `VERIFIED.md` has the tables.
 ## M105 — the floor moves down to 512 KB, and the shipping build does not move at all
 
 The floor was 1 MB under System 6.0.8 and is now **512 KB under System
-4.1**, which is a Macintosh 512Ke — the same machine MacExtract's
-application runs on, one System higher.
+4.1**, which is a Macintosh 512Ke.
 
 **What stopped it going lower is the panel's form, and it was measured
 rather than argued.** The modular Control Panel — the one that scans the
@@ -4908,9 +4907,9 @@ anything depends on the answer.
 **ADC** is the codec in every compressed NDIF chunk in the corpus and
 one of six a UDIF may name; its provenance is a published description
 and not a copyleft implementation. **Deflate** is written from RFC 1951
-and RFC 1950 in `puff.c`'s shape rather than taken from the sibling,
-which routes these chunks through a vendored zlib: a full zlib is an
-order of magnitude past the panel's addressing range, and this
+and RFC 1950 in `puff.c`'s shape rather than taken from a vendored
+zlib: a full zlib is an order of magnitude past the panel's addressing
+range, and this
 repository vendors nobody's bytes. Both stream in and out, so no chunk
 is bounded by a buffer sized in advance, and both obey decision 19 — the
 declared length is produced to the byte or the chunk is refused.

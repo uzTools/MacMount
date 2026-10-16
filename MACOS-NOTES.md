@@ -41,9 +41,9 @@ with a `jsr` puts **a return address on the stack the File Manager did
 not put there**, and the next hook is entered one long deeper than it was
 written for.
 
-**Measured, on an LC475 under 7.6.1, by the sibling it happened to.**
-`CD File Access` chained with a `jsr`; an AppleShare mount hung the
-machine dead, needing the power switch. Seven boots narrowed it — it hung
+**Measured, on an LC475 under 7.6.1, by a second external file system
+it happened to.** Its hook chained with a `jsr`; an AppleShare mount hung
+the machine dead, needing the power switch. Seven boots narrowed it — it hung
 with Apple's package present and absent, with no `_HFSDispatch` patch,
 and with a hook that **answered nothing at all**, which is what finally
 said no code of its own was involved. Changing the one instruction to
@@ -65,8 +65,7 @@ the panel or the driver, which is what keeps that knowingly on the bench.
 
 *Symptom:* a machine that stops dead on a mount somebody else's hook
 would have claimed, with nothing of yours running.
-*Where:* `mac/mm_extfs.S` here; the hook file in **CD File Access**,
-whose 0.2 is the release that fixed it.
+*Where:* `mac/mm_extfs.S` here.
 
 ### Eject leaves a volume MOUNTED and offline; only Put Away unmounts it
 
@@ -426,8 +425,8 @@ occurrence**:
     # the same on System41.img                              # 4
 
 So a control panel cannot appear there whatever it is compiled as, and
-the floor is System 4.1 rather than the System 3.0 MacExtract's
-application reaches. Nothing else about the machine is in the way: the
+the floor is System 4.1 rather than the System 3.0 an application
+reaches. Nothing else about the machine is in the way: the
 512Ke is the same 68000 and the same 128K ROM, with HFS in it.
 
 *Symptom:* there is none. The file sits in the System Folder and nothing
@@ -1297,9 +1296,9 @@ need not be made cannot deadlock. `drvr_volume_on_drive` does that, and
 the live-volume case is unchanged — including its own hazard, which is
 the first entry above.
 
-*Measured:* Macintosh Plus, 6.0.8, 1 MB, through CD File Access's
-report, with Apple's translator in front for one run and the sibling's
-in front for the other — both stopped at the same line, so it is neither
+*Measured:* Macintosh Plus, 6.0.8, 1 MB, with Apple's translator in
+front for one run and a second external file system in front for the
+other — both stopped at the same line, so it is neither
 translator's.
 *Where:* `driver/mm_drvr.c`, `drvr_eject` and `drvr_volume_on_drive`.
 
@@ -1399,9 +1398,9 @@ Same boot, same emulator, same keystrokes; only the file system differs.
 **Through MacMount the same image fails cleanly**, `-58`, because the mount
 is refused before a volume exists for the Finder to react to, and the probe
 says `map agrees with the disk` over 62 blocks in the same photograph. What
-it argued for was saying so **by name**: "The system refused: error -58.
-Mac OS 8 removed MFS. Install MFS File Access." Nothing asks what system it
-is on — the mount attempt is the probe.
+it argued for was saying so **by name**: that the system refused, that
+Mac OS 8 removed MFS, and which kind of extension puts it back. Nothing
+asks what system it is on — the mount attempt is the probe.
 
 **The window exactly, because it decides which machines need anything:**
 7.5.5 and earlier read and write, 7.6 and 7.6.1 read only, 8.0 and later
@@ -1412,8 +1411,9 @@ is inside the read/write window and needs no help at all.
 point.** MacMount reads an MFS **master directory block** and nothing else,
 to name the volume in a row — `src/mm_mfs.c` is that and no more.
 Everything after the mount is the File Manager's and the file system's, and
-what puts MFS back on Mac OS 8 and 9 is **MFS File Access**, which shares
-no file, no build step and no version with this repository.
+what puts MFS back on Mac OS 8 and 9 is an extension for the File System
+Manager, which shares no file, no build step and no version with this
+repository.
 
 *Not established:* the exact mechanism, or whether every Mac OS 8 build
 behaves this way. Two runs, one machine, one emulator.
@@ -1765,7 +1765,7 @@ returns an error and cannot be stale either.
 
 ### A user item over a control draws after it, and hit-tests before it
 
-*Found on:* System 6.0.8, in the installer's description box. Two
+*Found on:* System 6.0.8, in an install box's description frame. Two
 failures, one cause, and the cause is item ORDER.
 
 **Drawing: the Dialog Manager draws a dialog's CONTROLS before it calls
@@ -1786,19 +1786,17 @@ same rule `mac/mm_cdev.r` states for the panel's list item, met from the
 other side.
 
 **And the run went green while it was broken.** The install still
-happened, still installed the ordinary panel, and still passed — because
-the tick box's default is what that run expected. `installer.py
---nodrag` is the one that fails, because it is the only run whose
-expected result depends on the click having worked.
+happened and still passed — because the tick box's default is what that
+run expected. Only a run whose expected result depends on the click
+having worked could fail.
 
-*Where:* the installer's dialog, items 7 and 8, and `draw_choose_desc`
-beside it — both in the **UzTools Installer**, which is a separate
-repository. The note is kept here because the fact is about the Dialog
-Manager and not about that program.
+*Where:* another program's dialog, its tick box and frame. The note is
+kept here because the fact is about the Dialog Manager and not about
+that program.
 
 ### A user item's rectangle is not erased before its procedure runs
 
-*Found on:* System 6.0.8, Macintosh Plus, in the install box's list.
+*Found on:* System 6.0.8, Macintosh Plus, in an install box's list.
 
 The Dialog Manager erases and redraws a StaticText item for you. It does
 not do it for a **user item**: it calls the procedure and leaves whatever
@@ -1814,17 +1812,16 @@ twice.
 
 **And anything drawn from a selection overdraws its predecessor.** The
 description box draws the selected package's name itself, so changing the
-selection put the new name on top of the old one:
-`MfSFileAcbcAsscess`, which is "MFS File Access" and "Foreign File
-Access" in the same pixels.
+selection put the new name on top of the old one: two package names,
+letters interleaved, in the same pixels.
 
 `EraseRect` on the item's own rectangle, first thing, fixes both. Where
 the rectangle contains something that must survive — the default ring
 surrounds the Install button — erase is the wrong tool and `PenMode
 (patBic)` takes away exactly the pixels the shape occupies.
 
-*Where:* `mac/mm_cdev.c`, `draw_choose_rows`, `draw_choose_desc` and
-`draw_choose_ring`.
+*Where:* another program's install box; the fact is about the Dialog
+Manager, and it applies to every user item the panel draws.
 
 ### Standard File is driven from the keyboard, not the mouse
 
@@ -2019,8 +2016,8 @@ The emulated desktop has a volume called `Unix` on it all the same, and
 `lib64`, `run` and the rest of this machine, 22 items, read/write under
 the account the emulator runs as.
 
-That reaches this repository, the sibling repositories, and the
-emulator's own disk images, inside a guest whose Finder these harnesses
+That reaches this repository, every other checkout on the machine, and
+the emulator's own disk images, inside a guest whose Finder these harnesses
 drive **by coordinate** — and several runs drag things to the Trash,
 where Basilisk's external file system deletes the host's file. Nothing
 has ever been lost to it, which is luck and not design.
@@ -2104,13 +2101,13 @@ an answer back:
 | 5 | the track number | `[1]` low byte = its control field, `[3]` high byte = ADR |
 
 *Which half of `[4]` holds the starting track is not a detail, and the
-row above used to leave it out.* **CDdriver**'s probe asked for it as a
-plain number in the low byte — which is a request for track 0, a track
+row above used to leave it out.* Another program's probe asked for it as
+a plain number in the low byte — which is a request for track 0, a track
 no disc has — and the driver answered `noErr` and a complete, plausible
 table of zeroes, every track marked audio because a zero control byte
 means audio. A wrong answer that looks right, from the call this whole
 section exists to get right. Our own driver reads the high byte and
-always did (`driver/mm_drvr.c`); the sibling read this table.
+always did (`driver/mm_drvr.c`); the probe had read this table.
 
 *There are SIX types and this lists four.* The four above were read out
 of `Audio CD Access`, which is a caller and only ever asks for what it
@@ -2120,8 +2117,8 @@ answer has not been read. Anything that treats an unlisted type as
 unsupported is wrong about the drive rather than about the disc.
 
 *And row 5 is the caller's use of the call rather than the call's
-meaning.* Apple's own worker, read in the `Apple CD-ROM` `DRVR` in
-**CDdriver**, makes type 5 the **multi-session** query — twelve bytes
+meaning.* Apple's own worker, read in the `Apple CD-ROM` `DRVR`,
+makes type 5 the **multi-session** query — twelve bytes
 back, one of them BCD — and Basilisk II's independent reimplementation
 implements it that way too. Both readings agree on the byte the caller
 tests, which is the control field of one track, so nothing here is

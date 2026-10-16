@@ -5,20 +5,14 @@
 #   MacMount.bin            the control panel as uncompressed MacBinary,
 #                           rather drag it into the System Folder themselves
 #   MacMount-dragging.bin   the same panel built with the System 6 drag
-#                           sender, which is the other row in the installer
+#                           sender
 #   MacMount.dsk            an 800K HFS floppy holding both, to write to a
 #                           real floppy or mount in an emulator
-#
-# THE INSTALLER IS NOT HERE ANY MORE.  It is a separate program in a
-# separate repository, and it carries a pinned release of these files
-# rather than being built beside them.  What this script ships is the
-# control panel; somebody who wants it put in place for them wants the
-# other download.
 #   README.txt              the release notes, published verbatim
 #
-# Builds first rather than picking up whatever is lying around: the
-# sibling project's first version of this script copied an existing
-# build/ and shipped a distribution that was a whole rewrite out of date.
+# Builds first rather than picking up whatever is lying around: a script
+# that copied an existing build/ would ship a distribution that was a
+# whole rewrite out of date.
 #
 # NOT REPRODUCIBLE, and that is not a bug: MacBinary carries the file's
 # dates, so two runs over identical code differ at offsets 93-98 and in
@@ -38,7 +32,7 @@ for f in build/m68k/MacMount.bin build/m68k/MacMount-nodrag.bin; do
 done
 
 mkdir -p dist
-# The two panels keep the names the installer knows them by: the one that
+# The two panels keep their published names: the one that
 # patches nothing is the plain download, because it is the one that is
 # right on every system without anything else being installed.
 cp build/m68k/MacMount-nodrag.bin dist/MacMount.bin
@@ -139,11 +133,6 @@ WHAT TO DOWNLOAD
                            real 800K floppy, or mount it in Mini vMac,
                            Basilisk II or SheepShaver.
 
-If you would rather not put files in your System Folder by hand, the
-UzTools Installer does it for you and carries this control panel inside
-it, along with the two File Access extensions described below. It is a
-separate program with its own download.
-
 The .bin files are uncompressed MacBinary: transfer one with any
 MacBinary-aware method and the wrapper unpacks to the real file on
 arrival. No unarchiver needed at the other end.
@@ -219,31 +208,25 @@ built and measured and is not in this version.
 WHAT YOU MAY ALSO NEED
 
 ISO 9660 and High Sierra discs need a translator the File Manager has
-not got. There are two, and the UzTools Installer carries one of them.
+not got: Apple's Foreign File Access and its two modules, which this
+project cannot ship because they are Apple's. System 6 and 7.0.1 do not
+have them; 7.5 and later do, and if you have a Macintosh that ever had a
+CD-ROM drive you have them on a disk somewhere. Without them such a disc
+is refused, and the panel says which kind of extension is missing.
 
-Apple's is Foreign File Access and its two modules, which this project
-cannot ship because they are Apple's. System 6 and 7.0.1 do not have
-them; 7.5 and later do, and if you have a Macintosh that ever had a
-CD-ROM drive you have them on a disk somewhere.
-
-CD File Access -- a separate program -- is one 12K file doing the work of
-Apple's three. Installing it MOVES
-Apple's three into "Extensions (Disabled)" in your System Folder, because
-only one translator can be in front at a time and Apple's would win.
-It moves them; it does not delete them, and the same row's button then
-says Put Back. It is a BETA, and Apple's is the mature one: on a machine
-with plenty of memory there is no reason to change. It has run on the
-same LC475, where it mounted discs and an AppleShare share -- the second
-of those only after a hang was found there and fixed, so take the
-version dated with this one and not an older copy. What it buys is 137K of system heap on a System 6
-machine -- about an eighth of a 1 MB Macintosh, taken at startup whether
-or not you ever insert a disc.
+On System 6 they are not free: Foreign File Access takes 137K of system
+heap at startup -- about an eighth of a 1 MB Macintosh -- whether or not
+you ever insert a disc.
 
 MFS floppies read natively through System 7. Mac OS 8 removed MFS, so a
-400K or 800K MFS disk is refused there however well the drive reads it.
-MFS File Access -- a separate program -- puts it back. It is a BETA on the same terms: emulators only, no
-physical Macintosh, and it displaces nothing, because Apple never
-shipped an MFS module for anything to be moved aside for.
+400K or 800K MFS disk is refused there however well the drive reads it,
+and an MFS image is refused the same way. It mounts under System 7 and
+earlier.
+
+AN IMAGE ON A FILE SERVER CANNOT BE MOUNTED. MacMount reads the image
+through the disk it sits on, and a shared volume has no disk underneath
+it, so the panel says "That volume has no disk driver." Copy the image
+to a local disk first.
 
 BEFORE YOU COMMIT A FLOPPY TO IT
 
