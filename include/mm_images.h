@@ -15,9 +15,10 @@
  * comment that explains WHY the number is what it is stays with the one
  * that decides it — `MM_DRVR_MAX_LOADED` in driver/mm_drvr.h.
  *
- * WHY THIS FILE IS ONLY #define, and must stay that way: mac/mm_drag.S
- * includes mac/mm_drag.h, which includes this, and a `.S` goes through
- * the C preprocessor.  A declaration here would be a syntax error in the
+ * WHY THIS FILE IS ONLY #define, and must stay that way:
+ * dragdrop/mm_drag.S includes dragdrop/mm_drag.h, which includes
+ * mac/mmd_config.h, which includes this, and a `.S` goes through the C
+ * preprocessor.  A declaration here would be a syntax error in the
  * assembler rather than an error anybody could read.  The same reason
  * mm_drag.h guards its own C half with __ASSEMBLER__.
  *

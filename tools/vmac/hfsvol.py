@@ -200,7 +200,7 @@ def add_folder(volume, folder, files):
 
     For the one question that needs TWO Finder windows on one machine:
     whether the frame a Finder writes catalog positions in belongs to the
-    Finder or to the window it is drawing (`OPEN_ITEMS.md` §2.10).  A
+    Finder or to the window it is drawing (`dragdrop/PARKED.md`).  A
     folder is the cheapest second window there is — it is on the same
     volume, so one press inside it makes `calibrate` read both its items
     and the volume root's.
@@ -300,8 +300,8 @@ def dir_id(volume, name, parent=2):
 
     It is what the host knows and the Macintosh has to work out for
     itself: the number a Finder window's title would have to be resolved
-    to before a press in that window can be answered (`OPEN_ITEMS.md`
-    §2.10).
+    to before a press in that window can be answered
+    (`dragdrop/NOTES.md`).
     """
     data = open(volume, "rb").read()
     want = bytes([len(name)]) + name.encode("mac-roman")

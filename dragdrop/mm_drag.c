@@ -4,17 +4,18 @@
  *
  * ---- what this is for ----
  *
- * MacMount's panel loads an image through Standard File.  On a system
- * with a Drag Manager a control panel would instead register a receive
- * handler and let the Finder do the sending — but System 6 has no Drag
- * Manager at all, and 7.0 and 7.1 have one only if the user installed
- * Apple's extension.  On those machines this is what makes a drag
- * possible: the sender is built here rather than waited for.
+ * Written for MacMount's panel, which loads an image through Standard File
+ * and is still this file's only caller.  On a system with a Drag Manager a
+ * control panel would instead register a receive handler and let the
+ * Finder do the sending — but System 6 has no Drag Manager at all, and 7.0
+ * and 7.1 have one only if the user installed Apple's extension.  On those
+ * machines this is what makes a drag possible: the sender is built here
+ * rather than waited for.
  *
- * It stands aside the moment the system has its own.  `mmd_install`
- * asks `Gestalt('drag')` and installs nothing where the answer is yes —
- * a capability probed, never a version tested (decision 13), and the
- * measurement that forces it is that a stock System 7.0.1 has none.
+ * It stands aside the moment the system has its own.  `mmd_install` asks
+ * `Gestalt('drag')` and installs nothing where the answer is yes — a
+ * capability probed, never a version tested (MacMount's decision 13), and
+ * the measurement that forces it is that a stock System 7.0.1 has none.
  *
  * ---- how it works, in one paragraph ----
  *
@@ -59,11 +60,11 @@
  * ---- whether the SENDER is built at all ----
  *
  * The half of this file that patches traps exists for machines with no
- * Drag Manager, which is System 6 and a stock 7.0 or 7.1.  It is also
- * the most invasive thing MacMount does: two trap patches and a read of
- * the Finder's own heap at an offset calibrated at runtime.
+ * Drag Manager, which is System 6 and a stock 7.0 or 7.1.  It is also the
+ * most invasive thing a program using it does: two trap patches and a read
+ * of the Finder's own heap at an offset calibrated at runtime.
  *
- * So the installer can leave it out, and this is the switch it builds
+ * So a program can leave it out, and this is the switch it builds
  * with.  Nothing here is `#if`-ed out by hand beyond the three CALLS
  * below: with those gone the sender is unreachable, `-ffunction-sections`
  * put every function in a section of its own, and `--gc-sections` drops
@@ -132,7 +133,7 @@ static OSErr name_of_dir(short vRefNum, long dirID, Str255 name,
 /* ------------------------------------------------------------------ */
 
 /*
- * mac/mm_drag.S holds the two patches and every byte of their state.
+ * mm_drag.S holds the two patches and every byte of their state.
  * What is here is turning them on and off.
  *
  * The lifetime is the whole safety argument.  The patch is installed when
@@ -196,22 +197,21 @@ extern short         MMD_DG[];
  */
 extern short         MMD_DGNOTE;
 /*
- * What is still in here, after M73 took the calibration out: `dg00` to
- * `dg03` and `dg09`, `dg14`, `dg15` are what one press saw on its way
- * through `file_at` — the point, the items walked, which of them the
- * catalog places, whether the folder came from the icon's own record,
+ * What is still in here, after MacMount's M73 took the calibration out:
+ * `dg00` to `dg03` and `dg09`, `dg14`, `dg15` are what one press saw on
+ * its way through `file_at` — the point, the items walked, which of them
+ * the catalog places, whether the folder came from the icon's own record,
  * and where the heap said the icon was.  `dg24` to `dg29` are the OTHER
- * door: what the two Drag Manager handler installs answered and how
- * often the system called them, because a drag that does nothing looks
- * the same whether the handlers were refused or the Finder never sent
- * one.  `dg46` to `dg51` are a window that could not be paired with its
- * folder, and `dg53` a bitmask of every `_HFSDispatch` selector the
- * patch has seen.
+ * door: what the two Drag Manager handler installs answered and how often
+ * the system called them, because a drag that does nothing looks the same
+ * whether the handlers were refused or the Finder never sent one.  `dg46`
+ * to `dg51` are a window that could not be paired with its folder, and
+ * `dg53` a bitmask of every `_HFSDispatch` selector the patch has seen.
  *
  * The gaps are where the calibration's words were and are left as gaps:
- * `VERIFIED.md` and `PROGRESS.md` quote the old numbers from runs that
- * happened, and a word that changed meaning would make those wrong
- * without making them look wrong.
+ * MacMount's `VERIFIED.md` and `PROGRESS.md` quote the old numbers from
+ * runs that happened, and a word that changed meaning would make those
+ * wrong without making them look wrong.
  */
 #define kDgWords  MMD_DG_WORDS
 #define kDgProbe  (-82)   /* the 7.0.1 position offset, from the heap spike */
@@ -227,12 +227,13 @@ extern short         MMD_DGNOTE;
 /*
  * MM_DRAG_STK: how close the sender comes to the Finder's heap.
  *
- * `MM_STK_PROBE` in mm_cdev.c asks this question about the PANEL's stack,
- * and decision 42 is what it found there.  It cannot ask it here, because
- * the sender does not run on the panel's stack: it runs inside a trap
- * patch, so the stack it spends is whoever's was current when the Finder
- * called `_FindWindow` — the Finder's own, in the middle of handling a
- * press.  That is the one stack in this program nothing has measured.
+ * `MM_STK_PROBE` in MacMount's mm_cdev.c asks this question about the
+ * PANEL's stack, and its decision 42 is what it found there.  It cannot
+ * ask it here, because the sender does not run on the panel's stack: it
+ * runs inside a trap patch, so the stack it spends is whoever's was
+ * current when the Finder called `_FindWindow` — the Finder's own, in the
+ * middle of handling a press.  That is the one stack in this program
+ * nothing has measured.
  *
  * Two numbers, and the second is the one that matters.  `dg16/dg17` is
  * the room left at the moment a real press is taken, which says what
@@ -712,7 +713,7 @@ static long folder_of(WindowPeek w, short *vRefNum)
  * in another frame, puts the selected flag somewhere else and strides
  * 120 bytes between records rather than 118.  Reconciling the three cost
  * about half of this file, and it is parked rather than lost —
- * `PARKED.md` §2.16 is the record of what it was and what rebuilding
+ * `PARKED.md` is the record of what it was and what rebuilding
  * it costs.  System 7 without Apple's Drag and Drop extension therefore
  * has no drag onto the panel; it has the Load button, and installing
  * that extension brings the drag back through the receiver instead.
@@ -734,7 +735,7 @@ static long folder_of(WindowPeek w, short *vRefNum)
 
 /* Where the Finder keeps an item's drawn position, and how far apart it
    keeps one record and the next.  Measured on System 4.1 and 6.0.8, which
-   agree; MACOS-NOTES.md has the run and PARKED.md §2.16 the third
+   agree; NOTES.md has the run and PARKED.md the third
    Finder that does not. */
 #define kRecPos    (-96)
 #define kRecStride  118
@@ -785,7 +786,7 @@ static Boolean name_here(const unsigned char *p, const unsigned char *nm)
  *   | selected | `0x02` | bit `0x08` of `0x80` |
  *   | one record to the next | 118 | 120 |
  *
- * `MACOS-NOTES.md` has the run that produced that table — the whole
+ * `NOTES.md` has the run that produced that table — the whole
  * application heap, photographed in four selection states, with the
  * answer worked out on the host.  It is also why the offset is looked
  * for rather than assumed: a fourth Finder that put it somewhere else
@@ -873,8 +874,8 @@ static void sel_record_pos(const unsigned char *nm, Point *out)
  *
  * Never the whole heap.  heap_item_at sweeps all of it, which is why a
  * press may cost it once; doing that per item, inside a drag, with the
- * Finder stopped behind us, is the thing that broke the sender on System
- * 7 once already, and again at M63.
+ * Finder stopped behind us, is the thing that broke the sender on System 7
+ * once already, and again at MacMount's M63.
  *
  * And the name alone does not identify a record.  The first version
  * swept the region byte by byte for the name and took the first thing
@@ -929,13 +930,12 @@ static const unsigned char *sel_record(const unsigned char *want,
  *
  * 77 bytes before the name, bit 0x02, on System 4.1 and 6.0.8 alike —
  * written down here for the same reason the position is, and measured
- * the same way (`MACOS-NOTES.md`, the twelve heap dumps).  There is no
+ * the same way (`NOTES.md`, the twelve heap dumps).  There is no
  * selection list anywhere else: the fact is in the item's own record.
  *
  * System 7.0.1 puts it 63 bytes before the name as bit 0x08 of a byte
  * that is otherwise 0x80, which is why this used to be learned from a
- * click and a shift-click rather than written down — `PARKED.md`
- * §2.16.
+ * click and a shift-click rather than written down — `PARKED.md`.
  */
 #define kSelOff  (-77)
 #define kSelBit  0x02
@@ -1105,7 +1105,7 @@ static Boolean sel_name_of(const unsigned char *rec, short vRefNum,
  *
  * Asked only where the window holds more than one item, because a folder
  * with one file in it has no neighbour to show and is a case worth
- * keeping (`PARKED.md` §2.16 has what a search bought that this does
+ * keeping (`PARKED.md` has what a search bought that this does
  * not).
  */
 static Boolean has_neighbour(const unsigned char *rec)
@@ -1122,14 +1122,15 @@ static Boolean has_neighbour(const unsigned char *rec)
  * Finder ask the File Manager about a folder, and a Finder asks nothing
  * about a window it opens out of its own cache.  Measured, with the ring
  * full and every entry in it nameable and none of them the folder
- * (`OPEN_ITEMS.md` §2.10, and the run that took it apart).
+ * (`NOTES.md`, a Finder not asking about a folder whose window it
+ * opens, and the run that took it apart).
  *
- * So this asks the item instead.  A Finder's record for an item holds
- * the **directory ID of the folder it is in**, twelve bytes before the
- * name: measured on System 6.0.8 across three heap dumps, two folders
- * and four items — 18 for the two in a subfolder of that ID and 2 for
- * the two at the volume root — as the only offset in 320 that explains
- * all four (`tools/heap_parent.py`, and MACOS-NOTES.md has the run).
+ * So this asks the item instead.  A Finder's record for an item holds the
+ * **directory ID of the folder it is in**, twelve bytes before the name:
+ * measured on System 6.0.8 across three heap dumps, two folders and four
+ * items — 18 for the two in a subfolder of that ID and 2 for the two at
+ * the volume root — as the only offset in 320 that explains all four
+ * (MacMount's `tools/heap_parent.py`, and NOTES.md has the run).
  *
  * **A number read out of somebody else's heap is a candidate, not an
  * answer.** What makes it safe is the same check the ring's candidates
@@ -1411,7 +1412,7 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
          * of these Finders, so what the catalog says is where the icon
          * is drawn.  A System 7 Finder writes a different frame and this
          * comparison is off by 28,16 there — one of the reasons the
-         * sender no longer claims that machine (`PARKED.md` §2.16).
+         * sender no longer claims that machine (`PARKED.md`).
          */
         if (local.h >= fd.h && local.h < fd.h + kIconSize
             && local.v >= fd.v && local.v < fd.v + kIconSize) {
@@ -1483,12 +1484,12 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
  * writing into it believes, and the answer to that is not to have two
  * numbers.
  *
- * Six because that is how many images the panel HOLDS, which is not the
- * five it shows: the list scrolls to reach the sixth.  mm_cdev.c checks
- * MMD_MAX_DROPS against MM_PANEL_MAX_IMAGES, so a list that grows brings
- * the queue with it.  A drag of more files than the list could ever take
- * is refused whole, which is the same answer it has always given to a
- * drag it cannot honour: the icons fly back.
+ * As deep as the program's list HOLDS, which is not how many rows it
+ * shows: mm_drag.h says why, and mmd_config.h is where the number comes
+ * from, so a list that grows brings the queue with it.  A drag of more
+ * files than the list could ever take is refused whole, which is the same
+ * answer it has always given to a drag it cannot honour: the icons fly
+ * back.
  */
 #define kMMDropBytes  MMD_DROP_BYTES
 #define kMMDropQueue  MMD_MAX_DROPS
@@ -2170,7 +2171,7 @@ void mmd_track(long packed)
      * is not a position at all.  Every drag after that was refused for
      * want of an icon under the pointer, so the FINDER took the next one,
      * and the third image left its folder — the file-moving defect
-     * `MACOS-NOTES.md` records putting the pointer back to prevent,
+     * `NOTES.md` records putting the pointer back to prevent,
      * arriving by a second route.
      *
      * The tick is all that is written down, and `mmd_idle` does the
@@ -2385,9 +2386,9 @@ static void pair_open_windows(void)
  *
  * It is here rather than in a file of its own because of where the two
  * meet.  Both write `record_drop`, so the panel asks one question —
- * `mmd_take_drop` — and cannot tell which door a file came in by, which
- * is what stops "dragging works" meaning two different things depending
- * on the machine.  That is decision 12's rule read the way it is meant:
+ * `mmd_take_drop` — and cannot tell which door a file came in by, which is
+ * what stops "dragging works" meaning two different things depending on
+ * the machine.  That is MacMount's decision 12 read the way it is meant:
  * ONE feature, gated by capability, not two implementations of it.
  *
  * ---- why the declarations are here ----
@@ -2660,8 +2661,8 @@ void mmd_install(WindowPtr onto)
      * Whose window this is, before either door is opened: `record_drop`
      * keeps a drop only if it landed here, and both doors go through it.
      * The queue starts empty for the same reason a cdev remembers nothing
-     * (decision 28) — a drop from a previous visit is not a thing the
-     * user is still asking for.
+     * (MacMount's decision 28) — a drop from a previous visit is not a
+     * thing the user is still asking for.
      */
     MMD_WIN = (long)onto;
     set_drops_queued(0);
@@ -2739,7 +2740,7 @@ void mmd_remove(WindowPtr onto)
  * The pairing is still worth doing at idle rather than only at the
  * press: the ring the patch fills holds eight folders, and pairing a
  * window early is what catches its folder before the Finder's own
- * housekeeping pushes it out (OPEN_ITEMS.md 2.10).
+ * housekeeping pushes it out (NOTES.md).
  */
 void mmd_diag(short *out)
 {

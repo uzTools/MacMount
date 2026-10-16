@@ -50,7 +50,7 @@ not boot in 1 MB.
 The 7.5 tier is driven by the mouse as well as by the probe, and it is
 the only Plus tier with a **Drag Manager**: `Gestalt('drag')` is absent on
 6.0.8 and 7.0.1 and present here, on the same machine, so the two doors
-in `mac/mm_drag.c` are chosen by asking rather than by version — with the
+in `dragdrop/mm_drag.c` are chosen by asking rather than by version — with the
 answer changing and nothing else changing with it. Its coordinates are
 its own: a stock 7.5.3 has forty-three control panels, so `panel.py`
 finds MacMount by typing its name rather than by a coordinate, and a
@@ -2896,7 +2896,7 @@ nothing else changed. The same gesture and none of the same code.
 **7.5.3 refused every drag until this run, and what it found was ours.**
 An `HFSFlavor` ends in a `Str63` and the Finder sends only as much of the
 name as the name has: `A Test.img` arrives as **28 bytes** where the
-structure measures 80, and `mac/mm_drag.c` required `sizeof`. Mac OS 8.1
+structure measures 80, and `dragdrop/mm_drag.c` required `sizeof`. Mac OS 8.1
 sends the whole structure, which is why the check passed there and the
 defect reached exactly one system.
 
@@ -6196,7 +6196,7 @@ The one stack in this program nothing had measured. `mmd_track` runs
 inside a trap patch, so what it spends is whoever's stack was current
 when the Finder called `_FindWindow` — the Finder's own, in the middle
 of handling a press. `MM_STK_PROBE` cannot ask about it, because it asks
-about the panel's; `MM_DRAG_STK` in `mac/mm_drag.c` is what does, and
+about the panel's; `MM_DRAG_STK` in `dragdrop/mm_drag.c` is what does, and
 this is its first run.
 
 `panel.py --drop`, which drags an image out of a Finder window onto the
@@ -6233,7 +6233,7 @@ longer one would not be either. What bounds it is the panel, not the
 drag.
 
 *What this does NOT say.* The tier that has never run the sender is
-System 7.0.1, where it is parked (`PARKED.md` §2.16) — and 7.0.1 is
+System 7.0.1, where it is parked (`dragdrop/PARKED.md`, once `PARKED.md` §2.16) — and 7.0.1 is
 where decision 42 found a control panel with 3639 bytes under it, which
 is the figure that made this look alarming in the first place. A rebuild
 there takes its own run. Both runs here were at 1 MB, which is where the
@@ -6719,7 +6719,7 @@ whether the sender is needed.
 **What can say is Session 2**, on the Plus under System 6.0.8, where
 `Gestalt('drag')` fails and the sender is the whole of the mechanism.
 That has never run on hardware. Until it does, "dragging works" is a
-statement about the Drag Manager and not about `mac/mm_drag.c`'s
+statement about the Drag Manager and not about `dragdrop/mm_drag.c`'s
 trap-patching half.
 
 ## The LC475 mounts, unmounts, and asks before the Trash takes a volume

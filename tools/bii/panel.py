@@ -544,7 +544,7 @@ def sequence(mac, args, work, boot):
     if args.drop:
         # An image loaded by being dragged onto the panel, on a system
         # that has its own Drag Manager — the other half of
-        # OPEN_ITEMS.md 2.10, and the half that is Apple's rather than
+        # dragdrop/README.md, and the half that is Apple's rather than
         # ours.  No Standard File in it anywhere.
         return [("boot", boot_step), ("panel", panel_step),
                 ("mmtest", mmtest_step), ("drop", drop_step),
@@ -552,7 +552,7 @@ def sequence(mac, args, work, boot):
                 ("mounted", mounted_step), ("opened", opened_step)]
 
     if args.drop_many:
-        # One gesture, two files — the half of OPEN_ITEMS.md 2.10 that was
+        # One gesture, two files — the half of dragdrop/README.md that was
         # refused whole until there was a queue behind the panel's slot.
         # It ends with a mount, because two rows that cannot be used are
         # not two loads.
@@ -614,7 +614,7 @@ def main():
     ap.add_argument("--drop", action="store_true",
                     help="load an image by DRAGGING it out of a Finder "
                          "window and onto the panel, through the system's "
-                         "own Drag Manager — OPEN_ITEMS.md 2.10")
+                         "own Drag Manager — dragdrop/README.md")
     ap.add_argument("--drop-many", action="store_true",
                     help="drag TWO images onto the panel in ONE gesture. "
                          "A drag of several files used to be refused "

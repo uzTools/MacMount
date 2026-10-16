@@ -1652,7 +1652,7 @@ write — and the cdev 36480 → 38740. It still took its mount slot at the
 
 The floor target has no Drag Manager at all, so one was written: not a
 general one, but the half MacMount needs, which is the **sender**.
-`mac/mm_drag.c` and `mac/mm_drag.S` patch `_HFSDispatch` and
+`dragdrop/mm_drag.c` and `dragdrop/mm_drag.S` patch `_HFSDispatch` and
 `_FindWindow`, work out which file a press landed on, hold the mouse, and
 hand back a volume, a directory and a name. So `do_load` was split:
 `load_file` takes those three, and both Standard File and a drop reach it.
@@ -1715,8 +1715,8 @@ then had to refuse one at a time; a shallower one would refuse a gesture
 the list could have held.
 
 **So it is one number, and the places that could disagree cannot.**
-`MMD_MAX_DROPS` and `MMD_DROP_BYTES` live in `mac/mm_drag.h` and
-`mac/mm_drag.S` **includes that header** — a `.S` goes through the C
+`MMD_MAX_DROPS` and `MMD_DROP_BYTES` live in `dragdrop/mm_drag.h` and
+`dragdrop/mm_drag.S` **includes that header** — a `.S` goes through the C
 preprocessor. That matters more than it looks: the blob has no length on
 the C side, so storage that had drifted smaller than the code writing into
 it would be a write past the end of the queue with nothing to catch it.
@@ -2379,7 +2379,7 @@ them with the catalog finally saying where they are. The machine reports
 what its own `PBGetCatInfo` returned beside it, so the numbers come from
 two readers sharing no code, and they agree.
 
-`frame_probe` in `mac/mm_drag.c` is the instrument, `MM_DRAG_DIAG` only
+`frame_probe` in `dragdrop/mm_drag.c` is the instrument, `MM_DRAG_DIAG` only
 and ten new diagnostic words. It asks for every offset at which BOTH
 placed items differ from the catalog by the SAME vector, which is the
 rule that makes an answer worth having: one item alone makes any four
@@ -2528,7 +2528,7 @@ against a stashed tree.
 
 ## M73 — the sender stops reconciling three Finders and writes two down
 
-**`PARKED.md` §2.16 was written first**, on purpose: it is the record
+**`PARKED.md` §2.16 was written first** (now `dragdrop/PARKED.md`), on purpose: it is the record
 of what this deletes and what rebuilding it would cost, so that the
 System 7 half is parked rather than lost (decision 36's shape).
 

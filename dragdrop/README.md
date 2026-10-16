@@ -1,0 +1,121 @@
+# The drag library
+
+Dragging a file out of a Finder window and onto a program's own window,
+on every Macintosh from System 4.1 to Mac OS 9.2.2, through **one** set
+of calls.
+
+Where the system has a Drag Manager, it registers a tracking handler and
+a receive handler with it. Where it has none — System 4.1 through 6.0.8,
+and a stock 7.0 or 7.1 — it *is* the sender: two trap patches,
+`_HFSDispatch` to learn which folder a Finder window shows and
+`_FindWindow` to catch a press on a file before the Finder makes sense of
+it. Which of the two runs is chosen by `Gestalt('drag')` and nothing
+else, and the caller cannot tell which door a file came in by.
+
+It lives inside MacMount, which is its only caller, and will become a
+repository of its own after MacMount's first public release.
+`dragdrop/SPLIT.md` is the checklist for that day. **Until then, this
+directory is kept movable**: the rules for that are at the end of this
+file.
+
+## Where it has run
+
+- **The receiver**, through the system's own Drag Manager: emulated
+  System 7.5.3, Mac OS 8.1 and 9.2.2, and **a real LC475 under System
+  7.6.1**, which is the only physical Macintosh this library has met.
+- **The sender**, with no Drag Manager: emulated System 4.1 and 6.0.8 on
+  a Macintosh Plus, one file and several in one gesture, out of a disk's
+  window and out of a folder's. **Never on real hardware.**
+- **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
+  A System 7 Finder keeps its item records differently from the two
+  older ones, and the sender that reconciled all three was taken back out
+  — `dragdrop/PARKED.md` is what it was and what rebuilding it costs.
+  Installing Apple's extension brings the drag back through the other
+  door.
+
+The runs themselves are in MacMount's `VERIFIED.md`, and the milestones
+that built it are `PROGRESS.md` M58 to M65 and M70 to M74.
+
+## The calls
+
+`dragdrop/mm_drag.h` is the whole interface, and every call is safe to
+make unconditionally:
+
+| call | when |
+|---|---|
+| `mmd_install(window)` | the window opens |
+| `mmd_remove(window)` | the window closes, before the code is unloaded |
+| `mmd_idle()` | every null event |
+| `mmd_take_drop(window, &vRefNum, &dirID, name)` | after `mmd_idle`, until it answers false — one file per call |
+| `mmd_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
+| `mmd_have_drag_manager()` | which door is in use, asked the same way `mmd_install` asks |
+| `mmd_diag(words)` | a diagnostic build only: `MMD_DIAG_WORDS` shorts for a log |
+
+**The patches' lifetime is the whole safety argument.** The trap table
+holds a pointer into the code resource from `mmd_install` to
+`mmd_remove`, so the resource must stay loaded and locked for exactly
+that long. A patch that outlives its code is a crash at the next disk
+access, which is immediately.
+
+## What a program provides
+
+- **`mmd_config.h`**, on its own include path, defining `MMD_MAX_DROPS`
+  — how many files one gesture may bring, which is how many the program
+  can *hold*. Only `#define` in it, because the assembly half includes
+  it. `dragdrop/mmd_config.example.h` is the template, and it is not
+  called `mmd_config.h` so that it can never shadow the program's.
+- **Both halves built with the same `-D` flags.** `mm_drag.S` holds
+  every byte of the state `mm_drag.c` uses, and a diagnostic flag given
+  to one and not the other is a link that fails, or worse, succeeds.
+- **The flags of a code resource**: `-mpcrel -ffunction-sections
+  -fdata-sections`, `--gc-sections` at the link, and nothing in `.data`
+  or `.bss`. A trap patch runs in whatever A5 world the trapping code
+  had, so the state is addressed PC-relative and cannot be anywhere else.
+- **`.text.patch` and `mm_drag.o`'s text kept together and early in the
+  link**, because the patches reach their state PC-relative and a 16-bit
+  displacement is all there is. MacMount's `mac/cdev.ld` is a working
+  example and says why each piece sits where it does.
+- **Room on the Finder's stack, not the program's.** A press runs inside
+  `_FindWindow`, on whatever stack the Finder had: about 1332 bytes of it,
+  against about 31 KB measured under the Finder on System 4.1 and 6.0.8.
+  It allocates nothing in any heap.
+
+## Build switches
+
+| switch | default | what it does |
+|---|---|---|
+| `MM_DRAG_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it |
+| `MM_DRAG_DIAG` | off | `MMD_DG` words behind `mmd_diag`'s eleven, filled as a press goes |
+| `MM_DRAG_STK` | off | with `MM_DRAG_DIAG`: how close a press comes to the Finder's heap |
+| `MM_DRAG_SPIKE` | off | not this library's: MacMount's panel dumps the Finder's heap for the host to read (`dragdrop/NOTES.md`) |
+
+## Documents
+
+- `dragdrop/NOTES.md` — what the Finder does not tell you: its item
+  records, what it asks the File Manager, what a press looks like from
+  inside a patch. **Grep its headings before changing the sender.**
+- `dragdrop/OPEN_ITEMS.md` — what is missing, and nothing that is closed.
+- `dragdrop/PARKED.md` — the System 7 sender: built, measured, taken out.
+- `dragdrop/ARCHAEOLOGY.md` — the runs behind numbers in the code.
+- `dragdrop/SPLIT.md` — the move to a repository of its own, step by step.
+
+**A decision cited by number, `VERIFIED.md`, `PROGRESS.md` and
+`MACOS-NOTES.md` are MacMount's**: those records are where the evidence
+was gathered, and they stay with MacMount.
+
+## Keeping it movable
+
+- **The code includes nothing of MacMount's but `mmd_config.h`.** Not
+  a header, not a symbol, not a constant. A number the library needs from
+  its program goes through that file.
+- **Everything this library owns is in one namespace:** the files
+  `mm_drag.*` and `mmd_config*.h`, and the symbols `mmd_*`, `MMD_*` and
+  `MM_DRAG_*`. Nothing of MacMount's may use those prefixes, so that the
+  rename on the day of the split is one rule and not a search.
+- **Documents about it go here, not in MacMount's.** A fact about the
+  Finder that the sender depends on goes in `dragdrop/NOTES.md`; a run
+  of MacMount's panel that exercised it goes in MacMount's `VERIFIED.md`,
+  because it is MacMount that was run.
+- Paths in these documents are written from MacMount's root
+  (`dragdrop/…`) so that `tools/check_docs.py` can check them today;
+  the split strips the prefix in one pass.

@@ -15,7 +15,9 @@ So this checks the claims that can be checked mechanically:
      (mm_*, kMM*, MM_*) is defined somewhere in the tree
   4. the documents a new session is told to read are all present
   5. every Markdown file is named by CLAUDE.md, so a new document cannot
-     be added and then go unmentioned to the session that needs it
+     be added and then go unmentioned to the session that needs it — or,
+     for a library's own documents, by that library's README, which
+     CLAUDE.md names
   6. every section START-HERE.md routes to actually exists, under that
      heading, in the file it names — a routing file that points at a
      renamed section sends a session to nothing and costs more than
@@ -54,7 +56,7 @@ IDENT_RE = re.compile(r"`(mm_[a-z0-9_]+|kMM[A-Za-z0-9_]+|MM_[A-Z0-9_]+)`")
 # The heading it points at may carry backticks of its own, so both sides
 # are compared with backticks stripped.
 ROUTER = "START-HERE.md"
-ROUTE_RE = re.compile(r"`([A-Za-z0-9_.-]+\.md)` § `([^`]+)`")
+ROUTE_RE = re.compile(r"`([A-Za-z0-9_./-]+\.md)` § `([^`]+)`")
 # A milestone named in the routing table, e.g. M21.
 MILESTONE_RE = re.compile(r"\bM([0-9]+)\b")
 
@@ -112,10 +114,30 @@ NOT_TRACKED = ("build/", "build-mac/", "vmac/", "qemu/", "bii/",
                "multiversal/")
 
 
+# Directories that hold a library on its way to a repository of its own,
+# each with documents of its own (dragdrop/README.md).  They are checked
+# like the top level's, and a library's documents are reached through its
+# README rather than each being named in CLAUDE.md: the README is what
+# leaves with them.
+LIBRARIES = ["dragdrop"]
+
+
 def markdown_files():
     for name in sorted(os.listdir(REPO)):
         if name.endswith(".md"):
             yield name
+    for lib in LIBRARIES:
+        for name in sorted(os.listdir(os.path.join(REPO, lib))):
+            if name.endswith(".md"):
+                yield lib + "/" + name
+
+
+def index_for(doc):
+    """The document that has to name `doc`, and the spelling it uses."""
+    lib, _, name = doc.rpartition("/")
+    if lib and name != "README.md":
+        return lib + "/README.md", doc
+    return INDEX, doc
 
 
 def tree_text():
@@ -242,11 +264,17 @@ def main():
                 problems.append("dist/README.txt does not open with version "
                                 "%s -- run tools/make_dist.sh" % version)
 
-    index = open(os.path.join(REPO, INDEX), encoding="utf-8").read()
     for doc in markdown_files():
-        if doc != INDEX and ("`%s`" % doc) not in index:
+        if doc == INDEX:
+            continue
+        where, spelled = index_for(doc)
+        if not os.path.exists(os.path.join(REPO, where)):
+            problems.append("%s has no %s to be named in" % (doc, where))
+            continue
+        index = open(os.path.join(REPO, where), encoding="utf-8").read()
+        if ("`%s`" % spelled) not in index:
             problems.append("%s is not named in %s, so a session that "
-                            "starts cold will never find it" % (doc, INDEX))
+                            "starts cold will never find it" % (doc, where))
 
     if problems:
         for p in problems:

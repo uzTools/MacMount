@@ -1514,7 +1514,7 @@ Enough orientation to stop a cold session rebuilding something:
   selection out of its heap. The offsets that takes are **written down**
   for System 4.1 and 6.0.8, which agree; System 7.0.1 and 7.1 without
   Apple's Drag and Drop extension therefore load through Standard File
-  and not by dragging (`PARKED.md` §2.16 is what that cost and what
+  and not by dragging (`dragdrop/PARKED.md` is what that cost and what
   rebuilding it needs). The list survives the panel being closed and
   reopened.
 - **System 4.1 is the FLOOR now, and was a tier for the drag sender
@@ -1600,12 +1600,17 @@ expensive.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator
   claiming. These are deferred ergonomics, deliberately. **Dragging a file
   onto the panel's own window is a different thing and is built, both
-  ways** — `mac/mm_drag.c` is a Drag Manager receiver where there is one
+  ways** — `dragdrop/mm_drag.c` is a Drag Manager receiver where there is one
   and a sender that patches two traps where there is not, chosen by
   `Gestalt('drag')` and nothing else, both ending in the same call. The
   sender is for the Finders that lay their item records out the way 4.1
   and 6.0.8 do, and refuses rather than guesses on any other — do not
-  make it search for those offsets again without reading §2.16 first.
+  make it search for those offsets again without reading
+  `dragdrop/PARKED.md` first. **It is a library on its way to a
+  repository of its own** (`dragdrop/README.md`): it includes nothing of
+  ours but `mac/mmd_config.h`, owns the `mm_drag`, `mmd_`, `MMD_` and
+  `MM_DRAG_` names, and what is learned about the Finder goes in its
+  `NOTES.md` rather than in `MACOS-NOTES.md`.
   **Auto-mount at startup is out of scope**, not queued: an `INIT` is
   resident code in the system heap that holds exactly one mounted volume
   at the floor, and remembering which image to mount is the first

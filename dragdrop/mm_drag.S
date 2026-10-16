@@ -37,7 +37,7 @@
  * calls it makes, and that is answered by the selector alone.
  */
 /* The drop queue's depth and stride, so that one number serves both
-   halves — see mac/mm_drag.h, whose C declarations are guarded out of
+   halves — see mm_drag.h, whose C declarations are guarded out of
    this file by __ASSEMBLER__. */
 #include "mm_drag.h"
 
@@ -74,7 +74,7 @@
 	| move when the resource does, so the two link addresses still
 	| produce identical bytes.
 | Whether the trampolines below are assembled at all.  See mm_drag.c:
-| the installer can build a panel that patches nothing, and these two
+| a program can build a version that patches nothing, and these two
 | are what would otherwise keep the whole sender alive through
 | mmd_track.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
 | window it names are written by the Drag Manager receiver too.
@@ -87,7 +87,7 @@
 	| The drop queue: one entry per file, and as many entries as the
 	| panel can HOLD — five rows are visible and the list scrolls to
 	| reach the rest, so it is the capacity and not what is on screen.
-	| Both numbers come from mac/mm_drag.h, which the C half uses too:
+	| Both numbers come from mm_drag.h, which the C half uses too:
 	| storage that disagreed with the code writing into it would be a
 	| write past the end of this blob and into the state below it.
 	.equ	kDrop,  MMD_DROP_BYTES
@@ -131,7 +131,7 @@ MMD_PATCH:
 #ifdef MM_DRAG_DIAG
 	| Which selectors are seen at all, as a bitmask: bit n for selector
 	| n, 0 to 15.  A folder whose window has just been opened does not
-	| turn up in the ring at all (OPEN_ITEMS.md 2.10), and the question
+	| turn up in the ring at all (NOTES.md), and the question
 	| that answers is whether the call that would have named it is one
 	| this patch never looks at.
 	move.w	%d0,%d2
@@ -154,7 +154,7 @@ MMD_PATCH:
 	| same offset — and it is not called at all: on System 7.0.1 the
 	| only selectors that ever reach this patch are 9 and 8, and on
 	| 6.0.8 and 4.1 selector 1 appears only while the PANEL is the one
-	| asking.  MACOS-NOTES.md has the run and the bitmask it read.
+	| asking.  NOTES.md has the run and the bitmask it read.
 	cmp.w	#kSelGetCatInfo,%d0
 	bne	1f
 	move.l	oDirID(%a0),%d1       | the folder
@@ -259,7 +259,7 @@ MMD_REFUSED_PT:
  * 4.1 and 6.0.8, which agree with each other.  Everything that used to
  * measure them at runtime — the candidate offsets, the moments weighed
  * against a known selection, the region the records live in — went with
- * the third Finder it existed to reconcile.  OPEN_ITEMS.md 2.16.
+ * the third Finder it existed to reconcile.  PARKED.md.
  */
 	.align	2
 MMD_DRAGMB:

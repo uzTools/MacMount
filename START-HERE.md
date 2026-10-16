@@ -17,6 +17,7 @@ finding the rest without reading all of it.
 | answering a question about status | nothing more — `CLAUDE.md`'s "Where things stand", then `VERIFIED.md` for a specific claim |
 | changing the core (`src/`, parsing, detection, the map) | the `OPEN_ITEMS.md` item for that area, and the `PROGRESS.md` milestone that built it |
 | touching the driver, `mac/`, or anything that runs on a Macintosh | the relevant `MACOS-NOTES.md` entries — **always**, and see below for how to find them without reading the file |
+| touching dragging, `dragdrop/`, or anything that reads the Finder's heap | `dragdrop/README.md`, and the `dragdrop/NOTES.md` entries — grep its headings the same way. It is a library on its way out, and the README says what keeps it movable |
 | anything about installing, or about an external file system | `CLAUDE.md` decisions 43 and 49, and `OPEN_ITEMS.md` §2.40 for what is waiting to be integrated |
 | measuring what an external file system must serve | `mac/mm_extfs.S` and `tools/vmac/tapfinder.py` — the ToExtFS tap, MacMount's instrument for what any translator is asked. `probe.py --selectors` measures MMProbe's own calls; `tapfinder.py` measures the **Finder's**, through a tap that outlives the application that installed it |
 | running or changing a harness (`tools/`) | `README.md` "On a real Macintosh", plus the `MACOS-NOTES.md` entries for that emulator |
@@ -70,8 +71,7 @@ proposed and refused for a reason that is not obvious.
 
 `OPEN_ITEMS.md` § `2. Missing, in the order that unblocks the most` — every
 open item, each with what would close it, **and nothing that is closed**:
-§2.10 dragging a file onto the panel, §2.32 the panel's addressing
-margin.
+§2.32 the panel's addressing margin, for one.
 
 `PARKED.md` § `2.4 Writing — parked, and what bringing it back costs` —
 the shadow file and the merge: built, measured on the machine, wired out.
@@ -85,10 +85,10 @@ repeating: it read "one piece short of the parked write path" as
 that. Decision 50 is what the capability became. Read it before
 proposing that anything else here is waiting on the shadow.
 
-`PARKED.md` § `2.16 The drag sender on System 7 — parked, and what rebuilding it costs`
+`dragdrop/PARKED.md` § `The sender on System 7 — parked, and what rebuilding it costs`
 — why dragging onto the panel works on System 4.1 and 6.0.8 and not on a
 System 7 without Apple's extension, and what the missing half was. Read it
-before making `mac/mm_drag.c` measure a Finder's record layout again.
+before making `dragdrop/mm_drag.c` measure a Finder's record layout again.
 
 So a section there is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in that file will not find it.
