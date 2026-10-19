@@ -1,40 +1,26 @@
 /*
- * mm_drag.S — the drag sender's three trap patches, and every byte of
- * the state the C half uses, addressed PC-relative.
- *
- * ---- what the first patch is for ----
- *
- * Three cheaper probes failed to find the folder a Finder window shows.
- * What is left is watching the Finder work instead of asking
- * it: when it opens a folder window it has to read the folder, and
- * reading a folder is PBGetCatInfo, which is _HFSDispatch selector 9.
- * If the directory ID goes past on that trap, the mapping can be built
- * from outside the Finder with no Finder internals in it at all.
+ * mm_drag.S — the drag sender's two trap patches, and every byte of the
+ * state the C half uses, addressed PC-relative.
  *
  * ---- why this is assembly ----
  *
- * A trap patch is entered with the arguments in registers — D0 holds the
- * selector, A0 the parameter block — and has to leave every register the
- * real trap will want exactly as it found it.  There is no C calling
- * convention that describes that.
+ * A trap patch is entered with the arguments on the stack and has to
+ * leave every register the real trap will want exactly as it found it.
+ * There is no C calling convention that describes that.
  *
- * ---- why the ring lives here ----
+ * ---- why the state lives here ----
  *
- * A cdev has no A5 world and so no globals, and this patch is called from
- * whatever context the File Manager was called in, where there is no
- * telling what A5 holds.  So the buffer is part of the code, addressed
+ * A cdev has no A5 world and so no globals, and these patches are called
+ * from whatever context the Toolbox was called in, where there is no
+ * telling what A5 holds.  So the state is part of the code, addressed
  * PC-relative, and travels with it.  The resource is `locked`, so it does
  * not move while the panel is open, which is the whole of why a pointer
  * into it is safe to leave in the trap table.
  *
- * ---- what it records, and why only that ----
- *
- * The selector and ioVRefNum, and nothing deeper.  An earlier version
- * logged the directory ID from offset 48, which is safe in a CInfoPBRec
- * (108 bytes) and out of bounds in the smallest parameter block another
- * selector might pass (50).  It recorded nothing, because the Finder does
- * not call GetCatInfo to open a window — so the question became WHICH
- * calls it makes, and that is answered by the selector alone.
+ * There used to be a third patch, on _HFSDispatch, watching the Finder
+ * read folders so that a window could be paired with the directory it
+ * shows.  The Finder's own record for a window's folder says that, and
+ * mm_drag.c reads it there (the Finder's records).
  */
 /* The drop queue's depth and stride, so that one number serves both
    halves — see mm_drag.h, whose C declarations are guarded out of
@@ -43,10 +29,6 @@
 
 	.section .text.patch,"ax",@progbits
 
-	.globl	MMD_PATCH
-	.globl	MMD_FOLD
-	.globl	MMD_PAIRS
-	.globl	MMD_OLD
 	.globl	MMD_ENABLE
 	.globl	MMD_FW
 	.globl	MMD_FW_OLD
@@ -57,9 +39,13 @@
 	.globl	MMD_DRAGRET
 	.globl	MMD_START
 	.globl	MMD_GEST
+	.globl	MMD_FWRET
+	.globl	MMD_OUTSITE
+	.globl	MMD_LASTGM
 	.globl	MMD_FAKED
 	.globl	MMD_ACT
 	.globl	MMD_OVER
+	.globl	MMD_FIN
 	.globl	MMD_STATE
 	.globl	MMD_PEND
 	.globl	MMD_PENDAT
@@ -69,29 +55,14 @@
 	.globl	MMD_STEP
 	.globl	MMD_SEQ
 
-	.equ	kSelGetCatInfo, 9
-	.equ	kPairs, 4             | window-to-folder slots kept
-	.equ	kSlot,  10            | window(4), folder(4), volume(2)
-	.equ	kFold,  6             | folder(4), volume(2)
-	.equ	oVRefNum,   22        | in every parameter block
-	.equ	oFDirIndex, 28        | CInfoPBRec only
-	.equ	oDirID,     48        | CInfoPBRec only
-
-	| WindowList, the head of the Window Manager's chain.  Absolute
-	| SHORT addressing, which is what keeps this resource position
-	| independent: 0x09D6 is a fixed place in low memory and does not
-	| move when the resource does, so the two link addresses still
-	| produce identical bytes.
 | Whether the trampolines below are assembled at all.  See mm_drag.c:
-| a program can build a version that patches nothing, and these three
+| a program can build a version that patches nothing, and these two
 | are what would otherwise keep the whole sender alive through
 | mmd_look and mmd_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
 | window it names are written by the Drag Manager receiver too.
 #ifndef MM_DRAG_SENDER
 #define MM_DRAG_SENDER 1
 #endif
-
-	.equ	kWindowList, 0x09D6
 
 	| The drop queue: one entry per file, and as many entries as the
 	| panel can HOLD — five rows are visible and the list scrolls to
@@ -103,99 +74,8 @@
 	.equ	kDrops, MMD_MAX_DROPS
 
 #if MM_DRAG_SENDER
-MMD_PATCH:
-	| D0 carries the selector and A0 the parameter block, and both have
-	| to reach the real trap untouched.  Everything used here is saved.
-	movem.l	%d0-%d2/%a1,-(%sp)
-	move.w	MMD_ENABLE(%pc),%d1
-	beq	1f
-
-	| Remember the folder, in a small ring the panel reads later.  It
-	| used to be a ring of twenty calls that the panel snapshotted and
-	| walked; what is kept is eight folders and nothing else.
-	|
-	| The patch does not decide which window a folder belongs to and
-	| never did well at it. Deciding that means comparing the folder's
-	| NAME with a window's title, which means a File Manager call, which
-	| a patch inside _HFSDispatch may not make. What used to be here was
-	| the cheapest thing that CAN be done from a trap — pair a pending
-	| folder with whatever window appeared after it — and it is wrong in
-	| the ordinary case: opening a volume's own window, System 6's Finder
-	| creates the window BEFORE it reads the folder, so the burst that
-	| follows never pairs and the burst before it pairs the folder the
-	| Finder happened to be looking at last. Measured on a Macintosh
-	| Plus, and caught by the title check rather than by a wrong file
-	| being dragged.
-	|
-	| So the trap only remembers, and the deciding is done once, at the
-	| moment a press has to be answered, by whichever candidate's name
-	| equals the window's title. Eight of them, because the Finder asks
-	| about a good many folders and the one being looked at is not
-	| always the last.
-	|
-	| Not recorded twice in a row, which is what makes eight enough: a
-	| folder read is a run of calls naming the same folder, and without
-	| this the ring would hold one folder eight times over.
-
-#ifdef MM_DRAG_DIAG
-	| Which selectors are seen at all, as a bitmask: bit n for selector
-	| n, 0 to 15.  A folder whose window has just been opened does not
-	| turn up in the ring at all (NOTES.md), and the question
-	| that answers is whether the call that would have named it is one
-	| this patch never looks at.
-	move.w	%d0,%d2
-	cmp.w	#16,%d2
-	bcc	4f
-	lea	MMD_DG(%pc),%a1
-	cmp.w	#8,%d2
-	bcs	3f
-	sub.w	#8,%d2
-	bset	%d2,106(%a1)          | selectors 8 to 15, the high byte
-	bra	4f
-3:
-	bset	%d2,107(%a1)          | selectors 0 to 7, the low byte
-4:
-#endif
-
-	| Only PBGetCatInfo.  PBOpenWD was tried — a Finder opening a
-	| window for a folder might be expected to open a working directory
-	| for it first, and its parameter block puts the directory at the
-	| same offset — and it is not called at all: on System 7.0.1 the
-	| only selectors that ever reach this patch are 9 and 8, and on
-	| 6.0.8 and 4.1 selector 1 appears only while the PANEL is the one
-	| asking.  NOTES.md has the run and the bitmask it read.
-	cmp.w	#kSelGetCatInfo,%d0
-	bne	1f
-	move.l	oDirID(%a0),%d1       | the folder
-	move.w	oVRefNum(%a0),%d2     | and the volume it is on
-	lea	MMD_FOLD(%pc),%a1
-	move.w	(%a1),%d0             | next free slot
-	subq.w	#1,%d0                | ...so the newest is the one before
-	and.w	#7,%d0
-	mulu	#kFold,%d0
-	addq.w	#2,%d0
-	cmp.l	0(%a1,%d0.w),%d1
-	bne	2f
-	cmp.w	4(%a1,%d0.w),%d2
-	beq	1f                    | same as the newest: nothing to do
-2:
-	move.w	(%a1),%d0
-	addq.w	#1,(%a1)
-	and.w	#7,%d0
-	mulu	#kFold,%d0
-	addq.w	#2,%d0
-	lea	0(%a1,%d0.w),%a1
-	move.l	%d1,(%a1)+
-	move.w	%d2,(%a1)
-1:
-	movem.l	(%sp)+,%d0-%d2/%a1
-	| Chain to the real trap by returning to it, which leaves D0 and A0
-	| exactly as the caller set them.
-	move.l	MMD_OLD(%pc),-(%sp)
-	rts
-
 /*
- * The second and third patches: _FindWindow and _GetMouse, which between
+ * The two patches: _FindWindow and _GetMouse, which between
  * them are how a Finder drag that ends on the panel is made to end where
  * it began.
  *
@@ -203,12 +83,15 @@ MMD_PATCH:
  * the press to the release, and these only change what it is TOLD while
  * the pointer is over the panel.  dragdrop/NOTES.md has the disassembly
  * this rests on: both Finders drag an icon with a routine of their own
- * shaped like _DragTheRgn, which reads the pointer with _GetMouse three
- * times a pass and asks _FindWindow, from its action procedure, what is
- * under it.  Answer _GetMouse with the point the drag started from and
- * the Finder's outline goes home, its target is the window the icons came
- * out of, and its offset is zero: a drag that ends where it began, which
- * the Finder does nothing about.
+ * shaped like _DragTheRgn, which reads the pointer with _GetMouse for the
+ * outline, again in its action procedure before asking _FindWindow what
+ * is under it, and once more after the release.  Only the second and the
+ * third are answered: the outline is told the truth and follows the
+ * pointer over the panel, the action procedure is told the start point so
+ * that the Finder's target is the window the icons came out of, and the
+ * last read clears the offset the outline summed, so that the drag ends
+ * where it began, which the Finder does nothing about.  mmd_answer in
+ * mm_drag.c tells the three apart.
  *
  * _FindWindow is the one that RECOGNISES the drag: the action procedure's
  * call site is the same twelve bytes in both Finders, and its caller's
@@ -218,7 +101,8 @@ MMD_PATCH:
  * _GetMouse is the one that ANSWERS, and only for a caller whose A6 is
  * that frame -- compared here, before anything else, because _GetMouse is
  * called by every event loop on the machine and this is the whole of
- * what most of those calls cost.  mmd_answer decides the rest.
+ * what most of those calls cost.  mmd_answer decides the rest, from the
+ * caller's return address, which is handed to it.
  *
  * Both are HEAD patches.  _FindWindow's point is an argument and is read
  * on the way in; _GetMouse is either answered whole, with the real trap
@@ -275,9 +159,10 @@ MMD_GM:
 	lea	MMD_BUSY(%pc),%a1
 	move.w	#1,(%a1)
 	move.l	%a6,-(%sp)
-	move.l	28(%sp),-(%sp)        | mouseLoc: 4, +20, +4
+	move.l	24(%sp),-(%sp)        | the return address: 0, +20, +4
+	move.l	32(%sp),-(%sp)        | mouseLoc: 4, +20, +8
 	jsr	mmd_answer(%pc)
-	addq.l	#8,%sp
+	lea	12(%sp),%sp
 	lea	MMD_BUSY(%pc),%a1
 	clr.w	(%a1)
 	tst.l	%d0
@@ -305,11 +190,17 @@ MMD_BUSY:
 /*
  * The Finder drag being followed, written by mmd_look when it recognises
  * one and read by both patches.  The FRAME is what makes a _GetMouse call
- * the drag's: the drag routine's own three, and its action procedure's,
+ * the drag's: the drag routine's own two, and its action procedure's,
  * which does not LINK, all run with A6 on it.  The frame's RETURN SLOT and
  * the gesture's MBTicks are what make sure it is still the same drag -- a
  * frame address is reused by the next call made from the same depth, and
  * its return slot is not.
+ *
+ * The three CALL SITES are what tell the drag's _GetMouse calls apart,
+ * and none of them is written down: the action procedure's _FindWindow
+ * is recognised by its bytes, the outline's _GetMouse is learned as the
+ * one made in the frame just before each action procedure's, and the
+ * final one is any other the drag routine makes once that is known.
  */
 	.align	2
 MMD_DRAGFP:
@@ -320,12 +211,20 @@ MMD_START:
 	.long	0                     | ...its startPt, global, v then h
 MMD_GEST:
 	.long	0                     | MBTicks of the press it was made of
+MMD_FWRET:
+	.long	0                     | where the action proc's _FindWindow returns
+MMD_OUTSITE:
+	.long	0                     | where the outline's _GetMouse returns, once learned
+MMD_LASTGM:
+	.long	0                     | the drag routine's last _GetMouse since the action proc's
 MMD_FAKED:
-	.word	0                     | the last _GetMouse in it was answered
+	.word	0                     | the action procedure's last _GetMouse was answered
 MMD_ACT:
-	.word	0                     | ...and the action procedure's was too
+	.word	0                     | ...and its _FindWindow was asked about that point
 MMD_OVER:
-	.word	0                     | the last _GetMouse in it was over us
+	.word	0                     | the release was over us
+MMD_FIN:
+	.word	0                     | 0 going, 1 the final _GetMouse seen, 2 not understood
 MMD_STATE:
 	.word	0                     | 0 not yet asked, 1 files held, 2 refused
 MMD_PEND:
@@ -335,11 +234,10 @@ MMD_PENDAT:
 
 /*
  * What the Finder's own record for an item says about it is WRITTEN DOWN
- * now, in mm_drag.c: kRecPos, kRecStride and kSelOff, measured on System
- * 4.1 and 6.0.8, which agree with each other.  Everything that used to
- * measure them at runtime — the candidate offsets, the moments weighed
- * against a known selection, the region the records live in — went with
- * the third Finder it existed to reconcile.  PARKED.md.
+ * in mm_drag.c (the Finder's records), measured on Finder 5.5 and 6.1.8,
+ * which agree with each other.  Everything that used to measure them at
+ * runtime went with the third Finder it existed to reconcile.
+ * PARKED.md.
  */
 	.align	2
 MMD_LASTN:
@@ -394,30 +292,19 @@ MMD_RECV:
 
 
 	.align	2
-MMD_OLD:
-	.long	0                     | the trap we displaced
 MMD_ENABLE:
 	.word	0                     | 0 until the panel turns it on
-MMD_FOLD:
-	.word	0                     | next slot, free running
-	.space	8 * kFold             | folder (long), volume (word)
-MMD_PAIRS:
-	.word	0                     | next slot, free running
-	.space	kPairs * kSlot        | window, folder, volume
 
 /*
  * Diagnostic words, in a diagnostic build only.  The C half writes
- * what a press saw on its way through file_at and calibrate, and the
- * panel logs them at the next null event through mmd_diag -- the only
+ * what a drag saw on its way through resolve_drag, and the panel logs
+ * them at the next null event through mmd_diag -- the only
  * window there is into a trap patch.  MM_DRAG_DIAG is the panel's
  * flag, and the Makefile passes it to both halves of the sender.
  */
 #ifdef MM_DRAG_DIAG
-	.globl	MMD_DGNOTE
 	.globl	MMD_DG
 	.align	2
-MMD_DGNOTE:
-	.word	0                     | record the next folder_of failure
 MMD_DG:
 	.space	2 * MMD_DG_WORDS
 #endif

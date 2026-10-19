@@ -3046,61 +3046,86 @@ prime a desktop file.
 
 ### The mark the sender draws, and a Finder drag that is not for the panel
 
-`panel.py --drop`, and the new `panel.py --finder-drag`, on 2026-10-19 —
-first with the sender that took the mouse at the press, and then, the
-same day, with the one that replaced it (`dragdrop/NOTES.md`, the two
-entries on the Finder's own drag routine).
+`panel.py --drop` and `--finder-drag` on 2026-10-19, through three
+senders on the same day; and `--drop-desktop`, new, through the last.
+Emulated Macintosh Plus, System 4.1 at 512 KB and 6.0.8 at 1 MB.
 
-*The first sender*, which took every press on a file that moved and drew
-its own mark:
-
-| | System 4.1, 512 KB | System 6.0.8, 1 MB |
-|---|---|---|
-| mid-drag, the mark is an icon-sized gray outline over the icon's place, not a black block | ✓ | ✓ |
-| ...and the drop still loads the image and the row mounts | ✓ | ✓ |
-| with the panel open, a file dragged to the Trash goes there | — | no |
-| ...and one dragged onto the open desktop leaves its window | — | no |
-
-The last two rows were the defect: a press it took could not be handed
-back, so while the panel was open a Finder drag to anywhere did nothing.
+*The first sender* took every press on a file that moved and drew its
+own mark. Mid-drag the mark was an icon-sized grey outline and the drop
+loaded and mounted, but with the panel open a Finder drag to the Trash
+or the desktop did nothing (6.0.8: no and no; 4.1 not run), and
 `--delete-image` failed on 6.0.8 the same way.
 
-*The sender that replaced it takes nothing.* The Finder runs its own
-drag; while the pointer is over the panel, `_GetMouse` is answered for
-that drag alone with the point it started from, so a drop there is a
-drag the Finder puts back. There is no mark of ours any more: what is on
-the screen mid-drag is the Finder's own outline. Every row below is the
-ordinary build, booted with `--panel`, unless it says otherwise.
+*The second* took nothing and answered all three of the Finder drag's
+`_GetMouse` calls with the drag's start point while the pointer was over
+the panel. Drags elsewhere were the Finder's again, and a drop loaded
+and left the file where it was -- but **the Finder's outline jumped back
+onto the icon's home whenever the pointer was over the panel**, which is
+what a refused drag looks like, and a press on a desktop icon was
+refused and flew back.
+
+*The third, now:* only the action procedure's `_GetMouse` and the one
+after the release are answered, the second clearing the offset in the
+drag's frame; the outline's is told the truth. Files are read from the
+Finder's own records by walking its heap block by block, out of a
+window or off the desktop (`dragdrop/NOTES.md`). Every row is the
+ordinary build, booted with `--panel`, unless it says diagnostic; the
+evidence is the run's photographs, its saved log, and the host check
+named.
 
 | | System 4.1, 512 KB | System 6.0.8, 1 MB |
 |---|---|---|
-| **`--finder-drag`: a file dragged to the Trash goes there**, and is gone from the volume on the host after Empty Trash | ✓ | ✓ |
-| **...and one dragged onto the open desktop is there** — `fOnDesk` read off the host's catalog, fdFlags 0x0101 | ✓ | ✓ |
-| ...the Trash drag crosses the panel on its way, and still ends in the Trash (diagnostic build: `dg11 10`, answers given while crossing) | — | ✓ |
-| `--drop`: mid-drag over the panel, the Finder's outline sits on the icon's own place (diagnostic build) | ✓ | ✓ |
-| ...after the release the file is still in its window, still selected, the item count unchanged | ✓ | ✓ |
-| ...and the panel loads it and the row mounts | ✓ | ✓ |
+| **`--drop`: mid-drag over the panel, the Finder's outline is under the pointer** (photograph) | ✓ | ✓ |
+| ...after the release the file is still in its window at its place, the item count unchanged | ✓ | ✓ |
+| ...the panel loads it and the row mounts (`loaded 1`, `mount 7 1600`, the volume's window) | ✓ | ✓ |
+| ...diagnostic: `step 105`, `dg10 11`, and `dg20 101`, the final `_GetMouse` seen after the release over the panel | ✓ | ✓ |
+| ...diagnostic: the learned outline and final call sites (`dg21`/`dg22`) are the disassembly's | 326/448 | 398/580 |
+| `--finder-drag`: a file dragged to the Trash goes there, and is gone from the volume on the host after Empty Trash | ✓ | ✓ |
+| ...one dragged onto the open desktop is there -- `fOnDesk` read off the host's catalog, fdFlags 0x0101 | ✓ | ✓ |
 | `--drop-many`: two selected files, one gesture, two rows; both stay in the window | ✓ | ✓ |
 | ...with a third file, `--image3`: the unselected third, dragged, brings **one** row | ✓ | ✓ |
 | `--drop --in-folder`: a drop out of a folder's window loads and mounts; the folder still holds both files | ✓ | ✓ |
 | `--drop --fresh`: a drop from a window nobody arranged loads and mounts; the file stays put | ✓ | ✓ |
-| `--delete-image`: the image dragged to the Trash with the panel open is deleted | — | ✓ |
+| **`--drop-desktop`: an image on the desktop, dragged onto the panel, loads and mounts**; the outline is under the pointer over the panel | ✓ | ✓ |
+| ...and is still on the desktop afterwards -- `fOnDesk` read off the host's catalog after the shutdown | ✓ | ✓ |
+| `--drop-desktop --drop-many`: two selected desktop images, one gesture, two rows, and the first mounts | ✓ | ✓ |
+| ...both are still on the desktop afterwards, `fOnDesk` off the host | ✓ | ✓ |
+| `--delete-image`: the image dragged to the Trash with the panel open is deleted (4.1 for the first time: its Get Info coordinates are new, read off this run's photographs) | ✓ | ✓ |
 
-*The host checks are what make the first two rows more than
-photographs.* `--finder-drag` reads the image volume after the machine
-has shut down: the Trash file must be absent from the catalog, and the
-desktop file must still be in it with fOnDesk set, which is how a
-System 6 Finder records an icon on the desktop. Until this run the
-desktop half was checked only by photograph, and on 4.1 the run had
-never got past Empty Trash — the harness had no coordinate for it in
-Finder 5.5's Special menu.
+*The host checks are what make the desktop rows more than
+photographs.* `--finder-drag` and `--drop-desktop` read the image volume
+after the machine has shut down; a file the Finder had moved off the
+desktop would have lost `fOnDesk`. The `--drop`, `--drop-many`,
+`--in-folder` and `--fresh` rows rest on photographs -- the window's
+item count and the icon in its place -- and on the saved log.
+
+*Two outlines in the two-file desktop drag do not reach the pointer*,
+and that is the Finder's own doing: the second image sits at the
+screen's left edge, and the drag routine pins the pointer so that the
+whole dragged region stays on the screen (Finder 5.5 CODE 2 +0x482,
+`_PinRect`). The sender tells that call the truth.
+
+*Measured on the way, and each its own entry in `dragdrop/NOTES.md`:*
+the offset is summed by the outline's `_GetMouse`, so answering only the
+last one would have moved the icon inside its own window; `MBTicks`
+moves at the release, so the second sender's "the last read says where
+the release was" was read from the last pass before it; every icon is a
+heap block whose size identifies it, so the stride of 118 the sender
+walked by was the block size of a ten-character name; the catalog says
+fdFlags 0 for a file the Finder put on the desktop a minute earlier; and
+a selection cannot span the desktop and a window (`--drop-desktop
+--heap-spike --image3`, both systems).
 
 *What no run here exercises:* a drag released within one pass of
 crossing the panel's edge, where the two ends of the decision can
-disagree (`mmd_idle` takes no drop then); a drag from an icon on the
-desktop onto the panel, which is refused and flies back; and a selection
-larger than the list can hold, which is refused whole. Nothing here has
-run on real hardware.
+disagree (`mmd_idle` takes no drop, and with the target ours the offset
+is cleared, so the Finder puts the icons back); a desktop selection that
+includes a disk, the Trash or a folder, which is refused (`step 87` or
+`88`) and was never run; desktop files of two volumes in one drag; a
+desktop file on an MFS volume, refused by design; names of different
+lengths in one drag, which the heap walk no longer cares about and no
+run has tried; MultiFinder; and a selection larger than the list can
+hold, refused whole. Nothing here has run on real hardware.
 
 ### The icon in front of a row, and what it says the medium is
 
@@ -6296,6 +6321,26 @@ loop, which is deeper than the press was. The same build and the same
 
 So the deeper starting point is paid for by the smaller frames, and the
 headroom is what it was.
+
+**And a third time the same day, after the heap walk replaced the
+pairing and the sweeps** (`dragdrop/NOTES.md`, the Finder's records).
+The probe moved with the code: the low-water mark is now taken in
+`cat_entry`, the parameter block under `resolve_drag` that every File
+Manager question on the drag path goes through, where it used to be
+`folder_of`. `MM_DRAG_DIAG -DMM_DRAG_STK`, and every run loaded and
+mounted:
+
+| run | room at `resolve_drag`, 4.1 | low water, 4.1 | room, 6.0.8 | low water, 6.0.8 |
+|---|---|---|---|---|
+| `--drop` | 31584 | 31341 | 31398 | 31155 |
+| `--drop-desktop --drop-many` | 31544 | 31301 | 31358 | 31115 |
+
+243 bytes from `resolve_drag` to the bottom on both systems and both
+paths. The desktop drag starts 40 bytes deeper because the Finder calls
+its drag routine from deeper for a desktop icon; the sender's own share
+is the same. Neither figure counts what the File Manager spends below
+PBGetCatInfo, which no probe of ours can see, and neither did the ones
+above.
 
 *And it retires the question `mm_drag.h` was holding open.* That comment
 said a longer list wanted this measurement first: `MMD_MAX_DROPS` at 24

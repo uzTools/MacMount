@@ -47,34 +47,21 @@
  * A drag of more files than this is refused whole: the extra ones could
  * not have been loaded whatever the list looked like.
  *
- * IT STAYS EQUAL TO THE LIST, and the alternative was looked at and
- * turned down rather than never considered.  This number is what sizes
- * `carry[]` in mm_drag.c — four bytes of BORROWED stack per entry — so a
- * long list makes the drag path dearer in the one place where
- * overspending corrupts rather than fails.  Relaxing the check to `<=`
- * would let the list grow while this stayed small, and what it would
- * cost is the promise: a gesture that brings fewer files than the list
- * could hold, for a reason the user cannot see.  So the promise is kept
- * and the number is not split in two.
+ * IT STAYS EQUAL TO THE LIST.  A gesture that brought fewer files than
+ * the list could hold, for a reason the user cannot see, would break the
+ * promise this number exists to keep, so it is not split in two.
  *
- * *WHOSE stack, and how much of it.*  The sender's work runs inside a
- * TRAP PATCH — `_GetMouse`, called by the Finder's own drag — so the
- * stack it spends is the Finder's, mid-drag, which is not the stack
- * MacMount's decision 42 measured.  The deepest it goes is the first
- * time a drag reaches the panel: `resolve_drag` opens `linkw %fp,#-492`,
- * `folder_of` takes 388 below it and `name_of_dir` 108 below that, so
- * about **1000 bytes** with the registers saved on the way.  The sender
- * this replaced did its work at the press, under `_FindWindow`, and cost
- * about 1332.
- *
- * **What there is to spend was measured for the old one.**  `MM_DRAG_STK`
- * in mm_drag.c — not `MM_STK_PROBE`, which asks about the panel's stack —
- * reported about 31 KB under the Finder at a press, on System 4.1 and
- * 6.0.8 alike (MacMount's `VERIFIED.md`, the Finder's stack under the
- * drag sender).  The Finder's drag routine is called from inside the
- * handling of that press, so it starts lower by its own frames, and the
- * probe has not been run at the new point.  System 7.0.1 is unmeasured
- * because the sender is parked there.
+ * *WHOSE stack the sender spends.*  Its work runs inside a TRAP PATCH --
+ * `_GetMouse`, called by the Finder's own drag -- so the stack it spends
+ * is the Finder's, mid-drag, which is not the stack MacMount's decision
+ * 42 measured.  The deepest it goes is the first time a drag reaches the
+ * panel, in `resolve_drag` and the File Manager calls it makes; nothing
+ * on that path is sized by this number any more, since the files are
+ * written straight into the queue as the heap walk finds them.
+ * `MM_DRAG_STK` in mm_drag.c measures what is left at the bottom, and
+ * MacMount's `VERIFIED.md` has the figures (the mark the sender draws,
+ * and a Finder drag that is not for the panel).  System 7.0.1 is
+ * unmeasured because the sender recognises no drag there.
  */
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
@@ -121,7 +108,8 @@ void    mmd_idle(void);
 /*
  * Eleven numbers about the sender, for a diagnostic build to put in a
  * log (MacMount puts them in its driver's): the record position offset,
- * the stride, the selected flag's offset, what the last drop carried,
+ * a zero where the stride was, the selected flag's offset, what the last
+ * drop carried,
  * and how many Finder drags have been recognised with how far the last
  * one got (mm_drag.c says what each step number means; they were a
  * press's steps until the sender stopped taking the mouse, so a run from

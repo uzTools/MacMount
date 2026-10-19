@@ -45,6 +45,10 @@ is reading something, and its silence is not evidence that it is not
 showing something.* A rule built on observed traffic has a blind spot
 exactly where the Finder has a cache.
 
+*Since 2026-10-19 no code depends on this:* `folder_of` and the
+`_HFSDispatch` patch are gone, because a window's own record says which
+folder it shows (the entry on the Finder's records, below).
+
 ### The Finder lays out a window its own way, whatever the catalog says
 
 *Found on:* System 6.0.8, Macintosh Plus.
@@ -94,6 +98,12 @@ off, on with the second icon's. (A single step is weaker: 21 other bytes
 follow the first icon's by coincidence, and not one of them is at the same
 offset in both records.)
 
+*The last row is not a stride, and nothing walks by it any more.* Each
+record is a heap block of its own, and 118 is the size of the block for a
+name ten characters long, which every test image's is; records are 118
+apart only when blocks of that size happen to be allocated side by side.
+The entry on the Finder's records, below, has the measurement.
+
 **None of these numbers is written down in the program**, and the table
 above is here as evidence rather than as a constant to copy: three
 Finders disagreeing about all four is what says the offsets have to be
@@ -109,6 +119,10 @@ panel's null events, and nothing in an ordinary build — then
 ### Several fields near a Finder record read as plausible positions, and three of them are not
 
 *Found on:* System 4.1 and 6.0.8, Macintosh Plus.
+
+*About a search the sender no longer makes:* records are found by their
+heap block now (the entry on the Finder's records), and no offset is
+searched for.  Kept because what it measured about the bytes is true.
 
 `calibrate` in `dragdrop/mm_drag.c` measures where `fdLocation` sits relative
 to the name by searching offsets and keeping one that explains what the
@@ -155,9 +169,11 @@ as reaching its own counter. A drag was unaffected, because a drag holds
 the button for as long as it takes; only the CLICKS vanished, which is
 what the selection calibration is built out of.
 
-`MBTicks` (0x016E) is the tick the button last went down and tells the
-two apart: a press that young, with the button already up, is a click
-rather than an idle loop. That is exactly the thing the sender wanted to
+`MBTicks` (0x016E) is the tick of the button's last transition -- the
+press, while the button is held -- and tells the two apart: a press that
+young, with the button already up, is a click rather than an idle loop.
+(It moves at the release too, which the entry on `MBTicks`, below,
+measures in the ROM.) That is exactly the thing the sender wanted to
 record, so catching it there costs a long read.
 
 **And a press arrives about eight times over.** The shift key has to be
@@ -270,40 +286,68 @@ them in place), take `CODE` 2 out of the resource fork, and disassemble
 it with Retro68's `m68k-apple-macos-objdump -D -b binary -m m68k:68000`.
 Searching for `a972` and `a92c` finds every site named here.
 
-### A Finder drag that ends where it began moves nothing, and `_GetMouse` is what says where it ends
+### A Finder drag that ends where it began moves nothing, and two of its three `_GetMouse` calls are what make it end there
 
 *Found on:* System 4.1 at 512 KB and 6.0.8 at 1 MB, Macintosh Plus,
-`panel.py --drop` and `--finder-drag`.
+`panel.py --drop` and `--finder-drag`, and read out of Finder 5.5's and
+6.1.8's own code.
 
-Every number the drag routine above acts on comes from `_GetMouse`: the
-outline's offset, the point the action procedure asks `_FindWindow`
-about, and the last read after the release. So answer those three, for
-that frame only, with the drag's own `startPt` while the real pointer
-(`Mouse`, 0x0830, which is what `_GetMouse` reads) is over the panel, and
-the Finder sees a drag that went nowhere: the outline goes back over the
-icon's home and waits there, the action procedure finds the window the
-icons came from, the offset is zero, and when the button comes up it
-puts them back.
+The Finder acts on two things when its drag routine returns: the target
+its action procedure chose on the last pass, and the routine's result,
+the OFFSET. A drag whose target is the window the icons came from and
+whose offset is zero is a drag the Finder does nothing about -- it puts
+the icons back.
+
+**The offset is summed by the outline's `_GetMouse`, and nothing else
+touches it.** Each pass reads the pointer, compares it with the last
+point, and ADDS the move to the result at A6+30 (`addw d1,30(a6)`,
+`addw d4,32(a6)`: Finder 5.5 at CODE 2 +0x3E8, 6.1.8 at +0x4FE). The
+last `_GetMouse`, after the release, is tested against the slop region
+and can only replace the result with 0x80008000; it never moves it. So
+answering only the action procedure's call and the last one, which is
+what keeping the outline under the pointer seemed to need, leaves the
+offset at the distance the pointer really went, and the Finder then
+moves the icon that far inside its own window.
+
+What `dragdrop/mm_drag.c` does instead, for a drag recognised by its
+call site while the real pointer (`Mouse`, 0x0830) is over the panel:
+
+- the **outline's** call is told the truth, so the Finder's own outline
+  follows the pointer over the panel exactly as everywhere else;
+- the **action procedure's** call is told the drag's `startPt` (A6+22),
+  so `_FindWindow` finds the window the icons are in and that is the
+  target;
+- the **final** call, if the last action procedure's was answered, is
+  told `startPt` as well (inside any slop region, since the press was
+  there) and the offset at A6+30 is CLEARED in the frame -- a target this
+  code chose is a target whose offset this code owns.
+
+The three are told apart by where they return to, with nothing written
+down per Finder. The action procedure's returns between the procedure's
+start (A6+8) and its recognised `_FindWindow`. The outline's is LEARNED:
+the drag routine's call made just before each action procedure's, the
+same site every pass. The final one is any other call from the drag
+routine, after that site and within 256 bytes of it. Measured, the
+learned sites are exactly the disassembly's: 0x146 and 0x1C0 past the
+action procedure on 4.1 (CODE 2 +0x3BA and +0x434), 0x18E and 0x244 on
+6.0.8 (+0x4D2 and +0x588) -- `dg21`, `dg22`.
 
 Measured: photographed with the button down and the pointer over the
-panel, the Finder's own grey outline sits on `A Test.img`'s place in
-its window; after the release the file is still there, still selected,
-with the window's item count unchanged, and the panel has loaded it.
-And drags that cross the panel on the way to somewhere else — the run's
-drag to the Trash crosses the panel's strip — still end where they were
-let go: the answers stop as soon as the pointer leaves the panel, and
-the target is chosen afresh on every pass.
+panel, the Finder's grey outline is under the pointer; after the
+release the file is still in its window at its place, the window's item
+count unchanged, and the panel has loaded it.
 
-Which drop it was is read from the same passes: the action procedure's
-`_GetMouse` answered says the Finder's target is the source window, and
-the last read, after the button is up, says whether the release was over
-the panel. Both, and the drop is the panel's; either alone, and it is
-not (`mmd_idle`).
+*What it replaced*, the same day: all three calls were answered, so the
+drag still ended where it began, but the outline jumped back onto the
+icon's home whenever the pointer was over the panel -- which looked to a
+user exactly like a refused drag.
 
 *How to repeat it:* `make cdev MAC_DEFS=-DMM_DRAG_DIAG`, then
 `python3 tools/vmac/panel.py --system 6 --drop` (or `--system 4`). In
 the log, `step 105` is the drop counted in, `dg10 11` the two ends
-agreeing, and `dg11` how many `_GetMouse` calls were answered.
+agreeing, `dg11` how many `_GetMouse` calls were answered, `dg20 101` the
+final call seen after the release over the panel, and `dg21`/`dg22` the
+two learned sites.
 
 ### A press is a click before it is a drag, because the queue still holds the LAST gesture's mouse-up
 
@@ -447,7 +491,11 @@ That is a fourth number for the record beside the position (−96), the
 selected flag (−77, bit 0x02) and the stride (118), and the two Finders
 agree on it as they agree on the others.
 
-**What it is worth:** a press no longer needs its window paired with a
+*And since 2026-10-19 it is one of several such fields, read from a
+record found by its heap block* (the entry on the Finder's records): the
+code no longer reads it on its own to name a window's folder.
+
+**What it was worth:** a press no longer needed its window paired with a
 folder. The pairing watches the Finder ask the File Manager about a
 folder and cannot answer for one read before the panel existed (the entry
 below), which is what made a drag out of a folder's own window refuse.
@@ -466,6 +514,9 @@ folders at once.
 ### A Finder does not ask the File Manager about a folder whose window it opens
 
 *Found on:* System 7.0.1, and the selectors on 6.0.8 and 4.1 as well.
+
+*No code depends on this since 2026-10-19:* the `_HFSDispatch` patch and
+its ring are gone (the entry on the Finder's records).
 
 `dragdrop/mm_drag.c` pairs a window with the folder it is showing by watching
 `_HFSDispatch` for `PBGetCatInfo` and keeping the last eight folders in a
@@ -573,3 +624,177 @@ beside the sender's twenty-four: `dg24`/`dg25` the two install results,
 `dg26` tracking calls, `dg27` receives, and `dg28`/`dg29` the item count
 and flavor size. On 7.5.3: `dg24 1`, `dg25 1`, `dg26 5915`, `dg27 1`,
 `dg28 1001`, `dg29 1028`. (`dragdrop/mm_drag.c`)
+
+### `MBTicks` moves at the release as well as the press
+
+*Found on:* the Macintosh Plus ROM, read on the host; and System 4.1 and
+6.0.8 in Mini vMac, where a drag's last `_GetMouse` was never seen.
+
+The ROM's VBL task (Plus ROM 0x1B62 to 0x1B90) compares the button's
+VIA bit with `MBState` (0x0172) and, on ANY change at least three ticks
+after the last one, stores `Ticks` into `MBTicks` (0x016E), the new state
+into `MBState` -- 0x80 up, 0 down -- and posts a mouseDown or a mouseUp.
+So `MBTicks` is the last transition, not the last press: while the button
+is held it is the press, and from the release on it is the release.
+
+What that broke: the sender tells one drag from the next at the same
+stack depth by `MBTicks`, and the Finder's drag routine makes its last
+`_GetMouse` straight after `_WaitMouseUp` sees the release -- so that
+call never matched, and "was the release over the panel" was read from
+the last pass BEFORE the release instead. It happened to agree; the new
+sender needs the last call itself, to clear the offset (the entry on a
+drag that ends where it began), and saw the drop refused with `dg10 10`
+until this was found. The last call is now accepted with `MBTicks` later
+than the press and `MBState` up, and only the last call.
+
+*How to repeat it:* `m68k-apple-macos-objdump -D -b binary -m m68k:68000
+--adjust-vma=0x1b00` over bytes 0x1B00 to 0x1C00 of `vmac/vMac.ROM`.
+
+### Every icon a Finder draws is a heap block of its own, and the block's size says so
+
+*Found on:* Finder 5.5 (System 4.1) and 6.1.8 (System 6.0.8), Macintosh
+Plus, from heap dumps; read back on the host.
+
+A file, a folder, a disk and the Trash, in a window or on the desktop,
+are each one RELOCATABLE block in the Finder's application heap, and the
+block's own header identifies it: the item's name, a Pascal string,
+starts 98 bytes into the block's data, and the block's logical size
+(physical size, less the 8-byte header, less the size correction in the
+tag's low nibble) is exactly **99 + the name's length**. Walking the zone
+block by block, by each block's own size, from its first block to
+`bkLim`, lands exactly on `bkLim` in every one of 48 dumps, and the size
+rule picks out every Finder object and nothing else -- not one false
+hit, where a byte sweep for a name with a position before it found about
+500 record-shaped places in each dump with the selected bit set.
+
+At fixed distances before the name, the same on both Finders:
+
+| from the name | what | measured |
+|---|---|---|
+| −96 | where the icon is drawn, v then h | window coordinates in a window, GLOBAL on the desktop |
+| −84 | the HANDLE of the object it is drawn in | a folder's or disk's record for a window -- the window's `refCon`, which is what the Finder's action procedure reads -- or the desktop's own record |
+| −77 | selected, bit 0x02 | the known one |
+| −64 | the item's volume, a vRefNum | −2 for MMTest; 0 for the Trash |
+| −60 | the item's fdFlags | 0x0100 in a window, 0x0101 (fOnDesk) on the desktop |
+| −16 | where the item came from | 0 in a window, 2 on the desktop: fdPutAway, so far as two runs say |
+| −12 | the directory it is in | 1 for a disk, 0 for the Trash |
+
+A disk's record sits in the desktop's record, and so do the Trash and
+every desktop file: the desktop is a record too ("DeskTop" on 4.1,
+"Desktop" on 6.0.8, at 0,0).
+
+**118 is not a stride.** It is the physical size of the block for a
+ten-character name: "MMTest" is 114, "Macintosh" 116, "System Tools"
+120. The sender used to walk out from the pressed icon by 118 and count
+what it passed against the catalog, which only works while every name in
+the folder is ten characters long -- as every test image's is. A
+selection of files with names of different lengths would have refused,
+safely and always.
+
+What `dragdrop/mm_drag.c` does with it (`rec_next`, `resolve_drag`): one
+walk of the blocks finds every record; the container handle says which
+window or the desktop it is drawn in; the window's own record must carry
+the window's title as its name, and the folder it shows comes from the
+File Manager, asked about that name; every selected name must be a
+visible file the File Manager finds where its record says. That retired
+the `_HFSDispatch` patch, the window-to-folder table, the search of a
+window's data for a directory ID, the stride walk and the catalog route
+for a pressed icon.
+
+*How to repeat it:* `make cdev MAC_DEFS=-DMM_DRAG_SPIKE` (it misses the
+512-byte margin floor by 28, so `make -i` -- it is a diagnostic build),
+then `python3 tools/vmac/panel.py --system 6 --heap-spike` or
+`--drop-desktop --heap-spike`. The run now copies the dumps out of their
+volume, as `HeapA` to `HeapL` in its run directory, because the run's
+clean-up deletes the volume. A dump is 16 bytes of header ('MMSP', tick,
+zone address, length) and then the zone from its header to `bkLim`.
+
+### An icon on the desktop is a record like any other, and the catalog does not know it is there
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
+--drop-desktop` with `MM_DRAG_DIAG`.
+
+On these Finders a file on an HFS desktop stays in its volume's root
+directory. The Finder's record for it is the record it had in the
+window, kept in place: its position becomes global, its fdFlags gain
+fOnDesk, and its container becomes the desktop's record.
+
+**The catalog says none of that during the session.** Asked with
+PBGetCatInfo, a file the Finder had dragged to the desktop a minute
+earlier reads fdFlags **0** -- neither fOnDesk nor even fInited -- on
+both systems (`dg23`). The Finder writes Finder information back when it
+flushes, at shut down at the latest, which is when the host check of
+`--finder-drag` reads fOnDesk set. So a desktop file is recognised from
+the Finder's record, and the File Manager is asked only what it can
+answer: that this volume's root holds a visible FILE of that name.
+
+Desktop files can be on several volumes at once, each in its own root,
+and the record's vRefNum says which. MFS volumes are refused by design:
+the sender believes a name because PBGetCatInfo finds it where the record
+says, and that is an HFS call.
+
+*How to repeat it:* `panel.py --system 6 --drop-desktop` with a
+`MM_DRAG_DIAG` panel; `dg23` is the catalog's fdFlags for the last file
+asked about.
+
+### A Finder selection cannot span the desktop and a window
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
+--drop-desktop --heap-spike --image3 fixtures/hfs_800k.img`.
+
+With two images selected on the desktop and the third in MMTest's
+window, a shift-click on the third leaves it selected and ALONE: in the
+photograph only its icon is inverted, and in the heap dump only its
+record has the selected bit. So a drag carries files from one container
+only, and the sender refuses -- rather than half-takes -- a drag while
+anything selected is drawn anywhere else on the screen: a disk, the
+Trash, an icon in another open window (`step 87`). Records in windows
+that have been closed keep their selected bits, so only the desktop's and
+the visible windows' containers count.
+
+### The drag routine is the same in every Finder from 5.4 to 6.1.8
+
+*Found on:* the Finder file of every System 3.0 to 7.1 release that could
+be fetched, read statically on the host; `dragdrop/mm_drag.c`'s
+recognition depends on it.
+
+The action procedure's call site, `2F04 486F 0006 A92C 301F 225F`, was
+searched for in every CODE resource, and the drag routine that takes the
+procedure was disassembled:
+
+| Finder | System | signature | action proc → return | drag routine | layout (LINK; proc A6+8, startPt A6+22, result A6+30; pops 22) | `_GetMouse` in the routine | outline → final |
+|---|---|---|---|---|---|---|---|
+| 5.1 | 3.0 | 1 | 36 | ROM `_DragGrayRgn` | — | — | — |
+| 5.2 | 3.1.1 | 1 | 36 | ROM `_DragGrayRgn` | — | — | — |
+| 5.3 | 3.2 | 1 | 36 | ROM `_DragGrayRgn` | — | — | — |
+| 5.4 | 4.0 | 1 | 36 | CODE 2 +0x35E | yes | 2: outline sums, final tests slop | 122 |
+| 5.5 | 4.1, 3.3 | 1 | 36 | CODE 2 +0x35E | yes | 2, the same | 122 |
+| 6.0 | 4.2, 4.3 | 1 | 50 | CODE 2 +0x3A6 | yes | 2, the same | 182 |
+| 6.1 | 6.0 to 6.0.3 | 1 | 52 | CODE 2 +0x3AA | yes | 2, the same | 182 |
+| 6.1.4 to 6.1.8 | 6.0.4 to 6.0.8, 6.0.8L | 1 | 52 | CODE 2 +0x45A | yes | 2, the same | 182 |
+| 7.0 | 7.0, 7.0.1 | 0 | — | its own loop, C arguments, one `_GetMouse` | no | — | — |
+| 7.1 | 7.1 | 0 | — | the same as 7.0 | no | — | — |
+| 7.5.5 | 7.5.3 | 0 | — | not examined | — | — | — |
+
+So **one recognition covers every Finder the sender is for**, with no
+per-version table, and recognises nothing on System 7, where a stock 7.0
+or 7.1 therefore has no drag onto the panel and the Load button, as
+`dragdrop/PARKED.md` says. Finders 5.1 to 5.3 match the call site but drag
+through the ROM's `_DragGrayRgn`, whose frame is not this one; they are
+below the floor and nothing has been run on them. Six Finder 6.1.x
+versions share one CODE byte for byte, and 6.1 in four Systems another.
+No Finder contains `_DragTheRgn` (A926); only 5.1 to 5.3 contain
+`_DragGrayRgn` (A905), as a real call.
+
+Every other `_FindWindow` site differs from the signature in at least
+three words but one: from 6.1.4, CODE 2 +0x290 reads `2F0A 486F 0006 A92C
+301F 225F`, the click handler that starts the drag, which differs only
+in the first word (`move.l a2` for `move.l d4`). The twelve bytes are
+exact for that reason, and must stay exact.
+
+*How to repeat it:* the Systems are on archive.org (the "Apple Mac OS
+System x Finder y" 800K sets, and `mac-system-software-6.0.1`,
+`-6.0.8`, `-7.0.1`, `-3.4`, `-4.0`); take the Finder out with hfsutils'
+`hcopy -m` under a private `HOME`, read the resource fork, and search
+every CODE resource for the twelve bytes. System 7's CODE is
+`dcmp`-compressed and needs a decompressor first.

@@ -108,20 +108,29 @@ the deleted code was.
   no fallback on either system.
 
 *And what is NOT needed, so that a rebuild does not carry it:* the frame
-vector and the offset search are **only** for System 7. The heap sweep
-that finds an item by name, the drop queue, the `_FindWindow` and
-`_HFSDispatch` patches themselves and the whole receiver path are shared
-and are still here.
+vector and the offset search are **only** for System 7. The drop queue,
+the `_FindWindow` and `_GetMouse` patches and the whole receiver path are
+shared and are still here.
 
-**But the sender a rebuild would join no longer takes the mouse**, and
-everything above was built for one that did. Since 2026-10-19 it lets the
-Finder drag and answers the Finder's own `_GetMouse` while the pointer is
-over the panel (`dragdrop/NOTES.md`, the Finder's drag routine). Whether
-a System 7 Finder drags an icon with a routine of the same shape, and
-whether its `_FindWindow` call site can be recognised the same way, has
-not been looked at; nor has the `Mouse` low-memory global, which the
-sender reads and which the parked work found stale on 7.0.1 while a
-patch held the machine.
+**But the sender a rebuild would join no longer takes the mouse, and no
+longer searches for anything**, and everything above was built for one
+that did both. Since 2026-10-19 it lets the Finder drag and answers the
+Finder's own `_GetMouse` while the pointer is over the panel, and it
+finds the Finder's records by walking its heap block by block: on 4.1
+and 6.0.8 every icon is a block whose size identifies it, and the block
+names the window it is drawn in (`dragdrop/NOTES.md`, the Finder's drag
+routine and the Finder's records). The window-to-folder pairing and the
+`_HFSDispatch` patch went with that. Two things are now KNOWN about
+System 7 rather than unknown: its Finder (7.0, 7.0.1 and 7.1, read
+statically) drags an icon with a loop of its own taking C arguments and
+one `_GetMouse` a pass, returning last point minus start point rather
+than a sum, and the action-procedure call site the sender recognises is
+not in it (`dragdrop/NOTES.md`, the survey) -- so a rebuild needs a
+recognition of its own and an answer of a different shape. Whether a
+System 7 Finder keeps its icons as blocks the same way has not been
+looked at; the record offsets above say its layout differs. Nor has the
+`Mouse` low-memory global, which the sender reads and which the parked
+work found stale on 7.0.1 while a patch held the machine.
 
 *Cost, measured:* the sender was 9,694 bytes of a 50,486-byte cdev before
 M73; today it is **4,438** of 71,212, which is `MacMount.cdev` against

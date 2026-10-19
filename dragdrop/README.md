@@ -6,14 +6,17 @@ of calls.
 
 Where the system has a Drag Manager, it registers a tracking handler and
 a receive handler with it. Where it has none — System 4.1 through 6.0.8,
-and a stock 7.0 or 7.1 — it stands in for one with three trap patches:
-`_HFSDispatch` to learn which folder a Finder window shows, `_FindWindow`
-to recognise the Finder's own drag of an icon from inside it, and
-`_GetMouse` to make that drag end where it began whenever it is let go
-over the program's window — so the Finder moves nothing, and the files
-it was carrying are the drop. A drag that ends anywhere else is the
-Finder's alone. Which of the two runs is chosen by `Gestalt('drag')` and
-nothing else, and the caller cannot tell which door a file came in by.
+and a stock 7.0 or 7.1 — it stands in for one with two trap patches:
+`_FindWindow` to recognise the Finder's own drag of an icon from inside
+it, and `_GetMouse` to make that drag end where it began whenever it is
+let go over the program's window — so the Finder moves nothing, and the
+files it was carrying are the drop. The Finder's outline follows the
+pointer over the window as it does everywhere else. A drag that ends
+anywhere else is the Finder's alone. The files are read out of the
+Finder's own records of the icons it draws, out of a window or off the
+desktop, and every one is checked with the File Manager. Which of the
+two doors runs is chosen by `Gestalt('drag')` and nothing else, and the
+caller cannot tell which door a file came in by.
 
 It lives inside MacMount, which is its only caller, and will become a
 repository of its own after MacMount's first public release.
@@ -28,7 +31,8 @@ file.
   7.6.1**, which is the only physical Macintosh this library has met.
 - **The sender**, with no Drag Manager: emulated System 4.1 and 6.0.8 on
   a Macintosh Plus, one file and several in one gesture, out of a disk's
-  window and out of a folder's. **Never on real hardware.**
+  window, out of a folder's, and off the desktop. **Never on real
+  hardware.**
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -38,6 +42,29 @@ file.
 
 The runs themselves are in MacMount's `VERIFIED.md`, and the milestones
 that built it are `PROGRESS.md` M58 to M65 and M70 to M74.
+
+## Which Finders the sender supports
+
+**Every Finder from 5.4 to 6.1.8**, which is System 4.0 to 6.0.8 and
+6.0.8L, and so every System this library's floor allows. It recognises
+the Finder's drag by twelve bytes at one call site and by the shape of
+the routine around it, and both are the same in every one of those
+Finders, read out of their own code: one recognition, no table per
+version (`dragdrop/NOTES.md`, the survey). **Run on two of them**: 5.5
+(System 4.1) and 6.1.8 (System 6.0.8). The others are covered by reading
+their code, not by running it.
+
+**Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
+way and the call site is not in it, so the patches recognise nothing,
+take nothing, and the Load button is the way in — or Apple's Drag and
+Drop extension, which brings the receiver. Finders 5.1 to 5.3 (System 3)
+match the call site but drag through the ROM; they are below any System
+this runs on and nothing has been run on them.
+
+**A drop is taken only from an HFS volume.** On an MFS volume the sender
+refuses, in a window and on the desktop alike: it believes a name because
+the File Manager's catalog finds it where the Finder's record says, and
+MFS has no catalog to ask.
 
 ## The calls
 
@@ -84,10 +111,10 @@ access, which is immediately.
   example and says why each piece sits where it does.
 - **Room on the Finder's stack, not the program's.** The work is done
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
-  Finder had: about 1000 bytes of it, once per drag that reaches the
-  window. The least room left at its deepest is 31217 bytes on System 4.1
-  and 31057 on 6.0.8, measured with `MM_DRAG_STK` (MacMount's
-  `VERIFIED.md`). It allocates nothing in any heap.
+  Finder had, once per drag that reaches the window. The least room left
+  at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
+  with `MM_DRAG_STK` (MacMount's `VERIFIED.md`). It allocates nothing in
+  any heap.
 
 ## Build switches
 
@@ -101,8 +128,8 @@ access, which is immediately.
 ## Documents
 
 - `dragdrop/NOTES.md` — what the Finder does not tell you: its item
-  records, what it asks the File Manager, what a press looks like from
-  inside a patch. **Grep its headings before changing the sender.**
+  records, its drag routine in every version, what a press looks like
+  from inside a patch. **Grep its headings before changing the sender.**
 - `dragdrop/OPEN_ITEMS.md` — what is missing, and nothing that is closed.
 - `dragdrop/PARKED.md` — the System 7 sender: built, measured, taken out.
 - `dragdrop/ARCHAEOLOGY.md` — the runs behind numbers in the code.

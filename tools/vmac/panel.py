@@ -850,7 +850,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              placed_only=False, in_folder=False, sheet_slot=0,
              logwrap_only=False, cycles=0, ring_probe=None,
              ring_grab=None, expand_only=False,
-             dblclick_only=False, finder_drag_only=False):
+             dblclick_only=False, finder_drag_only=False,
+             desktop_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2386,6 +2387,90 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("reactivate", reactivate_panel),
                 ("close", close_panel), ("shutdown", shut_down)]
 
+    if desktop_only:
+        # Files ON THE DESKTOP dragged onto the panel, on a system with no
+        # Drag Manager -- dragdrop/NOTES.md, the desktop's items.  The
+        # images are put there by the Finder's own drag, out of MMTest's
+        # window and before the panel exists, and the window is then
+        # closed, so the press is on the desktop and on nothing else.
+        def to_desktop(n):
+            def step():
+                for i in range(n):
+                    mac.drag(ICON_SCREEN[system][i][0],
+                             ICON_SCREEN[system][i][1],
+                             DESK_SPOT[system][i][0],
+                             DESK_SPOT[system][i][1])
+                mac.shot("on-the-desktop", settle=3.0)
+            return step
+
+        def close_image_window():
+            mac.click(*IMAGE_VOL_CLOSE[system])
+            mac.shot("window-closed", settle=3.0)
+
+        def desk_select_two(settle_one=6, settle_two=8):
+            def step():
+                mac.click(*DESK_SPOT[system][0])
+                mac.shot("one-selected", settle=settle_one)
+                mac.shift_click(*DESK_SPOT[system][1])
+                mac.shot("two-selected", settle=settle_two)
+            return step
+
+        def desk_drop():
+            """Press on the first desktop image and let go over the panel.
+
+            With the button still down and the pointer over the panel the
+            photograph has to show the Finder's own outline under the
+            pointer, not back on the icon."""
+            mac.drag(DESK_SPOT[system][0][0], DESK_SPOT[system][0][1],
+                     DROP_TARGET[system][0], DROP_TARGET[system][1],
+                     midshot="over-the-panel")
+            mac.shot("desk-dropped", settle=6.0)
+
+        def desk_deselect():
+            mac.click(*DESK_EMPTY[system])
+            mac.shot("deselected", settle=12)
+
+        n = 2 if (many_only or spike_only) else 1
+        if spike_only and len(rows) >= 3:
+            # Whether a selection can SPAN the desktop and a window: the
+            # third image stays in MMTest's window, which stays open, and
+            # is shift-clicked after the two on the desktop.  The heap
+            # says which of the three the Finder then has selected, and
+            # the photograph says what it draws.
+            # The window is brought in front of the panel first, by its
+            # disk icon, or the shift-click lands on the panel.
+            def span():
+                mac.shift_click(*THIRD_ICON[system])
+                mac.shot("span-selected", settle=20)
+            return [("boot", boot),
+                    ("volwindow", open_image_volume), ("place", place_icons),
+                    ("todesk", to_desktop(2)),
+                    ("apple", apple_menu), ("panel", control_panel),
+                    ("front", image_window_front),
+                    ("select", desk_select_two(12, 12)),
+                    ("span", span),
+                    ("shutdown", shut_down)]
+        steps = [("boot", boot),
+                 ("volwindow", open_image_volume), ("place", place_icons),
+                 ("todesk", to_desktop(n)),
+                 ("closevol", close_image_window),
+                 ("apple", apple_menu), ("panel", control_panel)]
+        if spike_only:
+            # The heap, dumped from the panel's null events in three
+            # states: nothing selected, one desktop image, both.
+            return steps + [("deselect", desk_deselect),
+                            ("select", desk_select_two(16, 26)),
+                            ("shutdown", shut_down)]
+        if many_only:
+            steps.append(("select", desk_select_two()))
+        # No `reactivate`: nothing of the Finder's is in front of the
+        # panel here, so the click that brings it back in the window runs
+        # would land on its Unload button and take the row away again.
+        return steps + [("drop", desk_drop),
+                        ("mount", mount),
+                        ("desktop", desktop), ("open", open_volume),
+                        ("log", log_app)]
+
     if many_only:
         # Several files in ONE drag, on a machine with no Drag Manager —
         # dragdrop/README.md.  The Drag Manager tier has done this since
@@ -3171,6 +3256,16 @@ ICONS_PER_ROW = 6
 # Open desktop for --finder-drag: right of every window, between the
 # MMTest disk icon and the Trash, on the 512-by-342 screen of a Plus.
 FINDER_DRAG_DESKTOP = (476, 220)
+# Where `--drop-desktop` leaves the images on the desktop, by a Finder
+# drag out of MMTest's window, and presses on them again afterwards.  Both
+# are open desktop that the Control Panel does not cover: the first in the
+# right-hand column between the MMTest disk and the Trash, the second in
+# the bottom left corner below the volume's window.  Clear of the slot at
+# (470, 172) where the Finder puts the volume a mount makes.  DESK_EMPTY
+# is desktop with nothing on it once that window is closed, for a click
+# that selects nothing.
+DESK_SPOT = {"4": ((470, 222), (45, 290)), "6": ((470, 222), (45, 290))}
+DESK_EMPTY = {"4": (45, 200), "6": (45, 200)}
 ICON_SCREEN = {"4": ((100, 180), (200, 180)),
                "6": ((100, 180), (200, 180)),
                "7": ((100, 180), (200, 180)),
@@ -3433,9 +3528,12 @@ THIRD_ICON = {"4": (248, 110), "6": (248, 110), "7": (160, 100)}
 # so only the File menu's Get Info is shared, and that by coincidence.
 IMAGE_FILE_ICON = {"4": (108, 100), "6": (108, 100), "7": (38, 88),
                    "7.5": (38, 88)}
-GET_INFO = {"6": (44, 105), "7": (44, 105)}
-GET_INFO_LOCKED = {"6": (228, 57), "7": (28, 292)}
-GET_INFO_CLOSE = {"6": (21, 37), "7": (20, 36)}
+# Finder 5.5's File menu puts Get Info two pixels lower than 6.1.8's,
+# read off panel-sys4-delete-15-file-menu.png.
+GET_INFO = {"4": (44, 107), "6": (44, 105), "7": (44, 105)}
+# Finder 5.5's Info window, read off panel-sys4-delete-16-get-info.png.
+GET_INFO_LOCKED = {"4": (229, 57), "6": (228, 57), "7": (28, 292)}
+GET_INFO_CLOSE = {"4": (17, 37), "6": (21, 37), "7": (20, 36)}
 # And the close box of the MMTest window itself, which has to go before
 # the panel is looked at: it covers everything above the panel's last two
 # lines, including the checkbox this run exists to photograph.
@@ -3859,6 +3957,12 @@ def photo_tag(args):
         tag += "-logwrap"
     if getattr(args, "survive", False):
         tag += "-survive"
+    if getattr(args, "drop_desktop", False):
+        tag += "-desk"
+        if getattr(args, "drop_many", False):
+            tag += "-many"
+        if getattr(args, "heap_spike", False):
+            tag += "-spike"
     if getattr(args, "drop", False):
         tag += "-drop"
         if getattr(args, "fresh", False):
@@ -4220,6 +4324,16 @@ def main():
                          "is its control: the same clicks with the sheet "
                          "left where it is, where the row has to come "
                          "back")
+    ap.add_argument("--drop-desktop", action="store_true",
+                    help="put the images on the DESKTOP with a Finder "
+                         "drag, close their window, and drag one onto the "
+                         "panel from there: the row appears and mounts, "
+                         "and afterwards the file is still on the desktop "
+                         "(fOnDesk, read off the host).  With --drop-many "
+                         "two selected desktop images go in one gesture; "
+                         "with --heap-spike the Finder's heap is dumped "
+                         "with nothing, one and two desktop images "
+                         "selected.  System 4.1 and 6.0.8")
     ap.add_argument("--finder-drag", action="store_true",
                     help="with the panel open, drag one file to the "
                          "desktop and the other to the Trash, then empty "
@@ -4691,6 +4805,7 @@ def main():
                                    survive_only=args.survive,
                                    drop_only=args.drop,
                                    finder_drag_only=args.finder_drag,
+                                   desktop_only=args.drop_desktop,
                                    gallery_only=args.gallery,
                                    arrives=args.arrives,
                                    spike_only=args.heap_spike,
@@ -4801,6 +4916,38 @@ def main():
                 % (names[0], flags))
         print("panel: the Trash drag reached the Finder, and %s is on the "
               "desktop (fdFlags 0x%04X)" % (names[0], flags))
+
+    # The heap dumps, off their volume and into the run directory as plain
+    # files: the volume is a .hfv, which the run's own clean-up deletes
+    # (tools/guard.py), and the dumps are the whole of what --heap-spike
+    # is for.  Read with tools/heap_parent.py, or by hand.
+    if args.heap_spike and "shutdown" in ran:
+        kept = 0
+        for letter in "ABCDEFGHIJKL":
+            got = read_file(spike_disk[0], "Heap" + letter)
+            if got is None:
+                continue
+            with open(os.path.join(work, "Heap" + letter), "wb") as f:
+                f.write(got)
+            kept += 1
+        print("panel: %d heap dumps kept in %s" % (kept, work))
+
+    # --drop-desktop: the files dragged onto the panel from the desktop
+    # are still on the volume and still on the desktop.  The Finder puts
+    # back a drag that ends on the panel, so a file that left the desktop
+    # -- back into its window, or anywhere -- is the drag not having been
+    # put back.  fOnDesk off the host's catalog after the shutdown.
+    if args.drop_desktop and not args.heap_spike and "log" in ran:
+        n = 2 if args.drop_many else 1
+        for name in names[:n]:
+            flags = finder_flags(imgvol, name)
+            if not flags & 0x0001:
+                raise SystemExit(
+                    "panel: %s was dropped on the panel from the desktop "
+                    "and its fdFlags are now 0x%04X, without fOnDesk: the "
+                    "Finder moved it off the desktop." % (name, flags))
+            print("panel: %s is still on the desktop (fdFlags 0x%04X)"
+                  % (name, flags))
 
     if args.delete_image and "shutdown" in ran:
         listing = []
