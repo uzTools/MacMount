@@ -382,7 +382,9 @@ make check    # all three
 
 The cross build needs [Retro68](https://github.com/autc04/Retro68), which
 the Makefile expects in `/opt/Retro68-build/toolchain`, overridable with
-`RETRO68=`. Regenerating the fixtures needs `hfsutils`. Neither is needed
+`RETRO68=`. It has to be one from 2026-10-15 or later, whose multiversal
+interfaces define the Drag Manager: an older one fails in
+`dragdrop/mm_drag.c` with ten conflicting-type errors. Regenerating the fixtures needs `hfsutils`. Neither is needed
 for `make test`.
 
 **Nothing here is built out of anybody else's bytes.** `dist/` has to
@@ -701,13 +703,9 @@ if you like. There is no attribution requirement — credit is welcome and
 never owed.
 
 Nothing here is transcribed from anybody else's implementation, which is
-what makes that grant possible to give. Two things came from outside and
-both are numbers rather than code, named as such where they are used:
+what makes that grant possible to give. One thing came from outside, and
+it is numbers rather than code, named as such where it is used:
 
-- the handful of Drag Manager routine selectors in `dragdrop/mm_drag.c`, read
-  out of Apple's `Drag.h`. Apple's headers are not in this repository and
-  are not needed to build it — the toolchain's own generated interfaces
-  are;
 - the 64 distance-code **lengths** DART's "best" method uses, in
   `src/mm_lzhuf.c`. Every reader of those bytes uses the same numbers, so
   they are a fact about the format; they are checked against Kraft's

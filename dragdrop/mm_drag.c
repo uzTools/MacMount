@@ -2391,60 +2391,16 @@ static void pair_open_windows(void)
  * the machine.  That is MacMount's decision 12 read the way it is meant:
  * ONE feature, gated by capability, not two implementations of it.
  *
- * ---- why the declarations are here ----
+ * ---- where the declarations come from ----
  *
- * Retro68 ships no `Drag.h`, so the four calls that matter are declared
- * from Apple's own, with its inline sequences copied exactly.  The Drag
- * Manager's whole 68K interface is one trap, `_DragDispatch` (0xABED),
- * with a routine number in D0 — `MOVEQ #n,D0` then the trap, which is
- * what `TWOWORDINLINE(0x70nn, 0xABED)` says in Apple's header and what
- * `M68K_INLINE` says here.
- *
- * These numbers are transcribed, not deduced, and that distinction is
- * the reason this is safe to write at all: a guessed selector on a live
- * trap is not a wrong answer, it is a stopped machine.  Universal
- * Interfaces `Drag.h` (Mac OS 9 / QuickTime 6.0.2), and
- * `dragNotAcceptedErr` from `MacErrors.h` beside it.
+ * The toolchain's own: multiversal defines the Drag Manager, and its
+ * declarations arrive through the `<Devices.h>` above like every other
+ * Toolbox header's.  They were transcribed here from Apple's `Drag.h`
+ * until the toolchain had them, and building against upstream's produced
+ * this file's object byte for byte, so the inlines it generates are the
+ * ones that ran on a Macintosh.
  */
-enum {
-    kMMDragTrapEnter   = 2,             /* kDragTrackingEnterWindow */
-    kMMDragTrapLeave   = 4,             /* kDragTrackingLeaveWindow */
-    kMMDragNotAccepted = -1857          /* dragNotAcceptedErr       */
-};
-
-/* 'hfs ' — a drag item that IS a file, which is the only kind wanted. */
-#define kMMFlavorHFS  0x68667320UL
-
-typedef void *MMDragRef;
-
-typedef pascal OSErr (*MMDTrackHandler)(short message, WindowPtr theWindow,
-                                        void *refCon, MMDragRef theDrag);
-typedef pascal OSErr (*MMDRecvHandler)(WindowPtr theWindow, void *refCon,
-                                       MMDragRef theDrag);
-
-pascal OSErr InstallTrackingHandler(MMDTrackHandler h, WindowPtr w,
-                                    void *refCon) M68K_INLINE(0x7001, 0xABED);
-pascal OSErr InstallReceiveHandler(MMDRecvHandler h, WindowPtr w,
-                                   void *refCon) M68K_INLINE(0x7002, 0xABED);
-pascal OSErr RemoveTrackingHandler(MMDTrackHandler h, WindowPtr w)
-                                        M68K_INLINE(0x7003, 0xABED);
-pascal OSErr RemoveReceiveHandler(MMDRecvHandler h, WindowPtr w)
-                                        M68K_INLINE(0x7004, 0xABED);
-pascal OSErr CountDragItems(MMDragRef d, unsigned short *n)
-                                        M68K_INLINE(0x700E, 0xABED);
-pascal OSErr GetDragItemReferenceNumber(MMDragRef d, unsigned short index,
-                                        unsigned long *item)
-                                        M68K_INLINE(0x700F, 0xABED);
-pascal OSErr GetFlavorDataSize(MMDragRef d, unsigned long item,
-                               unsigned long type, long *size)
-                                        M68K_INLINE(0x7013, 0xABED);
-pascal OSErr GetFlavorData(MMDragRef d, unsigned long item,
-                           unsigned long type, void *out, long *size,
-                           unsigned long offset)
-                                        M68K_INLINE(0x7014, 0xABED);
-pascal OSErr ShowDragHilite(MMDragRef d, RgnHandle frame, Boolean inside)
-                                        M68K_INLINE(0x701E, 0xABED);
-pascal OSErr HideDragHilite(MMDragRef d) M68K_INLINE(0x701F, 0xABED);
+typedef DragRef MMDragRef;
 
 /*
  * `flavorTypeHFS` data: what the Finder puts in a drag when what is being
@@ -2533,7 +2489,7 @@ static short drag_files(MMDragRef drag, unsigned long *out)
         if (GetDragItemReferenceNumber(drag, i, &item) != noErr)
             return 0;
         {
-            OSErr e = GetFlavorDataSize(drag, item, kMMFlavorHFS, &size);
+            OSErr e = GetFlavorDataSize(drag, item, flavorTypeHFS, &size);
 
             DG(29, e == noErr ? (short)(1000 + size) : e);
             if (e != noErr)
@@ -2559,11 +2515,11 @@ static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
         return noErr;
 
     DGINC(26);
-    if (message == kMMDragTrapLeave) {
+    if (message == kDragTrackingLeaveWindow) {
         (void)HideDragHilite(drag);
         return noErr;
     }
-    if (message != kMMDragTrapEnter)
+    if (message != kDragTrackingEnterWindow)
         return noErr;
     if (drag_files(drag, (unsigned long *)0) == 0)
         return noErr;                   /* not for us: no highlight */
@@ -2598,7 +2554,7 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
 
     n = drag_files(drag, item);
     if (n == 0)
-        return kMMDragNotAccepted;
+        return dragNotAcceptedErr;
     /*
      * And room for all of them, asked at the moment of the drop rather
      * than assumed: the panel drains this queue on its null events, so
@@ -2608,7 +2564,7 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
      */
     before = drops_queued();
     if (n > (short)(kMMDropQueue - before))
-        return kMMDragNotAccepted;
+        return dragNotAcceptedErr;
 
     for (i = 0; i < n; i++) {
         long           size = (long)sizeof hfs;
@@ -2624,7 +2580,7 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
         for (j = 0; j < (unsigned short)sizeof hfs; j++)
             p[j] = 0;
 
-        if (GetFlavorData(drag, item[i], kMMFlavorHFS, &hfs, &size, 0)
+        if (GetFlavorData(drag, item[i], flavorTypeHFS, &hfs, &size, 0)
                 != noErr
             || size < hfs_min_bytes()
             || (long)hfs.fileSpec.name[0] + 1 > size - nameOff) {
@@ -2637,7 +2593,7 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
              * that must not be reachable by accident.
              */
             set_drops_queued(before);
-            return kMMDragNotAccepted;
+            return dragNotAcceptedErr;
         }
         /*
          * An FSSpec is a volume, a parent DIRECTORY and a name, which is

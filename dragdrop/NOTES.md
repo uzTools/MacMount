@@ -404,47 +404,38 @@ was seen but never moved). So a run that clicks an icon and concludes
 anything about pairing has measured its own gesture. The pairing failure
 above is the IDLE walk's, which is where it was finally instrumented.
 
-### Retro68 has no `Drag.h`, and the selectors must be transcribed
+### The Drag Manager's selectors are transcribed, and the toolchain carries them now
 
 The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,
 0xABED — with a routine number in D0: `MOVEQ #n,D0` then the trap, which
-Apple's header writes as `TWOWORDINLINE(0x70nn, 0xABED)`. Retro68's headers
-do not include `Drag.h`, so anything using the Drag Manager here declares
-the calls itself.
+Apple's header writes as `TWOWORDINLINE(0x70nn, 0xABED)` and multiversal
+as `M68K_INLINE(0x70nn, 0xABED)`.
 
-**Multiversal defines them since 2026-09-26** —
-`multiversal/defs/DragMgr.yaml`, the patch this repository sent, merged
-verbatim — so a Retro68 built after that date generates a `Drag.h` and
-the paragraph above stops being true of it. The toolchain in
-`/opt/Retro68` predates it and the declarations in `dragdrop/mm_drag.c` are
-still what this program builds against. Everything below is unchanged
-either way: it is the same ten numbers, from the same place, and they
-are what a wrong one costs.
+Retro68 had no `Drag.h`, so `dragdrop/mm_drag.c` declared the ten calls
+it uses itself. Multiversal defines them since 2026-09-26
+(`multiversal/defs/DragMgr.yaml`, the patch this repository sent, merged
+verbatim), Retro68 picked that up on 2026-10-15, and the declarations
+here were deleted: this code now needs a Retro68 that new. Built against
+the toolchain's, `mm_drag.o` is byte for byte the object the transcribed
+declarations produced, so the hardware runs carry over.
 
-**Multiversal is ONE header, and that is what makes the update a build
-break rather than an option.** Every name in its `CIncludes` — 39 of
-them — is `#pragma once` and `#include "Multiverse.h"`; the generator
-appends each definition file to that one header, so nothing here can
-avoid a declaration by not including it. Built against headers
-generated from multiversal master, 42 of this tree's m68k translation
-units are unaffected and `dragdrop/mm_drag.c` fails with ten
-conflicting-type errors. The fix is measured and free — drop the
-prototypes, make `MMDragRef` a `DragRef`, and the object is byte for
-byte the one built today — but it has to happen in the same commit as
-the toolchain moving (`dragdrop/OPEN_ITEMS.md`).
+**Multiversal is ONE header, and that is why an older toolchain fails
+rather than falls back.** Every name in its `CIncludes` is `#pragma once`
+and `#include "Multiverse.h"`, so a program that declares a Drag Manager
+call itself collides with the toolchain's whether or not it includes
+`Drag.h` — ten conflicting-type errors in `dragdrop/mm_drag.c`, which is
+how the day the toolchain moved announced itself. The same is true of
+any program carrying its own copy.
 
 **Do not derive the numbers.** A wrong routine number on a live trap is not
 an error code, it is a machine that stops — and there is no way to probe
-for the right one. The ones in `dragdrop/mm_drag.c` are copied from Apple's
-`Drag.h` (Universal Interfaces, Mac OS 9 / QuickTime 6.0.2): install
-tracking 0x7001, install receive 0x7002, remove tracking 0x7003, remove
-receive 0x7004, count items 0x700E, item reference 0x700F, flavor size
-0x7013, flavor data 0x7014, show hilite 0x701E, hide hilite 0x701F.
-`dragNotAcceptedErr` is -1857, from `MacErrors.h`.
-
-`M68K_INLINE(0x7002, 0xABED)` — from Multiverse.h — is the same thing as
-Apple's `TWOWORDINLINE`, and `pascal` works on this compiler for both the
-calls and the callbacks.
+for the right one. For the record, from Apple's `Drag.h` (Universal
+Interfaces, Mac OS 9 / QuickTime 6.0.2), and what the generated header
+must agree with: install tracking 0x7001, install receive 0x7002, remove
+tracking 0x7003, remove receive 0x7004, count items 0x700E, item
+reference 0x700F, flavor size 0x7013, flavor data 0x7014, show hilite
+0x701E, hide hilite 0x701F. `dragNotAcceptedErr` is -1857, from
+`MacErrors.h`.
 
 ### The Finder's `hfs ` flavor is SHORTER than an `HFSFlavor`
 

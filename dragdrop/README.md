@@ -59,6 +59,10 @@ access, which is immediately.
 
 ## What a program provides
 
+- **A Retro68 from 2026-10-15 or later**, whose multiversal interfaces
+  declare the Drag Manager. The library declares none of it itself, and
+  an older toolchain fails with ten conflicting-type errors
+  (`dragdrop/NOTES.md`, on the selectors).
 - **`mmd_config.h`**, on its own include path, defining `MMD_MAX_DROPS`
   — how many files one gesture may bring, which is how many the program
   can *hold*. Only `#define` in it, because the assembly half includes
