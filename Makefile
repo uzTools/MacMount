@@ -452,20 +452,24 @@ $(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) mac/cdev.ld
 	python3 tools/check_margin.py $(NODRAG)/cdev_at_0.elf \
 	    --min $(CDEV_MARGIN_FLOOR)
 
-# Rez runs in build/m68k, where $$read finds both binaries -- so the
-# variant's code resource is copied to the name mac/mm_cdev.r reads and
-# put back afterwards.  One .r file, two products: the items, the icon
-# and the driver are the same in both, and a second copy of that resource
-# file is a second thing to keep true.
+# $$read resolves where Rez runs, so the variant's Rez runs in its own
+# directory, holding its code resource under the name mac/mm_cdev.r reads
+# and a copy of the driver beside it.  One .r file, two products: the
+# items, the icon and the driver are the same in both, and a second copy
+# of that resource file is a second thing to keep true.
+#
+# It used to swap the variant into build/m68k's own MacMount.cdev and put
+# it back, which under make -j let the OTHER panel's Rez read the swapped
+# file: MacMount.bin came out as the no-drag panel, under the dragging
+# panel's name, and nothing failed.
 $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount-nodrag.cdev \
                                    $(M68K_BUILD)/MacMount.drvr
-	cp $(M68K_BUILD)/MacMount.cdev $(M68K_BUILD)/MacMount.cdev.full
-	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(M68K_BUILD)/MacMount.cdev
-	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
+	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
+	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
+	cd $(NODRAG) && $(RETRO68)/bin/Rez \
 	    -I$(RETRO68)/RIncludes \
-	    $(CURDIR)/mac/mm_cdev.r -o MacMount-nodrag.bin -t cdev -c MMnt
-	mv $(M68K_BUILD)/MacMount.cdev.full $(M68K_BUILD)/MacMount.cdev
+	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt
 	# The plain panel, and the plain name: this is the one published as
 	# MacMount.bin and the one a user who reads nothing ends up with.
 	python3 tools/fix_macbinary.py $@ --name "MacMount"
