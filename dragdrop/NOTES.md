@@ -197,6 +197,14 @@ comment always said it would. The cursor follows, so the icons appear to
 fly back, which is what a refused drag looks like everywhere else on this
 machine, and the next movement of a real mouse corrects both.
 
+**That move is 4.1's, and 6.0.8's Finder does not make it.** Measured on
+6.0.8 with the pointer left where a drop on the open desktop or on the
+Trash let go: the file stayed in its window, selected, which is the
+click that the entry below describes. So a Finder handed a press with the
+button already up cannot be relied on to finish the drag, and putting
+the pointer back is not what stops 6.0.8 moving the file. It is what
+stops 4.1.
+
 ### A press is a click before it is a drag, because the queue still holds the LAST gesture's mouse-up
 
 *Found on:* System 6.0.8 and 7.0.1, and the guards against it on System

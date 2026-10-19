@@ -3044,6 +3044,36 @@ couldn't be created." — which is the 4.1 wording of a thing
 `MACOS-NOTES.md` already records for 6.0.8, and the reason those runs
 prime a desktop file.
 
+### The mark the sender draws, and a Finder drag that is not for the panel
+
+`panel.py --drop`, and the new `panel.py --finder-drag`, on 2026-10-19.
+
+| | System 4.1, 512 KB | System 6.0.8, 1 MB |
+|---|---|---|
+| mid-drag, the mark is an icon-sized gray outline over the icon's place, not a black block | ✓ | ✓ |
+| ...and the drop still loads the image and the row mounts | ✓ | ✓ |
+| **with the panel open, a file dragged to the Trash goes there** | — | **no** |
+| ...and one dragged onto the open desktop leaves its window | — | **no** |
+
+*The mark was a solid inverted block until this run*, and a bench run on a
+real Plus reported it as a flickering black square where the icon should
+be. The outline is checked here only by photograph. Whether the flicker
+is gone, which is a matter of when it is drawn against the beam, no
+emulator can show, because an emulator redraws its window from memory
+when it likes.
+
+**The last two rows are a defect, open in `dragdrop/OPEN_ITEMS.md`.**
+The sender takes every press on a file that moves, before it can know
+where the drag will end. `--finder-drag` drags one image to the desktop
+and the other to the Trash with the panel open, then empties the Trash.
+Both icons are still in their window afterwards and both files are still
+on the volume. `--delete-image` fails on System 6.0.8 the same way, with
+the image dragged to the Trash and still in its window; it passed at M48,
+before the sender existed. Handing the gesture back to the Finder when
+the drop is not on the panel was tried and changes nothing, because
+6.0.8's Finder treats a press it is handed with the button already up as
+a click on the icon.
+
 ### The icon in front of a row, and what it says the medium is
 
 *The DRAWINGS in this section and the next are superseded: they were

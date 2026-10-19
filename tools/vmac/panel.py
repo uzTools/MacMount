@@ -849,7 +849,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              placed_only=False, in_folder=False, sheet_slot=0,
              logwrap_only=False, cycles=0, ring_probe=None,
              ring_grab=None, expand_only=False,
-             dblclick_only=False):
+             dblclick_only=False, finder_drag_only=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2519,6 +2519,45 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("reactivate", panel_front_by_strip),
                 ("log", log_app)]
 
+    def drag_to_desktop():
+        """A file moved out of its window onto the desktop, panel open.
+
+        Not a drop on the panel, so the gesture is the Finder's and what
+        has to happen is what happens with no MacMount at all: the icon
+        leaves the window.  The sender takes every press on a file that
+        moves, because it cannot know where the drag will end, and until
+        it handed back the ones that ended elsewhere, every such move was
+        silently refused while the panel was open.
+        """
+        mac.drag(ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1],
+                 FINDER_DRAG_DESKTOP[0], FINDER_DRAG_DESKTOP[1],
+                 midshot="dragging-to-desktop")
+        mac.shot("on-the-desktop", settle=3.0)
+
+    def drag_to_trash():
+        """And the other file to the Trash, which is a drop on a TARGET.
+
+        Separate from the desktop because they can come apart: the Finder
+        finishing a drag it was handed with the button already up can
+        move an icon to where the pointer is, and still not know that the
+        pointer is on the Trash.
+        """
+        mac.drag(ICON_SCREEN[system][1][0], ICON_SCREEN[system][1][1],
+                 TRASH[system][0], TRASH[system][1])
+        mac.shot("in-the-trash", settle=3.0)
+
+    if finder_drag_only:
+        # Ordinary Finder drags with the panel open: dragdrop/mm_drag.c
+        # must hand back every drag that does not end on the panel.
+        return [("boot", boot),
+                ("volwindow", open_image_volume), ("place", place_icons),
+                ("apple", apple_menu), ("panel", control_panel),
+                ("front", image_window_front),
+                ("todesk", drag_to_desktop),
+                ("totrash", drag_to_trash),
+                ("empty", empty_trash),
+                ("log", log_app)]
+
     if drop_only and FRESH:
         # The same, from a window nobody has arranged: no `place` step,
         # and the press is where the Finder put the icon by itself.
@@ -3127,6 +3166,9 @@ SECOND_FILE_ICON = {"4": (170, 100), "6": (170, 100), "7": (100, 88),
 # THIRD one and past it.  Six fit across the window this run opens.
 ICON_PITCH = 62
 ICONS_PER_ROW = 6
+# Open desktop for --finder-drag: right of every window, between the
+# MMTest disk icon and the Trash, on the 512-by-342 screen of a Plus.
+FINDER_DRAG_DESKTOP = (476, 220)
 ICON_SCREEN = {"4": ((100, 180), (200, 180)),
                "6": ((100, 180), (200, 180)),
                "7": ((100, 180), (200, 180)),
@@ -4174,6 +4216,12 @@ def main():
                          "is its control: the same clicks with the sheet "
                          "left where it is, where the row has to come "
                          "back")
+    ap.add_argument("--finder-drag", action="store_true",
+                    help="with the panel open, drag one file to the "
+                         "desktop and the other to the Trash, then empty "
+                         "it: neither is a drop on the panel, so both have "
+                         "to be the Finder's own moves.  System 4.1 and "
+                         "6.0.8, where the drag sender is installed")
     ap.add_argument("--delete-image", action="store_true",
                     help="mount, tear the mount down, and then have the "
                          "Finder DELETE the image file — PROGRESS.md M48.  "
@@ -4638,6 +4686,7 @@ def main():
                                    wall_only=args.wall,
                                    survive_only=args.survive,
                                    drop_only=args.drop,
+                                   finder_drag_only=args.finder_drag,
                                    gallery_only=args.gallery,
                                    arrives=args.arrives,
                                    spike_only=args.heap_spike,
@@ -4722,6 +4771,23 @@ def main():
     # ever runs on a volume this program has just built, so it is left
     # alone rather than taught to skip things it would then be wrong to
     # skip.
+    if args.finder_drag and "log" in ran:
+        listing = [line.split(None, 7)[7]
+                   for line in folder_listing(imgvol, "")
+                   if len(line.split(None, 7)) == 8
+                   and line.split(None, 7)[0].startswith("f")]
+        print("panel: %s now holds %s" % (IMAGE_VOLUME, listing))
+        if names[1] in listing:
+            raise SystemExit(
+                "panel: %s is still on %s after being dragged to the Trash "
+                "and the Trash emptied: the drag went to the drag sender "
+                "and never reached the Finder." % (names[1], IMAGE_VOLUME))
+        if names[0] not in listing:
+            raise SystemExit("panel: %s, dragged to the desktop, has left "
+                             "the volume" % names[0])
+        print("panel: the Trash drag reached the Finder; the desktop drag "
+              "is in the photographs")
+
     if args.delete_image and "shutdown" in ran:
         listing = []
         print("panel: %s now holds:" % IMAGE_VOLUME)

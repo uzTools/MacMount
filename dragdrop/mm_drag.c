@@ -1494,6 +1494,26 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
 #define kMMDropBytes  MMD_DROP_BYTES
 #define kMMDropQueue  MMD_MAX_DROPS
 
+/*
+ * The pen the marks are drawn with: an XOR frame in `DragPattern`, the
+ * pattern the system's own DragGrayRgn draws an outline in, so the mark
+ * is the outline a Finder drag already looks like and rubs itself out by
+ * being drawn again.
+ *
+ * It was an inverted 32-pixel block, chosen because a one-pixel frame in
+ * black was invisible on the desktop in the emulator's photographs.  On
+ * a real Plus the block read as a flickering black square where the
+ * icon should have been — the photograph had been answered and the
+ * person holding the mouse had not.  DragGrayRgn itself is not usable:
+ * it waits for the mouse-up by taking it out of the event queue, and the
+ * Finder has to find that event there once we are done.
+ */
+static void mark_pen(void)
+{
+    PenPat(&LMGetDragPattern());
+    PenMode(patXor);
+}
+
 static short drops_queued(void)
 {
     return (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
@@ -1894,6 +1914,7 @@ void mmd_track(long packed)
             GetPort(&save);
             OpenPort(&port);
             SetPort(&port);
+            mark_pen();
 
             /* Now that the port is ours, GetMouse is in screen
                coordinates and the mark can start where the pointer
@@ -1903,7 +1924,7 @@ void mmd_track(long packed)
                     (short)(at.v - kIconSize / 2),
                     (short)(at.h + kIconSize / 2),
                     (short)(at.v + kIconSize / 2));
-            InvertRect(&r);
+            FrameRect(&r);
 
             MMD_ENABLE = 0;
             DG_NOTE(1);
@@ -1938,7 +1959,7 @@ void mmd_track(long packed)
                 MMD_STEP = (short)((dirID == 0) ? 96 : 97);
                 /* Not on a file: rub the mark out and give the click
                    back to the Finder, which is what it was. */
-                InvertRect(&r);
+                FrameRect(&r);
                 SetPort(save);
                 ClosePort(&port);
                 MMD_REFUSED = 1;
@@ -1961,6 +1982,20 @@ void mmd_track(long packed)
              * name it read is not one the File Manager will own to.
              */
             MMD_STEP = 4;
+
+            /*
+             * Now the file is known, the mark moves onto its ICON, the
+             * way the Finder's own outline starts over the icon rather
+             * than around the pointer.  `icon` is the icon's corner in
+             * the window's coordinates and `local` the press in the
+             * same ones, so their difference is where the icon sits
+             * from the pointer, and `at` is where the pointer is now.
+             */
+            FrameRect(&r);
+            SetRect(&r, 0, 0, kIconSize, kIconSize);
+            OffsetRect(&r, (short)(at.h + icon.h - local.h),
+                       (short)(at.v + icon.v - local.v));
+            FrameRect(&r);
             mark[0] = r;
             {
                 const unsigned char *rec0 = sel_record(name, icon);
@@ -1991,7 +2026,7 @@ void mmd_track(long packed)
                     mark[nMark] = r;
                     OffsetRect(&mark[nMark], (short)(pn.h - p0.h),
                                (short)(pn.v - p0.v));
-                    InvertRect(&mark[nMark]);
+                    FrameRect(&mark[nMark]);
                     nMark = (short)(nMark + 1);
                 }
             }
@@ -2002,25 +2037,33 @@ void mmd_track(long packed)
         if (nowH == at.h && nowV == at.v)
             continue;
         /*
-         * InvertRect rather than a framed rectangle, and the reason is a
-         * photograph rather than taste. A one-pixel XOR frame over the
-         * desktop's fifty-percent pattern is all but invisible on screen
-         * and completely invisible in a screenshot — the first run of this
-         * drew correctly and looked like it had drawn nothing. An inverted
-         * block is unmistakable and rubs itself out the same way.
+         * Moved, so the marks follow — on the tick, because the tick is
+         * the vertical retrace.  Taken off and put back at an arbitrary
+         * moment, a mark is missing whenever the beam passes it between
+         * the two, and on a real Plus that is a flicker: one move in
+         * several, for a 32-line mark against a 342-line screen.  Started
+         * as the tick turns over, both halves are done while the beam is
+         * still at the top.  An emulator redraws its window from memory
+         * when it likes, so no run of one can show this either way.
          *
          * All of them come off before any goes back on: two marks that
          * overlap would otherwise be drawn and undrawn in an order that
          * leaves a hole in one of them.
          */
+        {
+            long tick = (long)TickCount();
+
+            while ((long)TickCount() == tick)
+                ;
+        }
         for (k = 0; k < nMark; k++)
-            InvertRect(&mark[k]);
+            FrameRect(&mark[k]);
         for (k = 0; k < nMark; k++)
             OffsetRect(&mark[k], (short)(nowH - at.h), (short)(nowV - at.v));
         at.h = nowH;
         at.v = nowV;
         for (k = 0; k < nMark; k++)
-            InvertRect(&mark[k]);
+            FrameRect(&mark[k]);
     }
 
 
@@ -2037,7 +2080,7 @@ void mmd_track(long packed)
     }
 
     for (k = 0; k < nMark; k++)
-        InvertRect(&mark[k]);
+        FrameRect(&mark[k]);
     SetPort(save);
     ClosePort(&port);
 
