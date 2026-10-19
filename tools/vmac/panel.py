@@ -70,7 +70,8 @@ from run import Display, child_pid, sparse_copy            # noqa: E402
 from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     fragment_geometry, list_files, file_flags,
                     extents_overflow, file_runs, folder_listing,
-                    add_file, add_folder, fd_location, read_file)
+                    add_file, add_folder, fd_location, finder_flags,
+                    read_file)
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import guard                                                # noqa: E402
@@ -2524,10 +2525,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
         Not a drop on the panel, so the gesture is the Finder's and what
         has to happen is what happens with no MacMount at all: the icon
-        leaves the window.  The sender takes every press on a file that
-        moves, because it cannot know where the drag will end, and until
-        it handed back the ones that ended elsewhere, every such move was
-        silently refused while the panel was open.
+        leaves the window.  The first sender took every press on a file
+        that moved, because it could not know where the drag would end,
+        and every such move was silently refused while the panel was
+        open; the host check after the run reads fOnDesk to say the
+        Finder really put it there.
         """
         mac.drag(ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1],
                  FINDER_DRAG_DESKTOP[0], FINDER_DRAG_DESKTOP[1],
@@ -2548,7 +2550,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
     if finder_drag_only:
         # Ordinary Finder drags with the panel open: dragdrop/mm_drag.c
-        # must hand back every drag that does not end on the panel.
+        # must leave every drag that does not end on the panel alone.
         return [("boot", boot),
                 ("volwindow", open_image_volume), ("place", place_icons),
                 ("apple", apple_menu), ("panel", control_panel),
@@ -3592,11 +3594,13 @@ SPECIAL_MENU = {"4": (180, 10), "6": (180, 10), "7": (230, 10),
 RESTART = {"4": (180, 123), "6": (180, 107), "7": (230, 121)}
 SHUT_DOWN = {"4": (180, 139), "6": (180, 123), "7": (230, 137),
              "7.5": (230, 137)}
-# Empty Trash, the second item in the same menu on both systems — measured
+# Empty Trash, the second item in the same menu on every system — measured
 # off panel-sys6-reactivate-21-special-menu.png and the System 7 one
 # beside it, where the items are sixteen pixels apart and Restart and
-# Shut Down above agree with what is already written down here.
-EMPTY_TRASH = {"6": (180, 43), "7": (230, 43)}
+# Shut Down above agree with what is already written down here.  Finder
+# 5.5's extra item is below it, so 4.1's is where 6.0.8's is: read off
+# panel-sys4-10-special-menu.png from the first `--finder-drag` on 4.1.
+EMPTY_TRASH = {"4": (180, 43), "6": (180, 43), "7": (230, 43)}
 # And the OK button of System 7's warning before it empties: "The Trash
 # contains 1 item.  It uses 800K of disk space."  System 6 does not ask —
 # the ellipsis on System 7's menu item is what says which does — and the
@@ -4785,8 +4789,18 @@ def main():
         if names[0] not in listing:
             raise SystemExit("panel: %s, dragged to the desktop, has left "
                              "the volume" % names[0])
-        print("panel: the Trash drag reached the Finder; the desktop drag "
-              "is in the photographs")
+        # And the desktop drag, which leaves the file where it is on disk:
+        # a System 6 Finder records an icon on the desktop as fOnDesk,
+        # fdFlags bit 0, flushed at shut down.  Asked of the host's copy,
+        # so it is the Finder's answer and not a photograph's.
+        flags = finder_flags(imgvol, names[0])
+        if not flags & 0x0001:
+            raise SystemExit(
+                "panel: %s was dragged to the desktop and its fdFlags are "
+                "0x%04X, without fOnDesk: the Finder never moved it."
+                % (names[0], flags))
+        print("panel: the Trash drag reached the Finder, and %s is on the "
+              "desktop (fdFlags 0x%04X)" % (names[0], flags))
 
     if args.delete_image and "shutdown" in ran:
         listing = []

@@ -262,6 +262,20 @@ def file_flags(volume, name):
     return data[_catalog_file_record(data, name, volume) + 2]
 
 
+def finder_flags(volume, name, parent=2):
+    """fdFlags out of a file's catalog record, as an int.
+
+    Eight bytes into the FInfo, after the type and the creator, found by
+    the same key and the same four checks as `fd_location`.  Bit 0 is
+    fOnDesk, which is how a System 6 Finder records a file it has put on
+    the desktop: the file stays in its folder and only this bit and the
+    position say where its icon is.  Flushed at shut down, like the rest.
+    """
+    data = open(volume, "rb").read()
+    fi = _catalog_file_record(data, name, volume, parent) + 4
+    return int.from_bytes(data[fi + 8:fi + 10], "big")
+
+
 def fd_location(volume, name, parent=2):
     """The position a Finder wrote into a file's catalog record, as (v, h).
 

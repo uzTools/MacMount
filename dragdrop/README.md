@@ -6,11 +6,14 @@ of calls.
 
 Where the system has a Drag Manager, it registers a tracking handler and
 a receive handler with it. Where it has none — System 4.1 through 6.0.8,
-and a stock 7.0 or 7.1 — it *is* the sender: two trap patches,
-`_HFSDispatch` to learn which folder a Finder window shows and
-`_FindWindow` to catch a press on a file before the Finder makes sense of
-it. Which of the two runs is chosen by `Gestalt('drag')` and nothing
-else, and the caller cannot tell which door a file came in by.
+and a stock 7.0 or 7.1 — it stands in for one with three trap patches:
+`_HFSDispatch` to learn which folder a Finder window shows, `_FindWindow`
+to recognise the Finder's own drag of an icon from inside it, and
+`_GetMouse` to make that drag end where it began whenever it is let go
+over the program's window — so the Finder moves nothing, and the files
+it was carrying are the drop. A drag that ends anywhere else is the
+Finder's alone. Which of the two runs is chosen by `Gestalt('drag')` and
+nothing else, and the caller cannot tell which door a file came in by.
 
 It lives inside MacMount, which is its only caller, and will become a
 repository of its own after MacMount's first public release.
@@ -79,18 +82,20 @@ access, which is immediately.
   link**, because the patches reach their state PC-relative and a 16-bit
   displacement is all there is. MacMount's `mac/cdev.ld` is a working
   example and says why each piece sits where it does.
-- **Room on the Finder's stack, not the program's.** A press runs inside
-  `_FindWindow`, on whatever stack the Finder had: about 1332 bytes of it,
-  against about 31 KB measured under the Finder on System 4.1 and 6.0.8.
-  It allocates nothing in any heap.
+- **Room on the Finder's stack, not the program's.** The work is done
+  inside `_GetMouse`, called by the Finder's drag, on whatever stack the
+  Finder had: about 1000 bytes of it, once per drag that reaches the
+  window. The least room left at its deepest is 31217 bytes on System 4.1
+  and 31057 on 6.0.8, measured with `MM_DRAG_STK` (MacMount's
+  `VERIFIED.md`). It allocates nothing in any heap.
 
 ## Build switches
 
 | switch | default | what it does |
 |---|---|---|
 | `MM_DRAG_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it |
-| `MM_DRAG_DIAG` | off | `MMD_DG` words behind `mmd_diag`'s eleven, filled as a press goes |
-| `MM_DRAG_STK` | off | with `MM_DRAG_DIAG`: how close a press comes to the Finder's heap |
+| `MM_DRAG_DIAG` | off | `MMD_DG` words behind `mmd_diag`'s eleven, filled as a drag goes |
+| `MM_DRAG_STK` | off | with `MM_DRAG_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 | `MM_DRAG_SPIKE` | off | not this library's: MacMount's panel dumps the Finder's heap for the host to read (`dragdrop/NOTES.md`) |
 
 ## Documents

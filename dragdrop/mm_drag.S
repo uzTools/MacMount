@@ -1,6 +1,6 @@
 /*
- * mm_drag.S — the drag sender's two trap patches, and every byte of the
- * state the C half uses, addressed PC-relative.
+ * mm_drag.S — the drag sender's three trap patches, and every byte of
+ * the state the C half uses, addressed PC-relative.
  *
  * ---- what the first patch is for ----
  *
@@ -50,12 +50,21 @@
 	.globl	MMD_ENABLE
 	.globl	MMD_FW
 	.globl	MMD_FW_OLD
+	.globl	MMD_GM
+	.globl	MMD_GM_OLD
 	.globl	MMD_BUSY
-	.globl	MMD_REFUSED
-	.globl	MMD_REFUSED_PT
+	.globl	MMD_DRAGFP
+	.globl	MMD_DRAGRET
+	.globl	MMD_START
+	.globl	MMD_GEST
+	.globl	MMD_FAKED
+	.globl	MMD_ACT
+	.globl	MMD_OVER
+	.globl	MMD_STATE
+	.globl	MMD_PEND
+	.globl	MMD_PENDAT
 	.globl	MMD_RECV
 	.globl	MMD_WIN
-	.globl	MMD_DRAGMB
 	.globl	MMD_LASTN
 	.globl	MMD_STEP
 	.globl	MMD_SEQ
@@ -74,9 +83,9 @@
 	| move when the resource does, so the two link addresses still
 	| produce identical bytes.
 | Whether the trampolines below are assembled at all.  See mm_drag.c:
-| a program can build a version that patches nothing, and these two
+| a program can build a version that patches nothing, and these three
 | are what would otherwise keep the whole sender alive through
-| mmd_track.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
+| mmd_look and mmd_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
 | window it names are written by the Drag Manager receiver too.
 #ifndef MM_DRAG_SENDER
 #define MM_DRAG_SENDER 1
@@ -186,52 +195,66 @@ MMD_PATCH:
 	rts
 
 /*
- * The second patch: _FindWindow, which the Finder calls on every
- * mouse-down before it decides what the click means.
+ * The second and third patches: _FindWindow and _GetMouse, which between
+ * them are how a Finder drag that ends on the panel is made to end where
+ * it began.
  *
- * A HEAD patch, and that is the whole reason this trap was chosen over
- * _GetNextEvent.  FindWindow's point is an ARGUMENT — it is on the stack
- * on the way in — so the patch reads it before chaining and never has to
- * see a result.  Seeing a result means tail-patching, which means
- * stashing the caller's return address somewhere, which is not
+ * Neither takes the mouse.  A drag of a Finder icon is the Finder's, from
+ * the press to the release, and these only change what it is TOLD while
+ * the pointer is over the panel.  dragdrop/NOTES.md has the disassembly
+ * this rests on: both Finders drag an icon with a routine of their own
+ * shaped like _DragTheRgn, which reads the pointer with _GetMouse three
+ * times a pass and asks _FindWindow, from its action procedure, what is
+ * under it.  Answer _GetMouse with the point the drag started from and
+ * the Finder's outline goes home, its target is the window the icons came
+ * out of, and its offset is zero: a drag that ends where it began, which
+ * the Finder does nothing about.
+ *
+ * _FindWindow is the one that RECOGNISES the drag: the action procedure's
+ * call site is the same twelve bytes in both Finders, and its caller's
+ * A6 is the drag routine's frame, which holds the start point.
+ * mmd_look in mm_drag.c makes that check and writes down the frame.
+ *
+ * _GetMouse is the one that ANSWERS, and only for a caller whose A6 is
+ * that frame -- compared here, before anything else, because _GetMouse is
+ * called by every event loop on the machine and this is the whole of
+ * what most of those calls cost.  mmd_answer decides the rest.
+ *
+ * Both are HEAD patches.  _FindWindow's point is an argument and is read
+ * on the way in; _GetMouse is either answered whole, with the real trap
+ * never reached, or passed on untouched.  Neither has to see a result,
+ * so neither stashes a return address, which is what would make it not
  * reentrant.
  *
- * Pascal stack on entry, from the top:
+ * Pascal stack on entry to _FindWindow, from the top:
  *   0(sp)  return address
  *   4(sp)  WindowPtr *theWindow
  *   8(sp)  Point thePoint      (v in the high word, h in the low)
  *  12(sp)  room for the short result
  *
- * D0-D2 and A0-A1 are scratch across a Toolbox trap, so the caller
- * already assumes they are gone; saving them anyway costs four bytes and
- * removes the question.
+ * and to _GetMouse:
+ *   0(sp)  return address
+ *   4(sp)  Point *mouseLoc
+ *
+ * D0-D2 and A0-A1 are scratch across a Toolbox trap, so the caller has
+ * already given them up -- but the C below treats D2 as callee-saved
+ * while the Toolbox does not.  Save the union of the two and the question
+ * does not arise.  A6 is never touched: it is the caller's, and it is
+ * what is being looked at.
  */
 MMD_FW:
-	| D0-D2 and A0-A1 are scratch across a Toolbox trap, so the caller
-	| has already given them up — but mmd_track below is C, and C on this
-	| target treats D2 as callee-saved while the Toolbox does not.  Save
-	| the union of the two and the question does not arise.
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)   | five longs: everything below +20
 	move.w	MMD_ENABLE(%pc),%d0
 	beq	3f
-
-	move.l	28(%sp),%d2           | thePoint: 8 on entry, +20 for the movem
-
-	| And now the part that is not observation.  mmd_track decides
-	| whether this press is on a file, and if it is it keeps the mouse
-	| until the button comes up — which is what a drag sender does.
-	|
-	| MMD_BUSY is not caution for its own sake: one click produces at
-	| least eight _FindWindow calls, and the drawing below itself goes
-	| through the Toolbox.  Re-entering the loop from inside it would
-	| leave an outline on the screen with nobody to erase it.
 	move.w	MMD_BUSY(%pc),%d0
 	bne	3f
 	lea	MMD_BUSY(%pc),%a1
 	move.w	#1,(%a1)
-	move.l	%d2,-(%sp)
-	jsr	mmd_track(%pc)
-	addq.l	#4,%sp
+	move.l	%a6,-(%sp)            | the caller's frame
+	move.l	24(%sp),-(%sp)        | the return address: 0, +20, +4
+	move.l	36(%sp),-(%sp)        | thePoint: 8, +20, +8
+	jsr	mmd_look(%pc)
+	lea	12(%sp),%sp
 	lea	MMD_BUSY(%pc),%a1
 	clr.w	(%a1)
 3:
@@ -240,18 +263,75 @@ MMD_FW:
 	| the real trap expects them.
 	move.l	MMD_FW_OLD(%pc),-(%sp)
 	rts
+
+MMD_GM:
+	movem.l	%d0-%d2/%a0-%a1,-(%sp)
+	cmpa.l	MMD_DRAGFP(%pc),%a6   | not the Finder's drag: the usual case
+	bne	3f
+	move.w	MMD_ENABLE(%pc),%d0
+	beq	3f
+	move.w	MMD_BUSY(%pc),%d0
+	bne	3f
+	lea	MMD_BUSY(%pc),%a1
+	move.w	#1,(%a1)
+	move.l	%a6,-(%sp)
+	move.l	28(%sp),-(%sp)        | mouseLoc: 4, +20, +4
+	jsr	mmd_answer(%pc)
+	addq.l	#8,%sp
+	lea	MMD_BUSY(%pc),%a1
+	clr.w	(%a1)
+	tst.l	%d0
+	beq	3f
+	| Answered: the point is written, and the real trap is not called.
+	movem.l	(%sp)+,%d0-%d2/%a0-%a1
+	move.l	(%sp)+,%a0            | the return address
+	addq.l	#4,%sp                | and the one argument, Pascal-style
+	jmp	(%a0)
+3:
+	movem.l	(%sp)+,%d0-%d2/%a0-%a1
+	move.l	MMD_GM_OLD(%pc),-(%sp)
+	rts
 #endif  /* MM_DRAG_SENDER */
 
 	.align	2
 MMD_FW_OLD:
 	.long	0
+MMD_GM_OLD:
+	.long	0
 
 MMD_BUSY:
-	.word	0                     | inside mmd_track already
-MMD_REFUSED:
-	.word	0                     | this press has already been refused
-MMD_REFUSED_PT:
-	.long	-1                    | ...and which press it was
+	.word	0                     | inside mmd_look or mmd_answer already
+
+/*
+ * The Finder drag being followed, written by mmd_look when it recognises
+ * one and read by both patches.  The FRAME is what makes a _GetMouse call
+ * the drag's: the drag routine's own three, and its action procedure's,
+ * which does not LINK, all run with A6 on it.  The frame's RETURN SLOT and
+ * the gesture's MBTicks are what make sure it is still the same drag -- a
+ * frame address is reused by the next call made from the same depth, and
+ * its return slot is not.
+ */
+	.align	2
+MMD_DRAGFP:
+	.long	0                     | A6 of the Finder's drag routine
+MMD_DRAGRET:
+	.long	0                     | ...that frame's return address
+MMD_START:
+	.long	0                     | ...its startPt, global, v then h
+MMD_GEST:
+	.long	0                     | MBTicks of the press it was made of
+MMD_FAKED:
+	.word	0                     | the last _GetMouse in it was answered
+MMD_ACT:
+	.word	0                     | ...and the action procedure's was too
+MMD_OVER:
+	.word	0                     | the last _GetMouse in it was over us
+MMD_STATE:
+	.word	0                     | 0 not yet asked, 1 files held, 2 refused
+MMD_PEND:
+	.word	0                     | files written past the queue's depth
+MMD_PENDAT:
+	.word	0                     | ...and the depth they were written at
 
 /*
  * What the Finder's own record for an item says about it is WRITTEN DOWN
@@ -262,29 +342,18 @@ MMD_REFUSED_PT:
  * the third Finder it existed to reconcile.  PARKED.md.
  */
 	.align	2
-MMD_DRAGMB:
-	.long	0                     | MBTicks of the press a drag was made
-	                              | of, so the Finder's later looks at that
-	                              | same press are not taken for clicks
-MMD_CLICKMB:
-	.long	0                     | ...and of the press waiting to be made
-	                              | sense of, which is how the drag knows
-	                              | the pending click is its own
 MMD_LASTN:
 	.word	0                     | files the last gesture carried
 MMD_STEP:
-	.word	0                     | how far the last press got
+	.word	0                     | how far the last drag got
 MMD_SEQ:
-	.word	0                     | presses seen, so a repeat is visible
+	.word	0                     | Finder drags recognised
 
 
 /*
  * Which window is the panel's, written by mmd_install and cleared by
- * mmd_remove.  The sender resolves a drop against the whole window list —
- * a drop onto anything, which is what makes it a sender rather than a
- * receiver — and this is what stops six drags between two Finder windows
- * filling the queue and leaving no room for the one drop that was meant
- * for us.
+ * mmd_remove.  It is what a Finder drag has to be over for the sender to
+ * answer for it, and the window every queued drop names.
  */
 	.align	2
 MMD_WIN:

@@ -49,35 +49,32 @@
  *
  * IT STAYS EQUAL TO THE LIST, and the alternative was looked at and
  * turned down rather than never considered.  This number is what sizes
- * `mark[]` and `carry[]` in mm_drag.c — twelve bytes of BORROWED stack
- * per entry — so a long list makes the drag path expensive in the one
- * place where overspending corrupts rather than fails.  Relaxing the
- * check to `<=` would let the list grow while this stayed small, and what
- * it would cost is the promise: a gesture that brings fewer files than
- * the list could hold, for a reason the user cannot see.  So the promise
- * is kept and the number is not split in two.
+ * `carry[]` in mm_drag.c — four bytes of BORROWED stack per entry — so a
+ * long list makes the drag path dearer in the one place where
+ * overspending corrupts rather than fails.  Relaxing the check to `<=`
+ * would let the list grow while this stayed small, and what it would
+ * cost is the promise: a gesture that brings fewer files than the list
+ * could hold, for a reason the user cannot see.  So the promise is kept
+ * and the number is not split in two.
  *
- * *WHOSE stack, and how much of it — both were wrong here and the
- * disassembly is what said so.* This comment used to name the panel's
- * stack and its 3639 bytes, and to put the drag path's share at "about 290
- * bytes", which is `mark[]` and `carry[]` added up.  Neither is the
- * figure.  `mmd_track` runs inside a TRAP PATCH, so the stack it spends is
- * whoever's was current when the Finder called `_FindWindow` — the
- * Finder's own, mid-press, which is not the stack MacMount's decision 42
- * measured.  And it opens `linkw %fp,#-912`: the arrays are less than a
- * third of its frame, the rest being the locals of the six statics `-Os`
- * inlines into it.  `folder_of` is a further 388 on top, so a press costs
- * about **1332 bytes** rather than 290.
+ * *WHOSE stack, and how much of it.*  The sender's work runs inside a
+ * TRAP PATCH — `_GetMouse`, called by the Finder's own drag — so the
+ * stack it spends is the Finder's, mid-drag, which is not the stack
+ * MacMount's decision 42 measured.  The deepest it goes is the first
+ * time a drag reaches the panel: `resolve_drag` opens `linkw %fp,#-492`,
+ * `folder_of` takes 388 below it and `name_of_dir` 108 below that, so
+ * about **1000 bytes** with the registers saved on the way.  The sender
+ * this replaced did its work at the press, under `_FindWindow`, and cost
+ * about 1332.
  *
- * **AND THE MEASUREMENT HAS BEEN TAKEN, so a longer list is not waiting on
- * it.**  `MM_DRAG_STK` in mm_drag.c — not `MM_STK_PROBE`, which asks about
- * the panel's stack and this is not run on it — reports about 31 KB under
- * the Finder at a press, on System 4.1 and 6.0.8 alike, and 784 bytes
- * spent below the probe point on both.  So 1332 against 31000 is four per
- * cent, this array is not what bounds the list, and nothing was moved on
- * the strength of the 912 (MacMount's `VERIFIED.md`, the Finder's stack
- * under the drag sender).  System 7.0.1 is unmeasured because the sender
- * is parked there.
+ * **What there is to spend was measured for the old one.**  `MM_DRAG_STK`
+ * in mm_drag.c — not `MM_STK_PROBE`, which asks about the panel's stack —
+ * reported about 31 KB under the Finder at a press, on System 4.1 and
+ * 6.0.8 alike (MacMount's `VERIFIED.md`, the Finder's stack under the
+ * drag sender).  The Finder's drag routine is called from inside the
+ * handling of that press, so it starts lower by its own frames, and the
+ * probe has not been run at the new point.  System 7.0.1 is unmeasured
+ * because the sender is parked there.
  */
 #define MMD_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
@@ -124,8 +121,11 @@ void    mmd_idle(void);
 /*
  * Eleven numbers about the sender, for a diagnostic build to put in a
  * log (MacMount puts them in its driver's): the record position offset,
- * the stride, the selected flag's offset, what the last gesture carried,
- * and how far the last press got.  The other six are zero and are left
+ * the stride, the selected flag's offset, what the last drop carried,
+ * and how many Finder drags have been recognised with how far the last
+ * one got (mm_drag.c says what each step number means; they were a
+ * press's steps until the sender stopped taking the mouse, so a run from
+ * before then reads differently).  The other six are zero and are left
  * as gaps rather than reused — they reported what the calibration had
  * worked out, MacMount's M73 took the calibration out, and its
  * VERIFIED.md and PROGRESS.md quote those runs by word number.

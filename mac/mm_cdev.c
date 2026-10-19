@@ -4620,10 +4620,10 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
 
         /*
          * The drag sender's idle work — finishing a pairing the trap
-         * patch has half made, and calibrating — both of which sweep
-         * memory and so must not happen while a drag is holding the
-         * machine.  mmd_idle does nothing at all where the system has
-         * its own Drag Manager, because nothing was installed.
+         * patch has half made, and counting in the files of a Finder
+         * drag that was let go over this window.  Before the queue is
+         * read below, so that a drop is taken on the null event that
+         * follows it.
          */
         mmd_idle();
     #ifdef MM_DRAG_DIAG

@@ -173,9 +173,13 @@ answer away in the same breath. One press, noted once.
 
 *Found on:* System 4.1, Macintosh Plus; the same shape on 6.0.8.
 
-`dragdrop/mm_drag.c` is a HEAD patch on `_FindWindow`: it takes the mouse,
-runs the drag, and returns — so the Finder still has the press to handle,
-and the comment there has always said it treats it as a plain click.
+*This is what the sender USED to do, and it no longer takes the mouse at
+all* — two entries down. What the Finder does with a press it is handed
+back is still true and is kept for that.
+
+`dragdrop/mm_drag.c` was a HEAD patch on `_FindWindow`: it took the mouse,
+ran the drag, and returned — so the Finder still had the press to handle,
+and the comment there said it treated it as a plain click.
 
 It does not, if the press was in one of ITS windows. It finds the icon,
 starts its own drag, asks where the mouse is now, and is told the far side
@@ -205,12 +209,112 @@ button already up cannot be relied on to finish the drag, and putting
 the pointer back is not what stops 6.0.8 moving the file. It is what
 stops 4.1.
 
+### Neither Finder calls `_DragGrayRgn`: each drags an icon with a routine of its own, and every target it can choose does something
+
+*Found on:* System 4.1 (Finder 5.5) and 6.0.8, read on the host out of
+the Finder files on the harness's own boot disks.
+
+Not one `_DragGrayRgn` (`A905`) or `_DragTheRgn` (`A926`) trap word is
+in either Finder's code. Each has a routine in `CODE` 2 with
+`_DragTheRgn`'s parameters — 4.1 at +0x35E, 6.0.8 at +0x45A — which links
+A6, so its caller's `startPt` is at **A6+22** and its action procedure at
+**A6+8**, and it makes the same pass on both until the button comes up:
+
+1. `_GetMouse`; the outline follows it, and the result sums the moves.
+2. The action procedure (4.1 +0x274, 6.0.8 +0x344), which does not link,
+   so it runs with A6 still on that frame: `_GetMouse` again, then
+   `_FindWindow` at that point, and the drop target is chosen from the
+   answer.
+3. `DragHook`, a wait of about two ticks, `_WaitMouseUp`.
+4. Once the button is up: one last `_GetMouse` and a `PtInRgn` against
+   the slop region, which sets the result to `0x80008000` when it is
+   outside — and **nothing in either Finder tests for that value**. The
+   target the last action procedure chose is what is acted on.
+
+The loop calls nothing that would hand a desk accessory a null event —
+no `SystemTask`, no `GetNextEvent` — so a control panel's idle code
+cannot run during a Finder drag, only after it.
+
+What the action procedure makes of `_FindWindow`'s answer:
+
+| part | 4.1 | 6.0.8 |
+|---|---|---|
+| inDesk | nil | the desktop (the window at A5−258) |
+| inSysWindow — a desk accessory, the panel | the desktop | the desktop |
+| inContent, a Finder window (kind 16) | that window, or a folder icon under the point | the same |
+| anything else, a non-Finder window included | nil | nil |
+
+A nil target is handed to a routine that is applied to **every selected
+item** — byte 21 bit 1 of the item's record, which is the selected flag
+at name−77 in the heap entry above — with the pointer's position. On
+4.1 that is how a drop on the desktop is done. So there is no answer
+`_FindWindow` can give that means "nothing": the panel's window is the
+desktop, which is what moved files on 4.1, and nil is a desktop drop
+too. The one drag a Finder does nothing about is the one in the next
+entry.
+
+**The action procedure's call is recognisable to the byte.** Around the
+trap, both Finders read `2F04 486F 0006 A92C | 301F 225F` — `move.l
+d4,-(sp)`, `pea 6(sp)`, `_FindWindow`, then `move.w (sp)+,d0`, `movea.l
+(sp)+,a1`. Every other `_FindWindow` in either Finder differs: the main
+event loop pushes D7 and pops into D3 (`2F07 … 361F`), and 6.0.8's
+one other call pushes A2 (`2F0A`). `finder_drag_call` in
+`dragdrop/mm_drag.c` checks those twelve bytes, and that A6+8 holds a
+procedure starting within 256 bytes before the call — 0x24 bytes on
+4.1, 0x34 on 6.0.8.
+
+*How to repeat it:* with a private `HOME` for hfsutils, `hcopy -m
+':System Folder:Finder'` off the harness's two stock boot disks,
+`System41.img` and `System6.hfv` (MacMount's `tools/vmac/setup.sh` puts
+them in place), take `CODE` 2 out of the resource fork, and disassemble
+it with Retro68's `m68k-apple-macos-objdump -D -b binary -m m68k:68000`.
+Searching for `a972` and `a92c` finds every site named here.
+
+### A Finder drag that ends where it began moves nothing, and `_GetMouse` is what says where it ends
+
+*Found on:* System 4.1 at 512 KB and 6.0.8 at 1 MB, Macintosh Plus,
+`panel.py --drop` and `--finder-drag`.
+
+Every number the drag routine above acts on comes from `_GetMouse`: the
+outline's offset, the point the action procedure asks `_FindWindow`
+about, and the last read after the release. So answer those three, for
+that frame only, with the drag's own `startPt` while the real pointer
+(`Mouse`, 0x0830, which is what `_GetMouse` reads) is over the panel, and
+the Finder sees a drag that went nowhere: the outline goes back over the
+icon's home and waits there, the action procedure finds the window the
+icons came from, the offset is zero, and when the button comes up it
+puts them back.
+
+Measured: photographed with the button down and the pointer over the
+panel, the Finder's own grey outline sits on `A Test.img`'s place in
+its window; after the release the file is still there, still selected,
+with the window's item count unchanged, and the panel has loaded it.
+And drags that cross the panel on the way to somewhere else — the run's
+drag to the Trash crosses the panel's strip — still end where they were
+let go: the answers stop as soon as the pointer leaves the panel, and
+the target is chosen afresh on every pass.
+
+Which drop it was is read from the same passes: the action procedure's
+`_GetMouse` answered says the Finder's target is the source window, and
+the last read, after the button is up, says whether the release was over
+the panel. Both, and the drop is the panel's; either alone, and it is
+not (`mmd_idle`).
+
+*How to repeat it:* `make cdev MAC_DEFS=-DMM_DRAG_DIAG`, then
+`python3 tools/vmac/panel.py --system 6 --drop` (or `--system 4`). In
+the log, `step 105` is the drop counted in, `dg10 11` the two ends
+agreeing, and `dg11` how many `_GetMouse` calls were answered.
+
 ### A press is a click before it is a drag, because the queue still holds the LAST gesture's mouse-up
 
 *Found on:* System 6.0.8 and 7.0.1, and the guards against it on System
 4.1 as well.
 
-The sender records quick clicks on purpose — `StillDown` false with
+*About the sender before 2026-10-19, which took the mouse at the press
+and handed it back; the one now in `dragdrop/mm_drag.c` takes nothing
+and records no clicks. The facts about the Finder below are unchanged.*
+
+The sender recorded quick clicks on purpose — `StillDown` false with
 `MBTicks` young is a press the Finder asked about after the release
 reached the queue, which is the entry two above. It catches something
 else as well. `StillDown` is false whenever a mouse-up is in the queue,
@@ -404,9 +508,10 @@ and `dg47` are the title's first four characters, `dg48` the ring slots,
 `dg53` the selector bitmask.
 
 *And one thing about the gestures, because it cost two runs.* A CLICK
-never reaches any of this. `mmd_track` returns early when `StillDown()`
-is false — on System 7 the Finder asks which window a quick press was in
-only after the mouse-up — and that path records the click for the idle
+never reaches any of this. `mmd_track`, the sender of the time, returned
+early when `StillDown()` is false — on System 7 the Finder asks which
+window a quick press was in only after the mouse-up — and that path
+recorded the click for the idle
 calibration and nothing else (`step 94`, and `step 92` for a press that
 was seen but never moved). So a run that clicks an icon and concludes
 anything about pairing has measured its own gesture. The pairing failure

@@ -3046,33 +3046,61 @@ prime a desktop file.
 
 ### The mark the sender draws, and a Finder drag that is not for the panel
 
-`panel.py --drop`, and the new `panel.py --finder-drag`, on 2026-10-19.
+`panel.py --drop`, and the new `panel.py --finder-drag`, on 2026-10-19 —
+first with the sender that took the mouse at the press, and then, the
+same day, with the one that replaced it (`dragdrop/NOTES.md`, the two
+entries on the Finder's own drag routine).
+
+*The first sender*, which took every press on a file that moved and drew
+its own mark:
 
 | | System 4.1, 512 KB | System 6.0.8, 1 MB |
 |---|---|---|
 | mid-drag, the mark is an icon-sized gray outline over the icon's place, not a black block | ✓ | ✓ |
 | ...and the drop still loads the image and the row mounts | ✓ | ✓ |
-| **with the panel open, a file dragged to the Trash goes there** | — | **no** |
-| ...and one dragged onto the open desktop leaves its window | — | **no** |
+| with the panel open, a file dragged to the Trash goes there | — | no |
+| ...and one dragged onto the open desktop leaves its window | — | no |
 
-*The mark was a solid inverted block until this run*, and a bench run on a
-real Plus reported it as a flickering black square where the icon should
-be. The outline is checked here only by photograph. Whether the flicker
-is gone, which is a matter of when it is drawn against the beam, no
-emulator can show, because an emulator redraws its window from memory
-when it likes.
+The last two rows were the defect: a press it took could not be handed
+back, so while the panel was open a Finder drag to anywhere did nothing.
+`--delete-image` failed on 6.0.8 the same way.
 
-**The last two rows are a defect, open in `dragdrop/OPEN_ITEMS.md`.**
-The sender takes every press on a file that moves, before it can know
-where the drag will end. `--finder-drag` drags one image to the desktop
-and the other to the Trash with the panel open, then empties the Trash.
-Both icons are still in their window afterwards and both files are still
-on the volume. `--delete-image` fails on System 6.0.8 the same way, with
-the image dragged to the Trash and still in its window; it passed at M48,
-before the sender existed. Handing the gesture back to the Finder when
-the drop is not on the panel was tried and changes nothing, because
-6.0.8's Finder treats a press it is handed with the button already up as
-a click on the icon.
+*The sender that replaced it takes nothing.* The Finder runs its own
+drag; while the pointer is over the panel, `_GetMouse` is answered for
+that drag alone with the point it started from, so a drop there is a
+drag the Finder puts back. There is no mark of ours any more: what is on
+the screen mid-drag is the Finder's own outline. Every row below is the
+ordinary build, booted with `--panel`, unless it says otherwise.
+
+| | System 4.1, 512 KB | System 6.0.8, 1 MB |
+|---|---|---|
+| **`--finder-drag`: a file dragged to the Trash goes there**, and is gone from the volume on the host after Empty Trash | ✓ | ✓ |
+| **...and one dragged onto the open desktop is there** — `fOnDesk` read off the host's catalog, fdFlags 0x0101 | ✓ | ✓ |
+| ...the Trash drag crosses the panel on its way, and still ends in the Trash (diagnostic build: `dg11 10`, answers given while crossing) | — | ✓ |
+| `--drop`: mid-drag over the panel, the Finder's outline sits on the icon's own place (diagnostic build) | ✓ | ✓ |
+| ...after the release the file is still in its window, still selected, the item count unchanged | ✓ | ✓ |
+| ...and the panel loads it and the row mounts | ✓ | ✓ |
+| `--drop-many`: two selected files, one gesture, two rows; both stay in the window | ✓ | ✓ |
+| ...with a third file, `--image3`: the unselected third, dragged, brings **one** row | ✓ | ✓ |
+| `--drop --in-folder`: a drop out of a folder's window loads and mounts; the folder still holds both files | ✓ | ✓ |
+| `--drop --fresh`: a drop from a window nobody arranged loads and mounts; the file stays put | ✓ | ✓ |
+| `--delete-image`: the image dragged to the Trash with the panel open is deleted | — | ✓ |
+
+*The host checks are what make the first two rows more than
+photographs.* `--finder-drag` reads the image volume after the machine
+has shut down: the Trash file must be absent from the catalog, and the
+desktop file must still be in it with fOnDesk set, which is how a
+System 6 Finder records an icon on the desktop. Until this run the
+desktop half was checked only by photograph, and on 4.1 the run had
+never got past Empty Trash — the harness had no coordinate for it in
+Finder 5.5's Special menu.
+
+*What no run here exercises:* a drag released within one pass of
+crossing the panel's edge, where the two ends of the decision can
+disagree (`mmd_idle` takes no drop then); a drag from an icon on the
+desktop onto the panel, which is refused and flies back; and a selection
+larger than the list can hold, which is refused whole. Nothing here has
+run on real hardware.
 
 ### The icon in front of a row, and what it says the medium is
 
@@ -6255,6 +6283,19 @@ addressing margin (`OPEN_ITEMS.md` §2.32) to buy down that. The figures
 are pessimistic by about 256 bytes anyway, a diagnostic `folder_of`
 carrying a `Str255` the shipping one has not — measured on the two
 builds, 388 bytes of frame against 644.
+
+**And again on 2026-10-19, after the sender stopped taking the mouse.**
+Its work now runs inside `_GetMouse`, called from the Finder's own drag
+loop, which is deeper than the press was. The same build and the same
+`--drop` run, with the drop loaded on both systems:
+
+| system | low water then | low water now |
+|---|---|---|
+| 4.1 (then at 1 MB, now at 512 KB) | 31187 | 31217 |
+| 6.0.8, 1 MB | 31037 | 31057 |
+
+So the deeper starting point is paid for by the smaller frames, and the
+headroom is what it was.
 
 *And it retires the question `mm_drag.h` was holding open.* That comment
 said a longer list wanted this measurement first: `MMD_MAX_DROPS` at 24

@@ -124,7 +124,7 @@ WHAT TO DOWNLOAD
                            System has one.
 
   MacMount-dragging.bin    The same panel, plus dragging image files onto
-                           its window on System 6, which costs two trap
+                           its window on System 6, which costs three trap
                            patches. Take this one only if you are on a
                            System 6 Finder and want that; on anything
                            newer the patches are never used.

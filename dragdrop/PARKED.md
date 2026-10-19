@@ -109,9 +109,19 @@ the deleted code was.
 
 *And what is NOT needed, so that a rebuild does not carry it:* the frame
 vector and the offset search are **only** for System 7. The heap sweep
-that finds an item by name, the drop queue, the mark drawn under the
-pointer, the `_FindWindow` and `_HFSDispatch` patches themselves and the
-whole receiver path are shared and are still here.
+that finds an item by name, the drop queue, the `_FindWindow` and
+`_HFSDispatch` patches themselves and the whole receiver path are shared
+and are still here.
+
+**But the sender a rebuild would join no longer takes the mouse**, and
+everything above was built for one that did. Since 2026-10-19 it lets the
+Finder drag and answers the Finder's own `_GetMouse` while the pointer is
+over the panel (`dragdrop/NOTES.md`, the Finder's drag routine). Whether
+a System 7 Finder drags an icon with a routine of the same shape, and
+whether its `_FindWindow` call site can be recognised the same way, has
+not been looked at; nor has the `Mouse` low-memory global, which the
+sender reads and which the parked work found stale on 7.0.1 while a
+patch held the machine.
 
 *Cost, measured:* the sender was 9,694 bytes of a 50,486-byte cdev before
 M73; today it is **4,438** of 71,212, which is `MacMount.cdev` against

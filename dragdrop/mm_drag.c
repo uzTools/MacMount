@@ -19,15 +19,19 @@
  *
  * ---- how it works, in one paragraph ----
  *
- * Two trap patches.  `_HFSDispatch` watches the Finder read a folder,
- * which is how a window is paired with the directory it shows; the
- * pairing is checked against the window's TITLE before it is believed.
- * `_FindWindow` catches a mouse-down before the Finder has made sense of
- * it, and if the press is on a file the mouse is held until the button
- * comes up, with a mark following it.  Which file is decided from
- * `fdLocation` in the catalog, and — for an item the catalog places
- * nowhere — from the Finder's own heap, at an offset calibrated against
- * items the catalog does place.
+ * Three trap patches, and none of them takes the mouse: a drag of a
+ * Finder icon is the Finder's from the press to the release.
+ * `_HFSDispatch` watches the Finder read a folder, which is how a window
+ * is paired with the directory it shows; the pairing is checked against
+ * the window's TITLE before it is believed.  `_FindWindow` recognises the
+ * Finder's own drag of an icon, from inside it, and `_GetMouse` is
+ * answered for that drag alone while the pointer is over the panel, so
+ * that a drop there is a drag the Finder puts back where it started --
+ * "A Finder drag that ends on the panel" below.  Which files the drag
+ * carries is read from the Finder's selection: the pressed icon is
+ * found from `fdLocation` in the catalog or, for an item the catalog
+ * places nowhere, from the Finder's own heap, and every name is checked
+ * with the File Manager before it is believed.
  *
  * The whole of it was worked out and measured in a sibling project on
  * System 4.1, 6.0.8, 7.0.1 and 7.5.3; that is where the evidence for
@@ -61,15 +65,16 @@
  *
  * The half of this file that patches traps exists for machines with no
  * Drag Manager, which is System 6 and a stock 7.0 or 7.1.  It is also the
- * most invasive thing a program using it does: two trap patches and a read
- * of the Finder's own heap at an offset calibrated at runtime.
+ * most invasive thing a program using it does: three trap patches and a
+ * read of the Finder's own heap at offsets measured on two Finders.
  *
  * So a program can leave it out, and this is the switch it builds
  * with.  Nothing here is `#if`-ed out by hand beyond the three CALLS
  * below: with those gone the sender is unreachable, `-ffunction-sections`
  * put every function in a section of its own, and `--gc-sections` drops
  * the lot.  The trampolines in mm_drag.S go the same way and for the
- * same reason -- they are what would otherwise keep `mmd_track` alive.
+ * same reason -- they are what would otherwise keep `mmd_look` and
+ * `mmd_answer` alive.
  *
  * **The receiver stays either way.**  Where the system has a Drag
  * Manager, dragging goes on working: what the option removes is the
@@ -133,7 +138,7 @@ static OSErr name_of_dir(short vRefNum, long dirID, Str255 name,
 /* ------------------------------------------------------------------ */
 
 /*
- * mm_drag.S holds the two patches and every byte of their state.
+ * mm_drag.S holds the three patches and every byte of their state.
  * What is here is turning them on and off.
  *
  * The lifetime is the whole safety argument.  The patch is installed when
@@ -168,25 +173,41 @@ extern unsigned long MMD_OLD;
 extern short         MMD_ENABLE;
 
 /*
- * The second patch: _FindWindow, a Toolbox trap, so it is installed and
- * removed with the Tool- rather than the OS- accessors.  What it catches
- * is every mouse-down the Finder is about to make sense of, at the moment
- * it is about to — which is the trigger a drag sender needs.
+ * The second and third patches: _FindWindow and _GetMouse, Toolbox traps,
+ * so they are installed and removed with the Tool- rather than the OS-
+ * accessors.  _FindWindow is how the Finder's drag of an icon is
+ * recognised, and _GetMouse is how it is made to end where it began when
+ * the pointer is over the panel -- "A Finder drag that ends on the panel"
+ * below, and mm_drag.S.
  */
 #define kFindWindow   0xA92C
+#define kGetMouse     0xA972
 
 extern unsigned char MMD_FW[];
 extern unsigned long MMD_FW_OLD;
-extern short         MMD_REFUSED;
-extern unsigned char MMD_REFUSED_PT[];   /* two bytes past MMD_REFUSED */
+extern unsigned char MMD_GM[];
+extern unsigned long MMD_GM_OLD;
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
 extern long          MMD_WIN;      /* the window drops are kept for */
 #define MMD_FW_PROC ((ProcPtr)MMD_FW)
+#define MMD_GM_PROC ((ProcPtr)MMD_GM)
+
+/* The Finder drag being followed: mm_drag.S says what each one is. */
+extern long          MMD_DRAGFP;
+extern long          MMD_DRAGRET;
+extern long          MMD_START;
+extern long          MMD_GEST;
+extern short         MMD_FAKED;
+extern short         MMD_ACT;
+extern short         MMD_OVER;
+extern short         MMD_STATE;
+extern short         MMD_PEND;
+extern short         MMD_PENDAT;
 
 /*
- * Twenty-four diagnostic words, MM_DRAG_DIAG only: what a press saw on
- * its way through file_at and calibrate, read back by mmd_diag and
- * logged by the panel.  Nothing in an ordinary build.
+ * Diagnostic words, MM_DRAG_DIAG only: what a drag saw on its way
+ * through file_at and resolve_drag, read back by mmd_diag and logged by
+ * the panel.  Nothing in an ordinary build.
  */
 #ifdef MM_DRAG_DIAG
 extern short         MMD_DG[];
@@ -198,10 +219,22 @@ extern short         MMD_DG[];
 extern short         MMD_DGNOTE;
 /*
  * What is still in here, after MacMount's M73 took the calibration out:
- * `dg00` to `dg03` and `dg09`, `dg14`, `dg15` are what one press saw on
- * its way through `file_at` — the point, the items walked, which of them
+ * `dg00` to `dg03` and `dg09`, `dg14`, `dg15` are what one drag saw on
+ * its way through `file_at` — the press, the items walked, which of them
  * the catalog places, whether the folder came from the icon's own record,
- * and where the heap said the icon was.  `dg24` to `dg29` are the OTHER
+ * and where the heap said the icon was.  `dg10` is the decision at the
+ * end of a drag that found files, ten times "the Finder's target was the
+ * source window" plus "released over the panel" (11 is a drop taken);
+ * `dg11` counts the `_GetMouse` calls answered; `dg12`/`dg13` are the
+ * folder and volume a drag's files were looked for in.
+ *
+ * And `step`, `mmd_diag`'s fifth word, is a hundred times the number of
+ * Finder drags recognised plus how far the last one got: 1 recognised,
+ * 4 its files found, 5 counted in as a drop; and the refusals, 91 not
+ * pressed in a Finder window, 96 a window paired with no folder, 97 no
+ * file under the press, 98 the pressed icon not selected, 99 more than
+ * the queue has room for, 89 a walk that saw fewer items than the folder
+ * holds, 88 a name the File Manager would not own to.  `dg24` to `dg29` are the OTHER
  * door: what the two Drag Manager handler installs answered and how often
  * the system called them, because a drag that does nothing looks the same
  * whether the handlers were refused or the Finder never sent one.  `dg46`
@@ -231,13 +264,13 @@ extern short         MMD_DGNOTE;
  * PANEL's stack, and its decision 42 is what it found there.  It cannot
  * ask it here, because the sender does not run on the panel's stack: it
  * runs inside a trap patch, so the stack it spends is whoever's was
- * current when the Finder called `_FindWindow` — the Finder's own, in the
- * middle of handling a press.  That is the one stack in this program
- * nothing has measured.
+ * current when the Finder called `_GetMouse` — the Finder's own, in the
+ * middle of its drag.  That is the one stack in this program the panel's
+ * probe cannot see.
  *
  * Two numbers, and the second is the one that matters.  `dg16/dg17` is
- * the room left at the moment a real press is taken, which says what
- * there was to spend.  `dg18/dg19` is the LOW WATER mark — the least room
+ * the room left at the moment a drag first reaches the panel and its
+ * files are looked for, which says what there was to spend.  `dg18/dg19` is the LOW WATER mark — the least room
  * this code has ever left between itself and the heap, kept across every
  * press of the session — which says what was actually spent at the
  * bottom.  A long in two words because a 4 MB machine's answer does not
@@ -245,8 +278,8 @@ extern short         MMD_DGNOTE;
  *
  * Measured rather than painted, unlike the panel's probe.  A paint needs
  * the room below to stay untouched while the work runs, and the work here
- * is an interactive drag: it holds the CPU for as long as the user's hand
- * takes, with interrupts landing on this very stack throughout, so what
+ * is inside an interactive drag: the Finder holds the CPU for as long as
+ * the user's hand takes, with interrupts landing on this very stack, so what
  * came back would be the deepest interrupt frame rather than the drag's
  * own depth.  Asking at the bottom costs a subtraction and cannot be
  * wrong about whose frame it is.
@@ -391,8 +424,12 @@ static void patch_install(void)
     MMD_FOLD[1] = 0;
     MMD_OLD = (unsigned long)GetOSTrapAddress(kHFSDispatch);
     SetOSTrapAddress(MMD_PATCH_PROC, kHFSDispatch);
+    MMD_DRAGFP = 0;                     /* no Finder drag followed yet */
+    MMD_PEND = 0;
     MMD_FW_OLD = (unsigned long)GetToolTrapAddress(kFindWindow);
     SetToolTrapAddress(MMD_FW_PROC, kFindWindow);
+    MMD_GM_OLD = (unsigned long)GetToolTrapAddress(kGetMouse);
+    SetToolTrapAddress(MMD_GM_PROC, kGetMouse);
 
     /*
      * The windows that were already open, before anything is switched on:
@@ -425,6 +462,12 @@ static void patch_remove(void)
         SetToolTrapAddress((ProcPtr)(void *)MMD_FW_OLD, kFindWindow);
         MMD_FW_OLD = 0UL;
     }
+    if (MMD_GM_OLD != 0UL) {
+        SetToolTrapAddress((ProcPtr)(void *)MMD_GM_OLD, kGetMouse);
+        MMD_GM_OLD = 0UL;
+    }
+    MMD_DRAGFP = 0;
+    MMD_PEND = 0;
 }
 
 
@@ -496,8 +539,8 @@ static Boolean same_pstr(const unsigned char *a, const unsigned char *b)
  *
  * So the folder's name has to equal the window's TITLE, which is the same
  * check the deep search for already-open windows has always had to pass.
- * It costs one PBGetCatInfo, once, at the moment a drag commits — not on
- * the drag path, which still makes no File Manager calls at all.
+ * It costs one PBGetCatInfo, once per drag, when the drag first reaches
+ * the panel -- a drag that never does asks the File Manager nothing.
  *
  * A heuristic that is right on one system and wrong on another is not a
  * heuristic worth keeping unchecked, and this one had no check simply
@@ -776,55 +819,26 @@ static Boolean name_here(const unsigned char *p, const unsigned char *nm)
  * selection when the icon pressed on is part of it, and this is how the
  * sender learns what the selection is.
  *
- * **Every number here is measured on the machine and none is written
- * down**, because the three Finders this sender runs on already
- * disagree:
- *
- *   | | 4.1 and 6.0.8 | 7.0.1 |
- *   |---|---|---|
- *   | flag, from the name | -77 | -63 |
- *   | selected | `0x02` | bit `0x08` of `0x80` |
- *   | one record to the next | 118 | 120 |
- *
- * `NOTES.md` has the run that produced that table — the whole
- * application heap, photographed in four selection states, with the
- * answer worked out on the host.  It is also why the offset is looked
- * for rather than assumed: a fourth Finder that put it somewhere else
- * would be a wrong file loaded, and a wrong file loaded is exactly the
- * plausible wrong answer this program refuses.
- *
- * ---- how it is found ----
- *
- * By what the USER does, and at the moments they do it.  An ordinary
- * click leaves exactly one item selected; a shift-click adds one to what
- * was selected before.  Both are gestures anybody makes on the way to
- * dragging two files, and the sender sees every press already.  So each
- * click is a MOMENT in which the set of selected items is known, and the
- * flag is whichever byte agrees with it: one value across every selected
- * item, another across every unselected one, and the two differing in a
- * single bit.
- *
- * One moment is not enough and was measured not to be — with three items
- * in the folder, a click on one of them leaves four candidate offsets,
- * because the Finder keeps other per-item state that happens to move the
- * same way.  Two moments in a row leave one.  So the candidates are
- * intersected, and nothing is believed until two have agreed and exactly
- * one offset is left.
+ * The numbers are written down below (kSelOff, kSelBit, kRecStride),
+ * measured on System 4.1 and 6.0.8, which agree.  System 7.0.1 does
+ * not -- the flag is 63 bytes before the name as bit 0x08, and the
+ * stride is 120 -- and learning them from the user's clicks is what
+ * the parked System 7 sender did (`PARKED.md`; `NOTES.md` has the twelve
+ * heap dumps that produced all of them).
  *
  * ---- and the cost of being wrong ----
  *
- * Nothing.  Every failure here — not calibrated, records not found, a
- * flag that reads as neither value — ends in the drag carrying the one
- * file under the pointer, which is what it carried before any of this
- * existed.
+ * A refused drop, never a different file.  Every failure here -- a
+ * record not found, a walk that saw fewer items than the folder holds,
+ * a name the File Manager will not own to -- refuses the whole drag
+ * (`resolve_drag`), and the Finder puts the icons back where they were.
  */
 
-extern long          MMD_DRAGMB;  /* the press a drag was made of */
 extern short         MMD_LASTN;   /* what the last gesture carried */
 /*
- * How far the last press got, which is the only window there is into a
+ * How far the last drag got, which is the only window there is into a
  * trap patch: nothing in here may print, and by the time anything can
- * ask, the press is over.  A diagnostic build logs it (mmd_diag).
+ * ask, the drag is over.  A diagnostic build logs it (mmd_diag).
  */
 extern short         MMD_STEP;
 extern short         MMD_SEQ;
@@ -1231,96 +1245,27 @@ static Boolean heap_item_at(short vRefNum, long dirID, Point local,
 /* ------------------------------------------------------------------ */
 
 /*
- * RawMouse, the global mouse position the interrupt handler keeps.
- *
- * NOT `Mouse` at 0x0830, which is what this used and what works on System
- * 6 — because on System 7 it is only brought up to date by the Event
- * Manager, and the whole point of the tracking loop is that it holds the
- * machine and the Event Manager never runs. Measured: the gate looped
- * 8864 times on System 7 and read the same stale 20,40 every pass, so no
- * drag ever started. RawMouse at 0x082C is written by the interrupt and
- * is live whoever is holding the CPU.
- *
- * Read directly rather than through GetMouse(), which answers in the
- * CURRENT port's coordinates and the current port here is somebody
- * else's.
- */
-#define kMouseAddr   0x082CL
-
-/*
- * Mouse, the Event Manager's copy, which is what GetMouse answers with.
- * RawMouse above is what the interrupt writes and the cursor follows;
- * the two are put back together when a drag ends, and the comment there
- * says why.
+ * Mouse, the Event Manager's copy of the pointer: what the real
+ * _GetMouse reads before it converts to the current port.  The sender
+ * answers _GetMouse for the Finder's drag and has to decide from the same
+ * number the Finder would otherwise have been given, so it reads this one
+ * and not RawMouse.  On System 6 the cursor task keeps it current while a
+ * drag holds the machine; on System 7 it does not (dragdrop/PARKED.md),
+ * which is one more reason this is not System 7's sender.
  */
 #define kMouseCooked 0x0830L
 
 /*
- * MBTicks, the tick the mouse button last went down, and how young a
- * press has to be for the gate above to treat it as one.
- *
- * A second is generous on purpose: the thing being caught is a click the
- * FINDER was slow to ask about, so the delay being allowed for is the
- * Finder's and not the user's.  Being wrong costs a click recorded that
- * was not one, and a click is only ever the raw material for a
- * calibration moment, which is checked against the items in the window
- * before anything is believed.
+ * MBTicks, the tick the mouse button last went down: one value for every
+ * look at one gesture and never the same for the next, so it is what
+ * tells this drag from the one before it at the same stack depth.
  */
 #define kMBTicksAddr 0x016EL
-#define kClickFresh  60
 
-/* Sixteen bytes, which is what a KeyMap is; Retro68 declares GetKeys as
-   taking bytes and has no type for it. */
-typedef unsigned char KeyMapBytes[16];
-
-
-
-/*
- * Which file is under the pointer.
- *
- * The chain, and every link is published: the mouse is global, the
- * window it is over comes from the window list, the window's folder comes
- * from the table above, and the folder's contents come from PBGetCatInfo
- * — where each item carries fdLocation, the corner the Finder drew its
- * icon at.
- *
- * The patch is switched off for the length of this, because enumerating a
- * folder is itself a stream of GetCatInfo calls and the ring would fill
- * with the panel watching itself.
- */
-/* The Finder window a global point is inside, and that point in its own
-   coordinates.  A port's bounds carry the negation of its global origin,
-   so this reads somebody else's coordinate system without SetPort. */
-static WindowPeek finder_window(Point global, Point *local)
-{
-    WindowPeek w;
-
-    for (w = *(WindowPeek *)kWindowListAddr; w != 0;
-         w = (WindowPeek)w->nextWindow) {
-        Rect r;
-
-        if (w->windowKind < 8 || !w->visible)
-            continue;
-        /*
-         * And never the panel's own window, whatever kind the system
-         * gave it.  Under System 6 it is a desk accessory's, kind
-         * negative, and skipped by the line above; under System 7 the
-         * Finder hosts it and the kind is the Finder's business.  A
-         * press on the panel is a press on the panel, and folder_of
-         * matching its title against a folder somebody happens to have
-         * called "MacMount" is the one way it could become a source.
-         */
-        if ((long)w == MMD_WIN)
-            continue;
-        local->h = (short)(global.h + w->port.portBits.bounds.left);
-        local->v = (short)(global.v + w->port.portBits.bounds.top);
-        r = w->port.portRect;
-        if (local->h >= r.left && local->h < r.right
-            && local->v >= r.top && local->v < r.bottom)
-            return w;
-    }
-    return 0;
-}
+/* The application heap's end and the stack's base, which bound where a
+   caller's A6 can be before anything is read through it. */
+#define kHeapEndAddr      0x0114L
+#define kCurStackBaseAddr 0x0908L
 
 /*
  * The file whose icon contains a point in a folder.
@@ -1440,40 +1385,10 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
     return true;
 }
 
-/* One point, all the way to a name.  Appends to the line being built. */
-
-/*
- * What the pointer is over now, and what the Finder has been clicked on.
- *
- * The presses are the trigger a drag sender would act on: _FindWindow is
- * called on every mouse-down, before the Finder has decided what the
- * click means, and its point is an argument rather than a result — so the
- * patch reads it on the way in and never has to see what came back.
- */
-
 /* ------------------------------------------------------------------ */
-/* Taking the mouse: the part that is not observation                   */
+/* A Finder drag that ends on the panel                                 */
 /* ------------------------------------------------------------------ */
 
-/*
- * Called from the _FindWindow patch, with the point the Finder was about
- * to make sense of, before it has.
- *
- * If the press is on a file, this keeps the mouse until the button comes
- * up, drawing an outline that follows it. That is what a drag sender
- * does, and it is the first thing here that changes what the machine does
- * rather than watching it.
- *
- * What it deliberately does NOT do is stop the Finder. A head patch
- * returns, and the Finder then handles a click whose button is already
- * up — so it treats it as a plain selection. Suppressing that needs the
- * event consumed rather than the trap watched, and that is not this step.
- *
- * The rules it runs under are the patch's, not the panel's: no globals,
- * everything PC-relative, and no assumption about which A5 world is
- * current — which is why the ring is read straight out of the code
- * resource and nothing is passed in.
- */
 /*
  * The drop queue: how deep it is, and where an entry starts.
  *
@@ -1494,26 +1409,6 @@ static Boolean file_at(short vRefNum, long dirID, Point local,
 #define kMMDropBytes  MMD_DROP_BYTES
 #define kMMDropQueue  MMD_MAX_DROPS
 
-/*
- * The pen the marks are drawn with: an XOR frame in `DragPattern`, the
- * pattern the system's own DragGrayRgn draws an outline in, so the mark
- * is the outline a Finder drag already looks like and rubs itself out by
- * being drawn again.
- *
- * It was an inverted 32-pixel block, chosen because a one-pixel frame in
- * black was invisible on the desktop in the emulator's photographs.  On
- * a real Plus the block read as a flickering black square where the
- * icon should have been — the photograph had been answered and the
- * person holding the mouse had not.  DragGrayRgn itself is not usable:
- * it waits for the mouse-up by taking it out of the event queue, and the
- * Finder has to find that event there once we are done.
- */
-static void mark_pen(void)
-{
-    PenPat(&LMGetDragPattern());
-    PenMode(patXor);
-}
-
 static short drops_queued(void)
 {
     return (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
@@ -1526,12 +1421,37 @@ static void set_drops_queued(short n)
 }
 
 /*
+ * A drop written at a given place in the queue, without the depth being
+ * moved: what a drag resolves is written past the depth while the drag
+ * is still going, and the depth moves only once the Finder has let go
+ * over the panel (mmd_idle).  record_drop is the same thing at the depth,
+ * and moving it, which is what the Drag Manager's receiver does.
+ */
+static void put_drop(short at, short vol, long dirID,
+                     const unsigned char *name)
+{
+    unsigned char *e = &MMD_RECV[2 + at * kMMDropBytes];
+    short          len, i;
+
+    set_blob_long(&e[0], MMD_WIN);
+    e[4] = (unsigned char)((vol >> 8) & 0xFF);
+    e[5] = (unsigned char)(vol & 0xFF);
+    set_blob_long(&e[6], dirID);
+    len = (short)name[0];
+    if (len > 38)
+        len = 38;
+    for (i = 0; i <= len; i++)
+        e[10 + i] = (i == 0) ? (unsigned char)len : name[i];
+}
+
+/*
  * A drop, written where the panel will find it.
  *
  * One queue, and two writers: there are two ways a file can be dropped on
- * this panel — the sender below, and the system's own Drag Manager where
- * there is one — and the whole point of them is that the panel cannot
- * tell which happened. Both end here.
+ * this panel — the sender, and the system's own Drag Manager where there
+ * is one — and the whole point of them is that the panel cannot tell
+ * which happened.  This is the Drag Manager's; the sender writes with
+ * put_drop above and moves the depth itself (mmd_idle).
  *
  * It APPENDS, and it drops what will not fit rather than overwriting what
  * is already waiting: the panel reads from the front, so overwriting
@@ -1540,38 +1460,20 @@ static void set_drops_queued(short n)
  * room before it starts, so a full queue here means the check was not
  * made and nothing partial gets through it either.
  *
- * And a drop onto SOMEBODY ELSE'S window is not kept at all.  The sender
- * resolves a drop against the whole window list, because a sender has to
- * work out where the mouse was let go before it can know whether it was
- * over us; the panel then threw away what was not its own.  With a slot
- * that cost nothing.  With a queue it is the difference between a few
- * drags in the Finder filling the six places up and the one drop that
- * was meant for the panel having somewhere to go.
+ * And a drop onto SOMEBODY ELSE'S window is not kept at all: a handler is
+ * registered per window, and a queue entry naming a window that is not
+ * the panel's could only be a file nobody is waiting for.
  */
 static void record_drop(long window, short vol, long dirID,
                         const unsigned char *name)
 {
-    short          n = drops_queued();
-    unsigned char *e;
-    short          len, i;
+    short n = drops_queued();
 
     if (window != MMD_WIN || window == 0)
         return;
     if (n < 0 || n >= kMMDropQueue)
         return;
-    e = &MMD_RECV[2 + n * kMMDropBytes];
-
-    set_blob_long(&e[0], window);
-    e[4] = (unsigned char)((vol >> 8) & 0xFF);
-    e[5] = (unsigned char)(vol & 0xFF);
-    set_blob_long(&e[6], dirID);
-
-    len = (short)name[0];
-    if (len > 38)
-        len = 38;
-    for (i = 0; i <= len; i++)
-        e[10 + i] = (i == 0) ? (unsigned char)len : name[i];
-
+    put_drop(n, vol, dirID, name);
     set_drops_queued((short)(n + 1));
 }
 
@@ -1595,637 +1497,288 @@ static void drop_pop(void)
     set_drops_queued((short)(n - 1));
 }
 
-void mmd_track(long packed);
-
-void mmd_track(long packed)
+/*
+ * The window a global point is in, front to back, by the same test the
+ * real _FindWindow makes: the first visible window whose structure region
+ * holds it.  So "over the panel" means exactly what the Finder would have
+ * been told, title bar and all, and a point where another window covers
+ * the panel is not over it.
+ */
+static WindowPeek window_at(long packed)
 {
-    GrafPtr    save;
-    GrafPort   port;
     WindowPeek w;
-    Point      start, local, at, icon;
+    Point      p;
+
+    p.v = (short)((packed >> 16) & 0xFFFFL);
+    p.h = (short)(packed & 0xFFFFL);
+    for (w = *(WindowPeek *)kWindowListAddr; w != 0;
+         w = (WindowPeek)w->nextWindow) {
+        if (!w->visible || w->strucRgn == 0)
+            continue;
+        if (PtInRgn(p, w->strucRgn))
+            return w;
+    }
+    return 0;
+}
+
+/*
+ * ---- how the Finder drags an icon, and the one drag it does nothing about ----
+ *
+ * Neither Finder this is for calls _DragGrayRgn or _DragTheRgn: neither
+ * trap word appears anywhere in their code.  Each has a routine of its
+ * own with _DragTheRgn's parameters (dragdrop/NOTES.md), and the
+ * pass it makes until the button comes up is the same in both:
+ *
+ *   _GetMouse, and the outline follows it, the offset summing the moves;
+ *   the action procedure: _GetMouse again, then _FindWindow at that
+ *     point, and the target is decided from the answer;
+ *   the button: if it is up, one last _GetMouse, and the routine returns.
+ *
+ * The target is whatever the LAST action procedure decided, and every
+ * answer it can give does something: a Finder window or a folder icon is
+ * a move into it, and a desk accessory's window -- which is what the
+ * panel is under System 6 -- is taken to be the desktop.  There is no
+ * "nothing" among its answers.  The one drag the Finder treats as nothing
+ * is one that ends WHERE IT BEGAN: the target is the window the icons came
+ * out of, the offset is zero, and nothing moves.
+ *
+ * So while the pointer is over the panel, the Finder's three _GetMouse
+ * calls are answered with the point the drag started from.  The outline
+ * goes home and waits there, the action procedure finds the window the
+ * icons are in, and if the button comes up the Finder puts them back
+ * where they were.  Everything else -- every other pass of every other
+ * drag, and every pass of this one that is not over the panel -- reaches
+ * the real trap untouched, which is what makes a drag to the Trash or to
+ * the desktop the Finder's alone.
+ *
+ * ---- recognising the drag ----
+ *
+ * The action procedure's _FindWindow is where it is recognised, by two
+ * things the wrong caller cannot both have.  Its CALL SITE: the twelve
+ * bytes around the trap, which are the same in both Finders and different
+ * at every other _FindWindow in either -- the main event loop pushes D7
+ * rather than D4 and pops into D3, and 6.0.8's one other call pushes A2.
+ * And its FRAME: the drag routine links A6 and the action procedure does
+ * not, so the caller's A6 is the drag routine's frame, whose first
+ * parameter is the action procedure itself -- which must therefore start
+ * just before the call site.  A frame that passes both holds the drag's
+ * start point at A6+22, which is the press the Finder is dragging from.
+ */
+#define kDragAction   8       /* the action procedure, from the frame */
+#define kDragStart    22      /* startPt, global, v then h */
+#define kDragFrame    30      /* everything up to and including the result */
+
+static Boolean finder_drag_call(long ret, long a6)
+{
+    const unsigned char *r = (const unsigned char *)ret;
+    const unsigned char *f = (const unsigned char *)a6;
+    long proc;
+
+    if ((ret & 1L) != 0 || (a6 & 1L) != 0)
+        return false;
+    if (r - 8 < heap_start() || r + 4 > heap_end())
+        return false;
+    if (a6 < *(long *)kHeapEndAddr
+        || a6 + kDragFrame > *(long *)kCurStackBaseAddr)
+        return false;
+    if (blob_long(r - 8) != 0x2F04486FL     /* move.l d4,-(sp); pea 6(sp) */
+        || blob_long(r - 4) != 0x0006A92CL  /* ...; _FindWindow */
+        || blob_long(r) != 0x301F225FL)     /* move.w (sp)+,d0; movea.l (sp)+,a1 */
+        return false;
+    proc = blob_long(f + kDragAction);
+    return (Boolean)(ret - proc > 0L && ret - proc < 0x100L);
+}
+
+/*
+ * Which files the drag is carrying, and whether the panel can take them.
+ *
+ * Asked once per drag, the first time the pointer is over the panel, and
+ * from inside the drag: the Finder is in its own loop until the button
+ * comes up, so the selection read here is the one being dragged and
+ * nothing can change it first.  What is found is written past the
+ * queue's depth and only counted in once the drop is known to have been
+ * on the panel (mmd_idle).
+ *
+ * The files are the SELECTION, because that is what the Finder drags:
+ * the icon pressed on is selected by the press itself, and the drag
+ * carries every selected icon in that window.  So the pressed icon is
+ * found from the drag's own start point -- the Finder's number, not one
+ * this code sampled -- and it must read as selected, which an icon the
+ * drag is not carrying cannot.  Then the walk out from it collects the
+ * others.
+ *
+ * WHOLE OR NOTHING, and nothing is a drag the Finder puts back where it
+ * was.  It refuses when the press was not in a Finder window, when the
+ * window pairs with no folder, when the pressed icon is not a selected
+ * item of it, when the record walk saw fewer items than the folder holds
+ * (it could have missed a selected one), when a name it read is not a
+ * visible file the File Manager will own to in that folder -- a folder
+ * in the selection, for one -- and when the queue has not got room for
+ * all of them.  Each of those is an answer that could otherwise have
+ * been partly or wholly some other file, and a refused drop costs the
+ * user a second try where a wrong one costs them a row they did not ask
+ * for.
+ */
+static void resolve_drag(void)
+{
+    WindowPeek w;
+    Point      start, local, icon;
     unsigned char name[40];
-    Rect       r;
-    Rect       mark[MMD_MAX_DROPS];
     const unsigned char *carry[MMD_MAX_DROPS + 1];
-    short      nMark = 1, nCarry = 0, k;
-    long       dirID = 0;
-    short      vol = 0;
-    long       guard;
-    Boolean    started = false, seen = false;
-    short      baseH = 0, baseV = 0;
+    const unsigned char *rec0;
+    short      n, nSeen = 0, k, base, vol = 0;
+    long       dirID;
 
-    /*
-     * The button first, and before anything expensive.
-     *
-     * A run without this guard counted 10747 drags: _FindWindow is called
-     * by event loops that are not handling a press at all — the panel's
-     * own among them — so a press point arrives constantly with the
-     * button up, and every one of them resolved to a file and was
-     * recorded as a drag from a point to the same point.  The trap is not
-     * the event; the button is what says this one is.
-     *
-     * StillDown rather than the MBState byte, which is what this read
-     * first because it is one instruction and works on System 6.  On
-     * System 7 it does not: the gate spun 62675 times against a frozen
-     * byte, never saw the button come up, and held the machine for the
-     * whole tick bound on the first press anywhere — and since
-     * MMD_REFUSED is only cleared by SEEING the button up, one refusal
-     * then disabled the sender for the rest of the session.  Pumping the
-     * Event Manager with EventAvail did not fix it either.  StillDown
-     * asks what a tracking loop actually wants — has a mouse-up turned up
-     * in the event queue — and does not depend on a byte being refreshed
-     * by somebody who is not running.
-     */
-    if (!StillDown()) {
-        /*
-         * The button is already up, which is two different things.
-         *
-         * Nearly always it is an event loop calling _FindWindow with
-         * nothing happening — thousands of those, and the gate above is
-         * here because of them.  But it is ALSO what a quick click looks
-         * like: the mouse-up reaches the event queue before the Finder
-         * gets round to asking which window the mouse-down was in, and
-         * StillDown answers about the queue rather than about the
-         * switch.  Then the press vanishes here, silently, without even
-         * reaching the counter — which is what it did, and why the
-         * calibration would sometimes never see a click at all and the
-         * drag that followed carried one file.
-         *
-         * MBTicks is the tick the button last went DOWN, so it tells
-         * the two apart.  A press that young is a real one, and a real
-         * press with the button already up is a click — which is exactly
-         * what the path at the bottom of this function records.  Doing
-         * it here as well costs a long read and closes the window the
-         * gate was leaving open.
-         *
-         * The same press arrives about eight times over, all with the
-         * same point, so recording it repeatedly is recording it once.
-         */
-        long mb    = *(long *)kMBTicksAddr;
-        long since = (long)TickCount() - mb;
-
-        /*
-         * ...and not a press this sender has already made a drag out of.
-         * The Finder is handed that press back and asks about it again,
-         * with the button up and `MBTicks` just as young, which is this
-         * gate's own description of a click.  The GESTURE is what tells
-         * them apart: `MBTicks` is the tick the button last went down, so
-         * it is the same across every look at one press and cannot be the
-         * same for the next, which needs a button-down of its own.
-         *
-         * The point will not do it, and that is measured rather than
-         * assumed — the same thing `MMD_REFUSED` found out one screen
-         * above.  Those looks carry the pointer's CURRENT position: it is
-         * put back to the press before we return, and the emulator then
-         * walks it toward where the mouse really is, so the asks arrive a
-         * few pixels apart and every one of them is still inside the same
-         * 32-pixel icon.  A comparison against the press point let one
-         * through, and one is enough.
-         */
-        (void)since;
-        (void)mb;
-        MMD_STEP = 94;
-        MMD_REFUSED = 0;                 /* the gesture is over */
-        return;
-    }
-
-    /*
-     * A press already refused is not reconsidered until the button comes
-     * up.
-     *
-     * _FindWindow is called about eight times for one press — and the
-     * Finder's OWN drag, which takes over after we decline, calls it
-     * again on every pass with the pointer's current position. Each of
-     * those used to walk the folder afresh looking for an icon that is
-     * not there. Measured on an item the Finder had auto-placed, which is
-     * the case that always fails: eight refusals at seven File Manager
-     * calls each, 56 calls to decline one gesture, and every one of them
-     * while the Finder is trying to drag the icon itself.
-     *
-     * Remembering the POINT was the first attempt and it does not work,
-     * because those calls carry different points — the pointer is moving.
-     * What is the same across them is the gesture, so that is what is
-     * remembered.
-     */
-    /*
-     * Refuse only the press that was actually refused.
-     *
-     * The flag alone was wrong, and System 7 is where it showed. It is
-     * set by any press outside a Finder window — a click on the Apple
-     * menu will do it — and cleared only by SEEING the button up. System
-     * 6 calls _FindWindow about eight times per press, so a button-up is
-     * always observed in between and the flag never survives; System 7
-     * calls it far fewer times, so the flag lived on into the NEXT press
-     * and refused it. Measured as mb=2: two presses ever considered in a
-     * whole session, and every drag silently declined.
-     *
-     * So the point is remembered as well, and a press somewhere else is
-     * reconsidered whatever the flag says. The two together are what is
-     * wanted: the same press is refused once and cheaply — _FindWindow
-     * asks repeatedly with the same point — and a different press is
-     * always a fresh question.
-     */
-    if (packed != blob_long(MMD_REFUSED_PT))
-        MMD_REFUSED = 0;
-
-    if (MMD_REFUSED) {
-        MMD_STEP = 90;
-        return;
-    }
-
-    /*
-     * Is the press even in a Finder window? Asked FIRST, before the gate
-     * and before anything is drawn.
-     *
-     * It costs no File Manager calls — a walk of the window list — and
-     * without it the gate is entered for every press anywhere, including
-     * one on the menu bar. Measured on System 7: a click on the Apple
-     * menu at 14,10 entered the gate and spun there for the whole
-     * twenty-tick-bound, with MMD_BUSY blocking everything that followed,
-     * so the drag that came next was never seen at all.
-     *
-     * System 6 hid this, because there the button state keeps updating
-     * while we hold and the gate exited at once. Being cheap to check is
-     * not a reason to check it late.
-     */
-    start.v = (short)((packed >> 16) & 0xFFFFL);
-    start.h = (short)(packed & 0xFFFFL);
-    MMD_SEQ = (short)(MMD_SEQ + 1);
-    MMD_STEP = 1;
-    w = finder_window(start, &local);
-    if (w == 0) {
-        MMD_STEP = 91;
-        MMD_REFUSED = 1;
-        set_blob_long(MMD_REFUSED_PT, packed);
-        return;
-    }
-
-    /*
-     * Here rather than at entry, and the flood is why: `_FindWindow` is
-     * called thousands of times by event loops that are handling no press
-     * at all, and the room those calls report is somebody else's
-     * arithmetic.  A press inside a Finder window is the gesture this
-     * code spends stack on, so it is the one worth a number.
-     */
+    MMD_STATE = 2;                      /* refused, unless all of it holds */
+    MMD_PEND = 0;
     stk_note();
 
-    /*
-     * One loop, two jobs, and the order of them is the whole point.
-     *
-     * A press is not a drag until it moves, and nothing is looked up
-     * until it has. Everything below walks the folder with PBGetCatInfo,
-     * once per item — done on the press, that is up to forty File Manager
-     * calls before the Finder is allowed to see an ordinary click, on a
-     * Macintosh Plus, possibly off a floppy. So the loop waits first and
-     * commits second, and a click that never moves costs one comparison.
-     *
-     * It was written as two loops first — a gate and then a tracker —
-     * and that was 1875 bytes against 1889 for this one. So the merge
-     * COST fourteen bytes rather than saving them, and is kept for the
-     * shape rather than the size: one loop, one mouse read, one button
-     * check, one place where the decision is made. Fourteen bytes is
-     * noise; two loops drifting apart is not.
-     *
-     * The mouse is read from low memory throughout rather than through
-     * GetMouse, which needs a port and answers in its coordinates. This
-     * one is global and needs nothing.
-     *
-     * Three pixels of slack, because a hand on a real mouse does not hold
-     * still. The tick bound is the same as before: a button that never
-     * comes up must not be a machine that never comes back.
-     */
-    MMD_STEP = 2;
-    guard = (long)TickCount();
-    for (;;) {
-        short nowH, nowV, dh, dv;
-        EventRecord evt;
-
-        /*
-         * EventAvail brings the mouse position up to date without
-         * REMOVING the event, which still belongs to the Finder — we may
-         * decline this press, and it has to find it there.
-         */
-        (void)EventAvail(everyEvent, &evt);
-
-        if (!StillDown() || (long)TickCount() - guard >= 600L) {
-            /*
-             * Let go -- and the drop is where the pointer IS, not where
-             * the mark was last moved to.  Between the two sits the
-             * folder walk and, the first time, a sweep of the heap: on
-             * an emulated System 7.0.1 that ran past the button coming
-             * up, so `at` still held the point the mark was drawn at,
-             * three pixels from the press, and the drop resolved to the
-             * Finder's own window and was thrown away.  The marks are
-             * erased at their own rectangles, so moving `at` costs
-             * nothing there; before the port is ours GetMouse answers
-             * in somebody else's coordinates, so it is only read once
-             * the drag has started.
-             */
-            if (started)
-                GetMouse(&at);
-            break;
-        }
-
-        /*
-         * GetMouse, not a low-memory read.
-         *
-         * This loop used GetMouse when it first worked, and the raw read
-         * came in with the size reduction — cheaper, one fewer trap, and
-         * it made no difference on System 6. On System 7 it makes all the
-         * difference: the low-memory position does not advance while a
-         * trap patch holds the CPU, and the loop spun 62675 times against
-         * a frozen 20,40.
-         *
-         * That it is our fault and not the harness's was settled by
-         * dragging on the bare desktop with no cdev installed at all: the
-         * Finder's own rubber-band rectangle follows the pointer, so the
-         * motion reaches the machine and only our way of asking missed
-         * it.
-         *
-         * GetMouse answers in the CURRENT port's coordinates. Before the
-         * drag starts that is somebody else's port and the numbers are
-         * relative to it — which does not matter, because all the gate
-         * wants is whether they CHANGED. Once we have our own port the
-         * same call gives screen coordinates.
-         */
-        {
-            Point gm;
-
-            GetMouse(&gm);
-            nowH = gm.h;
-            nowV = gm.v;
-        }
-
-        if (!started) {
-            /*
-             * Against the FIRST reading rather than against the press
-             * point: GetMouse is in the current port's coordinates and
-             * the press point is global, so the two are not comparable
-             * until we own the port. What is comparable is one GetMouse
-             * against another.
-             */
-            if (!seen) {
-                seen  = true;
-                baseH = nowH;
-                baseV = nowV;
-            }
-            dh = (short)(nowH - baseH);
-            dv = (short)(nowV - baseV);
-            if (dh < 0)
-                dh = (short)-dh;
-            if (dv < 0)
-                dv = (short)-dv;
-            if (dh <= 3 && dv <= 3)
-                continue;                 /* still a click, so far */
-
-            /*
-             * Is this even in a Finder window?  Asked BEFORE anything is
-             * drawn, because it costs no File Manager calls at all — it
-             * is a walk of the window list — and because drawing first
-             * meant a mark flashed for every press that moved ANYWHERE:
-             * on the desktop, in another application's window, on our own
-             * panel.  The draw-first order below is about the FOLDER
-             * WALK, which does reach the disk; it was never about this.
-             */
-            /*
-             * It has moved.  Take the screen FIRST and find out what is
-             * being carried second, and that order is deliberate.
-             *
-             * Identifying the file is a walk of the folder, one
-             * PBGetCatInfo per item until the icon under the press is
-             * found — measured at six calls here, bounded by the item
-             * count.  Done before drawing, that walk sits between the
-             * user moving the mouse and anything appearing, which is
-             * exactly where a pause is felt.  Done after, the mark is
-             * already following the pointer while it happens.
-             *
-             * The cost of the order is a mark that flashes and vanishes
-             * when the press was not on a file at all.  That is the rare
-             * case and the cheap one to be wrong in.
-             *
-             * A port of our own over the whole screen, rather than the
-             * Window Manager's: the Window Manager port was the obvious
-             * choice — a drag is the one thing not confined to anybody's
-             * window — and it drew nothing a photograph could find,
-             * because its visRgn is the GRAY REGION, the desktop with
-             * every window cut out.
-             */
-            MMD_STEP = 3;
-            GetPort(&save);
-            OpenPort(&port);
-            SetPort(&port);
-            mark_pen();
-
-            /* Now that the port is ours, GetMouse is in screen
-               coordinates and the mark can start where the pointer
-               actually is. */
-            GetMouse(&at);
-            SetRect(&r, (short)(at.h - kIconSize / 2),
-                    (short)(at.v - kIconSize / 2),
-                    (short)(at.h + kIconSize / 2),
-                    (short)(at.v + kIconSize / 2));
-            FrameRect(&r);
-
-            MMD_ENABLE = 0;
-            DG_NOTE(1);
-            dirID = folder_of(w, &vol);
-            if (dirID == 0) {
-                /*
-                 * The window pairs with nothing, which is what a folder
-                 * window does when its volume was read before this code
-                 * existed.  Ask the ICON instead — its own record says
-                 * which folder it is in, and the window's title is what
-                 * checks the answer (`folder_from_record`).
-                 *
-                 * Here rather than first because it costs a sweep of the
-                 * heap and the pairing costs a table lookup: this is the
-                 * expensive answer to a question the cheap one usually
-                 * has.
-                 */
-                dirID = folder_from_record(w, local, &vol);
-                DG(9, (short)(dirID != 0 ? 1 : 0));
-            }
-            /*
-             * No calibration here: file_at asks for one itself, once,
-             * and only after the catalog has failed to answer.  Two
-             * sweeps of the heap for one press, with the Finder stopped
-             * behind them, is what this used to cost.
-             */
-            if (dirID == 0 || !file_at(vol, dirID, local, name, &icon)) {
-                /* Which of the two it was, because they are different
-                   defects and the log could not tell them apart: 96 is
-                   the window never paired to a folder, 97 is a folder
-                   with nothing under the pointer in it. */
-                MMD_STEP = (short)((dirID == 0) ? 96 : 97);
-                /* Not on a file: rub the mark out and give the click
-                   back to the Finder, which is what it was. */
-                FrameRect(&r);
-                SetPort(save);
-                ClosePort(&port);
-                MMD_REFUSED = 1;
-                set_blob_long(MMD_REFUSED_PT, packed);
-                MMD_ENABLE = 1;
-                return;
-            }
-
-            /*
-             * And how many files this gesture carries, which is the
-             * Finder's own rule: an icon that is already part of the
-             * selection drags the whole of it, and one that is not
-             * drags itself.
-             *
-             * Everything here can decline, and declining means one
-             * file — the drag this sender has always made.  It declines
-             * when the flag has not been calibrated, when the pressed
-             * item's record cannot be found, when the record walk did
-             * not see as many items as the folder holds, and when a
-             * name it read is not one the File Manager will own to.
-             */
-            MMD_STEP = 4;
-
-            /*
-             * Now the file is known, the mark moves onto its ICON, the
-             * way the Finder's own outline starts over the icon rather
-             * than around the pointer.  `icon` is the icon's corner in
-             * the window's coordinates and `local` the press in the
-             * same ones, so their difference is where the icon sits
-             * from the pointer, and `at` is where the pointer is now.
-             */
-            FrameRect(&r);
-            SetRect(&r, 0, 0, kIconSize, kIconSize);
-            OffsetRect(&r, (short)(at.h + icon.h - local.h),
-                       (short)(at.v + icon.v - local.v));
-            FrameRect(&r);
-            mark[0] = r;
-            {
-                const unsigned char *rec0 = sel_record(name, icon);
-
-                if (rec0 != 0 && sel_is_set(rec0)) {
-                    short nSeen = 0;
-
-                    nCarry = carry_records(rec0, &w->port.portRect, carry,
-                                           MMD_MAX_DROPS, &nSeen);
-                    if (nCarry > MMD_MAX_DROPS)
-                        nCarry = -1;      /* more than the list can hold */
-                    else if (nSeen != visible_count(vol, dirID))
-                        nCarry = 0;       /* the walk missed some: one file */
-                }
-            }
-
-            /*
-             * A mark per icon, keeping the shape the icons have on the
-             * screen: the group moves rigidly with the pointer, which is
-             * what the Finder does and what says which files are coming.
-             */
-            if (nCarry > 1) {
-                Point p0, pn;
-
-                sel_record_pos(carry[0], &p0);
-                for (k = 1; k < nCarry && nMark < MMD_MAX_DROPS; k++) {
-                    sel_record_pos(carry[k], &pn);
-                    mark[nMark] = r;
-                    OffsetRect(&mark[nMark], (short)(pn.h - p0.h),
-                               (short)(pn.v - p0.v));
-                    FrameRect(&mark[nMark]);
-                    nMark = (short)(nMark + 1);
-                }
-            }
-            started = true;
-            continue;
-        }
-
-        if (nowH == at.h && nowV == at.v)
-            continue;
-        /*
-         * Moved, so the marks follow — on the tick, because the tick is
-         * the vertical retrace.  Taken off and put back at an arbitrary
-         * moment, a mark is missing whenever the beam passes it between
-         * the two, and on a real Plus that is a flicker: one move in
-         * several, for a 32-line mark against a 342-line screen.  Started
-         * as the tick turns over, both halves are done while the beam is
-         * still at the top.  An emulator redraws its window from memory
-         * when it likes, so no run of one can show this either way.
-         *
-         * All of them come off before any goes back on: two marks that
-         * overlap would otherwise be drawn and undrawn in an order that
-         * leaves a hole in one of them.
-         */
-        {
-            long tick = (long)TickCount();
-
-            while ((long)TickCount() == tick)
-                ;
-        }
-        for (k = 0; k < nMark; k++)
-            FrameRect(&mark[k]);
-        for (k = 0; k < nMark; k++)
-            OffsetRect(&mark[k], (short)(nowH - at.h), (short)(nowV - at.v));
-        at.h = nowH;
-        at.v = nowV;
-        for (k = 0; k < nMark; k++)
-            FrameRect(&mark[k]);
+    w = window_at(MMD_START);
+    if (w == 0 || w->windowKind < 8 || (long)w == MMD_WIN) {
+        MMD_STEP = 91;                  /* not pressed in a Finder window */
+        return;
     }
-
-
-
-    if (!started) {
-        /*
-         * A click, and nothing to undo — but not nothing to learn.  The
-         * point and the shift key go to the panel's next null event,
-         * which has the time to work out which icon it was and what the
-         * Finder will have done with it (sel_click).
-         */
-        MMD_STEP = 92;
+    start.v = (short)((MMD_START >> 16) & 0xFFFFL);
+    start.h = (short)(MMD_START & 0xFFFFL);
+    local.h = (short)(start.h + w->port.portBits.bounds.left);
+    local.v = (short)(start.v + w->port.portBits.bounds.top);
+    if (!PtInRect(local, &w->port.portRect)) {
+        MMD_STEP = 91;
         return;
     }
 
-    for (k = 0; k < nMark; k++)
-        FrameRect(&mark[k]);
-    SetPort(save);
-    ClosePort(&port);
-
-    /*
-     * And the pointer goes back where the press was, in the two places
-     * the Toolbox reads it from.
-     *
-     * Because the Finder gets the press after we let go of it — a head
-     * patch returns, and the click is still the Finder's to handle.  It
-     * finds the icon, starts its own drag, asks where the mouse is now,
-     * and is told the far side of the screen: so it MOVES the file, out
-     * of its folder and onto the desktop, which is what a drag ending
-     * over a window it does not own means to it.  Measured on System
-     * 4.1: three items in the window before the gesture and one after.
-     *
-     * It never showed before because the run that exercised this pressed
-     * on an icon the panel was covering, and a press in a system window
-     * is one the Finder does not act on at all.  A user whose Finder
-     * window is in front — the ordinary way to have one — was losing the
-     * file's place.
-     *
-     * Putting the position back makes the Finder's drag a drag of no
-     * distance, which it treats as the plain click the comment above has
-     * always said it treats it as.  The cursor follows, so the icons
-     * appear to fly back, which is exactly what a refused drag looks
-     * like anywhere else on this machine.  The next movement of a real
-     * mouse corrects both.
-     */
-    *(long *)kMouseAddr   = packed;      /* RawMouse, what the cursor follows */
-    *(long *)kMouseCooked = packed;      /* Mouse, what GetMouse answers with */
-
-    /*
-     * The receiving half: what the drop landed ON, and enough about what
-     * was carried to open it.
-     *
-     * Any window, not only the Finder's — which is the point. A drop onto
-     * this panel's own window is the thing a control panel would want a
-     * Drag Manager for, and on System 6 there is no Drag Manager to
-     * register a receive handler with. So the sender that has been
-     * holding the mouse simply looks at where it let go.
-     *
-     * The WINDOW is recorded, not its title. Whoever reads this has the
-     * window list and can get a title if it wants one, and a panel asking
-     * "was that dropped on ME" wants a pointer comparison rather than a
-     * string. Volume and folder go in beside the name, because a name on
-     * its own can be looked at and not opened.
-     */
-    {
-        WindowPeek dw;
-        Point      dl;
-
-        for (dw = *(WindowPeek *)kWindowListAddr; dw != 0;
-             dw = (WindowPeek)dw->nextWindow) {
-            Rect wr;
-
-            if (!dw->visible)
-                continue;
-            dl.h = (short)(at.h + dw->port.portBits.bounds.left);
-            dl.v = (short)(at.v + dw->port.portBits.bounds.top);
-            wr = dw->port.portRect;
-            if (dl.h >= wr.left && dl.h < wr.right
-                && dl.v >= wr.top && dl.v < wr.bottom)
-                break;
-        }
-
+    /* The File Manager calls below are the panel's, not the Finder's, and
+       do not belong in the ring the _HFSDispatch patch keeps. */
+    MMD_ENABLE = 0;
+    DG_NOTE(1);
+    dirID = folder_of(w, &vol);
+    if (dirID == 0) {
         /*
-         * Whole, or one, or none.
-         *
-         * `none` is the selection being larger than the panel could ever
-         * hold: the same answer the Drag Manager half gives, because the
-         * extra files could not have been loaded whatever the list
-         * looked like, and half a gesture arriving is worse than none.
-         *
-         * `one` is every other way this can decline, and it is the drag
-         * the sender has always made.  A name read out of the Finder's
-         * heap that the File Manager will not own to takes the whole
-         * gesture back to it — the queue is put back where it started
-         * first, so nothing partial gets through.
+         * The window pairs with nothing, which is what a folder window
+         * does when its volume was read before this code existed.  Ask
+         * the ICON instead -- its own record says which folder it is in,
+         * and the window's title is what checks the answer.
          */
-        MMD_STEP  = 5;
-        MMD_LASTN = (short)(nCarry + 1);
-        /* Which window the drop was recorded FOR, and the folder it was
-           recorded with: a drop against a window the panel never asks
-           about is a gesture that vanishes, and it looks exactly like a
-           press that was never answered. */
-        DG(10, (short)((long)dw == MMD_WIN ? 1 : 0));
-        DG(12, (short)(dirID & 0xFFFFL));
-        DG(13, vol);
-        if (nCarry > 1) {
-            short   before = drops_queued();
-            Boolean ok = (Boolean)(nCarry <= (short)(kMMDropQueue - before));
-
-            for (k = 0; k < nCarry && ok; k++) {
-                unsigned char nm[36];
-
-                if (!sel_name_of(carry[k], vol, dirID, nm))
-                    ok = false;
-                else
-                    record_drop((long)dw, vol, dirID, nm);
-            }
-            if (!ok) {
-                set_drops_queued(before);
-                record_drop((long)dw, vol, dirID, name);
-            }
-        } else if (nCarry == 0) {
-            record_drop((long)dw, vol, dirID, name);
-        }
+        dirID = folder_from_record(w, local, &vol);
+        DG(9, (short)(dirID != 0 ? 1 : 0));
+    }
+    DG(12, (short)(dirID & 0xFFFFL));
+    DG(13, vol);
+    if (dirID == 0 || !file_at(vol, dirID, local, name, &icon)) {
+        /* 96 is the window never paired to a folder, 97 a folder with
+           nothing under the press in it. */
+        MMD_STEP = (short)((dirID == 0) ? 96 : 97);
+        goto out;
     }
 
-    /*
-     * And the press is SPENT.  A press that has been a drag is not also a
-     * click, and the drag is the only thing on the machine that knows it:
-     * it puts the gesture's tick where both the gate at the top of this
-     * function and the panel's idle will see it, so the looks which
-     * arrive afterwards — there are about eight, and the Finder asks
-     * again about the press we handed back to it — are refused as the
-     * same gesture.
-     *
-     * **What the Finder does with that press is not what it looks like.**
-     * It treats it as a click on the icon that was under the pointer, and
-     * it does NOT make that icon the selection.  Photographed on System
-     * 6.0.8 the instant after a two-file drop: both icons still inverted,
-     * three items still in the window.  So the moment such a click makes
-     * says one item is selected to a heap that says two are, and it is
-     * weighed and believed.  Every candidate offset dies with it.
-     *
-     * What that costs is not the `selok 1` then `selok 0` in the log.  An
-     * emptied candidate set turns the offset calibration back on, and a
-     * calibration whose pending click landed in another window has no
-     * icon to check itself against: measured, it settled on `-328`, which
-     * is not a position at all.  Every drag after that was refused for
-     * want of an icon under the pointer, so the FINDER took the next one,
-     * and the third image left its folder — the file-moving defect
-     * `NOTES.md` records putting the pointer back to prevent,
-     * arriving by a second route.
-     *
-     * The tick is all that is written down, and `mmd_idle` does the
-     * dropping: a click already pending is refused there by the same
-     * comparison, and one made afterwards is refused by the gate above.
-     * Recording the gesture in one place and asking about it in the two
-     * places a press can arrive is what keeps them from disagreeing.
-     */
-    MMD_DRAGMB = *(long *)kMBTicksAddr;
+    rec0 = sel_record(name, icon);
+    if (rec0 == 0 || !sel_is_set(rec0)) {
+        MMD_STEP = 98;                  /* not an icon the drag is carrying */
+        goto out;
+    }
+    n = carry_records(rec0, &w->port.portRect, carry, MMD_MAX_DROPS, &nSeen);
+    base = drops_queued();
+    if (n > MMD_MAX_DROPS || n > (short)(kMMDropQueue - base)) {
+        MMD_STEP = 99;                  /* more than the list can take */
+        goto out;
+    }
+    if (nSeen != visible_count(vol, dirID)) {
+        MMD_STEP = 89;                  /* the walk may have missed one */
+        goto out;
+    }
+    for (k = 0; k < n; k++) {
+        unsigned char nm[36];
 
+        if (!sel_name_of(carry[k], vol, dirID, nm)) {
+            MMD_STEP = 88;
+            goto out;
+        }
+        put_drop((short)(base + k), vol, dirID, nm);
+    }
+    MMD_PEND = n;
+    MMD_PENDAT = base;
+    MMD_STATE = 1;
+    MMD_STEP = 4;
+out:
     MMD_ENABLE = 1;
+}
+
+/*
+ * Called from the _FindWindow patch with the point, the caller's return
+ * address and the caller's A6.  Watches; never changes the answer.
+ *
+ * Nearly every call is somebody else's and leaves at the first test.  A
+ * call from the Finder's drag action procedure records the drag, if it
+ * is a new one, and whether the _GetMouse just before it -- the action
+ * procedure's own -- was answered.  That second thing is what says the
+ * Finder's target, should the button come up now, is the window the
+ * icons came from: the drop is ours only if it is.
+ */
+void mmd_look(long packed, long ret, long a6);
+
+void mmd_look(long packed, long ret, long a6)
+{
+    const unsigned char *f = (const unsigned char *)a6;
+    long mb;
+
+    if (!finder_drag_call(ret, a6))
+        return;
+    mb = *(long *)kMBTicksAddr;
+    if (a6 != MMD_DRAGFP || mb != MMD_GEST
+        || blob_long(f + 4) != MMD_DRAGRET) {
+        MMD_DRAGRET = blob_long(f + 4);
+        MMD_START   = blob_long(f + kDragStart);
+        MMD_GEST    = mb;
+        MMD_STATE   = 0;
+        MMD_PEND    = 0;
+        MMD_FAKED   = 0;
+        MMD_OVER    = 0;
+        MMD_SEQ     = (short)(MMD_SEQ + 1);
+        MMD_STEP    = 1;
+        MMD_DRAGFP  = a6;               /* last: it is what arms _GetMouse */
+    }
+    MMD_ACT = (short)(MMD_FAKED != 0 && packed == MMD_START);
+}
+
+/*
+ * Called from the _GetMouse patch, only when the caller's A6 is the frame
+ * mmd_look recorded.  Answers 1 having written the point, or 0 to let the
+ * real trap answer.
+ *
+ * The frame is checked again here, and against what it held when it was
+ * recorded: a frame address is reused by the next routine called from the
+ * same depth, and its return slot and the gesture's tick are not.  Then
+ * the one question: is the pointer over the panel?  If it is, the drag's
+ * start point, in the caller's port.
+ *
+ * The Finder's last _GetMouse in a drag is made after the button is up,
+ * so MMD_OVER is left saying where the release was.
+ */
+long mmd_answer(Point *pt, long a6);
+
+long mmd_answer(Point *pt, long a6)
+{
+    const unsigned char *f = (const unsigned char *)a6;
+    GrafPtr port;
+    Boolean over;
+
+    if (*(long *)kMBTicksAddr != MMD_GEST || blob_long(f + 4) != MMD_DRAGRET)
+        return 0;
+    over = (Boolean)((long)window_at(*(long *)kMouseCooked) == MMD_WIN
+                     && MMD_WIN != 0);
+    MMD_OVER = over;
+    MMD_FAKED = over;
+    if (!over)
+        return 0;
+    if (MMD_STATE == 0)
+        resolve_drag();
+    DGINC(11);
+
+    GetPort(&port);
+    pt->v = (short)(((MMD_START >> 16) & 0xFFFFL)
+                    + port->portBits.bounds.top);
+    pt->h = (short)((MMD_START & 0xFFFFL) + port->portBits.bounds.left);
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2255,8 +1808,9 @@ void mmd_track(long packed)
  * not a fixed field and a fixed offset would be a fiction.
  *
  * This runs ONCE, when the panel opens, and its results go in the same
- * table the patch writes. Nothing on the drag path calls it, which is
- * what keeps a drag at zero File Manager calls.
+ * table the patch writes. Nothing a drag does calls it: a pairing that
+ * is not in the table by then is looked for once, in folder_of, and then
+ * asked of the icon.
  */
 #define kDeepBytes  256
 
@@ -2777,6 +2331,37 @@ void mmd_idle(void)
     WindowPeek w;
     short      vol = 0;
     long       dir = 0;
+
+    /*
+     * A Finder drag that ended on the panel: what it carried was written
+     * past the queue's depth while it was going (resolve_drag), and it is
+     * counted in here, or thrown away.
+     *
+     * Here, at a null event, because this cannot run inside the drag:
+     * the Finder's drag loop calls nothing that would hand a desk
+     * accessory a null event -- its traps are _GetMouse, the region
+     * calls that draw the outline, and _WaitMouseUp (dragdrop/NOTES.md)
+     * -- so by the time this runs, the button has come up.
+     *
+     * Counted in only if BOTH ends agree it was ours.  MMD_ACT says the
+     * Finder's last target was the one this code gave it, the window the
+     * icons came from, so the Finder is putting them back and not moving
+     * them anywhere.  MMD_OVER says the pointer was over the panel when
+     * the button came up -- the Finder's last _GetMouse is made after the
+     * release.  The two can disagree only for a pointer that crossed the
+     * panel's edge in the last pass, and either way that is a drop the
+     * panel does not take: the Finder has either moved the files
+     * somewhere, or put them back with the pointer not on the panel.
+     */
+    if (MMD_PEND > 0) {
+        DG(10, (short)(MMD_ACT * 10 + MMD_OVER));
+        if (MMD_ACT && MMD_OVER && drops_queued() == MMD_PENDAT) {
+            set_drops_queued((short)(MMD_PENDAT + MMD_PEND));
+            MMD_LASTN = MMD_PEND;
+            MMD_STEP = 5;
+        }
+        MMD_PEND = 0;
+    }
 
     /* The front window is the only one worth a diagnostic and it is the
        first this loop reaches, so the flag is set once and cleared after
