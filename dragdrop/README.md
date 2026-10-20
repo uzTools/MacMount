@@ -31,8 +31,8 @@ file.
   7.6.1**, which is the only physical Macintosh this library has met.
 - **The sender**, with no Drag Manager: emulated System 4.1 and 6.0.8 on
   a Macintosh Plus, one file and several in one gesture, out of a disk's
-  window, out of a folder's, and off the desktop. **Never on real
-  hardware.**
+  window, out of a folder's, and off the desktop; and 6.0.8 under
+  MultiFinder, below. **Never on real hardware.**
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -60,6 +60,21 @@ take nothing, and the Load button is the way in — or Apple's Drag and
 Drop extension, which brings the receiver. Finders 5.1 to 5.3 (System 3)
 match the call site but drag through the ROM; they are below any System
 this runs on and nothing has been run on them.
+
+**MultiFinder is supported**, and has been run on one System: 6.0.8, at
+4 MB and at 1 MB, with the program's window in the DA Handler's layer,
+which is where a desk accessory chosen from the Apple menu opens. Two
+things are different under it and both are measured
+(`dragdrop/NOTES.md`): MultiFinder takes a patch made with
+`SetTrapAddress` out of the table whenever the layer that made it is
+switched out, so the two patches are written into the trap table
+directly, on every system; and each layer has its own window list, so
+the program's window is found from the Finder's drag by its `visRgn`
+rather than in the list. A desk accessory opened with Option held goes
+into the Finder's layer instead; MacMount's panel cannot get its memory
+there and refuses to open, so the sender has never run in that
+arrangement. MultiFinder on System 5 and on 6.0 to 6.0.7 has not been
+run.
 
 **A drop is taken only from an HFS volume.** On an MFS volume the sender
 refuses, in a window and on the desktop alike: it believes a name because

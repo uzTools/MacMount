@@ -29,6 +29,14 @@ can be seen.
 intact, which --data cannot do. That is how the control panel gets into the
 System Folder: a cdev is nothing but resources, so a data-fork copy of one
 is an empty file.
+
+--keep NAME leaves one more file of the stock System Folder in place when
+it is stripped. MultiFinder is the reason it exists: the stock 6.0.8 disk's
+boot blocks already name it as the startup program (bbHelloName, offset
+0x5A), and what made every other run here a plain-Finder run is that the
+strip deleted the file, so the System found no MultiFinder and started the
+Finder alone. `--keep MultiFinder --keep "DA Handler"` is the whole of what
+booting under MultiFinder takes; `--startup` checks the boot blocks agree.
 """
 import argparse
 import os
@@ -43,6 +51,7 @@ import guard                                                # noqa: E402,F401
 BOOT_SHELL_OFFSET = 0x1A          # Str15, normally "Finder"
 SYS_FOLDER = "System Folder"      # where the ROM looks for the shell
 BOOT_SHELL_FIELD = 16             # length byte + 15
+BOOT_HELLO_OFFSET = 0x5A          # Str15, the startup program: "MultiFinder"
 
 
 def hfs(*args):
@@ -68,6 +77,14 @@ def set_boot_shell(path, name):
 
 
 KEEP = {"System", "Finder"}       # everything else in the System Folder goes
+
+
+def boot_hello(path):
+    """The startup program the boot blocks name, as a string."""
+    with open(path, "rb") as f:
+        f.seek(BOOT_HELLO_OFFSET)
+        field = f.read(BOOT_SHELL_FIELD)
+    return field[1:1 + min(field[0], BOOT_SHELL_FIELD - 1)].decode("mac_roman")
 
 
 def hdir_entries(path):
@@ -109,7 +126,7 @@ def remove_tree(path):
             subprocess.run(["hdel", child], capture_output=True)
 
 
-def strip_system_folder():
+def strip_system_folder(keep=KEEP):
     """Leave the System Folder holding only System and Finder.
 
     On a 4 MB machine this is tidiness.  On the 1 MB floor target it is the
@@ -124,7 +141,7 @@ def strip_system_folder():
     buy nothing but the appearance of tidiness.
     """
     for name, is_folder in hdir_entries(":" + SYS_FOLDER):
-        if name in KEEP:
+        if name in keep:
             continue
         child = ":%s:%s" % (SYS_FOLDER, name)
         if is_folder:
@@ -134,7 +151,7 @@ def strip_system_folder():
             subprocess.run(["hdel", child], capture_output=True)
 
     left = {n for n, _ in hdir_entries(":" + SYS_FOLDER)}
-    if not KEEP.issubset(left):
+    if not set(keep).issubset(left):
         raise SystemExit("mkboot: stripping removed something it should not: "
                          "System Folder now holds %s" % sorted(left))
 
@@ -163,6 +180,11 @@ def main():
     ap.add_argument("--finder", action="store_true")
     ap.add_argument("--keep-extras", action="store_true",
                     help="leave the stock System Folder alone")
+    ap.add_argument("--keep", action="append", default=[],
+                    help="one more System Folder file the strip leaves")
+    ap.add_argument("--startup", default=None,
+                    help="refuse unless the boot blocks name this as the "
+                         "startup program")
     args = ap.parse_args()
 
     # hfsutils keeps its current volume in $HOME/.hcwd.  A HOME of this
@@ -194,7 +216,7 @@ def build(args):
     hfs("hmount", args.out)
     try:
         if not args.keep_extras:
-            strip_system_folder()
+            strip_system_folder(KEEP | set(args.keep))
         if args.app is None:
             pass
         elif args.finder:
@@ -226,6 +248,14 @@ def build(args):
 
     if not args.finder and args.app is not None:
         set_boot_shell(args.out, args.app_name)
+    # Checked rather than written: the stock disk's own boot blocks are
+    # what Set Startup left, and a run that rewrote them would be booting
+    # a disk nobody's Set Startup made.  A disk that disagrees is refused,
+    # because the failure otherwise is a plain-Finder run that photographs
+    # exactly like a MultiFinder one until somebody looks at the menu bar.
+    if args.startup is not None and boot_hello(args.out) != args.startup:
+        raise SystemExit("mkboot: %s names %r as its startup program, not %r"
+                         % (args.out, boot_hello(args.out), args.startup))
 
     print("mkboot: %s boots into %s"
           % (args.out, "Finder" if args.finder or args.app is None

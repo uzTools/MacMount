@@ -845,3 +845,23 @@ ordinary and must stay **named**: too big for this machine, said before
 any reading starts rather than after minutes of it, and never degraded
 into "Not a recognised disk image".  The refusal above is what a machine
 that cannot do this must keep saying.
+
+### 2.41 MMLog cannot be launched under MultiFinder on a 1 MB machine
+
+MMLog carries no `SIZE` resource, so MultiFinder gives it the
+toolchain's default partition, and that is a megabyte: on System 6.0.8
+under MultiFinder at 1 MB the Finder answers *"The application "MMLog"
+could not be opened (1,024K needed, 584K available)"* (`panel.py
+--multifinder --mem 1M --drop`, the `log` step). At 4 MB it launches
+and saves, and under the plain Finder the question never arises, because
+launching it replaces the Finder.
+
+So the one reader of the driver's ring is unusable on the primary
+target's machine as soon as MultiFinder is switched on. The harness
+reads the same ring out of the emulator's memory instead (`panel.py
+--ring-log`); a user has no such door.
+
+*What would close it:* a `SIZE` resource in MMLog's build sized from what
+it allocates — it draws a log of `MM_DRVR_LOG_BYTES` and holds little
+else — measured by launching it under MultiFinder at 1 MB and saving a
+log, rather than by a number picked to fit.

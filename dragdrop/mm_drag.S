@@ -34,6 +34,7 @@
 	.globl	MMD_FW_OLD
 	.globl	MMD_GM
 	.globl	MMD_GM_OLD
+	.globl	MMD_TOOLTAB
 	.globl	MMD_BUSY
 	.globl	MMD_DRAGFP
 	.globl	MMD_DRAGRET
@@ -183,6 +184,8 @@ MMD_FW_OLD:
 	.long	0
 MMD_GM_OLD:
 	.long	0
+MMD_TOOLTAB:
+	.long	0                     | the tool trap table the two were written into
 
 MMD_BUSY:
 	.word	0                     | inside mmd_look or mmd_answer already

@@ -2442,6 +2442,52 @@ box. The committed fixture is for detection and for the tiers above.
 *Where:* `tools/make_fixtures.py` (`cd_hfs_2352.bin`),
 `tools/vmac/panel.py` (`dismiss_desktop_box`).
 
+### System 6's MultiFinder implements `_OSDispatch`, and a Process Manager call through it overwrites MultiFinder's own code
+
+*Found on:* System 6.0.8 under MultiFinder, Macintosh Plus at 4 MB and at
+1 MB, `panel.py --multifinder`, with the emulated Mac's RAM read back
+after the bomb (`MM_RAMAT`, `tools/vmac/panel.py`).
+
+The panel bombed on the first null event of every visit, "coprocessor
+not installed" (ID 10), in the ordinary build and in the one built with
+no drag sender alike; Apple's General cdev opened in the same slot, and
+the same panel opened under the plain Finder at 4 MB. The saved
+registers put the faulting PC at 0x3F5C62, inside MultiFinder's CODE 1 —
+and that resource in RAM differed from the file on the disk in exactly
+eighteen bytes, from 0x3F5C52: `0000 0000 0005 01B8 0000 AE56 0000 0000
+FFDD`. That is the head of a File Manager parameter block (qType 5,
+`fsQType`; ioResult −35) written where `addq #4,sp; rts` and the start of
+MultiFinder's copyright string had been, and 0x3F5C52 is the return
+address of a JSR in MultiFinder's `_OSDispatch` dispatcher.
+
+**The guard was asking the trap table a question it cannot answer.**
+`mm_mac_file_outlives_panel` took "`_OSDispatch` is not
+`_Unimplemented`" to mean "there is a Process Manager", which is right
+for the plain Finder and wrong under MultiFinder: MultiFinder implements
+`_OSDispatch` for its temporary-memory calls and knows nothing of
+`GetCurrentProcess`, selector $37. Its dispatcher indexes a table by the
+selector times eight — the `01B8` above is $37 × 8 — reads past the end
+of it, and the parameter block it hands on is its own return address.
+
+*What answers it:* `Gestalt('os  ')`, bit 3, `gestaltLaunchControl` —
+"set if the Process Manager is available" (*Inside Macintosh:
+Processes*, 2-14) — with `_Gestalt` itself not called below System 6.0.4,
+where it did not exist (`mac/mm_mac.c`, `process_manager`). The rule it
+leaves: **a selector trap being implemented says nothing about which of
+its selectors are**, and the trap table is the wrong place to ask about a
+manager that shares its trap with another.
+
+*Two things measured on the way:* under MultiFinder `MemTop` is the
+CURRENT layer's (0x4CFC0 on a 4 MB machine with the DA Handler in front),
+so nothing may find the top of RAM from it; and a desk accessory opened
+from the Apple menu is loaded into the SYSTEM heap — the panel's code
+resource sat in a relocatable block at 0x29B0A, its window record at
+0x1DD90 — and runs on the DA Handler's stack: 6168 bytes from its heap's
+end (0x3C295C) to its stack base (0x3C4174), against the 30933 the plain
+Finder gives a cdev at 1 MB (the entry on a cdev's stack, above). Nothing
+the panel has done there has bombed since the fix; the room it USES
+there has not been painted.
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —

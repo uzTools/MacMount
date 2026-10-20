@@ -3780,17 +3780,6 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
     return (long)mm_be32(c + 8);
 }
 
-/*
- * Two traps asked for by address rather than by version, which is
- * decision 13 in its smallest form: compare against _Unimplemented and
- * take the canonical path when the call is not there.  A patched or
- * emulated system that lies about its version still answers this one
- * correctly, because the question is about the trap table.
- */
-#define kTrapUnimplemented  0x9Fu   /* _Unimplemented, a Toolbox trap    */
-#define kTrapOSDispatch     0x8Fu   /* _OSDispatch = $A88F: the Process
-                                       Manager's one trap                */
-
 /* ------------------------------------------------------------------ */
 /* Installing things: gone, and where it went                          */
 /* ------------------------------------------------------------------ */
@@ -3836,22 +3825,57 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  *
  *   - no Process Manager at all, which is System 6 -- where a cdev is
  *     inside the Control Panel desk accessory and the file certainly
- *     outlives it.  The trap is guarded the way FindFolder is above,
- *     against _Unimplemented, and _OSDispatch is trap $8F, well inside
- *     the 256 entries the smallest tool trap table has;
+ *     outlives it;
  *   - a process whose signature is not ours, which is the Finder or
  *     whatever else opened us.
+ *
+ * WHETHER THERE IS A PROCESS MANAGER is Gestalt's question, and not the
+ * trap table's.  This used to be asked of _OSDispatch's address, against
+ * _Unimplemented, and that is right only where there is no MultiFinder:
+ * System 6's MultiFinder implements _OSDispatch for its temporary-memory
+ * calls and knows nothing of GetCurrentProcess, selector $37.  Its
+ * dispatcher looks the selector up in a table the selector is past the
+ * end of, and the parameter block it then hands on is the return address
+ * of its own JSR -- so the File Manager writes eighteen bytes of result
+ * over MultiFinder's code, and the machine stops at the next pass through
+ * it, "coprocessor not installed".  Measured on System 6.0.8 under
+ * MultiFinder at 1 MB and 4 MB: the panel bombed on the first null event
+ * of every visit, and MultiFinder's CODE 1 in RAM differed from the file
+ * in exactly those eighteen bytes (MACOS-NOTES.md).
+ *
+ * gestaltLaunchControl, bit 3 of 'os  ', is Apple's own "the Process
+ * Manager is available" (Inside Macintosh: Processes, 2-14).  _Gestalt
+ * itself arrived in 6.0.4, so it is not called below that: the BCD in
+ * SysVersion is consulted for that one thing and decides nothing else,
+ * the reason and the measurement being dragdrop/mm_drag.c's
+ * (mmd_have_drag_manager: the trap table answered wrongly for _Gestalt
+ * on System 4.1).  A system older than 6.0.4 has no Process Manager
+ * under any shell, so the answer there is the same either way.
  *
  * MMProbe links this file too and is an ordinary application, so it gets
  * false and is right: its own files do die with it.
  */
+#define kSysVersionAddr     0x015AL     /* SysVersion, BCD               */
+#define kGestaltOSAttr      0x6F732020L /* 'os  '                        */
+#define kLaunchControlBit   3           /* gestaltLaunchControl          */
+
+static Boolean process_manager(void)
+{
+    long attr = 0;
+
+    if ((unsigned short)*(short *)kSysVersionAddr < 0x0604)
+        return false;                   /* no Gestalt to ask */
+    if (Gestalt((OSType)kGestaltOSAttr, &attr) != noErr)
+        return false;
+    return (Boolean)((attr & (1L << kLaunchControlBit)) != 0);
+}
+
 Boolean mm_mac_file_outlives_panel(void)
 {
     ProcessSerialNumber psn;
     ProcessInfoRec      info;
 
-    if (GetToolTrapAddress(kTrapOSDispatch)
-        == GetToolTrapAddress(kTrapUnimplemented))
+    if (!process_manager())
         return true;                    /* no Process Manager: a guest */
 
     if (GetCurrentProcess(&psn) != noErr)

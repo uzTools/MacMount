@@ -798,3 +798,98 @@ System x Finder y" 800K sets, and `mac-system-software-6.0.1`,
 `hcopy -m` under a private `HOME`, read the resource fork, and search
 every CODE resource for the twelve bytes. System 7's CODE is
 `dcmp`-compressed and needs a decompressor first.
+
+### Under MultiFinder a trap patch belongs to the layer that called SetTrapAddress, wherever its code is
+
+*Found on:* System 6.0.8 under MultiFinder, Macintosh Plus at 4 MB,
+`panel.py --multifinder --drop` with the emulated Mac's RAM read back
+twice (`MM_RAMAT=panel,front`), and MultiFinder's CODE 1 read on the
+host.
+
+A control panel chosen from the Apple menu opens in the DA Handler's
+layer, and its code resource is loaded into the SYSTEM heap (a
+relocatable block at 0x29B0A). Installed with `SetToolTrapAddress`, the
+two patches were in the Toolbox dispatch table -- `_FindWindow` at
+0x0C00 + 4 × $12C, `_GetMouse` at 0x0C00 + 4 × $172 -- while the DA
+Handler was in front, and the moment the Finder was, both held the
+values the patches had saved as their old ones (0xAB94 and the ROM's
+0x410FA0). The sender saw no Finder drag at all: no `step` in the log,
+and a drag released over the panel did what it does with no sender.
+
+**The address does not enter into it.** MultiFinder's patch on
+`_SetTrapAddress` (CODE 1 +0x3F7E) records every call made from an
+application layer in that layer's table and swaps the entry with the
+layer, with special cases only for two traps and two application
+signatures, none of them these. A patch in the system heap is therefore
+no more global than one in the application's partition.
+
+**A store straight into the table is.** The same two entries written
+directly, with no `SetTrapAddress`, still pointed into the panel with the
+Finder in front. `dragdrop/mm_drag.c` patches that way on every system,
+having first asked the machine which table it has: the one, of 0x0C00
+(512 entries, the 128K ROM) and 0x0E00 (1024), whose slots for both traps
+hold exactly what `GetToolTrapAddress` says.
+
+*How to repeat it:* `MM_RAMAT=panel,front python3 tools/vmac/panel.py
+--system 6 --multifinder --mem 4M --drop --no-prime --until front`,
+then read the two longs in each `ram-after-*.bin` of the run directory,
+with `CurApName` (0x0910) to say which layer was current. Disassemble
+MultiFinder's CODE 1 out of `:System Folder:MultiFinder` on
+`System6.hfv` (hfsutils' `hcopy -m`, a private `HOME`) at +0x3F7E.
+
+### Under MultiFinder each layer has a window list of its own, and a background window's visRgn is clipped by every layer in front
+
+*Found on:* System 6.0.8 under MultiFinder, Macintosh Plus at 4 MB, the
+same two RAM images.
+
+`WindowList` (0x09D6) is switched with the layer. With the DA Handler in
+front it held the Control Panel alone; with the Finder in front it held
+MMTest's window and the Clipboard and nothing else -- so a walk of the
+window list from inside the Finder's drag cannot find the panel, and
+"is the pointer over the panel" answered no every time.
+
+What MultiFinder does keep current is every window's `visRgn`: with
+MMTest's window over the top half of the panel and the Finder in front,
+the panel's `visRgn` was local (200,0)-(252,320), exactly the strip of
+its content below MMTest's window. So from the Finder's context the
+panel is under the pointer when no window of the Finder's is and the
+point is in the panel's `visRgn` -- which is `over_panel` in
+`dragdrop/mm_drag.c`, with `dg40` saying which way it answered.
+
+`ApplZone`, `HeapEnd` and `CurStackBase` are switched too, and during the
+Finder's drag they are the Finder's (0x3C4434, 0x3E7134, 0x3EB13C on
+that machine), so the heap walk and `finder_drag_call`'s bounds need
+nothing new. The panel's window record and its regions are in the system
+heap, where the panel's layer put them, and are as readable from the
+Finder's layer as from its own.
+
+*How to repeat it:* the run in the entry above; the window record is
+`MMD_WIN`, the visRgn handle at +24 of it, and the port's
+`portBits.bounds` at +8 turns a global point into its coordinates.
+
+### Under MultiFinder a Finder drag released over another layer's window moves nothing, and the panel takes it without being brought forward
+
+*Found on:* System 6.0.8 under MultiFinder, Macintosh Plus,
+`panel.py --multifinder --drop`: with no sender (`MacMount-nodrag`) at
+4 MB, and with this one at 4 MB and at 1 MB.
+
+**With no sender** the Finder's outline follows the pointer over the
+panel and, after the release, the file is still in its window, selected,
+at its place: off the host after the shutdown, fdFlags 0x0100 (no
+`fOnDesk`) and fdLocation 80,56, where `place` had put it. A window of
+another layer is neither the desktop nor a Finder window to the drag's
+action procedure. This is the baseline the sender has to leave alone,
+and it does: the drop it takes ends where it began exactly as under the
+plain Finder (`step 105`, `dg10 11`, `dg20 101`), and the learned call
+sites are the plain 6.0.8 Finder's, 398 and 580 (`dg21`, `dg22`).
+
+**The panel takes the drop while the Finder is still in front.** Six
+seconds after the release, with MMTest's window still over it, the
+panel's row was loaded and its Unload and Mount buttons were live: the
+DA Handler's layer gets null events in the background, so `mmd_idle`
+runs and counts the drop in without the panel being clicked.
+
+*How to repeat it:* `python3 tools/vmac/panel.py --system 6
+--multifinder --drop` with `MM_DRAG_DIAG` built, and the same with
+`--panel build/m68k/MacMount-nodrag.bin` for the baseline; the
+photograph after `drop` is the one that shows the row.

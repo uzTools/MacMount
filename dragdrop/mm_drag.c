@@ -99,19 +99,45 @@
  * loaded and locked.  A patch that outlived its code would be a crash at
  * the next mouse movement, which is immediately.
  *
- * _FindWindow and _GetMouse are Toolbox traps, so they are installed and
- * removed with the Tool- accessors: raw traps that compile to one
- * instruction each, where the N- forms are library glue this resource
- * does not link.  _FindWindow is how the Finder's drag of an icon is
- * recognised, and _GetMouse is how it is made to end where it began when
- * the pointer is over the panel -- "A Finder drag that ends on the
- * panel" below, and mm_drag.S.
+ * _FindWindow is how the Finder's drag of an icon is recognised, and
+ * _GetMouse is how it is made to end where it began when the pointer is
+ * over the panel -- "A Finder drag that ends on the panel" below, and
+ * mm_drag.S.
+ *
+ * ---- written into the trap table, not handed to SetTrapAddress ----
+ *
+ * The patches have to be live while the FINDER is running, because it is
+ * the Finder's drag they answer for -- and under MultiFinder the panel is
+ * not running in the Finder.  A desk accessory opens in the DA Handler's
+ * layer, and MultiFinder's patch on _SetTrapAddress (its CODE 1 +0x3F7E)
+ * records every call an application layer makes and takes the patch out
+ * again whenever that layer is switched out.  Measured on System 6.0.8
+ * under MultiFinder (dragdrop/NOTES.md): installed with
+ * SetToolTrapAddress, the two entries pointed into this resource while
+ * the DA Handler was in front and held their old values the moment the
+ * Finder was -- so the sender saw no drag at all, although its code sits
+ * in the system heap, where MultiFinder loads a desk accessory's
+ * resources.  Written straight into the table, they stay in every layer,
+ * which is what a patch on the Finder's drag has to be.
+ *
+ * One way everywhere, with or without MultiFinder: the plain Finder gets
+ * the same two stores, so there is no second path to keep working.  The
+ * patch then also runs in every other application's _GetMouse, which is
+ * what it already did under the plain Finder for a desk accessory's, and
+ * costs one comparison of A6 (mm_drag.S).
+ *
+ * WHICH table is asked of the machine and not assumed.  A 128K ROM keeps
+ * 512 Toolbox entries at 0x0C00, and later ROMs 1024 at 0x0E00; the one
+ * written is the one whose entries for BOTH traps hold exactly what
+ * GetToolTrapAddress answers for them.  Two different ROM routines at the
+ * two right slots of a table that is not the dispatch table cannot
+ * happen by accident, and a machine where neither table, or both, agree
+ * gets no sender: the Load button is the way in, as it is on System 7.
  *
  * The patches are declared as BYTES rather than as functions, so that
- * nothing here converts a function pointer to an object pointer -- which
- * is what ProcPtr is in these headers, and what -pedantic is right to
- * refuse.  They are never called from C; only their addresses are handed
- * to the trap table.
+ * nothing here converts a function pointer to an object pointer, which
+ * -pedantic is right to refuse.  They are never called from C; only their
+ * addresses are written into the trap table.
  */
 #define kFindWindow   0xA92C
 #define kGetMouse     0xA972
@@ -121,10 +147,9 @@ extern unsigned char MMD_FW[];
 extern unsigned long MMD_FW_OLD;
 extern unsigned char MMD_GM[];
 extern unsigned long MMD_GM_OLD;
+extern long          MMD_TOOLTAB;
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
 extern long          MMD_WIN;      /* the window drops are kept for */
-#define MMD_FW_PROC ((ProcPtr)MMD_FW)
-#define MMD_GM_PROC ((ProcPtr)MMD_GM)
 
 /* The Finder drag being followed: mm_drag.S says what each one is. */
 extern long          MMD_DRAGFP;
@@ -188,7 +213,8 @@ extern short         MMD_SEQ;
  * `dg24` to `dg29` are the OTHER door: what the two Drag Manager handler
  * installs answered and how often the system called them, because a drag
  * that does nothing looks the same whether the handlers were refused or
- * the Finder never sent one.
+ * the Finder never sent one.  `dg40` is which way the pointer was last
+ * found over the panel (over_panel).
  *
  * The gaps are where the calibration's and the folder pairing's words
  * were and are left as gaps: MacMount's `VERIFIED.md` and `PROGRESS.md`
@@ -205,30 +231,65 @@ extern short         MMD_DG[];
 #define DGINC(i)  ((void)0)
 #endif
 
+#define kToolTable128K  0x0C00L  /* the Plus: 512 Toolbox entries */
+#define kToolTableLater 0x0E00L  /* the SE and the II on: 1024 */
+#define kTrapIndex(t)   ((long)((t) & 0x3FF))
+
+static Boolean table_agrees(long base, long entries,
+                            unsigned long fw, unsigned long gm)
+{
+    const unsigned long *t = (const unsigned long *)base;
+
+    return (Boolean)(kTrapIndex(kFindWindow) < entries
+                     && kTrapIndex(kGetMouse) < entries
+                     && t[kTrapIndex(kFindWindow)] == fw
+                     && t[kTrapIndex(kGetMouse)] == gm);
+}
+
+/* The Toolbox dispatch table, or 0 if the machine does not say which. */
+static unsigned long *tool_table(void)
+{
+    unsigned long fw = (unsigned long)GetToolTrapAddress(kFindWindow);
+    unsigned long gm = (unsigned long)GetToolTrapAddress(kGetMouse);
+    Boolean small = table_agrees(kToolTable128K, 512L, fw, gm);
+    Boolean large = table_agrees(kToolTableLater, 1024L, fw, gm);
+
+    if (small == large)
+        return 0;                       /* neither, or both: not a guess */
+    return (unsigned long *)(small ? kToolTable128K : kToolTableLater);
+}
+
 static void patch_install(void)
 {
+    unsigned long *t;
+
     if (MMD_FW_OLD != 0UL)              /* already on: do not chain twice */
+        return;
+    t = tool_table();
+    if (t == 0)
         return;
     MMD_DRAGFP = 0;                     /* no Finder drag followed yet */
     MMD_PEND = 0;
-    MMD_FW_OLD = (unsigned long)GetToolTrapAddress(kFindWindow);
-    SetToolTrapAddress(MMD_FW_PROC, kFindWindow);
-    MMD_GM_OLD = (unsigned long)GetToolTrapAddress(kGetMouse);
-    SetToolTrapAddress(MMD_GM_PROC, kGetMouse);
+    MMD_TOOLTAB = (long)t;
+    MMD_FW_OLD = t[kTrapIndex(kFindWindow)];
+    MMD_GM_OLD = t[kTrapIndex(kGetMouse)];
+    t[kTrapIndex(kFindWindow)] = (unsigned long)MMD_FW;
+    t[kTrapIndex(kGetMouse)] = (unsigned long)MMD_GM;
     MMD_ENABLE = 1;
 }
 
 static void patch_remove(void)
 {
+    unsigned long *t = (unsigned long *)MMD_TOOLTAB;
+
     MMD_ENABLE = 0;
-    if (MMD_FW_OLD != 0UL) {
-        SetToolTrapAddress((ProcPtr)(void *)MMD_FW_OLD, kFindWindow);
-        MMD_FW_OLD = 0UL;
-    }
-    if (MMD_GM_OLD != 0UL) {
-        SetToolTrapAddress((ProcPtr)(void *)MMD_GM_OLD, kGetMouse);
-        MMD_GM_OLD = 0UL;
-    }
+    if (t != 0 && MMD_FW_OLD != 0UL)
+        t[kTrapIndex(kFindWindow)] = MMD_FW_OLD;
+    if (t != 0 && MMD_GM_OLD != 0UL)
+        t[kTrapIndex(kGetMouse)] = MMD_GM_OLD;
+    MMD_FW_OLD = 0UL;
+    MMD_GM_OLD = 0UL;
+    MMD_TOOLTAB = 0;
     MMD_DRAGFP = 0;
     MMD_PEND = 0;
 }
@@ -752,9 +813,11 @@ static void drop_pop(void)
 /*
  * The window a global point is in, front to back, by the same test the
  * real _FindWindow makes: the first visible window whose structure region
- * holds it.  So "over the panel" means exactly what the Finder would have
- * been told, title bar and all, and a point where another window covers
- * the panel is not over it.
+ * holds it.  So where the panel is in this list, "over the panel" means
+ * exactly what the Finder would have been told, title bar and all, and a
+ * point where another window covers the panel is not over it.  Under
+ * MultiFinder the list is the CURRENT layer's only -- over_panel says
+ * what that changes.
  */
 static WindowPeek window_at(long packed)
 {
@@ -1186,10 +1249,66 @@ static void answer_start(Point *pt)
     pt->h = (short)((MMD_START & 0xFFFFL) + port->portBits.bounds.left);
 }
 
+/*
+ * Whether the pointer is over the panel, asked from inside the Finder's
+ * drag.  Two arrangements, one question (MacMount's decision 23).
+ *
+ * The panel's window is in the window list the Finder's drag is running
+ * with -- the plain Finder, or a desk accessory opened into the Finder's
+ * layer under MultiFinder: then it is over the panel when the panel is
+ * the window there, title bar and all, by window_at's test.
+ *
+ * It is NOT in that list -- MultiFinder, the panel in the DA Handler's
+ * layer.  Each layer has a WindowList of its own, switched with the rest
+ * of its low memory, so the Finder's holds the Finder's windows and
+ * nothing else; measured, window_at never found the panel and no drop was
+ * ever taken.  What MultiFinder does keep is every window's visRgn,
+ * clipped by every window in front of it in any layer: with MMTest's
+ * window over the top of the panel, the panel's visRgn was exactly the
+ * strip of its content below MMTest's.  So it is over the panel when no
+ * window of the Finder's is there and the point is in what is visible of
+ * the panel's content.  The frame and title bar are not in a visRgn, and
+ * a release there is the Finder's, which is the safe direction.
+ *
+ * `dg40` says which of the two answered yes: 1 the window list, 2 the
+ * visible region.
+ */
+static Boolean listed(WindowPeek want)
+{
+    WindowPeek w;
+
+    for (w = *(WindowPeek *)kWindowListAddr; w != 0;
+         w = (WindowPeek)w->nextWindow) {
+        if (w == want)
+            return true;
+    }
+    return false;
+}
+
 static Boolean over_panel(void)
 {
-    return (Boolean)(MMD_WIN != 0
-                     && (long)window_at(*(long *)kMouseCooked) == MMD_WIN);
+    long       packed = *(long *)kMouseCooked;
+    WindowPeek panel = (WindowPeek)MMD_WIN;
+    WindowPeek w;
+    Point      p;
+
+    if (panel == 0)
+        return false;
+    w = window_at(packed);
+    if (w == panel) {
+        DG(40, 1);
+        return true;
+    }
+    if (w != 0 || listed(panel) || !panel->visible
+        || panel->port.visRgn == 0)
+        return false;
+    p.v = (short)(((packed >> 16) & 0xFFFFL)
+                  + panel->port.portBits.bounds.top);
+    p.h = (short)((packed & 0xFFFFL) + panel->port.portBits.bounds.left);
+    if (!PtInRgn(p, panel->port.visRgn))
+        return false;
+    DG(40, 2);
+    return true;
 }
 
 /*

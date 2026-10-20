@@ -1760,10 +1760,10 @@ static Boolean icon_in_colour(const Rect *where)
      * one machine the question matters for.  hasColorQD is false there
      * and nothing below is ever reached.
      *
-     * The call itself is guarded the way mac/mm_mac.c guards FindFolder:
-     * by its trap's address, against _Unimplemented.  SysEnvirons is an
-     * OS trap, and the OS trap table is 256 entries on every machine, so
-     * that question is safe to ask anywhere.
+     * The call itself is guarded by its trap's address, against
+     * _Unimplemented.  SysEnvirons is an OS trap, and the OS trap table
+     * is 256 entries on every machine, so that question is safe to ask
+     * anywhere.
      */
     if (GetOSTrapAddress(kTrapSysEnvirons)
         == GetToolTrapAddress(kTrapUnimplemented))

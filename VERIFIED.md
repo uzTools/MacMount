@@ -3124,8 +3124,71 @@ includes a disk, the Trash or a folder, which is refused (`step 87` or
 `88`) and was never run; desktop files of two volumes in one drag; a
 desktop file on an MFS volume, refused by design; names of different
 lengths in one drag, which the heap walk no longer cares about and no
-run has tried; MultiFinder; and a selection larger than the list can
-hold, refused whole. Nothing here has run on real hardware.
+run has tried; and a selection larger than the list can hold, refused
+whole. Nothing here has run on real hardware.
+
+#### Under MultiFinder, System 6.0.8
+
+`panel.py --multifinder` on 2026-10-19 and -20: the stock 6.0.8 disk with
+MultiFinder and DA Handler left in its System Folder, whose boot blocks
+already name MultiFinder. The panel is opened from the Apple menu, which
+puts it in the DA Handler's layer. Every row is the ordinary build
+unless it says diagnostic; at 1 MB the log is read out of the
+emulator's memory (`--ring-log`), because MMLog cannot be launched there
+(`OPEN_ITEMS.md` §2.41), and a run that logs fewer than six lines leaves
+no ring that reader recognises — those rows rest on the photographs and
+the host check.
+
+**Before any of this the panel did not open under MultiFinder at all**:
+it bombed on its first null event, "coprocessor not installed", at 4 MB
+and at 1 MB, with the drag sender built in or left out. That was
+`mm_mac_file_outlives_panel` calling the Process Manager through a
+MultiFinder that has none (`MACOS-NOTES.md`). And with that fixed, the
+sender as it stood recognised no drag (no `step` in the log): its
+patches were swapped out with the DA Handler's layer, and the panel was
+not in the Finder's window list (`dragdrop/NOTES.md`).
+
+| | 4 MB | 1 MB |
+|---|---|---|
+| boots to the Finder under MultiFinder; the panel opens | ✓ | ✓ |
+| the slots Open takes (`open -32 N`) | 8 | 8 |
+| **`--drop`: mid-drag over the panel, the Finder's outline is under the pointer** (photograph) | ✓ | ✓ |
+| ...after the release the file is still in its window, selected, at its place | ✓ | ✓ |
+| ...the panel loads it with MMTest's window still in front, before it is clicked | ✓ | ✓ |
+| ...the row mounts (`loaded 1`, `mount 7 1600`, the volume's window) | ✓ | ✓ |
+| ...diagnostic: `step 105`, `dg10 11`, `dg20 101`, sites `dg21`/`dg22` 398/580, and `dg40 2` — over the panel by its visible region | ✓ | |
+| `--finder-drag`: a file dragged to the Trash is gone after Empty Trash; one dragged to the desktop has fdFlags 0x0101 off the host | ✓ | ✓ |
+| `--drop-many --image3`: two files in one gesture, two rows; the unselected third, dragged, brings one more | ✓ | ✓ |
+| `--drop --in-folder`: a drop out of a folder's window loads and mounts | ✓ | ✓ |
+| `--drop-desktop`: an image on the desktop loads and mounts, and is still on the desktop off the host (fdFlags 0x0101) | ✓ | ✓ |
+| `--drop-desktop --drop-many`: two desktop images, two rows, the selected one mounts; both still on the desktop off the host | ✓ | ✓ |
+| `--delete-image`: the image dragged to the Trash with the panel open is deleted | ✓ | ✓ |
+| `--option-open`: Control Panel chosen with Option, into the Finder's layer — MacMount says the Control Panel cannot get enough memory and installs nothing | ✓ | |
+
+*The baseline the sender has to leave alone*, run with the panel built
+without it: the same drag, released over the panel in the DA Handler's
+layer, leaves the file in its window — fdFlags 0x0100 and fdLocation
+80,56 off the host after the shutdown, where it was placed. With the
+sender the Finder's side is the same, and the drop is taken.
+
+*The desktop runs needed one more click under MultiFinder*: after a drag
+off the desktop the Finder's layer is in front, and the harness's click
+on Mount only brought the panel's layer forward — the first runs loaded
+both images and mounted neither. The title bar is clicked first now.
+
+*The same day, without MultiFinder, as regression*, every one the
+ordinary build: `--finder-drag`, `--drop` and `--drop-desktop
+--drop-many` pass on System 4.1 at 512 KB (`open -32 5`) and on 6.0.8 at
+1 MB (`open -32 8`), the figures before the change; and the diagnostic
+`--drop` on both says `step 105`, `dg10 11`, `dg20 101`, sites 326/448
+and 398/580 as before, and `dg40 1` — over the panel by the window list.
+
+*What no run here exercises:* MultiFinder on any System before 6.0.8;
+the panel in the Finder's layer with room to open (a larger Finder
+partition); an application other than the Finder in front, or between
+the Finder's layer and the panel's; another layer patching `_FindWindow`
+or `_GetMouse` while the panel is open; and the stack the panel uses on
+the DA Handler's 6168 bytes, which has not been painted.
 
 ### The icon in front of a row, and what it says the medium is
 

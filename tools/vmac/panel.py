@@ -633,6 +633,16 @@ class Mac:
                        env=self.dpy.env(), capture_output=True)
         time.sleep(0.5)
 
+    def key_down(self, name):
+        subprocess.run(["xdotool", "keydown", name], env=self.dpy.env(),
+                       capture_output=True)
+        time.sleep(0.2)
+
+    def key_up(self, name):
+        subprocess.run(["xdotool", "keyup", name], env=self.dpy.env(),
+                       capture_output=True)
+        time.sleep(0.2)
+
     def shift_click(self, x, y):
         """A click with shift held down, which is how a second icon joins
         the Finder's selection.
@@ -821,6 +831,40 @@ def ring_len(pid):
     return len(spans[0][1]) if spans else 0
 
 
+def dump_ram(pid, path, size):
+    """The emulated Macintosh's whole RAM, out of the emulator, into a file.
+
+    Found the way the ring is found, by what is in it rather than where:
+    a block whose low memory says this machine -- ROMBase (0x02AE) the
+    Plus ROM at 0x400000, and ScrnBase (0x0824) the screen 0x5900 bytes
+    below the top of RAM, where a Plus keeps it -- is the Mac's memory.
+    Not MemTop, which MultiFinder sets to the top of the CURRENT layer's
+    partition (measured: 0x4CFC0 on a 4 MB machine with the DA Handler in
+    front).  What it is for is the machine that has stopped: a bomb alert
+    leaves every low-memory global, every heap and the stack as they were,
+    and MM_RAMAT=<step> keeps a copy before the run reaps the emulator.
+    """
+    want_rom = (0x400000).to_bytes(4, "big")
+    want_scrn = (size - 0x5900).to_bytes(4, "big")
+    for lo, buf in _process_memory(pid):
+        at = 0
+        while True:
+            at = buf.find(want_rom, at)
+            if at < 0:
+                break
+            base = at - 0x02AE
+            if (base >= 0 and base + size <= len(buf)
+                    and buf[base + 0x0824:base + 0x0828] == want_scrn):
+                with open(path, "wb") as f:
+                    f.write(buf[base:base + size])
+                print("panel: the Macintosh's RAM, %d bytes, into %s"
+                      % (size, path))
+                return True
+            at += 1
+    print("panel: no Macintosh RAM found in the emulator's memory")
+    return False
+
+
 def dump_ring(tag, _pid):
     spans = ring_spans(_pid)
     if not spans:
@@ -851,7 +895,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              logwrap_only=False, cycles=0, ring_probe=None,
              ring_grab=None, expand_only=False,
              dblclick_only=False, finder_drag_only=False,
-             desktop_only=False):
+             desktop_only=False, ring_log=None):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -869,7 +913,21 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("apple-menu", settle=1.0, park=False)
 
     def control_panel():
+        if OPTION_OPEN:
+            # Option held as the menu item is chosen, which under
+            # MultiFinder opens the desk accessory into the CURRENT
+            # layer -- the Finder's -- rather than the DA Handler's.
+            # Mini vMac's Option is the host's Super key (its OSGLUXWN.c
+            # key table), and the photograph after it is what says
+            # which layer the panel landed in: the Finder's menus stay
+            # up, where the DA Handler's are File and Edit alone.
+            mac.key_down("Super_L")
         mac.release(60, CONTROL_PANEL_Y[system])
+        if OPTION_OPEN:
+            # Held until the desk accessory has OPENED, not just until
+            # the menu let go: the layer is decided when it is opened.
+            time.sleep(3.0)
+            mac.key_up("Super_L")
         if system in ("4", "6"):
             # The Control Panel is one window with a list down the side,
             # and MacMount is the only panel on the disk, so it opens
@@ -2272,8 +2330,19 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         step ends with the log as *text on the host* rather than as
         pixels somebody has to read.
         """
+        # The boot volume's window first either way: it is what brings
+        # the Finder, and with it the Special menu, to the front.
         mac.click(*BOOT_DISK, count=2)
         mac.shot("boot-volume", settle=4.0)
+        if ring_log is not None:
+            # --ring-log: the ring as the emulator holds it, and no MMLog.
+            # Under MultiFinder on a 1 MB Plus there is no room to launch
+            # it -- it carries no SIZE resource, so it asks for the
+            # toolchain's default 1024K and is refused with 584K free --
+            # and the bytes are the same ones MMLog would have shown.
+            ring_log()
+            shut_down()
+            return
         mac.click(*LOG_APP_ICON[system], count=2)
         mac.shot("log", settle=10.0)
 
@@ -2466,7 +2535,13 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # No `reactivate`: nothing of the Finder's is in front of the
         # panel here, so the click that brings it back in the window runs
         # would land on its Unload button and take the row away again.
-        return steps + [("drop", desk_drop),
+        #
+        # Under MultiFinder the panel's LAYER is behind the Finder's after
+        # the drag, window or no window, and a click on Mount only brings
+        # it forward: measured, both desktop runs loaded and never
+        # mounted.  The title bar is clear here, so that is the click.
+        front = [("front", reactivate_panel)] if MULTIFINDER else []
+        return steps + [("drop", desk_drop)] + front + [
                         ("mount", mount),
                         ("desktop", desktop), ("open", open_volume),
                         ("log", log_app)]
@@ -3208,6 +3283,10 @@ CONTROL_PANEL_Y = {"4": 106, "6": 106, "7": 115, "7.5": 134}
 # `--drop --fresh`: the drop run without its `place` step.  Set from the
 # arguments before the sequence is built, and read there.
 FRESH = False
+# --option-open: the Control Panel chosen with Option held (MultiFinder).
+OPTION_OPEN = False
+# --multifinder, for the one step whose clicks differ under it.
+MULTIFINDER = False
 
 # Where an item's DITL rectangle lands on screen: add this to it.
 #
@@ -3947,6 +4026,10 @@ def photo_tag(args):
     this tier is that the evidence is a picture somebody looked at.
     """
     tag = "sys" + args.system
+    if getattr(args, "multifinder", False):
+        tag += "mf"
+        if getattr(args, "option_open", False):
+            tag += "opt"
     if getattr(args, "both", False):
         tag += "-both"
     if getattr(args, "minrep", False):
@@ -4188,6 +4271,19 @@ def main():
                     help="default: the floor for the system chosen — 512 KB "
                          "for System 4.1, 1 MB for System 6, 4 MB for "
                          "System 7, which will not boot in less")
+    ap.add_argument("--multifinder", action="store_true",
+                    help="System 6 only: boot under MultiFinder rather than "
+                         "the Finder alone.  The stock disk's boot blocks "
+                         "already name it; what this changes is that the "
+                         "strip keeps MultiFinder and DA Handler")
+    ap.add_argument("--ring-log", action="store_true",
+                    help="read the driver's log out of the emulator's memory "
+                         "rather than launching MMLog, which MultiFinder has "
+                         "no room for on a 1 MB machine")
+    ap.add_argument("--option-open", action="store_true",
+                    help="with --multifinder: choose the Control Panel with "
+                         "Option held, which opens it in the Finder's layer "
+                         "rather than the DA Handler's")
     ap.add_argument("--both", action="store_true",
                     help="load two images and mount BOTH, at the same time")
     ap.add_argument("--wall", action="store_true",
@@ -4445,6 +4541,14 @@ def main():
         raise SystemExit("panel: no %s — build it with `make macapp`"
                          % args.log_app)
 
+    if args.option_open and not args.multifinder:
+        raise SystemExit("panel: --option-open is a MultiFinder question; "
+                         "without it there is one layer and Option "
+                         "changes nothing")
+    if args.multifinder and args.system != "6":
+        raise SystemExit("panel: --multifinder is System 6.0.8's; 4.1's "
+                         "disk has no MultiFinder and System 7 has no "
+                         "other way to run")
     sysname, minmem = SYSTEMS[args.system]
     if args.mem is None:
         args.mem = minmem
@@ -4526,6 +4630,11 @@ def main():
               "%s:MMLog" % os.path.abspath(args.log_app)]
     if args.system not in ("4", "6") or args.keep_extras:
         mkboot.append("--keep-extras")
+    if args.multifinder:
+        # The two files MultiFinder 6.1 needs, and the boot blocks checked
+        # to name it: mkboot.py says why that is all it takes.
+        mkboot += ["--keep", "MultiFinder", "--keep", "DA Handler",
+                   "--startup", "MultiFinder"]
     if args.extfs:
         folder = EXTFS_FOLDER[args.system]
         for name in EXTFS_FILES:
@@ -4742,8 +4851,10 @@ def main():
         spike_disk = [dump]
         print("panel: heap dumps will land on %s" % dump)
 
-    global FRESH
+    global FRESH, OPTION_OPEN, MULTIFINDER
     FRESH = bool(args.fresh)
+    MULTIFINDER = bool(args.multifinder)
+    OPTION_OPEN = bool(args.option_open)
 
     dpy = None
     proc = None
@@ -4785,6 +4896,18 @@ def main():
             print("panel: the ring at 0x%x, %d bytes, into %s"
                   % (addr, len(bodyb), ring_path))
 
+        def save_ring_log():
+            """--ring-log: the driver's ring, out of the emulator's memory,
+            as the run's saved log."""
+            # A short floor: an ordinary build's whole log can be a
+            # dozen lines, under the 256 bytes --log-wrap looks for.
+            spans = ring_spans(emu, least=48)
+            out = os.path.join(work, "panel-%s-log.txt" % photo_tag(args))
+            with open(out, "wb") as f:
+                f.write(spans[0][1].strip(b"\0\n") + b"\n" if spans else b"")
+            print("panel: the ring, out of the emulator's memory, into %s"
+                  % out)
+
         # BY KEYWORD, every one of them.  These were positional, and
         # removing one parameter from sequence() shifted the sixteen
         # after it by one -- which python reported as "multiple values
@@ -4822,13 +4945,19 @@ def main():
                                    ring_probe=((lambda: ring_len(emu))
                                                if args.log_wrap else None),
                                    ring_grab=(grab_ring if args.log_wrap
-                                              else None)):
+                                              else None),
+                                   ring_log=(save_ring_log if args.ring_log
+                                             else None)):
             if proc.poll() is not None:
                 raise SystemExit("panel: " + guard.why(proc))
             step()
             ran.append(name)
             if os.environ.get("MM_RINGAT") == name:
                 dump_ring("after " + name, emu)
+            if name in os.environ.get("MM_RAMAT", "").split(","):
+                dump_ram(emu, os.path.join(work, "ram-after-%s.bin" % name),
+                         {"512K": 512, "1M": 1024, "4M": 4096}[args.mem]
+                         * 1024)
             if args.until == name:
                 break
 
@@ -4852,7 +4981,14 @@ def main():
 
     # After the emulator has stopped, so that nothing is still writing to
     # the disk image while it is read.
-    if "log" in ran:
+    if "log" in ran and args.ring_log:
+        out = os.path.join(work, "panel-%s-log.txt" % photo_tag(args))
+        with open(out, errors="surrogateescape") as f:
+            lines = f.read().splitlines()
+        print("panel: %s — %d lines, from the ring" % (out, len(lines)))
+        for line in lines:
+            print("panel:   %s" % line)
+    elif "log" in ran:
         saved = collect_saved_log(boot, work, photo_tag(args))
         if args.log_wrap:
             check_wrapped_log(saved, ring_path, args.cycles)
