@@ -78,7 +78,9 @@ set_target_properties(MMProbe PROPERTIES
 # translation unit.  That is the same layer the panel and the probe share
 # (decision 12); a second copy of the Status call, in the app, would be a
 # second thing to keep in step with the driver.
-add_application(MMLog mm_logapp.c mm_mac.c ${CORE_SRC})
+# mm_logapp.r is its SIZE, measured (OPEN_ITEMS.md 2.41): Retro68's own
+# asks for 1024K and MultiFinder at 1 MB could not give it.
+add_application(MMLog mm_logapp.c mm_mac.c mm_logapp.r ${CORE_SRC})
 
 set_target_properties(MMLog PROPERTIES
     COMPILE_OPTIONS "-std=c99;-Os;-Wall;-Wextra;-Wno-array-bounds")
