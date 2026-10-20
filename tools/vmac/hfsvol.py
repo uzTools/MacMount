@@ -56,6 +56,31 @@ def run(*args, **kw):
     return r.stdout
 
 
+def host_name(name):
+    """A Mac file name as hfsutils must be handed it on its command line.
+
+    hfsutils writes the bytes it is given into the catalog and translates
+    nothing, so a name with anything past ASCII in it goes in as its Mac
+    Roman bytes -- carried through argv as a surrogate-escaped string,
+    which is what Python turns back into exactly those bytes.  A name that
+    is already such a string (one read back off a volume) goes through
+    untouched.
+    """
+    try:
+        raw = name.encode("mac_roman")
+    except UnicodeEncodeError:
+        return name
+    return raw.decode("utf-8", "surrogateescape")
+
+
+def mac_name(listed):
+    """The other direction: a name as hdir printed it, as a str."""
+    try:
+        return listed.encode("utf-8", "surrogateescape").decode("mac_roman")
+    except UnicodeEncodeError:
+        return listed
+
+
 def _format(out, kb, label):
     with open(out, "wb") as f:
         f.truncate(kb * 1024)
@@ -86,7 +111,7 @@ def make_volume(out, kb, label, files, macbinary=False):
         for entry in files:
             path, name = entry[0], entry[1]
             mb = entry[2] if len(entry) > 2 else macbinary
-            run("hcopy", "-m" if mb else "-r", path, ":" + name)
+            run("hcopy", "-m" if mb else "-r", path, ":" + host_name(name))
     finally:
         subprocess.run(["humount", out], capture_output=True)
 
@@ -148,7 +173,7 @@ def list_files(volume):
         out = run("hdir", "-a")
     finally:
         subprocess.run(["humount", volume], capture_output=True)
-    names = [line.split(None, 7)[7]
+    names = [mac_name(line.split(None, 7)[7])
              for line in out.splitlines() if line.strip()]
     return sorted(names, key=lambda s: s.lower())
 
@@ -165,14 +190,14 @@ def read_file(volume, name):
     run("hmount", volume)
     try:
         out = run("hdir", "-a")
-        names = [line.split(None, 7)[7]
+        names = [mac_name(line.split(None, 7)[7])
                  for line in out.splitlines() if line.strip()]
         if name not in names:
             return None
         with tempfile.NamedTemporaryFile(delete=False) as t:
             tmp = t.name
         try:
-            run("hcopy", "-r", name, tmp)
+            run("hcopy", "-r", host_name(name), tmp)
             with open(tmp, "rb") as f:
                 return f.read()
         finally:
@@ -190,7 +215,8 @@ def add_file(volume, path, name, macbinary=False):
     """
     run("hmount", volume)
     try:
-        run("hcopy", "-m" if macbinary else "-r", path, ":" + name)
+        run("hcopy", "-m" if macbinary else "-r", path,
+            ":" + host_name(name))
     finally:
         subprocess.run(["humount", volume], capture_output=True)
 
@@ -207,9 +233,10 @@ def add_folder(volume, folder, files):
     """
     run("hmount", volume)
     try:
-        run("hmkdir", ":" + folder)
+        run("hmkdir", ":" + host_name(folder))
         for path, name in files:
-            run("hcopy", "-r", path, ":%s:%s" % (folder, name))
+            run("hcopy", "-r", path,
+                ":%s:%s" % (host_name(folder), host_name(name)))
     finally:
         subprocess.run(["humount", volume], capture_output=True)
 
@@ -228,7 +255,8 @@ def folder_listing(volume, folder):
         out = run("hdir", "-a", (":%s:" % folder) if folder else ":")
     finally:
         subprocess.run(["humount", volume], capture_output=True)
-    return [line.rstrip() for line in out.splitlines() if line.strip()]
+    return [mac_name(line.rstrip()) for line in out.splitlines()
+            if line.strip()]
 
 
 def file_flags(volume, name):

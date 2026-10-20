@@ -799,6 +799,9 @@ System x Finder y" 800K sets, and `mac-system-software-6.0.1`,
 every CODE resource for the twelve bytes. System 7's CODE is
 `dcmp`-compressed and needs a decompressor first.
 
+*Run on:* every site in the table from 5.5 to 6.1.8, in an emulated
+Plus -- "The recognition the survey read is the one that runs", below.
+
 ### Under MultiFinder a trap patch belongs to the layer that called SetTrapAddress, wherever its code is
 
 *Found on:* System 6.0.8 under MultiFinder, Macintosh Plus at 4 MB,
@@ -893,3 +896,113 @@ runs and counts the drop in without the panel being clicked.
 --multifinder --drop` with `MM_DRAG_DIAG` built, and the same with
 `--panel build/m68k/MacMount-nodrag.bin` for the baseline; the
 photograph after `drop` is the one that shows the row.
+
+### The recognition the survey read is the one that runs, on Finders 6.0, 6.1 and 6.1.4 to 6.1.7
+
+*Found on:* Systems 4.2, 4.3, 6.0, 6.0.2, 6.0.3, 6.0.4, 6.0.5 and 6.0.7,
+each off its own System Tools floppy, Macintosh Plus at 1 MB, `panel.py
+--system <x>` with the ordinary build; MultiFinder on 4.2, 6.0.2 and
+6.0.5. MacMount's `VERIFIED.md` has the table.
+
+The entry above reads the drag routine of every Finder from 5.4 to 6.1.8
+and finds one shape, at three different places in CODE 2. Before this
+the shape had run only at two of them, 5.5's and 6.1.8's. It now has run
+at all three -- Finder 6.0 (+0x3A6), 6.1 (+0x3AA) and 6.1.4 to 6.1.7
+(+0x45A) -- and a drop out of a window, two files and then a third out of
+one, two files off the desktop, and a Finder drag to the Trash and to
+the desktop with the panel open all do what they do on 4.1 and 6.0.8,
+with nothing in the sender changed and no table per version.
+`MM_DRAG_DIAG` says the sender learned the drag's call sites on its own
+(`dg21`/`dg22`, relative to the action procedure): 348/530 on Finder 6.0,
+350/532 on 6.1, 398/580 on 6.1.5 -- 6.1.8's exactly, as one CODE byte
+for byte should be -- and outline to final is 182 on all three, the
+table's figure, where 5.5's is 122 (326/448).
+
+Under MultiFinder 1.0 (System 4.2) and MultiFinder 6.0 (6.0.2, and 6.0.5
+with MultiFinder copied off its Utilities 1 floppy) the panel opens in
+the DA Handler's layer as it does under 6.0.8's, and the drop is taken
+with MMTest's window still in front, before the panel is clicked. So the
+two MultiFinder entries above hold from MultiFinder's first release.
+
+*How to repeat it:* `tools/vmac/mkstock.py` makes the stock disk of each
+System out of its System Tools floppy (the 800K sets named in the entry
+above; MacMount's `VERIFIED.md` gives the commands), and `panel.py
+--system 4.2 --drop --ring-log`, and the same with `--finder-drag`,
+`--drop-many --image3 fixtures/hfs_800k.img`, `--drop-desktop
+--drop-many` and `--multifinder`.
+
+### A Finder lays out the icons nobody placed in catalog order, folders first, and lets long names overlap
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py --drop-many
+--names ...` and `--drop-desktop --desk-refuse folder`, from the
+photographs.
+
+A window whose items have never been placed (fdLocation 0,0, which is
+everything hfsutils writes) is laid out by the Finder in a row 62 pixels
+apart, whatever the names: a one-character name, a nineteen and a
+thirty-one were drawn at the same three places as three ten-character
+ones, and the thirty-one-character label was drawn straight over its
+neighbour's. A FOLDER takes the first place, ahead of every file,
+though its name sorts after them ("Z Folder"), and the files move one
+place on. Nothing in the sender depends on this; a harness clicking at
+fixed places does.
+
+*How to repeat it:* `panel.py --system 6 --drop-many --image3
+fixtures/hfs_800k.img --names A "B Ångström café.img" "C Long name •
+with spaces ü.img"`; the photograph after `volwindow`.
+
+### A Finder record is the same for a name of 1 character and of 31, and for one past ASCII
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, the same runs.
+
+The rule two entries up -- a record's block is 99 + the name's length,
+the name at 98 -- was measured on ten-character names only, and every
+run before this had one length. With "A", "B Ångström café.img" (19
+bytes, three of them past 0x7F) and a 31-character name with spaces and
+a bullet, all three selected in one window and dragged together, the
+panel got three rows with the three names, on both Finders; and the same
+three off the desktop. The bytes past 0x7F are Mac Roman and reach the
+panel as they are on disk: the sender compares and copies names as bytes
+and asks the File Manager about them, and nothing in it reads them as
+characters.
+
+*How to repeat it:* the command in the entry above, and the same with
+`--drop-desktop`.
+
+### The Finder opens a second volume's first window ten pixels right of the first one's and twenty down
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
+--drop-desktop --drop-many --desk-other-volume`.
+
+Two volumes whose windows have never been opened: the first opens with
+its close box at (30, 52) on the screen, the second, opened after the
+first was closed, at (37, 72). A harness that opens the second at the
+first's coordinates drags from empty window.
+
+And the drag that follows -- one desktop file from each volume, both
+selected, one gesture -- loads two rows, and BOTH mount, which is what
+says each row named the volume its file is on: `resolve_drag` takes the
+volume from each desktop record, not from the press.
+
+*How to repeat it:* that command; `--panel` a diagnostic build adds
+nothing, the claim is two `loaded` and two `mount` in the log.
+
+### A desktop selection holding a disk, the Trash or a folder is refused whole, and each by the test the code says
+
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
+--drop-desktop --desk-refuse disk|trash|folder` with `MM_DRAG_DIAG`.
+
+An image on the desktop, shift-clicked together with MMTest's disk, the
+Trash, or a folder dragged out of MMTest's window, and the image dragged
+onto the panel: the Finder's outline carries both icons, both go back,
+no row appears, and the image is still on the desktop off the host
+afterwards. `step 188` on all six runs, and the diagnostic words say
+which test refused: for the disk `dg05 1`, `dg07 1` (its record's
+directory is 1, not the root it would have to be in); for the folder
+`dg04` "Z ", `dg07 4` (the File Manager says it is a folder); for the
+Trash no `dg04` at all, because its record's volume is 0 and the walk
+stops at `hfs_volume` before `takeable` is asked.
+
+*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DMM_DRAG_DIAG`,
+then `panel.py --system 6 --drop-desktop --desk-refuse disk --ring-log
+--panel <dir>/m68k/MacMount.bin`.

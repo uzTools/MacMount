@@ -82,6 +82,12 @@ from make_fixtures import dc42_checksum                    # noqa: E402
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
 IMAGE_VOLUME = "MMTest"
+# The second volume of --desk-other-volume, which holds the second image:
+# a third disk on the desktop, under MMTest.
+OTHER_VOLUME = "MMOther"
+# The folder --desk-refuse folder puts on MMTest and then on the desktop.
+# Named to sort after every image, so it is the last icon in the window.
+REFUSE_FOLDER = "Z Folder"
 # Two images, because one of the questions is whether a second one can be
 # mounted after the first is gone.
 #
@@ -137,6 +143,73 @@ SYSTEMS = {
     # was measured only on machines a Plus is not.  Same disk probe.py
     # pins, for the reason it pins one.
     "7.5": ("System75.hfv", "4M"),
+    # The Finders between 4.1's and 6.0.8's, for the drag sender and
+    # nothing else: dragdrop/NOTES.md's survey reads one recognition in
+    # all of them, and these are where that reading is RUN.  Each is the
+    # stock System Tools floppy of its release, copied into vmac/ as it
+    # came (dragdrop/NOTES.md says how to fetch them), at the 1 MB the
+    # primary target and the drag-sender tiers were measured at.  One per
+    # drag-routine site in the survey's table -- CODE 2 +0x3A6 (Finder
+    # 6.0), +0x3AA (6.1), +0x45A (6.1.4 on) -- and a few more because
+    # they cost a copy.
+    "4.2": ("System42.img", "1M"),
+    "4.3": ("System43.img", "1M"),
+    "6.0": ("System60.img", "1M"),
+    "6.0.2": ("System602.img", "1M"),
+    "6.0.3": ("System603.img", "1M"),
+    "6.0.4": ("System604.img", "1M"),
+    "6.0.5": ("System605.img", "1M"),
+    "6.0.7": ("System607.img", "1M"),
+}
+
+# Which of the two pre-7 tiers each of those clicks like: every
+# coordinate table below is keyed by "4" or "6", and a System here is
+# run as its family with whatever COORDS says differs.  Read off each
+# System's own photographs, never assumed -- the family is only where
+# the table lookups start.
+FAMILY = {"4.2": "4", "4.3": "4", "6.0": "6", "6.0.2": "6", "6.0.3": "6",
+          "6.0.4": "6", "6.0.5": "6", "6.0.7": "6"}
+
+# What a System in FAMILY draws somewhere other than its family does,
+# as {table name: value}, applied over the family's entry for that one
+# run.  Each entry says which photograph it was read off.
+COORDS = {
+    # Finder 6.0's Special menu is 6.0.8's -- Restart and Shut Down one
+    # item higher than 4.1's -- under 4.1's Control Panel window
+    # (panel-sys4.2-drop-14-special-menu and -09-panel-reactivated).
+    # And its System Tools 1 window lays out MMLog beside the System
+    # Folder, not where 4.1's does (panel-sys4.2mf-desk-many-17-log).
+    "4.2": {"RESTART": (180, 107), "SHUT_DOWN": (180, 123),
+            "LOG_APP_ICON": (195, 128)},
+    "4.3": {"RESTART": (180, 107), "SHUT_DOWN": (180, 123)},
+    # The 6.0.4, 6.0.5 and 6.0.7 System Tools disks' System files carry
+    # two desk accessories, Chooser and Control Panel, so Control Panel is
+    # the second item (panel-sys6.0.x-02-apple-menu).  4.3, 6.0 and 6.0.3
+    # carry 4.1's seven and agree with it.
+    "6.0.4": {"CONTROL_PANEL_Y": 75},
+    "6.0.5": {"CONTROL_PANEL_Y": 75},
+    "6.0.7": {"CONTROL_PANEL_Y": 75},
+}
+
+# MultiFinder, where a stock disk has it: the two files the strip keeps,
+# as their names are on that disk, and whether its boot blocks already
+# name MultiFinder.  Those that do not are given the name the way Set
+# Startup gives it (mkboot.py --set-startup).  4.2's and 6.0's DA Handler
+# is "DA" option-space "Handler", 0xCA in Mac Roman, which hdir hands
+# back as a surrogate escape.
+MF_FILES = {
+    "6": ("MultiFinder", "DA Handler", True),
+    "4.2": ("MultiFinder", "DA\udccaHandler", False),
+    "4.3": ("MultiFinder", "DA\udccaHandler", False),
+    "6.0": ("MultiFinder", "DA\udccaHandler", False),
+    "6.0.2": ("MultiFinder", "DA Handler", False),
+    "6.0.3": ("MultiFinder", "DA Handler", False),
+    # 6.0.4 to 6.0.7 ship both on Utilities 1, and mkstock.py --take puts
+    # them in the System Folder of the stock disk vmac/ holds.  6.0.7's
+    # System Tools already names MultiFinder.
+    "6.0.4": ("MultiFinder", "DA\udccaHandler", False),
+    "6.0.5": ("MultiFinder", "DA\udccaHandler", False),
+    "6.0.7": ("MultiFinder", "DA Handler", True),
 }
 
 # The Finders that lay out Standard File, the Trash and the Apple menu the
@@ -760,7 +833,10 @@ def drvr_log_bytes():
 # signed decimals.  mm_log_event has no format parser, so this is the
 # whole grammar, and a line that does not match it is either a fragment
 # of one that was overwritten or something that is not the ring at all.
-RING_LINE = re.compile(rb"^[a-z]+ -?\d+ -?\d+$")
+# A tag may carry digits after its first letter: a MM_DRAG_DIAG panel
+# logs its words as dg00 to dg49, and a ring made mostly of those --
+# which is what a drop the sender refuses leaves -- was not recognised.
+RING_LINE = re.compile(rb"^[a-z][a-z0-9]* -?\d+ -?\d+$")
 
 
 def _process_memory(pid):
@@ -895,7 +971,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              logwrap_only=False, cycles=0, ring_probe=None,
              ring_grab=None, expand_only=False,
              dblclick_only=False, finder_drag_only=False,
-             desktop_only=False, ring_log=None, ram_hook=None):
+             desktop_only=False, ring_log=None, ram_hook=None,
+             other_volume=False, refuse_with=None, select_all=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -1052,6 +1129,11 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("one-selected", settle=6)
         mac.shift_click(*ICON_SCREEN[system][1])
         mac.shot("two-selected", settle=8)
+        if select_all:
+            # --names with three images: all three go in the one drag, so
+            # the gesture carries three name lengths at once.
+            mac.shift_click(*THIRD_ICON[system])
+            mac.shot("three-selected", settle=8)
 
     def many_drop():
         """Drag ONE of the two selected icons onto the panel.
@@ -1062,13 +1144,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """
         mac.drag(ICON_SCREEN[system][0][0], ICON_SCREEN[system][0][1],
                  DROP_TARGET[system][0], DROP_TARGET[system][1])
-        mac.shot("two-dropped", settle=6)
+        mac.shot("three-dropped" if select_all else "two-dropped", settle=6)
         # The panel is behind the Finder's window, so the rows the drag
         # made cannot be seen until it is brought forward — and the click
         # that does it is on the same strip the drop landed on, which
         # activates a background window and nothing else.
         mac.click(*DROP_TARGET[system])
-        mac.shot("two-in-the-list", settle=4)
+        mac.shot("three-in-the-list" if select_all else "two-in-the-list",
+                 settle=4)
 
     def many_drop_unselected():
         """And a drag of the icon that is NOT selected, which must bring
@@ -2336,10 +2419,10 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("boot-volume", settle=4.0)
         if ring_log is not None:
             # --ring-log: the ring as the emulator holds it, and no MMLog.
-            # Under MultiFinder on a 1 MB Plus there is no room to launch
-            # it -- it carries no SIZE resource, so it asks for the
-            # toolchain's default 1024K and is refused with 584K free --
-            # and the bytes are the same ones MMLog would have shown.
+            # It was the only way to read the log under MultiFinder at
+            # 1 MB until MMLog had a SIZE of its own (mac/mm_logapp.r);
+            # it stays because it needs no clicks and no free memory, and
+            # the bytes are the same ones MMLog would have shown.
             ring_log()
             shut_down()
             return
@@ -2348,7 +2431,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # MM_RAMAT=log-running: the emulated Mac's RAM while MMLog is the
         # current application, which is the only moment its heap and
         # stack can be measured -- the "log" step itself ends after it
-        # has quit (OPEN_ITEMS.md 2.41).
+        # has quit (VERIFIED.md, MMLog under MultiFinder).
         if ram_hook is not None:
             ram_hook("log-running")
 
@@ -2473,8 +2556,10 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         def to_desktop(n):
             def step():
                 for i in range(n):
-                    mac.drag(ICON_SCREEN[system][i][0],
-                             ICON_SCREEN[system][i][1],
+                    # The third, with --names, from where the Finder laid
+                    # it out: place_icons moves only two.
+                    src = ICON_SCREEN[system][i] if i < 2 else THIRD_ICON[system]
+                    mac.drag(src[0], src[1],
                              DESK_SPOT[system][i][0],
                              DESK_SPOT[system][i][1])
                 mac.shot("on-the-desktop", settle=3.0)
@@ -2490,6 +2575,9 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.shot("one-selected", settle=settle_one)
                 mac.shift_click(*DESK_SPOT[system][1])
                 mac.shot("two-selected", settle=settle_two)
+                if select_all:
+                    mac.shift_click(*DESK_SPOT[system][2])
+                    mac.shot("three-selected", settle=settle_two)
             return step
 
         def desk_drop():
@@ -2507,7 +2595,95 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             mac.click(*DESK_EMPTY[system])
             mac.shot("deselected", settle=12)
 
+        # The volume on the right of the drag is the panel's: MultiFinder
+        # leaves the Finder's layer in front after a desktop drag, and the
+        # title bar is what brings the panel's forward (below).
+        front = [("front", reactivate_panel)] if MULTIFINDER else []
+
+        if other_volume:
+            # ONE gesture carrying desktop files of TWO volumes: the first
+            # image out of MMTest's window, the second out of MMOther's,
+            # each window closed after, so both are in their own volume's
+            # root and drawn on the desktop.  resolve_drag takes each
+            # file's volume from its own record; both rows have to load
+            # and both have to MOUNT, which is what says each row named
+            # the volume its file is on.
+            def from_two_volumes():
+                mac.click(*IMAGE_DISK[system], count=2)
+                mac.shot("image-volume-window", settle=3.0)
+                mac.drag(IMAGE_FILE_ICON[system][0], IMAGE_FILE_ICON[system][1],
+                         DESK_SPOT[system][0][0], DESK_SPOT[system][0][1])
+                mac.shot("first-on-the-desktop", settle=3.0)
+                mac.click(*IMAGE_VOL_CLOSE[system])
+                mac.shot("image-window-closed", settle=3.0)
+                mac.click(*OTHER_DISK[system], count=2)
+                mac.shot("other-volume-window", settle=3.0)
+                mac.drag(OTHER_FILE_ICON[system][0], OTHER_FILE_ICON[system][1],
+                         DESK_SPOT[system][1][0], DESK_SPOT[system][1][1])
+                mac.shot("second-on-the-desktop", settle=3.0)
+                mac.click(*OTHER_VOL_CLOSE[system])
+                mac.shot("other-window-closed", settle=3.0)
+            return ([("boot", boot), ("todesk", from_two_volumes),
+                     ("apple", apple_menu), ("panel", control_panel),
+                     ("select", desk_select_two()),
+                     ("drop", desk_drop)] + front
+                    + [("mount", mount_nth(0)), ("mount2", mount_nth(1)),
+                       ("desktop", all_on_desktop), ("log", log_app)])
+
+        if refuse_with:
+            # A desktop selection the panel must refuse WHOLE: the image
+            # and something that is not a file -- a disk, the Trash, a
+            # folder.  The press is on the image, so a sender that took
+            # what it could would load it; resolve_drag has to answer
+            # step 88 and the Finder put both back.
+            def folder_to_desk():
+                # A folder is laid out FIRST in the window, ahead of the
+                # images, whatever its name -- where --in-folder's is,
+                # INNER_ICON -- and the images one slot on from where
+                # they are without it.  So the folder goes to the desktop
+                # from there, and the image straight from the second slot
+                # rather than through place_icons.  Measured:
+                # panel-sys6-desk-refusefolder-02-image-volume-window.
+                mac.drag(INNER_ICON[system][0], INNER_ICON[system][1],
+                         DESK_SPOT[system][1][0], DESK_SPOT[system][1][1])
+                mac.shot("folder-on-the-desktop", settle=3.0)
+                mac.drag(SECOND_FILE_ICON[system][0],
+                         SECOND_FILE_ICON[system][1],
+                         DESK_SPOT[system][0][0], DESK_SPOT[system][0][1])
+                mac.shot("on-the-desktop", settle=3.0)
+
+            other = {"disk": IMAGE_DISK[system], "trash": TRASH[system],
+                     "folder": DESK_SPOT[system][1]}[refuse_with]
+
+            def select_with_other():
+                mac.click(*DESK_SPOT[system][0])
+                mac.shot("image-selected", settle=6)
+                mac.shift_click(*other)
+                mac.shot("%s-selected-too" % refuse_with, settle=8)
+
+            def after_refusal():
+                # Long enough for any null event to count a drop in, and
+                # the photograph has to show an EMPTY list and both icons
+                # where they were.
+                mac.shot("refused", settle=8.0, park=False)
+                mac.click(*DESK_EMPTY[system])
+                mac.shot("deselected", settle=4.0)
+
+            steps = [("boot", boot), ("volwindow", open_image_volume)]
+            if refuse_with == "folder":
+                steps.append(("todesk", folder_to_desk))
+            else:
+                steps += [("place", place_icons), ("todesk", to_desktop(1))]
+            return steps + [("closevol", close_image_window),
+                            ("apple", apple_menu), ("panel", control_panel),
+                            ("select", select_with_other),
+                            ("drop", desk_drop),
+                            ("after", after_refusal),
+                            ("log", log_app)]
+
         n = 2 if (many_only or spike_only) else 1
+        if many_only and select_all:
+            n = 3
         if spike_only and len(rows) >= 3:
             # Whether a selection can SPAN the desktop and a window: the
             # third image stays in MMTest's window, which stays open, and
@@ -2547,8 +2723,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # Under MultiFinder the panel's LAYER is behind the Finder's after
         # the drag, window or no window, and a click on Mount only brings
         # it forward: measured, both desktop runs loaded and never
-        # mounted.  The title bar is clear here, so that is the click.
-        front = [("front", reactivate_panel)] if MULTIFINDER else []
+        # mounted.  The title bar is clear here, so that is the click
+        # (`front`, above).
         return steps + [("drop", desk_drop)] + front + [
                         ("mount", mount),
                         ("desktop", desktop), ("open", open_volume),
@@ -2578,7 +2754,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # shift-click leaves nothing unselected to compare against.  So
         # `--drop-many` without `--image3` asks that question and stops
         # at the drop.
-        if len(rows) >= 3:
+        if len(rows) >= 3 and not select_all:
             steps.append(("third", many_drop_unselected))
         return steps + [("log", log_app)]
 
@@ -3351,7 +3527,12 @@ FINDER_DRAG_DESKTOP = (476, 220)
 # (470, 172) where the Finder puts the volume a mount makes.  DESK_EMPTY
 # is desktop with nothing on it once that window is closed, for a click
 # that selects nothing.
-DESK_SPOT = {"4": ((470, 222), (45, 290)), "6": ((470, 222), (45, 290))}
+#
+# The third is for --names with three images, and it has to be outside
+# MMTest's window while that is open (the drag would otherwise stay in
+# the window) and below the panel once it is: the bottom edge, middle.
+DESK_SPOT = {"4": ((470, 222), (45, 290), (250, 322)),
+             "6": ((470, 222), (45, 290), (250, 322))}
 DESK_EMPTY = {"4": (45, 200), "6": (45, 200)}
 ICON_SCREEN = {"4": ((100, 180), (200, 180)),
                "6": ((100, 180), (200, 180)),
@@ -3589,6 +3770,16 @@ CLOSE_BOX = {"4": (113, 38), "6": (104, 43), "7": (114, 52),
 # where it sits between "Macintosh" above and the Trash below.
 IMAGE_DISK = {"4": (470, 108), "6": (470, 108), "7": (470, 110),
               "7.5": (470, 110)}
+
+# --desk-other-volume: MMOther's disk icon, the third down the right-hand
+# edge under MMTest, and in its window the one image and the close box.
+# The second volume's first window does NOT open where MMTest's did: the
+# Finder staggers it ten pixels right and twenty down, so its icon and
+# close box are MMTest's moved by that.  Read off
+# panel-sys6-desk-many-twovol-05-other-volume-window (6.0.8).
+OTHER_DISK = {"4": (470, 172), "6": (470, 172)}
+OTHER_FILE_ICON = {"4": (118, 122), "6": (118, 122)}
+OTHER_VOL_CLOSE = {"4": (37, 72), "6": (37, 72)}
 
 # A point inside the image volume's window that is on nothing: it is
 # what deselects everything, and the heap spike needs a state with
@@ -4033,7 +4224,7 @@ def photo_tag(args):
     is a run that proves nothing about either — and the whole point of
     this tier is that the evidence is a picture somebody looked at.
     """
-    tag = "sys" + args.system
+    tag = "sys" + getattr(args, "boot_system", args.system)
     if getattr(args, "multifinder", False):
         tag += "mf"
         if getattr(args, "option_open", False):
@@ -4054,6 +4245,17 @@ def photo_tag(args):
             tag += "-many"
         if getattr(args, "heap_spike", False):
             tag += "-spike"
+        if getattr(args, "desk_other_volume", False):
+            tag += "-twovol"
+        if getattr(args, "desk_refuse", None):
+            tag += "-refuse" + args.desk_refuse
+    if getattr(args, "drop_many", False) and not getattr(args, "drop_desktop",
+                                                         False):
+        tag += "-many"
+    if getattr(args, "finder_drag", False):
+        tag += "-finderdrag"
+    if getattr(args, "names", None):
+        tag += "-names"
     if getattr(args, "drop", False):
         tag += "-drop"
         if getattr(args, "fresh", False):
@@ -4280,10 +4482,12 @@ def main():
                          "for System 4.1, 1 MB for System 6, 4 MB for "
                          "System 7, which will not boot in less")
     ap.add_argument("--multifinder", action="store_true",
-                    help="System 6 only: boot under MultiFinder rather than "
-                         "the Finder alone.  The stock disk's boot blocks "
-                         "already name it; what this changes is that the "
-                         "strip keeps MultiFinder and DA Handler")
+                    help="boot under MultiFinder rather than the Finder "
+                         "alone, on a System whose stock disk carries it "
+                         "(MF_FILES): the strip keeps MultiFinder and DA "
+                         "Handler, and the boot blocks are checked to name "
+                         "it or, where the stock disk names the Finder, set "
+                         "to as Set Startup would")
     ap.add_argument("--ring-log", action="store_true",
                     help="read the driver's log out of the emulator's memory "
                          "rather than launching MMLog, which MultiFinder has "
@@ -4438,6 +4642,35 @@ def main():
                          "with --heap-spike the Finder's heap is dumped "
                          "with nothing, one and two desktop images "
                          "selected.  System 4.1 and 6.0.8")
+    ap.add_argument("--names", nargs="+", default=None, metavar="NAME",
+                    help="what the images are called on the test volume, "
+                         "in the order of --image, --image2, --image3: "
+                         "names of DIFFERENT LENGTHS, 1 to 31 Mac Roman "
+                         "characters, spaces and accents welcome.  The "
+                         "sender knows a Finder record by its heap block "
+                         "being 99 + the name's length, and every other "
+                         "run names its images with ten.  Each must start "
+                         "with its own ASCII letter, in order, so that the "
+                         "Finder's window and Standard File sort them the "
+                         "way they are given")
+    ap.add_argument("--desk-other-volume", action="store_true",
+                    help="with --drop-desktop --drop-many: the second "
+                         "image is on a SECOND volume, MMOther, and each "
+                         "goes to the desktop out of its own disk's "
+                         "window, so one gesture carries files of two "
+                         "volumes.  Both rows are mounted, and each file "
+                         "is checked on the host to be still on the "
+                         "desktop of its own volume")
+    ap.add_argument("--desk-refuse", choices=["disk", "trash", "folder"],
+                    default=None,
+                    help="with --drop-desktop: select a desktop image AND "
+                         "a disk, the Trash or a folder on the desktop, "
+                         "and drag the image onto the panel.  The whole "
+                         "drop must be refused -- no row, the icons back "
+                         "where they were -- and the host checks that the "
+                         "image is still on the desktop.  A panel built "
+                         "MAC_DEFS=-DMM_DRAG_DIAG says which refusal "
+                         "(`step 188`)")
     ap.add_argument("--finder-drag", action="store_true",
                     help="with the panel open, drag one file to the "
                          "desktop and the other to the Trash, then empty "
@@ -4553,11 +4786,31 @@ def main():
         raise SystemExit("panel: --option-open is a MultiFinder question; "
                          "without it there is one layer and Option "
                          "changes nothing")
-    if args.multifinder and args.system != "6":
-        raise SystemExit("panel: --multifinder is System 6.0.8's; 4.1's "
-                         "disk has no MultiFinder and System 7 has no "
-                         "other way to run")
+    if args.multifinder and args.system not in MF_FILES:
+        raise SystemExit("panel: --multifinder needs a stock disk that "
+                         "carries MultiFinder (%s); 4.1's has none, the "
+                         "6.0.4 to 6.0.7 System Tools disks keep it on "
+                         "another floppy, and System 7 has no other way "
+                         "to run" % ", ".join(sorted(MF_FILES)))
+    if (args.desk_other_volume or args.desk_refuse) \
+            and not args.drop_desktop:
+        raise SystemExit("panel: --desk-other-volume and --desk-refuse are "
+                         "desktop drags; give --drop-desktop")
+    if args.desk_other_volume and not args.drop_many:
+        raise SystemExit("panel: --desk-other-volume is one gesture "
+                         "carrying two files; give --drop-many")
+    if args.desk_refuse and args.drop_many:
+        raise SystemExit("panel: --desk-refuse selects one image and the "
+                         "thing that must refuse it; not --drop-many")
     sysname, minmem = SYSTEMS[args.system]
+    # A System of FAMILY's runs as its family, with COORDS laid over the
+    # family's tables for this run only.  The tag and the disk keep its
+    # own name; every lookup below is by the family.
+    args.boot_system = args.system
+    mf_files = MF_FILES.get(args.system)
+    for table, value in COORDS.get(args.system, {}).items():
+        globals()[table][FAMILY[args.system]] = value
+    args.system = FAMILY.get(args.system, args.system)
     if args.mem is None:
         args.mem = minmem
     elif minmem == "4M" and args.mem != "4M":
@@ -4639,10 +4892,13 @@ def main():
     if args.system not in ("4", "6") or args.keep_extras:
         mkboot.append("--keep-extras")
     if args.multifinder:
-        # The two files MultiFinder 6.1 needs, and the boot blocks checked
-        # to name it: mkboot.py says why that is all it takes.
-        mkboot += ["--keep", "MultiFinder", "--keep", "DA Handler",
-                   "--startup", "MultiFinder"]
+        # The two files MultiFinder needs, and the boot blocks checked to
+        # name it -- or, on a stock disk that names the Finder, set the
+        # way Set Startup sets them: mkboot.py says why that is all it
+        # takes.
+        mf, dah, named = mf_files
+        mkboot += ["--keep", mf, "--keep", dah,
+                   "--startup" if named else "--set-startup", "MultiFinder"]
     if args.extfs:
         folder = EXTFS_FOLDER[args.system]
         for name in EXTFS_FILES:
@@ -4671,7 +4927,43 @@ def main():
     names = list(IMAGE_NAMES)[:len(images)]
     if args.image_name:
         names[0] = args.image_name
+    if args.names:
+        if len(args.names) > len(names):
+            raise SystemExit("panel: %d names for %d images -- give the "
+                             "images with --image3" % (len(args.names),
+                                                       len(names)))
+        names[:len(args.names)] = args.names
+        # Checked here, because a name hfsutils cannot write or the Mac
+        # sorts differently is a run that clicks on the wrong icon and
+        # photographs a plausible screen.
+        for n in names:
+            try:
+                raw = n.encode("mac_roman")
+            except UnicodeEncodeError:
+                raise SystemExit("panel: %r is not Mac Roman" % n)
+            if not 1 <= len(raw) <= 31 or b":" in raw:
+                raise SystemExit("panel: %r is not an HFS file name" % n)
+        firsts = [n[0].upper() for n in names]
+        if (not all("A" <= c <= "Z" for c in firsts)
+                or firsts != sorted(set(firsts))):
+            raise SystemExit("panel: the names must start with distinct "
+                             "ASCII letters in order (%s), or the Finder "
+                             "lays them out in some other order than the "
+                             "one the steps click in" % ", ".join(names))
+        print("panel: the images are called %s (%s characters)"
+              % (", ".join(repr(n) for n in names),
+                 ", ".join(str(len(n.encode("mac_roman"))) for n in names)))
     on_volume = list(zip(images, names))
+    other_vol = None
+    if args.desk_other_volume:
+        # The second image on a volume of its own, and not on MMTest.
+        other_vol = os.path.join(work, "othertest.hfv")
+        make_volume(other_vol,
+                    max(2048, 2 * os.path.getsize(images[1]) // 1024),
+                    OTHER_VOLUME, [on_volume[1]])
+        on_volume = [on_volume[0]] + on_volume[2:]
+        print("panel: %s is on %s, the rest on %s"
+              % (names[1], OTHER_VOLUME, IMAGE_VOLUME))
     extra_kb = 0
     if args.segment:
         # Segment 1 carries the block map in its resource fork, so it has
@@ -4746,6 +5038,10 @@ def main():
                    [(images[0], "C Test.img"), (images[1], "D Test.img")])
         print("panel: %s holds %s with two more images in it"
               % (IMAGE_VOLUME, INNER_FOLDER))
+    if args.desk_refuse == "folder":
+        add_folder(imgvol, REFUSE_FOLDER, [])
+        print("panel: %s holds an empty folder, %s"
+              % (IMAGE_VOLUME, REFUSE_FOLDER))
 
     # Which rows the sequence will have to click on, worked out from
     # what is on the volume rather than assumed.  A click on the wrong
@@ -4768,7 +5064,7 @@ def main():
                          "System 7 adds the desktop database to a big "
                          "one, and the rows would be off by two"
                          % (len(names), sysname))
-    if args.in_folder:
+    if args.in_folder or args.desk_other_volume:
         # Nothing in that run opens Standard File, so there are no rows
         # to click — and the volume has a FOLDER on it, which the row
         # arithmetic does not model and `list_files` does not parse.
@@ -4877,7 +5173,8 @@ def main():
     try:
         dpy = Display(limit=LONG_LIMIT + 30)
         proc = guard.spawn([emulator(args.mem), "-r", rom(), boot,
-                            imgvol] + spike_disk,
+                            imgvol] + ([other_vol] if other_vol else [])
+                           + spike_disk,
                            limit=LONG_LIMIT, env=dpy.env(),
                            stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
@@ -4944,6 +5241,10 @@ def main():
                                    drop_only=args.drop,
                                    finder_drag_only=args.finder_drag,
                                    desktop_only=args.drop_desktop,
+                                   other_volume=args.desk_other_volume,
+                                   refuse_with=args.desk_refuse,
+                                   select_all=bool(args.names)
+                                   and len(images) >= 3,
                                    gallery_only=args.gallery,
                                    arrives=args.arrives,
                                    spike_only=args.heap_spike,
@@ -5091,15 +5392,97 @@ def main():
     # put back.  fOnDesk off the host's catalog after the shutdown.
     if args.drop_desktop and not args.heap_spike and "log" in ran:
         n = 2 if args.drop_many else 1
-        for name in names[:n]:
-            flags = finder_flags(imgvol, name)
+        if args.drop_many and args.names and len(images) >= 3:
+            n = 3
+        for k, name in enumerate(names[:n]):
+            vol = other_vol if (other_vol and k == 1) else imgvol
+            flags = finder_flags(vol, name)
             if not flags & 0x0001:
                 raise SystemExit(
                     "panel: %s was dropped on the panel from the desktop "
                     "and its fdFlags are now 0x%04X, without fOnDesk: the "
                     "Finder moved it off the desktop." % (name, flags))
-            print("panel: %s is still on the desktop (fdFlags 0x%04X)"
-                  % (name, flags))
+            print("panel: %s is still on the desktop of %s (fdFlags "
+                  "0x%04X)" % (name, OTHER_VOLUME if vol == other_vol
+                               else IMAGE_VOLUME, flags))
+
+    # What the log says was loaded and mounted, for the runs whose claim
+    # is a COUNT: a refused drop loads nothing, and a drop of files from
+    # two volumes loads two and mounts both.  The saved log is the
+    # driver's ring, which the panel writes `loaded` and `mount` into.
+    if (args.desk_refuse or args.desk_other_volume) and "log" in ran:
+        logf = os.path.join(work, "panel-%s-log.txt" % photo_tag(args))
+        lines = []
+        if os.path.exists(logf):
+            with open(logf, errors="surrogateescape") as f:
+                lines = f.read().splitlines()
+        loaded = [l for l in lines if l.startswith("loaded")]
+        mounts = [l for l in lines if l.startswith("mount ")]
+        steps = [l for l in lines if l.startswith("step")]
+        print("panel: the log has %d loaded, %d mount%s"
+              % (len(loaded), len(mounts),
+                 ("; " + ", ".join(steps)) if steps else ""))
+        if not lines:
+            raise SystemExit("panel: no log came back, so what the drop "
+                             "did cannot be counted -- a run that loads "
+                             "nothing leaves too little in the ring for "
+                             "--ring-log to find unless the panel is "
+                             "built MAC_DEFS=-DMM_DRAG_DIAG")
+        if args.desk_refuse and loaded:
+            raise SystemExit(
+                "panel: a desktop selection holding %s as well as the "
+                "image was dragged onto the panel, and the panel LOADED "
+                "something: the drop had to be refused whole"
+                % args.desk_refuse)
+        if args.desk_other_volume and (len(loaded) != 2 or len(mounts) != 2):
+            raise SystemExit("panel: two files from two volumes, and the "
+                             "log has %d loaded and %d mounted where both "
+                             "have to be two" % (len(loaded), len(mounts)))
+    if args.desk_refuse == "folder" and "log" in ran:
+        listing = folder_listing(imgvol, "")
+        if not any(l.startswith("d") and l.endswith(REFUSE_FOLDER)
+                   for l in listing):
+            raise SystemExit("panel: %s has left %s's root"
+                             % (REFUSE_FOLDER, IMAGE_VOLUME))
+        print("panel: %s is still in %s's root" % (REFUSE_FOLDER,
+                                                   IMAGE_VOLUME))
+
+    # --drop-many out of a window: every file is still in MMTest's root
+    # and NOT on the desktop, and the two that were placed are still the
+    # same distance apart as the places they were put -- the Finder wrote
+    # their positions at the shutdown, so a drag the Finder had carried
+    # out would show here as one of them somewhere else.
+    if (args.drop_many and not args.drop_desktop and "log" in ran
+            and not args.heap_spike):
+        listing = [l.split(None, 7)[7] for l in folder_listing(imgvol, "")
+                   # "F" is hdir's mark for a LOCKED file, which a
+                   # loaded image is.
+                   if l[0] in "fF" and len(l.split(None, 7)) == 8]
+        for name in names:
+            if name not in listing:
+                raise SystemExit("panel: %s has left %s" % (name,
+                                                            IMAGE_VOLUME))
+            flags = finder_flags(imgvol, name)
+            if flags & 0x0001:
+                raise SystemExit("panel: %s is on the desktop (fdFlags "
+                                 "0x%04X): the Finder moved it"
+                                 % (name, flags))
+        at = [fd_location(imgvol, n) for n in names[:2]]
+        want = (ICON_SCREEN[args.system][1][1] - ICON_SCREEN[args.system][0][1],
+                ICON_SCREEN[args.system][1][0] - ICON_SCREEN[args.system][0][0])
+        got = (at[1][0] - at[0][0], at[1][1] - at[0][1])
+        print("panel: in the window, %s at v=%d h=%d and %s at v=%d h=%d"
+              % (names[0], at[0][0], at[0][1], names[1], at[1][0], at[1][1]))
+        # Within a few pixels, not exactly: the place step presses each
+        # icon where the Finder laid it out, which is not the same point
+        # of the two icons, so they land a pixel or two off the spacing
+        # asked for (measured: 102 for 100).  A drag the Finder carried
+        # out moves an icon by the length of the gesture, a hundred
+        # pixels or more.
+        if abs(got[0] - want[0]) > 8 or abs(got[1] - want[1]) > 8:
+            raise SystemExit("panel: the two placed icons are %r apart "
+                             "(v, h) and were placed %r apart: one of them "
+                             "moved" % (got, want))
 
     if args.delete_image and "shutdown" in ran:
         listing = []

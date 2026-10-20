@@ -5,7 +5,7 @@
  * alike, and MMLog carried it: under MultiFinder on a 1 MB Plus the Finder
  * refused to open it, "1,024K needed, 584K available", which left the
  * driver's log with no reader on the primary target's machine
- * (OPEN_ITEMS.md 2.41).  A SIZE given here replaces Retro68's, because the
+ * (VERIFIED.md, under MultiFinder).  A SIZE given here replaces Retro68's, because the
  * application's own resource files are read after its template.
  *
  * MEASURED, not chosen to fit.  MMLog launched under MultiFinder on System

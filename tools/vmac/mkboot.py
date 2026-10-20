@@ -37,6 +37,13 @@ boot blocks already name it as the startup program (bbHelloName, offset
 strip deleted the file, so the System found no MultiFinder and started the
 Finder alone. `--keep MultiFinder --keep "DA Handler"` is the whole of what
 booting under MultiFinder takes; `--startup` checks the boot blocks agree.
+
+--set-startup NAME writes the startup program into the boot blocks
+instead, which is what Set Startup does when MultiFinder is chosen in it.
+For the stock disks of 4.2 to 6.0.3, which carry MultiFinder and name the
+Finder: a run under MultiFinder on one of them is a run of a disk whose
+owner had chosen it, and the field written is the same one Set Startup
+writes (bbHelloName, offset 0x5A).
 """
 import argparse
 import os
@@ -77,6 +84,20 @@ def set_boot_shell(path, name):
 
 
 KEEP = {"System", "Finder"}       # everything else in the System Folder goes
+
+
+def set_boot_hello(path, name):
+    """What Set Startup writes: the startup program the boot blocks name."""
+    raw = name.encode("mac_roman")
+    if len(raw) > BOOT_SHELL_FIELD - 1:
+        raise SystemExit("mkboot: startup name %r is longer than 15 "
+                         "characters" % name)
+    with open(path, "r+b") as f:
+        if f.read(2) != b"LK":
+            raise SystemExit("mkboot: %s has no boot blocks" % path)
+        f.seek(BOOT_HELLO_OFFSET)
+        f.write(bytes([len(raw)]) + raw
+                + b" " * (BOOT_SHELL_FIELD - 1 - len(raw)))
 
 
 def boot_hello(path):
@@ -185,7 +206,13 @@ def main():
     ap.add_argument("--startup", default=None,
                     help="refuse unless the boot blocks name this as the "
                          "startup program")
+    ap.add_argument("--set-startup", default=None,
+                    help="write this startup program into the boot blocks, "
+                         "as Set Startup does")
     args = ap.parse_args()
+    if args.startup is not None and args.set_startup is not None:
+        raise SystemExit("mkboot: --startup checks the boot blocks and "
+                         "--set-startup writes them; one or the other")
 
     # hfsutils keeps its current volume in $HOME/.hcwd.  A HOME of this
     # run's own, under .tmp/ and removed below, so that two runs cannot
@@ -253,6 +280,8 @@ def build(args):
     # a disk nobody's Set Startup made.  A disk that disagrees is refused,
     # because the failure otherwise is a plain-Finder run that photographs
     # exactly like a MultiFinder one until somebody looks at the menu bar.
+    if args.set_startup is not None:
+        set_boot_hello(args.out, args.set_startup)
     if args.startup is not None and boot_hello(args.out) != args.startup:
         raise SystemExit("mkboot: %s names %r as its startup program, not %r"
                          % (args.out, boot_hello(args.out), args.startup))

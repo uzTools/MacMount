@@ -29,10 +29,13 @@ file.
 - **The receiver**, through the system's own Drag Manager: emulated
   System 7.5.3, Mac OS 8.1 and 9.2.2, and **a real LC475 under System
   7.6.1**, which is the only physical Macintosh this library has met.
-- **The sender**, with no Drag Manager: emulated System 4.1 and 6.0.8 on
-  a Macintosh Plus, one file and several in one gesture, out of a disk's
-  window, out of a folder's, and off the desktop; and 6.0.8 under
-  MultiFinder, below. **Never on real hardware.**
+- **The sender**, with no Drag Manager: emulated System 4.1 to 6.0.8 on
+  a Macintosh Plus (below), one file and several in one gesture, out of
+  a disk's window, out of a folder's, and off the desktop -- names of 1
+  to 31 characters in one drag, desktop files of two volumes in one
+  drag, and a desktop selection holding a disk, the Trash or a folder
+  refused whole; and under MultiFinder on 4.2, 6.0.2, 6.0.5 and 6.0.8.
+  **Never on real hardware.**
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -50,9 +53,14 @@ that built it are `PROGRESS.md` M58 to M65 and M70 to M74.
 the Finder's drag by twelve bytes at one call site and by the shape of
 the routine around it, and both are the same in every one of those
 Finders, read out of their own code: one recognition, no table per
-version (`dragdrop/NOTES.md`, the survey). **Run on two of them**: 5.5
-(System 4.1) and 6.1.8 (System 6.0.8). The others are covered by reading
-their code, not by running it.
+version (`dragdrop/NOTES.md`, the survey). **Run, in an emulated
+Macintosh Plus, on every drag-routine site the survey found**: Finder
+5.5 (System 4.1), 6.0 (4.2 and 4.3), 6.1 (6.0, 6.0.2 and 6.0.3), 6.1.4,
+6.1.5 and 6.1.7 (6.0.4, 6.0.5 and 6.0.7) and 6.1.8 (6.0.8) -- the whole
+drag matrix on 4.1, 4.2, 6.0.2, 6.0.5 and 6.0.8, a drop out of a window
+and a two-file drop off the desktop on the rest (MacMount's
+`VERIFIED.md`). Not run: 5.4 (System 4.0, below the floor), 6.1.6 (the
+6.0.6 that was withdrawn) and 6.0.8L.
 
 **Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
 way and the call site is not in it, so the patches recognise nothing,
@@ -61,8 +69,8 @@ Drop extension, which brings the receiver. Finders 5.1 to 5.3 (System 3)
 match the call site but drag through the ROM; they are below any System
 this runs on and nothing has been run on them.
 
-**MultiFinder is supported**, and has been run on one System: 6.0.8, at
-4 MB and at 1 MB, with the program's window in the DA Handler's layer,
+**MultiFinder is supported**, and was first run on 6.0.8, at 4 MB and
+at 1 MB, with the program's window in the DA Handler's layer,
 which is where a desk accessory chosen from the Apple menu opens. Two
 things are different under it and both are measured
 (`dragdrop/NOTES.md`): MultiFinder takes a patch made with
@@ -73,8 +81,10 @@ the program's window is found from the Finder's drag by its `visRgn`
 rather than in the list. A desk accessory opened with Option held goes
 into the Finder's layer instead; MacMount's panel cannot get its memory
 there and refuses to open, so the sender has never run in that
-arrangement. MultiFinder on System 5 and on 6.0 to 6.0.7 has not been
-run.
+arrangement. The same drop, several files and the desktop have since run
+under MultiFinder 1.0 (System 4.2) and 6.0 (6.0.2, and 6.0.5 with
+MultiFinder from its Utilities disk), at 1 MB; MultiFinder on 4.3, 6.0,
+6.0.3, 6.0.4 and 6.0.7 has not been run.
 
 **A drop is taken only from an HFS volume.** On an MFS volume the sender
 refuses, in a window and on the desktop alike: it believes a name because
