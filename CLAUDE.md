@@ -15,11 +15,13 @@ under System 4.1**, which is a Macintosh 512Ke. The target is what the
 program is designed for; the floor is the smallest machine it must still
 run on, and it is what a budget decision (34, 40, 42) is measured
 against. **System 4.1 is where the floor stops, and the reason is the
-cdev:** a System 3.0 System file has not one occurrence of `cdev` in it
-and its Control Panel is a single desk accessory, so the panel has no
-form there — measured on the disks, not assumed. Reaching System 3.0
-would take an application front end, which is a second interface and
-decision 12.
+cdev:** the System files of 3.0, 3.1.1, 3.2 and 3.4 have not one
+occurrence of `cdev` in them and their Control Panel is a single desk
+accessory, so the panel has no form there — measured on the disks, not
+assumed; 4.0 is the first that has one. Reaching System 3 would take an
+application front end, which is a second interface and decision 12.
+**The maintainer has ruled on it: 4.1 stays the floor**, and 4.0, which
+has cdevs and has not been run, is not a target either.
 
 The product value is **not** filling a technical gap on modern Classic
 systems — Disk Copy 6.3.3, Toast, ShrinkWrap and Virtual CD/DVD-ROM

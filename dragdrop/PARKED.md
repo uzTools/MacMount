@@ -13,6 +13,14 @@ given a directory of its own, and MacMount's records — `PROGRESS.md`,
 
 ## The sender on System 7 — parked, and what rebuilding it costs
 
+**Not to be rebuilt: the maintainer's decision, 2026-10-20.** System 7.0
+and 7.1 without Apple's Drag and Drop extension load through the Load
+button, and nothing here is to be worked on for them. Their Finders do
+not carry the call site the sender recognises (`dragdrop/NOTES.md`, the
+drag routine across Finders), so the patches stand aside there on their
+own. What follows is kept as the record of what was built, not as a
+plan.
+
 Dragging a file onto the panel works on System 7.5.3, Mac OS 8.1 and
 9.2.2 because those systems have a Drag Manager and `dragdrop/mm_drag.c`
 registers a receiver with it. On **System 7.0.1 and 7.1 without Apple's
