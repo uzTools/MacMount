@@ -3199,7 +3199,8 @@ ordinary build: `--finder-drag`, `--drop` and `--drop-desktop
 and 398/580 as before, and `dg40 1` — over the panel by the window list.
 
 *What no run here exercises:* MultiFinder on any System before 6.0.8
-(since run on 4.2, 6.0.2 and 6.0.5: the next subsection); the panel in the Finder's layer with room to open (a larger Finder
+(since run on every one from 4.2 to 6.0.7, and a refused drop on 6.0.8
+and 4.2: the next subsection); MultiFinder at 512 KB; the panel in the Finder's layer with room to open (a larger Finder
 partition); an application other than the Finder in front, or between
 the Finder's layer and the panel's; another layer patching `_FindWindow`
 or `_GetMouse` while the panel is open; and the stack the panel uses on
@@ -3211,7 +3212,13 @@ the DA Handler's 6168 bytes, which has not been painted.
 build unless it says diagnostic; the log read out of the emulator's
 memory (`--ring-log`) on every run. Evidence: each run's photographs,
 ring log and harness log in `.tmp/tests3-evidence/<run>/` on the machine
-that ran them (not committed), and the host check named.
+that ran them (not committed), and the host check named. The second
+round the same day -- the full set on 4.3, 6.0, 6.0.3, 6.0.4 and 6.0.7,
+MultiFinder on those five, all eight at 512 KB, the names, two-volume and
+refusal runs on 4.3, 6.0.3 and 6.0.5, and the refusals under MultiFinder
+-- drove the shipped `dist/MacMount-dragging.bin` (0.7.0) copied aside,
+and `MM_DRAG_DIAG` only for the refusals; its evidence is in
+`.tmp/tests4-evidence/<run>/`.
 
 **The Finders the survey read and nobody had run** (`dragdrop/NOTES.md`,
 the drag routine in every Finder from 5.4 to 6.1.8). Each System booted
@@ -3223,9 +3230,12 @@ at +0x45A.
 | | 4.2 (Finder 6.0) | 4.3 (6.0) | 6.0 (6.1) | 6.0.2 (6.1) | 6.0.3 (6.1) | 6.0.4 (6.1.4) | 6.0.5 (6.1.5) | 6.0.7 (6.1.7) |
 |---|---|---|---|---|---|---|---|---|
 | `--drop`: outline under the pointer over the panel; the file stays in its window; `loaded 1`, `mount 7 1600` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `--finder-drag`: to the Trash, gone after Empty Trash; to the desktop, fdFlags 0x0101 off the host | ✓ | | | ✓ | | | ✓ | |
-| `--drop-many --image3`: two selected, one gesture, two rows; the unselected third brings one; nothing moved (host: all in MMTest's root, none fOnDesk, the two placed still 102 apart) | ✓ | | | ✓ | | | ✓ | |
+| `--finder-drag`: to the Trash, gone after Empty Trash; to the desktop, fdFlags 0x0101 off the host | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--drop-many --image3`: two selected, one gesture, two rows; the unselected third brings one; nothing moved (host: all in MMTest's root, none fOnDesk, the two placed still 102 apart) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `--drop-desktop --drop-many`: two desktop images, two rows, the selected one mounts; both still fOnDesk off the host | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--drop --in-folder`: the image dragged out of a FOLDER's window (`Inner`, the disk's window closed) loads, and the row mounts | | ✓ | ✓ | | ✓ | ✓ | | ✓ |
+| `--drop --fresh`: dragged from where the Finder laid it out by itself, nothing placed; loads and mounts | | ✓ | ✓ | | ✓ | ✓ | | ✓ |
+| `--delete-image`: mounted, the volume dragged to the Trash with the panel open, the image unlocked in Get Info, trashed and the Trash emptied: gone off the host, so nothing held it open | ✓ | ✓ | ✓ | | ✓ | ✓ | | ✓ |
 | diagnostic `--drop`: `step 105`, `dg10 11`, `dg20 101`; the call sites learned (`dg21`/`dg22`) | 348/530 | | | 350/532 | | | 398/580 | |
 
 **And under MultiFinder before 6.0.8**: MultiFinder 1.0 on 4.2's disk,
@@ -3234,12 +3244,59 @@ floppy (`mkstock.py --take`); the boot blocks set to name it as Set
 Startup would (`mkboot.py --set-startup`). 1 MB, the panel in the DA
 Handler's layer (the menu bar shows File and Edit only).
 
-| | 4.2, MultiFinder 1.0 | 6.0.2, MultiFinder 6.0 | 6.0.5 |
-|---|---|---|---|
-| `--drop`: the drop is taken with MMTest's window still in front, before the panel is clicked; the row mounts | ✓ | ✓ | ✓ |
-| `--finder-drag`: the Trash and the desktop are the Finder's, checked off the host | ✓ | ✓ | ✓ |
-| `--drop-many --image3`: two rows, then one | ✓ | ✓ | ✓ |
-| `--drop-desktop --drop-many`: two rows, one mounted, both still fOnDesk | ✓ | ✓ | ✓ |
+| | 4.2, MultiFinder 1.0 | 4.3, MultiFinder 1.0 | 6.0 | 6.0.2, MultiFinder 6.0 | 6.0.3 | 6.0.4 | 6.0.5 | 6.0.7 |
+|---|---|---|---|---|---|---|---|---|
+| `--drop`: the drop is taken with MMTest's window still in front, before the panel is clicked; the row mounts | ✓ | ✓ (second run; see below) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--finder-drag`: the Trash and the desktop are the Finder's, checked off the host | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--drop-many --image3`: two rows, then one | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--drop-desktop --drop-many`: two rows, one mounted, both still fOnDesk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+*Where each MultiFinder came from*, read off the floppies: 4.3's, 6.0's
+and 6.0.3's are on their own System Tools disk; 6.0.4's and 6.0.7's are
+on Utilities 1 and were copied in by `mkstock.py --take`, as 6.0.5's
+was. All five are their own release's, none borrowed. The 4.3 column's
+`--drop` failed once and passed when run again with the same clicks: in
+the first run the click that brings the panel's layer forward reached the
+Finder instead (the icon was deselected, no layer switch;
+`panel-sys4.3mf-drop-09`), so the click on Mount only brought the panel
+forward and nothing mounted — while the harness, which did not then check
+for a mount, reported success. The drop itself was taken in both runs.
+That is a harness click, not the sender, and `panel.py` now fails a drop
+run whose log holds no `mount`.
+
+**A refused drop under MultiFinder**, the diagnostic build
+(`MM_DRAG_DIAG`), 1 MB, the panel in the DA Handler's layer:
+
+| | 6.0.8 | 4.2, MultiFinder 1.0 |
+|---|---|---|
+| `--desk-refuse disk`: no row, image still fOnDesk; `step 188`, `dg05 1`, `dg07 1` | ✓ | ✓ |
+| `--desk-refuse trash`: `step 188` and no `dg04` | ✓ | ✓ |
+| `--desk-refuse folder`: `step 188`, `dg07 4`, the folder still in MMTest's root | ✓ | ✓ |
+
+All six say `dg40 2`, over the panel by its visible region, as a
+MultiFinder drop should; the same refusals without MultiFinder say
+`dg40 1`, by the window list.
+
+**At 512 KB** (`--mem 512K`, plain Finder), the System 4.1 floor's memory
+on each of the later Systems. Every one boots, opens the panel, and
+takes both drops, and every log holds the mount.
+
+| | 4.2 | 4.3 | 6.0 | 6.0.2 | 6.0.3 | 6.0.4 | 6.0.5 | 6.0.7 |
+|---|---|---|---|---|---|---|---|---|
+| `--drop`: loads, mounts (`loaded 1`, `mount 7 1600`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--drop-desktop --drop-many`: two rows, one mounted, both still fOnDesk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| mount slots Open takes (`open -32 N`) | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 |
+
+**Eight, where System 4.1 at the same 512 KB grants five, and the boot
+blocks are why.** Every one of these disks' boot blocks asks for a
+128 KB system heap (`bbSysHeapSize`, offset 0x86, `0x20000`); 4.1's asks
+for 64 KB (`0x10000`). Settled by one run, not inferred: 4.2's disk with
+that one long set to 4.1's `0x10000` and nothing else changed answers
+**`open -32 5`** at 512 KB, and still loads and mounts the drop
+(`MM_VMAC_HOME` pointing at a copy of `vmac/` holding the patched disk).
+So the floor's five is System 4.1's boot blocks, not 512 KB, and a 512
+KB machine booted from a later System's disk has the primary target's
+eight (`MACOS-NOTES.md`).
 
 **Names of different lengths in one drag**, `--names A "B Ångström
 café.img" "C Long name • with spaces ü.img"` -- 1, 19 and 31 bytes, the
@@ -3247,20 +3304,24 @@ second with three Mac Roman bytes past 0x7F, the third with spaces and a
 bullet -- and all three selected and dragged in ONE gesture
 (`dragdrop/NOTES.md`):
 
-| | System 4.1, 512 KB | System 6.0.8, 1 MB |
-|---|---|---|
-| `--drop-many`: three rows, each with its own name drawn whole; nothing moved (host: all three in MMTest's root, none fOnDesk) | ✓ | ✓ |
-| `--drop-desktop --drop-many`: three rows from the desktop, the selected one mounts; all three still fOnDesk off the host | ✓ | ✓ |
+| | System 4.1, 512 KB | 4.3 (Finder 6.0), 1 MB | 6.0.3 (6.1), 1 MB | 6.0.5 (6.1.5), 1 MB | System 6.0.8, 1 MB |
+|---|---|---|---|---|---|
+| `--drop-many`: three rows, each with its own name drawn whole; nothing moved (host: all three in MMTest's root, none fOnDesk) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--drop-desktop --drop-many`: three rows from the desktop, the selected one mounts; all three still fOnDesk off the host | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 **Desktop files of two volumes in one drag, and the selections that must
 be refused whole**:
 
-| | System 4.1, 512 KB | System 6.0.8, 1 MB |
-|---|---|---|
-| `--desk-other-volume`: one image on the desktop out of MMTest, one out of a second volume, MMOther; one gesture, two rows; BOTH mount (`loaded` 2, `mount 7` and `mount 8`); each still fOnDesk on its own volume off the host | ✓ | ✓ |
-| `--desk-refuse disk`: an image and MMTest's disk selected, the image dragged: both outlines go back, no row, image still fOnDesk; diagnostic `step 188`, `dg05 1`, `dg07 1` | ✓ | ✓ |
-| `--desk-refuse trash`: the same with the Trash: `step 188` and no `dg04` -- refused at the volume, before `takeable` | ✓ | ✓ |
-| `--desk-refuse folder`: the same with a folder on the desktop: `step 188`, `dg07 4`; the folder still in MMTest's root | ✓ | ✓ |
+| | System 4.1, 512 KB | 4.3, 1 MB | 6.0.3, 1 MB | 6.0.5, 1 MB | System 6.0.8, 1 MB |
+|---|---|---|---|---|---|
+| `--desk-other-volume`: one image on the desktop out of MMTest, one out of a second volume, MMOther; one gesture, two rows; BOTH mount (`loaded` 2, `mount 7` and `mount 8`); each still fOnDesk on its own volume off the host | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--desk-refuse disk`: an image and MMTest's disk selected, the image dragged: both outlines go back, no row, image still fOnDesk; diagnostic `step 188`, `dg05 1`, `dg07 1` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--desk-refuse trash`: the same with the Trash: `step 188` and no `dg04` -- refused at the volume, before `takeable` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `--desk-refuse folder`: the same with a folder on the desktop: `step 188`, `dg07 4`; the folder still in MMTest's root | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+The refusals' call sites are each Finder's own, learned again: 348/530 on
+4.3, 350/532 on 6.0.3, 398/580 on 6.0.5 -- the figures the drops on 4.2,
+6.0.2 and 6.0.5 learned.
 
 *The call sites agree with the survey to the byte.* Outline to final is
 182 on Finder 6.0 (348/530), 6.1 (350/532) and 6.1.5 (398/580), which is
@@ -3273,7 +3334,14 @@ was changed.* What the runs did find was in the harness: the ring reader
 did not recognise a diagnostic build's `dg00` lines as log lines, so a
 run that only refused had no log to read (`RING_LINE`, `panel.py`);
 hdir marks a locked file `F`, which the new window check first read as
-the file having left; and the coordinates in the next paragraph.
+the file having left; and the coordinates in the next paragraph. The
+second round found two more, also in the harness: `--delete-image` took
+the System 7 teardown on System 4.x -- it pressed the panel's Unmount,
+which a System 6-era Finder answers with `fBsyErr`
+(`panel-sys4.3-delete-12`), so the image was never reached -- and now
+takes the Trash on every pre-7 System, after which it passes on 4.1, 4.2
+and 4.3; and a `--drop` that loaded the row and never mounted it still
+exited 0, the 4.3 MultiFinder run above, which a drop run now fails.
 
 *Coordinates read off these runs' photographs, not assumed:* 4.2 and 4.3
 draw the Control Panel as 4.1 does and the Special menu as 6.0.8 does;
@@ -3298,12 +3366,13 @@ and 6.0.7 (as 6.0.5). It deletes what is at the floppy's root beside the
 System Folder, because 6.0.2's had 6 KB free and nothing else would
 fit; the System and the Finder are the floppy's own bytes.
 
-*What no run here exercises:* the core matrix in full on 4.3, 6.0, 6.0.3,
-6.0.4 and 6.0.7 (`--drop` and the two-file desktop drag only); MultiFinder
-on 4.3, 6.0, 6.0.3, 6.0.4 and 6.0.7; any of these at 512 KB; names of
-different lengths, two volumes and the refusals on any System but 4.1
-and 6.0.8; a refusal under MultiFinder; a desktop file on an MFS volume;
-and real hardware, which none of this has met.
+*What no run here exercises:* `--drop --in-folder` and `--drop --fresh`
+on 4.2, 6.0.2 and 6.0.5 (each run on the Finder family beside it);
+MultiFinder at 512 KB; at 512 KB anything but the two drops; names, two
+volumes and the refusals on 4.2, 6.0, 6.0.2, 6.0.4 and 6.0.7 (each run
+on another System of the same Finder family); a refusal under
+MultiFinder on 4.3 to 6.0.7; a desktop file on an MFS volume; System
+4.0, 6.0.6 and 6.0.8L; and real hardware, which none of this has met.
 
 ### The icon in front of a row, and what it says the medium is
 
@@ -5906,7 +5975,11 @@ grants eight — the ceiling — and the floor comes down to five, which is
 decision 40's gate doing exactly what it is for: the capacity is asked
 for at Open, one slot at a time, and no constant anywhere states it. Five
 is what this build asks of this machine; it is not a property of 512 KB
-in general, since the `sysz` is what the heap was grown by first.
+in general, since the `sysz` is what the heap was grown by first. *And
+it is a property of System 4.1's BOOT BLOCKS* (measured 2026-10-20): they
+ask for a 64 KB system heap where 4.2 to 6.0.7 ask for 128 KB, every one
+of those answers eight at 512 KB, and 4.2 with that one field set to
+4.1's answers five (the drag section's 512 KB table).
 
 **And it feeds all five.** `panel.py --system 4 --mem 512K --wall` with
 five images — three raw HFS, two Disk Copy 4.2 — loads and mounts each in

@@ -56,11 +56,16 @@ Finders, read out of their own code: one recognition, no table per
 version (`dragdrop/NOTES.md`, the survey). **Run, in an emulated
 Macintosh Plus, on every drag-routine site the survey found**: Finder
 5.5 (System 4.1), 6.0 (4.2 and 4.3), 6.1 (6.0, 6.0.2 and 6.0.3), 6.1.4,
-6.1.5 and 6.1.7 (6.0.4, 6.0.5 and 6.0.7) and 6.1.8 (6.0.8) -- the whole
-drag matrix on 4.1, 4.2, 6.0.2, 6.0.5 and 6.0.8, a drop out of a window
-and a two-file drop off the desktop on the rest (MacMount's
-`VERIFIED.md`). Not run: 5.4 (System 4.0, below the floor), 6.1.6 (the
-6.0.6 that was withdrawn) and 6.0.8L.
+6.1.5 and 6.1.7 (6.0.4, 6.0.5 and 6.0.7) and 6.1.8 (6.0.8) -- a drop
+out of a window, several files at once, the desktop, and the Finder's
+own drags with the panel open, on every one of those Systems; a drop
+out of a folder's window and out of a window nobody arranged on 4.3,
+6.0, 6.0.3, 6.0.4 and 6.0.7 as well; names of 1 to 31 bytes, desktop
+files of two volumes and the refused selections on 4.1, 4.3, 6.0.3,
+6.0.5 and 6.0.8, one System or more per Finder family; and the drop out
+of a window and off the desktop at 512 KB on every one but 6.0.8
+(MacMount's `VERIFIED.md`). Not run: 5.4 (System 4.0, below the floor),
+6.1.6 (the 6.0.6 that was withdrawn) and 6.0.8L.
 
 **Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
 way and the call site is not in it, so the patches recognise nothing,
@@ -83,8 +88,10 @@ into the Finder's layer instead; MacMount's panel cannot get its memory
 there and refuses to open, so the sender has never run in that
 arrangement. The same drop, several files and the desktop have since run
 under MultiFinder 1.0 (System 4.2) and 6.0 (6.0.2, and 6.0.5 with
-MultiFinder from its Utilities disk), at 1 MB; MultiFinder on 4.3, 6.0,
-6.0.3, 6.0.4 and 6.0.7 has not been run.
+MultiFinder from its Utilities disk), at 1 MB, and since then under the
+MultiFinder of every System from 4.2 to 6.0.7, each its own release's;
+and a refused selection under MultiFinder on 6.0.8 and 4.2. MultiFinder
+at 512 KB has not been run.
 
 **A drop is taken only from an HFS volume.** On an MFS volume the sender
 refuses, in a window and on the desktop alike: it believes a name because

@@ -3016,7 +3016,10 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                  ("drive", pick_drive), ("file", pick_file),
                  ("mount", mount), ("open", volume_behind_panel),
                  ("reactivated", reactivate_mounted)]
-        steps += [("trash", trash)] if system == "6" \
+        # PRE7, not "6": System 4.x's Finder holds the volume too, and a
+        # 4.3 run that pressed Unmount got the fBsyErr alert and never
+        # reached the image (panel-sys4.3-delete-12-unmounted-in-place).
+        steps += [("trash", trash)] if system in PRE7 \
             else [("unmount", unmount_in_place)]
         return steps + [("volwindow", open_image_volume),
                         ("select", select_image), ("info", get_info),
@@ -5438,6 +5441,27 @@ def main():
             raise SystemExit("panel: two files from two volumes, and the "
                              "log has %d loaded and %d mounted where both "
                              "have to be two" % (len(loaded), len(mounts)))
+    # A drop run's claim ends in a MOUNT, and nothing above checked that
+    # one happened: a 4.3 MultiFinder run whose reactivating click went
+    # to the Finder pressed Mount only to bring the panel forward, and
+    # exited 0 with the row loaded and no volume (panel-sys4.3mf-drop-09,
+    # -10).  A mount leaves well over the six lines --ring-log needs, so
+    # no log at all is no mount as well.
+    if (((args.drop and not args.drop_many)
+         or (args.drop_desktop and not args.desk_refuse
+             and not args.heap_spike))
+            and "log" in ran):
+        logf = os.path.join(work, "panel-%s-log.txt" % photo_tag(args))
+        lines = []
+        if os.path.exists(logf):
+            with open(logf, errors="surrogateescape") as f:
+                lines = f.read().splitlines()
+        if not any(l.startswith("mount ") for l in lines):
+            raise SystemExit("panel: the drop was meant to end in a mount "
+                             "and the log has none (%d lines): the row was "
+                             "never mounted" % len(lines))
+        print("panel: the log has a mount")
+
     if args.desk_refuse == "folder" and "log" in ran:
         listing = folder_listing(imgvol, "")
         if not any(l.startswith("d") and l.endswith(REFUSE_FOLDER)

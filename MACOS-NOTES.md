@@ -965,6 +965,24 @@ Two things follow, and the second is the one that bites:
 *Where:* `tools/vmac/panel.py --extfs`; the resource is readable on the
 host out of `vmac/extfs/Foreign File Access.bin`.
 
+### At 512 KB the system heap is what the BOOT BLOCKS ask for, and System 4.1's ask for half of every later System's
+
+The boot blocks' `bbSysHeapSize` (the long at offset 0x86) is the system
+heap a 512 KB machine starts with, before any `sysz` grows it. System
+4.1's stock disk says `0x10000`, 64 KB; the stock disks of 4.2, 4.3,
+6.0, 6.0.2, 6.0.3, 6.0.4, 6.0.5 and 6.0.7 all say `0x20000`, 128 KB.
+On the emulated Plus at 512 KB, 4.1 grants MacMount five mount slots,
+and every one of the others grants the full eight. Changing only that
+long on 4.2's disk to `0x10000` makes 4.2 grant five as well.
+
+So **the floor's capacity belongs to the System disk the machine boots
+from, not to its RAM**: a 512 KB Macintosh started from a 6.0.x disk has
+the primary target's eight, and "five at the floor" means System 4.1's
+boot blocks.
+
+*Where:* the stock disks in `vmac/`; `VERIFIED.md`, the drag section's
+512 KB table, for the runs.
+
 ### `_PostEvent` takes the event CODE in A0 and the MESSAGE in D0, and having them the wrong way round is invisible until a drive number is 8
 
 **The registers, from the ROM rather than from memory.** There are four

@@ -1006,3 +1006,35 @@ stops at `hfs_volume` before `takeable` is asked.
 *How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DMM_DRAG_DIAG`,
 then `panel.py --system 6 --drop-desktop --desk-refuse disk --ring-log
 --panel <dir>/m68k/MacMount.bin`.
+
+### Every MultiFinder from 1.0 to 6.0.7's takes the drop, and the refusals and name lengths hold on Finders 6.0, 6.1 and 6.1.5
+
+*Found on:* Systems 4.3, 6.0, 6.0.3, 6.0.4 and 6.0.7 under their own
+MultiFinder at 1 MB; refusals under MultiFinder on 6.0.8 and 4.2; names,
+two volumes and refusals without it on 4.3, 6.0.3 and 6.0.5. Macintosh
+Plus, emulated, MacMount 0.7.0's shipped `MacMount-dragging.bin`, and
+`MM_DRAG_DIAG` for the refusals. MacMount's `VERIFIED.md` has the tables.
+
+The MultiFinder entries above were measured on 6.0.8's MultiFinder and
+then on 4.2's (1.0), 6.0.2's and 6.0.5's. Each of the other five releases'
+own MultiFinder behaves the same: the panel opens in the DA Handler's
+layer, a drop out of a window and two off the desktop are taken with the
+Finder's layer still in front, and the Finder's drags to the Trash and
+the desktop are its own. 4.3's MultiFinder has 4.2's size and
+date; 6.0's and 6.0.3's are on their own System Tools disk, 6.0.4's and
+6.0.7's on Utilities 1.
+
+The three refusals two entries up -- a disk, the Trash, a folder selected
+with the image -- give the same diagnostic words on Finder 6.0, 6.1 and
+6.1.5 as on 5.5 and 6.1.8 (`dg05 1`/`dg07 1`, no `dg04`, `dg07 4`), and
+under MultiFinder too, where only `dg40` differs: `2`, the panel found by
+its visible region, against `1` by the window list. And names of 1, 19
+and 31 bytes, three in one gesture, give three rows with their own names
+on those three Finders too, from a window and from the desktop, so the
+record rule is the same there.
+
+*How to repeat it:* `panel.py --system 4.3 --multifinder --mem 1M
+--drop`, and `--finder-drag`, `--drop-many --image3
+fixtures/hfs_800k.img`, `--drop-desktop --drop-many`; `--system 6.0.3
+--drop-desktop --desk-refuse trash --ring-log --panel <diagnostic
+build>`, with `--multifinder` for the refusal under it.
