@@ -895,7 +895,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              logwrap_only=False, cycles=0, ring_probe=None,
              ring_grab=None, expand_only=False,
              dblclick_only=False, finder_drag_only=False,
-             desktop_only=False, ring_log=None):
+             desktop_only=False, ring_log=None, ram_hook=None):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2345,6 +2345,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             return
         mac.click(*LOG_APP_ICON[system], count=2)
         mac.shot("log", settle=10.0)
+        # MM_RAMAT=log-running: the emulated Mac's RAM while MMLog is the
+        # current application, which is the only moment its heap and
+        # stack can be measured -- the "log" step itself ends after it
+        # has quit (OPEN_ITEMS.md 2.41).
+        if ram_hook is not None:
+            ram_hook("log-running")
 
         # The host's own copy of the ring, taken HERE and nowhere else.
         #
@@ -2371,6 +2377,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             mac.shot("control-strip-away", settle=2.5)
         mac.click(*LOG_SAVE_BTN)
         mac.shot("log-saved", settle=3.0)
+        if ram_hook is not None:
+            ram_hook("log-saved")
 
         # Quit, which is also the only place anything checks that the app
         # gives the Finder back rather than stranding whoever ran it.
@@ -4908,6 +4916,13 @@ def main():
             print("panel: the ring, out of the emulator's memory, into %s"
                   % out)
 
+        def ram_at(name):
+            """MM_RAMAT for a moment INSIDE a step, named by the step."""
+            if name in os.environ.get("MM_RAMAT", "").split(","):
+                dump_ram(emu, os.path.join(work, "ram-at-%s.bin" % name),
+                         {"512K": 512, "1M": 1024, "4M": 4096}[args.mem]
+                         * 1024)
+
         # BY KEYWORD, every one of them.  These were positional, and
         # removing one parameter from sequence() shifted the sixteen
         # after it by one -- which python reported as "multiple values
@@ -4946,6 +4961,7 @@ def main():
                                                if args.log_wrap else None),
                                    ring_grab=(grab_ring if args.log_wrap
                                               else None),
+                                   ram_hook=ram_at,
                                    ring_log=(save_ring_log if args.ring_log
                                              else None)):
             if proc.poll() is not None:
