@@ -846,3 +846,39 @@ any reading starts rather than after minutes of it, and never degraded
 into "Not a recognised disk image".  The refusal above is what a machine
 that cannot do this must keep saying.
 
+
+
+### 2.42 System 6.0.8 under MultiFinder at 512 KB stops the machine when a loaded image opens the driver
+
+*Found 2026-10-21, in the emulator only.* A Macintosh Plus at 512 KB
+booted from the 6.0.8 disk with MultiFinder, the panel opened from the
+Apple menu, and an image dropped on it: the drop is taken and the row is
+loaded, and loading opens `.MacMount` (decision 41). The open succeeds
+with ONE mount slot (`open -32 1`, where every other System at 512 KB
+takes eight), and then the machine stops with an empty system-error box,
+`DSErrCode` 41, and the Finder's layer gone. Twice, with the shipped
+panel. Before the drop the system heap had 9156 bytes free, the largest
+block 8054, against the driver's 18418. `VERIFIED.md`, the drag section's
+512 KB table, has the runs (`s608mfk512-drop`, `-r2`, `-diag`,
+`-nodrag`) and `MACOS-NOTES.md` the heap figures.
+
+*What is known.* A diagnostic panel, slightly larger, fails the same open
+cleanly — "The driver would not open: error -108" — and the machine goes
+on, so a clean refusal is reachable on this configuration. The no-drag
+panel with the same clicks loads nothing and so never opens the driver,
+which says loading is the trigger and NOT whether the drag sender is.
+4.2 and 6.0.2 under MultiFinder at 512 KB take eight slots and pass.
+
+*What is not.* How the open succeeded with less free than the block it
+asks for — the likeliest reading is the system heap growing into
+MultiFinder's memory until the Finder's layer starves, which no run has
+measured — and whether decision 40's reserve check is what lets it.
+
+*The next run, and the only one needed to place it:* load the image with
+the Load button (Standard File) on the same configuration. If it stops
+the same way, the defect is the driver's open on a MultiFinder system
+heap and is not the drag sender's; if it does not, the sender is
+involved. Either way the outcome to reach is the one the diagnostic
+panel already shows: a named refusal, never a stopped machine. Decision
+34's rule applies — whatever changes gets a run at the floor before it
+is believed.
