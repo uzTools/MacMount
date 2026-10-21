@@ -45,6 +45,7 @@ this tier produces that is not a photograph somebody has to read.
 import argparse
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -77,7 +78,7 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 import guard                                                # noqa: E402
 from ditl import (alert_ok, centre, rects, row_band, row_slots,  # noqa: E402
                   SAY_LOG_ALERT)
-from make_fixtures import dc42_checksum                    # noqa: E402
+from make_fixtures import build_mfs, dc42_checksum         # noqa: E402
 
 VMAC_HOME = os.environ.get("MM_VMAC_HOME", os.path.join(REPO, "vmac"))
 
@@ -88,6 +89,13 @@ OTHER_VOLUME = "MMOther"
 # The folder --desk-refuse folder puts on MMTest and then on the desktop.
 # Named to sort after every image, so it is the last icon in the window.
 REFUSE_FOLDER = "Z Folder"
+# --desk-refuse mfs: a third disk that is an MFS volume, built by
+# make_fixtures.build_mfs (nothing on Linux writes MFS), holding one file.
+# The file is a disk image the panel mounts from an HFS volume, so a
+# refusal is the volume's and not the file's.
+MFS_VOLUME = "MMMfs"
+MFS_FILE = "MFS image"
+MFS_FILE_DATA = "udif_raw_800k.dmg"
 # Two images, because one of the questions is whether a second one can be
 # mounted after the first is gone.
 #
@@ -588,6 +596,33 @@ def max_extents():
         if line.startswith("#define MM_MAX_EXTENTS"):
             return int(line.split()[2])
     raise SystemExit("panel: no MM_MAX_EXTENTS in %s" % header)
+
+
+def mfs_finder_info(path, name):
+    """A file's Finder info off an MFS volume image, read straight out of
+    its file directory: (fdFlags, (v, h), fdFldr), or None if no entry
+    has that name.  hfsutils reads HFS only, and the fixture builder that
+    wrote the volume is not the thing to ask what the Finder did to it.
+    Inside Macintosh I-104: an entry is 50 bytes then its name, padded
+    even, and never straddles a block; a block's entries end at the first
+    whose in-use bit is clear."""
+    with open(path, "rb") as f:
+        img = f.read()
+    mdb = img[1024:1024 + 64]
+    if mdb[0:2] != b"\xD2\xD7":
+        raise SystemExit("panel: %s is not an MFS volume" % path)
+    dir_st, dir_len = struct.unpack(">HH", mdb[14:18])
+    want = name.encode("mac_roman")
+    for b in range(dir_st, dir_st + dir_len):
+        blk, pos = img[b * 512:(b + 1) * 512], 0
+        while pos + 51 <= 512 and blk[pos] & 0x80:
+            n = blk[pos + 50]
+            if blk[pos + 51:pos + 51 + n] == want:
+                flags, v, h, fldr = struct.unpack(">Hhhh",
+                                                  blk[pos + 10:pos + 18])
+                return flags, (v, h), fldr
+            pos += 51 + n + ((51 + n) & 1)
+    return None
 
 
 def emulator(mem):
@@ -2653,7 +2688,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.shot("on-the-desktop", settle=3.0)
 
             other = {"disk": IMAGE_DISK[system], "trash": TRASH[system],
-                     "folder": DESK_SPOT[system][1]}[refuse_with]
+                     "folder": DESK_SPOT[system][1]}.get(refuse_with)
 
             def select_with_other():
                 mac.click(*DESK_SPOT[system][0])
@@ -2668,6 +2703,31 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.shot("refused", settle=8.0, park=False)
                 mac.click(*DESK_EMPTY[system])
                 mac.shot("deselected", settle=4.0)
+
+            if refuse_with == "mfs":
+                # A file of an MFS volume, alone on the desktop: out of
+                # MMMfs's window by the Finder's own drag, the window
+                # closed, then selected and dragged onto the panel.  The
+                # sender has to refuse it at the volume -- hfs_volume --
+                # before it asks the catalog anything.
+                def mfs_to_desk():
+                    mac.click(*MFS_DISK[system], count=2)
+                    mac.shot("mfs-volume-window", settle=3.0)
+                    mac.drag(MFS_FILE_ICON[system][0],
+                             MFS_FILE_ICON[system][1],
+                             DESK_SPOT[system][0][0], DESK_SPOT[system][0][1])
+                    mac.shot("on-the-desktop", settle=3.0)
+                    mac.click(*MFS_VOL_CLOSE[system])
+                    mac.shot("mfs-window-closed", settle=3.0)
+
+                def select_mfs():
+                    mac.click(*DESK_SPOT[system][0])
+                    mac.shot("mfs-selected", settle=6)
+
+                return [("boot", boot), ("todesk", mfs_to_desk),
+                        ("apple", apple_menu), ("panel", control_panel),
+                        ("select", select_mfs), ("drop", desk_drop),
+                        ("after", after_refusal), ("log", log_app)]
 
             steps = [("boot", boot), ("volwindow", open_image_volume)]
             if refuse_with == "folder":
@@ -3784,6 +3844,17 @@ OTHER_DISK = {"4": (470, 172), "6": (470, 172)}
 OTHER_FILE_ICON = {"4": (118, 122), "6": (118, 122)}
 OTHER_VOL_CLOSE = {"4": (37, 72), "6": (37, 72)}
 
+# --desk-refuse mfs: MMMfs's disk icon, the third down the right-hand
+# edge where MMOther's is, and in its window the one file and the close
+# box.  MMTest's window is never opened in that run, so MMMfs's is the
+# first volume window the Finder opens after the boot volume's.
+# Even so it opens where MMOther's does, ten right and twenty down of
+# MMTest's: the file's icon and the close box are MMOther's.  Read off
+# panel-sys6-desk-refusemfs-02-mfs-volume-window (6.0.8).
+MFS_DISK = {"4": (470, 172), "6": (470, 172)}
+MFS_FILE_ICON = {"4": (118, 122), "6": (118, 122)}
+MFS_VOL_CLOSE = {"4": (32, 72), "6": (32, 72)}
+
 # A point inside the image volume's window that is on nothing: it is
 # what deselects everything, and the heap spike needs a state with
 # nothing selected to compare the others against.  To the right of
@@ -4664,7 +4735,8 @@ def main():
                          "volumes.  Both rows are mounted, and each file "
                          "is checked on the host to be still on the "
                          "desktop of its own volume")
-    ap.add_argument("--desk-refuse", choices=["disk", "trash", "folder"],
+    ap.add_argument("--desk-refuse", choices=["disk", "trash", "folder",
+                                              "mfs"],
                     default=None,
                     help="with --drop-desktop: select a desktop image AND "
                          "a disk, the Trash or a folder on the desktop, "
@@ -4673,7 +4745,11 @@ def main():
                          "where they were -- and the host checks that the "
                          "image is still on the desktop.  A panel built "
                          "MAC_DEFS=-DMM_DRAG_DIAG says which refusal "
-                         "(`step 188`)")
+                         "(`step 188`).  `mfs` is different: no HFS image "
+                         "is involved, a file of an MFS volume (MMMfs, a "
+                         "third disk) is put on the desktop and dragged "
+                         "alone, and the host reads MMMfs's own file "
+                         "directory to check it is still on the desktop")
     ap.add_argument("--finder-drag", action="store_true",
                     help="with the panel open, drag one file to the "
                          "desktop and the other to the Trash, then empty "
@@ -4958,6 +5034,16 @@ def main():
                  ", ".join(str(len(n.encode("mac_roman"))) for n in names)))
     on_volume = list(zip(images, names))
     other_vol = None
+    if args.desk_refuse == "mfs":
+        # The third disk is MFS, and the file dragged is on it.
+        other_vol = os.path.join(work, "mfstest.dsk")
+        with open(os.path.join(REPO, "fixtures", MFS_FILE_DATA), "rb") as f:
+            data = f.read()
+        with open(other_vol, "wb") as f:
+            f.write(build_mfs(400 * 1024, MFS_VOLUME,
+                              [(MFS_FILE, data, b"BINA", b"????")]))
+        print("panel: %s is on %s, an MFS volume (%s's bytes)"
+              % (MFS_FILE, MFS_VOLUME, MFS_FILE_DATA))
     if args.desk_other_volume:
         # The second image on a volume of its own, and not on MMTest.
         other_vol = os.path.join(work, "othertest.hfv")
@@ -5393,7 +5479,8 @@ def main():
     # back a drag that ends on the panel, so a file that left the desktop
     # -- back into its window, or anywhere -- is the drag not having been
     # put back.  fOnDesk off the host's catalog after the shutdown.
-    if args.drop_desktop and not args.heap_spike and "log" in ran:
+    if (args.drop_desktop and not args.heap_spike and "log" in ran
+            and args.desk_refuse != "mfs"):
         n = 2 if args.drop_many else 1
         if args.drop_many and args.names and len(images) >= 3:
             n = 3
@@ -5461,6 +5548,28 @@ def main():
                              "and the log has none (%d lines): the row was "
                              "never mounted" % len(lines))
         print("panel: the log has a mount")
+
+    # --desk-refuse mfs: the file is still on MMMfs and still on the
+    # desktop, read out of the MFS file directory the Finder flushed at
+    # the shutdown -- hfsutils cannot read MFS.
+    if args.desk_refuse == "mfs" and "log" in ran:
+        info = mfs_finder_info(other_vol, MFS_FILE)
+        if info is None:
+            raise SystemExit("panel: %s has left %s" % (MFS_FILE, MFS_VOLUME))
+        flags, (v, h), fldr = info
+        print("panel: %s on %s: fdFlags 0x%04X, fdLocation v=%d h=%d, "
+              "fdFldr %d" % (MFS_FILE, MFS_VOLUME, flags, v, h, fldr))
+        # fOnDesk, as on HFS, and NOT fdFldr -2, which is what Inside
+        # Macintosh I gives as the desktop's: Finders 5.5 and 6.1.8 both
+        # left fdFldr 0 on a file they had put on an MFS desktop, with
+        # fdFlags 0x0101 and the desktop spot in fdLocation
+        # (s41-refuse-mfs, s608-refuse-mfs; dragdrop/NOTES.md).
+        if not flags & 0x0001:
+            raise SystemExit("panel: %s's fdFlags are 0x%04X, without "
+                             "fOnDesk: the Finder moved it off the desktop"
+                             % (MFS_FILE, flags))
+        print("panel: %s is still on the desktop of %s" % (MFS_FILE,
+                                                          MFS_VOLUME))
 
     if args.desk_refuse == "folder" and "log" in ran:
         listing = folder_listing(imgvol, "")

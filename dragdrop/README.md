@@ -59,12 +59,10 @@ Macintosh Plus, on every drag-routine site the survey found**: Finder
 6.1.5 and 6.1.7 (6.0.4, 6.0.5 and 6.0.7) and 6.1.8 (6.0.8) -- a drop
 out of a window, several files at once, the desktop, and the Finder's
 own drags with the panel open, on every one of those Systems; a drop
-out of a folder's window and out of a window nobody arranged on 4.3,
-6.0, 6.0.3, 6.0.4 and 6.0.7 as well; names of 1 to 31 bytes, desktop
-files of two volumes and the refused selections on 4.1, 4.3, 6.0.3,
-6.0.5 and 6.0.8, one System or more per Finder family; and the drop out
-of a window and off the desktop at 512 KB on every one but 6.0.8
-(MacMount's `VERIFIED.md`). Not run: 5.4 (System 4.0, below the floor),
+out of a folder's window and out of a window nobody arranged, names of
+1 to 31 bytes, desktop files of two volumes and the refused selections
+on every one of those Systems too; and the drop out of a window and off
+the desktop at 512 KB on every one (MacMount's `VERIFIED.md`). Not run: 5.4 (System 4.0, below the floor),
 6.1.6 (the 6.0.6 that was withdrawn) and 6.0.8L.
 
 **Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
@@ -90,13 +88,19 @@ arrangement. The same drop, several files and the desktop have since run
 under MultiFinder 1.0 (System 4.2) and 6.0 (6.0.2, and 6.0.5 with
 MultiFinder from its Utilities disk), at 1 MB, and since then under the
 MultiFinder of every System from 4.2 to 6.0.7, each its own release's;
-and a refused selection under MultiFinder on 6.0.8 and 4.2. MultiFinder
-at 512 KB has not been run.
+and a refused selection under the MultiFinder of every System from 4.2
+to 6.0.8 but 6.0.2. At 512 KB, MultiFinder 1.0 (4.2) and 6.0 (6.0.2) take
+the drop and the desktop drag. 6.0.8's takes the drop, and the machine
+stops when loading opens MacMount's driver into a system heap with 9 KB
+free. That is MacMount's open, measured in its `VERIFIED.md`, and is not
+known to be the sender's.
 
 **A drop is taken only from an HFS volume.** On an MFS volume the sender
 refuses, in a window and on the desktop alike: it believes a name because
 the File Manager's catalog finds it where the Finder's record says, and
-MFS has no catalog to ask.
+MFS has no catalog to ask. Run on Finders 5.5 and 6.1.8: a file
+of an MFS volume's desktop, dragged onto the program's window, is refused
+whole and the Finder puts it back (`NOTES.md`).
 
 ## The calls
 

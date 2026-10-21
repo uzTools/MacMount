@@ -1038,3 +1038,34 @@ record rule is the same there.
 fixtures/hfs_800k.img`, `--drop-desktop --drop-many`; `--system 6.0.3
 --drop-desktop --desk-refuse trash --ring-log --panel <diagnostic
 build>`, with `--multifinder` for the refusal under it.
+
+### A file on an MFS volume's desktop is refused at the volume, and the Finder marks it fOnDesk as on HFS
+
+*Found on:* System 4.1 (Finder 5.5, 512 KB) and 6.0.8 (6.1.8, 1 MB),
+Macintosh Plus, emulated; `panel.py --drop-desktop --desk-refuse mfs`
+with `MM_DRAG_DIAG`. MacMount's `VERIFIED.md` has the table.
+
+A third disk, MMMfs, is a 400K MFS volume written by
+`make_fixtures.build_mfs` holding one file, `udif_raw_800k.dmg`'s bytes,
+which the panel mounts from an HFS volume. Both Finders mount it, open
+its window, and move the file to the desktop with their own drag. That
+file, selected alone and dragged onto the panel, is refused whole: the
+outline is over the panel, the Finder puts the icon back, no row
+appears, and the log has no `loaded`. It says `step 188` with no `dg04`.
+That is the Trash's pattern, refused at `hfs_volume` before `takeable` is
+asked, which is the test the code says an MFS volume meets. The call
+sites are each Finder's own, 326/448 and 398/580.
+
+*And the Finder's mark for "on the desktop" is the HFS one on MFS too.*
+Read off MMMfs's own file directory after the shutdown, the file has
+fdFlags 0x0101 (fOnDesk and inited), fdLocation v=210 h=456 (the desktop
+spot the drag left it at), and **fdFldr 0**, not the -2 that Inside
+Macintosh I gives for the desktop. A host check written from the book
+failed both runs on a file that had not moved, so the harness asks
+fOnDesk. A `--desk-refuse mfs` on 4.1 at 512 KB also says `open -32 4`
+where the same machine with an HFS third disk says five; that was seen
+twice and has not been isolated.
+
+*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DMM_DRAG_DIAG`, then
+`panel.py --system 6 --drop-desktop --desk-refuse mfs --ring-log --panel
+<dir>/m68k/MacMount.bin`, and `--system 4` for Finder 5.5.

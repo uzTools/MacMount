@@ -2506,6 +2506,27 @@ Finder gives a cdev at 1 MB (the entry on a cdev's stack, above). Nothing
 the panel has done there has bombed since the fix; the room it USES
 there has not been painted.
 
+### 6.0.8's MultiFinder at 512 KB leaves the system heap 9 KB free, and the driver needs 18
+
+*Found on:* System 6.0.8 under its own MultiFinder, Macintosh Plus
+emulated at 512 KB, `panel.py --system 6 --multifinder --mem 512K --drop
+--ring-log` with `MM_RAMAT=front,drop`.
+
+With the panel open in the DA Handler's layer and nothing loaded, the
+system zone at $1400 has 9156 bytes free, the largest block 8054 (2358
+and 1488 with the larger diagnostic panel). `.MacMount` is an 18418-byte
+block. Loading an image opens it. The diagnostic build's open fails with
+-108, and the panel says so. The shipped build's open SUCCEEDS with one
+slot (`open -32 1`), and then the machine stops: an empty system-error
+box, `DSErrCode` 41, MemTop and ApplZone moved, and the system heap
+71152 bytes free afterwards. Which allocation took the room the Finder's
+layer needed has not been measured. Under MultiFinder 1.0 (4.2) and 6.0
+(6.0.2) at 512 KB the same open takes eight slots. VERIFIED.md's drag
+section has the runs.
+
+*How to repeat it:* the command above, then read the word at $0AF0 and
+walk the zone at $1400 in `ram-after-drop.bin`.
+
 ### Other things that only bite once
 
 - **`FSOpen` with vRefNum 0 resolves against the default *directory*** —
