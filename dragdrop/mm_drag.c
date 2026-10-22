@@ -350,15 +350,34 @@ static void patch_install(void)
 
         if (!rom64_present())
             return;
+        /*
+         * The trampoline must land in the 64 KB the word offset reaches.
+         * Neither heap promises that, so try the system heap, then the
+         * application heap, and keep whichever is in range -- a desk
+         * accessory on this machine has the Finder's heap under it, low
+         * enough on the measured runs. If neither fits, refuse: better
+         * no sender than one that patches a trap to a wild address.
+         */
         tramp = (unsigned char *)NewPtrSys(12);   /* two jmp.l, 6 bytes each */
+        (void)rom64_encode((unsigned long)tramp, &okf);
+        (void)rom64_encode((unsigned long)(tramp + 6), &okg);
+        if (tramp != 0 && (!okf || !okg)) {
+            DisposePtr((Ptr)tramp);
+            tramp = 0;
+        }
+        if (tramp == 0) {
+            tramp = (unsigned char *)NewPtr(12);
+            (void)rom64_encode((unsigned long)tramp, &okf);
+            (void)rom64_encode((unsigned long)(tramp + 6), &okg);
+            if (tramp != 0 && (!okf || !okg)) {
+                DisposePtr((Ptr)tramp);
+                tramp = 0;
+            }
+        }
         if (tramp == 0)
-            return;
+            return;                     /* out of the 64 KB reach: refuse */
         fwWord = rom64_encode((unsigned long)tramp, &okf);
         gmWord = rom64_encode((unsigned long)(tramp + 6), &okg);
-        if (!okf || !okg) {
-            DisposePtr((Ptr)tramp);
-            return;                     /* out of the 64 KB reach: refuse */
-        }
         /* jmp.l MMD_FW ; jmp.l MMD_GM  (0x4EF9, then the absolute address) */
         tramp[0] = 0x4E; tramp[1] = 0xF9;
         *(unsigned long *)(tramp + 2) = (unsigned long)MMD_FW;

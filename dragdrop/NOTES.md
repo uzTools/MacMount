@@ -1221,10 +1221,14 @@ and the resource loads far past it.** Measured: the RAM base [0x02B2] is
 the word offset reaches only 0x10000. Writing the patch address through
 the ROM's own `_SetTrapAddress` encoded a truncated offset and the next
 `_GetMouse` jumped into garbage (ID=03). So the sender installs a
-**trampoline**: `NewPtrSys` a 12-byte block (measured to land at 0x001716,
-well inside reach), write two `jmp.l` to the real patches, and point the
-table words at the trampoline with the ROM's own encoding — no
-`_SetTrapAddress`, only its layout. The old table WORDS are saved raw and
+**trampoline**: a 12-byte block holding two `jmp.l` to the real patches,
+with the table words pointing at it through the ROM's own encoding — no
+`_SetTrapAddress`, only its layout. The block has to land in the 64 KB
+the offset reaches, and neither heap promises it: `NewPtrSys` landed at
+0x001716 on one run and 0x019800 (out of reach) on another, so the install
+tries the system heap, then the application heap, and keeps whichever is
+in range (a desk accessory has the Finder's heap under it, low enough on
+the runs measured), refusing if neither fits. The old table WORDS are saved raw and
 restored; the patch chains to the old handler by its decoded ADDRESS, so
 those are kept apart (`FW_OLD`/`GM_OLD` the addresses, `ROM64_FWW`/`GMW`
 the words). `rom64_present`, `rom64_encode` and `rom64_slot` in
@@ -1235,18 +1239,24 @@ ran through `MMD_GM` (`dg52` climbed). `.MacMount` and the Plus path are
 unchanged — the 64K branch is only reached when no longword table is
 found, and `ci.sh` is green.
 
-**What does NOT yet work is the recognition, because Finder 1.1g drags
-like Finder 5.1 and the sender's anchor is not in it.** Finder 1.1g's
-CODE 2 passes an action procedure to the ROM's `DragGrayRgn` (0x32A8),
-and the ROM's `DragTheRgn` (0x40D55A, frame `link #-28`, params at
-fp+8/+12/+16) calls `_GetMouse` at 0x40D5C8 — so the mouse CAN be held.
-But the action procedure calls `_GetMouse` (0x3316), **not**
-`_FindWindow`, and the one `_FindWindow` in CODE 2 (0x39C0) is elsewhere
-and framed `2F2E 0010 2F0B A92C`, which is not the sender's twelve-byte
-signature. So the sender's `_FindWindow`-anchored recognition has nothing
-to fire on here. A Finder 1.1g sender would anchor on the ROM
-`DragTheRgn`'s own `_GetMouse` site instead, and find the drop target
-without `_FindWindow` — a new recognition, not a recalibration.
+**The mouse CAN be held — the ROM drag polls through `_GetMouse`.** The
+ROM's `DragGrayRgn` (0x40C3D4) and `DragTheRgn` (0x40D55A, frame `link
+#-28`) call `_GetMouse` at five sites (0x40C47E, 0x40C4F8, 0x40C684,
+0x40CAE0, 0x40D5C8), and with the patch in, a `_GetMouse` fires through
+it — confirmed by `dg52` and by painting the screen from inside the
+patch. So the sender's hold has a trap to work on here.
+
+**What does NOT yet work is the recognition, because Finder 1.1g has no
+`_FindWindow` anchor.** Its CODE 2 passes an action procedure to
+`DragGrayRgn` (0x32A8), but the action procedure calls `_GetMouse`
+(0x3316), **not** `_FindWindow`, and the one `_FindWindow` in CODE 2
+(0x39C0) is elsewhere and framed `2F2E 0010 2F0B A92C`, not the sender's
+twelve-byte signature. So the `_FindWindow`-anchored recognition has
+nothing to fire on. A Finder 1.1g sender anchors on the ROM
+`DragTheRgn`'s own `_GetMouse` site (0x40D5C8) instead, finds the drop
+target from the panel window rather than from `_FindWindow`, and reads
+Finder 1.1g's selection records (layout uncharacterised) — a new
+recognition, shared with the Finder 5.1 work, not a recalibration.
 
 *How to repeat it:* `sh dragdrop/shell/da/build.sh` then
 `tools/vmac/dragshell.py --system 1.1 --machine 128K` (the driver is
