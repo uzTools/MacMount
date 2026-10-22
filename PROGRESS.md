@@ -5261,3 +5261,14 @@ earlier conclusions turned out to be readings of the wrong thing — a
 press on the icon's name, a display showing a stale copy, and a field
 that matched by coincidence on one machine. `dragdrop/NOTES.md` has all
 three, so that they are not taken for results again.
+
+## M116 — System 1.1's desktop
+
+A file on Finder 1.1g's desktop can now be dragged onto the desk
+accessory, which was the last piece of System 1.1 missing. The desktop
+has no window to say which container its items are in, so the press
+says it: the selected record whose folder is the desktop and whose icon,
+in global coordinates, holds the start point. From there it is the
+window's path, File Manager check and all. A disk selected with the file
+refuses the drag whole, as on every later Finder. `dragdrop/NOTES.md`
+has the record fields and the runs.

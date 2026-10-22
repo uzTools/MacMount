@@ -1301,7 +1301,9 @@ that ends exactly where the name does:
 
 | offset | field |
 |---|---|
+| 0x02 | where the icon is drawn, v then h: global on the desktop |
 | 0x0B | bit 1: selected (the one byte that moved between an unselected and a selected snapshot) |
+| 0x0C | the file's folder: −2, MFS's `fDesktop`, on the desktop; 0 in the disk's window |
 | 0x0E | the container's handle, long — equal to the Finder window's `refCon` |
 | 0x16 | the next item's handle (DragMe → Finder → System → nil) |
 | 0x22 | the volume's `vRefNum` |
@@ -1354,3 +1356,52 @@ vMac's RAM in its process by `MemTop` and `ROMBase` and must run in the
 harness that spawned it, Yama allowing only an ancestor to read it.
 `MM_DRAG_DIAG` adds `dg53` to `dg59` (what install did) and `dg60` to
 `dg71` (`_GetMouse` call sites and counts).
+
+### On Finder 1.1g's desktop the press finds the desktop, and a disk selected with a file refuses it
+
+*Found and built on:* System 1.1, Finder 1.1g, on an emulated Macintosh
+128K (64K ROM, 128 KB) and a 512Ke (Plus ROM); 2026-10-22, with the
+shell desk accessory and RAM snapshots of a file moved out of the disk's
+window onto the desktop and then dragged from there.
+
+**A desktop item is a record like a window's, in another container.**
+DragMe on the desktop is the same 69-byte record with `0x61B4` at +0x0E
+where the window's items have `0x619C`, −2 at +0x0C where they have 0,
+and its icon's top left at +0x02 in GLOBAL coordinates (v 272, h 34 for
+an icon drawn at 34,272). `0x619C` is the disk's record, the window's
+`refCon`; its own container is `0x61B4`, the desktop's record, whose
++0x0E holds `0x004008B4` — not a handle, so the desktop is the root.
+
+**What finds the desktop's container is the press.** No window answers
+for the desktop, so `resolve_rom` asks the records: the SELECTED one
+whose folder is −2 and whose 32-pixel square holds the start point,
+which `DragTheRgn` keeps in global coordinates too. An item in a window
+has a folder of 0 or more and window coordinates, and an unselected one
+fails the first test, so nothing else can claim the press. Its container
+is the desktop's, and from there it is the window path: every selected
+record in that container, each believed only once `_GetFileInfo` finds
+it by its file number.
+
+**A disk selected with the file refuses the drag whole** (step 67). The
+disk's record is in the desktop's container too and is no file record —
+it does not end at a name — and its +0x0B went from `0x80` to `0x82`
+when it was shift-clicked, the same selected bit. Selected and not a
+file is a refusal on the desktop, where only the disk and the Trash can
+be that; in a window such a block is passed over as before, which is the
+verified window path unchanged.
+
+| run (System 1.1) | result |
+|---|---|
+| 128K, a file off the desktop onto the shell, shipping build | taken, `drops: 1`, step 5; the icon stays where it was |
+| 128K, two files off the desktop | `drops: 2`, DragMe and DragTwo; both stay |
+| 128K, a file and the disk selected | refused whole, step 67; nothing moves, `drops: 0` |
+| 128K, desktop to desktop, never over the shell | armed, never resolved; the Finder moved it 10 right and 45 up, as the pointer went |
+| 128K, desktop across the shell, let go on the desktop | resolved while over it, `ACT` 0 after; the Finder moved it the same |
+| 128K, out of the disk's window onto the shell | taken, as before |
+| 512Ke, Plus ROM, a file off the desktop | taken |
+
+*How to repeat it:* as for the entry above, with `--desk 50,290` (the
+file dragged from the window to there first, then from there onto the
+shell); `--two 40,300 --pre 106,90,40,300 --pre 170,88,90,260 --at
+74,244` for two files; `--two 468,45` for the disk; `--target 60,245`
+and `--via 290,250 --target 60,245` for the controls.

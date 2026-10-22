@@ -7580,5 +7580,18 @@ build. **MacMount's own panel was run again on 4.1 and 6.0.8** with the
 changed library and a dropped image loaded and mounted on both; `ci.sh`
 is green with the panel's margin unchanged. The table, the mechanism and
 the readings that were wrong on the way are `dragdrop/NOTES.md`, the
-entry on System 1.1; System 2, System 3 and 1.1's desktop are
+entry on System 1.1; System 2 and System 3 are
 `dragdrop/OPEN_ITEMS.md` §1.
+
+## A drag off System 1.1's desktop onto a desk accessory
+
+2026-10-22. The same accessory took a file dragged **off Finder 1.1g's
+desktop** on the emulated Macintosh 128K (64K ROM, 128 KB) and on the
+512Ke: `drops: 1`, with the icon left where it was; two desktop files
+in one gesture, `drops: 2`; a file selected together with the disk
+refused whole, nothing moved; and a desktop drag let go on the desktop,
+whether or not it crossed the accessory, moved by the Finder exactly as
+far as the pointer went. The window drag of the entry above was run
+again and still taken. Each read out of a RAM snapshot after the
+release, shipping build. `ci.sh` green, the panel's margin unchanged at
+1011 bytes. `dragdrop/NOTES.md`, the entry on Finder 1.1g's desktop.

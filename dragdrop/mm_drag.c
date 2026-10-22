@@ -1604,12 +1604,55 @@ void mmd_dg_site(long ret)
  * Manager.  (+0x24 held 0x3E on a 128K and 0xBE on a 512Ke: not a name
  * offset, and not a test.)
  */
+#define kRomWhere    0x02     /* the icon's top left, v then h: GLOBAL on the desktop */
 #define kRomSel      0x0B     /* bit 1: selected */
+#define kRomFolder   0x0C     /* the file's folder: -2, MFS's fDesktop, on the desktop */
 #define kRomCont     0x0E     /* the handle of the container it is in */
 #define kRomVol      0x22     /* a vRefNum, believed only once checked */
 #define kRomFileNum  0x38     /* the MFS file number */
 #define kRomRecName  0x3E     /* the name */
 #define kFinderWKind 16       /* a Finder window, as its own hit test asks */
+#define kRomDesk     (-2)
+#define kRomIcon     32       /* an icon's square, in pixels */
+
+/* A record of Finder 1.1g's: the block ends exactly where the name does. */
+static Boolean rom_record(const unsigned char *d, long logical)
+{
+    const unsigned char *nm = d + kRomRecName;
+
+    return (Boolean)(logical >= (long)kRomRecName + 2 && nm[0] >= 1
+                     && nm[0] <= 63
+                     && logical == (long)kRomRecName + 1 + nm[0]);
+}
+
+/*
+ * The desktop's container, found from the press: the SELECTED record on
+ * the desktop whose icon the press was inside.  Its folder says it is on
+ * the desktop and its position is global there, so the start point, which
+ * is global, falls in its square -- which no record in a window and no
+ * unselected one can claim.  Nil when no record does.
+ */
+static long rom_desk(void)
+{
+    const unsigned char *at = rec_first();
+    const unsigned char *d;
+    long  h, logical;
+    short sv = (short)((MMD_START >> 16) & 0xFFFFL);
+    short sh = (short)(MMD_START & 0xFFFFL);
+
+    while ((d = blk_next(&at, &h, &logical)) != 0) {
+        short v, x;
+
+        if (!rom_record(d, logical) || (d[kRomSel] & 0x02) == 0
+            || rec_word(d + kRomFolder) != kRomDesk)
+            continue;
+        v = rec_word(d + kRomWhere);
+        x = rec_word(d + kRomWhere + 2);
+        if (sv >= v && sv < v + kRomIcon && sh >= x && sh < x + kRomIcon)
+            return blob_long(d + kRomCont);
+    }
+    return 0L;
+}
 
 /* Whether the DragTheRgn at `addr` is the routine the frame is known for:
  * LINK A6,#-20, LEA 22(A6),A0, and _GetMouse at +0x4E and +0xC8. */
@@ -1685,23 +1728,30 @@ static void resolve_rom(void)
     MMD_PEND = 0;
     stk_note();
     if (w == 0) {
-        MMD_STEP = 62;                  /* the desktop: not yet read */
-        return;
-    }
-    if (w->windowKind != kFinderWKind || (long)w == MMD_WIN
-        || w->refCon == 0) {
+        cont = rom_desk();
+        if (cont == 0L) {
+            MMD_STEP = 62;              /* the desktop, and no icon of it */
+            return;
+        }
+    } else if (w->windowKind != kFinderWKind || (long)w == MMD_WIN
+               || w->refCon == 0) {
         MMD_STEP = 63;                  /* not a Finder window */
         return;
-    }
-    cont = w->refCon;
+    } else
+        cont = w->refCon;
     while ((d = blk_next(&at, &h, &logical)) != 0) {
         const unsigned char *nm = d + kRomRecName;
 
-        if (logical < (long)kRomRecName + 2 || nm[0] < 1 || nm[0] > 63
-            || logical != (long)kRomRecName + 1 + nm[0]
-            || blob_long(d + kRomCont) != cont
+        if (logical < (long)kRomRecName || blob_long(d + kRomCont) != cont
             || (d[kRomSel] & 0x02) == 0)
             continue;
+        if (!rom_record(d, logical)) {
+            if (w != 0)
+                continue;               /* not an item's record */
+            MMD_STATE = 2;
+            MMD_STEP = 67;              /* a disk or the Trash, selected too */
+            return;
+        }
         MMD_STATE = 2;                  /* the Finder's: all of it, or none */
         if (!mfs_file(rec_word(d + kRomVol), nm,
                       blob_long(d + kRomFileNum))) {

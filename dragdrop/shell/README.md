@@ -47,7 +47,7 @@ bottom for a harness to count off a photograph without reading text.
 **Where it has run:** System 6.0.8 under MultiFinder at 1 MB, a file off
 the desktop, taken; and **System 1.1 on a Macintosh 128K** — 64K ROM,
 128 KB — and on a 512Ke, a file and two files dragged out of the disk's
-window, taken (`dragdrop/NOTES.md`, the entry on System 1.1). It shows
+window or off the desktop, taken (`dragdrop/NOTES.md`, the entry on System 1.1). It shows
 `patched: yes` there by following the 64K ROM's trampoline, and redraws
 whenever the library's words change, so what it shows is never a copy
 from an earlier redraw. The driver that merges it into a System file,

@@ -12,20 +12,15 @@ library asks. What is missing is the floor and the third host.
 
 ---
 
-## 1. The floor: System 1.1 takes a drop; System 2 and 3, and 1.1's desktop, do not yet
+## 1. The floor: System 1.1 takes a drop; System 2 and 3 do not yet
 
 **Done, and not repeated here:** a desk accessory on System 1.1 takes a
-drop on the 64K ROM with 128 KB and on the Plus ROM — the sender installs
-on the 64K ROM through a trampoline, follows Finder 1.1g's drag from the
-ROM's `DragTheRgn`, and reads its records (`dragdrop/NOTES.md`, the
-entries on the 64K ROM and on System 1.1). What is still missing:
+drop on the 64K ROM with 128 KB and on the Plus ROM, out of the disk's
+window and off the desktop — the sender installs on the 64K ROM through
+a trampoline, follows Finder 1.1g's drag from the ROM's `DragTheRgn`,
+and reads its records (`dragdrop/NOTES.md`, the entries on the 64K ROM
+and on System 1.1). What is still missing:
 
-- **A drag off Finder 1.1g's DESKTOP.** `resolve_rom` takes only the
-  selection of the Finder window the press was in, and refuses with step
-  62 when the press was on the desktop. Desktop items are records whose
-  container is the disk record's own container (0x61B4 on the run
-  measured), which is what to find, and the hit test treats the desktop
-  as no window at all, so faking the start point there needs its own run.
 - **System 3 (Finders 5.1 to 5.3).** On the 64K ROM the drag is armed and
   refused whole: Finder 5.1 keeps a third record layout, the name at
   data+0x5E, with the selected flag and the container elsewhere, to be
@@ -40,8 +35,8 @@ entries on the 64K ROM and on System 1.1). What is still missing:
   and where it cannot the sender installs nothing rather than a patch
   to a wild address.
 
-**What closes it:** the desktop source on 1.1g; Finder 5.1's records;
-the System 3 patch's frame; a System 2 disk.
+**What closes it:** Finder 5.1's records; the System 3 patch's frame; a
+System 2 disk.
 
 ## 2. An application's SENDER door under MultiFinder has not been run
 

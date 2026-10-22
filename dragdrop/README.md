@@ -40,8 +40,9 @@ file.
   host: emulated System 6.0.8 under MultiFinder at 1 MB, a file off the
   desktop, taken. And **System 1.1, the floor**: on a Macintosh 128K —
   the 64K ROM and 128 KB of RAM — and on a 512Ke with the Plus ROM, a
-  file dragged out of the disk's window onto the accessory is taken and
-  the Finder puts the icon back; two files in one gesture; a drag that
+  file dragged out of the disk's window or off the desktop onto the
+  accessory is taken and the Finder puts the icon back; two files in one
+  gesture; a file selected with the disk refused whole; a drag that
   crosses the accessory and is let go elsewhere is the Finder's
   (`dragdrop/NOTES.md`, the entry on System 1.1). System 3.0 is armed
   on the 64K ROM and refuses whole, and left alone on the Plus ROM
