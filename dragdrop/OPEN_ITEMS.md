@@ -57,13 +57,20 @@ Finder 5.1 `_FindWindow` at `0x1E88`, run with the shell accessory;
 then 5.1's records; then MFS; then the 64K ROM's table; then Finder
 1.1g, if its survey finds a drag anything can hold.
 
-## 2. An application under MultiFinder has never been run
+## 2. An application's SENDER door under MultiFinder has not been run
+
+The application host exists and runs — `dragdrop/shell/app`, built and
+launched on System 7.5, a file dropped on its window through the **Drag
+Manager door** (`drops: 1`). What is still open is the **sender door**:
+the same application under MultiFinder on System 6, where there is no
+Drag Manager and the Finder stays behind the app.
 
 The sender finds its window by region rather than in a window list,
 because the DA Handler's layer forced that, and an application's own
 layer is the same problem; the patches are written into the trap table,
 so they are live while the Finder is in front. What is new is one run
-and two conditions on the host, which the README has to state:
+and two conditions on the host, both of which the shell app already
+meets:
 
 - The drop lands in the queue from the Finder's context and is drained on
   the application's next null event. An application whose `SIZE` does
@@ -76,8 +83,11 @@ Without MultiFinder an application cannot be dragged onto at all, the
 Finder not being running, and the library installs nothing rather than
 patch two traps for no window — to be checked, not assumed.
 
-**What closes it:** a shell application under MultiFinder on 6.0.8 at
-1 MB and 4 MB, and under MultiFinder 1.0 on 4.2.
+**What closes it:** the shell application under MultiFinder on 6.0.8,
+dragged onto with the sender. The friction is the boot: System 6
+MultiFinder is the Set-Startup mechanism in MacMount's
+`tools/vmac/panel.py`, not the boot-block shell name, so the shell
+harness has to reuse that machinery (§3) before this run is reachable.
 
 ## 3. The library has one host of its own, and no harness
 

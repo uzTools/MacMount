@@ -177,7 +177,9 @@ built — `-mpcrel`, linked twice at two addresses and compared, nothing in
 `.data` or `.bss` — and `da.ld` shows the one rule a host's layout has to
 keep: `.text.patch` and `mm_drag.o` together, right after the header.
 Built `-DMM_DRAG_DIAG=1` it shows every diagnostic word, which is how the
-floor was measured. A shell cdev and a shell application are owed
+floor was measured. `dragdrop/shell/app` is a second host, the
+application, built and run on System 7.5 through the Drag Manager door; a
+shell cdev is owed, and the cdev form is also proved by MacMount itself
 (`dragdrop/OPEN_ITEMS.md` §3). `dragdrop/shell/README.md` is the index of
 the three forms and what each one proves.
 

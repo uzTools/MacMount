@@ -1153,3 +1153,39 @@ Apple menu. The driver that does the merging, boots Mini vMac and makes
 the drag is outside this repository until the library has a harness of
 its own (`dragdrop/OPEN_ITEMS.md` §3). `dg41` to `dg51` are the counts
 above and are in `finder_drag_call` and `MMD_FW`.
+
+### The library runs in an application, and the Drag Manager door works there
+
+*Found on:* System 7.5, 4 MB, emulated; 2026-10-22, with the shell
+application `dragdrop/shell/app`, launched from the Finder and a file
+dragged onto its window. The application is the third host form and the
+first program of ours to run the library in an application rather than a
+code resource.
+
+**It builds, which is the first thing the form had to prove.** An
+application has an A5 world; the library does not, because its trap
+patches run in the Finder's A5 world. So `build.sh` compiles the app
+code normally and the two library halves `-mpcrel`, and the two
+addressing worlds coexist in one CODE resource — the library objects
+linked first so their PC-relative reaches stay short, and compiled
+without `-ffunction-sections` so each half is one contiguous blob. 22 KB.
+
+**It runs and takes a drop.** Launched on System 7.5, the window drew
+`application host. door: Drag Manager drops: 0`; a file dragged from the
+Finder onto it gave `drops: 1`, `vFFFF d00000002 DragMe`, one black
+square. That is the Drag Manager door, `mmd_install` registering its
+handlers on the application's window exactly as it does on a cdev's.
+
+**What is not yet shown is the sender door in an application**, which is
+the same app under MultiFinder on System 6 (`dragdrop/OPEN_ITEMS.md`
+§2). The boot is the obstacle, not the library: System 6 MultiFinder is
+enabled by the Set-Startup mechanism MacMount's `tools/vmac/panel.py`
+drives, not by the boot-block shell name, and a naive patch of the shell
+name to `MultiFinder` boots to a bare desktop with no Finder. The shell
+harness has to borrow that machinery first.
+
+*How to repeat the 7.5 run:* `sh dragdrop/shell/app/build.sh` gives
+`build/dragshell-app/DragShellApp.bin`; put it and a plain file at the
+root of a System 7.5 boot volume with the Finder as shell, double-click
+the app, drag the file onto its window. The driver that does this is
+outside the repository (`dragdrop/OPEN_ITEMS.md` §3).

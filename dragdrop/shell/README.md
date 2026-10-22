@@ -12,16 +12,20 @@ not inferred from another.
 |---|---|---|---|
 | desk accessory | `shell/da` | the Desk Manager opens the DRVR to its close | **yes** |
 | control panel (cdev) | `shell/cdev` | the Control Panel opens the cdev to its close | owed |
-| application | `shell/app` | the Segment Loader loads the segment to quit | owed |
+| application | `shell/app` | the Segment Loader loads the segment to quit | **yes** |
 
 The cdev form is also exercised by MacMount itself, which **is** a control
 panel that uses this library and is validated across System 4.1 to Mac
 OS 9.2.2 (MacMount's `VERIFIED.md`); the shell cdev is owed so the
 library's own repository does not depend on MacMount to prove that form.
-The application form has no other proof: no program of ours has run the
-library in an application yet, and that form only has a drag to answer
-under MultiFinder, where the Finder stays behind the application
-(`dragdrop/OPEN_ITEMS.md` §2).
+The application form is `shell/app`, and it is now the first program of
+ours to run the library in an application: built, launched on System 7.5,
+and a file dropped on its window through the Drag Manager door
+(`drops: 1`). What is still owed there is the SENDER door — an
+application under MultiFinder on System 6, where the Finder stays behind
+the app — because a System 6 MultiFinder boot is not the boot-block shell
+name but the Set-Startup mechanism in MacMount's `tools/vmac/panel.py`,
+which the shell harness does not yet reuse (`dragdrop/OPEN_ITEMS.md` §2).
 
 ## `shell/da` — the desk accessory
 
