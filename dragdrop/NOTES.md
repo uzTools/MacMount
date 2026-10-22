@@ -1330,8 +1330,8 @@ the icons back. The drop arrives as `vRefNum`, directory 0 and the name.
 | System 6.0.8, the shell; MacMount's panel on 4.1 and 6.0.8 | unchanged: taken, loaded and mounted |
 
 **Finder 5.1 keeps a third layout** — the name at data+0x5E, between
-1.1g's 0x3E and 5.5's 0x62, with neither the selected flag nor the
-container where 1.1g has them — and it HAS the old anchor: its action
+1.1g's 0x3E and 5.5's 0x62; the entry on System 3.0 below has it — and
+it HAS the old anchor: its action
 procedure calls `_FindWindow` with the twelve-byte signature on
 `DragTheRgn`'s frame. So `mmd_look` stands aside while a ROM drag is
 followed; with both recognisers live, each undid what the other decided.
@@ -1374,13 +1374,16 @@ an icon drawn at 34,272). `0x619C` is the disk's record, the window's
 
 **What finds the desktop's container is the press.** No window answers
 for the desktop, so `resolve_rom` asks the records: the SELECTED one
-whose folder is −2 and whose 32-pixel square holds the start point,
-which `DragTheRgn` keeps in global coordinates too. An item in a window
-has a folder of 0 or more and window coordinates, and an unselected one
-fails the first test, so nothing else can claim the press. Its container
-is the desktop's, and from there it is the window path: every selected
-record in that container, each believed only once `_GetFileInfo` finds
-it by its file number.
+whose 32-pixel square holds the start point, which `DragTheRgn` keeps in
+global coordinates too, and whose container is the ROOT — the one
+record whose own container is not a handle in the heap. An item in a
+window is in a disk's or a folder's record, whose container is a handle,
+and an unselected one fails the first test, so nothing else can claim
+the press. From there it is the window path: every selected record in
+that container, each believed only once `_GetFileInfo` finds it by its
+file number. *The folder word is not the test*, though 1.1g writes −2
+there: Finder 5.1 leaves it 0 for a file on its desktop (the entry on
+System 3.0).
 
 **A disk selected with the file refuses the drag whole** (step 67). The
 disk's record is in the desktop's container too and is no file record —
@@ -1405,3 +1408,75 @@ file dragged from the window to there first, then from there onto the
 shell); `--two 40,300 --pre 106,90,40,300 --pre 170,88,90,260 --at
 74,244` for two files; `--two 468,45` for the disk; `--target 60,245`
 and `--via 290,250 --target 60,245` for the controls.
+
+### System 3.0 takes a drop: Finder 5.1's records, and System 3's patch in front of the ROM routine
+
+*Found and built on:* System 3.0, Finder 5.1, on an emulated Macintosh
+512K (64K ROM) and a 512Ke (Plus ROM); 2026-10-22, with the shell desk
+accessory and RAM snapshots, as for System 1.1.
+
+**Finder 5.1's record is 1.1g's with three fields moved**, read off a
+snapshot before and after DragMe was clicked (one byte changed):
+
+| field | Finder 1.1g | Finder 5.1 |
+|---|---|---|
+| where the icon is drawn, v then h | 0x02 | 0x02 |
+| folder | 0x0C | 0x0C (0 on the desktop too) |
+| container's handle, long | 0x0E | 0x0E |
+| selected, bit 1 | 0x0B | **0x15** |
+| next item's handle | 0x16 | 0x16 |
+| `vRefNum` | 0x22 | 0x22 |
+| MFS file number, long | 0x38 | **0x3C** |
+| name | 0x3E | **0x5E** |
+
+So one reader serves both, and the block says which it is: a record is
+a block that ends exactly where a name at 0x3E, or at 0x5E, does. The
+desktop is a named record in 5.1 ("DeskTop", whose own container is
+`0x0007A2FC`) where 1.1g's has no name, and the disk and the Trash are
+named records in it — so a disk selected with a file passes as a record
+and is refused whole by the File Manager check (step 66), where 1.1g's
+nameless disk is refused by step 67.
+
+**On the Plus ROM System 3 puts a patch in front of `DragTheRgn`**, and
+that is what kept this path off there. The trap names it in the system
+heap (0x7AF2 on the run), and it is exactly:
+
+    LINK    A6,#-24
+    LEA     wrapper,A0
+    MOVE.L  8(A6),-24(A6)      ; the caller's action procedure, kept
+    MOVE.L  A0,8(A6)           ; the patch's wrapper in its place
+    JMP     $411E6A            ; the ROM routine, past its own LINK
+
+So the frame is the ROM routine's with one long more, the ROM's body
+runs unchanged, and every `_GetMouse` still returns inside it. Install
+now recognises those eight words, follows the `JMP` back four bytes to a
+routine that must pass the same byte check as before, and keeps the
+wrapper's address; while the action slot holds the wrapper, the caller's
+procedure is read from A6−24. The wrapper calls it through a ROM helper,
+so its `_GetMouse` is still recognised by returning inside it.
+
+**System 6.0.8 has the same patch** (`DragTheRgn` at 0x8D3C, `dg53` 5
+where it was 1), so the ROM path is live there now, where it was off.
+Its Finders drag through routines of their own and their records match
+neither layout, so nothing a run can see changed: the shell took a file
+off 6.0.8's desktop, and MacMount's panel loaded and mounted a dropped
+image on 4.1 and 6.0.8.
+
+| run (System 3.0) | result |
+|---|---|
+| 512K, 64K ROM, a file out of the window | taken, `drops: 1`; the icon stays in the window |
+| the same, two files | `drops: 2` |
+| the same, a file off the desktop | taken |
+| the same, a desktop file and the disk | refused whole, step 66; nothing moves |
+| the same, released in the window, and across the shell back into it | the Finder's: moved 140 right and 8 down, as the pointer went |
+| 512Ke, Plus ROM, a file out of the window | taken, through the patch |
+| the same, a file off the desktop | taken |
+| the same, released in the window, and across the shell back into it | the Finder's |
+| System 1.1 again, desktop and disk refusal on the 128K | unchanged: taken, and step 67 |
+
+*How to repeat it:* `dragshell.py --system 3.0 --machine 512K --item
+70,187 --move 300,150 --at 94,76 --target 300,310 --dump`; on the 512Ke
+the shell is `--item 70,123`. `--desk 50,290`, `--two 174,100`, `--two
+468,45` with `--desk`, `--target 250,100` and `--via 300,310 --target
+250,100` for the rest. `heaprecs.py <ram.bin> 0x5E` lists Finder 5.1's
+records.

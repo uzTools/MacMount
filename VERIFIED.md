@@ -7595,3 +7595,21 @@ far as the pointer went. The window drag of the entry above was run
 again and still taken. Each read out of a RAM snapshot after the
 release, shipping build. `ci.sh` green, the panel's margin unchanged at
 1011 bytes. `dragdrop/NOTES.md`, the entry on Finder 1.1g's desktop.
+
+## A drag onto a desk accessory on System 3.0, both ROMs
+
+2026-10-22. The drag library's shell desk accessory took a file dragged
+out of the Finder's disk window and off its desktop on **System 3.0
+(Finder 5.1)**, on an emulated Macintosh 512K with the 64K ROM and on a
+512Ke with the Plus ROM — the second through System 3's patch in front
+of the ROM's `DragTheRgn`, which is now recognised and followed. Two
+files from the window, `drops: 2`; a desktop file selected with the disk
+refused whole; releases inside the window, and drags crossing the
+accessory and let go there, moved by the Finder as far as the pointer
+went. Each read out of a RAM snapshot after the release, shipping build.
+System 6.0.8 carries the same patch, so the path is live there now:
+**the shell took a file off 6.0.8's desktop, and MacMount's panel loaded
+and mounted a dropped image on 4.1 and 6.0.8**, after the change.
+`ci.sh` green, the panel's margin unchanged at 1011 bytes.
+`dragdrop/NOTES.md`, the entry on System 3.0. Finders 5.2 and 5.3 and
+System 2 have not been run.

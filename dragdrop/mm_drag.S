@@ -39,6 +39,7 @@
 	.globl	MMD_ROM64_FWW
 	.globl	MMD_ROM64_GMW
 	.globl	MMD_ROMDRAG
+	.globl	MMD_ROMWRAP
 	.globl	MMD_ROMMODE
 	.globl	MMD_BUSY
 	.globl	MMD_DRAGFP
@@ -229,6 +230,8 @@ MMD_ROM64_GMW:
 	.align	2
 MMD_ROMDRAG:
 	.long	0                     | the ROM's DragTheRgn, if install found it whole
+MMD_ROMWRAP:
+	.long	0                     | System 3's action wrapper in front of it, or 0
 MMD_ROMMODE:
 	.word	0                     | a drag through it is being followed
 

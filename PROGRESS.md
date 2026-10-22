@@ -5272,3 +5272,19 @@ in global coordinates, holds the start point. From there it is the
 window's path, File Manager check and all. A disk selected with the file
 refuses the drag whole, as on every later Finder. `dragdrop/NOTES.md`
 has the record fields and the runs.
+
+## M117 — System 3.0
+
+System 3.0's Finder 5.1 drags through the same ROM routine as Finder
+1.1g, so the work was its records and one patch. The records are 1.1g's
+with the selected bit, the file number and the name moved; one reader
+serves both, the block's length saying which. On the Plus ROM, System 3
+puts eight instructions in front of `DragTheRgn` that keep the caller's
+action procedure at A6−24 and jump into the ROM routine past its
+`LINK`; install recognises exactly that and follows it, which is what
+had left the Plus ROM's System 3 untouched. A file off System 3.0's
+desktop needed one more change: its Finder leaves the folder word 0, so
+the desktop is now recognised as the root container rather than by the
+folder. System 6.0.8 turned out to carry the same patch, and the panel
+was run again on 4.1 and 6.0.8 for that reason. `dragdrop/NOTES.md` has
+the record table, the patch and the runs.

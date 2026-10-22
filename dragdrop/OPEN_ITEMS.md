@@ -12,22 +12,22 @@ library asks. What is missing is the floor and the third host.
 
 ---
 
-## 1. The floor: System 1.1 takes a drop; System 2 and 3 do not yet
+## 1. The floor: System 1.1 and 3.0 take a drop; System 2, 3.1 and 3.2 have not been run
 
-**Done, and not repeated here:** a desk accessory on System 1.1 takes a
-drop on the 64K ROM with 128 KB and on the Plus ROM, out of the disk's
-window and off the desktop — the sender installs on the 64K ROM through
-a trampoline, follows Finder 1.1g's drag from the ROM's `DragTheRgn`,
-and reads its records (`dragdrop/NOTES.md`, the entries on the 64K ROM
-and on System 1.1). What is still missing:
+**Done, and not repeated here:** a desk accessory on System 1.1 and on
+System 3.0 takes a drop on the 64K ROM and on the Plus ROM, out of the
+disk's window and off the desktop — the sender installs on the 64K ROM
+through a trampoline, follows the Finder's drag from the ROM's
+`DragTheRgn` (behind System 3's patch on the Plus ROM), and reads Finder
+1.1g's and 5.1's records (`dragdrop/NOTES.md`, the entries on the 64K
+ROM, on System 1.1 and on System 3.0). What is still missing:
 
-- **System 3 (Finders 5.1 to 5.3).** On the 64K ROM the drag is armed and
-  refused whole: Finder 5.1 keeps a third record layout, the name at
-  data+0x5E, with the selected flag and the container elsewhere, to be
-  read off a snapshot the way 1.1g's was. On the Plus ROM System 3
-  patches `DragTheRgn` in RAM (PTCH 117 wraps the action procedure, at
-  frame −24, behind one of its own), the byte check refuses it, and
-  nothing happens; a frame-aware check of that patch is the piece.
+- **System 3.1 and 3.2 (Finders 5.2 and 5.3).** System 3.0's Finder 5.1
+  is done (`dragdrop/NOTES.md`, the entry on System 3.0). The two later
+  ones have not been run, there being no disk of either on this
+  machine: whether they drag through the ROM routine and keep 5.1's
+  records is what a run would say. One that does not is refused, by the
+  layout test and the File Manager.
 - **System 2** has no disk on this machine and has not been run.
 - **The 64K ROM trampoline is not guaranteed a place.** It must land in
   the 64 KB above the RAM base, and it is tried in the system heap and
@@ -35,8 +35,7 @@ and on System 1.1). What is still missing:
   and where it cannot the sender installs nothing rather than a patch
   to a wild address.
 
-**What closes it:** Finder 5.1's records; the System 3 patch's frame; a
-System 2 disk.
+**What closes it:** a System 2 disk, and a System 3.1 or 3.2 disk.
 
 ## 2. An application's SENDER door under MultiFinder has not been run
 

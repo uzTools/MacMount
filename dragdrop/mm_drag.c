@@ -152,6 +152,7 @@ extern long          MMD_ROM64_TRAMP;
 extern unsigned short MMD_ROM64_FWW;
 extern unsigned short MMD_ROM64_GMW;
 extern long          MMD_ROMDRAG;
+extern long          MMD_ROMWRAP;
 extern short         MMD_ROMMODE;
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
 extern long          MMD_WIN;      /* the window drops are kept for */
@@ -422,6 +423,7 @@ static void patch_remove(void)
 
     MMD_ENABLE = 0;
     MMD_ROMDRAG = 0L;
+    MMD_ROMWRAP = 0L;
     MMD_ROMMODE = 0;
     if (MMD_TOOLTAB == kToolTableRom64) {
         /* The 64K ROM: put the saved table WORDS back, then free the
@@ -1596,43 +1598,78 @@ void mmd_dg_site(long ret)
 #define kRomFinalRet  0xCAL   /* the one after the release */
 
 /*
- * Finder 1.1g's record for an item in a window, as data offsets.  Read
- * off a snapshot of its heap with an icon unselected and selected: one
- * byte moved.  What tells one from anything else in the heap is the one
- * test the later Finders' records are found by too -- the block ends
- * exactly where the name does -- and then the container and the File
- * Manager.  (+0x24 held 0x3E on a 128K and 0xBE on a 512Ke: not a name
- * offset, and not a test.)
+ * The record for an item, as data offsets, in the two layouts the Finders
+ * that drag through the ROM keep: Finder 1.1g's (System 1.1) and Finder
+ * 5.1's (System 3.0), each read off a snapshot of its heap with an icon
+ * unselected and selected.  They agree up to the container and on the
+ * volume; 5.1 moved the selected bit and the file number, and its name
+ * is 0x20 further in.  What tells a record from anything else in the
+ * heap -- and which layout it is -- is the test the later Finders'
+ * records are found by too: the block ends exactly where the name does.
+ * Then the container, and the File Manager.  (+0x24 held 0x3E on a 128K
+ * and 0xBE on a 512Ke: not a name offset, and not a test.)
  */
 #define kRomWhere    0x02     /* the icon's top left, v then h: GLOBAL on the desktop */
-#define kRomSel      0x0B     /* bit 1: selected */
-#define kRomFolder   0x0C     /* the file's folder: -2, MFS's fDesktop, on the desktop */
 #define kRomCont     0x0E     /* the handle of the container it is in */
 #define kRomVol      0x22     /* a vRefNum, believed only once checked */
-#define kRomFileNum  0x38     /* the MFS file number */
-#define kRomRecName  0x3E     /* the name */
+#define kRom11Name   0x3E     /* Finder 1.1g: the name */
+#define kRom51Name   0x5E     /* Finder 5.1: the name */
+/* bit 1 of this byte: selected */
+#define ROM_SEL(nm)  ((nm) == kRom11Name ? 0x0B : 0x15)
+/* the MFS file number, long */
+#define ROM_NUM(nm)  ((nm) == kRom11Name ? 0x38 : 0x3C)
 #define kFinderWKind 16       /* a Finder window, as its own hit test asks */
-#define kRomDesk     (-2)
 #define kRomIcon     32       /* an icon's square, in pixels */
 
-/* A record of Finder 1.1g's: the block ends exactly where the name does. */
-static Boolean rom_record(const unsigned char *d, long logical)
+/* Where the name is, if the block is a record of either layout; else 0. */
+static short rom_record(const unsigned char *d, long logical)
 {
-    const unsigned char *nm = d + kRomRecName;
+    short off = kRom11Name;
 
-    return (Boolean)(logical >= (long)kRomRecName + 2 && nm[0] >= 1
-                     && nm[0] <= 63
-                     && logical == (long)kRomRecName + 1 + nm[0]);
+    for (;;) {
+        const unsigned char *nm = d + off;
+
+        if (logical >= (long)off + 2 && nm[0] >= 1 && nm[0] <= 63
+            && logical == (long)off + 1 + nm[0])
+            return off;
+        if (off == kRom51Name)
+            return 0;
+        off = kRom51Name;
+    }
 }
 
 /*
- * The desktop's container, found from the press: the SELECTED record on
- * the desktop whose icon the press was inside.  Its folder says it is on
- * the desktop and its position is global there, so the start point, which
- * is global, falls in its square -- which no record in a window and no
- * unselected one can claim.  Nil when no record does.
+ * Whether the container `cont` is the desktop's: the ROOT, the one record
+ * whose own container is not a handle in the heap (0x004008B4 on Finder
+ * 1.1g, 0x0007A2FC on 5.1).  A disk's record is in it, every window's
+ * container is a disk or a folder in turn, and their containers are
+ * handles.  The folder word does not say it: 1.1g writes -2 there for a
+ * file on the desktop, 5.1 leaves it 0.
  */
-static long rom_desk(void)
+static Boolean rom_root(long cont)
+{
+    const unsigned char *lo = heap_start();
+    const unsigned char *hi = heap_end();
+    const unsigned char *r;
+    long up;
+
+    if ((cont & 1L) != 0 || cont < (long)lo || cont + 4 > (long)hi)
+        return false;
+    r = (const unsigned char *)(*(long *)cont & 0x00FFFFFFL);
+    if (r < lo + 8 || r + kRomCont + 4 > hi)
+        return false;
+    up = blob_long(r + kRomCont) & 0x00FFFFFFL;
+    return (Boolean)(up < (long)lo || up >= (long)hi);
+}
+
+/*
+ * The desktop's container, found from the press: the SELECTED record in
+ * the root whose icon the press was inside.  A position there is global,
+ * so the start point, which is global, falls in its square -- which no
+ * record in a window and no unselected one can claim.  Nil when no record
+ * does; `*lay` is that record's layout, which is the Finder's.
+ */
+static long rom_desk(short *lay)
 {
     const unsigned char *at = rec_first();
     const unsigned char *d;
@@ -1641,22 +1678,25 @@ static long rom_desk(void)
     short sh = (short)(MMD_START & 0xFFFFL);
 
     while ((d = blk_next(&at, &h, &logical)) != 0) {
+        short k = rom_record(d, logical);
         short v, x;
 
-        if (!rom_record(d, logical) || (d[kRomSel] & 0x02) == 0
-            || rec_word(d + kRomFolder) != kRomDesk)
+        if (k == 0 || (d[ROM_SEL(k)] & 0x02) == 0)
             continue;
         v = rec_word(d + kRomWhere);
         x = rec_word(d + kRomWhere + 2);
-        if (sv >= v && sv < v + kRomIcon && sh >= x && sh < x + kRomIcon)
+        if (sv >= v && sv < v + kRomIcon && sh >= x && sh < x + kRomIcon
+            && rom_root(blob_long(d + kRomCont))) {
+            *lay = k;
             return blob_long(d + kRomCont);
+        }
     }
     return 0L;
 }
 
 /* Whether the DragTheRgn at `addr` is the routine the frame is known for:
  * LINK A6,#-20, LEA 22(A6),A0, and _GetMouse at +0x4E and +0xC8. */
-static long rom_drag_routine(unsigned long addr)
+static long rom_body(unsigned long addr)
 {
     const unsigned char *p = (const unsigned char *)addr;
 
@@ -1668,6 +1708,52 @@ static long rom_drag_routine(unsigned long addr)
         || rec_word(p + 0xC8) != (short)0xA972)
         return 0L;
     return (long)addr;
+}
+
+/*
+ * The ROM routine, either as the trap names it or behind System 3's
+ * patch (PTCH on the Plus ROM), which is this exactly:
+ *
+ *     LINK    A6,#-24
+ *     LEA     wrapper,A0
+ *     MOVE.L  8(A6),-24(A6)      ; the caller's action procedure, kept
+ *     MOVE.L  A0,8(A6)           ; and the wrapper put in its place
+ *     JMP     rom+4              ; past the ROM's own LINK
+ *
+ * so the frame is the ROM routine's with one long more, every _GetMouse
+ * still returns inside the ROM routine, and the caller's procedure is at
+ * A6-24 whenever the slot holds the wrapper.  MMD_ROMWRAP says which.
+ */
+static long rom_drag_routine(unsigned long addr)
+{
+    const unsigned char *p = (const unsigned char *)addr;
+    long rom;
+
+    if (addr == 0UL || (addr & 1UL) != 0UL)
+        return 0L;
+    if (rec_word(p) != 0x4E56 || rec_word(p + 2) != (short)0xFFE8
+        || rec_word(p + 4) != 0x41FA
+        || rec_word(p + 8) != 0x2D6E || rec_word(p + 10) != 0x0008
+        || rec_word(p + 12) != (short)0xFFE8
+        || rec_word(p + 14) != 0x2D48 || rec_word(p + 16) != 0x0008
+        || rec_word(p + 18) != 0x4EF9)
+        return rom_body(addr);
+    rom = rom_body((unsigned long)blob_long(p + 20) - 4UL);
+    if (rom != 0L)
+        MMD_ROMWRAP = (long)addr + 6L + rec_word(p + 6);
+    return rom;
+}
+
+#define kRomKept    (-24)     /* System 3's patch: the caller's procedure */
+
+/* The caller's action procedure, from a frame of the ROM routine. */
+static long rom_proc(const unsigned char *f)
+{
+    long proc = blob_long(f + kDragAction);
+
+    if (MMD_ROMWRAP != 0L && proc == MMD_ROMWRAP)
+        proc = blob_long(f + kRomKept);
+    return proc;
 }
 
 /* CurApName, the application whose heap the records are in. */
@@ -1723,12 +1809,13 @@ static void resolve_rom(void)
     short                base = drops_queued();
     short                room = (short)(kMMDropQueue - base);
     short                n = 0;
+    short                lay = 0;
 
     MMD_STATE = 3;
     MMD_PEND = 0;
     stk_note();
     if (w == 0) {
-        cont = rom_desk();
+        cont = rom_desk(&lay);
         if (cont == 0L) {
             MMD_STEP = 62;              /* the desktop, and no icon of it */
             return;
@@ -1740,21 +1827,23 @@ static void resolve_rom(void)
     } else
         cont = w->refCon;
     while ((d = blk_next(&at, &h, &logical)) != 0) {
-        const unsigned char *nm = d + kRomRecName;
+        short k;
 
-        if (logical < (long)kRomRecName || blob_long(d + kRomCont) != cont
-            || (d[kRomSel] & 0x02) == 0)
+        if (logical < (long)kRom11Name || blob_long(d + kRomCont) != cont)
             continue;
-        if (!rom_record(d, logical)) {
-            if (w != 0)
+        k = rom_record(d, logical);
+        if (k == 0) {
+            if (w != 0 || (d[ROM_SEL(lay)] & 0x02) == 0)
                 continue;               /* not an item's record */
             MMD_STATE = 2;
             MMD_STEP = 67;              /* a disk or the Trash, selected too */
             return;
         }
+        if ((d[ROM_SEL(k)] & 0x02) == 0)
+            continue;
         MMD_STATE = 2;                  /* the Finder's: all of it, or none */
-        if (!mfs_file(rec_word(d + kRomVol), nm,
-                      blob_long(d + kRomFileNum))) {
+        if (!mfs_file(rec_word(d + kRomVol), d + k,
+                      blob_long(d + ROM_NUM(k)))) {
             MMD_STEP = 66;              /* not a file the volume agrees on */
             return;
         }
@@ -1762,7 +1851,7 @@ static void resolve_rom(void)
             MMD_STEP = 99;              /* more than the list can take */
             return;
         }
-        put_drop((short)(base + n), rec_word(d + kRomVol), 0L, nm);
+        put_drop((short)(base + n), rec_word(d + kRomVol), 0L, d + k);
         n = (short)(n + 1);
     }
     if (at == 0) {
@@ -1796,7 +1885,7 @@ static void rom_arm(long a6, long mb)
         || a6 + kDragFrame > *(long *)kCurStackBaseAddr)
         return;
     caller = blob_long(f + 4);
-    proc = blob_long(f + kDragAction);
+    proc = rom_proc(f);
     if (caller < (long)heap_start() || caller >= (long)heap_end()
         || proc < (long)heap_start() || proc >= (long)heap_end()
         || (*(unsigned char *)kMBStateAddr & 0x80) != 0
@@ -1863,7 +1952,7 @@ static long rom_answer(Point *pt, long ret, long a6)
         answer_start(pt);
         return 1;
     }
-    proc = blob_long(f + kDragAction);
+    proc = rom_proc(f);
     if (ret - proc > 0L && ret - proc < kDragSpan) {
         /*
          * The action procedure's, on whatever frame it chose.  Its hit
@@ -2249,10 +2338,12 @@ void mmd_install(WindowPtr onto)
     /*
      * And the ROM's DragTheRgn, for a Finder that drags through it (1.1g):
      * found by asking for the trap and believed only if it is the routine
-     * the frame is known for, byte for byte.  A patched or different one
-     * leaves this 0 and that path off.
+     * the frame is known for, byte for byte -- or System 3's patch in
+     * front of it, which is followed to it.  Any other patch, or a
+     * different routine, leaves this 0 and that path off.
      */
     MMD_ROMDRAG = 0L;
+    MMD_ROMWRAP = 0L;
     MMD_ROMMODE = 0;
     if (MMD_ENABLE) {
         unsigned long dt = (MMD_TOOLTAB == kToolTableRom64)
