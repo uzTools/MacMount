@@ -178,7 +178,8 @@ built — `-mpcrel`, linked twice at two addresses and compared, nothing in
 keep: `.text.patch` and `mm_drag.o` together, right after the header.
 Built `-DMM_DRAG_DIAG=1` it shows every diagnostic word, which is how the
 floor was measured. A shell cdev and a shell application are owed
-(`dragdrop/OPEN_ITEMS.md` §3).
+(`dragdrop/OPEN_ITEMS.md` §3). `dragdrop/shell/README.md` is the index of
+the three forms and what each one proves.
 
 ## Documents
 
