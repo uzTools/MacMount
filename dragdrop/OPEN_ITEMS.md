@@ -29,11 +29,14 @@ from 1.1 to 3.2). What is still missing:
   are HFS Systems whose Finders (5.5, 6.1 and 5.4) drag with a routine
   of their own, the one the sender was built on: 5.5 and 6.1 have been
   run with MacMount's panel, which uses this library, and 5.4 only
-  surveyed. No disk of those Systems is on this machine.
+  surveyed. Apple's 400K System 4.0 disk was fetched and **freezes on
+  the emulated 512Ke and on a 1 MB Plus with nothing added to it**: the
+  desktop draws and the pointer never moves again. No disk of 3.3 or
+  3.4 is on this machine.
 
 **What closes it:** a place for the trampoline that cannot fail, or a
-run that fills the low 64 KB first and shows the refusal; a disk of
-3.3, 3.4 or 4.0.
+run that fills the low 64 KB first and shows the refusal; a System 4.0
+that boots under emulation, and a disk of 3.3 or 3.4.
 
 ## 2. An application's SENDER door under MultiFinder has not been run
 
