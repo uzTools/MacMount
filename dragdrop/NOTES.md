@@ -1090,15 +1090,29 @@ believed.
 | 3.0, Finder 5.1 | 128K | yes | **once**, at the click (`dg51` 1); A6 was `0x40000`, not a frame (`dg44`) | 0 | the same |
 | 3.0, Finder 5.1 | 64K | **no**: neither table agrees | — | 0 | the same |
 
-**So the site the survey found in Finders 5.1 to 5.3 is never run in a
-drag.** It is there — Finder 5.1's CODE 3 at `0x1E82`, 36 bytes into an
-action procedure, the twelve bytes exact — but the drag is the ROM's
-`_DragGrayRgn` (ROM `$11E5A`, a twelve-byte front writing two longs to
-`$A34` and `$A38`) falling into `_DragTheRgn` (`$11E66`), and in the
-whole of a drag the Finder's `_FindWindow` went through the trap table
-once: at the click. Whatever that action procedure is for, the Finder's
-drag of an icon does not reach it through the dispatcher, and the Finder
-finds the drop's target without the trap.
+**But the static disassembly says the recognisable shape IS in the
+System 3 drag path, so the live counters above understate it and the
+floor is a tuning gap rather than an absence.** Finder 5.1's CODE 3 icon
+drag, read off the resource fork on the host: at `0x1E1A` it calls the
+ROM's `_DragGrayRgn` (`A905`) passing an action procedure at `0x1E66`,
+and that procedure calls `_FindWindow` (`A92C`) at `0x1E88` preceded and
+followed by the sender's exact twelve bytes — `2F04 486F 0006 A92C 301F
+225F` — the same signature `finder_drag_call` matches on every Finder
+from 5.4 up. So the icon drag DOES reach a recognisable `_FindWindow`
+through the dispatcher; what the live run showed is that the sender did
+not arm on it, and the one clue is a frame test that failed with A6 =
+`0x40000` (`dg44`). Whether that was this call or the click's was not
+isolated, and isolating it is the next run, not a redesign: the shape
+the recognition needs is present.
+
+**The reason the earlier table read "never" is that the harness drag and
+the counters disagreed with the code, which is exactly decision 24's
+warning.** The disassembly is the ground truth here; the shell's live
+`dg` words are a second instrument that needs its own calibration on a
+System this old (the drag may take a different CODE 3 path — the rubber
+band selection at `0x1D7E` uses `_StillDown`/`_GetMouse` directly, the
+icon drag at `0x1E1A` uses `_DragGrayRgn`), and the two must be made to
+agree before any number off the window is a result.
 
 **The ROM routine is the Finder's own by another name.** `_DragTheRgn`
 does `LINK A6,#-20`, reads `startPt` at A6+22, the region at A6+26 and
@@ -1108,12 +1122,14 @@ dispatcher at `$11EB4` and `$11F2E`, **122 bytes apart, which is
 Finder 5.4's "outline to final" figure to the byte**: Finders 5.4 and
 5.5 carry a copy of this routine. So on the 128K ROM the `_GetMouse`
 patch IS reached during a System 3 drag, the frame has the shape the
-sender wants, and only the anchor is missing — `mmd_look` is never
-called, so `MMD_DRAGFP` is never armed. A recognition anchored on the
-ROM's own sites, for a frame whose return address is in the Finder's
-heap, is what a System 3 sender would be made of; the addresses are the
-128K ROM's and would be read off the dispatch table rather than
-written down (`tool_table` already reads that table to choose it).
+sender wants, and the question is only why `mmd_look` did not arm
+`MMD_DRAGFP` from the `_FindWindow` at `0x1E88`. The likeliest answer is
+the frame-bounds test in `finder_drag_call` (`a6 < heap_start()` and the
+stack-base comparison), which was tuned on Finders 5.5 to 6.1.8 and has
+never been checked against a 512 KB machine's heap and stack geometry —
+a System 3 sender is more likely a loosened bounds test and a
+recalibrated record layout than a second recognition. That is the next
+run (`dragdrop/OPEN_ITEMS.md` §1).
 
 **Finder 1.1g has no anchor of either kind.** Zero entries into the
 `_FindWindow` patch across a click and a drag: it does not call that

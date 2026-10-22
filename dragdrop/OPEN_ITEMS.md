@@ -20,16 +20,20 @@ cdev from 4.0". The shell desk accessory has now been run on System 1.1
 and 3.0 (`dragdrop/NOTES.md`, the entry on the System 3 Finders), and
 the floor is four pieces, three of them now bounded:
 
-- **The System 3 Finders (5.1 to 5.3) drag through the ROM and never
-  call `_FindWindow` in a drag**, so the site the survey found is never
-  run and the sender is never armed. The ROM's `_DragTheRgn` on the 128K
-  ROM has the frame the sender already knows and calls `_GetMouse`
-  through the dispatcher at two sites 122 bytes apart, so what is
-  missing is a second ANCHOR: recognise the ROM routine's frame from
-  the `_GetMouse` patch — return address in the Finder's heap, the two
-  ROM sites read off the dispatch table — instead of waiting for a
-  `_FindWindow` the Finder will not make. Then the record layout, which
-  was calibrated on 5.5 to 6.1.8 and has not been read on 5.1.
+- **Finder 5.1 (System 3) — the recognisable shape is present; the
+  sender did not arm, and why is one run away.** The static disassembly
+  (`dragdrop/NOTES.md`) shows the icon drag goes CODE 3 `0x1E1A` →
+  ROM `_DragGrayRgn` → action procedure `0x1E66`, which calls
+  `_FindWindow` at `0x1E88` with the sender's exact twelve-byte
+  signature. So the recognition has its hook; the live run simply did
+  not fire `mmd_look`, with a frame test failing on A6 = `0x40000`
+  (`dg44`). The likely fix is the frame-bounds test in
+  `finder_drag_call` — `a6 < heap_start()` and the stack-base check were
+  tuned on 5.5 to 6.1.8 and never checked against a 512 KB machine's
+  geometry — plus the record layout, read on 5.5 and 6.1.8 and not on
+  5.1. This is a recalibration, not a new mechanism, and the next run is
+  to isolate whether the failed frame test was the `0x1E88` call or the
+  click's.
 - **Finder 1.1g (System 1.1) calls `_FindWindow` through the trap not
   once**, in a click or a drag. A survey of its code before anything is
   designed; it may share nothing with the Finders above it.
@@ -48,10 +52,10 @@ the floor is four pieces, three of them now bounded:
 Finders 4.1 and 5.0 (System 2) have no disk on this machine and have not
 been run.
 
-**What closes it:** the ROM-anchored recognition for Finder 5.1 on the
-128K ROM, run with the shell accessory; then 5.1's records; then MFS;
-then the 64K ROM's table; then Finder 1.1g, if its survey finds a drag
-anything can hold.
+**What closes it:** isolate and loosen the frame test that rejected the
+Finder 5.1 `_FindWindow` at `0x1E88`, run with the shell accessory;
+then 5.1's records; then MFS; then the 64K ROM's table; then Finder
+1.1g, if its survey finds a drag anything can hold.
 
 ## 2. An application under MultiFinder has never been run
 
