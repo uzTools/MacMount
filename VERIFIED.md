@@ -7654,3 +7654,12 @@ sender (`patched: yes`, `drops: 1`) and on System 7.5.3 through the Drag
 Manager (`patched: no`, `drops: 1`), each read off the panel in the
 emulator's screen. `dragdrop/NOTES.md`, the entry on the shell control
 panel.
+
+## A drag onto a desk accessory on System 3.4
+
+2026-10-22. On Apple's AppleShare Workstation 2.0.1 disk for the 512Ke
+(System 3.4, Finder 6.1), booted as shipped on an emulated 512Ke with
+the shell desk accessory merged into its System file, a file dragged out
+of the disk's window was taken through the Finder's own drag routine:
+`patched: yes`, `drops: 1`. Read out of a RAM snapshot after the release
+and off the screen. `dragdrop/NOTES.md`, the entry on System 3.4.

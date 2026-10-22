@@ -1256,6 +1256,18 @@ thousands. The patch was live throughout.
 outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DMM_DRAG_DIAG=1`
 shows `dg52`, the `_GetMouse`-patch counter that proved the install.
 
+
+**Where the trampoline can land, measured.** The reach's base, `[0x02B2]`,
+is 0xB00 on every 64K ROM run, and 0xB00 is where the system heap
+begins: it ends at 0x4DF4 on the 128K and at 0xCAF4 on the 512K, so the
+whole system heap lies inside the 64 KB the word offset reaches and a
+block `NewPtrSys` hands back always encodes. The trampoline was in the
+system heap on every run (0x0C36 to 0x1D6C, Systems 1.1 to 3.2). What can
+still fail is a system heap without twelve bytes free; then the
+application heap is tried, which begins at 0x4E00 or 0xCB00 and holds
+its non-relocatable blocks at the bottom, and where that too is out of
+reach the sender installs nothing. That last refusal has not been run.
+
 ### System 1.1 takes a drop: Finder 1.1g's drag is followed from the ROM end
 
 *Found and built on:* System 1.1, Finder 1.1g, on an emulated Macintosh
@@ -1604,3 +1616,21 @@ build/dragshell-cdev/DragShell.bin --drop`. The run reports failure at
 its end, because it goes on to expect MacMount's mount; what the shell
 says is in the `panel-reactivated` photograph. The file is installed as
 "MacMount", which is the name the Control Panel shows under its icon.
+
+### System 3.4 takes a drop through the Finder's own drag routine
+
+*Found on:* Apple's AppleShare Workstation 2.0.1 disk for the 512Ke, an
+800K HFS disk with System 3.4 and Finder 6.1, from Macintosh Garden;
+emulated 512Ke; 2026-10-22, with the shell desk accessory merged into its
+System file as `DRVR` 21 (20 is Access Privileges there), the disk
+booted as Apple shipped it.
+
+Finder 6.1 drags with the routine of its own the sender was built on, so
+this is the later path and not the ROM's: recognised to step 4 and
+committed at step 5, `ROMMODE` 0 throughout. A file dragged out of the
+disk's window onto the accessory: `patched: yes`, `drops: 1`, volume −1,
+directory 2, DragMe, the icon left in its window. With the entries
+above, every System from 1.1 to 3.4 but 3.3 has now taken a drop.
+
+*How to repeat it:* `dragshell.py --system 3.4 --machine 512Ke --wait 50
+--item 70,139 --move 300,150 --at 230,84 --target 350,300 --dump`.

@@ -12,7 +12,7 @@ library asks.
 
 ---
 
-## 1. The floor: every System from 1.1 to 3.2 takes a drop; the 64K ROM trampoline has no guaranteed place
+## 1. The floor: every System from 1.1 to 3.4 but 3.3 takes a drop; 3.3 and 4.0 have not been run
 
 **Done, and not repeated here:** a desk accessory on Systems 1.1, 2.0,
 2.1, 3.0, 3.1 and 3.2 takes a drop on the 64K ROM and on the Plus ROM,
@@ -20,23 +20,17 @@ out of the disk's window and off the desktop (`dragdrop/NOTES.md`, the
 entries on the 64K ROM, on System 1.1, on System 3.0 and on every System
 from 1.1 to 3.2). What is still missing:
 
-- **The 64K ROM trampoline is not guaranteed a place.** It must land in
-  the 64 KB above the RAM base, and it is tried in the system heap and
-  then the application heap; it has always landed on the runs measured,
-  and where it cannot the sender installs nothing rather than a patch
-  to a wild address.
-- **Systems 3.3, 3.4 and 4.0 have not been run with the shell.** They
-  are HFS Systems whose Finders (5.5, 6.1 and 5.4) drag with a routine
-  of their own, the one the sender was built on: 5.5 and 6.1 have been
-  run with MacMount's panel, which uses this library, and 5.4 only
-  surveyed. Apple's 400K System 4.0 disk was fetched and **freezes on
+- **Systems 3.3 and 4.0 have not been run with the shell.** Their
+  Finders (5.5 and 5.4) drag with the routine of their own the sender
+  was built on, which 3.4's Finder 6.1 took a drop through (the entry
+  on System 3.4): 5.5 has been run with MacMount's panel, which uses
+  this library, and 5.4 only surveyed. Apple's 400K System 4.0 disk was fetched and **freezes on
   the emulated 512Ke and on a 1 MB Plus with nothing added to it**: the
-  desktop draws and the pointer never moves again. No disk of 3.3 or
-  3.4 is on this machine.
+  desktop draws and the pointer never moves again. The one 3.3 in
+  Macintosh Garden's listing is a 32 MB AppleShare set, not fetched.
 
-**What closes it:** a place for the trampoline that cannot fail, or a
-run that fills the low 64 KB first and shows the refusal; a System 4.0
-that boots under emulation, and a disk of 3.3 or 3.4.
+**What closes it:** a System 4.0 that boots under emulation, and a disk
+of 3.3.
 
 ## 3. The library has its three shells and no harness of its own
 
