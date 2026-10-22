@@ -12,63 +12,36 @@ library asks. What is missing is the floor and the third host.
 
 ---
 
-## 1. The floor is System 1.1, and below 4.1 the sender recognises nothing — measured
+## 1. The floor: System 1.1 takes a drop; System 2 and 3, and 1.1's desktop, do not yet
 
-A cdev does not exist before System 4.0, the Control Panel being a single
-desk accessory until then, so this is "a desk accessory from 1.1" and "a
-cdev from 4.0". The shell desk accessory has now been run on System 1.1
-and 3.0 (`dragdrop/NOTES.md`, the entry on the System 3 Finders), and
-the floor is four pieces, three of them now bounded:
+**Done, and not repeated here:** a desk accessory on System 1.1 takes a
+drop on the 64K ROM with 128 KB and on the Plus ROM — the sender installs
+on the 64K ROM through a trampoline, follows Finder 1.1g's drag from the
+ROM's `DragTheRgn`, and reads its records (`dragdrop/NOTES.md`, the
+entries on the 64K ROM and on System 1.1). What is still missing:
 
-- **Finder 5.1 (System 3) — the recognisable shape is present; the
-  sender did not arm, and why is one run away.** The static disassembly
-  (`dragdrop/NOTES.md`) shows the icon drag goes CODE 3 `0x1E1A` →
-  ROM `_DragGrayRgn` → action procedure `0x1E66`, which calls
-  `_FindWindow` at `0x1E88` with the sender's exact twelve-byte
-  signature. So the recognition has its hook; the live run simply did
-  not fire `mmd_look`, with a frame test failing on A6 = `0x40000`
-  (`dg44`). The likely fix is the frame-bounds test in
-  `finder_drag_call` — `a6 < heap_start()` and the stack-base check were
-  tuned on 5.5 to 6.1.8 and never checked against a 512 KB machine's
-  geometry — plus the record layout, read on 5.5 and 6.1.8 and not on
-  5.1. This is a recalibration, not a new mechanism, and the next run is
-  to isolate whether the failed frame test was the `0x1E88` call or the
-  click's.
-- **Finder 1.1g (System 1.1) drags like Finder 5.1, and the anchor is
-  not in it.** Its CODE 2 passes an action procedure to the ROM's
-  `DragGrayRgn`, and the ROM's `DragTheRgn` (0x40D55A, `link #-28`) calls
-  `_GetMouse` at 0x40D5C8 — so the mouse can be held, the patch is live
-  (`dg52`), and the hold has a site to work on. But the action procedure
-  calls `_GetMouse`, not `_FindWindow`, so the sender's
-  `_FindWindow`-anchored recognition has nothing to fire on. A Finder
-  1.1g sender anchors on the ROM `DragTheRgn`'s own `_GetMouse` site and
-  finds the drop target without `_FindWindow` — a new recognition shared
-  with the Finder 5.1 work, plus its record layout, read on 5.5 to 6.1.8
-  and not on 1.1g.
-- **The 64K ROM: the install is DONE** (`dragdrop/NOTES.md`, the 64K ROM
-  entry). Its dispatch table is 512 word offsets at `$0400`, and the
-  patch is installed through a low trampoline because the code resource
-  loads past the 64 KB the word offset reaches — measured, built and
-  proven live on System 1.1 / 128 KB. The DA fits in 128 KB. What is
-  still open there is the SAME recognition gap as Finder 5.1, in its
-  Finder-1.1g form (next bullet).
-- **MFS**, not yet reached by any run: the sender believes a name only
-  when `PBGetCatInfo` finds the file where the Finder's record says,
-  which is an HFS call. Every volume on System 1.1 and 2.x is MFS, and
-  the 64K ROM has no `_HFSDispatch`. The check needs an MFS form —
-  `PBGetFInfo` by name on the volume, chosen by `FSFCBLen` — and the
-  drop then hands back a directory of zero.
+- **A drag off Finder 1.1g's DESKTOP.** `resolve_rom` takes only the
+  selection of the Finder window the press was in, and refuses with step
+  62 when the press was on the desktop. Desktop items are records whose
+  container is the disk record's own container (0x61B4 on the run
+  measured), which is what to find, and the hit test treats the desktop
+  as no window at all, so faking the start point there needs its own run.
+- **System 3 (Finders 5.1 to 5.3).** On the 64K ROM the drag is armed and
+  refused whole: Finder 5.1 keeps a third record layout, the name at
+  data+0x5E, with the selected flag and the container elsewhere, to be
+  read off a snapshot the way 1.1g's was. On the Plus ROM System 3
+  patches `DragTheRgn` in RAM (PTCH 117 wraps the action procedure, at
+  frame −24, behind one of its own), the byte check refuses it, and
+  nothing happens; a frame-aware check of that patch is the piece.
+- **System 2** has no disk on this machine and has not been run.
+- **The 64K ROM trampoline is not guaranteed a place.** It must land in
+  the 64 KB above the RAM base, and it is tried in the system heap and
+  then the application heap; it has always landed on the runs measured,
+  and where it cannot the sender installs nothing rather than a patch
+  to a wild address.
 
-Finders 4.1 and 5.0 (System 2) have no disk on this machine and have not
-been run.
-
-**What closes it:** a recognition anchored on the ROM `DragTheRgn`'s
-`_GetMouse` site (shared by Finder 5.1 on the 128K ROM at 0x11EB4 and
-Finder 1.1g on the 64K ROM at 0x40D5C8), with the drop target found from
-the panel's window rather than from `_FindWindow`; then each Finder's
-record layout; then MFS, since every System 1.1 and 2.x volume is MFS
-and `takeable` reads an HFS catalog. The 64K-ROM install and the DA
-fitting 128 KB are done.
+**What closes it:** the desktop source on 1.1g; Finder 5.1's records;
+the System 3 patch's frame; a System 2 disk.
 
 ## 2. An application's SENDER door under MultiFinder has not been run
 

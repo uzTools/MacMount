@@ -5236,3 +5236,28 @@ accessory's window with eleven new diagnostic counters (`dg41` to
 build nothing. `dragdrop/NOTES.md` has the entry; `dragdrop/OPEN_ITEMS.md`
 §1 is now four bounded pieces, the first of them a recognition anchored
 on the ROM rather than on the Finder.
+
+## M115 — a drag onto a desk accessory on System 1.1, the 64K ROM and 128 KB
+
+The drag library's floor is System 1.1, and the oldest machine under it
+is a Macintosh 128K. **A desk accessory there now takes a dragged file.**
+
+It took three pieces. The 64K ROM's trap table holds word offsets rather
+than the Plus's longword addresses, and reaches only 64 KB from a low
+base, so the sender installs through a trampoline allocated there (M114's
+follow-up). Finder 1.1g carries no drag routine of its own: it calls the
+ROM's `_DragGrayRgn`, whose `DragTheRgn` has the frame the later Finders
+copied but whose action procedure has no `_FindWindow` to recognise and
+runs on a frame of the Finder's own choosing — so the drag is followed
+from the ROM end, armed by `DragTheRgn`'s own `_GetMouse` and answered
+the way the copied routines are answered. And Finder 1.1g's item records
+are their own layout, read off snapshots of its heap, with every file
+believed only once `_GetFileInfo` finds it by its MFS file number.
+
+**What found it was reading the machine's RAM from the host.** A tool
+outside the repository locates Mini vMac's RAM in its process and dumps
+it mid-drag; every offset and frame here was measured that way, and three
+earlier conclusions turned out to be readings of the wrong thing — a
+press on the icon's name, a display showing a stale copy, and a field
+that matched by coincidence on one machine. `dragdrop/NOTES.md` has all
+three, so that they are not taken for results again.

@@ -40,6 +40,7 @@ typedef struct {
 } ShellCtx;
 
 short shell_da_open(void *pb, DCtlPtr dce);
+static Boolean patched_now(void);
 short shell_da_nothing(void *pb, DCtlPtr dce);
 short shell_da_ctl(CntrlParam *pb, DCtlPtr dce);
 short shell_da_close(void *pb, DCtlPtr dce);
@@ -104,6 +105,7 @@ static void draw(ShellCtx *x)
     s[0] = 0;
     put_text(s, "door: ");
     put_text(s, x->dragMgr ? "Drag Manager" : "sender (no Drag Manager)");
+    x->patched = patched_now();
     put_text(s, x->patched ? "   patched: yes" : "   patched: no");
     put_text(s, "   drops: ");
     put_dec(s, x->drops);
@@ -179,6 +181,25 @@ static void drain(ShellCtx *x)
     }
 }
 
+/*
+ * Whether the sender's patch is what _GetMouse reaches: the trap's address
+ * lies inside this resource, a few kilobytes around this very function --
+ * or, on the 64K ROM, at a trampoline whose one `jmp.l` leads there, since
+ * that ROM's table cannot point this far up (dragdrop/NOTES.md).  Asked
+ * every time it is drawn, not remembered from the open.
+ */
+static Boolean patched_now(void)
+{
+    long here = (long)(void *)&shell_da_open;
+    long gm = (long)GetToolTrapAddress(0xA972);   /* _GetMouse */
+    const unsigned char *p = (const unsigned char *)gm;
+
+    if ((gm & 1L) == 0 && p[0] == 0x4E && p[1] == 0xF9)       /* jmp.l */
+        gm = (long)(((unsigned long)p[2] << 24) | ((unsigned long)p[3] << 16)
+                    | ((unsigned long)p[4] << 8) | p[5]);
+    return (Boolean)(gm > here - 16384L && gm < here + 16384L);
+}
+
 short shell_da_open(void *pb, DCtlPtr dce)
 {
     ShellCtx *x;
@@ -209,15 +230,7 @@ short shell_da_open(void *pb, DCtlPtr dce)
     dce->dCtlWindow = x->win;
     x->dragMgr = mmd_have_drag_manager();
     mmd_install(x->win);
-    /* Whether the sender's patch went in: the trap's address is now
-     * inside this resource, which is a few kilobytes around this very
-     * function.  Asked the way the library asks, so that a ROM that
-     * answers that call oddly is seen rather than assumed. */
-    {
-        long here = (long)(void *)&shell_da_open;
-        long gm = (long)GetToolTrapAddress(0xA972);   /* _GetMouse */
-        x->patched = (Boolean)(gm > here - 16384L && gm < here + 16384L);
-    }
+    x->patched = patched_now();
     return noErr;
 }
 
@@ -250,6 +263,23 @@ short shell_da_ctl(CntrlParam *pb, DCtlPtr dce)
         GetPort(&save);
         SetPort(x->win);
         drain(x);
+        {
+            /* Redraw whenever the library's words or the patch change:
+             * the window otherwise shows what was copied at its last
+             * update, which once read as a counter stuck at zero. */
+            short now[MMD_DIAG_WORDS];
+            short i;
+            Boolean changed = (Boolean)(patched_now() != x->patched);
+
+            mmd_diag(now);
+            for (i = 0; i < MMD_DIAG_WORDS && !changed; i++)
+                if (now[i] != x->diag[i])
+                    changed = true;
+            if (changed) {
+                Rect r = x->win->portRect;
+                InvalRect(&r);
+            }
+        }
         SetPort(save);
     }
     return noErr;

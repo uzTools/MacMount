@@ -7565,3 +7565,20 @@ costs to go lower is `dragdrop/OPEN_ITEMS.md` §1. The driver that made
 the runs is outside this repository (§3 there). MacMount's own build is
 unchanged: the library's additions are diagnostic words behind
 `MM_DRAG_DIAG`.
+
+## A drag onto a desk accessory on System 1.1, 64K ROM, 128 KB
+
+2026-10-22. The drag library's shell desk accessory took a file dragged
+out of the Finder's disk window on **System 1.1 (Finder 1.1g) on an
+emulated Macintosh 128K** — 64K ROM, 128 KB of RAM — and on a 512Ke with
+the Plus ROM: `drops: 1`, volume −1, directory 0, the name, with the
+icon put back in its window; two files in one gesture; and a drag
+released inside the Finder window, or crossing the accessory and let go
+in the window, left to the Finder. Each outcome read out of a snapshot
+of the emulated RAM after the release, three times with the shipping
+build. **MacMount's own panel was run again on 4.1 and 6.0.8** with the
+changed library and a dropped image loaded and mounted on both; `ci.sh`
+is green with the panel's margin unchanged. The table, the mechanism and
+the readings that were wrong on the way are `dragdrop/NOTES.md`, the
+entry on System 1.1; System 2, System 3 and 1.1's desktop are
+`dragdrop/OPEN_ITEMS.md` §1.

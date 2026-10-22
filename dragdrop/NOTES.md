@@ -1246,19 +1246,111 @@ ROM's `DragGrayRgn` (0x40C3D4) and `DragTheRgn` (0x40D55A, frame `link
 it — confirmed by `dg52` and by painting the screen from inside the
 patch. So the sender's hold has a trap to work on here.
 
-**What does NOT yet work is the recognition, because Finder 1.1g has no
-`_FindWindow` anchor.** Its CODE 2 passes an action procedure to
-`DragGrayRgn` (0x32A8), but the action procedure calls `_GetMouse`
-(0x3316), **not** `_FindWindow`, and the one `_FindWindow` in CODE 2
-(0x39C0) is elsewhere and framed `2F2E 0010 2F0B A92C`, not the sender's
-twelve-byte signature. So the `_FindWindow`-anchored recognition has
-nothing to fire on. A Finder 1.1g sender anchors on the ROM
-`DragTheRgn`'s own `_GetMouse` site (0x40D5C8) instead, finds the drop
-target from the panel window rather than from `_FindWindow`, and reads
-Finder 1.1g's selection records (layout uncharacterised) — a new
-recognition, shared with the Finder 5.1 work, not a recalibration.
+**The recognition was built after this and works** — the next entry,
+on System 1.1. One correction to this entry first: the `dg52` readings
+that said the patch never fired during a Finder drag came from the
+shell's DISPLAY, which held what was copied at its last redraw. Read
+straight out of RAM (`ramdump.py`, below), the counter stood at tens of
+thousands. The patch was live throughout.
 
 *How to repeat it:* `sh dragdrop/shell/da/build.sh` then
 `tools/vmac/dragshell.py --system 1.1 --machine 128K` (the driver is
 outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DMM_DRAG_DIAG=1`
 shows `dg52`, the `_GetMouse`-patch counter that proved the install.
+
+### System 1.1 takes a drop: Finder 1.1g's drag is followed from the ROM end
+
+*Found and built on:* System 1.1, Finder 1.1g, on an emulated Macintosh
+128K (64K ROM, 128 KB) and on a 512Ke (Plus ROM, 512 KB); 2026-10-22,
+with the shell desk accessory. Read off the machine by snapshotting its
+RAM from the host mid-drag (below), which is how every number here was
+measured rather than inferred.
+
+**Finder 1.1g has no drag routine of its own.** Its icon drag (CODE 2
+0x3200) waits out a movement threshold, builds the outline and calls
+the ROM's `_DragGrayRgn` with an action procedure at CODE 2 0x3300. The
+ROM's `DragTheRgn` (64K ROM 0x40C430, Plus ROM 0x411E66, the same
+routine) has the frame the Finders from 5.4 copied — action procedure at
+A6+8, start point at +22, result at +30 — and calls `_GetMouse` in its
+loop (returning to +0x50) and once after the release (+0xCA).
+
+**Three things make it unlike the copied routines, and decide the design:**
+
+- The action procedure loads A6 from a slot in its own CODE segment
+  (0x31F4) with the Finder routine's frame, so its `_GetMouse` runs on a
+  different frame from the ROM's. The `_GetMouse` patch's gate compares
+  A6, so it now also lets through a call returning inside `DragTheRgn`,
+  and any call while such a drag is being followed (`MMD_ROMMODE`);
+  `rom_answer` in C sorts them by return address.
+- The action procedure has no `_FindWindow` to recognise, so the drag is
+  armed by the loop's `_GetMouse` instead, with the frame checked: on
+  the stack, called from the Finder's own code, an action procedure in
+  the application heap, the button down, and `CurApName` "Finder".
+  `DragWindow` and every other caller of the ROM routine fail that.
+- The drop target is the action procedure's hit test (CODE 2 0x39A2),
+  which takes the point its `_GetMouse` returned and nothing else. When
+  `_FindWindow` says a desk accessory's window, it substitutes the
+  desktop — which is why a drop on the accessory used to move the file
+  to the desktop. Answering that `_GetMouse` with the start point makes
+  the source window the target; answering the final one with the start
+  point and a zero result makes the move a move of nothing. These are
+  the copied routines' answers, given from the ROM end.
+
+**Finder 1.1g's item record**, as data offsets in a relocatable block
+that ends exactly where the name does:
+
+| offset | field |
+|---|---|
+| 0x0B | bit 1: selected (the one byte that moved between an unselected and a selected snapshot) |
+| 0x0E | the container's handle, long — equal to the Finder window's `refCon` |
+| 0x16 | the next item's handle (DragMe → Finder → System → nil) |
+| 0x22 | the volume's `vRefNum` |
+| 0x38 | the MFS file number |
+| 0x3E | the name |
+
+**What makes it safe is the File Manager, not the layout.** Each selected
+record of the window the press was in is believed only when
+`_GetFileInfo` finds that name on that volume with that file number;
+one that fails refuses the whole drop, and the Finder is told to put
+the icons back. The drop arrives as `vRefNum`, directory 0 and the name.
+
+**Runs** (`dragcheck.py` reading each snapshot after the release):
+
+| run | result |
+|---|---|
+| System 1.1, 64K ROM, 128 KB, onto the shell, ×3 with the shipping build | taken each time, step 5; the icon stays in its window |
+| the same, two files selected | `drops: 2`, DragMe and DragTwo |
+| released inside the Finder window, never over the shell | armed, never resolved, nothing taken; the Finder moved the icon |
+| crossed the shell, let go back in the window | resolved while over it, `ACT` 0 after, nothing committed; the Finder moved the icon |
+| System 1.1, Plus ROM, 512 KB, onto the shell | taken |
+| System 3.0, 64K ROM | armed, refused whole (Finder 5.1's records, below) |
+| System 3.0, Plus ROM | left alone: System 3 patches `DragTheRgn` in RAM, the byte check refuses it |
+| System 6.0.8, the shell; MacMount's panel on 4.1 and 6.0.8 | unchanged: taken, loaded and mounted |
+
+**Finder 5.1 keeps a third layout** — the name at data+0x5E, between
+1.1g's 0x3E and 5.5's 0x62, with neither the selected flag nor the
+container where 1.1g has them — and it HAS the old anchor: its action
+procedure calls `_FindWindow` with the twelve-byte signature on
+`DragTheRgn`'s frame. So `mmd_look` stands aside while a ROM drag is
+followed; with both recognisers live, each undid what the other decided.
+
+**Three wrong readings on the way, each of which looked like a result:**
+
+- *The harness pressed on the icon's NAME.* In Finder 1.1g, pressing the
+  name of a selected icon starts editing it; the press ran `TEClick`'s
+  tracking loop (ROM 0x40F5C2) and no drag ever began. Found by
+  counting `_GetMouse` calls per return address, not by the screenshot.
+- *The shell's display was stale* — the entry above.
+- *+0x24 held 0x003E on the 128K*, exactly the name's offset, and read as
+  a self-describing field. On the 512Ke it holds 0x00BE. The second
+  machine is what caught it; the test is now the block ending where the
+  name does, which the later Finders' reader already uses.
+
+*How to repeat it:* `sh dragdrop/shell/da/build.sh`, then (outside the
+repository, `dragdrop/OPEN_ITEMS.md` §3) `dragshell.py --system 1.1
+--machine 128K --item 70,170 --move 300,150 --at 90,74 --target
+290,250 --dump`, and `dragcheck.py <run>`. `ramdump.py` finds Mini
+vMac's RAM in its process by `MemTop` and `ROMBase` and must run in the
+harness that spawned it, Yama allowing only an ancestor to read it.
+`MM_DRAG_DIAG` adds `dg53` to `dg59` (what install did) and `dg60` to
+`dg71` (`_GetMouse` call sites and counts).

@@ -38,10 +38,14 @@ file.
   **Never on real hardware.**
 - **The shell desk accessory** (`dragdrop/shell/da`), the library's own
   host: emulated System 6.0.8 under MultiFinder at 1 MB, a file off the
-  desktop, taken. And **below the floor, where it recognises nothing**:
-  System 3.0 and System 1.1 on a 512Ke, and 3.0 on the 64K ROM, where
-  it installs nothing (`dragdrop/NOTES.md`, the entry on the System 3
-  Finders; `dragdrop/OPEN_ITEMS.md` §1 is what that costs).
+  desktop, taken. And **System 1.1, the floor**: on a Macintosh 128K —
+  the 64K ROM and 128 KB of RAM — and on a 512Ke with the Plus ROM, a
+  file dragged out of the disk's window onto the accessory is taken and
+  the Finder puts the icon back; two files in one gesture; a drag that
+  crosses the accessory and is let go elsewhere is the Finder's
+  (`dragdrop/NOTES.md`, the entry on System 1.1). System 3.0 is armed
+  on the 64K ROM and refuses whole, and left alone on the Plus ROM
+  (`dragdrop/OPEN_ITEMS.md` §1).
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -74,9 +78,19 @@ the desktop at 512 KB on every one (MacMount's `VERIFIED.md`). Not run: 5.4 (Sys
 **Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
 way and the call site is not in it, so the patches recognise nothing,
 take nothing, and the Load button is the way in — or Apple's Drag and
-Drop extension, which brings the receiver. Finders 5.1 to 5.3 (System 3)
-match the call site but drag through the ROM; they are below any System
-this runs on and nothing has been run on them.
+Drop extension, which brings the receiver.
+
+**Finder 1.1g (System 1.1) too, by another route.** It carries no drag
+routine of its own: it calls the ROM's `_DragGrayRgn`, whose
+`DragTheRgn` has the frame the later Finders copied, and its action
+procedure has no `_FindWindow` to be recognised by. So that drag is
+followed from the ROM end — armed by `DragTheRgn`'s own `_GetMouse`,
+the action procedure's recognised by where it returns to — and its
+records are Finder 1.1g's own layout. Run on the 64K ROM and the Plus
+ROM, both of whose `DragTheRgn` is the same routine and is checked byte
+for byte before it is used. Finders 5.1 to 5.3 (System 3) drag through
+the same ROM routine, keep a third record layout, and are refused
+(`dragdrop/OPEN_ITEMS.md` §1); System 2's Finders have not been run.
 
 **MultiFinder is supported**, and was first run on 6.0.8, at 4 MB and
 at 1 MB, with the program's window in the DA Handler's layer,
@@ -101,12 +115,16 @@ stops when loading opens MacMount's driver into a system heap with 9 KB
 free. That is MacMount's open, measured in its `VERIFIED.md`, and is not
 known to be the sender's.
 
-**A drop is taken only from an HFS volume.** On an MFS volume the sender
-refuses, in a window and on the desktop alike: it believes a name because
-the File Manager's catalog finds it where the Finder's record says, and
-MFS has no catalog to ask. Run on Finders 5.5 and 6.1.8: a file
-of an MFS volume's desktop, dragged onto the program's window, is refused
-whole and the Finder puts it back (`NOTES.md`).
+**From Finders 5.4 to 6.1.8 a drop is taken only from an HFS volume.**
+On an MFS volume that sender refuses, in a window and on the desktop
+alike: it believes a name because the File Manager's catalog finds it
+where the Finder's record says, and MFS has no catalog to ask. Run on
+Finders 5.5 and 6.1.8: a file of an MFS volume's desktop, dragged onto
+the program's window, is refused whole and the Finder puts it back
+(`NOTES.md`). **Finder 1.1g's drop is MFS**, and is believed by the
+other check MFS does have: `_GetFileInfo` must find the name on the
+volume with the FILE NUMBER the Finder's record holds. It arrives with
+a directory of 0.
 
 ## The calls
 

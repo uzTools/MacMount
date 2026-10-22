@@ -151,6 +151,8 @@ extern long          MMD_TOOLTAB;
 extern long          MMD_ROM64_TRAMP;
 extern unsigned short MMD_ROM64_FWW;
 extern unsigned short MMD_ROM64_GMW;
+extern long          MMD_ROMDRAG;
+extern short         MMD_ROMMODE;
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
 extern long          MMD_WIN;      /* the window drops are kept for */
 
@@ -359,6 +361,7 @@ static void patch_install(void)
          * no sender than one that patches a trap to a wild address.
          */
         tramp = (unsigned char *)NewPtrSys(12);   /* two jmp.l, 6 bytes each */
+        DG(58, (short)((long)tramp >> 4));     /* where each heap offered */
         (void)rom64_encode((unsigned long)tramp, &okf);
         (void)rom64_encode((unsigned long)(tramp + 6), &okg);
         if (tramp != 0 && (!okf || !okg)) {
@@ -367,6 +370,7 @@ static void patch_install(void)
         }
         if (tramp == 0) {
             tramp = (unsigned char *)NewPtr(12);
+            DG(59, (short)((long)tramp >> 4));
             (void)rom64_encode((unsigned long)tramp, &okf);
             (void)rom64_encode((unsigned long)(tramp + 6), &okg);
             if (tramp != 0 && (!okf || !okg)) {
@@ -417,6 +421,8 @@ static void patch_remove(void)
     unsigned long *t = (unsigned long *)MMD_TOOLTAB;
 
     MMD_ENABLE = 0;
+    MMD_ROMDRAG = 0L;
+    MMD_ROMMODE = 0;
     if (MMD_TOOLTAB == kToolTableRom64) {
         /* The 64K ROM: put the saved table WORDS back, then free the
          * trampoline (close runs in application context, so DisposePtr
@@ -670,7 +676,15 @@ static short rec_word(const unsigned char *p)
  * relocatable, the low four its size correction -- and a 24-bit physical
  * size; then the relocatable block's handle, as an offset from the zone.
  */
-static const unsigned char *rec_next(const unsigned char **at, long *handle)
+/*
+ * The next RELOCATABLE block at or after `*at`: its data, its logical
+ * size and its handle, or 0 at the end.  `*at` is left 0 if the heap could
+ * not be walked to its end.  The one walk both record readers share --
+ * the Finders that keep the name 98 bytes in (5.5 to 6.1.8) and Finder
+ * 1.1g, which keeps it at 62 -- so the heap is parsed one way only.
+ */
+static const unsigned char *blk_next(const unsigned char **at, long *handle,
+                                     long *logical)
 {
     const unsigned char *p = *at;
     const unsigned char *end = heap_end();
@@ -690,17 +704,29 @@ static const unsigned char *rec_next(const unsigned char **at, long *handle)
             return 0;
         }
         *at = p + size;
-        if ((tag & 0xC0) == 0x80 && size >= 8L + kRecName + 2) {
-            const unsigned char *nm = p + 8 + kRecName;
-            long logical = size - 8L - (long)(tag & 0x0F);
-
-            if (nm[0] >= 1 && nm[0] <= 31
-                && logical == (long)kRecName + 1 + nm[0]) {
-                *handle = (long)heap_start() + blob_long(p + 4);
-                return nm;
-            }
+        if ((tag & 0xC0) == 0x80) {
+            *logical = size - 8L - (long)(tag & 0x0F);
+            *handle = (long)heap_start() + blob_long(p + 4);
+            return p + 8;
         }
         p = *at;
+    }
+    return 0;
+}
+
+static const unsigned char *rec_next(const unsigned char **at, long *handle)
+{
+    const unsigned char *d;
+    long logical, h;
+
+    while ((d = blk_next(at, &h, &logical)) != 0) {
+        const unsigned char *nm = d + kRecName;
+
+        if (logical >= (long)kRecName + 2 && nm[0] >= 1 && nm[0] <= 31
+            && logical == (long)kRecName + 1 + nm[0]) {
+            *handle = h;
+            return nm;
+        }
     }
     return 0;
 }
@@ -1377,6 +1403,11 @@ void mmd_look(long packed, long ret, long a6)
     const unsigned char *f = (const unsigned char *)a6;
     long mb;
 
+    /* A drag through the ROM's DragTheRgn is followed from its own end
+     * (rom_answer); Finder 5.1 has this anchor too, and two followers of
+     * one drag would each undo what the other decided. */
+    if (MMD_ROMMODE != 0)
+        return;
     if (!finder_drag_call(ret, a6))
         return;
     mb = *(long *)kMBTicksAddr;
@@ -1507,6 +1538,307 @@ static Boolean over_panel(void)
  * Anything else made in this frame is a drag of a shape this was not
  * built for: it is not answered again and its drop is not taken.
  */
+#if MM_DRAG_DIAG
+/*
+ * dg60 to dg71: up to four distinct _GetMouse call sites, each as the
+ * return address's high word, low word and a count -- which loop a
+ * machine is in, read off a snapshot of the block rather than off the
+ * screen, which shows only what was copied at the last redraw.
+ */
+void mmd_dg_site(long ret);
+
+void mmd_dg_site(long ret)
+{
+    short i;
+
+    for (i = 0; i < 4; i++) {
+        short *slot = &MMD_DG[60 + 3 * i];
+        long   have = ((long)(unsigned short)slot[0] << 16)
+                      | (long)(unsigned short)slot[1];
+
+        if (have == ret) {
+            slot[2] = (short)(slot[2] + 1);
+            return;
+        }
+        if (have == 0L) {
+            slot[0] = (short)((ret >> 16) & 0xFFFFL);
+            slot[1] = (short)(ret & 0xFFFFL);
+            slot[2] = 1;
+            return;
+        }
+    }
+}
+#endif
+
+/* ------------------------------------------------------------------ */
+/* A Finder drag made by the ROM's own DragTheRgn                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Finder 1.1g does not carry a drag routine of its own: it calls the
+ * ROM's _DragGrayRgn, whose DragTheRgn has the frame the Finders from 5.4
+ * copied -- action procedure at A6+8, start point at +22, result at +30 --
+ * and calls _GetMouse at two places: in its loop (the outline, returning
+ * to +0x50) and once after the release (+0xCA).  Measured on the 64K ROM
+ * (DragTheRgn at 0x40C430) and the Plus ROM (0x411E66), which are the
+ * same routine (dragdrop/NOTES.md).
+ *
+ * What it does not have is the anchor the copied routines are recognised
+ * by -- a _FindWindow in the action procedure -- and its action procedure
+ * runs with A6 loaded from a slot of its own, the Finder routine's frame
+ * rather than DragTheRgn's.  So this follows the drag from the ROM end:
+ * armed by the outline's _GetMouse, whose caller is the routine itself,
+ * with the frame checked; the action procedure's _GetMouse recognised by
+ * its return address lying inside the procedure the frame names; the
+ * final one by its own site.  The answers are the copied routines' answers.
+ */
+#define kRomLoopRet   0x50L   /* the outline's _GetMouse returns here */
+#define kRomFinalRet  0xCAL   /* the one after the release */
+
+/*
+ * Finder 1.1g's record for an item in a window, as data offsets.  Read
+ * off a snapshot of its heap with an icon unselected and selected: one
+ * byte moved.  What tells one from anything else in the heap is the one
+ * test the later Finders' records are found by too -- the block ends
+ * exactly where the name does -- and then the container and the File
+ * Manager.  (+0x24 held 0x3E on a 128K and 0xBE on a 512Ke: not a name
+ * offset, and not a test.)
+ */
+#define kRomSel      0x0B     /* bit 1: selected */
+#define kRomCont     0x0E     /* the handle of the container it is in */
+#define kRomVol      0x22     /* a vRefNum, believed only once checked */
+#define kRomFileNum  0x38     /* the MFS file number */
+#define kRomRecName  0x3E     /* the name */
+#define kFinderWKind 16       /* a Finder window, as its own hit test asks */
+
+/* Whether the DragTheRgn at `addr` is the routine the frame is known for:
+ * LINK A6,#-20, LEA 22(A6),A0, and _GetMouse at +0x4E and +0xC8. */
+static long rom_drag_routine(unsigned long addr)
+{
+    const unsigned char *p = (const unsigned char *)addr;
+
+    if (addr == 0UL || (addr & 1UL) != 0UL)
+        return 0L;
+    if (rec_word(p) != 0x4E56 || rec_word(p + 2) != (short)0xFFEC
+        || rec_word(p + 8) != 0x41EE || rec_word(p + 10) != 0x0016
+        || rec_word(p + 0x4E) != (short)0xA972
+        || rec_word(p + 0xC8) != (short)0xA972)
+        return 0L;
+    return (long)addr;
+}
+
+/* CurApName, the application whose heap the records are in. */
+static Boolean rom_is_finder(void)
+{
+    const unsigned char *n = (const unsigned char *)0x0910L;
+
+    return (Boolean)(n[0] == 6 && n[1] == 'F' && n[2] == 'i' && n[3] == 'n'
+                     && n[4] == 'd' && n[5] == 'e' && n[6] == 'r');
+}
+
+/*
+ * A name believed only when the File Manager finds that file on that
+ * volume with that FILE NUMBER: an MFS volume has no directories, so the
+ * number the Finder's record holds is the check the wrong record fails.
+ * _GetFileInfo, which the 64K ROM has; the name copied out of the
+ * Finder's heap first, because that is a relocatable block.
+ */
+static Boolean mfs_file(short vol, const unsigned char *name, long num)
+{
+    ParamBlockRec pb;
+    unsigned char nm[64];
+    short         i;
+
+    if (name[0] < 1 || name[0] > 63)
+        return false;
+    for (i = 0; i <= (short)name[0]; i++)
+        nm[i] = name[i];
+    for (i = 0; i < (short)sizeof pb; i++)
+        ((unsigned char *)&pb)[i] = 0;
+    pb.fileParam.ioNamePtr = nm;
+    pb.fileParam.ioVRefNum = vol;
+    if (PBGetFInfoSync(&pb) != noErr)
+        return false;
+    if (pb.fileParam.ioFlNum != num)
+        return false;
+    return (Boolean)((pb.fileParam.ioFlFndrInfo.fdFlags & 0x4000) == 0);
+}
+
+/*
+ * What the press was on: every SELECTED item of the window it was in,
+ * each one a file the File Manager finds by its number -- or nothing.
+ * MMD_STATE 3 says it is not the Finder's icons at all, and the drag is
+ * left alone; 2 that it is, and refused whole, so the Finder is told the
+ * drop was where it began and puts the icons back; 1 that all of it holds.
+ */
+static void resolve_rom(void)
+{
+    WindowPeek           w = window_at(MMD_START);
+    const unsigned char *at = rec_first();
+    const unsigned char *d;
+    long                 cont, h, logical;
+    short                base = drops_queued();
+    short                room = (short)(kMMDropQueue - base);
+    short                n = 0;
+
+    MMD_STATE = 3;
+    MMD_PEND = 0;
+    stk_note();
+    if (w == 0) {
+        MMD_STEP = 62;                  /* the desktop: not yet read */
+        return;
+    }
+    if (w->windowKind != kFinderWKind || (long)w == MMD_WIN
+        || w->refCon == 0) {
+        MMD_STEP = 63;                  /* not a Finder window */
+        return;
+    }
+    cont = w->refCon;
+    while ((d = blk_next(&at, &h, &logical)) != 0) {
+        const unsigned char *nm = d + kRomRecName;
+
+        if (logical < (long)kRomRecName + 2 || nm[0] < 1 || nm[0] > 63
+            || logical != (long)kRomRecName + 1 + nm[0]
+            || blob_long(d + kRomCont) != cont
+            || (d[kRomSel] & 0x02) == 0)
+            continue;
+        MMD_STATE = 2;                  /* the Finder's: all of it, or none */
+        if (!mfs_file(rec_word(d + kRomVol), nm,
+                      blob_long(d + kRomFileNum))) {
+            MMD_STEP = 66;              /* not a file the volume agrees on */
+            return;
+        }
+        if (n >= room) {
+            MMD_STEP = 99;              /* more than the list can take */
+            return;
+        }
+        put_drop((short)(base + n), rec_word(d + kRomVol), 0L, nm);
+        n = (short)(n + 1);
+    }
+    if (at == 0) {
+        MMD_STATE = 3;
+        MMD_STEP = 90;                  /* the heap could not be walked */
+        return;
+    }
+    if (n == 0) {
+        MMD_STEP = 64;                  /* nothing selected there */
+        return;
+    }
+    MMD_PEND = n;
+    MMD_PENDAT = base;
+    MMD_STATE = 1;
+    MMD_STEP = 65;
+}
+
+/*
+ * The outline's _GetMouse, from inside DragTheRgn: the first of a drag
+ * arms it.  The frame must be on the stack, called from the Finder's own
+ * code with an action procedure there too, the button down, and the
+ * application the Finder -- a drag through the same ROM routine by any
+ * other caller (DragWindow, another program) is not this one.
+ */
+static void rom_arm(long a6, long mb)
+{
+    const unsigned char *f = (const unsigned char *)a6;
+    long caller, proc;
+
+    if ((a6 & 1L) != 0 || a6 < *(long *)kHeapEndAddr
+        || a6 + kDragFrame > *(long *)kCurStackBaseAddr)
+        return;
+    caller = blob_long(f + 4);
+    proc = blob_long(f + kDragAction);
+    if (caller < (long)heap_start() || caller >= (long)heap_end()
+        || proc < (long)heap_start() || proc >= (long)heap_end()
+        || (*(unsigned char *)kMBStateAddr & 0x80) != 0
+        || !rom_is_finder())
+        return;
+    MMD_DRAGRET = caller;
+    MMD_START   = blob_long(f + kDragStart);
+    MMD_GEST    = mb;
+    MMD_FWRET   = 0;
+    MMD_OUTSITE = MMD_ROMDRAG + kRomLoopRet;
+    MMD_LASTGM  = 0;
+    MMD_STATE   = 0;
+    MMD_PEND    = 0;
+    MMD_FAKED   = 0;
+    MMD_ACT     = 0;
+    MMD_OVER    = 0;
+    MMD_FIN     = 0;
+    MMD_SEQ     = (short)(MMD_SEQ + 1);
+    MMD_STEP    = 60;
+    MMD_DRAGFP  = a6;
+    MMD_ROMMODE = 1;
+}
+
+static long rom_answer(Point *pt, long ret, long a6)
+{
+    const unsigned char *f;
+    long    mb = *(long *)kMBTicksAddr;
+    long    proc;
+    Boolean held = (Boolean)(mb == MMD_GEST);
+    Boolean released;
+
+    if (ret == MMD_ROMDRAG + kRomLoopRet) {
+        /* The outline's: never answered, so it follows the pointer. */
+        if (MMD_ROMMODE == 0 || a6 != MMD_DRAGFP || !held
+            || blob_long((const unsigned char *)a6 + 4) != MMD_DRAGRET)
+            rom_arm(a6, mb);
+        return 0;
+    }
+    if (MMD_ROMMODE == 0)
+        return 0;
+    f = (const unsigned char *)MMD_DRAGFP;
+    released = (Boolean)(!held && (*(unsigned char *)kMBStateAddr & 0x80) != 0
+                         && mb - MMD_GEST > 0L);
+    if (blob_long(f + 4) != MMD_DRAGRET || (!held && !released)) {
+        MMD_ROMMODE = 0;                /* not the drag this was following */
+        MMD_DRAGFP = 0;
+        return 0;
+    }
+    if (ret == MMD_ROMDRAG + kRomFinalRet && a6 == MMD_DRAGFP) {
+        /* The last one, after the release. */
+        MMD_ROMMODE = 0;
+        MMD_DRAGFP = 0;
+        if (!released) {
+            MMD_FIN = 2;
+            return 0;
+        }
+        MMD_FIN = 1;
+        MMD_OVER = over_panel();
+        DG(20, (short)(1 + (MMD_OVER ? 100 : 0)));
+        if (!MMD_ACT)
+            return 0;                   /* the Finder's own target */
+        set_blob_long((unsigned char *)f + kDragResult, 0L);
+        DGINC(11);
+        answer_start(pt);
+        return 1;
+    }
+    proc = blob_long(f + kDragAction);
+    if (ret - proc > 0L && ret - proc < kDragSpan) {
+        /*
+         * The action procedure's, on whatever frame it chose.  Its hit
+         * test takes this point and no other (Finder 1.1g CODE 2 0x39A2),
+         * so answering the start point makes the window the icons came
+         * from the target -- and not answering lets the real one stand,
+         * which is why MMD_ACT is decided here every time.
+         */
+        MMD_FAKED = 0;
+        MMD_ACT = 0;
+        if (!over_panel())
+            return 0;
+        if (MMD_STATE == 0)
+            resolve_rom();
+        if (MMD_STATE == 3)
+            return 0;                   /* not the Finder's icons */
+        DGINC(11);
+        MMD_FAKED = 1;
+        MMD_ACT = 1;
+        answer_start(pt);
+        return 1;
+    }
+    return 0;
+}
+
 long mmd_answer(Point *pt, long ret, long a6);
 
 long mmd_answer(Point *pt, long ret, long a6)
@@ -1515,6 +1847,10 @@ long mmd_answer(Point *pt, long ret, long a6)
     long proc, site, mb;
     Boolean held;
 
+    if (MMD_ROMMODE != 0
+        || (MMD_ROMDRAG != 0L
+            && (unsigned long)(ret - MMD_ROMDRAG) < 0x100UL))
+        return rom_answer(pt, ret, a6);
     if (blob_long(f + 4) != MMD_DRAGRET)
         return 0;
     /*
@@ -1860,6 +2196,30 @@ void mmd_install(WindowPtr onto)
     }
 #if MM_DRAG_SENDER
     patch_install();
+    /*
+     * And the ROM's DragTheRgn, for a Finder that drags through it (1.1g):
+     * found by asking for the trap and believed only if it is the routine
+     * the frame is known for, byte for byte.  A patched or different one
+     * leaves this 0 and that path off.
+     */
+    MMD_ROMDRAG = 0L;
+    MMD_ROMMODE = 0;
+    if (MMD_ENABLE) {
+        unsigned long dt = (MMD_TOOLTAB == kToolTableRom64)
+                           ? trap_addr64(0xA926)
+                           : (unsigned long)GetToolTrapAddress(0xA926);
+
+        MMD_ROMDRAG = rom_drag_routine(dt);
+        DG(56, (short)(dt >> 16));
+        DG(57, (short)dt);
+    }
+    /* dg53 what install did: 1 patched, 2 through the 64K ROM's
+     * trampoline, 4 the ROM DragTheRgn found; dg54/55 the trampoline,
+     * dg56/57 DragTheRgn as the trap reported it. */
+    DG(53, (MMD_ENABLE ? 1 : 0) | (MMD_TOOLTAB == kToolTableRom64 ? 2 : 0)
+           | (MMD_ROMDRAG != 0L ? 4 : 0));
+    DG(54, (short)(MMD_ROM64_TRAMP >> 16));
+    DG(55, (short)MMD_ROM64_TRAMP);
 #endif
 }
 

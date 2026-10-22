@@ -73,7 +73,7 @@
  * literals,
  * and the fourth copy — this header's prose — was stale.
  */
-#define MMD_DG_WORDS   54
+#define MMD_DG_WORDS   72
 #define MMD_DIAG_WORDS (11 + MMD_DG_WORDS)
 
 #ifndef __ASSEMBLER__

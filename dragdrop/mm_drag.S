@@ -38,6 +38,8 @@
 	.globl	MMD_ROM64_TRAMP
 	.globl	MMD_ROM64_FWW
 	.globl	MMD_ROM64_GMW
+	.globl	MMD_ROMDRAG
+	.globl	MMD_ROMMODE
 	.globl	MMD_BUSY
 	.globl	MMD_DRAGFP
 	.globl	MMD_DRAGRET
@@ -161,9 +163,30 @@ MMD_GM:
 #if MM_DRAG_DIAG
 	lea	MMD_DG+104(%pc),%a1      | dg52: every _GetMouse through the patch
 	addq.w	#1,(%a1)
+	move.l	20(%sp),-(%sp)        | and which call site: dg60 on
+	jsr	mmd_dg_site(%pc)
+	addq.l	#4,%sp
 #endif
-	cmpa.l	MMD_DRAGFP(%pc),%a6   | not the Finder's drag: the usual case
-	bne	3f
+	cmpa.l	MMD_DRAGFP(%pc),%a6   | the Finder's drag being followed
+	beq	1f
+	/*
+	 * A drag made by the ROM's own DragTheRgn -- Finder 1.1g calls
+	 * _DragGrayRgn, where 5.4 and later carry a copy.  Its two _GetMouse
+	 * calls come from inside the ROM routine, and its action procedure's
+	 * from a frame the Finder chose itself (Finder 1.1g loads A6 with its
+	 * own routine's), so the frame cannot be the test: the caller is.
+	 * MMD_ROMDRAG is the routine, when install found one of that exact
+	 * shape, and 0 otherwise.
+	 */
+	move.l	MMD_ROMDRAG(%pc),%d0
+	beq	3f                    | no such routine: the usual case
+	move.l	20(%sp),%d1           | the return address
+	sub.l	%d0,%d1
+	cmpi.l	#0x100,%d1
+	bcs	1f                    | a _GetMouse from inside DragTheRgn
+	move.w	MMD_ROMMODE(%pc),%d0  | a ROM drag being followed: C decides
+	beq	3f                    | whose _GetMouse this is; otherwise not ours
+1:
 	move.w	MMD_ENABLE(%pc),%d0
 	beq	3f
 	move.w	MMD_BUSY(%pc),%d0
@@ -203,6 +226,11 @@ MMD_ROM64_FWW:
 	.word	0                     | 64K ROM: _FindWindow's saved table word
 MMD_ROM64_GMW:
 	.word	0                     | 64K ROM: _GetMouse's saved table word
+	.align	2
+MMD_ROMDRAG:
+	.long	0                     | the ROM's DragTheRgn, if install found it whole
+MMD_ROMMODE:
+	.word	0                     | a drag through it is being followed
 
 MMD_BUSY:
 	.word	0                     | inside mmd_look or mmd_answer already
