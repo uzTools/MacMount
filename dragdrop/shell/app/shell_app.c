@@ -82,6 +82,20 @@ static void line_at(short row, const unsigned char *s)
     DrawString(s);
 }
 
+/*
+ * Whether the sender's patch is what _GetMouse reaches: the trap's
+ * address lies in this program's code, a few kilobytes around this very
+ * function.  Asked every time it is drawn, so a run without MultiFinder
+ * -- where the library installs nothing -- shows it.
+ */
+static Boolean patched_now(void)
+{
+    long here = (long)(void *)&patched_now;
+    long gm = (long)GetToolTrapAddress(0xA972);   /* _GetMouse */
+
+    return (Boolean)(gm > here - 32768L && gm < here + 32768L);
+}
+
 static void draw(void)
 {
     unsigned char s[256];
@@ -97,6 +111,8 @@ static void draw(void)
     s[0] = 0;
     put_text(s, "application host.  door: ");
     put_text(s, gDragMgr ? "Drag Manager" : "sender (no Drag Manager)");
+    if (!gDragMgr)
+        put_text(s, patched_now() ? "   patched: yes" : "   patched: no");
     put_text(s, "   drops: ");
     put_dec(s, gDrops);
     line_at(row++, s);

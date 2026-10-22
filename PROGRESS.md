@@ -5298,3 +5298,14 @@ record layouts already read — 1.1g's up to Finder 4.1, 5.1's from 5.0 —
 and Systems 3.1 and 3.2 put the same patch in front of the routine as
 3.0. So the desk accessory took a drop on each of them, out of a window
 and off the desktop, on both ROMs, with the library unchanged.
+
+## M119 — the application host under MultiFinder
+
+The third host now runs both doors: the shell application took a drag
+from the Finder under System 6.0.8's MultiFinder through the sender, as
+it had on System 7.5 through the Drag Manager. Nothing in the sender
+changed for it. What changed is install: without MultiFinder an
+application has replaced the Finder and nothing can be dragged onto it,
+so the sender now installs only where a Finder can be running beside
+its host — MultiFinder present, or the current application being the
+shell. The runs are in `dragdrop/NOTES.md`.

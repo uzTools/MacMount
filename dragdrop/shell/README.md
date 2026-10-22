@@ -21,11 +21,9 @@ library's own repository does not depend on MacMount to prove that form.
 The application form is `shell/app`, and it is now the first program of
 ours to run the library in an application: built, launched on System 7.5,
 and a file dropped on its window through the Drag Manager door
-(`drops: 1`). What is still owed there is the SENDER door — an
-application under MultiFinder on System 6, where the Finder stays behind
-the app — because a System 6 MultiFinder boot is not the boot-block shell
-name but the Set-Startup mechanism in MacMount's `tools/vmac/panel.py`,
-which the shell harness does not yet reuse (`dragdrop/OPEN_ITEMS.md` §2).
+(`drops: 1`); and on System 6.0.8 under MultiFinder through the sender
+door, the Finder in front and the application behind it
+(`dragdrop/NOTES.md`, the entry on MultiFinder).
 
 ## `shell/da` — the desk accessory
 

@@ -6,8 +6,11 @@
  * resource because a trap patch has no A5 world to reach a global
  * through.
  *
- * `mmd_install` does nothing at all where the system has its own Drag
- * Manager, so a panel may call every one of them unconditionally.
+ * `mmd_install` installs no patch where the system has its own Drag
+ * Manager (it registers that one's handlers instead), nor where no Finder
+ * can be running beside the host -- an application, or a desk accessory
+ * opened in one, without MultiFinder -- so a host may call every one of
+ * them unconditionally.
  *
  * This directory is a library on its way to a repository of its own
  * (README.md beside this file), so it includes nothing of the program it

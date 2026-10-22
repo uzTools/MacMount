@@ -328,6 +328,39 @@ static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
     return (unsigned short)(0x8000U | (unsigned short)((off >> 1) & 0x7FFFUL));
 }
 
+/*
+ * Whether a Finder can be running beside this host -- the only thing
+ * the sender answers for.  Under MultiFinder one always is, behind every
+ * layer; without it, only when the current application IS the shell:
+ * a desk accessory or a control panel opened over the Finder.  An
+ * application without MultiFinder has replaced the Finder, and so has a
+ * desk accessory opened inside one, so there is nothing to drag from and
+ * the sender installs nothing -- which also means no patch left pointing
+ * into an application heap that ExitToShell reuses.
+ *
+ * MultiFinder is asked, not a version: before System 7 _OSDispatch
+ * ($A88F) is implemented only while it runs, and the 64K ROM, which
+ * never ran it, has no longword table to ask.  The shell is FinderName
+ * ($02E0), which the boot blocks fill in; "Finder" on every System from
+ * 1.1 to 3.2 on the runs measured.
+ */
+static Boolean finder_alongside(void)
+{
+    const unsigned char *cur = (const unsigned char *)0x0910L;   /* CurApName */
+    const unsigned char *shell = (const unsigned char *)0x02E0L; /* FinderName */
+    unsigned long *t = tool_table();
+    short i;
+
+    if (t != 0 && t[kTrapIndex(0xA88F)] != t[kTrapIndex(0xA89F)])
+        return true;                    /* MultiFinder: _OSDispatch is in */
+    if (shell[0] == 0 || shell[0] > 15 || cur[0] != shell[0])
+        return false;
+    for (i = 1; i <= (short)shell[0]; i++)
+        if (cur[i] != shell[i])
+            return false;
+    return true;
+}
+
 static void patch_install(void)
 {
     unsigned long *t;
@@ -2336,6 +2369,10 @@ void mmd_install(WindowPtr onto)
         return;
     }
 #if MM_DRAG_SENDER
+    if (!finder_alongside()) {
+        DG(53, 8);                      /* no Finder to drag from: nothing */
+        return;
+    }
     patch_install();
     /*
      * And the ROM's DragTheRgn, for a Finder that drags through it (1.1g):

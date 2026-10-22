@@ -7627,3 +7627,20 @@ Finder. The disks are Apple's 400K MFS releases from Macintosh Garden;
 each outcome read out of a RAM snapshot after the release, shipping
 build. With System 1.1 and 3.0 above, that is every System from 1.1 to
 3.2. `dragdrop/NOTES.md`, the entry on every System from 1.1 to 3.2.
+
+## An application under MultiFinder takes a drop through the sender
+
+2026-10-22. The drag library's shell application, launched on System
+6.0.8 under MultiFinder on an emulated Plus at 4 MB and at 1 MB, took a
+file dragged off the Finder's desktop onto the part of its window the
+Finder's disk window left showing: `patched: yes`, `drops: 1`, volume
+−1, directory 2, DragMe, the icon put back, and the drop drained while
+the application was still in the background. Let go on the desktop
+below it, or over the Finder's window in front of it, the drag was the
+Finder's. With the Finder alone the application now shows `patched: no`
+— `mmd_install` installs the sender only where a Finder can be running
+beside its host. After that change the desk accessory still took drops
+on System 1.1, 3.0 and 6.0.8, MacMount's panel loaded and mounted a
+dropped image on 4.1 and 6.0.8, and `ci.sh` is green with the panel's
+margin unchanged at 1011 bytes. `dragdrop/NOTES.md`, the entry on
+MultiFinder.

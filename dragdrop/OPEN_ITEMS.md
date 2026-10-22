@@ -8,7 +8,7 @@ The library is to serve three hosts — a control panel, a desk accessory
 and an application — from System 1.1 up, choosing the Drag Manager
 wherever the machine has one. The choice is built and does not move:
 below 6.0.4 there is no Gestalt and never a Drag Manager, from 6.0.4 the
-library asks. What is missing is the floor and the third host.
+library asks.
 
 ---
 
@@ -38,67 +38,27 @@ from 1.1 to 3.2). What is still missing:
 run that fills the low 64 KB first and shows the refusal; a System 4.0
 that boots under emulation, and a disk of 3.3 or 3.4.
 
-## 2. An application's SENDER door under MultiFinder has not been run
+## 3. The library has two hosts of its own, no shell cdev, and no harness
 
-The application host exists and runs — `dragdrop/shell/app`, built and
-launched on System 7.5, a file dropped on its window through the **Drag
-Manager door** (`drops: 1`). What is still open is the **sender door**:
-the same application under MultiFinder on System 6, where there is no
-Drag Manager and the Finder stays behind the app.
+`dragdrop/shell/da` is the shell desk accessory and `dragdrop/shell/app`
+the shell application: a window, the library's seven calls, and a list
+of what landed — the door in use, whether the `_GetMouse` patch went
+in, each drop as volume, directory and name, and one black square per
+drop for a harness to count off a photograph. The accessory has run on
+every System from 1.1 to 3.2 and on 6.0.8, the application on 6.0.8
+under MultiFinder and on 7.5 (`dragdrop/NOTES.md`).
 
-The sender finds its window by region rather than in a window list,
-because the DA Handler's layer forced that, and an application's own
-layer is the same problem; the patches are written into the trap table,
-so they are live while the Finder is in front. What is new is one run
-and two conditions on the host, both of which the shell app already
-meets:
+Missing beside them: the shell **cdev** — the shape of the spike that
+measured every constant, which was 3 KB — because the lifetime argument
+differs in each form (the Control Panel's open to close, the driver's,
+the Segment Loader's) and that argument is the whole safety case; the
+cdev form is run today only inside MacMount's panel. And a **harness in
+this repository**: every run of the shells so far was made by a driver
+outside it, borrowing another program's emulator scripts, which is the
+arrangement `dragdrop/SPLIT.md` §3 says cannot last.
 
-- The drop lands in the queue from the Finder's context and is drained on
-  the application's next null event. An application whose `SIZE` does
-  not say `canBackground` gets none while the Finder is in front, so the
-  files wait until the user switches to it.
-- The segment holding the library is never unloaded while the patches are
-  in. A flat Retro68 application unloads nothing.
-
-Without MultiFinder an application cannot be dragged onto at all, the
-Finder not being running, and the library installs nothing rather than
-patch two traps for no window — to be checked, not assumed.
-
-The sender under MultiFinder is already proven for the **DA Handler
-layer** by the DA host (`dragdrop/shell/da` took a drop under MultiFinder
-on 6.0.8). What the application adds is the sender finding a window in the
-**application's own layer**, which is the one `over_panel()` path the DA
-does not exercise.
-
-**The boot is no longer the obstacle:** System6.hfv's stock boot blocks
-already run MultiFinder, so copying the shell app onto a copy of it (no
-mkboot, no boot-block rewrite) boots to MultiFinder with the app on the
-desktop beside the Finder — verified. **What closes it:** launching the
-app there and dragging a file onto its window with the sender, which is
-left on harness mechanics (reliable icon launching on a populated System
-6 desktop), not on the library or the boot.
-
-## 3. The library has one host of its own, and no harness
-
-`dragdrop/shell/da` is the shell desk accessory: a window, the library's
-seven calls, and a list of what landed — the door in use, whether the
-`_GetMouse` patch went in, each drop as volume, directory and name, the
-diagnostic words, and one black square per drop for a harness to count
-off a photograph. 6 KB of `DRVR`, 6.9 KB with `MM_DRAG_DIAG`, built
-position-independent by `build.sh`. It has run on 6.0.8, 3.0 and 1.1
-(`dragdrop/NOTES.md`).
-
-Missing beside it: the shell **cdev** — the shape of the spike that
-measured every constant, which was 3 KB — and the shell **application**,
-because the lifetime argument differs in each form (the Control Panel's
-open to close, the driver's, the Segment Loader's) and that argument is
-the whole safety case. And a **harness in this repository**: every run of
-the accessory so far was made by a driver outside it, borrowing another
-program's emulator scripts, which is the arrangement `dragdrop/SPLIT.md`
-§3 says cannot last.
-
-**What closes it:** the two other shells, and a driver of the library's
-own that builds a shell, puts it on a disk, boots it and makes the drag.
+**What closes it:** the shell cdev, and a driver of the library's own
+that builds a shell, puts it on a disk, boots it and makes the drag.
 
 ## 4. The two doors disagree about folders
 

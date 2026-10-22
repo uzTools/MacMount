@@ -1176,13 +1176,11 @@ Finder onto it gave `drops: 1`, `vFFFF d00000002 DragMe`, one black
 square. That is the Drag Manager door, `mmd_install` registering its
 handlers on the application's window exactly as it does on a cdev's.
 
-**What is not yet shown is the sender door in an application**, which is
-the same app under MultiFinder on System 6 (`dragdrop/OPEN_ITEMS.md`
-§2). The boot is the obstacle, not the library: System 6 MultiFinder is
-enabled by the Set-Startup mechanism MacMount's `tools/vmac/panel.py`
-drives, not by the boot-block shell name, and a naive patch of the shell
-name to `MultiFinder` boots to a bare desktop with no Finder. The shell
-harness has to borrow that machinery first.
+**The sender door in an application** is the entry on MultiFinder
+below. *The boot was not the obstacle this paragraph said it was:* the
+emulator's own System 6.0.8 disk boots straight to MultiFinder through
+its own boot blocks, and copying the application onto a copy of it is
+the whole of the setup.
 
 *How to repeat the 7.5 run:* `sh dragdrop/shell/app/build.sh` gives
 `build/dragshell-app/DragShellApp.bin`; put it and a plain file at the
@@ -1526,3 +1524,52 @@ different height on each machine for one System: on the 512Ke it is
 128K and 512K `70,75` (2.0), `70,187` (2.1, 3.0), `70,107` (3.1),
 `70,155` (3.2). The icon is `--at 90,74` under Finder 1.1, `45,90` under
 Finder 4.1 and `94,84` under 5.0 to 5.3.
+
+### An application under MultiFinder takes a drop through the sender, and without MultiFinder the sender installs nothing
+
+*Found and built on:* System 6.0.8 under MultiFinder on an emulated
+Macintosh Plus at 4 MB and at 1 MB, and the same System with the Finder
+alone; 2026-10-22, with the shell application `dragdrop/shell/app`.
+
+**It takes the drop.** The application launched from the disk's window,
+DragMe on the desktop: pressing the file brings the Finder forward, as
+MultiFinder does, so its disk window covers the middle of the
+application's window and the drop is made on the part still showing.
+`drops: 1`, volume −1, directory 2 (the desktop), DragMe, and the icon
+back where it was. Nothing in the sender changed for it: a background
+layer's window is found by its region, as the desk accessory's is in the
+DA Handler's layer, and the drop is queued from the Finder's context.
+
+**It is drained in the background.** The black square that marks a drop
+was drawn before the application was clicked forward: `shell_app.r`'s
+`SIZE` says `canBackground`, so `mmd_idle` runs on the null events it is
+given while the Finder is in front. An application without that bit
+would show its drops when the user switched back to it.
+
+**Without MultiFinder the sender installs nothing**, and that is now a
+rule rather than a hope. With the Finder alone, launching an application
+quits the Finder, so nothing can be dragged onto the application's
+window; the patches went in anyway, harmless while it ran and pointing
+into a reused heap if it ever left without calling `mmd_remove`.
+`mmd_install` now asks whether a Finder can be running beside its host:
+under MultiFinder always — `_OSDispatch` ($A88F) is implemented only
+while it runs, before System 7 — and otherwise only when the current
+application (`CurApName`) is the shell (`FinderName`, $02E0), which is
+the desk accessory or control panel opened over the Finder. `FinderName`
+reads "Finder" in the snapshots of every System from 1.1 to 3.2. The
+application without MultiFinder now shows `patched: no`.
+
+| run | result |
+|---|---|
+| 6.0.8, MultiFinder, 4 MB: desktop file onto the visible part of the app's window | taken, `patched: yes`, `drops: 1` |
+| the same at 1 MB | taken |
+| the same, let go on the desktop below the app's window | the Finder's: moved there, `drops: 0` |
+| the same, let go over the Finder's disk window in front of the app's | the Finder's: moved into the window, nothing taken |
+| 6.0.8, the Finder alone, the app launched | `patched: no` |
+| after the change: the desk accessory on 1.1 (128K), 3.0 (512Ke) and 6.0.8; MacMount's panel on 4.1 and 6.0.8 | unchanged: taken, and loaded and mounted |
+
+*How to repeat it:* `sh dragdrop/shell/app/build.sh`, then (outside the
+repository) `dragshellapp.py --system 6 --multifinder --app-icon 346,206
+--me-desk 458,94 --drag-from 474,110 --target 230,280 --front 300,290`,
+with `--mem 1M` for the smaller machine; `dragshellapp.py --system 6
+--app-icon 237,105` for the Finder alone.
