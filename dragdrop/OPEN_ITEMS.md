@@ -83,11 +83,19 @@ Without MultiFinder an application cannot be dragged onto at all, the
 Finder not being running, and the library installs nothing rather than
 patch two traps for no window — to be checked, not assumed.
 
-**What closes it:** the shell application under MultiFinder on 6.0.8,
-dragged onto with the sender. The friction is the boot: System 6
-MultiFinder is the Set-Startup mechanism in MacMount's
-`tools/vmac/panel.py`, not the boot-block shell name, so the shell
-harness has to reuse that machinery (§3) before this run is reachable.
+The sender under MultiFinder is already proven for the **DA Handler
+layer** by the DA host (`dragdrop/shell/da` took a drop under MultiFinder
+on 6.0.8). What the application adds is the sender finding a window in the
+**application's own layer**, which is the one `over_panel()` path the DA
+does not exercise.
+
+**The boot is no longer the obstacle:** System6.hfv's stock boot blocks
+already run MultiFinder, so copying the shell app onto a copy of it (no
+mkboot, no boot-block rewrite) boots to MultiFinder with the app on the
+desktop beside the Finder — verified. **What closes it:** launching the
+app there and dragging a file onto its window with the sender, which is
+left on harness mechanics (reliable icon launching on a populated System
+6 desktop), not on the library or the boot.
 
 ## 3. The library has one host of its own, and no harness
 
