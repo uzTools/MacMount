@@ -11,19 +11,16 @@ not inferred from another.
 | form | host | code holds the patches locked from | built |
 |---|---|---|---|
 | desk accessory | `shell/da` | the Desk Manager opens the DRVR to its close | **yes** |
-| control panel (cdev) | `shell/cdev` | the Control Panel opens the cdev to its close | owed |
+| control panel (cdev) | `shell/cdev` | the Control Panel opens the cdev to its close | **yes** |
 | application | `shell/app` | the Segment Loader loads the segment to quit | **yes** |
 
-The cdev form is also exercised by MacMount itself, which **is** a control
-panel that uses this library and is validated across System 4.1 to Mac
-OS 9.2.2 (MacMount's `VERIFIED.md`); the shell cdev is owed so the
-library's own repository does not depend on MacMount to prove that form.
-The application form is `shell/app`, and it is now the first program of
-ours to run the library in an application: built, launched on System 7.5,
-and a file dropped on its window through the Drag Manager door
-(`drops: 1`); and on System 6.0.8 under MultiFinder through the sender
-door, the Finder in front and the application behind it
-(`dragdrop/NOTES.md`, the entry on MultiFinder).
+The cdev form is `shell/cdev`, run on System 4.1 and 6.0.8 through the
+sender and on 7.5 through the Drag Manager (its README); it is also
+exercised by MacMount itself, which **is** a control panel that uses this
+library and is validated across System 4.1 to Mac OS 9.2.2 (MacMount's
+`VERIFIED.md`). The application form is `shell/app`, run on System 7.5
+through the Drag Manager door and on System 6.0.8 under MultiFinder
+through the sender (`dragdrop/NOTES.md`, the entry on MultiFinder).
 
 ## `shell/da` — the desk accessory
 

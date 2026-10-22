@@ -7644,3 +7644,13 @@ on System 1.1, 3.0 and 6.0.8, MacMount's panel loaded and mounted a
 dropped image on 4.1 and 6.0.8, and `ci.sh` is green with the panel's
 margin unchanged at 1011 bytes. `dragdrop/NOTES.md`, the entry on
 MultiFinder.
+
+## The drag library's shell control panel takes a drop through both doors
+
+2026-10-22. `dragdrop/shell/cdev`, installed as a Control Panel file and
+driven by `tools/vmac/panel.py --panel`, took an image file dragged out
+of a Finder window on System 4.1 at 512 KB and System 6.0.8 through the
+sender (`patched: yes`, `drops: 1`) and on System 7.5.3 through the Drag
+Manager (`patched: no`, `drops: 1`), each read off the panel in the
+emulator's screen. `dragdrop/NOTES.md`, the entry on the shell control
+panel.

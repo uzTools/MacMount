@@ -38,27 +38,21 @@ from 1.1 to 3.2). What is still missing:
 run that fills the low 64 KB first and shows the refusal; a System 4.0
 that boots under emulation, and a disk of 3.3 or 3.4.
 
-## 3. The library has two hosts of its own, no shell cdev, and no harness
+## 3. The library has its three shells and no harness of its own
 
-`dragdrop/shell/da` is the shell desk accessory and `dragdrop/shell/app`
-the shell application: a window, the library's seven calls, and a list
-of what landed — the door in use, whether the `_GetMouse` patch went
-in, each drop as volume, directory and name, and one black square per
-drop for a harness to count off a photograph. The accessory has run on
-every System from 1.1 to 3.2 and on 6.0.8, the application on 6.0.8
-under MultiFinder and on 7.5 (`dragdrop/NOTES.md`).
+`dragdrop/shell/da`, `dragdrop/shell/cdev` and `dragdrop/shell/app` are
+the three hosts: each a window, the library's seven calls, and a list of
+what landed, with one black square per drop for a harness to count off a
+photograph (`dragdrop/shell/README.md`).
 
-Missing beside them: the shell **cdev** — the shape of the spike that
-measured every constant, which was 3 KB — because the lifetime argument
-differs in each form (the Control Panel's open to close, the driver's,
-the Segment Loader's) and that argument is the whole safety case; the
-cdev form is run today only inside MacMount's panel. And a **harness in
-this repository**: every run of the shells so far was made by a driver
-outside it, borrowing another program's emulator scripts, which is the
-arrangement `dragdrop/SPLIT.md` §3 says cannot last.
+What is missing is a **harness in this repository**: every run of the
+shells so far was made by a driver outside it — two scripts of ours that
+borrow another program's emulator tools, and MacMount's own `panel.py`
+for the control panel — which is the arrangement `dragdrop/SPLIT.md` §3
+says cannot last.
 
-**What closes it:** the shell cdev, and a driver of the library's own
-that builds a shell, puts it on a disk, boots it and makes the drag.
+**What closes it:** a driver of the library's own that builds a shell,
+puts it on a disk, boots it and makes the drag.
 
 ## 4. The two doors disagree about folders
 

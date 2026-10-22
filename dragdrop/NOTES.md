@@ -1573,3 +1573,34 @@ repository) `dragshellapp.py --system 6 --multifinder --app-icon 346,206
 --me-desk 458,94 --drag-from 474,110 --target 230,280 --front 300,290`,
 with `--mem 1M` for the smaller machine; `dragshellapp.py --system 6
 --app-icon 237,105` for the Finder alone.
+
+### The shell control panel takes a drop through both doors, and System 6 lists no cdev without a bundle
+
+*Found and built on:* System 4.1 at 512 KB with the Finder alone, System
+6.0.8 at 1 MB and System 7.5.3 at 4 MB, on an emulated Macintosh Plus;
+2026-10-22, with `dragdrop/shell/cdev`, installed in the System Folder
+(System 7's Control Panels folder) and driven by MacMount's
+`tools/vmac/panel.py --panel`, which drags an image file out of a Finder
+window onto whichever panel it was given.
+
+| System | door | the panel said |
+|---|---|---|
+| 4.1, 512 KB | sender | `patched: yes`, `drops: 1`, volume −2, directory 2, A Test.img |
+| 6.0.8, 1 MB | sender | the same |
+| 7.5.3, 4 MB | Drag Manager | `patched: no`, `drops: 1`, the same file |
+
+**A cdev file with no `BNDL` is not a Control Panel file to System 6.**
+The first build carried the code, `nrct`, `mach`, `DITL` and `ICN#` at
+−4064 and nothing else, and the Control Panel said *There are no Control
+Panel files in the System Folder* — the file's type was `cdev` and its
+MacBinary header checked. With a `BNDL`, an `FREF` naming `cdev` and the
+signature resource added together, it is listed and opens. Inside
+Macintosh V lists those among a cdev's resources; which of the three the
+Control Panel was looking for was not isolated.
+
+*How to repeat it:* `sh dragdrop/shell/cdev/build.sh`, then from
+MacMount's tree `python3 tools/vmac/panel.py --system 4|6|7.5 --panel
+build/dragshell-cdev/DragShell.bin --drop`. The run reports failure at
+its end, because it goes on to expect MacMount's mount; what the shell
+says is in the `panel-reactivated` photograph. The file is installed as
+"MacMount", which is the name the Control Panel shows under its icon.

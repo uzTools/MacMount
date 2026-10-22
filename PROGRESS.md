@@ -5309,3 +5309,13 @@ application has replaced the Finder and nothing can be dragged onto it,
 so the sender now installs only where a Finder can be running beside
 its host — MultiFinder present, or the current application being the
 shell. The runs are in `dragdrop/NOTES.md`.
+
+## M120 — the shell control panel
+
+The library now has a shell of its own in each of the three forms it is
+for. The control panel is 8 KB of `cdev`, its state in the handle the
+Control Panel hands back, the patches in at `initDev` and out at
+`closeDev` before anything else goes; it took a drop on 4.1 and 6.0.8
+through the sender and on 7.5 through the Drag Manager. What it cost to
+learn is that System 6's Control Panel lists no cdev file without a
+`BNDL`, which `dragdrop/NOTES.md` records.
