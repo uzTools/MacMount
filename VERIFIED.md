@@ -7613,3 +7613,17 @@ and mounted a dropped image on 4.1 and 6.0.8**, after the change.
 `ci.sh` green, the panel's margin unchanged at 1011 bytes.
 `dragdrop/NOTES.md`, the entry on System 3.0. Finders 5.2 and 5.3 and
 System 2 have not been run.
+
+## A drag onto a desk accessory on every System from 1.1 to 3.2
+
+2026-10-22. With no change to the library, the shell desk accessory took
+a file dragged out of the Finder's disk window on **System 2.0** with
+either of its Finders (1.1 and 4.1) on an emulated 128K, 512K and 512Ke,
+on **System 2.1** (Finder 5.0), **3.1** (Finder 5.2) and **3.2** (Finder
+5.3) on a 512K and a 512Ke; and a file off the desktop on each of them,
+on the 512K, and on the 512Ke for 2.1 and 3.2. A release inside the
+window and a drag across the accessory back into it were left to the
+Finder. The disks are Apple's 400K MFS releases from Macintosh Garden;
+each outcome read out of a RAM snapshot after the release, shipping
+build. With System 1.1 and 3.0 above, that is every System from 1.1 to
+3.2. `dragdrop/NOTES.md`, the entry on every System from 1.1 to 3.2.

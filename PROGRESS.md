@@ -5288,3 +5288,13 @@ the desktop is now recognised as the root container rather than by the
 folder. System 6.0.8 turned out to carry the same patch, and the panel
 was run again on 4.1 and 6.0.8 for that reason. `dragdrop/NOTES.md` has
 the record table, the patch and the runs.
+
+## M118 — every System from 1.1 to 3.2
+
+The rest of the floor took disks rather than code. Apple's System 2.0,
+2.1, 3.1 and 3.2 floppies, fetched once from Macintosh Garden, each boot
+a Finder that drags through the ROM routine and keeps one of the two
+record layouts already read — 1.1g's up to Finder 4.1, 5.1's from 5.0 —
+and Systems 3.1 and 3.2 put the same patch in front of the routine as
+3.0. So the desk accessory took a drop on each of them, out of a window
+and off the desktop, on both ROMs, with the library unchanged.

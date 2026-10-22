@@ -1480,3 +1480,49 @@ the shell is `--item 70,123`. `--desk 50,290`, `--two 174,100`, `--two
 468,45` with `--desk`, `--target 250,100` and `--via 300,310 --target
 250,100` for the rest. `heaprecs.py <ram.bin> 0x5E` lists Finder 5.1's
 records.
+
+### Every System from 1.1 to 3.2 takes a drop: two record layouts cover every Finder that drags through the ROM
+
+*Found on:* Apple's 400K MFS disks of System 2.0 (two: one with Finder
+1.1, one with Finder 4.1), System 2.1 (Finder 5.0, the HD 20 Startup
+disk), System 3.1 (Finder 5.2) and System 3.2 (Finder 5.3), from
+Macintosh Garden's System 2.x and early System 3 archives; emulated
+Macintosh 128K and 512K (64K ROM) and 512Ke (Plus ROM); 2026-10-22, with
+the shell desk accessory, and with no change to the library.
+
+**Every one of them drags through the ROM's `DragTheRgn` and keeps one
+of the two layouts already read**:
+
+| System | Finder | layout | Plus ROM `DragTheRgn` |
+|---|---|---|---|
+| 1.1 | 1.1g | 1.1g's, name at 0x3E | the ROM's |
+| 2.0 | 1.1 | 1.1g's | the ROM's |
+| 2.0 | 4.1 | 1.1g's | the ROM's |
+| 2.1 | 5.0 | 5.1's, name at 0x5E | the ROM's |
+| 3.0 | 5.1 | 5.1's | behind System 3's patch |
+| 3.1 | 5.2 | 5.1's | behind the patch, the same eight instructions |
+| 3.2 | 5.3 | 5.1's | behind the patch |
+
+So the layout changed once, between Finder 4.1 and 5.0, and the patch
+arrived with System 3.0 and was still there in 6.0.8. Finder 4.1 here is
+System 2.0's, an MFS Finder, and is no relation of System 4.1.
+
+| run | result |
+|---|---|
+| 2.0, Finder 1.1: 128K, 512K and 512Ke, out of the window | taken |
+| 2.0, Finder 1.1: 512K, off the desktop | taken |
+| 2.0, Finder 4.1: 128K, 512K and 512Ke, out of the window | taken |
+| 2.0, Finder 4.1: 512K, off the desktop | taken |
+| 2.0, Finder 4.1: 512K, released in the window | the Finder's: moved 189 right and 14 down, as the pointer went |
+| 2.1: 512K and 512Ke, out of the window and off the desktop | taken |
+| 3.1: 512K, out of the window and off the desktop; 512Ke, out of the window | taken |
+| 3.2: 512K, out of the window and off the desktop; 512Ke, both | taken |
+| 3.2: 512K, across the shell and back into the window | the Finder's: moved 140 right |
+
+*Harness:* a Plus ROM sorts the Apple menu alphabetically and the 64K
+ROM does not, which is why the shell's item is at a
+different height on each machine for one System: on the 512Ke it is
+`--item 70,75` (2.0), `70,123` (2.1, 3.0, 3.2), `70,91` (3.1); on the
+128K and 512K `70,75` (2.0), `70,187` (2.1, 3.0), `70,107` (3.1),
+`70,155` (3.2). The icon is `--at 90,74` under Finder 1.1, `45,90` under
+Finder 4.1 and `94,84` under 5.0 to 5.3.

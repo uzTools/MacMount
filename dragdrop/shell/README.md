@@ -48,8 +48,8 @@ bottom for a harness to count off a photograph without reading text.
 the desktop, taken; and **System 1.1 on a Macintosh 128K** — 64K ROM,
 128 KB — and on a 512Ke, a file and two files dragged out of the disk's
 window or off the desktop, taken (`dragdrop/NOTES.md`, the entry on System 1.1);
-and **System 3.0** on the 64K ROM and on the Plus ROM, the same (the entry
-on System 3.0). It shows
+and **every System from 2.0 to 3.2** on the 64K ROM and on the Plus ROM,
+the same (the entries on System 3.0 and on every System from 1.1 to 3.2). It shows
 `patched: yes` there by following the 64K ROM's trampoline, and redraws
 whenever the library's words change, so what it shows is never a copy
 from an earlier redraw. The driver that merges it into a System file,

@@ -44,9 +44,10 @@ file.
   accessory is taken and the Finder puts the icon back; two files in one
   gesture; a file selected with the disk refused whole; a drag that
   crosses the accessory and is let go elsewhere is the Finder's
-  (`dragdrop/NOTES.md`, the entry on System 1.1). And **System 3.0**,
-  Finder 5.1, on the 64K ROM and the Plus ROM, the same, out of the
-  window and off the desktop (the entry on System 3.0).
+  (`dragdrop/NOTES.md`, the entry on System 1.1). And **every System
+  from 1.1 to 3.2** — 2.0 with either of its Finders, 2.1, 3.0, 3.1
+  and 3.2 — on the 64K ROM and the Plus ROM, the same, out of the window
+  and off the desktop (the entry on every System from 1.1 to 3.2).
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -89,11 +90,11 @@ followed from the ROM end — armed by `DragTheRgn`'s own `_GetMouse`,
 the action procedure's recognised by where it returns to — and its
 records are Finder 1.1g's own layout. Run on the 64K ROM and the Plus
 ROM, both of whose `DragTheRgn` is the same routine and is checked byte
-for byte before it is used. Finder 5.1 (System 3.0) drags through
-the same ROM routine — behind a patch of System 3's on the Plus ROM,
-which is recognised and followed — with its records laid out a third
-way, and is supported the same way. Finders 5.2 and 5.3 and System 2's
-have not been run (`dragdrop/OPEN_ITEMS.md` §1).
+for byte before it is used. So does every Finder up to 5.3 —
+System 2.0's Finders 1.1 and 4.1 keep 1.1g's records, and Finders 5.0
+to 5.3 (Systems 2.1 to 3.2) a third layout of their own — and on the
+Plus ROM, Systems 3.0 to 3.2 put a patch in front of the routine, which
+is recognised and followed. All of them are supported.
 
 **MultiFinder is supported**, and was first run on 6.0.8, at 4 MB and
 at 1 MB, with the program's window in the DA Handler's layer,

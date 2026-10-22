@@ -12,30 +12,28 @@ library asks. What is missing is the floor and the third host.
 
 ---
 
-## 1. The floor: System 1.1 and 3.0 take a drop; System 2, 3.1 and 3.2 have not been run
+## 1. The floor: every System from 1.1 to 3.2 takes a drop; the 64K ROM trampoline has no guaranteed place
 
-**Done, and not repeated here:** a desk accessory on System 1.1 and on
-System 3.0 takes a drop on the 64K ROM and on the Plus ROM, out of the
-disk's window and off the desktop — the sender installs on the 64K ROM
-through a trampoline, follows the Finder's drag from the ROM's
-`DragTheRgn` (behind System 3's patch on the Plus ROM), and reads Finder
-1.1g's and 5.1's records (`dragdrop/NOTES.md`, the entries on the 64K
-ROM, on System 1.1 and on System 3.0). What is still missing:
+**Done, and not repeated here:** a desk accessory on Systems 1.1, 2.0,
+2.1, 3.0, 3.1 and 3.2 takes a drop on the 64K ROM and on the Plus ROM,
+out of the disk's window and off the desktop (`dragdrop/NOTES.md`, the
+entries on the 64K ROM, on System 1.1, on System 3.0 and on every System
+from 1.1 to 3.2). What is still missing:
 
-- **System 3.1 and 3.2 (Finders 5.2 and 5.3).** System 3.0's Finder 5.1
-  is done (`dragdrop/NOTES.md`, the entry on System 3.0). The two later
-  ones have not been run, there being no disk of either on this
-  machine: whether they drag through the ROM routine and keep 5.1's
-  records is what a run would say. One that does not is refused, by the
-  layout test and the File Manager.
-- **System 2** has no disk on this machine and has not been run.
 - **The 64K ROM trampoline is not guaranteed a place.** It must land in
   the 64 KB above the RAM base, and it is tried in the system heap and
   then the application heap; it has always landed on the runs measured,
   and where it cannot the sender installs nothing rather than a patch
   to a wild address.
+- **Systems 3.3, 3.4 and 4.0 have not been run with the shell.** They
+  are HFS Systems whose Finders (5.5, 6.1 and 5.4) drag with a routine
+  of their own, the one the sender was built on: 5.5 and 6.1 have been
+  run with MacMount's panel, which uses this library, and 5.4 only
+  surveyed. No disk of those Systems is on this machine.
 
-**What closes it:** a System 2 disk, and a System 3.1 or 3.2 disk.
+**What closes it:** a place for the trampoline that cannot fail, or a
+run that fills the low 64 KB first and shows the refusal; a disk of
+3.3, 3.4 or 4.0.
 
 ## 2. An application's SENDER door under MultiFinder has not been run
 

@@ -1599,9 +1599,10 @@ void mmd_dg_site(long ret)
 
 /*
  * The record for an item, as data offsets, in the two layouts the Finders
- * that drag through the ROM keep: Finder 1.1g's (System 1.1) and Finder
- * 5.1's (System 3.0), each read off a snapshot of its heap with an icon
- * unselected and selected.  They agree up to the container and on the
+ * that drag through the ROM keep: Finder 1.1g's (System 1.1, and System
+ * 2.0's Finders 1.1 and 4.1) and Finder 5.1's (System 3.0, and Finders
+ * 5.0, 5.2 and 5.3 of Systems 2.1, 3.1 and 3.2), each read off a snapshot
+ * of its heap with an icon unselected and selected.  They agree up to the container and on the
  * volume; 5.1 moved the selected bit and the file number, and its name
  * is 0x20 further in.  What tells a record from anything else in the
  * heap -- and which layout it is -- is the test the later Finders'
@@ -1712,7 +1713,8 @@ static long rom_body(unsigned long addr)
 
 /*
  * The ROM routine, either as the trap names it or behind System 3's
- * patch (PTCH on the Plus ROM), which is this exactly:
+ * patch (PTCH on the Plus ROM, in 3.0, 3.1, 3.2 and 6.0.8; System 2 has
+ * none), which is this exactly:
  *
  *     LINK    A6,#-24
  *     LEA     wrapper,A0
