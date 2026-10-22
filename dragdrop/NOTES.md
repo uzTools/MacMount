@@ -1189,3 +1189,66 @@ harness has to borrow that machinery first.
 root of a System 7.5 boot volume with the Finder as shell, double-click
 the app, drag the file onto its window. The driver that does this is
 outside the repository (`dragdrop/OPEN_ITEMS.md` §3).
+
+### The 64K ROM: the sender installs there now, through a trampoline, and the DA fits in 128 KB
+
+*Found and built on:* System 1.1, Finder 1.1g, on an emulated Macintosh
+128K (64K ROM, 128 KB RAM) in Mini vMac; 2026-10-22, with the shell desk
+accessory `dragdrop/shell/da`. This is the floor of the floor, the oldest
+and smallest machine the library is meant to reach.
+
+**The DA fits and runs in 128 KB.** `DragShell.drvr` (6.4 KB) merged into
+System 1.1's System file opens its window and draws, with room to spare —
+feasibility that was in doubt and is no longer. Apple's own Puzzle DA
+opens there too, so a windowed desk accessory on 128 KB is ordinary.
+
+**The 64K ROM dispatches traps completely unlike the Plus, and that is
+why `tool_table` returned 0 and nothing installed.** Read out of the
+ROM's own A-line handler (0x401018 on this ROM): a SINGLE table of 512
+**word** offsets at **0x0400**, not the Plus's longword tables at 0x0C00
+and 0x0E00. The dispatcher indexes `trap & 0x1FF` (OS and Toolbox share
+one table), reads a word, doubles it, and adds the ROM base [0x02AE] when
+the double does not carry or the RAM base [0x02B2] when it does — bit 15
+of the word is the RAM flag. So an entry is `(addr - base) / 2`, and a
+longword written there corrupts two entries. `_GetTrapAddress` ($A146)
+works and reports the real handler; `GetToolTrapAddress` ($A746) aliases
+to it through the 9-bit mask, which is why `tool_table` did not bomb, only
+failed to match.
+
+**The patch cannot point at the code resource directly: 64 KB of reach,
+and the resource loads far past it.** Measured: the RAM base [0x02B2] is
+0x000B00, and the DA's code loads at 0x01222E — 71470 bytes out, where
+the word offset reaches only 0x10000. Writing the patch address through
+the ROM's own `_SetTrapAddress` encoded a truncated offset and the next
+`_GetMouse` jumped into garbage (ID=03). So the sender installs a
+**trampoline**: `NewPtrSys` a 12-byte block (measured to land at 0x001716,
+well inside reach), write two `jmp.l` to the real patches, and point the
+table words at the trampoline with the ROM's own encoding — no
+`_SetTrapAddress`, only its layout. The old table WORDS are saved raw and
+restored; the patch chains to the old handler by its decoded ADDRESS, so
+those are kept apart (`FW_OLD`/`GM_OLD` the addresses, `ROM64_FWW`/`GMW`
+the words). `rom64_present`, `rom64_encode` and `rom64_slot` in
+`mm_drag.c`; the trampoline is freed at remove, in application context.
+
+**Proven live:** with the patch in, a `_GetMouse` the DA made itself
+ran through `MMD_GM` (`dg52` climbed). `.MacMount` and the Plus path are
+unchanged — the 64K branch is only reached when no longword table is
+found, and `ci.sh` is green.
+
+**What does NOT yet work is the recognition, because Finder 1.1g drags
+like Finder 5.1 and the sender's anchor is not in it.** Finder 1.1g's
+CODE 2 passes an action procedure to the ROM's `DragGrayRgn` (0x32A8),
+and the ROM's `DragTheRgn` (0x40D55A, frame `link #-28`, params at
+fp+8/+12/+16) calls `_GetMouse` at 0x40D5C8 — so the mouse CAN be held.
+But the action procedure calls `_GetMouse` (0x3316), **not**
+`_FindWindow`, and the one `_FindWindow` in CODE 2 (0x39C0) is elsewhere
+and framed `2F2E 0010 2F0B A92C`, which is not the sender's twelve-byte
+signature. So the sender's `_FindWindow`-anchored recognition has nothing
+to fire on here. A Finder 1.1g sender would anchor on the ROM
+`DragTheRgn`'s own `_GetMouse` site instead, and find the drop target
+without `_FindWindow` — a new recognition, not a recalibration.
+
+*How to repeat it:* `sh dragdrop/shell/da/build.sh` then
+`tools/vmac/dragshell.py --system 1.1 --machine 128K` (the driver is
+outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DMM_DRAG_DIAG=1`
+shows `dg52`, the `_GetMouse`-patch counter that proved the install.

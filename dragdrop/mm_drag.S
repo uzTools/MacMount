@@ -35,6 +35,9 @@
 	.globl	MMD_GM
 	.globl	MMD_GM_OLD
 	.globl	MMD_TOOLTAB
+	.globl	MMD_ROM64_TRAMP
+	.globl	MMD_ROM64_FWW
+	.globl	MMD_ROM64_GMW
 	.globl	MMD_BUSY
 	.globl	MMD_DRAGFP
 	.globl	MMD_DRAGRET
@@ -155,6 +158,10 @@ MMD_FW:
 
 MMD_GM:
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)
+#if MM_DRAG_DIAG
+	lea	MMD_DG+104(%pc),%a1      | dg52: every _GetMouse through the patch
+	addq.w	#1,(%a1)
+#endif
 	cmpa.l	MMD_DRAGFP(%pc),%a6   | not the Finder's drag: the usual case
 	bne	3f
 	move.w	MMD_ENABLE(%pc),%d0
@@ -190,6 +197,12 @@ MMD_GM_OLD:
 	.long	0
 MMD_TOOLTAB:
 	.long	0                     | the tool trap table the two were written into
+MMD_ROM64_TRAMP:
+	.long	0                     | 64K ROM: the low trampoline block, or 0
+MMD_ROM64_FWW:
+	.word	0                     | 64K ROM: _FindWindow's saved table word
+MMD_ROM64_GMW:
+	.word	0                     | 64K ROM: _GetMouse's saved table word
 
 MMD_BUSY:
 	.word	0                     | inside mmd_look or mmd_answer already

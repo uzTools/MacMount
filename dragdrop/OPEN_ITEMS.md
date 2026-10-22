@@ -34,14 +34,24 @@ the floor is four pieces, three of them now bounded:
   5.1. This is a recalibration, not a new mechanism, and the next run is
   to isolate whether the failed frame test was the `0x1E88` call or the
   click's.
-- **Finder 1.1g (System 1.1) calls `_FindWindow` through the trap not
-  once**, in a click or a drag. A survey of its code before anything is
-  designed; it may share nothing with the Finders above it.
-- **The 64K ROM has one dispatch table at `$0400`**, and the library
-  knows the Plus's and the SE's; it installs nothing there, by design.
-  A third table, chosen by the same agreement test, is the whole of
-  that piece — but only after a Finder on it can be recognised, since
-  System 3.0 on the 64K ROM is the same Finder 5.1.
+- **Finder 1.1g (System 1.1) drags like Finder 5.1, and the anchor is
+  not in it.** Its CODE 2 passes an action procedure to the ROM's
+  `DragGrayRgn`, and the ROM's `DragTheRgn` (0x40D55A, `link #-28`) calls
+  `_GetMouse` at 0x40D5C8 — so the mouse can be held, the patch is live
+  (`dg52`), and the hold has a site to work on. But the action procedure
+  calls `_GetMouse`, not `_FindWindow`, so the sender's
+  `_FindWindow`-anchored recognition has nothing to fire on. A Finder
+  1.1g sender anchors on the ROM `DragTheRgn`'s own `_GetMouse` site and
+  finds the drop target without `_FindWindow` — a new recognition shared
+  with the Finder 5.1 work, plus its record layout, read on 5.5 to 6.1.8
+  and not on 1.1g.
+- **The 64K ROM: the install is DONE** (`dragdrop/NOTES.md`, the 64K ROM
+  entry). Its dispatch table is 512 word offsets at `$0400`, and the
+  patch is installed through a low trampoline because the code resource
+  loads past the 64 KB the word offset reaches — measured, built and
+  proven live on System 1.1 / 128 KB. The DA fits in 128 KB. What is
+  still open there is the SAME recognition gap as Finder 5.1, in its
+  Finder-1.1g form (next bullet).
 - **MFS**, not yet reached by any run: the sender believes a name only
   when `PBGetCatInfo` finds the file where the Finder's record says,
   which is an HFS call. Every volume on System 1.1 and 2.x is MFS, and
@@ -52,10 +62,13 @@ the floor is four pieces, three of them now bounded:
 Finders 4.1 and 5.0 (System 2) have no disk on this machine and have not
 been run.
 
-**What closes it:** isolate and loosen the frame test that rejected the
-Finder 5.1 `_FindWindow` at `0x1E88`, run with the shell accessory;
-then 5.1's records; then MFS; then the 64K ROM's table; then Finder
-1.1g, if its survey finds a drag anything can hold.
+**What closes it:** a recognition anchored on the ROM `DragTheRgn`'s
+`_GetMouse` site (shared by Finder 5.1 on the 128K ROM at 0x11EB4 and
+Finder 1.1g on the 64K ROM at 0x40D5C8), with the drop target found from
+the panel's window rather than from `_FindWindow`; then each Finder's
+record layout; then MFS, since every System 1.1 and 2.x volume is MFS
+and `takeable` reads an HFS catalog. The 64K-ROM install and the DA
+fitting 128 KB are done.
 
 ## 2. An application's SENDER door under MultiFinder has not been run
 

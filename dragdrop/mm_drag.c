@@ -148,6 +148,9 @@ extern unsigned long MMD_FW_OLD;
 extern unsigned char MMD_GM[];
 extern unsigned long MMD_GM_OLD;
 extern long          MMD_TOOLTAB;
+extern long          MMD_ROM64_TRAMP;
+extern unsigned short MMD_ROM64_FWW;
+extern unsigned short MMD_ROM64_GMW;
 extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
 extern long          MMD_WIN;      /* the window drops are kept for */
 
@@ -259,6 +262,69 @@ static unsigned long *tool_table(void)
     return (unsigned long *)(small ? kToolTable128K : kToolTableLater);
 }
 
+/*
+ * The 64K ROM is a THIRD dispatch, and tool_table cannot describe it: a
+ * single table of 512 WORD offsets at 0x0400, not the Plus's longword
+ * tables, each entry (addr - base) / 2 with the ROM base at 0x02AE and
+ * the RAM base at 0x02B2 (measured in the ROM's own A-line handler). A
+ * longword written there would corrupt two entries, so this ROM is
+ * patched through the _GetTrapAddress ($A146) and _SetTrapAddress
+ * ($A047) traps, which encode the offset themselves -- and which there
+ * is no MultiFinder on this ROM to undo, the one reason the other ROMs
+ * are patched directly. MMD_TOOLTAB holds this sentinel to say so.
+ */
+#define kToolTableRom64  1L     /* odd: never a real table address */
+#define kRom64Table      0x0400L
+#define kRom64RomBase    0x02AEL /* [.] is the ROM base, 0x400000       */
+#define kRom64RamBase    0x02B2L /* [.] is the base RAM-patched offsets  */
+                                 /*     are measured from               */
+
+static unsigned long trap_addr64(unsigned short trap)
+{
+    register unsigned short d0 __asm__("d0") = trap;
+    register unsigned long  a0 __asm__("a0");
+    __asm__ volatile(".short 0xA146" : "=a"(a0) : "d"(d0));  /* _GetTrapAddress */
+    return a0;
+}
+
+static unsigned short *rom64_slot(unsigned short trap)
+{
+    return (unsigned short *)(kRom64Table + ((long)(trap & 0x1FF) << 1));
+}
+
+/*
+ * Whether this is the 64K ROM's word-offset table, asked the way the
+ * ROM asks: decode _GetMouse's entry at 0x0400 and require it to be the
+ * address the trap itself reports. A wrong ROM gives a word that decodes
+ * to something else, so this cannot pass by accident.
+ */
+static Boolean rom64_present(void)
+{
+    unsigned long rombase = *(unsigned long *)kRom64RomBase;
+    unsigned long entry = (unsigned long)*rom64_slot(kGetMouse);
+    unsigned long decoded = (entry << 1) + rombase;   /* ROM entries only */
+
+    return (Boolean)(decoded == trap_addr64(kGetMouse));
+}
+
+/*
+ * A RAM address encoded as the 64K ROM encodes a patched trap: a word
+ * whose double, plus the RAM base, is the address -- which the ROM's
+ * dispatcher recovers by doubling and adding [0x02B2] (measured in its
+ * own _SetTrapAddress, 0x40109C on the Plus-shaped 64K ROM). Bit 15 is
+ * the RAM flag, set because a doubled odd word carries. Reach is one
+ * 16-bit offset, 64 KB from the RAM base; a `patch` out of it has no
+ * encoding and the caller must refuse. `*ok` says whether it fit.
+ */
+static unsigned short rom64_encode(unsigned long addr, Boolean *ok)
+{
+    unsigned long base = *(unsigned long *)kRom64RamBase;
+    unsigned long off = addr - base;
+
+    *ok = (Boolean)(addr >= base && off < 0x10000UL && (off & 1UL) == 0UL);
+    return (unsigned short)(0x8000U | (unsigned short)((off >> 1) & 0x7FFFUL));
+}
+
 static void patch_install(void)
 {
     unsigned long *t;
@@ -266,8 +332,57 @@ static void patch_install(void)
     if (MMD_FW_OLD != 0UL)              /* already on: do not chain twice */
         return;
     t = tool_table();
-    if (t == 0)
+    if (t == 0) {
+        /*
+         * No longword table: the 64K ROM. Its patched traps are a 16-bit
+         * offset from a low RAM base, 64 KB of reach -- and the code
+         * resource loads far above that, so a trap cannot point at the
+         * patch directly. A trampoline does: a `jmp` to the patch, in a
+         * block allocated low enough to encode, with the trap pointing
+         * at the trampoline. The old table words are saved and restored
+         * raw; nothing here calls _SetTrapAddress, so the ROM's own
+         * encoder is never trusted, only its layout.
+         */
+        unsigned short *fwSlot, *gmSlot;
+        unsigned short  fwWord, gmWord;
+        Boolean         okf, okg;
+        unsigned char  *tramp;
+
+        if (!rom64_present())
+            return;
+        tramp = (unsigned char *)NewPtrSys(12);   /* two jmp.l, 6 bytes each */
+        if (tramp == 0)
+            return;
+        fwWord = rom64_encode((unsigned long)tramp, &okf);
+        gmWord = rom64_encode((unsigned long)(tramp + 6), &okg);
+        if (!okf || !okg) {
+            DisposePtr((Ptr)tramp);
+            return;                     /* out of the 64 KB reach: refuse */
+        }
+        /* jmp.l MMD_FW ; jmp.l MMD_GM  (0x4EF9, then the absolute address) */
+        tramp[0] = 0x4E; tramp[1] = 0xF9;
+        *(unsigned long *)(tramp + 2) = (unsigned long)MMD_FW;
+        tramp[6] = 0x4E; tramp[7] = 0xF9;
+        *(unsigned long *)(tramp + 8) = (unsigned long)MMD_GM;
+
+        MMD_DRAGFP = 0;
+        MMD_PEND = 0;
+        fwSlot = rom64_slot(kFindWindow);
+        gmSlot = rom64_slot(kGetMouse);
+        /* The patch chains to the OLD handler by address, so FW_OLD and
+         * GM_OLD hold the decoded addresses (the trap reports them); the
+         * raw table words, which restore needs, are kept apart. */
+        MMD_FW_OLD = trap_addr64(kFindWindow);
+        MMD_GM_OLD = trap_addr64(kGetMouse);
+        MMD_ROM64_FWW = *fwSlot;
+        MMD_ROM64_GMW = *gmSlot;
+        MMD_ROM64_TRAMP = (long)tramp;
+        *fwSlot = fwWord;
+        *gmSlot = gmWord;
+        MMD_TOOLTAB = kToolTableRom64;
+        MMD_ENABLE = 1;
         return;
+    }
     MMD_DRAGFP = 0;                     /* no Finder drag followed yet */
     MMD_PEND = 0;
     MMD_TOOLTAB = (long)t;
@@ -283,6 +398,17 @@ static void patch_remove(void)
     unsigned long *t = (unsigned long *)MMD_TOOLTAB;
 
     MMD_ENABLE = 0;
+    if (MMD_TOOLTAB == kToolTableRom64) {
+        /* The 64K ROM: put the saved table WORDS back, then free the
+         * trampoline (close runs in application context, so DisposePtr
+         * is legal here). */
+        *rom64_slot(kFindWindow) = MMD_ROM64_FWW;
+        *rom64_slot(kGetMouse) = MMD_ROM64_GMW;
+        if (MMD_ROM64_TRAMP != 0L)
+            DisposePtr((Ptr)MMD_ROM64_TRAMP);
+        MMD_ROM64_TRAMP = 0L;
+        t = 0;
+    }
     if (t != 0 && MMD_FW_OLD != 0UL)
         t[kTrapIndex(kFindWindow)] = MMD_FW_OLD;
     if (t != 0 && MMD_GM_OLD != 0UL)
