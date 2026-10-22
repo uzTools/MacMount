@@ -5208,3 +5208,31 @@ Every bug this program has had was found by `MMLog`, `MMProbe`, the
 stack probes of decision 42, an A/B of two builds, or the host
 sanitizers — and whether a debugger that reads them runs on a 68000 at
 all is still an open question.
+
+## M114 — the drag library's first host of its own, and the floor measured below 4.1
+
+The drag library is to serve a control panel, a desk accessory and an
+application from System 1.1 up (`dragdrop/OPEN_ITEMS.md`), and it had
+never run outside MacMount's panel. **It now has a shell desk
+accessory** — `dragdrop/shell/da`, 6 KB of `DRVR` — that opens a window,
+makes the seven calls, and lists each drop with one black square per
+file for a harness to count. On System 6.0.8 under MultiFinder it took
+a drop with nothing of MacMount's running, which is the first run of the
+library in a second host.
+
+**Then it was taken below the floor, and the answer was not the one
+`OPEN_ITEMS.md` predicted.** The open item said the System 3 Finders
+drag through the ROM and the question was whether the ROM's loop
+reaches `_GetMouse`. It does — the ROM's `_DragTheRgn` has the sender's
+own frame layout and two `_GetMouse` sites 122 bytes apart, Finder 5.4's
+figure to the byte — but the Finder's `_FindWindow`, which is where a
+drag is recognised, went through the trap table **once in the whole
+session, at the click**. The site the survey found in Finder 5.1 exists
+and is never run. Finder 1.1g never calls the trap at all, and the 64K
+ROM has a dispatch table the library does not know, so it installs
+nothing there by design. Every row of that table was read off the
+accessory's window with eleven new diagnostic counters (`dg41` to
+`dg51`), which are the only change to the library and cost an ordinary
+build nothing. `dragdrop/NOTES.md` has the entry; `dragdrop/OPEN_ITEMS.md`
+§1 is now four bounded pieces, the first of them a recognition anchored
+on the ROM rather than on the Finder.

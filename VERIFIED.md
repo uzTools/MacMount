@@ -7550,3 +7550,18 @@ the dye, so the missing kinds — a Photo CD above all — can be **written
 on a modern machine and carried here** rather than hunted for. That was
 the question `BENCH.md` said decides whether the disc list is fixed for
 ever. It is not.
+
+## The drag library's shell desk accessory, on 6.0.8 and below the floor
+
+2026-10-22. The library's own host — `dragdrop/shell/da`, a desk
+accessory that lists what is dropped on it — was run with no panel of
+MacMount's anywhere: on **System 6.0.8 under MultiFinder at 1 MB** it
+took a file dragged off the desktop (`drops: 1`, volume -1, directory 2,
+one drag recognised to step 105), and on **System 1.1 and 3.0 on a
+512Ke** and **3.0 on the 64K ROM** the sender recognised nothing, each
+for a reason now measured. The table, the reasons and how to repeat it
+are `dragdrop/NOTES.md`, the entry on the System 3 Finders; what it
+costs to go lower is `dragdrop/OPEN_ITEMS.md` §1. The driver that made
+the runs is outside this repository (§3 there). MacMount's own build is
+unchanged: the library's additions are diagnostic words behind
+`MM_DRAG_DIAG`.

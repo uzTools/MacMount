@@ -36,6 +36,12 @@ file.
   drag, and a desktop selection holding a disk, the Trash or a folder
   refused whole; and under MultiFinder on 4.2, 6.0.2, 6.0.5 and 6.0.8.
   **Never on real hardware.**
+- **The shell desk accessory** (`dragdrop/shell/da`), the library's own
+  host: emulated System 6.0.8 under MultiFinder at 1 MB, a file off the
+  desktop, taken. And **below the floor, where it recognises nothing**:
+  System 3.0 and System 1.1 on a 512Ke, and 3.0 on the 64K ROM, where
+  it installs nothing (`dragdrop/NOTES.md`, the entry on the System 3
+  Finders; `dragdrop/OPEN_ITEMS.md` §1 is what that costs).
 - **Not System 7.0.1 or 7.1 without Apple's Drag and Drop extension.**
   A System 7 Finder keeps its item records differently from the two
   older ones, and the sender that reconciled all three was taken back out
@@ -160,6 +166,19 @@ access, which is immediately.
 | `MM_DRAG_DIAG` | off | `MMD_DG` words behind `mmd_diag`'s eleven, filled as a drag goes |
 | `MM_DRAG_STK` | off | with `MM_DRAG_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 | `MM_DRAG_SPIKE` | off | not this library's: MacMount's panel dumps the Finder's heap for the host to read (`dragdrop/NOTES.md`) |
+
+## The shell hosts
+
+`dragdrop/shell/da` is a desk accessory that does nothing but be dropped
+on: a window, the seven calls, and a list of what landed, with one black
+square per drop along the bottom for a harness to count off a
+photograph. `build.sh` builds it the way every code resource here is
+built — `-mpcrel`, linked twice at two addresses and compared, nothing in
+`.data` or `.bss` — and `da.ld` shows the one rule a host's layout has to
+keep: `.text.patch` and `mm_drag.o` together, right after the header.
+Built `-DMM_DRAG_DIAG=1` it shows every diagnostic word, which is how the
+floor was measured. A shell cdev and a shell application are owed
+(`dragdrop/OPEN_ITEMS.md` §3).
 
 ## Documents
 

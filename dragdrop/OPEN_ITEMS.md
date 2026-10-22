@@ -4,6 +4,109 @@ What is open, and nothing that is closed: an item that is done is deleted
 from here, not marked. What was built and taken back out is
 `dragdrop/PARKED.md`; what each platform fact cost is `dragdrop/NOTES.md`.
 
+The library is to serve three hosts — a control panel, a desk accessory
+and an application — from System 1.1 up, choosing the Drag Manager
+wherever the machine has one. The choice is built and does not move:
+below 6.0.4 there is no Gestalt and never a Drag Manager, from 6.0.4 the
+library asks. What is missing is the floor and the third host.
+
 ---
 
-Nothing is open.
+## 1. The floor is System 1.1, and below 4.1 the sender recognises nothing — measured
+
+A cdev does not exist before System 4.0, the Control Panel being a single
+desk accessory until then, so this is "a desk accessory from 1.1" and "a
+cdev from 4.0". The shell desk accessory has now been run on System 1.1
+and 3.0 (`dragdrop/NOTES.md`, the entry on the System 3 Finders), and
+the floor is four pieces, three of them now bounded:
+
+- **The System 3 Finders (5.1 to 5.3) drag through the ROM and never
+  call `_FindWindow` in a drag**, so the site the survey found is never
+  run and the sender is never armed. The ROM's `_DragTheRgn` on the 128K
+  ROM has the frame the sender already knows and calls `_GetMouse`
+  through the dispatcher at two sites 122 bytes apart, so what is
+  missing is a second ANCHOR: recognise the ROM routine's frame from
+  the `_GetMouse` patch — return address in the Finder's heap, the two
+  ROM sites read off the dispatch table — instead of waiting for a
+  `_FindWindow` the Finder will not make. Then the record layout, which
+  was calibrated on 5.5 to 6.1.8 and has not been read on 5.1.
+- **Finder 1.1g (System 1.1) calls `_FindWindow` through the trap not
+  once**, in a click or a drag. A survey of its code before anything is
+  designed; it may share nothing with the Finders above it.
+- **The 64K ROM has one dispatch table at `$0400`**, and the library
+  knows the Plus's and the SE's; it installs nothing there, by design.
+  A third table, chosen by the same agreement test, is the whole of
+  that piece — but only after a Finder on it can be recognised, since
+  System 3.0 on the 64K ROM is the same Finder 5.1.
+- **MFS**, not yet reached by any run: the sender believes a name only
+  when `PBGetCatInfo` finds the file where the Finder's record says,
+  which is an HFS call. Every volume on System 1.1 and 2.x is MFS, and
+  the 64K ROM has no `_HFSDispatch`. The check needs an MFS form —
+  `PBGetFInfo` by name on the volume, chosen by `FSFCBLen` — and the
+  drop then hands back a directory of zero.
+
+Finders 4.1 and 5.0 (System 2) have no disk on this machine and have not
+been run.
+
+**What closes it:** the ROM-anchored recognition for Finder 5.1 on the
+128K ROM, run with the shell accessory; then 5.1's records; then MFS;
+then the 64K ROM's table; then Finder 1.1g, if its survey finds a drag
+anything can hold.
+
+## 2. An application under MultiFinder has never been run
+
+The sender finds its window by region rather than in a window list,
+because the DA Handler's layer forced that, and an application's own
+layer is the same problem; the patches are written into the trap table,
+so they are live while the Finder is in front. What is new is one run
+and two conditions on the host, which the README has to state:
+
+- The drop lands in the queue from the Finder's context and is drained on
+  the application's next null event. An application whose `SIZE` does
+  not say `canBackground` gets none while the Finder is in front, so the
+  files wait until the user switches to it.
+- The segment holding the library is never unloaded while the patches are
+  in. A flat Retro68 application unloads nothing.
+
+Without MultiFinder an application cannot be dragged onto at all, the
+Finder not being running, and the library installs nothing rather than
+patch two traps for no window — to be checked, not assumed.
+
+**What closes it:** a shell application under MultiFinder on 6.0.8 at
+1 MB and 4 MB, and under MultiFinder 1.0 on 4.2.
+
+## 3. The library has one host of its own, and no harness
+
+`dragdrop/shell/da` is the shell desk accessory: a window, the library's
+seven calls, and a list of what landed — the door in use, whether the
+`_GetMouse` patch went in, each drop as volume, directory and name, the
+diagnostic words, and one black square per drop for a harness to count
+off a photograph. 6 KB of `DRVR`, 6.9 KB with `MM_DRAG_DIAG`, built
+position-independent by `build.sh`. It has run on 6.0.8, 3.0 and 1.1
+(`dragdrop/NOTES.md`).
+
+Missing beside it: the shell **cdev** — the shape of the spike that
+measured every constant, which was 3 KB — and the shell **application**,
+because the lifetime argument differs in each form (the Control Panel's
+open to close, the driver's, the Segment Loader's) and that argument is
+the whole safety case. And a **harness in this repository**: every run of
+the accessory so far was made by a driver outside it, borrowing another
+program's emulator scripts, which is the arrangement `dragdrop/SPLIT.md`
+§3 says cannot last.
+
+**What closes it:** the two other shells, and a driver of the library's
+own that builds a shell, puts it on a disk, boots it and makes the drag.
+
+## 4. The two doors disagree about folders
+
+The sender marks a folder in the selection as not takeable and refuses
+the drag whole (`mm_drag.c`, the takeable rule); the Drag Manager door
+hands a folder through as it hands a file. That asymmetry is one
+program's policy in one door. The library should hand back everything
+the Finder is carrying — a folder arriving as the same volume, parent
+and name a file does — and leave it to the caller, which refuses by
+content anyway.
+
+**What closes it:** the rule changed, and the "desktop selection holding
+a folder, refused whole" run repeated as "taken" on every Finder it was
+measured on.

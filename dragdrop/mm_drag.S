@@ -129,6 +129,10 @@
  */
 MMD_FW:
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)   | five longs: everything below +20
+#if MM_DRAG_DIAG
+	lea	MMD_DG+102(%pc),%a1      | dg51: every entry, before any gate
+	addq.w	#1,(%a1)
+#endif
 	move.w	MMD_ENABLE(%pc),%d0
 	beq	3f
 	move.w	MMD_BUSY(%pc),%d0

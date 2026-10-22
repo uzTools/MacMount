@@ -1069,3 +1069,71 @@ twice and has not been isolated.
 *How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DMM_DRAG_DIAG`, then
 `panel.py --system 6 --drop-desktop --desk-refuse mfs --ring-log --panel
 <dir>/m68k/MacMount.bin`, and `--system 4` for Finder 5.5.
+
+### Below System 4.1 the sender's anchor is not run: the System 3 Finders drag through the ROM and never call `_FindWindow`, Finder 1.1g never calls it at all, and the 64K ROM has neither trap table
+
+*Found on:* System 1.1 (Finder 1.1g) and System 3.0 (Finder 5.1) on an
+emulated 512Ke — the Plus's 128K ROM, 512 KB — and System 3.0 on an
+emulated 512K with the 64K ROM; 2026-10-22, with the shell desk
+accessory `dragdrop/shell/da` built `MM_DRAG_DIAG`, a file dragged out
+of the disk's window onto its window. The same accessory on System
+6.0.8 under MultiFinder at 1 MB, off the desktop, took the drop —
+`drops: 1`, volume -1, directory 2, one drag recognised to step 105 —
+which is what says the accessory is a sound host before the floor is
+believed.
+
+**What happened on each tier**, read off the accessory's window:
+
+| System | ROM | `_GetMouse` patched | `_FindWindow` patch entered | drags recognised | the file |
+|---|---|---|---|---|---|
+| 1.1, Finder 1.1g | 128K | yes | **never** (`dg51` 0) | 0 | moved to the desktop by the Finder |
+| 3.0, Finder 5.1 | 128K | yes | **once**, at the click (`dg51` 1); A6 was `0x40000`, not a frame (`dg44`) | 0 | the same |
+| 3.0, Finder 5.1 | 64K | **no**: neither table agrees | — | 0 | the same |
+
+**So the site the survey found in Finders 5.1 to 5.3 is never run in a
+drag.** It is there — Finder 5.1's CODE 3 at `0x1E82`, 36 bytes into an
+action procedure, the twelve bytes exact — but the drag is the ROM's
+`_DragGrayRgn` (ROM `$11E5A`, a twelve-byte front writing two longs to
+`$A34` and `$A38`) falling into `_DragTheRgn` (`$11E66`), and in the
+whole of a drag the Finder's `_FindWindow` went through the trap table
+once: at the click. Whatever that action procedure is for, the Finder's
+drag of an icon does not reach it through the dispatcher, and the Finder
+finds the drop's target without the trap.
+
+**The ROM routine is the Finder's own by another name.** `_DragTheRgn`
+does `LINK A6,#-20`, reads `startPt` at A6+22, the region at A6+26 and
+clears the result at A6+30 — the layout the sender already knows, with
+the action procedure at A6+8 — and calls `_GetMouse` through the
+dispatcher at `$11EB4` and `$11F2E`, **122 bytes apart, which is
+Finder 5.4's "outline to final" figure to the byte**: Finders 5.4 and
+5.5 carry a copy of this routine. So on the 128K ROM the `_GetMouse`
+patch IS reached during a System 3 drag, the frame has the shape the
+sender wants, and only the anchor is missing — `mmd_look` is never
+called, so `MMD_DRAGFP` is never armed. A recognition anchored on the
+ROM's own sites, for a frame whose return address is in the Finder's
+heap, is what a System 3 sender would be made of; the addresses are the
+128K ROM's and would be read off the dispatch table rather than
+written down (`tool_table` already reads that table to choose it).
+
+**Finder 1.1g has no anchor of either kind.** Zero entries into the
+`_FindWindow` patch across a click and a drag: it does not call that
+trap through the dispatcher at all. Its drag is a survey of its own
+code before anything is designed.
+
+**The 64K ROM is a third case.** Its dispatcher has one table at
+`$0400`, and `tool_table` knows the Plus's 512 Toolbox entries at
+`$0C00` and the SE's 1024 at `$0E00`; neither agrees, so the sender
+installs nothing there, by design, and the accessory says `patched:
+no`. That is the right answer for a machine nobody has measured, and it
+is also why System 3.0 on a 512K says nothing about the Finder.
+
+*Not reached:* the MFS check (`dragdrop/OPEN_ITEMS.md` §1), because no
+drag got as far as a file on any of the three.
+
+*How to repeat it:* `sh dragdrop/shell/da/build.sh -DMM_DRAG_DIAG=1`
+gives `build/dragshell/DragShell.drvr`, 6.9 KB; merged into the System
+file of a 400K MFS floppy as `DRVR` 19 (1.1) or 20 (3.0), it is in the
+Apple menu. The driver that does the merging, boots Mini vMac and makes
+the drag is outside this repository until the library has a harness of
+its own (`dragdrop/OPEN_ITEMS.md` §3). `dg41` to `dg51` are the counts
+above and are in `finder_drag_call` and `MMD_FW`.

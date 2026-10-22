@@ -941,19 +941,42 @@ static Boolean finder_drag_call(long ret, long a6)
     const unsigned char *f = (const unsigned char *)a6;
     long proc;
 
-    if ((ret & 1L) != 0 || (a6 & 1L) != 0)
+    /* dg41 to dg47, diagnostic builds only: every call, and which test
+     * turned it away -- odd, outside the heap, a frame not on the stack,
+     * not the call site, the procedure not just before it; dg47 is the
+     * last site's distance from its procedure.  Nearly every call is
+     * somebody else's and leaves at the heap test, so the counts are
+     * only readable against each other. */
+    DGINC(41);
+    if ((ret & 1L) != 0 || (a6 & 1L) != 0) {
+        DGINC(42);
         return false;
-    if (r - 8 < heap_start() || r + 4 > heap_end())
+    }
+    if (r - 8 < heap_start() || r + 4 > heap_end()) {
+        DGINC(43);
         return false;
+    }
     if (a6 < *(long *)kHeapEndAddr
-        || a6 + kDragFrame > *(long *)kCurStackBaseAddr)
+        || a6 + kDragFrame > *(long *)kCurStackBaseAddr) {
+        DGINC(44);
+        DG(48, (short)(a6 >> 4));
+        DG(49, (short)(*(long *)kHeapEndAddr >> 4));
+        DG(50, (short)(*(long *)kCurStackBaseAddr >> 4));
         return false;
+    }
     if (blob_long(r - 8) != 0x2F04486FL     /* move.l d4,-(sp); pea 6(sp) */
         || blob_long(r - 4) != 0x0006A92CL  /* ...; _FindWindow */
-        || blob_long(r) != 0x301F225FL)     /* move.w (sp)+,d0; movea.l (sp)+,a1 */
+        || blob_long(r) != 0x301F225FL) {   /* move.w (sp)+,d0; movea.l (sp)+,a1 */
+        DGINC(45);
         return false;
+    }
     proc = blob_long(f + kDragAction);
-    return (Boolean)(ret - proc > 0L && ret - proc < kDragSpan);
+    DG(47, (short)(ret - proc));
+    if (!(ret - proc > 0L && ret - proc < kDragSpan)) {
+        DGINC(46);
+        return false;
+    }
+    return true;
 }
 
 
