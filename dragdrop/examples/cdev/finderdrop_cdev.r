@@ -4,6 +4,9 @@
  * the code, the rectangle it lives in, its one item, a machine mask and
  * an icon, all at resource ID -4064, which is where the Control Panel
  * looks.  Built by build.sh, which runs Rez where the code resource is.
+ *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  */
 
 #include "Multiverse.r"

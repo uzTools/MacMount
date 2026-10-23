@@ -3,6 +3,9 @@
  * that are code resources (the desk accessory and the control panel),
  * where there is no C library to take it from.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * Ported from MacMount's src/mm_runtime.c (0BSD). The 68000 has no 32-bit
  * multiply or divide, so GCC calls __mulsi3, __udivsi3 and __umodsi3, and
  * a struct copy is a call to memcpy whatever the source says. libgcc's are

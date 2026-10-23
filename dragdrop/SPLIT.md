@@ -51,8 +51,9 @@ MacMount's log. Their opening paragraphs already say so.
       use it:** FinderDrop, repository `finderdrop`, the files `fdrop.*`
       and `fdrop_config*.h`, the symbols `fdrop_*` and `FDROP_*` (they
       were `mm_drag.*`, `mmd_*`, `MMD_*` and `MM_DRAG_*`).
-- [ ] `LICENSE`: MacMount's covers this code until now. Copy it with the
-      copyright line it carries.
+- [x] `LICENSE`: FinderDrop has its own since 2026-10-23, `dragdrop/LICENSE`,
+      0BSD in the FinderDrop authors' name, and every file says so. It moves
+      with the rest. (Until then MacMount's, the same 0BSD text, covered it.)
 - [ ] A `Makefile` of its own: the flags are in `dragdrop/README.md`
       § What a program provides, and MacMount's rules for `fdrop.o`,
       `fdrop_asm.o` and the `nodrag` variant are the working example.

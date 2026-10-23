@@ -218,6 +218,14 @@ there show the one rule a code resource's layout has to keep:
 `.text.patch` and `fdrop.o` together, right after the entry.
 `dragdrop/examples/README.md` is the index.
 
+## Licence
+
+FinderDrop is under the **0BSD** licence, `dragdrop/LICENSE`: use, copy,
+modify and distribute it for any purpose, with no conditions — not even
+keeping the notice. Every file of the library and of the examples
+carries the same `SPDX-License-Identifier: 0BSD` line, so a file copied
+on its own still says what it is under.
+
 ## Documents
 
 - `dragdrop/NOTES.md` — what the Finder does not tell you: its item

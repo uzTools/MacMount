@@ -1,6 +1,9 @@
 /*
  * fdrop_config.example.h — what a program puts in its fdrop_config.h.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * fdrop.h includes "fdrop_config.h", and that include is the whole of
  * how this library is configured: the program provides the file, on its
  * own include path, and this library never names anything of the

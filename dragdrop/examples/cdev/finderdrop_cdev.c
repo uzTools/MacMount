@@ -1,6 +1,9 @@
 /*
  * finderdrop_cdev.c — FinderDrop in a control panel.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * A control panel that does nothing but be dropped on: drag files,
  * folders or disks from the Finder onto its area and it lists each one.
  * It is the smallest complete use of FinderDrop in a cdev, written to be

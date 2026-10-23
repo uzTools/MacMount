@@ -2,6 +2,9 @@
  * fdrop.S — the drag sender's two trap patches, and every byte of the
  * state the C half uses, addressed PC-relative.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * ---- why this is assembly ----
  *
  * A trap patch is entered with the arguments on the stack and has to

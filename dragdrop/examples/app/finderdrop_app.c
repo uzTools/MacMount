@@ -1,6 +1,9 @@
 /*
  * finderdrop_app.c — FinderDrop in an application.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * An application that does nothing but be dropped on: drag files,
  * folders or disks from the Finder onto its window and it lists each one.
  * It is the smallest complete use of FinderDrop in an application, written

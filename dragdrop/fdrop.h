@@ -1,5 +1,8 @@
 /*
- * fdrop.h — the panel's view of the drag sender.
+ * fdrop.h — FinderDrop's interface: what a program calls.
+ *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  *
  * Seven calls and no state.  Everything else is in fdrop.c and
  * fdrop.S, including the storage, which has to live in the code

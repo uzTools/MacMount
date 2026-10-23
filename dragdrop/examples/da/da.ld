@@ -1,6 +1,9 @@
 /*
  * da.ld — layout of the FinderDrop example desk accessory's DRVR resource.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * The header first, by section name.  Then the drag library's patches
  * and their storage, kept together and early: everything in .text.patch
  * is addressed PC-relative from the patch code, and a trap patch has no

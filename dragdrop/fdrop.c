@@ -1,6 +1,9 @@
 /*
- * fdrop.c — dragging an image file onto the panel, where there is no
- * Drag Manager to do it.
+ * fdrop.c — FinderDrop: files, folders and disks dragged out of the
+ * Finder onto a program's own window, with or without a Drag Manager.
+ *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  *
  * ---- what this is for ----
  *

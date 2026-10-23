@@ -2,6 +2,9 @@
  * da_header.S — the DRVR header of the FinderDrop example desk accessory,
  * and its entry stubs.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * A desk accessory is a driver: this header is what the Device Manager
  * and the Desk Manager read.  Its flags say the DA wants to stay locked
  * while open (its code holds FinderDrop's trap patches), periodic time

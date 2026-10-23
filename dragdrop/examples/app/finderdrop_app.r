@@ -1,6 +1,9 @@
 /*
  * finderdrop_app.r — the FinderDrop example application's SIZE resource.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * canBackground is the one setting FinderDrop needs from an application:
  * a drop arrives while the Finder is in front, and MultiFinder gives an
  * application time in the background only if its SIZE asks.  Without it

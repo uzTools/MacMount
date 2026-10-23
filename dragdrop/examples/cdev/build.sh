@@ -1,6 +1,9 @@
 #!/bin/sh
 # build.sh — the FinderDrop example control panel.
 #
+# SPDX-License-Identifier: 0BSD
+# Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+#
 #   sh dragdrop/examples/cdev/build.sh [-DFDROP_DIAG=1]
 #
 # gives build/examples/cdev/FinderDrop.bin, a MacBinary Control Panel

@@ -1,6 +1,9 @@
 /*
  * finderdrop_da.c — FinderDrop in a desk accessory.
  *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+ *
  * A desk accessory that does nothing but be dropped on: drag files,
  * folders or disks from the Finder onto its window and it lists each one.
  * It is the smallest complete use of FinderDrop in a DA, written to be

@@ -1,6 +1,9 @@
 #!/bin/sh
 # build.sh — the FinderDrop example desk accessory.
 #
+# SPDX-License-Identifier: 0BSD
+# Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
+#
 #   sh dragdrop/examples/da/build.sh [-DFDROP_DIAG=1]
 #
 # gives build/examples/da/FinderDrop.drvr, the DRVR resource to put in a

@@ -3,6 +3,9 @@
  * library.  Every program that uses FinderDrop provides this file on its
  * include path; dragdrop/fdrop_config.example.h says what may go in it.
  * Only #define: fdrop.S includes it too, through fdrop.h.
+ *
+ * SPDX-License-Identifier: 0BSD
+ * Copyright (C) 2026 by the FinderDrop authors (dragdrop/LICENSE).
  */
 #ifndef FDROP_CONFIG_H
 #define FDROP_CONFIG_H
