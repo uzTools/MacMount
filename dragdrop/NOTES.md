@@ -1075,7 +1075,7 @@ twice and has not been isolated.
 *Found on:* System 1.1 (Finder 1.1g) and System 3.0 (Finder 5.1) on an
 emulated 512Ke — the Plus's 128K ROM, 512 KB — and System 3.0 on an
 emulated 512K with the 64K ROM; 2026-10-22, with the shell desk
-accessory `dragdrop/shell/da` built `FDROP_DIAG`, a file dragged out
+accessory `dragdrop/examples/da` built `FDROP_DIAG`, a file dragged out
 of the disk's window onto its window. The same accessory on System
 6.0.8 under MultiFinder at 1 MB, off the desktop, took the drop —
 `drops: 1`, volume -1, directory 2, one drag recognised to step 105 —
@@ -1146,8 +1146,8 @@ is also why System 3.0 on a 512K says nothing about the Finder.
 *Not reached:* the MFS check (`dragdrop/OPEN_ITEMS.md` §1), because no
 drag got as far as a file on any of the three.
 
-*How to repeat it:* `sh dragdrop/shell/da/build.sh -DFDROP_DIAG=1`
-gives `build/dragshell/DragShell.drvr`, 6.9 KB; merged into the System
+*How to repeat it:* `sh dragdrop/examples/da/build.sh -DFDROP_DIAG=1`
+gives `build/examples/da/FinderDrop.drvr`, 6.9 KB; merged into the System
 file of a 400K MFS floppy as `DRVR` 19 (1.1) or 20 (3.0), it is in the
 Apple menu. The driver that does the merging, boots Mini vMac and makes
 the drag is outside this repository until the library has a harness of
@@ -1157,7 +1157,7 @@ above and are in `finder_drag_call` and `FDROP_FW`.
 ### The library runs in an application, and the Drag Manager door works there
 
 *Found on:* System 7.5, 4 MB, emulated; 2026-10-22, with the shell
-application `dragdrop/shell/app`, launched from the Finder and a file
+application `dragdrop/examples/app`, launched from the Finder and a file
 dragged onto its window. The application is the third host form and the
 first program of ours to run the library in an application rather than a
 code resource.
@@ -1182,8 +1182,8 @@ emulator's own System 6.0.8 disk boots straight to MultiFinder through
 its own boot blocks, and copying the application onto a copy of it is
 the whole of the setup.
 
-*How to repeat the 7.5 run:* `sh dragdrop/shell/app/build.sh` gives
-`build/dragshell-app/DragShellApp.bin`; put it and a plain file at the
+*How to repeat the 7.5 run:* `sh dragdrop/examples/app/build.sh` gives
+`build/examples/app/FinderDropApp.bin`; put it and a plain file at the
 root of a System 7.5 boot volume with the Finder as shell, double-click
 the app, drag the file onto its window. The driver that does this is
 outside the repository (`dragdrop/OPEN_ITEMS.md` §3).
@@ -1192,10 +1192,10 @@ outside the repository (`dragdrop/OPEN_ITEMS.md` §3).
 
 *Found and built on:* System 1.1, Finder 1.1g, on an emulated Macintosh
 128K (64K ROM, 128 KB RAM) in Mini vMac; 2026-10-22, with the shell desk
-accessory `dragdrop/shell/da`. This is the floor of the floor, the oldest
+accessory `dragdrop/examples/da`. This is the floor of the floor, the oldest
 and smallest machine the library is meant to reach.
 
-**The DA fits and runs in 128 KB.** `DragShell.drvr` (6.4 KB) merged into
+**The DA fits and runs in 128 KB.** `FinderDrop.drvr` (6.4 KB) merged into
 System 1.1's System file opens its window and draws, with room to spare —
 feasibility that was in doubt and is no longer. Apple's own Puzzle DA
 opens there too, so a windowed desk accessory on 128 KB is ordinary.
@@ -1251,7 +1251,7 @@ shell's DISPLAY, which held what was copied at its last redraw. Read
 straight out of RAM (`ramdump.py`, below), the counter stood at tens of
 thousands. The patch was live throughout.
 
-*How to repeat it:* `sh dragdrop/shell/da/build.sh` then
+*How to repeat it:* `sh dragdrop/examples/da/build.sh` then
 `tools/vmac/dragshell.py --system 1.1 --machine 128K` (the driver is
 outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DFDROP_DIAG=1`
 shows `dg52`, the `_GetMouse`-patch counter that proved the install.
@@ -1358,7 +1358,7 @@ followed; with both recognisers live, each undid what the other decided.
   machine is what caught it; the test is now the block ending where the
   name does, which the later Finders' reader already uses.
 
-*How to repeat it:* `sh dragdrop/shell/da/build.sh`, then (outside the
+*How to repeat it:* `sh dragdrop/examples/da/build.sh`, then (outside the
 repository, `dragdrop/OPEN_ITEMS.md` §3) `dragshell.py --system 1.1
 --machine 128K --item 70,170 --move 300,150 --at 90,74 --target
 290,250 --dump`, and `dragcheck.py <run>`. `ramdump.py` finds Mini
@@ -1541,7 +1541,7 @@ Finder 4.1 and `94,84` under 5.0 to 5.3.
 
 *Found and built on:* System 6.0.8 under MultiFinder on an emulated
 Macintosh Plus at 4 MB and at 1 MB, and the same System with the Finder
-alone; 2026-10-22, with the shell application `dragdrop/shell/app`.
+alone; 2026-10-22, with the shell application `dragdrop/examples/app`.
 
 **It takes the drop.** The application launched from the disk's window,
 DragMe on the desktop: pressing the file brings the Finder forward, as
@@ -1553,7 +1553,7 @@ layer's window is found by its region, as the desk accessory's is in the
 DA Handler's layer, and the drop is queued from the Finder's context.
 
 **It is drained in the background.** The black square that marks a drop
-was drawn before the application was clicked forward: `shell_app.r`'s
+was drawn before the application was clicked forward: `finderdrop_app.r`'s
 `SIZE` says `canBackground`, so `fdrop_idle` runs on the null events it is
 given while the Finder is in front. An application without that bit
 would show its drops when the user switched back to it.
@@ -1580,7 +1580,7 @@ application without MultiFinder now shows `patched: no`.
 | 6.0.8, the Finder alone, the app launched | `patched: no` |
 | after the change: the desk accessory on 1.1 (128K), 3.0 (512Ke) and 6.0.8; MacMount's panel on 4.1 and 6.0.8 | unchanged: taken, and loaded and mounted |
 
-*How to repeat it:* `sh dragdrop/shell/app/build.sh`, then (outside the
+*How to repeat it:* `sh dragdrop/examples/app/build.sh`, then (outside the
 repository) `dragshellapp.py --system 6 --multifinder --app-icon 346,206
 --me-desk 458,94 --drag-from 474,110 --target 230,280 --front 300,290`,
 with `--mem 1M` for the smaller machine; `dragshellapp.py --system 6
@@ -1590,7 +1590,7 @@ with `--mem 1M` for the smaller machine; `dragshellapp.py --system 6
 
 *Found and built on:* System 4.1 at 512 KB with the Finder alone, System
 6.0.8 at 1 MB and System 7.5.3 at 4 MB, on an emulated Macintosh Plus;
-2026-10-22, with `dragdrop/shell/cdev`, installed in the System Folder
+2026-10-22, with `dragdrop/examples/cdev`, installed in the System Folder
 (System 7's Control Panels folder) and driven by MacMount's
 `tools/vmac/panel.py --panel`, which drags an image file out of a Finder
 window onto whichever panel it was given.
@@ -1610,9 +1610,9 @@ signature resource added together, it is listed and opens. Inside
 Macintosh V lists those among a cdev's resources; which of the three the
 Control Panel was looking for was not isolated.
 
-*How to repeat it:* `sh dragdrop/shell/cdev/build.sh`, then from
+*How to repeat it:* `sh dragdrop/examples/cdev/build.sh`, then from
 MacMount's tree `python3 tools/vmac/panel.py --system 4|6|7.5 --panel
-build/dragshell-cdev/DragShell.bin --drop`. The run reports failure at
+build/examples/cdev/FinderDrop.bin --drop`. The run reports failure at
 its end, because it goes on to expect MacMount's mount; what the shell
 says is in the `panel-reactivated` photograph. The file is installed as
 "MacMount", which is the name the Control Panel shows under its icon.
@@ -1634,3 +1634,98 @@ above, every System from 1.1 to 3.4 but 3.3 has now taken a drop.
 
 *How to repeat it:* `dragshell.py --system 3.4 --machine 512Ke --wait 50
 --item 70,139 --move 300,150 --at 230,84 --target 350,300 --dump`.
+
+### Folders and disks are handed over, as the Drag Manager hands them
+
+*Built and run on:* System 6.0.8 (Finder 6.1.8) on an emulated Plus at
+1 MB, and Systems 1.1 and 3.0 on the 64K ROM; 2026-10-23, with the
+example desk accessory, and MacMount's panel on 6.0.8.
+
+**The rule changed: the library hands over everything the Finder is
+carrying that the File Manager can name**, and the program decides what
+to do with it. Until now FinderDrop's own path refused a folder in the
+selection, and a disk, whole, while the Drag Manager's path had always
+passed both through; a program saw a different library depending on the
+System. Now both arrive the way an FSSpec names them:
+
+| the item | volume | directory | name |
+|---|---|---|---|
+| a file or a folder | its volume | the directory it is in | its name |
+| a disk | its volume | 1, the parent of every root | the volume's name |
+| a file of an MFS volume | its volume | 0 | its name |
+
+What is still refused whole: the **Trash**, which the File Manager has no
+name for (its record's volume and parent are both 0), and a **folder of
+an MFS volume**, which exists only in the Finder's Desktop file
+(`dragdrop/OPEN_ITEMS.md` §2).
+
+**How each Finder's disk is recognised and checked:**
+
+- *Finders 5.4 to 6.1.8:* a disk's record has parent 1 and its vRefNum.
+  It is believed only once `_GetVInfo` names that volume with the name
+  the icon carries, on any file system, since nothing here reads a
+  catalog. A folder's record passes the test a file's always did, the
+  catalog finding it where the record says, now without a refusal for
+  being a directory.
+- *Finder 1.1g:* the disk's record has no name, so it is found by its
+  kind word, 4 at +0x00, with the vRefNum at +0x22 and its global
+  position at +0x02 like an item's. The name is the File Manager's. The
+  desktop anchor also accepts a press on the disk.
+- *Finder 5.1:* the disk's record is an ordinary named record, kind 4,
+  and its name must be the volume's.
+
+| run | the program received |
+|---|---|
+| 6.0.8, the disk icon | volume −1, directory 1, "Macintosh" |
+| 6.0.8, a folder on the desktop | directory 2, "DragFolder" |
+| 6.0.8, disk, folder and file in one drag | all three |
+| 6.0.8, a file and the Trash | refused whole, `drops: 0`, the icons put back |
+| 1.1, 128K, the disk icon | volume −1, directory 1, "Early" |
+| 1.1, 128K, a desktop file and the disk | both |
+| 3.0, 512K, the disk icon; a desktop file and the disk | the volume; both |
+| MacMount's panel, 6.0.8 and 4.1: an image and a folder off the desktop | the image loaded; "“Z Folder” is a folder, not a disk image. Nothing was loaded from it." |
+| MacMount's panel, 6.0.8 and 4.1: an image and the disk | the image loaded; the disk named in one box |
+| MacMount's panel, 6.0.8 and 4.1: an image and the Trash | refused whole: nothing loaded, the image still on the desktop |
+| 3.0, 512K: a new folder of the MFS disk, alone, and with DragMe | refused whole, step 66; both icons stay in the window |
+
+*How to repeat it:* `dragshell.py --system 6 --item 70,171 --at 458,94
+--target 224,170 --front 224,120 --folder DragFolder@458,150 --from
+474,110 --shift 474,166 --shift 472,45`; `--system 1.1 --machine 128K
+--item 70,170 --move 300,150 --at 456,29 --target 290,250` for the disk.
+
+### The three examples, and the Drag Manager's disks and folders
+
+*Run on:* emulated Macintoshes, 2026-10-23, with `dragdrop/examples/`
+built as they are committed — no diagnostic words — and read off the
+screen.
+
+| example | System | dropped | listed |
+|---|---|---|---|
+| desk accessory | 1.1, 128K | DragMe from the window | file, directory 0 |
+| desk accessory | 1.1, 128K | the disk | disk "Early", directory 1 |
+| desk accessory | 3.0, 512Ke | DragMe from the desktop and the disk | both |
+| desk accessory | 6.0.8, 1 MB | disk, folder and DragMe | disk, folder, file |
+| control panel | 4.1, 512 KB; 6.0.8 | A Test.img from a window | file, "Following the Finder's drag" |
+| control panel | 7.5.3 | the same | file, "Through the Drag Manager" |
+| application | 6.0.8, MultiFinder, 4 MB | DragMe from the desktop | file, drained in the background |
+| application | 7.5.3 | DragMe; the disk; the System Folder | file; disk, directory 1; folder, directory 2 |
+
+**The Drag Manager hands a disk and a folder over exactly as FinderDrop
+now does** — the disk as directory 1 and its name, the folder as the
+directory it is in and its name — which the last row measures rather
+than assumes: the two doors agree.
+
+**The application takes its time through `GetNextEvent` and
+`SystemTask`**, which every System has; under MultiFinder that is also
+how a `canBackground` application is given its background null events,
+and the drop was taken before the application was brought forward.
+
+*How to repeat them:* each example's `build.sh`; then (outside the
+repository) `dragshell.py` for the desk accessory with the coordinates of
+the entries above, `tools/vmac/panel.py --system 4|6|7.5 --panel
+build/examples/cdev/FinderDrop.bin --drop` for the control panel, and
+`dragshellapp.py --system 6 --multifinder --app-icon 346,206 --me-desk
+458,94 --drag-from 474,110 --target 230,275 --front 300,280` or
+`dragshellapp.py --system 75 --app-icon 110,195 --drag-from 35,195
+--target 240,200` (`472,42` the disk, `40,98` the System Folder) for the
+application.

@@ -3477,6 +3477,32 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
 }
 
 /*
+ * What a dropped item is: 0 a file (or anything the File Manager will not
+ * say otherwise of -- load_file decides), 1 a folder, 2 a disk.  A disk
+ * arrives as its volume, directory 1 and its name, which is how an
+ * FSSpec names a volume's root; a folder by the catalog's own word.
+ */
+static short drop_kind(short vRefNum, long dirID, ConstStr255Param name)
+{
+    CInfoPBRec ci;
+    Str63      nm;
+    short      i;
+
+    if (dirID == 1L)
+        return 2;
+    pcopy(nm, name, (unsigned char)(sizeof nm - 1));
+    for (i = 0; i < (short)sizeof ci; i++)
+        ((char *)&ci)[i] = 0;
+    ci.hFileInfo.ioNamePtr = nm;
+    ci.hFileInfo.ioVRefNum = vRefNum;
+    ci.hFileInfo.ioDirID   = dirID;
+    if (PBGetCatInfoSync(&ci) == noErr
+        && (ci.hFileInfo.ioFlAttrib & 0x10) != 0)
+        return 1;
+    return 0;
+}
+
+/*
  * Load an image from a place, whoever named it.
  *
  * Split out of do_load so that a file DROPPED on the panel reaches the
@@ -4732,17 +4758,41 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                 short  left;
 
                 left = (short)(1 + fdrop_forget_drops((WindowPtr)dlg));
-                pset(msg, "The list holds six images, so ");
+                pset(msg, "The list is full, so ");
                 if (left == 1)
-                    pcat(msg, "one of the files dropped was not "
-                              "loaded. Unload one and drag it again.");
+                    pcat(msg, "one of the items dropped was not "
+                              "loaded. Unload an image and drag it "
+                              "again.");
                 else {
                     pcatnum(msg, (long)left);
-                    pcat(msg, " of the files dropped were not loaded. "
-                              "Unload one and drag them again.");
+                    pcat(msg, " of the items dropped were not loaded. "
+                              "Unload images and drag them again.");
                 }
                 say(pan, msg);
                 break;
+            }
+            /*
+             * A FOLDER or a DISK dragged in with the images.  The drag
+             * library hands over everything the Finder was carrying, as
+             * the Drag Manager always has; this panel loads image files,
+             * so anything else is refused here by what it is, and the
+             * files dragged with it still load.
+             */
+            {
+                short kind = drop_kind(dropVol, dropDir, dropName);
+
+                if (kind != 0) {
+                    Str255 msg;
+
+                    pset(msg, "\xD2");                 /* a left quote  */
+                    pcatp(msg, dropName);
+                    pcat(msg, kind == 2 ? "\xD3 is a disk"
+                                        : "\xD3 is a folder");
+                    pcat(msg, ", not a disk image. Nothing was loaded "
+                              "from it.");
+                    say(pan, msg);
+                    continue;
+                }
             }
             load_file(pan, dropVol, dropDir, dropName);
         }

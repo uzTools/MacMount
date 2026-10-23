@@ -1,5 +1,5 @@
 /*
- * cdev.ld — layout of the shell control panel's cdev resource.
+ * cdev.ld — layout of the FinderDrop example control panel's cdev resource.
  *
  * The entry branch first, by section name.  Then the drag library's
  * patches and their storage, kept together and early: everything in

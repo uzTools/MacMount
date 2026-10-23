@@ -213,9 +213,15 @@ extern short         FDROP_SEQ;
  * walkable to its end, 96 a window whose own record does not name its
  * folder, 97 not exactly one icon under the press, 98 the pressed icon
  * not selected, 99 more than the queue has room for, 88 a selected icon
- * that is not a visible file the File Manager will own to where the
- * record says, 87 something selected somewhere else -- a disk, the
- * Trash, another window's icon -- and 86 one file in two records.
+ * that is not a visible file or folder the File Manager will own to
+ * where the record says, nor a disk it knows by that name (the Trash is
+ * this), 87 something selected somewhere else -- another window's icon
+ * -- and 86 one item in two records.  The Finders that drag through the
+ * ROM (1.1g to 5.3) count their own: 60 armed, 62 a press on the desktop
+ * on no icon of it, 63 not in a Finder window, 64 nothing selected there,
+ * 65 its items found, 66 an item the File Manager does not agree on (an
+ * MFS folder is this), 67 a selected icon that is no item (the Trash),
+ * 68 a disk the File Manager does not know.
  * `dg24` to `dg29` are the OTHER door: what the two Drag Manager handler
  * installs answered and how often the system called them, because a drag
  * that does nothing looks the same whether the handlers were refused or
@@ -679,6 +685,7 @@ Boolean fdrop_have_drag_manager(void)
 #define kOnDesk    0x0001      /* fOnDesk, in kRecFlags */
 #define kIconSize  32
 #define kRootDirID 2L
+#define kRootParID 1L          /* the root's parent: what names a volume */
 #define kSigHFS    0x4244      /* 'BD', an HFS volume */
 
 static const unsigned char *heap_start(void)
@@ -805,6 +812,25 @@ static Boolean hfs_volume(short vRefNum, unsigned char *name)
 }
 
 /*
+ * The name of the mounted volume `vRefNum` names, on any file system:
+ * what a disk's icon is checked against before the volume is delivered.
+ */
+static Boolean vol_name(short vRefNum, unsigned char *name)
+{
+    ParamBlockRec pb;
+    short k;
+
+    if (vRefNum >= 0)
+        return false;                   /* not a volume reference number */
+    for (k = 0; k < (short)sizeof(pb); k++)
+        ((char *)&pb)[k] = 0;
+    pb.volumeParam.ioNamePtr  = name;
+    pb.volumeParam.ioVRefNum  = vRefNum;
+    pb.volumeParam.ioVolIndex = 0;
+    return (Boolean)(PBGetVInfoSync(&pb) == noErr);
+}
+
+/*
  * A catalog entry by name in a directory: whether there is one, whether
  * it is a folder, and -- for a folder -- its own directory ID.  `fdFlags`
  * comes back for a file.
@@ -871,9 +897,12 @@ static long container_dir(const unsigned char *cn, short *vol)
 }
 
 /*
- * Whether a record is a file the panel can take from directory `dirID` of
- * volume `vol`: in that directory by its own account, a FILE the File
- * Manager finds there by that name, and visible.  `onDesk` asks for an
+ * Whether a record is an item the program can be handed from directory
+ * `dirID` of volume `vol`: in that directory by its own account, a file
+ * or a FOLDER the File Manager finds there by that name, and visible.
+ * A folder is handed over as a file is -- its volume, the directory it is
+ * in and its name, which is an FSSpec -- and the program asks the File
+ * Manager what it is, exactly as it would for one from the Drag Manager.  `onDesk` asks for an
  * icon on the desktop as well, which the RECORD must say: the catalog
  * cannot, because a Finder writes Finder information back when it feels
  * like it -- measured, a file dragged to the desktop a minute before
@@ -898,8 +927,7 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
     DG(23, err == noErr ? (short)fl : err);
     if (err != noErr)
         return 3;                       /* not there */
-    if (isDir)
-        return 4;                       /* a folder */
+    (void)own;
     if ((fl & 0x4000) != 0)
         return 5;                       /* invisible */
     return 0;
@@ -1367,15 +1395,34 @@ static void resolve_drag(void)
         }
         if (!sel)
             continue;
-        if (onDesk) {
+        if (onDesk && blob_long(nm + kRecParent) == kRootParID) {
+            /*
+             * A DISK: its record's parent is 1, the root's parent, and
+             * its vRefNum is the volume's.  Handed over as the Drag
+             * Manager hands one -- the volume, directory 1 and the
+             * volume's name -- once the File Manager agrees that the
+             * volume is mounted under the name the icon carries.  Any
+             * file system: nothing here reads a catalog.
+             */
             v = rec_word(nm + kRecVol);
-            d = kRootDirID;
-            if (!hfs_volume(v, vn)) {
-                FDROP_STEP = 88;          /* not on a mounted HFS volume */
+            d = kRootParID;
+            if (!vol_name(v, vn) || !same_pstr(vn, nm)) {
+                DG(7, 6);
+                FDROP_STEP = 88;          /* not the volume it says */
                 return;
             }
+            k = 0;
+        } else {
+            if (onDesk) {
+                v = rec_word(nm + kRecVol);
+                d = kRootDirID;
+                if (!hfs_volume(v, vn)) {
+                    FDROP_STEP = 88;      /* not on a mounted HFS volume */
+                    return;
+                }
+            }
+            k = takeable(nm, v, d, onDesk);
         }
-        k = takeable(nm, v, d, onDesk);
         if (k != 0) {
             DG(4, (short)(((unsigned short)nm[1] << 8) | nm[2]));
             DG(5, (short)(blob_long(nm + kRecParent) & 0xFFFFL));
@@ -1654,6 +1701,34 @@ void fdrop_dg_site(long ret)
 #define ROM_NUM(nm)  ((nm) == kRom11Name ? 0x38 : 0x3C)
 #define kFinderWKind 16       /* a Finder window, as its own hit test asks */
 #define kRomIcon     32       /* an icon's square, in pixels */
+#define kRomKind     0x00     /* a word saying what the icon is: 4, a disk */
+#define kRomDisk     4
+
+/*
+ * Whether a block is a DISK's record: kind 4, and a volume reference
+ * number the File Manager knows -- which is also where its name comes
+ * from, because Finder 1.1g's disk record carries none (5.1's does, and
+ * it must then be the volume's).  Measured on both: kind 4 at +0x00, the
+ * vRefNum at +0x22 as in an item's record, the icon's global position at
+ * +0x02.  `name` gets the volume's name.
+ */
+static Boolean rom_disk(const unsigned char *d, long logical, short k,
+                        unsigned char *name)
+{
+    short v;
+    short i;
+
+    if (logical < (long)kRomVol + 2 || rec_word(d + kRomKind) != kRomDisk)
+        return false;
+    v = rec_word(d + kRomVol);
+    if (!vol_name(v, name))
+        return false;
+    if (k != 0)                         /* a named record: the same name */
+        for (i = 0; i <= (short)name[0]; i++)
+            if (d[k + i] != name[i])
+                return false;
+    return true;
+}
 
 /* Where the name is, if the block is a record of either layout; else 0. */
 static short rom_record(const unsigned char *d, long logical)
@@ -1714,8 +1789,14 @@ static long rom_desk(short *lay)
     while ((d = blk_next(&at, &h, &logical)) != 0) {
         short k = rom_record(d, logical);
         short v, x;
+        unsigned char vn[32];
 
-        if (k == 0 || (d[ROM_SEL(k)] & 0x02) == 0)
+        if (k == 0 && logical > (long)kRomCont + 4
+            && rec_word(d + kRomKind) == kRomDisk && rom_disk(d, logical, 0, vn))
+            k = kRom11Name;             /* 1.1g's nameless disk: its layout */
+        else if (k == 0)
+            continue;
+        if ((d[ROM_SEL(k)] & 0x02) == 0)
             continue;
         v = rec_word(d + kRomWhere);
         x = rec_word(d + kRomWhere + 2);
@@ -1867,11 +1948,33 @@ static void resolve_rom(void)
         if (logical < (long)kRom11Name || blob_long(d + kRomCont) != cont)
             continue;
         k = rom_record(d, logical);
+        if (w == 0 && rec_word(d + kRomKind) == kRomDisk
+            && (d[ROM_SEL(k != 0 ? k : lay)] & 0x02) != 0) {
+            /*
+             * A DISK on the desktop, selected: the volume, handed over as
+             * the Drag Manager hands one -- its vRefNum, directory 1 and
+             * its name -- once the File Manager knows it by that number.
+             */
+            unsigned char vn[32];
+
+            FDROP_STATE = 2;
+            if (!rom_disk(d, logical, k, vn)) {
+                FDROP_STEP = 68;        /* not a volume the system knows */
+                return;
+            }
+            if (n >= room) {
+                FDROP_STEP = 99;
+                return;
+            }
+            put_drop((short)(base + n), rec_word(d + kRomVol), 1L, vn);
+            n = (short)(n + 1);
+            continue;
+        }
         if (k == 0) {
             if (w != 0 || (d[ROM_SEL(lay)] & 0x02) == 0)
                 continue;               /* not an item's record */
             FDROP_STATE = 2;
-            FDROP_STEP = 67;              /* a disk or the Trash, selected too */
+            FDROP_STEP = 67;              /* the Trash, selected too */
             return;
         }
         if ((d[ROM_SEL(k)] & 0x02) == 0)

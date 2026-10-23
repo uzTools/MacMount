@@ -1,5 +1,5 @@
 /*
- * da.ld — layout of the shell desk accessory's DRVR resource.
+ * da.ld — layout of the FinderDrop example desk accessory's DRVR resource.
  *
  * The header first, by section name.  Then the drag library's patches
  * and their storage, kept together and early: everything in .text.patch

@@ -5214,7 +5214,7 @@ all is still an open question.
 The drag library is to serve a control panel, a desk accessory and an
 application from System 1.1 up (`dragdrop/OPEN_ITEMS.md`), and it had
 never run outside MacMount's panel. **It now has a shell desk
-accessory** — `dragdrop/shell/da`, 6 KB of `DRVR` — that opens a window,
+accessory** — `dragdrop/examples/da`, 6 KB of `DRVR` — that opens a window,
 makes the seven calls, and lists each drop with one black square per
 file for a harness to count. On System 6.0.8 under MultiFinder it took
 a drop with nothing of MacMount's running, which is the first run of the
@@ -5333,3 +5333,32 @@ this entry use the old one. Nothing changed in the code's meaning:
 `ci.sh` green with the panel's margin unchanged, the panel loaded and
 mounted a dropped image on 4.1 and 6.0.8, and the shell accessory took a
 drop on System 1.1. `MM_DRAG_SPIKE` keeps its name, being the panel's.
+
+## M122 — FinderDrop hands over folders and disks, and has three examples
+
+**Everything the Finder carries that the File Manager can name now
+arrives**, through either door and in one form: a file or a folder as
+its volume, the directory it is in and its name; a disk as its volume,
+directory 1 and the volume's name. FinderDrop's own path used to refuse
+a selection holding a folder or a disk whole while the Drag Manager's
+passed both, so a program saw a different library on different Systems.
+The Trash, and a folder of an MFS volume, have no name and are still
+refused whole. Finder 1.1g's nameless disk record is found by its kind
+word; every disk is believed only once the File Manager names its
+volume with the icon's name.
+
+**The shells became the library's examples**, `dragdrop/examples/`: a
+desk accessory, a control panel and an application, each the smallest
+complete use of FinderDrop in its form, commented to be read, listing
+what arrived as file, folder or disk, and showing the library's
+diagnostic words when built `-DFDROP_DIAG=1`. The maintainer chose them
+as the library's test bed; the emulator drivers stay outside the
+repository. The application now takes its time through `GetNextEvent`
+and `SystemTask`.
+
+**MacMount's panel says what a dropped folder or disk is** — "“Z
+Folder” is a folder, not a disk image. Nothing was loaded from it." —
+and loads the images dragged with it; `panel.py --desk-refuse disk` and
+`folder` now check exactly that. It cost 263 bytes of the panel's
+addressing margin (`OPEN_ITEMS.md` §2.32). And the box for a list that
+fills mid-drag no longer says the list holds six images.

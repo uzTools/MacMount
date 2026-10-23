@@ -1,12 +1,16 @@
 #!/bin/sh
-# build.sh — the shell control panel: a cdev carrying the drag library.
+# build.sh — the FinderDrop example control panel.
+#
+#   sh dragdrop/examples/cdev/build.sh [-DFDROP_DIAG=1]
+#
+# gives build/examples/cdev/FinderDrop.bin, a MacBinary Control Panel
+# file (type cdev, creator FDcp).  -DFDROP_DIAG=1 is the debugging build:
+# the panel shows the library's diagnostic words too.
 #
 # Everything compiled -mpcrel and freestanding, linked twice at two
 # addresses and the two images compared, with nothing in .data or .bss,
 # exactly as the desk accessory is; then Rez makes the Control Panel
 # document, a file of type 'cdev'.
-#
-#   sh dragdrop/shell/cdev/build.sh [-DFDROP_DIAG=1 ...]
 #
 # Any argument is passed to BOTH halves of the library, which must be
 # built with the same flags (dragdrop/README.md).
@@ -19,7 +23,7 @@ LD=$T/bin/m68k-apple-macos-ld
 OC=$T/bin/m68k-apple-macos-objcopy
 OD=$T/bin/m68k-apple-macos-objdump
 REZ=$T/bin/Rez
-OUT=${OUT:-$LIB/../build/dragshell-cdev}
+OUT=${OUT:-$LIB/../build/examples/cdev}
 mkdir -p "$OUT"
 rm -f "$OUT"/*.o "$OUT"/*.elf "$OUT"/*.cdev "$OUT"/*.bin
 
@@ -29,20 +33,20 @@ FLAGS="-c -Os -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
  -Wall -Wextra -Werror -Wno-array-bounds --param=min-pagesize=0 \
  -I$HERE -I$LIB $DEFS"
 
-$CC $FLAGS -o "$OUT/shell_cdev.o" "$HERE/shell_cdev.c"
-$CC $FLAGS -o "$OUT/shell_runtime.o" "$HERE/../da/shell_runtime.c"
+$CC $FLAGS -o "$OUT/finderdrop_cdev.o" "$HERE/finderdrop_cdev.c"
+$CC $FLAGS -o "$OUT/runtime.o" "$HERE/../runtime.c"
 $CC $FLAGS -o "$OUT/fdrop.o" "$LIB/fdrop.c"
 $CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/fdrop_asm.o" "$LIB/fdrop.S"
-$CC -c -m68000 -o "$OUT/shell_cdev_entry.o" "$HERE/shell_cdev_entry.S"
+$CC -c -m68000 -o "$OUT/cdev_entry.o" "$HERE/cdev_entry.S"
 
-OBJS="$OUT/shell_cdev_entry.o $OUT/fdrop_asm.o $OUT/fdrop.o $OUT/shell_cdev.o $OUT/shell_runtime.o"
+OBJS="$OUT/cdev_entry.o $OUT/fdrop_asm.o $OUT/fdrop.o $OUT/finderdrop_cdev.o $OUT/runtime.o"
 $LD -T "$HERE/cdev.ld" --defsym CDEV_BASE=0 --gc-sections $OBJS -o "$OUT/cdev_at_0.elf"
 $LD -T "$HERE/cdev.ld" --defsym CDEV_BASE=0x40000 --gc-sections $OBJS -o "$OUT/cdev_at_40000.elf"
-$OC -O binary -j .text "$OUT/cdev_at_0.elf" "$OUT/DragShell.cdev"
+$OC -O binary -j .text "$OUT/cdev_at_0.elf" "$OUT/FinderDrop.cdev"
 $OC -O binary -j .text "$OUT/cdev_at_40000.elf" "$OUT/moved.cdev"
-if ! cmp -s "$OUT/DragShell.cdev" "$OUT/moved.cdev"; then
+if ! cmp -s "$OUT/FinderDrop.cdev" "$OUT/moved.cdev"; then
     echo "build: the image differs when linked elsewhere: an absolute address is in it" >&2
-    cmp -l "$OUT/DragShell.cdev" "$OUT/moved.cdev" | head -5 >&2
+    cmp -l "$OUT/FinderDrop.cdev" "$OUT/moved.cdev" | head -5 >&2
     exit 1
 fi
 if $OD -h "$OUT/cdev_at_0.elf" | awk '$2 ~ /^\.(data|bss)/ && $3 != "00000000" {f=1} END {exit !f}'; then
@@ -50,12 +54,12 @@ if $OD -h "$OUT/cdev_at_0.elf" | awk '$2 ~ /^\.(data|bss)/ && $3 != "00000000" {
     $OD -h "$OUT/cdev_at_0.elf" | grep -E "\.(data|bss)" >&2
     exit 1
 fi
-(cd "$OUT" && $REZ -I"$T/RIncludes" "$HERE/shell_cdev.r" \
-    -o DragShell.bin -t cdev -c DgSh)
+(cd "$OUT" && $REZ -I"$T/RIncludes" "$HERE/finderdrop_cdev.r" \
+    -o FinderDrop.bin -t cdev -c FDcp)
 # The bundle bit Rez leaves clear (the Finder reads no BNDL without it):
 # hasBundle is 0x20 in the flags' high byte, at offset 73 of the MacBinary
 # header, which the CRC at 124 covers -- checked first, then recomputed.
-python3 -I - "$OUT/DragShell.bin" <<'PY'
+python3 -I - "$OUT/FinderDrop.bin" <<'PY'
 import sys
 p = sys.argv[1]
 d = bytearray(open(p, "rb").read())
@@ -73,4 +77,4 @@ c = crc(d[:124])
 d[124], d[125] = c >> 8, c & 0xFF
 open(p, "wb").write(d)
 PY
-echo "build: DragShell.cdev, $(wc -c < "$OUT/DragShell.cdev") bytes, position independent; DragShell.bin, the panel"
+echo "build: FinderDrop.cdev, $(wc -c < "$OUT/FinderDrop.cdev") bytes, position independent; FinderDrop.bin, the panel"

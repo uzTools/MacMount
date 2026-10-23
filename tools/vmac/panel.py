@@ -2666,11 +2666,12 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                        ("desktop", all_on_desktop), ("log", log_app)])
 
         if refuse_with:
-            # A desktop selection the panel must refuse WHOLE: the image
-            # and something that is not a file -- a disk, the Trash, a
-            # folder.  The press is on the image, so a sender that took
-            # what it could would load it; resolve_drag has to answer
-            # step 88 and the Finder put both back.
+            # A desktop selection holding the image and something that is
+            # not an image.  A DISK or a FOLDER the drag library hands
+            # over as the Drag Manager does, and the PANEL refuses it by
+            # what it is -- one box -- while the image loads.  The TRASH
+            # the library itself refuses, whole: step 88, the Finder puts
+            # both back and nothing loads.
             def folder_to_desk():
                 # A folder is laid out FIRST in the window, ahead of the
                 # images, whatever its name -- where --in-folder's is,
@@ -2695,6 +2696,16 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.shot("image-selected", settle=6)
                 mac.shift_click(*other)
                 mac.shot("%s-selected-too" % refuse_with, settle=8)
+
+            def after_named():
+                # The panel's box saying what the other item is, put away;
+                # then long enough for the image to load whichever order
+                # the two arrived in.
+                mac.shot("refused-by-name", settle=8.0, park=False)
+                dismiss("dismissed")
+                mac.shot("loaded", settle=8.0)
+                mac.click(*DESK_EMPTY[system])
+                mac.shot("deselected", settle=4.0)
 
             def after_refusal():
                 # Long enough for any null event to count a drop in, and
@@ -2738,7 +2749,9 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                             ("apple", apple_menu), ("panel", control_panel),
                             ("select", select_with_other),
                             ("drop", desk_drop),
-                            ("after", after_refusal),
+                            ("after", after_named
+                             if refuse_with in ("disk", "folder")
+                             else after_refusal),
                             ("log", log_app)]
 
         n = 2 if (many_only or spike_only) else 1
@@ -4740,10 +4753,11 @@ def main():
                     default=None,
                     help="with --drop-desktop: select a desktop image AND "
                          "a disk, the Trash or a folder on the desktop, "
-                         "and drag the image onto the panel.  The whole "
-                         "drop must be refused -- no row, the icons back "
-                         "where they were -- and the host checks that the "
-                         "image is still on the desktop.  A panel built "
+                         "and drag the image onto the panel.  With a disk "
+                         "or a folder the image must load and the panel "
+                         "say, in one box, what the other item is; with "
+                         "the Trash the whole drop must be refused -- no "
+                         "row, the icons back where they were.  A panel built "
                          "MAC_DEFS=-DFDROP_DIAG says which refusal "
                          "(`step 188`).  `mfs` is different: no HFS image "
                          "is involved, a file of an MFS volume (MMMfs, a "
@@ -5518,12 +5532,17 @@ def main():
                              "nothing leaves too little in the ring for "
                              "--ring-log to find unless the panel is "
                              "built MAC_DEFS=-DFDROP_DIAG")
-        if args.desk_refuse and loaded:
+        if args.desk_refuse in ("trash", "mfs") and loaded:
             raise SystemExit(
                 "panel: a desktop selection holding %s as well as the "
                 "image was dragged onto the panel, and the panel LOADED "
                 "something: the drop had to be refused whole"
                 % args.desk_refuse)
+        if args.desk_refuse in ("disk", "folder") and len(loaded) != 1:
+            raise SystemExit(
+                "panel: the image and a %s were dragged onto the panel, "
+                "and the log has %d loaded where the image alone had to "
+                "be" % (args.desk_refuse, len(loaded)))
         if args.desk_other_volume and (len(loaded) != 2 or len(mounts) != 2):
             raise SystemExit("panel: two files from two volumes, and the "
                              "log has %d loaded and %d mounted where both "

@@ -32,32 +32,16 @@ from 1.1 to 3.2). What is still missing:
 **What closes it:** a System 4.0 that boots under emulation, and a disk
 of 3.3.
 
-## 3. The library has its three shells and no harness of its own
+## 2. A folder on an MFS volume cannot be handed over
 
-`dragdrop/shell/da`, `dragdrop/shell/cdev` and `dragdrop/shell/app` are
-the three hosts: each a window, the library's seven calls, and a list of
-what landed, with one black square per drop for a harness to count off a
-photograph (`dragdrop/shell/README.md`).
+On the Systems that drag through the ROM (1.1 to 3.2) the disks are MFS,
+and an MFS volume has no directories: a folder there is the Finder's own
+arrangement, kept in its Desktop file, and the File Manager has no name
+for it. FinderDrop hands over files, HFS folders and disks
+(`dragdrop/README.md`, what an item is), and refuses a drag holding an
+MFS folder whole, which is the answer it gives to anything it cannot
+name.
 
-What is missing is a **harness in this repository**: every run of the
-shells so far was made by a driver outside it — two scripts of ours that
-borrow another program's emulator tools, and MacMount's own `panel.py`
-for the control panel — which is the arrangement `dragdrop/SPLIT.md` §3
-says cannot last.
-
-**What closes it:** a driver of the library's own that builds a shell,
-puts it on a disk, boots it and makes the drag.
-
-## 4. The two doors disagree about folders
-
-The sender marks a folder in the selection as not takeable and refuses
-the drag whole (`fdrop.c`, the takeable rule); the Drag Manager door
-hands a folder through as it hands a file. That asymmetry is one
-program's policy in one door. The library should hand back everything
-the Finder is carrying — a folder arriving as the same volume, parent
-and name a file does — and leave it to the caller, which refuses by
-content anyway.
-
-**What closes it:** the rule changed, and the "desktop selection holding
-a folder, refused whole" run repeated as "taken" on every Finder it was
-measured on.
+**What closes it:** a decision on what such a folder should arrive as —
+its files, one drop each, or nothing — and then the Finder 1.1g and 5.1
+records of a folder read off a snapshot, the way the files' were.

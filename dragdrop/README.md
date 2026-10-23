@@ -1,7 +1,7 @@
 # FinderDrop
 
-Dragging a file out of a Finder window or off the desktop and onto a
-program's own window — a desk accessory's, a control panel's or an
+Dragging files, folders and disks out of a Finder window or off the
+desktop and onto a program's own window — a desk accessory's, a control panel's or an
 application's — on every Macintosh from System 1.1 to Mac OS 9.2.2,
 through **one** set of calls. The code is `fdrop.c`, `fdrop.S` and
 `fdrop.h`, and everything it exports is `fdrop_` or `FDROP_`.
@@ -12,13 +12,13 @@ and a stock 7.0 or 7.1 — it stands in for one with two trap patches:
 `_FindWindow` to recognise the Finder's own drag of an icon from inside
 it, and `_GetMouse` to make that drag end where it began whenever it is
 let go over the program's window — so the Finder moves nothing, and the
-files it was carrying are the drop. The Finder's outline follows the
+items it was carrying are the drop. The Finder's outline follows the
 pointer over the window as it does everywhere else. A drag that ends
-anywhere else is the Finder's alone. The files are read out of the
+anywhere else is the Finder's alone. The items are read out of the
 Finder's own records of the icons it draws, out of a window or off the
 desktop, and every one is checked with the File Manager. Which of the
 two doors runs is chosen by `Gestalt('drag')` and nothing else, and the
-caller cannot tell which door a file came in by.
+caller cannot tell which door an item came in by.
 
 It lives inside MacMount, which is its only caller, and will become a
 repository of its own after MacMount's first public release.
@@ -35,16 +35,19 @@ file.
   a Macintosh Plus (below), one file and several in one gesture, out of
   a disk's window, out of a folder's, and off the desktop -- names of 1
   to 31 characters in one drag, desktop files of two volumes in one
-  drag, and a desktop selection holding a disk, the Trash or a folder
-  refused whole; and under MultiFinder on 4.2, 6.0.2, 6.0.5 and 6.0.8.
+  drag, and a desktop selection holding the Trash refused whole (one
+  holding a disk or a folder hands it over since 2026-10-23, and the
+  panel refuses it by what it is); and under MultiFinder on 4.2, 6.0.2,
+  6.0.5 and 6.0.8.
   **Never on real hardware.**
-- **The shell desk accessory** (`dragdrop/shell/da`), the library's own
+- **The example desk accessory** (`dragdrop/examples/da`), the library's own
   host: emulated System 6.0.8 under MultiFinder at 1 MB, a file off the
   desktop, taken. And **System 1.1, the floor**: on a Macintosh 128K —
   the 64K ROM and 128 KB of RAM — and on a 512Ke with the Plus ROM, a
   file dragged out of the disk's window or off the desktop onto the
   accessory is taken and the Finder puts the icon back; two files in one
-  gesture; a file selected with the disk refused whole; a drag that
+  gesture; the disk, alone or with a file, handed over as a volume; a
+  drag that
   crosses the accessory and is let go elsewhere is the Finder's
   (`dragdrop/NOTES.md`, the entry on System 1.1). And **every System
   from 1.1 to 3.2** — 2.0 with either of its Finders, 2.1, 3.0, 3.1
@@ -142,10 +145,19 @@ make unconditionally:
 | `fdrop_install(window)` | the window opens |
 | `fdrop_remove(window)` | the window closes, before the code is unloaded |
 | `fdrop_idle()` | every null event |
-| `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one file per call |
+| `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one item per call |
 | `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
 | `fdrop_have_drag_manager()` | which door is in use, asked the same way `fdrop_install` asks |
 | `fdrop_diag(words)` | a diagnostic build only: `FDROP_DIAG_WORDS` shorts for a log |
+
+**What an item is.** A volume, a directory and a name — an FSSpec in
+all but type, and the same through either door. A file or a folder is
+its volume, the directory it is in and its name; a disk is its volume,
+directory 1 and the volume's name; a file on an MFS volume has directory
+0. The program asks the File Manager which it has; the examples'
+`what_is()` shows how. A folder on an MFS volume exists only in the
+Finder's own Desktop file, so the File Manager has nothing to name, and
+a drag holding one is refused whole; so is a drag holding the Trash.
 
 **The patches' lifetime is the whole safety argument.** The trap table
 holds a pointer into the code resource from `fdrop_install` to
@@ -191,22 +203,15 @@ access, which is immediately.
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 | `MM_DRAG_SPIKE` | off | not this library's: MacMount's panel dumps the Finder's heap for the host to read (`dragdrop/NOTES.md`) |
 
-## The shell hosts
+## The examples
 
-`dragdrop/shell/da` is a desk accessory that does nothing but be dropped
-on: a window, the seven calls, and a list of what landed, with one black
-square per drop along the bottom for a harness to count off a
-photograph. `build.sh` builds it the way every code resource here is
-built — `-mpcrel`, linked twice at two addresses and compared, nothing in
-`.data` or `.bss` — and `da.ld` shows the one rule a host's layout has to
-keep: `.text.patch` and `fdrop.o` together, right after the header.
-Built `-DFDROP_DIAG=1` it shows every diagnostic word, which is how the
-floor was measured. `dragdrop/shell/app` is a second host, the
-application, built and run on System 7.5 through the Drag Manager door
-and on System 6.0.8 under MultiFinder through the sender; and
-`dragdrop/shell/cdev` the third, the control panel, run on 4.1 and 6.0.8
-through the sender and on 7.5 through the Drag Manager. `dragdrop/shell/README.md` is the index of
-the three forms and what each one proves.
+`dragdrop/examples/` holds three programs that do nothing but be dropped
+on — a desk accessory, a control panel and an application — each the
+smallest complete use of the library in its form, commented to be read,
+and each a debugger when built `-DFDROP_DIAG=1`. `da.ld` and `cdev.ld`
+there show the one rule a code resource's layout has to keep:
+`.text.patch` and `fdrop.o` together, right after the entry.
+`dragdrop/examples/README.md` is the index.
 
 ## Documents
 

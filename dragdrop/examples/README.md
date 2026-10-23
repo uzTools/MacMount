@@ -1,0 +1,83 @@
+# FinderDrop examples
+
+Three small programs, one for each kind of program FinderDrop is for. Each
+does nothing but be dropped on: drag files, folders or disks from the
+Finder onto its window and it lists each one — what it is, its name, the
+volume it is on and the directory it is in. Each is the smallest complete
+use of the library in its form, and is meant to be read: the comment at
+the top of each source file explains the form and the five calls.
+
+| example | form | runs on | build |
+|---|---|---|---|
+| `da/` | desk accessory | System 1.1 to Mac OS 9 | `sh dragdrop/examples/da/build.sh` |
+| `cdev/` | control panel | System 4.1 to Mac OS 9 | `sh dragdrop/examples/cdev/build.sh` |
+| `app/` | application | System 4.2 to 6.0.8 under MultiFinder, System 7.5 and later | `sh dragdrop/examples/app/build.sh` |
+
+On System 7.0 and 7.1 none of them receives anything unless Apple's
+Macintosh Drag and Drop extension is installed: FinderDrop does not read
+those Finders' own drag (`dragdrop/PARKED.md` is why).
+
+The results go under `build/examples/`: `FinderDrop.drvr`, the desk
+accessory's `DRVR` resource; `FinderDrop.bin`, the control panel as a
+MacBinary file; `FinderDropApp.bin`, the application as a MacBinary file.
+
+## Installing them
+
+- **The desk accessory** is a `DRVR` resource: copy it into a System file
+  with Font/DA Mover or ResEdit, naming it `FinderDrop` (with the NUL in
+  front that every desk accessory's name has), and choose it from the
+  Apple menu.
+- **The control panel** goes in the System Folder (on System 7 and later,
+  the Control Panels folder) and appears in the Control Panel.
+- **The application** goes anywhere. On System 6, run it under
+  MultiFinder: without it, launching an application quits the Finder and
+  there is nothing to drag from — the window says so.
+
+## What a drop is
+
+Every item arrives as three things: a volume reference number, a
+directory ID and a name — an FSSpec in all but type, the same whether it
+came through the Drag Manager or through FinderDrop's own patches.
+
+| the item | volume | directory | name |
+|---|---|---|---|
+| a file or a folder on an HFS volume | its volume | the directory it is in | its name |
+| a file on an MFS volume (Systems 1 to 3) | its volume | 0 | its name |
+| a disk | its volume | 1, the parent of every root | the volume's name |
+
+What an item is, the program asks the File Manager; each example's
+`what_is()` shows how. A drag that FinderDrop cannot hand over whole —
+one holding the Trash, or more items than `FDROP_MAX_DROPS` — is refused
+whole, and the Finder puts the icons back.
+
+## Debugging with them
+
+Build any of them with `-DFDROP_DIAG=1` and the window also shows the
+library's diagnostic words, in hex: `fdrop.c` says what each one holds.
+The row of black squares along the bottom — one per item received — is
+for a test harness, which can count them off a screenshot without reading
+text.
+
+Each example's `fdrop_config.h` is the file every program using
+FinderDrop provides: here it says how many items one drag may bring.
+`runtime.c` is shared by the desk accessory and the control panel, which
+are code resources and link no C library: it is what the compiler expects
+to find for memory copies and 32-bit arithmetic on a 68000.
+
+## Where they have run
+
+On emulated Macintoshes only, as they stand here (`dragdrop/NOTES.md`, the
+entry on the examples):
+
+| example | System | what it received |
+|---|---|---|
+| desk accessory | 1.1, Macintosh 128K (64K ROM) | a file from the disk's window; the disk |
+| desk accessory | 3.0, 512Ke (Plus ROM) | a file from the desktop and the disk, in one drag |
+| desk accessory | 6.0.8, Plus at 1 MB | the disk, a folder and a file, in one drag |
+| control panel | 4.1 at 512 KB, and 6.0.8 | an image file, through FinderDrop's patches |
+| control panel | 7.5.3 | the same file, through the Drag Manager |
+| application | 6.0.8 under MultiFinder | a file from the desktop, taken in the background |
+| application | 7.5.3 | a file; the disk; the System Folder, through the Drag Manager |
+
+The library itself, in the hosts these examples grew out of, has run on
+every System from 1.1 to 3.4 but 3.3 (`dragdrop/NOTES.md`).

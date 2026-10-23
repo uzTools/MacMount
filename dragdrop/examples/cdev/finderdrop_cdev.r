@@ -1,5 +1,6 @@
 /*
- * shell_cdev.r — the shell control panel, as a Control Panel document:
+ * finderdrop_cdev.r — the FinderDrop example control panel, as a Control
+ * Panel file:
  * the code, the rectangle it lives in, its one item, a machine mask and
  * an icon, all at resource ID -4064, which is where the Control Panel
  * looks.  Built by build.sh, which runs Rez where the code resource is.
@@ -8,8 +9,8 @@
 #include "Multiverse.r"
 
 /* locked: a code resource must not move while it runs. */
-data 'cdev' (-4064, "DragShell", locked) {
-    $$read("DragShell.cdev")
+data 'cdev' (-4064, "FinderDrop", locked) {
+    $$read("FinderDrop.cdev")
 };
 
 /*
@@ -17,24 +18,24 @@ data 'cdev' (-4064, "DragShell", locked) {
  * System 6.0.8: left 87, where the icon list ends, to the window's right
  * at 321 and bottom at 253.  System 7 gives the panel a window this size.
  */
-data 'nrct' (-4064, "DragShell", purgeable) {
+data 'nrct' (-4064, "FinderDrop", purgeable) {
     $"0001"                     /* one rectangle                       */
     $"0000 0057 00FD 0141"      /* top 0, left 87, bottom 253, right 321 */
 };
 
 /* softMask $FFFF, hardMask 0: ask the cdev (macDev), which says yes. */
-data 'mach' (-4064, "DragShell", purgeable) {
+data 'mach' (-4064, "FinderDrop", purgeable) {
     $"FFFF 0000"
 };
 
 /* One user item, disabled, which is where the panel draws. */
-resource 'DITL' (-4064, "DragShell", purgeable) {
+resource 'DITL' (-4064, "FinderDrop", purgeable) {
     {
         { 4, 90, 249, 318 }, UserItem { disabled }
     }
 };
 
-data 'ICN#' (-4064, "DragShell", purgeable) {
+data 'ICN#' (-4064, "FinderDrop", purgeable) {
         $"00000000 00000000 0FFFFFF0 08000010"
         $"08000010 08000010 08000010 08000010"
         $"08018010 08018010 08018010 08018010"
@@ -53,7 +54,7 @@ data 'ICN#' (-4064, "DragShell", purgeable) {
         $"0FFFFFF0 0FFFFFF0 00000000 00000000"
 };
 
-data 'ICN#' (128, "DragShell", purgeable) {
+data 'ICN#' (128, "FinderDrop", purgeable) {
         $"00000000 00000000 0FFFFFF0 08000010"
         $"08000010 08000010 08000010 08000010"
         $"08018010 08018010 08018010 08018010"
@@ -79,10 +80,10 @@ data 'ICN#' (128, "DragShell", purgeable) {
  * naming type 'cdev', and the bundle tying the icon to it.  build.sh sets
  * the bundle bit Rez leaves clear.
  */
-type 'DgSh' as 'STR ';
+type 'FDcp' as 'STR ';
 
-resource 'DgSh' (0, "Signature", purgeable) {
-    "DragShell"
+resource 'FDcp' (0, "Signature", purgeable) {
+    "FinderDrop"
 };
 
 resource 'FREF' (128, purgeable) {
@@ -90,7 +91,7 @@ resource 'FREF' (128, purgeable) {
 };
 
 resource 'BNDL' (128, purgeable) {
-    'DgSh', 0,
+    'FDcp', 0,
     {
         'ICN#', { 0, 128 },
         'FREF', { 0, 128 }

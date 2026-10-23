@@ -1,6 +1,7 @@
 /*
- * shell_runtime.c — what GCC assumes the target provides, for the shell desk
- * accessory, where there is no library to take it from.
+ * runtime.c — what GCC assumes the target provides, for the two examples
+ * that are code resources (the desk accessory and the control panel),
+ * where there is no C library to take it from.
  *
  * Ported from MacMount's src/mm_runtime.c (0BSD). The 68000 has no 32-bit
  * multiply or divide, so GCC calls __mulsi3, __udivsi3 and __umodsi3, and

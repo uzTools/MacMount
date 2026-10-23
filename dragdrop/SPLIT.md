@@ -76,20 +76,15 @@ are what the library's claims rest on:
   with the build that has no sender".
 - **`PROGRESS.md`** M58 to M65 and M70 to M74.
 
-**What has no home yet is the harness.** Every run above was MacMount's
-panel under MacMount's harness, and the library has no test of its own:
-
-- `tools/vmac/panel.py` `--drop`, `--drop-many`, `--fresh`, `--placed`,
-  `--in-folder`, `--heap-spike`; and `tools/bii/panel.py` `--drop` and
-  `--drop-many` for the Drag Manager door;
-- `tools/heap_parent.py`, which reads a heap dump, and `dir_id` in
-  `tools/vmac/hfsvol.py` that it uses;
-- `spike_dump` in `mac/mm_cdev.c`, behind `MM_DRAG_SPIKE`, which writes
-  the dumps from the panel's null events.
-
-Either MacMount stays the library's test bed, or the library gets a
-small host program to drag onto and these move with it. Choose before
-the split, because a library with no run of its own cannot say it works.
+**The harness is the three examples** (decided 2026-10-23):
+`dragdrop/examples/` holds a desk accessory, a control panel and an
+application, each a minimal, commented use of the library that a user
+can read and that we can build `-DFDROP_DIAG=1` to debug with. They move
+with the library. The emulator drivers that boot a System, install an
+example and make the drag stay outside the repository; MacMount's own
+runs (`tools/vmac/panel.py` `--drop` and its relatives, and
+`tools/bii/panel.py` for the Drag Manager door) stay MacMount's and are
+what its `VERIFIED.md` sections above rest on.
 
 ## 4. In MacMount, afterwards
 

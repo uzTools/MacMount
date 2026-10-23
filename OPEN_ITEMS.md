@@ -607,6 +607,15 @@ with the sender.  The previously recorded pair was 1036 against a
 thirteen bytes of margin — growth in places that span nothing is very
 nearly free, and that is the shape to aim for rather than a coincidence.
 
+*At 2026-10-23, after the drag library began handing over folders and
+disks:* **748 left**, against 1011 the day before.  The 263 bytes are the
+panel's own new code inside the binding span — `drop_kind` and the box
+that names a dropped folder or disk — and what was measured on the way
+says where such bytes go: two near-identical message literals cost 42
+more than one shared suffix, and an inline name copy 20 more than the
+`pcopy` call it replaced.  Where `drop_kind` sits in the file made no
+difference.
+
 **AND THE LONGEST SPAN HAS MOVED, which changes which lever applies.**
 It was `catalog_extents` in `mm_mac` reaching `mm_hfsplus_catalog_find`
 in the core's tail; that is now THIRD at 31046, with 1721 to spare.

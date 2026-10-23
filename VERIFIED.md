@@ -7553,7 +7553,7 @@ ever. It is not.
 
 ## The drag library's shell desk accessory, on 6.0.8 and below the floor
 
-2026-10-22. The library's own host — `dragdrop/shell/da`, a desk
+2026-10-22. The library's own host — `dragdrop/examples/da`, a desk
 accessory that lists what is dropped on it — was run with no panel of
 MacMount's anywhere: on **System 6.0.8 under MultiFinder at 1 MB** it
 took a file dragged off the desktop (`drops: 1`, volume -1, directory 2,
@@ -7647,7 +7647,7 @@ MultiFinder.
 
 ## The drag library's shell control panel takes a drop through both doors
 
-2026-10-22. `dragdrop/shell/cdev`, installed as a Control Panel file and
+2026-10-22. `dragdrop/examples/cdev`, installed as a Control Panel file and
 driven by `tools/vmac/panel.py --panel`, took an image file dragged out
 of a Finder window on System 4.1 at 512 KB and System 6.0.8 through the
 sender (`patched: yes`, `drops: 1`) and on System 7.5.3 through the Drag
@@ -7663,3 +7663,26 @@ the shell desk accessory merged into its System file, a file dragged out
 of the disk's window was taken through the Finder's own drag routine:
 `patched: yes`, `drops: 1`. Read out of a RAM snapshot after the release
 and off the screen. `dragdrop/NOTES.md`, the entry on System 3.4.
+
+## Folders and disks dragged onto the panel, and FinderDrop's three examples
+
+2026-10-23. The drag library now hands over a dragged folder or disk as
+the Drag Manager does, and **MacMount's panel names it and loads the
+images dragged with it**: on System 4.1 at 512 KB and 6.0.8, an image
+dragged off the desktop together with a folder, or with the disk, loaded
+— one row, `loaded 1` in the log — and the panel said, in one box,
+"“Z Folder” is a folder, not a disk image. Nothing was loaded from it."
+(or "is a disk"). Together with the Trash the drop is still refused
+whole on both: nothing loaded, the image still on the desktop. These
+replace the "refused whole" outcome the `--desk-refuse disk` and
+`folder` rows above record, which was the rule until this change.
+
+The library's three examples (`dragdrop/examples/`) ran as committed:
+the desk accessory on System 1.1 (128K), 3.0 (512Ke) and 6.0.8; the
+control panel on 4.1 and 6.0.8 through FinderDrop's patches and on 7.5.3
+through the Drag Manager; the application under MultiFinder on 6.0.8 and
+on 7.5.3, where a disk and a folder arrived through the Drag Manager in
+the form FinderDrop's own path now gives them. A folder of an MFS disk
+is refused whole (System 3.0). `ci.sh` green; the panel's addressing
+margin is 748 bytes (`OPEN_ITEMS.md` §2.32). `dragdrop/NOTES.md`, the
+entries on folders and disks and on the examples.
