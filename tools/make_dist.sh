@@ -102,7 +102,8 @@ take a drag through the system's own Drag Manager, as before.
   A folder dragged onto the panel loads the images in it, and in the
   folders inside it; the other files in it are passed over without a
   word. A disk is named and refused, and the images dragged with it
-  still load. The Trash in a drag is left out.
+  still load. The Trash in a drag is left out. Whatever a drag could
+  not load is said once, after the last item, in one box.
 
 One stop is known and not yet explained: System 6.0.8 under MultiFinder
 with 512 KB has stopped when an image dragged onto MacMount-dragging.bin

@@ -623,6 +623,8 @@ What gave it back is the lever named in the next paragraph: `say` passes
 `ParamText` an empty string on its own stack rather than two `"\p"`
 literals, so it names nothing in the rodata at all.  The longest span is
 now `catalog_extents` reaching `mm_hfsplus_catalog_find` again, 31232.
+Saying a drop's refusals once at the end, rather than a box per file,
+then spent 313 of it: **1222 left**.
 
 **AND THE LONGEST SPAN HAS MOVED, which changes which lever applies.**
 It was `catalog_extents` in `mm_mac` reaching `mm_hfsplus_catalog_find`

@@ -1009,7 +1009,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              dblclick_only=False, finder_drag_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
              other_volume=False, refuse_with=None, select_all=False,
-             folder_images=False):
+             folder_images=False, refuse_also=None):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2700,6 +2700,9 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.shot("image-selected", settle=6)
                 mac.shift_click(*other)
                 mac.shot("%s-selected-too" % refuse_with, settle=8)
+                if refuse_also == "disk":
+                    mac.shift_click(*IMAGE_DISK[system])
+                    mac.shot("disk-selected-too", settle=8)
 
             def after_named():
                 # The panel's box saying what the other item is, put away;
@@ -4351,6 +4354,10 @@ def photo_tag(args):
             tag += "-refuse" + args.desk_refuse
         if getattr(args, "folder_images", False):
             tag += "-images"
+        if getattr(args, "refuse_also", None):
+            tag += "-also" + args.refuse_also
+        if getattr(args, "junk_image", False):
+            tag += "-junk"
     if getattr(args, "drop_many", False) and not getattr(args, "drop_desktop",
                                                          False):
         tag += "-many"
@@ -4763,6 +4770,15 @@ def main():
                          "volumes.  Both rows are mounted, and each file "
                          "is checked on the host to be still on the "
                          "desktop of its own volume")
+    ap.add_argument("--refuse-also", choices=["disk"], default=None,
+                    help="with --desk-refuse folder: shift-click the disk "
+                         "as well, so one drag carries two refusals and the "
+                         "panel has to name both in ONE box at the end")
+    ap.add_argument("--junk-image", action="store_true",
+                    help="the image the run drags is a text file under the "
+                         "same name, so it is refused too and nothing loads; "
+                         "the log comes back empty, so read the "
+                         "-refused-by-name photograph")
     ap.add_argument("--folder-images", action="store_true",
                     help="with --desk-refuse folder: the folder holds an "
                          "image, a Read Me that is not one, and a folder "
@@ -5162,6 +5178,20 @@ def main():
                    [(images[0], "C Test.img"), (images[1], "D Test.img")])
         print("panel: %s holds %s with two more images in it"
               % (IMAGE_VOLUME, INNER_FOLDER))
+    if args.junk_image:
+        # A Test.img is a text file under the same name, so the image the
+        # run drags is refused by its bytes and the Finder lays the
+        # window out exactly as it does for the real one.
+        junk = os.path.join(work, "junk.txt")
+        with open(junk, "wb") as f:
+            f.write(b"Not a disk image either.\r" * 40)
+        hfs_run("hmount", imgvol)
+        try:
+            hfs_run("hdel", ":" + hfs_host_name(names[0]))
+            hfs_run("hcopy", "-r", junk, ":" + hfs_host_name(names[0]))
+        finally:
+            subprocess.run(["humount", imgvol], capture_output=True)
+        print("panel: %s on %s is a text file" % (names[0], IMAGE_VOLUME))
     if args.desk_refuse == "folder" and args.folder_images:
         # What a folder of images really holds: an image, a file that is
         # not one, and a folder with another image in it.  The panel has
@@ -5389,6 +5419,7 @@ def main():
                                    other_volume=args.desk_other_volume,
                                    refuse_with=args.desk_refuse,
                                    folder_images=args.folder_images,
+                                   refuse_also=args.refuse_also,
                                    select_all=bool(args.names)
                                    and len(images) >= 3,
                                    gallery_only=args.gallery,
@@ -5569,7 +5600,10 @@ def main():
         print("panel: the log has %d loaded, %d mount%s"
               % (len(loaded), len(mounts),
                  ("; " + ", ".join(steps)) if steps else ""))
-        if not lines:
+        # --junk-image loads nothing, so nothing opens the driver and an
+        # empty ring is what that looks like: the photograph of the one
+        # box (-refused-by-name) is the evidence for that run.
+        if not lines and not args.junk_image:
             raise SystemExit("panel: no log came back, so what the drop "
                              "did cannot be counted -- a run that loads "
                              "nothing leaves too little in the ring for "
@@ -5586,8 +5620,12 @@ def main():
                 "panel: the image and a folder holding two more were "
                 "dragged onto the panel, and the log has %d loaded where "
                 "all three had to be" % len(loaded))
+        if args.junk_image and loaded:
+            raise SystemExit("panel: every item dropped had to be refused, "
+                             "and the log has %d loaded" % len(loaded))
         if (args.desk_refuse in ("disk", "folder", "trash")
-                and not args.folder_images and len(loaded) != 1):
+                and not args.folder_images and not args.junk_image
+                and len(loaded) != 1):
             raise SystemExit(
                 "panel: the image and a %s were dragged onto the panel, "
                 "and the log has %d loaded where the image alone had to "

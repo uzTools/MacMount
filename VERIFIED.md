@@ -7736,3 +7736,20 @@ Read Me, and the folder still in the disk's root. With an EMPTY folder
 Folder” holds no disk image the panel can load. Nothing was loaded from
 it." Not run through the Drag Manager door, nor with a folder too big for
 the list, nor with a compressed image in a folder.
+
+## What a drop could not load is said once, at the end
+
+2026-10-23. On an emulated Plus, the panel's refusals during a drop now
+wait for its last item and come up in one box. System 6.0.8: a text file
+under an image's name, an empty folder and the disk, selected on the
+desktop and dragged together (`panel.py --drop-desktop --desk-refuse
+folder --refuse-also disk --junk-image`) — one box, "3 of the items
+dropped were not loaded: “MMTest”, “A Test.img”, “Z Folder”. Drag one
+onto the panel by itself to see why.", and after its OK an empty list
+and no second box. System 4.1, the same with a real image (`--refuse-also
+disk`): the image loaded and one box named the other two. 6.0.8 with the
+empty folder alone beside the image: one box, "“Z Folder” was not
+loaded. It is a folder…". `--drop-many` on 6.0.8: two rows, no box. A
+drop with nothing loaded leaves the driver's ring empty, so for the first
+run the photograph is the evidence and the count of zero is all the log
+says. Not run through the Drag Manager door.

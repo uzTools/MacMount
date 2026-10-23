@@ -564,6 +564,19 @@ typedef struct {
     Str63       walkName;
 
     /*
+     * What a drop could not load, kept until its last item has arrived
+     * so that it is said once, at the end, rather than in a box between
+     * every two files: how many, the reason the first one gave, and the
+     * names of as many as fit in a sentence.  Set by cdev_idle around
+     * the drop and read nowhere else.
+     */
+    Boolean     gather;
+    Boolean     gatherMore;      /* names that did not fit */
+    short       gatherBad;
+    Str255      gatherWhy;
+    Str255      gatherNames;
+
+    /*
      * The scratch, and the reason a row is 150 bytes rather than two
      * kilobytes: one capture at a time, belonging to whichever action is
      * running and to nothing afterwards.
@@ -3527,6 +3540,25 @@ static short drop_kind(short vRefNum, long dirID, ConstStr255Param name,
 }
 
 /*
+ * One item of a drop that was not loaded: counted, and named while the
+ * sentence it ends up in has room.  The caller puts the reason in
+ * gatherWhy first when this is the first.
+ */
+static void gather_refused(MMPanel *pan, const unsigned char *name)
+{
+    pan->gatherBad++;
+    if (pan->gatherNames[0] + name[0] > 140) {
+        pan->gatherMore = true;
+        return;
+    }
+    if (pan->gatherNames[0] != 0)
+        pcat(pan->gatherNames, ", ");
+    pcat(pan->gatherNames, "\xD2");
+    pcatp(pan->gatherNames, name);
+    pcat(pan->gatherNames, "\xD3");
+}
+
+/*
  * Load an image from a place, whoever named it.
  *
  * Split out of do_load so that a file DROPPED on the panel reaches the
@@ -3541,6 +3573,9 @@ static short drop_kind(short vRefNum, long dirID, ConstStr255Param name,
  * nothing.  An offer to expand is still made — it is a question about an
  * image, not a refusal.  True when the file is an image in the list
  * afterwards, whether or not this call put it there.
+ *
+ * While pan->gather is set the file was dropped, and its refusal is
+ * kept for the box at the end of the drop instead of said here.
  */
 static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
                          ConstStr255Param nm, Boolean quiet)
@@ -3597,7 +3632,8 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * without this the click did nothing for no reason.
          */
         pstop(image);
-        pcat(image, " Nothing was loaded.");
+        if (!pan->gather)
+            pcat(image, " Nothing was loaded.");
         /*
          * And the way out, for the one format that has one.  A DART
          * archive is refused for being compressed, which without this
@@ -3610,6 +3646,12 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
         if (hint[0] != '\0') {
             pcat(image, " ");
             pcat(image, hint);
+        }
+        if (pan->gather) {
+            if (pan->gatherBad == 0)
+                pcopy(pan->gatherWhy, image, 255);
+            gather_refused(pan, name);
+            return false;
         }
         say(pan, image);
         return false;
@@ -3641,7 +3683,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
         if (have != 0) {
             mm_mac_capture_close(&pan->cap);
             pan->sel = (short)(have - pan->row);
-            if (!quiet)
+            if (!quiet && !pan->gather)
                 say_c(pan, "That image is already loaded. "
                            "Its row is selected.");
             return true;
@@ -4832,9 +4874,14 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
          * order the user picked them up and loaded one at a time —
          * which is what makes a multiple drop the same thing as
          * several loads rather than a second way of loading.  A file
-         * that cannot be loaded refuses itself by name as it always
-         * did, and the ones behind it still arrive.
+         * that cannot be loaded does not stop the ones behind it, and
+         * what could not be loaded is said ONCE, after the last of
+         * them: one box, not one between every two files.
          */
+        pan->gather         = true;
+        pan->gatherMore     = false;
+        pan->gatherBad      = 0;
+        pan->gatherNames[0] = 0;
         while (fdrop_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
                              dropName)) {
             use_panel_font(dlg);
@@ -4884,9 +4931,9 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                         ? load_folder(pan, dropVol, folderID) : 0;
                     if (found > 0)
                         continue;
-                    pset(msg, "\xD2");                 /* a left quote  */
-                    pcatp(msg, dropName);
                     if (found < 0) {
+                        pset(msg, "\xD2");             /* a left quote  */
+                        pcatp(msg, dropName);
                         pcat(msg, "\xD3 did not all fit: the list is "
                                   "full. Unload images and drag it "
                                   "again.");
@@ -4894,16 +4941,44 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                         (void)fdrop_forget_drops((WindowPtr)dlg);
                         break;
                     }
-                    pcat(msg, kind == 2 ? "\xD3 is a disk, not a disk "
-                                          "image."
-                                        : "\xD3 holds no disk image "
-                                          "the panel can load.");
-                    pcat(msg, " Nothing was loaded from it.");
-                    say(pan, msg);
+                    if (pan->gatherBad == 0)
+                        pset(pan->gatherWhy,
+                             kind == 2 ? "It is a disk, not a disk image."
+                                       : "It is a folder holding no "
+                                         "disk image the panel can "
+                                         "load.");
+                    gather_refused(pan, dropName);
                     continue;
                 }
             }
             (void)load_file(pan, dropVol, dropDir, dropName, false);
+        }
+        pan->gather = false;
+        /*
+         * And what could not be loaded, now that nothing else is coming.
+         * One item is named with the reason it gave.  Several are
+         * counted and named, and the reasons are left to a drag of one
+         * of them alone, which is what gives one: a box of reasons
+         * would not fit the screen of a Macintosh Plus.
+         */
+        if (pan->gatherBad != 0) {
+            unsigned char *msg = pan->gatherWhy;
+
+            if (pan->gatherBad == 1) {
+                /* "<name> was not loaded. <why>", built in the names */
+                pcat(pan->gatherNames, " was not loaded. ");
+                pcatp(pan->gatherNames, pan->gatherWhy);
+                msg = pan->gatherNames;
+            } else {
+                pset(msg, "");
+                pcatnum(msg, (long)pan->gatherBad);
+                pcat(msg, " of the items dropped were not loaded: ");
+                pcatp(msg, pan->gatherNames);
+                pcat(msg, pan->gatherMore ? " and others." : ".");
+                pcat(msg, " Drag one onto the panel by itself to see "
+                          "why.");
+            }
+            say(pan, msg);
         }
         if (dropped)
             refresh(pan, dlg, numItems);

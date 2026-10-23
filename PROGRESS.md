@@ -5397,3 +5397,17 @@ that. A disk is still named and refused. The walk's state is in the
 panel's storage, not on the stack (decision 42). It cost the margin
 546 bytes, and `say` giving up its two string literals gave back 1333
 (`OPEN_ITEMS.md` §2.32). `panel.py --folder-images` is the run.
+
+## M126 — a drop's refusals in one box, at the end
+
+At the maintainer's word: a drag of several items no longer stops for a
+box between every two files. What could not be loaded — a file that is
+not an image or is refused by name, a disk, a folder with no image in it
+— is kept in the panel's storage while the drop is taken and said once
+after its last item. One item gets its name and its reason; several are
+counted and named, as many as fit, with "Drag one onto the panel by
+itself to see why." A duplicate in a drop selects its row and says
+nothing. Standard File's Load is unchanged. The list filling up, an
+offer to expand, and a file that loaded but could not be locked still
+say so when they happen. 313 bytes of the margin. `panel.py
+--refuse-also disk` and `--junk-image` are the runs.
