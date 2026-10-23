@@ -73,6 +73,7 @@ from hfsvol import (make_volume, make_fragmented_volume,   # noqa: E402
                     extents_overflow, file_runs, folder_listing,
                     add_file, add_folder, fd_location, finder_flags,
                     read_file)
+from hfsvol import run as hfs_run, host_name as hfs_host_name  # noqa: E402
 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import guard                                                # noqa: E402
@@ -1007,7 +1008,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              ring_grab=None, expand_only=False,
              dblclick_only=False, finder_drag_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
-             other_volume=False, refuse_with=None, select_all=False):
+             other_volume=False, refuse_with=None, select_all=False,
+             folder_images=False):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2709,6 +2711,14 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 mac.click(*DESK_EMPTY[system])
                 mac.shot("deselected", settle=4.0)
 
+            def after_folder():
+                # A folder holding images is not refused, so there is no
+                # box: only long enough for every image in it to load, and
+                # the photograph has to show three rows.
+                mac.shot("folder-loaded", settle=12.0, park=False)
+                mac.click(*DESK_EMPTY[system])
+                mac.shot("deselected", settle=4.0)
+
             def after_refusal():
                 # Long enough for any null event to count a drop in, and
                 # the photograph has to show an EMPTY list and both icons
@@ -2751,7 +2761,8 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                             ("apple", apple_menu), ("panel", control_panel),
                             ("select", select_with_other),
                             ("drop", desk_drop),
-                            ("after", after_named
+                            ("after", after_folder if folder_images
+                             else after_named
                              if refuse_with in ("disk", "folder")
                              else after_refusal),
                             ("log", log_app)]
@@ -4338,6 +4349,8 @@ def photo_tag(args):
             tag += "-twovol"
         if getattr(args, "desk_refuse", None):
             tag += "-refuse" + args.desk_refuse
+        if getattr(args, "folder_images", False):
+            tag += "-images"
     if getattr(args, "drop_many", False) and not getattr(args, "drop_desktop",
                                                          False):
         tag += "-many"
@@ -4750,6 +4763,11 @@ def main():
                          "volumes.  Both rows are mounted, and each file "
                          "is checked on the host to be still on the "
                          "desktop of its own volume")
+    ap.add_argument("--folder-images", action="store_true",
+                    help="with --desk-refuse folder: the folder holds an "
+                         "image, a Read Me that is not one, and a folder "
+                         "with another image in it.  All three images must "
+                         "load, and the panel say nothing")
     ap.add_argument("--desk-refuse", choices=["disk", "trash", "folder",
                                               "mfs"],
                     default=None,
@@ -5130,7 +5148,8 @@ def main():
                              "be descended through" % depth)
     else:
         # Twice over for --in-folder: the folder holds a copy of each.
-        want_kb = (sum(sizes_kb) + extra_kb) * (4 if args.in_folder else 2)
+        want_kb = (sum(sizes_kb) + extra_kb) * (
+            4 if (args.in_folder or args.folder_images) else 2)
         make_volume(imgvol, max(2048, want_kb), IMAGE_VOLUME, on_volume)
 
     # And the second window's contents, which are two more images inside
@@ -5143,7 +5162,28 @@ def main():
                    [(images[0], "C Test.img"), (images[1], "D Test.img")])
         print("panel: %s holds %s with two more images in it"
               % (IMAGE_VOLUME, INNER_FOLDER))
-    if args.desk_refuse == "folder":
+    if args.desk_refuse == "folder" and args.folder_images:
+        # What a folder of images really holds: an image, a file that is
+        # not one, and a folder with another image in it.  The panel has
+        # to load both images and say nothing about the Read Me.
+        readme = os.path.join(work, "Read Me.txt")
+        with open(readme, "wb") as f:
+            f.write(b"Not a disk image.\r" * 40)
+        add_folder(imgvol, REFUSE_FOLDER,
+                   [(images[0], "C Test.img"), (readme, "Read Me")])
+        hfs_run("hmount", imgvol)
+        try:
+            inner = ":%s:%s" % (hfs_host_name(REFUSE_FOLDER),
+                                hfs_host_name(INNER_FOLDER))
+            hfs_run("hmkdir", inner)
+            hfs_run("hcopy", "-r", images[1],
+                    inner + ":" + hfs_host_name("D Test.img"))
+        finally:
+            subprocess.run(["humount", imgvol], capture_output=True)
+        print("panel: %s holds %s, holding C Test.img, Read Me and %s "
+              "with D Test.img in it"
+              % (IMAGE_VOLUME, REFUSE_FOLDER, INNER_FOLDER))
+    elif args.desk_refuse == "folder":
         add_folder(imgvol, REFUSE_FOLDER, [])
         print("panel: %s holds an empty folder, %s"
               % (IMAGE_VOLUME, REFUSE_FOLDER))
@@ -5348,6 +5388,7 @@ def main():
                                    desktop_only=args.drop_desktop,
                                    other_volume=args.desk_other_volume,
                                    refuse_with=args.desk_refuse,
+                                   folder_images=args.folder_images,
                                    select_all=bool(args.names)
                                    and len(images) >= 3,
                                    gallery_only=args.gallery,
@@ -5540,7 +5581,13 @@ def main():
                 "image was dragged onto the panel, and the panel LOADED "
                 "something: the drop had to be refused whole"
                 % args.desk_refuse)
-        if args.desk_refuse in ("disk", "folder", "trash") and len(loaded) != 1:
+        if args.folder_images and len(loaded) != 3:
+            raise SystemExit(
+                "panel: the image and a folder holding two more were "
+                "dragged onto the panel, and the log has %d loaded where "
+                "all three had to be" % len(loaded))
+        if (args.desk_refuse in ("disk", "folder", "trash")
+                and not args.folder_images and len(loaded) != 1):
             raise SystemExit(
                 "panel: the image and a %s were dragged onto the panel, "
                 "and the log has %d loaded where the image alone had to "

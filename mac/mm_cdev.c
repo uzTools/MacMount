@@ -289,6 +289,9 @@
  */
 #define MM_PANEL_MAX_IMAGES  MM_MAX_IMAGES
 
+/* How many folders deep a dropped folder is searched for images. */
+#define MM_WALK_DEPTH  8
+
 /*
  * And it must be the number the driver keeps a slot for, because the
  * driver clamps what it stores to its own constant: a panel that could
@@ -548,6 +551,17 @@ typedef struct {
     long        spikeLast;
 #endif
     MMRow       row[MM_PANEL_MAX_IMAGES];
+
+    /*
+     * A dropped folder's walk: the directory being listed at each depth,
+     * how far into it the walk has got, and the call that lists it.  In
+     * here and not on the stack, because the walk calls load_file — the
+     * deepest thing this panel does — from inside itself (decision 42).
+     */
+    long        walkDir[MM_WALK_DEPTH];
+    short       walkIdx[MM_WALK_DEPTH];
+    CInfoPBRec  walkPB;
+    Str63       walkName;
 
     /*
      * The scratch, and the reason a row is 150 bytes rather than two
@@ -1201,11 +1215,17 @@ static void say(MMPanel *pan, const unsigned char *message)
 {
     Str255  path;
     GrafPtr save;
+    /*
+     * The empty string on the stack, not a literal: two references from
+     * here to the string constants after the core's last function were
+     * the longest span in this code resource (OPEN_ITEMS.md §2.32).
+     */
+    unsigned char none = 0;
 
     say_path(pan, path);
 
     GetPort(&save);
-    ParamText(message, path, (ConstStr255Param)"\p", (ConstStr255Param)"\p");
+    ParamText(message, path, &none, &none);
     (void)Alert(kMMSayAlert, (ModalFilterUPP)0);
     SetPort(save);
 }
@@ -3480,9 +3500,11 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
  * What a dropped item is: 0 a file (or anything the File Manager will not
  * say otherwise of -- load_file decides), 1 a folder, 2 a disk.  A disk
  * arrives as its volume, directory 1 and its name, which is how an
- * FSSpec names a volume's root; a folder by the catalog's own word.
+ * FSSpec names a volume's root; a folder by the catalog's own word, and
+ * *folderID is then the directory it is.
  */
-static short drop_kind(short vRefNum, long dirID, ConstStr255Param name)
+static short drop_kind(short vRefNum, long dirID, ConstStr255Param name,
+                       long *folderID)
 {
     CInfoPBRec ci;
     Str63      nm;
@@ -3497,8 +3519,10 @@ static short drop_kind(short vRefNum, long dirID, ConstStr255Param name)
     ci.hFileInfo.ioVRefNum = vRefNum;
     ci.hFileInfo.ioDirID   = dirID;
     if (PBGetCatInfoSync(&ci) == noErr
-        && (ci.hFileInfo.ioFlAttrib & 0x10) != 0)
+        && (ci.hFileInfo.ioFlAttrib & 0x10) != 0) {
+        *folderID = ci.dirInfo.ioDrDirID;
         return 1;
+    }
     return 0;
 }
 
@@ -3510,9 +3534,16 @@ static short drop_kind(short vRefNum, long dirID, ConstStr255Param name)
  * either has to say — a volume, a directory and a name — so there is one
  * loading path and not two, and everything the panel does with a loaded
  * image is written once.
+ *
+ * QUIET is a file found inside a dropped folder, which the user did not
+ * name: a folder of images holds Read Me files and a rip's track files
+ * too, so such a file that is refused, or already in the list, says
+ * nothing.  An offer to expand is still made — it is a question about an
+ * image, not a refusal.  True when the file is an image in the list
+ * afterwards, whether or not this call put it there.
  */
-static void load_file(MMPanel *pan, short vRefNum, long dirID,
-                      ConstStr255Param nm)
+static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
+                         ConstStr255Param nm, Boolean quiet)
 {
     MMStatus    status;
     MMRow      *r;
@@ -3531,7 +3562,7 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
     Boolean     inRam    = false;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
-        return;
+        return false;
 
     pcopy(name, nm, (unsigned char)(sizeof name - 1));
 
@@ -3551,13 +3582,15 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
             /* A volume in memory is already mounted and already has its
                row: there is no file for this loop to go and capture. */
             if (inRam)
-                return;
+                return true;
             expanded = true;
             continue;
         }
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */
         mm_mac_capture_close(&pan->cap);
+        if (quiet)
+            return false;
         /*
          * Refused BY NAME, which is the whole point of having names for
          * them, and said out loud: nothing appears in the list, so
@@ -3579,7 +3612,7 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
             pcat(image, hint);
         }
         say(pan, image);
-        return;
+        return false;
     }
 
     /*
@@ -3608,9 +3641,10 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
         if (have != 0) {
             mm_mac_capture_close(&pan->cap);
             pan->sel = (short)(have - pan->row);
-            say_c(pan, "That image is already loaded. "
-                       "Its row is selected.");
-            return;
+            if (!quiet)
+                say_c(pan, "That image is already loaded. "
+                           "Its row is selected.");
+            return true;
         }
     }
 
@@ -3618,7 +3652,7 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
     if (r == 0) {                       /* the button is off; belt and braces */
         mm_mac_capture_close(&pan->cap);
         say_c(pan, "No room for another image. Unload one first.");
-        return;
+        return false;
     }
 
     r->vRefNum = vRefNum;
@@ -3711,6 +3745,65 @@ static void load_file(MMPanel *pan, short vRefNum, long dirID,
      */
     if (expanded)
         do_mount(pan, pan->sel);
+    return true;
+}
+
+/*
+ * The images in a dropped folder, and in the folders inside it.
+ *
+ * Every file is offered to load_file quietly, in the catalog's order —
+ * the order the Finder lists a window by name — and nothing is decided
+ * by name or type: a file is an image because its bytes say so.  A file
+ * the Finder does not show is left alone, since the user cannot know it
+ * was in the drag.  A file already in the list is passed over by number
+ * before it is opened, so a folder holding a mounted image does not
+ * re-read it (MACOS-NOTES.md, on re-reading an image whose volume is
+ * mounted).
+ *
+ * Returns how many of its files are images in the list afterwards, or -1
+ * when the list filled up with files still to look at.
+ */
+static short load_folder(MMPanel *pan, short vRefNum, long dirID)
+{
+    CInfoPBRec *ci    = &pan->walkPB;
+    short       depth = 0;
+    short       found = 0;
+
+    pan->walkDir[0] = dirID;
+    pan->walkIdx[0] = 0;
+    while (depth >= 0) {
+        ci->hFileInfo.ioCompletion = 0;
+        ci->hFileInfo.ioNamePtr    = pan->walkName;
+        ci->hFileInfo.ioVRefNum    = vRefNum;
+        ci->hFileInfo.ioFDirIndex  = ++pan->walkIdx[depth];
+        ci->hFileInfo.ioDirID      = pan->walkDir[depth];
+        if (PBGetCatInfoSync(ci) != noErr) {
+            depth--;                    /* this folder is done */
+            continue;
+        }
+        if ((ci->hFileInfo.ioFlAttrib & 0x10) != 0) {
+            if (depth + 1 < MM_WALK_DEPTH) {
+                depth++;
+                pan->walkDir[depth] = ci->dirInfo.ioDrDirID;
+                pan->walkIdx[depth] = 0;
+            }
+            continue;
+        }
+        if ((ci->hFileInfo.ioFlFndrInfo.fdFlags & 0x4000) != 0)
+            continue;                   /* invisible */
+        if (row_already_holding(pan, vRefNum,
+                                (uint32_t)ci->hFileInfo.ioDirID,
+                                pan->walkName) != 0) {
+            found++;
+            continue;
+        }
+        if (pan->nRows >= MM_PANEL_MAX_IMAGES)
+            return -1;
+        if (load_file(pan, vRefNum, pan->walkDir[depth], pan->walkName,
+                      true))
+            found++;
+    }
+    return found;
 }
 
 
@@ -3749,7 +3842,7 @@ static void do_load(MMPanel *pan)
      * System 6, which is not a volume reference number: it stands for a
      * volume and a directory together, and is used with ioDirID zero.
      */
-    load_file(pan, reply.vRefNum, 0L, reply.fName);
+    (void)load_file(pan, reply.vRefNum, 0L, reply.fName, false);
 }
 
 /*
@@ -4772,29 +4865,45 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                 break;
             }
             /*
-             * A FOLDER or a DISK dragged in with the images.  The drag
-             * library hands over everything the Finder was carrying, as
-             * the Drag Manager always has; this panel loads image files,
-             * so anything else is refused here by what it is, and the
-             * files dragged with it still load.
+             * A FOLDER is the images in it, and in the folders inside
+             * it.  A DISK dragged in with the images is refused by what
+             * it is, and the files dragged with it still load.  A folder
+             * that gave nothing says so, once, since none of its files
+             * did.
              */
             {
-                short kind = drop_kind(dropVol, dropDir, dropName);
+                long  folderID = 0;
+                short kind = drop_kind(dropVol, dropDir, dropName,
+                                       &folderID);
+                short found;
 
                 if (kind != 0) {
                     Str255 msg;
 
+                    found = kind == 1
+                        ? load_folder(pan, dropVol, folderID) : 0;
+                    if (found > 0)
+                        continue;
                     pset(msg, "\xD2");                 /* a left quote  */
                     pcatp(msg, dropName);
-                    pcat(msg, kind == 2 ? "\xD3 is a disk"
-                                        : "\xD3 is a folder");
-                    pcat(msg, ", not a disk image. Nothing was loaded "
-                              "from it.");
+                    if (found < 0) {
+                        pcat(msg, "\xD3 did not all fit: the list is "
+                                  "full. Unload images and drag it "
+                                  "again.");
+                        say(pan, msg);
+                        (void)fdrop_forget_drops((WindowPtr)dlg);
+                        break;
+                    }
+                    pcat(msg, kind == 2 ? "\xD3 is a disk, not a disk "
+                                          "image."
+                                        : "\xD3 holds no disk image "
+                                          "the panel can load.");
+                    pcat(msg, " Nothing was loaded from it.");
                     say(pan, msg);
                     continue;
                 }
             }
-            load_file(pan, dropVol, dropDir, dropName);
+            (void)load_file(pan, dropVol, dropDir, dropName, false);
         }
         if (dropped)
             refresh(pan, dlg, numItems);

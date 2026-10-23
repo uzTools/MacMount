@@ -31,9 +31,10 @@ take a drag through the system's own Drag Manager, as before.
 
   It works under MultiFinder as well as under the Finder alone.
 
-  A folder or a disk dragged together with images is named and
-  refused -- "Z Folder" is a folder, not a disk image -- and the images
-  dragged with it still load. The Trash in a drag is left out.
+  A folder dragged onto the panel loads the images in it, and in the
+  folders inside it; the other files in it are passed over without a
+  word. A disk is named and refused, and the images dragged with it
+  still load. The Trash in a drag is left out.
 
 One stop is known and not yet explained: System 6.0.8 under MultiFinder
 with 512 KB has stopped when an image dragged onto MacMount-dragging.bin

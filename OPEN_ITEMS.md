@@ -616,6 +616,14 @@ more than one shared suffix, and an inline name copy 20 more than the
 `pcopy` call it replaced.  Where `drop_kind` sits in the file made no
 difference.
 
+*And later the same day, after a dropped folder came to load the images
+in it:* **1535 left**, both panels.  The walk alone took the margin to
+202, because the binding span ran from `say` forwards over all of it.
+What gave it back is the lever named in the next paragraph: `say` passes
+`ParamText` an empty string on its own stack rather than two `"\p"`
+literals, so it names nothing in the rodata at all.  The longest span is
+now `catalog_extents` reaching `mm_hfsplus_catalog_find` again, 31232.
+
 **AND THE LONGEST SPAN HAS MOVED, which changes which lever applies.**
 It was `catalog_extents` in `mm_mac` reaching `mm_hfsplus_catalog_find`
 in the core's tail; that is now THIRD at 31046, with 1721 to spare.

@@ -5382,3 +5382,18 @@ keeps no such folder (measured), so there the Trash is left out and the
 rest arrives; on MFS the Trash is a container like a folder and arrives
 as its files. MacMount's panel needed no change: an image dragged with
 the Trash now loads.
+
+## M125 — a dropped folder is the images in it
+
+At the maintainer's word: a folder dragged onto the panel is no longer
+refused. Its files, and those of the folders inside it to eight deep,
+are each offered to the one loading path in catalog order, quietly — a
+file that is not an image, or is refused, or is already in the list,
+says nothing, because the user did not name it. An offer to expand a
+compressed image is still made. Invisible files are left alone, and a
+file already in a row is passed over by number before it is opened. A
+folder that gives nothing says so once; one that fills the list says
+that. A disk is still named and refused. The walk's state is in the
+panel's storage, not on the stack (decision 42). It cost the margin
+546 bytes, and `say` giving up its two string literals gave back 1333
+(`OPEN_ITEMS.md` §2.32). `panel.py --folder-images` is the run.

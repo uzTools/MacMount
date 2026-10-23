@@ -7722,3 +7722,17 @@ the entry on the Trash.
 icons still on the desktop, mounted); 6.0.8 `--drop-desktop --desk-refuse
 folder` (the image loaded, the folder refused and left in place). All
 four passed. `ci.sh` green; the panel's addressing margin is 748 bytes.
+
+## A folder dragged onto the panel loads the images in it
+
+2026-10-23. On an emulated Plus under System 6.0.8 and 4.1, an image
+and a folder were selected on the desktop and dragged onto the panel
+together. The folder held an image, a text file called Read Me and a
+folder holding a second image (`panel.py --drop-desktop --desk-refuse
+folder --folder-images`): `loaded 3` in the log, three rows on the
+screen — the one inside the inner folder among them — no box about the
+Read Me, and the folder still in the disk's root. With an EMPTY folder
+(`--desk-refuse folder`, 6.0.8) the image loaded and one box said "“Z
+Folder” holds no disk image the panel can load. Nothing was loaded from
+it." Not run through the Drag Manager door, nor with a folder too big for
+the list, nor with a compressed image in a folder.
