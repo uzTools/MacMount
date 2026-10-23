@@ -19,7 +19,7 @@ SECTIONS
     .text : {
         *(.text.drvrheader)
         *(.text.patch)
-        *mm_drag.o(.text .text.* .rodata .rodata.*)
+        *fdrop.o(.text .text.* .rodata .rodata.*)
         *(.text .text.* .rodata .rodata.*)
     }
 

@@ -22,7 +22,7 @@ own. What follows is kept as the record of what was built, not as a
 plan.
 
 Dragging a file onto the panel works on System 7.5.3, Mac OS 8.1 and
-9.2.2 because those systems have a Drag Manager and `dragdrop/mm_drag.c`
+9.2.2 because those systems have a Drag Manager and `dragdrop/fdrop.c`
 registers a receiver with it. On **System 7.0.1 and 7.1 without Apple's
 Drag and Drop extension** it does not, since M73: the sender that patches
 two traps was simplified down to the two Finders that agree with each
@@ -106,7 +106,7 @@ the deleted code was.
 - **The panel's own window has to be skipped explicitly.** Under System 6
   it is a desk accessory's, window kind negative, and the kind test skips
   it already; under System 7 the Finder hosts it and the kind is the
-  Finder's business, so `MMD_WIN` is compared instead.
+  Finder's business, so `FDROP_WIN` is compared instead.
 
 - **The window must be paired with the folder it shows, and on System 7
   that is unsolved.** The ring of folders the Finder has asked the File
@@ -142,7 +142,7 @@ work found stale on 7.0.1 while a patch held the machine.
 
 *Cost, measured:* the sender was 9,694 bytes of a 50,486-byte cdev before
 M73; today it is **4,438** of 71,212, which is `MacMount.cdev` against
-`MacMount-nodrag.cdev`, and the whole of `mm_drag.c` plus its assembly
+`MacMount-nodrag.cdev`, and the whole of `fdrop.c` plus its assembly
 half is 7,308 bytes of text.
 
 **WHAT A REBUILD SPENDS IS NOT SYSTEM HEAP, and this entry said it was.**
@@ -157,10 +157,10 @@ block. **Shrinking the panel buys no mounts; shrinking the driver does**
 — so the budget a rebuild is measured against is the cdev's addressing
 margin (MacMount's `OPEN_ITEMS.md` §2.32), not decision 34's heap.
 
-*What it DOES spend is somebody else's stack.* `mmd_track` runs inside a
+*What it DOES spend is somebody else's stack.* `fdrop_track` runs inside a
 trap patch, so its 912-byte frame plus `folder_of`'s 388 — about 1332
 bytes a press — come off the Finder's stack mid-press, which is not the
-stack decision 42 measured. `MM_DRAG_STK` in `dragdrop/mm_drag.c` is the
+stack decision 42 measured. `FDROP_STK` in `dragdrop/fdrop.c` is the
 instrument and it has now run: about **31 KB** under the Finder at a
 press on System 4.1 and 6.0.8 alike, so the sender costs four per cent of
 what is there (`VERIFIED.md`, the Finder's stack under the drag sender).

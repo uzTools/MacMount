@@ -50,7 +50,7 @@ not boot in 1 MB.
 The 7.5 tier is driven by the mouse as well as by the probe, and it is
 the only Plus tier with a **Drag Manager**: `Gestalt('drag')` is absent on
 6.0.8 and 7.0.1 and present here, on the same machine, so the two doors
-in `dragdrop/mm_drag.c` are chosen by asking rather than by version — with the
+in `dragdrop/fdrop.c` are chosen by asking rather than by version — with the
 answer changing and nothing else changing with it. Its coordinates are
 its own: a stock 7.5.3 has forty-three control panels, so `panel.py`
 finds MacMount by typing its name rather than by a coordinate, and a
@@ -2641,7 +2641,7 @@ image, so a run that closed it first would ask a much weaker question.
 that reaches the panel's loading path without Standard File, and the only
 gesture in it is the drag: no click on an icon before it, so the offset
 that finds an icon in the Finder's heap has nothing but the press to go
-on. The panel built `MAC_DEFS=-DMM_DRAG_DIAG`, so the offset and the
+on. The panel built `MAC_DEFS=-DFDROP_DIAG`, so the offset and the
 route are read from the log rather than inferred from the screen.
 
 | | System 4.1, 1 MB | System 6.0.8, 1 MB | System 7.0.1, 4 MB |
@@ -2699,7 +2699,7 @@ or the sender takes that drag too.
 ### The same drag on a machine that has been shut down once
 
 `panel.py --placed`, System 6.0.8 at 1 MB and System 7.0.1 at 4 MB, the
-panel built `MAC_DEFS=-DMM_DRAG_DIAG`. Two boots: the first places both
+panel built `MAC_DEFS=-DFDROP_DIAG`. Two boots: the first places both
 icons and shuts the machine down, which is when a Finder writes
 `fdLocation` back, and the second drags one of them with the catalog
 finally saying where they are. Every other drag run here — every one
@@ -2735,7 +2735,7 @@ cannot both be met once positions exist — at −86 the values are exactly
 what the catalog says and nothing is under the pointer, at −82 something
 is under the pointer and the values are 28,16 away from the catalog, and
 with every item in the window placed there is none left to carry the
-offset. `MMD_OFF` keeps whatever the idle calibration settled on (−98,
+offset. `FDROP_OFF` keeps whatever the idle calibration settled on (−98,
 the Control Panels folder impostor) and the drag is refused.
 
 The still press is in the run for a reason: a System 7 Finder dragging an
@@ -2769,7 +2769,7 @@ The last two rows are the ones with teeth. On 7.0.1 no drag had ever been
 answered by the catalog route, and the press that answers is inside a
 rectangle the machine's own measurement moved.
 
-**Then the same two runs on the SHIPPING build**, no `MM_DRAG_DIAG`
+**Then the same two runs on the SHIPPING build**, no `FDROP_DIAG`
 anywhere in it, because what a diagnostic build proves is what a
 diagnostic build does: the image loads on both, and on 6.0.8 that is the
 1 MB floor with the panel 816 bytes bigger than it was.
@@ -2797,7 +2797,7 @@ every selector the patch saw reading 9 and 8 and nothing else — in
 *A correction to the first version of this section.* It said neither
 press reached `file_at`, which is true, and gave the pairing as the
 reason, which is not: a CLICK never reaches `file_at` on any machine,
-because `mmd_track` returns early when `StillDown()` is false and only
+because `fdrop_track` returns early when `StillDown()` is false and only
 records the press for the idle calibration. The pairing failure is the
 IDLE walk's, and that is where it was instrumented.
 
@@ -2896,7 +2896,7 @@ nothing else changed. The same gesture and none of the same code.
 **7.5.3 refused every drag until this run, and what it found was ours.**
 An `HFSFlavor` ends in a `Str63` and the Finder sends only as much of the
 name as the name has: `A Test.img` arrives as **28 bytes** where the
-structure measures 80, and `dragdrop/mm_drag.c` required `sizeof`. Mac OS 8.1
+structure measures 80, and `dragdrop/fdrop.c` required `sizeof`. Mac OS 8.1
 sends the whole structure, which is why the check passed there and the
 defect reached exactly one system.
 
@@ -2905,7 +2905,7 @@ Everything else said the door was open, which is what made it expensive:
 handler called **5915** times as the pointer crossed the window, and the
 drop delivered to the receive handler — and the visible result was an
 icon flying back, which is what a Finder that never sent a drag looks
-like too. Measured with `MM_DRAG_DIAG`, which now carries four words
+like too. Measured with `FDROP_DIAG`, which now carries four words
 about the system's door beside the sender's twenty-four (`MACOS-NOTES.md`).
 
 *The highlight is no longer the thing no photograph shows.* `panel.py`
@@ -3001,7 +3001,7 @@ is part of it, would bring the others too — and the photograph after that
 step says which files arrived, by name.
 
 *The `selok` row is read from the log rather than from the screen*, with
-the panel built `MAC_DEFS=-DMM_DRAG_DIAG`, and it is the M62 row. Before that
+the panel built `MAC_DEFS=-DFDROP_DIAG`, and it is the M62 row. Before that
 work the same runs went `selok 1` and then `selok 0` within a second, and
 what followed was not cosmetic: on System 6.0.8 a two-file gesture carried
 one file, and in another run the offset calibration restarted, settled on
@@ -3118,7 +3118,7 @@ a selection cannot span the desktop and a window (`--drop-desktop
 
 *What no run here exercises:* a drag released within one pass of
 crossing the panel's edge, where the two ends of the decision can
-disagree (`mmd_idle` takes no drop, and with the target ours the offset
+disagree (`fdrop_idle` takes no drop, and with the target ours the offset
 is cleared, so the Finder puts the icons back); a desktop file on an MFS
 volume, refused by design; and a selection larger than the list can
 hold, refused whole. Nothing here has run on real hardware. (A desktop
@@ -3217,10 +3217,10 @@ round the same day -- the full set on 4.3, 6.0, 6.0.3, 6.0.4 and 6.0.7,
 MultiFinder on those five, all eight at 512 KB, the names, two-volume and
 refusal runs on 4.3, 6.0.3 and 6.0.5, and the refusals under MultiFinder
 -- drove the shipped `dist/MacMount-dragging.bin` (0.7.0) copied aside,
-and `MM_DRAG_DIAG` only for the refusals; its evidence is in
+and `FDROP_DIAG` only for the refusals; its evidence is in
 `.tmp/tests4-evidence/<run>/`. The third round (2026-10-20/21) filled
 the cells left empty, ran MultiFinder at 512 KB and the MFS refusal, the
-same shipped panel and `MM_DRAG_DIAG` for refusals and the 6.0.8 crash;
+same shipped panel and `FDROP_DIAG` for refusals and the 6.0.8 crash;
 `.tmp/tests5-evidence/<run>/`.
 
 **The Finders the survey read and nobody had run** (`dragdrop/NOTES.md`,
@@ -3268,7 +3268,7 @@ That is a harness click, not the sender, and `panel.py` now fails a drop
 run whose log holds no `mount`.
 
 **A refused drop under MultiFinder**, the diagnostic build
-(`MM_DRAG_DIAG`), 1 MB, the panel in the DA Handler's layer:
+(`FDROP_DIAG`), 1 MB, the panel in the DA Handler's layer:
 
 | | 4.2, MultiFinder 1.0 | 4.3, 1.0 | 6.0 | 6.0.2 | 6.0.3 | 6.0.4 | 6.0.5 | 6.0.7 | 6.0.8 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -4764,9 +4764,9 @@ eight-slot block is that plus 12240, so 96 rows ask for 23678 bytes and
 still get them. **So the driver's block is not what limits the list**,
 and the number should be chosen from the other three places a row is
 spent: ~150 bytes of panel storage (application heap), 50 bytes of code
-resource (`mm_drag.S`'s drop queue, inside the cdev), and **12 bytes of
+resource (`fdrop.S`'s drop queue, inside the cdev), and **12 bytes of
 the panel's borrowed STACK** through `mark[]` and `carry[]` in
-`mm_drag.c`. The last is the one decision 42 is about — 96 rows would
+`fdrop.c`. The last is the one decision 42 is about — 96 rows would
 take ~1160 bytes of the 3639 a System 7.0.1 panel has before the
 Finder's heap, and overspending it does not fail, it corrupts.
 
@@ -6593,16 +6593,16 @@ would have to be photographed to tell.
 
 ## The Finder's stack, under the drag sender, on two tiers
 
-The one stack in this program nothing had measured. `mmd_track` runs
+The one stack in this program nothing had measured. `fdrop_track` runs
 inside a trap patch, so what it spends is whoever's stack was current
 when the Finder called `_FindWindow` — the Finder's own, in the middle
 of handling a press. `MM_STK_PROBE` cannot ask about it, because it asks
-about the panel's; `MM_DRAG_STK` in `dragdrop/mm_drag.c` is what does, and
+about the panel's; `FDROP_STK` in `dragdrop/fdrop.c` is what does, and
 this is its first run.
 
 `panel.py --drop`, which drags an image out of a Finder window onto the
 panel and then mounts the row the drag made. Built
-`MAC_DEFS="-DMM_DRAG_DIAG -DMM_DRAG_STK"`; the words come back through
+`MAC_DEFS="-DFDROP_DIAG -DFDROP_STK"`; the words come back through
 MMLog as `dg16`/`dg17` (room at the press) and `dg18`/`dg19` (the
 low-water mark across the session). Both high words stayed 0, so both
 figures are under 65536 and the low words are the whole number.
@@ -6618,7 +6618,7 @@ same path, two Finders seven years apart. The drag loaded and mounted on
 both, so this is a measurement of the path that works and not of one
 that refused early.
 
-*What it settles.* A press costs about 1332 bytes counting `mmd_track`'s
+*What it settles.* A press costs about 1332 bytes counting `fdrop_track`'s
 912-byte frame from its entry, against roughly 31 KB of headroom —
 **four per cent**. So `mark[]` and `carry[]` stay where they are: moving
 them into the blob would have spent about 292 of the 1036 bytes of
@@ -6645,7 +6645,7 @@ pairing and the sweeps** (`dragdrop/NOTES.md`, the Finder's records).
 The probe moved with the code: the low-water mark is now taken in
 `cat_entry`, the parameter block under `resolve_drag` that every File
 Manager question on the drag path goes through, where it used to be
-`folder_of`. `MM_DRAG_DIAG -DMM_DRAG_STK`, and every run loaded and
+`folder_of`. `FDROP_DIAG -DFDROP_STK`, and every run loaded and
 mounted:
 
 | run | room at `resolve_drag`, 4.1 | low water, 4.1 | room, 6.0.8 | low water, 6.0.8 |
@@ -6660,8 +6660,8 @@ is the same. Neither figure counts what the File Manager spends below
 PBGetCatInfo, which no probe of ours can see, and neither did the ones
 above.
 
-*And it retires the question `mm_drag.h` was holding open.* That comment
-said a longer list wanted this measurement first: `MMD_MAX_DROPS` at 24
+*And it retires the question `fdrop.h` was holding open.* That comment
+said a longer list wanted this measurement first: `FDROP_MAX_DROPS` at 24
 costs 292 bytes of a 31 KB budget, so the list is not stack-bound and a
 longer one would not be either. What bounds it is the panel, not the
 drag.
@@ -7139,13 +7139,13 @@ and the step did not say which one it meant.
 *LC475, System 7.6.1, 2026-09-28.*
 
 The panel installed was `MacMount.bin`, the build compiled
-`-DMM_DRAG_SENDER=0`, and **dragging image files onto its window works.**
+`-DFDROP_SENDER=0`, and **dragging image files onto its window works.**
 
 **This is the expected result and it does not distinguish the builds.**
-`mmd_install` asks `mmd_have_drag_manager()` first and, where the answer
+`fdrop_install` asks `fdrop_have_drag_manager()` first and, where the answer
 is yes, installs `InstallTrackingHandler` / `InstallReceiveHandler` and
 returns before `patch_install()` — which is the only thing
-`MM_DRAG_SENDER` gates. The receiver is in both builds; 7.6.1 has a real
+`FDROP_SENDER` gates. The receiver is in both builds; 7.6.1 has a real
 Drag Manager. So on this machine the two panels are byte-different and
 behaviourally identical on this axis, and a run here can never say
 whether the sender is needed.
@@ -7153,7 +7153,7 @@ whether the sender is needed.
 **What can say is Session 2**, on the Plus under System 6.0.8, where
 `Gestalt('drag')` fails and the sender is the whole of the mechanism.
 That has never run on hardware. Until it does, "dragging works" is a
-statement about the Drag Manager and not about `dragdrop/mm_drag.c`'s
+statement about the Drag Manager and not about `dragdrop/fdrop.c`'s
 trap-patching half.
 
 ## The LC475 mounts, unmounts, and asks before the Trash takes a volume
@@ -7564,7 +7564,7 @@ are `dragdrop/NOTES.md`, the entry on the System 3 Finders; what it
 costs to go lower is `dragdrop/OPEN_ITEMS.md` §1. The driver that made
 the runs is outside this repository (§3 there). MacMount's own build is
 unchanged: the library's additions are diagnostic words behind
-`MM_DRAG_DIAG`.
+`FDROP_DIAG`.
 
 ## A drag onto a desk accessory on System 1.1, 64K ROM, 128 KB
 
@@ -7638,7 +7638,7 @@ Finder's disk window left showing: `patched: yes`, `drops: 1`, volume
 the application was still in the background. Let go on the desktop
 below it, or over the Finder's window in front of it, the drag was the
 Finder's. With the Finder alone the application now shows `patched: no`
-— `mmd_install` installs the sender only where a Finder can be running
+— `fdrop_install` installs the sender only where a Finder can be running
 beside its host. After that change the desk accessory still took drops
 on System 1.1, 3.0 and 6.0.8, MacMount's panel loaded and mounted a
 dropped image on 4.1 and 6.0.8, and `ci.sh` is green with the panel's

@@ -1,11 +1,13 @@
-# The drag library
+# FinderDrop
 
-Dragging a file out of a Finder window and onto a program's own window,
-on every Macintosh from System 4.1 to Mac OS 9.2.2, through **one** set
-of calls.
+Dragging a file out of a Finder window or off the desktop and onto a
+program's own window — a desk accessory's, a control panel's or an
+application's — on every Macintosh from System 1.1 to Mac OS 9.2.2,
+through **one** set of calls. The code is `fdrop.c`, `fdrop.S` and
+`fdrop.h`, and everything it exports is `fdrop_` or `FDROP_`.
 
 Where the system has a Drag Manager, it registers a tracking handler and
-a receive handler with it. Where it has none — System 4.1 through 6.0.8,
+a receive handler with it. Where it has none — System 1.1 through 6.0.8,
 and a stock 7.0 or 7.1 — it stands in for one with two trap patches:
 `_FindWindow` to recognise the Finder's own drag of an icon from inside
 it, and `_GetMouse` to make that drag end where it began whenever it is
@@ -132,22 +134,22 @@ a directory of 0.
 
 ## The calls
 
-`dragdrop/mm_drag.h` is the whole interface, and every call is safe to
+`dragdrop/fdrop.h` is the whole interface, and every call is safe to
 make unconditionally:
 
 | call | when |
 |---|---|
-| `mmd_install(window)` | the window opens |
-| `mmd_remove(window)` | the window closes, before the code is unloaded |
-| `mmd_idle()` | every null event |
-| `mmd_take_drop(window, &vRefNum, &dirID, name)` | after `mmd_idle`, until it answers false — one file per call |
-| `mmd_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
-| `mmd_have_drag_manager()` | which door is in use, asked the same way `mmd_install` asks |
-| `mmd_diag(words)` | a diagnostic build only: `MMD_DIAG_WORDS` shorts for a log |
+| `fdrop_install(window)` | the window opens |
+| `fdrop_remove(window)` | the window closes, before the code is unloaded |
+| `fdrop_idle()` | every null event |
+| `fdrop_take_drop(window, &vRefNum, &dirID, name)` | after `fdrop_idle`, until it answers false — one file per call |
+| `fdrop_forget_drops(window)` | the program cannot take the rest; answers how many it threw away |
+| `fdrop_have_drag_manager()` | which door is in use, asked the same way `fdrop_install` asks |
+| `fdrop_diag(words)` | a diagnostic build only: `FDROP_DIAG_WORDS` shorts for a log |
 
 **The patches' lifetime is the whole safety argument.** The trap table
-holds a pointer into the code resource from `mmd_install` to
-`mmd_remove`, so the resource must stay loaded and locked for exactly
+holds a pointer into the code resource from `fdrop_install` to
+`fdrop_remove`, so the resource must stay loaded and locked for exactly
 that long. A patch that outlives its code is a crash at the next disk
 access, which is immediately.
 
@@ -157,19 +159,19 @@ access, which is immediately.
   declare the Drag Manager. The library declares none of it itself, and
   an older toolchain fails with ten conflicting-type errors
   (`dragdrop/NOTES.md`, on the selectors).
-- **`mmd_config.h`**, on its own include path, defining `MMD_MAX_DROPS`
+- **`fdrop_config.h`**, on its own include path, defining `FDROP_MAX_DROPS`
   — how many files one gesture may bring, which is how many the program
   can *hold*. Only `#define` in it, because the assembly half includes
-  it. `dragdrop/mmd_config.example.h` is the template, and it is not
-  called `mmd_config.h` so that it can never shadow the program's.
-- **Both halves built with the same `-D` flags.** `mm_drag.S` holds
-  every byte of the state `mm_drag.c` uses, and a diagnostic flag given
+  it. `dragdrop/fdrop_config.example.h` is the template, and it is not
+  called `fdrop_config.h` so that it can never shadow the program's.
+- **Both halves built with the same `-D` flags.** `fdrop.S` holds
+  every byte of the state `fdrop.c` uses, and a diagnostic flag given
   to one and not the other is a link that fails, or worse, succeeds.
 - **The flags of a code resource**: `-mpcrel -ffunction-sections
   -fdata-sections`, `--gc-sections` at the link, and nothing in `.data`
   or `.bss`. A trap patch runs in whatever A5 world the trapping code
   had, so the state is addressed PC-relative and cannot be anywhere else.
-- **`.text.patch` and `mm_drag.o`'s text kept together and early in the
+- **`.text.patch` and `fdrop.o`'s text kept together and early in the
   link**, because the patches reach their state PC-relative and a 16-bit
   displacement is all there is. MacMount's `mac/cdev.ld` is a working
   example and says why each piece sits where it does.
@@ -177,16 +179,16 @@ access, which is immediately.
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
   Finder had, once per drag that reaches the window. The least room left
   at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
-  with `MM_DRAG_STK` (MacMount's `VERIFIED.md`). It allocates nothing in
+  with `FDROP_STK` (MacMount's `VERIFIED.md`). It allocates nothing in
   any heap.
 
 ## Build switches
 
 | switch | default | what it does |
 |---|---|---|
-| `MM_DRAG_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it |
-| `MM_DRAG_DIAG` | off | `MMD_DG` words behind `mmd_diag`'s eleven, filled as a drag goes |
-| `MM_DRAG_STK` | off | with `MM_DRAG_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
+| `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it |
+| `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
+| `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
 | `MM_DRAG_SPIKE` | off | not this library's: MacMount's panel dumps the Finder's heap for the host to read (`dragdrop/NOTES.md`) |
 
 ## The shell hosts
@@ -197,8 +199,8 @@ square per drop along the bottom for a harness to count off a
 photograph. `build.sh` builds it the way every code resource here is
 built — `-mpcrel`, linked twice at two addresses and compared, nothing in
 `.data` or `.bss` — and `da.ld` shows the one rule a host's layout has to
-keep: `.text.patch` and `mm_drag.o` together, right after the header.
-Built `-DMM_DRAG_DIAG=1` it shows every diagnostic word, which is how the
+keep: `.text.patch` and `fdrop.o` together, right after the header.
+Built `-DFDROP_DIAG=1` it shows every diagnostic word, which is how the
 floor was measured. `dragdrop/shell/app` is a second host, the
 application, built and run on System 7.5 through the Drag Manager door
 and on System 6.0.8 under MultiFinder through the sender; and
@@ -222,13 +224,14 @@ was gathered, and they stay with MacMount.
 
 ## Keeping it movable
 
-- **The code includes nothing of MacMount's but `mmd_config.h`.** Not
+- **The code includes nothing of MacMount's but `fdrop_config.h`.** Not
   a header, not a symbol, not a constant. A number the library needs from
   its program goes through that file.
 - **Everything this library owns is in one namespace:** the files
-  `mm_drag.*` and `mmd_config*.h`, and the symbols `mmd_*`, `MMD_*` and
-  `MM_DRAG_*`. Nothing of MacMount's may use those prefixes, so that the
-  rename on the day of the split is one rule and not a search.
+  `fdrop.*` and `fdrop_config*.h`, and the symbols `fdrop_*` and
+  `FDROP_*`. Nothing of MacMount's may use those prefixes. (They were
+  mm_drag, mmd_, MMD_ and MM_DRAG_ until 2026-10-23, which is the
+  name MacMount's older records use.)
 - **Documents about it go here, not in MacMount's.** A fact about the
   Finder that the sender depends on goes in `dragdrop/NOTES.md`; a run
   of MacMount's panel that exercised it goes in MacMount's `VERIFIED.md`,

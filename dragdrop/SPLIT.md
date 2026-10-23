@@ -29,11 +29,11 @@ fresh clone keeps their history across the move:
 
     git clone <macmount> drag && cd drag
     git filter-repo \
-        --path mac/mm_drag.c --path mac/mm_drag.h --path mac/mm_drag.S \
+        --path mac/fdrop.c --path mac/fdrop.h --path mac/fdrop.S \
         --path dragdrop/ \
-        --path-rename mac/mm_drag.c:mm_drag.c \
-        --path-rename mac/mm_drag.h:mm_drag.h \
-        --path-rename mac/mm_drag.S:mm_drag.S \
+        --path-rename mac/fdrop.c:fdrop.c \
+        --path-rename mac/fdrop.h:fdrop.h \
+        --path-rename mac/fdrop.S:fdrop.S \
         --path-rename dragdrop/:
 
 The documents' history does **not** come with them. `NOTES.md`,
@@ -46,20 +46,19 @@ MacMount's log. Their opening paragraphs already say so.
 - [ ] Strip the root prefix from every path: `sed -i 's#dragdrop/##g'`
       over `*.md *.c *.h *.S`. The paths are written from MacMount's
       root today so that MacMount's `tools/check_docs.py` can check them.
-- [ ] Pick the name, then rename the namespace in one pass — the files
-      `mm_drag.*` and `mmd_config*.h`, the symbols `mmd_*`, `MMD_*` and
-      `MM_DRAG_*`. `dragdrop/README.md` § Keeping it movable says
-      nothing else uses them. Do the same rename in MacMount in the same
-      week, or the two will be talking about the same thing under two
-      names.
+- [x] Pick the name, then rename the namespace in one pass. **Done in
+      MacMount on 2026-10-23, before the split, so both sides already
+      use it:** FinderDrop, repository `finderdrop`, the files `fdrop.*`
+      and `fdrop_config*.h`, the symbols `fdrop_*` and `FDROP_*` (they
+      were `mm_drag.*`, `mmd_*`, `MMD_*` and `MM_DRAG_*`).
 - [ ] `LICENSE`: MacMount's covers this code until now. Copy it with the
       copyright line it carries.
 - [ ] A `Makefile` of its own: the flags are in `dragdrop/README.md`
-      § What a program provides, and MacMount's rules for `mm_drag.o`,
-      `mm_drag_asm.o` and the `nodrag` variant are the working example.
+      § What a program provides, and MacMount's rules for `fdrop.o`,
+      `fdrop_asm.o` and the `nodrag` variant are the working example.
 - [ ] A `CLAUDE.md` for the new repository, if it is to be worked on the
       way MacMount is. The constraints that bind this code are in
-      `dragdrop/README.md` and in the head of `dragdrop/mm_drag.c`, not
+      `dragdrop/README.md` and in the head of `dragdrop/fdrop.c`, not
       in MacMount's.
 - [ ] Rewrite "MacMount's decision N" in the comments as the sentence the
       decision says, since the reader of the new repository will not
@@ -96,7 +95,7 @@ the split, because a library with no run of its own cannot say it works.
 
 - [ ] Take `dragdrop/` out, and bring the library in the way the decision
       at the top says.
-- [ ] `mac/mmd_config.h` stays: it is MacMount's half of the contract.
+- [ ] `mac/fdrop_config.h` stays: it is MacMount's half of the contract.
 - [ ] `LIBRARIES` in `tools/check_docs.py` loses `dragdrop`, and the
       references to `dragdrop/…` in MacMount's documents become references
       to the library's repository by name.

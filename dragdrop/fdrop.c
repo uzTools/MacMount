@@ -1,5 +1,5 @@
 /*
- * mm_drag.c — dragging an image file onto the panel, where there is no
+ * fdrop.c — dragging an image file onto the panel, where there is no
  * Drag Manager to do it.
  *
  * ---- what this is for ----
@@ -12,7 +12,7 @@
  * machines this is what makes a drag possible: the sender is built here
  * rather than waited for.
  *
- * It stands aside the moment the system has its own.  `mmd_install` asks
+ * It stands aside the moment the system has its own.  `fdrop_install` asks
  * `Gestalt('drag')` and installs nothing where the answer is yes — a
  * capability probed, never a version tested (MacMount's decision 13), and
  * the measurement that forces it is that a stock System 7.0.1 has none.
@@ -39,7 +39,7 @@
  *
  * It is part of a cdev, so: no globals, no absolute addresses, nothing
  * in .data or .bss.  Every piece of state lives in the code resource
- * itself, in mm_drag.S, addressed PC-relative — which is also the only
+ * itself, in fdrop.S, addressed PC-relative — which is also the only
  * way a trap patch can reach it, since a patch runs in whatever A5 world
  * the trapping code had.
  *
@@ -56,7 +56,7 @@
 #include <Quickdraw.h>
 #include <Windows.h>
 
-#include "mm_drag.h"
+#include "fdrop.h"
 
 /*
  * ---- whether the SENDER is built at all ----
@@ -70,16 +70,16 @@
  * with.  Nothing here is `#if`-ed out by hand beyond the three CALLS
  * below: with those gone the sender is unreachable, `-ffunction-sections`
  * put every function in a section of its own, and `--gc-sections` drops
- * the lot.  The trampolines in mm_drag.S go the same way and for the
- * same reason -- they are what would otherwise keep `mmd_look` and
- * `mmd_answer` alive.
+ * the lot.  The trampolines in fdrop.S go the same way and for the
+ * same reason -- they are what would otherwise keep `fdrop_look` and
+ * `fdrop_answer` alive.
  *
  * **The receiver stays either way.**  Where the system has a Drag
  * Manager, dragging goes on working: what the option removes is the
  * patching, not the dragging.
  */
-#ifndef MM_DRAG_SENDER
-#define MM_DRAG_SENDER  1
+#ifndef FDROP_SENDER
+#define FDROP_SENDER  1
 #endif
 
 #define kWindowListAddr  0x09D6L
@@ -90,7 +90,7 @@
 /* ------------------------------------------------------------------ */
 
 /*
- * mm_drag.S holds the two patches and every byte of their state.  What
+ * fdrop.S holds the two patches and every byte of their state.  What
  * is here is turning them on and off.
  *
  * The lifetime is the whole safety argument.  The patches are installed
@@ -102,7 +102,7 @@
  * _FindWindow is how the Finder's drag of an icon is recognised, and
  * _GetMouse is how it is made to end where it began when the pointer is
  * over the panel -- "A Finder drag that ends on the panel" below, and
- * mm_drag.S.
+ * fdrop.S.
  *
  * ---- written into the trap table, not handed to SetTrapAddress ----
  *
@@ -124,7 +124,7 @@
  * the same two stores, so there is no second path to keep working.  The
  * patch then also runs in every other application's _GetMouse, which is
  * what it already did under the plain Finder for a desk accessory's, and
- * costs one comparison of A6 (mm_drag.S).
+ * costs one comparison of A6 (fdrop.S).
  *
  * WHICH table is asked of the machine and not assumed.  A 128K ROM keeps
  * 512 Toolbox entries at 0x0C00, and later ROMs 1024 at 0x0E00; the one
@@ -142,50 +142,50 @@
 #define kFindWindow   0xA92C
 #define kGetMouse     0xA972
 
-extern short         MMD_ENABLE;
-extern unsigned char MMD_FW[];
-extern unsigned long MMD_FW_OLD;
-extern unsigned char MMD_GM[];
-extern unsigned long MMD_GM_OLD;
-extern long          MMD_TOOLTAB;
-extern long          MMD_ROM64_TRAMP;
-extern unsigned short MMD_ROM64_FWW;
-extern unsigned short MMD_ROM64_GMW;
-extern long          MMD_ROMDRAG;
-extern long          MMD_ROMWRAP;
-extern short         MMD_ROMMODE;
-extern unsigned char MMD_RECV[];   /* depth, then one entry per file */
-extern long          MMD_WIN;      /* the window drops are kept for */
+extern short         FDROP_ENABLE;
+extern unsigned char FDROP_FW[];
+extern unsigned long FDROP_FW_OLD;
+extern unsigned char FDROP_GM[];
+extern unsigned long FDROP_GM_OLD;
+extern long          FDROP_TOOLTAB;
+extern long          FDROP_ROM64_TRAMP;
+extern unsigned short FDROP_ROM64_FWW;
+extern unsigned short FDROP_ROM64_GMW;
+extern long          FDROP_ROMDRAG;
+extern long          FDROP_ROMWRAP;
+extern short         FDROP_ROMMODE;
+extern unsigned char FDROP_RECV[];   /* depth, then one entry per file */
+extern long          FDROP_WIN;      /* the window drops are kept for */
 
-/* The Finder drag being followed: mm_drag.S says what each one is. */
-extern long          MMD_DRAGFP;
-extern long          MMD_DRAGRET;
-extern long          MMD_START;
-extern long          MMD_GEST;
-extern long          MMD_FWRET;
-extern long          MMD_OUTSITE;
-extern long          MMD_LASTGM;
-extern short         MMD_FAKED;
-extern short         MMD_ACT;
-extern short         MMD_OVER;
-extern short         MMD_FIN;
-extern short         MMD_STATE;
-extern short         MMD_PEND;
-extern short         MMD_PENDAT;
+/* The Finder drag being followed: fdrop.S says what each one is. */
+extern long          FDROP_DRAGFP;
+extern long          FDROP_DRAGRET;
+extern long          FDROP_START;
+extern long          FDROP_GEST;
+extern long          FDROP_FWRET;
+extern long          FDROP_OUTSITE;
+extern long          FDROP_LASTGM;
+extern short         FDROP_FAKED;
+extern short         FDROP_ACT;
+extern short         FDROP_OVER;
+extern short         FDROP_FIN;
+extern short         FDROP_STATE;
+extern short         FDROP_PEND;
+extern short         FDROP_PENDAT;
 
 /*
  * What the last drag carried and how far it got, which is the only
  * window there is into a trap patch: nothing in here may print, and by
  * the time anything can ask, the drag is over.  A diagnostic build logs
- * them (mmd_diag).
+ * them (fdrop_diag).
  */
-extern short         MMD_LASTN;
-extern short         MMD_STEP;
-extern short         MMD_SEQ;
+extern short         FDROP_LASTN;
+extern short         FDROP_STEP;
+extern short         FDROP_SEQ;
 
 /*
- * Diagnostic words, MM_DRAG_DIAG only: what a drag saw on its way
- * through resolve_drag, read back by mmd_diag and logged by the panel.
+ * Diagnostic words, FDROP_DIAG only: what a drag saw on its way
+ * through resolve_drag, read back by fdrop_diag and logged by the panel.
  * Nothing in an ordinary build.
  *
  * `dg00`/`dg01` are the press, in the coordinates its icon is drawn in
@@ -206,7 +206,7 @@ extern short         MMD_SEQ;
  * where the outline's and the final `_GetMouse` return to, from the start
  * of the action procedure.
  *
- * And `step`, `mmd_diag`'s fifth word, is a hundred times the number of
+ * And `step`, `fdrop_diag`'s fifth word, is a hundred times the number of
  * Finder drags recognised plus how far the last one got: 1 recognised,
  * 4 its files found, 5 counted in as a drop; and the refusals, 91 not
  * pressed in a Finder window or on the desktop, 90 the Finder's heap not
@@ -227,11 +227,11 @@ extern short         MMD_SEQ;
  * quote the old numbers from runs that happened, and a word that changed
  * meaning would make those wrong without making them look wrong.
  */
-#ifdef MM_DRAG_DIAG
-extern short         MMD_DG[];
-#define kDgWords  MMD_DG_WORDS
-#define DG(i, v)  (MMD_DG[(i)] = (short)(v))
-#define DGINC(i)  (MMD_DG[(i)] = (short)(MMD_DG[(i)] + 1))
+#ifdef FDROP_DIAG
+extern short         FDROP_DG[];
+#define kDgWords  FDROP_DG_WORDS
+#define DG(i, v)  (FDROP_DG[(i)] = (short)(v))
+#define DGINC(i)  (FDROP_DG[(i)] = (short)(FDROP_DG[(i)] + 1))
 #else
 #define DG(i, v)  ((void)0)
 #define DGINC(i)  ((void)0)
@@ -274,7 +274,7 @@ static unsigned long *tool_table(void)
  * patched through the _GetTrapAddress ($A146) and _SetTrapAddress
  * ($A047) traps, which encode the offset themselves -- and which there
  * is no MultiFinder on this ROM to undo, the one reason the other ROMs
- * are patched directly. MMD_TOOLTAB holds this sentinel to say so.
+ * are patched directly. FDROP_TOOLTAB holds this sentinel to say so.
  */
 #define kToolTableRom64  1L     /* odd: never a real table address */
 #define kRom64Table      0x0400L
@@ -365,7 +365,7 @@ static void patch_install(void)
 {
     unsigned long *t;
 
-    if (MMD_FW_OLD != 0UL)              /* already on: do not chain twice */
+    if (FDROP_FW_OLD != 0UL)              /* already on: do not chain twice */
         return;
     t = tool_table();
     if (t == 0) {
@@ -416,72 +416,72 @@ static void patch_install(void)
             return;                     /* out of the 64 KB reach: refuse */
         fwWord = rom64_encode((unsigned long)tramp, &okf);
         gmWord = rom64_encode((unsigned long)(tramp + 6), &okg);
-        /* jmp.l MMD_FW ; jmp.l MMD_GM  (0x4EF9, then the absolute address) */
+        /* jmp.l FDROP_FW ; jmp.l FDROP_GM  (0x4EF9, then the absolute address) */
         tramp[0] = 0x4E; tramp[1] = 0xF9;
-        *(unsigned long *)(tramp + 2) = (unsigned long)MMD_FW;
+        *(unsigned long *)(tramp + 2) = (unsigned long)FDROP_FW;
         tramp[6] = 0x4E; tramp[7] = 0xF9;
-        *(unsigned long *)(tramp + 8) = (unsigned long)MMD_GM;
+        *(unsigned long *)(tramp + 8) = (unsigned long)FDROP_GM;
 
-        MMD_DRAGFP = 0;
-        MMD_PEND = 0;
+        FDROP_DRAGFP = 0;
+        FDROP_PEND = 0;
         fwSlot = rom64_slot(kFindWindow);
         gmSlot = rom64_slot(kGetMouse);
         /* The patch chains to the OLD handler by address, so FW_OLD and
          * GM_OLD hold the decoded addresses (the trap reports them); the
          * raw table words, which restore needs, are kept apart. */
-        MMD_FW_OLD = trap_addr64(kFindWindow);
-        MMD_GM_OLD = trap_addr64(kGetMouse);
-        MMD_ROM64_FWW = *fwSlot;
-        MMD_ROM64_GMW = *gmSlot;
-        MMD_ROM64_TRAMP = (long)tramp;
+        FDROP_FW_OLD = trap_addr64(kFindWindow);
+        FDROP_GM_OLD = trap_addr64(kGetMouse);
+        FDROP_ROM64_FWW = *fwSlot;
+        FDROP_ROM64_GMW = *gmSlot;
+        FDROP_ROM64_TRAMP = (long)tramp;
         *fwSlot = fwWord;
         *gmSlot = gmWord;
-        MMD_TOOLTAB = kToolTableRom64;
-        MMD_ENABLE = 1;
+        FDROP_TOOLTAB = kToolTableRom64;
+        FDROP_ENABLE = 1;
         return;
     }
-    MMD_DRAGFP = 0;                     /* no Finder drag followed yet */
-    MMD_PEND = 0;
-    MMD_TOOLTAB = (long)t;
-    MMD_FW_OLD = t[kTrapIndex(kFindWindow)];
-    MMD_GM_OLD = t[kTrapIndex(kGetMouse)];
-    t[kTrapIndex(kFindWindow)] = (unsigned long)MMD_FW;
-    t[kTrapIndex(kGetMouse)] = (unsigned long)MMD_GM;
-    MMD_ENABLE = 1;
+    FDROP_DRAGFP = 0;                     /* no Finder drag followed yet */
+    FDROP_PEND = 0;
+    FDROP_TOOLTAB = (long)t;
+    FDROP_FW_OLD = t[kTrapIndex(kFindWindow)];
+    FDROP_GM_OLD = t[kTrapIndex(kGetMouse)];
+    t[kTrapIndex(kFindWindow)] = (unsigned long)FDROP_FW;
+    t[kTrapIndex(kGetMouse)] = (unsigned long)FDROP_GM;
+    FDROP_ENABLE = 1;
 }
 
 static void patch_remove(void)
 {
-    unsigned long *t = (unsigned long *)MMD_TOOLTAB;
+    unsigned long *t = (unsigned long *)FDROP_TOOLTAB;
 
-    MMD_ENABLE = 0;
-    MMD_ROMDRAG = 0L;
-    MMD_ROMWRAP = 0L;
-    MMD_ROMMODE = 0;
-    if (MMD_TOOLTAB == kToolTableRom64) {
+    FDROP_ENABLE = 0;
+    FDROP_ROMDRAG = 0L;
+    FDROP_ROMWRAP = 0L;
+    FDROP_ROMMODE = 0;
+    if (FDROP_TOOLTAB == kToolTableRom64) {
         /* The 64K ROM: put the saved table WORDS back, then free the
          * trampoline (close runs in application context, so DisposePtr
          * is legal here). */
-        *rom64_slot(kFindWindow) = MMD_ROM64_FWW;
-        *rom64_slot(kGetMouse) = MMD_ROM64_GMW;
-        if (MMD_ROM64_TRAMP != 0L)
-            DisposePtr((Ptr)MMD_ROM64_TRAMP);
-        MMD_ROM64_TRAMP = 0L;
+        *rom64_slot(kFindWindow) = FDROP_ROM64_FWW;
+        *rom64_slot(kGetMouse) = FDROP_ROM64_GMW;
+        if (FDROP_ROM64_TRAMP != 0L)
+            DisposePtr((Ptr)FDROP_ROM64_TRAMP);
+        FDROP_ROM64_TRAMP = 0L;
         t = 0;
     }
-    if (t != 0 && MMD_FW_OLD != 0UL)
-        t[kTrapIndex(kFindWindow)] = MMD_FW_OLD;
-    if (t != 0 && MMD_GM_OLD != 0UL)
-        t[kTrapIndex(kGetMouse)] = MMD_GM_OLD;
-    MMD_FW_OLD = 0UL;
-    MMD_GM_OLD = 0UL;
-    MMD_TOOLTAB = 0;
-    MMD_DRAGFP = 0;
-    MMD_PEND = 0;
+    if (t != 0 && FDROP_FW_OLD != 0UL)
+        t[kTrapIndex(kFindWindow)] = FDROP_FW_OLD;
+    if (t != 0 && FDROP_GM_OLD != 0UL)
+        t[kTrapIndex(kGetMouse)] = FDROP_GM_OLD;
+    FDROP_FW_OLD = 0UL;
+    FDROP_GM_OLD = 0UL;
+    FDROP_TOOLTAB = 0;
+    FDROP_DRAGFP = 0;
+    FDROP_PEND = 0;
 }
 
 /*
- * MM_DRAG_STK: how close the sender comes to the Finder's heap.
+ * FDROP_STK: how close the sender comes to the Finder's heap.
  *
  * `MM_STK_PROBE` in MacMount's mm_cdev.c asks this question about the
  * PANEL's stack, and its decision 42 is what it found there.  It cannot
@@ -508,12 +508,12 @@ static void patch_remove(void)
  * wrong about whose frame it is.
  *
  * THE ANSWER IS PESSIMISTIC, which is the safe direction: it needs
- * MM_DRAG_DIAG for somewhere to put the words, and the probe's own frame
+ * FDROP_DIAG for somewhere to put the words, and the probe's own frame
  * sits below the frame it is reporting on.  So a comfortable answer here
  * is comfortable; a tight one wants the arithmetic doing before anything
  * is moved.
  */
-#if defined(MM_DRAG_STK) && defined(MM_DRAG_DIAG)
+#if defined(FDROP_STK) && defined(FDROP_DIAG)
 #define kStkRoomHi  16
 #define kStkRoomLo  17
 #define kStkLowHi   18
@@ -541,8 +541,8 @@ static void stk_note(void)
 static void stk_low(void)
 {
     long room = stk_room();
-    long seen = ((long)(unsigned short)MMD_DG[kStkLowHi] << 16)
-                | (long)(unsigned short)MMD_DG[kStkLowLo];
+    long seen = ((long)(unsigned short)FDROP_DG[kStkLowHi] << 16)
+                | (long)(unsigned short)FDROP_DG[kStkLowLo];
 
     if (seen != 0 && room >= seen)
         return;
@@ -592,7 +592,7 @@ static void set_blob_long(unsigned char *p, long v)
  * guard a call like this got it wrong on System 4.1 and took the whole
  * Control Panel down with an ID = 12.
  */
-Boolean mmd_have_drag_manager(void)
+Boolean fdrop_have_drag_manager(void)
 {
     register long d0 __asm__("d0") = 0x64726167L;   /* 'drag' */
     register long a0 __asm__("a0");
@@ -912,47 +912,47 @@ static short takeable(const unsigned char *rec, short vol, long dirID,
  * The drop queue: how deep it is, and where an entry starts.
  *
  * A QUEUE and not a slot, because one gesture can be several files.  Both
- * numbers come from mm_drag.h and mm_drag.S takes them from there as
+ * numbers come from fdrop.h and fdrop.S takes them from there as
  * well — the blob is an array of bytes with no length on this side, so
  * nothing could catch a storage size that had drifted from what the code
  * writing into it believes, and the answer to that is not to have two
  * numbers.
  *
  * As deep as the program's list HOLDS, which is not how many rows it
- * shows: mm_drag.h says why, and mmd_config.h is where the number comes
+ * shows: fdrop.h says why, and fdrop_config.h is where the number comes
  * from, so a list that grows brings the queue with it.  A drag of more
  * files than the list could ever take is refused whole, which is the same
  * answer it has always given to a drag it cannot honour: the icons fly
  * back.
  */
-#define kMMDropBytes  MMD_DROP_BYTES
-#define kMMDropQueue  MMD_MAX_DROPS
+#define kMMDropBytes  FDROP_DROP_BYTES
+#define kMMDropQueue  FDROP_MAX_DROPS
 
 static short drops_queued(void)
 {
-    return (short)(((short)MMD_RECV[0] << 8) | (short)MMD_RECV[1]);
+    return (short)(((short)FDROP_RECV[0] << 8) | (short)FDROP_RECV[1]);
 }
 
 static void set_drops_queued(short n)
 {
-    MMD_RECV[0] = (unsigned char)((n >> 8) & 0xFF);
-    MMD_RECV[1] = (unsigned char)(n & 0xFF);
+    FDROP_RECV[0] = (unsigned char)((n >> 8) & 0xFF);
+    FDROP_RECV[1] = (unsigned char)(n & 0xFF);
 }
 
 /*
  * A drop written at a given place in the queue, without the depth being
  * moved: what a drag resolves is written past the depth while the drag
  * is still going, and the depth moves only once the Finder has let go
- * over the panel (mmd_idle).  record_drop is the same thing at the depth,
+ * over the panel (fdrop_idle).  record_drop is the same thing at the depth,
  * and moving it, which is what the Drag Manager's receiver does.
  */
 static void put_drop(short at, short vol, long dirID,
                      const unsigned char *name)
 {
-    unsigned char *e = &MMD_RECV[2 + at * kMMDropBytes];
+    unsigned char *e = &FDROP_RECV[2 + at * kMMDropBytes];
     short          len, i;
 
-    set_blob_long(&e[0], MMD_WIN);
+    set_blob_long(&e[0], FDROP_WIN);
     e[4] = (unsigned char)((vol >> 8) & 0xFF);
     e[5] = (unsigned char)(vol & 0xFF);
     set_blob_long(&e[6], dirID);
@@ -970,7 +970,7 @@ static void put_drop(short at, short vol, long dirID,
  * this panel — the sender, and the system's own Drag Manager where there
  * is one — and the whole point of them is that the panel cannot tell
  * which happened.  This is the Drag Manager's; the sender writes with
- * put_drop above and moves the depth itself (mmd_idle).
+ * put_drop above and moves the depth itself (fdrop_idle).
  *
  * It APPENDS, and it drops what will not fit rather than overwriting what
  * is already waiting: the panel reads from the front, so overwriting
@@ -988,7 +988,7 @@ static void record_drop(long window, short vol, long dirID,
 {
     short n = drops_queued();
 
-    if (window != MMD_WIN || window == 0)
+    if (window != FDROP_WIN || window == 0)
         return;
     if (n < 0 || n >= kMMDropQueue)
         return;
@@ -1012,7 +1012,7 @@ static void drop_pop(void)
     if (n <= 0)
         return;
     for (i = 0; i < (short)((n - 1) * kMMDropBytes); i++)
-        MMD_RECV[2 + i] = MMD_RECV[2 + kMMDropBytes + i];
+        FDROP_RECV[2 + i] = FDROP_RECV[2 + kMMDropBytes + i];
     set_drops_queued((short)(n - 1));
 }
 
@@ -1255,7 +1255,7 @@ static const unsigned char *rec_by_handle(long want)
  * comes up, so the selection read here is the one being dragged and
  * nothing can change it first.  What is found is written past the
  * queue's depth and only counted in once the drop is known to have been
- * on the panel (mmd_idle).
+ * on the panel (fdrop_idle).
  *
  * WHERE the drag started decides the container: a Finder window -- the
  * window's refCon is the handle of the folder's or the disk's own record,
@@ -1293,18 +1293,18 @@ static void resolve_drag(void)
     short      vol = 0, base, room, n = 0, hits = 0, k, seen = 0;
     Boolean    onDesk, pressedSel = false;
 
-    MMD_STATE = 2;                      /* refused, unless all of it holds */
-    MMD_PEND = 0;
+    FDROP_STATE = 2;                      /* refused, unless all of it holds */
+    FDROP_PEND = 0;
     stk_note();
 
     desk = desktop_handle();
     if (desk == 0) {
-        MMD_STEP = 90;
+        FDROP_STEP = 90;
         return;
     }
-    start.v = (short)((MMD_START >> 16) & 0xFFFFL);
-    start.h = (short)(MMD_START & 0xFFFFL);
-    w = window_at(MMD_START);
+    start.v = (short)((FDROP_START >> 16) & 0xFFFFL);
+    start.h = (short)(FDROP_START & 0xFFFFL);
+    w = window_at(FDROP_START);
     if (w == 0) {
         /* No window there: the desktop, the only other place a Finder
            icon can be pressed on.  Its icons are drawn in global
@@ -1315,9 +1315,9 @@ static void resolve_drag(void)
     } else {
         const unsigned char *cn;
 
-        if (w->windowKind < 8 || (long)w == MMD_WIN || w->refCon == 0
+        if (w->windowKind < 8 || (long)w == FDROP_WIN || w->refCon == 0
             || w->titleHandle == 0 || *w->titleHandle == 0) {
-            MMD_STEP = 91;              /* not pressed in a Finder window */
+            FDROP_STEP = 91;              /* not pressed in a Finder window */
             return;
         }
         onDesk = false;
@@ -1325,13 +1325,13 @@ static void resolve_drag(void)
         at.h = (short)(start.h + w->port.portBits.bounds.left);
         at.v = (short)(start.v + w->port.portBits.bounds.top);
         if (!PtInRect(at, &w->port.portRect)) {
-            MMD_STEP = 91;
+            FDROP_STEP = 91;
             return;
         }
         cn = rec_by_handle(cont);
         if (cn == 0 || !same_pstr(cn, (const unsigned char *)*w->titleHandle)
             || (dirID = container_dir(cn, &vol)) == 0) {
-            MMD_STEP = 96;              /* the window's record names no folder */
+            FDROP_STEP = 96;              /* the window's record names no folder */
             return;
         }
     }
@@ -1352,7 +1352,7 @@ static void resolve_drag(void)
         seen = (short)(seen + 1);
         if (c != cont) {
             if (sel && shown_in(c, desk)) {
-                MMD_STEP = 87;          /* something else is selected */
+                FDROP_STEP = 87;          /* something else is selected */
                 return;
             }
             continue;
@@ -1371,7 +1371,7 @@ static void resolve_drag(void)
             v = rec_word(nm + kRecVol);
             d = kRootDirID;
             if (!hfs_volume(v, vn)) {
-                MMD_STEP = 88;          /* not on a mounted HFS volume */
+                FDROP_STEP = 88;          /* not on a mounted HFS volume */
                 return;
             }
         }
@@ -1381,20 +1381,20 @@ static void resolve_drag(void)
             DG(5, (short)(blob_long(nm + kRecParent) & 0xFFFFL));
             DG(6, rec_word(nm + kRecVol));
             DG(7, k);
-            MMD_STEP = 88;              /* not a visible file where it says */
+            FDROP_STEP = 88;              /* not a visible file where it says */
             return;
         }
         for (k = 0; k < n; k++) {
-            const unsigned char *e = &MMD_RECV[2 + (base + k) * kMMDropBytes];
+            const unsigned char *e = &FDROP_RECV[2 + (base + k) * kMMDropBytes];
 
             if (rec_word(e + 4) == v && blob_long(e + 6) == d
                 && same_pstr(e + 10, nm)) {
-                MMD_STEP = 86;          /* one file in two records */
+                FDROP_STEP = 86;          /* one file in two records */
                 return;
             }
         }
         if (n >= room) {
-            MMD_STEP = 99;              /* more than the list can take */
+            FDROP_STEP = 99;              /* more than the list can take */
             return;
         }
         put_drop((short)(base + n), v, d, nm);
@@ -1403,21 +1403,21 @@ static void resolve_drag(void)
     DG(2, seen);
     DG(3, hits);
     if (walk == 0) {
-        MMD_STEP = 90;                  /* the heap could not be walked */
+        FDROP_STEP = 90;                  /* the heap could not be walked */
         return;
     }
     if (hits != 1) {
-        MMD_STEP = 97;                  /* nothing, or two things, pressed */
+        FDROP_STEP = 97;                  /* nothing, or two things, pressed */
         return;
     }
     if (!pressedSel) {
-        MMD_STEP = 98;                  /* not an icon the drag carries */
+        FDROP_STEP = 98;                  /* not an icon the drag carries */
         return;
     }
-    MMD_PEND = n;
-    MMD_PENDAT = base;
-    MMD_STATE = 1;
-    MMD_STEP = 4;
+    FDROP_PEND = n;
+    FDROP_PENDAT = base;
+    FDROP_STATE = 1;
+    FDROP_STEP = 4;
 }
 
 /*
@@ -1431,9 +1431,9 @@ static void resolve_drag(void)
  * Finder's target, should the button come up now, is the window the
  * icons came from: the drop is ours only if it is.
  */
-void mmd_look(long packed, long ret, long a6);
+void fdrop_look(long packed, long ret, long a6);
 
-void mmd_look(long packed, long ret, long a6)
+void fdrop_look(long packed, long ret, long a6)
 {
     const unsigned char *f = (const unsigned char *)a6;
     long mb;
@@ -1441,32 +1441,32 @@ void mmd_look(long packed, long ret, long a6)
     /* A drag through the ROM's DragTheRgn is followed from its own end
      * (rom_answer); Finder 5.1 has this anchor too, and two followers of
      * one drag would each undo what the other decided. */
-    if (MMD_ROMMODE != 0)
+    if (FDROP_ROMMODE != 0)
         return;
     if (!finder_drag_call(ret, a6))
         return;
     mb = *(long *)kMBTicksAddr;
-    if (a6 != MMD_DRAGFP || mb != MMD_GEST
-        || blob_long(f + 4) != MMD_DRAGRET) {
-        MMD_DRAGRET = blob_long(f + 4);
-        MMD_START   = blob_long(f + kDragStart);
-        MMD_GEST    = mb;
-        MMD_FWRET   = ret;
-        MMD_OUTSITE = 0;
-        MMD_LASTGM  = 0;
-        MMD_STATE   = 0;
-        MMD_PEND    = 0;
-        MMD_FAKED   = 0;
-        MMD_OVER    = 0;
-        MMD_FIN     = 0;
-        MMD_SEQ     = (short)(MMD_SEQ + 1);
-        MMD_STEP    = 1;
-        MMD_DRAGFP  = a6;               /* last: it is what arms _GetMouse */
-    } else if (ret != MMD_FWRET || MMD_FIN != 0) {
-        MMD_FIN = 2;                    /* a second call site, or a pass
+    if (a6 != FDROP_DRAGFP || mb != FDROP_GEST
+        || blob_long(f + 4) != FDROP_DRAGRET) {
+        FDROP_DRAGRET = blob_long(f + 4);
+        FDROP_START   = blob_long(f + kDragStart);
+        FDROP_GEST    = mb;
+        FDROP_FWRET   = ret;
+        FDROP_OUTSITE = 0;
+        FDROP_LASTGM  = 0;
+        FDROP_STATE   = 0;
+        FDROP_PEND    = 0;
+        FDROP_FAKED   = 0;
+        FDROP_OVER    = 0;
+        FDROP_FIN     = 0;
+        FDROP_SEQ     = (short)(FDROP_SEQ + 1);
+        FDROP_STEP    = 1;
+        FDROP_DRAGFP  = a6;               /* last: it is what arms _GetMouse */
+    } else if (ret != FDROP_FWRET || FDROP_FIN != 0) {
+        FDROP_FIN = 2;                    /* a second call site, or a pass
                                            after the release: not this shape */
     }
-    MMD_ACT = (short)(MMD_FAKED != 0 && packed == MMD_START && MMD_FIN == 0);
+    FDROP_ACT = (short)(FDROP_FAKED != 0 && packed == FDROP_START && FDROP_FIN == 0);
 }
 
 /*
@@ -1478,9 +1478,9 @@ static void answer_start(Point *pt)
     GrafPtr port;
 
     GetPort(&port);
-    pt->v = (short)(((MMD_START >> 16) & 0xFFFFL)
+    pt->v = (short)(((FDROP_START >> 16) & 0xFFFFL)
                     + port->portBits.bounds.top);
-    pt->h = (short)((MMD_START & 0xFFFFL) + port->portBits.bounds.left);
+    pt->h = (short)((FDROP_START & 0xFFFFL) + port->portBits.bounds.left);
 }
 
 /*
@@ -1522,7 +1522,7 @@ static Boolean listed(WindowPeek want)
 static Boolean over_panel(void)
 {
     long       packed = *(long *)kMouseCooked;
-    WindowPeek panel = (WindowPeek)MMD_WIN;
+    WindowPeek panel = (WindowPeek)FDROP_WIN;
     WindowPeek w;
     Point      p;
 
@@ -1547,7 +1547,7 @@ static Boolean over_panel(void)
 
 /*
  * Called from the _GetMouse patch, only when the caller's A6 is the frame
- * mmd_look recorded, with the caller's return address.  Answers 1 having
+ * fdrop_look recorded, with the caller's return address.  Answers 1 having
  * written the point, or 0 to let the real trap answer.
  *
  * The frame is checked again here, and against what it held when it was
@@ -1567,27 +1567,27 @@ static Boolean over_panel(void)
  *   the FINAL one, the drag routine's call from any other site after the
  *     outline's: answered, and the offset cleared, if the last action
  *     procedure's was -- whatever the pointer is over, because the
- *     Finder's target is then one this code chose.  MMD_OVER says whether
+ *     Finder's target is then one this code chose.  FDROP_OVER says whether
  *     the release was over the panel, which is the other half of a drop.
  *
  * Anything else made in this frame is a drag of a shape this was not
  * built for: it is not answered again and its drop is not taken.
  */
-#if MM_DRAG_DIAG
+#if FDROP_DIAG
 /*
  * dg60 to dg71: up to four distinct _GetMouse call sites, each as the
  * return address's high word, low word and a count -- which loop a
  * machine is in, read off a snapshot of the block rather than off the
  * screen, which shows only what was copied at the last redraw.
  */
-void mmd_dg_site(long ret);
+void fdrop_dg_site(long ret);
 
-void mmd_dg_site(long ret)
+void fdrop_dg_site(long ret)
 {
     short i;
 
     for (i = 0; i < 4; i++) {
-        short *slot = &MMD_DG[60 + 3 * i];
+        short *slot = &FDROP_DG[60 + 3 * i];
         long   have = ((long)(unsigned short)slot[0] << 16)
                       | (long)(unsigned short)slot[1];
 
@@ -1708,8 +1708,8 @@ static long rom_desk(short *lay)
     const unsigned char *at = rec_first();
     const unsigned char *d;
     long  h, logical;
-    short sv = (short)((MMD_START >> 16) & 0xFFFFL);
-    short sh = (short)(MMD_START & 0xFFFFL);
+    short sv = (short)((FDROP_START >> 16) & 0xFFFFL);
+    short sh = (short)(FDROP_START & 0xFFFFL);
 
     while ((d = blk_next(&at, &h, &logical)) != 0) {
         short k = rom_record(d, logical);
@@ -1757,7 +1757,7 @@ static long rom_body(unsigned long addr)
  *
  * so the frame is the ROM routine's with one long more, every _GetMouse
  * still returns inside the ROM routine, and the caller's procedure is at
- * A6-24 whenever the slot holds the wrapper.  MMD_ROMWRAP says which.
+ * A6-24 whenever the slot holds the wrapper.  FDROP_ROMWRAP says which.
  */
 static long rom_drag_routine(unsigned long addr)
 {
@@ -1775,7 +1775,7 @@ static long rom_drag_routine(unsigned long addr)
         return rom_body(addr);
     rom = rom_body((unsigned long)blob_long(p + 20) - 4UL);
     if (rom != 0L)
-        MMD_ROMWRAP = (long)addr + 6L + rec_word(p + 6);
+        FDROP_ROMWRAP = (long)addr + 6L + rec_word(p + 6);
     return rom;
 }
 
@@ -1786,7 +1786,7 @@ static long rom_proc(const unsigned char *f)
 {
     long proc = blob_long(f + kDragAction);
 
-    if (MMD_ROMWRAP != 0L && proc == MMD_ROMWRAP)
+    if (FDROP_ROMWRAP != 0L && proc == FDROP_ROMWRAP)
         proc = blob_long(f + kRomKept);
     return proc;
 }
@@ -1831,13 +1831,13 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
 /*
  * What the press was on: every SELECTED item of the window it was in,
  * each one a file the File Manager finds by its number -- or nothing.
- * MMD_STATE 3 says it is not the Finder's icons at all, and the drag is
+ * FDROP_STATE 3 says it is not the Finder's icons at all, and the drag is
  * left alone; 2 that it is, and refused whole, so the Finder is told the
  * drop was where it began and puts the icons back; 1 that all of it holds.
  */
 static void resolve_rom(void)
 {
-    WindowPeek           w = window_at(MMD_START);
+    WindowPeek           w = window_at(FDROP_START);
     const unsigned char *at = rec_first();
     const unsigned char *d;
     long                 cont, h, logical;
@@ -1846,18 +1846,18 @@ static void resolve_rom(void)
     short                n = 0;
     short                lay = 0;
 
-    MMD_STATE = 3;
-    MMD_PEND = 0;
+    FDROP_STATE = 3;
+    FDROP_PEND = 0;
     stk_note();
     if (w == 0) {
         cont = rom_desk(&lay);
         if (cont == 0L) {
-            MMD_STEP = 62;              /* the desktop, and no icon of it */
+            FDROP_STEP = 62;              /* the desktop, and no icon of it */
             return;
         }
-    } else if (w->windowKind != kFinderWKind || (long)w == MMD_WIN
+    } else if (w->windowKind != kFinderWKind || (long)w == FDROP_WIN
                || w->refCon == 0) {
-        MMD_STEP = 63;                  /* not a Finder window */
+        FDROP_STEP = 63;                  /* not a Finder window */
         return;
     } else
         cont = w->refCon;
@@ -1870,38 +1870,38 @@ static void resolve_rom(void)
         if (k == 0) {
             if (w != 0 || (d[ROM_SEL(lay)] & 0x02) == 0)
                 continue;               /* not an item's record */
-            MMD_STATE = 2;
-            MMD_STEP = 67;              /* a disk or the Trash, selected too */
+            FDROP_STATE = 2;
+            FDROP_STEP = 67;              /* a disk or the Trash, selected too */
             return;
         }
         if ((d[ROM_SEL(k)] & 0x02) == 0)
             continue;
-        MMD_STATE = 2;                  /* the Finder's: all of it, or none */
+        FDROP_STATE = 2;                  /* the Finder's: all of it, or none */
         if (!mfs_file(rec_word(d + kRomVol), d + k,
                       blob_long(d + ROM_NUM(k)))) {
-            MMD_STEP = 66;              /* not a file the volume agrees on */
+            FDROP_STEP = 66;              /* not a file the volume agrees on */
             return;
         }
         if (n >= room) {
-            MMD_STEP = 99;              /* more than the list can take */
+            FDROP_STEP = 99;              /* more than the list can take */
             return;
         }
         put_drop((short)(base + n), rec_word(d + kRomVol), 0L, d + k);
         n = (short)(n + 1);
     }
     if (at == 0) {
-        MMD_STATE = 3;
-        MMD_STEP = 90;                  /* the heap could not be walked */
+        FDROP_STATE = 3;
+        FDROP_STEP = 90;                  /* the heap could not be walked */
         return;
     }
     if (n == 0) {
-        MMD_STEP = 64;                  /* nothing selected there */
+        FDROP_STEP = 64;                  /* nothing selected there */
         return;
     }
-    MMD_PEND = n;
-    MMD_PENDAT = base;
-    MMD_STATE = 1;
-    MMD_STEP = 65;
+    FDROP_PEND = n;
+    FDROP_PENDAT = base;
+    FDROP_STATE = 1;
+    FDROP_STEP = 65;
 }
 
 /*
@@ -1926,22 +1926,22 @@ static void rom_arm(long a6, long mb)
         || (*(unsigned char *)kMBStateAddr & 0x80) != 0
         || !rom_is_finder())
         return;
-    MMD_DRAGRET = caller;
-    MMD_START   = blob_long(f + kDragStart);
-    MMD_GEST    = mb;
-    MMD_FWRET   = 0;
-    MMD_OUTSITE = MMD_ROMDRAG + kRomLoopRet;
-    MMD_LASTGM  = 0;
-    MMD_STATE   = 0;
-    MMD_PEND    = 0;
-    MMD_FAKED   = 0;
-    MMD_ACT     = 0;
-    MMD_OVER    = 0;
-    MMD_FIN     = 0;
-    MMD_SEQ     = (short)(MMD_SEQ + 1);
-    MMD_STEP    = 60;
-    MMD_DRAGFP  = a6;
-    MMD_ROMMODE = 1;
+    FDROP_DRAGRET = caller;
+    FDROP_START   = blob_long(f + kDragStart);
+    FDROP_GEST    = mb;
+    FDROP_FWRET   = 0;
+    FDROP_OUTSITE = FDROP_ROMDRAG + kRomLoopRet;
+    FDROP_LASTGM  = 0;
+    FDROP_STATE   = 0;
+    FDROP_PEND    = 0;
+    FDROP_FAKED   = 0;
+    FDROP_ACT     = 0;
+    FDROP_OVER    = 0;
+    FDROP_FIN     = 0;
+    FDROP_SEQ     = (short)(FDROP_SEQ + 1);
+    FDROP_STEP    = 60;
+    FDROP_DRAGFP  = a6;
+    FDROP_ROMMODE = 1;
 }
 
 static long rom_answer(Point *pt, long ret, long a6)
@@ -1949,38 +1949,38 @@ static long rom_answer(Point *pt, long ret, long a6)
     const unsigned char *f;
     long    mb = *(long *)kMBTicksAddr;
     long    proc;
-    Boolean held = (Boolean)(mb == MMD_GEST);
+    Boolean held = (Boolean)(mb == FDROP_GEST);
     Boolean released;
 
-    if (ret == MMD_ROMDRAG + kRomLoopRet) {
+    if (ret == FDROP_ROMDRAG + kRomLoopRet) {
         /* The outline's: never answered, so it follows the pointer. */
-        if (MMD_ROMMODE == 0 || a6 != MMD_DRAGFP || !held
-            || blob_long((const unsigned char *)a6 + 4) != MMD_DRAGRET)
+        if (FDROP_ROMMODE == 0 || a6 != FDROP_DRAGFP || !held
+            || blob_long((const unsigned char *)a6 + 4) != FDROP_DRAGRET)
             rom_arm(a6, mb);
         return 0;
     }
-    if (MMD_ROMMODE == 0)
+    if (FDROP_ROMMODE == 0)
         return 0;
-    f = (const unsigned char *)MMD_DRAGFP;
+    f = (const unsigned char *)FDROP_DRAGFP;
     released = (Boolean)(!held && (*(unsigned char *)kMBStateAddr & 0x80) != 0
-                         && mb - MMD_GEST > 0L);
-    if (blob_long(f + 4) != MMD_DRAGRET || (!held && !released)) {
-        MMD_ROMMODE = 0;                /* not the drag this was following */
-        MMD_DRAGFP = 0;
+                         && mb - FDROP_GEST > 0L);
+    if (blob_long(f + 4) != FDROP_DRAGRET || (!held && !released)) {
+        FDROP_ROMMODE = 0;                /* not the drag this was following */
+        FDROP_DRAGFP = 0;
         return 0;
     }
-    if (ret == MMD_ROMDRAG + kRomFinalRet && a6 == MMD_DRAGFP) {
+    if (ret == FDROP_ROMDRAG + kRomFinalRet && a6 == FDROP_DRAGFP) {
         /* The last one, after the release. */
-        MMD_ROMMODE = 0;
-        MMD_DRAGFP = 0;
+        FDROP_ROMMODE = 0;
+        FDROP_DRAGFP = 0;
         if (!released) {
-            MMD_FIN = 2;
+            FDROP_FIN = 2;
             return 0;
         }
-        MMD_FIN = 1;
-        MMD_OVER = over_panel();
-        DG(20, (short)(1 + (MMD_OVER ? 100 : 0)));
-        if (!MMD_ACT)
+        FDROP_FIN = 1;
+        FDROP_OVER = over_panel();
+        DG(20, (short)(1 + (FDROP_OVER ? 100 : 0)));
+        if (!FDROP_ACT)
             return 0;                   /* the Finder's own target */
         set_blob_long((unsigned char *)f + kDragResult, 0L);
         DGINC(11);
@@ -1994,38 +1994,38 @@ static long rom_answer(Point *pt, long ret, long a6)
          * test takes this point and no other (Finder 1.1g CODE 2 0x39A2),
          * so answering the start point makes the window the icons came
          * from the target -- and not answering lets the real one stand,
-         * which is why MMD_ACT is decided here every time.
+         * which is why FDROP_ACT is decided here every time.
          */
-        MMD_FAKED = 0;
-        MMD_ACT = 0;
+        FDROP_FAKED = 0;
+        FDROP_ACT = 0;
         if (!over_panel())
             return 0;
-        if (MMD_STATE == 0)
+        if (FDROP_STATE == 0)
             resolve_rom();
-        if (MMD_STATE == 3)
+        if (FDROP_STATE == 3)
             return 0;                   /* not the Finder's icons */
         DGINC(11);
-        MMD_FAKED = 1;
-        MMD_ACT = 1;
+        FDROP_FAKED = 1;
+        FDROP_ACT = 1;
         answer_start(pt);
         return 1;
     }
     return 0;
 }
 
-long mmd_answer(Point *pt, long ret, long a6);
+long fdrop_answer(Point *pt, long ret, long a6);
 
-long mmd_answer(Point *pt, long ret, long a6)
+long fdrop_answer(Point *pt, long ret, long a6)
 {
     const unsigned char *f = (const unsigned char *)a6;
     long proc, site, mb;
     Boolean held;
 
-    if (MMD_ROMMODE != 0
-        || (MMD_ROMDRAG != 0L
-            && (unsigned long)(ret - MMD_ROMDRAG) < 0x100UL))
+    if (FDROP_ROMMODE != 0
+        || (FDROP_ROMDRAG != 0L
+            && (unsigned long)(ret - FDROP_ROMDRAG) < 0x100UL))
         return rom_answer(pt, ret, a6);
-    if (blob_long(f + 4) != MMD_DRAGRET)
+    if (blob_long(f + 4) != FDROP_DRAGRET)
         return 0;
     /*
      * The same press, still held -- or the release that ends it, which
@@ -2034,60 +2034,60 @@ long mmd_answer(Point *pt, long ret, long a6)
      * routine does once the button is up.
      */
     mb = *(long *)kMBTicksAddr;
-    held = (Boolean)(mb == MMD_GEST);
+    held = (Boolean)(mb == FDROP_GEST);
     if (!held && ((*(unsigned char *)kMBStateAddr & 0x80) == 0
-                  || mb - MMD_GEST <= 0L))
+                  || mb - FDROP_GEST <= 0L))
         return 0;
-    if (MMD_FIN != 0) {
-        MMD_FIN = 2;                    /* a call after the final one */
+    if (FDROP_FIN != 0) {
+        FDROP_FIN = 2;                    /* a call after the final one */
         return 0;
     }
 
     proc = blob_long(f + kDragAction);
-    if (ret - proc > 0L && ret < MMD_FWRET) {
+    if (ret - proc > 0L && ret < FDROP_FWRET) {
         if (!held)
             return 0;
         /* The action procedure's. */
-        site = MMD_LASTGM;
-        MMD_LASTGM = 0;
-        MMD_FAKED = 0;
-        MMD_ACT = 0;
+        site = FDROP_LASTGM;
+        FDROP_LASTGM = 0;
+        FDROP_FAKED = 0;
+        FDROP_ACT = 0;
         if (site == 0)
             return 0;                   /* nothing before it to learn from */
-        if (MMD_OUTSITE == 0) {
-            MMD_OUTSITE = site;
+        if (FDROP_OUTSITE == 0) {
+            FDROP_OUTSITE = site;
             DG(21, (short)(site - proc));
-        } else if (site != MMD_OUTSITE) {
-            MMD_FIN = 2;
+        } else if (site != FDROP_OUTSITE) {
+            FDROP_FIN = 2;
             DG(20, 2);
             return 0;
         }
         if (!over_panel())
             return 0;
-        if (MMD_STATE == 0)
+        if (FDROP_STATE == 0)
             resolve_drag();
         DGINC(11);
-        MMD_FAKED = 1;
+        FDROP_FAKED = 1;
         answer_start(pt);
         return 1;
     }
 
     /* The drag routine's own. */
-    if (MMD_OUTSITE == 0 || ret == MMD_OUTSITE) {
+    if (FDROP_OUTSITE == 0 || ret == FDROP_OUTSITE) {
         if (held)
-            MMD_LASTGM = ret;           /* the outline: the truth */
+            FDROP_LASTGM = ret;           /* the outline: the truth */
         return 0;
     }
     DG(22, (short)(ret - proc));
-    if (ret - MMD_OUTSITE <= 0L || ret - MMD_OUTSITE >= kDragSpan) {
-        MMD_FIN = 2;
+    if (ret - FDROP_OUTSITE <= 0L || ret - FDROP_OUTSITE >= kDragSpan) {
+        FDROP_FIN = 2;
         DG(20, 2);
         return 0;
     }
-    MMD_FIN = 1;                        /* the final one: the button is up */
-    MMD_OVER = over_panel();
-    DG(20, (short)(1 + (held ? 10 : 0) + (MMD_OVER ? 100 : 0)));
-    if (!MMD_ACT)
+    FDROP_FIN = 1;                        /* the final one: the button is up */
+    FDROP_OVER = over_panel();
+    DG(20, (short)(1 + (held ? 10 : 0) + (FDROP_OVER ? 100 : 0)));
+    if (!FDROP_ACT)
         return 0;                       /* the Finder's own target */
     set_blob_long((unsigned char *)f + kDragResult, 0L);
     DGINC(11);
@@ -2106,7 +2106,7 @@ long mmd_answer(Point *pt, long ret, long a6)
  *
  * It is here rather than in a file of its own because of where the two
  * meet.  Both write `record_drop`, so the panel asks one question —
- * `mmd_take_drop` — and cannot tell which door a file came in by, which is
+ * `fdrop_take_drop` — and cannot tell which door a file came in by, which is
  * what stops "dragging works" meaning two different things depending on
  * the machine.  That is MacMount's decision 12 read the way it is meant:
  * ONE feature, gated by capability, not two implementations of it.
@@ -2223,7 +2223,7 @@ static short drag_files(MMDragRef drag, unsigned long *out)
     return (short)items;
 }
 
-static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
+static pascal OSErr fdrop_tracking(short message, WindowPtr w, void *refCon,
                                  MMDragRef drag)
 {
     GrafPtr   save;
@@ -2262,7 +2262,7 @@ static pascal OSErr mmd_tracking(short message, WindowPtr w, void *refCon,
     return noErr;
 }
 
-static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
+static pascal OSErr fdrop_receive(WindowPtr w, void *refCon, MMDragRef drag)
 {
     unsigned long item[kMMDropQueue];
     MMDHfsFlavor  hfs;
@@ -2331,7 +2331,7 @@ static pascal OSErr mmd_receive(WindowPtr w, void *refCon, MMDragRef drag)
 /* What the panel calls                                                */
 /* ------------------------------------------------------------------ */
 
-void mmd_install(WindowPtr onto)
+void fdrop_install(WindowPtr onto)
 {
     /*
      * Whose window this is, before either door is opened: `record_drop`
@@ -2340,7 +2340,7 @@ void mmd_install(WindowPtr onto)
      * (MacMount's decision 28) — a drop from a previous visit is not a
      * thing the user is still asking for.
      */
-    MMD_WIN = (long)onto;
+    FDROP_WIN = (long)onto;
     set_drops_queued(0);
 
     /*
@@ -2349,11 +2349,11 @@ void mmd_install(WindowPtr onto)
      * made by asking the machine.  Installing two senders would be worse
      * than installing none.
      */
-    if (mmd_have_drag_manager()) {
+    if (fdrop_have_drag_manager()) {
         if (onto != 0) {
-            OSErr te = InstallTrackingHandler(mmd_tracking, onto,
+            OSErr te = InstallTrackingHandler(fdrop_tracking, onto,
                                               (void *)0);
-            OSErr re = InstallReceiveHandler(mmd_receive, onto, (void *)0);
+            OSErr re = InstallReceiveHandler(fdrop_receive, onto, (void *)0);
 
             /*
              * 1 rather than 0 for noErr, because the panel logs a
@@ -2368,7 +2368,7 @@ void mmd_install(WindowPtr onto)
         }
         return;
     }
-#if MM_DRAG_SENDER
+#if FDROP_SENDER
     if (!finder_alongside()) {
         DG(53, 8);                      /* no Finder to drag from: nothing */
         return;
@@ -2381,29 +2381,29 @@ void mmd_install(WindowPtr onto)
      * front of it, which is followed to it.  Any other patch, or a
      * different routine, leaves this 0 and that path off.
      */
-    MMD_ROMDRAG = 0L;
-    MMD_ROMWRAP = 0L;
-    MMD_ROMMODE = 0;
-    if (MMD_ENABLE) {
-        unsigned long dt = (MMD_TOOLTAB == kToolTableRom64)
+    FDROP_ROMDRAG = 0L;
+    FDROP_ROMWRAP = 0L;
+    FDROP_ROMMODE = 0;
+    if (FDROP_ENABLE) {
+        unsigned long dt = (FDROP_TOOLTAB == kToolTableRom64)
                            ? trap_addr64(0xA926)
                            : (unsigned long)GetToolTrapAddress(0xA926);
 
-        MMD_ROMDRAG = rom_drag_routine(dt);
+        FDROP_ROMDRAG = rom_drag_routine(dt);
         DG(56, (short)(dt >> 16));
         DG(57, (short)dt);
     }
     /* dg53 what install did: 1 patched, 2 through the 64K ROM's
      * trampoline, 4 the ROM DragTheRgn found; dg54/55 the trampoline,
      * dg56/57 DragTheRgn as the trap reported it. */
-    DG(53, (MMD_ENABLE ? 1 : 0) | (MMD_TOOLTAB == kToolTableRom64 ? 2 : 0)
-           | (MMD_ROMDRAG != 0L ? 4 : 0));
-    DG(54, (short)(MMD_ROM64_TRAMP >> 16));
-    DG(55, (short)MMD_ROM64_TRAMP);
+    DG(53, (FDROP_ENABLE ? 1 : 0) | (FDROP_TOOLTAB == kToolTableRom64 ? 2 : 0)
+           | (FDROP_ROMDRAG != 0L ? 4 : 0));
+    DG(54, (short)(FDROP_ROM64_TRAMP >> 16));
+    DG(55, (short)FDROP_ROM64_TRAMP);
 #endif
 }
 
-void mmd_remove(WindowPtr onto)
+void fdrop_remove(WindowPtr onto)
 {
     /*
      * And nothing is left pointing at a window that is about to stop
@@ -2413,7 +2413,7 @@ void mmd_remove(WindowPtr onto)
      * visit arriving in this one, matched to a window that only looks
      * like the one it was dropped on.
      */
-    MMD_WIN = 0;
+    FDROP_WIN = 0;
     set_drops_queued(0);
 
     /*
@@ -2421,20 +2421,20 @@ void mmd_remove(WindowPtr onto)
      * a code resource that is about to be unloaded, which is the same
      * hazard a trap patch left installed would be.
      */
-    if (mmd_have_drag_manager()) {
+    if (fdrop_have_drag_manager()) {
         if (onto != 0) {
-            (void)RemoveTrackingHandler(mmd_tracking, onto);
-            (void)RemoveReceiveHandler(mmd_receive, onto);
+            (void)RemoveTrackingHandler(fdrop_tracking, onto);
+            (void)RemoveReceiveHandler(fdrop_receive, onto);
         }
         return;
     }
-#if MM_DRAG_SENDER
+#if FDROP_SENDER
     patch_remove();
 #endif
 }
 
 
-void mmd_diag(short *out)
+void fdrop_diag(short *out)
 {
     /*
      * Six of these eleven words used to report what the calibration had
@@ -2445,27 +2445,27 @@ void mmd_diag(short *out)
     out[0] = kRecPos;
     out[1] = 0;
     out[2] = kSelOff;
-    out[3] = MMD_LASTN;
-    out[4] = (short)(MMD_SEQ * 100 + MMD_STEP);
+    out[3] = FDROP_LASTN;
+    out[4] = (short)(FDROP_SEQ * 100 + FDROP_STEP);
     out[5] = 0;
     out[6] = 0;
     out[7] = 0;
     out[8] = 0;
     out[9] = 0;
     out[10] = 0;
-#ifdef MM_DRAG_DIAG
+#ifdef FDROP_DIAG
     {
         short k;
 
         for (k = 0; k < kDgWords; k++)
-            out[11 + k] = MMD_DG[k];
+            out[11 + k] = FDROP_DG[k];
     }
 #endif
 }
 
-void mmd_idle(void)
+void fdrop_idle(void)
 {
-#if MM_DRAG_SENDER
+#if FDROP_SENDER
     /*
      * A Finder drag that ended on the panel: what it carried was written
      * past the queue's depth while it was going (resolve_drag), and it is
@@ -2478,10 +2478,10 @@ void mmd_idle(void)
      * -- so by the time this runs, the button has come up.
      *
      * Counted in only if BOTH ends agree it was ours, and the drag was
-     * seen to its end.  MMD_ACT says the Finder's last target was the one
-     * this code gave it, the window the icons came from, and MMD_FIN that
+     * seen to its end.  FDROP_ACT says the Finder's last target was the one
+     * this code gave it, the window the icons came from, and FDROP_FIN that
      * its final _GetMouse was seen -- so the offset was cleared and the
-     * Finder is putting them back, not moving them anywhere.  MMD_OVER
+     * Finder is putting them back, not moving them anywhere.  FDROP_OVER
      * says the pointer was over the panel when the button came up, the
      * final _GetMouse being made after the release.  The two ends can
      * disagree only for a pointer that crossed the panel's edge in the
@@ -2489,17 +2489,17 @@ void mmd_idle(void)
      * with the target ours, the Finder puts the icons back; on the panel
      * with the target the Finder's, the Finder has moved them.
      */
-    if (MMD_PEND > 0) {
-        DG(10, (short)(MMD_ACT * 10 + MMD_OVER));
-        if (MMD_ACT && MMD_OVER && MMD_FIN == 1
-            && drops_queued() == MMD_PENDAT) {
-            set_drops_queued((short)(MMD_PENDAT + MMD_PEND));
-            MMD_LASTN = MMD_PEND;
-            MMD_STEP = 5;
+    if (FDROP_PEND > 0) {
+        DG(10, (short)(FDROP_ACT * 10 + FDROP_OVER));
+        if (FDROP_ACT && FDROP_OVER && FDROP_FIN == 1
+            && drops_queued() == FDROP_PENDAT) {
+            set_drops_queued((short)(FDROP_PENDAT + FDROP_PEND));
+            FDROP_LASTN = FDROP_PEND;
+            FDROP_STEP = 5;
         }
-        MMD_PEND = 0;
+        FDROP_PEND = 0;
     }
-#endif  /* MM_DRAG_SENDER: with no sender there is nothing to do at idle */
+#endif  /* FDROP_SENDER: with no sender there is nothing to do at idle */
 }
 
 /*
@@ -2521,14 +2521,14 @@ void mmd_idle(void)
  * is what the single-slot version did too, and the only reason it is a
  * loop now is that there may be something of ours behind it.
  */
-Boolean mmd_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
+Boolean fdrop_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
                       StringPtr name)
 {
     const unsigned char *e;
     short i, len;
 
     while (drops_queued() > 0) {
-        e = &MMD_RECV[2];
+        e = &FDROP_RECV[2];
         if (blob_long(&e[0]) != (long)onto) {
             drop_pop();
             continue;
@@ -2558,14 +2558,14 @@ Boolean mmd_take_drop(WindowPtr onto, short *vRefNum, long *dirID,
  * and leaving them queued would load them on some later visit, which is
  * a gesture arriving after the user has stopped expecting it.
  */
-short mmd_forget_drops(WindowPtr onto)
+short fdrop_forget_drops(WindowPtr onto)
 {
     short n = drops_queued();
     short mine = 0;
     short i;
 
     for (i = 0; i < n; i++)
-        if (blob_long(&MMD_RECV[2 + i * kMMDropBytes]) == (long)onto)
+        if (blob_long(&FDROP_RECV[2 + i * kMMDropBytes]) == (long)onto)
             mine = (short)(mine + 1);
     set_drops_queued(0);
     return mine;

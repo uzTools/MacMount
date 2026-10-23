@@ -630,7 +630,7 @@ puts a MacsBug name after every function it compiles, INTERLEAVED with
 the code — `.text.foo` then `.text.foo.macsbug` — so every one of them
 between the two ends of a span is inside it.  6098 bytes across this
 build.  Discarding the lot gives 2263 of margin and a 69232-byte
-resource; discarding all but `mm_cdev.o` and `mm_drag.o` gives 1909 and
+resource; discarding all but `mm_cdev.o` and `fdrop.o` gives 1909 and
 70172, and that is what is done, because **names are kept where a crash
 is diagnosed on the MACHINE and dropped where it is diagnosed on
 Linux**.  The driver is untouched and keeps every name it had.

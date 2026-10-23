@@ -20,7 +20,7 @@ point into is discarded the moment that call returns.
   `-mpcrel`, linked twice at two addresses and compared, nothing in
   `.data` or `.bss` — then runs Rez for the Control Panel document, a file
   of type `cdev`, and sets the bundle bit Rez leaves clear.
-- `mmd_config.h` sets `MMD_MAX_DROPS`.
+- `fdrop_config.h` sets `FDROP_MAX_DROPS`.
 
 **Where it has run:** System 4.1 at 512 KB with the Finder alone and
 System 6.0.8, through the **sender** — `patched: yes`, `drops: 1`, an

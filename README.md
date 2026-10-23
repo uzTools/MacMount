@@ -384,7 +384,7 @@ The cross build needs [Retro68](https://github.com/autc04/Retro68), which
 the Makefile expects in `/opt/Retro68-build/toolchain`, overridable with
 `RETRO68=`. It has to be one from 2026-10-15 or later, whose multiversal
 interfaces define the Drag Manager: an older one fails in
-`dragdrop/mm_drag.c` with ten conflicting-type errors. Regenerating the fixtures needs `hfsutils`. Neither is needed
+`dragdrop/fdrop.c` with ten conflicting-type errors. Regenerating the fixtures needs `hfsutils`. Neither is needed
 for `make test`.
 
 **Nothing here is built out of anybody else's bytes.** `dist/` has to
@@ -419,7 +419,7 @@ there, and the two panels keep their published names.
 | `mac/mm_cdev.r` | the panel as a file: its code, items, icon, and the driver |
 | `mac/mm_logapp.c` | MMLog, the companion that reads the driver's log ring back |
 | `dragdrop/` | dropping a file onto the panel, with and without a Drag Manager — a library kept movable for a repository of its own (`dragdrop/README.md`) |
-| `mac/mmd_config.h` | MacMount's settings for that library, and the only file of ours it includes |
+| `mac/fdrop_config.h` | MacMount's settings for that library, and the only file of ours it includes |
 | `tests/` | the host test suite |
 | `tools/make_fixtures.py` | generates every fixture, reproducibly |
 | `tools/get_real_samples.py` | fetches files other people's software wrote, by SHA-256; the tests that use them skip when they are absent |

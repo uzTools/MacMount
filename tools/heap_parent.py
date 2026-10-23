@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """heap_parent.py — does a Finder's item record say which folder it is in?
 
-`dragdrop/mm_drag.c` answers a press by finding the item's own record in the
+`dragdrop/fdrop.c` answers a press by finding the item's own record in the
 Finder's heap: a Pascal name with the icon's position a fixed distance
 before it.  What it cannot get from the record is the FOLDER, so it pairs
 the window with a folder the trap patch watched the Finder read — and a
@@ -37,7 +37,7 @@ from hfsvol import dir_id                                   # noqa: E402
 
 # Where the position sits, which is what says a name is an item record at
 # all rather than a name in a directory buffer or a menu.  Both Finders
-# this sender serves agree on it (dragdrop/mm_drag.c, kRecPos).
+# this sender serves agree on it (dragdrop/fdrop.c, kRecPos).
 REC_POS = -96
 # How far either side of a name a record's own bytes can be looked for.
 SPAN = 160

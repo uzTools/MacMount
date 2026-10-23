@@ -33,11 +33,11 @@ bottom for a harness to count off a photograph without reading text.
   images compared, with nothing in `.data` or `.bss`. Any `-D` argument is
   passed to **both** halves of the library.
 - `da.ld` is the one rule a host's layout must keep: the header first,
-  then `.text.patch` and `mm_drag.o` together and early, because the
+  then `.text.patch` and `fdrop.o` together and early, because the
   patches reach their state through a 16-bit PC-relative displacement.
-- `-DMM_DRAG_DIAG=1` shows the library's diagnostic words, which is how
+- `-DFDROP_DIAG=1` shows the library's diagnostic words, which is how
   the floor below System 4.1 was measured.
-- `mmd_config.h` sets `MMD_MAX_DROPS`; a desk accessory holds a handful.
+- `fdrop_config.h` sets `FDROP_MAX_DROPS`; a desk accessory holds a handful.
 
 **Where it has run:** System 6.0.8 under MultiFinder at 1 MB, a file off
 the desktop, taken; and **System 1.1 on a Macintosh 128K** — 64K ROM,

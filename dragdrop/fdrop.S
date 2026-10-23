@@ -1,5 +1,5 @@
 /*
- * mm_drag.S — the drag sender's two trap patches, and every byte of the
+ * fdrop.S — the drag sender's two trap patches, and every byte of the
  * state the C half uses, addressed PC-relative.
  *
  * ---- why this is assembly ----
@@ -20,67 +20,67 @@
  * There used to be a third patch, on _HFSDispatch, watching the Finder
  * read folders so that a window could be paired with the directory it
  * shows.  The Finder's own record for a window's folder says that, and
- * mm_drag.c reads it there (the Finder's records).
+ * fdrop.c reads it there (the Finder's records).
  */
 /* The drop queue's depth and stride, so that one number serves both
-   halves — see mm_drag.h, whose C declarations are guarded out of
+   halves — see fdrop.h, whose C declarations are guarded out of
    this file by __ASSEMBLER__. */
-#include "mm_drag.h"
+#include "fdrop.h"
 
 	.section .text.patch,"ax",@progbits
 
-	.globl	MMD_ENABLE
-	.globl	MMD_FW
-	.globl	MMD_FW_OLD
-	.globl	MMD_GM
-	.globl	MMD_GM_OLD
-	.globl	MMD_TOOLTAB
-	.globl	MMD_ROM64_TRAMP
-	.globl	MMD_ROM64_FWW
-	.globl	MMD_ROM64_GMW
-	.globl	MMD_ROMDRAG
-	.globl	MMD_ROMWRAP
-	.globl	MMD_ROMMODE
-	.globl	MMD_BUSY
-	.globl	MMD_DRAGFP
-	.globl	MMD_DRAGRET
-	.globl	MMD_START
-	.globl	MMD_GEST
-	.globl	MMD_FWRET
-	.globl	MMD_OUTSITE
-	.globl	MMD_LASTGM
-	.globl	MMD_FAKED
-	.globl	MMD_ACT
-	.globl	MMD_OVER
-	.globl	MMD_FIN
-	.globl	MMD_STATE
-	.globl	MMD_PEND
-	.globl	MMD_PENDAT
-	.globl	MMD_RECV
-	.globl	MMD_WIN
-	.globl	MMD_LASTN
-	.globl	MMD_STEP
-	.globl	MMD_SEQ
+	.globl	FDROP_ENABLE
+	.globl	FDROP_FW
+	.globl	FDROP_FW_OLD
+	.globl	FDROP_GM
+	.globl	FDROP_GM_OLD
+	.globl	FDROP_TOOLTAB
+	.globl	FDROP_ROM64_TRAMP
+	.globl	FDROP_ROM64_FWW
+	.globl	FDROP_ROM64_GMW
+	.globl	FDROP_ROMDRAG
+	.globl	FDROP_ROMWRAP
+	.globl	FDROP_ROMMODE
+	.globl	FDROP_BUSY
+	.globl	FDROP_DRAGFP
+	.globl	FDROP_DRAGRET
+	.globl	FDROP_START
+	.globl	FDROP_GEST
+	.globl	FDROP_FWRET
+	.globl	FDROP_OUTSITE
+	.globl	FDROP_LASTGM
+	.globl	FDROP_FAKED
+	.globl	FDROP_ACT
+	.globl	FDROP_OVER
+	.globl	FDROP_FIN
+	.globl	FDROP_STATE
+	.globl	FDROP_PEND
+	.globl	FDROP_PENDAT
+	.globl	FDROP_RECV
+	.globl	FDROP_WIN
+	.globl	FDROP_LASTN
+	.globl	FDROP_STEP
+	.globl	FDROP_SEQ
 
-| Whether the trampolines below are assembled at all.  See mm_drag.c:
+| Whether the trampolines below are assembled at all.  See fdrop.c:
 | a program can build a version that patches nothing, and these two
 | are what would otherwise keep the whole sender alive through
-| mmd_look and mmd_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
+| fdrop_look and fdrop_answer.  THE STATE BLOCK IS NOT GUARDED -- the drop queue and the
 | window it names are written by the Drag Manager receiver too.
-#ifndef MM_DRAG_SENDER
-#define MM_DRAG_SENDER 1
+#ifndef FDROP_SENDER
+#define FDROP_SENDER 1
 #endif
 
 	| The drop queue: one entry per file, and as many entries as the
 	| panel can HOLD — five rows are visible and the list scrolls to
 	| reach the rest, so it is the capacity and not what is on screen.
-	| Both numbers come from mm_drag.h, which the C half uses too:
+	| Both numbers come from fdrop.h, which the C half uses too:
 	| storage that disagreed with the code writing into it would be a
 	| write past the end of this blob and into the state below it.
-	.equ	kDrop,  MMD_DROP_BYTES
-	.equ	kDrops, MMD_MAX_DROPS
+	.equ	kDrop,  FDROP_DROP_BYTES
+	.equ	kDrops, FDROP_MAX_DROPS
 
-#if MM_DRAG_SENDER
+#if FDROP_SENDER
 /*
  * The two patches: _FindWindow and _GetMouse, which between
  * them are how a Finder drag that ends on the panel is made to end where
@@ -97,18 +97,18 @@
  * pointer over the panel, the action procedure is told the start point so
  * that the Finder's target is the window the icons came out of, and the
  * last read clears the offset the outline summed, so that the drag ends
- * where it began, which the Finder does nothing about.  mmd_answer in
- * mm_drag.c tells the three apart.
+ * where it began, which the Finder does nothing about.  fdrop_answer in
+ * fdrop.c tells the three apart.
  *
  * _FindWindow is the one that RECOGNISES the drag: the action procedure's
  * call site is the same twelve bytes in both Finders, and its caller's
  * A6 is the drag routine's frame, which holds the start point.
- * mmd_look in mm_drag.c makes that check and writes down the frame.
+ * fdrop_look in fdrop.c makes that check and writes down the frame.
  *
  * _GetMouse is the one that ANSWERS, and only for a caller whose A6 is
  * that frame -- compared here, before anything else, because _GetMouse is
  * called by every event loop on the machine and this is the whole of
- * what most of those calls cost.  mmd_answer decides the rest, from the
+ * what most of those calls cost.  fdrop_answer decides the rest, from the
  * caller's return address, which is handed to it.
  *
  * Both are HEAD patches.  _FindWindow's point is an argument and is read
@@ -133,42 +133,42 @@
  * does not arise.  A6 is never touched: it is the caller's, and it is
  * what is being looked at.
  */
-MMD_FW:
+FDROP_FW:
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)   | five longs: everything below +20
-#if MM_DRAG_DIAG
-	lea	MMD_DG+102(%pc),%a1      | dg51: every entry, before any gate
+#if FDROP_DIAG
+	lea	FDROP_DG+102(%pc),%a1      | dg51: every entry, before any gate
 	addq.w	#1,(%a1)
 #endif
-	move.w	MMD_ENABLE(%pc),%d0
+	move.w	FDROP_ENABLE(%pc),%d0
 	beq	3f
-	move.w	MMD_BUSY(%pc),%d0
+	move.w	FDROP_BUSY(%pc),%d0
 	bne	3f
-	lea	MMD_BUSY(%pc),%a1
+	lea	FDROP_BUSY(%pc),%a1
 	move.w	#1,(%a1)
 	move.l	%a6,-(%sp)            | the caller's frame
 	move.l	24(%sp),-(%sp)        | the return address: 0, +20, +4
 	move.l	36(%sp),-(%sp)        | thePoint: 8, +20, +8
-	jsr	mmd_look(%pc)
+	jsr	fdrop_look(%pc)
 	lea	12(%sp),%sp
-	lea	MMD_BUSY(%pc),%a1
+	lea	FDROP_BUSY(%pc),%a1
 	clr.w	(%a1)
 3:
 	movem.l	(%sp)+,%d0-%d2/%a0-%a1
 	| The push and the rts cancel, so the arguments are exactly where
 	| the real trap expects them.
-	move.l	MMD_FW_OLD(%pc),-(%sp)
+	move.l	FDROP_FW_OLD(%pc),-(%sp)
 	rts
 
-MMD_GM:
+FDROP_GM:
 	movem.l	%d0-%d2/%a0-%a1,-(%sp)
-#if MM_DRAG_DIAG
-	lea	MMD_DG+104(%pc),%a1      | dg52: every _GetMouse through the patch
+#if FDROP_DIAG
+	lea	FDROP_DG+104(%pc),%a1      | dg52: every _GetMouse through the patch
 	addq.w	#1,(%a1)
 	move.l	20(%sp),-(%sp)        | and which call site: dg60 on
-	jsr	mmd_dg_site(%pc)
+	jsr	fdrop_dg_site(%pc)
 	addq.l	#4,%sp
 #endif
-	cmpa.l	MMD_DRAGFP(%pc),%a6   | the Finder's drag being followed
+	cmpa.l	FDROP_DRAGFP(%pc),%a6   | the Finder's drag being followed
 	beq	1f
 	/*
 	 * A drag made by the ROM's own DragTheRgn -- Finder 1.1g calls
@@ -176,30 +176,30 @@ MMD_GM:
 	 * calls come from inside the ROM routine, and its action procedure's
 	 * from a frame the Finder chose itself (Finder 1.1g loads A6 with its
 	 * own routine's), so the frame cannot be the test: the caller is.
-	 * MMD_ROMDRAG is the routine, when install found one of that exact
+	 * FDROP_ROMDRAG is the routine, when install found one of that exact
 	 * shape, and 0 otherwise.
 	 */
-	move.l	MMD_ROMDRAG(%pc),%d0
+	move.l	FDROP_ROMDRAG(%pc),%d0
 	beq	3f                    | no such routine: the usual case
 	move.l	20(%sp),%d1           | the return address
 	sub.l	%d0,%d1
 	cmpi.l	#0x100,%d1
 	bcs	1f                    | a _GetMouse from inside DragTheRgn
-	move.w	MMD_ROMMODE(%pc),%d0  | a ROM drag being followed: C decides
+	move.w	FDROP_ROMMODE(%pc),%d0  | a ROM drag being followed: C decides
 	beq	3f                    | whose _GetMouse this is; otherwise not ours
 1:
-	move.w	MMD_ENABLE(%pc),%d0
+	move.w	FDROP_ENABLE(%pc),%d0
 	beq	3f
-	move.w	MMD_BUSY(%pc),%d0
+	move.w	FDROP_BUSY(%pc),%d0
 	bne	3f
-	lea	MMD_BUSY(%pc),%a1
+	lea	FDROP_BUSY(%pc),%a1
 	move.w	#1,(%a1)
 	move.l	%a6,-(%sp)
 	move.l	24(%sp),-(%sp)        | the return address: 0, +20, +4
 	move.l	32(%sp),-(%sp)        | mouseLoc: 4, +20, +8
-	jsr	mmd_answer(%pc)
+	jsr	fdrop_answer(%pc)
 	lea	12(%sp),%sp
-	lea	MMD_BUSY(%pc),%a1
+	lea	FDROP_BUSY(%pc),%a1
 	clr.w	(%a1)
 	tst.l	%d0
 	beq	3f
@@ -210,36 +210,36 @@ MMD_GM:
 	jmp	(%a0)
 3:
 	movem.l	(%sp)+,%d0-%d2/%a0-%a1
-	move.l	MMD_GM_OLD(%pc),-(%sp)
+	move.l	FDROP_GM_OLD(%pc),-(%sp)
 	rts
-#endif  /* MM_DRAG_SENDER */
+#endif  /* FDROP_SENDER */
 
 	.align	2
-MMD_FW_OLD:
+FDROP_FW_OLD:
 	.long	0
-MMD_GM_OLD:
+FDROP_GM_OLD:
 	.long	0
-MMD_TOOLTAB:
+FDROP_TOOLTAB:
 	.long	0                     | the tool trap table the two were written into
-MMD_ROM64_TRAMP:
+FDROP_ROM64_TRAMP:
 	.long	0                     | 64K ROM: the low trampoline block, or 0
-MMD_ROM64_FWW:
+FDROP_ROM64_FWW:
 	.word	0                     | 64K ROM: _FindWindow's saved table word
-MMD_ROM64_GMW:
+FDROP_ROM64_GMW:
 	.word	0                     | 64K ROM: _GetMouse's saved table word
 	.align	2
-MMD_ROMDRAG:
+FDROP_ROMDRAG:
 	.long	0                     | the ROM's DragTheRgn, if install found it whole
-MMD_ROMWRAP:
+FDROP_ROMWRAP:
 	.long	0                     | System 3's action wrapper in front of it, or 0
-MMD_ROMMODE:
+FDROP_ROMMODE:
 	.word	0                     | a drag through it is being followed
 
-MMD_BUSY:
-	.word	0                     | inside mmd_look or mmd_answer already
+FDROP_BUSY:
+	.word	0                     | inside fdrop_look or fdrop_answer already
 
 /*
- * The Finder drag being followed, written by mmd_look when it recognises
+ * The Finder drag being followed, written by fdrop_look when it recognises
  * one and read by both patches.  The FRAME is what makes a _GetMouse call
  * the drag's: the drag routine's own two, and its action procedure's,
  * which does not LINK, all run with A6 on it.  The frame's RETURN SLOT and
@@ -254,58 +254,58 @@ MMD_BUSY:
  * final one is any other the drag routine makes once that is known.
  */
 	.align	2
-MMD_DRAGFP:
+FDROP_DRAGFP:
 	.long	0                     | A6 of the Finder's drag routine
-MMD_DRAGRET:
+FDROP_DRAGRET:
 	.long	0                     | ...that frame's return address
-MMD_START:
+FDROP_START:
 	.long	0                     | ...its startPt, global, v then h
-MMD_GEST:
+FDROP_GEST:
 	.long	0                     | MBTicks of the press it was made of
-MMD_FWRET:
+FDROP_FWRET:
 	.long	0                     | where the action proc's _FindWindow returns
-MMD_OUTSITE:
+FDROP_OUTSITE:
 	.long	0                     | where the outline's _GetMouse returns, once learned
-MMD_LASTGM:
+FDROP_LASTGM:
 	.long	0                     | the drag routine's last _GetMouse since the action proc's
-MMD_FAKED:
+FDROP_FAKED:
 	.word	0                     | the action procedure's last _GetMouse was answered
-MMD_ACT:
+FDROP_ACT:
 	.word	0                     | ...and its _FindWindow was asked about that point
-MMD_OVER:
+FDROP_OVER:
 	.word	0                     | the release was over us
-MMD_FIN:
+FDROP_FIN:
 	.word	0                     | 0 going, 1 the final _GetMouse seen, 2 not understood
-MMD_STATE:
+FDROP_STATE:
 	.word	0                     | 0 not yet asked, 1 files held, 2 refused
-MMD_PEND:
+FDROP_PEND:
 	.word	0                     | files written past the queue's depth
-MMD_PENDAT:
+FDROP_PENDAT:
 	.word	0                     | ...and the depth they were written at
 
 /*
  * What the Finder's own record for an item says about it is WRITTEN DOWN
- * in mm_drag.c (the Finder's records), measured on Finder 5.5 and 6.1.8,
+ * in fdrop.c (the Finder's records), measured on Finder 5.5 and 6.1.8,
  * which agree with each other.  Everything that used to measure them at
  * runtime went with the third Finder it existed to reconcile.
  * PARKED.md.
  */
 	.align	2
-MMD_LASTN:
+FDROP_LASTN:
 	.word	0                     | files the last gesture carried
-MMD_STEP:
+FDROP_STEP:
 	.word	0                     | how far the last drag got
-MMD_SEQ:
+FDROP_SEQ:
 	.word	0                     | Finder drags recognised
 
 
 /*
- * Which window is the panel's, written by mmd_install and cleared by
- * mmd_remove.  It is what a Finder drag has to be over for the sender to
+ * Which window is the panel's, written by fdrop_install and cleared by
+ * fdrop_remove.  It is what a Finder drag has to be over for the sender to
  * answer for it, and the window every queued drop names.
  */
 	.align	2
-MMD_WIN:
+FDROP_WIN:
 	.long	0                     | the window drops are being kept FOR
 
 /*
@@ -315,7 +315,7 @@ MMD_WIN:
  * somebody has to think about.
  */
 
-MMD_RECV:
+FDROP_RECV:
 	.word	0                     | drops QUEUED, not drops seen
 	.space	kDrop * kDrops        | window(4), volume(2), folder(4), name(40)
 
@@ -327,7 +327,7 @@ MMD_RECV:
  * the list could ever hold is refused whole rather than partly taken.
  *
  * The count is the DEPTH — how many are waiting to be read — where it
- * used to be a running total nobody read.  mm_drag.c appends here and
+ * used to be a running total nobody read.  fdrop.c appends here and
  * the panel pops from the front, one image per load, until it empties.
  */
 
@@ -343,19 +343,19 @@ MMD_RECV:
 
 
 	.align	2
-MMD_ENABLE:
+FDROP_ENABLE:
 	.word	0                     | 0 until the panel turns it on
 
 /*
  * Diagnostic words, in a diagnostic build only.  The C half writes
  * what a drag saw on its way through resolve_drag, and the panel logs
- * them at the next null event through mmd_diag -- the only
- * window there is into a trap patch.  MM_DRAG_DIAG is the panel's
+ * them at the next null event through fdrop_diag -- the only
+ * window there is into a trap patch.  FDROP_DIAG is the panel's
  * flag, and the Makefile passes it to both halves of the sender.
  */
-#ifdef MM_DRAG_DIAG
-	.globl	MMD_DG
+#ifdef FDROP_DIAG
+	.globl	FDROP_DG
 	.align	2
-MMD_DG:
-	.space	2 * MMD_DG_WORDS
+FDROP_DG:
+	.space	2 * FDROP_DG_WORDS
 #endif

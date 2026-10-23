@@ -244,7 +244,7 @@ MAC_INC  = $(INC) -Idriver -Imac -Idragdrop
 
 # The drag library (dragdrop/README.md), and everything its two halves
 # are built from: its own header, and the configuration MacMount hands it.
-DRAG_HDR = dragdrop/mm_drag.h mac/mmd_config.h include/mm_images.h
+DRAG_HDR = dragdrop/fdrop.h mac/fdrop_config.h include/mm_images.h
 
 $(M68K_BUILD)/mm_mac.o: mac/mm_mac.c mac/mm_mac.h driver/mm_drvr.h \
                         $(CORE_HDR) | $(M68K_BUILD)
@@ -288,16 +288,16 @@ $(M68K_BUILD)/mm_cdev_entry.o: mac/mm_cdev_entry.S | $(M68K_BUILD)
 # because the assembly holds every byte of state the C uses and both
 # address it PC-relative.  A trap patch has no A5 world to reach a global
 # through, so there is nowhere else it could live.
-$(M68K_BUILD)/mm_drag.o: dragdrop/mm_drag.c $(DRAG_HDR) \
+$(M68K_BUILD)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) -c $< -o $@
 
 # The include paths, because the assembly takes the drop queue's shape
-# from dragdrop/mm_drag.h rather than repeating it: a .S file goes
+# from dragdrop/fdrop.h rather than repeating it: a .S file goes
 # through the C preprocessor, and the header's C half is guarded with
 # __ASSEMBLER__.  One number, in one place, for a queue whose depth is
 # the panel's capacity and will move when that does.
-$(M68K_BUILD)/mm_drag_asm.o: dragdrop/mm_drag.S $(DRAG_HDR) \
+$(M68K_BUILD)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
                              $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude -c $< -o $@
 
@@ -319,7 +319,7 @@ CDEV_CORE_OBJ = $(M68K_BUILD)/mm_log.o \
                 $(filter-out $(M68K_BUILD)/mm_log.o,$(CORE_M68K_OBJ))
 
 CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
-           $(M68K_BUILD)/mm_drag.o $(M68K_BUILD)/mm_drag_asm.o \
+           $(M68K_BUILD)/fdrop.o $(M68K_BUILD)/fdrop_asm.o \
            $(M68K_BUILD)/mm_mac.o $(M68K_BUILD)/mm_expand.o $(CDEV_CORE_OBJ)
 
 $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
@@ -391,7 +391,7 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 
 # ---- and the same panel with no trap patches in it ----
 #
-# The sender -- the half of dragdrop/mm_drag.c that makes dragging work where
+# The sender -- the half of dragdrop/fdrop.c that makes dragging work where
 # there is no Drag Manager -- is two trap patches and a read of the
 # Finder's heap, and it is the most invasive thing this program does.  So
 # the installer carries a build without it and lets the user say which
@@ -416,26 +416,26 @@ CDEV_MARGIN_FLOOR = 512
 
 NODRAG = $(M68K_BUILD)/nodrag
 
-$(NODRAG)/mm_drag.o: dragdrop/mm_drag.c $(DRAG_HDR) \
+$(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
                      $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
 	$(M68K_CC) $(MAC_WARN) $(M68K_FLAGS) $(MAC_DEFS) $(MAC_INC) \
-	    -DMM_DRAG_SENDER=0 -Wno-unused-function -c $< -o $@
+	    -DFDROP_SENDER=0 -Wno-unused-function -c $< -o $@
 
 # MAC_DEFS here too, and the stamp with it.  The C half of this variant
 # gets both a rule above; the assembly half did not, so a diagnostic
-# build put MMD_DG's references in one object and left its storage out of
+# build put FDROP_DG's references in one object and left its storage out of
 # the other, and the no-drag link failed on an undefined symbol while the
 # ordinary one succeeded.  The two halves of the sender are built with
 # the same flags or they are not the same sender.
-$(NODRAG)/mm_drag_asm.o: dragdrop/mm_drag.S $(DRAG_HDR) \
+$(NODRAG)/fdrop_asm.o: dragdrop/fdrop.S $(DRAG_HDR) \
                          $(M68K_BUILD)/mac_defs.stamp | $(M68K_BUILD)
 	@mkdir -p $(NODRAG)
-	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude -DMM_DRAG_SENDER=0 \
+	$(M68K_CC) $(MAC_DEFS) -Idragdrop -Imac -Iinclude -DFDROP_SENDER=0 \
 	    -c $< -o $@
 
-NODRAG_OBJ = $(patsubst $(M68K_BUILD)/mm_drag.o,$(NODRAG)/mm_drag.o,\
-             $(patsubst $(M68K_BUILD)/mm_drag_asm.o,$(NODRAG)/mm_drag_asm.o,\
+NODRAG_OBJ = $(patsubst $(M68K_BUILD)/fdrop.o,$(NODRAG)/fdrop.o,\
+             $(patsubst $(M68K_BUILD)/fdrop_asm.o,$(NODRAG)/fdrop_asm.o,\
              $(CDEV_OBJ)))
 
 $(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) mac/cdev.ld

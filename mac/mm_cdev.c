@@ -54,7 +54,7 @@
 #include "mm_drvr.h"
 #include "mm_mac.h"
 #include "mm_expand.h"
-#include "mm_drag.h"
+#include "fdrop.h"
 
 /*
  * Screen marks, off unless the build asks for them.  See mm_cdev_mark
@@ -306,7 +306,7 @@ typedef char mm_panel_rows_fit[
  * shallower would refuse a gesture the list could have held.
  */
 typedef char mm_panel_drops_fit[
-    MM_PANEL_MAX_IMAGES == MMD_MAX_DROPS ? 1 : -1];
+    MM_PANEL_MAX_IMAGES == FDROP_MAX_DROPS ? 1 : -1];
 
 /*
  * One loaded image.
@@ -534,8 +534,8 @@ typedef struct {
      * anything about the machine, which is what decision 28 is about.
      */
     Boolean     restorePending;
-#ifdef MM_DRAG_DIAG
-    short       diag[MMD_DIAG_WORDS];  /* the sender's state, last logged */
+#ifdef FDROP_DIAG
+    short       diag[FDROP_DIAG_WORDS];  /* the sender's state, last logged */
 #endif
 
 #ifdef MM_DRAG_SPIKE
@@ -1252,7 +1252,7 @@ static void say(MMPanel *pan, const unsigned char *message)
  *
  * The zone is the FINDER's: a cdev under System 6 runs in the Finder's
  * application heap, which is the whole reason `calibrate` in
- * dragdrop/mm_drag.c can read icon positions out of it at all.
+ * dragdrop/fdrop.c can read icon positions out of it at all.
  *
  * The dumps go to a volume of their own, so that nothing is written to
  * the volume whose window the icons are in.
@@ -4625,8 +4625,8 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
          * read below, so that a drop is taken on the null event that
          * follows it.
          */
-        mmd_idle();
-    #ifdef MM_DRAG_DIAG
+        fdrop_idle();
+    #ifdef FDROP_DIAG
         {
             /*
              * A switch and not a table of pointers: an array of
@@ -4634,7 +4634,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
              * resource — `make m68k` links it twice and compares the
              * bytes, so it says so.
              */
-            short now[MMD_DIAG_WORDS], i;
+            short now[FDROP_DIAG_WORDS], i;
 
             /*
              * The ring lives in the driver, so a run that never
@@ -4645,13 +4645,13 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
             if (pan->drvrRef == 0)
                 (void)mm_mac_open_driver(&pan->drvrRef);
 
-            mmd_diag(now);
-            for (i = 0; i < MMD_DIAG_WORDS; i++) {
+            fdrop_diag(now);
+            for (i = 0; i < FDROP_DIAG_WORDS; i++) {
                 if (now[i] == pan->diag[i])
                     continue;
                 pan->diag[i] = now[i];
                 if (i >= 11) {
-                    /* "dgNN": the MMD_DG_WORDS the sender's file_at
+                    /* "dgNN": the FDROP_DG_WORDS the sender's file_at
                        and its callers leave behind.  No
                        division: a 32-bit divide is libgcc, which
                        a code resource does not link. */
@@ -4684,7 +4684,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                 case 4: mm_mac_log_note(pan->drvrRef, "step",
                                         (long)now[i]); break;
                 default: break;      /* the rest went with the
-                                        calibration -- mmd_diag */
+                                        calibration -- fdrop_diag */
                 }
             }
         }
@@ -4716,7 +4716,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
          * that cannot be loaded refuses itself by name as it always
          * did, and the ones behind it still arrive.
          */
-        while (mmd_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
+        while (fdrop_take_drop((WindowPtr)dlg, &dropVol, &dropDir,
                              dropName)) {
             use_panel_font(dlg);
             dropped = true;
@@ -4731,7 +4731,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                 Str255 msg;
                 short  left;
 
-                left = (short)(1 + mmd_forget_drops((WindowPtr)dlg));
+                left = (short)(1 + fdrop_forget_drops((WindowPtr)dlg));
                 pset(msg, "The list holds six images, so ");
                 if (left == 1)
                     pcat(msg, "one of the files dropped was not "
@@ -4868,7 +4868,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         made = panel_init(dlg, numItems);
         /*
          * And the drag sender, if this system has no Drag Manager of its
-         * own — mmd_install asks and stands aside where it does, so this
+         * own — fdrop_install asks and stands aside where it does, so this
          * is unconditional here (decision 13: probe the capability, never
          * test the version).
          *
@@ -4878,7 +4878,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          */
         if (made != cdevMemErr && made != cdevResErr &&
             made != cdevUnset && made != cdevGenErr)
-            mmd_install((WindowPtr)dlg);
+            fdrop_install((WindowPtr)dlg);
         return made;
     }
 
@@ -4939,7 +4939,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
          * pointing at it would be a crash at the next mouse-down, which
          * is immediately.
          */
-        mmd_remove((WindowPtr)dlg);
+        fdrop_remove((WindowPtr)dlg);
         /*
          * The volumes stay mounted.  Closing the panel is not unmounting,
          * and a control panel that tore down the user's volumes because

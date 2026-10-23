@@ -29,7 +29,7 @@ SECTIONS
      * resource from 73966 to 69232.  Keeping the two objects below costs
      * 354 of that and is worth it: **names are kept where a crash is
      * diagnosed on the MACHINE and discarded where it is diagnosed on
-     * Linux.**  mm_cdev and mm_drag are the panel's own code and the
+     * Linux.**  mm_cdev and fdrop are the panel's own code and the
      * trap patches, which is where this program has actually crashed —
      * the Finder-heap overrun took sixty milestones to find (decision
      * 42) and the drag sender's Finders are still the tier that breaks
@@ -54,7 +54,7 @@ SECTIONS
      * crawl.  The rule below is unchanged and is what the panel still
      * goes by.
      */
-    /DISCARD/ : { *(EXCLUDE_FILE(*mm_cdev.o *mm_drag.o) .text.*.macsbug) }
+    /DISCARD/ : { *(EXCLUDE_FILE(*mm_cdev.o *fdrop.o) .text.*.macsbug) }
 
     . = CDEV_BASE;
 
@@ -251,7 +251,7 @@ SECTIONS
            from the patch code, so the two must not be separated, and a
            trap patch has no A5 world to reach a global through. */
         *(.text.patch)
-        *mm_drag.o(.text .text.*)
+        *fdrop.o(.text .text.*)
         /*
          * THE EXPANSION CLUSTER, HERE FOR THE DRAG SENDER'S REASON.
          *

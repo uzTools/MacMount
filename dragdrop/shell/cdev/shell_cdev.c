@@ -10,7 +10,7 @@
  * discarded resource is a crash at the next mouse-down.
  *
  * What the panel shows: which door is open, whether the _GetMouse patch
- * went in, how many drops have arrived and the last MMD_MAX_DROPS of them
+ * went in, how many drops have arrived and the last FDROP_MAX_DROPS of them
  * as volume, directory and name, and one black square per drop along the
  * bottom for a harness to count off a photograph.
  *
@@ -18,7 +18,7 @@
  * back as cdevValue on every call.  Nothing is read or written on a disk.
  */
 #include <Multiverse.h>
-#include "mm_drag.h"
+#include "fdrop.h"
 
 /* The messages the Control Panel sends, and what it understands back. */
 #define initDev     0
@@ -46,7 +46,7 @@ typedef struct {
     unsigned short drops;            /* ever, this visit */
     unsigned short head;             /* next line to overwrite */
     unsigned short shown;            /* lines holding a drop */
-    unsigned char  line[MMD_MAX_DROPS][48];
+    unsigned char  line[FDROP_MAX_DROPS][48];
 } ShellCdev;
 
 typedef ShellCdev **ShellCdevH;
@@ -148,8 +148,8 @@ static void draw(ShellCdev *x, DialogPtr dlg, short numItems)
     line_at(&a, row++, s);
     row++;
     for (i = 0; i < (short)x->shown; i++) {
-        short k = (short)((x->head + MMD_MAX_DROPS - x->shown + i)
-                          % MMD_MAX_DROPS);
+        short k = (short)((x->head + FDROP_MAX_DROPS - x->shown + i)
+                          % FDROP_MAX_DROPS);
         line_at(&a, row++, x->line[k]);
     }
     for (i = 0; i < (short)x->drops
@@ -169,7 +169,7 @@ static Boolean drain(ShellCdev *x, DialogPtr dlg)
     unsigned char name[64];
     Boolean any = false;
 
-    while (mmd_take_drop((WindowPtr)dlg, &vRefNum, &dirID, name)) {
+    while (fdrop_take_drop((WindowPtr)dlg, &vRefNum, &dirID, name)) {
         unsigned char *l = x->line[x->head];
         short i;
         l[0] = 0;
@@ -180,8 +180,8 @@ static Boolean drain(ShellCdev *x, DialogPtr dlg)
         put_c(l, ' ');
         for (i = 1; i <= name[0] && i <= 31; i++)
             put_c(l, (char)name[i]);
-        x->head = (unsigned short)((x->head + 1) % MMD_MAX_DROPS);
-        if (x->shown < MMD_MAX_DROPS)
+        x->head = (unsigned short)((x->head + 1) % FDROP_MAX_DROPS);
+        if (x->shown < FDROP_MAX_DROPS)
             x->shown++;
         x->drops++;
         any = true;
@@ -208,8 +208,8 @@ pascal long shell_cdev_main(short message, short item, short numItems,
         if (h == 0)
             return cdevMemErr;
         HLock((Handle)h);
-        (*h)->dragMgr = mmd_have_drag_manager();
-        mmd_install((WindowPtr)dlg);    /* only once there is state */
+        (*h)->dragMgr = fdrop_have_drag_manager();
+        fdrop_install((WindowPtr)dlg);    /* only once there is state */
         (*h)->patched = patched_now();
         return (long)h;
     }
@@ -226,7 +226,7 @@ pascal long shell_cdev_main(short message, short item, short numItems,
         break;
 
     case nulDev:
-        mmd_idle();
+        fdrop_idle();
         if (drain(x, dlg) || patched_now() != x->patched)
             draw(x, dlg, numItems);
         break;
@@ -234,7 +234,7 @@ pascal long shell_cdev_main(short message, short item, short numItems,
     case closeDev:
         /* The patches FIRST: they point into this resource, which the
          * Control Panel throws away the moment this returns. */
-        mmd_remove((WindowPtr)dlg);
+        fdrop_remove((WindowPtr)dlg);
         HUnlock((Handle)h);
         DisposeHandle((Handle)h);
         return cdevUnset;

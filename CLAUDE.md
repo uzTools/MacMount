@@ -1602,16 +1602,17 @@ expensive.
 - Do not build double-click-to-mount, drag-onto-icon, or type/creator
   claiming. These are deferred ergonomics, deliberately. **Dragging a file
   onto the panel's own window is a different thing and is built, both
-  ways** — `dragdrop/mm_drag.c` is a Drag Manager receiver where there is one
+  ways** — `dragdrop/fdrop.c` is a Drag Manager receiver where there is one
   and a sender that patches two traps where there is not, chosen by
   `Gestalt('drag')` and nothing else, both ending in the same call. The
   sender is for the Finders that lay their item records out the way 4.1
   and 6.0.8 do, and refuses rather than guesses on any other — do not
   make it search for those offsets again without reading
   `dragdrop/PARKED.md` first. **It is a library on its way to a
-  repository of its own** (`dragdrop/README.md`): it includes nothing of
-  ours but `mac/mmd_config.h`, owns the `mm_drag`, `mmd_`, `MMD_` and
-  `MM_DRAG_` names, and what is learned about the Finder goes in its
+  repository of its own** (`dragdrop/README.md`), **FinderDrop**: it
+  includes nothing of ours but `mac/fdrop_config.h`, owns the `fdrop`
+  file names and the `fdrop_` and `FDROP_` symbols (mm_drag and mmd_
+  in older records), and what is learned about the Finder goes in its
   `NOTES.md` rather than in `MACOS-NOTES.md`.
   **Auto-mount at startup is out of scope**, not queued: an `INIT` is
   resident code in the system heap that holds exactly one mounted volume

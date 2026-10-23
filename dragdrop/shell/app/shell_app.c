@@ -7,7 +7,7 @@
  * (dragdrop/OPEN_ITEMS.md Sec 2)?
  *
  * An application HAS an A5 world, so this file uses ordinary globals.
- * The library does not: mm_drag.c and mm_drag.S are compiled -mpcrel and
+ * The library does not: fdrop.c and fdrop.S are compiled -mpcrel and
  * keep their state PC-relative, because the trap patches run in the
  * FINDER's A5 world, not this one.  That split is the whole reason the
  * library is built the way it is, and this host is where an application
@@ -26,7 +26,7 @@
 #include <TextEdit.h>
 #include <ToolUtils.h>
 
-#include "mm_drag.h"
+#include "fdrop.h"
 
 #define WIN_L  40
 #define WIN_T  60
@@ -41,7 +41,7 @@ static Boolean        gDragMgr;
 static unsigned short gDrops;
 static unsigned short gHead;
 static unsigned short gShown;
-static unsigned char  gLine[MMD_MAX_DROPS][64];
+static unsigned char  gLine[FDROP_MAX_DROPS][64];
 
 static void put_c(unsigned char *s, char c)
 {
@@ -118,7 +118,7 @@ static void draw(void)
     line_at(row++, s);
 
     for (i = 0; i < (short)gShown; i++) {
-        short k = (short)((gHead + MMD_MAX_DROPS - gShown + i) % MMD_MAX_DROPS);
+        short k = (short)((gHead + FDROP_MAX_DROPS - gShown + i) % FDROP_MAX_DROPS);
         line_at(row++, gLine[k]);
     }
 
@@ -136,7 +136,7 @@ static void drain(void)
     unsigned char name[64];
     Boolean any = false;
 
-    while (mmd_take_drop(gWin, &vRefNum, &dirID, name)) {
+    while (fdrop_take_drop(gWin, &vRefNum, &dirID, name)) {
         unsigned char *l = gLine[gHead];
         short i;
         l[0] = 0;
@@ -147,8 +147,8 @@ static void drain(void)
         put_c(l, ' ');
         for (i = 1; i <= name[0] && i <= 31; i++)
             put_c(l, (char)name[i]);
-        gHead = (unsigned short)((gHead + 1) % MMD_MAX_DROPS);
-        if (gShown < MMD_MAX_DROPS)
+        gHead = (unsigned short)((gHead + 1) % FDROP_MAX_DROPS);
+        if (gShown < FDROP_MAX_DROPS)
             gShown++;
         gDrops++;
         any = true;
@@ -175,8 +175,8 @@ int main(void)
     SetRect(&r, WIN_L, WIN_T, WIN_L + WIN_W, WIN_T + WIN_H);
     gWin = NewWindow(0, &r, "\pDragShell (application)", true, noGrowDocProc,
                      (WindowPtr)-1L, true, 0);
-    gDragMgr = mmd_have_drag_manager();
-    mmd_install(gWin);
+    gDragMgr = fdrop_have_drag_manager();
+    fdrop_install(gWin);
 
     while (!gQuit) {
         if (WaitNextEvent(everyEvent, &ev, 6L, 0)) {
@@ -205,10 +205,10 @@ int main(void)
                 break;
             }
         }
-        mmd_idle();
+        fdrop_idle();
         drain();
     }
 
-    mmd_remove(gWin);
+    fdrop_remove(gWin);
     return 0;
 }

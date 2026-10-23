@@ -51,7 +51,7 @@ puts it on a disk, boots it and makes the drag.
 ## 4. The two doors disagree about folders
 
 The sender marks a folder in the selection as not takeable and refuses
-the drag whole (`mm_drag.c`, the takeable rule); the Drag Manager door
+the drag whole (`fdrop.c`, the takeable rule); the Drag Manager door
 hands a folder through as it hands a file. That asymmetry is one
 program's policy in one door. The library should hand back everything
 the Finder is carrying — a folder arriving as the same volume, parent

@@ -204,8 +204,8 @@ typedef char mm_drvr_pool_holds_one_image[
  * mount the next" is the floor's own sequence, and every image already
  * in the list is a Standard File visit the user does not make.
  *
- * mm_cdev.c asserts MM_PANEL_MAX_IMAGES against this, and mm_drag.h's
- * MMD_MAX_DROPS against that, so the three move together or the build
+ * mm_cdev.c asserts MM_PANEL_MAX_IMAGES against this, and fdrop.h's
+ * FDROP_MAX_DROPS against that, so the three move together or the build
  * fails.  And the assert below keeps it above MM_DRVR_MAX_MOUNTS: a list
  * shorter than the mounts a machine affords is a panel that caps its own
  * driver, which is how six came to bound four without anybody choosing

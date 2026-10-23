@@ -3,7 +3,7 @@
  *
  * This number had three names and three definitions: MM_DRVR_MAX_LOADED
  * for the driver's block, MM_PANEL_MAX_IMAGES for the panel's rows, and
- * MMD_MAX_DROPS for what one drag may bring.  They have to agree — you
+ * FDROP_MAX_DROPS for what one drag may bring.  They have to agree — you
  * can only load a row the list has, and a drag that brings more files
  * than the list can hold could not have loaded them — so there were two
  * static asserts keeping them equal, and changing the capacity meant
@@ -16,11 +16,11 @@
  * that decides it — `MM_DRVR_MAX_LOADED` in driver/mm_drvr.h.
  *
  * WHY THIS FILE IS ONLY #define, and must stay that way:
- * dragdrop/mm_drag.S includes dragdrop/mm_drag.h, which includes
- * mac/mmd_config.h, which includes this, and a `.S` goes through the C
+ * dragdrop/fdrop.S includes dragdrop/fdrop.h, which includes
+ * mac/fdrop_config.h, which includes this, and a `.S` goes through the C
  * preprocessor.  A declaration here would be a syntax error in the
  * assembler rather than an error anybody could read.  The same reason
- * mm_drag.h guards its own C half with __ASSEMBLER__.
+ * fdrop.h guards its own C half with __ASSEMBLER__.
  *
  * TWENTY-FOUR, three times the mounts a machine may be granted.  The
  * ratio is a choice; what is measured is that it costs nothing — the

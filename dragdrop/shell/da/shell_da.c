@@ -7,7 +7,7 @@
  * all behind it, a Finder nobody has measured — and say what it saw.
  *
  * What the window shows: which door is open (the Drag Manager's, or the
- * sender's), how many drops have arrived, the last MMD_MAX_DROPS of them
+ * sender's), how many drops have arrived, the last FDROP_MAX_DROPS of them
  * as volume, directory and name, the library's eleven diagnostic words,
  * and a row of black squares along the bottom, one per drop, which is the
  * part a harness reads off a photograph without reading text.
@@ -16,7 +16,7 @@
  * read or written on any disk.
  */
 #include <Multiverse.h>
-#include "mm_drag.h"
+#include "fdrop.h"
 
 #define WIN_L   40
 #define WIN_T   60
@@ -35,8 +35,8 @@ typedef struct {
     unsigned short drops;             /* ever, this open */
     unsigned short head;              /* next line to overwrite */
     unsigned short shown;             /* lines holding a drop */
-    unsigned char line[MMD_MAX_DROPS][64];
-    short      diag[MMD_DIAG_WORDS];
+    unsigned char line[FDROP_MAX_DROPS][64];
+    short      diag[FDROP_DIAG_WORDS];
 } ShellCtx;
 
 short shell_da_open(void *pb, DCtlPtr dce);
@@ -112,14 +112,14 @@ static void draw(ShellCtx *x)
     line_at(row++, s);
 
     for (i = 0; i < (short)x->shown; i++) {
-        short k = (short)((x->head + MMD_MAX_DROPS - x->shown + i)
-                          % MMD_MAX_DROPS);
+        short k = (short)((x->head + FDROP_MAX_DROPS - x->shown + i)
+                          % FDROP_MAX_DROPS);
         line_at(row++, x->line[k]);
     }
-    row = 1 + MMD_MAX_DROPS;
+    row = 1 + FDROP_MAX_DROPS;
 
     /* The library's eleven words, as hex. */
-    mmd_diag(x->diag);
+    fdrop_diag(x->diag);
     s[0] = 0;
     put_text(s, "diag:");
     for (i = 0; i < 11; i++) {
@@ -127,9 +127,9 @@ static void draw(ShellCtx *x)
         put_hex(s, (unsigned short)x->diag[i], 4);
     }
     line_at(row++, s);
-    /* And the sender's own, when it was built with them (MM_DRAG_DIAG);
+    /* And the sender's own, when it was built with them (FDROP_DIAG);
      * zero otherwise.  Fourteen to a line. */
-    for (i = 11; i < MMD_DIAG_WORDS; i++) {
+    for (i = 11; i < FDROP_DIAG_WORDS; i++) {
         if (i == 11 || i == 23 || i == 35 || i == 47 || i == 59) {
             if (i > 11)
                 line_at(row++, s);
@@ -158,7 +158,7 @@ static void drain(ShellCtx *x)
     unsigned char name[64];
     Boolean any = false;
 
-    while (mmd_take_drop(x->win, &vRefNum, &dirID, name)) {
+    while (fdrop_take_drop(x->win, &vRefNum, &dirID, name)) {
         unsigned char *l = x->line[x->head];
         short i;
         l[0] = 0;
@@ -169,8 +169,8 @@ static void drain(ShellCtx *x)
         put_c(l, ' ');
         for (i = 1; i <= name[0] && i <= 31; i++)
             put_c(l, (char)name[i]);
-        x->head = (unsigned short)((x->head + 1) % MMD_MAX_DROPS);
-        if (x->shown < MMD_MAX_DROPS)
+        x->head = (unsigned short)((x->head + 1) % FDROP_MAX_DROPS);
+        if (x->shown < FDROP_MAX_DROPS)
             x->shown++;
         x->drops++;
         any = true;
@@ -228,8 +228,8 @@ short shell_da_open(void *pb, DCtlPtr dce)
     ((WindowPeek)x->win)->windowKind = dce->dCtlRefNum;
     dce->dCtlStorage = (Handle)x;
     dce->dCtlWindow = x->win;
-    x->dragMgr = mmd_have_drag_manager();
-    mmd_install(x->win);
+    x->dragMgr = fdrop_have_drag_manager();
+    fdrop_install(x->win);
     x->patched = patched_now();
     return noErr;
 }
@@ -259,7 +259,7 @@ short shell_da_ctl(CntrlParam *pb, DCtlPtr dce)
             SetPort(save);
         }
     } else if (pb->csCode == accRun) {
-        mmd_idle();
+        fdrop_idle();
         GetPort(&save);
         SetPort(x->win);
         drain(x);
@@ -267,12 +267,12 @@ short shell_da_ctl(CntrlParam *pb, DCtlPtr dce)
             /* Redraw whenever the library's words or the patch change:
              * the window otherwise shows what was copied at its last
              * update, which once read as a counter stuck at zero. */
-            short now[MMD_DIAG_WORDS];
+            short now[FDROP_DIAG_WORDS];
             short i;
             Boolean changed = (Boolean)(patched_now() != x->patched);
 
-            mmd_diag(now);
-            for (i = 0; i < MMD_DIAG_WORDS && !changed; i++)
+            fdrop_diag(now);
+            for (i = 0; i < FDROP_DIAG_WORDS && !changed; i++)
                 if (now[i] != x->diag[i])
                     changed = true;
             if (changed) {
@@ -290,7 +290,7 @@ short shell_da_close(void *pb, DCtlPtr dce)
     ShellCtx *x = ctx_of(dce);
     (void)pb;
     if (x) {
-        mmd_remove(x->win);
+        fdrop_remove(x->win);
         DisposeWindow(x->win);
         DisposePtr((Ptr)x);
     }

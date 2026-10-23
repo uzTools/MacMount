@@ -38,7 +38,7 @@ The fix is not a better watch on the trap, because there is nothing to
 watch. A window whose title is a mounted volume's name **is** that volume's
 root, and a root is directory 2 on every HFS volume — so the question is
 only which volume, and `PBHGetVInfo` over the mounted ones answers it
-exactly. `folder_of` in `dragdrop/mm_drag.c`, last of three routes.
+exactly. `folder_of` in `dragdrop/fdrop.c`, last of three routes.
 
 The general shape: *the Finder asking the File Manager is evidence that it
 is reading something, and its silence is not evidence that it is not
@@ -107,7 +107,7 @@ The entry on the Finder's records, below, has the measurement.
 **None of these numbers is written down in the program**, and the table
 above is here as evidence rather than as a constant to copy: three
 Finders disagreeing about all four is what says the offsets have to be
-measured on the machine. `dragdrop/mm_drag.c` calibrates them from what the
+measured on the machine. `dragdrop/fdrop.c` calibrates them from what the
 user does — see the next entry.
 
 *How to make the run again:* build the panel with
@@ -124,7 +124,7 @@ panel's null events, and nothing in an ordinary build — then
 heap block now (the entry on the Finder's records), and no offset is
 searched for.  Kept because what it measured about the bytes is true.
 
-`calibrate` in `dragdrop/mm_drag.c` measures where `fdLocation` sits relative
+`calibrate` in `dragdrop/fdrop.c` measures where `fdLocation` sits relative
 to the name by searching offsets and keeping one that explains what the
 catalog says. When the catalog has no position for an icon — which is
 usual, because the Finder writes one back when it feels like it — all it
@@ -193,7 +193,7 @@ answer away in the same breath. One press, noted once.
 all* — two entries down. What the Finder does with a press it is handed
 back is still true and is kept for that.
 
-`dragdrop/mm_drag.c` was a HEAD patch on `_FindWindow`: it took the mouse,
+`dragdrop/fdrop.c` was a HEAD patch on `_FindWindow`: it took the mouse,
 ran the drag, and returned — so the Finder still had the press to handle,
 and the comment there said it treated it as a plain click.
 
@@ -275,7 +275,7 @@ d4,-(sp)`, `pea 6(sp)`, `_FindWindow`, then `move.w (sp)+,d0`, `movea.l
 (sp)+,a1`. Every other `_FindWindow` in either Finder differs: the main
 event loop pushes D7 and pops into D3 (`2F07 … 361F`), and 6.0.8's
 one other call pushes A2 (`2F0A`). `finder_drag_call` in
-`dragdrop/mm_drag.c` checks those twelve bytes, and that A6+8 holds a
+`dragdrop/fdrop.c` checks those twelve bytes, and that A6+8 holds a
 procedure starting within 256 bytes before the call — 0x24 bytes on
 4.1, 0x34 on 6.0.8.
 
@@ -309,7 +309,7 @@ what keeping the outline under the pointer seemed to need, leaves the
 offset at the distance the pointer really went, and the Finder then
 moves the icon that far inside its own window.
 
-What `dragdrop/mm_drag.c` does instead, for a drag recognised by its
+What `dragdrop/fdrop.c` does instead, for a drag recognised by its
 call site while the real pointer (`Mouse`, 0x0830) is over the panel:
 
 - the **outline's** call is told the truth, so the Finder's own outline
@@ -342,7 +342,7 @@ drag still ended where it began, but the outline jumped back onto the
 icon's home whenever the pointer was over the panel -- which looked to a
 user exactly like a refused drag.
 
-*How to repeat it:* `make cdev MAC_DEFS=-DMM_DRAG_DIAG`, then
+*How to repeat it:* `make cdev MAC_DEFS=-DFDROP_DIAG`, then
 `python3 tools/vmac/panel.py --system 6 --drop` (or `--system 4`). In
 the log, `step 105` is the drop counted in, `dg10 11` the two ends
 agreeing, `dg11` how many `_GetMouse` calls were answered, `dg20 101` the
@@ -355,7 +355,7 @@ two learned sites.
 4.1 as well.
 
 *About the sender before 2026-10-19, which took the mouse at the press
-and handed it back; the one now in `dragdrop/mm_drag.c` takes nothing
+and handed it back; the one now in `dragdrop/fdrop.c` takes nothing
 and records no clicks. The facts about the Finder below are unchanged.*
 
 The sender recorded quick clicks on purpose — `StillDown` false with
@@ -441,7 +441,7 @@ get which kind is not yet known — `dragdrop/PARKED.md`.
 **The vector, measured at the moment of the drag rather than worked out
 from a flushed catalog afterwards.** `panel.py --placed` boots twice: the
 first boot places the icons and shuts down, so the second one meets a
-catalog that says where they are. `frame_probe` in `dragdrop/mm_drag.c` then
+catalog that says where they are. `frame_probe` in `dragdrop/fdrop.c` then
 asks the heap for every offset at which BOTH placed items differ from
 what the catalog says by the SAME vector. There is exactly one on each
 machine and no second candidate in a thousand bytes: on 7.0.1, name − 82,
@@ -518,7 +518,7 @@ folders at once.
 *No code depends on this since 2026-10-19:* the `_HFSDispatch` patch and
 its ring are gone (the entry on the Finder's records).
 
-`dragdrop/mm_drag.c` pairs a window with the folder it is showing by watching
+`dragdrop/fdrop.c` pairs a window with the folder it is showing by watching
 `_HFSDispatch` for `PBGetCatInfo` and keeping the last eight folders in a
 ring, then matching one of them against the window's title. It works for
 the Control Panels folder and it never worked for a folder made by the
@@ -552,14 +552,14 @@ filled by our own calls: hushing the patch through the whole of the
 panel's null-event work left the same entries arriving at the same
 cadence, so `MM…`/2 and `Ex…`/21 are the Finder's own housekeeping.
 
-*How to make the run again:* `make cdev MAC_DEFS=-DMM_DRAG_DIAG` and
+*How to make the run again:* `make cdev MAC_DEFS=-DFDROP_DIAG` and
 `python3 tools/vmac/panel.py --system 7 --placed --in-folder`. `dg46`
 and `dg47` are the title's first four characters, `dg48` the ring slots,
 `dg49` how many could be named, `dg50`/`dg51` the newest entry, and
 `dg53` the selector bitmask.
 
 *And one thing about the gestures, because it cost two runs.* A CLICK
-never reaches any of this. `mmd_track`, the sender of the time, returned
+never reaches any of this. `fdrop_track`, the sender of the time, returned
 early when `StillDown()` is false — on System 7 the Finder asks which
 window a quick press was in only after the mouse-up — and that path
 recorded the click for the idle
@@ -575,19 +575,19 @@ The Drag Manager's entire 68K interface is one trap — `_DragDispatch`,
 Apple's header writes as `TWOWORDINLINE(0x70nn, 0xABED)` and multiversal
 as `M68K_INLINE(0x70nn, 0xABED)`.
 
-Retro68 had no `Drag.h`, so `dragdrop/mm_drag.c` declared the ten calls
+Retro68 had no `Drag.h`, so `dragdrop/fdrop.c` declared the ten calls
 it uses itself. Multiversal defines them since 2026-09-26
 (`multiversal/defs/DragMgr.yaml`, the patch this repository sent, merged
 verbatim), Retro68 picked that up on 2026-10-15, and the declarations
 here were deleted: this code now needs a Retro68 that new. Built against
-the toolchain's, `mm_drag.o` is byte for byte the object the transcribed
+the toolchain's, `fdrop.o` is byte for byte the object the transcribed
 declarations produced, so the hardware runs carry over.
 
 **Multiversal is ONE header, and that is why an older toolchain fails
 rather than falls back.** Every name in its `CIncludes` is `#pragma once`
 and `#include "Multiverse.h"`, so a program that declares a Drag Manager
 call itself collides with the toolchain's whether or not it includes
-`Drag.h` — ten conflicting-type errors in `dragdrop/mm_drag.c`, which is
+`Drag.h` — ten conflicting-type errors in `dragdrop/fdrop.c`, which is
 how the day the toolchain moved announced itself. The same is true of
 any program carrying its own copy.
 
@@ -619,11 +619,11 @@ flies back — indistinguishable from a Finder that never sent one.
 
 So the minimum is the fixed part **plus the name's length byte**, and
 what arrived is checked against what the name claims. Measured with
-`MM_DRAG_DIAG`, which now carries four words about the system's door
+`FDROP_DIAG`, which now carries four words about the system's door
 beside the sender's twenty-four: `dg24`/`dg25` the two install results,
 `dg26` tracking calls, `dg27` receives, and `dg28`/`dg29` the item count
 and flavor size. On 7.5.3: `dg24 1`, `dg25 1`, `dg26 5915`, `dg27 1`,
-`dg28 1001`, `dg29 1028`. (`dragdrop/mm_drag.c`)
+`dg28 1001`, `dg29 1028`. (`dragdrop/fdrop.c`)
 
 ### `MBTicks` moves at the release as well as the press
 
@@ -691,7 +691,7 @@ the folder is ten characters long -- as every test image's is. A
 selection of files with names of different lengths would have refused,
 safely and always.
 
-What `dragdrop/mm_drag.c` does with it (`rec_next`, `resolve_drag`): one
+What `dragdrop/fdrop.c` does with it (`rec_next`, `resolve_drag`): one
 walk of the blocks finds every record; the container handle says which
 window or the desktop it is drawn in; the window's own record must carry
 the window's title as its name, and the folder it shows comes from the
@@ -712,7 +712,7 @@ zone address, length) and then the zone from its header to `bkLim`.
 ### An icon on the desktop is a record like any other, and the catalog does not know it is there
 
 *Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
---drop-desktop` with `MM_DRAG_DIAG`.
+--drop-desktop` with `FDROP_DIAG`.
 
 On these Finders a file on an HFS desktop stays in its volume's root
 directory. The Finder's record for it is the record it had in the
@@ -734,7 +734,7 @@ the sender believes a name because PBGetCatInfo finds it where the record
 says, and that is an HFS call.
 
 *How to repeat it:* `panel.py --system 6 --drop-desktop` with a
-`MM_DRAG_DIAG` panel; `dg23` is the catalog's fdFlags for the last file
+`FDROP_DIAG` panel; `dg23` is the catalog's fdFlags for the last file
 asked about.
 
 ### A Finder selection cannot span the desktop and a window
@@ -755,7 +755,7 @@ the visible windows' containers count.
 ### The drag routine is the same in every Finder from 5.4 to 6.1.8
 
 *Found on:* the Finder file of every System 3.0 to 7.1 release that could
-be fetched, read statically on the host; `dragdrop/mm_drag.c`'s
+be fetched, read statically on the host; `dragdrop/fdrop.c`'s
 recognition depends on it.
 
 The action procedure's call site, `2F04 486F 0006 A92C 301F 225F`, was
@@ -828,7 +828,7 @@ no more global than one in the application's partition.
 
 **A store straight into the table is.** The same two entries written
 directly, with no `SetTrapAddress`, still pointed into the panel with the
-Finder in front. `dragdrop/mm_drag.c` patches that way on every system,
+Finder in front. `dragdrop/fdrop.c` patches that way on every system,
 having first asked the machine which table it has: the one, of 0x0C00
 (512 entries, the 128K ROM) and 0x0E00 (1024), whose slots for both traps
 hold exactly what `GetToolTrapAddress` says.
@@ -857,7 +857,7 @@ the panel's `visRgn` was local (200,0)-(252,320), exactly the strip of
 its content below MMTest's window. So from the Finder's context the
 panel is under the pointer when no window of the Finder's is and the
 point is in the panel's `visRgn` -- which is `over_panel` in
-`dragdrop/mm_drag.c`, with `dg40` saying which way it answered.
+`dragdrop/fdrop.c`, with `dg40` saying which way it answered.
 
 `ApplZone`, `HeapEnd` and `CurStackBase` are switched too, and during the
 Finder's drag they are the Finder's (0x3C4434, 0x3E7134, 0x3EB13C on
@@ -867,7 +867,7 @@ heap, where the panel's layer put them, and are as readable from the
 Finder's layer as from its own.
 
 *How to repeat it:* the run in the entry above; the window record is
-`MMD_WIN`, the visRgn handle at +24 of it, and the port's
+`FDROP_WIN`, the visRgn handle at +24 of it, and the port's
 `portBits.bounds` at +8 turns a global point into its coordinates.
 
 ### Under MultiFinder a Finder drag released over another layer's window moves nothing, and the panel takes it without being brought forward
@@ -889,11 +889,11 @@ sites are the plain 6.0.8 Finder's, 398 and 580 (`dg21`, `dg22`).
 **The panel takes the drop while the Finder is still in front.** Six
 seconds after the release, with MMTest's window still over it, the
 panel's row was loaded and its Unload and Mount buttons were live: the
-DA Handler's layer gets null events in the background, so `mmd_idle`
+DA Handler's layer gets null events in the background, so `fdrop_idle`
 runs and counts the drop in without the panel being clicked.
 
 *How to repeat it:* `python3 tools/vmac/panel.py --system 6
---multifinder --drop` with `MM_DRAG_DIAG` built, and the same with
+--multifinder --drop` with `FDROP_DIAG` built, and the same with
 `--panel build/m68k/MacMount-nodrag.bin` for the baseline; the
 photograph after `drop` is the one that shows the row.
 
@@ -912,7 +912,7 @@ at all three -- Finder 6.0 (+0x3A6), 6.1 (+0x3AA) and 6.1.4 to 6.1.7
 one, two files off the desktop, and a Finder drag to the Trash and to
 the desktop with the panel open all do what they do on 4.1 and 6.0.8,
 with nothing in the sender changed and no table per version.
-`MM_DRAG_DIAG` says the sender learned the drag's call sites on its own
+`FDROP_DIAG` says the sender learned the drag's call sites on its own
 (`dg21`/`dg22`, relative to the action procedure): 348/530 on Finder 6.0,
 350/532 on 6.1, 398/580 on 6.1.5 -- 6.1.8's exactly, as one CODE byte
 for byte should be -- and outline to final is 182 on all three, the
@@ -990,7 +990,7 @@ nothing, the claim is two `loaded` and two `mount` in the log.
 ### A desktop selection holding a disk, the Trash or a folder is refused whole, and each by the test the code says
 
 *Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
---drop-desktop --desk-refuse disk|trash|folder` with `MM_DRAG_DIAG`.
+--drop-desktop --desk-refuse disk|trash|folder` with `FDROP_DIAG`.
 
 An image on the desktop, shift-clicked together with MMTest's disk, the
 Trash, or a folder dragged out of MMTest's window, and the image dragged
@@ -1003,7 +1003,7 @@ directory is 1, not the root it would have to be in); for the folder
 Trash no `dg04` at all, because its record's volume is 0 and the walk
 stops at `hfs_volume` before `takeable` is asked.
 
-*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DMM_DRAG_DIAG`,
+*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DFDROP_DIAG`,
 then `panel.py --system 6 --drop-desktop --desk-refuse disk --ring-log
 --panel <dir>/m68k/MacMount.bin`.
 
@@ -1013,7 +1013,7 @@ then `panel.py --system 6 --drop-desktop --desk-refuse disk --ring-log
 MultiFinder at 1 MB; refusals under MultiFinder on 6.0.8 and 4.2; names,
 two volumes and refusals without it on 4.3, 6.0.3 and 6.0.5. Macintosh
 Plus, emulated, MacMount 0.7.0's shipped `MacMount-dragging.bin`, and
-`MM_DRAG_DIAG` for the refusals. MacMount's `VERIFIED.md` has the tables.
+`FDROP_DIAG` for the refusals. MacMount's `VERIFIED.md` has the tables.
 
 The MultiFinder entries above were measured on 6.0.8's MultiFinder and
 then on 4.2's (1.0), 6.0.2's and 6.0.5's. Each of the other five releases'
@@ -1043,7 +1043,7 @@ build>`, with `--multifinder` for the refusal under it.
 
 *Found on:* System 4.1 (Finder 5.5, 512 KB) and 6.0.8 (6.1.8, 1 MB),
 Macintosh Plus, emulated; `panel.py --drop-desktop --desk-refuse mfs`
-with `MM_DRAG_DIAG`. MacMount's `VERIFIED.md` has the table.
+with `FDROP_DIAG`. MacMount's `VERIFIED.md` has the table.
 
 A third disk, MMMfs, is a 400K MFS volume written by
 `make_fixtures.build_mfs` holding one file, `udif_raw_800k.dmg`'s bytes,
@@ -1066,7 +1066,7 @@ fOnDesk. A `--desk-refuse mfs` on 4.1 at 512 KB also says `open -32 4`
 where the same machine with an HFS third disk says five; that was seen
 twice and has not been isolated.
 
-*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DMM_DRAG_DIAG`, then
+*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DFDROP_DIAG`, then
 `panel.py --system 6 --drop-desktop --desk-refuse mfs --ring-log --panel
 <dir>/m68k/MacMount.bin`, and `--system 4` for Finder 5.5.
 
@@ -1075,7 +1075,7 @@ twice and has not been isolated.
 *Found on:* System 1.1 (Finder 1.1g) and System 3.0 (Finder 5.1) on an
 emulated 512Ke — the Plus's 128K ROM, 512 KB — and System 3.0 on an
 emulated 512K with the 64K ROM; 2026-10-22, with the shell desk
-accessory `dragdrop/shell/da` built `MM_DRAG_DIAG`, a file dragged out
+accessory `dragdrop/shell/da` built `FDROP_DIAG`, a file dragged out
 of the disk's window onto its window. The same accessory on System
 6.0.8 under MultiFinder at 1 MB, off the desktop, took the drop —
 `drops: 1`, volume -1, directory 2, one drag recognised to step 105 —
@@ -1122,8 +1122,8 @@ dispatcher at `$11EB4` and `$11F2E`, **122 bytes apart, which is
 Finder 5.4's "outline to final" figure to the byte**: Finders 5.4 and
 5.5 carry a copy of this routine. So on the 128K ROM the `_GetMouse`
 patch IS reached during a System 3 drag, the frame has the shape the
-sender wants, and the question is only why `mmd_look` did not arm
-`MMD_DRAGFP` from the `_FindWindow` at `0x1E88`. The likeliest answer is
+sender wants, and the question is only why `fdrop_look` did not arm
+`FDROP_DRAGFP` from the `_FindWindow` at `0x1E88`. The likeliest answer is
 the frame-bounds test in `finder_drag_call` (`a6 < heap_start()` and the
 stack-base comparison), which was tuned on Finders 5.5 to 6.1.8 and has
 never been checked against a 512 KB machine's heap and stack geometry —
@@ -1146,13 +1146,13 @@ is also why System 3.0 on a 512K says nothing about the Finder.
 *Not reached:* the MFS check (`dragdrop/OPEN_ITEMS.md` §1), because no
 drag got as far as a file on any of the three.
 
-*How to repeat it:* `sh dragdrop/shell/da/build.sh -DMM_DRAG_DIAG=1`
+*How to repeat it:* `sh dragdrop/shell/da/build.sh -DFDROP_DIAG=1`
 gives `build/dragshell/DragShell.drvr`, 6.9 KB; merged into the System
 file of a 400K MFS floppy as `DRVR` 19 (1.1) or 20 (3.0), it is in the
 Apple menu. The driver that does the merging, boots Mini vMac and makes
 the drag is outside this repository until the library has a harness of
 its own (`dragdrop/OPEN_ITEMS.md` §3). `dg41` to `dg51` are the counts
-above and are in `finder_drag_call` and `MMD_FW`.
+above and are in `finder_drag_call` and `FDROP_FW`.
 
 ### The library runs in an application, and the Drag Manager door works there
 
@@ -1173,7 +1173,7 @@ without `-ffunction-sections` so each half is one contiguous blob. 22 KB.
 **It runs and takes a drop.** Launched on System 7.5, the window drew
 `application host. door: Drag Manager drops: 0`; a file dragged from the
 Finder onto it gave `drops: 1`, `vFFFF d00000002 DragMe`, one black
-square. That is the Drag Manager door, `mmd_install` registering its
+square. That is the Drag Manager door, `fdrop_install` registering its
 handlers on the application's window exactly as it does on a cdev's.
 
 **The sender door in an application** is the entry on MultiFinder
@@ -1230,10 +1230,10 @@ the runs measured), refusing if neither fits. The old table WORDS are saved raw 
 restored; the patch chains to the old handler by its decoded ADDRESS, so
 those are kept apart (`FW_OLD`/`GM_OLD` the addresses, `ROM64_FWW`/`GMW`
 the words). `rom64_present`, `rom64_encode` and `rom64_slot` in
-`mm_drag.c`; the trampoline is freed at remove, in application context.
+`fdrop.c`; the trampoline is freed at remove, in application context.
 
 **Proven live:** with the patch in, a `_GetMouse` the DA made itself
-ran through `MMD_GM` (`dg52` climbed). `.MacMount` and the Plus path are
+ran through `FDROP_GM` (`dg52` climbed). `.MacMount` and the Plus path are
 unchanged — the 64K branch is only reached when no longword table is
 found, and `ci.sh` is green.
 
@@ -1253,7 +1253,7 @@ thousands. The patch was live throughout.
 
 *How to repeat it:* `sh dragdrop/shell/da/build.sh` then
 `tools/vmac/dragshell.py --system 1.1 --machine 128K` (the driver is
-outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DMM_DRAG_DIAG=1`
+outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DFDROP_DIAG=1`
 shows `dg52`, the `_GetMouse`-patch counter that proved the install.
 
 
@@ -1290,7 +1290,7 @@ loop (returning to +0x50) and once after the release (+0xCA).
   (0x31F4) with the Finder routine's frame, so its `_GetMouse` runs on a
   different frame from the ROM's. The `_GetMouse` patch's gate compares
   A6, so it now also lets through a call returning inside `DragTheRgn`,
-  and any call while such a drag is being followed (`MMD_ROMMODE`);
+  and any call while such a drag is being followed (`FDROP_ROMMODE`);
   `rom_answer` in C sorts them by return address.
 - The action procedure has no `_FindWindow` to recognise, so the drag is
   armed by the loop's `_GetMouse` instead, with the frame checked: on
@@ -1343,7 +1343,7 @@ the icons back. The drop arrives as `vRefNum`, directory 0 and the name.
 1.1g's 0x3E and 5.5's 0x62; the entry on System 3.0 below has it — and
 it HAS the old anchor: its action
 procedure calls `_FindWindow` with the twelve-byte signature on
-`DragTheRgn`'s frame. So `mmd_look` stands aside while a ROM drag is
+`DragTheRgn`'s frame. So `fdrop_look` stands aside while a ROM drag is
 followed; with both recognisers live, each undid what the other decided.
 
 **Three wrong readings on the way, each of which looked like a result:**
@@ -1364,7 +1364,7 @@ repository, `dragdrop/OPEN_ITEMS.md` §3) `dragshell.py --system 1.1
 290,250 --dump`, and `dragcheck.py <run>`. `ramdump.py` finds Mini
 vMac's RAM in its process by `MemTop` and `ROMBase` and must run in the
 harness that spawned it, Yama allowing only an ancestor to read it.
-`MM_DRAG_DIAG` adds `dg53` to `dg59` (what install did) and `dg60` to
+`FDROP_DIAG` adds `dg53` to `dg59` (what install did) and `dg60` to
 `dg71` (`_GetMouse` call sites and counts).
 
 ### On Finder 1.1g's desktop the press finds the desktop, and a disk selected with a file refuses it
@@ -1554,7 +1554,7 @@ DA Handler's layer, and the drop is queued from the Finder's context.
 
 **It is drained in the background.** The black square that marks a drop
 was drawn before the application was clicked forward: `shell_app.r`'s
-`SIZE` says `canBackground`, so `mmd_idle` runs on the null events it is
+`SIZE` says `canBackground`, so `fdrop_idle` runs on the null events it is
 given while the Finder is in front. An application without that bit
 would show its drops when the user switched back to it.
 
@@ -1562,8 +1562,8 @@ would show its drops when the user switched back to it.
 rule rather than a hope. With the Finder alone, launching an application
 quits the Finder, so nothing can be dragged onto the application's
 window; the patches went in anyway, harmless while it ran and pointing
-into a reused heap if it ever left without calling `mmd_remove`.
-`mmd_install` now asks whether a Finder can be running beside its host:
+into a reused heap if it ever left without calling `fdrop_remove`.
+`fdrop_install` now asks whether a Finder can be running beside its host:
 under MultiFinder always — `_OSDispatch` ($A88F) is implemented only
 while it runs, before System 7 — and otherwise only when the current
 application (`CurApName`) is the shell (`FinderName`, $02E0), which is

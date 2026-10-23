@@ -147,7 +147,7 @@ SYSTEMS = {
     # System 7.5.3, the same emulated Plus again and the lowest system
     # with a Drag Manager as standard.  Here for the drag and for
     # nothing else: every other question this file asks is already
-    # answered on 6.0.8 and 7.0.1, and the receiver in dragdrop/mm_drag.c
+    # answered on 6.0.8 and 7.0.1, and the receiver in dragdrop/fdrop.c
     # was measured only on machines a Plus is not.  Same disk probe.py
     # pins, for the reason it pins one.
     "7.5": ("System75.hfv", "4M"),
@@ -868,7 +868,7 @@ def drvr_log_bytes():
 # signed decimals.  mm_log_event has no format parser, so this is the
 # whole grammar, and a line that does not match it is either a fragment
 # of one that was overwritten or something that is not the ring at all.
-# A tag may carry digits after its first letter: a MM_DRAG_DIAG panel
+# A tag may carry digits after its first letter: a FDROP_DIAG panel
 # logs its words as dg00 to dg49, and a ring made mostly of those --
 # which is what a drop the sender refuses leaves -- was not recognised.
 RING_LINE = re.compile(rb"^[a-z][a-z0-9]* -?\d+ -?\d+$")
@@ -1322,7 +1322,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         """Drag an icon out of the FOLDER's window and onto the panel.
 
         A click cannot ask this question and the run before this one
-        found out why: `mmd_track` returns early for a press whose button
+        found out why: `fdrop_track` returns early for a press whose button
         is already up — `StillDown` is false by the time the Finder asks
         which window the press was in — and all it does then is record
         the click for the idle calibration to use later.  It never
@@ -1371,7 +1371,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         name by code of ours that is not running in the panel at all.
 
         There is no Drag Manager on this machine.  The Finder is dragging
-        nothing, because the press never reached it: dragdrop/mm_drag.S patches
+        nothing, because the press never reached it: dragdrop/fdrop.S patches
         _HFSDispatch and _FindWindow, and the file under the pointer is
         worked out from the folder the window is showing.
 
@@ -2953,7 +2953,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("in-the-trash", settle=3.0)
 
     if finder_drag_only:
-        # Ordinary Finder drags with the panel open: dragdrop/mm_drag.c
+        # Ordinary Finder drags with the panel open: dragdrop/fdrop.c
         # must leave every drag that does not end on the panel alone.
         return [("boot", boot),
                 ("volwindow", open_image_volume), ("place", place_icons),
@@ -3000,7 +3000,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         #
         # No Standard File anywhere in it, which is the point: every other
         # run here reaches load_file through the Load button, and this one
-        # reaches the same function through dragdrop/mm_drag.c.  What says it
+        # reaches the same function through dragdrop/fdrop.c.  What says it
         # is the same function is the step after — the row mounts, exactly
         # as a row made by the button does, with nothing downstream of the
         # load knowing which door the file came in by.
@@ -4682,7 +4682,7 @@ def main():
                          "has a catalog of 0,0, so this is the only one "
                          "in which the catalog half of file_at is the "
                          "half that answers.  Needs a panel built "
-                         "MAC_DEFS=-DMM_DRAG_DIAG to say anything: the "
+                         "MAC_DEFS=-DFDROP_DIAG to say anything: the "
                          "measurement is in the log")
     ap.add_argument("--in-folder", action="store_true",
                     help="with --placed: put a FOLDER on the volume with "
@@ -4744,7 +4744,7 @@ def main():
                          "drop must be refused -- no row, the icons back "
                          "where they were -- and the host checks that the "
                          "image is still on the desktop.  A panel built "
-                         "MAC_DEFS=-DMM_DRAG_DIAG says which refusal "
+                         "MAC_DEFS=-DFDROP_DIAG says which refusal "
                          "(`step 188`).  `mfs` is different: no HFS image "
                          "is involved, a file of an MFS volume (MMMfs, a "
                          "third disk) is put on the desktop and dragged "
@@ -5517,7 +5517,7 @@ def main():
                              "did cannot be counted -- a run that loads "
                              "nothing leaves too little in the ring for "
                              "--ring-log to find unless the panel is "
-                             "built MAC_DEFS=-DMM_DRAG_DIAG")
+                             "built MAC_DEFS=-DFDROP_DIAG")
         if args.desk_refuse and loaded:
             raise SystemExit(
                 "panel: a desktop selection holding %s as well as the "

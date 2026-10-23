@@ -88,7 +88,7 @@ proposing that anything else here is waiting on the shadow.
 `dragdrop/PARKED.md` § `The sender on System 7 — parked, and what rebuilding it costs`
 — why dragging onto the panel works on System 4.1 and 6.0.8 and not on a
 System 7 without Apple's extension, and what the missing half was. Read it
-before making `dragdrop/mm_drag.c` measure a Finder's record layout again.
+before making `dragdrop/fdrop.c` measure a Finder's record layout again.
 
 So a section there is work to do. What has been *done* is in `VERIFIED.md`
 and `PROGRESS.md`, and looking for it in that file will not find it.

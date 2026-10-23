@@ -5,10 +5,10 @@
 # two halves are compiled -mpcrel and keep their state PC-relative,
 # because the trap patches run in the Finder's A5 world and not this
 # one.  Both coexist in one CODE resource; the library is compiled WITHOUT
-# -ffunction-sections so its code and the state in mm_drag.S stay one
+# -ffunction-sections so its code and the state in fdrop.S stay one
 # contiguous blob within PC-relative reach.
 #
-#   sh dragdrop/shell/app/build.sh [-DMM_DRAG_DIAG=1 ...]
+#   sh dragdrop/shell/app/build.sh [-DFDROP_DIAG=1 ...]
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 LIB=$(cd "$HERE/../.." && pwd)
@@ -28,13 +28,13 @@ LIBFLAGS="-c -Os -std=c99 -m68000 -mpcrel -ffreestanding -fno-common \
  -Wall -Wextra -Wno-array-bounds -Wno-pointer-sign -I$HERE -I$LIB $DEFS"
 
 $CC $APPFLAGS -o "$OUT/shell_app.o" "$HERE/shell_app.c"
-$CC $LIBFLAGS -o "$OUT/mm_drag.o" "$LIB/mm_drag.c"
-$CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/mm_drag_asm.o" "$LIB/mm_drag.S"
+$CC $LIBFLAGS -o "$OUT/fdrop.o" "$LIB/fdrop.c"
+$CC -c -m68000 -I"$HERE" -I"$LIB" $DEFS -o "$OUT/fdrop_asm.o" "$LIB/fdrop.S"
 
 # Link as a Retro68 application: the library objects FIRST so their text
 # leads the CODE resource and every PC-relative reach inside them is short.
 $CC -o "$OUT/DragShellApp.code.bin" \
-    "$OUT/mm_drag_asm.o" "$OUT/mm_drag.o" "$OUT/shell_app.o"
+    "$OUT/fdrop_asm.o" "$OUT/fdrop.o" "$OUT/shell_app.o"
 
 $REZ -I"$REZTPL" "$T/RIncludes/Retro68APPL.r" "$HERE/shell_app.r" \
     --copy "$OUT/DragShellApp.code.bin" \

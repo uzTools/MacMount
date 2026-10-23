@@ -1652,7 +1652,7 @@ write — and the cdev 36480 → 38740. It still took its mount slot at the
 
 The floor target has no Drag Manager at all, so one was written: not a
 general one, but the half MacMount needs, which is the **sender**.
-`dragdrop/mm_drag.c` and `dragdrop/mm_drag.S` patch `_HFSDispatch` and
+`dragdrop/fdrop.c` and `dragdrop/fdrop.S` patch `_HFSDispatch` and
 `_FindWindow`, work out which file a press landed on, hold the mouse, and
 hand back a volume, a directory and a name. So `do_load` was split:
 `load_file` takes those three, and both Standard File and a drop reach it.
@@ -1686,7 +1686,7 @@ up nothing.**
 
 A tracking handler and a receive handler registered on the panel's window,
 with the Finder doing the sending. **Both doors write the same slot** —
-`record_drop` is the one writer and the panel asks `mmd_take_drop` on a
+`record_drop` is the one writer and the panel asks `fdrop_take_drop` on a
 null event, so it cannot tell which door a file came in by. That is what
 stops "dragging works" from meaning two different things depending on the
 machine. The receive handler pulls `flavorTypeHFS`, which is an `HFSFlavor`
@@ -1715,8 +1715,8 @@ then had to refuse one at a time; a shallower one would refuse a gesture
 the list could have held.
 
 **So it is one number, and the places that could disagree cannot.**
-`MMD_MAX_DROPS` and `MMD_DROP_BYTES` live in `dragdrop/mm_drag.h` and
-`dragdrop/mm_drag.S` **includes that header** — a `.S` goes through the C
+`FDROP_MAX_DROPS` and `FDROP_DROP_BYTES` live in `dragdrop/fdrop.h` and
+`dragdrop/fdrop.S` **includes that header** — a `.S` goes through the C
 preprocessor. That matters more than it looks: the blob has no length on
 the C side, so storage that had drifted smaller than the code writing into
 it would be a write past the end of the queue with nothing to catch it.
@@ -1736,8 +1736,8 @@ later visit.
 **Two hazards a queue has that a slot had not.** The sender resolves a
 drop against the whole window list, and a few drags between two Finder
 windows would fill the six places and leave nowhere for the drop meant for
-us — so `MMD_WIN` holds the panel's window and `record_drop` keeps nothing
-else. And `mmd_remove` clears both, because a queued drop names its window
+us — so `FDROP_WIN` holds the panel's window and `record_drop` keeps nothing
+else. And `fdrop_remove` clears both, because a queued drop names its window
 by **address** and the next visit's dialog can be handed the address this
 one had.
 
@@ -1750,7 +1750,7 @@ the same handler, and `tools/vmac/panel.py --drop` at the **1 MB floor**,
 where the Drag Manager code never runs and the sender does.
 
 *Cost:* the cdev 43756 → **44638**, 882 bytes — 250 of it the queue itself
-and 4 `MMD_WIN`.
+and 4 `FDROP_WIN`.
 
 ## M61 — the sender carries what the Finder has selected
 
@@ -1835,7 +1835,7 @@ installed behind it.
 press back when the sender's drag is over, the panel reads it as a plain
 click, `selok` goes 1 and then 0 a second later — and "it costs nothing
 today, because a drag carries what was selected when it STARTED". Every
-clause of that is wrong, and the first run under `MAC_DEFS=-DMM_DRAG_DIAG`
+clause of that is wrong, and the first run under `MAC_DEFS=-DFDROP_DIAG`
 said so.
 
 **The moment that click makes is false, and there is a photograph of
@@ -1936,8 +1936,8 @@ an impostor may well put something there, so the click actively selects
 for a wrong answer. Measured on System 6.0.8: a pending click at 60,106
 — inside the window, on nothing — chose −370.
 
-**And a wrong answer locks.** `MMD_OFFOK` is what stops the calibration
-being retried, so both `file_at` and `mmd_track` walk past it: every
+**And a wrong answer locks.** `FDROP_OFFOK` is what stops the calibration
+being retried, so both `file_at` and `fdrop_track` walk past it: every
 later drag is refused for want of an icon under the pointer, `step 97`,
 three runs out of three. The Finder then drags the file itself, which is
 M61's file-moving defect arriving by a third route.
@@ -1945,7 +1945,7 @@ M61's file-moving defect arriving by a third route.
 **The fix keeps all three acceptance rules and stops two of them being
 final.** Only the NAMED rule — this item, by name, under the pointer,
 with a catalog-placed item agreeing — is one an impostor cannot pass, so
-only it sets `MMD_OFFNAMED`. A provisional offset is re-asked by
+only it sets `FDROP_OFFNAMED`. A provisional offset is re-asked by
 `file_at` once per candidate until a named corroboration replaces it, and
 after that the sweep stops, which is what keeps it out of the drag on the
 tier M61 measured that mattering on.
@@ -1964,7 +1964,7 @@ baseline taken on purpose rather than an assumption. And `--drop-many`
 still passes in full on all three tiers, which is the regression that
 matters, since it is the run the offset serves.
 
-**A diagnostic line is kept from the hunt**: `mmd_track`'s refusal now
+**A diagnostic line is kept from the hunt**: `fdrop_track`'s refusal now
 says which of the two it was — 96 for a window never paired to a folder,
 97 for a folder with nothing under the pointer. They are different
 defects and the log could not tell them apart, which cost a run and a
@@ -1976,7 +1976,7 @@ wrong first diagnosis written into `OPEN_ITEMS.md`.
 
 `OPEN_ITEMS.md` §2.10 said the single-file drag did not work on System
 7.0.1 and asked for one boot with the candidate offsets logged. The boot
-was made, with twenty-four diagnostic words behind `MM_DRAG_DIAG`, and
+was made, with twenty-four diagnostic words behind `FDROP_DIAG`, and
 the answer was not a calibration defect: **the press was landing in the
 Control Panels folder window**, which System 7 opens on the way to a
 control panel and puts exactly over the image window. The sender walked
@@ -2041,7 +2041,7 @@ bottom left — and then the drag was refused.
 **The refusal was ours, and only that system could show it.** An
 `HFSFlavor` ends in the `FSSpec`'s `Str63` and the Finder sends only as
 much of the name as the name has: `A Test.img` arrives as **28** bytes
-where the structure measures **80**, and `drag_files` and `mmd_receive`
+where the structure measures **80**, and `drag_files` and `fdrop_receive`
 both required `sizeof`. Mac OS 8.1 sends the whole structure, so the
 check had passed on the only tier that had ever run it. The minimum is
 now the fixed part plus the name's length byte, and what arrived is
@@ -2051,7 +2051,7 @@ checked against what the name claims.
 instrumenting rather than guessing: `Gestalt('drag')` present, both
 handler installs `noErr`, the tracking handler called 5915 times, the
 drop delivered to the receive handler — and an icon flying back, which is
-exactly what a Finder that never sent a drag looks like. `MM_DRAG_DIAG`
+exactly what a Finder that never sent a drag looks like. `FDROP_DIAG`
 now carries four words about the system's door beside the sender's
 twenty-four, and two more for the item count and the flavor size; the
 answer was `dg28 1001`, `dg29 1028`.
@@ -2379,7 +2379,7 @@ them with the catalog finally saying where they are. The machine reports
 what its own `PBGetCatInfo` returned beside it, so the numbers come from
 two readers sharing no code, and they agree.
 
-`frame_probe` in `dragdrop/mm_drag.c` is the instrument, `MM_DRAG_DIAG` only
+`frame_probe` in `dragdrop/fdrop.c` is the instrument, `FDROP_DIAG` only
 and ten new diagnostic words. It asks for every offset at which BOTH
 placed items differ from the catalog by the SAME vector, which is the
 rule that makes an answer worth having: one item alone makes any four
@@ -2404,7 +2404,7 @@ the drag's own mouse-down overwritten by points over nothing. A press
 that stands still is the one gesture that cannot be overwritten.
 
 *Cost:* nothing in an ordinary build. `frame_probe`, the ten words and
-the wider `diag` array are all inside `MM_DRAG_DIAG`, and the cdev
+the wider `diag` array are all inside `FDROP_DIAG`, and the cdev
 resource an ordinary `make cdev` produces is byte for byte identical to
 the one before this — checked against a worktree at the previous commit,
 where the only file that differs is the MacBinary wrapper and only in its
@@ -2463,7 +2463,7 @@ heap answers, which is what happens everywhere today. `OPEN_ITEMS.md`
 drag loads the image on both, where 7.0.1 refused it, and on 7.0.1 the
 CATALOG route is what answers, through a rectangle the machine's own
 measurement moved. Then both again on the SHIPPING build, no
-`MM_DRAG_DIAG` in it, because what a diagnostic build proves is what a
+`FDROP_DIAG` in it, because what a diagnostic build proves is what a
 diagnostic build does. And `--drop` on both, which must not have changed
 and has not: the M64 numbers exactly, since nothing in those runs has a
 position in the catalog and the new rule reduces to the old one.
@@ -2510,7 +2510,7 @@ back out, and what they measured is in `MACOS-NOTES.md`.
 
 *And a correction, because it was written into three documents first.*
 "Neither press reached `file_at`" is true and the reason given for it was
-wrong. A CLICK never reaches `file_at` on any machine: `mmd_track`
+wrong. A CLICK never reaches `file_at` on any machine: `fdrop_track`
 returns early when `StillDown()` is false — the Finder asks which window
 a quick press was in only after the mouse-up — and that path records the
 press for the idle calibration and returns (`step 94`; `step 92` is a
@@ -2521,7 +2521,7 @@ finally went.
 
 *Cost:* nothing. The diagnostic words, the selector bitmask and the
 switch that decides which `folder_of` call is worth recording all live
-behind `MM_DRAG_DIAG` — the switch in the blob rather than as a parameter,
+behind `FDROP_DIAG` — the switch in the blob rather than as a parameter,
 which is what keeps it out of the shipping build — and `make cdev`
 produces a cdev whose bytes are identical to M71's, checked by hash
 against a stashed tree.
@@ -2544,7 +2544,7 @@ positives.
 **What replaces it.** `kRecPos` −96, `kRecStride` 118, `kSelOff` −77 bit
 0x02 — measured on both Finders, cited to `MACOS-NOTES.md`, and written
 down. `calibrate`, `sel_region`, `sel_moment`, `sel_click` and
-`note_click` are gone with the candidate arrays in the blob; `mmd_idle`
+`note_click` are gone with the candidate arrays in the blob; `fdrop_idle`
 no longer sweeps the heap at all and keeps only the window-to-folder
 pairing.
 
@@ -5043,7 +5043,7 @@ neither of the two places that open it.
 **And the margin it spent was bought back without a layout.** Retro68
 puts a MacsBug name after every function, interleaved with the code, so
 every one between the two ends of a span is inside it — 6098 bytes here.
-Discarding all but `mm_cdev.o` and `mm_drag.o` took the panel from 283
+Discarding all but `mm_cdev.o` and `fdrop.o` took the panel from 283
 bytes of addressing margin to 1909, on a line worth stating: **names are
 kept where a crash is diagnosed on the MACHINE and dropped where it is
 diagnosed on Linux.** The driver is untouched and keeps every name it
@@ -5319,3 +5319,17 @@ Control Panel hands back, the patches in at `initDev` and out at
 through the sender and on 7.5 through the Drag Manager. What it cost to
 learn is that System 6's Control Panel lists no cdev file without a
 `BNDL`, which `dragdrop/NOTES.md` records.
+
+## M121 — the drag library is FinderDrop
+
+The library has its name, chosen for the repository it is going to:
+**FinderDrop**, `finderdrop`. Its files are `dragdrop/fdrop.c`,
+`fdrop.S` and `fdrop.h`, a host's settings file is `fdrop_config.h`,
+and everything it exports is `fdrop_` or `FDROP_`. The old names —
+mm_drag, mmd_, MMD_ and MM_DRAG_ — read as MacMount's own prefix, which
+a library other programs use cannot carry. Renamed in MacMount before
+the split, so both sides use one name from the start; records older than
+this entry use the old one. Nothing changed in the code's meaning:
+`ci.sh` green with the panel's margin unchanged, the panel loaded and
+mounted a dropped image on 4.1 and 6.0.8, and the shell accessory took a
+drop on System 1.1. `MM_DRAG_SPIKE` keeps its name, being the panel's.

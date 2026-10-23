@@ -3847,8 +3847,8 @@ long mm_mac_log_read(short drvrRef, char *buf, long len,
  * Manager is available" (Inside Macintosh: Processes, 2-14).  _Gestalt
  * itself arrived in 6.0.4, so it is not called below that: the BCD in
  * SysVersion is consulted for that one thing and decides nothing else,
- * the reason and the measurement being dragdrop/mm_drag.c's
- * (mmd_have_drag_manager: the trap table answered wrongly for _Gestalt
+ * the reason and the measurement being dragdrop/fdrop.c's
+ * (fdrop_have_drag_manager: the trap table answered wrongly for _Gestalt
  * on System 4.1).  A system older than 6.0.4 has no Process Manager
  * under any shell, so the answer there is the same either way.
  *

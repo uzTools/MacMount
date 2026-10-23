@@ -367,7 +367,7 @@ def sequence(mac, args, work, boot):
         """Drag the image out of the Finder's window and onto the panel.
 
         Nothing of ours is doing the dragging here.  Mac OS 8.1 has a
-        Drag Manager, so `mmd_install` stood aside, registered a tracking
+        Drag Manager, so `fdrop_install` stood aside, registered a tracking
         handler and a receive handler on the panel's window and left the
         Finder to it — which is the whole point: the same gesture, the
         same result, and the code that makes it possible on a Macintosh
