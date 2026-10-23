@@ -35,10 +35,10 @@ file.
   a Macintosh Plus (below), one file and several in one gesture, out of
   a disk's window, out of a folder's, and off the desktop -- names of 1
   to 31 characters in one drag, desktop files of two volumes in one
-  drag, and a desktop selection holding the Trash refused whole (one
-  holding a disk or a folder hands it over since 2026-10-23: MacMount's
-  panel loads the images in a folder and names a disk); and under MultiFinder on 4.2, 6.0.2,
-  6.0.5 and 6.0.8.
+  drag, and a desktop selection holding a disk or a folder (handed over
+  since 2026-10-23) or the Trash (left out since then, where the system
+  keeps no Trash folder); and under MultiFinder on 4.2, 6.0.2, 6.0.5 and
+  6.0.8.
   **Never on real hardware.**
 - **The example desk accessory** (`dragdrop/examples/da`), the library's own
   host: emulated System 6.0.8 under MultiFinder at 1 MB, a file off the

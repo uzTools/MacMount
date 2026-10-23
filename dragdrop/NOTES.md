@@ -1683,7 +1683,6 @@ now (the entries below).
 | 1.1, 128K, a desktop file and the disk | both |
 | 3.0, 512K, the disk icon; a desktop file and the disk | the volume; both |
 | MacMount's panel, 6.0.8 and 4.1: an image and a folder off the desktop | the image loaded; "“Z Folder” is a folder, not a disk image. Nothing was loaded from it." |
-| MacMount's panel since M125, 6.0.8 and 4.1: an image and a folder holding an image, a Read Me and a folder with an image in it | all three images loaded, nothing said; an EMPTY folder: one box naming it (since M126, "“Z Folder” was not loaded. It is a folder holding no disk image the panel can load.") |
 | MacMount's panel, 6.0.8 and 4.1: an image and the disk | the image loaded; the disk named in one box |
 | MacMount's panel, 6.0.8 and 4.1: an image and the Trash | refused whole: nothing loaded, the image still on the desktop |
 | 3.0, 512K: a new folder of the MFS disk, alone, and with DragMe | refused whole, step 66; both icons stay in the window |
