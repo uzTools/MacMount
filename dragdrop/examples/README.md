@@ -44,6 +44,7 @@ came through the Drag Manager or through FinderDrop's own patches.
 | a file or a folder on an HFS volume | its volume | the directory it is in | its name |
 | a file on an MFS volume (Systems 1 to 3) | its volume | 0 | its name |
 | a disk | its volume | 1, the parent of every root | the volume's name |
+| a folder on an MFS volume | — | — | arrives as the files in it, each as above |
 
 What an item is, the program asks the File Manager; each example's
 `what_is()` shows how. A drag that FinderDrop cannot hand over whole —

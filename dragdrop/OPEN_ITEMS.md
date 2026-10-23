@@ -31,17 +31,3 @@ from 1.1 to 3.2). What is still missing:
 
 **What closes it:** a System 4.0 that boots under emulation, and a disk
 of 3.3.
-
-## 2. A folder on an MFS volume cannot be handed over
-
-On the Systems that drag through the ROM (1.1 to 3.2) the disks are MFS,
-and an MFS volume has no directories: a folder there is the Finder's own
-arrangement, kept in its Desktop file, and the File Manager has no name
-for it. FinderDrop hands over files, HFS folders and disks
-(`dragdrop/README.md`, what an item is), and refuses a drag holding an
-MFS folder whole, which is the answer it gives to anything it cannot
-name.
-
-**What closes it:** a decision on what such a folder should arrive as —
-its files, one drop each, or nothing — and then the Finder 1.1g and 5.1
-records of a folder read off a snapshot, the way the files' were.

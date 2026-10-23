@@ -156,8 +156,9 @@ its volume, the directory it is in and its name; a disk is its volume,
 directory 1 and the volume's name; a file on an MFS volume has directory
 0. The program asks the File Manager which it has; the examples'
 `what_is()` shows how. A folder on an MFS volume exists only in the
-Finder's own Desktop file, so the File Manager has nothing to name, and
-a drag holding one is refused whole; so is a drag holding the Trash.
+Finder's own Desktop file, so the File Manager has no name for it: it
+arrives as the files in it, each a drop of its own, and folders within
+it are opened in turn. A drag holding the Trash is refused whole.
 
 **The patches' lifetime is the whole safety argument.** The trap table
 holds a pointer into the code resource from `fdrop_install` to

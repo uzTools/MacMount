@@ -5362,3 +5362,12 @@ and loads the images dragged with it; `panel.py --desk-refuse disk` and
 `folder` now check exactly that. It cost 263 bytes of the panel's
 addressing margin (`OPEN_ITEMS.md` §2.32). And the box for a list that
 fills mid-drag no longer says the list holds six images.
+
+## M123 — an MFS folder arrives as its files
+
+The last thing FinderDrop refused that a user could mean something by:
+a folder on the MFS disks of Systems 1 to 3, which the File Manager has
+no name for. At the maintainer's choice it now arrives as the files in
+it, each a drop of its own and each checked by its file number, with
+folders inside it opened in turn. Run on Finders 1.1g and 5.1. The
+library's open items are down to the Systems no disk here can run.

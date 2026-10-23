@@ -7686,3 +7686,14 @@ the form FinderDrop's own path now gives them. A folder of an MFS disk
 is refused whole (System 3.0). `ci.sh` green; the panel's addressing
 margin is 748 bytes (`OPEN_ITEMS.md` §2.32). `dragdrop/NOTES.md`, the
 entries on folders and disks and on the examples.
+
+## A folder of an MFS disk, dragged onto a desk accessory, arrives as its files
+
+2026-10-23. On System 3.0 (Finder 5.1, 512K, 64K ROM) a folder made with
+New Folder and holding DragMe, dragged onto FinderDrop's example desk
+accessory, delivered DragMe (directory 0) and stayed in its window; a
+folder holding that folder delivered the same; an empty folder was
+refused and put back. On System 1.1 (Finder 1.1g, 128K) the disk's own
+"Empty Folder", holding DragMe, delivered DragMe. Read out of RAM
+snapshots and off the screen. `dragdrop/NOTES.md`, the entry on MFS
+folders.

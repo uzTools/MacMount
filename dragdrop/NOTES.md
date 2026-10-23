@@ -1655,9 +1655,9 @@ System. Now both arrive the way an FSSpec names them:
 | a file of an MFS volume | its volume | 0 | its name |
 
 What is still refused whole: the **Trash**, which the File Manager has no
-name for (its record's volume and parent are both 0), and a **folder of
-an MFS volume**, which exists only in the Finder's Desktop file
-(`dragdrop/OPEN_ITEMS.md` §2).
+name for (its record's volume and parent are both 0). A **folder of an
+MFS volume** was refused too, until it was made to arrive as its files
+(the entry below).
 
 **How each Finder's disk is recognised and checked:**
 
@@ -1729,3 +1729,40 @@ build/examples/cdev/FinderDrop.bin --drop` for the control panel, and
 `dragshellapp.py --system 75 --app-icon 110,195 --drag-from 35,195
 --target 240,200` (`472,42` the disk, `40,98` the System Folder) for the
 application.
+
+### A folder of an MFS disk arrives as the files in it
+
+*Built and run on:* System 1.1 (Finder 1.1g) on an emulated 128K and
+System 3.0 (Finder 5.1) on a 512K, both 64K ROM; 2026-10-23, with the
+example desk accessory; decided by the maintainer that day.
+
+An MFS volume has no directories: a folder is the Finder's arrangement,
+kept in its Desktop file, and the File Manager has no name for it, so
+there is nothing to hand over as a folder. What the user meant by
+dragging it is its files, and those the File Manager does name. So a
+selected folder arrives as every file whose record's container is the
+folder's handle, each a drop of its own with directory 0 and each
+believed only once `_GetFileInfo` finds it by its file number; a folder
+inside it is opened in turn, eight deep at most (step 69 past that).
+
+**A folder's record**, read off snapshots: kind 8 at +0x00, the kind the
+desktop's root record has too. Finder 5.1's is an ordinary named record
+(name at 0x5E, selected at 0x15). Finder 1.1g's carries no name — the
+stock "Empty Folder" is a 158-byte block whose name is in the Desktop
+file — and is selected at 0x0B like its files. Neither name is needed:
+the folder's handle is what its files point at.
+
+| run | received |
+|---|---|
+| 3.0: a new folder holding DragMe | DragMe, directory 0; the folder stays in its window |
+| 3.0: a folder holding a folder holding DragMe | DragMe |
+| 3.0: an empty folder | nothing: refused, step 64, the folder put back |
+| 1.1: Finder 1.1g's "Empty Folder" holding DragMe | DragMe, directory 0 |
+
+*How to repeat it:* `dragshell.py --system 3.0 --machine 512K --item
+70,187 --move 300,150 --pick 55,10,55,28 --pre 110,104,172,104 --at
+156,88 --target 300,310` (`--pick` is File ▸ New Folder; a second one
+makes "Copy of Empty Folder" at 236,104); on 1.1, `--system 1.1
+--machine 128K --item 70,170 --move 300,150 --pre 42,90,180,95 --pre
+42,90,240,95 --pre 106,90,42,92 --at 26,76 --target 290,250`, the first
+two spreading the three icons the window stacks at its first slot.

@@ -28,7 +28,8 @@
  * or a folder is its volume, the directory it is IN, and its name.  A
  * disk is its volume, directory 1 (the parent of every root) and the
  * volume's name.  On an MFS volume (the 400K floppies of Systems 1 to 3)
- * there are no directories, and the directory is 0.  What an item IS, the
+ * there are no directories, the directory is 0, and a folder the Finder
+ * shows there arrives as the files in it.  What an item IS, the
  * program asks the File Manager -- see what_is() below.
  *
  * WHAT A DESK ACCESSORY MUST NOT DO, and this one does not:

@@ -219,9 +219,10 @@ extern short         FDROP_SEQ;
  * -- and 86 one item in two records.  The Finders that drag through the
  * ROM (1.1g to 5.3) count their own: 60 armed, 62 a press on the desktop
  * on no icon of it, 63 not in a Finder window, 64 nothing selected there,
- * 65 its items found, 66 an item the File Manager does not agree on (an
- * MFS folder is this), 67 a selected icon that is no item (the Trash),
- * 68 a disk the File Manager does not know.
+ * 65 its items found, 66 an item the File Manager does not agree on, 67
+ * a selected icon that is no item (the Trash), 68 a disk the File Manager
+ * does not know, 69 folders nested deeper than kRomDepth.  A selected
+ * folder there is MFS, and arrives as the files in it.
  * `dg24` to `dg29` are the OTHER door: what the two Drag Manager handler
  * installs answered and how often the system called them, because a drag
  * that does nothing looks the same whether the handlers were refused or
@@ -1703,6 +1704,9 @@ void fdrop_dg_site(long ret)
 #define kRomIcon     32       /* an icon's square, in pixels */
 #define kRomKind     0x00     /* a word saying what the icon is: 4, a disk */
 #define kRomDisk     4
+#define kRomFolder   8        /* a folder (and the desktop, the root one) */
+#define kRomDepth    8        /* folders within folders, at most */
+#define kRom11Sel    0x0B     /* 1.1g's selected byte: its nameless blocks */
 
 /*
  * Whether a block is a DISK's record: kind 4, and a volume reference
@@ -1792,8 +1796,10 @@ static long rom_desk(short *lay)
         unsigned char vn[32];
 
         if (k == 0 && logical > (long)kRomCont + 4
-            && rec_word(d + kRomKind) == kRomDisk && rom_disk(d, logical, 0, vn))
-            k = kRom11Name;             /* 1.1g's nameless disk: its layout */
+            && ((rec_word(d + kRomKind) == kRomDisk
+                 && rom_disk(d, logical, 0, vn))
+                || rec_word(d + kRomKind) == kRomFolder))
+            k = kRom11Name;             /* 1.1g's nameless disk or folder */
         else if (k == 0)
             continue;
         if ((d[ROM_SEL(k)] & 0x02) == 0)
@@ -1916,6 +1922,68 @@ static Boolean mfs_file(short vol, const unsigned char *name, long num)
  * left alone; 2 that it is, and refused whole, so the Finder is told the
  * drop was where it began and puts the icons back; 1 that all of it holds.
  */
+/*
+ * One file of the drop: believed once the File Manager finds that name
+ * on that volume with that file number, then queued.  0, or the step
+ * that refuses the drop.
+ */
+static short rom_file(const unsigned char *d, short k, short base, short *n,
+                      short room)
+{
+    if (!mfs_file(rec_word(d + kRomVol), d + k, blob_long(d + ROM_NUM(k))))
+        return 66;                      /* not a file the volume agrees on */
+    if (*n >= room)
+        return 99;                      /* more than the list can take */
+    put_drop((short)(base + *n), rec_word(d + kRomVol), 0L, d + k);
+    *n = (short)(*n + 1);
+    return 0;
+}
+
+/*
+ * A FOLDER of an MFS volume, handed over as the files in it.  An MFS
+ * volume has no directories: the folder is the Finder's arrangement, in
+ * its Desktop file, and the File Manager has no name for it -- but every
+ * file in it is a record whose container is the folder's handle, and
+ * each of those the File Manager does know.  So the files go, each as a
+ * drop of its own, and a folder within it is opened in turn, up to
+ * kRomDepth deep.  Finder 1.1g's folder record has no name in it and
+ * 5.1's has; neither is needed, only the handle.
+ */
+static short rom_folder(long folder, short base, short *n, short room)
+{
+    long  stack[kRomDepth];
+    short top = 0;
+
+    stack[top++] = folder;
+    while (top > 0) {
+        const unsigned char *at = rec_first();
+        const unsigned char *d;
+        long  f = stack[--top], h, logical;
+
+        while ((d = blk_next(&at, &h, &logical)) != 0) {
+            short k, step;
+
+            if (logical < (long)kRomCont + 4 || blob_long(d + kRomCont) != f)
+                continue;
+            if (rec_word(d + kRomKind) == kRomFolder) {
+                if (top >= kRomDepth)
+                    return 69;          /* folders deeper than that */
+                stack[top++] = h;
+                continue;
+            }
+            k = rom_record(d, logical);
+            if (k == 0)
+                continue;               /* not an item */
+            step = rom_file(d, k, base, n, room);
+            if (step != 0)
+                return step;
+        }
+        if (at == 0)
+            return 90;                  /* the heap could not be walked */
+    }
+    return 0;
+}
+
 static void resolve_rom(void)
 {
     WindowPeek           w = window_at(FDROP_START);
@@ -1970,6 +2038,18 @@ static void resolve_rom(void)
             n = (short)(n + 1);
             continue;
         }
+        if (rec_word(d + kRomKind) == kRomFolder
+            && (d[k != 0 ? ROM_SEL(k) : kRom11Sel] & 0x02) != 0) {
+            short step;
+
+            FDROP_STATE = 2;            /* a selected folder: its files */
+            step = rom_folder(h, base, &n, room);
+            if (step != 0) {
+                FDROP_STEP = step;
+                return;
+            }
+            continue;
+        }
         if (k == 0) {
             if (w != 0 || (d[ROM_SEL(lay)] & 0x02) == 0)
                 continue;               /* not an item's record */
@@ -1980,17 +2060,14 @@ static void resolve_rom(void)
         if ((d[ROM_SEL(k)] & 0x02) == 0)
             continue;
         FDROP_STATE = 2;                  /* the Finder's: all of it, or none */
-        if (!mfs_file(rec_word(d + kRomVol), d + k,
-                      blob_long(d + ROM_NUM(k)))) {
-            FDROP_STEP = 66;              /* not a file the volume agrees on */
-            return;
+        {
+            short step = rom_file(d, k, base, &n, room);
+
+            if (step != 0) {
+                FDROP_STEP = step;
+                return;
+            }
         }
-        if (n >= room) {
-            FDROP_STEP = 99;              /* more than the list can take */
-            return;
-        }
-        put_drop((short)(base + n), rec_word(d + kRomVol), 0L, d + k);
-        n = (short)(n + 1);
     }
     if (at == 0) {
         FDROP_STATE = 3;

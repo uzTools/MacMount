@@ -35,7 +35,9 @@
  * number, a directory ID and a name -- an FSSpec in all but type.  A file
  * or a folder is its volume, the directory it is IN, and its name.  A
  * disk is its volume, directory 1 (the parent of every root) and the
- * volume's name.  What an item IS, the program asks the File Manager --
+ * volume's name.  A folder on an MFS volume (Systems 1 to 3), which the
+ * File Manager has no name for, arrives as the files in it, each with
+ * directory 0.  What an item IS, the program asks the File Manager --
  * see what_is() below.
  *
  * WHAT A CDEV MUST NOT DO, and this one does not:
