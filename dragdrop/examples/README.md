@@ -45,11 +45,14 @@ came through the Drag Manager or through FinderDrop's own patches.
 | a file on an MFS volume (Systems 1 to 3) | its volume | 0 | its name |
 | a disk | its volume | 1, the parent of every root | the volume's name |
 | a folder on an MFS volume | — | — | arrives as the files in it, each as above |
+| the Trash | the startup disk | 2 | "Trash", a folder — where the system keeps one (System 7) |
+| the Trash on an MFS disk | — | — | the files in it, each as above |
 
 What an item is, the program asks the File Manager; each example's
-`what_is()` shows how. A drag that FinderDrop cannot hand over whole —
-one holding the Trash, or more items than `FDROP_MAX_DROPS` — is refused
-whole, and the Finder puts the icons back.
+`what_is()` shows how. A Trash with nothing behind it (System 6 keeps no
+Trash folder) is left out of the drag, and the rest still arrives. A
+drag of more items than `FDROP_MAX_DROPS` is refused whole, and the
+Finder puts the icons back.
 
 ## Debugging with them
 

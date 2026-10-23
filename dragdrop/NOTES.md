@@ -1654,10 +1654,9 @@ System. Now both arrive the way an FSSpec names them:
 | a disk | its volume | 1, the parent of every root | the volume's name |
 | a file of an MFS volume | its volume | 0 | its name |
 
-What is still refused whole: the **Trash**, which the File Manager has no
-name for (its record's volume and parent are both 0). A **folder of an
-MFS volume** was refused too, until it was made to arrive as its files
-(the entry below).
+The **Trash** was still refused whole here, its record having neither a
+volume nor a parent, and a **folder of an MFS volume** too; both arrive
+now (the entries below).
 
 **How each Finder's disk is recognised and checked:**
 
@@ -1766,3 +1765,47 @@ makes "Copy of Empty Folder" at 236,104); on 1.1, `--system 1.1
 --machine 128K --item 70,170 --move 300,150 --pre 42,90,180,95 --pre
 42,90,240,95 --pre 106,90,42,92 --at 26,76 --target 290,250`, the first
 two spreading the three icons the window stacks at its first slot.
+
+### The Trash arrives as Apple's Drag Manager hands it over, or is left out
+
+*Measured and built on:* System 7.5.3 (the Drag Manager's answer), 6.0.8
+(Finder 6.1.8), 3.0 (Finder 5.1) and 1.1 (Finder 1.1g); 2026-10-23, with
+the example application and desk accessory. Decided by the maintainer:
+match Apple, and where there is nothing to match, leave the Trash out
+rather than refuse the drag.
+
+**Apple's answer, measured:** the Trash dragged onto the example
+application on System 7.5.3 arrived through the Drag Manager as the
+folder "Trash" in directory 2 of the startup disk — the real folder the
+Finder keeps trashed items in.
+
+**System 6 keeps no such folder.** A folder dragged to the Trash on
+6.0.8 was still at the root of the disk five seconds later, its date
+changed — the Finder wrote it and moved nothing; trashed items stay
+where they are until the Trash is emptied. So on Finders 5.4 to 6.1.8
+the Trash (the desktop record with volume 0 and parent 0) is looked up
+as a folder of its own name at the root of the startup disk (BootDrive,
+`$0210`), handed over if there is one, and otherwise **left out: the
+rest of the drag still arrives.** A drag of nothing but such a Trash is
+refused (step 85).
+
+**On an MFS disk the Trash is a container like a folder** — kind 12 at
++0x00, nameless on Finder 1.1g and named on 5.1 — and arrives as the
+files in it, exactly as an MFS folder does. Empty, it adds nothing.
+
+| run | received |
+|---|---|
+| 7.5.3, the Trash, through the Drag Manager | folder "Trash", startup disk, directory 2 |
+| 6.0.8, an empty Trash and DragMe | DragMe |
+| 6.0.8, the Trash alone, holding a folder | nothing (no Trash folder): refused, put back |
+| 6.0.8, the Trash alone, empty | nothing: refused, put back |
+| 3.0 and 1.1, the Trash holding DragMe | DragMe, directory 0 |
+| 3.0, an empty Trash and DragMe | DragMe |
+
+*How to repeat it:* `dragshellapp.py --system 75 --app-icon 110,195
+--drag-from 462,298 --target 240,200`; `dragshell.py --system 6 --item
+70,171 --at 458,94 --target 224,170 --front 224,120 --folder
+DragFolder@458,150 --from 474,110 --shift 472,318`, or `--pre
+474,166,472,318 --from 472,300` with `--snap-disk FILE` to read the disk
+afterwards; on 3.0 and 1.1, `--move 224,200 --target 200,300 --pre
+<DragMe>,472,318 --at 456,284` (the Trash's square is v 284 to 316).

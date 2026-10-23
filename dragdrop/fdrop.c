@@ -214,15 +214,16 @@ extern short         FDROP_SEQ;
  * folder, 97 not exactly one icon under the press, 98 the pressed icon
  * not selected, 99 more than the queue has room for, 88 a selected icon
  * that is not a visible file or folder the File Manager will own to
- * where the record says, nor a disk it knows by that name (the Trash is
- * this), 87 something selected somewhere else -- another window's icon
- * -- and 86 one item in two records.  The Finders that drag through the
+ * where the record says, nor a disk it knows by that name, 87 something selected somewhere else -- another window's icon
+ * -- 86 one item in two records, and 85 nothing left to hand over (a
+ * Trash with no folder behind it, dragged alone).  The Finders that drag through the
  * ROM (1.1g to 5.3) count their own: 60 armed, 62 a press on the desktop
  * on no icon of it, 63 not in a Finder window, 64 nothing selected there,
  * 65 its items found, 66 an item the File Manager does not agree on, 67
- * a selected icon that is no item (the Trash), 68 a disk the File Manager
- * does not know, 69 folders nested deeper than kRomDepth.  A selected
- * folder there is MFS, and arrives as the files in it.
+ * a selected icon that is none of a file, a folder, a disk or the Trash,
+ * 68 a disk the File Manager does not know, 69 folders nested deeper
+ * than kRomDepth.  A selected folder there is MFS, and arrives as the
+ * files in it; so does the Trash, kind 12.
  * `dg24` to `dg29` are the OTHER door: what the two Drag Manager handler
  * installs answered and how often the system called them, because a drag
  * that does nothing looks the same whether the handlers were refused or
@@ -832,6 +833,39 @@ static Boolean vol_name(short vRefNum, unsigned char *name)
 }
 
 /*
+ * The startup disk's Trash folder, as the Drag Manager hands a dragged
+ * Trash over: a folder at the root of the startup volume (BootDrive,
+ * $0210) with the Trash icon's own name -- which is what keeps this right
+ * on a System whose Trash is called something else.  System 7.5 measured
+ * delivering exactly that, "Trash" in directory 2 of the startup disk.
+ * False when there is no such folder, and the Trash is then left out.
+ */
+static OSErr cat_entry(const unsigned char *name, short vRefNum, long dirID,
+                       Boolean *isDir, long *ownID, unsigned short *flags);
+
+static Boolean startup_trash(const unsigned char *name, short *vol)
+{
+    HParamBlockRec pb;
+    unsigned char  vn[32];
+    Boolean        isDir = false;
+    long           own;
+    unsigned short fl;
+    short          k;
+
+    for (k = 0; k < (short)sizeof(pb); k++)
+        ((char *)&pb)[k] = 0;
+    pb.volumeParam.ioNamePtr  = vn;
+    pb.volumeParam.ioVRefNum  = *(short *)0x0210L;      /* BootDrive */
+    pb.volumeParam.ioVolIndex = 0;
+    if (PBHGetVInfoSync(&pb) != noErr
+        || pb.volumeParam.ioVSigWord != kSigHFS)
+        return false;
+    *vol = pb.volumeParam.ioVRefNum;
+    return (Boolean)(cat_entry(name, *vol, kRootDirID, &isDir, &own, &fl)
+                     == noErr && isDir);
+}
+
+/*
  * A catalog entry by name in a directory: whether there is one, whether
  * it is a folder, and -- for a folder -- its own directory ID.  `fdFlags`
  * comes back for a file.
@@ -1396,7 +1430,20 @@ static void resolve_drag(void)
         }
         if (!sel)
             continue;
-        if (onDesk && blob_long(nm + kRecParent) == kRootParID) {
+        if (onDesk && rec_word(nm + kRecVol) == 0
+            && blob_long(nm + kRecParent) == 0L) {
+            /*
+             * The TRASH: no volume and no parent, because one icon
+             * stands for every disk's.  Handed over as the Drag Manager
+             * hands it -- the startup disk's Trash folder -- or, where
+             * that does not exist, left out, and the rest of the drag
+             * still arrives.
+             */
+            if (!startup_trash(nm, &v))
+                continue;
+            d = kRootDirID;
+            k = 0;
+        } else if (onDesk && blob_long(nm + kRecParent) == kRootParID) {
             /*
              * A DISK: its record's parent is 1, the root's parent, and
              * its vRefNum is the volume's.  Handed over as the Drag
@@ -1460,6 +1507,10 @@ static void resolve_drag(void)
     }
     if (!pressedSel) {
         FDROP_STEP = 98;                  /* not an icon the drag carries */
+        return;
+    }
+    if (n == 0) {
+        FDROP_STEP = 85;                  /* nothing to hand over: an empty Trash */
         return;
     }
     FDROP_PEND = n;
@@ -1705,6 +1756,7 @@ void fdrop_dg_site(long ret)
 #define kRomKind     0x00     /* a word saying what the icon is: 4, a disk */
 #define kRomDisk     4
 #define kRomFolder   8        /* a folder (and the desktop, the root one) */
+#define kRomTrash    12       /* the Trash: a folder, as far as this goes */
 #define kRomDepth    8        /* folders within folders, at most */
 #define kRom11Sel    0x0B     /* 1.1g's selected byte: its nameless blocks */
 
@@ -1798,8 +1850,9 @@ static long rom_desk(short *lay)
         if (k == 0 && logical > (long)kRomCont + 4
             && ((rec_word(d + kRomKind) == kRomDisk
                  && rom_disk(d, logical, 0, vn))
-                || rec_word(d + kRomKind) == kRomFolder))
-            k = kRom11Name;             /* 1.1g's nameless disk or folder */
+                || rec_word(d + kRomKind) == kRomFolder
+                || rec_word(d + kRomKind) == kRomTrash))
+            k = kRom11Name;     /* 1.1g's nameless disk, folder or Trash */
         else if (k == 0)
             continue;
         if ((d[ROM_SEL(k)] & 0x02) == 0)
@@ -2038,11 +2091,18 @@ static void resolve_rom(void)
             n = (short)(n + 1);
             continue;
         }
-        if (rec_word(d + kRomKind) == kRomFolder
+        if ((rec_word(d + kRomKind) == kRomFolder
+             || rec_word(d + kRomKind) == kRomTrash)
             && (d[k != 0 ? ROM_SEL(k) : kRom11Sel] & 0x02) != 0) {
             short step;
 
-            FDROP_STATE = 2;            /* a selected folder: its files */
+            /*
+             * A selected folder, or the TRASH, which on an MFS disk is
+             * the same kind of thing: what arrives is the files in it.
+             * One with nothing in it adds nothing and the rest of the
+             * drag still arrives.
+             */
+            FDROP_STATE = 2;
             step = rom_folder(h, base, &n, room);
             if (step != 0) {
                 FDROP_STEP = step;
@@ -2054,7 +2114,7 @@ static void resolve_rom(void)
             if (w != 0 || (d[ROM_SEL(lay)] & 0x02) == 0)
                 continue;               /* not an item's record */
             FDROP_STATE = 2;
-            FDROP_STEP = 67;              /* the Trash, selected too */
+            FDROP_STEP = 67;              /* a selected icon that is none of these */
             return;
         }
         if ((d[ROM_SEL(k)] & 0x02) == 0)

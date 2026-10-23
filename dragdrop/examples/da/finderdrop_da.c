@@ -29,7 +29,9 @@
  * disk is its volume, directory 1 (the parent of every root) and the
  * volume's name.  On an MFS volume (the 400K floppies of Systems 1 to 3)
  * there are no directories, the directory is 0, and a folder the Finder
- * shows there arrives as the files in it.  What an item IS, the
+ * shows there arrives as the files in it.  The Trash
+ * arrives as the startup disk's Trash folder where the system keeps one,
+ * and is left out where it does not (System 6).  What an item IS, the
  * program asks the File Manager -- see what_is() below.
  *
  * WHAT A DESK ACCESSORY MUST NOT DO, and this one does not:

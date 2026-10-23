@@ -7697,3 +7697,18 @@ refused and put back. On System 1.1 (Finder 1.1g, 128K) the disk's own
 "Empty Folder", holding DragMe, delivered DragMe. Read out of RAM
 snapshots and off the screen. `dragdrop/NOTES.md`, the entry on MFS
 folders.
+
+## The Trash in a drag: Apple's folder where there is one, left out where there is not
+
+2026-10-23. System 7.5.3's Drag Manager hands a dragged Trash over as the
+folder "Trash" in directory 2 of the startup disk (measured with
+FinderDrop's example application). FinderDrop now does the same where
+the system keeps such a folder, hands over an MFS Trash as the files in
+it (System 1.1 and 3.0, a Trash holding DragMe delivered DragMe), and
+otherwise leaves the Trash out and delivers the rest: on System 6.0.8,
+which keeps no Trash folder — a trashed folder was measured still at the
+disk's root — an empty Trash dragged with DragMe delivered DragMe, and
+**MacMount's panel on 4.1 and 6.0.8 loaded the image dragged together
+with the Trash** (`loaded 1`, no box). These replace the "refused whole"
+outcome recorded above for `--desk-refuse trash`. `dragdrop/NOTES.md`,
+the entry on the Trash.

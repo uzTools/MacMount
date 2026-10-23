@@ -2670,8 +2670,10 @@ def sequence(mac, system, rows, write=False, unload_only=False,
             # not an image.  A DISK or a FOLDER the drag library hands
             # over as the Drag Manager does, and the PANEL refuses it by
             # what it is -- one box -- while the image loads.  The TRASH
-            # the library itself refuses, whole: step 88, the Finder puts
-            # both back and nothing loads.
+            # the library hands over as the startup disk's Trash folder,
+            # as the Drag Manager does, or leaves out where there is none
+            # -- which on these fresh boots there is not -- so the image
+            # loads and nothing else is said.
             def folder_to_desk():
                 # A folder is laid out FIRST in the window, ahead of the
                 # images, whatever its name -- where --in-folder's is,
@@ -4756,8 +4758,8 @@ def main():
                          "and drag the image onto the panel.  With a disk "
                          "or a folder the image must load and the panel "
                          "say, in one box, what the other item is; with "
-                         "the Trash the whole drop must be refused -- no "
-                         "row, the icons back where they were.  A panel built "
+                         "the Trash, empty on these boots, the image must "
+                         "load and the Trash be left out.  A panel built "
                          "MAC_DEFS=-DFDROP_DIAG says which refusal "
                          "(`step 188`).  `mfs` is different: no HFS image "
                          "is involved, a file of an MFS volume (MMMfs, a "
@@ -5532,13 +5534,13 @@ def main():
                              "nothing leaves too little in the ring for "
                              "--ring-log to find unless the panel is "
                              "built MAC_DEFS=-DFDROP_DIAG")
-        if args.desk_refuse in ("trash", "mfs") and loaded:
+        if args.desk_refuse == "mfs" and loaded:
             raise SystemExit(
                 "panel: a desktop selection holding %s as well as the "
                 "image was dragged onto the panel, and the panel LOADED "
                 "something: the drop had to be refused whole"
                 % args.desk_refuse)
-        if args.desk_refuse in ("disk", "folder") and len(loaded) != 1:
+        if args.desk_refuse in ("disk", "folder", "trash") and len(loaded) != 1:
             raise SystemExit(
                 "panel: the image and a %s were dragged onto the panel, "
                 "and the log has %d loaded where the image alone had to "

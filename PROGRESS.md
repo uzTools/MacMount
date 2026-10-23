@@ -5371,3 +5371,14 @@ no name for. At the maintainer's choice it now arrives as the files in
 it, each a drop of its own and each checked by its file number, with
 folders inside it opened in turn. Run on Finders 1.1g and 5.1. The
 library's open items are down to the Systems no disk here can run.
+
+## M124 — the Trash, as Apple hands it over
+
+At the maintainer's word: match Apple, and where there is nothing to
+match, leave the Trash out instead of refusing everything dragged with
+it. System 7.5.3's Drag Manager was measured handing over the startup
+disk's "Trash" folder, so FinderDrop looks for exactly that; System 6
+keeps no such folder (measured), so there the Trash is left out and the
+rest arrives; on MFS the Trash is a container like a folder and arrives
+as its files. MacMount's panel needed no change: an image dragged with
+the Trash now loads.

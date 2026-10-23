@@ -158,7 +158,11 @@ directory 1 and the volume's name; a file on an MFS volume has directory
 `what_is()` shows how. A folder on an MFS volume exists only in the
 Finder's own Desktop file, so the File Manager has no name for it: it
 arrives as the files in it, each a drop of its own, and folders within
-it are opened in turn. A drag holding the Trash is refused whole.
+it are opened in turn. **The Trash** arrives as the Drag Manager hands
+it over — the startup disk's Trash folder — where there is one; on an
+MFS disk, as the files in it; and where there is neither (System 6's
+Finder keeps no Trash folder) it is left out, and the rest of the drag
+still arrives.
 
 **The patches' lifetime is the whole safety argument.** The trap table
 holds a pointer into the code resource from `fdrop_install` to
