@@ -17,8 +17,8 @@ data 'cdev' (-4064, "FinderDrop", locked) {
 };
 
 /*
- * The rectangle, as MacMount measured Apple's own General panel on
- * System 6.0.8: left 87, where the icon list ends, to the window's right
+ * The rectangle Apple's own General panel occupies on System 6.0.8,
+ * measured off the screen: left 87, where the icon list ends, to the window's right
  * at 321 and bottom at 253.  System 7 gives the panel a window this size.
  */
 data 'nrct' (-4064, "FinderDrop", purgeable) {

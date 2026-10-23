@@ -7,18 +7,20 @@
  *
  * ---- what this is for ----
  *
- * Written for MacMount's panel, which loads an image through Standard File
- * and is still this file's only caller.  On a system with a Drag Manager a
- * control panel would instead register a receive handler and let the
- * Finder do the sending — but System 6 has no Drag Manager at all, and 7.0
- * and 7.1 have one only if the user installed Apple's extension.  On those
+ * A program's window -- a desk accessory's, a control panel's or an
+ * application's -- that files can be dragged onto from the Finder.  On a
+ * system with a Drag Manager the program registers a receive handler and
+ * lets the Finder do the sending -- but System 6 and earlier have no Drag
+ * Manager at all, and 7.0 and 7.1 have one only if the user installed
+ * Apple's extension.  On those
  * machines this is what makes a drag possible: the sender is built here
  * rather than waited for.
  *
  * It stands aside the moment the system has its own.  `fdrop_install` asks
  * `Gestalt('drag')` and installs nothing where the answer is yes — a
- * capability probed, never a version tested (MacMount's decision 13), and
- * the measurement that forces it is that a stock System 7.0.1 has none.
+ * capability probed, never a version tested -- emulators and patched
+ * Systems misreport versions -- and the measurement that forces it is
+ * that a stock System 7.0.1 has none.
  *
  * ---- how it works, in one paragraph ----
  *
@@ -234,9 +236,9 @@ extern short         FDROP_SEQ;
  * found over the panel (over_panel).
  *
  * The gaps are where the calibration's and the folder pairing's words
- * were and are left as gaps: MacMount's `VERIFIED.md` and `PROGRESS.md`
- * quote the old numbers from runs that happened, and a word that changed
- * meaning would make those wrong without making them look wrong.
+ * were and are left as gaps: records of earlier runs quote the old
+ * numbers, and a word that changed meaning would make those wrong
+ * without making them look wrong.
  */
 #ifdef FDROP_DIAG
 extern short         FDROP_DG[];
@@ -494,13 +496,11 @@ static void patch_remove(void)
 /*
  * FDROP_STK: how close the sender comes to the Finder's heap.
  *
- * `MM_STK_PROBE` in MacMount's mm_cdev.c asks this question about the
- * PANEL's stack, and its decision 42 is what it found there.  It cannot
- * ask it here, because the sender does not run on the panel's stack: it
- * runs inside a trap patch, so the stack it spends is whoever's was
- * current when the Finder called `_GetMouse` — the Finder's own, in the
- * middle of its drag.  That is the one stack in this program the panel's
- * probe cannot see.
+ * A program can measure its own stack.  The sender does not run on it:
+ * it runs inside a trap patch, so the stack it spends is whoever's was
+ * current when the Finder called `_GetMouse` -- the Finder's own, in the
+ * middle of its drag.  That is the one stack a program's own probe
+ * cannot see, and this is the probe for it.
  *
  * Two numbers, and the second is the one that matters.  `dg16/dg17` is
  * the room left at the moment a drag first reaches the panel and its
@@ -1587,7 +1587,7 @@ static void answer_start(Point *pt)
 
 /*
  * Whether the pointer is over the panel, asked from inside the Finder's
- * drag.  Two arrangements, one question (MacMount's decision 23).
+ * drag.  Two arrangements, one question, one function.
  *
  * The panel's window is in the window list the Finder's drag is running
  * with -- the plain Finder, or a desk accessory opened into the Finder's
@@ -2351,8 +2351,8 @@ long fdrop_answer(Point *pt, long ret, long a6)
  * meet.  Both write `record_drop`, so the panel asks one question —
  * `fdrop_take_drop` — and cannot tell which door a file came in by, which is
  * what stops "dragging works" meaning two different things depending on
- * the machine.  That is MacMount's decision 12 read the way it is meant:
- * ONE feature, gated by capability, not two implementations of it.
+ * the machine: ONE feature, gated by capability, not two implementations
+ * of it.
  *
  * ---- where the declarations come from ----
  *
@@ -2579,8 +2579,7 @@ void fdrop_install(WindowPtr onto)
     /*
      * Whose window this is, before either door is opened: `record_drop`
      * keeps a drop only if it landed here, and both doors go through it.
-     * The queue starts empty for the same reason a cdev remembers nothing
-     * (MacMount's decision 28) — a drop from a previous visit is not a
+     * The queue starts empty: a drop from a previous visit is not a
      * thing the user is still asking for.
      */
     FDROP_WIN = (long)onto;

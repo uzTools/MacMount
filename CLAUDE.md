@@ -1609,7 +1609,9 @@ expensive.
   and 6.0.8 do, and refuses rather than guesses on any other — do not
   make it search for those offsets again without reading
   `dragdrop/PARKED.md` first. **It is a library on its way to a
-  repository of its own** (`dragdrop/README.md`), **FinderDrop**: it
+  repository of its own** (`dragdrop/README.md`; the move is
+  `FINDERDROP-SPLIT.md`, which also says why FinderDrop's documents never
+  name MacMount), **FinderDrop**: it
   includes nothing of ours but `mac/fdrop_config.h`, owns the `fdrop`
   file names and the `fdrop_` and `FDROP_` symbols (mm_drag and mmd_
   in older records), and what is learned about the Finder goes in its

@@ -20,19 +20,14 @@ desktop, and every one is checked with the File Manager. Which of the
 two doors runs is chosen by `Gestalt('drag')` and nothing else, and the
 caller cannot tell which door an item came in by.
 
-It lives inside MacMount, which is its only caller, and will become a
-repository of its own after MacMount's first public release.
-`dragdrop/SPLIT.md` is the checklist for that day. **Until then, this
-directory is kept movable**: the rules for that are at the end of this
-file.
-
 ## Where it has run
 
 - **The receiver**, through the system's own Drag Manager: emulated
   System 7.5.3, Mac OS 8.1 and 9.2.2, and **a real LC475 under System
   7.6.1**, which is the only physical Macintosh this library has met.
-- **The sender**, with no Drag Manager: emulated System 4.1 to 6.0.8 on
-  a Macintosh Plus (below), one file and several in one gesture, out of
+- **The sender**, with no Drag Manager, in a control panel built on the
+  library: emulated System 4.1 to 6.0.8 on a Macintosh Plus (below), one
+  file and several in one gesture, out of
   a disk's window, out of a folder's, and off the desktop -- names of 1
   to 31 characters in one drag, desktop files of two volumes in one
   drag, and a desktop selection holding a disk or a folder (handed over
@@ -60,8 +55,8 @@ file.
   Installing Apple's extension brings the drag back through the other
   door.
 
-The runs themselves are in MacMount's `VERIFIED.md`, and the milestones
-that built it are `PROGRESS.md` M58 to M65 and M70 to M74.
+`dragdrop/NOTES.md` has the runs: what each measured, and how to repeat
+it.
 
 ## Which Finders the sender supports
 
@@ -79,13 +74,14 @@ own drags with the panel open, on every one of those Systems; a drop
 out of a folder's window and out of a window nobody arranged, names of
 1 to 31 bytes, desktop files of two volumes and the refused selections
 on every one of those Systems too; and the drop out of a window and off
-the desktop at 512 KB on every one (MacMount's `VERIFIED.md`). Not run: 5.4 (System 4.0, below the floor),
+the desktop at 512 KB on every one. Not run: 5.4 (System 4.0, whose
+disk freezes under emulation),
 6.1.6 (the 6.0.6 that was withdrawn) and 6.0.8L.
 
 **Not System 7.0, 7.0.1 or 7.1**: their Finder drags an icon a different
 way and the call site is not in it, so the patches recognise nothing,
-take nothing, and the Load button is the way in — or Apple's Drag and
-Drop extension, which brings the receiver.
+take nothing, and a program's own Open command is the way in — or
+Apple's Drag and Drop extension, which brings the receiver.
 
 **Finder 1.1g (System 1.1) too, by another route.** It carries no drag
 routine of its own: it calls the ROM's `_DragGrayRgn`, whose
@@ -111,18 +107,18 @@ switched out, so the two patches are written into the trap table
 directly, on every system; and each layer has its own window list, so
 the program's window is found from the Finder's drag by its `visRgn`
 rather than in the list. A desk accessory opened with Option held goes
-into the Finder's layer instead; MacMount's panel cannot get its memory
-there and refuses to open, so the sender has never run in that
-arrangement. The same drop, several files and the desktop have since run
+into the Finder's layer instead; the control panel the sender was run
+in cannot get its memory there and refuses to open, so the sender has
+never run in that arrangement. The same drop, several files and the desktop have since run
 under MultiFinder 1.0 (System 4.2) and 6.0 (6.0.2, and 6.0.5 with
 MultiFinder from its Utilities disk), at 1 MB, and since then under the
 MultiFinder of every System from 4.2 to 6.0.7, each its own release's;
 and a refused selection under the MultiFinder of every System from 4.2
 to 6.0.8 but 6.0.2. At 512 KB, MultiFinder 1.0 (4.2) and 6.0 (6.0.2) take
 the drop and the desktop drag. 6.0.8's takes the drop, and the machine
-stops when loading opens MacMount's driver into a system heap with 9 KB
-free. That is MacMount's open, measured in its `VERIFIED.md`, and is not
-known to be the sender's.
+then stops when the control panel loads a driver of its own into a
+system heap with 9 KB free -- the host program's doing, measured, and
+not known to be the sender's.
 
 **From Finders 5.4 to 6.1.8 a drop is taken only from an HFS volume.**
 On an MFS volume that sender refuses, in a window and on the desktop
@@ -190,14 +186,13 @@ access, which is immediately.
   had, so the state is addressed PC-relative and cannot be anywhere else.
 - **`.text.patch` and `fdrop.o`'s text kept together and early in the
   link**, because the patches reach their state PC-relative and a 16-bit
-  displacement is all there is. MacMount's `mac/cdev.ld` is a working
-  example and says why each piece sits where it does.
+  displacement is all there is. The examples' `da.ld` and `cdev.ld` are
+  working ones.
 - **Room on the Finder's stack, not the program's.** The work is done
   inside `_GetMouse`, called by the Finder's drag, on whatever stack the
   Finder had, once per drag that reaches the window. The least room left
   at its deepest is 31301 bytes on System 4.1 and 31115 on 6.0.8, measured
-  with `FDROP_STK` (MacMount's `VERIFIED.md`). It allocates nothing in
-  any heap.
+  with `FDROP_STK`. It allocates nothing in any heap.
 
 ## Build switches
 
@@ -206,7 +201,6 @@ access, which is immediately.
 | `FDROP_SENDER` | 1 | 0 builds the receiver alone: the trap-patching half becomes unreachable and `--gc-sections` drops it |
 | `FDROP_DIAG` | off | `FDROP_DG` words behind `fdrop_diag`'s eleven, filled as a drag goes |
 | `FDROP_STK` | off | with `FDROP_DIAG`: how close a drag that reaches the window comes to the Finder's heap |
-| `MM_DRAG_SPIKE` | off | not this library's: MacMount's panel dumps the Finder's heap for the host to read (`dragdrop/NOTES.md`) |
 
 ## The examples
 
@@ -234,26 +228,3 @@ on its own still says what it is under.
 - `dragdrop/OPEN_ITEMS.md` — what is missing, and nothing that is closed.
 - `dragdrop/PARKED.md` — the System 7 sender: built, measured, taken out.
 - `dragdrop/ARCHAEOLOGY.md` — the runs behind numbers in the code.
-- `dragdrop/SPLIT.md` — the move to a repository of its own, step by step.
-
-**A decision cited by number, `VERIFIED.md`, `PROGRESS.md` and
-`MACOS-NOTES.md` are MacMount's**: those records are where the evidence
-was gathered, and they stay with MacMount.
-
-## Keeping it movable
-
-- **The code includes nothing of MacMount's but `fdrop_config.h`.** Not
-  a header, not a symbol, not a constant. A number the library needs from
-  its program goes through that file.
-- **Everything this library owns is in one namespace:** the files
-  `fdrop.*` and `fdrop_config*.h`, and the symbols `fdrop_*` and
-  `FDROP_*`. Nothing of MacMount's may use those prefixes. (They were
-  mm_drag, mmd_, MMD_ and MM_DRAG_ until 2026-10-23, which is the
-  name MacMount's older records use.)
-- **Documents about it go here, not in MacMount's.** A fact about the
-  Finder that the sender depends on goes in `dragdrop/NOTES.md`; a run
-  of MacMount's panel that exercised it goes in MacMount's `VERIFIED.md`,
-  because it is MacMount that was run.
-- Paths in these documents are written from MacMount's root
-  (`dragdrop/…`) so that `tools/check_docs.py` can check them today;
-  the split strips the prefix in one pass.

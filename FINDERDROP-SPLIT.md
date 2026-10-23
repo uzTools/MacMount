@@ -1,8 +1,10 @@
-# Moving the drag library to a repository of its own
+# Moving FinderDrop to a repository of its own
 
-A checklist for one day, **after MacMount's first public release and not
-before**. Delete this file in the new repository once the list is done;
-in MacMount it goes when `dragdrop/` does.
+MacMount's checklist for one day, **after MacMount's first public
+release and not before** — a library cannot be pulled from a private
+repository. FinderDrop lives in `dragdrop/` until then; this file is
+MacMount's and not the library's, which is why it is here and not
+there, and it goes when `dragdrop/` does.
 
 ## One decision first, and it is not this file's to make
 
@@ -96,3 +98,25 @@ what its `VERIFIED.md` sections above rest on.
       references to `dragdrop/…` in MacMount's documents become references
       to the library's repository by name.
 - [ ] `CLAUDE.md`, `START-HERE.md` and `README.md` stop routing here.
+
+## Until the split: keeping `dragdrop/` movable
+
+- **The code includes nothing of MacMount's but `fdrop_config.h`.** Not
+  a header, not a symbol, not a constant. A number the library needs from
+  its program goes through that file.
+- **Everything this library owns is in one namespace:** the files
+  `fdrop.*` and `fdrop_config*.h`, and the symbols `fdrop_*` and
+  `FDROP_*`. Nothing of MacMount's may use those prefixes. (They were
+  mm_drag, mmd_, MMD_ and MM_DRAG_ until 2026-10-23, which is the
+  name MacMount's older records use.)
+- **Documents about it go here, not in MacMount's.** A fact about the
+  Finder that the sender depends on goes in `dragdrop/NOTES.md`; a run
+  of MacMount's panel that exercised it goes in MacMount's `VERIFIED.md`,
+  because it is MacMount that was run.
+- Paths in these documents are written from MacMount's root
+  (`dragdrop/…`) so that `tools/check_docs.py` can check them today;
+  the split strips the prefix in one pass.
+- **FinderDrop's own documents do not name MacMount** (decided
+  2026-10-23): they describe the library and the runs that measured it —
+  a run made in MacMount's panel is "a control panel built on the
+  library" there — and MacMount's records are where MacMount's runs stay.

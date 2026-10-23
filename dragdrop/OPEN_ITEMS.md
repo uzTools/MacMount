@@ -23,8 +23,8 @@ from 1.1 to 3.2). What is still missing:
 - **Systems 3.3 and 4.0 have not been run with the shell.** Their
   Finders (5.5 and 5.4) drag with the routine of their own the sender
   was built on, which 3.4's Finder 6.1 took a drop through (the entry
-  on System 3.4): 5.5 has been run with MacMount's panel, which uses
-  this library, and 5.4 only surveyed. Apple's 400K System 4.0 disk was fetched and **freezes on
+  on System 3.4): 5.5 has been run with a control panel built on this
+  library, and 5.4 only surveyed. Apple's 400K System 4.0 disk was fetched and **freezes on
   the emulated 512Ke and on a 1 MB Plus with nothing added to it**: the
   desktop draws and the pointer never moves again. The one 3.3 in
   Macintosh Garden's listing is a 32 MB AppleShare set, not fetched.

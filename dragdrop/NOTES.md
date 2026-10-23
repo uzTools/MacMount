@@ -10,10 +10,10 @@ the wrong file or nothing at all. Each names the code that depends on it;
 **The headings are the facts.** `grep -n '^#' dragdrop/NOTES.md` and
 read the one entry you need.
 
-These entries were in MacMount's `MACOS-NOTES.md` until the library was
-given a directory of its own. They were found on MacMount's harness and
-its panel, so where an entry names a MacMount file or a decision by
-number, that is MacMount's.
+Most of these were found in a control panel built on the library, driven
+in emulated Macintoshes by that program's own harness; the later ones
+with the library's examples. "The panel" in an entry is that control
+panel, and an image file is what it was dragging.
 
 ---
 
@@ -85,8 +85,8 @@ matter here and **not one of them is the same on all three systems**:
 | one record to the next | 118 | 118 | 120 |
 
 There is no selection list anywhere else: the fact is in the item's own
-record. That was the open question — MacMount's `OPEN_ITEMS.md` §2.10 said whether it
-was reachable at all had not been looked at.
+record. That was the open question: whether it was reachable at all
+had not been looked at.
 
 *What makes it believable rather than plausible.* Twelve dumps of the
 whole application heap — 840 KB on 6.0.8, 899 KB on 4.1 — in four
@@ -110,11 +110,8 @@ Finders disagreeing about all four is what says the offsets have to be
 measured on the machine. `dragdrop/fdrop.c` calibrates them from what the
 user does — see the next entry.
 
-*How to make the run again:* build the panel with
-`make cdev MAC_DEFS=-DMM_DRAG_SPIKE`, which adds `spike_dump` in
-MacMount's `mac/mm_cdev.c` — twelve heap dumps to a volume of their own, from the
-panel's null events, and nothing in an ordinary build — then
-`python3 tools/vmac/panel.py --system 4 --heap-spike`.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### Several fields near a Finder record read as plausible positions, and three of them are not
 
@@ -279,17 +276,13 @@ one other call pushes A2 (`2F0A`). `finder_drag_call` in
 procedure starting within 256 bytes before the call — 0x24 bytes on
 4.1, 0x34 on 6.0.8.
 
-*How to repeat it:* with a private `HOME` for hfsutils, `hcopy -m
-':System Folder:Finder'` off the harness's two stock boot disks,
-`System41.img` and `System6.hfv` (MacMount's `tools/vmac/setup.sh` puts
-them in place), take `CODE` 2 out of the resource fork, and disassemble
-it with Retro68's `m68k-apple-macos-objdump -D -b binary -m m68k:68000`.
-Searching for `a972` and `a92c` finds every site named here.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A Finder drag that ends where it began moves nothing, and two of its three `_GetMouse` calls are what make it end there
 
 *Found on:* System 4.1 at 512 KB and 6.0.8 at 1 MB, Macintosh Plus,
-`panel.py --drop` and `--finder-drag`, and read out of Finder 5.5's and
+a control panel built on the library, and read out of Finder 5.5's and
 6.1.8's own code.
 
 The Finder acts on two things when its drag routine returns: the target
@@ -342,12 +335,8 @@ drag still ended where it began, but the outline jumped back onto the
 icon's home whenever the pointer was over the panel -- which looked to a
 user exactly like a refused drag.
 
-*How to repeat it:* `make cdev MAC_DEFS=-DFDROP_DIAG`, then
-`python3 tools/vmac/panel.py --system 6 --drop` (or `--system 4`). In
-the log, `step 105` is the drop counted in, `dg10 11` the two ends
-agreeing, `dg11` how many `_GetMouse` calls were answered, `dg20 101` the
-final call seen after the release over the panel, and `dg21`/`dg22` the
-two learned sites.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A press is a click before it is a drag, because the queue still holds the LAST gesture's mouse-up
 
@@ -439,17 +428,16 @@ why nothing in that window could be dragged by the sender. Which windows
 get which kind is not yet known — `dragdrop/PARKED.md`.
 
 **The vector, measured at the moment of the drag rather than worked out
-from a flushed catalog afterwards.** `panel.py --placed` boots twice: the
-first boot places the icons and shuts down, so the second one meets a
+from a flushed catalog afterwards.** The run boots twice: the first boot places the icons and shuts down, so the second one meets a
 catalog that says where they are. `frame_probe` in `dragdrop/fdrop.c` then
 asks the heap for every offset at which BOTH placed items differ from
 what the catalog says by the SAME vector. There is exactly one on each
 machine and no second candidate in a thousand bytes: on 7.0.1, name − 82,
 vector **v +28, h +16**; on 6.0.8, no such offset at all, and the record
-repeats the catalog at name − 96. `VERIFIED.md` has the run.
+repeats the catalog at name − 96.
 
 **What it costs is not a mis-hit; it is the whole drag** — and what
-closes it is one rule, `PROGRESS.md` M71: a placed item's value must
+closes it is one rule: a placed item's value must
 differ from the catalog by a vector every placed item agrees on, zero
 being the vector these two Finders give. Before that, on 7.0.1 with the
 positions written, a press standing still ON the icon calibrated to
@@ -504,12 +492,8 @@ somebody else's heap is checked before it is believed: the volume must
 hold a directory of that ID whose NAME is what the window is TITLED, and
 the item's own name must be in it.
 
-*How to make the run again:* `make cdev MAC_DEFS=-DMM_DRAG_SPIKE`, then
-`python3 tools/vmac/panel.py --system 6 --heap-spike --in-folder`, then
-`python3 tools/heap_parent.py build/vmac-.../heapdump.hfv
-build/vmac-.../paneltest.hfv`. The tool takes the dumps, finds the
-records by name, and reports the offsets that explain items in two
-folders at once.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A Finder does not ask the File Manager about a folder whose window it opens
 
@@ -552,11 +536,8 @@ filled by our own calls: hushing the patch through the whole of the
 panel's null-event work left the same entries arriving at the same
 cadence, so `MM…`/2 and `Ex…`/21 are the Finder's own housekeeping.
 
-*How to make the run again:* `make cdev MAC_DEFS=-DFDROP_DIAG` and
-`python3 tools/vmac/panel.py --system 7 --placed --in-folder`. `dg46`
-and `dg47` are the title's first four characters, `dg48` the ring slots,
-`dg49` how many could be named, `dg50`/`dg51` the newest entry, and
-`dg53` the selector bitmask.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 *And one thing about the gestures, because it cost two runs.* A CLICK
 never reaches any of this. `fdrop_track`, the sender of the time, returned
@@ -701,18 +682,12 @@ the `_HFSDispatch` patch, the window-to-folder table, the search of a
 window's data for a directory ID, the stride walk and the catalog route
 for a pressed icon.
 
-*How to repeat it:* `make cdev MAC_DEFS=-DMM_DRAG_SPIKE` (it misses the
-512-byte margin floor by 28, so `make -i` -- it is a diagnostic build),
-then `python3 tools/vmac/panel.py --system 6 --heap-spike` or
-`--drop-desktop --heap-spike`. The run now copies the dumps out of their
-volume, as `HeapA` to `HeapL` in its run directory, because the run's
-clean-up deletes the volume. A dump is 16 bytes of header ('MMSP', tick,
-zone address, length) and then the zone from its header to `bkLim`.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### An icon on the desktop is a record like any other, and the catalog does not know it is there
 
-*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
---drop-desktop` with `FDROP_DIAG`.
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, a control panel built on the library, with `FDROP_DIAG`.
 
 On these Finders a file on an HFS desktop stays in its volume's root
 directory. The Finder's record for it is the record it had in the
@@ -733,14 +708,13 @@ and the record's vRefNum says which. MFS volumes are refused by design:
 the sender believes a name because PBGetCatInfo finds it where the record
 says, and that is an HFS call.
 
-*How to repeat it:* `panel.py --system 6 --drop-desktop` with a
-`FDROP_DIAG` panel; `dg23` is the catalog's fdFlags for the last file
-asked about.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A Finder selection cannot span the desktop and a window
 
-*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
---drop-desktop --heap-spike --image3 fixtures/hfs_800k.img`.
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, a control panel built
+on the library, with heap dumps taken mid-drag.
 
 With two images selected on the desktop and the third in MMTest's
 window, a shift-click on the third leaves it selected and ALONE: in the
@@ -805,9 +779,8 @@ Plus -- "The recognition the survey read is the one that runs", below.
 ### Under MultiFinder a trap patch belongs to the layer that called SetTrapAddress, wherever its code is
 
 *Found on:* System 6.0.8 under MultiFinder, Macintosh Plus at 4 MB,
-`panel.py --multifinder --drop` with the emulated Mac's RAM read back
-twice (`MM_RAMAT=panel,front`), and MultiFinder's CODE 1 read on the
-host.
+a control panel built on the library, with the emulated Mac's RAM read
+back twice, and MultiFinder's CODE 1 read on the host.
 
 A control panel chosen from the Apple menu opens in the DA Handler's
 layer, and its code resource is loaded into the SYSTEM heap (a
@@ -833,12 +806,8 @@ having first asked the machine which table it has: the one, of 0x0C00
 (512 entries, the 128K ROM) and 0x0E00 (1024), whose slots for both traps
 hold exactly what `GetToolTrapAddress` says.
 
-*How to repeat it:* `MM_RAMAT=panel,front python3 tools/vmac/panel.py
---system 6 --multifinder --mem 4M --drop --no-prime --until front`,
-then read the two longs in each `ram-after-*.bin` of the run directory,
-with `CurApName` (0x0910) to say which layer was current. Disassemble
-MultiFinder's CODE 1 out of `:System Folder:MultiFinder` on
-`System6.hfv` (hfsutils' `hcopy -m`, a private `HOME`) at +0x3F7E.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### Under MultiFinder each layer has a window list of its own, and a background window's visRgn is clipped by every layer in front
 
@@ -873,8 +842,8 @@ Finder's layer as from its own.
 ### Under MultiFinder a Finder drag released over another layer's window moves nothing, and the panel takes it without being brought forward
 
 *Found on:* System 6.0.8 under MultiFinder, Macintosh Plus,
-`panel.py --multifinder --drop`: with no sender (`MacMount-nodrag`) at
-4 MB, and with this one at 4 MB and at 1 MB.
+a control panel built with no sender at 4 MB, and with this one at 4 MB
+and at 1 MB.
 
 **With no sender** the Finder's outline follows the pointer over the
 panel and, after the release, the file is still in its window, selected,
@@ -892,17 +861,15 @@ panel's row was loaded and its Unload and Mount buttons were live: the
 DA Handler's layer gets null events in the background, so `fdrop_idle`
 runs and counts the drop in without the panel being clicked.
 
-*How to repeat it:* `python3 tools/vmac/panel.py --system 6
---multifinder --drop` with `FDROP_DIAG` built, and the same with
-`--panel build/m68k/MacMount-nodrag.bin` for the baseline; the
-photograph after `drop` is the one that shows the row.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### The recognition the survey read is the one that runs, on Finders 6.0, 6.1 and 6.1.4 to 6.1.7
 
 *Found on:* Systems 4.2, 4.3, 6.0, 6.0.2, 6.0.3, 6.0.4, 6.0.5 and 6.0.7,
-each off its own System Tools floppy, Macintosh Plus at 1 MB, `panel.py
---system <x>` with the ordinary build; MultiFinder on 4.2, 6.0.2 and
-6.0.5. MacMount's `VERIFIED.md` has the table.
+each off its own System Tools floppy, Macintosh Plus at 1 MB, a control
+panel built on the library, ordinary build; MultiFinder on 4.2, 6.0.2
+and 6.0.5.
 
 The entry above reads the drag routine of every Finder from 5.4 to 6.1.8
 and finds one shape, at three different places in CODE 2. Before this
@@ -924,18 +891,13 @@ the DA Handler's layer as it does under 6.0.8's, and the drop is taken
 with MMTest's window still in front, before the panel is clicked. So the
 two MultiFinder entries above hold from MultiFinder's first release.
 
-*How to repeat it:* `tools/vmac/mkstock.py` makes the stock disk of each
-System out of its System Tools floppy (the 800K sets named in the entry
-above; MacMount's `VERIFIED.md` gives the commands), and `panel.py
---system 4.2 --drop --ring-log`, and the same with `--finder-drag`,
-`--drop-many --image3 fixtures/hfs_800k.img`, `--drop-desktop
---drop-many` and `--multifinder`.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A Finder lays out the icons nobody placed in catalog order, folders first, and lets long names overlap
 
-*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py --drop-many
---names ...` and `--drop-desktop --desk-refuse folder`, from the
-photographs.
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, a control panel built
+on the library, from the photographs.
 
 A window whose items have never been placed (fdLocation 0,0, which is
 everything hfsutils writes) is laid out by the Finder in a row 62 pixels
@@ -947,9 +909,8 @@ though its name sorts after them ("Z Folder"), and the files move one
 place on. Nothing in the sender depends on this; a harness clicking at
 fixed places does.
 
-*How to repeat it:* `panel.py --system 6 --drop-many --image3
-fixtures/hfs_800k.img --names A "B Ångström café.img" "C Long name •
-with spaces ü.img"`; the photograph after `volwindow`.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A Finder record is the same for a name of 1 character and of 31, and for one past ASCII
 
@@ -971,8 +932,8 @@ characters.
 
 ### The Finder opens a second volume's first window ten pixels right of the first one's and twenty down
 
-*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
---drop-desktop --drop-many --desk-other-volume`.
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, a control panel built
+on the library, with desktop files of two volumes.
 
 Two volumes whose windows have never been opened: the first opens with
 its close box at (30, 52) on the screen, the second, opened after the
@@ -989,8 +950,8 @@ nothing, the claim is two `loaded` and two `mount` in the log.
 
 ### A desktop selection holding a disk, the Trash or a folder is refused whole, and each by the test the code says
 
-*Found on:* System 4.1 and 6.0.8, Macintosh Plus, `panel.py
---drop-desktop --desk-refuse disk|trash|folder` with `FDROP_DIAG`.
+*Found on:* System 4.1 and 6.0.8, Macintosh Plus, a control panel built
+on the library, with `FDROP_DIAG`.
 
 An image on the desktop, shift-clicked together with MMTest's disk, the
 Trash, or a folder dragged out of MMTest's window, and the image dragged
@@ -1003,17 +964,16 @@ directory is 1, not the root it would have to be in); for the folder
 Trash no `dg04` at all, because its record's volume is 0 and the walk
 stops at `hfs_volume` before `takeable` is asked.
 
-*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DFDROP_DIAG`,
-then `panel.py --system 6 --drop-desktop --desk-refuse disk --ring-log
---panel <dir>/m68k/MacMount.bin`.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### Every MultiFinder from 1.0 to 6.0.7's takes the drop, and the refusals and name lengths hold on Finders 6.0, 6.1 and 6.1.5
 
 *Found on:* Systems 4.3, 6.0, 6.0.3, 6.0.4 and 6.0.7 under their own
 MultiFinder at 1 MB; refusals under MultiFinder on 6.0.8 and 4.2; names,
 two volumes and refusals without it on 4.3, 6.0.3 and 6.0.5. Macintosh
-Plus, emulated, MacMount 0.7.0's shipped `MacMount-dragging.bin`, and
-`FDROP_DIAG` for the refusals. MacMount's `VERIFIED.md` has the tables.
+Plus, emulated, a shipped control panel built on the library, and
+`FDROP_DIAG` for the refusals.
 
 The MultiFinder entries above were measured on 6.0.8's MultiFinder and
 then on 4.2's (1.0), 6.0.2's and 6.0.5's. Each of the other five releases'
@@ -1033,17 +993,14 @@ and 31 bytes, three in one gesture, give three rows with their own names
 on those three Finders too, from a window and from the desktop, so the
 record rule is the same there.
 
-*How to repeat it:* `panel.py --system 4.3 --multifinder --mem 1M
---drop`, and `--finder-drag`, `--drop-many --image3
-fixtures/hfs_800k.img`, `--drop-desktop --drop-many`; `--system 6.0.3
---drop-desktop --desk-refuse trash --ring-log --panel <diagnostic
-build>`, with `--multifinder` for the refusal under it.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A file on an MFS volume's desktop is refused at the volume, and the Finder marks it fOnDesk as on HFS
 
 *Found on:* System 4.1 (Finder 5.5, 512 KB) and 6.0.8 (6.1.8, 1 MB),
-Macintosh Plus, emulated; `panel.py --drop-desktop --desk-refuse mfs`
-with `FDROP_DIAG`. MacMount's `VERIFIED.md` has the table.
+Macintosh Plus, emulated; a control panel built on the library, with
+`FDROP_DIAG`.
 
 A third disk, MMMfs, is a 400K MFS volume written by
 `make_fixtures.build_mfs` holding one file, `udif_raw_800k.dmg`'s bytes,
@@ -1066,9 +1023,8 @@ fOnDesk. A `--desk-refuse mfs` on 4.1 at 512 KB also says `open -32 4`
 where the same machine with an HFS third disk says five; that was seen
 twice and has not been isolated.
 
-*How to repeat it:* `make cdev BUILD=<dir> MAC_DEFS=-DFDROP_DIAG`, then
-`panel.py --system 6 --drop-desktop --desk-refuse mfs --ring-log --panel
-<dir>/m68k/MacMount.bin`, and `--system 4` for Finder 5.5.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### Below System 4.1 the sender's anchor is not run: the System 3 Finders drag through the ROM and never call `_FindWindow`, Finder 1.1g never calls it at all, and the 64K ROM has neither trap table
 
@@ -1106,8 +1062,8 @@ isolated, and isolating it is the next run, not a redesign: the shape
 the recognition needs is present.
 
 **The reason the earlier table read "never" is that the harness drag and
-the counters disagreed with the code, which is exactly decision 24's
-warning.** The disassembly is the ground truth here; the shell's live
+the counters disagreed with the code: a result that could not have come
+out otherwise is not a result.** The disassembly is the ground truth here; the shell's live
 `dg` words are a second instrument that needs its own calibration on a
 System this old (the drag may take a different CODE 3 path — the rubber
 band selection at `0x1D7E` uses `_StillDown`/`_GetMouse` directly, the
@@ -1233,8 +1189,7 @@ the words). `rom64_present`, `rom64_encode` and `rom64_slot` in
 `fdrop.c`; the trampoline is freed at remove, in application context.
 
 **Proven live:** with the patch in, a `_GetMouse` the DA made itself
-ran through `FDROP_GM` (`dg52` climbed). `.MacMount` and the Plus path are
-unchanged — the 64K branch is only reached when no longword table is
+ran through `FDROP_GM` (`dg52` climbed). The Plus path is unchanged — the 64K branch is only reached when no longword table is
 found, and `ci.sh` is green.
 
 **The mouse CAN be held — the ROM drag polls through `_GetMouse`.** The
@@ -1251,10 +1206,8 @@ shell's DISPLAY, which held what was copied at its last redraw. Read
 straight out of RAM (`ramdump.py`, below), the counter stood at tens of
 thousands. The patch was live throughout.
 
-*How to repeat it:* `sh dragdrop/examples/da/build.sh` then
-`tools/vmac/dragshell.py --system 1.1 --machine 128K` (the driver is
-outside the repository, `dragdrop/OPEN_ITEMS.md` §3). `-DFDROP_DIAG=1`
-shows `dg52`, the `_GetMouse`-patch counter that proved the install.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 
 **Where the trampoline can land, measured.** The reach's base, `[0x02B2]`,
@@ -1337,7 +1290,7 @@ the icons back. The drop arrives as `vRefNum`, directory 0 and the name.
 | System 1.1, Plus ROM, 512 KB, onto the shell | taken |
 | System 3.0, 64K ROM | armed, refused whole (Finder 5.1's records, below) |
 | System 3.0, Plus ROM | left alone: System 3 patches `DragTheRgn` in RAM, the byte check refuses it |
-| System 6.0.8, the shell; MacMount's panel on 4.1 and 6.0.8 | unchanged: taken, loaded and mounted |
+| System 6.0.8, the shell; a control panel built on the library, on 4.1 and 6.0.8 | unchanged: taken |
 
 **Finder 5.1 keeps a third layout** — the name at data+0x5E, between
 1.1g's 0x3E and 5.5's 0x62; the entry on System 3.0 below has it — and
@@ -1469,8 +1422,8 @@ so its `_GetMouse` is still recognised by returning inside it.
 where it was 1), so the ROM path is live there now, where it was off.
 Its Finders drag through routines of their own and their records match
 neither layout, so nothing a run can see changed: the shell took a file
-off 6.0.8's desktop, and MacMount's panel loaded and mounted a dropped
-image on 4.1 and 6.0.8.
+off 6.0.8's desktop, and a control panel built on the library took a
+dropped file on 4.1 and 6.0.8.
 
 | run (System 3.0) | result |
 |---|---|
@@ -1578,7 +1531,7 @@ application without MultiFinder now shows `patched: no`.
 | the same, let go on the desktop below the app's window | the Finder's: moved there, `drops: 0` |
 | the same, let go over the Finder's disk window in front of the app's | the Finder's: moved into the window, nothing taken |
 | 6.0.8, the Finder alone, the app launched | `patched: no` |
-| after the change: the desk accessory on 1.1 (128K), 3.0 (512Ke) and 6.0.8; MacMount's panel on 4.1 and 6.0.8 | unchanged: taken, and loaded and mounted |
+| after the change: the desk accessory on 1.1 (128K), 3.0 (512Ke) and 6.0.8; a control panel built on the library, on 4.1 and 6.0.8 | unchanged: taken |
 
 *How to repeat it:* `sh dragdrop/examples/app/build.sh`, then (outside the
 repository) `dragshellapp.py --system 6 --multifinder --app-icon 346,206
@@ -1591,9 +1544,9 @@ with `--mem 1M` for the smaller machine; `dragshellapp.py --system 6
 *Found and built on:* System 4.1 at 512 KB with the Finder alone, System
 6.0.8 at 1 MB and System 7.5.3 at 4 MB, on an emulated Macintosh Plus;
 2026-10-22, with `dragdrop/examples/cdev`, installed in the System Folder
-(System 7's Control Panels folder) and driven by MacMount's
-`tools/vmac/panel.py --panel`, which drags an image file out of a Finder
-window onto whichever panel it was given.
+(System 7's Control Panels folder) and driven by a control-panel
+harness that drags a file out of a Finder window onto whichever panel it
+is given.
 
 | System | door | the panel said |
 |---|---|---|
@@ -1610,12 +1563,8 @@ signature resource added together, it is listed and opens. Inside
 Macintosh V lists those among a cdev's resources; which of the three the
 Control Panel was looking for was not isolated.
 
-*How to repeat it:* `sh dragdrop/examples/cdev/build.sh`, then from
-MacMount's tree `python3 tools/vmac/panel.py --system 4|6|7.5 --panel
-build/examples/cdev/FinderDrop.bin --drop`. The run reports failure at
-its end, because it goes on to expect MacMount's mount; what the shell
-says is in the `panel-reactivated` photograph. The file is installed as
-"MacMount", which is the name the Control Panel shows under its icon.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### System 3.4 takes a drop through the Finder's own drag routine
 
@@ -1639,7 +1588,7 @@ above, every System from 1.1 to 3.4 but 3.3 has now taken a drop.
 
 *Built and run on:* System 6.0.8 (Finder 6.1.8) on an emulated Plus at
 1 MB, and Systems 1.1 and 3.0 on the 64K ROM; 2026-10-23, with the
-example desk accessory, and MacMount's panel on 6.0.8.
+example desk accessory.
 
 **The rule changed: the library hands over everything the Finder is
 carrying that the File Manager can name**, and the program decides what
@@ -1682,9 +1631,6 @@ now (the entries below).
 | 1.1, 128K, the disk icon | volume −1, directory 1, "Early" |
 | 1.1, 128K, a desktop file and the disk | both |
 | 3.0, 512K, the disk icon; a desktop file and the disk | the volume; both |
-| MacMount's panel, 6.0.8 and 4.1: an image and a folder off the desktop | the image loaded; "“Z Folder” is a folder, not a disk image. Nothing was loaded from it." |
-| MacMount's panel, 6.0.8 and 4.1: an image and the disk | the image loaded; the disk named in one box |
-| MacMount's panel, 6.0.8 and 4.1: an image and the Trash | refused whole: nothing loaded, the image still on the desktop |
 | 3.0, 512K: a new folder of the MFS disk, alone, and with DragMe | refused whole, step 66; both icons stay in the window |
 
 *How to repeat it:* `dragshell.py --system 6 --item 70,171 --at 458,94
@@ -1719,15 +1665,8 @@ than assumes: the two doors agree.
 how a `canBackground` application is given its background null events,
 and the drop was taken before the application was brought forward.
 
-*How to repeat them:* each example's `build.sh`; then (outside the
-repository) `dragshell.py` for the desk accessory with the coordinates of
-the entries above, `tools/vmac/panel.py --system 4|6|7.5 --panel
-build/examples/cdev/FinderDrop.bin --drop` for the control panel, and
-`dragshellapp.py --system 6 --multifinder --app-icon 346,206 --me-desk
-458,94 --drag-from 474,110 --target 230,275 --front 300,280` or
-`dragshellapp.py --system 75 --app-icon 110,195 --drag-from 35,195
---target 240,200` (`472,42` the disk, `40,98` the System Folder) for the
-application.
+*How to repeat it:* in a control panel built on the library, driven by
+that program's own emulator harness, which is not part of FinderDrop.
 
 ### A folder of an MFS disk arrives as the files in it
 

@@ -5,10 +5,6 @@ kept in enough detail to be rebuilt rather than rediscovered. It says
 whether it ran, because "built and measured" and "built and not yet run"
 are worth different amounts to whoever picks it up.
 
-This entry was §2.16 of MacMount's `PARKED.md` until the library was
-given a directory of its own, and MacMount's records — `PROGRESS.md`,
-`VERIFIED.md`, `ARCHAEOLOGY.md` — still cite it by that number.
-
 ---
 
 ## The sender on System 7 — parked, and what rebuilding it costs
@@ -21,22 +17,22 @@ drag routine across Finders), so the patches stand aside there on their
 own. What follows is kept as the record of what was built, not as a
 plan.
 
-Dragging a file onto the panel works on System 7.5.3, Mac OS 8.1 and
-9.2.2 because those systems have a Drag Manager and `dragdrop/fdrop.c`
-registers a receiver with it. On **System 7.0.1 and 7.1 without Apple's
-Drag and Drop extension** it does not, since M73: the sender that patches
+Dragging a file onto a program's window works on System 7.5.3, Mac OS
+8.1 and 9.2.2 because those systems have a Drag Manager and
+`dragdrop/fdrop.c` registers a receiver with it. On **System 7.0.1 and 7.1 without Apple's
+Drag and Drop extension** it does not: the sender that patches
 two traps was simplified down to the two Finders that agree with each
-other, and a System 7 Finder is not one of them. Standard File's Load
-button is unaffected and is how an image is loaded there, and installing
-Apple's extension brings the drag back through the other door — the
+other, and a System 7 Finder is not one of them. A program's own Open
+command is unaffected and is the way in there, and installing Apple's
+extension brings the drag back through the other door — the
 sender asks `Gestalt('drag')` and stands aside where there is one, so the
 two can never both be in play.
 
-**It was built, measured on the machine, and it worked.** M64 loaded and
-mounted an image by dragging it on 7.0.1, and M71 fixed the last defect
-in it. What follows is what that cost, so that it can be rebuilt rather
-than rediscovered. MacMount's `PROGRESS.md` M62 to M71 and
-`dragdrop/NOTES.md` are the archive; this is the index to it.
+**It was built, measured on the machine, and it worked**: an image
+dragged onto a control panel on 7.0.1 was taken, and the last defect in
+it was fixed before it came out. What follows is what that cost, so that it can be rebuilt rather
+than rediscovered. `dragdrop/NOTES.md` is the archive; this is the
+index to it.
 
 **The one fact underneath all of it:** three Finders keep an item's
 record differently, and System 4.1 and 6.0.8 agree with each other on
@@ -79,7 +75,7 @@ the deleted code was.
   before comparing a catalog position with the pointer, and says nothing
   at all until some calibration has related the two frames. Without this
   the two rules are unsatisfiable together and **every drag on a machine
-  that has been shut down once is refused** (M71).
+  that has been shut down once is refused**.
 
 - **The selected byte and the record stride, learned from what the user
   does.** A plain click leaves one item selected and a shift-click adds a
@@ -140,33 +136,29 @@ looked at; the record offsets above say its layout differs. Nor has the
 `Mouse` low-memory global, which the sender reads and which the parked
 work found stale on 7.0.1 while a patch held the machine.
 
-*Cost, measured:* the sender was 9,694 bytes of a 50,486-byte cdev before
-M73; today it is **4,438** of 71,212, which is `MacMount.cdev` against
-`MacMount-nodrag.cdev`, and the whole of `fdrop.c` plus its assembly
-half is 7,308 bytes of text.
+*Cost, measured:* the sender was 9,694 bytes of a 50,486-byte control
+panel before the System 7 work came out; afterwards it was **4,438** of
+71,212, the same panel built with and without it, and the whole of
+`fdrop.c` plus its assembly half was 7,308 bytes of text.
 
 **WHAT A REBUILD SPENDS IS NOT SYSTEM HEAP, and this entry said it was.**
 It read "under System 6 a cdev is a desk accessory's code in the system
-heap, so what a rebuild spends is spent at the 1 MB floor — decision 34
-applies". MacMount's `MACOS-NOTES.md` measures the opposite and has since long
-before this was written: the cdev is 49394 bytes against a free system
-heap of 15180 on a 1 MB Plus, so the code resource is demonstrably in the
-Control Panel desk accessory's own space. What comes out of the system
-heap is the panel's storage handle, the `DRVR` and the driver's state
-block. **Shrinking the panel buys no mounts; shrinking the driver does**
-— so the budget a rebuild is measured against is the cdev's addressing
-margin (MacMount's `OPEN_ITEMS.md` §2.32), not decision 34's heap.
+heap, so what a rebuild spends is spent at the 1 MB floor". Measured, it
+is the opposite: a 49394-byte cdev against a free system heap of 15180
+on a 1 MB Plus, so the code resource is in the Control Panel desk
+accessory's own space and not the system heap. The budget a rebuild is
+measured against is the code resource's addressing margin — how far a
+16-bit PC-relative displacement reaches — not the system heap.
 
 *What it DOES spend is somebody else's stack.* `fdrop_track` runs inside a
 trap patch, so its 912-byte frame plus `folder_of`'s 388 — about 1332
-bytes a press — come off the Finder's stack mid-press, which is not the
-stack decision 42 measured. `FDROP_STK` in `dragdrop/fdrop.c` is the
-instrument and it has now run: about **31 KB** under the Finder at a
-press on System 4.1 and 6.0.8 alike, so the sender costs four per cent of
-what is there (`VERIFIED.md`, the Finder's stack under the drag sender).
+bytes a press — come off the Finder's stack mid-press, not the program's.
+`FDROP_STK` in `dragdrop/fdrop.c` is the instrument and it has run: about
+**31 KB** under the Finder at a press on System 4.1 and 6.0.8 alike, so
+the sender costs four per cent of what is there.
 
 **That is a reason to rebuild rather than a cost of rebuilding — but it
-is not this tier's answer.** 7.0.1 is exactly where decision 42 found a
-control panel with 3639 bytes under it, and it is the tier the sender is
+is not this tier's answer.** 7.0.1 is exactly where a control panel was
+measured with 3639 bytes of its own stack under it, and it is the tier the sender is
 parked on, so it is the one number this measurement does not have. A
 rebuild takes its own run before anything is believed.

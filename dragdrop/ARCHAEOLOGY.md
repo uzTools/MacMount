@@ -6,10 +6,6 @@ inside a function, pushed out so the function reads. Keyed by function.
 Nothing here is load-bearing: if an entry contradicts the code, the code
 is right and the entry is stale.
 
-This was the section of MacMount's `ARCHAEOLOGY.md` on this file, under
-its old path in mac/, until the library was given a directory of its own. A decision cited by
-number, `VERIFIED.md` and `PROGRESS.md` are MacMount's.
-
 ---
 
 ## dragdrop/fdrop.c
@@ -52,9 +48,9 @@ costs about 1332 bytes — of the FINDER's stack, since this runs inside a
 trap patch. Two documents said otherwise and were corrected in the same
 commit: `dragdrop/fdrop.h` put the drag path's share at "about 290
 bytes" of the panel's stack, which is `mark[]` and `carry[]` added up on
-the wrong stack, and `dragdrop/PARKED.md` (then MacMount's §2.16) said a
-rebuild of the System 7 sender spends system heap, which MacMount's
-`MACOS-NOTES.md` had already measured it does not.
+the wrong stack, and `dragdrop/PARKED.md` said a rebuild of the System 7
+sender spends system heap, which had already been measured not to be
+so.
 
 Un-inlining does not rescue the stack either, which is why it was not
 done: `fdrop_track` falls to 660 but `folder_from_record` takes a 400-byte
@@ -62,17 +58,16 @@ frame of its own, so the peak only moves from about 1332 to about 1092 —
 240 bytes for 140 bytes of code and a shape the compiler had got right.
 
 The move that would help is putting `mark[]` and `carry[]` in the static
-blob `fdrop.S` already owns, and it costs about 292 bytes of the
-cdev's addressing margin (MacMount's `OPEN_ITEMS.md` §2.32), which stood at 1036.
+blob `fdrop.S` already owns, and it costs about 292 bytes of the host
+control panel's addressing margin, which stood at 1036.
 **That is why `FDROP_STK` exists and why nothing was moved**: buying
 down an unmeasured risk with a quarter of a scarce measured resource is
-the wrong way round, and decision 42's own lesson is that the stack
-question gets answered by measuring a machine rather than by reasoning.
+the wrong way round, and a stack question gets answered by measuring a
+machine rather than by reasoning.
 
 And the machine answered: about 31 KB under the Finder at a press on System
 4.1 and 6.0.8, so the 1332 is four per cent and the 912 was never the
-number to be alarmed by (`VERIFIED.md`, the Finder's stack under the drag
-sender). The alarm came from reading it against MacMount's decision 42's
-3639, which is a control panel's stack under its own window on 7.0.1 and
-not this stack at all — **two figures in the same units, about different
+number to be alarmed by. The alarm came from reading it against 3639,
+which is a control panel's stack under its own window on 7.0.1 and not
+this stack at all — **two figures in the same units, about different
 things**, which is the shape of the mistake worth remembering here.

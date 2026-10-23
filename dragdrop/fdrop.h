@@ -59,15 +59,13 @@
  *
  * *WHOSE stack the sender spends.*  Its work runs inside a TRAP PATCH --
  * `_GetMouse`, called by the Finder's own drag -- so the stack it spends
- * is the Finder's, mid-drag, which is not the stack MacMount's decision
- * 42 measured.  The deepest it goes is the first time a drag reaches the
- * panel, in `resolve_drag` and the File Manager calls it makes; nothing
+ * is the Finder's, mid-drag, and not the program's own.  The deepest it
+ * goes is the first time a drag reaches the program's window, in `resolve_drag` and the File Manager calls it makes; nothing
  * on that path is sized by this number any more, since the files are
  * written straight into the queue as the heap walk finds them.
- * `FDROP_STK` in fdrop.c measures what is left at the bottom, and
- * MacMount's `VERIFIED.md` has the figures (the mark the sender draws,
- * and a Finder drag that is not for the panel).  System 7.0.1 is
- * unmeasured because the sender recognises no drag there.
+ * `FDROP_STK` in fdrop.c measures what is left at the bottom, and the
+ * README has the figures.  System 7.0.1 is unmeasured because the sender
+ * recognises no drag there.
  */
 #define FDROP_DROP_BYTES 50   /* window(4), volume(2), folder(4), name(40) */
 
@@ -91,11 +89,9 @@
  * Whether the system has a Drag Manager of its own.
  *
  * Exported so that a program which has to say which door a drag comes
- * in by asks the same question fdrop_install does.  MacMount's install box
- * did, before installing left that repository, and nothing calls it from
- * outside today.  ONE probe, asked here, rather than a second copy of the
- * Gestalt call in a caller — two of them could disagree (MacMount's
- * decision 13 is about asking the machine; this is about asking it once).
+ * in by asks the same question fdrop_install does -- the examples use it
+ * to say so in their windows.  ONE probe, asked here, rather than a second
+ * copy of the Gestalt call in a caller: two of them could disagree.
  */
 Boolean fdrop_have_drag_manager(void);
 
@@ -112,17 +108,17 @@ void    fdrop_remove(WindowPtr onto);
 void    fdrop_idle(void);
 
 /*
- * Eleven numbers about the sender, for a diagnostic build to put in a
- * log (MacMount puts them in its driver's): the record position offset,
+ * Eleven numbers about the sender, for a diagnostic build to show or put
+ * in a log: the record position offset,
  * a zero where the stride was, the selected flag's offset, what the last
  * drop carried,
  * and how many Finder drags have been recognised with how far the last
  * one got (fdrop.c says what each step number means; they were a
  * press's steps until the sender stopped taking the mouse, so a run from
  * before then reads differently).  The other six are zero and are left
- * as gaps rather than reused — they reported what the calibration had
- * worked out, MacMount's M73 took the calibration out, and its
- * VERIFIED.md and PROGRESS.md quote those runs by word number.
+ * as gaps rather than reused -- they reported what a calibration had
+ * worked out before it was taken out, and records of those runs quote
+ * them by word number.
  *
  * Behind them, when the sender itself is built FDROP_DIAG, come
  * `FDROP_DG`'s words.  What each one holds is written down in fdrop.c,
@@ -130,9 +126,8 @@ void    fdrop_idle(void);
  * is that the buffer is FDROP_DIAG_WORDS long.
  *
  * Nothing reads any of it in an ordinary build, and it is the only window
- * there is into a trap patch: it found the two calibration defects
- * MacMount's PROGRESS.md M61 is mostly about, and the window M64 found the
- * press landing in.
+ * there is into a trap patch: it is how the calibration's defects were
+ * found, and the window a press was landing in.
  */
 void    fdrop_diag(short *out);
 
