@@ -1,10 +1,29 @@
-MacMount 0.8.0
+MacMount 0.8.1
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
 hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One program, the same on every machine from a
 Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
+
+WHAT CHANGED IN 0.8.1
+
+A FOLDER DRAGGED ONTO THE PANEL LOADS THE IMAGES IN IT, and in the
+folders inside it, eight deep. Files in it that are not disk images are
+passed over without a word, and so are images already in the list. A
+folder holding nothing the panel can load is said to. A disk dragged
+onto the panel is still named and refused.
+
+AND WHAT A DRAG COULD NOT LOAD IS SAID ONCE, AT THE END. 0.8.0 put up a
+box for each file it refused, between one file and the next. Now the
+drag loads everything it can, and one box after the last item names
+what it could not load -- with the reason when there is one, and when
+there are several, how many and which: drag one onto the panel by
+itself to see why.
+
+Both were run on System 4.1 and 6.0.8, with MacMount-dragging.bin. On
+System 7.5 and later the same code is reached through Apple's Drag
+Manager by either download, and that has not been run.
 
 WHAT CHANGED IN 0.8.0
 
@@ -31,11 +50,7 @@ take a drag through the system's own Drag Manager, as before.
 
   It works under MultiFinder as well as under the Finder alone.
 
-  A folder dragged onto the panel loads the images in it, and in the
-  folders inside it; the other files in it are passed over without a
-  word. A disk is named and refused, and the images dragged with it
-  still load. The Trash in a drag is left out. Whatever a drag could
-  not load is said once, after the last item, in one box.
+  The Trash in a drag is left out.
 
 One stop is known and not yet explained: System 6.0.8 under MultiFinder
 with 512 KB has stopped when an image dragged onto MacMount-dragging.bin

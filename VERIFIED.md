@@ -7753,3 +7753,13 @@ loaded. It is a folder…". `--drop-many` on 6.0.8: two rows, no box. A
 drop with nothing loaded leaves the driver's ring empty, so for the first
 run the photograph is the evidence and the count of zero is all the log
 says. Not run through the Drag Manager door.
+
+## The 0.8.1 download, with a folder dropped on it
+
+2026-10-23. `dist/MacMount-dragging.bin` as built for 0.8.1, on an
+emulated Plus under System 6.0.8: an image and a folder holding an
+image, a Read Me and a folder with an image in it, dragged off the
+desktop together (`panel.py --panel dist/MacMount-dragging.bin
+--drop-desktop --desk-refuse folder --folder-images`) — `loaded 3`, the
+folder still in the disk's root. Its payload is byte for byte the build
+the two sections above ran, but for the `vers` resource. `ci.sh` green.
