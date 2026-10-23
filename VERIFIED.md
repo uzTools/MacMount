@@ -7712,3 +7712,13 @@ disk's root — an empty Trash dragged with DragMe delivered DragMe, and
 with the Trash** (`loaded 1`, no box). These replace the "refused whole"
 outcome recorded above for `--desk-refuse trash`. `dragdrop/NOTES.md`,
 the entry on the Trash.
+
+## The 0.8.0 download, dragged onto
+
+2026-10-23. `dist/MacMount-dragging.bin` as rebuilt for 0.8.0, driven by
+`tools/vmac/panel.py --panel` on an emulated Plus: System 6.0.8
+`--drop-many` (two rows, eight mount slots); 6.0.8 under MultiFinder at
+1 MB `--drop` (mounted); System 4.1 `--drop-desktop --drop-many` (both
+icons still on the desktop, mounted); 6.0.8 `--drop-desktop --desk-refuse
+folder` (the image loaded, the folder refused and left in place). All
+four passed. `ci.sh` green; the panel's addressing margin is 748 bytes.

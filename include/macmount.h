@@ -75,7 +75,7 @@ const char *mm_status_text(MMStatus st);
  * Bump it BEFORE running `tools/make_dist.sh`, which writes it into the
  * download's own notes.
  */
-#define MM_VERSION  "0.7.0"
+#define MM_VERSION  "0.8.0"
 
 /*
  * Every format in scope for v1 compiles to a single extent.  The cap is

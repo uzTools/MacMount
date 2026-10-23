@@ -1,4 +1,4 @@
-MacMount 0.7.0
+MacMount 0.8.0
 =============
 
 Mounts a disk image on a Classic Macintosh: a CD or floppy image on your
@@ -6,48 +6,39 @@ hard disk appears as a volume on the desktop, and the Finder opens it
 like any other disk. One program, the same on every machine from a
 Macintosh Plus running System 6 to a G4 running Mac OS 9.2.2.
 
-WHAT CHANGED IN 0.7.0
+WHAT CHANGED IN 0.8.0
 
-A REAL MACINTOSH HAS RUN IT. Every version before this one was verified
-on emulators and said so. An LC475 under System 7.6.1 has now mounted
-images off this panel, drawn its icon, filled all eight mount slots,
-and found four things no emulator had -- three of which are fixed here.
+UNDER MULTIFINDER THE PANEL NO LONGER CRASHES. On System 6.0.8 with
+MultiFinder on, 0.7.0 bombed every time the panel was opened, with
+either download. It asked MultiFinder a question only System 7 can
+answer, and the answer was written over MultiFinder's own code. It now
+asks a question System 6 can answer.
 
-  A single click on a row that was already selected flashed it white.
-  The click changed nothing, so the panel now redraws nothing.
+DRAGGING ONTO THE PANEL ON SYSTEM 6 HAS BEEN REBUILT. This is
+MacMount-dragging.bin, on System 4.1 to 6.0.8. On System 7.5 and later,
+and on 7.0 or 7.1 with Apple's Drag and Drop extension, both downloads
+take a drag through the system's own Drag Manager, as before.
 
-  Clicking between rows left a dark border behind on the row you left.
-  The panel was inverting a rectangle larger than the one the Dialog
-  Manager redraws, and the difference stayed on the screen.
+  The Finder does the dragging now. Drag an image out of a window or
+  off the desktop as you would drag it anywhere, with the Finder's own
+  outline following the pointer; let go over the panel and it loads,
+  and the icon stays where it was. A drag that ends anywhere else is
+  the Finder's: before, a file dragged to the Trash or into another
+  folder while the panel was open stayed where it was.
 
-  The log stops flooding. A real 7.6.1 Finder asks this driver the same
-  question over and over -- something no emulated Finder here does --
-  and the ring filled with one repeated line, pushing out everything
-  worth reading. Identical consecutive events are now counted and
-  reported as a count.
+  Several files in one drag load as several rows, and files on the
+  desktop can be dragged, from two disks in one drag.
 
-  And MMProbe can be quit. It ended its report with a loop that no
-  click or key would leave, so the only way out was the power switch.
-  It now says so and waits for the mouse.
+  It works under MultiFinder as well as under the Finder alone.
 
-The fourth is not fixed and is not a fault: a volume this program mounts
-cannot be ejected from the Finder's Eject Disk item, which is greyed.
-Dragging it to the Trash works and asks you to confirm first. The panel's
-own Unmount button is the one to trust. There is more on this below.
+  A folder or a disk dragged together with images is named and
+  refused -- "Z Folder" is a folder, not a disk image -- and the images
+  dragged with it still load. The Trash in a drag is left out.
 
-The panel carries its own icon now. Everything the Finder needs to draw
-it has been inside the file all along and the file never told the Finder
-to look, so a decoded MacMount showed the generic blank document. If you
-are replacing an older copy and the old icon stays, rebuild the desktop
--- hold Command and Option down while the Finder starts.
-
-And each download decodes to the file it says it is. MacMount-dragging.bin
-used to decode to a file called "MacMount", and MacMount.bin to one
-called "MacMount-nodrag": the wrong way round and the wrong name, so on
-a System 6 machine -- the one place where the choice between them
-matters -- the file you ended up with did not say which one it was. They
-are "MacMount" and "MacMount with dragging" now, which is what the
-floppy has always called them.
+One stop is known and not yet explained: System 6.0.8 under MultiFinder
+with 512 KB has stopped when an image dragged onto MacMount-dragging.bin
+was loaded. Whether loading one with the Load button does the same has
+not been run.
 
 WHAT TO DOWNLOAD
 
@@ -56,10 +47,10 @@ WHAT TO DOWNLOAD
                            System has one.
 
   MacMount-dragging.bin    The same panel, plus dragging image files onto
-                           its window on System 6, which costs three trap
-                           patches. Take this one only if you are on a
-                           System 6 Finder and want that; on anything
-                           newer the patches are never used.
+                           its window on System 6 and earlier, which costs
+                           two trap patches. Take this one only if you are
+                           on System 4.1 to 6.0.8 and want that; on
+                           anything newer the patches are never used.
 
   MacMount.dsk             An 800K HFS floppy holding both. Write it to a
                            real 800K floppy, or mount it in Mini vMac,
@@ -116,9 +107,8 @@ It reads what is in the file rather than what the file is called, so a
 2336-byte-sector track mounts as one, and an image with an Apple
 Partition Map gives you the partition rather than the whole file.
 
-A COMPRESSED IMAGE IS EXPANDED AND THEN MOUNTED, which is new in this
-version. A compressed DART, a compressed Disk Copy 6 image and a
-compressed .dmg cannot be mounted as they are -- their bytes are not in
+A COMPRESSED IMAGE IS EXPANDED AND THEN MOUNTED. A compressed DART, a
+compressed Disk Copy 6 image and a compressed .dmg cannot be mounted as they are -- their bytes are not in
 the file until something decodes them -- so the panel offers to expand
 one, and what you get is the volume. It goes into memory if there is
 room for it, and onto a disk as a file you name if there is not, which
@@ -190,6 +180,11 @@ writes a file, and on System 7.0.1 at 4 MB, where it fits in memory.
 
 Up to 24 images loaded in the panel and 8 mounted at once, on every
 machine.  A machine too small for eight is told when it runs out.
+
+A VOLUME THIS PROGRAM MOUNTS CANNOT BE EJECTED from the Finder's Eject
+Disk item, which is greyed, and that is not a fault. Dragging it to the
+Trash works and asks you to confirm first. The panel's own Unmount
+button is the one to trust.
 
 RESTART AFTER INSTALLING.  MacMount asks the System for the memory those
 mounts need as the machine starts up, so until the first restart it holds

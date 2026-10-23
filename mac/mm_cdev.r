@@ -705,6 +705,6 @@ resource 'BNDL' (128, purgeable) {
  * stage is a claim about confidence, and that is a beta.
  */
 resource 'vers' (1, purgeable) {
-    0x00, 0x70, beta, 0x00, verUS, "0.7.0",
-    "MacMount 0.7.0"
+    0x00, 0x80, beta, 0x00, verUS, "0.8.0",
+    "MacMount 0.8.0"
 };
