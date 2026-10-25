@@ -49,7 +49,31 @@ one wired MAC, so power-cycle it when the cable moves machines.
 - [x] **Apple CD-ROM 5.1.1**, in the kit's `4-Apple`, for Foreign File
       Access and its modules — the ISO step on System 6, which has none.
 
-## Session 0 — the LC475 alone
+## The copy-back — how a session proves the bytes, not just the mount
+
+"It mounts" says the master directory block came out right and nothing
+past it. Whether a read across a seam, past a CD sector's header,
+through a zero-filled chunk or out of an expansion returns the right
+bytes is what a copy-back answers, and it is a test that can go red.
+
+1. Mount the image from the Macintosh's own disk.
+2. On the share, make `5-Reports/<machine> <date>/CopyBack/<image file
+   name>/` — named for the FILE that was loaded, cue sheet and all.
+3. Drag the mounted volume's icon into that folder. A volume over about
+   10 MB: open it and drag a handful instead — the largest file, one in
+   a nested folder, and one with an icon of its own.
+4. Note it in the session's report; the comparison is run here:
+
+```sh
+tools/bench/copyback.py "<share>/3-TestImages/Real/X.cue" "<share>/5-Reports/…/CopyBack/X.cue"
+```
+
+**PASS** is every copied file matching byte for byte, data fork and
+resource fork, against the same file read out of the image by code that
+shares nothing with MacMount's. **FAIL** names the file, the fork and the
+first byte that differs. A file the Finder will not copy is a result —
+photograph the alert.
+
 
 **N is this machine's answer with what was installed at the time**:
 7.6.1, 12 MB, Apple's CD-ROM software resident and a CD 300 attached,
@@ -78,6 +102,70 @@ nothing disabled.
 Record: N **and what was installed when it was measured**. Drag-and-drop
 here proves nothing about the sender — 7.6.1 has a real Drag Manager and
 the receiver is in both builds. That is Session 2.
+
+## Session 7 — the LC475 again: every container, and the bytes
+
+*Run after Session 0, before the Plus; numbered 7 because the numbers
+are identifiers.* The LC475 has mounted plain images and nothing else,
+so everything below is the first time on metal. Panel **0.8.1** from the
+kit — delete the decoded 0.7.0 first. Copy each image to the internal
+disk before loading it. **(C)** is a copy-back. Every image named here
+is in the kit's `3-TestImages`, under Real or Synthetic.
+
+- [ ] **The containers**, each mounted, its row photographed, and (C):
+      - `HFS 800K.img` — the baseline; if this fails, stop.
+      - `BCS Utilities 3.image` — MFS, in Disk Copy 4.2.
+      - `DiskCopy 6.2.smi.bin` — NDIF: stored chunks and empty ones.
+      - `Jurassic Park.dmg` — UDIF, uncompressed.
+      - `Lineshare 3.2.image.bin` — Disk Copy 4.2 in MacBinary.
+- [ ] **The discs**, through Apple's translator already installed, (C):
+      - `PFAFF.nrg` — Nero, disc-at-once.
+      - `BIGDISK.CUE` with its `.BIN` — Mode 2 XA. Load the CUE.
+      - `iMac Cards.cue` with its `.bin` (126 MB — if the disk has
+        room) — an HFS volume behind a partition map inside a CD track.
+      - `Span.cue` with `t01`–`t03` — one volume across three
+        files.
+      - `Fortune Cookie.cue` with its `.iso` and `.wav`. Photograph
+        the names: the disc carries Joliet names as well, and which set
+        the translator shows is the finding. The copy-back takes either.
+      - `Firmware Restore.dmg` — **expect the ISO 9660 volume**, not
+        the HFS+ partition (decision 31). A blank or a refusal is a fault.
+- [ ] **The expansions** — each refused, the box offering to expand, and
+      at 12 MB expect it to go to **memory**, not to a file (decision 51).
+      Then (C):
+      - `Studio8 Program.dart` — DART's RLE method.
+      - `AppleShare 3.8.smi.bin` — NDIF, ADC.
+      - `AppleShare 1of5.smi.bin`, with `2of5`–`5of5` in the same folder
+        — the same image cut into five: load the first, and it should
+        expand as one. Its copy-back takes all five segments, in order,
+        before the folder.
+      - `UDIF udzo.dmg` — `.dmg`, deflate.
+      - `AUX ReadMe SE.dart` — DART's LZH method. No copy-back can
+        check this one here; open a text file on it and photograph it.
+      Then MMLog: the system heap after three expansions, against before.
+- [ ] **The refusals**, each photographed — the line under the list is
+      the result:
+      - `NDIF compressed.bin` — offers to expand, then refuses
+        by method: its chunks are a codec this program has not got.
+      - `Span t01.bin` alone — refused by name, saying to load
+        the sheet.
+      - `UDF disc.img` — refused by name.
+- [ ] **An audio CD** — `Audio only.cue` with its `.bin`.
+      Expect a drive and no data, the row counting five tracks. With
+      Apple's `Audio CD Access` installed — 7.6.1 has it — expect an
+      "Audio CD" volume of five empty track files. Photograph it.
+- [ ] **Dragging, 0.8.1's half.** Onto the panel's window: three images
+      at once; a FOLDER holding images (new in 0.8.1 — its images load);
+      a mix of images and things that are not, where the refusals should
+      be said ONCE, at the end.
+- [ ] **MMLog after a disc mount, the `readnow` lines.** Every emulator
+      finishes a read inside the call. Whether this SCSI driver defers is
+      the one asynchronous path no machine has shown.
+- [ ] **Eight at once, from different containers** — fill the slots with
+      the images above, open a file on the last, then Unmount them all.
+- [ ] **Insert a floppy while a volume is up.** `OPEN_ITEMS.md` §2.39 is
+      a fault seen once and never reproduced; if it says "unreadable",
+      that is the second sighting — photograph and stop.
 
 ## Session 2 — the Plus at 1 MB
 
@@ -181,11 +269,30 @@ images too big for an 800K floppy.
 
 ## Session 4 — the iMac G3, no drive
 
-- [ ] **Install the panel off the share** — no floppy drive here.
-- [ ] **Mount an image off the internal disk**, almost certainly HFS+.
-      That is the Mac OS 9 route: no readable FCBs, so the extents come out
-      of the volume's catalog, found by file number.
-- [ ] **Mount an ISO** and let Apple's own ISO 9660 support claim it.
+**The most valuable machine here after the Plus**: every mount on it
+reads extents out of an HFS+ catalog by file number (decisions 37 and
+38), and no physical machine has run that path. Panel 0.8.1, installed
+off the share. Copy images to the internal disk — check Get Info says
+**Mac OS Extended**; if it says Standard, that run does not count for
+this. **(C)** is a copy-back.
+
+- [ ] **Mount an image off the internal disk.** `HFS 800K.img`,
+      (C). Then MMLog: `open -32 N` on a G3.
+- [ ] **The same container set as Session 7**, (C) on each: BCS
+      Utilities 3, DiskCopy 6.2, Jurassic Park, BIGDISK.CUE, Fortune
+      Cookie (photograph the names — Mac OS 9's translator may show
+      Joliet ones), Firmware Restore (expect the ISO). Apple's own ISO
+      9660 support claims the discs; nothing to install.
+- [ ] **A big image, last**: `iMac Cards.cue` and its 126 MB `.bin`,
+      copied onto a disk that has been in use. A file that size on a
+      used disk is likely in several pieces, so this is the catalog walk
+      with extents to follow. (C).
+- [ ] **Expansions on PowerPC**: `Studio8 Program.dart` and
+      `AppleShare 3.8.smi.bin`, into memory, (C).
+- [ ] **The icons.** A disc image and an HFS image mounted side by side:
+      expect Mac OS 9's own CD and hard-disk icons in colour, and a
+      floppy image drawing a floppy. Photograph.
+- [ ] **Dragging**: three images at once, and a folder of them.
 - [ ] **Unmount by Trash, and again by Put Away.**
 - [ ] **MMLog, the `readnow` lines** — a real ATA driver may defer where
       emulators complete inline.
@@ -199,5 +306,7 @@ images too big for an 800K floppy.
 
 - panel, driver, mount, drag, mount slot count, heap figures → this
   repository's `VERIFIED.md`
+- copy-backs → `5-Reports` on the share, checked here with
+  `tools/bench/copyback.py`, and the verdict into `VERIFIED.md`
 
 Nothing may be marked run that was not run, and a claim names the machine.
