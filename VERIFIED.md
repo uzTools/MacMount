@@ -7799,3 +7799,14 @@ of `Studio8_Program.dart` is identical to the one a real System 6.0.8
 machine mounted; and it reads AppleShare 3.8's five segments, joined, to
 the same 26 files as the unsegmented original. It goes red on one
 flipped bit in either fork of a copied file.
+
+*And the five-segment set through the panel, as far as an emulator can
+take it.* System 7.5 at 4 MB (`panel.py --expand --segment ×5`, the
+share's AppleShare 3.8 set): the first segment loaded, the panel gathered
+the other four out of the folder and offered to expand **one 9.4 MB
+image**, the same disk the unsegmented original holds. 4 MB could not
+give that up as memory, so the box asked for a file, and the run's test
+volume had 1.8 MB free: "There is not enough room on that disk for the
+expanded image." — the refusal decision 51 promises, said before any
+writing. Nothing was mounted; that half is the LC475's, `BENCH.md`
+Session 7.

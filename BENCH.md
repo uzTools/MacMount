@@ -134,11 +134,14 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
       at 12 MB expect it to go to **memory**, not to a file (decision 51).
       Then (C):
       - `Studio8 Program.dart` — DART's RLE method.
-      - `AppleShare 3.8.smi.bin` — NDIF, ADC.
+      - `AppleShare 3.8.smi.bin` — NDIF, ADC. **It expands to 9.4 MB**,
+        which may not fit in memory at 12 MB: then the box asks where to
+        save it, so have **10 MB free** on the disk. Note which it did.
       - `AppleShare 1of5.smi.bin`, with `2of5`–`5of5` in the same folder
         — the same image cut into five: load the first, and it should
-        expand as one. Its copy-back takes all five segments, in order,
-        before the folder.
+        expand as one — the box should say 9.4M, as it did under
+        emulation on 2026-10-25. Its copy-back takes all five segments,
+        in order, before the folder.
       - `UDIF udzo.dmg` — `.dmg`, deflate.
       - `AUX ReadMe SE.dart` — DART's LZH method. No copy-back can
         check this one here; open a text file on it and photograph it.
