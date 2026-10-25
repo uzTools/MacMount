@@ -7763,3 +7763,39 @@ desktop together (`panel.py --panel dist/MacMount-dragging.bin
 --drop-desktop --desk-refuse folder --folder-images`) — `loaded 3`, the
 folder still in the disk's root. Its payload is byte for byte the build
 the two sections above ran, but for the `vers` resource. `ci.sh` green.
+
+## The bench kit's images, read by the core and by a reader that is not ours
+
+2026-10-25, on the host, before any bench session met them.
+`tools/bench/crosscheck.py` opens every image in the share's
+`3-TestImages` twice: through MacMount's core — detection, the map or an
+expansion, and `mm_map_locate`, as `tools/bench/mmvol.c` drives them —
+and through `tools/bench/copyback.py`, which shares no code with it
+(containers unwrapped in Python from the formats, HFS walked by
+hfsutils, ISO 9660, Joliet, High Sierra and MFS by readers of its own).
+The files the two volumes hold are then compared, both forks.
+
+**42 images AGREE, every file identical.** That is every single-file
+container in the kit, real and synthetic: Disk Copy 4.2, DART stored
+and RLE (expanded), MFS, NDIF and the four real SMIs (one of them ADC,
+expanded), UDIF raw and deflate (expanded), the real Firmware
+Restoration `.dmg` — where the core chooses the ISO volume, decision 31
+— Nero both ways, partition maps, MacBinary, and every disc through its
+cue sheet: BIGDISK's Mode 2 XA, iMac Cards' HFS behind a partition map
+in 2352-byte sectors, Fortune Cookie and the 1433 files of Amiga Power.
+
+*What it could not compare, and why each is not a gap in the core:*
+the segmented NDIF sets and the spanning disc are gathered by the Mac
+layer, which this harness leaves out; the audio disc has no volume; the
+synthetic compressed NDIF and the UDF image are refused by design, and
+`dart_800k_rle.dart` is a header with no blocks behind it, written for
+detection to refuse — its expansion fails, which is the right answer. The two real LZH DARTs expand in the core (11 and 13 files) and
+have no independent reader here — their bytes are pinned instead by
+`test_dart_expand_lzh`'s checksums, taken from another implementation.
+
+*How the reader was checked before it was believed.* Its ISO walker
+agrees with `7z` on three real discs, byte for byte; its RLE expansion
+of `Studio8_Program.dart` is identical to the one a real System 6.0.8
+machine mounted; and it reads AppleShare 3.8's five segments, joined, to
+the same 26 files as the unsegmented original. It goes red on one
+flipped bit in either fork of a copied file.
