@@ -137,11 +137,15 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
       - `AppleShare 3.8.smi.bin` — NDIF, ADC. **It expands to 9.4 MB**,
         which may not fit in memory at 12 MB: then the box asks where to
         save it, so have **10 MB free** on the disk. Note which it did.
-      - `AppleShare 1of5.smi.bin`, with `2of5`–`5of5` in the same folder
-        — the same image cut into five: load the first, and it should
-        expand as one — the box should say 9.4M, as it did under
-        emulation on 2026-10-25. Its copy-back takes all five segments,
-        in order, before the folder.
+      - `AppleShare 1of5.smi.bin` with `2of5`–`5of5`, the same image cut
+        into five. **Twice.** First as copied, still MacBinary: expect
+        "segments are missing" — what marks a segment is in its resource
+        fork, which is still inside the wrapper (`OPEN_ITEMS.md` part 1).
+        Photograph it. Then **decode all five** with StuffIt Expander
+        into one folder and load the decoded first segment: it should
+        expand as one, the box saying 9.4M as it did under emulation on
+        2026-10-25. Its copy-back takes all five `.bin` files from the
+        share, in order, before the folder.
       - `UDIF udzo.dmg` — `.dmg`, deflate.
       - `AUX ReadMe SE.dart` — DART's LZH method. No copy-back can
         check this one here; open a text file on it and photograph it.

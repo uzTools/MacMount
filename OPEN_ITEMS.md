@@ -112,13 +112,15 @@ anybody noticing.
   as downloaded has empty resource forks, so the other segments are there
   and are invisible and the first one says "segments are missing".
 
-  Not a defect to fix in place. An uncompressed segmented image is one a
-  user MAKES with Disk Copy 6, where the files have real forks — every
-  segmented image anybody published is compressed and refused by method
-  — so the wrapped case is a set that could not mount anyway. What would
-  reopen it is an uncompressed segmented image distributed as `.bin`,
-  and the fix would be reading the wrapper in two more places: the scan,
-  and where each segment's data fork begins in the concatenation.
+  **Decision 50 has reopened it.** The reason it was let stand was that
+  every segmented image anybody published is compressed, so a wrapped
+  set could not mount whatever the gather saw. Since 0.8.0 a compressed
+  set EXPANDS — so a set downloaded as `.bin` files, which is how Apple's
+  mirror serves every one of them, says "segments are missing" where the
+  same files decoded would expand. The fix is reading the wrapper in two
+  more places: the scan, and where each segment's data fork begins in the
+  concatenation. Until then the user decodes the set first, and
+  `BENCH.md` Session 7 photographs both.
 
 - **Compressed images, ON THE READ PATH** — which is the route that is
   still nobody's, and is a different question from expanding one.
