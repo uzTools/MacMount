@@ -359,6 +359,32 @@ drag sender's System 7 half, which was §2.16, is the drag library's and
 is in `dragdrop/PARKED.md`, with what is still open about dragging in
 `dragdrop/OPEN_ITEMS.md`. Neither number is reused.
 
+### 2.43 The check before an expansion decodes from the start for every read
+
+*LC475, System 7.6.1, `AppleShare 3.8.smi.bin`, 2026-10-26.* Loading a
+compressed image froze the panel for **a few minutes** before the Expand
+box appeared — the mouse moving, nothing answering a click — and the
+user's first reading was a hang.
+
+`mm_mac_image_probe` runs the real detector over a reader that expands on
+demand, so a refusal (HFS+ inside, say) comes before the user waits for an
+expansion. Each read the detector makes REWINDS the expansion and decodes
+from the first chunk up to the offset asked for, and detection asks near
+the END of the volume more than once — the `koly` trailer first (decision
+46), HFS's alternate master directory block — so a 9.4 MB ADC image is
+decoded nearly whole several times over on a 25 MHz 68040, with nothing
+on the screen.
+
+It need not be: NDIF and UDIF compress each CHUNK on its own, so a read at
+any offset needs only the chunk that covers it. A seek — the chunk whose
+sectors hold the offset, decoded alone — makes every probe read cost one
+chunk. DART's blocks are the same shape. What closes this: the seek, and
+the same load on the LC475 measured in seconds.
+
+*The expansion itself is a separate cost* — 9.4 MB decoded and written to
+disk, because 12 MB could not hold it in memory — and is to be timed
+before anything is proposed for it.
+
 ### 2.40 The companion programs are not integrated, because they are not published
 
 MacMount is published alone, and nothing it ships or says names a
