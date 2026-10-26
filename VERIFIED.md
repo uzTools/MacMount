@@ -7810,3 +7810,58 @@ volume had 1.8 MB free: "There is not enough room on that disk for the
 expanded image." — the refusal decision 51 promises, said before any
 writing. Nothing was mounted; that half is the LC475's, `BENCH.md`
 Session 7.
+
+## The LC475 against the bench kit, with copy-backs — and the deferred path failing
+
+*LC475, System 7.6.1, 12 MB, Apple CD-ROM 5.3.3, panel 0.8.1, images on
+the internal SCSI disk, 2026-10-26. `BENCH.md` Session 7, as far as step
+12. Every verdict below is `tools/bench/copyback.py` against files the
+Finder copied off the mounted volume onto the share.*
+
+| image | container | result |
+|---|---|---|
+| `HFS 800K.img` | raw HFS | PASS, 1 file |
+| `BCS Utilities 3.image` | Disk Copy 4.2, **MFS** | PASS, 26 files, both forks |
+| `DiskCopy 6.2.smi.bin` | **NDIF** in MacBinary, stored and empty chunks | PASS, 2 files, 919099 bytes |
+| `Jurassic Park.dmg` | **UDIF**, uncompressed | PASS |
+| `Lineshare 3.2.image.bin` | raw HFS in MacBinary | PASS, 52 files |
+| `PFAFF.nrg` | **Nero**, ISO 9660 through Foreign File Access | PASS, 6 files, 53 MB |
+| `Span.cue` | **one volume across three files** (decision 48) | PASS, FILLER.DAT across the seam |
+| `BIGDISK.CUE` | **Mode 2 XA**, 2352-byte sectors | 25 of 27 copied, all PASS; **two files: disk error** |
+
+The first physical machine to read any of these containers, and the
+first to serve an ISO 9660 volume to Apple's translator. What the Finder
+did not copy was the invisible desktop file each time. The panel named
+`Lineshare 3.2.image.bin` a raw image in MacBinary, which is right — the
+kit's notes had called it Disk Copy 4.2.
+
+**Every read on this machine is DEFERRED.** MMLog shows `readasy` for
+all of them: Apple's SCSI driver answers after `PBReadAsync` returns and
+finishes from an interrupt, which no emulator here has ever done. That
+path has now run on metal, and it is where the one fault is.
+
+**The fault: a request fails part-way though every host read succeeds.**
+On BIGDISK the Finder reported a disk error on two files, SETUP.EXE and
+WIN95/UNINST.EXE. Narrowed in four runs:
+
+- *Not the image and not the core.* Every sector is well formed, and
+  `tools/bench/mmvol.c` reading the same requests (block 6536 and 7996,
+  512 blocks each) through the core on the host returns the right bytes
+  in 256 device steps.
+- *Not the host disk.* The Finder duplicated BIGDISK.BIN on that disk
+  without an error.
+- *Not the request.* `make sync-variant` — every read on the synchronous
+  path, nothing else changed — copied the whole volume, all 27 files
+  PASS, the same two 512-block requests logged as `read` and succeeding.
+- *Where it is.* `make trace-variant` logs, per request, the steps taken
+  and how deeply completions nested. Failures came after 8, 34 and 80
+  steps of 256 — so which files fail varies from run to run — and every
+  one had completions **nested two deep**, with the host's own answer
+  for the last step `noErr` and its byte count whole (`xhost 0 512`).
+  Some successful requests nested two deep as well, so nesting is the
+  condition and not the cause.
+
+So `.MacMount` itself refuses a read whose bytes arrived, and only when a
+completion runs inside another. `trace2` (`OPEN_ITEMS.md` §2.41) names
+the check and whether a completion lands while a pump is mid-loop; it
+was handed to the bench and has not been run.
