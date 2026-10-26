@@ -1009,6 +1009,18 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
            loop in drvr_pump will account for it and issue the next. */
         mnt->stepDone = 1;
         mnt->stepErr  = drvr_host_result(hostPB, result);
+#if MM_DRVR_TOLERATE_EARLY
+        /* Bench only (`make tolerate-variant`): the LC475's driver calls
+           this inside PBReadAsync with noErr and a byte count of 0, and
+           the count is whole moments later.  Accept it, and let a
+           copy-back say whether the bytes were already there. */
+        if (result == noErr && hostPB->ioParam.ioActCount == 0
+            && hostPB->ioParam.ioReqCount != 0) {
+            mm_log_event(&mnt->owner->log, "xtol",
+                         (int32_t)(mnt->nSteps - mnt->traceSteps0), 0);
+            mnt->stepErr = noErr;
+        }
+#endif
         return 0;
     }
 
