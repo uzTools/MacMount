@@ -315,7 +315,12 @@ def from_cue(path):
     if not data:
         raise NoOracle("an audio disc: no volume to copy from")
     mode = data[0][1]
-    raw = b"".join(open(os.path.join(folder, f), "rb").read() for f, _ in data)
+    # Every file from the data track's on, end to end, AUDIO or not: a
+    # spanning disc's volume runs on through whatever the sheet calls the
+    # later tracks (decision 48), and on a mixed-mode disc the audio files
+    # are past the volume's last block, where nothing reads them.
+    first = files.index([data[0][0], data[0][1]])
+    raw = b"".join(open(os.path.join(folder, f), "rb").read() for f, _ in files[first:])
     size = int(mode.split("/")[1]) if "/" in mode else 2048
     off = {2048: 0, 2448: 16}.get(size)
     if off is None:
