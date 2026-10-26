@@ -7862,6 +7862,25 @@ WIN95/UNINST.EXE. Narrowed in four runs:
   condition and not the cause.
 
 So `.MacMount` itself refuses a read whose bytes arrived, and only when a
-completion runs inside another. `trace2` (`OPEN_ITEMS.md` §2.41) names
-the check and whether a completion lands while a pump is mid-loop; it
-was handed to the bench and has not been run.
+completion runs inside another.
+
+**What it was, in two more traces.** `trace2` named the check: a
+completion arriving INSIDE `PBReadAsync` — a read issued from within our
+own completion routine, which the SCSI driver finished on the spot —
+reported failed, though the host block, logged a moment later, said
+`noErr` and 512 of 512. `trace3` logged that completion raw: **`noErr`
+with `ioActCount` 0**, and no second completion after it. So the driver
+calls IODone before it has written the byte count, and writes it before
+`PBReadAsync` returns. A bench build that accepted such a completion
+(`xtol`) met it four times in two whole-volume copies, and all 27 files
+copied back PASS both times — the bytes were in the buffer when the
+completion ran; only the count was late.
+
+**Fixed in `4944b13`, and PASS on this machine.** The completion records
+the result and the count is judged in `drvr_pump` once `PBReadAsync` has
+returned (`MACOS-NOTES.md`). The shipping build with that change, as
+`MacMount fix`: BIGDISK copied whole, 27 of 27 PASS, ten 512-block
+requests in the log and no error. `ci.sh` green; emulated System 4.1 at
+512 KB opens a file on a mounted MFS image, 7.5 mounts a 2352-byte disc
+through Foreign File Access. `.MacMount` 7914 bytes of code against
+0.8.1's 7922. Not yet released.

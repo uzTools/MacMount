@@ -5411,3 +5411,16 @@ nothing. Standard File's Load is unchanged. The list filling up, an
 offer to expand, and a file that loaded but could not be locked still
 say so when they happen. 313 bytes of the margin. `panel.py
 --refuse-also disk` and `--junk-image` are the runs.
+
+## M127 — a deferred read on a real SCSI driver
+
+The first fault a physical machine found in the driver. On an LC475
+under 7.6.1 every read is deferred, and some chains of reads over a
+2352-byte-sector disc were failed part-way — a Finder disk error on a
+different file each run — although every host read succeeded. Narrowed
+on the bench with `make sync-variant` (the synchronous path reads them
+right) and `make trace-variant` (steps, nesting, the failing check, the
+host block raw): the SCSI driver completes a read issued from inside our
+completion routine with `noErr` and a count of 0, and writes the count
+before `PBReadAsync` returns. The count is now judged after the call
+returns. `tools/bench/copyback.py` is what made each run a verdict.

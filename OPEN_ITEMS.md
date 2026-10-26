@@ -359,43 +359,6 @@ drag sender's System 7 half, which was §2.16, is the drag library's and
 is in `dragdrop/PARKED.md`, with what is still open about dragging in
 `dragdrop/OPEN_ITEMS.md`. Neither number is reused.
 
-### 2.41 A deferred read fails part-way on a real SCSI driver
-
-**The first real fault the bench has found, and it is in the driver.**
-On the LC475 under 7.6.1, every read is deferred, and some long chains of
-host reads — a 512-block request over a 2352-byte-sector disc is 256 of
-them — are failed by `.MacMount` part-way although every host read
-returned `noErr` with all its bytes. The synchronous path reads the same
-requests correctly. `VERIFIED.md`, "The LC475 against the bench kit".
-Users see a Finder disk error on a CD image, and on which file varies.
-
-*Every failure had completions nested two deep*: `mm_drvr_complete`
-entered while an outer one was still running. Three mechanisms fit, and
-`make trace-variant`'s `xsite` line says which:
-
-- **A completion lands inside `drvr_pump` between `inIssue = 0` and the
-  `stepDone` test** — an interrupt, not a call from inside
-  `PBReadAsync`. The inner completion finishes the step and pumps the
-  next one on the same cursor while the outer loop still holds it. Looks
-  like `xnest` followed by site **4** or **6** — `mm_transfer_finish` on
-  a step already finished. The fix is to close the window: the test of
-  `stepDone` and the decision to return must not be interruptible by our
-  own completion, by masking interrupts across it or by letting a
-  completion that finds a pump running only record, as the `inIssue`
-  path already does.
-- **The host block reused while still in the Device Manager's hands**:
-  `hostPB` issued for step N+1 from inside step N's completion, before
-  IODone has finished with it. Looks like site **5** with `xreq` counts
-  that disagree. The fix is two parameter blocks, alternated.
-- **The cursor disagrees with itself after a nested finish**: site **1**,
-  `mm_transfer_next` refusing.
-
-What closes it: the `trace2` log, the fix that matches it, and BIGDISK
-copied back whole on the LC475 with the shipping panel. Until then the
-synchronous path is correct on every machine measured — which is what
-decision 14 kept it for — and the panel has no switch to reach it; a
-bench build (`make sync-variant`) is the only way.
-
 ### 2.40 The companion programs are not integrated, because they are not published
 
 MacMount is published alone, and nothing it ships or says names a

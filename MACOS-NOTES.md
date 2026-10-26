@@ -33,6 +33,26 @@ and return to it.
 *Symptom:* a hung Macintosh with nothing on the screen.
 *Where:* `driver/mm_drvr_header.S`.
 
+### A SCSI driver can complete a read before it has written the count
+
+*LC475, System 7.6.1, Apple's SCSI driver, 2026-10-26 — one machine.*
+A read issued from INSIDE a completion routine — the next read of a
+chain, issued as the last one completes — may be finished by the host
+driver before `PBReadAsync` returns: the completion routine runs inside
+the call, with `noErr` and **`ioActCount` 0**, and the count is written
+whole by the time the call returns. The data is already in the buffer;
+copy-backs said so four times out of four. No second completion follows.
+
+So a completion that runs inside `PBReadAsync` may trust the RESULT but
+not the COUNT; judge the count once the call has returned. Judged at the
+completion, a good read became `ioErr` and the Finder a disk error on a
+CD image, on a different file each run — every read in this driver's
+chains of 2352-byte sectors is a few blocks, and only some land this way.
+No emulator here completes a read from an interrupt at all, so none can
+show it.
+
+*Where:* `driver/mm_drvr.c`, `drvr_pump` and `mm_drvr_complete`.
+
 ### Chaining a `ToExtFS` hook with `jsr` can hang the machine
 
 `ToExtFS` ($03F2) holds **one address and not a chain**, so a hook that
