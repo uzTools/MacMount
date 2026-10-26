@@ -258,7 +258,7 @@ static MMStatus probe_read(void *ctx, uint32_t offset, void *buf,
     if (st != kMMOk)
         return st;
     /* From the chunk that holds the first byte wanted, and not from the
-       volume's first: OPEN_ITEMS.md 2.43. */
+       volume's first: `VERIFIED.md`, "Expanding on the LC475". */
     st = mm_image_expand_seek(c->x, offset);
     if (st != kMMOk)
         return st;

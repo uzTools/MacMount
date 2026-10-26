@@ -2676,7 +2676,7 @@ MMStatus mm_image_expand_step(MMImageExpand *x);
  * goes on from there.  For a reader that wants a few bytes far into the
  * volume — the check made before an expansion is offered — and was
  * decoding every chunk in front of them, once per read, for minutes on
- * an LC475 (`OPEN_ITEMS.md` §2.43).  Every chunk of both containers
+ * an LC475 (`VERIFIED.md`, "Expanding on the LC475").  Every chunk of both containers
  * decodes alone, which is what makes starting at any of them exact.
  */
 MMStatus mm_image_expand_seek(MMImageExpand *x, uint32_t offset);

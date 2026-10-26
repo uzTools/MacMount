@@ -5424,3 +5424,15 @@ host block raw): the SCSI driver completes a read issued from inside our
 completion routine with `noErr` and a count of 0, and writes the count
 before `PBReadAsync` returns. The count is now judged after the call
 returns. `tools/bench/copyback.py` is what made each run a verdict.
+
+## M128 — expanding on the machine that is slow enough to show it
+
+Three faults the LC475 found in one image, none visible under an
+emulator that runs as fast as its host. The check before an expansion
+decoded from the first chunk for every read (`mm_image_expand_seek`);
+both codecs flushed at every code, a File Manager write of a few bytes
+each (`MM_CODEC_FLUSH_AT`); and a file mount after an in-memory one
+inherited the in-memory block from the panel's mount spec. Minutes to no
+wait, fifteen minutes to sixty-five seconds, and an error that could
+have been another image's bytes, gone. `OPEN_ITEMS.md` §2.44 holds what
+is left: the driver decodes nothing, and that is a ruling, not a fix.

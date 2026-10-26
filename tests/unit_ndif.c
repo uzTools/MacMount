@@ -1839,7 +1839,7 @@ void test_ndif_segments_real(void)
 
         /*
          * AND ANY CHUNK OF IT, STARTED COLD (mm_image_expand_seek,
-         * OPEN_ITEMS.md 2.43).  Every chunk, reached by a seek to a byte
+         * VERIFIED.md, "Expanding on the LC475").  Every chunk, reached by a seek to a byte
          * inside it — its first, its middle and its last — must decode to
          * the bytes the whole walk produced there, with nothing before it
          * having run.  The buffer is refilled between seeks, so a chunk that

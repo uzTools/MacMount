@@ -7884,3 +7884,48 @@ requests in the log and no error. `ci.sh` green; emulated System 4.1 at
 512 KB opens a file on a mounted MFS image, 7.5 mounts a 2352-byte disc
 through Foreign File Access. `.MacMount` 7914 bytes of code against
 0.8.1's 7922. Not yet released.
+
+## Expanding on the LC475: three faults found, fixed, and run again
+
+*LC475, System 7.6.1, 12 MB, 2026-10-26. `AppleShare 3.8.smi.bin` — the
+unsegmented AppleShare Client 3.8 self-mounting image, 9.4 MB of ADC —
+and the `.smi` MacExtract unwraps it to, which is what a user holds.*
+
+**Studio8 first, and it worked.** `Studio8 Program.dart` (DART, RLE)
+expanded INTO MEMORY at 12 MB — the row read "Expanded in memory, 800K",
+decision 51's prediction — mounted, and its five files copied back PASS.
+The 7.6.1 Finder then said it could not rebuild the desktop file on the
+volume, which is any System 6 disk read-only under System 7, a locked
+floppy included.
+
+**Then AppleShare, through 0.8.1:**
+
+- *A few minutes of frozen panel* — the mouse moving, nothing answering —
+  before the Expand box. The check made before an expansion is offered
+  runs the detector over a reader that decoded from the first chunk on
+  every read.
+- *Over fifteen minutes* to expand into a file, memory having refused
+  9.4 MB. The result was byte for byte the independent reader's decoding
+  of the same archive, so the decoder was right and slow: both codecs
+  flushed at every code, 1.37 million File Manager writes of about 7
+  bytes.
+- *Mount: error -36*, `readerr 2 6` — block 2 out of range — from
+  `Mount` and from loading the file fresh; after a restart it mounted
+  and its 24 files copied back PASS. The panel's mount spec lives for a
+  visit and only the in-memory path set `ramBase`; Studio8 had been
+  mounted from memory earlier in the same visit, so the driver served
+  this FILE's volume out of Studio8's block.
+
+Apple's own `.smi`, opened in the Finder on the same machine, verifies
+and mounts in **23 seconds** without writing anything.
+
+**After `4aff754`, as `MacMount fix2`:** the Expand box arrives with no
+wait; the expansion to a file takes **1 minute 5 seconds**; with Studio8
+expanded into memory and mounted, the AppleShare image mounted in the
+same panel visit with no error; and the 24 files copied back PASS again.
+`mm_image_expand_seek` starts the check at the chunk it needs — every
+chunk of this image, entered cold at its first, middle and last byte,
+decodes to what the whole walk produced (`test_ndif_segments_real`, and
+246 failures with the seek broken). The codecs flush at half the window:
+474 writes. The remaining distance to Apple's 23 seconds is decoding in
+the driver, which decision 50 forbids — `OPEN_ITEMS.md` §2.44.

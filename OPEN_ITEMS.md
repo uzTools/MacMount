@@ -403,35 +403,6 @@ is rewritten in the same commit as the first line of a driver decoder —
 with the floor measured before and after (decision 34), and the chunk
 buffer's home chosen by decision 42's rule.
 
-### 2.43 The check before an expansion decodes from the start for every read
-
-*LC475, System 7.6.1, `AppleShare 3.8.smi.bin`, 2026-10-26.* Loading a
-compressed image froze the panel for **a few minutes** before the Expand
-box appeared — the mouse moving, nothing answering a click — and the
-user's first reading was a hang.
-
-`mm_mac_image_probe` runs the real detector over a reader that expands on
-demand, so a refusal (HFS+ inside, say) comes before the user waits for an
-expansion. Each read the detector makes REWINDS the expansion and decodes
-from the first chunk up to the offset asked for, and detection asks near
-the END of the volume more than once — the `koly` trailer first (decision
-46), HFS's alternate master directory block — so a 9.4 MB ADC image is
-decoded nearly whole several times over on a 25 MHz 68040, with nothing
-on the screen.
-
-It need not be: NDIF and UDIF compress each CHUNK on its own, so a read at
-any offset needs only the chunk that covers it. A seek — the chunk whose
-sectors hold the offset, decoded alone — makes every probe read cost one
-chunk. DART's blocks are the same shape. What closes this: the seek, and
-the same load on the LC475 measured in seconds.
-
-*The expansion itself was a separate cost*, and is fixed: both codecs
-flushed their output at every code, 1.37 million File Manager writes of
-about 7 bytes for this image, over fifteen minutes. Flushing at half the
-window makes it 474 writes and **1 minute 5 seconds** on the LC475
-(`4aff754`), every file copied back byte for byte. What remains against
-Apple's 23 seconds is §2.44.
-
 ### 2.40 The companion programs are not integrated, because they are not published
 
 MacMount is published alone, and nothing it ships or says names a
