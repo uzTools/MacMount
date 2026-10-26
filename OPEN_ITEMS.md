@@ -359,6 +359,50 @@ drag sender's System 7 half, which was §2.16, is the drag library's and
 is in `dragdrop/PARKED.md`, with what is still open about dragging in
 `dragdrop/OPEN_ITEMS.md`. Neither number is reused.
 
+### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
+
+*The maintainer asked for this to be on the list, 2026-10-26.* On the
+LC475 (12 MB, 7.6.1), AppleShare 3.8's self-mounting image — 9.4 MB of
+ADC chunks — mounts NATIVELY in **23 seconds**, with nothing written to
+disk. MacMount, after `4aff754`, expands it in **1 minute 5 seconds**
+into a file, because 12 MB could not hold it in memory, and then mounts
+the file. Every file copied back byte for byte both ways. Before
+`4aff754` it took over fifteen minutes.
+
+**Where the difference is.** Apple's driver decodes a chunk when the
+volume asks for a block in it, so the 23 seconds is its checksum pass and
+nothing more. MacMount's driver decodes nothing — decision 50, **"Do not
+make the driver decode anything."** — so the whole disk has to exist
+before the mount, in memory where there is room (decision 51) and in a
+file the user names where there is not. On this machine that is 9.4 MB
+written to the hard disk.
+
+**What decoding in the driver would cost**, which is why this is a
+decision to reopen rather than an item to do:
+
+- *Code in the system heap on every machine.* The ADC and deflate
+  decoders would join `.MacMount`, which the floor pays for whether it
+  ever meets a compressed image or not (decisions 34 and 36). The floor's
+  mount slots move with the driver's size (decision 40).
+- *A chunk buffer that cannot be allocated when it is needed.* A chunk is
+  decoded whole — 149012 bytes is the largest compressed chunk in the
+  corpus, and an ADC match can reach 64 KB back — and nothing may be
+  allocated in driver context. So the buffer would be sized at Open, in
+  the fixed System 6 heap, for every mount that might need it.
+- *Decoding at interrupt time.* A read arrives inside the File Manager
+  and is finished from a completion routine; decoding a 150 KB chunk
+  there holds the machine for as long as it takes, on a 68000 at 8 MHz.
+- *The map would gain a decode step*, which is the contract this design
+  exists to keep at "the driver knows nothing else" — the line DART's
+  section draws: whether the volume's bytes are in the file.
+
+**What would close it:** the maintainer's ruling. Either the line stays,
+and this entry is deleted with a sentence added to decision 50 saying the
+23 seconds was measured and the trade kept; or it moves, and decision 50
+is rewritten in the same commit as the first line of a driver decoder —
+with the floor measured before and after (decision 34), and the chunk
+buffer's home chosen by decision 42's rule.
+
 ### 2.43 The check before an expansion decodes from the start for every read
 
 *LC475, System 7.6.1, `AppleShare 3.8.smi.bin`, 2026-10-26.* Loading a
@@ -381,9 +425,12 @@ sectors hold the offset, decoded alone — makes every probe read cost one
 chunk. DART's blocks are the same shape. What closes this: the seek, and
 the same load on the LC475 measured in seconds.
 
-*The expansion itself is a separate cost* — 9.4 MB decoded and written to
-disk, because 12 MB could not hold it in memory — and is to be timed
-before anything is proposed for it.
+*The expansion itself was a separate cost*, and is fixed: both codecs
+flushed their output at every code, 1.37 million File Manager writes of
+about 7 bytes for this image, over fifteen minutes. Flushing at half the
+window makes it 474 writes and **1 minute 5 seconds** on the LC475
+(`4aff754`), every file copied back byte for byte. What remains against
+Apple's 23 seconds is §2.44.
 
 ### 2.40 The companion programs are not integrated, because they are not published
 
