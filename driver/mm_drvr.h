@@ -58,6 +58,16 @@
  */
 #define MM_DRVR_BOUNCE_BYTES  2048
 
+/* Bench builds only, both off in every shipping build: every read on the
+   synchronous path (`make sync-variant`, decision 14's A/B), and the
+   deferred-completion chain traced into the log (`make trace-variant`). */
+#ifndef MM_DRVR_FORCE_SYNC
+#define MM_DRVR_FORCE_SYNC 0
+#endif
+#ifndef MM_DRVR_TRACE
+#define MM_DRVR_TRACE 0
+#endif
+
 /*
  * Screen marks: build with -DMM_DRVR_SCREEN_MARKS=1 to have the driver
  * paint blocks down the right-hand edge as it passes chosen points.
@@ -527,6 +537,14 @@ typedef struct {
     uint32_t    nCompNotBusy;     /* ...and found nothing outstanding  */
     uint32_t    nCompInIssue;     /* ...from inside PBReadAsync        */
     uint32_t    nSettles;         /* drvr_settle ran                   */
+#if MM_DRVR_TRACE
+    /* `make trace-variant` only: how deep completions nest inside one
+       another, and where in a request the chain was when it ended. */
+    uint16_t    traceDepth;
+    uint16_t    traceMaxDepth;
+    uint32_t    traceSteps0;
+    int32_t     traceHostRes;
+#endif
 
     /*
      * The cursor, and the device it reads through.  Both live here

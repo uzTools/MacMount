@@ -518,6 +518,18 @@ sync-variant:
 	@echo "    $(M68K_BUILD)/MacMount-sync.bin -- decodes to 'MacMount sync'"
 	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
 
+.PHONY: trace-variant
+# The deferred-completion chain, traced: per request the steps it took,
+# how deep completions nested, and the host's answer when one failed.
+trace-variant:
+	$(MAKE) clean-m68k
+	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_TRACE=1
+	cp $(M68K_BUILD)/MacMount-nodrag.bin $(M68K_BUILD)/MacMount-trace.bin
+	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-trace.bin \
+	    --name "MacMount trace"
+	@echo "    $(M68K_BUILD)/MacMount-trace.bin -- decodes to 'MacMount trace'"
+	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
+
 .PHONY: eject-variant2
 eject-variant2:
 	$(MAKE) clean-m68k

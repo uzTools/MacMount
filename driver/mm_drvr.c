@@ -826,6 +826,16 @@ static OSErr drvr_issue(MMMount *mnt, const MMReadRequest *req)
  */
 static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
 {
+#if MM_DRVR_TRACE
+    /* steps this request took, the deepest completion nesting, and on a
+       failure the host's own answer for the last step. */
+    mm_log_event(&mnt->owner->log, err == noErr ? "xok" : "xfail",
+                 (int32_t)(mnt->nSteps - mnt->traceSteps0),
+                 (int32_t)mnt->traceMaxDepth);
+    if (err != noErr)
+        mm_log_event(&mnt->owner->log, "xhost", mnt->traceHostRes,
+                     (int32_t)mnt->hostPB.ioParam.ioActCount);
+#endif
     /*
      * ioActCount only.  ioResult is IODone's to write, and writing it
      * here would let a caller spinning on it — which is exactly what
@@ -906,14 +916,33 @@ static OSErr drvr_host_result(ParmBlkPtr hostPB, long result)
  * way back to the mount without a global to look in — a driver has no A5
  * and therefore no globals at all.
  */
+static long drvr_complete(MMMount *mnt, ParmBlkPtr hostPB, long result);
+
 long mm_drvr_complete(ParmBlkPtr hostPB, long result)
 {
     MMMount *mnt;
+#if MM_DRVR_TRACE
+    long     r;
+#endif
 
     if (hostPB == 0)
         return 0;
 
     mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
+#if MM_DRVR_TRACE
+    mnt->traceHostRes = (int32_t)result;
+    if (++mnt->traceDepth > mnt->traceMaxDepth)
+        mnt->traceMaxDepth = mnt->traceDepth;
+    r = drvr_complete(mnt, hostPB, result);
+    mnt->traceDepth--;
+    return r;
+#else
+    return drvr_complete(mnt, hostPB, result);
+#endif
+}
+
+static long drvr_complete(MMMount *mnt, ParmBlkPtr hostPB, long result)
+{
     mnt->nComps++;
     if (!mnt->busy) {
         mnt->nCompNotBusy++;
@@ -948,9 +977,6 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
  * shipping build, and the panel still SAYS async, because it reports what
  * it asked for; the log says "read" rather than "readasy".
  */
-#ifndef MM_DRVR_FORCE_SYNC
-#define MM_DRVR_FORCE_SYNC 0
-#endif
 
 short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 {
@@ -1067,6 +1093,11 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
         mnt->done.dce    = dce;
         mnt->done.result = noErr;
         mnt->busy        = 1;
+#if MM_DRVR_TRACE
+        mnt->traceSteps0   = mnt->nSteps;
+        mnt->traceMaxDepth = 0;
+        mnt->traceDepth    = 0;
+#endif
 
         settled = drvr_pump(mnt);
         if (settled == 0) {
