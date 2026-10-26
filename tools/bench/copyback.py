@@ -410,7 +410,7 @@ def mfs_walk(v):
         i = 0
         while i + 51 < 512 and sec[i] & 0x80:
             nl = sec[i + 50]
-            name = sec[i + 51:i + 51 + nl].decode("mac_roman")
+            name = sec[i + 51:i + 51 + nl].decode("mac_roman").replace("/", SLASH)
             files[name] = (fork(be16(sec, i + 22), be32(sec, i + 24)),
                            fork(be16(sec, i + 32), be32(sec, i + 34)))
             i += (51 + nl + 1) & ~1
@@ -437,7 +437,7 @@ def hfs_walk(v):
             if not raw:
                 continue
             if raw.endswith(b":"):
-                walk(dirpath + raw, prefix + raw[:-1].decode("mac_roman") + "/")
+                walk(dirpath + raw, prefix + raw[:-1].decode("mac_roman").replace("/", SLASH) + "/")
                 continue
             if raw[-1:] in (b"*", b"@", b"|") and len(raw) > 1:
                 raw = raw[:-1]
@@ -445,7 +445,7 @@ def hfs_walk(v):
             if os.path.exists(out):
                 os.remove(out)
             run(b"hcopy", b"-m", dirpath + raw, out.encode())
-            files[prefix + raw.decode("mac_roman")] = macbinary(open(out, "rb").read())
+            files[prefix + raw.decode("mac_roman").replace("/", SLASH)] = macbinary(open(out, "rb").read())
     try:
         walk(b":", "")
     finally:
@@ -493,6 +493,12 @@ def listing(v):
 
 
 # ------------------------------------------------------------ matching
+
+# A Mac name may hold a "/", which a share cannot: AFP stores it as the
+# private-use character U+F022, and so does every name kept here, so that
+# "/" is only ever the separator between folders.
+SLASH = "\uf022"
+
 
 def norm(path):
     out = []
