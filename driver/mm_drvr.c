@@ -859,8 +859,34 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
  * The loop exists because of the re-entrancy noted in MMMount: a read
  * that completes inside PBReadAsync comes back here rather than nesting.
  */
+#if MM_DRVR_TRACE
+/* Which check failed a request, and what the host parameter block held. */
+static void drvr_trace_site(MMMount *mnt, int32_t site, int32_t value)
+{
+    mm_log_event(&mnt->owner->log, "xsite", site, value);
+    mm_log_event(&mnt->owner->log, "xreq",
+                 (int32_t)mnt->hostPB.ioParam.ioReqCount,
+                 (int32_t)mnt->hostPB.ioParam.ioActCount);
+}
+#define TRACE_SITE(site, value) drvr_trace_site(mnt, (site), (int32_t)(value))
+static long drvr_pump_loop(MMMount *mnt);
+#else
+#define TRACE_SITE(site, value) ((void)0)
+#endif
+
 static long drvr_pump(MMMount *mnt)
 {
+#if MM_DRVR_TRACE
+    long r;
+    mnt->tracePumping++;
+    r = drvr_pump_loop(mnt);
+    mnt->tracePumping--;
+    return r;
+}
+
+static long drvr_pump_loop(MMMount *mnt)
+{
+#endif
     for (;;) {
         MMReadRequest req;
         int           more;
@@ -868,8 +894,10 @@ static long drvr_pump(MMMount *mnt)
         MMStatus      st;
 
         st = mm_transfer_next(&mnt->xfer, &req, &more);
-        if (st != kMMOk)
+        if (st != kMMOk) {
+            TRACE_SITE(1, st);
             return drvr_settle(mnt, ioErr, 0);
+        }
         if (!more)
             return drvr_settle(mnt, noErr, (long)mnt->xfer.done);
 
@@ -887,14 +915,20 @@ static long drvr_pump(MMMount *mnt)
          * (ARCHAEOLOGY.md — treating it as an error hung the machine
          * while the driver believed it had finished.)
          */
-        if (err < noErr)
+        if (err < noErr) {
+            TRACE_SITE(2, err);
             return drvr_settle(mnt, err, 0);
+        }
         if (!mnt->stepDone)
             return 0;                    /* really outstanding */
-        if (mnt->stepErr != noErr)
+        if (mnt->stepErr != noErr) {
+            TRACE_SITE(3, mnt->stepErr);
             return drvr_settle(mnt, ioErr, 0);
-        if (mm_transfer_finish(&mnt->xfer) != kMMOk)
+        }
+        if (mm_transfer_finish(&mnt->xfer) != kMMOk) {
+            TRACE_SITE(4, 0);
             return drvr_settle(mnt, ioErr, 0);
+        }
     }
 }
 
@@ -928,6 +962,11 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
         return 0;
     mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
     mnt->traceHostRes = (int32_t)result;
+    /* A completion arriving while a pump is running, and not from inside
+       its PBReadAsync, is two hands on one transfer. */
+    if (mnt->tracePumping != 0 && !mnt->inIssue)
+        mm_log_event(&mnt->owner->log, "xnest", (int32_t)mnt->tracePumping,
+                     (int32_t)(mnt->nSteps - mnt->traceSteps0));
     if (++mnt->traceDepth > mnt->traceMaxDepth)
         mnt->traceMaxDepth = mnt->traceDepth;
     r = drvr_complete(hostPB, result);
@@ -965,10 +1004,14 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
        which is the path this whole exercise is about. */
     mnt->nDeferred++;
 
-    if (drvr_host_result(hostPB, result) != noErr)
+    if (drvr_host_result(hostPB, result) != noErr) {
+        TRACE_SITE(5, result);
         return drvr_settle(mnt, ioErr, 0);
-    if (mm_transfer_finish(&mnt->xfer) != kMMOk)
+    }
+    if (mm_transfer_finish(&mnt->xfer) != kMMOk) {
+        TRACE_SITE(6, 0);
         return drvr_settle(mnt, ioErr, 0);
+    }
 
     return drvr_pump(mnt);
 }

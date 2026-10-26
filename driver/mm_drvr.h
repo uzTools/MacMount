@@ -544,6 +544,7 @@ typedef struct {
     uint16_t    traceMaxDepth;
     uint32_t    traceSteps0;
     int32_t     traceHostRes;
+    uint16_t    tracePumping;
 #endif
 
     /*
