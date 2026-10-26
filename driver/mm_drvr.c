@@ -916,33 +916,36 @@ static OSErr drvr_host_result(ParmBlkPtr hostPB, long result)
  * way back to the mount without a global to look in — a driver has no A5
  * and therefore no globals at all.
  */
-static long drvr_complete(MMMount *mnt, ParmBlkPtr hostPB, long result);
+#if MM_DRVR_TRACE
+static long drvr_complete(ParmBlkPtr hostPB, long result);
 
 long mm_drvr_complete(ParmBlkPtr hostPB, long result)
 {
     MMMount *mnt;
-#if MM_DRVR_TRACE
     long     r;
+
+    if (hostPB == 0)
+        return 0;
+    mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
+    mnt->traceHostRes = (int32_t)result;
+    if (++mnt->traceDepth > mnt->traceMaxDepth)
+        mnt->traceMaxDepth = mnt->traceDepth;
+    r = drvr_complete(hostPB, result);
+    mnt->traceDepth--;
+    return r;
+}
+
+static long drvr_complete(ParmBlkPtr hostPB, long result)
+#else
+long mm_drvr_complete(ParmBlkPtr hostPB, long result)
 #endif
+{
+    MMMount *mnt;
 
     if (hostPB == 0)
         return 0;
 
     mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
-#if MM_DRVR_TRACE
-    mnt->traceHostRes = (int32_t)result;
-    if (++mnt->traceDepth > mnt->traceMaxDepth)
-        mnt->traceMaxDepth = mnt->traceDepth;
-    r = drvr_complete(mnt, hostPB, result);
-    mnt->traceDepth--;
-    return r;
-#else
-    return drvr_complete(mnt, hostPB, result);
-#endif
-}
-
-static long drvr_complete(MMMount *mnt, ParmBlkPtr hostPB, long result)
-{
     mnt->nComps++;
     if (!mnt->busy) {
         mnt->nCompNotBusy++;
