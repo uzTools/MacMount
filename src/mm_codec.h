@@ -20,14 +20,27 @@
 /*
  * Hand the sink everything produced and not yet handed over.
  *
- * Called at the HEAD of every code rather than after each byte, which is
- * what bounds the unflushed span: the longest run either codec can make
- * in one code is 258 bytes (deflate's longest match), and the window is
- * 65536, so what is waiting can never have wrapped past what has not
- * been flushed.  A flush per byte would be correct and would also be a
- * function-pointer call per byte on an 8 MHz 68000.
+ * At the end of a chunk, and in front of anything that writes more than
+ * one code's worth at once (a deflate stored block).
  */
 MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx);
+
+/*
+ * The same, but only once MM_CODEC_FLUSH_AT bytes are waiting.
+ *
+ * Called at the HEAD of every code, which is what bounds the unflushed
+ * span: it is under MM_CODEC_FLUSH_AT before a code and the longest run
+ * either codec makes in one code is 258 bytes (deflate's longest match),
+ * so what is waiting never reaches the 65536-byte window's wrap.
+ *
+ * It used to flush at every code, and that was the whole of a 15-minute
+ * expansion: the sink on a Macintosh is a File Manager write, and a
+ * 9.4 MB ADC image made 1.37 million of them, about 7 bytes each, on an
+ * LC475 that Apple's own code expands the same image on in 30 seconds
+ * (`VERIFIED.md`). Half the window makes them a few hundred.
+ */
+#define MM_CODEC_FLUSH_AT  32768u
+MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx);
 
 /* One produced byte into the window.  The caller has already checked
    that there is room for it in the chunk. */

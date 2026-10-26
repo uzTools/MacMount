@@ -63,6 +63,13 @@ MMStatus mm_codec_byte(MMCodecWork *w, uint8_t *out)
     return kMMOk;
 }
 
+MMStatus mm_codec_flush_due(MMCodecWork *w, MMExpandSink sink, void *ctx)
+{
+    if (w->pos - w->flushed < MM_CODEC_FLUSH_AT)
+        return kMMOk;
+    return mm_codec_flush(w, sink, ctx);
+}
+
 MMStatus mm_codec_flush(MMCodecWork *w, MMExpandSink sink, void *ctx)
 {
     while (w->flushed < w->pos) {

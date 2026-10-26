@@ -2670,6 +2670,17 @@ void mm_image_expand_rewind(MMImageExpand *x);
 /* One chunk per call. */
 MMStatus mm_image_expand_step(MMImageExpand *x);
 
+/*
+ * Straight to the chunk holding volume byte `offset`, after begin and
+ * before the first step: the next step decodes that chunk and the walk
+ * goes on from there.  For a reader that wants a few bytes far into the
+ * volume — the check made before an expansion is offered — and was
+ * decoding every chunk in front of them, once per read, for minutes on
+ * an LC475 (`OPEN_ITEMS.md` §2.43).  Every chunk of both containers
+ * decodes alone, which is what makes starting at any of them exact.
+ */
+MMStatus mm_image_expand_seek(MMImageExpand *x, uint32_t offset);
+
 int      mm_image_expand_done(const MMImageExpand *x);
 
 /* ------------------------------------------------------------------ */

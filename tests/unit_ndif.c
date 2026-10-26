@@ -1836,10 +1836,54 @@ void test_ndif_segments_real(void)
             CHECK_EQ(mm_image_expand_step(x), kMMOk);
         }
         CHECK(mm_image_expand_done(x));
+
+        /*
+         * AND ANY CHUNK OF IT, STARTED COLD (mm_image_expand_seek,
+         * OPEN_ITEMS.md 2.43).  Every chunk, reached by a seek to a byte
+         * inside it — its first, its middle and its last — must decode to
+         * the bytes the whole walk produced there, with nothing before it
+         * having run.  The buffer is refilled between seeks, so a chunk that
+         * leaned on output left by a previous one fails here.
+         */
+        {
+            uint8_t *part = (uint8_t *)malloc(bytes);
+            uint16_t i, k;
+
+            if (part) {
+                for (i = 0; i < x->count; i++) {
+                    const MMChunk c = x->chunk[i];
+                    uint32_t at[3];
+
+                    at[0] = c.volOffset;
+                    at[1] = c.volOffset + c.volBytes / 2u;
+                    at[2] = c.volOffset + c.volBytes - 1u;
+                    for (k = 0; k < 3; k++) {
+                        memset(part, 0xA5, bytes);
+                        out.data = part; out.len = bytes;
+                        memfile_blockio(&out, &io);
+                        mm_image_expand_rewind(x);
+                        CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+                        CHECK_EQ(mm_image_expand_seek(x, at[k]), kMMOk);
+                        CHECK_EQ(x->next, i);
+                        CHECK_EQ(mm_image_expand_step(x), kMMOk);
+                        CHECK(memcmp(part + c.volOffset, whole + c.volOffset,
+                                     c.volBytes) == 0);
+                    }
+                }
+                /* Past the volume, and a seek that is not the first move. */
+                mm_image_expand_rewind(x);
+                CHECK_EQ(mm_image_expand_begin(x, &io), kMMOk);
+                CHECK_EQ(mm_image_expand_seek(x, bytes), kMMErrRange);
+                CHECK_EQ(mm_image_expand_step(x), kMMOk);
+                CHECK_EQ(mm_image_expand_seek(x, 0u), kMMErrParam);
+                free(part);
+            }
+        }
     }
 
     /* The whole of Apple's disk, arrived at two ways. */
     CHECK(memcmp(set, whole, bytes) == 0);
+
 
     /* And it is a volume this program mounts, which is what the
        expansion is for. */

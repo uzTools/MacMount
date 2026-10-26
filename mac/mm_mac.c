@@ -257,6 +257,11 @@ static MMStatus probe_read(void *ctx, uint32_t offset, void *buf,
     st = mm_image_expand_begin(c->x, &io);
     if (st != kMMOk)
         return st;
+    /* From the chunk that holds the first byte wanted, and not from the
+       volume's first: OPEN_ITEMS.md 2.43. */
+    st = mm_image_expand_seek(c->x, offset);
+    if (st != kMMOk)
+        return st;
     for (;;) {
         if (mm_image_expand_done(c->x))
             break;
@@ -3265,6 +3270,19 @@ OSErr mm_mac_mount(const MMCapture *cap, const MMDiscTOC *toc,
     spec->imageVRefNum   = cap->hostVRefNum;
     spec->imageFileID    = cap->fileID;
     spec->map            = &cap->composed;
+    /*
+     * NOT IN MEMORY, said rather than left.  The spec lives in the
+     * panel's storage for the whole visit, and the in-memory mount below
+     * fills these two; left alone, the next mount of a FILE inherited
+     * them, and the driver served that volume out of the last
+     * expansion's block, taking the host disk's block numbers as offsets
+     * into it.  On an LC475 that was error -36 at block 2 until a restart
+     * (`VERIFIED.md`); with a smaller file, or a larger expansion before
+     * it, the offsets land inside the block and another image's bytes
+     * come back as this volume's, with no error at all.
+     */
+    spec->ramBase        = (void *)0;
+    spec->ramBytes       = 0;
     /*
      * The table of contents, on the one kind of disc that has one worth
      * handing over, and NULL — set rather than left — on every other.

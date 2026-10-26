@@ -60,7 +60,7 @@ MMStatus mm_adc_expand(MMCodecWork *w, uint32_t outLen,
 
         /* At the head of every code, which is what bounds the span
            waiting in the window — mm_codec.h says by how much. */
-        st = mm_codec_flush(w, sink, ctx);
+        st = mm_codec_flush_due(w, sink, ctx);
         if (st != kMMOk)
             return st;
 

@@ -154,6 +154,24 @@ static MMStatus write_fill(MMImageExpand *x, const MMChunk *c)
     return kMMOk;
 }
 
+MMStatus mm_image_expand_seek(MMImageExpand *x, uint32_t offset)
+{
+    uint16_t i;
+
+    if (!x || x->state != kMMImageExpandRun || x->next != 0)
+        return kMMErrParam;
+    for (i = 0; i < x->count; i++) {
+        const MMChunk *c = &x->chunk[i];
+
+        if (offset >= c->volOffset && offset - c->volOffset < c->volBytes) {
+            x->next    = i;
+            x->written = c->volOffset;
+            return kMMOk;
+        }
+    }
+    return kMMErrRange;
+}
+
 MMStatus mm_image_expand_step(MMImageExpand *x)
 {
     const MMChunk *c;
