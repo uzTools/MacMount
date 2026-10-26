@@ -67,9 +67,6 @@
 #ifndef MM_DRVR_TRACE
 #define MM_DRVR_TRACE 0
 #endif
-#ifndef MM_DRVR_TOLERATE_EARLY
-#define MM_DRVR_TOLERATE_EARLY 0
-#endif
 
 /*
  * Screen marks: build with -DMM_DRVR_SCREEN_MARKS=1 to have the driver
@@ -512,7 +509,8 @@ typedef struct {
      */
     uint8_t     inIssue;          /* inside PBReadAsync right now      */
     uint8_t     stepDone;         /* it completed before returning     */
-    int16_t     stepErr;
+    int16_t     stepErr;          /* its RESULT; the count is judged
+                                     after PBReadAsync returns          */
 
     /*
      * Which paths have actually executed, so a probe can say so rather

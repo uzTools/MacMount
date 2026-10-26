@@ -859,6 +859,16 @@ static long drvr_settle(MMMount *mnt, OSErr err, long actCount)
  * The loop exists because of the re-entrancy noted in MMMount: a read
  * that completes inside PBReadAsync comes back here rather than nesting.
  */
+/* Did the host read deliver everything it was asked for? */
+static OSErr drvr_host_result(ParmBlkPtr hostPB, long result)
+{
+    if (result != noErr)
+        return ioErr;
+    if (hostPB->ioParam.ioActCount != hostPB->ioParam.ioReqCount)
+        return ioErr;
+    return noErr;
+}
+
 #if MM_DRVR_TRACE
 /* Which check failed a request, and what the host parameter block held. */
 static void drvr_trace_site(MMMount *mnt, int32_t site, int32_t value)
@@ -921,7 +931,7 @@ static long drvr_pump_loop(MMMount *mnt)
         }
         if (!mnt->stepDone)
             return 0;                    /* really outstanding */
-        if (mnt->stepErr != noErr) {
+        if (drvr_host_result(&mnt->hostPB, mnt->stepErr) != noErr) {
             TRACE_SITE(3, mnt->stepErr);
             return drvr_settle(mnt, ioErr, 0);
         }
@@ -930,16 +940,6 @@ static long drvr_pump_loop(MMMount *mnt)
             return drvr_settle(mnt, ioErr, 0);
         }
     }
-}
-
-/* Did the host read deliver everything it was asked for? */
-static OSErr drvr_host_result(ParmBlkPtr hostPB, long result)
-{
-    if (result != noErr)
-        return ioErr;
-    if (hostPB->ioParam.ioActCount != hostPB->ioParam.ioReqCount)
-        return ioErr;
-    return noErr;
 }
 
 /*
@@ -1005,22 +1005,22 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
             mm_log_event(&mnt->owner->log, "xin", (int32_t)result,
                          (int32_t)hostPB->ioParam.ioActCount);
 #endif
-        /* Called from inside PBReadAsync.  Record it and unwind; the
-           loop in drvr_pump will account for it and issue the next. */
+        /*
+         * Called from inside PBReadAsync.  Record it and unwind; the
+         * loop in drvr_pump will account for it and issue the next.
+         *
+         * The RESULT is recorded and the byte count is NOT judged here:
+         * a real SCSI driver can call this before it has written
+         * ioActCount.  The LC475's, under 7.6.1, completes a read issued
+         * from inside a completion routine with noErr and a count of 0,
+         * and the count is whole by the time PBReadAsync returns — the
+         * bytes already in the buffer, four times out of four by
+         * copy-back (`MACOS-NOTES.md`).  Judged here, that read was a
+         * disk error in the Finder.  drvr_pump judges it after the call
+         * returns, which is when the host block is finished with.
+         */
         mnt->stepDone = 1;
-        mnt->stepErr  = drvr_host_result(hostPB, result);
-#if MM_DRVR_TOLERATE_EARLY
-        /* Bench only (`make tolerate-variant`): the LC475's driver calls
-           this inside PBReadAsync with noErr and a byte count of 0, and
-           the count is whole moments later.  Accept it, and let a
-           copy-back say whether the bytes were already there. */
-        if (result == noErr && hostPB->ioParam.ioActCount == 0
-            && hostPB->ioParam.ioReqCount != 0) {
-            mm_log_event(&mnt->owner->log, "xtol",
-                         (int32_t)(mnt->nSteps - mnt->traceSteps0), 0);
-            mnt->stepErr = noErr;
-        }
-#endif
+        mnt->stepErr  = (int16_t)result;
         return 0;
     }
 
