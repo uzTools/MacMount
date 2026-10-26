@@ -359,6 +359,62 @@ drag sender's System 7 half, which was §2.16, is the drag library's and
 is in `dragdrop/PARKED.md`, with what is still open about dragging in
 `dragdrop/OPEN_ITEMS.md`. Neither number is reused.
 
+### 2.45 What Session 7 left in the panel — the fix list
+
+*Found on the LC475, 2026-10-26/27; the observations are in `VERIFIED.md`,
+"The rest of Session 7". Each line goes when it is fixed and has run on
+the machine that found it; the section goes with the last of them.*
+
+- **The NDIF refusal says a false thing first.** A Disk Copy 6 image whose
+  chunks are in a codec this program has not got puts up "That image's
+  block map could not be read." and then "Disk Copy 6 image: compressed,
+  not supported." The map was read. One box, naming the reason: a
+  compression method MacMount has not got.
+- **The "Path:" line reports the last mount's path.** After an in-memory
+  mount it says `sync` on every later box, because it reads the panel's
+  mount spec rather than the path the next mount will take.
+- **An audio disc draws a floppy**, on its row and on the desktop. It is a
+  disc and should be drawn as one, as a data disc is.
+- **The scroll bar cannot leave the selection.** The panel scrolls the
+  selected row into view on every refresh and refreshes while idle, so a
+  long list cannot be scrolled more than a screen from the selected row.
+  Scroll to the selection when the selection CHANGES, not on refresh —
+  which keeps what decision 40 wanted.
+- **Which rows are mounted is said only by the button's title.** The
+  maintainer's call: a mounted row's icon is drawn SHADED, the Finder's
+  own pattern for a disk or folder that is open.
+- **No keyboard.** Up and down arrows move the selection; Return and
+  Enter mount or unmount it, as a double-click does; a typed letter
+  selects the first row that begins with it. Not Delete for Unload — one
+  stray key would empty a row.
+- **The reason beside a greyed Mount**, which is §2.19 and was met on the
+  bench: eight mounted, a grey button, and nothing saying why.
+
+### 2.46 HFS+ inside an image, on the systems that can read it
+
+*Asked for by the maintainer, 2026-10-26, at the LC475 with Apple's
+Firmware Restoration CD mounted:* on a Mac OS 8.1 or later machine, mounting
+that disc should show the HFS+ partition's files, which is what the disc
+in a real drive would show. Today MacMount presents the ISO 9660 side on
+every system, because HFS+ inside an image has been out of scope since
+the first commit (`CLAUDE.md`, "Do not add HFS+ support inside an
+image", and decision 38's one-line boundary).
+
+What it is: on a machine whose File Manager reads HFS+ — asked of the
+machine, never inferred from a version (decision 13) — an HFS+ volume in
+an image is presentable, so decision 31's probe chooses the `Apple_HFS`
+partition when it holds one, and a plain HFS+ image mounts. On System 6
+and 7 nothing changes, and an image holding ONLY HFS+ is refused by name
+— "Mac OS Extended needs Mac OS 8.1 or later" — rather than as
+unrecognised. The File Manager mounts the volume; the driver serves
+bytes as it always has.
+
+What closes it: `CLAUDE.md` changed in the same commit (decision 29) —
+the "What not to do" line and decision 38 — the capability check named,
+the fixtures (`hybrid_apm_hfsplus.img`, the real Firmware Restoration
+`.dmg`) run under emulation on 9.2.2 and 8.1 showing the HFS+ volume and
+on 7.5 showing the ISO, and then the iMac, `BENCH.md` Session 4.
+
 ### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
 
 *The maintainer asked for this to be on the list, 2026-10-26.* On the
