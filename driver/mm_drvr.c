@@ -988,11 +988,23 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
     mnt->nComps++;
     if (!mnt->busy) {
         mnt->nCompNotBusy++;
+#if MM_DRVR_TRACE
+        mm_log_event(&mnt->owner->log, "xlate", (int32_t)result,
+                     (int32_t)hostPB->ioParam.ioActCount);
+#endif
         return 0;              /* nothing outstanding; not ours to finish */
     }
 
     if (mnt->inIssue) {
         mnt->nCompInIssue++;
+#if MM_DRVR_TRACE
+        /* what a completion inside PBReadAsync carries, when it is not a
+           clean whole read */
+        if (result != noErr
+            || hostPB->ioParam.ioActCount != hostPB->ioParam.ioReqCount)
+            mm_log_event(&mnt->owner->log, "xin", (int32_t)result,
+                         (int32_t)hostPB->ioParam.ioActCount);
+#endif
         /* Called from inside PBReadAsync.  Record it and unwind; the
            loop in drvr_pump will account for it and issue the next. */
         mnt->stepDone = 1;
