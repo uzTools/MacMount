@@ -504,6 +504,13 @@ Decision 27's own rule still stands whatever replaces it — the behaviour
 is the decision, the value is measured, and the measurement goes next to
 the value.
 
+**A LEAD, 2026-10-26.** Apple's own self-mounting image, mounted on the
+same LC475, goes to the Trash WITHOUT the false sentence, and `Eject
+Disk` is live on it and does nothing. Apple's driver describes its drive
+some third way. Reading what it puts in its drive queue entry while that
+disk is up — `diskInPlace`, the flags, what a Status call answers —
+beside ours is the measurement to make before trying any byte.
+
 **What to do next, in order.** Try `diskInPlace = 2` with the
 unmount-nothing eject on 7.6.1 and at the floor: does `Eject Disk` go
 live, does the Trash still work, does the nag go, and — the one that
@@ -626,6 +633,9 @@ insertion ruled out as a hardware signature — and no mechanism, and no
 reproduction under any state that has been tried. It is recorded so that
 a second sighting is recognised instantly, and nothing further is worth
 doing until there is one.
+
+*Tried again 2026-10-27*, LC475 under 7.6.1, panel `4aff754`, a volume
+mounted and a floppy inserted: it read.
 
 ### 2.32 The panel is near the end of its addressing range
 

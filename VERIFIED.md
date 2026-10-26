@@ -7929,3 +7929,47 @@ decodes to what the whole walk produced (`test_ndif_segments_real`, and
 246 failures with the seek broken). The codecs flush at half the window:
 474 writes. The remaining distance to Apple's 23 seconds is decoding in
 the driver, which decision 50 forbids — `OPEN_ITEMS.md` §2.44.
+
+## The rest of Session 7 on the LC475: discs, refusals, the audio CD, drags, eight at once
+
+*LC475, System 7.6.1, 12 MB, 2026-10-26/27, `MacMount fix` then `fix2`
+(`4944b13`, `4aff754`). Copy-backs by `tools/bench/copyback.py`.*
+
+| image | result |
+|---|---|
+| `Fortune Cookie.cue` | PASS, 407 files, 54 MB. Apple's translator (5.1 on 7.6.1) shows the PRIMARY ISO names — `COPYRI~1.TXT`, `FORTUN~1` — and not the disc's Joliet ones, with the `;1` dropped. "Tracks: 1 data, 2 audio elsewhere". |
+| `Firmware Restore.dmg` | PASS, 32 files: the ISO 9660 volume and not the HFS+ partition (decision 31). Copying the VOLUME onto the share failed, -37: the disc's volume identifier is padded with NULs rather than spaces, the translator keeps them, and the share refuses the name. Its contents copied. |
+| `Studio8 Program.dart` | DART RLE, "Expanded in memory, 800K", PASS — see the section above. |
+| `AppleShare 1of5.smi.bin` … `5of5` | As copied, still MacBinary: refused, segments missing (`OPEN_ITEMS.md` part 1). Decoded by MacExtract into one folder: one 9.4 MB image, expanded to a file in the same 65 seconds as the unsegmented one, PASS, 24 files. |
+| `UDIF udzo.dmg` | deflate, expanded in memory, PASS. |
+| `AUX ReadMe SE.dart` | DART LZH, expanded in memory, mounted, its text read normally. No independent reader here, so no copy-back. |
+| `Span t01.bin` alone | "CD track: the volume runs past its end. Load the disc's .cue sheet: it names every track." |
+| `UDF disc.img` | "UDF disc: no Mac OS here can read it." |
+| `NDIF compressed.bin` | **Two boxes, the first false**: "That image's block map could not be read.", then "Disk Copy 6 image: compressed, not supported." The map was read; a chunk is in a method this program has not got, and the refusal does not name it. |
+| `Audio only.cue` | "Audio CD, 459K", "Tracks: 1-5 audio, 0:02"; Apple's Audio CD Access made "Audio CD 1" of five track files with Apple's track icons (decision 31, first time on metal). **The row and the volume drew a FLOPPY**, where a disc should draw Apple's CD. AppleCD Audio Player, opened from a track, says "Sorry, the file is not on the current CD drive" — nothing here plays, by design. |
+
+**Dragging onto the window (0.8.1):** three images at once, three rows;
+a folder of images, its images; images mixed with a text file, the images
+loaded and one box at the end. **Scrolling a long list does not reach
+past the selection**: the panel scrolls the selected row into view on
+every refresh (decision 40), and it refreshes while idle, so the scroll
+bar is pulled back.
+
+**Eight at once**, from different containers, all mounted, a file opened
+and read on the eighth, all eight unmounted cleanly from the panel. The
+ninth: Mount GREYED, which is the design — the reason beside it is
+`OPEN_ITEMS.md` §2.19 — and the user had to infer "eight are mounted"
+from a grey button. The list says which rows are mounted only through
+the button's title.
+
+**The "Path:" line in a box reported `sync`** after an in-memory mount
+earlier in the visit: the panel's mount spec again, this time only in
+what is displayed — a file's mount still sets `async`.
+
+**The Trash's sentence is false, measured again**: "It will reappear on
+the desktop when the Macintosh is restarted" — it does not (§2.38). And
+Apple's own self-mounting image, mounted on the same machine, goes to the
+Trash WITHOUT that sentence, with `Eject Disk` live and doing nothing:
+Apple's driver describes its drive in a way neither of ours has been.
+
+**A floppy inserted with a volume up** read normally (§2.39).

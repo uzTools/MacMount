@@ -112,13 +112,13 @@ kit — delete the decoded 0.7.0 first. Copy each image to the internal
 disk before loading it. **(C)** is a copy-back. Every image named here
 is in the kit's `3-TestImages`, under Real or Synthetic.
 
-- [ ] **The containers**, each mounted, its row photographed, and (C):
+- [x] **The containers**, each mounted, its row photographed, and (C):
       - `HFS 800K.img` — the baseline; if this fails, stop.
       - `BCS Utilities 3.image` — MFS, in Disk Copy 4.2.
       - `DiskCopy 6.2.smi.bin` — NDIF: stored chunks and empty ones.
       - `Jurassic Park.dmg` — UDIF, uncompressed.
       - `Lineshare 3.2.image.bin` — Disk Copy 4.2 in MacBinary.
-- [ ] **The discs**, through Apple's translator already installed, (C):
+- [x] **The discs**, through Apple's translator already installed, (C):
       - `PFAFF.nrg` — Nero, disc-at-once.
       - `BIGDISK.CUE` with its `.BIN` — Mode 2 XA. Load the CUE.
       - `iMac Cards.cue` with its `.bin` (126 MB — if the disk has
@@ -130,7 +130,7 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
         the translator shows is the finding. The copy-back takes either.
       - `Firmware Restore.dmg` — **expect the ISO 9660 volume**, not
         the HFS+ partition (decision 31). A blank or a refusal is a fault.
-- [ ] **The expansions** — each refused, the box offering to expand, and
+- [x] **The expansions** — each refused, the box offering to expand, and
       at 12 MB expect it to go to **memory**, not to a file (decision 51).
       Then (C):
       - `Studio8 Program.dart` — DART's RLE method.
@@ -150,29 +150,33 @@ is in the kit's `3-TestImages`, under Real or Synthetic.
       - `AUX ReadMe SE.dart` — DART's LZH method. No copy-back can
         check this one here; open a text file on it and photograph it.
       Then MMLog: the system heap after three expansions, against before.
-- [ ] **The refusals**, each photographed — the line under the list is
+- [x] **The refusals**, each photographed — the line under the list is
       the result:
       - `NDIF compressed.bin` — offers to expand, then refuses
         by method: its chunks are a codec this program has not got.
       - `Span t01.bin` alone — refused by name, saying to load
         the sheet.
       - `UDF disc.img` — refused by name.
-- [ ] **An audio CD** — `Audio only.cue` with its `.bin`.
+- [x] **An audio CD** — `Audio only.cue` with its `.bin`.
       Expect a drive and no data, the row counting five tracks. With
       Apple's `Audio CD Access` installed — 7.6.1 has it — expect an
       "Audio CD" volume of five empty track files. Photograph it.
-- [ ] **Dragging, 0.8.1's half.** Onto the panel's window: three images
+- [x] **Dragging, 0.8.1's half.** Onto the panel's window: three images
       at once; a FOLDER holding images (new in 0.8.1 — its images load);
       a mix of images and things that are not, where the refusals should
       be said ONCE, at the end.
-- [ ] **MMLog after a disc mount, the `readnow` lines.** Every emulator
+- [x] **MMLog after a disc mount, the `readnow` lines.** Every emulator
       finishes a read inside the call. Whether this SCSI driver defers is
       the one asynchronous path no machine has shown.
-- [ ] **Eight at once, from different containers** — fill the slots with
+- [x] **Eight at once, from different containers** — fill the slots with
       the images above, open a file on the last, then Unmount them all.
-- [ ] **Insert a floppy while a volume is up.** `OPEN_ITEMS.md` §2.39 is
+- [x] **Insert a floppy while a volume is up.** `OPEN_ITEMS.md` §2.39 is
       a fault seen once and never reproduced; if it says "unreadable",
       that is the second sighting — photograph and stop.
+
+*Run 2026-10-26/27, all of it; results in `VERIFIED.md`. It found the
+deferred-read fault on BIGDISK and three faults in expanding, all fixed
+and run again here; what it left is the fix list there.*
 
 ## Session 2 — the Plus at 1 MB
 
