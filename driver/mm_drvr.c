@@ -941,6 +941,17 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
     return drvr_pump(mnt);
 }
 
+/*
+ * A BENCH BUILD ONLY: every read takes the synchronous path whatever the
+ * mount asked for.  Decision 14's A/B, for the day a deferred completion
+ * on a real host driver misbehaves -- `make sync-variant`.  Off in every
+ * shipping build, and the panel still SAYS async, because it reports what
+ * it asked for; the log says "read" rather than "readasy".
+ */
+#ifndef MM_DRVR_FORCE_SYNC
+#define MM_DRVR_FORCE_SYNC 0
+#endif
+
 short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
 {
     MMDriver *st;
@@ -1037,7 +1048,8 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
      * cursor and one host parameter block, and both are fields of the
      * mount rather than allocations.
      */
-    if (mnt->asyncReads && !(pb->ioParam.ioTrap & 0x0200) && !mnt->busy) {
+    if (!MM_DRVR_FORCE_SYNC && mnt->asyncReads
+        && !(pb->ioParam.ioTrap & 0x0200) && !mnt->busy) {
 
         long settled;
 

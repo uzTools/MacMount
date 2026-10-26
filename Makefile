@@ -506,6 +506,18 @@ eject-variant:
 # Mode 1 hung at Eject Disk by creating decision 18's offline volume;
 # this one never creates it.  The open question is whether the Finder
 # then unmounts on its own.
+.PHONY: sync-variant
+# Every read on the synchronous path, for an A/B against the deferred
+# completion a real SCSI driver produces (BENCH.md Session 7, BIGDISK).
+sync-variant:
+	$(MAKE) clean-m68k
+	$(MAKE) cdev DRVR_DEFS=-DMM_DRVR_FORCE_SYNC=1
+	cp $(M68K_BUILD)/MacMount-nodrag.bin $(M68K_BUILD)/MacMount-sync.bin
+	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-sync.bin \
+	    --name "MacMount sync"
+	@echo "    $(M68K_BUILD)/MacMount-sync.bin -- decodes to 'MacMount sync'"
+	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
+
 .PHONY: eject-variant2
 eject-variant2:
 	$(MAKE) clean-m68k
