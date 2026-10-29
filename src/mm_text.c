@@ -458,6 +458,16 @@ const char *mm_mount_hint_text(MMFilesystem fs)
  * 35 characters: a row is two lines of 36 (decision 40), which is
  * narrower than everything else here and is checked separately.
  */
+/*
+ * Beside a greyed Mount (OPEN_ITEMS.md 2.19, decision 3): every slot the
+ * driver took at Open is in use.  No number in it — the capacity varies
+ * with the machine and with what has been asked of it (decision 40).
+ */
+const char *mm_mounts_full_text(void)
+{
+    return "All mount slots in use: unmount one first.";
+}
+
 const char *mm_mounted_text(int fileOutlivesPanel)
 {
     return fileOutlivesPanel ? "Mounted."
@@ -732,6 +742,11 @@ MMMediaKind mm_media_kind(const MMImageInfo *info)
 {
     if (info == 0)
         return kMMMediaUnknown;
+
+    /* 0.  An audio CD is a disc whatever its size: five short tracks
+           are smaller than a floppy, and drew as one (LC475, 2026-10-27). */
+    if (info->audioDisc)
+        return kMMMediaCD;
 
     /* 1.  Sync, header and ECC exist on nothing but a disc. */
     if (info->container == kMMContainerRaw2352

@@ -193,6 +193,15 @@
 #define kRefKindShift   8
 #define kRefKindWidth   4
 #define kRefKindMask    0x0FL
+/*
+ * And whether that slot's image is MOUNTED, in the top bit of its four:
+ * the kind needs two.  Drawn by shading the icon with the Finder's own
+ * pattern for a disk or folder that is open — the maintainer's choice,
+ * 2026-10-27, after eight volumes were up and the list could only say
+ * which through the button's title.
+ */
+#define kRefMounted     0x08L
+#define kRefKindOnly    0x07L
 
 #define kUnloadBtn      (kScrollBar + 1)
 #define kMountBtn       (kScrollBar + 2)
@@ -492,6 +501,16 @@ typedef struct {
      */
     short       sel;
     /*
+     * The selection last scrolled into view.  refresh brings the
+     * selection into sight only when it has MOVED since then — a click,
+     * a key, a load, an unload — and not on every refresh: it refreshes
+     * while idle, and scrolling back to the selection every time pulled
+     * the scroll bar home under the user's hand, so a long list could
+     * not be read more than a screen from the selected row (LC475,
+     * 2026-10-26).
+     */
+    short       selShown;
+    /*
      * The last click in the list: which row it landed on, and when.
      * What a double-click needs and the whole of it.
      *
@@ -574,6 +593,15 @@ typedef struct {
     Boolean     gatherMore;      /* names that did not fit */
     short       gatherBad;
     Str255      gatherWhy;
+    /*
+     * Why an offered expansion could not even begin, for the ONE box that
+     * reports the refusal.  offer_expand used to put up its own box and
+     * then return to a caller that put up the refusal as a second, and
+     * the first was not always true: "That image's block map could not
+     * be read." about a map that had been read, holding a chunk in a
+     * method this program has not got (LC475, 2026-10-27).
+     */
+    Str255      expandWhy;
     Str255      gatherNames;
 
     /*
@@ -1221,7 +1249,14 @@ static void say_path(MMPanel *pan, unsigned char *path)
     pset(path, "Path: extents + Device Manager, ");
     pcatnum(path, (long)(MM_DRVR_BOUNCE_BYTES / 1024));
     pcat(path, "K buffer, ");
-    pcat(path, pan->spec.asyncReads ? "async" : "sync");
+    /*
+     * What a FILE's mount asks for, which is every mount this line is
+     * about.  It read the panel's mount spec, which an in-memory mount
+     * sets to synchronous — so after one, every box in the visit said
+     * "sync" about a path no file was taking (LC475, 2026-10-27).
+     */
+    (void)pan;
+    pcat(path, "async");
 }
 
 static void say(MMPanel *pan, const unsigned char *message)
@@ -1883,7 +1918,8 @@ static short icon_bit(const unsigned char *bits, short row, short col)
  * behind — which is the defect this would otherwise have shipped with,
  * and it looks like a fault in the panel rather than in the icon.
  */
-static void draw_media_icon(const Rect *where, MMMediaKind kind)
+static void draw_media_icon(const Rect *where, MMMediaKind kind,
+                            Boolean shaded)
 {
     short                at     = icon_at(kind);
     const unsigned char *mono   = &kIconBlob[at];
@@ -1942,6 +1978,24 @@ static void draw_media_icon(const Rect *where, MMMediaKind kind)
         }
     }
     ForeColor((long)blackColor);
+    /*
+     * MOUNTED: every other pixel of the shape in black, the Finder's
+     * pattern for an icon whose disk or folder is open.  Over the drawn
+     * icon rather than instead of it, so the shape still says what the
+     * medium is, and inside the mask, so the corners stay clear.
+     */
+    if (shaded) {
+        for (row = 0; row < 16; row++) {
+            short col;
+
+            for (col = (short)(row & 1); col < 16; col += 2)
+                if (icon_bit(mask, row, col)) {
+                    MoveTo((short)(where->left + col),
+                           (short)(where->top + row));
+                    Line(0, 0);
+                }
+        }
+    }
 }
 
 /* Everything in a row, as one rectangle: the union of the items that are
@@ -2071,9 +2125,13 @@ static pascal void draw_list(WindowPtr wp, short item)
 
         SetRect(&icon, (short)(name.left - 20), (short)(name.top + 5),
                        (short)(name.left - 4),  (short)(name.top + 21));
-        draw_media_icon(&icon, (MMMediaKind)
-            ((packed >> (kRefKindShift + slot * kRefKindWidth))
-             & kRefKindMask));
+        {
+            long nib = (packed >> (kRefKindShift + slot * kRefKindWidth))
+                       & kRefKindMask;
+
+            draw_media_icon(&icon, (MMMediaKind)(nib & kRefKindOnly),
+                            (Boolean)((nib & kRefMounted) != 0));
+        }
 
         row_extent(dlg, base, slot, &extent);
         UnionRect(&extent, &icon, &extent);
@@ -2222,7 +2280,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     short   slot;
     short   most = (short)(pan->nRows - kRowsVisible);
     MMRow  *sel  = 0;
-    Boolean mounted = false, stranded = false;
+    Boolean mounted = false, stranded = false, full;
 
     if (most < 0)
         most = 0;
@@ -2245,14 +2303,17 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * the selection is never out of sight, so Unload is never a surprise.
      */
     if (pan->sel >= 0) {
-        if (pan->sel < pan->first)
-            pan->first = pan->sel;
-        else if (pan->sel >= (short)(pan->first + kRowsVisible))
-            pan->first = (short)(pan->sel - kRowsVisible + 1);
+        if (pan->sel != pan->selShown) {
+            if (pan->sel < pan->first)
+                pan->first = pan->sel;
+            else if (pan->sel >= (short)(pan->first + kRowsVisible))
+                pan->first = (short)(pan->sel - kRowsVisible + 1);
+        }
         sel = &pan->row[pan->sel];
         mounted  = row_mounted(sel);
         stranded = row_stranded(sel);
     }
+    pan->selShown = pan->sel;
     if (pan->first > most)
         pan->first = most;
     if (pan->first < 0)
@@ -2289,7 +2350,10 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             for (vis = 0; vis < kRowsVisible; vis++) {
                 short idx  = (short)(pan->first + vis);
                 long  kind = (idx >= 0 && idx < pan->nRows)
-                               ? (long)pan->row[idx].kind : 0L;
+                               ? (long)pan->row[idx].kind
+                                 | (row_mounted(&pan->row[idx])
+                                      ? kRefMounted : 0L)
+                               : 0L;
 
                 ref |= (kind & kRefKindMask)
                          << (kRefKindShift + vis * kRefKindWidth);
@@ -2345,10 +2409,9 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * what it should be — the answer to a slot taken between the last
      * refresh and the click, by something that is not this panel.
      */
-    set_enabled(dlg, base, kMountBtn,
-                (Boolean)(sel != 0 &&
-                          (mounted || stranded ||
-                           !mm_mac_mounts_full(pan->drvrRef))));
+    full = (Boolean)(sel != 0 && !mounted && !stranded
+                     && mm_mac_mounts_full(pan->drvrRef));
+    set_enabled(dlg, base, kMountBtn, (Boolean)(sel != 0 && !full));
 
     h = item_handle(dlg, base, kMountBtn, &box);
     if (h != 0) {
@@ -2399,6 +2462,11 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
             if (sel != 0)
                 pcopy(line, sel->infoText[n],
                       (unsigned char)(sizeof line - 1));
+            /* And why Mount is grey, beside it (decision 3), on the last
+               line — which is where a greyed button's reason had nowhere
+               to go: OPEN_ITEMS.md 2.19, met at the LC475 with eight up. */
+            if (full && n == (short)(kInfoLines - 1))
+                pset(line, mm_mounts_full_text());
             set_text(dlg, base, kInfoItem(n), line);
         }
     }
@@ -3196,6 +3264,7 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
     Boolean        kept = false;
 
     *inRam = false;
+    pan->expandWhy[0] = 0;
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return false;
 
@@ -3264,9 +3333,13 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
         st = mm_mac_image_scan(&pan->cap, &pan->work, image);
         if (st != kMMOk) {
             DisposePtr((Ptr)image);
-            say_c(pan, st == kMMErrFragmented
-                       ? "That image is in too many pieces to expand."
-                       : "That image's block map could not be read.");
+            /* Said in the refusal's own box, not in one of this one's. */
+            pset(pan->expandWhy,
+                 st == kMMErrFragmented
+                   ? "That image is in too many pieces to expand."
+                 : st == kMMErrUnsupported
+                   ? "It is compressed with a method MacMount does not have."
+                   : "Its block map could not be read.");
             return false;
         }
         volumeBytes = image->volumeBytes;
@@ -3292,10 +3365,9 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
             if (mm_mac_image_probe(image, &pan->work, &inner) != kMMOk
                 && inner.refused != kMMFormatUnknown) {
                 DisposePtr((Ptr)image);
-                pset(msg, mm_format_text(inner.refused));
-                pstop(msg);
-                pcat(msg, " Nothing was expanded.");
-                say(pan, msg);
+                pset(pan->expandWhy, "Inside it: ");
+                pcat(pan->expandWhy, mm_format_text(inner.refused));
+                pstop(pan->expandWhy);
                 return false;
             }
         }
@@ -3643,7 +3715,11 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * nothing else grows a second sentence.
          */
         hint = mm_format_hint_text(pan->cap.info.refused);
-        if (hint[0] != '\0') {
+        if (pan->expandWhy[0] != 0) {
+            pcat(image, " ");
+            pcatp(image, pan->expandWhy);
+            pan->expandWhy[0] = 0;
+        } else if (hint[0] != '\0') {
             pcat(image, " ");
             pcat(image, hint);
         }
@@ -4561,6 +4637,7 @@ static long panel_init(DialogPtr dlg, short base)
 
     pan->spec.asyncReads = 1;           /* what mm_mac_mount will ask for */
     pan->lastRow         = -1;          /* no click to pair a double with */
+    pan->selShown        = -2;          /* nothing scrolled into view yet */
 
     /*
      * The frame's drawing procedure, which is the one address this code
@@ -4643,6 +4720,49 @@ static void do_mount_toggle(MMPanel *pan)
         do_unmount(pan, pan->sel);
     else
         do_mount(pan, pan->sel);
+}
+
+/*
+ * THE KEYBOARD, which every list of the period answered to: the arrows
+ * move the selection, Return and Enter do what a double-click does, and
+ * a typed letter selects the first row whose name begins with it, as
+ * Standard File does.  Not Delete for Unload — one stray key would empty
+ * a row nobody meant to lose.  A Command key is the Control Panel's.
+ */
+static Boolean cdev_key(MMPanel *pan, const EventRecord *ev)
+{
+    char  c = (char)(ev->message & charCodeMask);
+    short i;
+
+    if ((ev->modifiers & cmdKey) != 0 || pan->nRows == 0)
+        return false;
+    if (c == 0x1E) {                        /* up arrow   */
+        if (pan->sel > 0)
+            pan->sel--;
+        return true;
+    }
+    if (c == 0x1F) {                        /* down arrow */
+        if (pan->sel < (short)(pan->nRows - 1))
+            pan->sel++;
+        return true;
+    }
+    if (c == 0x0D || c == 0x03) {           /* Return, Enter */
+        do_mount_toggle(pan);
+        return true;
+    }
+    if (c >= 'a' && c <= 'z')
+        c = (char)(c - 'a' + 'A');
+    for (i = 0; i < pan->nRows; i++) {
+        char f = (char)pan->row[i].fileName[1];
+
+        if (f >= 'a' && f <= 'z')
+            f = (char)(f - 'a' + 'A');
+        if (pan->row[i].fileName[0] != 0 && f == c) {
+            pan->sel = i;
+            return true;
+        }
+    }
+    return false;
 }
 
 static Boolean cdev_hit(MMPanel *pan, DialogPtr dlg, short item,
@@ -5128,7 +5248,7 @@ pascal long mm_cdev_main(short message, short item, short numItems,
     h   = (MMPanelHandle)cdevValue;
     pan = *h;
 
-    if (message == hitDev || message == updateDev)
+    if (message == hitDev || message == updateDev || message == keyEvtDev)
         use_panel_font(dlg);
 
     switch (message) {
@@ -5136,6 +5256,11 @@ pascal long mm_cdev_main(short message, short item, short numItems,
         if (!cdev_hit(pan, dlg, item, numItems, event))
             return cdevValue;
         refresh(pan, dlg, numItems);
+        break;
+
+    case keyEvtDev:
+        if (cdev_key(pan, event))
+            refresh(pan, dlg, numItems);
         break;
 
     case updateDev:

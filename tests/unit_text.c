@@ -232,6 +232,7 @@ void test_text(void)
      * long one must actually say something different -- a version that
      * quietly returned the same string would pass every other check here.
      */
+    fits("mounts full", mm_mounts_full_text());
     fits_row("mounted", mm_mounted_text(1));
     fits_row("mounted, own process", mm_mounted_text(0));
     CHECK(strcmp(mm_mounted_text(0), mm_mounted_text(1)) != 0);
@@ -766,4 +767,22 @@ void test_media_kind(void)
     CHECK_EQ(mm_media_kind(NULL), kMMMediaUnknown);
     memset(&info, 0, sizeof info);
     CHECK_EQ(mm_media_kind(&info), kMMMediaUnknown);
+
+    /*
+     * ---- 0.  An audio CD, whatever its size. ----
+     *
+     * Filled in by hand, which the comment at the top of this file
+     * warns against, because there is no detection to run: an audio
+     * disc's info is built by the Mac layer's capture_audio_disc out of
+     * a cue sheet, and these are the fields it sets.  `Audio only.cue`,
+     * five short tracks, 459K, drew a FLOPPY on the LC475 by rule 6.
+     */
+    memset(&info, 0, sizeof info);
+    info.container    = kMMContainerRaw;
+    info.fs           = kMMFSUnknown;
+    info.audioDisc    = 1;
+    info.payloadBytes = 470400u;
+    CHECK_EQ(mm_media_kind(&info), kMMMediaCD);
+    info.audioDisc    = 0;
+    CHECK_EQ(mm_media_kind(&info), kMMMediaFloppy);
 }

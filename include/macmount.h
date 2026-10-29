@@ -634,6 +634,7 @@ const char *mm_mount_hint_text(MMFilesystem fs);
    image file stays open after the panel closes, which is a property of
    the SYSTEM and is asked of the machine rather than assumed. */
 const char *mm_mounted_text(int fileOutlivesPanel);
+const char *mm_mounts_full_text(void);
 
 #define MM_FSBIT_HFS         0x01u
 #define MM_FSBIT_MFS         0x02u
