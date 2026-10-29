@@ -2721,8 +2721,21 @@ static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
     if (!wasSheet || st != kMMOk)
         return 0;
 
-    if (mm_cue_mount_target(&work->cue, &track, fileIndex) != kMMOk)
+    /*
+     * An AUDIO disc's sheet has no data track to be the mount target, and
+     * is the same disc a picked sheet mounts (decision 31): its first
+     * track's file is the one to compare.  Answered 2, so the caller
+     * takes the sheet's own path rather than a data track's — on the
+     * LC475 `Audio only.bin` was "not a recognised disk image" with
+     * `Audio only.cue` beside it, where `Mixed 2352.bin` found its sheet.
+     */
+    st = mm_cue_mount_target(&work->cue, &track, fileIndex);
+    if (st == kMMErrNotFound && mm_cue_audio_disc(&work->cue)) {
+        *fileIndex = work->cue.track[0].fileIndex;
+        wasSheet   = 2;
+    } else if (st != kMMOk) {
         return 0;
+    }
     if (mm_cue_file_name(&work->cue, *fileIndex, &cueName, &cueLen) != kMMOk)
         return 0;
 
@@ -2731,7 +2744,7 @@ static int sibling_sheet(short vRefNum, long dirID, ConstStr255Param name,
         return 0;
 
     pstr_copy(sheetOut, sheetName, 63);
-    return 1;
+    return wasSheet;
 }
 
 /*
@@ -2756,6 +2769,7 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
 {
     Str63    imageName;
     Str63    siblingName;
+    int      sibling;
     uint16_t track = 0, fileIndex = 0, i;
     int      wasSheet = 0;
     MMStatus st;
@@ -2780,8 +2794,11 @@ MMStatus mm_mac_capture(short vRefNum, long dirID, ConstStr255Param name,
      * an image with no sheet beside it, and that must cost one failed
      * open — not a second extent walk over a file already walked.
      */
-    if (sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex,
-                      siblingName)) {
+    sibling = sibling_sheet(vRefNum, dirID, name, work, cap, &fileIndex,
+                            siblingName);
+    if (sibling == 2)
+        name = siblingName;            /* an audio disc: the sheet's path */
+    else if (sibling) {
         st = capture_image(vRefNum, dirID, name, work, cap, &work->cue,
                            fileIndex, route, &wasSheet);
         if (!wasSheet && cap->cueState == kMMCueUsed) {

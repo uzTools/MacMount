@@ -1009,7 +1009,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              dblclick_only=False, finder_drag_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
              other_volume=False, refuse_with=None, select_all=False,
-             folder_images=False, refuse_also=None):
+             folder_images=False, refuse_also=None, folder_fill=None):
     def boot():
         # The Finder has to finish drawing the desktop and both volumes
         # before anything is clickable.
@@ -2718,6 +2718,23 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 # A folder holding images is not refused, so there is no
                 # box: only long enough for every image in it to load, and
                 # the photograph has to show three rows.
+                if folder_fill:
+                    # A long list: let every image load, put away the one
+                    # box the refusals end in, then scroll from the bar,
+                    # wait out a few idle refreshes, and click the top row.
+                    mac.shot("fill-loaded", settle=90.0, park=False)
+                    dismiss("fill-dismissed")
+                    ox, oy = CP_ORIGIN[system]
+                    # UP, away from the newest row, which is selected and
+                    # at the bottom: the selection leaves the visible rows,
+                    # which is the case the LC475 drew as (!) icons.
+                    for k in range(8):
+                        mac.click(ox + 309, oy + 63)
+                        mac.shot("fill-scrolled-%d" % k, settle=2.0)
+                    mac.shot("fill-scrolled-idle", settle=15.0)
+                    mac.click(*row_click(system, 0))
+                    mac.shot("fill-top-clicked", settle=15.0)
+                    return
                 mac.shot("folder-loaded", settle=12.0, park=False)
                 mac.click(*DESK_EMPTY[system])
                 mac.shot("deselected", settle=4.0)
@@ -4784,6 +4801,14 @@ def main():
                          "image, a Read Me that is not one, and a folder "
                          "with another image in it.  All three images must "
                          "load, and the panel say nothing")
+    ap.add_argument("--folder-fill", metavar="DIR", default=None,
+                    help="with --desk-refuse folder --folder-images: the "
+                         "folder holds every file in DIR instead -- the "
+                         "bench kit's Synthetic folder, say -- and after the "
+                         "drop the run scrolls the list from the scroll "
+                         "bar, waits, and clicks the top row, photographing "
+                         "each: a long list, its icons, and whether the bar "
+                         "stays where it was put")
     ap.add_argument("--desk-refuse", choices=["disk", "trash", "folder",
                                               "mfs"],
                     default=None,
@@ -5104,6 +5129,11 @@ def main():
         print("panel: %s is on %s, the rest on %s"
               % (names[1], OTHER_VOLUME, IMAGE_VOLUME))
     extra_kb = 0
+    if getattr(args, "folder_fill", None):
+        extra_kb += sum(os.path.getsize(os.path.join(args.folder_fill, f))
+                        for f in os.listdir(args.folder_fill)
+                        if os.path.isfile(os.path.join(args.folder_fill, f))
+                        ) // 1024 + 512
     if args.segment:
         # Segment 1 carries the block map in its resource fork, so it has
         # to arrive as two forks like the rest of the set.
@@ -5192,7 +5222,15 @@ def main():
         finally:
             subprocess.run(["humount", imgvol], capture_output=True)
         print("panel: %s on %s is a text file" % (names[0], IMAGE_VOLUME))
-    if args.desk_refuse == "folder" and args.folder_images:
+    if args.desk_refuse == "folder" and args.folder_images and args.folder_fill:
+        fill = sorted(f for f in os.listdir(args.folder_fill)
+                      if not f.startswith((".", "@")) and f != "NOTES.txt"
+                      and os.path.isfile(os.path.join(args.folder_fill, f)))
+        add_folder(imgvol, REFUSE_FOLDER,
+                   [(os.path.join(args.folder_fill, f), f) for f in fill])
+        print("panel: %s holds %s with %d files from %s"
+              % (IMAGE_VOLUME, REFUSE_FOLDER, len(fill), args.folder_fill))
+    elif args.desk_refuse == "folder" and args.folder_images:
         # What a folder of images really holds: an image, a file that is
         # not one, and a folder with another image in it.  The panel has
         # to load both images and say nothing about the Read Me.
@@ -5419,6 +5457,7 @@ def main():
                                    other_volume=args.desk_other_volume,
                                    refuse_with=args.desk_refuse,
                                    folder_images=args.folder_images,
+                                   folder_fill=args.folder_fill,
                                    refuse_also=args.refuse_also,
                                    select_all=bool(args.names)
                                    and len(images) >= 3,
@@ -5615,7 +5654,7 @@ def main():
                 "image was dragged onto the panel, and the panel LOADED "
                 "something: the drop had to be refused whole"
                 % args.desk_refuse)
-        if args.folder_images and len(loaded) != 3:
+        if args.folder_images and not args.folder_fill and len(loaded) != 3:
             raise SystemExit(
                 "panel: the image and a folder holding two more were "
                 "dragged onto the panel, and the log has %d loaded where "

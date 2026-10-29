@@ -510,6 +510,11 @@ typedef struct {
      * 2026-10-26).
      */
     short       selShown;
+    /* What the list frame was last invalidated for, so a refresh that
+       only moved the selection redraws two rows and not five. */
+    short       framedFirst;
+    short       framedRows;
+    unsigned char framedSig[kRowsVisible];
     /*
      * The last click in the list: which row it landed on, and when.
      * What a double-click needs and the whole of it.
@@ -825,16 +830,29 @@ static Handle item_handle(DialogPtr dlg, short base, short which, Rect *box)
  * lines exist is to be believed.  So the item is invalidated and the
  * redraw happens in the update, which is also where the font is set.
  */
-static void set_text(DialogPtr dlg, short base, short which,
-                     const unsigned char *text)
+static Boolean set_text(DialogPtr dlg, short base, short which,
+                        const unsigned char *text)
 {
     Rect   box;
+    Str255 now;
+    short  i;
     Handle h = item_handle(dlg, base, which, &box);
 
     if (h == 0)
-        return;
+        return false;
+    /*
+     * And NOT when it already says so.  Every refresh set every line,
+     * and every line set was erased and drawn again — on an LC475 a
+     * click on another row was a wave of flicker down the whole list.
+     */
+    GetDialogItemText(h, now);
+    for (i = 0; i <= (short)text[0] && now[i] == text[i]; i++)
+        ;
+    if (i > (short)text[0])
+        return false;
     SetDialogItemText(h, text);
     InvalRect(&box);
+    return true;
 }
 
 /*
@@ -1019,7 +1037,7 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
 {
     const MMImageInfo *info = &pan->cap.info;
 
-    pset(out, "");
+    out[0] = 0;
 
     /*
      * A sentence, from whichever of the two things can make one: a cue
@@ -1070,7 +1088,7 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
 {
     const MMImageInfo *info = &pan->cap.info;
 
-    pset(out, "");
+    out[0] = 0;
     if (status != kMMOk) {
         /*
          * A refusal by name, which is the whole point of having names
@@ -1462,7 +1480,7 @@ static Boolean driver_log(MMPanel *pan, unsigned char *out)
     long     got, avail = 0;
     uint32_t from, lines = 0, i;
 
-    pset(out, "");
+    out[0] = 0;
     if (pan->drvrRef == 0)
         return false;
 
@@ -2200,18 +2218,19 @@ static pascal void draw_list(WindowPtr wp, short item)
  * of the frame's drawing too: it is how draw_list tells an occupied row
  * from an empty one.
  */
-static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
+static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
 {
-    short  index = (short)(pan->first + slot);
-    MMRow *r;
-    Rect   box;
-    Str255 s;
-    short  i;
+    short   index = (short)(pan->first + slot);
+    MMRow  *r;
+    Rect    box;
+    Str255  s;
+    short   i;
+    Boolean changed;
 
     if (index >= pan->nRows) {
         for (i = 0; i < kRowItems; i++)
             HideDialogItem(dlg, (short)(base + kRowItem(slot, i)));
-        return;
+        return false;
     }
     r = &pan->row[index];
     for (i = 0; i < kRowItems; i++)
@@ -2222,7 +2241,7 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     if (r->adopted) {
         Str255 volName;
 
-        pset(s, "");
+        s[0] = 0;
         if (r->volRef != 0) {
             HParamBlockRec hp;
 
@@ -2254,18 +2273,20 @@ static void draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
          * limit: the sheet is where the image's name is written down, and
          * that is a file the user can open.
          */
-        pset(s, "");
+        s[0] = 0;
         pcatp(s, r->fileName);
     }
     (void)item_handle(dlg, base, kRowItem(slot, kRowName), &box);
     fit_line(s, (short)(box.right - box.left));
-    set_text(dlg, base, kRowItem(slot, kRowName), s);
+    changed = set_text(dlg, base, kRowItem(slot, kRowName), s);
 
     /* ---- and what it is ---- */
 
-    pset(s, "");
+    s[0] = 0;
     pcatp(s, r->typeText);
-    set_text(dlg, base, kRowItem(slot, kRowType), s);
+    if (set_text(dlg, base, kRowItem(slot, kRowType), s))
+        changed = true;
+    return changed;
 }
 
 /*
@@ -2281,6 +2302,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     short   most = (short)(pan->nRows - kRowsVisible);
     MMRow  *sel  = 0;
     Boolean mounted = false, stranded = false, full;
+    short   dirty = 0;
 
     if (most < 0)
         most = 0;
@@ -2343,7 +2365,15 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
          * one field, and a row is a structure it cannot reach.
          */
         {
-            long  ref = (pan->sel >= 0)
+            /*
+             * Only a VISIBLE selection: since the bar stopped being pulled
+             * back to it, the selection can be off the top of the list,
+             * and sel - first + 1 went negative — a long with every bit
+             * set, which read as every visible row unknown and mounted.
+             * The (!) icons on the LC475, below or above the selection.
+             */
+            long  ref = (pan->sel >= pan->first
+                         && pan->sel < (short)(pan->first + kRowsVisible))
                           ? (long)(pan->sel - pan->first + 1) : 0L;
             short vis;
 
@@ -2357,6 +2387,16 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 
                 ref |= (kind & kRefKindMask)
                          << (kRefKindShift + vis * kRefKindWidth);
+                /* What this slot shows, as one byte, for the frame below:
+                   its icon and whether it is the selection. */
+                {
+                    unsigned char sig = (unsigned char)
+                        (kind | (idx == pan->sel ? 0x10 : 0));
+
+                    if (sig != pan->framedSig[vis])
+                        dirty |= (short)(1 << vis);
+                    pan->framedSig[vis] = sig;
+                }
             }
             SetControlReference((ControlHandle)h, ref);
         }
@@ -2365,12 +2405,36 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     /* ---- the rows ---- */
 
     for (slot = 0; slot < kRowsVisible; slot++)
-        draw_row(pan, dlg, base, slot);
+        if (draw_row(pan, dlg, base, slot))
+            dirty |= (short)(1 << slot);
 
-    /* The frame draws the boxes, the floppies and the selection, so it
-       has to be redrawn whenever any of the three could have changed. */
-    if (item_handle(dlg, base, kListFrame, &box) != 0 || box.right != 0)
+    /*
+     * The frame draws the boxes, the icons and the selection.  WHOLE
+     * when the list has moved or changed length, and otherwise only the
+     * rows that changed: the one the selection left, the one it reached,
+     * one whose icon changed, one whose text was redrawn (which wipes
+     * the selection's inversion).  Invalidating all of it on every
+     * refresh redrew five rows of icons, pixel by pixel, for a click —
+     * the downward flicker on the LC475.
+     */
+    (void)item_handle(dlg, base, kListFrame, &box);
+    if (pan->first != pan->framedFirst || pan->nRows != pan->framedRows) {
         InvalRect(&box);
+    } else {
+        for (slot = 0; slot < kRowsVisible; slot++) {
+            Rect band;
+
+            if ((dirty & (1 << slot)) == 0)
+                continue;
+            row_extent(dlg, base, slot, &band);
+            band.left  = box.left;
+            band.right = box.right;
+            InsetRect(&band, 0, -3);
+            InvalRect(&band);
+        }
+    }
+    pan->framedFirst = pan->first;
+    pan->framedRows  = pan->nRows;
 
     /* ---- and the controls, which all act on the selection ---- */
 
@@ -2774,11 +2838,23 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
  * is what makes six of them affordable (decision 40) — and Mount runs
  * this same work again at the moment of use.
  */
+static Boolean expandable(MMFormatId id);
+static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
+                      const unsigned char *name, uint32_t volumeBytes);
+
 static Boolean describe_row(MMPanel *pan, MMRow *r)
 {
     MMStatus status;
 
     status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
+    /* A compressed image is a row that Mount expands, not a dead one. */
+    if (status != kMMOk && expandable(pan->cap.info.refused)
+        && pan->cap.fileID == r->fileID
+        && pan->cap.hostVRefNum == r->hostVRefNum) {
+        (void)ram_row(pan, r, r->vRefNum, r->dirID, r->fileName, 0);
+        mm_mac_capture_close(&pan->cap);
+        return true;
+    }
     if (status != kMMOk) {
         mm_mac_capture_close(&pan->cap);
         return false;
@@ -3178,11 +3254,11 @@ static Boolean expand_stop(DialogPtr dlg)
  * expands again — which is right: nothing kept the decoded bytes, and
  * the archive is the only thing that can produce them.
  */
-static MMRow *ram_row(MMPanel *pan, short vRefNum, long dirID,
+static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
                       const unsigned char *name, uint32_t volumeBytes)
 {
-    MMRow *r = row_add(pan);
-
+    if (r == 0)
+        r = row_add(pan);
     if (r == 0)
         return 0;
 
@@ -3206,8 +3282,18 @@ static MMRow *ram_row(MMPanel *pan, short vRefNum, long dirID,
         Str255 full;
         Str63  tail;
 
-        pset(full, "Expanded in memory, ");
-        pcatsize(full, volumeBytes);
+        /*
+         * NOT EXPANDED YET, which is how every compressed image is
+         * loaded now: a load only loads, whatever the image is and
+         * however it arrived (the maintainer's ruling, 2026-10-29), and
+         * Mount is what expands it.
+         */
+        if (volumeBytes == 0) {
+            pset(full, "Compressed: Mount expands it");
+        } else {
+            pset(full, "Expanded in memory, ");
+            pcatsize(full, volumeBytes);
+        }
         split_line(full, pan->rowWidth, r->typeText, tail);
         r->infoText[0][0] = 0;
         r->infoText[1][0] = 0;
@@ -3240,7 +3326,7 @@ static MMRow *ram_row(MMPanel *pan, short vRefNum, long dirID,
  * a different file with it.
  */
 static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
-                            unsigned char *name, Boolean *inRam)
+                            unsigned char *name, Boolean *inRam, MMRow *row)
 {
     MMDartHeader   hdr;
     MMReader       rd;
@@ -3541,7 +3627,7 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
             return false;
         }
 
-        r = ram_row(pan, *vRefNum, *dirID, name, volumeBytes);
+        r = ram_row(pan, row, *vRefNum, *dirID, name, volumeBytes);
         if (r == 0) {
             mm_mac_expand_free_ram(job.ram);
             say_c(pan, "No room for another image. Unload one first.");
@@ -3557,13 +3643,14 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
              * the mount is what would have owned it from here on.
              */
             mm_mac_expand_free_ram(job.ram);
-            row_remove(pan, (short)(r - pan->row));
+            if (row == 0)
+                row_remove(pan, (short)(r - pan->row));
             say_c(pan, "The expanded image could not be mounted.");
             return false;
         }
         r->driveNum = drive;
         r->volRef   = vol;
-        pan->sel    = (short)(pan->nRows - 1);
+        pan->sel    = (short)(r - pan->row);
         save_loaded(pan);
         *inRam = true;
         return true;
@@ -3665,8 +3752,6 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
      * would have to re-expand a floppy every time it was touched.
      */
     Str63       name;
-    Boolean     expanded = false;
-    Boolean     inRam    = false;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return false;
@@ -3684,14 +3769,29 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * spin — what an expansion produces is a raw image, and
          * expandable() is false for every refusal a raw image can get.
          */
-        if (expandable(pan->cap.info.refused)
-            && offer_expand(pan, &vRefNum, &dirID, name, &inRam)) {
-            /* A volume in memory is already mounted and already has its
-               row: there is no file for this loop to go and capture. */
-            if (inRam)
-                return true;
-            expanded = true;
-            continue;
+        /*
+         * NOT IN A DROP.  An offer is a box, and an expansion into memory
+         * is a mount (decision 51): a folder of images dragged onto the
+         * LC475's panel stopped on two offers and came out with two
+         * volumes nobody had asked to mount.  In a drop the compressed
+         * image is refused like any other, and dragging it on its own is
+         * what offers to expand it.
+         */
+        /*
+         * A COMPRESSED IMAGE IS LOADED, and nothing more: a row that says
+         * so, with Mount to expand it.  It used to be offered at once and
+         * an expansion into memory mounted itself (decision 51) — a
+         * folder dragged onto the LC475's panel stopped on two offers and
+         * came out with two volumes nobody had asked for.
+         */
+        if (expandable(pan->cap.info.refused)) {
+            r = ram_row(pan, 0, vRefNum, dirID, name, 0);
+            mm_mac_capture_close(&pan->cap);
+            if (r == 0)
+                return false;
+            pan->sel = (short)(r - pan->row);
+            save_loaded(pan);
+            return true;
         }
         /* Capture leaves the file open when it gets that far; a refusal
            must not keep an access path the user cannot see. */
@@ -3861,8 +3961,6 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
      * report_lock has already spoken, and do_mount speaks for itself
      * when it fails, so there is no third box.
      */
-    if (expanded)
-        do_mount(pan, pan->sel);
     return true;
 }
 
@@ -4030,6 +4128,40 @@ static void do_mount(MMPanel *pan, short index)
      * that matters is the one the machine gives at the moment of use.
      */
     status = capture_row(pan, r->vRefNum, r->dirID, r->fileName);
+
+    /*
+     * A COMPRESSED ROW is expanded HERE, which is the only place an
+     * expansion happens: into memory and mounted there, or into a file
+     * the user names — and then this row names that file and is mounted
+     * like any other.
+     */
+    if (status != kMMOk && expandable(pan->cap.info.refused)) {
+        short   v = r->vRefNum;
+        long    d = r->dirID;
+        Str63   nm;
+        Boolean inRam;
+
+        pcopy(nm, r->fileName, (unsigned char)(sizeof nm - 1));
+        if (!offer_expand(pan, &v, &d, nm, &inRam, r)) {
+            mm_mac_capture_close(&pan->cap);
+            if (pan->expandWhy[0] != 0)
+                say(pan, pan->expandWhy);
+            return;
+        }
+        if (inRam)
+            return;
+        r->vRefNum = v;
+        r->dirID   = d;
+        pcopy(r->fileName, nm, (unsigned char)(sizeof r->fileName - 1));
+        status = capture_row(pan, v, d, nm);
+        if (status == kMMOk) {
+            r->hostVRefNum = pan->cap.hostVRefNum;
+            r->fileID      = pan->cap.fileID;
+            describe_row_text(pan, status, r);
+            r->kind = (unsigned char)mm_media_kind(&pan->cap.info);
+            save_loaded(pan);
+        }
+    }
 
     if (status != kMMOk) {
         describe_image(pan, status, image);
@@ -4212,7 +4344,7 @@ static void do_mount(MMPanel *pan, short index)
          * that quietly stops running is worse than one that fails.
          */
         if (volErr != noErr) {
-            pset(s, "");
+            s[0] = 0;
             pcatp(s, volName);
             pcat(s, " is mounted, but the system would not say whether "
                     "it is locked: error ");
@@ -4221,7 +4353,7 @@ static void do_mount(MMPanel *pan, short index)
             say(pan, s);
         }
         else if (!volLocked) {
-            pset(s, "");
+            s[0] = 0;
             pcatp(s, volName);
             pcat(s, " mounted on drive ");
             pcatnum(s, (long)drive);
@@ -4638,6 +4770,7 @@ static long panel_init(DialogPtr dlg, short base)
     pan->spec.asyncReads = 1;           /* what mm_mac_mount will ask for */
     pan->lastRow         = -1;          /* no click to pair a double with */
     pan->selShown        = -2;          /* nothing scrolled into view yet */
+    pan->framedFirst     = -1;          /* the whole frame, the first time */
 
     /*
      * The frame's drawing procedure, which is the one address this code
@@ -4718,6 +4851,11 @@ static void do_mount_toggle(MMPanel *pan)
         && (row_mounted(&pan->row[pan->sel])
             || row_stranded(&pan->row[pan->sel])))
         do_unmount(pan, pan->sel);
+    /* A double-click or Return on a row Mount is grey for does what the
+       grey button does: nothing, with a beep.  The reason is already on
+       the line beside the button (the maintainer's call, 2026-10-29). */
+    else if (mm_mac_mounts_full(pan->drvrRef))
+        SysBeep(1);
     else
         do_mount(pan, pan->sel);
 }
@@ -5090,7 +5228,7 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                 pcatp(pan->gatherNames, pan->gatherWhy);
                 msg = pan->gatherNames;
             } else {
-                pset(msg, "");
+                msg[0] = 0;
                 pcatnum(msg, (long)pan->gatherBad);
                 pcat(msg, " of the items dropped were not loaded: ");
                 pcatp(msg, pan->gatherNames);

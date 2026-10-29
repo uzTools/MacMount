@@ -1340,7 +1340,8 @@ and what tells you when a new situation is the same shape.
     file and an instruction.
 
     So the panel expands it, into a file the user names, and mounts
-    that. **The row REPOINTS** — what lands in the list is the image,
+    that — **when the user presses Mount, and never on load** (decision
+    51's last paragraph). **The row REPOINTS** — what lands in the list is the image,
     not the archive — which is what makes it an ordinary row that can be
     captured, mounted and unloaded, where a row naming the archive would
     re-expand a floppy every time it was touched.
@@ -1411,6 +1412,16 @@ and what tells you when a new situation is the same shape.
     So it goes into the orphan list the panel already drains, and comes
     back through the second of the two longs that call has always
     answered — which used to be the shadow's and stood at zero.
+
+    **A LOAD ONLY LOADS — the maintainer's ruling, 2026-10-29.** Whatever
+    the image, however it arrived — Standard File, a drop, a folder — a
+    compressed one becomes a row that says "Compressed: Mount expands it",
+    and nothing is offered, expanded or mounted until Mount is pressed.
+    It used to be offered at load and an expansion into memory mounted
+    itself; a folder dragged onto the LC475's panel stopped on two offers
+    and came out with two volumes nobody had asked for. Mount is now the
+    one place an expansion happens: into memory and mounted, or into a
+    file the user names, the row repointed at it and mounted.
 
     *And the ROW is the archive*, which is the one row in the panel whose
     capture was refused. There is nothing else it could name: the volume

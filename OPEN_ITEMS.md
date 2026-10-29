@@ -390,6 +390,28 @@ the machine that found it; the section goes with the last of them.*
 - **The reason beside a greyed Mount**, which is §2.19 and was met on the
   bench: eight mounted, a grey button, and nothing saying why.
 
+*Found trying `fix3` on the LC475, 2026-10-29, and built since; each goes
+with the rest when the LC475 has run it:*
+
+- **Icons drawn as (!) once the selection left the visible rows.** The
+  selected slot packed into the scroll bar's refCon went negative, which
+  set every bit. Only a visible selection is packed now; under emulation
+  a 24-row list scrolled eight rows up, idle for 15 seconds, drew every
+  icon.
+- **A change of selection flickered down the whole list.** Every refresh
+  set every line and invalidated the whole frame; now a line is set only
+  when it changes, and only the rows that changed are redrawn.
+- **Return or a double-click on a row Mount is grey for put up the box**
+  as well as the line beside it. It beeps.
+- **`Audio only.bin` did not find `Audio only.cue`**, because the sheet
+  beside a picked file had to have a data track; an audio one now leads
+  to the sheet's own path.
+- **Loading mounted things** — a dropped folder offered two expansions
+  and mounted both. A load only loads (decision 51, amended).
+- **The full list's box** — "did not all fit: the list is full" — is
+  right, and is noted here only because a 24-image folder is what
+  reaches it.
+
 ### 2.46 HFS+ inside an image, on the systems that can read it
 
 *Asked for by the maintainer, 2026-10-26, at the LC475 with Apple's
