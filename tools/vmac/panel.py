@@ -4850,8 +4850,8 @@ def main():
     ap.add_argument("--expand", action="store_true",
                     help="load a COMPRESSED archive, take the offer to "
                          "expand it, and mount what comes out.  Use with "
-                         "--image fixtures/dart_800k.dart (LZH) or "
-                         "dart_800k_rle.dart (the other method).")
+                         "--image fixtures/dart_800k_lzh_junk.dart (LZH) or "
+                         "dart_800k_rle_junk.dart (the other method).")
     ap.add_argument("--until", default=None,
                     help="stop after this step")
     ap.add_argument("--work", default=None)

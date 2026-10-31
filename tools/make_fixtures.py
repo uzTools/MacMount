@@ -2805,8 +2805,14 @@ def main():
     # for each one the answer used to be "Not a recognised disk image" —
     # the same sentence garbage.bin gets.  What is tested is that they are
     # named, not that anything can be done with them.
-    write(out_dir, "dart_800k.dart", build_dart(kb=800))
-    write(out_dir, "dart_800k_rle.dart", build_dart(kb=800, compression=0))
+    # JUNK BY NAME, the two DARTs: a real header in front of 4 KB of
+    # filler, for the refusal by method and nothing else.  Neither
+    # expands, and "could not be expanded" is the right answer for both —
+    # the name says so because a run that tried was once read as a fault
+    # (PROGRESS.md M131, 2026-10-31).  dart_800k_fast.dart is the one
+    # that expands.
+    write(out_dir, "dart_800k_lzh_junk.dart", build_dart(kb=800))
+    write(out_dir, "dart_800k_rle_junk.dart", build_dart(kb=800, compression=0))
     write(out_dir, "udif_trailer.dmg", build_udif())
     write(out_dir, "udf_disc.img", build_udf())
     write(out_dir, "stuffit.sit",

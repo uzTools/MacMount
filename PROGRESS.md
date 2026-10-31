@@ -5523,7 +5523,7 @@ window** — about 160 chunks, some 40 MB at Apple's chunk size; the
 largest real one here has 43 — said "its block map is damaged". It is
 `kMMFormatNDIFTooLong` now: "Disk Copy 6 image: too many chunks".
 
-**`fixtures/dart_800k.dart` was never meant to expand**: it is a real
+**`fixtures/dart_800k_lzh_junk.dart` was never meant to expand**: it is a real
 header in front of 4 KB of filler, written for the refusal by method.
 
 **`panel.py --expand` follows the panel again**: it photographs the row

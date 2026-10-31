@@ -552,10 +552,10 @@ void test_detect(void)
      * same for all of them; what the panel shows is info.refused, so that
      * is what these check.
      */
-    /* dart_800k.dart is written with compression 1, so the refusal names
+    /* dart_800k_lzh_junk.dart is written with compression 1, so the refusal names
        LZH rather than "compressed": which decoder it would take is the
        one useful thing left to say about a file nothing here can read. */
-    CHECK_EQ(detect_fixture("dart_800k.dart", &info, NULL), kMMErrUnsupported);
+    CHECK_EQ(detect_fixture("dart_800k_lzh_junk.dart", &info, NULL), kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatDARTBest);
     CHECK(strlen(mm_format_text(info.refused)) > 0);
     /* NO HINT, and that is the assertion rather than an omission: the
@@ -566,7 +566,7 @@ void test_detect(void)
 
     /* The same archive run-length encoded, which is the other refusal and
        the one the real sample in fixtures/real is. */
-    CHECK_EQ(detect_fixture("dart_800k_rle.dart", &info, NULL),
+    CHECK_EQ(detect_fixture("dart_800k_rle_junk.dart", &info, NULL),
              kMMErrUnsupported);
     CHECK_EQ(info.refused, kMMFormatDARTFast);
 
@@ -756,8 +756,8 @@ void test_detect_false_positives(void)
         { "cd_mixed_2352.cue",        kMMContainerUnknown    },
         { "garbage.bin",              kMMContainerUnknown    },
         { "iso_badblocksize.iso",     kMMContainerUnknown    },
-        { "dart_800k.dart",           kMMContainerUnknown    },
-        { "dart_800k_rle.dart",       kMMContainerUnknown    },
+        { "dart_800k_lzh_junk.dart",           kMMContainerUnknown    },
+        { "dart_800k_rle_junk.dart",       kMMContainerUnknown    },
         /* The two DARTs that are a container rather than a refusal, on
            the two table lengths the format has. */
         { "dart_800k_stored.dart",    kMMContainerDART       },
@@ -777,8 +777,8 @@ void test_detect_false_positives(void)
         "hfs_800k.img", "hfs_1440k.img", "dc42_800k.image",
         "dc42_800k_notags.image", "dc42_truncated.image", "dc42_oddsize.image",
         "tag524_800k.img", "tag524_800k_datafirst.img", "apm_hfs.img",
-        "hybrid_apm_iso.img", "mfs_400k.img", "dart_800k.dart",
-        "dart_800k_rle.dart", "dart_800k_stored.dart",
+        "hybrid_apm_iso.img", "mfs_400k.img", "dart_800k_lzh_junk.dart",
+        "dart_800k_rle_junk.dart", "dart_800k_stored.dart",
         "dart_1440k_stored.dart",
         "udif_trailer.dmg", "stuffit.sit", "binhex.hqx", "garbage.bin"
     };
@@ -1491,7 +1491,7 @@ void test_truncation(void)
            it, which is the read the NDIF check makes. */
         "ndif_800k.bin",
         "tag524_800k.img", "tag524_800k_datafirst.img",
-        "dart_800k.dart", "udif_trailer.dmg", "stuffit.sit", "binhex.hqx"
+        "dart_800k_lzh_junk.dart", "udif_trailer.dmg", "stuffit.sit", "binhex.hqx"
     };
     size_t i;
 
@@ -2077,7 +2077,7 @@ void test_detect_cue(void)
             "iso_basic.iso", "hfs_800k.img", "dc42_800k.image",
             "cd_mode1_2352.bin", "cd_mixed_2352.bin", "garbage.bin",
             "cd_manytracks_data.bin",
-            "stuffit.sit", "binhex.hqx", "dart_800k.dart", "tiny.bin"
+            "stuffit.sit", "binhex.hqx", "dart_800k_lzh_junk.dart", "tiny.bin"
         };
         size_t i;
 

@@ -4059,7 +4059,7 @@ the slot comes back.
 | an MFS volume | `mfs_400k.img` — "Raw image, MFS, 400K", volume `MFS Disk`, opened by the Finder | — |
 | a MacBinary wrapper | `macbin_hfs_800k.bin` — "MacBinary, Raw image, HFS, 800K" | — |
 | tagged sectors | `tag524_800k.img` — "524-byte tagged sectors, HFS, 800K" | — |
-| a named refusal | `dart_800k.dart` — "DART: compressed, cannot be mounted" | — |
+| a named refusal | `dart_800k_lzh_junk.dart` — "DART: compressed, cannot be mounted" | — |
 | a Mode 2 Form 1 / XA track | `cd_mode2_2352.bin` — mounted with Foreign File Access: the row reads "2352-byte CD track, ISO 9660, 46K", and the Finder opened `MACMOUNT TEST` — 2 items, 46K in disk, padlocked | — |
 | the same track, refused as Form 2 | `cd_mode2form2_2352.bin` — "Mode 2 Form 2 CD track, not supported. Nothing was loaded." | — |
 | the same track, refused as plain Mode 2 | `cd_mode2plain_2352.bin` — "Mode 2 CD track, not XA: not supported. Nothing was loaded." | — |
@@ -4071,7 +4071,7 @@ the slot comes back.
 | a disc ripped one file per track | `cd_split_data.cue` — "Tracks: 1 data, 2-3 audio elsewhere" | — |
 | a sheet whose image is not there | `cd_mixed_2352.cue` alone — "Cue sheet: its disc image is not here" | — |
 | an uncompressed DART | `dart_800k_stored.dart` — mounted, Finder opened `Test Volume`: 1 item, 778K available, padlocked | — |
-| a compressed DART | `dart_800k.dart` — "DART: LZH-compressed, cannot be mounted. Nothing was loaded. Expand it first: an uncompressed DART mounts." | — |
+| a compressed DART | `dart_800k_lzh_junk.dart` — "DART: LZH-compressed, cannot be mounted. Nothing was loaded. Expand it first: an uncompressed DART mounts." | — |
 | **a real 1995 floppy image** | `fixtures/real/Lineshare3.2.image.bin` — mounted, Finder opened `LineShare 3.2`: 12 items, 534K in disk, padlocked | — |
 | **a real StuffIt archive** | `fixtures/real/SerialNumbersV2.0.sit.bin` — "StuffIt archive, not a disk image. Nothing was loaded." | — |
 | **a real Apple `.dmg`** | `fixtures/real/RealZoomosx12.dmg` — "Apple .dmg: compressed, not supported." | — |
@@ -7788,7 +7788,7 @@ in 2352-byte sectors, Fortune Cookie and the 1433 files of Amiga Power.
 the segmented NDIF sets and the spanning disc are gathered by the Mac
 layer, which this harness leaves out; the audio disc has no volume; the
 synthetic compressed NDIF and the UDF image are refused by design, and
-`dart_800k_rle.dart` is a header with no blocks behind it, written for
+`dart_800k_rle_junk.dart` is a header with no blocks behind it, written for
 detection to refuse — its expansion fails, which is the right answer. The two real LZH DARTs expand in the core (11 and 13 files) and
 have no independent reader here — their bytes are pinned instead by
 `test_dart_expand_lzh`'s checksums, taken from another implementation.
@@ -7995,7 +7995,7 @@ just locked the archive.
 at load and a Save As before the thermometer, which decision 51's
 "a load only loads" moved to Mount. It photographs the right things in
 the wrong order and, on System 7, ends with exit 1; read the shots, not
-the status. And `dart_800k.dart` — the LZH fixture — is "could not be
+the status. And `dart_800k_lzh_junk.dart` — the LZH fixture — is "could not be
 expanded" in this build and in `c6f18f8` alike, so that is not this
 work's; the two real LZH DARTs are the ones `test_dart_expand_lzh`
 pins.

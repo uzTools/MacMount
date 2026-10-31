@@ -704,7 +704,7 @@ maccdev: cdev macapp
 	# mounted" where every unsupported file used to get the sentence a
 	# file of noise gets.
 	timeout --kill-after=10 3600 python3 tools/vmac/panel.py --system 6 --no-prime --until file \
-		--image fixtures/dart_800k.dart
+		--image fixtures/dart_800k_lzh_junk.dart
 	# Mixed-mode discs, which need the cue sheet beside the image to be
 	# more than their first track.  What these three photograph is the
 	# track line: a disc with audio on it says so, and a disc with no
