@@ -817,65 +817,87 @@ static Handle item_handle(DialogPtr dlg, short base, short which, Rect *box)
 }
 
 /*
- * Change an item's text, and make sure it is drawn.
+ * EVERY CHANGE TO A DIALOG ITEM GOES THROUGH HERE, and is made only when
+ * the item would look different.
  *
- * The InvalRect is not belt and braces.  Setting an item's text does not
- * reliably repaint it here: the panel's first mount looked like a mount
- * that had not happened, because the four state lines still said "Ready
- * to mount" while the two buttons beside them — controls, which do repaint
- * themselves — had already changed to say it had.  Every line that was
- * right was one an alert had happened to cover and uncover.
+ * Each of these calls REDRAWS what it changes — SetDialogItemText draws
+ * at once, and so do HiliteControl, SetControlValue, SetControlTitle and
+ * a scroll bar's range — and refresh runs after every click, key and idle
+ * change.  On the LC475 that was a wave of flicker down the list, then
+ * the Mount button and the lines under it flickering on every click.  So
+ * the item is asked what it shows first: a text item for its text, a
+ * control for its own record's fields, a row for whether HideDialogItem
+ * has moved it off to the right.  One function, so that nothing new can
+ * be written that changes an item without asking.
  *
- * A stale line is worse than a blank one, because the whole reason these
- * lines exist is to be believed.  So the item is invalidated and the
- * redraw happens in the update, which is also where the font is set.
+ * A text item is also invalidated, which is not belt and braces: setting
+ * an item's text did not reliably repaint it here, and the panel's first
+ * mount looked like a mount that had not happened because a line still
+ * said "Ready to mount" — so the redraw happens in the update, which is
+ * also where the font is set.
+ *
+ * Answers whether anything changed.
  */
-static Boolean set_text(DialogPtr dlg, short base, short which,
-                        const unsigned char *text)
-{
-    Rect   box;
-    Str255 now;
-    short  i;
-    Handle h = item_handle(dlg, base, which, &box);
+enum { kSetText, kSetHilite, kSetValue, kSetMin, kSetMax, kSetShown };
 
+static Boolean item_set(DialogPtr dlg, short base, short which, short field,
+                        short num, const unsigned char *text)
+{
+    short         kind, i, now;
+    Handle        h;
+    Rect          box;
+    Str255        was;
+    ControlHandle c;
+    Boolean       ctl;
+
+    GetDialogItem(dlg, (short)(base + which), &kind, &h, &box);
+    if (field == kSetShown) {
+        if ((box.left <= 8192) == (num != 0))
+            return false;
+        if (num != 0)
+            ShowDialogItem(dlg, (short)(base + which));
+        else
+            HideDialogItem(dlg, (short)(base + which));
+        return true;
+    }
     if (h == 0)
         return false;
-    /*
-     * And NOT when it already says so.  Every refresh set every line,
-     * and every line set was erased and drawn again — on an LC475 a
-     * click on another row was a wave of flicker down the whole list.
-     */
-    GetDialogItemText(h, now);
-    for (i = 0; i <= (short)text[0] && now[i] == text[i]; i++)
-        ;
-    if (i > (short)text[0])
+    c   = (ControlHandle)h;
+    ctl = (Boolean)((kind & 0x7C) == ctrlItem);
+
+    if (field == kSetText) {
+        if (ctl)
+            pcopy(was, (**c).contrlTitle, 255);
+        else
+            GetDialogItemText(h, was);
+        for (i = 0; i <= (short)text[0] && was[i] == text[i]; i++)
+            ;
+        if (i > (short)text[0])
+            return false;
+        if (ctl) {
+            SetControlTitle(c, text);
+        } else {
+            SetDialogItemText(h, text);
+            InvalRect(&box);
+        }
+        return true;
+    }
+
+    now = field == kSetHilite ? (short)(**c).contrlHilite
+        : field == kSetValue  ? (**c).contrlValue
+        : field == kSetMin    ? (**c).contrlMin
+        :                       (**c).contrlMax;
+    if (now == num)
         return false;
-    SetDialogItemText(h, text);
-    InvalRect(&box);
+    if (field == kSetHilite)
+        HiliteControl(c, num);          /* 255 greys it and stops it      */
+    else if (field == kSetValue)
+        SetControlValue(c, num);
+    else if (field == kSetMin)
+        SetControlMinimum(c, num);
+    else
+        SetControlMaximum(c, num);
     return true;
-}
-
-/*
- * Enable or disable a button or checkbox.  255 is the Control Manager's
- * "inactive", and it both greys the control and makes it stop responding,
- * which is the whole of what "disabled" has to mean.
- */
-static void set_enabled(DialogPtr dlg, short base, short which, Boolean on)
-{
-    Rect   box;
-    Handle h = item_handle(dlg, base, which, &box);
-
-    if (h != 0)
-        HiliteControl((ControlHandle)h, (short)(on ? 0 : 255));
-}
-
-static void set_check(DialogPtr dlg, short base, short which, Boolean on)
-{
-    Rect   box;
-    Handle h = item_handle(dlg, base, which, &box);
-
-    if (h != 0)
-        SetControlValue((ControlHandle)h, (short)(on ? 1 : 0));
 }
 
 /*
@@ -2234,14 +2256,12 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     short   i;
     Boolean changed;
 
-    if (index >= pan->nRows) {
-        for (i = 0; i < kRowItems; i++)
-            HideDialogItem(dlg, (short)(base + kRowItem(slot, i)));
-        return false;
-    }
-    r = &pan->row[index];
     for (i = 0; i < kRowItems; i++)
-        ShowDialogItem(dlg, (short)(base + kRowItem(slot, i)));
+        item_set(dlg, base, kRowItem(slot, i), kSetShown,
+                 (short)(index < pan->nRows), 0);
+    if (index >= pan->nRows)
+        return false;
+    r = &pan->row[index];
 
     /* ---- the name ---- */
 
@@ -2285,13 +2305,13 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
     }
     (void)item_handle(dlg, base, kRowItem(slot, kRowName), &box);
     fit_line(s, (short)(box.right - box.left));
-    changed = set_text(dlg, base, kRowItem(slot, kRowName), s);
+    changed = item_set(dlg, base, kRowItem(slot, kRowName), kSetText, 0, s);
 
     /* ---- and what it is ---- */
 
     s[0] = 0;
     pcatp(s, r->typeText);
-    if (set_text(dlg, base, kRowItem(slot, kRowType), s))
+    if (item_set(dlg, base, kRowItem(slot, kRowType), kSetText, 0, s))
         changed = true;
     return changed;
 }
@@ -2353,13 +2373,14 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
 
     h = item_handle(dlg, base, kScrollBar, &box);
     if (h != 0) {
-        SetControlMinimum((ControlHandle)h, 0);
-        SetControlMaximum((ControlHandle)h, most);
-        SetControlValue((ControlHandle)h, pan->first);
+        item_set(dlg, base, kScrollBar, kSetMin, 0, 0);
+        item_set(dlg, base, kScrollBar, kSetMax, most, 0);
+        item_set(dlg, base, kScrollBar, kSetValue, pan->first, 0);
         /* Inactive rather than absent when everything fits, which is what
            a Macintosh list does: the bar is where the user looks to find
            out whether there is more, and an empty one says no. */
-        HiliteControl((ControlHandle)h, (short)(most > 0 ? 0 : 255));
+        item_set(dlg, base, kScrollBar, kSetHilite,
+                 (short)(most > 0 ? 0 : 255), 0);
         /*
          * Which SLOT is selected, plus one so that zero means none.  The
          * frame's drawing procedure needs it and a code resource has no
@@ -2469,8 +2490,8 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * sentence nobody asked for.  Six is MM_PANEL_MAX_IMAGES, and a user
      * who wants a seventh unloads one.
      */
-    set_enabled(dlg, base, kLoadBtn,
-                (Boolean)(pan->nRows < MM_PANEL_MAX_IMAGES));
+    item_set(dlg, base, kLoadBtn, kSetHilite,
+             (short)(pan->nRows < MM_PANEL_MAX_IMAGES ? 0 : 255), 0);
 
     /*
      * Unload is grey while the selected image's volume is up — the open
@@ -2478,8 +2499,9 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * mounted volume — and grey with nothing selected, which is what a
      * button that acts on a selection has to be.
      */
-    set_enabled(dlg, base, kUnloadBtn,
-                (Boolean)(sel != 0 && !mounted && !stranded && !sel->adopted));
+    item_set(dlg, base, kUnloadBtn, kSetHilite,
+             (short)(sel != 0 && !mounted && !stranded && !sel->adopted
+                     ? 0 : 255), 0);
     /*
      * Mount is grey when the driver has no slot left, which is the same
      * idiom one line up: a control that acts on the selection is grey
@@ -2501,14 +2523,13 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      */
     full = (Boolean)(sel != 0 && !mounted && !stranded
                      && mm_mac_mounts_full(pan->drvrRef));
-    set_enabled(dlg, base, kMountBtn, (Boolean)(sel != 0 && !full));
-
-    h = item_handle(dlg, base, kMountBtn, &box);
-    if (h != 0) {
+    item_set(dlg, base, kMountBtn, kSetHilite,
+             (short)(sel != 0 && !full ? 0 : 255), 0);
+    {
         Str255 title;
 
         pset(title, (mounted || stranded) ? "Unmount" : "Mount");
-        SetControlTitle((ControlHandle)h, title);
+        item_set(dlg, base, kMountBtn, kSetText, 0, title);
     }
 
     /*
@@ -2524,9 +2545,9 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
      * "could not ask" and one that means "not locked" must not look the
      * same when the whole point of it is to be believed.
      */
-    set_check(dlg, base, kLockCheck,
-              (Boolean)(sel != 0 && sel->fileLocked == 1));
-    set_enabled(dlg, base, kLockCheck, false);
+    item_set(dlg, base, kLockCheck, kSetValue,
+             (short)(sel != 0 && sel->fileLocked == 1), 0);
+    item_set(dlg, base, kLockCheck, kSetHilite, 255, 0);
 
     /*
      * And whatever the selected row could not say on itself, which moves
@@ -2557,7 +2578,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
                to go: OPEN_ITEMS.md 2.19, met at the LC475 with eight up. */
             if (full && n == (short)(kInfoLines - 1))
                 pset(line, mm_mounts_full_text());
-            set_text(dlg, base, kInfoItem(n), line);
+            item_set(dlg, base, kInfoItem(n), kSetText, 0, line);
         }
     }
 }
@@ -4787,8 +4808,9 @@ static void scroll_hit(MMPanel *pan, DialogPtr dlg, short base,
     }
 
     /* SetControlValue clamps to the minimum and maximum itself, so the
-       ends need no arithmetic of ours. */
-    SetControlValue(ctl, value);
+       ends need no arithmetic of ours — and through item_set, so a click
+       on an arrow at the end of the list redraws nothing. */
+    item_set(dlg, base, kScrollBar, kSetValue, value, 0);
     pan->first = GetControlValue(ctl);
 }
 
