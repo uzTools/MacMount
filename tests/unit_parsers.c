@@ -2635,6 +2635,69 @@ void test_dart_expand_lzh(void)
  * (tools/make_fixtures.py), so this is a round trip rather than a
  * comparison against a number somebody wrote down.
  */
+/*
+ * THE SAME ARCHIVE IN A MACBINARY WRAPPER, with a resource fork behind
+ * it.  Detection says where the archive starts and how long it is, and
+ * the expander reads it through a window over exactly that: the panel's
+ * path, which read the table out of the MacBinary header before the
+ * window existed.
+ */
+void test_dart_expand_wrapped(void)
+{
+    MMDartExpand  *x;
+    MMDartHeader   h;
+    uint8_t       *file, *golden, *volume;
+    uint32_t       len, glen, steps;
+    MemImage       img;
+    MemFile        out;
+    MMReader       rd, arc;
+    MMReaderWindow win;
+    MMBlockIO      io;
+    MMImageInfo    info;
+    uint8_t        head[MM_DART_TABLE_OFFSET + MM_DART_TABLE_MAX];
+
+    file   = fixture_load("macbin_dart_800k_fast.bin", &len);
+    golden = fixture_load("hfs_800k.img", &glen);
+    x      = (MMDartExpand *)malloc(sizeof(*x));
+    volume = (uint8_t *)malloc(glen ? glen : 1u);
+    if (!file || !golden || !x || !volume) {
+        free(file); free(golden); free(x); free(volume);
+        return;
+    }
+    memset(volume, 0xEE, glen);
+
+    CHECK_EQ(detect_fixture("macbin_dart_800k_fast.bin", &info,
+                            (uint32_t *)0), kMMErrUnsupported);
+    CHECK_EQ(info.refused, kMMFormatDARTFast);
+    CHECK_EQ(info.wrapper, kMMWrapperMacBinary);
+    CHECK_EQ(info.compressedAt, 128u);
+    CHECK(info.compressedBytes > 0u);
+    CHECK(info.compressedAt + info.compressedBytes < len);  /* a fork after */
+
+    img.data = file; img.len = len; img.reads = 0;
+    mem_reader(&img, &rd);
+    mm_reader_window(&win, &rd, info.compressedAt, info.compressedBytes,
+                     &arc);
+    CHECK_EQ(arc.size, info.compressedBytes);
+    CHECK_EQ(arc.read(arc.ctx, 0, head, sizeof head), kMMOk);
+    CHECK_EQ(mm_dart_parse(head, sizeof head, arc.size, &h), kMMOk);
+    CHECK_EQ(h.compression, (uint8_t)kMMDartFast);
+    CHECK_EQ(h.volumeBytes, glen);
+
+    out.data = volume; out.len = glen;
+    memfile_blockio(&out, &io);
+    CHECK_EQ(mm_dart_expand_begin(x, &arc, &h, &io), kMMOk);
+    for (steps = 0; steps <= MM_DART_MAX_BLOCKS; steps++) {
+        if (mm_dart_expand_done(x))
+            break;
+        CHECK_EQ(mm_dart_expand_step(x), kMMOk);
+    }
+    CHECK(mm_dart_expand_done(x));
+    CHECK(memcmp(volume, golden, glen) == 0);
+
+    free(file); free(golden); free(x); free(volume);
+}
+
 void test_dart_expand_fixture(void)
 {
     MMDartExpand *x;

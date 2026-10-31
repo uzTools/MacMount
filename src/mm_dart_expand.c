@@ -67,6 +67,28 @@ static MMStatus expand_read(const MMReader *src, uint32_t off,
     return src->read(src->ctx, off, buf, len);
 }
 
+static MMStatus window_read(void *ctx, uint32_t offset, void *buf,
+                            uint32_t len)
+{
+    MMReaderWindow *w = (MMReaderWindow *)ctx;
+
+    return w->whole.read(w->whole.ctx, w->base + offset, buf, len);
+}
+
+/* Bounds are the window's own: every caller of a reader checks against
+   its size, and expand_read above does for this one. */
+void mm_reader_window(MMReaderWindow *w, const MMReader *whole,
+                      uint32_t base, uint32_t len, MMReader *out)
+{
+    w->whole.ctx  = whole->ctx;
+    w->whole.size = whole->size;
+    w->whole.read = whole->read;
+    w->base       = base;
+    out->ctx  = w;
+    out->size = len;
+    out->read = window_read;
+}
+
 MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
                               const MMDartHeader *hdr, const MMBlockIO *dst)
 {

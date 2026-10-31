@@ -301,6 +301,7 @@ static const struct TestCase kTests[] = {
     { "nrgread",    test_nrg_round_trip },
     { "nrgreal",    test_nrg_real },
     { "dartwalk",   test_dart_expand_fixture },
+    { "dartwrap",   test_dart_expand_wrapped },
     { "imgexpand",  test_image_expand },
     { "ndifsegzip", test_ndif_segments_compressed },
     { "ndifsegreal", test_ndif_segments_real },

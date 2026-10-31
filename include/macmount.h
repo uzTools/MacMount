@@ -578,7 +578,16 @@ typedef enum {
      * see it — and "there is no data track on it" is then a false
      * statement about somebody's disc rather than a short one.
      */
-    kMMFormatCueTooMany     /* the data track is past the end of what fit   */
+    kMMFormatCueTooMany,    /* the data track is past the end of what fit   */
+    /*
+     * A Disk Copy 6 image whose block map is longer than the window
+     * detection reads it through (MM_SCRATCH_MIN): about 160 chunks,
+     * which at Apple's chunk size is an image of some 40 MB.  It is not
+     * damage, and saying "damaged" — which it did — told the owner of a
+     * good image that it was broken.  Last in the list so that no value
+     * before it moves.
+     */
+    kMMFormatNDIFTooLong
 } MMFormatId;
 
 /* A whole short sentence, not just a name: it is what the panel shows in
@@ -1142,7 +1151,9 @@ typedef struct {
      * And how much of the file it occupies, which is the other thing an
      * expander needs and the detector has in hand: a UDIF's block map is
      * a trailer in the LAST 512 bytes of the container (decision 46), so
-     * without this there is nothing to count back from.
+     * without this there is nothing to count back from — and a DART in a
+     * MacBinary wrapper stops where the wrapper's data fork does, with
+     * the resource fork after it.
      *
      * Zero for every refusal that is not about compression.  Where these
      * two are set, so is the volume size in the container's own field —
@@ -2509,6 +2520,22 @@ typedef struct {
    with kMMErrNoSpace rather than discovering it half way through. */
 MMStatus mm_dart_expand_begin(MMDartExpand *x, const MMReader *src,
                               const MMDartHeader *hdr, const MMBlockIO *dst);
+
+/*
+ * A reader over len bytes of another, starting at base: offset 0 of
+ * `out` is offset `base` of `whole`.  The DART expander reads its table
+ * at a fixed offset and expects the archive to end where the reader
+ * does, so an archive inside a MacBinary wrapper is handed to it through
+ * one of these — compressedAt and compressedBytes, which detection
+ * recorded.  `w` holds what `out` points at and must outlive it.
+ */
+typedef struct {
+    MMReader whole;
+    uint32_t base;
+} MMReaderWindow;
+
+void mm_reader_window(MMReaderWindow *w, const MMReader *whole,
+                      uint32_t base, uint32_t len, MMReader *out);
 
 /* One block per call, so the caller keeps the machine — mm_merge_step's
    shape.  kMMErrUnsupported is the "best" method, which has no decoder

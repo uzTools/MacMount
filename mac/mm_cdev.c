@@ -3350,6 +3350,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
 {
     MMDartHeader   hdr;
     MMReader       rd;
+    MMReaderWindow win;
     MMExpandJob    job;
     MMDartExpand  *dart  = 0;
     MMImageExpand *image = 0;
@@ -3390,13 +3391,21 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
      * and is parsed here rather than kept.
      */
     if (isDart) {
-        at = pan->cap.info.compressedAt;
-        if (rd.size <= at)
+        /*
+         * THE ARCHIVE ALONE, which in a MacBinary wrapper starts 128
+         * bytes in and stops before the resource fork: the expander reads
+         * its table at a fixed offset and runs to the end of its reader,
+         * so it is given a reader that begins and ends where the archive
+         * does, which detection recorded.
+         */
+        at    = pan->cap.info.compressedAt;
+        avail = pan->cap.info.compressedBytes;
+        if (avail == 0 || at > rd.size || avail > rd.size - at)
             return false;
-        avail = rd.size - at;
+        mm_reader_window(&win, &rd, at, avail, &rd);
         take  = (avail < (uint32_t)sizeof head) ? avail
                                                 : (uint32_t)sizeof head;
-        if (rd.read(rd.ctx, at, head, take) != kMMOk)
+        if (rd.read(rd.ctx, 0, head, take) != kMMOk)
             return false;
         if (mm_dart_parse(head, take, avail, &hdr) != kMMOk)
             return false;

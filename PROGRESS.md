@@ -5503,3 +5503,32 @@ And on the way: `mm_hfsplus.c` puts its two entry points ahead of the
 header parser, because the object sits at the tail of `mac/cdev.ld` and
 whatever is in front of them is margin spent.
 
+## M131 — what the review left that could be closed
+
+Three of `OPEN_ITEMS.md` §2.47's items fixed and one explained; the
+driver's immediate-read hazard is what remains.
+
+**A compressed DART in a MacBinary wrapper expands.** Detection recorded
+where the archive starts and not how long it is, and the expander reads
+its table at a fixed offset and runs to the end of its reader — so it
+read the MacBinary header as the table and the resource fork as blocks,
+and said "could not be expanded". Detection now records the length
+(`compressedBytes`, as NDIF and UDIF already did), and the panel hands
+the expander an `MMReaderWindow` over exactly the archive.
+`fixtures/macbin_dart_800k_fast.bin` is the fixture, and its expansion is
+`hfs_800k.img` byte for byte.
+
+**A Disk Copy 6 image whose block map is longer than detection's 2 KB
+window** — about 160 chunks, some 40 MB at Apple's chunk size; the
+largest real one here has 43 — said "its block map is damaged". It is
+`kMMFormatNDIFTooLong` now: "Disk Copy 6 image: too many chunks".
+
+**`fixtures/dart_800k.dart` was never meant to expand**: it is a real
+header in front of 4 KB of filler, written for the refusal by method.
+
+**`panel.py --expand` follows the panel again**: it photographs the row
+the load makes, presses Mount for the offer, and sends Return only where
+a box is up. A Return with nothing up used to be harmless and is Mount
+since the panel took the keyboard — the old script was unmounting the
+volume the expansion had just put up, and then mounting it again.
+

@@ -161,6 +161,8 @@ const char *mm_format_text(MMFormatId id)
         return "Disk Copy 6 image: compressed, not supported";
     case kMMFormatNDIFPartitioned:
         return "Disk Copy 6 image: no partition to mount";
+    case kMMFormatNDIFTooLong:
+        return "Disk Copy 6 image: too many chunks";
     /*
      * The two segment answers.  Neither says "not supported": a
      * segmented image mounts when its set is complete, so both of these

@@ -168,7 +168,7 @@ void test_text(void)
      * format added without one shows up in the panel as a sentence about
      * nothing.
      */
-    for (i = 0; i <= (int)kMMFormatCueTooMany + 2; i++) {
+    for (i = 0; i <= (int)kMMFormatNDIFTooLong + 2; i++) {
         const char *s = mm_format_text((MMFormatId)i);
 
         CHECK(strlen(s) > 0);
@@ -189,7 +189,7 @@ void test_text(void)
      * which is how "…and that mounts." lost its last word on a Macintosh
      * Plus with nothing failing anywhere else.
      */
-    for (i = 0; i <= (int)kMMFormatCueTooMany + 2; i++) {
+    for (i = 0; i <= (int)kMMFormatNDIFTooLong + 2; i++) {
         static char said[256];
         const char *hint = mm_format_hint_text((MMFormatId)i);
 

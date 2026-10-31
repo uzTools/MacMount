@@ -8041,3 +8041,18 @@ vMac on an emulated Plus.
 The HFS+ half of the shared walk ran on the host against a disk Drive
 Setup wrote (`tests/unit_hfsplus_real.c`) and on no Macintosh; the
 tier that takes it on a machine is Mac OS 9, under QEMU, not run here.
+
+### M131's expansions, on the emulators (2026-10-31)
+
+| tier | run | result |
+|---|---|---|
+| System 7.0.1, 4 MB | `panel.py --expand --image fixtures/macbin_dart_800k_fast.bin` | the archive in a **MacBinary wrapper** with a fork behind it: row "Compressed: Mount expands it", Mount, Expand, "Expanded in memory, 800K", `Test Volume` on the desktop. Before M131 the same offer ended "could not be expanded" |
+| System 7.0.1, 4 MB | `panel.py --expand`, `dart_800k_fast.dart` | the rewritten script, exit 0: loaded, Mount, offer, expanded in memory; on a fresh visit the row reads "Mounted.", shaded, Unmount |
+| System 6.0.8, 1 MB | the same, at the floor | exit 0: no room in memory, Save As, the file written and mounted, then the System 6 Finder's Desktop-file alert, after which it puts the volume away (`MACOS-NOTES.md`) |
+
+**The old script was pressing Mount.** It sent Return after Expand on
+the grounds that a Return with no box up went nowhere; since the panel
+took the keyboard a Return is Mount, and the System 7 run shows the
+expanded volume unmounted by it and the offer put up again. Read
+together with the shots of the M129 runs above, which were taken by
+that script.

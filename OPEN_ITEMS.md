@@ -433,8 +433,7 @@ on 7.5 showing the ISO, and then the iMac, `BENCH.md` Session 4.
 ### 2.47 What M129's review found and left
 
 *Four reviews of the whole tree, 2026-10-31 (`PROGRESS.md` M129). What
-they found and was fixed is gone; this is what was found and was not,
-each with why.*
+they found and was fixed is gone (M129 to M131); this is what is left.*
 
 - **A read that bypasses the request queue, arriving while another is in
   flight, would corrupt it.** `mm_drvr_prime` sends an immediate call
@@ -445,29 +444,6 @@ each with why.*
   happened. What closes it is refusing an immediate call while ANY mount
   is busy, which needs a driver-wide flag rather than the per-mount
   `busy`; it costs `DRVR` bytes and a run at the floor (decision 34).
-- **A compressed DART inside a MacBinary wrapper never expands.**
-  Detection records where the archive starts (`compressedAt`), but
-  `mm_dart_expand_begin` reads its table at an absolute offset and
-  expects the archive to end at the end of the file, so it reads the
-  table out of the MacBinary header. It fails safe — "could not be
-  expanded", nothing left on the disk — and the offer is a dead end. What
-  closes it is handing the expander a window reader over the data fork.
-  No fixture has one.
-- **A compressed NDIF of 161 to 192 chunks is called damaged.**
-  `detect_ndif` names any `bcem` larger than `MM_SCRATCH_MIN` plain
-  `kMMFormatNDIF`, which reads as damage, while the expansion path takes
-  up to `MM_EXPAND_MAX_CHUNKS` (192). Nothing is mis-mounted; the user is
-  told the wrong thing and is not offered the expansion that would work.
-- **`fixtures/dart_800k.dart` does not expand on the emulator** — "The
-  image could not be expanded", in `c6f18f8` and in M129 alike. The two
-  real LZH DARTs expand in the core and are pinned by
-  `test_dart_expand_lzh`, so this is the fixture or the Mac side's
-  handling of it, not yet known which.
-- **`panel.py --expand` is behind the panel.** It still expects the offer
-  at load and a Save As before the thermometer, which decision 51's "a
-  load only loads" moved to Mount; it photographs the right things in the
-  wrong order, and on System 7 ends with exit 1. Read its shots, not its
-  status, until it is rewritten.
 
 ### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
 

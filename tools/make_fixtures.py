@@ -2489,6 +2489,17 @@ def main():
                               build_dc42("Test Volume", raw800),
                               rsrc=b"\x00" * 300))
 
+        # A COMPRESSED DART in the same wrapper, with a fork behind it.
+        # The archive starts 128 bytes in and stops before the resource
+        # fork, and an expander that read its table from byte 0 or ran to
+        # the end of the file read the MacBinary header and the fork as
+        # the archive.  What comes out has to be hfs_800k.img, as it is
+        # for dart_800k_fast.dart unwrapped.
+        write(out_dir, "macbin_dart_800k_fast.bin",
+              build_macbinary("Test Volume.dart", build_dart_rle_real(raw800),
+                              ftype=b"DMd0", creator=b"DART",
+                              rsrc=b"\x00" * 300))
+
         # An NDIF, which is what Disk Copy 6 writes, and the container
         # that is one extent for every chunk it stores and one FILL
         # extent for every chunk it does not.  The chunk table is derived

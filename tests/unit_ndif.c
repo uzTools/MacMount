@@ -495,6 +495,30 @@ void test_ndif_detect(void)
        shown (src/mm_text.c). */
     CHECK_EQ(strlen(mm_format_hint_text(info.refused)), 0);
 
+    /*
+     * A block map LONGER than detection's window, which is about 160
+     * chunks and an image of some 40 MB.  Not damage, and named as what
+     * it is: it used to say "its block map is damaged" about a good
+     * image.  Refused before it is read, so the map's bytes are filler.
+     */
+    {
+        static Rfork   big;
+        static uint8_t body[MM_SCRATCH_MIN + 52u];
+        static uint8_t zeroes[4096];
+        MemImage       dimg, rimg;
+        MMReader       dr, rr;
+        uint8_t        scratch2[MM_SCRATCH_MIN];
+
+        rfork_build(&big, 1, 0, body, (uint32_t)sizeof body);
+        dimg.data = zeroes; dimg.len = sizeof zeroes; dimg.reads = 0;
+        rimg.data = big.buf; rimg.len = big.len; rimg.reads = 0;
+        mem_reader(&dimg, &dr);
+        mem_reader(&rimg, &rr);
+        CHECK_EQ(mm_detect_forks(&dr, &rr, scratch2, sizeof scratch2,
+                                 &g_dw, &info), kMMErrUnsupported);
+        CHECK_EQ(info.refused, kMMFormatNDIFTooLong);
+    }
+
     /* A 'bcem' that is not a block map.  Named as an NDIF, because that
        is what the fork says it is, and a damaged one of a format we read
        is a different thing to say than "not a disk image". */

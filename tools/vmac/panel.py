@@ -1005,7 +1005,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
              fill_only=False, minrep_only=False, sheet_only=False,
              placed_only=False, in_folder=False, sheet_slot=0,
              logwrap_only=False, cycles=0, ring_probe=None,
-             ring_grab=None, expand_only=False,
+             ring_grab=None, expand_only=False, expand_in_memory=False,
              dblclick_only=False, finder_drag_only=False,
              desktop_only=False, ring_log=None, ram_hook=None,
              other_volume=False, refuse_with=None, select_all=False,
@@ -1787,8 +1787,16 @@ def sequence(mac, system, rows, write=False, unload_only=False,
               "still runs — what says the run fell short is the check after "
               "it, not this message." % cycles)
 
+    def expand_loaded():
+        """The archive LOADED and nothing more: a row saying
+        "Compressed: Mount expands it", no box, nothing mounted.  A load
+        only loads (decision 51, the maintainer's ruling of 2026-10-29),
+        so the offer is Mount's and comes next."""
+        mac.shot("loaded-compressed", settle=2.0)
+        mac.click(*MOUNT_BTN[system])
+
     def expand_offer():
-        """The refusal that offers a way out, and the button taken.
+        """The offer Mount puts up, and the button taken.
 
         The photograph is the point of the step: what the box has to say
         is that the archive is compressed, that MacMount can expand it,
@@ -1809,12 +1817,17 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         button.  Typing over it would be testing the emulator's keyboard
         rather than the panel.
         """
-        # THREE STATES ARE POSSIBLE HERE and one Return handles all of
-        # them.  On a machine with the memory the expansion has already
-        # happened in it and there is no box at all; on one without,
-        # there is first an alert saying WHY a file is being asked for,
-        # and then Standard File.  A Return takes whichever is up, and
-        # goes nowhere on a panel that has no default button.
+        # TWO PATHS, and the script has to know which.  On a machine with
+        # the memory the expansion has already happened and there is no
+        # box at all; on one without, there is first an alert saying WHY
+        # a file is being asked for, and then Standard File.  A Return
+        # used to be sent either way, on the grounds that it went nowhere
+        # with no box up — and since the panel took the keyboard it goes
+        # to Mount, which unmounted the volume the expansion had just put
+        # up.  So it is sent only where a box is.
+        if expand_in_memory:
+            mac.shot("in-memory", settle=1.5)
+            return
         mac.key("Return")
         mac.shot("save-as", settle=1.5)
         mac.key("Return")
@@ -1839,14 +1852,17 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         mac.shot("expanding-3", settle=20.0)
 
     def expand_done():
-        """The panel afterwards.
+        """The panel afterwards, with the volume UP: Mount expanded it
+        and mounted it in one press.
 
-        The row has REPOINTED: what is in the list is the image that was
-        written, not the archive that was picked, which is what makes it
-        an ordinary row.  And the mount has already happened, because an
-        expansion is not a thing to ask somebody for twice.
+        Into a file, the row has REPOINTED: what is in the list is the
+        image that was written, not the archive that was picked, which is
+        what makes it an ordinary row.  Into memory, the row is still the
+        archive's and says "Expanded in memory".
         """
         mac.shot("expanded", settle=6.0)
+        if expand_in_memory:
+            return              # no Desktop-file alert, and no Return
         # A read-only volume with no Desktop file on it makes the System 6
         # Finder say "please unlock the disk ... the desktop file couldn't
         # be created", and it is MODAL — nothing after it is clickable
@@ -1856,23 +1872,21 @@ def sequence(mac, system, rows, write=False, unload_only=False,
         # fixture's volume was built by hfsutils and has none.
         #
         # Return rather than a click at a measured point: OK is the
-        # default button, and a Return with no box up does nothing, where
-        # a click at the wrong place lands on the desktop and every click
-        # after it is aimed at the wrong window.
+        # default button, and a click at the wrong place lands on the
+        # desktop and every click after it is aimed at the wrong window.
+        #
+        # AND THE VOLUME GOES WITH THE BOX: a System 6 Finder that cannot
+        # write a Desktop file unmounts the volume when its alert is
+        # dismissed (MACOS-NOTES.md), so the row reads Mount afterwards
+        # and that is the Finder's doing.
         mac.key("Return")
         mac.shot("expanded-clear", settle=3.0)
-        # And mount it AGAIN, by hand, from the row the expansion left.
-        # The auto-mount happens inside the load, with a Standard File
-        # dialog and a progress dialog just disposed of behind it; this
-        # is the same file and the same row reached the ordinary way, so
-        # the two together say whether anything about the expansion's
-        # CONTEXT matters or only its output does.
-        mac.click(*MOUNT_BTN[system])
-        mac.shot("mounted-by-hand", settle=6.0)
-        mac.key("Return")
+        # NOT mounted again by hand: the button reads Unmount now, and a
+        # click on it is what took the volume down in every run of this
+        # script from the day Mount became where an expansion happens.
 
     def expand_fresh_visit():
-        """The same row, mounted in a VISIT OF ITS OWN.
+        """The same row, in a VISIT OF ITS OWN, still mounted.
 
         Under System 6 without MultiFinder the Control Panel is a desk
         accessory running inside the Finder, so the alert, the Standard
@@ -1883,25 +1897,18 @@ def sequence(mac, system, rows, write=False, unload_only=False,
 
         The row survives the panel being closed, which is decision 41,
         so there is nothing to reload: the list comes back with the
-        expanded image on it.
+        expanded image on it — shown MOUNTED where the volume is still up,
+        its volume matched back to it by number, which is what this shot
+        is for.  On System 6 the Finder has already put it away (above).
+        Nothing is clicked but the row, and no key is sent: Return is
+        Mount and Unmount now.
         """
         mac.click(*CLOSE_BOX[system])
         mac.shot("panel-closed-after-expand", settle=3.0)
         apple_menu()
         control_panel()
         mac.click(*row_click(system, 0))
-        mac.shot("row-selected-again", settle=1.5)
-        mac.click(*MOUNT_BTN[system])
-        mac.shot("mounted-fresh-visit", settle=8.0)
-        # THE THIRD ALERT, and the one that used to strand the run.  Every
-        # mount of an expanded image raises the Desktop-file alert
-        # described in expand_done, and it is modal: left up, it swallows
-        # the menu click that follows, so the machine never reached the
-        # shutdown screen and nothing could be read off the disk image
-        # afterwards — which is the only way to compare what the Macintosh
-        # WROTE against what the host writes.  A Return with no box up
-        # does nothing, exactly as in the two steps above.
-        mac.key("Return")
+        mac.shot("row-after-visit", settle=1.5)
 
     def desktop():
         # Close the Control Panel and look at the desktop: a mounted volume
@@ -2913,6 +2920,7 @@ def sequence(mac, system, rows, write=False, unload_only=False,
                 ("load", load),
                 ("drive", pick_drive),
                 ("pick", pick_file),
+                ("loaded", expand_loaded),
                 ("offer", expand_offer),
                 ("saveas", expand_saveas),
                 ("expanding", expand_watch),
@@ -5472,6 +5480,14 @@ def main():
                                    in_folder=args.in_folder,
                                    sheet_slot=sheet_slot,
                                    expand_only=args.expand,
+                                   # Where decision 51 sends it: memory
+                                   # on a System 7 machine with 4 MB, a
+                                   # file wherever the system heap is
+                                   # fixed at boot.
+                                   expand_in_memory=(
+                                       args.expand and args.mem == "4M"
+                                       and not args.system.startswith(
+                                           ("4", "6"))),
                                    logwrap_only=args.log_wrap,
                                    cycles=args.cycles,
                                    ring_probe=((lambda: ring_len(emu))

@@ -809,7 +809,8 @@ static MMStatus name_refusal(const MMReader *r, const MMExtentMap *map,
          * kMMFormatDARTBest apart, so a second copy of it would be a
          * fact in two places.
          */
-        info->compressedAt = base;
+        info->compressedAt    = base;
+        info->compressedBytes = avail;
         return kMMErrUnsupported;
     }
 
@@ -924,8 +925,13 @@ static MMStatus detect_ndif(const MMReader *rsrc, uint32_t rsrcAt,
         return kMMErrUnsupported;
     }
 
-    if (mapBytes > MM_SCRATCH_MIN
-        || rsrc->read(rsrc->ctx, mapAt, buf, mapBytes) != kMMOk) {
+    /* Longer than the window it is read through is a fact about this
+       program and not about the image, and is named as one. */
+    if (mapBytes > MM_SCRATCH_MIN) {
+        info->refused = kMMFormatNDIFTooLong;
+        return kMMErrUnsupported;
+    }
+    if (rsrc->read(rsrc->ctx, mapAt, buf, mapBytes) != kMMOk) {
         info->refused = kMMFormatNDIF;
         return kMMErrUnsupported;
     }
