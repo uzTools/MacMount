@@ -17,7 +17,7 @@ ENTRY(CdevStart)
 SECTIONS
 {
     /*
-     * MACSBUG NAMES, DISCARDED FROM THE CORE AND KEPT IN THE PANEL.
+     * MACSBUG NAMES, DISCARDED — ALL OF THEM, PANEL INCLUDED.
      *
      * Retro68 puts a MacsBug name after every function it compiles, so a
      * debugger can name it in a stack crawl.  They are INTERLEAVED with
@@ -25,19 +25,17 @@ SECTIONS
      * they cost margin rather than only size: every one of them between
      * two ends of a span is inside it.  6098 bytes across this build.
      *
-     * Discarding the lot took the margin from 283 to 2263 and the
-     * resource from 73966 to 69232.  Keeping the two objects below costs
-     * 354 of that and is worth it: **names are kept where a crash is
-     * diagnosed on the MACHINE and discarded where it is diagnosed on
-     * Linux.**  mm_cdev and fdrop are the panel's own code and the
-     * trap patches, which is where this program has actually crashed —
-     * the Finder-heap overrun took sixty milestones to find (decision
-     * 42) and the drag sender's Finders are still the tier that breaks
-     * first.  The core is exercised by host tests under the address
-     * sanitizer, where a MacsBug name is worth nothing.
+     * The panel's own two objects, mm_cdev and fdrop, used to keep
+     * theirs — 1.1 KB, kept because those are where this program has
+     * crashed on a machine.  What ended that was 6.0.8's MultiFinder at
+     * 512 KB: the panel loaded whole into the desk accessories' memory
+     * is what Standard File has to fit beside, and past 85888 bytes it
+     * does not — the machine stops (MACOS-NOTES.md).  The names
+     * were the cheapest kilobyte to give back.
      *
-     * The measured settlement: **1909 bytes of margin, 70172 of
-     * resource.**
+     * NOT LOST: `make names-variant` builds the panel with them, from a
+     * copy of this script with the EXCLUDE_FILE put back, for a crash
+     * that has to be read in a stack crawl on the machine.
      *
      * BEFORE the .text below, because an input section goes to the FIRST
      * output section in script order that matches it, and .text's
@@ -54,7 +52,7 @@ SECTIONS
      * crawl.  The rule below is unchanged and is what the panel still
      * goes by.
      */
-    /DISCARD/ : { *(EXCLUDE_FILE(*mm_cdev.o *fdrop.o) .text.*.macsbug) }
+    /DISCARD/ : { *(.text.*.macsbug) }
 
     . = CDEV_BASE;
 

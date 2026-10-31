@@ -585,7 +585,7 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
              * AT ONE SLOT TOO.  The last slot used to be taken without
              * asking, and on 6.0.8's MultiFinder at 512 KB that is what
              * took the last of the system heap: `open -32 1`, then the
-             * machine stopped, system error 41 (OPEN_ITEMS.md §2.42).  A
+             * machine stopped, system error 41 (MACOS-NOTES.md).  A
              * driver that leaves the system nothing has not opened, it
              * has broken the machine, and the panel's own refusal —
              * "The driver would not open" — is the answer to give.

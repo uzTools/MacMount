@@ -5572,3 +5572,25 @@ the colour icon's 256 bytes come from the application heap — 500 bytes
 off the deepest frames on a stack that is somebody else's (decision 42),
 suspected of this and cleared, and kept anyway.
 
+## M134 — room for the panel, and a ceiling so it stays
+
+§2.42 closed by making space, as the maintainer asked. The dragging
+panel's code resource is 72756 bytes, from 76154.
+
+Two cuts. MacsBug names, which the panel's own two objects kept and the
+core did not: 1154 bytes, discarded, with `make names-variant` building
+the panel that keeps them for a crash read on a machine. And the
+panel's sentences — 62 of them, 2.4 KB — out of the code and into a
+purgeable 'STR#' (4070). They are written once, in `mac/mm_strings.txt`;
+`tools/make_strings.py` makes the enum the code numbers them by and the
+resource Rez builds, so the two cannot disagree; `pstr`, `pcat_str` and
+`say_s` read the resource in place, and `pcatnum` takes its pieces by
+name. The core's sentences stay in code, where the host tests read them.
+The margin rose to 2094 on the way, the moved text having sat in the
+middle of the longest spans.
+
+And the line itself is now the build's: `CDEV_CODE_CEILING`, 75000 —
+the largest code measured opening Standard File on 6.0.8's MultiFinder
+at 512 KB — fails a panel that crosses it, the way `CDEV_MARGIN_FLOOR`
+holds the addressing margin. `MACOS-NOTES.md` has the platform fact.
+

@@ -8105,3 +8105,14 @@ machine goes on — the 2026-10-21 one-slot open does not reproduce.
 And the ordinary path on 6.0.8 at 1 MB with M133's panel: two images
 mounted, every row and button updated.
 
+**And closed, the same day.** MacsBug names discarded from the panel
+(1154 bytes; `make names-variant` keeps them) and its sentences moved
+into a purgeable 'STR#' (`mac/mm_strings.txt`): the dragging panel's
+code is **72756** bytes. On 6.0.8 under MultiFinder at 512 KB, Load
+puts up Standard File and the machine goes on; System 4.1 at 512 KB
+still answers `open -32 6`; and on 6.0.8 at 1 MB the expansion run's
+sentences — the row's "Compressed: Mount expands it", the offer in
+three pieces round a number, the "not enough memory" box with the Path
+line under it — read exactly as before, out of the resource. The build
+now refuses a panel whose code passes 75000 bytes (`CDEV_CODE_CEILING`).
+

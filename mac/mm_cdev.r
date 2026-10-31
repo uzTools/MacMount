@@ -708,3 +708,13 @@ resource 'vers' (1, purgeable) {
     0x00, 0x81, beta, 0x00, verUS, "0.8.1",
     "MacMount 0.8.1"
 };
+
+/*
+ * The panel's messages, as a purgeable 'STR#' (4070) read when a sentence
+ * is wanted — written in mac/mm_strings.txt and made by
+ * tools/make_strings.py into the build directory, with the enum mm_cdev.c
+ * numbers them by.  They used to be literals in the code resource, which
+ * is loaded whole for a visit; MACOS-NOTES.md says why that
+ * stopped being affordable.
+ */
+#include "mm_strings.r"

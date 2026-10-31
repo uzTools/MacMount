@@ -2537,16 +2537,41 @@ With the panel open in the DA Handler's layer and nothing loaded, the
 system zone at $1400 has 9156 bytes free, the largest block 8054 (2358
 and 1488 with the larger diagnostic panel). `.MacMount` is an 18418-byte
 block. Loading an image opens it. The diagnostic build's open fails with
--108, and the panel says so. The shipped build's open SUCCEEDS with one
-slot (`open -32 1`), and then the machine stops: an empty system-error
-box, `DSErrCode` 41, MemTop and ApplZone moved, and the system heap
-71152 bytes free afterwards. Which allocation took the room the Finder's
-layer needed has not been measured. Under MultiFinder 1.0 (4.2) and 6.0
+-108, and the panel says so. The 2026-10-21 build's open SUCCEEDED with
+one slot (`open -32 1`), and then the machine stopped: an empty
+system-error box, `DSErrCode` 41, MemTop and ApplZone moved, and the
+system heap 71152 bytes free afterwards. The last slot was taken without
+the reserve every other slot asks for; it asks now, and today's smaller
+driver refuses with -108 before reaching one slot anyway. Under MultiFinder 1.0 (4.2) and 6.0
 (6.0.2) at 512 KB the same open takes eight slots. VERIFIED.md's drag
 section has the runs.
 
 *How to repeat it:* the command above, then read the word at $0AF0 and
 walk the zone at $1400 in `ram-after-drop.bin`.
+
+### Under 6.0.8's MultiFinder at 512 KB, a cdev's code past about 75 KB leaves Standard File no room, and the machine stops
+
+*Found on:* System 6.0.8 under its own MultiFinder, Macintosh Plus
+emulated at 512 KB, `panel.py --system 6 --multifinder --mem 512K`,
+2026-10-31.
+
+The Control Panel runs in the DA Handler's layer, and a cdev's code
+resource is loaded whole into that layer's memory for the length of a
+visit. Standard File, put up from the panel, has to fit beside it. With
+the code at **74882 and 75028 bytes** it does; at **76154** the machine
+stops the moment Load is pressed — "The 'Finder' file on this startup
+disk is missing or damaged", before anything of ours has run past the
+click. It follows the SIZE and not the code: the same source opens it
+at 75028 and stops at 76154, and 500 bytes taken off the panel's
+deepest stack frames changed nothing. Found by bisecting the commits
+since 0.8.1, `VERIFIED.md` has the table.
+
+*What follows:* the build refuses a panel whose code passes
+`CDEV_CODE_CEILING` (75000, the Makefile). Sentences live in a
+purgeable 'STR#' rather than in the code (`mac/mm_strings.txt`), and
+MacsBug names are discarded from the panel too (`mac/cdev.ld`;
+`make names-variant` keeps them for a bench build). The plain panel,
+without the drag sender, is some 7 KB under any of this.
 
 ### Other things that only bite once
 

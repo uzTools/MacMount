@@ -54,6 +54,7 @@
 #include "mm_drvr.h"
 #include "mm_mac.h"
 #include "mm_expand.h"
+#include "mm_strings.h"    /* generated: tools/make_strings.py */
 #include "fdrop.h"
 
 /*
@@ -781,19 +782,49 @@ static void pcopy(unsigned char *dst, const unsigned char *src,
         dst[i] = src[i];
 }
 
-/* A number, with the words either side of it that nearly every caller
-   wants; null for none, which is not a "" literal (OPEN_ITEMS.md §2.32). */
-static void pcatnum(unsigned char *p, const char *pre, long v,
-                    const char *post)
+/*
+ * One of the panel's sentences, appended — out of its 'STR#', where
+ * mac/mm_strings.txt puts them, rather than out of this code resource.
+ *
+ * WHY NOT LITERALS: the code is loaded whole for the length of a visit,
+ * and on 6.0.8's MultiFinder at 512 KB that is what Standard File has to
+ * fit beside (MACOS-NOTES.md).  The resource is purgeable, so it is
+ * read when a sentence is wanted and given back when memory is.  Nothing
+ * between finding the string and copying it can move memory, so the
+ * handle is read in place.  A resource that will not load appends
+ * nothing — the box still comes up, with the path under it.
+ */
+static void pcat_str(unsigned char *p, short which)
+{
+    Handle               h = GetResource('STR#', kMMStrings);
+    const unsigned char *q;
+
+    if (h == 0 || *h == 0 || which <= 0
+        || which > (((const unsigned char *)*h)[0] << 8
+                    | ((const unsigned char *)*h)[1]))
+        return;
+    q = (const unsigned char *)*h + 2;
+    while (--which > 0)
+        q += 1 + q[0];
+    pcatp(p, q);
+}
+
+static void pstr(unsigned char *p, short which)
+{
+    p[0] = 0;
+    pcat_str(p, which);
+}
+
+/* A number, with the sentence pieces either side of it that nearly every
+   caller wants; kSNone for none. */
+static void pcatnum(unsigned char *p, short pre, long v, short post)
 {
     Str255 num;
 
-    if (pre != 0)
-        pcat(p, pre);
+    pcat_str(p, pre);
     NumToString(v, num);
     pcatp(p, num);
-    if (post != 0)
-        pcat(p, post);
+    pcat_str(p, post);
 }
 
 /*
@@ -879,8 +910,9 @@ static Boolean item_set(DialogPtr dlg, short base, short which, short field,
         /*
          * COMPARED WHERE IT IS, and never copied out: a Str255 here was
          * 256 bytes on a stack that is somebody else's, under refresh's
-         * own 730 (decision 42).  It was suspected of §2.42 and cleared
-         * — that was the panel's size — but the rule stands on its own.
+         * own 730 (decision 42).  It was suspected of the MultiFinder
+         * stop at 512 KB and cleared — that was the panel's size — but
+         * the rule stands on its own.
          * A control's title is a Pascal string in its record; a static
          * text item's handle holds the characters with no length byte,
          * and its size is the length.  Nothing between here and the
@@ -1093,7 +1125,7 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
      * that has already said what is on it.
      */
     if (pan->cap.tracks[0] != '\0') {
-        pcat(out, "Tracks: ");
+        pcat_str(out, kSTracks);
         pcat(out, pan->cap.tracks);
         return;
     }
@@ -1105,7 +1137,7 @@ static void describe_tracks(MMPanel *pan, unsigned char *out)
         && info->container != kMMContainerRaw2448)
         return;
 
-    pcat(out, "Tracks: ");
+    pcat_str(out, kSTracks);
     pcat(out, mm_cue_state_text(pan->cap.cueState));
 }
 
@@ -1150,13 +1182,13 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
          * no image would work.
          */
         if (pan->cap.hostRefusal == kMMHostHFSPlus)
-            pcat(out, "Not enough memory for that disk's catalog.");
+            pcat_str(out, kSNotEnoughMemoryFor);
         else if (pan->cap.hostRefusal == kMMHostVolume)
-            pcat(out, "Cannot read that disk's directory.");
+            pcat_str(out, kSCannotReadThatDisk);
         else if (pan->cap.hostRefusal == kMMHostCatalog)
-            pcat(out, "That disk does not list the image file.");
+            pcat_str(out, kSThatDiskDoesNot);
         else if (pan->cap.hostRefusal == kMMHostNoDriver)
-            pcat(out, "That volume has no disk driver.");
+            pcat_str(out, kSThatVolumeHasNo);
         else if (info->refused != kMMFormatUnknown)
             pcat(out, mm_format_text(info->refused));
         else
@@ -1181,7 +1213,7 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
      * audio, 74:12"), so the size is all that is wanted beside it.
      */
     if (info->audioDisc) {
-        pcat(out, "Audio CD, ");
+        pcat_str(out, kSAudioCd);
         pcatsize(out, pan->cap.composed.totalBytes);
         return;
     }
@@ -1204,7 +1236,7 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
      * panel holds only the first of them open (OPEN_ITEMS.md part 1).
      */
     if (info->ndifSeg.count > 1) {
-        pcatnum(out, ", ", (long)info->ndifSeg.count, " segments");
+        pcatnum(out, kSCommaSpace, (long)info->ndifSeg.count, kSSegments);
     }
 
     /*
@@ -1216,7 +1248,7 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
      * plainly not big enough to hold what it claims.
      */
     if (pan->cap.spanned > 1) {
-        pcatnum(out, ", ", (long)pan->cap.spanned, " track files");
+        pcatnum(out, kSCommaSpace, (long)pan->cap.spanned, kSTrackFiles);
     }
 
     /*
@@ -1230,11 +1262,11 @@ static void describe_image(MMPanel *pan, MMStatus status, unsigned char *out)
      * is spent out of one map whatever the bytes arrived in.
      */
     if (pan->cap.host.count > 1) {
-        pcatnum(out, ", ", (long)pan->cap.host.count, " pieces");
+        pcatnum(out, kSCommaSpace, (long)pan->cap.host.count, kSPieces);
     }
     if (info->hasPartitionMap) {
-        pcatnum(out, ", partition ", (long)info->partIndex + 1, " of ");
-        pcatnum(out, 0, (long)info->partCount, 0);
+        pcatnum(out, kSPartition, (long)info->partIndex + 1, kSOf);
+        pcatnum(out, kSNone, (long)info->partCount, kSNone);
     }
 }
 
@@ -1308,7 +1340,8 @@ static void describe_row_text(MMPanel *pan, MMStatus status, MMRow *r)
  * passes when the ring had nothing to show: an empty field in the taller
  * box says "there is something here" about nothing.
  */
-#define MM_PATH_K "2"
+/* kSPath says "2K buffer": a different MM_DRVR_BOUNCE_BYTES fails here
+   rather than leaving the sentence wrong (mac/mm_strings.txt). */
 typedef char mm_path_k_check[(MM_DRVR_BOUNCE_BYTES / 1024 == 2) ? 1 : -1];
 
 static void say_alert(const unsigned char *message,
@@ -1324,8 +1357,7 @@ static void say_alert(const unsigned char *message,
      */
     unsigned char none = 0;
 
-    pset(path, "Path: extents + Device Manager, " MM_PATH_K "K buffer, "
-               "async");
+    pstr(path, kSPath);
     if (log != 0)
         alert = kMMSayLogAlert;
     else
@@ -1541,7 +1573,7 @@ static Boolean driver_log(MMPanel *pan, unsigned char *out)
     if (lines == 0)
         return false;
 
-    pset(out, "Driver: ");
+    pstr(out, kSDriver);
     for (i = from; i < (uint32_t)got; i++) {
         if (buf[i] == '\n') {
             /* The last event ends with one too, and a trailing "; " would
@@ -1557,11 +1589,11 @@ static Boolean driver_log(MMPanel *pan, unsigned char *out)
 
 
 
-static void say_c(MMPanel *pan, const char *message)
+static void say_s(MMPanel *pan, short message)
 {
     Str255 s;
 
-    pset(s, message);
+    pstr(s, message);
     say(pan, s);
 }
 
@@ -2324,7 +2356,7 @@ static Boolean draw_row(MMPanel *pan, DialogPtr dlg, short base, short slot)
                 pcatp(s, volName);
         }
         if (s[0] == 0)
-            pcat(s, "(volume)");
+            pcat_str(s, kSVolumeInParens);
     } else {
         /*
          * THE FILE BEING USED, and only that one.
@@ -2743,15 +2775,13 @@ static void report_lock(MMPanel *pan, const MMRow *r)
         return;                         /* locked, which is what loading is */
 
     if (r->fileLocked < 0) {
-        say_c(pan, "The image is loaded, but the system would not say "
-                   "whether the file is locked.");
+        say_s(pan, kSTheImageIsLoaded);
         return;
     }
     if (r->lockErr != noErr) {
         s[0] = 0;
-        pcatnum(s, "The image is loaded, but the file could not be locked: "
-                   "error ", (long)r->lockErr,
-                ". Lock it yourself in the Finder's Get Info.");
+        pcatnum(s, kSCouldNotBeLocked, (long)r->lockErr,
+                kSLockItYourselfIn);
         say(pan, s);
     }
 }
@@ -3366,9 +3396,9 @@ static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
          * Mount is what expands it.
          */
         if (volumeBytes == 0) {
-            pset(full, "Compressed: Mount expands it");
+            pstr(full, kSCompressedMountExpandsIt);
         } else {
-            pset(full, "Expanded in memory, ");
+            pstr(full, kSExpandedInMemory);
             pcatsize(full, volumeBytes);
         }
         split_line(full, pan->rowWidth, r->typeText, tail);
@@ -3501,8 +3531,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     else
         image = (MMImageExpand *)mem;
     if (mem == 0) {
-        say_c(pan, "Not enough memory to expand this image. "
-                   "Close some windows and try again.");
+        say_s(pan, kSNotEnoughMemoryTo);
         return false;
     }
 
@@ -3522,12 +3551,12 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
         if (st != kMMOk) {
             DisposePtr((Ptr)image);
             /* Said in the refusal's own box, not in one of this one's. */
-            pset(pan->expandWhy,
+            pstr(pan->expandWhy,
                  st == kMMErrFragmented
-                   ? "That image is in too many pieces to expand."
+                   ? kSThatImageIsIn
                  : st == kMMErrUnsupported
-                   ? "It is compressed with a method MacMount does not have."
-                   : "Its block map could not be read.");
+                   ? kSItIsCompressedWith
+                   : kSItsBlockMapCould);
             return false;
         }
         volumeBytes = image->volumeBytes;
@@ -3553,7 +3582,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
             if (mm_mac_image_probe(image, &pan->work, &inner) != kMMOk
                 && inner.refused != kMMFormatUnknown) {
                 DisposePtr((Ptr)image);
-                pset(pan->expandWhy, "Inside it: ");
+                pstr(pan->expandWhy, kSInsideIt);
                 pcat(pan->expandWhy, mm_format_text(inner.refused));
                 pstop(pan->expandWhy);
                 return false;
@@ -3578,14 +3607,11 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
      * under System 6, used with a directory of zero — the same pair
      * do_load passes to load_file, and for the same reason.
      */
-    pset(msg, isDart ? "This DART archive is compressed"
-                     : "This disk image is compressed");
-    pcat(msg, ", so the volume's bytes are not in the file. MacMount can "
-              "expand it into a disk image and mount that. The image will "
-              "be ");
+    pstr(msg, isDart ? kSThisDartArchiveIs
+                     : kSThisDiskImageIs);
+    pcat_str(msg, kSSoTheVolumeS);
     pcatsize(msg, volumeBytes);
-    pcat(msg, ". It is held in memory if there is room, and saved to a "
-              "disk if not.");
+    pcat_str(msg, kSItIsHeldIn);
 
     GetPort(&save);
     ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
@@ -3614,8 +3640,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
          * "save this" out of nowhere reads as a choice they were meant
          * to have made.
          */
-        say_c(pan, "There is not enough memory to hold the expanded "
-                   "image, so it has to be saved on a disk first.");
+        say_s(pan, kSThereIsNotEnough);
         suggest_name(suggested, pan->cap.name);
         where.h = 60;
         where.v = 80;
@@ -3643,10 +3668,9 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     if (st != kMMOk) {
         (void)mm_mac_expand_end(&job, 0);
         DisposePtr(mem);
-        say_c(pan, st == kMMErrNoSpace
-                   ? "There is not enough room on that disk for the "
-                     "expanded image."
-                   : "The expanded image could not be created.");
+        say_s(pan, st == kMMErrNoSpace
+                   ? kSNoRoomOnThatDisk
+                   : kSTheExpandedImageCould);
         return false;
     }
 
@@ -3654,7 +3678,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
     if (dlg != 0) {
         GetPort(&save);
         SetPort((GrafPtr)dlg);
-        pset(msg, "Expanding ");
+        pstr(msg, kSExpanding);
         pcatp(msg, pan->cap.name);
         pcat(msg, "\xC9");                        /* an ellipsis        */
         ParamText(msg, (ConstStr255Param)"\p", (ConstStr255Param)"\p",
@@ -3707,8 +3731,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
          * cancellation is not an error and does not get a box.
          */
         if (st != kMMErrParam)
-            say_c(pan, "The image could not be expanded. "
-                       "Nothing was left on the disk.");
+            say_s(pan, kSTheImageCouldNot);
         return false;
     }
 
@@ -3737,7 +3760,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
         if (err != noErr) {
             mm_mac_expand_free_ram(job.ram);
             msg[0] = 0;
-            pcatnum(msg, "The driver would not open: error ", (long)err, 0);
+            pcatnum(msg, kSTheDriverWouldNot, (long)err, kSNone);
             say(pan, msg);
             return false;
         }
@@ -3754,7 +3777,7 @@ static Boolean offer_expand(MMPanel *pan, MMRow *row)
              * the mount is what would have owned it from here on.
              */
             mm_mac_expand_free_ram(job.ram);
-            say_c(pan, "The expanded image could not be mounted.");
+            say_s(pan, kSExpandedNotMounted);
             return false;
         }
         r->driveNum = drive;
@@ -3889,7 +3912,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          */
         pstop(image);
         if (!pan->gather)
-            pcat(image, " Nothing was loaded.");
+            pcat_str(image, kSNothingWasLoaded);
         /*
          * And the way out, for the one format that has one.  A DART
          * archive is refused for being compressed, which without this
@@ -3939,8 +3962,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
         mm_mac_capture_close(&pan->cap);
         pan->sel = (short)(r - pan->row);
         if (!quiet && !pan->gather)
-            say_c(pan, "That image is already loaded. "
-                       "Its row is selected.");
+            say_s(pan, kSThatImageIsAlready);
         return true;
     }
 
@@ -4161,7 +4183,7 @@ static void do_mount(MMPanel *pan, short index)
     err = mm_mac_open_driver(&pan->drvrRef);
     if (err != noErr) {
         s[0] = 0;
-        pcatnum(s, "The driver would not open: error ", (long)err, 0);
+        pcatnum(s, kSTheDriverWouldNot, (long)err, kSNone);
         say(pan, s);
         return;
     }
@@ -4210,7 +4232,7 @@ static void do_mount(MMPanel *pan, short index)
          * row stays; what changed is outside the panel.
          */
         pstop(image);
-        pcat(image, " The image cannot be mounted now.");
+        pcat_str(image, kSTheImageCannotBe);
         say(pan, image);
         return;
     }
@@ -4287,15 +4309,14 @@ static void do_mount(MMPanel *pan, short index)
              * click — something that is not this panel putting a volume
              * up.  Rare, and not impossible, which is why it stays.
              */
-            pset(s, "Cannot mount any more images. Unmount one first and "
-                    "try again.");
+            pstr(s, kSCannotMountAnyMore);
         } else {
             const char *hint =
                 (err == noMacDskErr || err == extFSErr)
                 ? mm_mount_hint_text(pan->cap.info.fs) : "";
 
             s[0] = 0;
-            pcatnum(s, "The system refused: error ", (long)err, 0);
+            pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
             if (hint[0] != '\0') {
                 pcat(s, ". ");
                 pcat(s, hint);
@@ -4363,7 +4384,7 @@ static void do_mount(MMPanel *pan, short index)
         if (volErr == noErr)
             volLocked = (Boolean)((hp.volumeParam.ioVAtrb & 0x8080) != 0);
         else
-            pset(volName, "The volume");
+            pstr(volName, kSTheVolume);
 
         /*
          * THE QUESTION CAN GO UNANSWERED, and that is not the same as
@@ -4387,24 +4408,22 @@ static void do_mount(MMPanel *pan, short index)
         if (volErr != noErr) {
             s[0] = 0;
             pcatp(s, volName);
-            pcatnum(s, " is mounted, but the system would not say whether "
-                       "it is locked: error ", (long)volErr, ".");
+            pcatnum(s, kSIsMountedButThe, (long)volErr, kSFullStop);
             say(pan, s);
         }
         else if (!volLocked) {
             s[0] = 0;
             pcatp(s, volName);
-            pcatnum(s, " mounted on drive ", (long)drive,
-                    " WRITABLE, which this version never asks for.");
+            pcatnum(s, kSMountedOnDrive, (long)drive,
+                    kSWritableWhichThisVersion);
             say(pan, s);
         }
         else if (pan->cap.info.nameTruncated) {
-            pset(s, "The volume is on the desktop as \"");
+            pstr(s, kSTheVolumeIsOn);
             pcatp(s, volName);
-            pcat(s, "\". Its full name is \"");
+            pcat_str(s, kSItsFullNameIs);
             pcat(s, pan->cap.info.volName);
-            pcat(s, "\" \xD0 too long for a volume name, so two images "
-                    "can show the same one.");
+            pcat_str(s, kSTooLongForAName);
             say(pan, s);
         }
     }
@@ -4444,11 +4463,10 @@ static void do_unmount(MMPanel *pan, short index)
              * decision 18 meeting.  Saying so is the difference between
              * a refusal and a dead end.
              */
-            pset(s, "A file on the volume is still open. Dragging the "
-                    "volume to the Trash unmounts it.");
+            pstr(s, kSAFileOnThe);
         } else {
             s[0] = 0;
-            pcatnum(s, "The system refused: error ", (long)err, 0);
+            pcatnum(s, kSTheSystemRefusedError, (long)err, kSNone);
         }
         say(pan, s);
         return;
@@ -4686,8 +4704,8 @@ static Boolean reconcile(MMPanel *pan)
                          * nameless row this replaces could offer.
                          */
                         if (!describe_row(pan, r)) {
-                            pset(r->typeText,
-                                 "Mounted; the image cannot be read now.");
+                            pstr(r->typeText,
+                                 kSMountedTheImageCannot);
                             fit_line(r->typeText, pan->rowWidth);
                         }
                         save_loaded(pan);
@@ -4709,7 +4727,7 @@ static Boolean reconcile(MMPanel *pan)
             if (r == 0)
                 continue;               /* full: it is still on the desktop */
             r->adopted  = true;
-            pset(r->typeText, "Mounted before this visit.");
+            pstr(r->typeText, kSMountedBeforeThisVisit);
         }
         r->driveNum = drives[d];
         r->volRef   = vol;
@@ -5150,15 +5168,12 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                 short  left;
 
                 left = (short)(1 + fdrop_forget_drops((WindowPtr)dlg));
-                pset(msg, "The list is full, so ");
+                pstr(msg, kSTheListIsFull);
                 if (left == 1)
-                    pcat(msg, "one of the items dropped was not "
-                              "loaded. Unload an image and drag it "
-                              "again.");
+                    pcat_str(msg, kSOneOfTheItems);
                 else {
-                    pcatnum(msg, 0, (long)left,
-                            " of the items dropped were not loaded. "
-                            "Unload images and drag them again.");
+                    pcatnum(msg, kSNone, (long)left,
+                            kSOfTheItemsDropped);
                 }
                 say(pan, msg);
                 break;
@@ -5186,19 +5201,15 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
                     if (found < 0) {
                         pset(msg, "\xD2");             /* a left quote  */
                         pcatp(msg, dropName);
-                        pcat(msg, "\xD3 did not all fit: the list is "
-                                  "full. Unload images and drag it "
-                                  "again.");
+                        pcat_str(msg, kSDidNotAllFit);
                         say(pan, msg);
                         (void)fdrop_forget_drops((WindowPtr)dlg);
                         break;
                     }
                     if (pan->gatherBad == 0)
-                        pset(pan->gatherWhy,
-                             kind == 2 ? "It is a disk, not a disk image."
-                                       : "It is a folder holding no "
-                                         "disk image the panel can "
-                                         "load.");
+                        pstr(pan->gatherWhy,
+                             kind == 2 ? kSItIsADisk
+                                       : kSItIsAFolder);
                     gather_refused(pan, dropName);
                     continue;
                 }
@@ -5218,17 +5229,16 @@ static void cdev_idle(MMPanel *pan, DialogPtr dlg, short numItems)
 
             if (pan->gatherBad == 1) {
                 /* "<name> was not loaded. <why>", built in the names */
-                pcat(pan->gatherNames, " was not loaded. ");
+                pcat_str(pan->gatherNames, kSWasNotLoaded);
                 pcatp(pan->gatherNames, pan->gatherWhy);
                 msg = pan->gatherNames;
             } else {
                 msg[0] = 0;
-                pcatnum(msg, 0, (long)pan->gatherBad,
-                        " of the items dropped were not loaded: ");
+                pcatnum(msg, kSNone, (long)pan->gatherBad,
+                        kSOfTheDroppedNamed);
                 pcatp(msg, pan->gatherNames);
-                pcat(msg, pan->gatherMore ? " and others." : ".");
-                pcat(msg, " Drag one onto the panel by itself to see "
-                          "why.");
+                pcat_str(msg, pan->gatherMore ? kSAndOthers : kSFullStop);
+                pcat_str(msg, kSDragOneOntoThe);
             }
             say(pan, msg);
         }

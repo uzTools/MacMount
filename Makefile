@@ -240,7 +240,16 @@ $(M68K_BUILD)/core_complete.elf: $(CORE_ABS_OBJ) driver/drvr.ld
 # exemption is stated where it applies.
 LOWMEM_WARN = $(M68K_WARN) -Wno-array-bounds
 MAC_WARN = $(LOWMEM_WARN)
-MAC_INC  = $(INC) -Idriver -Imac -Idragdrop
+MAC_INC  = $(INC) -Idriver -Imac -Idragdrop -I$(M68K_BUILD)
+
+# The panel's messages: mac/mm_strings.txt is where they are written, and
+# this makes the enum mm_cdev.c numbers them by and the 'STR#' Rez puts
+# them in (MACOS-NOTES.md, "a cdev's code past about 75 KB", is why
+# they left the code).
+$(M68K_BUILD)/mm_strings.h $(M68K_BUILD)/mm_strings.r: mac/mm_strings.txt \
+                                                    tools/make_strings.py
+	@mkdir -p $(M68K_BUILD)
+	python3 tools/make_strings.py mac/mm_strings.txt $(M68K_BUILD)
 
 # The drag library (dragdrop/README.md), and everything its two halves
 # are built from: its own header, and the configuration MacMount hands it.
@@ -275,7 +284,7 @@ $(M68K_BUILD)/mac_defs.stamp: force | $(M68K_BUILD)
 	    || echo '$(MAC_DEFS)' > $@
 
 $(M68K_BUILD)/mm_cdev.o: mac/mm_cdev.c mac/mm_mac.h $(DRAG_HDR) \
-                         mac/mm_icons.h \
+                         mac/mm_icons.h $(M68K_BUILD)/mm_strings.h \
                          driver/mm_drvr.h \
                          $(CORE_HDR) $(M68K_BUILD)/mac_defs.stamp \
                          | $(M68K_BUILD)
@@ -322,10 +331,15 @@ CDEV_OBJ = $(M68K_BUILD)/mm_cdev_entry.o $(M68K_BUILD)/mm_cdev.o \
            $(M68K_BUILD)/fdrop.o $(M68K_BUILD)/fdrop_asm.o \
            $(M68K_BUILD)/mm_mac.o $(M68K_BUILD)/mm_expand.o $(CDEV_CORE_OBJ)
 
-$(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
-	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0 --gc-sections \
+# The panel's link script.  `make names-variant` swaps in a copy that
+# keeps MacsBug names in the panel's own code, for a crash read on a
+# machine; every other build discards them all (mac/cdev.ld).
+CDEV_LD ?= mac/cdev.ld
+
+$(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) $(CDEV_LD)
+	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0 --gc-sections \
 	    $(CDEV_OBJ) -o $(M68K_BUILD)/cdev_at_0.elf
-	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0x40000 --gc-sections \
+	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0x40000 --gc-sections \
 	    $(CDEV_OBJ) -o $(M68K_BUILD)/cdev_at_40000.elf
 	$(M68K_OC) -O binary $(M68K_BUILD)/cdev_at_0.elf $@
 	$(M68K_OC) -O binary $(M68K_BUILD)/cdev_at_40000.elf \
@@ -335,6 +349,14 @@ $(M68K_BUILD)/MacMount.cdev: $(CDEV_OBJ) mac/cdev.ld
 	python3 tools/check_driver.py --code-resource $(M68K_BUILD)/cdev_at_0.elf
 	python3 tools/check_margin.py $(M68K_BUILD)/cdev_at_0.elf \
 	    --min $(CDEV_MARGIN_FLOOR)
+	@size=$$(wc -c < $@); \
+	if [ $$size -gt $(CDEV_CODE_CEILING) ]; then \
+	    echo "FAIL: the panel's code is $$size bytes, over" \
+	         "CDEV_CODE_CEILING ($(CDEV_CODE_CEILING)): past this 6.0.8's" \
+	         "MultiFinder at 512 KB stops at Load (MACOS-NOTES.md)." \
+	         "Make room before adding." >&2; exit 1; \
+	else echo "check_size: the panel's code is $$size bytes," \
+	          "$$(( $(CDEV_CODE_CEILING) - size )) under the ceiling"; fi
 
 m68k: $(M68K_BUILD)/MacMount.drvr $(M68K_BUILD)/MMDefer.drvr \
       $(M68K_BUILD)/core_complete.elf \
@@ -377,9 +399,10 @@ macapp: m68k
 # Rez runs in build/m68k because $$read resolves relative to where Rez
 # runs, and both binaries it reads are there.
 $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
-                            $(M68K_BUILD)/MacMount.drvr
+                            $(M68K_BUILD)/MacMount.drvr \
+                            $(M68K_BUILD)/mm_strings.r
 	cd $(M68K_BUILD) && $(RETRO68)/bin/Rez \
-	    -I$(RETRO68)/RIncludes \
+	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
 	    $(CURDIR)/mac/mm_cdev.r -o MacMount.bin -t cdev -c MMnt
 	# And the two header fields Rez leaves wrong: the bundle bit, without
 	# which the Finder never reads the BNDL that is already there, and the
@@ -414,6 +437,18 @@ $(M68K_BUILD)/MacMount.bin: mac/mm_cdev.r $(M68K_BUILD)/MacMount.cdev \
 # the fix; Sec 2.32 says what is.
 CDEV_MARGIN_FLOOR = 512
 
+# THE PANEL'S CODE HAS A CEILING, and it is a measurement rather than a
+# preference.  The code resource is loaded whole for a visit, and under
+# 6.0.8's MultiFinder at 512 KB it is what Standard File has to fit
+# beside in the desk accessories' memory: 74882 and 75028 bytes measured
+# opening it, 76154 stopping the machine at Load ("the Finder file is
+# missing or damaged").  So the build refuses to cross the largest size
+# known good, and a feature that needs more makes room first — the way
+# CDEV_MARGIN_FLOOR holds the addressing margin.  Measured on the panel
+# WITH the drag sender, the larger of the two.  MACOS-NOTES.md has the
+# fact and VERIFIED.md the runs.
+CDEV_CODE_CEILING = 75000
+
 NODRAG = $(M68K_BUILD)/nodrag
 
 $(NODRAG)/fdrop.o: dragdrop/fdrop.c $(DRAG_HDR) \
@@ -438,10 +473,10 @@ NODRAG_OBJ = $(patsubst $(M68K_BUILD)/fdrop.o,$(NODRAG)/fdrop.o,\
              $(patsubst $(M68K_BUILD)/fdrop_asm.o,$(NODRAG)/fdrop_asm.o,\
              $(CDEV_OBJ)))
 
-$(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) mac/cdev.ld
-	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0 --gc-sections \
+$(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) $(CDEV_LD)
+	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0 --gc-sections \
 	    $(NODRAG_OBJ) -o $(NODRAG)/cdev_at_0.elf
-	$(M68K_LD) -T mac/cdev.ld --defsym CDEV_BASE=0x40000 --gc-sections \
+	$(M68K_LD) -T $(CDEV_LD) --defsym CDEV_BASE=0x40000 --gc-sections \
 	    $(NODRAG_OBJ) -o $(NODRAG)/cdev_at_40000.elf
 	$(M68K_OC) -O binary $(NODRAG)/cdev_at_0.elf $@
 	$(M68K_OC) -O binary $(NODRAG)/cdev_at_40000.elf $(NODRAG)/moved.bin
@@ -464,11 +499,12 @@ $(M68K_BUILD)/MacMount-nodrag.cdev: $(NODRAG_OBJ) mac/cdev.ld
 # panel's name, and nothing failed.
 $(M68K_BUILD)/MacMount-nodrag.bin: mac/mm_cdev.r \
                                    $(M68K_BUILD)/MacMount-nodrag.cdev \
-                                   $(M68K_BUILD)/MacMount.drvr
+                                   $(M68K_BUILD)/MacMount.drvr \
+                                   $(M68K_BUILD)/mm_strings.r
 	cp $(M68K_BUILD)/MacMount-nodrag.cdev $(NODRAG)/MacMount.cdev
 	cp $(M68K_BUILD)/MacMount.drvr $(NODRAG)/MacMount.drvr
 	cd $(NODRAG) && $(RETRO68)/bin/Rez \
-	    -I$(RETRO68)/RIncludes \
+	    -I$(RETRO68)/RIncludes -I$(CURDIR)/$(M68K_BUILD) \
 	    $(CURDIR)/mac/mm_cdev.r -o $(abspath $@) -t cdev -c MMnt
 	# The plain panel, and the plain name: this is the one published as
 	# MacMount.bin and the one a user who reads nothing ends up with.
@@ -528,6 +564,24 @@ trace-variant:
 	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-trace.bin \
 	    --name "MacMount trace"
 	@echo "    $(M68K_BUILD)/MacMount-trace.bin -- decodes to 'MacMount trace'"
+	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
+
+.PHONY: names-variant
+# The panel with MacsBug names kept in its own code (mm_cdev, fdrop), for
+# a crash to be read in a stack crawl on the machine.  1.1 KB bigger,
+# which is exactly what it cost 6.0.8's MultiFinder at 512 KB its
+# Standard File (MACOS-NOTES.md) — so a bench build.
+names-variant:
+	$(MAKE) clean-m68k
+	mkdir -p $(M68K_BUILD)
+	sed 's|/DISCARD/ : { \*(.text.\*.macsbug) }|/DISCARD/ : { *(EXCLUDE_FILE(*mm_cdev.o *fdrop.o) .text.*.macsbug) }|' \
+	    mac/cdev.ld > $(M68K_BUILD)/cdev-names.ld
+	grep -q EXCLUDE_FILE $(M68K_BUILD)/cdev-names.ld
+	$(MAKE) cdev CDEV_LD=$(M68K_BUILD)/cdev-names.ld
+	cp $(M68K_BUILD)/MacMount.bin $(M68K_BUILD)/MacMount-names.bin
+	python3 tools/fix_macbinary.py $(M68K_BUILD)/MacMount-names.bin \
+	    --name "MacMount names"
+	@echo "    $(M68K_BUILD)/MacMount-names.bin -- decodes to 'MacMount names'"
 	@echo "    THIS IS A BENCH BUILD.  Do not put it in dist/."
 
 .PHONY: eject-variant2
