@@ -7973,3 +7973,29 @@ Trash WITHOUT that sentence, with `Eject Disk` live and doing nothing:
 Apple's driver describes its drive in a way neither of ours has been.
 
 **A floppy inserted with a volume up** read normally (§2.39).
+
+### M129's thinning, on the emulators (2026-10-31)
+
+`5f893f7`'s binaries — panel 75820 bytes, `.MacMount` 7820 — run in
+Mini vMac before any physical machine has seen them.
+
+| tier | run | result |
+|---|---|---|
+| System 4.1, 512 KB | ordinary | **5 slots** at Open, unchanged by 94 bytes of `DRVR`; two images loaded and mounted |
+| System 6.0.8, 1 MB | ordinary | 8 slots; two mounted, shaded, `Test Volume` window open |
+| System 6.0.8, 1 MB | `--expand`, `dart_800k_fast.dart` | no room in memory, saved to a file, the file mounted |
+| System 7.0.1, 4 MB | `--expand`, `dart_800k_fast.dart` | "Expanded in memory, 800K", mounted, **Locked ticked** |
+| System 6.0.8, 1 MB | `--desk-refuse folder --folder-images` | three images loaded, one from the inner folder, no box |
+
+**The tick on the compressed row is the fix showing.** The previous
+build, run the same way, leaves that box empty although the load has
+just locked the archive.
+
+**`--expand` is behind the panel**: its script still expects the offer
+at load and a Save As before the thermometer, which decision 51's
+"a load only loads" moved to Mount. It photographs the right things in
+the wrong order and, on System 7, ends with exit 1; read the shots, not
+the status. And `dart_800k.dart` — the LZH fixture — is "could not be
+expanded" in this build and in `c6f18f8` alike, so that is not this
+work's; the two real LZH DARTs are the ones `test_dart_expand_lzh`
+pins.
