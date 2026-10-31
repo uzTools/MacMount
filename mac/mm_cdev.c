@@ -3326,7 +3326,8 @@ static MMRow *ram_row(MMPanel *pan, MMRow *r, short vRefNum, long dirID,
  * a different file with it.
  */
 static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
-                            unsigned char *name, Boolean *inRam, MMRow *row)
+                            unsigned char *name, Boolean *inRam, MMRow *row,
+                            Boolean checkOnly)
 {
     MMDartHeader   hdr;
     MMReader       rd;
@@ -3350,9 +3351,13 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
     Boolean        kept = false;
 
     *inRam = false;
+    /*
+     * No "is the list full" here any more: this works on a row that is
+     * already in the list.  It used to add one, and the check it kept
+     * made Mount do nothing at all on a full list — a 24-image folder on
+     * the LC475, and a compressed row that would not expand.
+     */
     pan->expandWhy[0] = 0;
-    if (pan->nRows >= MM_PANEL_MAX_IMAGES)
-        return false;
 
     mm_mac_reader(&pan->cap, &rd);
 
@@ -3457,6 +3462,18 @@ static Boolean offer_expand(MMPanel *pan, short *vRefNum, long *dirID,
                 return false;
             }
         }
+    }
+
+    /*
+     * At LOAD, only this far: whether the image CAN be expanded, so that
+     * a row saying "Mount expands it" is never a row Mount cannot
+     * expand — a Disk Copy 6 image in a codec this program has not got
+     * was one, on the LC475.  The chunk table and the volume inside are
+     * read; nothing is offered, written or mounted.
+     */
+    if (checkOnly) {
+        DisposePtr(dart ? (Ptr)dart : (Ptr)image);
+        return true;
     }
 
     /*
@@ -3752,6 +3769,7 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
      * would have to re-expand a floppy every time it was touched.
      */
     Str63       name;
+    Boolean     inRam;
 
     if (pan->nRows >= MM_PANEL_MAX_IMAGES)
         return false;
@@ -3784,7 +3802,8 @@ static Boolean load_file(MMPanel *pan, short vRefNum, long dirID,
          * folder dragged onto the LC475's panel stopped on two offers and
          * came out with two volumes nobody had asked for.
          */
-        if (expandable(pan->cap.info.refused)) {
+        if (expandable(pan->cap.info.refused)
+            && offer_expand(pan, &vRefNum, &dirID, name, &inRam, 0, true)) {
             r = ram_row(pan, 0, vRefNum, dirID, name, 0);
             mm_mac_capture_close(&pan->cap);
             if (r == 0)
@@ -4142,7 +4161,7 @@ static void do_mount(MMPanel *pan, short index)
         Boolean inRam;
 
         pcopy(nm, r->fileName, (unsigned char)(sizeof nm - 1));
-        if (!offer_expand(pan, &v, &d, nm, &inRam, r)) {
+        if (!offer_expand(pan, &v, &d, nm, &inRam, r, false)) {
             mm_mac_capture_close(&pan->cap);
             if (pan->expandWhy[0] != 0)
                 say(pan, pan->expandWhy);
