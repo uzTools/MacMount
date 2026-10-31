@@ -514,7 +514,6 @@ typedef struct {
        only moved the selection redraws two rows and not five. */
     short       framedFirst;
     short       framedRows;
-    short       framedSel;
     unsigned char framedSig[kRowsVisible];
     /*
      * The last click in the list: which row it landed on, and when.
@@ -1951,34 +1950,29 @@ static void draw_media_icon(const Rect *where, MMMediaKind kind,
 
     PenNormal();
     /*
-     * The whole square first, because what follows draws only the
-     * pixels the MASK lets through — so a row whose kind had changed
-     * would show the UNION of the two shapes, a floppy with a disc's
-     * corners still on it.  A row's kind does change: it is captured
-     * again every time it is drawn unmounted, and an expansion repoints
-     * the row at a different container (decision 50).
+     * EVERY PIXEL OF THE SQUARE, ONCE, IN ITS FINAL COLOUR — the shape's
+     * from the icon, the corners outside the mask white — and no erase
+     * first.  It used to EraseRect the square and draw the shape on the
+     * white, so every redraw blanked the icon for a moment: on the LC475
+     * the list's icons flickered at every scroll.  Drawn over itself, an
+     * icon that has not changed does not visibly change, and one that has
+     * (a row's kind does change) leaves nothing of the old shape behind,
+     * which is what the erase was for.
      */
-    EraseRect(where);
+#define MM_INK(r, c) (icon_bit(mask, (r), (c)) \
+                        ? (colour ? (short)pix[(r) * 16 + (c)] \
+                                  : icon_bit(mono, (r), (c))) \
+                        : (short)(colour ? -1 : 0))
     for (row = 0; row < 16; row++) {
         short col = 0;
 
         while (col < 16) {
-            short ink, run;
+            short ink = MM_INK(row, col), run;
 
-            if (!icon_bit(mask, row, col)) {      /* outside the shape */
-                col++;
-                continue;
-            }
-            ink = colour ? (short)pix[row * 16 + col]
-                         : icon_bit(mono, row, col);
-            for (run = (short)(col + 1); run < 16; run++) {
-                if (!icon_bit(mask, row, run))
+            for (run = (short)(col + 1); run < 16; run++)
+                if (MM_INK(row, run) != ink)
                     break;
-                if ((colour ? (short)pix[row * 16 + run]
-                            : icon_bit(mono, row, run)) != ink)
-                    break;
-            }
-            if (colour) {
+            if (colour && ink >= 0) {
                 const unsigned char *c = pal + ink * 3;
                 RGBColor             rgb;
 
@@ -1989,13 +1983,16 @@ static void draw_media_icon(const Rect *where, MMMediaKind kind,
                 rgb.blue  = (unsigned short)((c[2] << 8) | c[2]);
                 RGBForeColor(&rgb);
             } else {
-                ForeColor(ink ? (long)blackColor : (long)whiteColor);
+                ForeColor(ink > 0 && !colour ? (long)blackColor
+                                             : (long)whiteColor);
             }
             MoveTo((short)(where->left + col), (short)(where->top + row));
-            LineTo((short)(where->left + run), (short)(where->top + row));
+            LineTo((short)(where->left + run - 1),
+                   (short)(where->top + row));
             col = run;
         }
     }
+#undef MM_INK
     ForeColor((long)blackColor);
     /*
      * MOUNTED: every other pixel of the shape in black, the Finder's
@@ -2433,59 +2430,7 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
     (void)item_handle(dlg, base, kListFrame, &box);
     GetPort(&savePort);
     SetPort((GrafPtr)dlg);              /* the inversion below draws now */
-    if (pan->nRows == pan->framedRows && pan->framedFirst >= 0
-        && pan->first != pan->framedFirst
-        && pan->first - pan->framedFirst < kRowsVisible
-        && pan->framedFirst - pan->first < kRowsVisible) {
-        /*
-         * SCROLLED, by fewer rows than show: the rows already on the
-         * screen are moved by ScrollRect and only the ones it uncovers
-         * are drawn.  Invalidating the whole list redrew five icons for
-         * every row the list moved, and on the LC475 the icons flickered
-         * at every arrow past the edge and every click on the bar.  The
-         * lines set_text has just invalidated are already right where
-         * ScrollRect put them, so they are validated again.
-         *
-         * The highlight moves with the pixels.  Where it landed is the
-         * row that WAS selected; where it belongs is the row that is.
-         * If the two differ and both are on rows that were moved rather
-         * than uncovered, each is inverted in place.
-         */
-        RgnHandle gap  = NewRgn();
-        short     d    = (short)(pan->first - pan->framedFirst);
-        short     was  = (short)(pan->framedSel - pan->first);
-        short     now  = (short)(pan->sel - pan->first);
-        Rect      area, top, barBox;
-
-        row_extent(dlg, base, 0, &top);
-        (void)item_handle(dlg, base, kScrollBar, &barBox);
-        /* Inside the frame's lines and left of the scroll bar, which
-           draws itself. */
-        SetRect(&area, (short)(box.left + 1), (short)(top.top - 3),
-                barBox.left,
-                (short)(top.top - 3 + kRowsVisible * kRowHeight));
-        if (area.bottom > (short)(barBox.bottom - 1))
-            area.bottom = (short)(barBox.bottom - 1);
-        if (gap != 0) {
-            ScrollRect(&area, 0, (short)(-d * kRowHeight), gap);
-            ValidRect(&area);
-            InvalRgn(gap);
-            DisposeRgn(gap);
-            for (slot = 0; slot < kRowsVisible; slot++) {
-                Rect hl;
-
-                if ((slot == was) == (slot == now))
-                    continue;
-                if (d > 0 ? slot >= kRowsVisible - d : slot < -d)
-                    continue;               /* uncovered: drawn anew */
-                row_extent(dlg, base, slot, &hl);
-                InvertRect(&hl);
-            }
-        } else {
-            InvalRect(&box);
-        }
-    } else if (pan->first != pan->framedFirst
-               || pan->nRows != pan->framedRows) {
+    if (pan->first != pan->framedFirst || pan->nRows != pan->framedRows) {
         InvalRect(&box);
     } else {
         for (slot = 0; slot < kRowsVisible; slot++) {
@@ -2514,7 +2459,6 @@ static void refresh(MMPanel *pan, DialogPtr dlg, short base)
         }
     }
     SetPort(savePort);
-    pan->framedSel   = pan->sel;
     pan->framedFirst = pan->first;
     pan->framedRows  = pan->nRows;
 
