@@ -346,7 +346,6 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                        MMExtentMap *map, MMFormatId *refused,
                        uint32_t *codec, const MMChunkSink *sink)
 {
-    MMChunk  ch;
     uint32_t entries, sectors, i, next = 0;
 
     /* The map is the consumer a mount wants and the sink is the one an
@@ -445,16 +444,9 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                 return kMMErrTruncated;
             if (dataBase > MM_MAX_IMAGE_BYTES - at)
                 return kMMErrRange;
-            if (sink) {
-                ch.kind       = (uint16_t)kMMChunkRaw;
-                ch.volOffset  = start * NDIF_SECTOR_BYTES;
-                ch.volBytes   = spanBytes;
-                ch.fileOffset = dataBase + at;
-                ch.fileBytes  = bytes;
-                st = sink->chunk(sink->ctx, &ch);
-            } else {
-                st = mm_map_append(map, spanBytes, dataBase + at, 0);
-            }
+            st = mm_chunk_emit(map, sink, kMMChunkRaw,
+                               start * NDIF_SECTOR_BYTES, spanBytes,
+                               dataBase + at, bytes);
             break;
 
         case NDIF_KIND_FILL:
@@ -463,16 +455,8 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                say is nowhere. */
             if (bytes != 0)
                 return kMMErrCorrupt;
-            if (sink) {
-                ch.kind       = (uint16_t)kMMChunkFill;
-                ch.volOffset  = start * NDIF_SECTOR_BYTES;
-                ch.volBytes   = spanBytes;
-                ch.fileOffset = 0;
-                ch.fileBytes  = 0;
-                st = sink->chunk(sink->ctx, &ch);
-            } else {
-                st = mm_map_append(map, spanBytes, 0, 1);
-            }
+            st = mm_chunk_emit(map, sink, kMMChunkFill,
+                               start * NDIF_SECTOR_BYTES, spanBytes, 0, 0);
             break;
 
         default:
@@ -495,12 +479,9 @@ MMStatus mm_ndif_parse(const uint8_t *buf, uint32_t len,
                     return kMMErrTruncated;
                 if (dataBase > MM_MAX_IMAGE_BYTES - at)
                     return kMMErrRange;
-                ch.kind       = (uint16_t)kMMChunkADC;
-                ch.volOffset  = start * NDIF_SECTOR_BYTES;
-                ch.volBytes   = spanBytes;
-                ch.fileOffset = dataBase + at;
-                ch.fileBytes  = bytes;
-                st = sink->chunk(sink->ctx, &ch);
+                st = mm_chunk_emit(map, sink, kMMChunkADC,
+                                   start * NDIF_SECTOR_BYTES, spanBytes,
+                                   dataBase + at, bytes);
                 break;
             }
             /*

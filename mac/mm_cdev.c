@@ -2828,7 +2828,7 @@ static MMStatus capture_row(MMPanel *pan, short vRefNum, long dirID,
             /* Nothing was gathered, so nothing is holding it: a set with
                a hole in it, a folder with the rest of it somewhere else,
                or a sheet that named files that are not there. */
-            if (pan->work.segs->total == 0) {
+            if (pan->work.segs->stream.total == 0) {
                 DisposePtr((Ptr)pan->work.segs);
                 pan->work.segs = 0;
             }

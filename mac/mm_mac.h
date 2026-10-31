@@ -139,14 +139,20 @@ typedef struct {
      * everywhere else, which is every segmented image and most rips.
      *
      * A hole is described twice and has to be, because two different
-     * readers ask: `segs_read` serves zeroes there, which is what
+     * readers ask: the stream below serves zeroes there, which is what
      * detection sees, and `gather_rest` puts a run with no device offset
      * in the extent list, which composes into a fill extent (decision
      * 44) and is what the driver sees.
      */
     uint32_t gap[MM_MAX_SEGMENTS];
-    uint32_t start[MM_MAX_SEGMENTS];   /* and where it begins in the      */
-    uint32_t total;                    /* concatenation, holes included   */
+    /*
+     * The set as ONE stream — the core's, built by gather_rest out of the
+     * sizes and holes above, and the only code that knows where a byte of
+     * the set is.  What this layer adds is part_read in mm_mac.c, which
+     * opens the one segment a read lands in.  stream.total is zero until
+     * every file has been found.
+     */
+    MMSegStream stream;
     /*
      * The one that is open right now, and there is never more than one.
      *

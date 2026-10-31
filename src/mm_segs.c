@@ -19,8 +19,8 @@
  * twice (decision 12).
  *
  * It holds no allocation and copies nothing it is not asked for.  The
- * readers belong to the caller and must outlive it; on a Macintosh they
- * are the open segment files, which the capture closes when it is done.
+ * bytes come through the caller's callback, told which part; on a
+ * Macintosh that opens one segment at a time (mac/mm_mac.c, part_read).
  */
 
 #include "macmount.h"
@@ -28,56 +28,43 @@
 
 void mm_seg_stream_reset(MMSegStream *s)
 {
-    if (s)
-        mm_zero(s, (uint32_t)sizeof(*s));
-}
-
-MMStatus mm_seg_stream_add(MMSegStream *s, const MMReader *part)
-{
-    if (!s || !part || !part->read)
-        return kMMErrParam;
-    if (s->count >= MM_MAX_SEGMENTS)
-        return kMMErrNoSpace;
-    /*
-     * Stay under 2 GB, which is the rule everywhere here: a file offset
-     * is signed 32-bit on classic Mac OS, so a concatenation that passed
-     * it would be a stream nothing downstream could address even though
-     * every segment of it is addressable on its own.
-     */
-    if (part->size > MM_MAX_IMAGE_BYTES - s->total)
-        return kMMErrRange;
-
-    s->part[s->count]  = *part;
-    s->start[s->count] = s->total;
-    s->total          += part->size;
-    s->count++;
-    return kMMOk;
+    mm_zero(s, (uint32_t)sizeof(*s));
 }
 
 /*
- * A HOLE in the stream: sectors the disc has and no file of the set
- * holds, which a cue sheet's PREGAP declares.
+ * A part, and the HOLE in front of it: sectors the disc has and no file
+ * of the set holds, which only a cue sheet's PREGAP declares and which is
+ * zero for every segmented image and most rips.
  *
- * It advances the stream without adding a part, so everything above
- * addresses the disc as the disc addresses itself — ISO 9660 puts
- * logical block N at disc sector N, and a set joined without the hole
- * puts every later sector that much too early.  Reads of it come back
- * ZEROES, which is what a pregap holds and what nothing in a volume ever
- * asks for: the run is between two tracks and no file of the volume
- * lives in it.
+ * The hole advances the stream without belonging to a part, so
+ * everything above addresses the disc as the disc addresses itself — ISO
+ * 9660 puts logical block N at disc sector N, and a set joined without
+ * the hole puts every later sector that much too early.  Reads of it
+ * come back ZEROES, which is what a pregap holds and what nothing in a
+ * volume ever asks for: the run is between two tracks and no file of the
+ * volume lives in it.  The map says the same thing a second time and to
+ * a different reader — the composed extent for a hole is a fill extent
+ * (decision 44) — and this one is for detection, which reads the stream
+ * itself.
  *
- * The map says the same thing a second time and to a different reader —
- * the composed extent for a hole is a fill extent (decision 44), so the
- * driver fills its buffer instead of reading a disk.  This one is for
- * detection, which reads the stream directly and at mount time.
+ * Under 2 GB, which is the rule everywhere here: a file offset is signed
+ * 32-bit on classic Mac OS, so a concatenation that passed it would be a
+ * stream nothing downstream could address even though every part of it
+ * is addressable on its own.
  */
-MMStatus mm_seg_stream_gap(MMSegStream *s, uint32_t bytes)
+MMStatus mm_seg_stream_add(MMSegStream *s, uint32_t hole, uint32_t bytes)
 {
-    if (!s)
-        return kMMErrParam;
-    if (bytes > MM_MAX_IMAGE_BYTES - s->total)
+    if (s->count >= MM_MAX_SEGMENTS)
+        return kMMErrNoSpace;
+    if (hole > MM_MAX_IMAGE_BYTES - s->total
+        || bytes > MM_MAX_IMAGE_BYTES - s->total - hole)
         return kMMErrRange;
-    s->total += bytes;
+
+    s->total          += hole;
+    s->size[s->count]  = bytes;
+    s->start[s->count] = s->total;
+    s->total          += bytes;
+    s->count++;
     return kMMOk;
 }
 
@@ -102,17 +89,14 @@ static MMStatus seg_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
     uint8_t     *out = (uint8_t *)buf;
     uint16_t     i;
 
-    if (!s || !out)
-        return kMMErrParam;
     if (offset > s->total || len > s->total - offset)
         return kMMErrRange;
 
     for (i = 0; i < s->count && len > 0; i++) {
-        const MMReader *p = &s->part[i];
-        uint32_t        begin = s->start[i];
-        uint32_t        rel, take;
+        uint32_t begin = s->start[i];
+        uint32_t rel, take;
 
-        if (offset >= begin + p->size)
+        if (offset >= begin + s->size[i])
             continue;                  /* the read starts past this one   */
         /*
          * A HOLE in front of this part, which is a gap that was declared
@@ -135,10 +119,10 @@ static MMStatus seg_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
         }
 
         rel  = offset - begin;
-        take = p->size - rel;
+        take = s->size[i] - rel;
         if (take > len)
             take = len;
-        if (!p->read || p->read(p->ctx, rel, out, take) != kMMOk)
+        if (s->readPart(s->ctx, i, rel, out, take) != kMMOk)
             return kMMErrIO;
 
         out    += take;
@@ -157,7 +141,7 @@ static MMStatus seg_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
      */
     if (len > 0) {
         uint32_t lastEnd = (s->count > 0)
-                         ? s->start[s->count - 1] + s->part[s->count - 1].size
+                         ? s->start[s->count - 1] + s->size[s->count - 1]
                          : 0;
 
         if (offset < lastEnd)
@@ -168,10 +152,11 @@ static MMStatus seg_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
     return kMMOk;
 }
 
-void mm_seg_stream_reader(MMSegStream *s, MMReader *out)
+void mm_seg_stream_reader(MMSegStream *s, MMPartRead readPart,
+                          void *ctx, MMReader *out)
 {
-    if (!s || !out)
-        return;
+    s->readPart = readPart;
+    s->ctx      = ctx;
     out->ctx  = s;
     out->size = s->total;
     out->read = seg_read;

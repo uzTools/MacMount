@@ -476,6 +476,26 @@ MMStatus mm_map_append(MMExtentMap *map, uint32_t byteCount,
     return kMMOk;
 }
 
+MMStatus mm_chunk_emit(MMExtentMap *map, const MMChunkSink *sink,
+                       MMChunkKind kind, uint32_t volOffset,
+                       uint32_t volBytes, uint32_t fileOffset,
+                       uint32_t fileBytes)
+{
+    MMChunk ch;
+
+    if (!sink)
+        return mm_map_append(map, volBytes,
+                             kind == kMMChunkFill ? 0u : fileOffset,
+                             kind == kMMChunkFill);
+
+    ch.kind       = (uint16_t)kind;
+    ch.volOffset  = volOffset;
+    ch.volBytes   = volBytes;
+    ch.fileOffset = fileOffset;
+    ch.fileBytes  = fileBytes;
+    return sink->chunk(sink->ctx, &ch);
+}
+
 void mm_map_ref(const MMExtentMap *map, MMMapRef *out)
 {
     if (!out)

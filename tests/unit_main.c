@@ -57,6 +57,15 @@ void mem_reader(MemImage *img, MMReader *r)
     r->read = mem_read;
 }
 
+/* Part i of a segment stream, out of an array of readers (ctx). */
+MMStatus readers_part(void *ctx, uint16_t part, uint32_t offset, void *buf,
+                      uint32_t len)
+{
+    const MMReader *r = (const MMReader *)ctx + part;
+
+    return r->read(r->ctx, offset, buf, len);
+}
+
 void mem_blockio(MemImage *img, MMBlockIO *io)
 {
     io->ctx   = img;

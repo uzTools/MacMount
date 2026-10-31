@@ -48,10 +48,7 @@
 #include "macmount.h"
 #include "mm_bytes.h"
 
-/* Node descriptor, as in mm_btree.c and mm_catalog.c. */
-#define ND_OFF_FLINK      0
-#define ND_OFF_TYPE       8
-#define ND_OFF_NRECS     10
+/* Node descriptor size, as in mm_btree.c: the header record follows it. */
 #define ND_SIZE          14
 
 /* ------------------------------------------------------------------ */
@@ -78,8 +75,8 @@
 #define FORK_OFF_EXTENTS   16
 #define FORK_SIZE          80
 
-static MMStatus fork_parse(const uint8_t *f, uint32_t blockSize,
-                           uint32_t *bytesOut, MMHfsExtent *ext)
+static MMStatus fork_parse(const uint8_t *f, uint32_t *bytesOut,
+                           MMHfsExtent *ext)
 {
     uint32_t i;
 
@@ -100,16 +97,89 @@ static MMStatus fork_parse(const uint8_t *f, uint32_t blockSize,
         ext[i].startBlock = mm_be32(d);
         ext[i].blockCount = mm_be32(d + 4);
     }
-
-    /*
-     * A fork whose descriptors run past the volume is not one we can
-     * compose a map from, and the check is here rather than downstream
-     * because this is where the block size is known.
-     */
-    (void)blockSize;
     return kMMOk;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* The catalog                                                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The B-tree header's attributes word, and the bit that says keys carry
+ * a two-byte length.  HFS+ always sets it; it is checked rather than
+ * assumed, because a tree that did not would be read at every wrong
+ * offset from the first record on.
+ */
+#define BTH_OFF_ATTRIBUTES  38
+#define BT_BIG_KEYS         0x00000002u
+
+/* Within an HFSPlusCatalogFile. */
+#define CF_OFF_FILEID        8
+#define CF_OFF_DATAFORK     88
+#define CF_SIZE            248
+
+/* Two-byte key lengths and record types, and no fixed key length: the
+   tree's own maximum, which mm_catalog_leaf_find checks every key
+   against. */
+static const MMCatalogLayout kPlusCatalog =
+    { 1, 0, CF_OFF_FILEID, CF_SIZE };
+
+MMStatus mm_hfsplus_big_keys(const uint8_t *headerNode, uint32_t nodeSize)
+{
+    uint32_t attrs;
+
+    if (!headerNode || nodeSize < ND_SIZE + BTH_OFF_ATTRIBUTES + 4u)
+        return kMMErrParam;
+    attrs = mm_be32(headerNode + ND_SIZE + BTH_OFF_ATTRIBUTES);
+    return (attrs & BT_BIG_KEYS) ? kMMOk : kMMErrUnsupported;
+}
+
+/*
+ * The walk is mm_catalog_leaf_find, the one HFS's catalog uses; what is
+ * HFS+'s is the layout above and the record parsed below.
+ */
+MMStatus mm_hfsplus_catalog_find(const MMBTreeSource *src,
+                                 const MMBTreeHeader *hdr,
+                                 uint32_t fileID, uint32_t dataBytes,
+                                 uint8_t *nodeBuf, uint32_t nodeBufLen,
+                                 MMHfsPlusFile *out)
+{
+    const uint8_t *d;
+    MMStatus       st;
+
+    if (!out)
+        return kMMErrParam;
+    mm_zero(out, (uint32_t)sizeof(*out));
+
+    st = mm_catalog_leaf_find(src, hdr, &kPlusCatalog, fileID, nodeBuf,
+                              nodeBufLen, &d);
+    if (st != kMMOk)
+        return st;
+
+    out->fileID = fileID;
+    st = fork_parse(d + CF_OFF_DATAFORK, &out->dataLogicalBytes,
+                    out->dataExtents);
+    if (st != kMMOk)
+        return st;
+
+    /*
+     * The check that makes the walk safe, and the same one HFS's catalog
+     * makes: a CNID is unique on a volume, so finding it with the wrong
+     * length does not mean "keep looking" — it means the disk and the
+     * File Manager disagree about this file, and composing a map out of
+     * either would be a guess.
+     */
+    if (out->dataLogicalBytes != dataBytes)
+        return kMMErrCorrupt;
+    return kMMOk;
+}
+
+/*
+ * Last in the file on purpose: mm_mac calls the two above from far back
+ * in the panel, and this object is at the tail of mac/cdev.ld, so what
+ * sits in front of them here is margin spent (OPEN_ITEMS.md §2.32).
+ */
 MMStatus mm_hfsplus_parse_header(const uint8_t *buf, uint32_t len,
                                  MMHfsPlusVolume *out)
 {
@@ -144,12 +214,12 @@ MMStatus mm_hfsplus_parse_header(const uint8_t *buf, uint32_t len,
     if (out->allocBlockCount == 0)
         return kMMErrCorrupt;
 
-    st = fork_parse(buf + VH_OFF_CATALOGFILE, out->allocBlockSize,
-                    &out->catalogFileBytes, out->catalogFile);
+    st = fork_parse(buf + VH_OFF_CATALOGFILE, &out->catalogFileBytes,
+                    out->catalogFile);
     if (st != kMMOk)
         return st;
-    st = fork_parse(buf + VH_OFF_EXTENTSFILE, out->allocBlockSize,
-                    &out->extentsFileBytes, out->extentsFile);
+    st = fork_parse(buf + VH_OFF_EXTENTSFILE, &out->extentsFileBytes,
+                    out->extentsFile);
     if (st != kMMOk)
         return st;
 
@@ -157,172 +227,4 @@ MMStatus mm_hfsplus_parse_header(const uint8_t *buf, uint32_t len,
         return kMMErrCorrupt;
 
     return kMMOk;
-}
-
-/* ------------------------------------------------------------------ */
-/* The catalog                                                         */
-/* ------------------------------------------------------------------ */
-
-/*
- * The B-tree header's attributes word, and the bit that says keys carry
- * a two-byte length.  HFS+ always sets it; it is checked rather than
- * assumed, because a tree that did not would be read at every wrong
- * offset from the first record on.
- */
-#define BTH_OFF_ATTRIBUTES  38
-#define BT_BIG_KEYS         0x00000002u
-
-/* Record types, in the first two bytes of a leaf record's data. */
-#define CAT_REC_FILE        0x0002
-
-/* Within an HFSPlusCatalogFile. */
-#define CF_OFF_TYPE          0
-#define CF_OFF_FILEID        8
-#define CF_OFF_DATAFORK     88
-#define CF_SIZE            248
-
-MMStatus mm_hfsplus_big_keys(const uint8_t *headerNode, uint32_t nodeSize)
-{
-    uint32_t attrs;
-
-    if (!headerNode || nodeSize < ND_SIZE + BTH_OFF_ATTRIBUTES + 4u)
-        return kMMErrParam;
-    attrs = mm_be32(headerNode + ND_SIZE + BTH_OFF_ATTRIBUTES);
-    return (attrs & BT_BIG_KEYS) ? kMMOk : kMMErrUnsupported;
-}
-
-/*
- * Where a leaf record's data begins, from the start of the record: past
- * a two-byte key length and the key, rounded up to even.
- *
- * **The rounding never fires on a real volume, and that is worth saying
- * rather than leaving as a trap that looks like HFS's.**  An HFS+ catalog
- * key is six bytes plus a name in UTF-16, so its length is always even
- * and the data always begins immediately after it.  HFS is the one where
- * the parity alternates — six bytes plus a name in BYTES — and where a
- * reader that forgot to round read plausible rubbish for half the files
- * on the volume.
- *
- * It is here anyway because an odd key length is damage, and damage is
- * the case where being off by one matters: rounding gives a defined
- * answer inside the record, and the length checks around the call catch
- * the rest.
- */
-static uint32_t data_offset(uint16_t keyLen)
-{
-    return ((uint32_t)keyLen + 2u + 1u) & ~1u;
-}
-
-MMStatus mm_hfsplus_catalog_find(const MMBTreeSource *src,
-                                 const MMBTreeHeader *hdr,
-                                 uint32_t fileID, uint32_t dataBytes,
-                                 uint8_t *nodeBuf, uint32_t nodeBufLen,
-                                 MMHfsPlusFile *out)
-{
-    uint32_t nodeNum, guard = 0;
-    MMStatus st;
-
-    if (!src || !src->readNode || !hdr || !nodeBuf || !out)
-        return kMMErrParam;
-    if (hdr->nodeSize == 0 || nodeBufLen < hdr->nodeSize)
-        return kMMErrNoSpace;
-    if (fileID == 0)
-        return kMMErrParam;
-
-    /*
-     * A catalog always has records — the root directory is one — so an
-     * empty tree here is damage rather than the ordinary case it is in
-     * the extents file.
-     */
-    if (hdr->depth == 0 || hdr->recordCount == 0)
-        return kMMErrCorrupt;
-
-    mm_zero(out, (uint32_t)sizeof(*out));
-    nodeNum = hdr->firstLeaf;
-
-    for (;;) {
-        uint32_t nrecs, index;
-
-        st = src->readNode(src->ctx, nodeNum, nodeBuf, hdr->nodeSize);
-        if (st != kMMOk)
-            return st;
-
-        if (nodeBuf[ND_OFF_TYPE] != MM_BT_NODE_LEAF)
-            return kMMErrCorrupt;
-
-        nrecs = mm_be16(nodeBuf + ND_OFF_NRECS);
-
-        for (index = 0; index < nrecs; index++) {
-            uint32_t off, len, dataOff, i;
-            uint16_t keyLen;
-
-            st = mm_btree_record(nodeBuf, hdr->nodeSize, (uint16_t)index,
-                                 &off, &len);
-            if (st != kMMOk)
-                return st;
-            if (len < 2u)
-                return kMMErrCorrupt;
-
-            keyLen = mm_be16(nodeBuf + off);
-            /* Deleted in place, or longer than the tree's own maximum.
-               Neither is a file; the first is not a reason to stop. */
-            if (keyLen == 0)
-                continue;
-            if (keyLen > hdr->keyLength)
-                return kMMErrCorrupt;
-
-            dataOff = data_offset(keyLen);
-            if (len < dataOff + 2u)
-                continue;
-
-            /*
-             * Folders and the thread records that let one be opened by
-             * number are shorter than a file record and are most of what
-             * is here.  Their type is read before their length is
-             * required, so an ordinary volume full of folders does not
-             * look like a corrupt one.
-             */
-            if (mm_be16(nodeBuf + off + dataOff + CF_OFF_TYPE)
-                != CAT_REC_FILE)
-                continue;
-            if (len < dataOff + CF_SIZE)
-                return kMMErrCorrupt;
-
-            if (mm_be32(nodeBuf + off + dataOff + CF_OFF_FILEID) != fileID)
-                continue;
-
-            /* ---- this is the file ---- */
-
-            out->fileID = fileID;
-            st = fork_parse(nodeBuf + off + dataOff + CF_OFF_DATAFORK, 0,
-                            &out->dataLogicalBytes, out->dataExtents);
-            if (st != kMMOk)
-                return st;
-
-            /*
-             * The check that makes the walk safe, and the same one HFS's
-             * catalog makes: a CNID is unique on a volume, so finding it
-             * with the wrong length does not mean "keep looking" — it
-             * means the disk and the File Manager disagree about this
-             * file, and composing a map out of either would be a guess.
-             */
-            if (out->dataLogicalBytes != dataBytes)
-                return kMMErrCorrupt;
-
-            (void)i;
-            return kMMOk;
-        }
-
-        nodeNum = mm_be32(nodeBuf + ND_OFF_FLINK);
-        if (nodeNum == 0)
-            break;
-        if (nodeNum >= hdr->nodeCount)
-            return kMMErrCorrupt;
-        /* Every node at most once: a leaf chain that loops back on itself
-           ends the walk instead of hanging the machine at mount time. */
-        if (++guard >= hdr->nodeCount)
-            return kMMErrCorrupt;
-    }
-
-    return kMMErrNotFound;
 }

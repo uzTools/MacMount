@@ -1087,9 +1087,9 @@ static void spanning_disc(void)
     for (i = 0; i < 3; i++) {
         img[i].data = part[i]; img[i].len = len[i]; img[i].reads = 0;
         mem_reader(&img[i], &r[i]);
-        CHECK_EQ(mm_seg_stream_add(&stream, &r[i]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, r[i].size), kMMOk);
     }
-    mm_seg_stream_reader(&stream, &one);
+    mm_seg_stream_reader(&stream, readers_part, r, &one);
 
     CHECK_EQ(mm_detect(&one, scratch, sizeof(scratch), &g_dw, &info), kMMOk);
     CHECK_EQ(info.container, kMMContainerRaw2352);
@@ -1149,7 +1149,7 @@ static void spanning_disc(void)
  * lists its directory correctly and reads the wrong bytes.
  *
  * TWO THINGS HAVE TO DESCRIBE THE HOLE and both are checked here.  The
- * stream detection reads, where a hole is zeroes (`mm_seg_stream_gap`);
+ * stream detection reads, where a hole is zeroes (the hole argument of `mm_seg_stream_add`);
  * and the composed map the driver reads, where it is a FILL EXTENT —
  * decision 44, arriving from the host side rather than from a container.
  *
@@ -1206,21 +1206,19 @@ static void spanning_disc_gaps(void)
     for (i = 0; i < 3; i++) {
         img[i].data = part[i]; img[i].len = len[i]; img[i].reads = 0;
         mem_reader(&img[i], &r[i]);
-        CHECK_EQ(mm_seg_stream_add(&stream, &r[i]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, r[i].size), kMMOk);
     }
-    mm_seg_stream_reader(&stream, &one);
+    mm_seg_stream_reader(&stream, readers_part, r, &one);
     CHECK_EQ(mm_detect(&one, scratch, sizeof(scratch), &g_dw, &info),
              kMMErrRange);
     CHECK(info.fsBytes > info.payloadBytes);
 
     /* And with them, which is the sheet believed and then checked. */
     mm_seg_stream_reset(&stream);
-    CHECK_EQ(mm_seg_stream_add(&stream, &r[0]), kMMOk);
-    CHECK_EQ(mm_seg_stream_gap(&stream, gapBytes), kMMOk);
-    CHECK_EQ(mm_seg_stream_add(&stream, &r[1]), kMMOk);
-    CHECK_EQ(mm_seg_stream_gap(&stream, gapBytes), kMMOk);
-    CHECK_EQ(mm_seg_stream_add(&stream, &r[2]), kMMOk);
-    mm_seg_stream_reader(&stream, &one);
+    CHECK_EQ(mm_seg_stream_add(&stream, 0, r[0].size), kMMOk);
+    CHECK_EQ(mm_seg_stream_add(&stream, gapBytes, r[1].size), kMMOk);
+    CHECK_EQ(mm_seg_stream_add(&stream, gapBytes, r[2].size), kMMOk);
+    mm_seg_stream_reader(&stream, readers_part, r, &one);
     CHECK_EQ(one.size, len[0] + len[1] + len[2] + 2u * gapBytes);
 
     CHECK_EQ(mm_detect(&one, scratch, sizeof(scratch), &g_dw, &info), kMMOk);

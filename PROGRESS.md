@@ -4338,8 +4338,9 @@ driver already knew how to fill. **`.MacMount` is byte for byte the file
 it was**, `c99b0402…`.
 
 **Two readers have to be told, and both are.** Detection reads the stream
-itself, so `mm_seg_stream_gap` puts the hole in the concatenation and
-serves zeroes there; the driver reads the composed map, so the hole is a
+itself, so the stream puts the hole in the concatenation (a gap call
+then, `mm_seg_stream_add`'s hole argument since M130) and serves zeroes
+there; the driver reads the composed map, so the hole is a
 fill extent. The cue parser keeps `PREGAP` rather than skipping it —
 the opposite statement to an `INDEX 00`, which is a pregap the rip KEPT.
 
@@ -5468,4 +5469,37 @@ let a volume start past 4 GB wrap to the front of the drive, and
 table; both have a test that fails on the old code. And the driver took
 an ejected floppy's date for a volume in memory, which would have put
 that volume offline when the floppy was put away.
+
+## M130 — the rest of the thinning
+
+What M129's review left on the table (`OPEN_ITEMS.md` §2.47), done or
+measured and declined. `.MacMount` is 7650 bytes from 7820; the panel
+75904 from 75820, which is the price of one segment reader instead of
+two.
+
+Done. The driver's table-of-contents owner is a pointer rather than a
+slot index, which was an exact division at three sites; the two orphan
+park/take pairs are one over two arrays of longs (sixteen bytes more
+block, forty-six fewer of code); and six null checks the Device Manager
+and our own completion stub make impossible are gone. In the core, one
+leaf walk serves the HFS and the HFS+ catalog, the differences carried
+as an `MMCatalogLayout` the way `mm_btree.c` already carried the extents
+trees'; NDIF and UDIF end every chunk in one `mm_chunk_emit`; and the
+Mac layer's private concatenation reader is gone — the core's
+`MMSegStream` decides where a byte of a set is and fills a hole, and the
+Mac layer only opens the segment it is asked for, so the copy the tests
+exercise is the copy that ships. A part and the hole in front of it are
+one `mm_seg_stream_add`.
+
+Declined, measured. One VCB walk for the host stamp and the eject check
+cost 22 bytes of `DRVR`: the eject's walk was inlined, and a shared
+function is a call. Building the device once at mount instead of every
+Prime cost 10. The three `koly` reads and three `bcem` reads are not the
+same read — detection takes a short or unreadable trailer as "not this
+format" and the other two as damage — so a helper would have its errors
+translated back at every site, for four lines each.
+
+And on the way: `mm_hfsplus.c` puts its two entry points ahead of the
+header parser, because the object sits at the tail of `mac/cdev.ld` and
+whatever is in front of them is margin spent.
 

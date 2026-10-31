@@ -55,7 +55,6 @@
 #define ND_OFF_FLINK      0
 #define ND_OFF_TYPE       8
 #define ND_OFF_NRECS     10
-#define ND_SIZE          14
 
 /*
  * The catalog's key length, as the tree header states it: one byte of
@@ -66,42 +65,31 @@
  */
 #define CAT_KEY_LENGTH   37
 
-/* Record types, in the first byte of a leaf record's data. */
-#define CAT_REC_FILE      2      /* cdrFilRec */
+/* The file record's type, in the first byte (HFS) or two (HFS+) of a
+   leaf record's data — 2 in both. */
+#define CAT_REC_FILE      2
 
 /* Within cdrFilRec. */
-#define CF_OFF_TYPE       0
 #define CF_OFF_FLNUM     20
 #define CF_OFF_LGLEN     26
 #define CF_OFF_PYLEN     30
 #define CF_OFF_EXTREC    74
 #define CF_SIZE         102
 
-/*
- * Where a leaf record's data begins, measured from the start of the
- * record: past the length byte and the key, rounded up to even.
- *
- * The rounding is not decoration.  A catalog key is 6 bytes plus the
- * name, so its length alternates between odd and even with the name, and
- * a reader that took the data as beginning immediately after the key
- * would be off by one for every second file on the volume — which is a
- * misread that still yields a record, not one that fails.
- */
-static uint32_t data_offset(uint8_t keyLen)
-{
-    return ((uint32_t)keyLen + 2u) & ~1u;
-}
+static const MMCatalogLayout kHfsCatalog =
+    { 0, CAT_KEY_LENGTH, CF_OFF_FLNUM, CF_SIZE };
 
-MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
-                             const MMBTreeHeader *hdr,
-                             uint32_t fileID, uint32_t dataBytes,
-                             uint8_t *nodeBuf, uint32_t nodeBufLen,
-                             MMHfsCatalogFile *out)
+MMStatus mm_catalog_leaf_find(const MMBTreeSource *src,
+                              const MMBTreeHeader *hdr,
+                              const MMCatalogLayout *l, uint32_t fileID,
+                              uint8_t *nodeBuf, uint32_t nodeBufLen,
+                              const uint8_t **record)
 {
     uint32_t nodeNum, guard = 0;
+    uint32_t lenBytes = l->wide ? 2u : 1u;   /* a key length, a type  */
     MMStatus st;
 
-    if (!src || !src->readNode || !hdr || !nodeBuf || !out)
+    if (!src || !src->readNode || !hdr || !nodeBuf)
         return kMMErrParam;
     if (hdr->nodeSize == 0 || nodeBufLen < hdr->nodeSize)
         return kMMErrNoSpace;
@@ -110,7 +98,7 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
 
     /* The catalog, and not the extents tree, whose keys are 7 bytes and
        whose records mean something else entirely. */
-    if (hdr->keyLength != CAT_KEY_LENGTH)
+    if (l->keyLength != 0 && hdr->keyLength != l->keyLength)
         return kMMErrUnsupported;
 
     /* A catalog always has records — the root directory is one — so an
@@ -119,7 +107,6 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
     if (hdr->depth == 0 || hdr->recordCount == 0)
         return kMMErrCorrupt;
 
-    mm_zero(out, (uint32_t)sizeof(*out));
     nodeNum = hdr->firstLeaf;
 
     for (;;) {
@@ -135,17 +122,17 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
         nrecs = mm_be16(nodeBuf + ND_OFF_NRECS);
 
         for (index = 0; index < nrecs; index++) {
-            uint32_t off, len, dataOff, i;
-            uint8_t  keyLen;
+            uint32_t       off, len, keyLen, dataOff, type;
+            const uint8_t *d;
 
             st = mm_btree_record(nodeBuf, hdr->nodeSize, (uint16_t)index,
                                  &off, &len);
             if (st != kMMOk)
                 return st;
-            if (len < 1u)
+            if (len < lenBytes)
                 return kMMErrCorrupt;
 
-            keyLen = nodeBuf[off];
+            keyLen = l->wide ? mm_be16(nodeBuf + off) : nodeBuf[off];
             /*
              * A key length of zero marks a record the tree has deleted in
              * place, and one past the tree's own maximum is damage.
@@ -154,12 +141,24 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
              */
             if (keyLen == 0)
                 continue;
-            if (keyLen > CAT_KEY_LENGTH)
+            if (keyLen > hdr->keyLength)
                 return kMMErrCorrupt;
 
-            dataOff = data_offset(keyLen);
-            if (len < dataOff + 1u)
+            /*
+             * Where the data begins: past the length and the key, rounded
+             * up to even.  Not decoration on HFS, where a key is 6 bytes
+             * plus the name and its parity alternates with the name — a
+             * reader that took the data as beginning immediately after
+             * the key would be off by one for every second file, a misread
+             * that still yields a record.  On HFS+ the name is UTF-16, so
+             * the rounding fires only on damage, where it gives a defined
+             * answer inside the record and the length checks catch the
+             * rest.
+             */
+            dataOff = (keyLen + lenBytes + 1u) & ~1u;
+            if (len < dataOff + lenBytes)
                 continue;
+            d = nodeBuf + off + dataOff;
 
             /*
              * Directories, and the thread records that let a directory be
@@ -168,39 +167,16 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
              * length is required, so that an ordinary volume full of
              * folders does not look like a corrupt one.
              */
-            if (nodeBuf[off + dataOff + CF_OFF_TYPE] != CAT_REC_FILE)
+            type = l->wide ? mm_be16(d) : d[0];
+            if (type != CAT_REC_FILE)
                 continue;
-            if (len < dataOff + CF_SIZE)
+            if (len < dataOff + l->recordBytes)
                 return kMMErrCorrupt;
 
-            if (mm_be32(nodeBuf + off + dataOff + CF_OFF_FLNUM) != fileID)
+            if (mm_be32(d + l->fileIDAt) != fileID)
                 continue;
 
-            /* ---- this is the file ---- */
-
-            out->fileID           = fileID;
-            out->dataLogicalBytes =
-                mm_be32(nodeBuf + off + dataOff + CF_OFF_LGLEN);
-            out->dataPhysicalBytes =
-                mm_be32(nodeBuf + off + dataOff + CF_OFF_PYLEN);
-
-            /*
-             * The check that makes the walk safe.  A CNID is unique on a
-             * volume, so finding it with the wrong length does not mean
-             * "keep looking" — it means the disk and the File Manager
-             * disagree about this file, and composing a map out of either
-             * of them would be a guess.
-             */
-            if (out->dataLogicalBytes != dataBytes)
-                return kMMErrCorrupt;
-
-            for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++) {
-                const uint8_t *d =
-                    nodeBuf + off + dataOff + CF_OFF_EXTREC + i * 4u;
-
-                out->dataExtents[i].startBlock = mm_be16(d);
-                out->dataExtents[i].blockCount = mm_be16(d + 2);
-            }
+            *record = d;
             return kMMOk;
         }
 
@@ -217,4 +193,44 @@ MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
     }
 
     return kMMErrNotFound;
+}
+
+MMStatus mm_hfs_catalog_find(const MMBTreeSource *src,
+                             const MMBTreeHeader *hdr,
+                             uint32_t fileID, uint32_t dataBytes,
+                             uint8_t *nodeBuf, uint32_t nodeBufLen,
+                             MMHfsCatalogFile *out)
+{
+    const uint8_t *d;
+    MMStatus       st;
+    uint32_t       i;
+
+    if (!out)
+        return kMMErrParam;
+    mm_zero(out, (uint32_t)sizeof(*out));
+
+    st = mm_catalog_leaf_find(src, hdr, &kHfsCatalog, fileID, nodeBuf,
+                              nodeBufLen, &d);
+    if (st != kMMOk)
+        return st;
+
+    out->fileID            = fileID;
+    out->dataLogicalBytes  = mm_be32(d + CF_OFF_LGLEN);
+    out->dataPhysicalBytes = mm_be32(d + CF_OFF_PYLEN);
+
+    /*
+     * The check that makes the walk safe.  A CNID is unique on a volume,
+     * so finding it with the wrong length does not mean "keep looking" —
+     * it means the disk and the File Manager disagree about this file,
+     * and composing a map out of either of them would be a guess.
+     */
+    if (out->dataLogicalBytes != dataBytes)
+        return kMMErrCorrupt;
+
+    for (i = 0; i < MM_HFS_EXTENTS_PER_RECORD; i++) {
+        out->dataExtents[i].startBlock = mm_be16(d + CF_OFF_EXTREC + i * 4u);
+        out->dataExtents[i].blockCount =
+            mm_be16(d + CF_OFF_EXTREC + i * 4u + 2u);
+    }
+    return kMMOk;
 }

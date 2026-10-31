@@ -370,7 +370,7 @@ static MMDriver *drvr_state(DCtlPtr dce)
 {
     MMDriver *st;
 
-    if (dce == 0 || dce->dCtlStorage == 0)
+    if (dce->dCtlStorage == 0)          /* the Device Manager's own DCE */
         return (MMDriver *)0;
 
     st = (MMDriver *)dce->dCtlStorage;
@@ -494,50 +494,19 @@ static MMMount *drvr_mount_for_drive(MMDriver *st, int16_t drive)
  * already waiting: leaking a reference number beats closing somebody
  * else's file.  There are as many slots as mounts, so it cannot happen.
  */
-static void drvr_park_orphan(MMDriver *st, int16_t refNum)
+static void drvr_park_orphan(MMDriver *st, uint32_t *slot, uint32_t v)
 {
     int i;
 
-    if (refNum == 0)
+    if (v == 0)
         return;
     for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
-        if (st->orphanRefNum[i] == 0) {
-            st->orphanRefNum[i] = refNum;
+        if (slot[i] == 0) {
+            slot[i] = v;
             return;
         }
     }
-    mm_log_event(&st->log, "orphanfull", refNum, 0);
-}
-
-/* The same for a block of memory, and for the same reason: DisposePtr is
-   a Memory Manager call and drvr_unmount may be interrupt time. */
-static void drvr_park_orphan_ptr(MMDriver *st, void *p)
-{
-    int i;
-
-    if (p == 0)
-        return;
-    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
-        if (st->orphanPtr[i] == 0) {
-            st->orphanPtr[i] = p;
-            return;
-        }
-    }
-    mm_log_event(&st->log, "orphanptr", 0, 0);
-}
-
-static void *drvr_take_orphan_ptr(MMDriver *st)
-{
-    int i;
-
-    for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
-        if (st->orphanPtr[i] != 0) {
-            void *p = st->orphanPtr[i];
-            st->orphanPtr[i] = 0;
-            return p;
-        }
-    }
-    return (void *)0;
+    mm_log_event(&st->log, "orphanfull", (int32_t)v, 0);
 }
 
 /*
@@ -546,16 +515,16 @@ static void *drvr_take_orphan_ptr(MMDriver *st)
  * the second time it names somebody else's file.  The caller asks again
  * until this returns 0.
  */
-static int16_t drvr_take_orphan(MMDriver *st)
+static uint32_t drvr_take_orphan(uint32_t *slot)
 {
     int i;
 
     for (i = 0; i < MM_DRVR_MAX_MOUNTS; i++) {
-        if (st->orphanRefNum[i] != 0) {
-            int16_t ref = st->orphanRefNum[i];
+        if (slot[i] != 0) {
+            uint32_t v = slot[i];
 
-            st->orphanRefNum[i] = 0;
-            return ref;
+            slot[i] = 0;
+            return v;
         }
     }
     return 0;
@@ -579,9 +548,6 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
     (void)pb;
 
     drvr_mark(6);                 /* Open was entered */
-
-    if (dce == 0)
-        return (short)paramErr;
 
     if (dce->dCtlStorage != 0)
         return (short)noErr;          /* already open; opening again is not
@@ -636,7 +602,6 @@ short mm_drvr_open(ParmBlkPtr pb, DCtlPtr dce)
     st->maxMounts = (int16_t)slots;
     /* Nobody holds the table of contents, and the block is cleared, so
        this is the one field whose free value is not zero. */
-    st->tocOwner  = -1;
     mm_log_init(&st->log, st->logBuf, MM_DRVR_LOG_BYTES);
     mm_log_event(&st->log, "open", st->refNum, slots);
 
@@ -967,8 +932,6 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
     MMMount *mnt;
     long     r;
 
-    if (hostPB == 0)
-        return 0;
     mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
     mnt->traceHostRes = (int32_t)result;
     /* A completion arriving while a pump is running, and not from inside
@@ -990,9 +953,8 @@ long mm_drvr_complete(ParmBlkPtr hostPB, long result)
 {
     MMMount *mnt;
 
-    if (hostPB == 0)
-        return 0;
-
+    /* hostPB is A0 as the Device Manager left it: never null
+       (DrvrIOComplete in mm_drvr_header.S). */
     mnt = (MMMount *)((char *)hostPB - offsetof(MMMount, hostPB));
     mnt->nComps++;
     if (!mnt->busy) {
@@ -1067,7 +1029,7 @@ short mm_drvr_prime(ParmBlkPtr pb, DCtlPtr dce)
     int       writing;
 
     st = drvr_state(dce);
-    if (st == (MMDriver *)0 || pb == 0)
+    if (st == (MMDriver *)0)
         return (short)paramErr;
 
     mnt = drvr_mount_for_drive(st, pb->ioParam.ioVRefNum);
@@ -1377,13 +1339,13 @@ static short drvr_mount(MMDriver *st, const MMMountSpec *spec)
      * unwind but the pool -- and given back by the same hand, below.
      */
     if (spec->toc != (const MMDiscTOC *)0) {
-        if (st->tocOwner >= 0) {
-            mm_log_event(&st->log, "tocbusy", st->tocOwner, 0);
+        if (st->tocOwner != (MMMount *)0) {
+            mm_log_event(&st->log, "tocbusy", st->tocOwner->driveNumber, 0);
             drvr_pool_give(st, mnt);
             return (short)fBsyErr;
         }
         drvr_copy_toc(&st->toc, spec->toc);
-        st->tocOwner = (int16_t)(mnt - &st->mount[0]);
+        st->tocOwner = mnt;
     }
 
     /*
@@ -1478,12 +1440,14 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
      * volume when the user drags it to the Trash, with no control panel
      * anywhere.
      */
-    drvr_park_orphan(st, mnt->imageRefNum);
+    drvr_park_orphan(st, st->orphanRefNum,
+                     (uint32_t)(int32_t)mnt->imageRefNum);
     mnt->imageRefNum    = 0;
 
     /* And the volume itself, where it was in memory rather than in a
        file.  Parked and not freed, for the reason above it. */
-    drvr_park_orphan_ptr(st, mnt->ramBase);
+    drvr_park_orphan(st, st->orphanPtr,
+                     (uint32_t)(uintptr_t)mnt->ramBase);
     mnt->ramBase        = (void *)0;
     mnt->ramBytes       = 0;
 
@@ -1497,18 +1461,20 @@ static short drvr_unmount(MMDriver *st, MMMount *mnt)
 
     /*
      * And the table of contents, if this mount is what was holding it.
-     * Compared by slot index rather than by pointer for no reason but
-     * that the index is what was stored; either would do, and neither
-     * may be skipped -- a driver that kept the table after its disc went
-     * would answer a later drive's questions about an earlier disc.
+     * By pointer: a slot index cost an exact division at every
+     * comparison, there being no multiply by the slot's size to undo
+     * otherwise.  Not to be skipped -- a driver that kept the table after
+     * its disc went would answer a later drive's questions about an
+     * earlier disc.
      */
-    if (st->tocOwner == (int16_t)(mnt - &st->mount[0]))
-        st->tocOwner = -1;
+    if (st->tocOwner == mnt)
+        st->tocOwner = (MMMount *)0;
 
     mnt->inUse = 0;
     mnt->driveNumber = 0;
     return (short)noErr;
 }
+
 
 /*
  * Is there a volume on this drive?
@@ -1694,7 +1660,7 @@ static short drvr_read_toc(MMDriver *st, MMMount *mnt, ParmBlkPtr pb)
      * The table belongs to whichever mount took it, and a question put
      * to any other drive is about a disc with no tracks on it.
      */
-    if (st->tocOwner != (int16_t)(mnt - &st->mount[0]) || st->toc.count == 0u)
+    if (st->tocOwner != mnt || st->toc.count == 0u)
         return (short)controlErr;
 
     csParam = pb->cntrlParam.csParam;
@@ -1778,9 +1744,6 @@ short mm_drvr_ctl(ParmBlkPtr pb, DCtlPtr dce)
     short     csCode;
 
     drvr_mark(0);                 /* Control was entered */
-
-    if (pb == 0)
-        return (short)paramErr;
 
     csCode = pb->cntrlParam.csCode;
 
@@ -1953,7 +1916,7 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
     short     csCode;
 
     st = drvr_state(dce);
-    if (st == (MMDriver *)0 || pb == 0)
+    if (st == (MMDriver *)0)
         return (short)paramErr;
 
     csCode = pb->cntrlParam.csCode;
@@ -2029,8 +1992,8 @@ short mm_drvr_status(ParmBlkPtr pb, DCtlPtr dce)
          * The two are independent — a mount has one or the other, never
          * both — so a caller asks until it has had a zero for each.
          */
-        mm_put_be32(p + 0, (uint32_t)(int32_t)drvr_take_orphan(st));
-        mm_put_be32(p + 4, (uint32_t)drvr_take_orphan_ptr(st));
+        mm_put_be32(p + 0, drvr_take_orphan(st->orphanRefNum));
+        mm_put_be32(p + 4, drvr_take_orphan(st->orphanPtr));
         return (short)noErr;
     }
 

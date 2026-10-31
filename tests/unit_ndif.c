@@ -1046,7 +1046,7 @@ void test_ndif_segments(void)
         dimg[n].len  = sf[n].dataLen;
         dimg[n].reads = 0;
         mem_reader(&dimg[n], &dr[n]);
-        CHECK_EQ(mm_seg_stream_add(&stream, &dr[n]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, dr[n].size), kMMOk);
     }
     CHECK_EQ(stream.count, 3);
     CHECK_EQ(stream.total,
@@ -1064,7 +1064,7 @@ void test_ndif_segments(void)
         uint8_t  got[64], want[64];
         uint32_t cut, off, want_i;
 
-        mm_seg_stream_reader(&stream, &one);
+        mm_seg_stream_reader(&stream, readers_part, dr, &one);
         CHECK_EQ(one.size, stream.total);
 
         for (n = 1; n < 3; n++) {
@@ -1099,7 +1099,7 @@ void test_ndif_segments(void)
         uint32_t     rawLen;
         static MMExtentMap virt, composed;
 
-        mm_seg_stream_reader(&stream, &one);
+        mm_seg_stream_reader(&stream, readers_part, dr, &one);
         rimg.data = sf[0].file; rimg.len = sf[0].len; rimg.reads = 0;
         mem_reader(&rimg, &rr);
 
@@ -1275,9 +1275,9 @@ void test_ndif_segments(void)
         MMReader one;
 
         mm_seg_stream_reset(&stream);
-        CHECK_EQ(mm_seg_stream_add(&stream, &dr[0]), kMMOk);
-        CHECK_EQ(mm_seg_stream_add(&stream, &dr[1]), kMMOk);
-        mm_seg_stream_reader(&stream, &one);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, dr[0].size), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, dr[1].size), kMMOk);
+        mm_seg_stream_reader(&stream, readers_part, dr, &one);
 
         {
             MemImage rf;
@@ -1301,8 +1301,8 @@ void test_ndif_segments(void)
 
         mm_seg_stream_reset(&big);
         for (k = 0; k < MM_MAX_SEGMENTS; k++)
-            CHECK_EQ(mm_seg_stream_add(&big, &dr[0]), kMMOk);
-        CHECK_EQ(mm_seg_stream_add(&big, &dr[0]), kMMErrNoSpace);
+            CHECK_EQ(mm_seg_stream_add(&big, 0, dr[0].size), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&big, 0, dr[0].size), kMMErrNoSpace);
     }
 
     for (n = 0; n < 3; n++)
@@ -1544,9 +1544,9 @@ static void expand_segments(void)
         dimg[n].len  = sf[n].dataLen;
         dimg[n].reads = 0;
         mem_reader(&dimg[n], &dr[n]);
-        CHECK_EQ(mm_seg_stream_add(&stream, &dr[n]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, dr[n].size), kMMOk);
     }
-    mm_seg_stream_reader(&stream, &one);
+    mm_seg_stream_reader(&stream, readers_part, dr, &one);
 
     golden  = fixture_load("hfs_800k.img", &glen);
     x       = (MMImageExpand *)malloc(sizeof(*x));
@@ -1759,9 +1759,9 @@ void test_ndif_segments_real(void)
         dimg[n].len  = sf[n].dataLen;
         dimg[n].reads = 0;
         mem_reader(&dimg[n], &dr[n]);
-        CHECK_EQ(mm_seg_stream_add(&stream, &dr[n]), kMMOk);
+        CHECK_EQ(mm_seg_stream_add(&stream, 0, dr[n].size), kMMOk);
     }
-    mm_seg_stream_reader(&stream, &one);
+    mm_seg_stream_reader(&stream, readers_part, dr, &one);
     /* The five forks end to end are the twin's, byte for byte, which is
        the claim decision 47 rests on and the reason the chunk table is
        not rewritten. */

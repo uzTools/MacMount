@@ -468,14 +468,6 @@ each with why.*
   load only loads" moved to Mount; it photographs the right things in the
   wrong order, and on System 7 ends with exit 1. Read its shots, not its
   status, until it is rewritten.
-- **About 150 more bytes of `DRVR` and 300 lines of core can go**, with no
-  behaviour change claimed: the TOC owner as a pointer instead of a slot
-  index (three exact divisions), one VCB walk instead of two, the
-  orphan park/take pairs as one, null checks the Device Manager makes
-  impossible; and in the core, one catalog leaf walk for HFS and HFS+,
-  one `koly`/`bcem` reader instead of three each, one chunk emitter, and
-  `src/mm_segs.c`, a second concatenation reader beside the Mac layer's.
-  Each driver change needs a run at the floor before it is believed.
 
 ### 2.44 Mounting a compressed image without expanding it first — a decision, not a fix
 

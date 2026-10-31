@@ -62,6 +62,8 @@ typedef struct {
 MMStatus mem_read(void *ctx, uint32_t offset, void *buf, uint32_t len);
 MMStatus mem_write(void *ctx, uint32_t offset, const void *buf, uint32_t len);
 void     mem_reader(MemImage *img, MMReader *r);
+MMStatus readers_part(void *ctx, uint16_t part, uint32_t offset, void *buf,
+                      uint32_t len);
 void     mem_blockio(MemImage *img, MMBlockIO *io);
 
 /* A writable buffer, for the shadow tests. */

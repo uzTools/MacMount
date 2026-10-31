@@ -1348,115 +1348,53 @@ static void segs_close(MMMacSegments *sg)
 }
 
 /*
- * A read of the whole concatenation, served out of ONE open file at a
- * time.
+ * One segment's bytes, for the core's stream, served out of ONE open file
+ * at a time.
  *
- * The core's MMSegStream wants N readers and would have them all open at
- * once, which is right on a machine with file descriptors and wrong on
- * this one: eight open files is the whole of a stock System 6
+ * The core's MMSegStream decides which segment a byte is in, and fills a
+ * hole; this is how a segment is reached, and it is what is particular
+ * to this machine: eight open files is the whole of a stock System 6
  * (MACOS-NOTES.md, `cntFCBs`), so a nineteen-segment set could not be
- * opened at all and a five-segment one would take five of the eight.
+ * held open at all and a five-segment one would take five of the eight.
  *
- * So there is one reader over the set rather than one per segment, and
- * it opens the segment a read lands in.  The open is KEPT afterwards,
+ * So it opens the segment a read lands in, and KEEPS it open afterwards,
  * because reads come in runs: detection walks a chunk table and then
  * reads a volume, and consecutive reads land in the same file far more
  * often than not.  A read that crosses a boundary is served in two
- * halves and pays one open for the second.
+ * halves by the stream and pays one open for the second.
  *
  * Nothing here may be called from driver context and nothing here is:
  * this runs inside the capture, in application context, where the File
  * Manager is legal.
  */
-static MMStatus segs_read(void *ctx, uint32_t offset, void *buf, uint32_t len)
+static MMStatus part_read(void *ctx, uint16_t i, uint32_t offset, void *buf,
+                          uint32_t len)
 {
     MMMacSegments *sg = (MMMacSegments *)ctx;
-    uint8_t       *out = (uint8_t *)buf;
+    MMMacFile      f;
 
-    if (sg == 0 || out == 0)
-        return kMMErrParam;
-    if (offset > sg->total || len > sg->total - offset)
-        return kMMErrRange;
-
-    while (len > 0) {
-        MMMacFile      f;
+    if (sg->openRef == 0 || sg->openIndex != i) {
         HParamBlockRec hpb;
-        uint16_t       i;
-        uint32_t       rel, take;
-        MMStatus       st;
 
-        /* Which segment holds this byte.  A linear walk over at most
-           MM_MAX_SEGMENTS entries, in application context, at capture
-           time -- there is nothing here worth an index for. */
-        for (i = 0; i < sg->count; i++) {
-            if (offset >= sg->start[i] && offset < sg->start[i] + sg->size[i])
-                break;
-        }
-        if (i >= sg->count) {
-            /*
-             * A HOLE: sectors the disc has and no file of this set holds,
-             * declared by a PREGAP in the sheet.  Zeroes, as far as the
-             * next file begins — which is what a pregap holds, and what
-             * nothing in a volume ever asks for, the run lying between
-             * two tracks.  The map says the same thing to the driver with
-             * a fill extent; this is for detection, which reads the
-             * stream itself.
-             */
-            uint32_t next = sg->total, fillBytes;
-            uint16_t k;
-
-            for (k = 0; k < sg->count; k++) {
-                if (sg->start[k] > offset && sg->start[k] < next)
-                    next = sg->start[k];
-            }
-            if (next <= offset)
-                return kMMErrRange;
-            fillBytes = next - offset;
-            if (fillBytes > len)
-                fillBytes = len;
-            mm_zero(out, fillBytes);
-            out    += fillBytes;
-            offset += fillBytes;
-            len    -= fillBytes;
-            continue;
-        }
-
-        if (sg->openRef == 0 || sg->openIndex != i) {
-            segs_close(sg);
-            hpb.ioParam.ioCompletion = 0;
-            hpb.ioParam.ioNamePtr    = (StringPtr)sg->name[i];
-            hpb.ioParam.ioVRefNum    = sg->vRefNum;
-            hpb.fileParam.ioDirID    = sg->dirID;
-            hpb.ioParam.ioPermssn    = fsRdPerm;
-            hpb.ioParam.ioMisc       = 0;
-            if (PBHOpenSync(&hpb) != noErr)
-                return kMMErrIO;
-            sg->openRef   = hpb.ioParam.ioRefNum;
-            sg->openIndex = i;
-        }
-
-        rel  = offset - sg->start[i];
-        take = sg->size[i] - rel;
-        if (take > len)
-            take = len;
-
-        f.refNum = sg->openRef;
-        st = mac_file_read(&f, rel, out, take);
-        if (st != kMMOk)
-            return st;
-
-        out    += take;
-        offset += take;
-        len    -= take;
+        segs_close(sg);
+        hpb.ioParam.ioCompletion = 0;
+        hpb.ioParam.ioNamePtr    = (StringPtr)sg->name[i];
+        hpb.ioParam.ioVRefNum    = sg->vRefNum;
+        hpb.fileParam.ioDirID    = sg->dirID;
+        hpb.ioParam.ioPermssn    = fsRdPerm;
+        hpb.ioParam.ioMisc       = 0;
+        if (PBHOpenSync(&hpb) != noErr)
+            return kMMErrIO;
+        sg->openRef   = hpb.ioParam.ioRefNum;
+        sg->openIndex = i;
     }
-    return kMMOk;
+    f.refNum = sg->openRef;
+    return mac_file_read(&f, offset, buf, len);
 }
 
 static void segs_reader(MMMacSegments *sg, MMReader *r)
 {
-    r->ctx  = sg;
-    r->size = sg->total;
-    r->read = segs_read;
+    mm_seg_stream_reader(&sg->stream, part_read, sg, r);
 }
 
 /*
@@ -1471,7 +1409,7 @@ static void segs_reader(MMMacSegments *sg, MMReader *r)
 int mm_mac_segments_reader(MMMacWork *work, MMReader *r)
 {
     if (work == 0 || r == 0 || work->segs == 0 || work->segs->count < 2u
-        || work->segs->total == 0)
+        || work->segs->stream.total == 0)
         return 0;
     segs_reader(work->segs, r);
     return 1;
@@ -1653,15 +1591,13 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
      * addresses behind it move up by exactly that much and that is the
      * whole point of knowing about it.
      */
-    sg->total = 0;
+    mm_seg_stream_reset(&sg->stream);
     for (i = 0; i < sg->count; i++) {
-        if (sg->gap[i] > MM_MAX_IMAGE_BYTES - sg->total)
+        if (mm_seg_stream_add(&sg->stream, sg->gap[i], sg->size[i])
+            != kMMOk) {
+            sg->stream.total = 0;        /* no concatenation after all */
             return kMMErrRange;
-        sg->total   += sg->gap[i];
-        if (sg->size[i] > MM_MAX_IMAGE_BYTES - sg->total)
-            return kMMErrRange;
-        sg->start[i] = sg->total;
-        sg->total   += sg->size[i];
+        }
     }
 
     /*
@@ -1702,7 +1638,7 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
             if (sg->runs.count >= MM_MAX_EXTENTS)
                 return kMMErrFragmented;
             sg->runs.extent[sg->runs.count].fileOffset =
-                sg->start[i] - sg->gap[i];
+                sg->stream.start[i] - sg->gap[i];
             sg->runs.extent[sg->runs.count].byteCount   = sg->gap[i];
             sg->runs.extent[sg->runs.count].deviceOffset = MM_NOWHERE;
             sg->runs.count++;
@@ -1766,14 +1702,14 @@ static MMStatus gather_rest(MMCapture *cap, MMMacWork *work,
 
         for (k = 0; k < cap->host.count; k++) {
             sg->runs.extent[sg->runs.count] = cap->host.extent[k];
-            sg->runs.extent[sg->runs.count].fileOffset += sg->start[i];
+            sg->runs.extent[sg->runs.count].fileOffset += sg->stream.start[i];
             sg->runs.count++;
         }
         sg->runs.totalBytes += cap->host.totalBytes;
     }
 
     cap->host = sg->runs;
-    if (cap->host.totalBytes != sg->total)
+    if (cap->host.totalBytes != sg->stream.total)
         return kMMErrCorrupt;
     return kMMOk;
 }

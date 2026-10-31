@@ -891,40 +891,45 @@ int mm_ndif_seg_same_set(const MMNdifSegment *a, const MMNdifSegment *b);
  * file, and gets the same answer it would have got about the image
  * nobody cut up.
  *
- * It holds no allocation and copies no bytes.  The readers it is given
- * stay the caller's, and must outlive it: on a Macintosh they are the
- * open segment files, which the capture closes when it has finished.
+ * It holds no allocation and copies no bytes.  What it knows of a part
+ * is where it begins and how long it is; the bytes come from ONE
+ * callback told which part to read, so the caller decides how a part is
+ * reached.  On a Macintosh that is by opening the one segment a read
+ * lands in, because eight open files is the whole of a stock System 6
+ * (decision 47) — and this, rather than a second walk in the Mac layer,
+ * is then the only code that knows where a byte of the set is.
  *
  * A read that crosses a segment boundary is served from both, which is
  * the one thing in here with any arithmetic in it, and it happens: a
  * chunk straddles a boundary whenever a cut falls inside one, and Apple
  * cuts wherever the segment size falls.
  */
+typedef MMStatus (*MMPartRead)(void *ctx, uint16_t part, uint32_t offset,
+                               void *buf, uint32_t len);
+
 typedef struct {
-    MMReader part[MM_MAX_SEGMENTS];
-    uint32_t start[MM_MAX_SEGMENTS];   /* where each begins in the stream */
-    uint16_t count;
-    uint32_t total;                    /* the whole concatenation         */
+    uint32_t   start[MM_MAX_SEGMENTS];  /* where each begins in the stream */
+    uint32_t   size[MM_MAX_SEGMENTS];
+    uint16_t   count;
+    uint32_t   total;                   /* the whole concatenation, holes
+                                           included                       */
+    MMPartRead readPart;
+    void      *ctx;
 } MMSegStream;
 
 void     mm_seg_stream_reset(MMSegStream *s);
-/* Append one segment.  kMMErrNoSpace past MM_MAX_SEGMENTS, kMMErrRange
-   if the stream would pass MM_MAX_IMAGE_BYTES. */
-MMStatus mm_seg_stream_add(MMSegStream *s, const MMReader *part);
-
 /*
- * Append a HOLE: bytes the stream has and no part holds.
- *
- * What declares one is a cue sheet's PREGAP — sectors the disc has that
- * the rip left out — and what it buys is that everything above keeps
- * addressing the disc the way the disc addresses itself, ISO 9660 putting
- * logical block N at disc sector N.  Reads of a hole come back zeroes,
- * which is what is there and what nothing in a volume asks for.
+ * Append one part of `bytes`, after a HOLE of `hole` bytes — what a cue
+ * sheet's PREGAP declares, sectors the disc has and no file holds, and
+ * zero everywhere else.  Reads of a hole come back zeroes.
+ * kMMErrNoSpace past MM_MAX_SEGMENTS, kMMErrRange if the stream would
+ * pass MM_MAX_IMAGE_BYTES.
  */
-MMStatus mm_seg_stream_gap(MMSegStream *s, uint32_t bytes);
-/* An MMReader over the whole of it.  The stream must outlive the
-   reader, which points at it. */
-void     mm_seg_stream_reader(MMSegStream *s, MMReader *out);
+MMStatus mm_seg_stream_add(MMSegStream *s, uint32_t hole, uint32_t bytes);
+/* An MMReader over the whole of it, reading part i through readPart.
+   The stream must outlive the reader, which points at it. */
+void     mm_seg_stream_reader(MMSegStream *s, MMPartRead readPart,
+                              void *ctx, MMReader *out);
 
 /*
  * "1 data, 2-9 audio, 41:07", from whatever counted them.
@@ -1558,6 +1563,18 @@ MMStatus mm_map_append(MMExtentMap *map, uint32_t byteCount,
                        uint32_t fileOffset, int fill);
 
 /*
+ * One walked chunk, to whichever consumer the walk was given: appended
+ * to `map` when there is no sink — a fill as the sentinel, anything else
+ * as stored bytes at fileOffset — and handed to the sink as an MMChunk
+ * when there is.  The two chunked parsers both end every chunk here, so
+ * the choice is made once (decision 23).
+ */
+MMStatus mm_chunk_emit(MMExtentMap *map, const MMChunkSink *sink,
+                       MMChunkKind kind, uint32_t volOffset,
+                       uint32_t volBytes, uint32_t fileOffset,
+                       uint32_t fileBytes);
+
+/*
  * The driver's hot path.  Resolve a byte offset in the volume to a byte
  * offset in the image file, and report how many bytes from there are
  * contiguous in the file — one 2048-byte payload at most inside a
@@ -2037,6 +2054,32 @@ typedef struct {
     uint32_t    dataPhysicalBytes;
     MMHfsExtent dataExtents[MM_HFS_EXTENTS_PER_RECORD];
 } MMHfsCatalogFile;
+
+/*
+ * What an HFS and an HFS+ catalog differ in, as far as finding a file
+ * record by number goes: whether key lengths and record types are one
+ * byte or two (`wide`), the key length the tree must declare (0 for no
+ * requirement), where the file number sits in a file record, and how long
+ * one is.  The rest of the walk is the same, and is written once
+ * (decision 23), the move `mm_btree.c` made for the extents trees.
+ */
+typedef struct {
+    uint8_t  wide;
+    uint8_t  keyLength;
+    uint8_t  fileIDAt;
+    uint16_t recordBytes;
+} MMCatalogLayout;
+
+/*
+ * The walk both catalog finds below are: along the leaf chain from
+ * hdr->firstLeaf, comparing file numbers.  On kMMOk *record points at
+ * the file record's DATA inside nodeBuf, at least l->recordBytes long.
+ */
+MMStatus mm_catalog_leaf_find(const MMBTreeSource *src,
+                              const MMBTreeHeader *hdr,
+                              const MMCatalogLayout *l, uint32_t fileID,
+                              uint8_t *nodeBuf, uint32_t nodeBufLen,
+                              const uint8_t **record);
 
 /*
  * Find a file's catalog record BY FILE NUMBER, by walking the leaf chain.

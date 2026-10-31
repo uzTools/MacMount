@@ -387,19 +387,9 @@ static MMStatus region_chunk(Udif *u)
 static MMStatus emit(Udif *u, MMChunkKind kind, uint32_t sector,
                      uint32_t bytes, uint32_t fileOff, uint32_t fileBytes)
 {
-    MMChunk ch;
-
-    if (!u->sink)
-        return mm_map_append(u->map, bytes,
-                             (kind == kMMChunkFill) ? 0u : fileOff,
-                             (kind == kMMChunkFill) ? 1 : 0);
-
-    ch.kind       = (uint16_t)kind;
-    ch.volOffset  = (u->nextSector + sector) * UDIF_SECTOR_BYTES;
-    ch.volBytes   = bytes;
-    ch.fileOffset = fileOff;
-    ch.fileBytes  = fileBytes;
-    return u->sink->chunk(u->sink->ctx, &ch);
+    return mm_chunk_emit(u->map, u->sink, kind,
+                         (u->nextSector + sector) * UDIF_SECTOR_BYTES,
+                         bytes, fileOff, fileBytes);
 }
 
 /* One decoded byte of a blob. */

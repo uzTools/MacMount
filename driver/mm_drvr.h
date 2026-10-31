@@ -600,14 +600,15 @@ typedef struct MMDriver {
      * volumes away with no panel running at all, and a single field would
      * keep the second reference number and lose the first.
      */
-    int16_t  orphanRefNum[MM_DRVR_MAX_MOUNTS];
+    uint32_t orphanRefNum[MM_DRVR_MAX_MOUNTS];   /* sign-extended */
     /*
      * And the same for a BLOCK OF MEMORY a mount was serving, parked for
      * the same reason and collected by the same caller: drvr_unmount may
      * run at interrupt time, where DisposePtr is exactly as illegal as
-     * the FSClose beside it.  Four bytes a slot.
+     * the FSClose beside it.  Four bytes a slot, and a number rather
+     * than a pointer so that one park and one take serve both arrays.
      */
-    void    *orphanPtr[MM_DRVR_MAX_MOUNTS];
+    uint32_t orphanPtr[MM_DRVR_MAX_MOUNTS];
     /*
      * How many slots mount[] actually has.  Fixed at Open and never
      * changed; every loop in the driver is over this and never over
@@ -695,7 +696,7 @@ typedef struct MMDriver {
      * over a second array in the one call that must not get it wrong.
      */
     MMDiscTOC toc;
-    int16_t  tocOwner;                 /* mount index, or -1 for nobody  */
+    MMMount *tocOwner;                 /* the mount it is, or null       */
     MMLog    log;
     uint8_t  logBuf[MM_DRVR_LOG_BYTES];
     uint8_t  bounce[MM_DRVR_BOUNCE_BYTES];
